@@ -6,7 +6,7 @@ use super::super::super::layered_group::{LayeredNozzleGroupResult, normalize_map
 use super::super::super::{LayerTools, OrderingScope, ToolOrdering, collect_layers, finish_layers};
 use super::{DynamicOrder, Input, context::Context, dynamic};
 use crate::project_slice::belt::brim::BeltBrimPlan;
-use crate::project_slice::gcode_emit::layers::{Instance, RaftSchedule};
+use crate::project_slice::gcode_emit::layers::Instance;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::project_slice::island_print_order::OrderedExtrusionLayer;
 use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
@@ -22,11 +22,7 @@ pub(in crate::project_slice::gcode_emit) fn plan(
     traversal: &PreparedPostClassicTraversal,
     objects: &[Vec<OrderedExtrusionLayer>],
     support: &[Vec<InstalledSupportLayer>],
-    (raft, brims, instances): (
-        Option<&RaftSchedule>,
-        &[Option<BeltBrimPlan>],
-        &[Vec<Instance>],
-    ),
+    (brims, instances): (&[Option<BeltBrimPlan>], &[Vec<Instance>]),
     (input, checkpoint, geometry, config, used_filaments): (
         Input<'_>,
         &ProjectSettings,
@@ -49,7 +45,7 @@ pub(in crate::project_slice::gcode_emit) fn plan(
             traversal,
             objects,
             support,
-            (raft, brims),
+            brims,
             OrderingScope::Object {
                 object,
                 seed_extruder,

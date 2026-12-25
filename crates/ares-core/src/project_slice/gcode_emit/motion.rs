@@ -212,6 +212,7 @@ fn emit_fill_entity(
                         | crate::ExtrusionRole::ExternalPerimeter
                         | crate::ExtrusionRole::OverhangPerimeter
                 ),
+                is_support: false,
                 end_clip: 0.0,
                 fitting: &path.polyline.fitting,
                 slope: None,

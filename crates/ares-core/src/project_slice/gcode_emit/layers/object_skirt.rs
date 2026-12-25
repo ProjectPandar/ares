@@ -4,7 +4,6 @@ use super::{
     super::{motion, skirt},
     entry::EntryGeometry,
     entry_builder::EntryBuilder,
-    raft_schedule::RaftSchedule,
 };
 use crate::{
     geometry::ExPolygon,
@@ -24,9 +23,7 @@ pub(super) struct Input<'a, 'b> {
     pub(super) slices: &'a std::rc::Rc<[ExPolygon]>,
     pub(super) spacing: f64,
     pub(super) support_layers: &'a [Vec<InstalledSupportLayer>],
-    pub(super) raft: &'a Option<RaftSchedule>,
     pub(super) support_layer: Option<usize>,
-    pub(super) raft_layer: Option<usize>,
     pub(super) print_z: f64,
 }
 
@@ -58,12 +55,6 @@ pub(super) fn emit(
     let first_layer = if let Some(object_layer) = input.layer {
         let physical = &input.traversal.objects[input.object].physical_layers()[object_layer];
         physical.id == 0 && (physical.print_z - physical.height).abs() < 1e-4
-    } else if let Some(raft_index) = input.raft_layer {
-        raft_index == 0
-            && input
-                .raft
-                .as_ref()
-                .is_some_and(|raft| raft.plans[input.object][raft_index].z.bottom_z.abs() < 1e-4)
     } else if let Some(support_index) = input.support_layer {
         let support = &input.support_layers[input.object][support_index];
         support.id == 0 && (support.print_z - support.height).abs() < 1e-4
@@ -86,35 +77,6 @@ pub(super) fn emit(
             output,
             (group, layer),
             geometry.view(input.timelapse_context, input.object, object_layer, false),
-            state,
-        )?;
-    } else if let Some(raft_index) = input.raft_layer {
-        // `GCode.cpp:5329-5335` calls generate_object_skirt_group for raft
-        // entries; `:4398` selects first_layer and `:4311-4318` counts raft
-        // layers toward skirt_height. Raft polygons/flow come from the
-        // support-layer footprint path (`Print.cpp:2669-2696`).
-        let raft = input.raft.as_ref().unwrap();
-        let raft_plan = &raft.plans[input.object][raft_index];
-        let raft_polygons: std::rc::Rc<[ExPolygon]> = raft_plan
-            .polygons
-            .iter()
-            .map(|polygon| ExPolygon::new(polygon.clone(), Vec::new()))
-            .collect::<Vec<_>>()
-            .into();
-        let geometry = EntryGeometry {
-            previous_curled: &[],
-            top_surfaces: Vec::new(),
-            lower_boundary: None,
-            nearest_penalties: None,
-            layer_slices: std::rc::Rc::clone(&raft_polygons),
-            internal_surfaces: Vec::new(),
-            chunk_slices: raft_polygons,
-            chunk_perimeter_spacing: 0.0,
-        };
-        plan.emit_group(
-            output,
-            (group, layer),
-            geometry.view_raft(input.timelapse_context),
             state,
         )?;
     } else if let Some(support_index) = input.support_layer {

@@ -170,7 +170,7 @@
         // f64 print_z for template comparisons.
         // GCode.cpp:6648,6684–6689 takes the delta across instances unless
         // the incoming layer is a physical first layer.
-        let first_layer = !prologue && group::on_first_layer(traversal, &entries, support_layers, &raft);
+        let first_layer = !prologue && group::on_first_layer(traversal, &entries, support_layers);
         let layer_height = if let Some(band) = apron {
             f64::from(band.height as f32)
         } else if first_layer && by_object && state.belt.is_some() {
@@ -187,7 +187,6 @@
                 entries: &entries,
                 object_targets: farthest_object_targets,
                 support: support_layers,
-                raft: &raft_layers,
                 instances: &instances,
             },
             layer_tools,
@@ -201,7 +200,6 @@
             layer_tools,
             objects,
             support: support_layers,
-            raft: &mut raft_layers,
         });
         // GCode.cpp:5139-5144 unions the actual filament instance lists.
         // Build membership before the existing tracked layer-start insertion.
@@ -262,7 +260,6 @@
                 entries: &entries,
                 support: support_layers,
                 skirt,
-                raft: &raft,
                 print_z: layer_z,
                 start_angle_deg: layer_config.skirt_start_angle.0,
                 schedule: &mut skirt_schedule,
@@ -356,7 +353,6 @@
                             && entry_position == 0
                             && wiping.has_overrides(),
                         support_layers,
-                        raft: &raft,
                         labels: &labels,
                         emit_labels,
                         traditional_interlude: traditional_interlude && !has_tower,

@@ -14,7 +14,6 @@ pub(super) fn items(
     support: &[Vec<InstalledSupportLayer>],
     brim: &[Option<BrimPlan>],
     layer_limit: Option<usize>,
-    raft: Option<&super::super::layers::RaftSchedule>,
 ) -> Vec<((usize, usize), Vec<Point>)> {
     // Print.cpp:4066–4081: without a skirt, brim grouping sees all layers.
     let skirt_height_z = layer_limit.map_or(f64::INFINITY, |limit| {
@@ -77,9 +76,6 @@ pub(super) fn items(
             });
         }
         let (resolved, group) = traversal.print_object_config(object_index);
-        if let Some(raft) = raft {
-            local.extend(raft.skirt_points(object_index));
-        }
         let local_hull = super::convex_hull(&local);
         let source = &traversal.project.objects()[resolved.source_object_index];
         let center = crate::project_slice::centering::center(source, group, scale)
