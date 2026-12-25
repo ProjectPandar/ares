@@ -50,6 +50,10 @@ impl Project {
             clearance: self.saved_clearance(),
         })
     }
+
+    pub fn take_pending_bed_reduction(&mut self) -> Option<([i32; 3], [i32; 3])> {
+        self.pending_bed_reduction.take()
+    }
 }
 
 impl SavedCliBed {

@@ -55,17 +55,15 @@ pub(super) fn simplify_post_closing_layer(
 
 pub(super) fn prepare_post_painted(
     project: PlateInput<'_>,
-    cancel: &crate::CancelToken,
-    reuse_shared: bool,
-    slicedata_load: super::super::slicedata::load::SliceDataAccess<'_>,
+    context: &mut crate::SlicerContext<'_>,
 ) -> Result<PreparedPostRegions, SliceError> {
-    let mut prepared =
-        super::prepare_post_conical_overhang(project, cancel, reuse_shared, slicedata_load)?;
+    let cancel = context.cancel_token();
+    let mut prepared = super::prepare_post_conical_overhang(project, context)?;
     cancel.check()?;
     if prepared.loaded.is_some() {
         return Ok(prepared);
     }
-    region_slices::painted::apply_project(&mut prepared, cancel)?;
-    region_slices::painted::apply_fuzzy_project(&mut prepared, cancel)?;
+    region_slices::painted::apply_project(&mut prepared, &cancel)?;
+    region_slices::painted::apply_fuzzy_project(&mut prepared, &cancel)?;
     Ok(prepared)
 }

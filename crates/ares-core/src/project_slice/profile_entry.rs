@@ -168,21 +168,23 @@ pub(super) fn prepare_profile_slice(
     project: &mut ProjectSource<'_>,
     profile: ProfileInput<'_>,
     upward_report: Option<&mut Vec<String>>,
-    (cli_manual_filament_check, reuse_shared, slicedata_load): (
-        bool,
-        bool,
-        super::slicedata::load::SliceDataAccess<'_>,
-    ),
-    cancel: &crate::CancelToken,
+    cli_manual_filament_check: bool,
+    context: &mut crate::SlicerContext<'_>,
 ) -> Result<ProjectSliceState, SliceError> {
+    let cancel = context.cancel_token();
     cancel.check()?;
     let state::LoadedSlice {
-        project: loaded,
+        project: mut loaded,
         preparation,
         plate,
         arranged_without_rotations,
         fit_tower,
     } = load_profile_slice(project, profile, upward_report, (false, None, false))?;
+    if let Some(report) = context.cli_bed_reduction()
+        && let Some((old, new)) = loaded.pending_bed_reduction.take()
+    {
+        report(old, new);
+    }
     crate::downward::check_project(&loaded, project.plate, project.downward.take());
     state::prepare_loaded_project_slice_with_validation(
         (loaded, fit_tower),
@@ -206,7 +208,14 @@ pub(super) fn prepare_profile_slice(
             .full_fff_config
             .is_none()
             .then_some((&preparation, project.overrides)),
-        (cancel, reuse_shared, slicedata_load),
+        (
+            &cancel,
+            context.reuses_shared_clone_geometry(),
+            super::slicedata::load::SliceDataAccess {
+                load: context.slicedata_load.as_mut(),
+                fallback: context.cli_slicedata_fallback,
+            },
+        ),
     )
 }
 
