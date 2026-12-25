@@ -213,11 +213,9 @@ the same copy-once/paste-N shape.
   changes and project replacement, fresh clipboard defaults, current-plate placement and
   grounding, plate notification, cut/clone/paste undo snapshots, WASM bindings, web keys/menu
   and the group mode of the clone-selection probe.
-- **Deferred:** `Volume` mode copy/cut/paste (`paste_volumes_from_clipboard`,
-  `Selection.cpp:3224-3291`, chain 6) and deleting selected volume rows (`erase()`'s mixed and
-  Volume branches); copying settings and layer ranges in the object list (TODO 329); SLA
-  fields (no Ares carrier); Duplicate Current Plate, Select All, Deselect All in the Edit menu;
-  the dialog Fill button and mid-loop cancel (existing single-object clone deferrals); a new
+- **Deferred:** deleting selected volume rows (`erase()`'s mixed and Volume branches);
+  SLA fields (no Ares carrier); Duplicate Current Plate, Select All, Deselect All in the Edit
+  menu; the dialog Fill button and mid-loop cancel (existing single-object clone deferrals); a new
   object on a spiral-vase plate gets `wall_loops` 1 etc.
   (`set_vase_mode_related_object_config`, `PartPlate.cpp:7340-7352`), which Ares has nowhere,
   also not on import (TODO 347).

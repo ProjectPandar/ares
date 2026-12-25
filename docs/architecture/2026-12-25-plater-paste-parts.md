@@ -102,8 +102,7 @@ A refusal can follow deletions, so the scene is read again after one.
 
 - Pasted parts and the parts of an edited object get their own mesh key, as after a split to parts, so
   a saved file stores a pasted mesh again, with 0 for a source offset the loaded file did not have.
-- Copying settings and layer ranges in the object list (`GUI_ObjectList.cpp:1309-1420`, `:1778-1815`).
-- A selection of object and part rows together has no clipboard action.
+- Native refuses to select object and part rows together, so such a selection has no clipboard action.
 
 ## Tests
 
