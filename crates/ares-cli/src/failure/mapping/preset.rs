@@ -2,7 +2,7 @@ use super::super::CliFailure;
 use ares_core::{PresetFileFailure, SliceError};
 use std::path::Path;
 
-pub(super) fn invalid_preset_file(output: &Path, failure: PresetFileFailure) -> CliFailure {
+pub(super) fn invalid_preset_file(_output: &Path, failure: PresetFileFailure) -> CliFailure {
     let refusal = matches!(
         &failure,
         PresetFileFailure::PresetOption(option) if option.is_refusal()
@@ -12,7 +12,7 @@ pub(super) fn invalid_preset_file(output: &Path, failure: PresetFileFailure) -> 
     }
     CliFailure::config_file_error(
         #[cfg(target_os = "linux")]
-        output,
+        _output,
         match failure {
             PresetFileFailure::Message(message) => format!("{message}\n"),
             PresetFileFailure::NoMessage | PresetFileFailure::PresetOption(_) => String::new(),
