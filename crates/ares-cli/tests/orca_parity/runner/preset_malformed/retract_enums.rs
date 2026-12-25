@@ -47,6 +47,7 @@ fn empty_retract_enum_filament_vectors_match_native() {
     }
     // Single-filament STL slice so slicing succeeds (rc=0) and compares G-code.
     let work = root.join("empty-retract-stl-slice");
+    fs::create_dir_all(&work).unwrap();
     let presets =
         crate::load_settings_cli::preset_files(&work, "Creality", "Creality Ender-3 0.4 nozzle");
     let mut filament: serde_json::Value =
