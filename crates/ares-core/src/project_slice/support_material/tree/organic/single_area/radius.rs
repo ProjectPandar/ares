@@ -1,18 +1,18 @@
 //! Radius catch-up and buildplate foot growth in `increase_single_area`.
 
 use super::{
-    IncreaseRequest, SupportElementInfluenceAreas, SupportElementState, TreeModelVolumes,
-    TreeSettings, area, diff_clipped, safe_union,
+    IncreaseRequest, SupportElementInfluenceAreas, SupportElementState, TreeSettings, Volumes,
+    area, diff_clipped, safe_union,
 };
-use crate::geometry::{ClipperError, Coord, CoordinateScale, Polygon};
+use crate::geometry::{Coord, CoordinateScale, Polygon};
 
-pub(super) fn grow(
-    volumes: &mut TreeModelVolumes<'_>,
+pub(super) fn grow<V: Volumes>(
+    volumes: &mut V,
     config: &TreeSettings,
     request: &IncreaseRequest<'_>,
     output: (&mut SupportElementState, &mut SupportElementInfluenceAreas),
     scale: CoordinateScale,
-) -> Result<(), ClipperError> {
+) -> Result<(), V::Error> {
     let (current, areas) = output;
     let minimum_xy = request.settings.use_min_distance;
     let mut radius = current.collision_radius(config);
@@ -110,13 +110,13 @@ pub(super) fn grow(
     Ok(())
 }
 
-fn valid(
-    volumes: &mut TreeModelVolumes<'_>,
+fn valid<V: Volumes>(
+    volumes: &mut V,
     request: &IncreaseRequest<'_>,
     current: (&TreeSettings, &SupportElementState, Coord),
     next: (Coord, &[Polygon]),
     scale: CoordinateScale,
-) -> Result<bool, ClipperError> {
+) -> Result<bool, V::Error> {
     let (config, state, radius) = current;
     let (next_radius, increased) = next;
     let settings = request.settings;
