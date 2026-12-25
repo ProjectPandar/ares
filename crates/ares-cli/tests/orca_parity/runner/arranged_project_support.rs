@@ -5,7 +5,7 @@ use std::{ffi::OsString, fs, io::Read, path::Path};
 use serde_json::{Map, Value};
 
 use super::{OrcaRunner, profile_entry::plater_archive::rewrite_archive};
-use crate::{case_support::cli_run as run, native_wall_clock::result_comparison_bytes};
+use crate::{case_support::cli_run as run, golden, native_wall_clock::result_comparison_bytes};
 
 pub(super) const CUBE: &str = "tests/parity/two-loaded-filament-arrange/cube10.stl";
 
@@ -147,6 +147,45 @@ fn exports<T>(
     let [(native, native_report), (ares, ares_report)] = outputs;
     assert_eq!(ares_report, native_report, "report differs at {root:?}");
     [native, ares]
+}
+
+/// Runs both programs, which must exit with `status`, and compares the messages, the report and the
+/// G-code of every plate.
+pub(super) fn compare_plates(root: &Path, argv: &[OsString], runner: &OrcaRunner, status: i32) {
+    let native = run(runner.bin(), root, "native", argv);
+    let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), root, "ares", argv);
+    for (label, output) in [("Native", &native), ("Ares", &ares)] {
+        assert_eq!(
+            output.status.code(),
+            Some(status),
+            "{label} exit at {root:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    assert_eq!(ares.stderr, native.stderr, "stderr differs at {root:?}");
+    let [(native_report, native_plates), (ares_report, ares_plates)] =
+        ["native", "ares"].map(|label| {
+            let out = root.join(label).join("cwd/out");
+            let report = result_comparison_bytes(&fs::read(out.join("result.json")).unwrap());
+            let mut plates: Vec<_> = fs::read_dir(&out)
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .filter(|path| path.extension().is_some_and(|name| name == "gcode"))
+                .collect();
+            plates.sort();
+            (report, plates)
+        });
+    assert_eq!(ares_report, native_report, "report differs at {root:?}");
+    assert_eq!(native_plates.is_empty(), status != 0, "{native_plates:?}");
+    assert_eq!(ares_plates.len(), native_plates.len(), "plates at {root:?}");
+    for (native, ares) in native_plates.iter().zip(&ares_plates) {
+        assert_eq!(ares.file_name(), native.file_name());
+        golden::compare_ordered_bytes_generator_only(
+            &fs::read(native).unwrap(),
+            &fs::read(ares).unwrap(),
+        )
+        .unwrap_or_else(|difference| panic!("{ares:?} differs: {difference}"));
+    }
 }
 
 /// The build items' transforms and the tower positions of the exported project.
