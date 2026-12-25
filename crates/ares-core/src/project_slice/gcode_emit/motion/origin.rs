@@ -97,8 +97,7 @@ pub(in crate::project_slice::gcode_emit) fn travel_to_changed_tool_origin(
 ) -> Result<(), SliceError> {
     tower::writer_z(output, state, max_layer_z + state.options.z_hop, "", false);
     let straight = origin_straight_path(state);
-    let distance = local_path_length_scaled(&straight) * state.scale_factor;
-    begin_path_travel(output, state, "", distance);
+    begin_path_travel(output, state, "", local_path_length_scaled(&straight));
     travel_to_origin(output, state)
 }
 

@@ -25,7 +25,6 @@ pub(super) struct Approach<'a> {
     pub(super) target_z: f64,
     pub(super) explicit_z: Option<f64>,
     pub(super) type2_entry: bool,
-    pub(super) travel_distance: f64,
 }
 
 /// Returns `(travel_set_layer_z, restate_if_undefined,
@@ -49,20 +48,28 @@ pub(super) fn emit_needs_travel(
         target_z,
         explicit_z,
         type2_entry,
-        travel_distance,
     } = approach;
     let mut first_scaled = first_scaled;
     let original_first_scaled = first_scaled;
-    begin_path_travel(output, state, feature, travel_distance);
-    // `GCode.cpp:6378`: the path's first travel carries
-    // "move to first {description} point" under `gcode_comments`.
-    let first_travel_comment = comment;
     // Upstream's `travel` polyline anchors at `m_last_pos` — the last
     // EXTRUDED point (`GCode.cpp:7356`), not the head position left by a
     // clipped loop-tail / wipe move. `local_cursor` returns exactly that
     // scaled-int anchor (`motion::local_cursor`), so the retraction length
     // and internal-region checks measure from the pre-clip position.
     let cursor = crate::project_slice::gcode_emit::motion::local_cursor(state, geometry);
+    // `GCode.cpp:10437-10447`: the straight travel starts at the pending
+    // start position while exclusion volumes leave the last one undefined.
+    let travel_start = if state.exclusion_volumes.is_some() {
+        exclusion::travel_start_local(state, cursor)
+    } else {
+        cursor
+    };
+    let travel_length = ((first_scaled.0 - travel_start.x()) as f64)
+        .hypot((first_scaled.1 - travel_start.y()) as f64);
+    begin_path_travel(output, state, feature, travel_length);
+    // `GCode.cpp:6378`: the path's first travel carries
+    // "move to first {description} point" under `gcode_comments`.
+    let first_travel_comment = comment;
     let mut destination = crate::geometry::Point::new(first_scaled.0, first_scaled.1);
     let original_destination = destination;
     // Orca decides the travel retraction on the routed polyline

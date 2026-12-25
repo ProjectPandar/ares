@@ -51,7 +51,6 @@ pub(in crate::project_slice::gcode_emit::motion) fn tower_travel(
             TowerTravelZ::Type2Entry => state.type2_entry_z,
         },
         type2_entry: matches!(z, TowerTravelZ::Type2Entry),
-        travel_distance: (first_x - state.x).hypot(first_y - state.y),
     };
     approach::emit_needs_travel(output, state, request)?;
     state.layer_change_travel_pending = false;
@@ -124,7 +123,6 @@ pub(super) fn emit(
         || state.last_scaled_position != first_scaled
         || state.layer_change_travel_pending
         || slope_needs_z_travel;
-    let travel_distance = (first_x - state.x).hypot(first_y - state.y);
     let (travel_set_layer_z, restate_if_undefined, consumed_change_layer_flag) = if needs_travel {
         let comment = first_travel_comment(
             state.options.gcode_comments,
@@ -148,7 +146,6 @@ pub(super) fn emit(
                 target_z,
                 explicit_z: slope_start_z.or(contour_z),
                 type2_entry: false,
-                travel_distance,
             },
         )?
     } else {
