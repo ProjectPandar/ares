@@ -103,6 +103,13 @@ pub(crate) async fn run_direct_list(mut direct: DirectSliceArgs) -> Result<(), C
         .outputdir
         .clone()
         .filter(|path| !path.as_os_str().is_empty());
+    let export_3mf_output = direct.export_3mf.clone();
+    let selection = direct.selection;
+    let min_save = direct.min_save;
+    let no_check = direct.slice_no_check();
+    let allow_mix_temp = direct.allow_mix_temp;
+    let mtcpp = direct.mtcpp.unwrap_or_default();
+    let model_metadata = direct.model_metadata();
     #[cfg(target_os = "linux")]
     let strict_mode = direct.strict_enabled();
 
@@ -177,17 +184,25 @@ pub(crate) async fn run_direct_list(mut direct: DirectSliceArgs) -> Result<(), C
             Action::InspectMesh | Action::InspectPaint => unreachable!(),
         }
     }
-    if export_3mf && !slice_ran && !report_written {
-        // Deferred to the export-3mf slice: retain previous behavior until then.
-        slice_loaded_assembly(
+    if export_3mf && let Some(output) = export_3mf_output.as_deref() {
+        super::export_3mf::run(
             &assembly,
             &slice_args,
-            Placement::None,
+            super::export_3mf::ListExportOptions {
+                output,
+                outputdir: outputdir.as_deref(),
+                report: &report,
+                selection: slice_ran.then_some(selection).flatten(),
+                min_save,
+                no_check,
+                allow_mix_temp,
+                mtcpp,
+                model_metadata: &model_metadata,
+                #[cfg(target_os = "linux")]
+                strict_mode,
+            },
             &mut diagnostics,
-            #[cfg(target_os = "linux")]
-            strict_mode,
-        )
-        .await?;
+        )?;
         report_written = true;
     }
     if !report_written {
