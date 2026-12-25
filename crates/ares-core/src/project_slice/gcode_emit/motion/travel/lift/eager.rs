@@ -2,6 +2,14 @@ use super::{
     EmitState, append_spiral, height_is_allowed_at, is_allowed_at, z_feedrate, z_feedrate_at,
 };
 
+/// `GCode::retract`'s `needs_lift` (`GCode.cpp:10868-10870`).
+pub(in crate::project_slice::gcode_emit::motion) fn needs_lift(
+    state: &EmitState,
+    toolchange: bool,
+) -> bool {
+    toolchange || state.options.retraction_length > 0.0 || state.options.use_firmware_retraction
+}
+
 pub(in crate::project_slice::gcode_emit::motion) fn append_eager(
     output: &mut Vec<u8>,
     state: &mut EmitState,
@@ -12,12 +20,6 @@ pub(in crate::project_slice::gcode_emit::motion) fn append_eager(
     // on the already-raised z, not the nominal layer z (`0.6` then `1.0`,
     // not `0.6` twice). `writer_z` carries the last emitted Z; before any
     // Z move it falls back to the layer z (the writer position).
-    // `needs_lift` (`GCode.cpp:7678-7681,7693-7696`): eager lifts only
-    // exist under a real retraction — a retracted flag set by the
-    // wrapping insert with zero retraction length must not produce a hop.
-    if state.options.retraction_length <= 0.0 && !state.options.use_firmware_retraction {
-        return;
-    }
     let current_z = state.writer_z.map_or(state.layer_z, f64::from);
     // Skip rather than defer unknown-position belt lifts (`GCodeWriter.cpp:967–976`).
     let skip_unknown_belt_lift = state.belt.is_some() && !state.positioned;

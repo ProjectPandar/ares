@@ -5,7 +5,7 @@ mod printable_area;
 mod spiral;
 
 pub(in crate::project_slice::gcode_emit::motion) use eager::{
-    append_eager, append_linear, append_spiral_vase,
+    append_eager, append_linear, append_spiral_vase, needs_lift,
 };
 use spiral::append as append_spiral;
 

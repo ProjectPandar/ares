@@ -66,7 +66,7 @@ pub(in crate::project_slice::gcode_emit) fn retract_for_type1(
     let suppressed_tail = state.on_first_layer && state.options.bottom_surface_pattern_hilbert;
     wipe_sequence::retract_and_wipe_impl(output, state, true, suppressed_tail, toolchange);
     state.extruder.retracted = state.extruder.retracted_amount > 0.0;
-    if lift::enforce_allows_lift(state) {
+    if lift::needs_lift(state, toolchange) && lift::enforce_allows_lift(state) {
         lift::append_eager(output, state, false);
     }
 }
@@ -116,7 +116,7 @@ pub(in crate::project_slice::gcode_emit) fn retract_for_custom_toolchange(
     let suppressed_tail = state.on_first_layer && state.options.bottom_surface_pattern_hilbert;
     wipe_sequence::retract_and_wipe_impl(output, state, false, suppressed_tail, false);
     state.extruder.retracted = state.extruder.retracted_amount > 0.0;
-    if lift::enforce_allows_lift(state) {
+    if lift::needs_lift(state, false) && lift::enforce_allows_lift(state) {
         lift::append_eager(output, state, true);
     }
 }
@@ -153,8 +153,9 @@ pub(super) fn retract_for_timelapse(output: &mut Vec<u8>, state: &mut EmitState)
     }
     reset_e(output, state, false);
     // GCode.cpp:7674-7704 lifts even when retraction is already complete.
-    let needs_lift = state.options.retraction_length > 0.0 || state.options.use_firmware_retraction;
-    if needs_lift && lift::is_allowed_at(state, state.writer_z.unwrap_or(state.layer_z)) {
+    if lift::needs_lift(state, false)
+        && lift::is_allowed_at(state, state.writer_z.unwrap_or(state.layer_z))
+    {
         lift::append_eager(output, state, false);
     }
 }
@@ -177,8 +178,9 @@ pub(super) fn retract_for_wrapping(output: &mut Vec<u8>, state: &mut EmitState) 
     // (`GCode.cpp:7680-7703`) still apply to the wrap insert's eager lift:
     // `needs_lift` requires a nonzero retraction length or firmware
     // retraction, and `can_lift` honors `retract_lift_enforce`.
-    let needs_lift = state.options.retraction_length > 0.0 || state.options.use_firmware_retraction;
-    if needs_lift && lift::is_allowed_at(state, state.writer_z.unwrap_or(state.layer_z)) {
+    if lift::needs_lift(state, false)
+        && lift::is_allowed_at(state, state.writer_z.unwrap_or(state.layer_z))
+    {
         lift::append_eager(output, state, false);
     }
 }
@@ -282,7 +284,10 @@ fn flush_pending_retract_eager_with(output: &mut Vec<u8>, state: &mut EmitState,
     // The eager lift supersedes any lift that the deferred path scheduled
     // for the layer's first travel.
     state.pending_lift = None;
-    if state.extruder.retracted && lift::enforce_allows_lift(state) {
+    if state.extruder.retracted
+        && lift::needs_lift(state, false)
+        && lift::enforce_allows_lift(state)
+    {
         lift::append_eager(output, state, false);
     }
 }
