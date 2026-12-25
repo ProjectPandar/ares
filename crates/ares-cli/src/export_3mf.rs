@@ -347,8 +347,7 @@ pub(super) async fn run_direct(
                 0,
             ),
             SliceError::InvalidInput(detail)
-                if detail == "unsupported 3MF export option --orient"
-                    || detail == "unsupported 3MF export option --arrange" =>
+                if detail == "unsupported 3MF export option --orient" =>
             {
                 CliFailure::project_export(&output, true, detail)
             }
