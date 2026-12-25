@@ -330,6 +330,84 @@ fn transform_combinations_match_native() {
             presets: false,
             ignore_orientation_stdout: false,
         },
+        Case {
+            name: "saved-assemble-arrange1-slice0",
+            args: &["--slice", "0", "--assemble", "--arrange", "1"],
+            inputs: &[(
+                "inch.3mf",
+                "tests/parity/export-stl-saved-project/saved.3mf",
+            )],
+            presets: true,
+            ignore_orientation_stdout: false,
+        },
+        Case {
+            name: "saved-assemble-scale-arrange1-slice0",
+            args: &[
+                "--assemble",
+                "--scale",
+                "0.5",
+                "--slice",
+                "0",
+                "--arrange",
+                "1",
+            ],
+            inputs: &[(
+                "inch.3mf",
+                "tests/parity/export-stl-saved-project/saved.3mf",
+            )],
+            presets: true,
+            ignore_orientation_stdout: false,
+        },
+        Case {
+            name: "saved-assemble-arrange0-slice0",
+            args: &["--slice", "0", "--assemble", "--arrange", "0"],
+            inputs: &[(
+                "inch.3mf",
+                "tests/parity/export-stl-saved-project/saved.3mf",
+            )],
+            presets: true,
+            ignore_orientation_stdout: false,
+        },
+        Case {
+            name: "saved-assemble-noarrange-slice0",
+            args: &["--slice", "0", "--assemble"],
+            inputs: &[(
+                "inch.3mf",
+                "tests/parity/export-stl-saved-project/saved.3mf",
+            )],
+            presets: true,
+            ignore_orientation_stdout: false,
+        },
+        Case {
+            name: "saved-assemble-info",
+            args: &["--info", "--assemble"],
+            inputs: &[(
+                "two.3mf",
+                "tests/parity/interface-shells/two-region-prism.3mf",
+            )],
+            presets: false,
+            ignore_orientation_stdout: false,
+        },
+        Case {
+            name: "stl-assemble-info",
+            args: &["--info", "--assemble"],
+            inputs: &[cube],
+            presets: true,
+            ignore_orientation_stdout: false,
+        },
+        Case {
+            name: "saved-stl-info-input-order",
+            args: &["--info"],
+            inputs: &[
+                (
+                    "conv.3mf",
+                    "tests/parity/interface-shells/two-region-prism.3mf",
+                ),
+                ("big.stl", "tests/parity/overhang.stl"),
+            ],
+            presets: false,
+            ignore_orientation_stdout: false,
+        },
     ];
     run_cases(&cases);
 }
