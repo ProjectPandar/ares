@@ -294,7 +294,7 @@ pub(super) fn export(
         report,
     } = match result {
         Ok(bytes) => {
-            crate::settings_export::finish(pending)?;
+            crate::settings_export::finish(pending, Some(&*diagnostics))?;
             return Ok(Ok(bytes));
         }
         Err(failure) => failure,

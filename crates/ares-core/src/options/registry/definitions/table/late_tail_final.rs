@@ -20,7 +20,7 @@ pub(super) const LATE_TAIL_FINAL_OPTION_DEFINITIONS: &[OptionDefinition] = &[
     definition!("prime_volume", Float, "45"; true, false, "45"),
     // PrintConfig.cpp (345efec64c7b):8310-8321, PrimeVolumeMode::pvmDefault.
     definition!("prime_volume_mode", Enum, "Default"; true, false, "Default"),
-    definition!("print_compatible_printers", Strings, ""; false, false, ""),
+    definition!("print_compatible_printers", Strings, ""; true, false, ""),
     definition!("print_extruder_id", Ints, "1"; true, false, "1"),
     definition!("print_extruder_variant", Strings, "Direct Drive Standard"; true, false, "\"Direct Drive Standard\""),
     definition!("print_flow_ratio", Float, "1"; true, false, "1"),
