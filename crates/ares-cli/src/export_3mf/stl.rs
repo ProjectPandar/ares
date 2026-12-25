@@ -32,6 +32,7 @@ impl PlateGate<'_> {
         log: &mut crate::diagnostics::DiagnosticLog,
     ) -> Result<SliceError, CliFailure> {
         if !is_plate_error(&error) {
+            super::options::log_non_plate_error(log, self.directory, plate, &error);
             return Ok(error);
         }
         Err(plate_failure(
@@ -164,6 +165,15 @@ pub(super) async fn export_stl(
             log.borrow_mut()
                 .warning(format_args!("got warnings: {}", warning.message));
         };
+        let mut progress = slice_options.pipe.begin_slice();
+        let context = crate::progress_pipe::with_callback(
+            stl_context(arrange, slice_options, &gate, custom_gcodes)
+                .with_enable_timelapse(enable_timelapse)
+                .with_cli_slicedata_fallback(&log_slicedata)
+                .with_validation_warning(&mut log_warning)
+                .with_orientation_diagnostic(&crate::orientation::print),
+            &mut progress,
+        );
         let sliced = ares_core::slice_stl_models_with_load_settings(
             models,
             stl_slice_request(
@@ -178,11 +188,7 @@ pub(super) async fn export_stl(
                 // Negative selection returned above as InvalidPlateSelection.
                 selection.unwrap_or(0) as u32,
             ),
-            stl_context(arrange, slice_options, &gate, custom_gcodes)
-                .with_enable_timelapse(enable_timelapse)
-                .with_cli_slicedata_fallback(&log_slicedata)
-                .with_validation_warning(&mut log_warning)
-                .with_orientation_diagnostic(&crate::orientation::print),
+            context,
             (false, true),
         );
         let fail = |failure: ares_core::StlPlateFailure,
@@ -230,6 +236,7 @@ pub(super) async fn export_stl(
                 slice_options.tab_slicedata,
             )?;
             completed.push((plate.id, plate.report.clone()));
+            slice_options.pipe.plate_finished();
             plates.push(plate);
         }
         flush_fallbacks(
@@ -264,6 +271,18 @@ pub(super) async fn export_stl(
     }
     let fallbacks = std::cell::RefCell::new(Vec::new());
     let log_slicedata = |event| fallbacks.borrow_mut().push(event);
+    let mut progress = slice_options.pipe.prepare_slice();
+    let mut log_warning = |warning: &ares_core::ValidationWarning| {
+        log.warning(format_args!("got warnings: {}", warning.message));
+    };
+    let context = crate::progress_pipe::with_callback(
+        stl_context(arrange, slice_options, &gate, custom_gcodes)
+            .with_enable_timelapse(enable_timelapse)
+            .with_cli_slicedata_fallback(&log_slicedata)
+            .with_validation_warning(&mut log_warning)
+            .with_orientation_diagnostic(&crate::orientation::print),
+        &mut progress,
+    );
     let processed = ares_core::slice_stl_with_load_settings_for_export(
         model,
         stl_slice_request(
@@ -274,13 +293,7 @@ pub(super) async fn export_stl(
             overrides,
         ),
         GenerationMetadata::default(),
-        stl_context(arrange, slice_options, &gate, custom_gcodes)
-            .with_enable_timelapse(enable_timelapse)
-            .with_cli_slicedata_fallback(&log_slicedata)
-            .with_validation_warning(&mut |warning| {
-                log.warning(format_args!("got warnings: {}", warning.message));
-            })
-            .with_orientation_diagnostic(&crate::orientation::print),
+        context,
     )
     .await;
     flush_fallbacks(fallbacks.into_inner(), log);
@@ -306,6 +319,7 @@ pub(super) async fn export_stl(
         sliced_plate,
         slice_options.tab_slicedata,
     )?;
+    slice_options.pipe.plate_finished();
     let first_object_id = ares_core::print_object_id(1, 1, placement != ares_core::Placement::None);
     Ok(ares_core::export_sliced_3mf(
         &[],

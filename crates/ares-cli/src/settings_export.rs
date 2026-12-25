@@ -182,6 +182,9 @@ fn export_json(
         }
         export_explicit(opened, request, diagnostics, warnings)?
     } else if !opened.is_bbl_family_3mf() {
+        if let Some(log) = diagnostics.as_deref_mut().filter(|_| request.uptodate) {
+            log.variant_misses(None, (&[], None));
+        }
         let resources = crate::installed_resources::resolve(None)?;
         let catalog = crate::project_presets::load_resources_catalog(&resources)?;
         opened
@@ -208,7 +211,7 @@ fn export_json(
             log.project_vendors(
                 source,
                 (&[], &[], None),
-                (refresh.as_ref(), catalog.as_ref()),
+                (refresh.as_ref(), catalog.as_ref(), request.uptodate),
                 None,
             );
         }
@@ -310,6 +313,11 @@ fn export_explicit(
         &load_request,
         log.as_deref_mut(),
     )?;
+    if let Some(log) = log.as_deref_mut() {
+        let files = (&settings[..], &filaments[..], Some(&files.sources));
+        let refresh = (refresh.as_ref(), catalog.as_ref(), request.uptodate);
+        log.project_vendors(source, files, refresh, None);
+    }
     if project.is_cli_bbl_3mf() {
         crate::compatible_machine::prepare_replacement_upward(
             &mut project,

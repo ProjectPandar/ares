@@ -2,6 +2,8 @@
 //! prints each loaded object's `ModelObject::print_info` text
 //! (`OrcaSlicer.cpp:6335-6340`, `Model.cpp:2564-2603`) and records success.
 
+mod log;
+
 use std::{collections::BTreeMap, io, io::Write, path::Path};
 
 use ares_core::{CliModel, SliceError};
@@ -11,9 +13,6 @@ use crate::{
     failure::{CliFailure, slice_error_to_failure},
     preset_sources::{ExportPresets, as_load_settings_files},
 };
-
-mod presets;
-use presets::log_standalone_vendors;
 
 pub(super) fn info_failure(
     error: SliceError,
@@ -68,28 +67,11 @@ fn info_text(
     let output = args.outputdir.clone().unwrap_or_default();
     let report = output.join("result.json");
     admission.record_warnings(&report, warnings);
-    let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
     let standalone = args.selection.is_none() && args.export_3mf.is_none();
-    if standalone && !has_presets {
-        if let Some(project) = admission.project() {
-            let source = project.upward_source().map_err(|error| {
-                slice_error_to_failure(
-                    error,
-                    &report,
-                    #[cfg(target_os = "linux")]
-                    0,
-                )
-            })?;
-            log_standalone_vendors(
-                args,
-                source,
-                #[cfg(target_os = "linux")]
-                &report,
-            )?;
-        } else if args.uptodate {
-            args.diagnostics.uptodate_missing_variants(true, true);
-        }
-    }
+    let only_action = standalone
+        && !args.export_stl
+        && args.export_stls.is_none()
+        && args.export_settings.is_none();
     let initial_upward = crate::compatible_machine::admitted_upward(admission)?;
     if args.orient == Some(1) && all_stl(args) {
         let text = oriented_text(args, orient)?;
@@ -105,7 +87,10 @@ fn info_text(
         .project()
         .is_some_and(|project| !project.is_plain_3mf())
     {
-        let preloaded = admission.take().expect("checked above");
+        let mut preloaded = admission.take().expect("checked above");
+        if args.inputs.len() > 1 {
+            preloaded.followed_by_input();
+        }
         let settings = presets
             .as_ref()
             .map(|p| as_load_settings_files(&p.settings))
@@ -134,8 +119,7 @@ fn info_text(
             &request,
             &refresh_args,
             &mut args.diagnostics,
-        )
-        .map_err(with_initial)?;
+        )?;
         let refreshed = refreshed
             .prepare_cli_saved(args.enable_timelapse)
             .map_err(|error| {
@@ -155,6 +139,9 @@ fn info_text(
         )?;
         (models, upward)
     } else {
+        if only_action {
+            log::presets(args, admission.project(), presets.as_ref(), &report)?;
+        }
         (
             admission.take_models(args, &report, presets.as_ref())?,
             initial_upward,
@@ -355,6 +342,9 @@ pub(super) fn arranged_text(
         )?,
         None => crate::inspect_load::load_models(args, output, models, None)?,
     };
+    if infos.len() < 2 {
+        return Ok(infos.into_values().next().unwrap_or_default());
+    }
     Ok(project
         .objects()
         .iter()

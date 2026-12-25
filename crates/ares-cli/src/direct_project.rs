@@ -158,7 +158,7 @@ pub(super) async fn run(
                         .project()
                         .map_or_else(Vec::new, |p| p.check_downward(*selection, &targets));
                     let upward = presets::admit_invalid_plate(
-                        project,
+                        (project, presets),
                         make_refresh(),
                         files,
                         (
@@ -268,18 +268,9 @@ pub(super) async fn run(
             diagnostics.borrow_mut().project_vendors(
                 source.as_ref(),
                 (&[], &[], None),
-                (refresh.as_deref(), catalog.as_deref()),
+                (refresh.as_deref(), catalog.as_deref(), args.uptodate),
                 None,
             );
-            match refresh.as_deref() {
-                Some(refresh) => diagnostics.borrow_mut().variant_misses(Some(refresh)),
-                None if args.uptodate => {
-                    diagnostics
-                        .borrow_mut()
-                        .uptodate_missing_variants(true, true);
-                }
-                None => {}
-            }
             let mut sink = directory.map_or(PlateSink::Discard, |_| {
                 PlateSink::File(AtomicFileSink::for_plate(output.clone(), &open))
             });

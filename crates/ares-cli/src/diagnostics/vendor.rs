@@ -12,7 +12,7 @@ impl DiagnosticLog {
         &mut self,
         source: Option<&UpwardMachineSource>,
         settings: &ares_core::CliPlatesSettings<'_>,
-        resources: Option<&Path>,
+        (uptodate, resources): (bool, Option<&Path>),
     ) {
         use ares_core::CliPlatesSettings;
         match settings {
@@ -25,37 +25,47 @@ impl DiagnosticLog {
             } => self.project_vendors(
                 source,
                 (settings, filaments, *loaded_sources),
-                (*retained_refresh, None),
+                (*retained_refresh, None, uptodate),
                 resources,
             ),
-            CliPlatesSettings::RetainedRefresh(refresh) => {
-                self.project_vendors(source, (&[], &[], None), (Some(refresh), None), resources);
-                self.variant_misses(Some(refresh));
-            }
-            CliPlatesSettings::Embedded { system_catalog } => {
-                self.project_vendors(source, (&[], &[], None), (None, *system_catalog), resources)
-            }
+            CliPlatesSettings::RetainedRefresh(refresh) => self.project_vendors(
+                source,
+                (&[], &[], None),
+                (Some(refresh), None, uptodate),
+                resources,
+            ),
+            CliPlatesSettings::Embedded { system_catalog } => self.project_vendors(
+                source,
+                (&[], &[], None),
+                (None, *system_catalog, uptodate),
+                resources,
+            ),
             CliPlatesSettings::Catalog { .. } => (),
         }
     }
 
-    pub(crate) fn variant_misses(&mut self, refresh: Option<&NativeRefreshPresets>) {
-        let Some(refresh) = refresh else {
-            return;
+    /// `OrcaSlicer.cpp:3231,3270` refresh the machine and the process that no
+    /// file replaces, so a model without presets logs both.
+    pub(crate) fn variant_misses(
+        &mut self,
+        refresh: Option<&NativeRefreshPresets>,
+        (settings, sources): (&[LoadSettingsFile<'_>], Option<&LoadedPresetSources>),
+    ) {
+        let (machine, process) =
+            refresh.map_or((true, true), |refresh| refresh.missing_variant_config());
+        let replaced = |kind: &str| {
+            sources.is_some_and(|sources| {
+                settings
+                    .iter()
+                    .any(|file| file.config_type(sources).is_ok_and(|found| found == kind))
+            })
         };
-        let (machine, process) = refresh.missing_variant_config();
-        self.uptodate_missing_variants(machine, process);
-    }
-
-    /// `OrcaSlicer.cpp:3062,3212-3243,3390-3395`: `compute_variant_index` logs
-    /// missing extruder variant options under `--uptodate`.
-    pub(crate) fn uptodate_missing_variants(&mut self, machine: bool, process: bool) {
-        if machine {
+        if machine && !replaced("machine") {
             self.error(format_args!(
                 "operator():3062, can not get printer_extruder_variant or printer_extruder_id from new config"
             ));
         }
-        if process {
+        if process && !replaced("process") {
             self.error(format_args!(
                 "operator():3062, can not get print_extruder_variant or print_extruder_id from new config"
             ));
@@ -63,6 +73,28 @@ impl DiagnosticLog {
     }
 
     pub(crate) fn project_vendors(
+        &mut self,
+        source: Option<&UpwardMachineSource>,
+        files: (
+            &[LoadSettingsFile<'_>],
+            &[LoadSettingsFile<'_>],
+            Option<&LoadedPresetSources>,
+        ),
+        (refresh, catalog, uptodate): (
+            Option<&NativeRefreshPresets>,
+            Option<&PresetCatalogHandle>,
+            bool,
+        ),
+        resources: Option<&Path>,
+    ) {
+        self.preset_lookups(source, files, (refresh, catalog), resources);
+        if uptodate && source.is_none_or(|source| source.keeps_compatible_process(files.0, files.2))
+        {
+            self.variant_misses(refresh, (files.0, files.2));
+        }
+    }
+
+    fn preset_lookups(
         &mut self,
         source: Option<&UpwardMachineSource>,
         files: (

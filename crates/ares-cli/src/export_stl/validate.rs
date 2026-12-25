@@ -125,7 +125,7 @@ impl ExportPresets {
                 &as_load_settings_files(&self.filaments),
                 Some(&self.sources),
             ),
-            (None, None),
+            (None, None, false),
             Some(&resources),
         );
         if followed {
