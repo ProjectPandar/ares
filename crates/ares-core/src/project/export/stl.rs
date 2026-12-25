@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::{
-    SavedPlate, invalid, placed_stl_model, project_settings::unsliced_stl_settings,
+    MeshResources, SavedPlate, invalid, placed_stl_model, project_settings::unsliced_stl_settings,
     saved_presets::assign_geometric, write_package, write_project_settings_raw,
 };
 use crate::profiles::entry::load_settings::with_load_settings_source;
@@ -159,7 +159,7 @@ pub fn export_imported_stl_models_3mf_with_custom_gcodes(
         Option<&crate::CustomGCodeInfo>,
     ),
 ) -> Result<Vec<u8>, SliceError> {
-    let single = models.len() == 1;
+    let single = matches!(models, [model] if model.cli_clone_count() == 1);
     let filename = models.first().map_or("", |model| model.volume().name());
     if filename.is_empty() || filename.contains(['/', '\\', '\0']) {
         return Err(invalid(
@@ -196,11 +196,14 @@ pub fn export_imported_stl_models_3mf_with_custom_gcodes(
     };
     with_load_settings_source((input, &[], None), request, None, false, |source| {
         let profile = source.profile.expect("loaded settings profile");
-        let project = if single {
+        let mut project = if single {
             load_and_place_with_arrange_options(&source, profile, arrange)?
         } else {
             load_and_place_export_models(&source, profile, arrange)?
         };
+        if models.iter().any(|model| model.cli_ensure_on_bed) {
+            project.ensure_import_objects_on_bed();
+        }
         if has_presets {
             crate::project_slice::run_preset_stages(
                 &project,
@@ -244,7 +247,7 @@ pub fn export_imported_stl_models_3mf_with_custom_gcodes(
                 None,
                 Vec::new(),
                 Vec::new(),
-                None,
+                MeshResources::for_clones(&model.objects),
                 None,
                 custom_member,
                 Vec::new(),

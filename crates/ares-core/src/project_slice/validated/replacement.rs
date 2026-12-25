@@ -24,7 +24,21 @@ pub(super) fn slice(
     let embedded = loaded.embedded_raw().cloned();
     let orient = context.cli_orient;
     with_load_settings_source(
-        (ProjectInput::Bytes(input), input, embedded.as_ref()),
+        (
+            ProjectInput::ReplacementCliBytes {
+                bytes: input,
+                arrange: context.cli_arrange,
+                allow_rotations: context.cli_arrange_rotations,
+                align_to_y_axis: context.cli_align_to_y_axis,
+                plain_load: false,
+                transforms: context.cli_saved_transforms(),
+                ensure_on_bed: context.cli_ensure_on_bed,
+                skip_objects: context.cli_skip_objects,
+                repetitions: context.cli_repetitions,
+            },
+            input,
+            embedded.as_ref(),
+        ),
         LoadSettingsSliceRequest {
             filename,
             catalog_json: None,

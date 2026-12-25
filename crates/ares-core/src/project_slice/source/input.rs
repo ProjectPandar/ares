@@ -27,6 +27,7 @@ pub(crate) enum ProjectInput<'a> {
         align_to_y_axis: Option<bool>,
         plain_load: bool,
         transforms: &'a [CliSavedProjectTransform],
+        ensure_on_bed: bool,
         skip_objects: &'a [i32],
         repetitions: i32,
     },

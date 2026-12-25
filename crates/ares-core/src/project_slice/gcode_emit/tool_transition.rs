@@ -383,7 +383,7 @@ fn append_filament(
             }
         }
         Err(error) => output.extend_from_slice(
-            format!("\n!!!!! Failed to process the custom G-code template {name}\n{error}!!!!! End of an error report for the custom G-code template {name}\n\n\n").as_bytes(),
+            format!("\n!!!!! Failed to process the custom G-code template {name}\n{error}!!!!! End of an error report for the custom G-code template {name}\n\n").as_bytes(),
         ),
     }
     if let FilamentTemplate::Start { close_mask: true } = invocation {

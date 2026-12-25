@@ -133,13 +133,20 @@ pub(super) fn append(
 pub(super) fn append_compatible_stats(
     output: &mut Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
+    statistics: &FilamentStatistics,
     layer_count: usize,
     total_toolchanges: usize,
 ) {
     if super::tags::Tags::of(traversal).is_bbl() {
         return;
     }
-    output.extend_from_slice(b"; total filament used [g] =\n; total filament cost =\n");
+    output.extend_from_slice(
+        format!(
+            "; total filament used [g] = {:.2}\n; total filament cost = {:.2}\n",
+            statistics.weight, statistics.cost
+        )
+        .as_bytes(),
+    );
     // `GCode.cpp:3539–3542` uses the same non-tower forecast as templates.
     if total_toolchanges > 0 {
         output.extend_from_slice(
@@ -151,61 +158,82 @@ pub(super) fn append_compatible_stats(
     output.extend_from_slice(b"\n\n");
 }
 
+/// `PrintStatistics` totals of the export (`GCode.cpp:3283-3295`).
+#[derive(Default)]
+pub(super) struct FilamentStatistics {
+    weight: f64,
+    cost: f64,
+    /// Wipe tower filament length and cost.
+    pub(super) tower: (f64, f64),
+}
+
+/// `update_print_stats_and_format_filament_stats` (`GCode.cpp:3234-3310`). Post-processing
+/// replaces the values with the processor's own totals.
 pub(super) fn append_filament_stats(
     output: &mut Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
     state: &super::motion::EmitState,
-) -> (f64, f64) {
+) -> FilamentStatistics {
     let filament = &traversal.resolved.views.full.filament.gcode;
-    let mut tower_mm = 0.0;
-    let mut tower_cost = 0.0;
-    // Writer signed counters decide line presence; once present, processor
-    // post-processing replaces the entire configured-width vector.
-    let mut weight_line = false;
-    let mut cost_line = false;
+    let mut statistics = FilamentStatistics::default();
+    let mut lines = [
+        "; filament used [mm] = ",
+        "; filament used [cm3] = ",
+        "; filament used [g] = ",
+        "; filament cost = ",
+    ]
+    .map(|tag| (tag.to_owned(), 0));
     for &id in state.extruders.ids() {
-        let (extruded_volume, mut weight) = state.extruders.statistics(
+        let sharing = state.options.single_extruder_multi_material;
+        let mut used = state.extruders.used_filament(id, &state.extruder, sharing);
+        let (mut volume, density) = state.extruders.volume_and_density(
             id,
             &state.extruder,
             (state.options.filament_area, state.options.filament_density),
-            state.options.single_extruder_multi_material,
+            sharing,
         );
+        let price = float_at(&filament.filament_cost, id);
         if let Some(tower) = &state.wipe_tower {
-            let used = state.extruders.used_filament(
-                id,
-                &state.extruder,
-                state.options.single_extruder_multi_material,
-            );
             let tower_used = tower.used_filament(id);
-            // GCode.cpp:3251–3253,3281–3282 uses the writer's counters;
-            // the volume increment multiplies two floats before promotion.
-            tower_mm += (used + tower_used) - used;
-            let with_tower = extruded_volume + f64::from(tower_used as f32 * 2.4052_f32);
-            tower_cost += (with_tower - extruded_volume)
-                * float_at(&filament.filament_density, id)
-                * 0.001
-                * float_at(&filament.filament_cost, id)
-                * 0.001;
-            let diameter = float_at(&filament.filament_diameter, id);
-            let volume = (used + tower_used) * (diameter * diameter * std::f64::consts::PI / 4.0);
-            weight = volume * float_at(&filament.filament_density, id) * 0.001;
+            let (own_used, own_volume) = (used, volume);
+            used += tower_used;
+            // The increment multiplies two floats before promotion.
+            volume += f64::from(tower_used as f32 * 2.4052_f32);
+            statistics.tower.0 += used - own_used;
+            statistics.tower.1 += (volume - own_volume) * density * 0.001 * price * 0.001;
         }
+        let weight = volume * density * 0.001;
+        let cost = weight * price * 0.001;
+        let [mm, cm3, grams, costs] = &mut lines;
+        append_filament_value(mm, id, used);
+        append_filament_value(cm3, id, volume * 0.001);
         if weight > 0.0 {
-            weight_line = true;
-            cost_line |= weight * float_at(&filament.filament_cost, id) * 0.001 > 0.0;
+            statistics.weight += weight;
+            append_filament_value(grams, id, weight);
+            if cost > 0.0 {
+                statistics.cost += cost;
+                append_filament_value(costs, id, cost);
+            }
         }
     }
-    if !state.extruders.ids().is_empty() {
-        let mut stats = String::from("; filament used [mm] =\n; filament used [cm3] =\n");
-        if weight_line {
-            stats.push_str("; filament used [g] =\n");
-        }
-        if cost_line {
-            stats.push_str("; filament cost =\n");
-        }
-        output.extend_from_slice(stats.as_bytes());
+    for (line, _) in lines.iter().filter(|(_, count)| *count > 0) {
+        output.extend_from_slice(line.as_bytes());
+        output.push(b'\n');
     }
-    (tower_mm, tower_cost)
+    statistics
+}
+
+fn append_filament_value((line, count): &mut (String, usize), id: usize, value: f64) {
+    // Fill in the non-printing extruders with zeros.
+    while *count < id {
+        line.push_str(if *count > 0 { ", 0" } else { "0" });
+        *count += 1;
+    }
+    if *count > 0 {
+        line.push_str(", ");
+    }
+    line.push_str(&format!("{value:.2}"));
+    *count += 1;
 }
 
 fn float_at(values: &crate::OrcaFloats, index: usize) -> f64 {
@@ -288,7 +316,7 @@ fn append_template(
             state.record_template_failure(template_name, &error);
             output.extend_from_slice(
                 format!(
-                    "\n!!!!! Failed to process the custom G-code template {template_name}\n{error}!!!!! End of an error report for the custom G-code template {template_name}\n\n\n"
+                    "\n!!!!! Failed to process the custom G-code template {template_name}\n{error}!!!!! End of an error report for the custom G-code template {template_name}\n\n"
                 )
                 .as_bytes(),
             );
@@ -301,7 +329,7 @@ fn append_template(
     if let Err(error) = super::motion::apply_writer_state(template_name, config, &rendered, state) {
         output.extend_from_slice(
             format!(
-                "\n!!!!! Failed to process the custom G-code template {template_name}\n{error}!!!!! End of an error report for the custom G-code template {template_name}\n\n\n"
+                "\n!!!!! Failed to process the custom G-code template {template_name}\n{error}!!!!! End of an error report for the custom G-code template {template_name}\n\n"
             )
             .as_bytes(),
         );

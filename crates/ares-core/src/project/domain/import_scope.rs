@@ -40,6 +40,22 @@ impl Project {
         objects
     }
 
+    /// The `ObjectBase` ids of the objects `selected` leaves out: before each object it
+    /// lists, and in total.
+    fn skipped_object_ids(&self, selected: &PlateMetadata) -> Vec<u32> {
+        let mut skipped = 0;
+        let mut ids = Vec::new();
+        for object in &self.objects {
+            if selected.lists_object(object.id()) {
+                ids.push(skipped);
+            } else if !object.import_instances.is_empty() {
+                skipped += 3 + object.import_instances.len() as u32;
+            }
+        }
+        ids.push(skipped);
+        ids
+    }
+
     /// Scope the loaded model before profile placement; retain full grid metadata.
     pub(crate) fn prepare_import_scope(&mut self, plate: Option<u32>) {
         // Invalid plate errors stay at the existing final selection boundary;
@@ -52,15 +68,7 @@ impl Project {
         };
         let id = selected.id();
         if self.import_scope != ImportScope::Plate(id) {
-            self.import_skipped_ids += self
-                .objects
-                .iter()
-                .filter(|object| !selected.lists_object(object.id()))
-                .map(|object| match object.import_instances.len() {
-                    0 => 0,
-                    count => 3 + count as u32,
-                })
-                .sum::<u32>();
+            self.import_skipped_ids = self.skipped_object_ids(selected);
         }
         self.objects = self.selected_import_objects(selected);
         self.import_scope = ImportScope::Plate(id);

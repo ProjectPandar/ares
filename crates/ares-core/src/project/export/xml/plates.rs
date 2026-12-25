@@ -12,7 +12,8 @@ pub(super) fn object_entries(instances: &[PlateInstance]) -> String {
         let name = quick_xml::escape::escape(&instance.name);
         writeln!(
             object_entries,
-            "    <object identify_id=\"{identify_id}\" name=\"{name}\" skipped=\"false\" />"
+            "    <object identify_id=\"{identify_id}\" name=\"{name}\" skipped=\"{}\" />",
+            instance.skipped
         )
         .unwrap();
     }

@@ -338,6 +338,7 @@ impl CliFailure {
                 family.wall_loops = report.wall_loops;
                 family.sparse_infill_density = report.sparse_infill_density;
             }
+            let warnings = std::mem::take(&mut family.warnings);
             for (id, report) in completed {
                 family
                     .completed
@@ -348,6 +349,7 @@ impl CliFailure {
                     .warnings
                     .extend(crate::result_json::slicing_warnings(id, report.warnings));
             }
+            family.warnings.extend(warnings);
             family
                 .warnings
                 .extend(crate::result_json::slicing_warnings(plate, report.warnings));

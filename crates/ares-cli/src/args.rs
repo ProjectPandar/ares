@@ -166,6 +166,7 @@ pub(crate) enum Commands {
 
 #[derive(clap::Args)]
 #[command(group(ArgGroup::new("slice_destination").args(["outputdir", "export_3mf"]).multiple(true)))]
+#[command(group(ArgGroup::new("slice_or_project").args(["selection", "export_3mf"]).multiple(true)))]
 #[command(group(ArgGroup::new("model_export").args(["export_3mf", "export_stl", "export_stls"])))]
 pub(crate) struct DirectSliceArgs {
     #[command(flatten)]
@@ -190,16 +191,31 @@ pub(crate) struct DirectSliceArgs {
     )]
     pub(crate) selection: Option<i32>,
     /// Repeat the model COUNT times. Counts at or below 1 leave it unchanged.
-    #[arg(long, allow_hyphen_values = true, overrides_with = "repetitions",
-        requires = "selection", conflicts_with_all = ["export_3mf", "export_settings"])]
+    #[arg(
+        long,
+        allow_hyphen_values = true,
+        overrides_with = "repetitions",
+        requires = "slice_or_project",
+        conflicts_with = "export_settings"
+    )]
     pub(crate) repetitions: Option<i32>,
     /// Skip direct STL instances matching these loaded object IDs.
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true, requires = "selection",
-        conflicts_with_all = ["export_3mf", "export_settings"])]
+    #[arg(
+        long,
+        value_delimiter = ',',
+        allow_hyphen_values = true,
+        requires = "slice_or_project",
+        conflicts_with = "export_settings"
+    )]
     pub(crate) skip_objects: Vec<i32>,
     /// One signed object count per STL input for direct slicing.
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true, requires = "selection",
-        conflicts_with_all = ["export_3mf", "export_settings"])]
+    #[arg(
+        long,
+        value_delimiter = ',',
+        allow_hyphen_values = true,
+        requires = "slice_or_project",
+        conflicts_with = "export_settings"
+    )]
     pub(crate) clone_objects: Vec<i32>,
     /// Data directory for slicing and export preset lookup.
     #[arg(long, allow_hyphen_values = true, value_parser = OsStringValueParser::new().map(PathBuf::from))]

@@ -88,9 +88,8 @@ pub(super) fn finish_to_sink(
             tags: state.tags,
             layer: 0,
         });
-    // Upstream throws after emit when any custom template failed
-    // (`GCode.cpp:3637-3645` — `failed_templates` collected via
-    // `placeholder_parser_process` `GCode.cpp:3920-3933`).
+    // `check_placeholder_parser_failed` (`GCode.cpp:5040`) throws for the templates collected
+    // via `placeholder_parser_process` (`GCode.cpp:3920-3933`).
     if !state.failed_templates.is_empty() {
         // Native already processed the emitted lines before throwing (GCode.cpp:2963–2968).
         if config.diagnostics.is_some() {
@@ -98,6 +97,7 @@ pub(super) fn finish_to_sink(
         }
         return Err(template_failure::from_failed_templates(
             &state.failed_templates,
+            (!state.stopped_by_template).then_some(output),
             traversal,
         ));
     }

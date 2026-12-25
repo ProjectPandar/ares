@@ -1,16 +1,16 @@
 mod options;
-mod plates;
 
 pub(super) use options::auto_arrange_saved;
 
 use std::path::Path;
 
 use ares_core::{
-    CliSavedSlicedProject, CliUpwardMachine, ConfigOverrides, LoadSettingsRequest,
-    NativeRefreshPresets, SavedSlicedReplacement, SliceError, SlicedPlate, UpwardMachineInput,
+    CliPlateFailure, CliPlateFailureKind, CliSavedSlicedProject, CliUpwardMachine, ConfigOverrides,
+    LoadSettingsRequest, NativeRefreshPresets, SavedSlicedReplacement, SliceError,
+    UpwardMachineInput,
 };
 
-use crate::{CliFailure, PositionalWarnings, args::DirectSliceArgs};
+use crate::{CliFailure, PositionalWarnings, args::DirectSliceArgs, direct_stl::repetitions};
 
 use super::options::ExportReports;
 
@@ -34,11 +34,6 @@ pub(super) fn export(
         Ok(project) => project,
         Err(error) => return Ok(Err(error)),
     };
-    let selected = args.selection == Some(1)
-        && !args.min_save
-        && !args.uptodate
-        && presets.settings.is_empty()
-        && presets.filaments.is_empty();
     if let Some(plate) = args.selection.filter(|&plate| plate > 0) {
         project
             .check_selected_import(plate as u32)
@@ -155,10 +150,18 @@ pub(super) fn export(
             .with_upward_report(std::mem::take(upward_report))
             .with_downward_report(project.check_downward(selection, &targets)));
     }
+    if selection == 0 {
+        repetitions::admit(args, version_report)?;
+    }
     if let Err(error) = project.validate_plate_selection(selection) {
         *downward_report = project.check_downward(selection, &targets);
         if let SliceError::InvalidPlateSelection { selection, total } = &error {
-            args.diagnostics.invalid_plate_selection(*selection, *total);
+            if repetitions::active(args.repetitions) && *selection > 0 {
+                args.diagnostics
+                    .repetitions_invalid_plate(*selection, *total);
+            } else {
+                args.diagnostics.invalid_plate_selection(*selection, *total);
+            }
         }
         return Ok(Err(error));
     }
@@ -196,7 +199,11 @@ pub(super) fn export(
             metadata: &metadata,
             no_check,
             strict: strict_mode,
+            allow_mix_temp: args.allow_mix_temp,
             orient: args.orient == Some(1),
+            skip_objects: &args.skip_objects,
+            repetitions: args.repetitions.unwrap_or(1),
+            ensure_on_bed: args.ensure_on_bed == Some(true),
             enable_timelapse: args.enable_timelapse,
             max_triangle_count: args.mtcpp.unwrap_or_default(),
             export_slicedata: export_slicedata.as_deref(),
@@ -226,88 +233,9 @@ pub(super) fn export(
     let context = crate::progress_pipe::with_callback(context, &mut progress);
     #[cfg(not(target_os = "linux"))]
     let _ = pipe;
-    if selected && project.has_single_saved_plate() {
-        let mut plate = SlicedPlate::default();
-        let loose = args.outputdir.as_ref().map(|dir| dir.join("plate_1.gcode"));
-        let output_name = std::cell::RefCell::new(None);
-        let context = if loose.as_ref().is_some_and(|path| path.is_dir()) {
-            context.with_gcode_filename(filename, &output_name)
-        } else {
-            context
-        };
-        let cache_failure = std::cell::RefCell::new(None);
-        let result = project.export_single_plate_with_gcode(
-            filename,
-            (catalog, upward),
-            (context, &mut plate, overrides),
-            |id, bytes, plate| {
-                if let Some(path) = &loose {
-                    crate::gcode_file_sink::write_loose_gcode(
-                        output_name.borrow().as_ref(),
-                        path,
-                        bytes,
-                        (id, plate),
-                        &mut diagnostics.borrow_mut(),
-                    )?;
-                }
-                crate::slice_cache::export_plate(
-                    (
-                        export_slicedata.as_deref(),
-                        id,
-                        version_report,
-                        plate,
-                        tab_slicedata,
-                    ),
-                    &mut cache_failure.borrow_mut(),
-                )
-            },
-        );
-        let diagnostics = diagnostics.into_inner();
-        if let Some(failure) = cache_failure.into_inner() {
-            return Err(failure
-                .with_upward_report(std::mem::take(upward_report))
-                .with_downward_report(std::mem::take(downward_report)));
-        }
-        if matches!(result, Ok(_) | Err(SliceError::SlicingWarningsRejected)) {
-            crate::failure::slicing::check_direct(
-                (diagnostics, no_check, strict_mode),
-                #[cfg(target_os = "linux")]
-                version_report,
-                (1, &plate),
-                upward_report,
-            )
-            .map_err(|failure| failure.with_downward_report(downward_report.clone()))?;
-        }
-        let error = match result {
-            Ok(bytes) => {
-                completed.push((1, plate));
-                crate::settings_export::finish(pending)?;
-                #[cfg(target_os = "linux")]
-                pipe.plate_finished();
-                return Ok(Ok(bytes));
-            }
-            Err(error) => error,
-        };
-        let error = plates::single_plate_error(
-            error,
-            plate,
-            (diagnostics, no_check),
-            plates::SinglePlatePaths {
-                version_report,
-                loose: loose.as_deref(),
-                outputdir: args.outputdir.as_deref(),
-                output_name: output_name.borrow().as_ref(),
-            },
-            (
-                std::mem::take(upward_report),
-                std::mem::take(downward_report),
-            ),
-        )?;
-        return Ok(Err(error));
-    }
     let output_name = std::cell::RefCell::new(None);
+    let cache_failure = std::cell::RefCell::new(None);
     let context = context.with_gcode_filename(filename, &output_name);
-    let rejected = std::cell::RefCell::new(None);
     let result = project.export_with_report(
         (filename, args.min_save),
         (
@@ -324,28 +252,15 @@ pub(super) fn export(
         ),
         (selection, context, completed, overrides),
         |id, bytes, plate| {
-            let mut diagnostics = diagnostics.borrow_mut();
-            if let Err(failure) = crate::failure::slicing::check_direct(
-                (&mut diagnostics, no_check, strict_mode),
-                #[cfg(target_os = "linux")]
-                version_report,
-                (id, plate),
-                &[],
-            ) {
-                *rejected.borrow_mut() = Some(failure);
-                return Err(SliceError::SlicingWarningsRejected);
-            }
-            if let Some(directory) = &args.outputdir {
-                let path = directory.join(format!("plate_{id}.gcode"));
-                let name = output_name.borrow();
-                crate::gcode_file_sink::write_loose_gcode(
-                    name.as_ref().filter(|_| path.is_dir()),
-                    &path,
-                    bytes,
-                    (id, plate),
-                    &mut diagnostics,
-                )?;
-            }
+            super::archive::publish_plate(
+                (
+                    args.outputdir.as_deref(),
+                    output_name.borrow().as_ref(),
+                    &mut diagnostics.borrow_mut(),
+                ),
+                (id, bytes, plate),
+                (no_check, strict_mode),
+            )?;
             crate::slice_cache::export_plate(
                 (
                     export_slicedata.as_deref(),
@@ -354,7 +269,7 @@ pub(super) fn export(
                     plate,
                     tab_slicedata,
                 ),
-                &mut rejected.borrow_mut(),
+                &mut cache_failure.borrow_mut(),
             )?;
             #[cfg(target_os = "linux")]
             {
@@ -367,21 +282,45 @@ pub(super) fn export(
         },
     );
     let diagnostics = diagnostics.into_inner();
-    match result {
+    if let Some(failure) = cache_failure.into_inner() {
+        return Err(failure
+            .with_upward_report(std::mem::take(upward_report))
+            .with_downward_report(std::mem::take(downward_report)));
+    }
+    let CliPlateFailure {
+        kind,
+        plate,
+        report,
+    } = match result {
         Ok(bytes) => {
             crate::settings_export::finish(pending)?;
-            Ok(Ok(bytes))
+            return Ok(Ok(bytes));
         }
-        Err(failure) => Err(plates::failure(
-            failure,
-            rejected.into_inner(),
-            (diagnostics, no_check, strict_mode),
+        Err(failure) => failure,
+    };
+    let CliPlateFailureKind::Slice(error) = kind else {
+        return Err(CliFailure::invalid_slice_selection(
+            #[cfg(target_os = "linux")]
             version_report,
-            (
-                std::mem::take(upward_report),
-                std::mem::take(downward_report),
-                std::mem::take(completed),
-            ),
-        )),
+        ));
+    };
+    if matches!(
+        *error,
+        SliceError::InvalidInput(_) | SliceError::UnsupportedProjectFeature(_)
+    ) {
+        return Ok(Err(*error));
     }
+    Err(crate::failure::plate::plate_failure(
+        *error,
+        version_report,
+        (plate, *report, std::mem::take(completed)),
+        (
+            diagnostics,
+            args.outputdir.as_deref(),
+            output_name.borrow().as_ref(),
+        ),
+        (no_check, strict_mode),
+    )
+    .with_upward_report(std::mem::take(upward_report))
+    .with_downward_report(std::mem::take(downward_report)))
 }

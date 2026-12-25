@@ -15,13 +15,35 @@ pub(super) struct PlacedPlates {
     pub(super) settings: Vec<EffectivePlate>,
     pub(super) custom_gcodes: (super::custom_gcodes::CustomGCodePlates, String, String),
     members: BTreeMap<u32, Vec<PlateInstance>>,
+    object_ids: BTreeMap<u32, usize>,
     pub(super) arranged: bool,
 }
 
 impl PlacedPlates {
     /// `bbs_3mf.cpp:8825-8869` numbers the objects of a plate and the copies of each object.
-    pub(super) fn members(&self, plate: u32, gcode_names: bool) -> Vec<PlateInstance> {
+    pub(super) fn members(
+        &self,
+        plate: u32,
+        gcode_names: bool,
+        model_order: &[u32],
+        sliced: &[PlateInstance],
+    ) -> Vec<PlateInstance> {
         let mut members = self.members[&plate].clone();
+        for instance in sliced.iter().filter(|instance| instance.skipped) {
+            let Some(model_index) = model_order
+                .get(instance.model_index)
+                .and_then(|id| self.object_ids.get(id))
+                .copied()
+            else {
+                continue;
+            };
+            if let Some(member) = members.iter_mut().find(|member| {
+                member.model_index == model_index
+                    && member.instance_index == instance.instance_index
+            }) {
+                member.skipped = true;
+            }
+        }
         if !gcode_names {
             return members;
         }
@@ -42,7 +64,7 @@ impl PlacedPlates {
 /// alike. Objects that the selected import left out have no record.
 pub(super) fn place_model(
     project: &crate::Project,
-    object_ids: &BTreeMap<u32, usize>,
+    object_ids: BTreeMap<u32, usize>,
     model: &mut SavedModel,
     overrides: &ConfigOverrides,
 ) -> PlacedPlates {
@@ -78,6 +100,7 @@ pub(super) fn place_model(
                         .transform,
                     identify_id,
                     name: object.name().to_owned(),
+                    skipped: object.instances()[instance_index as usize].skipped(),
                 })
             })
             .collect();
@@ -98,6 +121,7 @@ pub(super) fn place_model(
         settings,
         custom_gcodes: super::custom_gcodes::archive_inputs(project),
         members,
+        object_ids,
         arranged: project.cli_plate_placement == CliPlatePlacement::Arranged,
     }
 }

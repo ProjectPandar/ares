@@ -4,19 +4,17 @@ use ares_core::SliceError;
 
 use crate::{CliFailure, args::DirectSliceArgs};
 
-use super::{model, stl};
+use super::model;
 
 pub(super) struct ExportErrorContext<'a> {
     pub(super) args: &'a mut DirectSliceArgs,
     pub(super) output: &'a Path,
     pub(super) version_report: &'a Path,
-    pub(super) loose_gcode: Option<&'a Path>,
     pub(super) sliced: bool,
     pub(super) stl: bool,
     pub(super) stl_selected: bool,
     pub(super) saved_zero: bool,
-    pub(super) plain_input: bool,
-    pub(super) publish_stl_gcode: bool,
+    pub(super) plain_sliced: bool,
     pub(super) unsliced_export: bool,
     pub(super) upward_report: Vec<String>,
     pub(super) downward_report: Vec<String>,
@@ -37,7 +35,8 @@ pub(super) fn map_export_error(err: SliceError, mut ctx: ExportErrorContext<'_>)
         | SliceError::EmptyVolumeBeforeApply
         | SliceError::NoSuitableObjects(_)
         | SliceError::EmptySelectedPlate
-            if ctx.sliced && ((ctx.stl && !ctx.stl_selected) || ctx.saved_zero) =>
+            if ctx.sliced
+                && ((ctx.stl && !ctx.stl_selected) || ctx.plain_sliced || ctx.saved_zero) =>
         {
             slice_failure(err, ctx.output, u32::from(!ctx.stl))
         }
@@ -46,30 +45,27 @@ pub(super) fn map_export_error(err: SliceError, mut ctx: ExportErrorContext<'_>)
                 .with_upward_report(std::mem::take(&mut ctx.upward_report))
                 .with_downward_report(std::mem::take(&mut ctx.downward_report))
         }
-        SliceError::Slicing { .. } | SliceError::WipeTowerOutsidePrintableArea { .. }
-            if ctx.args.outputdir.is_some() && (ctx.plain_input || ctx.publish_stl_gcode) =>
-        {
-            slice_failure(err, ctx.output, 0)
-        }
         SliceError::Validate { .. } => crate::failure::slice_error_to_failure_staged(
             err,
             ctx.output,
             #[cfg(target_os = "linux")]
             1,
         ),
-        SliceError::ToolpathOutsidePrintableArea { .. } => {
-            stl::retained_gcode_failure(err, ctx.loose_gcode, ctx.version_report)
-        }
         SliceError::InvalidValuesInProject(_) if ctx.unsliced_export => {
             slice_failure(err, ctx.version_report, 0)
         }
-        SliceError::InvalidValuesInProject(_) if ctx.sliced && !ctx.stl => {
-            slice_failure(err, ctx.version_report, 0)
-                .with_upward_report(std::mem::take(&mut ctx.upward_report))
-                .with_downward_report(std::mem::take(&mut ctx.downward_report))
-        }
-        SliceError::PartlyOutside(_) => slice_failure(err, ctx.output, u32::from(ctx.stl)),
+        SliceError::InvalidValuesInProject(_) => slice_failure(err, ctx.output, 0)
+            .with_upward_report(std::mem::take(&mut ctx.upward_report))
+            .with_downward_report(std::mem::take(&mut ctx.downward_report)),
+        SliceError::NoPrintableObjectsAfterSkip { .. } => slice_failure(err, ctx.output, 1),
+        SliceError::PartlyOutside(_) => slice_failure(err, ctx.output, u32::from(ctx.sliced)),
         SliceError::InvalidPrinterTechnology => slice_failure(err, ctx.output, 0),
+        SliceError::InvalidScaleRatio(_) => {
+            ctx.args
+                .diagnostics
+                .error(format_args!("Invalid params:{err}"));
+            slice_failure(err, ctx.version_report, 0)
+        }
         SliceError::ProcessNotCompatible => {
             ctx.args.diagnostics.process_not_compatible();
             slice_failure(err, ctx.output, 0)

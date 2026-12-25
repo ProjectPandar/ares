@@ -153,14 +153,6 @@ impl SliceLog<'_, '_> {
         }
     }
 }
-
-pub(super) fn prepare_parent(
-    directory: Option<&Path>,
-    diagnostics: &RefCell<Option<&mut DiagnosticLog>>,
-) -> Result<(), io::Error> {
-    crate::gcode_file_sink::prepare_parent(directory, diagnostics.borrow_mut().as_deref_mut())
-}
-
 pub(super) fn load_retained_refresh(
     args: &mut PlateOptions<'_>,
     source: &ares_core::UpwardMachineSource,

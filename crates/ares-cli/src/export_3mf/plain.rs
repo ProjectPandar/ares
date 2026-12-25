@@ -1,6 +1,12 @@
 use std::path::Path;
 
-use crate::{args::DirectSliceArgs, failure::CliFailure};
+use crate::{
+    args::DirectSliceArgs,
+    failure::{
+        CliFailure,
+        plate::{is_plate_error, plate_failure},
+    },
+};
 use ares_core::{
     CliPresetProject, LoadSettingsRequest, LoadSettingsSliceRequest, SliceError, SlicedPlate,
     SlicerContext,
@@ -48,22 +54,38 @@ pub(super) fn export(
             total: model.objects().len(),
         }));
     }
+    crate::direct_stl::repetitions::admit(args, report)?;
     let resources = crate::installed_resources::resolve(None)?;
     let catalog = crate::project_presets::sliced_export_catalog(&resources, None, None)?;
+    let strict = args.strict_enabled();
+    let no_check = args.slice_no_check();
+    let capture_slicedata = args.slice_export_slicedata().is_some();
+    let load_slicedata = crate::slice_cache::load_payload(args.slice_load_slicedata());
     let fallbacks = std::cell::RefCell::new(Vec::new());
     let log_slicedata = |event| fallbacks.borrow_mut().push(event);
+    let mut log_warning = |warning: &ares_core::ValidationWarning| {
+        // OrcaSlicer.cpp:7043-7046.
+        args.diagnostics
+            .warning(format_args!("got warnings: {}", warning.message));
+    };
     let context = SlicerContext::new(0)
         .with_normative_check(args.project_actions.normative_check)
         .with_skip_modified_gcodes(args.project_actions.skip_modified_gcodes)
-        .with_slicedata_capture(args.slice_export_slicedata().is_some())
-        .with_slicedata_load(crate::slice_cache::load_payload(
-            args.slice_load_slicedata(),
-        ))
+        .with_slicedata_capture(capture_slicedata)
+        .with_slicedata_load(load_slicedata)
         .with_cli_slicedata_fallback(&log_slicedata)
+        .with_no_check(no_check)
+        .with_allow_mix_temp(args.allow_mix_temp)
+        .with_cli_path_conflict_check()
+        .with_cli_warning_admission(strict)
+        .with_validation_warning(&mut log_warning)
         .with_cli_arrange_mode(args.arrange.core_mode())
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
         .with_cli_load_placement(true)
+        .with_cli_skip_objects(&args.skip_objects)
+        .with_cli_ensure_on_bed(args.ensure_on_bed == Some(true))
+        .with_cli_saved_transforms(args.saved_transform.ordered())
         .with_enable_timelapse(args.enable_timelapse)
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
     let context = match custom_gcodes {
@@ -89,23 +111,27 @@ pub(super) fn export(
     for event in fallbacks.into_inner() {
         args.diagnostics.slicedata_load_fallback(event);
     }
-    let processed = match processed {
+    let sliced = processed.and_then(|processed| {
+        super::archive::publish_plate(
+            (args.outputdir.as_deref(), None, &mut args.diagnostics),
+            (1, &processed.gcode, plate),
+            (no_check, strict),
+        )?;
+        Ok(processed)
+    });
+    let processed = match sliced {
         Ok(processed) => processed,
+        Err(error) if is_plate_error(&error) => {
+            return Err(plate_failure(
+                error,
+                report,
+                (1, std::mem::take(plate), Vec::new()),
+                (&mut args.diagnostics, args.outputdir.as_deref(), None),
+                (no_check, strict),
+            ));
+        }
         Err(error) => return Ok(Err(error)),
     };
-    if args.outputdir.is_some() {
-        let path = report.with_file_name("plate_1.gcode");
-        if let Err(error) = crate::gcode_file_sink::write_loose_gcode(
-            None,
-            &path,
-            &processed.gcode,
-            (1, plate),
-            &mut args.diagnostics,
-        ) {
-            args.diagnostics.project_slice_error(None, 1, &error);
-            return Ok(Err(error));
-        }
-    }
     crate::slice_cache::export(
         args.slice_export_slicedata(),
         1,

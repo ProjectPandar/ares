@@ -21,6 +21,8 @@ pub(super) struct Mesh {
     pub paint_fuzzy_skin: FacetsAnnotation,
     pub use_f32_vertices: bool,
     pub source_offset: [f64; 3],
+    /// The loaded mesh, shared by the clones of one CLI input.
+    pub loaded: Option<crate::ProjectMesh>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -95,7 +97,7 @@ impl Object {
         // scaled volume offset remains in the double-precision transform.
         let volume_transform = volume.transform();
         let mesh = Mesh {
-            name: name.to_owned(),
+            name: volume.name().to_owned(),
             vertices: volume
                 .mesh()
                 .vertices()
@@ -117,6 +119,7 @@ impl Object {
             source_offset: source_offset
                 .unwrap_or_else(|| volume.stl_source_offset())
                 .map(f64::from),
+            loaded: Some(volume.mesh().clone()),
         };
         let metadata = volume.converted_from().map(|unit| Metadata {
             key: match unit {
@@ -144,7 +147,7 @@ impl Object {
                 mesh,
                 transform: volume_transform,
                 matrix: volume_transform,
-                source_file: name.to_owned(),
+                source_file: volume.name().to_owned(),
                 source_object: 0,
                 source_volume: 0,
                 precise_source_offsets: false,

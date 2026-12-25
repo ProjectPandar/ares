@@ -81,6 +81,8 @@ pub enum SliceError {
         support_count: usize,
         palette_count: usize,
     },
+    /// A `--scale` factor that is not positive (`OrcaSlicer.cpp:5143-5149`).
+    InvalidScaleRatio(f32),
     /// Resolved non-FFF technology (`OrcaSlicer.cpp:3619,3627-3633`).
     InvalidPrinterTechnology,
     /// `CLI_POSTPROCESS_NOT_SUPPORTED` (`Utils.hpp:44`): a 3MF whose
@@ -169,6 +171,9 @@ pub enum SliceError {
     },
     CustomGCode {
         message: String,
+        /// The unprocessed export that stays staged when the last check raises the error
+        /// (`GCode.cpp:2965–2967`); an earlier check removes it (`GCode.cpp:2944–2949`).
+        staged: Option<Vec<u8>>,
         plate_index: u32,
         layer_height: f64,
         wall_loops: i32,

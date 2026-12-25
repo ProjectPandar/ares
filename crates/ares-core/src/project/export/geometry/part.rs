@@ -30,17 +30,7 @@ impl Part {
             *offset = loaded.unwrap_or(*offset);
         }
         self.precise_source_offsets = true;
-        let key = if source.converted_from_inches {
-            "source_in_inches"
-        } else if source.converted_from_meters {
-            "source_in_meters"
-        } else {
-            return;
-        };
-        self.metadata.push(Metadata {
-            key: key.into(),
-            value: "1".into(),
-        });
+        self.metadata.extend(source.unit_metadata());
     }
     pub(in crate::project::export) fn strip_source_directory(&mut self) {
         // bbs_3mf.cpp:8249–8259,8374–8387: write the basename.
