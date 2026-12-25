@@ -48,6 +48,9 @@ mod b5_zaa_min_z;
 #[path = "sweep_parity/b6_archive_empty_footprint.rs"]
 mod b6_archive_empty_footprint;
 
+#[path = "sweep_parity/stock_project_archives.rs"]
+mod stock_project_archives;
+
 #[path = "sweep_parity/nil_flow_ratio.rs"]
 mod nil_flow_ratio;
 

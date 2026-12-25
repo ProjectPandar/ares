@@ -32,6 +32,15 @@ fn three_mf_with_unnamed_zip_member_matches_native_gcode() {
 }
 
 #[test]
+fn three_mf_with_directory_zip_member_matches_native_gcode() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let native = NativeCase::slice_live(&runner, &with_member("3D/"), "3mf-directory-zip-member-");
+    native.compare(GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0));
+}
+
+#[test]
 fn three_mf_with_traversal_member_is_rejected() {
     let project = with_member("../unused.txt");
     let root = tempfile::Builder::new()
