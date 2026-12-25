@@ -76,3 +76,13 @@ fn saved_instance_listed_on_another_plate_matches_native() {
         None,
     );
 }
+
+#[test]
+fn saved_plate_with_its_own_print_sequence_arranges_like_native() {
+    compare(
+        "sweep-saved-plate-sequence-",
+        "saved-plate-membership/plate-print-sequence.3mf",
+        &["--arrange", "1"],
+        None,
+    );
+}
