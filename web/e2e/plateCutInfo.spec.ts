@@ -87,6 +87,7 @@ test("The connectors of a cut are one row, and deleting it offers to delete them
   await expect(dialog(page)).toContainText("Delete connector from object which is a part of cut");
   await expect(dialog(page)).toContainText("This action will break a cut correspondence.");
   await expect(dialog(page)).toContainText("you can delete all connectors from all related objects.");
+  await expect(answer(page, "Cancel")).toBeFocused();
   await answer(page, "Cancel").click();
   await expect(dialog(page)).toBeHidden();
   expect(await model(page)).toEqual(CUT);
@@ -149,4 +150,103 @@ test("The object menu invalidates the cut info of a cut object only", async ({ p
   await expect.poll(() => model(page)).toEqual({ types: CUT.types, isCut: [false, false, false] });
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => model(page)).toEqual(CUT);
+});
+
+const HALF = { types: [["ModelPart"], ["ModelPart", "ModelPart", "NegativeVolume"]], isCut: [false, false] };
+const DELETE_WARNING = [
+  "Delete object which is a part of cut object",
+  "You are trying to delete an object which is a part of a cut object.",
+  "This action will break a cut correspondence.",
+  "After that, model consistency can't be guaranteed.",
+];
+
+test("Deleting an object of a cut asks first and frees the other half", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openCutProject(page);
+  const menuDelete = async (row: number) => {
+    await rows(page).nth(row).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  };
+  await menuDelete(UPPER);
+  for (const text of DELETE_WARNING) await expect(dialog(page)).toContainText(text);
+  await expect(answer(page, "Cancel")).toBeFocused();
+  await answer(page, "Cancel").click();
+  await expect(dialog(page)).toBeHidden();
+  expect(await model(page)).toEqual(CUT);
+
+  await menuDelete(UPPER);
+  await answer(page, "Delete").click();
+  await expect.poll(() => model(page)).toEqual(HALF);
+  await expect(connectors(page)).toHaveCount(0);
+
+  // Undo restores the deleted half and cut correspondence; redo deletes it again.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => model(page)).toEqual(CUT);
+  await page.keyboard.press("ControlOrMeta+y");
+  await expect.poll(() => model(page)).toEqual(HALF);
+  await expect(connectors(page)).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => model(page)).toEqual(CUT);
+
+  // Deleting only a part of the cut object still opens the part dialog and keeps the cut.
+  await expand(page, LOWER);
+  await expect(connectors(page)).toHaveCount(1);
+  await parts(page).nth(1).click();
+  await page.keyboard.press("Delete");
+  await expect(dialog(page)).toContainText("Delete solid part from object which is a part of cut");
+  await answer(page, "Cancel").click();
+  await expect(dialog(page)).toBeHidden();
+  expect(await model(page)).toEqual(CUT);
+
+  await rows(page).nth(UPPER).click();
+  await page.keyboard.press("Delete");
+  await expect(dialog(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toBeHidden();
+  expect(await model(page)).toEqual(CUT);
+  await page.keyboard.press("Delete");
+  await expect(dialog(page)).toBeVisible();
+  await answer(page, "Delete").click();
+  await expect.poll(() => model(page)).toEqual(HALF);
+
+  // The half that stays is no longer a cut object: its peg is a plain part, and deleting a part or the object asks nothing.
+  await expect(connectors(page)).toHaveCount(0);
+  await expect(parts(page)).toHaveCount(3);
+  await parts(page).nth(2).click();
+  await page.keyboard.press("Delete");
+  await expect
+    .poll(() => model(page))
+    .toEqual({ types: [["ModelPart"], ["ModelPart", "ModelPart"]], isCut: [false, false] });
+  await menuDelete(UPPER);
+  await expect.poll(() => model(page)).toEqual({ types: [["ModelPart"]], isCut: [false] });
+});
+
+test("Cutting an object of a cut to the clipboard copies it even when it stays", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openCutProject(page);
+  await rows(page).nth(UPPER).click();
+  await page.keyboard.press("ControlOrMeta+x");
+  await answer(page, "Cancel").click();
+  await expect(dialog(page)).toBeHidden();
+  expect(await model(page)).toEqual(CUT);
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect
+    .poll(() => model(page))
+    .toEqual({ types: [...CUT.types, ["ModelPart", "NegativeVolume"]], isCut: [...CUT.isCut, false] });
+});
+
+test("Delete All of a plate asks once for the cut objects on it", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openCutProject(page);
+  const deleteAll = async () => {
+    await rows(page).first().click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Delete All", exact: true }).click();
+  };
+  await deleteAll();
+  await answer(page, "Cancel").click();
+  await expect(dialog(page)).toBeHidden();
+  expect(await model(page)).toEqual(CUT);
+  await deleteAll();
+  await answer(page, "Delete").click();
+  await expect.poll(() => model(page)).toEqual({ types: [], isCut: [] });
 });
