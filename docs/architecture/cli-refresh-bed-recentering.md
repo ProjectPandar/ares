@@ -25,6 +25,11 @@ rotated tower remains partly outside the bed and must be rejected.
    (`OrcaSlicer.cpp:187–191,1899–1909,4350–4354`). `--uptodate` enables the
    unlisted-key refresh (`:2776–2782`). In the equal-size case, a nonempty
    changed exclusion selects `shrink_to_new_bed = 2` (`:4414–4443`).
+   A `bed_exclude_area` missing from the file is empty in the saved bed
+   (`:187–191,1900`) but has its default point in the current one, so it
+   counts as changed. The move itself needs plate data in the 3MF
+   (`:4699–4715`): without it the models and the tower stay, and only the
+   report of the smaller bed and the arrangement decision remain.
 2. `check_plate_wipe_tower` starts from the plate's object bounds. Where
    upstream includes a tower, it uses the plate estimate's width, depth,
    and resolved brim at the **stored** anchor, not the fitted location or

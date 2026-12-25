@@ -96,13 +96,9 @@ pub(crate) fn expand_mixed_filaments(
     result
 }
 
-/// `resolve_wipe_tower_type` (`:62-73`).
-pub(crate) fn resolve_wipe_tower_type(config: &DynamicPrintConfig) -> WipeTowerType {
-    if config
-        .option("printer_model")
-        .text()
-        .starts_with("Bambu Lab")
-    {
+/// `resolve_wipe_tower_type` (`:62-73`), using the shared `is_BBL_printer`.
+pub(crate) fn resolve_wipe_tower_type(config: &DynamicPrintConfig, is_bbl: bool) -> WipeTowerType {
+    if is_bbl {
         return WipeTowerType::Type1;
     }
     match config.option("wipe_tower_type").key() {

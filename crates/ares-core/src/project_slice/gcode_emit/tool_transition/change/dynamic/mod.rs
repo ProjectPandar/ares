@@ -21,12 +21,7 @@ pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
     let full = &context.traversal.resolved.views.full;
     let runtime = &context.traversal.resolved.views.runtime_gcode;
     let map = &full.project.gcode.filament_map.0;
-    let is_bbl = full
-        .printer
-        .remaining
-        .printer_model
-        .0
-        .starts_with("Bambu Lab");
+    let is_bbl = context.traversal.resolved.is_bbl;
     let layer_id = i32::try_from(state.layer_chunk_index).unwrap_or(i32::MAX);
     for (name, number) in [
         ("previous_extruder", old.map_or(-1, |id| id as i64)),

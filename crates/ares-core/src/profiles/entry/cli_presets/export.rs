@@ -6,6 +6,28 @@ use super::{
 };
 
 impl CliPresetProject {
+    /// Compose the already-loaded project with the installed system presets
+    /// before an export that does not replace presets (`OrcaSlicer.cpp:3197-3200`).
+    pub fn into_refreshed_project(
+        self,
+        request: &LoadSettingsRequest<'_>,
+        refresh: Option<&NativeRefreshPresets>,
+        catalog: Option<&PresetCatalogHandle>,
+    ) -> Result<Project, SliceError> {
+        let loaded = self
+            .loaded
+            .ok_or_else(|| SliceError::InvalidInput("expected a saved 3MF".to_owned()))?;
+        let retained =
+            refresh.map(|presets| crate::profiles::ProjectPresetRefresh::native(presets, false));
+        crate::profiles::project_for_3mf_export(
+            (self.input.as_slice(), request, &ConfigOverrides::default()),
+            loaded,
+            retained,
+            catalog,
+        )
+        .map(|(project, _)| project)
+    }
+
     /// Export saved project settings using the already-loaded 3MF and an
     /// installation preset catalog, without reopening the archive.
     pub fn export_settings_with_catalog(

@@ -382,7 +382,7 @@ pub(super) fn auto_arrange_saved(
     args: &DirectSliceArgs,
     stl: bool,
     sliced: bool,
-    models: &[(Vec<u8>, &str)],
+    models: &[(std::sync::Arc<Vec<u8>>, &str)],
 ) -> bool {
     if stl || sliced || args.inputs.len() != 1 {
         return false;

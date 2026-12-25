@@ -1,4 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use crate::CliFailure;
 #[cfg(target_os = "linux")]
@@ -19,45 +22,27 @@ pub(super) fn input_extensions(inputs: &[PathBuf]) -> (bool, bool) {
     (all_stl, obj)
 }
 
-/// Read positional inputs in Native order: for multiple inputs, admit the
-/// leading one before reading the next, then reject a later BBL project.
-pub(super) fn read_models_ordered<'a>(
+type NamedInput<'a> = (Arc<Vec<u8>>, &'a str);
+
+/// The bytes and names of the admitted positional inputs.
+pub(super) fn admitted_models<'a>(
     inputs: &'a [PathBuf],
-    (allow_newer_file, stl, sliced, plain_input, first_admitted): (bool, bool, bool, bool, bool),
-    (output, report): (&Path, &Path),
-) -> Result<Vec<(Vec<u8>, &'a str)>, CliFailure> {
-    let mut models = Vec::with_capacity(inputs.len());
-    for (index, path) in inputs.iter().enumerate() {
-        let (bytes, filename) = super::model::read_model(path, output, report)?;
-        let is_3mf = Path::new(filename)
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"));
-        if inputs.len() > 1 && index == 0 && !stl && !(is_3mf && first_admitted) {
-            crate::project_checks::admit_leading_input(
-                &bytes,
-                filename,
-                path,
-                (allow_newer_file, sliced && !plain_input),
-                (output, report, inputs),
-            )?;
-        } else if inputs.len() > 1
-            && index > 0
-            && is_3mf
-            && ares_core::is_bbl_family_3mf_input(&bytes)
-        {
-            return Err(CliFailure::invalid_file_list_order(report));
-        } else if index + 1 < inputs.len() && !(index == 0 && is_3mf && first_admitted) {
-            crate::project_checks::admit_leading_input(
-                &bytes,
-                filename,
-                path,
-                (allow_newer_file, sliced && !plain_input),
-                (output, report, inputs),
-            )?;
-        }
-        models.push((bytes, filename));
-    }
-    Ok(models)
+    output: &Path,
+    admission: &mut crate::first_3mf::Admission,
+) -> Result<Vec<NamedInput<'a>>, CliFailure> {
+    inputs
+        .iter()
+        .zip(admission.take_inputs())
+        .map(|(path, input)| {
+            let filename = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .ok_or_else(|| {
+                    CliFailure::project_export(output, false, "invalid source filename".to_owned())
+                })?;
+            Ok((input.bytes, filename))
+        })
+        .collect()
 }
 
 /// Write the success result document for the export route.

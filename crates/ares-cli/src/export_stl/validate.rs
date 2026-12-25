@@ -221,3 +221,33 @@ pub(super) fn stl_failure(
         detail,
     )
 }
+
+pub(super) fn reject_newer_project(
+    files: &[(std::sync::Arc<Vec<u8>>, &str)],
+    allow_newer_file: bool,
+    report: &Path,
+) -> Result<(), CliFailure> {
+    let Some((bytes, filename)) = files.first() else {
+        return Ok(());
+    };
+    if !Path::new(filename)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
+    {
+        return Ok(());
+    }
+    match ares_core::validate_project_version(bytes.as_slice(), allow_newer_file) {
+        // Model.cpp:500-501 refuses an empty model before the version is read.
+        Err(error @ ares_core::SliceError::FileVersionNotSupported)
+            if !ares_core::saved_project_is_empty(bytes, filename) =>
+        {
+            Err(crate::failure::slice_error_to_failure(
+                error,
+                report,
+                #[cfg(target_os = "linux")]
+                0,
+            ))
+        }
+        _ => Ok(()),
+    }
+}

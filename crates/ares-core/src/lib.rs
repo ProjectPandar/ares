@@ -199,7 +199,7 @@ pub use project::{
     export_project_settings_with_catalog, export_saved_sliced_3mf,
     export_saved_sliced_3mf_with_gcode, export_saved_stl_project,
     export_saved_stl_project_from_project, export_sliced_3mf, export_stl,
-    export_stls_arranged_with_source_paths,
+    export_stls_arranged_from_imported, export_stls_arranged_with_source_paths,
     export_stls_arranged_with_unit_conversion_and_source_paths, export_stls_with_presets,
     export_stls_with_source_paths, export_stls_with_unit_conversion_and_source_paths,
     import_three_mf, is_saved_project_input, load_project, pad_wipe_tower_positions, paint_summary,

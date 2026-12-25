@@ -227,14 +227,9 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
 
     let non_support = non_support.unwrap_or(initial);
     let extruder_ids = (0..filament_map.0.len()).map(extruder).collect(); // GCode.cpp:3714,4424
+    let is_bbl = traversal.resolved.is_bbl;
     let hotend = |filament: usize| {
-        if settings
-            .printer
-            .remaining
-            .printer_model
-            .0
-            .starts_with("Bambu Lab")
-        {
+        if is_bbl {
             ordering
                 .layered_group
                 .as_ref()

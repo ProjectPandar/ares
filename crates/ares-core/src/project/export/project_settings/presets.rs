@@ -57,7 +57,7 @@ pub(in crate::project::export) fn complete_preset_groups(
     }
 }
 
-pub(in crate::project::export) fn complete_print_compatible_printers(
+pub(in crate::project) fn complete_print_compatible_printers(
     raw: &mut crate::project::raw_settings::ProjectSettingsRaw,
     settings: &crate::ProjectSettings,
 ) {

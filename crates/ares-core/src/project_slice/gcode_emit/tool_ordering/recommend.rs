@@ -263,7 +263,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
                     traversal.project.documents().config_composer,
                 ),
                 traversal.project.current_plate_index(),
-                None,
+                (None, traversal.resolved.is_bbl),
                 &mut block,
             )?;
             traversal.config_block = (!block.is_empty()).then_some(block);

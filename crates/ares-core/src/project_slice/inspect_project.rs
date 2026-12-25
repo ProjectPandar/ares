@@ -167,6 +167,7 @@ fn build_inspect_project(
             Ok,
         )?
     };
+    project = project.recenter_cli_once(None, false)?;
     project.apply_cli_saved_transforms(None, options.transforms)?;
     if options.repair {
         project.repair_volumes()?;

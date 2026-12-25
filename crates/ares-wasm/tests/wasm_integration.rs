@@ -30,6 +30,8 @@ mod print_validation;
 mod profile_bundle;
 #[path = "profile_entry.rs"]
 mod profile_entry;
+#[path = "project_settings_save.rs"]
+mod project_settings_save;
 #[path = "release_settings.rs"]
 mod release_settings;
 #[path = "ripple_sin_determinism.rs"]

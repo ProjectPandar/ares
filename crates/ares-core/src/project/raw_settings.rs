@@ -75,6 +75,34 @@ impl ProjectSettingsRaw {
         self.0.remove(key);
     }
 
+    /// Project-config keys created by `option<...>(key, true)` while
+    /// `OrcaSlicer.cpp::run` loads a BBL 3MF, before the preset refresh at
+    /// `:3167-3200`. Their FullPrintConfig defaults stay in the project when
+    /// the refresh keeps unlisted values (`refresh_unlisted == false`).
+    pub(crate) fn seed_cli_project_config_defaults(&mut self) -> Result<(), crate::SliceError> {
+        // OrcaSlicer.cpp:1822 printer_model, :1825 printer_extruder_variant,
+        // :1826 print_extruder_variant, :1894 upward_compatible_machine,
+        // :1895 print_compatible_printers, :1896 different_settings_to_system,
+        // :1899 printable_area.
+        const KEYS: &[&str] = &[
+            "printer_model",
+            "printer_extruder_variant",
+            "print_extruder_variant",
+            "upward_compatible_machine",
+            "print_compatible_printers",
+            "different_settings_to_system",
+            "printable_area",
+        ];
+        for key in KEYS {
+            if !self.contains_key(key)
+                && let Some(value) = crate::profiles::filament_preset_default_value(key)?
+            {
+                self.insert((*key).to_owned(), value);
+            }
+        }
+        Ok(())
+    }
+
     /// Applies the shared upstream deserializer normalizations for the
     /// 3MF embedded raw: empty strings on vector-kind options become
     /// empty vectors (`ConfigOptionStrings::deserialize`,

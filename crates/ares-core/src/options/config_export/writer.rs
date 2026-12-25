@@ -19,7 +19,7 @@ pub(crate) fn write_config_block(
     views: &ProjectConfigViews,
     raw_settings: (&ProjectSettingsRaw, ConfigComposer),
     plate_index: usize,
-    compat_temperatures: Option<(i32, i32)>,
+    (compat_temperatures, is_bbl): (Option<(i32, i32)>, bool),
     output: &mut Vec<u8>,
 ) -> Result<(), SliceError> {
     let scaled_flush = scaled_flush_matrix(&views.full).map_err(|error| {
@@ -48,12 +48,7 @@ pub(crate) fn write_config_block(
         ),
         &mut scratch,
     )?;
-    write_runtime_tail(
-        compat_temperatures,
-        is_bbl_printer(views),
-        &entries,
-        &mut scratch,
-    );
+    write_runtime_tail(compat_temperatures, is_bbl, &entries, &mut scratch);
     scratch.extend_from_slice(END);
     output.extend_from_slice(&scratch);
     Ok(())
@@ -65,12 +60,12 @@ pub(crate) fn write_config_block(
 /// `write_runtime_tail`.
 pub(crate) fn config_block_with_compat_temperatures(
     base: &[u8],
-    views: &ProjectConfigViews,
     (bed, nozzle): (i32, i32),
+    is_bbl: bool,
 ) -> Option<Vec<u8>> {
     let body = base.strip_suffix(END)?;
     let mut out = Vec::with_capacity(base.len() + 96);
-    if is_bbl_printer(views) {
+    if is_bbl {
         out.extend_from_slice(body);
         append_i32_line(&mut out, "first_layer_bed_temperature", bed);
         append_i32_line(&mut out, "first_layer_temperature", nozzle);
@@ -109,16 +104,6 @@ fn split_trailing_line<'a>(bytes: &'a [u8], prefix: &[u8]) -> (&'a [u8], &'a [u8
 
 fn append_i32_line(output: &mut Vec<u8>, key: &str, value: i32) {
     let _ = writeln!(output, "; {key} = {value}");
-}
-
-fn is_bbl_printer(views: &ProjectConfigViews) -> bool {
-    views
-        .full
-        .printer
-        .remaining
-        .printer_model
-        .0
-        .starts_with("Bambu Lab")
 }
 
 fn write_runtime_tail(

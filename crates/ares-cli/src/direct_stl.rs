@@ -21,6 +21,7 @@ pub(crate) mod filament_ids;
 pub(crate) mod ground;
 mod info;
 mod inputs;
+use filament_ids::FilamentIds;
 use info::info_text;
 pub(crate) mod orient;
 mod plates;
@@ -50,8 +51,7 @@ pub(super) async fn run(
         return Ok(());
     }
     args.diagnostics.startup_version();
-    clone_objects::admit(args, &output)?;
-    let filament_ids = filament_ids::admit(args, &output)?;
+    let filament_ids = FilamentIds::current(args);
     if args.export_settings.is_some() && !export_settings::admit_export_input(args) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -94,7 +94,7 @@ pub(super) async fn run(
         mut imported,
         single_input,
         filename,
-    } = inputs::load_models(args, &output, plate_batch, &filament_ids)?;
+    } = inputs::load_models(args, &output, plate_batch, &filament_ids, admission)?;
     let filename = filename.as_str();
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
@@ -130,7 +130,7 @@ pub(super) async fn run(
             &output,
             &models,
             &imported,
-            &single_input,
+            single_input.as_slice(),
             filename,
         )?)
     } else {
@@ -186,7 +186,7 @@ pub(super) async fn run(
                 ));
             } else {
                 ares_core::slice_cli_stl_with_defaults_processed_with_overrides(
-                    &single_input,
+                    single_input.as_slice(),
                     filename,
                     (&mut sliced_plate, args.export_statistics),
                     &args.print_overrides,
@@ -237,7 +237,7 @@ pub(super) async fn run(
         }
         if let Some(destination) = args.export_settings.clone() {
             let json = ares_core::export_stl_settings(
-                &single_input,
+                single_input.as_slice(),
                 filename,
                 LoadSettingsRequest {
                     loaded_sources: Some(&loaded_sources),
@@ -309,7 +309,7 @@ pub(super) async fn run(
                 ));
             } else {
                 ares_core::slice_with_load_settings_processed(
-                    &single_input,
+                    single_input.as_slice(),
                     request,
                     GenerationMetadata::default(),
                     context,

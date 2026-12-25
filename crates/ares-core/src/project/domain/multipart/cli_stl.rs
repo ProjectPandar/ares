@@ -94,6 +94,15 @@ impl CliModel {
         Ok(Self::Drc(Box::new(volume), None))
     }
 
+    /// A plain 3MF that is already open, as `plain_3mf_selected` leaves it.
+    pub fn plain_from_project(mut project: Project, name: &str) -> Self {
+        project.ensure_import_objects_on_bed();
+        for object in &mut project.objects {
+            object.source_model_path = name.to_owned();
+        }
+        Self::Plain(Box::new(project), None)
+    }
+
     pub fn plain_3mf(input: &[u8], name: &str, first: bool) -> Result<Self, SliceError> {
         Self::plain_3mf_selected(input, name, first, None)
     }

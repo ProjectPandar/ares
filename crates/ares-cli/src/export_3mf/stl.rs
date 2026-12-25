@@ -7,7 +7,7 @@ use ares_core::{
 };
 
 pub(super) fn import_models(
-    inputs: Vec<(Vec<u8>, &str)>,
+    inputs: Vec<(std::sync::Arc<Vec<u8>>, &str)>,
     convert: bool,
     transforms: &[CliSavedProjectTransform],
     obj: bool,
