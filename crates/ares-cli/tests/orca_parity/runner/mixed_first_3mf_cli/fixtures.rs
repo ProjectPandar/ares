@@ -6,7 +6,7 @@ use std::{
 
 use serde_json::{Value, json};
 
-const FIXED: &str = "tests/parity/mixed-filament-runtime/fixed-whole.3mf";
+pub(super) const FIXED: &str = "tests/parity/mixed-filament-runtime/fixed-whole.3mf";
 const STL: &str = "tests/parity/direct-stl-process-compatibility/cube10.stl";
 pub(super) const FILAMENT: &str = "tests/parity/direct-stl-process-compatibility/filament.json";
 const SETTINGS: &str = "Metadata/project_settings.config";
@@ -72,6 +72,7 @@ pub(super) fn write_inputs(work: &Path, fixture: Fixture) -> [&'static str; 2] {
     let root = super::repo_root();
     fs::copy(root.join(STL), work.join("cube10.stl")).unwrap();
     fs::copy(root.join(FILAMENT), work.join("filament.json")).unwrap();
+    fs::write(work.join("damaged.stl"), "damaged").unwrap();
     let (name, bytes) = match fixture {
         Fixture::Orphan => ("orphan.3mf", orphan_fixture()),
         Fixture::Warning => ("warning.3mf", warning_fixture(false)),
