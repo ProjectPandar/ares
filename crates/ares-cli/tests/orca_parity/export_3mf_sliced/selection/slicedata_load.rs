@@ -23,7 +23,7 @@ fn load_slicedata_on_saved_and_stl_matches_native() {
     let root = runner.work_dir().join("load-slicedata");
     let one = repo_root().join(X1C);
     let one_plain = plain_gcode(&root.join("one-plain"), &[], &one, "1", 1);
-    let (one_raw, one_mut) = export_caches(&runner, &root.join("one-seed"), &[], &one, "1", &[1]);
+    let (one_raw, one_mut) = export_caches(&runner, &root.join("one-seed"), &[], &one, ("1", &[1]));
     for selector in ["0", "1"] {
         let case = root.join(format!("one-s{selector}"));
         seed_caches(&case, &one_mut);
@@ -86,7 +86,7 @@ fn load_slicedata_on_saved_and_stl_matches_native() {
     let two = repo_root().join(TWO);
     let two_p1_plain = plain_gcode(&root.join("two-plain"), &[], &two, "0", 1);
     let two_p2_plain = fs::read(root.join("two-plain/ares/cwd/out/plate_2.gcode")).unwrap();
-    let (_, two_mut) = export_caches(&runner, &root.join("two-seed"), &[], &two, "0", &[1, 2]);
+    let (_, two_mut) = export_caches(&runner, &root.join("two-seed"), &[], &two, ("0", &[1, 2]));
     for (selector, plates) in [("0", &[1, 2][..]), ("1", &[1][..]), ("2", &[2][..])] {
         let case = root.join(format!("two-s{selector}"));
         seed_caches(&case, &two_mut);
@@ -180,7 +180,7 @@ fn load_slicedata_on_saved_and_stl_matches_native() {
         filament.as_str(),
     ];
     let stl_plain = plain_gcode(&root.join("stl-plain"), &presets, &stl, "1", 1);
-    let (_, stl_mut) = export_caches(&runner, &root.join("stl-seed"), &presets, &stl, "1", &[1]);
+    let (_, stl_mut) = export_caches(&runner, &root.join("stl-seed"), &presets, &stl, ("1", &[1]));
     for (selector, plates) in [("0", &[1][..]), ("1", &[1][..]), ("2", &[][..])] {
         let case = root.join(format!("stl-s{selector}"));
         seed_caches(&case, &stl_mut);
@@ -233,8 +233,7 @@ fn export_caches(
     root: &Path,
     presets: &[&str],
     input: &Path,
-    selector: &str,
-    plates: &[u32],
+    (selector, plates): (&str, &[u32]),
 ) -> (RawCacheEntries, CacheEntries) {
     fs::create_dir_all(root.join("native/cwd/out/cache")).unwrap();
     let out = run_bin(
@@ -301,6 +300,16 @@ fn seed_raw_caches(root: &Path, entries: &[(u32, String, Vec<u8>)]) {
     }
 }
 
+fn repaired_polyline(points: &[Value]) -> Value {
+    let mut flat = Vec::with_capacity(points.len() * 2);
+    for point in points {
+        let coords = point.as_array().unwrap();
+        flat.push(coords[0].clone());
+        flat.push(coords[1].clone());
+    }
+    serde_json::json!({"points": flat, "arc_fitting": []})
+}
+
 fn repair_polylines(value: &mut Value) {
     match value {
         Value::Object(map) => {
@@ -308,13 +317,7 @@ fn repair_polylines(value: &mut Value) {
                 if key == "polyline"
                     && let Some(points) = child.as_array()
                 {
-                    let mut flat = Vec::with_capacity(points.len() * 2);
-                    for point in points {
-                        let coords = point.as_array().unwrap();
-                        flat.push(coords[0].clone());
-                        flat.push(coords[1].clone());
-                    }
-                    *child = serde_json::json!({"points": flat, "arc_fitting": []});
+                    *child = repaired_polyline(points);
                 } else {
                     repair_polylines(child);
                 }
