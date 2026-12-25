@@ -30,6 +30,8 @@ mod machine_only;
 mod metadata_collision;
 #[path = "load_settings_cli/metadata_key_case.rs"]
 mod metadata_key_case;
+#[path = "load_settings_cli/mixed_slot_flush.rs"]
+mod mixed_slot_flush;
 #[path = "load_settings_cli/nullable_metadata.rs"]
 mod nullable_metadata;
 #[path = "load_settings_cli/numeric_prefix_c_locale.rs"]
