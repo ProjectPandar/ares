@@ -37,9 +37,17 @@ pub(super) fn filament_slot(
             return Ok(element.clone());
         }
     }
-    Ok(embedded_raw
-        .get(key)
-        .and_then(|value| value.element(index).or_else(|| value.element(0)))
-        .cloned()
+    if let Some(value) = embedded_raw.get(key) {
+        return Ok(value
+            .element(index)
+            .or_else(|| value.element(0))
+            .cloned()
+            .unwrap_or(RawConfigValue::Null));
+    }
+    // `OrcaSlicer.cpp:3742,3769` + `Config.hpp:451-469`: an absent non-variant
+    // filament vector key is materialized from `PrintConfigDef` defaults before
+    // `set_at` front-copy growth fills unloaded slots.
+    Ok(crate::profiles::filament_definition_default_value(key)?
+        .and_then(|value| value.element(index).or_else(|| value.element(0)).cloned())
         .unwrap_or(RawConfigValue::Null))
 }
