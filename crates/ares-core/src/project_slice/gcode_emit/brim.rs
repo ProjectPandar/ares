@@ -62,9 +62,8 @@ impl BrimPlan {
             let mut local_islands = Vec::new();
             let result = Self::prepare_area(
                 traversal,
-                support,
+                (support, print_extruders),
                 first_layers[index],
-                print_extruders,
                 index,
                 owner::PlateMasks {
                     no_brim_area: &mut local_no_brim,
@@ -92,9 +91,8 @@ impl BrimPlan {
 
     fn prepare_area(
         traversal: &PreparedPostClassicTraversal,
-        support: &[Vec<InstalledSupportLayer>],
+        (support, print_extruders): (&[Vec<InstalledSupportLayer>], &[usize]),
         first_layer_regions: &[crate::project_slice::extrusion_islands::RegionToolUsage],
-        print_extruders: &[usize],
         object_index: usize,
         plate_masks: owner::PlateMasks<'_>,
     ) -> Result<Option<(owner::Area, Vec<crate::geometry::ExPolygon>)>, SliceError> {
