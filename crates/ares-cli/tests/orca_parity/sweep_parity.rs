@@ -157,6 +157,9 @@ mod raft_infill_layer_parity;
 #[path = "sweep_parity/single_layer_raft_heights.rs"]
 mod single_layer_raft_heights;
 
+#[path = "sweep_parity/support_cubic_frame.rs"]
+mod support_cubic_frame;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
