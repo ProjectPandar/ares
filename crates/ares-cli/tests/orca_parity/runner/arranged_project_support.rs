@@ -7,6 +7,8 @@ use serde_json::{Map, Value};
 use super::{OrcaRunner, profile_entry::plater_archive::rewrite_archive};
 use crate::{case_support::cli_run as run, golden, native_wall_clock::result_comparison_bytes};
 
+pub(super) const CUBE: &str = "tests/parity/two-loaded-filament-arrange/cube10.stl";
+
 pub(super) fn work_dir(prefix: &str) -> std::path::PathBuf {
     tempfile::Builder::new()
         .prefix(prefix)
