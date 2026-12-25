@@ -163,6 +163,9 @@ mod support_cubic_frame;
 #[path = "sweep_parity/contour_before_simplify.rs"]
 mod contour_before_simplify;
 
+#[path = "sweep_parity/brim_support_extruder.rs"]
+mod brim_support_extruder;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
