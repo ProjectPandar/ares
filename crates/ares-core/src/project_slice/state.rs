@@ -53,6 +53,7 @@ pub(super) struct LoadedSlice {
 
 pub(super) fn load_project_source(
     mut source: super::ProjectSource<'_>,
+    bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
 ) -> Result<LoadedSlice, SliceError> {
     let fit_tower = super::fit_tower::should_fit_tower(
         &source,
@@ -80,6 +81,11 @@ pub(super) fn load_project_source(
             filename,
         ),
     )?;
+    if let Some(report) = bed_reduction
+        && let Some((old, new)) = project.pending_bed_reduction.take()
+    {
+        report(old, new);
+    }
     if let Some(custom_gcodes) = source.custom_gcodes {
         project.replace_plate_custom_gcodes(custom_gcodes)?;
     }

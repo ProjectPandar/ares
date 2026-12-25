@@ -1,9 +1,9 @@
 use crate::SliceError;
 
 use super::{
-    PreparedPostClosing, PreparedPostRegions, closing, conical_overhang, largest_contours,
-    pre_closing_unions, profile_entry, region_slices, simplification, slicing_mode_intersections,
-    source::PlateInput, state, top_empty_layers, volume_bounds, volume_regions,
+    PreparedPostClosing, PreparedPostRegions, closing, largest_contours, pre_closing_unions,
+    profile_entry, region_slices, simplification, slicing_mode_intersections, source::PlateInput,
+    state, top_empty_layers, volume_bounds, volume_regions,
 };
 
 mod helpers;
@@ -14,6 +14,7 @@ pub(super) fn prepare_post_closing(
     cancel: &crate::CancelToken,
     reuse_shared: bool,
     slicedata_load: Option<&crate::SliceDataLoad>,
+    bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
 ) -> Result<PreparedPostClosing, SliceError> {
     cancel.check()?;
     let state::ProjectSliceState {
@@ -40,15 +41,15 @@ pub(super) fn prepare_post_closing(
                         .as_deref_mut()
                         .map(|report| &mut report.upward_machines),
                     (cli_manual_filament_check, reuse_shared, slicedata_load),
-                    cancel,
+                    (cancel, bed_reduction),
                 )?
             } else {
                 state::prepare_project_source(
                     *source,
-                    cli_manual_filament_check,
+                    (cli_manual_filament_check, reuse_shared),
                     cancel,
-                    reuse_shared,
                     slicedata_load,
+                    bed_reduction,
                 )?
             };
             if let Some(report) = report {
@@ -138,8 +139,10 @@ pub(super) fn prepare_post_largest_contours(
     cancel: &crate::CancelToken,
     reuse_shared: bool,
     slicedata_load: Option<&crate::SliceDataLoad>,
+    bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
 ) -> Result<PreparedPostClosing, SliceError> {
-    let mut prepared = prepare_post_closing(project, cancel, reuse_shared, slicedata_load)?;
+    let mut prepared =
+        prepare_post_closing(project, cancel, reuse_shared, slicedata_load, bed_reduction)?;
     cancel.check()?;
     if prepared.loaded.is_some() {
         return Ok(prepared);
@@ -174,9 +177,15 @@ pub(super) fn prepare_post_simplification(
     cancel: &crate::CancelToken,
     reuse_shared: bool,
     slicedata_load: Option<&crate::SliceDataLoad>,
+    bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
 ) -> Result<PreparedPostClosing, SliceError> {
-    let mut prepared =
-        prepare_post_largest_contours(project, cancel, reuse_shared, slicedata_load)?;
+    let mut prepared = prepare_post_largest_contours(
+        project,
+        cancel,
+        reuse_shared,
+        slicedata_load,
+        bed_reduction,
+    )?;
     cancel.check()?;
     if prepared.loaded.is_some() {
         return Ok(prepared);
@@ -208,6 +217,7 @@ pub(super) fn prepare_post_regions(
     cancel: &crate::CancelToken,
     reuse_shared: bool,
     slicedata_load: Option<&crate::SliceDataLoad>,
+    bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
 ) -> Result<PreparedPostRegions, SliceError> {
     let PreparedPostClosing {
         project,
@@ -217,7 +227,7 @@ pub(super) fn prepare_post_regions(
         objects,
         validation_warnings,
         loaded,
-    } = prepare_post_simplification(project, cancel, reuse_shared, slicedata_load)?;
+    } = prepare_post_simplification(project, cancel, reuse_shared, slicedata_load, bed_reduction)?;
     cancel.check()?;
     if loaded.is_some() {
         return Ok(PreparedPostRegions {
@@ -306,8 +316,10 @@ pub(super) fn prepare_post_top_empty_layers(
     cancel: &crate::CancelToken,
     reuse_shared: bool,
     slicedata_load: Option<&crate::SliceDataLoad>,
+    bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
 ) -> Result<PreparedPostRegions, SliceError> {
-    let mut prepared = prepare_post_regions(project, cancel, reuse_shared, slicedata_load)?;
+    let mut prepared =
+        prepare_post_regions(project, cancel, reuse_shared, slicedata_load, bed_reduction)?;
     cancel.check()?;
     if prepared.loaded.is_some() {
         return Ok(prepared);
@@ -332,34 +344,15 @@ pub(super) fn prepare_post_top_empty_layers(
     Ok(prepared)
 }
 
-pub(super) fn prepare_post_conical_overhang(
-    project: PlateInput<'_>,
-    cancel: &crate::CancelToken,
-    reuse_shared: bool,
-    slicedata_load: Option<&crate::SliceDataLoad>,
-) -> Result<PreparedPostRegions, SliceError> {
-    let mut prepared =
-        prepare_post_top_empty_layers(project, cancel, reuse_shared, slicedata_load)?;
-    cancel.check()?;
-    if prepared.loaded.is_some() {
-        return Ok(prepared);
-    }
-    conical_overhang::apply_project_conical_overhang(
-        &mut prepared.objects,
-        &prepared.resolved.objects,
-        prepared.scale,
-        reuse_shared,
-    )?;
-    Ok(prepared)
-}
-
 pub(super) fn prepare_post_interlocking(
     project: PlateInput<'_>,
     cancel: &crate::CancelToken,
     reuse_shared: bool,
     slicedata_load: Option<&crate::SliceDataLoad>,
+    bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
 ) -> Result<PreparedPostRegions, SliceError> {
-    let mut prepared = prepare_post_painted(project, cancel, reuse_shared, slicedata_load)?;
+    let mut prepared =
+        prepare_post_painted(project, cancel, reuse_shared, slicedata_load, bed_reduction)?;
     cancel.check()?;
     if prepared.loaded.is_some() {
         return Ok(prepared);

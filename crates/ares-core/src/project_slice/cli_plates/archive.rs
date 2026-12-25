@@ -24,12 +24,19 @@ pub(crate) fn slice_saved_archive_plates<P>(
     let selected_printer = source
         .profile
         .map(super::super::source::ProfileInput::printer_name);
+    let bed_reduction = context.cli_bed_reduction();
     let mut loaded = match source.profile.take() {
         Some(mut profile) => {
             profile.enable_timelapse = context.enable_timelapse;
-            profile_entry::load_profile_slice(&mut source, profile, None, (false, None, false))?
+            profile_entry::load_profile_slice(
+                &mut source,
+                profile,
+                None,
+                (false, None, false),
+                bed_reduction,
+            )?
         }
-        None => state::load_project_source(source)?,
+        None => state::load_project_source(source, bed_reduction)?,
     };
     let selected = loaded.plate;
     loaded.project = crate::plater::initialize_slice_plates(loaded.project);

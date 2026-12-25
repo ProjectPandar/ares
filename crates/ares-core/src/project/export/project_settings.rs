@@ -310,6 +310,8 @@ fn applied(
     value: RawConfigValue,
     interrupted: bool,
 ) -> Result<Value, SliceError> {
+    crate::project::settings_export::ensure_int_nil_sentinel_serializable(key, kind, &value)
+        .map_err(invalid)?;
     match (key, &value) {
         ("support_ironing_pattern", RawConfigValue::Text(s)) if s == "zig-zag" => {
             Ok(Value::String("rectilinear".to_owned()))

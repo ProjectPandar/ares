@@ -181,6 +181,7 @@ pub(super) fn prepare_post_compensation<'a>(
         cancel,
         context.reuses_shared_clone_geometry(),
         context.slicedata_load.as_ref(),
+        context.cli_bed_reduction(),
     )?;
     if loaded.is_some() {
         cancel.check()?;

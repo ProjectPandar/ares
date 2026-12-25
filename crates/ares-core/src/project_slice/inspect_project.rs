@@ -168,6 +168,11 @@ fn build_inspect_project(
         )?
     };
     project = project.recenter_cli_once(None, false)?;
+    crate::ProjectSettings::validate_loaded_config(
+        project.settings(),
+        &project.documents().project_settings_raw,
+        true,
+    )?;
     project.apply_cli_saved_transforms(None, options.transforms)?;
     if options.repair {
         project.repair_volumes()?;

@@ -14,7 +14,7 @@ use crate::{
     slice_plates::PlateOptions,
 };
 
-pub(super) struct SavedExport<'a> {
+pub(crate) struct SavedExport<'a> {
     pub input: &'a Path,
     pub report: &'a Path,
     pub allow_newer_file: bool,
@@ -31,7 +31,7 @@ pub(super) struct SavedExport<'a> {
 
 pub(super) type Pending = Option<(PathBuf, Result<Vec<u8>, CliFailure>)>;
 
-pub(super) fn saved_export<'a>(
+pub(crate) fn saved_export<'a>(
     args: &'a DirectSliceArgs,
     report: &'a Path,
     overrides: &'a ConfigOverrides,
