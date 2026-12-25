@@ -51,7 +51,7 @@ pub(super) fn export(
     let resources = crate::installed_resources::resolve(None)?;
     let catalog = crate::project_presets::sliced_export_catalog(&resources, None, None)?;
     let fallbacks = std::cell::RefCell::new(Vec::new());
-    let log_slicedata = |plate, ret| fallbacks.borrow_mut().push((plate, ret));
+    let log_slicedata = |event| fallbacks.borrow_mut().push(event);
     let context = SlicerContext::new(0)
         .with_normative_check(args.project_actions.normative_check)
         .with_skip_modified_gcodes(args.project_actions.skip_modified_gcodes)
@@ -86,8 +86,8 @@ pub(super) fn export(
         },
         context,
     );
-    for (plate_id, ret) in fallbacks.into_inner() {
-        args.diagnostics.slicedata_load_fallback(plate_id, ret);
+    for event in fallbacks.into_inner() {
+        args.diagnostics.slicedata_load_fallback(event);
     }
     let processed = match processed {
         Ok(processed) => processed,

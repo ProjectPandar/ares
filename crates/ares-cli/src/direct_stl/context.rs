@@ -6,7 +6,7 @@ use crate::{args::DirectSliceArgs, failure::CliFailure};
 
 pub(super) struct ValidationWarnings {
     warnings: std::cell::RefCell<Vec<String>>,
-    slicedata_fallbacks: std::cell::RefCell<Vec<(u32, i32)>>,
+    slicedata_fallbacks: std::cell::RefCell<Vec<ares_core::SliceDataFallback>>,
 }
 
 impl ValidationWarnings {
@@ -33,8 +33,8 @@ impl ValidationWarnings {
         move |warning| self.record(&warning.message)
     }
 
-    pub(super) fn slicedata_fallback(&self) -> impl Fn(u32, i32) + '_ {
-        move |plate, ret| self.slicedata_fallbacks.borrow_mut().push((plate, ret))
+    pub(super) fn slicedata_fallback(&self) -> impl Fn(ares_core::SliceDataFallback) + '_ {
+        move |event| self.slicedata_fallbacks.borrow_mut().push(event)
     }
 
     fn record(&self, warning: &str) {
@@ -45,8 +45,8 @@ impl ValidationWarnings {
         for warning in self.warnings.borrow_mut().drain(..) {
             diagnostics.warning(format_args!("got warnings: {warning}"));
         }
-        for (plate, ret) in self.slicedata_fallbacks.borrow_mut().drain(..) {
-            diagnostics.slicedata_load_fallback(plate, ret);
+        for event in self.slicedata_fallbacks.borrow_mut().drain(..) {
+            diagnostics.slicedata_load_fallback(event);
         }
     }
 }

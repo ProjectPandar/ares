@@ -179,7 +179,7 @@ pub(super) fn export(
         diagnostics.borrow_mut().gcode_diagnostic(None, event)
     };
     let log_bed = |old, new| diagnostics.borrow_mut().bed_reduction(old, new);
-    let log_slicedata = |plate, ret| diagnostics.borrow_mut().slicedata_load_fallback(plate, ret);
+    let log_slicedata = |event| diagnostics.borrow_mut().slicedata_load_fallback(event);
     let mut log_validation_warning = |warning: &ares_core::ValidationWarning| {
         let warning = &warning.message;
         #[cfg(target_os = "linux")]
