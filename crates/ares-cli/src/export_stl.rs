@@ -80,6 +80,9 @@ pub(super) fn run(
                 .as_deref()
                 .map(crate::split_native_list)
                 .unwrap_or_default(),
+            uptodate: args.uptodate,
+            uptodate_settings: args.uptodate_settings.as_deref(),
+            uptodate_filaments: args.uptodate_filaments.as_deref(),
             technology: Ok(()),
             overrides: ConfigOverrides::default(),
             adopt_stl: false,
@@ -155,7 +158,7 @@ fn export(
         .is_some_and(|(bytes, filename)| ares_core::is_saved_project_input(bytes, filename));
     let artifacts = if saved_first {
         saved::export(
-            (&args, loaded.as_ref()),
+            (&mut args, loaded.as_ref()),
             &files,
             models,
             &source_paths[0],

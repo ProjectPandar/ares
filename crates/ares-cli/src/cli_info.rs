@@ -9,7 +9,7 @@ use ares_core::{CliModel, SliceError};
 use crate::{
     args::DirectSliceArgs,
     failure::{CliFailure, slice_error_to_failure},
-    preset_sources::{ExportPresets, as_load_settings_files},
+    preset_sources::ExportPresets,
 };
 
 pub(super) fn info_failure(
@@ -114,83 +114,13 @@ fn info_text(
     let output = args.outputdir.clone().unwrap_or_default();
     let report = output.join("result.json");
     admission.record_warnings(&report, warnings);
-    let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
     let upward_report = crate::compatible_machine::admitted_upward(admission)?;
-    let has_stl = args
-        .inputs
-        .iter()
-        .any(|path| crate::input_extension(path).as_deref() == Some("stl"));
     let with_upward = |failure: CliFailure| failure.with_upward_report(upward_report.clone());
-    let presets = if !has_presets {
-        None
-    } else {
-        let presets = if has_stl {
-            ExportPresets::load_stl(args, &report, Some(warnings)).map_err(with_upward)?
-        } else {
-            let mut ctx = crate::preset_sources::PresetReadContext::new(
-                args.datadir.as_deref(),
-                &report,
-                Some(&mut args.diagnostics),
-                Some(warnings),
-            );
-            ExportPresets::load(
-                args.datadir.as_deref(),
-                args.load_settings.as_deref().unwrap_or_default(),
-                args.load_filaments.as_deref().unwrap_or_default(),
-                &mut ctx,
-            )
-            .map_err(with_upward)?
-        };
-        presets.validate(&report).map_err(with_upward)?;
-        Some(presets)
-    };
-    let validated_first = if admission
-        .project()
-        .is_some_and(|project| !project.is_plain_3mf())
-    {
-        let opened = admission.take().expect("checked saved 3MF");
-        let source = opened.upward_source().map_err(|error| {
-            with_upward(slice_error_to_failure(
-                error,
-                &report,
-                #[cfg(target_os = "linux")]
-                0,
-            ))
-        })?;
-        let validated = if let Some(presets) = presets.as_ref() {
-            let settings = as_load_settings_files(&presets.settings);
-            let filaments = as_load_settings_files(&presets.filaments);
-            let request = presets.request(&settings, &filaments, &args.print_overrides);
-            opened.validate_project_with_load_settings(&request, false, &args.print_overrides)
-        } else {
-            let request = ares_core::LoadSettingsRequest {
-                loaded_sources: None,
-                settings: &[],
-                filaments: &[],
-                overrides: &args.print_overrides,
-            };
-            let mut log = std::mem::replace(
-                &mut args.diagnostics,
-                crate::diagnostics::DiagnosticLog::silent(),
-            );
-            let saved = crate::settings_export::saved_export(args, &report, &args.print_overrides);
-            let flags = (saved.uptodate, saved.actions.skip_modified_gcodes);
-            let loaded_refresh = crate::native_refresh::load_for_saved_export(
-                &saved,
-                (source, opened.is_bbl_family_3mf() && args.inputs.len() == 1),
-                &request,
-                Some(&mut log),
-            );
-            args.diagnostics = log;
-            let (refresh, catalog) = loaded_refresh.map_err(with_upward)?;
-            opened.validate_project_with_refresh(
-                (&request, &args.print_overrides),
-                refresh.as_ref(),
-                catalog.as_ref(),
-                flags,
-            )
-        };
-        let project = validated.map_err(|error| {
+    let presets =
+        crate::inspect_load::load_optional_presets_with_warnings(args, &report, Some(warnings))?;
+    let models = admission.take_models(args, &report, presets.as_ref())?;
+    if let Some(CliModel::Saved(project)) = models.first() {
+        project.validate_loaded_config().map_err(|error| {
             crate::preset_sources::log_preset_option_failure(&error, Some(&mut args.diagnostics));
             with_upward(slice_error_to_failure(
                 error,
@@ -199,12 +129,7 @@ fn info_text(
                 0,
             ))
         })?;
-        Some(ares_core::CliModel::Saved(Box::new(project)))
-    } else {
-        None
-    };
-    let models =
-        admission.take_models_with_first(validated_first, args, &report, presets.as_ref())?;
+    }
     let mut infos = Vec::new();
     for (model, input_path) in models.iter().zip(&args.inputs) {
         let filename = input_path

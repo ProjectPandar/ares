@@ -86,6 +86,9 @@ pub(super) struct ExportRequest<'a> {
     pub(super) allow_newer_file: bool,
     pub(super) load_settings: Vec<&'a str>,
     pub(super) load_filaments: Vec<&'a str>,
+    pub(super) uptodate: bool,
+    pub(super) uptodate_settings: Option<&'a str>,
+    pub(super) uptodate_filaments: Option<&'a str>,
     /// `OrcaSlicer.cpp:4254-4262`, due once the input files are read.
     pub(super) technology: Result<(), CliFailure>,
     pub(super) overrides: ConfigOverrides,

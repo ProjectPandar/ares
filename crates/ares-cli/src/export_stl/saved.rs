@@ -1,19 +1,22 @@
 use std::{path::Path, sync::Arc};
 
-use ares_core::{CliModel, CliPresetProject, LoadSettingsRequest, SavedStlExportOptions};
+use ares_core::{
+    CliModel, CliPresetProject, LoadSettingsRequest, SavedStlExportOptions, SliceError,
+};
 
 use super::validate::ExportRequest;
 use crate::{
     CliFailure,
-    failure::slice_error_to_failure,
+    failure::{mixed_filament_load_failure, slice_error_to_failure},
     first_3mf::{Admission, load_input_model},
+    native_refresh,
     preset_sources::{ExportPresets, as_load_settings_files},
 };
 
 /// Export the objects of a saved first project, merged with the models of any later
 /// inputs (`OrcaSlicer.cpp:4040-4056,8332-8370`).
 pub(super) fn export(
-    (args, loaded): (&ExportRequest<'_>, Option<&ExportPresets>),
+    (args, loaded): (&mut ExportRequest<'_>, Option<&ExportPresets>),
     files: &[(Arc<Vec<u8>>, &str)],
     models: Vec<Option<CliModel>>,
     input_path: &str,
@@ -46,6 +49,18 @@ pub(super) fn export(
             as_load_settings_files(&loaded.filaments),
         )
     });
+    let mut project = match admission.take() {
+        Some(project) => project,
+        None => CliPresetProject::open_3mf(Arc::clone(input), true).map_err(failed)?,
+    };
+    if followed {
+        project.followed_by_input();
+    }
+    let refresh = if project.is_cli_bbl_3mf() {
+        load_refresh(args, &mut project, loaded, (&settings, &filaments), report)?
+    } else {
+        None
+    };
     let request = match loaded {
         Some(loaded) => loaded.request(&settings, &filaments, &args.overrides),
         None => LoadSettingsRequest {
@@ -55,28 +70,8 @@ pub(super) fn export(
             overrides: &args.overrides,
         },
     };
-    let project = if followed {
-        let mut project = match admission.take() {
-            Some(project) => project,
-            None => CliPresetProject::open_3mf(Arc::clone(input), true).map_err(failed)?,
-        };
-        project.followed_by_input();
-        project
-    } else if loaded.is_some() {
-        return Ok(ares_core::export_saved_stl_project(
-            input,
-            Some(&request),
-            input_path,
-            options,
-        ));
-    } else if let Some(project) = admission.take() {
-        project
-    } else {
-        return Ok(ares_core::export_saved_stl_project(
-            input, None, input_path, options,
-        ));
-    };
-    let catalog = if loaded.is_none() {
+    let upward = crate::compatible_machine::project_upward(&project, refresh.as_ref())?;
+    let catalog = if loaded.is_none() && refresh.is_none() {
         let source = project.upward_source().map_err(failed)?;
         let resources = crate::installed_resources::resolve(None)?;
         Some(crate::project_presets::load_system_catalog(
@@ -87,8 +82,12 @@ pub(super) fn export(
     } else {
         None
     };
-    let project = match project.into_refreshed_project(&request, None, catalog.as_ref()) {
+    let project = match project.into_refreshed_project(&request, refresh.as_ref(), catalog.as_ref())
+    {
         Ok(project) => project,
+        Err(error @ SliceError::MixedFilamentInvalid { .. }) => {
+            return Err(mixed_filament_load_failure(error, report, upward));
+        }
         Err(error) if loaded.is_some() => return Ok(Err(error)),
         Err(error) => return Err(failed(error)),
     };
@@ -110,4 +109,56 @@ pub(super) fn export(
     Ok(ares_core::export_saved_stl_project_from_project(
         project, later, input_path, options,
     ))
+}
+
+fn load_refresh(
+    args: &mut ExportRequest<'_>,
+    project: &mut CliPresetProject,
+    loaded: Option<&ExportPresets>,
+    (settings, filaments): (
+        &[ares_core::LoadSettingsFile<'_>],
+        &[ares_core::LoadSettingsFile<'_>],
+    ),
+    report: &Path,
+) -> Result<Option<ares_core::NativeRefreshPresets>, CliFailure> {
+    #[cfg(not(target_os = "linux"))]
+    let _ = report;
+    if let Some(loaded) = loaded {
+        let refresh_settings = args
+            .uptodate
+            .then_some(args.uptodate_settings.unwrap_or_default());
+        let (refresh, _) = native_refresh::load_for_replacement(
+            native_refresh::RefreshInputs {
+                datadir: args.datadir,
+                resources_dir: None,
+                settings: refresh_settings,
+                filaments: None,
+                #[cfg(target_os = "linux")]
+                output: report,
+            },
+            project,
+            (settings, filaments, &loaded.sources),
+            Some(&mut *args.diagnostics),
+        )?;
+        return Ok(refresh);
+    }
+    if !args.uptodate {
+        return Ok(None);
+    }
+    let Some(source) = project.upward_source().map_err(std::io::Error::other)? else {
+        return Ok(None);
+    };
+    native_refresh::load_for_project(
+        native_refresh::RefreshInputs {
+            datadir: args.datadir,
+            resources_dir: None,
+            settings: args.uptodate_settings,
+            filaments: args.uptodate_filaments,
+            #[cfg(target_os = "linux")]
+            output: report,
+        },
+        source,
+        Some(&mut *args.diagnostics),
+    )
+    .map(Some)
 }

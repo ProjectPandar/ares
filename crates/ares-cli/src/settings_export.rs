@@ -229,7 +229,7 @@ fn export_json(
         let catalog = crate::project_presets::load_resources_catalog(&resources)?;
         opened
             .export_settings_with_catalog(&catalog, request.overrides)
-            .map_err(|error| settings_export_failure(error, request, diagnostics))?
+            .map_err(|error| settings_export_failure(error, request, diagnostics, Vec::new()))?
     } else {
         let presets = LoadSettingsRequest {
             settings: &[],
@@ -243,8 +243,9 @@ fn export_json(
             &presets,
             diagnostics.as_deref_mut(),
         )?;
+        let mixed_upward = crate::compatible_machine::project_upward(&opened, refresh.as_ref())?;
         if upward {
-            upward_report = crate::compatible_machine::project_upward(&opened, refresh.as_ref())?;
+            upward_report.clone_from(&mixed_upward);
         }
         if let Some(log) = diagnostics.as_deref_mut() {
             log.project_vendors(
@@ -261,7 +262,7 @@ fn export_json(
                 catalog.as_ref(),
                 (request.uptodate, request.actions.skip_modified_gcodes),
             )
-            .map_err(|error| settings_export_failure(error, request, diagnostics))?
+            .map_err(|error| settings_export_failure(error, request, diagnostics, mixed_upward))?
     };
     Ok((json, upward_report))
 }
@@ -270,8 +271,26 @@ fn settings_export_failure(
     error: SliceError,
     request: &SavedExport<'_>,
     log: Option<&mut DiagnosticLog>,
+    upward: Vec<String>,
 ) -> CliFailure {
     match error {
+        SliceError::MixedFilamentInvalid { .. } => {
+            crate::failure::mixed_filament_load_failure(error, request.report, upward)
+        }
+        SliceError::NewMachineNotSupported {
+            ref printer_name,
+            ref system_name,
+        } => {
+            if let Some(log) = log {
+                log.new_machine_not_supported(printer_name, system_name);
+            }
+            slice_error_to_failure(
+                error,
+                request.report,
+                #[cfg(target_os = "linux")]
+                0,
+            )
+        }
         SliceError::PresetAdmission(_)
         | SliceError::ProcessNotCompatible
         | SliceError::InvalidValuesInProject(_)
@@ -296,7 +315,7 @@ fn settings_export_failure(
 }
 
 fn export_explicit(
-    project: CliPresetProject,
+    mut project: CliPresetProject,
     request: &SavedExport<'_>,
     mut log: Option<&mut DiagnosticLog>,
     warnings: Option<&mut crate::PositionalWarnings>,
@@ -328,22 +347,29 @@ fn export_explicit(
         &load_request,
         log.as_deref_mut(),
     )?;
-    match project.export_settings_with_load_settings(
-        &load_request,
-        request.enable_timelapse,
-        request.overrides,
-        (
+    if project.is_cli_bbl_3mf() {
+        crate::compatible_machine::prepare_replacement_upward(
+            &mut project,
+            None,
             refresh.as_ref(),
-            request.uptodate,
-            request.actions.skip_modified_gcodes,
-        ),
-    ) {
-        Ok(json) => Ok(json),
-        Err(error) => {
-            crate::preset_sources::log_preset_option_failure(&error, log.as_deref_mut());
-            Err(settings_export_failure(error, request, log))
-        }
+        )?;
     }
+    let upward = crate::compatible_machine::project_upward(&project, refresh.as_ref())?;
+    project
+        .export_settings_with_load_settings(
+            &load_request,
+            request.enable_timelapse,
+            request.overrides,
+            (
+                refresh.as_ref(),
+                request.uptodate,
+                request.actions.skip_modified_gcodes,
+            ),
+        )
+        .map_err(|error| {
+            crate::preset_sources::log_preset_option_failure(&error, log.as_deref_mut());
+            settings_export_failure(error, request, log, upward)
+        })
 }
 
 pub(super) fn write(destination: &Path, json: &[u8]) -> Result<(), CliFailure> {

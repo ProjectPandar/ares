@@ -57,6 +57,10 @@ pub(super) async fn run_direct(
     }
     let failed = |detail| CliFailure::project_export(&output, false, detail);
     if args.inputs.len() != 1 && !multi {
+        let presets = crate::inspect_load::load_optional_presets(args, &version_report)?;
+        if admission.project().is_some() {
+            let _ = admission.take_models(args, &version_report, presets.as_ref())?;
+        }
         repetitions::admit(args, &version_report)?;
         return Err(failed(
             "3MF export requires exactly one input model".to_owned(),

@@ -26,6 +26,23 @@ pub(super) fn for_output(_: &Path) -> impl Fn(i32, String) -> CliFailure {
     make
 }
 
+pub(super) fn new_machine_not_supported(output: &Path) -> CliFailure {
+    for_output(output)(
+        -16,
+        #[cfg(target_os = "linux")]
+        0,
+        #[cfg(target_os = "linux")]
+        0.0,
+        #[cfg(target_os = "linux")]
+        0,
+        #[cfg(target_os = "linux")]
+        0.0,
+        #[cfg(target_os = "linux")]
+        "The selected printer is not compatible with the 3mf.",
+        String::new(),
+    )
+}
+
 pub(super) fn no_printable_objects_after_skip(
     output: &Path,
     #[cfg(target_os = "linux")] plate_index: u32,

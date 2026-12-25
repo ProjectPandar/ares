@@ -183,6 +183,10 @@ impl DiagnosticLog {
                     "plate {plate}: Nothing to be sliced, after skipping {skipped} objects."
                 ));
             }
+            SliceError::NewMachineNotSupported {
+                printer_name,
+                system_name,
+            } => self.new_machine_not_supported(printer_name, system_name),
             SliceError::ProcessNotCompatible => self.process_not_compatible(),
             SliceError::FilamentSupportCount {
                 support_count,
@@ -199,6 +203,13 @@ impl DiagnosticLog {
             }
             _ => self.volume_error(plate, error),
         }
+    }
+
+    pub(crate) fn new_machine_not_supported(&mut self, printer_name: &str, system_name: &str) {
+        // OrcaSlicer.cpp:2988 logs before recording CLI_3MF_NEW_MACHINE_NOT_SUPPORTED.
+        self.error(format_args!(
+            "run 2988 : current 3mf file not support the new printer {printer_name}, new_printer_system_name {system_name}"
+        ));
     }
 
     pub(crate) fn process_not_compatible(&mut self) {

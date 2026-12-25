@@ -7,10 +7,8 @@ use ares_core::{CliModel, CliPresetProject, SliceError, SlicerContext};
 
 use crate::{
     args::DirectSliceArgs,
-    failure::{
-        CliFailure, mixed_filament_load_failure, preset_stage_failure, slice_error_to_failure,
-    },
-    preset_sources::{ExportPresets, as_load_settings_files},
+    failure::{CliFailure, mixed_filament_load_failure, slice_error_to_failure},
+    preset_sources::ExportPresets,
 };
 
 mod models;
@@ -169,25 +167,7 @@ impl Admission {
             };
             let plain = project.is_plain_3mf();
             let filename = first.filename;
-            let project = match presets.filter(|_| !plain) {
-                Some(presets) => {
-                    let settings = as_load_settings_files(&presets.settings);
-                    let filaments = as_load_settings_files(&presets.filaments);
-                    let request = presets.request(&settings, &filaments, &args.print_overrides);
-                    project
-                        .into_refreshed_project(&request, None, None)
-                        .map(Some)
-                }
-                None => project.into_project(),
-            }
-            .map_err(|error| preset_stage_failure(error, &mut args.diagnostics, report))?
-            .ok_or_else(|| {
-                CliFailure::invalid_model_input(
-                    &first.path,
-                    #[cfg(target_os = "linux")]
-                    report,
-                )
-            })?;
+            let project = models::take_first_project(project, &first.path, args, report, presets)?;
             models.push(if plain {
                 CliModel::plain_from_project(project, &filename)
             } else {
@@ -268,7 +248,7 @@ pub(super) fn admit_direct(args: &mut DirectSliceArgs) -> Result<Admission, CliF
             Ok(())
         },
     )?;
-    admission.check_mixed_slots(Some(&report))
+    Ok(admission)
 }
 
 pub(super) fn admit_slice(args: &crate::SliceArgs) -> Result<Admission, CliFailure> {
@@ -302,7 +282,7 @@ pub(super) fn admit_slice(args: &crate::SliceArgs) -> Result<Admission, CliFailu
             |_, _, _| Ok(()),
         )?;
     }
-    admission.check_mixed_slots(Some(report))
+    Ok(admission)
 }
 
 pub(super) fn admit(

@@ -264,6 +264,7 @@ pub(super) fn load_profile_slice(
             names,
             profile.raw,
             false,
+            &[],
         )?;
     }
     if let Some(upward) = project.upward.take() {
