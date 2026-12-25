@@ -102,10 +102,17 @@ pub(super) fn slice_failure(
     let directory = output.parent();
     if directory.is_some_and(|parent| !parent.as_os_str().is_empty())
         && matches!(error, SliceError::ToolpathOutsidePrintableArea { .. })
-        && let Some(write_error) =
-            slicing::stage_retained_gcode(&error, filename, output, Some(diagnostics))
     {
-        error = write_error;
+        let target = if filename.is_none() && plate > 1 {
+            output.with_file_name(format!("plate_{plate}.gcode"))
+        } else {
+            output.to_path_buf()
+        };
+        if let Some(write_error) =
+            slicing::stage_retained_gcode(&error, filename, &target, Some(diagnostics))
+        {
+            error = write_error;
+        }
     }
     diagnostics.project_slice_error(directory, plate, &error);
     if directory.is_none_or(|parent| parent.as_os_str().is_empty())
