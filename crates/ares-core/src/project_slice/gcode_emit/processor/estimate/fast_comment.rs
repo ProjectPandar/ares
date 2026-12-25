@@ -31,11 +31,7 @@ pub(super) struct FastNonMotionContext<'r, 'a> {
 }
 
 #[inline]
-pub(super) fn try_record<'a>(
-    index: usize,
-    line: &'a str,
-    ctx: &mut FastNonMotionContext<'_, 'a>,
-) -> bool {
+pub(super) fn try_record(index: usize, line: &str, ctx: &mut FastNonMotionContext<'_, '_>) -> bool {
     let bytes = line.as_bytes();
     if bytes.first() == Some(&b';') {
         if bytes.get(1).is_some_and(|&c| c == b'V' || c == b'v')
@@ -86,7 +82,6 @@ pub(super) fn try_record<'a>(
             ctx.timing
                 .custom(ctx.g1_line_id, kind, ctx.state.klipper, ctx.recorder);
         }
-        ctx.filaments.observe_non_tool_line(line);
         return true;
     }
 
@@ -101,7 +96,6 @@ pub(super) fn try_record<'a>(
         {
             let val = f64::from(raw_val as f32);
             ctx.recorder.machine(ctx.state);
-            ctx.filaments.observe_non_tool_line(line);
             ctx.state.acceleration = clamp(val, ctx.state.max_print_acceleration);
             ctx.state.travel_acceleration = clamp(val, ctx.state.max_travel_acceleration);
             return true;

@@ -12,7 +12,7 @@ pub(super) mod farthest;
 mod group;
 mod layer_end;
 
-pub(super) use context::Context;
+pub(super) use context::{Context, PreparedBuffers};
 pub(super) mod instances;
 mod island_visits;
 pub(super) use instances::Instance;
@@ -34,29 +34,24 @@ mod transition;
 mod wrapping;
 
 use entry_builder::EntryBuilder;
+pub(super) use fan_setup::gate as fan_mover_gate;
 pub(super) use raft_schedule::RaftSchedule;
 pub(super) use schedule::Schedule;
 pub(super) use schedule::build as build_schedule;
 
 use super::{
-    GenerationMetadata, PreparedPostIslandPrintOrder, SliceError, cooling, fan_chunks::LayerChunks,
-    fan_mover, layer_gcode, motion, object, spiral_vase,
+    GenerationMetadata, SliceError, cooling, layer_gcode, motion, object,
+    pipeline::{PipelineSink, Stage1Msg},
+    spiral_vase,
 };
 
-pub(super) struct LayerOutput {
-    pub(super) max_layer_z: f64,
-    pub(super) fan_mover_handle: Option<fan_mover::FanMover>,
-    pub(super) fan_chunks: LayerChunks,
-    pub(super) hybrid: super::hybrid::HybridLookups,
-}
-
 pub(super) fn append(
-    prepared: &mut PreparedPostIslandPrintOrder,
-    output: &mut Vec<u8>,
+    buffers: PreparedBuffers<'_>,
+    (mut startup, sink): (Vec<u8>, &mut PipelineSink<'_>),
     state: &mut motion::EmitState,
     context: Context<'_>,
     slicer: &mut crate::SlicerContext,
-) -> Result<LayerOutput, SliceError> {
+) -> Result<f64, SliceError> {
     let Context {
         metadata,
         first_layer_bounds,
@@ -65,24 +60,16 @@ pub(super) fn append(
         skirt,
         schedule,
         farthest_object_targets,
-        hybrid,
     } = context;
-    let traversal = &prepared
-        .predecessor
-        .predecessor
-        .predecessor
-        .predecessor
-        .predecessor
-        .predecessor
-        .predecessor;
-    // Disjoint field borrows: `objects` stays mutable while the geometry
-    // buffers (top surfaces, seam plans, the traversal chain) are shared.
-    let objects = &mut prepared.objects;
-    let support_layers = &mut prepared.support_layers;
-    let top_surfaces = &prepared.top_surfaces;
-    let curled_lines = &prepared.curled_lines;
-    let nearest_seam_plans = &prepared.nearest_seam_plans;
-    let island_predecessor = &prepared.predecessor;
+    let PreparedBuffers {
+        objects,
+        support_layers,
+        top_surfaces,
+        curled_lines,
+        nearest_seam_plans,
+        island_predecessor,
+        traversal,
+    } = buffers;
     let emit_labels = traversal
         .resolved
         .views
@@ -91,8 +78,8 @@ pub(super) fn append(
         .print
         .gcode_label_objects
         .0;
+    let track_hybrid = slicer.gcode_diagnostic.is_some();
     let mut object_skirt_done = vec![(0, 0.0); skirt.as_ref().map_or(0, |plan| plan.group_count())];
-    let mut cooling = cooling::CoolingState::from_traversal(traversal, state, hybrid);
     let mut spiral = spiral_vase::SpiralVaseFilter::from_traversal(
         traversal,
         brim.iter().any(Option::is_some),
@@ -123,9 +110,6 @@ pub(super) fn append(
         nearest_seam_plans,
         island_predecessor,
     );
-    // FanMover construction mirrors GCode.cpp:3727-3740 (gate:
-    // fan_speedup_time != 0 || fan_kickstart > 0).
-    let fan_mover_handle = fan_setup::gate(traversal);
 
     // `collect_layers_to_print(Print)` (`GCode.cpp:1835-1870`): every print
     // The merged layer-chunk schedule (`layers/schedule.rs`): every print
@@ -255,7 +239,7 @@ pub(super) fn append(
     let mut phase_index = 0usize;
     let mut group_start = 0;
     let mut first_group = true;
-    let mut fan_chunks = LayerChunks::new(output.len());
+    let mut layer_cap = 24_576usize;
     let mut last_object_copy: Option<(usize, usize)> = None;
     let mut previous_layer_z = 0.0;
     let mut chunk_index = 0;
@@ -263,26 +247,37 @@ pub(super) fn append(
     let mut status_layer = 0;
     let mut previous_boundary: Option<motion::OriginBoundary> = None;
     include!("layers/drive.inc");
-    cooling.finish(output);
+    if first_group {
+        sink.send(Stage1Msg::Direct {
+            bytes: startup,
+            filter_fan: false,
+        });
+        sink.send(Stage1Msg::BeginFanWindow);
+    }
+    sink.send(Stage1Msg::FinishCooling { flush_fan: false });
     // `GCode.cpp:3440-3441` (ByLayer; the per-object completion
     // `:3359-3361` reaches the same point at the final object): once
     // the second-layer block ran with `Enable`, the disable command
     // closes power-loss recovery after `process_layers` and before the
     // wipe-tower finalize (`GCodeWriter.cpp:505-522`).
-    output.extend_from_slice(
-        crate::gcode_power_loss_recovery::finish_command(
-            state.tags.is_bbl(),
-            state.options.gcode_flavor,
-            state.options.gcode_comments,
-            state.power_loss_recovery,
-        )
-        .as_bytes(),
-    );
-
-    fan_chunks.end = output.len();
+    let finish_plr = crate::gcode_power_loss_recovery::finish_command(
+        state.tags.is_bbl(),
+        state.options.gcode_flavor,
+        state.options.gcode_comments,
+        state.power_loss_recovery,
+    )
+    .into_bytes();
+    if !finish_plr.is_empty() {
+        sink.send(Stage1Msg::Direct {
+            bytes: finish_plr,
+            filter_fan: true,
+        });
+    }
+    sink.send(Stage1Msg::EndFanWindow);
     if let Some((tool_ordering, entry, slices, spacing)) = final_chunk {
+        let mut finalize_buf = Vec::new();
         tower::emit(
-            output,
+            &mut finalize_buf,
             state,
             tower::Event::Finalize { layer_count },
             tower::Input {
@@ -306,11 +301,12 @@ pub(super) fn append(
                 spacing,
             },
         )?;
+        if !finalize_buf.is_empty() {
+            sink.send(Stage1Msg::Direct {
+                bytes: finalize_buf,
+                filter_fan: false,
+            });
+        }
     }
-    Ok(LayerOutput {
-        max_layer_z,
-        fan_mover_handle,
-        fan_chunks,
-        hybrid: cooling.hybrid,
-    })
+    Ok(max_layer_z)
 }

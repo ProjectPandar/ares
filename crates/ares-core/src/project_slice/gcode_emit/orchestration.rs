@@ -214,11 +214,10 @@ pub(in crate::project_slice) fn emit_to_sink(
         tail_layer_count,
     })?;
     state.auto_lift.observe(traversal, context)?;
-    let mut output = Vec::with_capacity(
-        sliced_layer_count
-            .saturating_mul(24_576)
-            .clamp(4096, 64 << 20),
-    );
+    let output_capacity = sliced_layer_count
+        .saturating_mul(24_576)
+        .clamp(4096, 64 << 20);
+    let mut startup = Vec::with_capacity(8192);
     let start = file_start::FileStart {
         traversal,
         metadata,
@@ -228,28 +227,28 @@ pub(in crate::project_slice) fn emit_to_sink(
     if let Some((input_file, name)) = context.gcode_filename {
         name.replace(Some(filename::render(&start, &state, input_file)));
     }
-    let mode_gcode = file_start::append(&mut output, start, &mut state)?;
+    let mode_gcode = file_start::append(&mut startup, start, &mut state)?;
     let tags = preamble::append(
-        &mut output,
+        &mut startup,
         traversal,
         &schedule,
         export_config.as_deref(),
         context,
     )?;
-    output.extend_from_slice(b"; EXECUTABLE_BLOCK_START\n");
-    object::append_definitions(&mut output, traversal, state.xy_offset);
-    machine::append_first_line_m73(&mut output);
+    startup.extend_from_slice(b"; EXECUTABLE_BLOCK_START\n");
+    object::append_definitions(&mut startup, traversal, state.xy_offset);
+    machine::append_first_line_m73(&mut startup);
     // Writer registration precedes machine-start and its output-variable
     // refresh/write-back (`GCode.cpp:2791,2829,3118`). No extruder is selected yet.
     machine::append_limits(
-        &mut output,
+        &mut startup,
         traversal,
         state.initial_filaments.initial(),
         state.extruders.ids(),
     )?;
     let hybrid = hybrid::HybridLookups::new(traversal, context.gcode_diagnostic);
     let bed_cache = machine::append_start(
-        &mut output,
+        &mut startup,
         &mut state,
         traversal,
         metadata,
@@ -267,28 +266,89 @@ pub(in crate::project_slice) fn emit_to_sink(
             previous = Some(warning);
         }
     }
-    let filtered_layers_start = output.len();
+    let filtered_layers_start = startup.len();
     let used_filaments = schedule.tool_ordering.all_extruders().to_vec();
-    let layers::LayerOutput {
-        max_layer_z,
-        mut fan_mover_handle,
-        fan_chunks,
-        hybrid,
-    } = layers::append(
-        prepared,
-        &mut output,
-        &mut state,
-        layers::Context {
+    let run_adaptive_pa = state::uses_adaptive_pa(traversal, &state);
+    let cooling = cooling::CoolingState::from_traversal(traversal, &state, hybrid);
+    let fan_mover = layers::fan_mover_gate(traversal);
+    let nozzle_counts = tool_ordering::nozzle_count(traversal);
+    let layered_group = state.layered_group.clone();
+    let (limits, processor_config) = super::orchestration_finish::build_processor_config(
+        (
+            state.tags.is_bbl(),
+            state.extruders.ids().to_vec(),
+            layered_group.as_ref(),
+        ),
+        traversal,
+        &nozzle_groups,
+        &nozzle_counts,
+        record_moves,
+    );
+    let full = &traversal.resolved.views.full;
+    let load_time = full.printer.gcode.machine_load_filament_time.0;
+    let inline_only = context.gcode_diagnostic.is_some();
+    let stream_processor =
+        (!run_adaptive_pa && !inline_only).then_some((&processor_config, load_time));
+    let (
+        tower_statistics,
+        pipeline::PipelineOutput {
+            mut output,
+            fan_end,
             hybrid,
-            metadata,
-            first_layer_bounds,
-            bed_cache,
-            brim: &brim,
-            skirt: &skirt,
-            schedule,
-            farthest_object_targets: farthest_object_targets.as_ref(),
+            precomputed,
         },
-        context,
+    ) = pipeline::run(
+        pipeline::PipelineConfig {
+            cooling,
+            fan_mover,
+            output_capacity,
+            processor: stream_processor,
+            inline_only,
+        },
+        |pipe| {
+            let max_layer_z = layers::append(
+                layers::PreparedBuffers {
+                    objects: &mut prepared.objects,
+                    support_layers: &mut prepared.support_layers,
+                    top_surfaces: &prepared.top_surfaces,
+                    curled_lines: &prepared.curled_lines,
+                    nearest_seam_plans: &prepared.nearest_seam_plans,
+                    island_predecessor: &prepared.predecessor,
+                    traversal,
+                },
+                (startup, pipe),
+                &mut state,
+                layers::Context {
+                    metadata,
+                    first_layer_bounds,
+                    bed_cache,
+                    brim: &brim,
+                    skirt: &skirt,
+                    schedule,
+                    farthest_object_targets: farthest_object_targets.as_ref(),
+                },
+                context,
+            )?;
+            prepared.objects.clear();
+            prepared.support_layers.clear();
+            let (tail, tower_statistics) = super::orchestration_finish::emit_tail(
+                &mut state,
+                super::orchestration_finish::TailInputs {
+                    traversal,
+                    metadata,
+                    first_layer_bounds,
+                    max_layer_z,
+                    tail_layer_count,
+                    is_bbl: tags.is_bbl(),
+                    export_config: export_config.as_deref(),
+                },
+            )?;
+            pipe.send(pipeline::Stage1Msg::Direct {
+                bytes: tail,
+                filter_fan: false,
+            });
+            Ok(tower_statistics)
+        },
     )?;
     // Release consumed per-layer geometry before post-processing and streaming.
     prepared.objects = Vec::new();
@@ -296,88 +356,24 @@ pub(in crate::project_slice) fn emit_to_sink(
     prepared.top_surfaces = Vec::new();
     prepared.curled_lines = Vec::new();
     prepared.nearest_seam_plans = Vec::new();
-    drop((farthest_object_targets, brim, skirt, tower_corners, islands));
-    let traversal = &prepared
-        .predecessor
-        .predecessor
-        .predecessor
-        .predecessor
-        .predecessor
-        .predecessor
-        .predecessor;
-    if state.contour_z_too_low {
-        // GCode.cpp:7025/7233, OrcaSlicer.cpp:6286-6291: export failure, not config admission.
-        let settings = &traversal.resolved.views.full;
-        return Err(SliceError::Slicing {
-            message: "GCode: very low z".to_owned(),
-            plate_index: traversal.project.first_plate_id(),
-            layer_height: f64::from(settings.process.object.layer_height.0 as f32),
-            wall_loops: settings.process.region.wall_loops.0,
-            sparse_infill_density: f64::from(
-                settings.process.region.sparse_infill_density.0 as f32,
-            ),
-        });
+    drop((
+        export_config,
+        farthest_object_targets,
+        brim,
+        skirt,
+        tower_corners,
+        islands,
+    ));
+    if run_adaptive_pa {
+        output =
+            state::apply_adaptive_pa(output, (filtered_layers_start, fan_end), traversal, &state);
     }
-
-    // The compatible tail's `; total layers count` prints `m_layer_count`
-    // (`GCode.cpp:3542`) — the sliced layer count, NOT the processor's
-    // tag-based count the header placeholder carries.
-    // The final compatible layer has no following layer marker to flush its
-    // deferred retraction. Flush only retract/wipe (not a travel lift) before
-    // end G-code (`GCode.cpp` final object teardown).
-    motion::retract_for_print_end(&mut output, &mut state);
-    state.feedrate.check(traversal)?;
-    motion::append_exclude_end(&mut output, &mut state);
-    // `position` = the LIVE writer position at print end
-    // (`GCode.cpp:3478`), including a trailing lift/timelapse Z — not
-    // the nominal layer z.
-    let end_position = (state.x, state.y, state.writer_z.unwrap_or(state.layer_z));
-    finish::append(
-        &mut output,
-        &mut state,
-        traversal,
-        max_layer_z,
-        finish::FinishContext {
-            metadata,
-            first_layer_bounds,
-            position: end_position,
-        },
-    )?;
-    machine::append_completion_controls(&mut output, traversal, &state);
-    output.extend_from_slice(super::processor::LAST_M73_TAG.as_bytes());
-    output.extend_from_slice(b"\n; EXECUTABLE_BLOCK_END\n\n");
-    if !tags.is_bbl()
-        && let Some(config) = export_config.as_deref()
-    {
-        output.extend_from_slice(config);
-    }
-    drop(export_config);
-    let statistics = finish::append_filament_stats(&mut output, traversal, &state);
-    finish::append_compatible_stats(
-        &mut output,
-        traversal,
-        &statistics,
-        tail_layer_count,
-        state.wipe_tower.as_ref().map_or_else(
-            || state.initial_filaments.total_toolchanges(),
-            wipe_tower::Integration::tool_changes,
-        ),
-    );
-    output.push(b'\n');
-    // Initial preamble bypasses FanMover (`GCode.cpp:4495,5192–5220`).
-    output = state::apply_post_filters(
-        output,
-        (filtered_layers_start, &fan_chunks),
-        fan_mover_handle.as_mut(),
-        traversal,
-        &state,
-    );
     let mut result = super::orchestration_finish::finish_to_sink(
         output,
         &state,
         traversal,
-        (&nozzle_groups, (record_moves, statistics.tower), &hybrid),
-        (context, sink),
+        (limits, &processor_config, precomputed, &hybrid),
+        ((record_moves, tower_statistics), context, sink),
     )?;
     result.result.path_conflict = path_conflict;
     result.result.traditional_timelapse_unsupported = state.traditional_timelapse_unsupported;
