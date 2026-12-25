@@ -388,3 +388,7 @@ mod object_junction_deviation;
 #[cfg(test)]
 #[path = "object_region_motion_config.rs"]
 mod object_region_motion_config;
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "large_bed_scale.rs"]
+mod large_bed_scale;
