@@ -124,6 +124,9 @@ mod support_zero_spacing;
 #[path = "sweep_parity/printable_object_placeholders.rs"]
 mod printable_object_placeholders;
 
+#[path = "sweep_parity/by_object_pressure_equalizer.rs"]
+mod by_object_pressure_equalizer;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
