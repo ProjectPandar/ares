@@ -118,6 +118,20 @@ fn normalize_plate_gcodes(members: &mut [Member], banner: &Regex) {
 
 /// ARD 0123: the wipe tower record's two uninitialised Native floats are
 /// excluded from comparisons; every other field stays strict.
+fn clear_wipe_tower_bbox(value: &mut serde_json::Value) {
+    let Some(objects) = value.get_mut("bbox_objects").and_then(|v| v.as_array_mut()) else {
+        return;
+    };
+    for map in objects.iter_mut().filter_map(|object| {
+        object
+            .as_object_mut()
+            .filter(|map| map.get("name").and_then(|v| v.as_str()) == Some("wipe_tower"))
+    }) {
+        map.remove("area");
+        map.remove("layer_height");
+    }
+}
+
 pub(crate) fn exclude_wipe_tower_bbox(members: &mut [Member]) {
     for member in members
         .iter_mut()
@@ -126,16 +140,7 @@ pub(crate) fn exclude_wipe_tower_bbox(members: &mut [Member]) {
         let Ok(mut value) = serde_json::from_slice::<serde_json::Value>(&member.bytes) else {
             continue;
         };
-        if let Some(objects) = value.get_mut("bbox_objects").and_then(|v| v.as_array_mut()) {
-            for object in objects {
-                if object.get("name").and_then(|v| v.as_str()) == Some("wipe_tower")
-                    && let Some(map) = object.as_object_mut()
-                {
-                    map.remove("area");
-                    map.remove("layer_height");
-                }
-            }
-        }
+        clear_wipe_tower_bbox(&mut value);
         member.bytes = serde_json::to_vec(&value).unwrap();
     }
 }

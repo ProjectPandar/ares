@@ -203,7 +203,8 @@ fn metadata_name_unsliced_matches_native() {
     plain_args.extend(meta);
     let mut saved_args = Vec::new();
     saved_args.extend(meta);
-    let cases: Vec<(&str, Vec<&str>, Vec<(&str, &[u8])>)> = vec![
+    type OptionCase<'a> = (&'a str, Vec<&'a str>, Vec<(&'a str, &'a [u8])>);
+    let cases: Vec<OptionCase<'_>> = vec![
         (
             "plain-meta",
             plain_args,
