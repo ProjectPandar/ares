@@ -211,10 +211,8 @@ fn slice_config_keys(bin: &Path, input: &Path, outdir: &Path) -> BTreeMap<String
 
 fn compare_case(
     runner: &OrcaRunner,
-    root: &Path,
-    label: &str,
-    fixture: &str,
-    plate_map_mode: Option<&str>,
+    (root, label): (&Path, &str),
+    (fixture, plate_map_mode): (&str, Option<&str>),
     mutate_config: impl FnOnce(&mut Map<String, Value>),
 ) {
     let dir = root.join(label);
@@ -233,6 +231,50 @@ fn compare_case(
         &dir.join("ares"),
     );
     assert_eq!(ares, native, "{label}: {dir:?}");
+}
+
+fn configure_refresh_slots(
+    cfg: &mut Map<String, Value>,
+    ids: Option<Value>,
+    refreshed_slots: &[usize],
+) {
+    expand_filament_arrays(cfg, 3);
+    let sys = cfg["filament_settings_id"][0].as_str().unwrap().to_owned();
+    let names: Vec<Value> = (0..3)
+        .map(|slot| {
+            let name = if refreshed_slots.contains(&slot) {
+                sys.clone()
+            } else {
+                format!("Custom{slot}")
+            };
+            json!(name)
+        })
+        .collect();
+    cfg.insert("filament_settings_id".to_owned(), Value::Array(names));
+    cfg.insert(
+        "different_settings_to_system".to_owned(),
+        json!(["", "", "", "", ""]),
+    );
+    let ig = cfg["inherits_group"].as_array().unwrap().clone();
+    let mut new_ig = vec![ig[0].clone()];
+    for slot in 0..3 {
+        let entry = if refreshed_slots.contains(&slot) {
+            sys.as_str()
+        } else {
+            ""
+        };
+        new_ig.push(json!(entry));
+    }
+    new_ig.push(ig.last().cloned().unwrap_or_else(|| json!("")));
+    cfg.insert("inherits_group".to_owned(), Value::Array(new_ig));
+    match ids {
+        Some(value) => {
+            cfg.insert("filament_ids".to_owned(), value);
+        }
+        None => {
+            cfg.remove("filament_ids");
+        }
+    }
 }
 
 #[test]
@@ -256,42 +298,8 @@ fn saved_short_filament_ids_extend_on_system_refresh_like_native() {
         ("none-refreshed", Some(json!(["GFB99", "GFA00"])), &[]),
         ("absent-ids-all-refreshed", None, &[0, 1, 2]),
     ] {
-        compare_case(&runner, &root, label, fixture, None, |cfg| {
-            expand_filament_arrays(cfg, 3);
-            let sys = cfg["filament_settings_id"][0].as_str().unwrap().to_owned();
-            let names: Vec<Value> = (0..3)
-                .map(|slot| {
-                    if refreshed_slots.contains(&slot) {
-                        json!(sys)
-                    } else {
-                        json!(format!("Custom{slot}"))
-                    }
-                })
-                .collect();
-            cfg.insert("filament_settings_id".to_owned(), Value::Array(names));
-            cfg.insert(
-                "different_settings_to_system".to_owned(),
-                json!(["", "", "", "", ""]),
-            );
-            let ig = cfg["inherits_group"].as_array().unwrap().clone();
-            let mut new_ig = vec![ig[0].clone()];
-            for slot in 0..3 {
-                new_ig.push(if refreshed_slots.contains(&slot) {
-                    json!(sys)
-                } else {
-                    json!("")
-                });
-            }
-            new_ig.push(ig.last().cloned().unwrap_or_else(|| json!("")));
-            cfg.insert("inherits_group".to_owned(), Value::Array(new_ig));
-            match ids {
-                Some(value) => {
-                    cfg.insert("filament_ids".to_owned(), value);
-                }
-                None => {
-                    cfg.remove("filament_ids");
-                }
-            }
+        compare_case(&runner, (&root, label), (fixture, None), |cfg| {
+            configure_refresh_slots(cfg, ids, refreshed_slots);
         });
     }
 }
@@ -304,10 +312,11 @@ fn saved_short_nozzle_and_volume_maps_extend_on_mixed_multi_extruder_like_native
     let root = fixture_root("saved-nozzle-volume-maps");
     compare_case(
         &runner,
-        &root,
-        "bbl-dual-extruder-mixed-manual",
-        "tests/parity/h2c-static-flush-mixed-slot/active-mixed.3mf",
-        Some("Manual"),
+        (&root, "bbl-dual-extruder-mixed-manual"),
+        (
+            "tests/parity/h2c-static-flush-mixed-slot/active-mixed.3mf",
+            Some("Manual"),
+        ),
         |cfg| {
             cfg.insert("extruder_max_nozzle_count".to_owned(), json!(["1", "1"]));
             cfg.remove("extruder_nozzle_stats");
@@ -324,10 +333,11 @@ fn saved_short_nozzle_and_volume_maps_extend_on_mixed_multi_extruder_like_native
     ] {
         compare_case(
             &runner,
-            &root,
-            label,
-            "tests/parity/acceleration-jerk-variants/endpoint-contact.3mf",
-            Some(mode),
+            (&root, label),
+            (
+                "tests/parity/acceleration-jerk-variants/endpoint-contact.3mf",
+                Some(mode),
+            ),
             |cfg| {
                 expand_filament_arrays(cfg, 3);
                 cfg.insert(
