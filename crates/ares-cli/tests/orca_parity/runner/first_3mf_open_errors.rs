@@ -6,7 +6,7 @@ use std::{
     fs,
     io::{Cursor, Read},
     path::Path,
-    process::Command,
+    process::{Command, Output},
 };
 
 use serde_json::Value;
@@ -138,6 +138,14 @@ pub(crate) fn observe_inputs(
         .args(inputs)
         .output()
         .unwrap();
+    observation(&cwd, (root, input), &output)
+}
+
+pub(crate) fn observation(
+    cwd: &Path,
+    (root, input): (&Path, &Path),
+    output: &Output,
+) -> Observation {
     let result_path = if cwd.join("result.json").exists() {
         Some(("result.json".to_owned(), cwd.join("result.json")))
     } else if cwd.join("out/result.json").exists() {
@@ -147,16 +155,16 @@ pub(crate) fn observe_inputs(
     };
     let result_json = result_path.map(|(path, file)| {
         let value: Value = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
-        (path, normalize_value(value, &cwd, input, root))
+        (path, normalize_value(value, cwd, input, root))
     });
     let mut files = Vec::new();
-    collect_files(&cwd, &cwd, &mut files);
+    collect_files(cwd, cwd, &mut files);
     files.sort();
-    let contents = content_digests(&cwd, &files);
+    let contents = content_digests(cwd, &files);
     Observation {
         rc: output.status.code(),
-        stdout: normalize_bytes(&output.stdout, &cwd, input, root),
-        stderr: normalize_bytes(&output.stderr, &cwd, input, root),
+        stdout: normalize_bytes(&output.stdout, cwd, input, root),
+        stderr: normalize_bytes(&output.stderr, cwd, input, root),
         result_json,
         files,
         contents,

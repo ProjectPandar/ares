@@ -292,6 +292,9 @@ mod second_input_order;
 #[path = "separated_infills.rs"]
 mod separated_infills;
 #[cfg(test)]
+#[path = "several_inputs.rs"]
+mod several_inputs;
+#[cfg(test)]
 #[path = "short_curled_entity.rs"]
 mod short_curled_entity;
 #[path = "simple_rotation_list.rs"]
