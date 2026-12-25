@@ -63,6 +63,7 @@ impl Project {
             next_volume_id: self.next_volume_id,
             cli_used_filaments: self.cli_used_filaments.clone(),
             cli_filament_count: self.cli_filament_count,
+            cli_plate_replaced: self.cli_plate_replaced.clone(),
         }
     }
 

@@ -4,8 +4,11 @@ mod metadata;
 
 use super::{ImportScope, Project};
 use crate::options::json_deserialize::with_overrides::deserialize_config_values_ref_with_overrides;
-use crate::project::plate_bounds;
-use crate::{ConfigOverrides, ProjectSettings, SliceError};
+pub(crate) use crate::project::plate_bounds::{
+    compute_colum_count, plate_dimensions, plate_origin_at,
+};
+use crate::project::raw_settings::ProjectSettingsRaw;
+use crate::{ConfigOverrides, SliceError};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum CliPlatePlacement {
@@ -99,8 +102,25 @@ impl Project {
         deserialize_config_values_ref_with_overrides(&values, overrides)
             .map_err(SliceError::InvalidInput)?
             .apply_present(&mut self.settings);
-        self.documents.project_settings_raw.extend(values);
+        for (key, value) in values {
+            let raw = &mut self.documents.project_settings_raw;
+            let global = raw.get(&key).cloned();
+            raw.insert(key.clone(), value);
+            self.cli_plate_replaced.push((key, global));
+        }
         Ok(())
+    }
+
+    /// The settings of the whole project, without the values of the sliced plate.
+    pub(crate) fn cli_global_settings_raw(&self) -> ProjectSettingsRaw {
+        let mut raw = self.documents.project_settings_raw.clone();
+        for (key, global) in &self.cli_plate_replaced {
+            match global {
+                Some(value) => raw.insert(key.clone(), value.clone()),
+                None => raw.remove(key),
+            }
+        }
+        raw
     }
 
     pub(crate) fn apply_assembly_plate_settings(
@@ -315,6 +335,7 @@ impl Project {
             next_volume_id: self.next_volume_id,
             cli_used_filaments: self.cli_used_filaments.clone(),
             cli_filament_count: self.cli_filament_count,
+            cli_plate_replaced: self.cli_plate_replaced.clone(),
         })
     }
 
@@ -347,33 +368,4 @@ impl Project {
         }
         objects
     }
-}
-
-/// `compute_colum_count` (`PartPlate.hpp:38-48`), ported verbatim: the
-/// float `sqrt`/`round` comparison decides the column count, not an f64
-/// `ceil`, so boundary counts match upstream exactly.
-pub(crate) fn compute_colum_count(count: usize) -> usize {
-    let value = (count as f32).sqrt();
-    let round_value = value.round();
-    if value > round_value {
-        (round_value + 1.0) as usize
-    } else {
-        round_value as usize
-    }
-}
-
-pub(crate) fn plate_dimensions(settings: &ProjectSettings) -> (i32, i32) {
-    plate_bounds::dimensions(plate_bounds::shape(settings))
-}
-
-/// `PartPlateList::compute_origin` / `compute_shape_position`
-/// (`PartPlate.cpp:3915-3962`) with the 1/5 gap of `plate_stride_x/y`
-/// (`:4836-4849`).
-pub(crate) fn plate_origin_at(index: usize, cols: usize, (width, depth): (i32, i32)) -> (f64, f64) {
-    let row = index / cols;
-    let col = index % cols;
-    (
-        col as f64 * f64::from(width) * 1.2,
-        -(row as f64) * f64::from(depth) * 1.2,
-    )
 }
