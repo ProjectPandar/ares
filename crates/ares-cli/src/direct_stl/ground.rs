@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use ares_core::{CliSavedProjectTransform, GroundFace, GroundFaceOutcome, ImportedStl, SliceError};
+use ares_core::{CliSavedProjectTransform, GroundFace, ImportedStl, SliceError};
 use clap::ArgMatches;
 
 use crate::{args::DirectSliceArgs, diagnostics::DiagnosticLog, failure::CliFailure};
@@ -61,16 +61,6 @@ impl DirectGroundArgs {
         output: &Path,
         diagnostics: &mut DiagnosticLog,
     ) -> Result<Option<GroundFace>, CliFailure> {
-        let count = usize::from(self.ground_largest_face == Some(true))
-            + usize::from(self.ground_face_normal.is_some())
-            + usize::from(self.ground_face_point.is_some());
-        if count > 1 {
-            return Err(CliFailure::invalid_parameters(
-                #[cfg(target_os = "linux")]
-                output,
-                "Invalid params: ground-face options are mutually exclusive\n".to_owned(),
-            ));
-        }
         if self.ground_largest_face == Some(true) {
             return Ok(Some(GroundFace::Largest));
         }
@@ -92,11 +82,10 @@ pub(super) fn check_early_ground(
     args: &mut DirectSliceArgs,
     output: &Path,
 ) -> Result<(), CliFailure> {
-    if args.supports_direct_stl_ground_route() {
-        if let Some(message) = args.saved_transform.take_ground_error() {
-            return Err(parse_failure_logged(message, output, &mut args.diagnostics));
-        }
-    } else {
+    if let Some(message) = args.saved_transform.take_ground_error() {
+        return Err(parse_failure_logged(message, output, &mut args.diagnostics));
+    }
+    if !args.supports_direct_stl_ground_route() {
         let _ = args.ground.selection(output, &mut args.diagnostics)?;
     }
     Ok(())
@@ -106,32 +95,7 @@ pub(crate) fn apply_ordered(
     models: &mut [ImportedStl],
     transforms: &[CliSavedProjectTransform],
 ) -> Result<(), SliceError> {
-    for &transform in transforms {
-        if let CliSavedProjectTransform::Ground(face) = transform {
-            apply_ground(models, face)?;
-        } else {
-            for model in models.iter_mut() {
-                model.apply_cli_transform(transform)?;
-            }
-        }
-    }
-    Ok(())
-}
-
-fn apply_ground(models: &mut [ImportedStl], face: GroundFace) -> Result<(), SliceError> {
-    let mut laid = false;
-    let mut missed = false;
-    for model in models.iter_mut() {
-        match model.apply_ground_face(face) {
-            GroundFaceOutcome::Laid => laid = true,
-            GroundFaceOutcome::PointMiss => missed = true,
-            GroundFaceOutcome::NoEligibleFace => {}
-        }
-    }
-    if !laid && missed {
-        return Err(SliceError::GroundFacePointMiss);
-    }
-    Ok(())
+    ares_core::apply_cli_transforms(models, transforms)
 }
 
 pub(crate) fn point_miss_failure(

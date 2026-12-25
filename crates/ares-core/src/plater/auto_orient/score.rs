@@ -2,6 +2,7 @@
 use super::{OrientParams, OrientationCost, mesh::Mesh};
 use crate::geometry::mesh_normals::dot;
 
+#[derive(Clone)]
 pub(super) struct Scored {
     pub score: f32,
     pub direction: [f32; 3],

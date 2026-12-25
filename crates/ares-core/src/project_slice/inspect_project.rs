@@ -125,6 +125,23 @@ pub fn load_cli_inspect_project_from_models(
     if models.is_empty() {
         return Err(SliceError::EmptyInput);
     }
+    let models = models
+        .into_iter()
+        .enumerate()
+        .map(|(index, model)| match model {
+            crate::CliModel::Stl(stl_model) => {
+                let mut stl = *stl_model;
+                if let Some(&slot) = options.load_filament_ids.get(index).filter(|&&id| id > 0) {
+                    stl = stl.with_cli_filament_slot(Some(slot));
+                }
+                if let Some(&count) = options.clone_objects.get(index).filter(|&&count| count > 1) {
+                    stl = stl.with_cli_clone_count(count as u16);
+                }
+                crate::CliModel::Stl(Box::new(stl))
+            }
+            model => model,
+        })
+        .collect();
     build_inspect_project(
         models,
         filenames,

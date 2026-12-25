@@ -157,12 +157,12 @@ impl Admission {
     ) -> Result<Vec<CliModel>, CliFailure> {
         let mut models = Vec::with_capacity(self.inputs.len());
         let project = self.project.take();
-        let mut inputs = self.take_inputs().into_iter();
+        let mut inputs = self.take_inputs().into_iter().enumerate();
         if let Some(model) = first_model {
             let _ = inputs.next();
             models.push(model);
         } else if let Some(project) = project {
-            let Some(first) = inputs.next() else {
+            let Some((_, first)) = inputs.next() else {
                 return Ok(models);
             };
             let plain = project.is_plain_3mf();
@@ -174,7 +174,7 @@ impl Admission {
                 CliModel::Saved(Box::new(project))
             });
         }
-        for input in inputs {
+        for (_, input) in inputs {
             models.push(input.into_model(report)?);
         }
         Ok(models)

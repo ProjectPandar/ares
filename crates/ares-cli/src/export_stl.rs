@@ -15,6 +15,7 @@ mod saved;
 mod validate;
 pub(crate) use routes::requested;
 pub(super) use routes::run_direct_with_report;
+use routes::saved_project_bytes;
 pub(crate) use validate::reject_unloadable_inputs;
 use validate::{ExportRequest, load_presets, reject_unsupported, stl_failure};
 
@@ -89,6 +90,7 @@ pub(super) fn run(
             technology: Ok(()),
             overrides: ConfigOverrides::default(),
             adopt_stl: false,
+            transforms: Vec::new(),
             write_report,
             strict_mode: false,
         },
@@ -123,7 +125,10 @@ fn export(
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("oltp"))
     });
-    let arranged = !args.arrange.disabled() && all_stl_or_plain && !saved_any && !files.is_empty();
+    let arranged = !args.arrange.disabled()
+        && all_stl_or_plain
+        && (!saved_any || files.len() > 1)
+        && !files.is_empty();
     let saved_presets =
         saved_any && (!args.load_settings.is_empty() || !args.load_filaments.is_empty());
     let loaded = if arranged || saved_presets {
@@ -172,39 +177,33 @@ fn export(
         let settings = as_load_settings_files(&loaded.settings);
         let filaments = as_load_settings_files(&loaded.filaments);
         let presets = loaded.request(&settings, &filaments, &args.overrides);
-        if saved_presets {
+        if saved_presets && !arranged && args.transforms.is_empty() {
             ares_core::export_stls_with_presets(inputs.clone(), &presets, args.repair, args.orient)
         } else if all_stl
             && models
                 .iter()
                 .all(|model| matches!(model, Some(ares_core::CliModel::Stl(_))))
         {
+            let transforms = if args.transforms.is_empty() && args.convert_unit {
+                vec![ares_core::CliSavedProjectTransform::ConvertUnit]
+            } else {
+                args.transforms.clone()
+            };
             inputs::export_loaded_stls(
-                models,
-                &files,
+                (models, &files),
                 &source_paths,
                 presets,
-                (
-                    args.arrange,
-                    args.convert_unit,
-                    args.orient,
-                    args.repair,
-                    args.arrange_options,
-                ),
-            )
-        } else if args.convert_unit {
-            ares_core::export_stls_arranged_with_unit_conversion_and_source_paths(
-                inputs_paths.clone(),
-                presets,
-                args.arrange,
-                ares_core::StlArrangeOptions {
-                    orient: args.orient,
-                    repair: args.repair,
-                    allow_rotations: args.arrange_options.0,
-                    align_to_y_axis: args.arrange_options.1,
-                },
+                (args.arrange, args.orient, args.repair, args.arrange_options),
+                ((&args.clone_objects, &args.load_filament_ids), &transforms),
             )
         } else {
+            let convert_only;
+            let transforms = if args.transforms.is_empty() && args.convert_unit {
+                convert_only = [ares_core::CliSavedProjectTransform::ConvertUnit];
+                &convert_only[..]
+            } else {
+                &args.transforms[..]
+            };
             ares_core::export_stls_arranged_cli_with_source_paths(
                 inputs_paths.clone(),
                 presets,
@@ -214,20 +213,15 @@ fn export(
                     allow_rotations: args.arrange_options.0,
                     align_to_y_axis: args.arrange_options.1,
                 },
-                (
-                    args.arrange,
-                    args.convert_unit,
-                    &args.clone_objects,
-                    &args.load_filament_ids,
-                ),
+                (args.arrange, &args.clone_objects, &args.load_filament_ids),
+                transforms,
             )
         }
+    } else if !args.transforms.is_empty() {
+        routes::export_raw_transformed(inputs_paths.clone(), &args, &args.transforms)
     } else if args.convert_unit {
-        ares_core::export_stls_with_unit_conversion_and_source_paths(
-            inputs_paths.clone(),
-            args.repair,
-            args.orient,
-        )
+        let transforms = [ares_core::CliSavedProjectTransform::ConvertUnit];
+        routes::export_raw_transformed(inputs_paths.clone(), &args, &transforms)
     } else {
         ares_core::export_stls_with_source_paths(inputs_paths.clone(), args.repair, args.orient)
     }
@@ -299,6 +293,24 @@ fn export(
             }
             SliceError::StlRepairOrderDependentHole => {
                 failure(StlExportFailure::Unsupported, err.to_string())
+            }
+            SliceError::GroundFacePointMiss => {
+                let upward = if saved_any && let Some(loaded) = &loaded {
+                    let input = saved_project_bytes(&files);
+                    loaded
+                        .saved_diagnostics(input, files.len() > 1, &mut *args.diagnostics)
+                        .ok()
+                } else {
+                    None
+                };
+                let failure = crate::direct_stl::ground::point_miss_failure(
+                    &report_path,
+                    Some(&mut *args.diagnostics),
+                );
+                match upward {
+                    Some(upward) => failure.with_upward_report(upward),
+                    None => failure,
+                }
             }
             _ => failure(StlExportFailure::Input, err.to_string()),
         }

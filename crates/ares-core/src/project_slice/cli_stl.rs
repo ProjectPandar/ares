@@ -1,8 +1,8 @@
 //! Native CLI's apply and process passes for fresh positional models.
 
 use crate::{
-    CliModel, GenerationMetadata, ImportedStl, LoadSettingsSliceRequest, ProcessedGCode, Project,
-    ProjectInstance, ProjectObject, ProjectVolumeType, SliceError, SlicedPlate, SlicerContext,
+    CliModel, GenerationMetadata, LoadSettingsSliceRequest, ProcessedGCode, Project, SliceError,
+    SlicedPlate, SlicerContext,
     profiles::{ProjectPresetRefresh, entry::load_settings::with_load_settings_source},
 };
 
@@ -211,6 +211,7 @@ fn precheck(
     context: &mut SlicerContext<'_>,
     (current, print_settings): (&mut u32, &mut Option<(f64, i32, f64)>),
 ) -> Result<PrecheckResult, SliceError> {
+    source.transforms = context.cli_saved_transforms().to_vec();
     let profile = source.profile.expect("loaded settings supply a profile");
     let mut upward = Vec::new();
     let loaded = profile_entry::load_profile_slice(
@@ -297,93 +298,5 @@ fn precheck(
     Ok((states, upward))
 }
 
-/// One arranged direct-STL object: its name and ordered instance frames,
-/// each pairing the instance matrix with the model-part volume matrix
-/// (which carries CLI orientation, since orientation rotates volumes
-/// rather than instances).
-pub struct ArrangedInstancePlacement {
-    pub source_index: usize,
-    pub name: String,
-    pub instances: Vec<ArrangedInstanceTransform>,
-}
-
-pub struct ArrangedInstanceTransform {
-    pub instance: [f64; 16],
-    pub volume: [f64; 16],
-}
-
-/// Arranged instance matrices for direct STL models, in arranged plate
-/// order, paired with each object's model-part volume matrix. The
-/// request must carry `Placement::Arrange`; the CLI arrange flags
-/// (`OrcaSlicer.cpp:5964`, `:5978-5981`) ride in `arrange_options` as
-/// `(allow_rotations, align_to_y_axis)`.
-pub fn arranged_instance_placements(
-    models: Vec<ImportedStl>,
-    request: LoadSettingsSliceRequest<'_>,
-    arrange_options: (bool, Option<bool>),
-    orientation_diagnostic: Option<crate::OrientationDiagnostic<'_>>,
-) -> Result<Vec<ArrangedInstancePlacement>, SliceError> {
-    let model = Project::from_cli_stl_models(models);
-    let has_presets = !request.settings.is_empty() || !request.filaments.is_empty();
-    with_load_settings_source(
-        (ProjectInput::Model(&model), &[], None),
-        request,
-        None,
-        true,
-        |source| {
-            let mut source = ProjectSource {
-                orientation_diagnostic,
-                ..source
-            };
-            let profile = source.profile.expect("loaded settings supply a profile");
-            let loaded = profile_entry::load_profile_slice(
-                &mut source,
-                profile,
-                None,
-                (arrange_options.0, arrange_options.1, false),
-                None,
-            )?;
-            if has_presets {
-                crate::project_slice::run_preset_stages(
-                    &loaded.project,
-                    profile,
-                    source.overrides,
-                    source.input.has_embedded_3mf(),
-                )?;
-            }
-            // CLI::export_models (`OrcaSlicer.cpp:8332-8370`) writes every model object.
-            let mut placements = Vec::new();
-            for object in loaded.project.objects() {
-                let mut instances = Vec::new();
-                for instance in object.instances() {
-                    instances.push(placed_instance(object, instance)?);
-                }
-                if !instances.is_empty() {
-                    placements.push(ArrangedInstancePlacement {
-                        source_index: object.id() as usize - 1,
-                        name: object.name().to_owned(),
-                        instances,
-                    });
-                }
-            }
-            Ok(placements)
-        },
-    )
-}
-
-fn placed_instance(
-    object: &ProjectObject,
-    instance: &ProjectInstance,
-) -> Result<ArrangedInstanceTransform, SliceError> {
-    let volume = object
-        .volumes()
-        .iter()
-        .find(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
-        .ok_or_else(|| {
-            SliceError::UnsupportedProjectFeature("arranged STL export placement".to_owned())
-        })?;
-    Ok(ArrangedInstanceTransform {
-        instance: instance.transform().to_column_major(),
-        volume: volume.transform().to_column_major(),
-    })
-}
+mod arranged;
+pub use arranged::arranged_instance_placements;

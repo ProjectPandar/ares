@@ -205,8 +205,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 project.ensure_import_objects_on_bed();
             }
             return export_saved(
-                archive,
-                self.filename,
+                (archive, self.filename),
                 (&project, saved_plates),
                 &preparation,
                 SavedExportContext {
@@ -322,8 +321,7 @@ struct SavedExportContext<'a> {
 }
 
 fn export_saved(
-    archive: ProjectArchive<'_>,
-    filename: &str,
+    (archive, filename): (ProjectArchive<'_>, &str),
     (project, saved_plates): (&crate::Project, Option<Vec<SavedPlate>>),
     preparation: &PreparationContext,
     context: SavedExportContext<'_>,

@@ -8,28 +8,17 @@ pub(super) fn import_stl(
     bytes: &[u8],
     name: &str,
     (path, output): (&Path, &Path),
-    convert_unit: bool,
 ) -> Result<ImportedStl, CliFailure> {
     #[cfg(not(target_os = "linux"))]
     let _ = output;
-    let mut model = ImportedStl::read(bytes, name).map_err(|_| {
+    let model = ImportedStl::read(bytes, name).map_err(|_| {
         CliFailure::invalid_model_input(
             path,
             #[cfg(target_os = "linux")]
             output,
         )
     })?;
-    if convert_unit && let Some(unit) = model.infer_unit() {
-        model.convert_to_millimeters(unit);
-    }
     Ok(model)
-}
-
-pub(super) fn convert_loaded_stl(mut stl: ImportedStl, convert_unit: bool) -> ImportedStl {
-    if let (true, Some(unit)) = (convert_unit, stl.infer_unit()) {
-        stl.convert_to_millimeters(unit);
-    }
-    stl
 }
 
 pub(super) fn load_amf(
