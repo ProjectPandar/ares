@@ -82,6 +82,13 @@ fn info_text(
             args.diagnostics.bed_reduction(old, new);
         }
     }
+    crate::failure::technology_without_presets(args, &report).map_err(with_upward)?;
+    if args.selection.is_none() {
+        crate::direct_stl::repetitions::admit(args, &report).map_err(with_upward)?;
+    }
+    args.saved_transform
+        .validate_scale(&report)
+        .map_err(with_upward)?;
     let merge_inspect = !args.inputs.is_empty()
         && (args
             .inputs
