@@ -18,6 +18,8 @@ mod gap_fill_loop_start;
 mod inward_wipe_direction;
 #[path = "large_models/rectilinear_vertical_line_validation.rs"]
 mod rectilinear_vertical_line_validation;
+#[path = "large_models/seam_bvh_centroid.rs"]
+mod seam_bvh_centroid;
 #[path = "large_models/short_travel_acceleration.rs"]
 mod short_travel_acceleration;
 #[path = "large_models/steep_overhang.rs"]
