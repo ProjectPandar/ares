@@ -24,6 +24,7 @@ pub(crate) struct SavedCliBed {
     exclusion: Vec<(f64, f64)>,
     rectangle_at_origin: bool,
     belt_printer: bool,
+    clearance: [f32; 3],
 }
 
 impl Project {
@@ -45,6 +46,7 @@ impl Project {
             exclusion,
             rectangle_at_origin,
             belt_printer: printer.belt_printer.0,
+            clearance: self.saved_clearance(),
         })
     }
 }

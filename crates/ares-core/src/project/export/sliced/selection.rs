@@ -1,8 +1,11 @@
 use std::collections::BTreeMap;
 
-use super::super::package::EffectivePlate;
+use super::super::{
+    package::EffectivePlate,
+    saved_assets::{ImageChanges, PlateImages},
+};
 use super::object_ids::{
-    arrange_object_id_offset, print_object_id_for_plates, validate_saved_objects,
+    arranged_plate_object_offset, arranges, print_object_id_for_plates, validate_saved_objects,
 };
 use super::{
     CliSavedSlicedProject, ConfigOverrides, MeshResources, NativeRefreshPresets,
@@ -13,6 +16,7 @@ use super::{
 };
 use crate::{
     CliPlateFailure, CliUpwardMachine, LoadSettingsSliceRequest,
+    options::flush_matrix,
     profiles::{Placement, entry::load_settings::with_load_settings_source},
     project_slice::{ProjectInput, ProjectSource, cli_loaded_input, slice_saved_archive_plates},
 };
@@ -48,7 +52,7 @@ impl CliSavedSlicedProject<'_> {
     ) -> Result<Vec<u8>, SliceError> {
         self.export_inner(
             filename,
-            false,
+            (false, Some(1)),
             (catalog, None, None, Some(upward)),
             (context, Some(plate), None, overrides, Some(&publish)),
         )
@@ -71,6 +75,7 @@ impl CliSavedSlicedProject<'_> {
             PlateWriter<'_>,
         ),
     ) -> Result<Vec<u8>, CliPlateFailure> {
+        let context = context.with_cli_load_placement(true);
         let selected =
             u32::try_from(selection).map_err(|_| invalid("invalid CLI plate selection"))?;
         let selected = (selected != 0).then_some(selected);
@@ -118,7 +123,13 @@ impl CliSavedSlicedProject<'_> {
             volumes,
             instances,
             plate_count as u32,
-        ) + arrange_object_id_offset(is_bbl, context.cli_arrange);
+        );
+        let image_changes = ImageChanges {
+            selected,
+            oriented: context.cli_orient,
+            arranged: arranges(is_bbl, context.cli_arrange),
+            recoloured: flush_matrix::recoloured(full, overrides)?,
+        };
         let mesh_resources = MeshResources::for_selection(&scoped);
         // bbs_3mf.cpp:6689,6711,6716 write the stored members of the exported
         // (import-scoped) objects, in the order of the single-plate export.
@@ -178,8 +189,11 @@ impl CliSavedSlicedProject<'_> {
             });
         let mut members = Vec::new();
         let mut settings = Vec::new();
-        let placed =
-            |project: &crate::Project| Ok(place_model(project, &object_ids, &mut model, overrides));
+        let placed = |project: &crate::Project| {
+            let mut placed = place_model(project, &object_ids, &mut model, overrides);
+            placed.arranged |= image_changes.arranged;
+            Ok(placed)
+        };
         let complete =
             |placed: &PlacedPlates, id: u32, mut processed: crate::ProcessedGCode, report| {
                 let mut archive = processed
@@ -193,7 +207,7 @@ impl CliSavedSlicedProject<'_> {
                 let (config, member) = sliced_member(
                     processed,
                     archive,
-                    (id, first_id),
+                    (id, first_id + arranged_plate_object_offset(placed.arranged)),
                     (
                         !min_save,
                         !min_save
@@ -274,7 +288,7 @@ impl CliSavedSlicedProject<'_> {
                     loaded: Some(Box::new(self.loaded)),
                     input: ProjectInput::SavedCliBytes {
                         bytes: self.input,
-                        placement: None,
+                        placement: context.cli_placement(),
                         arrange: context.cli_arrange,
                         allow_rotations: context.cli_arrange_rotations,
                         allow_multicolor_oneplate: context.cli_allow_multicolor_oneplate,
@@ -304,6 +318,14 @@ impl CliSavedSlicedProject<'_> {
         });
         let loaded_metadata = &model.metadata;
         let plate_count = placed_plates.settings.len();
+        let previews = PlateImages::keep(
+            extras.previews,
+            plate_count,
+            ImageChanges {
+                arranged: placed_plates.arranged,
+                ..image_changes
+            },
+        );
         write_package(
             &model.objects,
             (settings, &[]),
@@ -320,9 +342,7 @@ impl CliSavedSlicedProject<'_> {
             (
                 loaded_metadata,
                 Vec::new(),
-                extras
-                    .previews
-                    .filter(|p| selected.is_none_or(|id| id == p.plate)),
+                Some(previews),
                 extras.auxiliary,
                 stored_members,
                 None,

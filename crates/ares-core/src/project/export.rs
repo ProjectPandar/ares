@@ -43,10 +43,7 @@ pub(crate) use project_settings::{
     append_auto_process_preset, direct_stl_settings, erase_private_print_host_fields,
     normalize_export_settings, write_preset_config, write_process_preset,
 };
-use saved_assets::{
-    AUXILIARY_COVER, PlatePreviews, PreviewPolicy, plate_gcode_checksum_name, plate_gcode_name,
-    plate_json_name,
-};
+use saved_assets::{PlateImages, plate_gcode_checksum_name, plate_gcode_name, plate_json_name};
 
 const MODEL: &str = "3D/3dmodel.model";
 const SETTINGS: &str = "Metadata/project_settings.config";
@@ -106,7 +103,7 @@ fn map_values(values: &[i32]) -> String {
 
 type SavedPlates<'a> = (
     &'a [SavedPlate],
-    Option<(u32, PreviewPolicy)>,
+    Option<&'a PlateImages>,
     Option<usize>,
     Option<&'a str>,
     &'a [EffectivePlate],
@@ -115,7 +112,7 @@ type SavedPlates<'a> = (
 type PackageMetadata<'a> = (
     &'a BTreeMap<String, String>,
     Vec<SavedPlate>,
-    Option<PlatePreviews>,
+    Option<PlateImages>,
     Vec<(String, Vec<u8>)>,
     Vec<(String, Vec<u8>)>,
     Option<MeshResources>,
@@ -177,7 +174,7 @@ fn write_package(
         sliced.as_deref(),
         (
             saved_plates.as_slice(),
-            previews.as_ref().map(|p| (p.plate, p.mode)),
+            previews.as_ref(),
             plate_count,
             plate_bed_type.as_deref(),
             plate_settings.as_slice(),
@@ -190,16 +187,10 @@ fn write_package(
         "[Content_Types].xml".to_owned(),
         xml::content_types().into_bytes(),
     )];
-    let mut cover = None;
+    let cover = previews.as_ref().and_then(PlateImages::cover);
+    let one_plate = previews.as_ref().is_some_and(PlateImages::is_one_plate);
     if let Some(images) = previews {
-        // With a single complete group, a second participating plate needs GL rendering.
-        // Headless export then copies the available files (OrcaSlicer.cpp:7504–7578).
-        let participating = sliced.as_ref().map_or(saved_plates.len(), Vec::len);
-        let regenerate = participating == 1;
-        if images.mode.keeps_primary() && (images.plate == 1 || (sliced_output && regenerate)) {
-            cover = Some((images.plate, regenerate));
-        }
-        images.write(&mut entries, regenerate)?;
+        images.write(&mut entries)?;
     }
     if let Some(sliced) = &sliced {
         for member in sliced {
@@ -307,12 +298,14 @@ fn write_package(
             filament_sequence,
         ),
     ]);
-    let auxiliary_cover = auxiliary.iter().any(|(name, _)| name == AUXILIARY_COVER);
+    let relationships = xml::root_relationships(
+        cover,
+        loaded_metadata,
+        auxiliary.iter().map(|(name, _)| name.as_str()),
+        one_plate,
+    );
     entries.extend(auxiliary);
-    entries.push((
-        "_rels/.rels".to_owned(),
-        xml::root_relationships(cover, auxiliary_cover, sliced_output).into_bytes(),
-    ));
+    entries.push(("_rels/.rels".to_owned(), relationships.into_bytes()));
     if sliced_output {
         let stream = members::write_members(ZipWriter::new_stream(Vec::new()), entries)?;
         let mut bytes = stream.into_inner();

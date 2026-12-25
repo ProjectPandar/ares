@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use super::super::{
     PackagePath, ProjectArchive, cut_information,
     relationships::{
@@ -9,44 +11,15 @@ use super::super::{
 use super::deferred;
 use crate::{Project, SliceError};
 
+mod images;
 mod preview;
 mod unsliced;
+pub(super) use images::{ImageChanges, PlateImages, PlatePreviews};
 pub(super) use unsliced::{drop_unreachable_splits, unsliced_admitted};
 
 pub(super) const AUXILIARY_COVER: &str = "Auxiliaries/.thumbnails/thumbnail_3mf.png";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum PreviewPolicy {
-    All,
-    SecondaryOnly,
-    None,
-}
-
-impl PreviewPolicy {
-    pub(super) fn unsliced(orient: bool, arrange: bool) -> Self {
-        if arrange {
-            Self::None
-        } else if orient {
-            Self::SecondaryOnly
-        } else {
-            Self::All
-        }
-    }
-
-    pub(super) fn keeps_primary(self) -> bool {
-        self == Self::All
-    }
-
-    pub(super) fn writes_field(self, index: usize) -> bool {
-        match self {
-            Self::All => true,
-            Self::SecondaryOnly => index > 0,
-            Self::None => false,
-        }
-    }
-}
-
-pub(super) const PREVIEW_KEYS: [&str; 4] = [
+const PREVIEW_KEYS: [&str; 4] = [
     "thumbnail_file",
     "thumbnail_no_light_file",
     "top_file",
@@ -103,47 +76,9 @@ pub(super) fn is_saved_sliced_member(path: &str, plate: u32) -> bool {
 
 #[derive(Default)]
 pub(super) struct SavedArchiveExtras {
-    pub previews: Option<PlatePreviews>,
+    pub previews: Vec<PlatePreviews>,
     pub auxiliary: Vec<(String, Vec<u8>)>,
     pub custom_gcodes: bool,
-}
-
-pub(super) struct PlatePreviews {
-    pub plate: u32,
-    pub mode: PreviewPolicy,
-    primary: Vec<u8>,
-    secondary: [Vec<u8>; 3],
-}
-
-impl PlatePreviews {
-    pub(super) fn retain(mut self, policy: PreviewPolicy) -> Option<Self> {
-        if policy == PreviewPolicy::None {
-            return None;
-        }
-        self.mode = policy;
-        Some(self)
-    }
-
-    pub(super) fn write(
-        self,
-        entries: &mut Vec<(String, Vec<u8>)>,
-        regenerate: bool,
-    ) -> Result<(), SliceError> {
-        let [primary, no_light, top, pick] = preview_paths(self.plate);
-        if self.mode == PreviewPolicy::All {
-            if regenerate {
-                let (image, small) = preview::regenerate(&self.primary)?;
-                entries.push((primary, image));
-                entries.push((small_preview(self.plate), small));
-            } else {
-                entries.push((primary, self.primary));
-            }
-        }
-        if self.mode != PreviewPolicy::None {
-            entries.extend([no_light, top, pick].into_iter().zip(self.secondary));
-        }
-        Ok(())
-    }
 }
 
 pub(super) fn cover_targets(
@@ -170,25 +105,25 @@ pub(super) fn load(
 ) -> Result<SavedArchiveExtras, SliceError> {
     let unsupported = || deferred("additional saved archive members");
     let partial_previews = || deferred("incomplete saved plate previews");
-    // A plate may point to files numbered for a different plate (bbs_3mf.cpp:2452–2458).
-    let mut referenced = [None; 4];
-    let mut owner = None;
+    // The plates with images. A plate may point to files numbered for a different plate
+    // (bbs_3mf.cpp:2452–2458).
+    let mut owners = Vec::new();
     let records = &project.documents().model_settings.plates;
-    for plate in project.plates() {
-        let Some(record) = super::package::plate_record(records, plate.id()) else {
+    for record in records {
+        let Some(plate) = super::package::plate_id(record) else {
             continue;
         };
+        let mut referenced = [None; 4];
         for field in &record.metadata {
             if let Some(index) = PREVIEW_KEYS.iter().position(|key| *key == field.key)
-                && (referenced[index].replace(field.value.as_str()).is_some()
-                    || owner.replace(plate.id()).is_some_and(|id| id != plate.id()))
+                && referenced[index].replace(field.value.as_str()).is_some()
             {
                 return Err(partial_previews());
             }
         }
-    }
-    let has_previews = referenced.iter().flatten().any(|path| !path.is_empty());
-    let small = if has_previews {
+        if referenced.iter().flatten().all(|path| path.is_empty()) {
+            continue;
+        }
         let source = referenced[0]
             .and_then(preview_index)
             .ok_or_else(partial_previews)?;
@@ -199,26 +134,24 @@ pub(super) fn load(
         {
             return Err(partial_previews());
         }
-        Some(small_preview(source))
-    } else {
-        None
-    };
-
+        owners.push((plate, source));
+    }
     additional.sort_unstable_by_key(|path| archive.entry_index(path));
-    let mut images = [const { None }; 4];
+    let mut images = BTreeMap::new();
     let mut auxiliary = Vec::new();
     let mut group_order = [None; 3];
     let mut custom_gcodes = false;
     for path in additional {
         let name = archive.entry_name(&path)?;
-        if let Some(index) = referenced
+        if owners
             .iter()
-            .position(|entry| *entry == Some(name.as_str()))
+            .any(|&(_, source)| preview_paths(source).contains(&name))
         {
-            images[index] = Some(read_nonempty(archive, &path)?);
-        } else if small.as_deref() == Some(name.as_str()) {
-            // Extracted but never read back (bbs_3mf.cpp:2124–2127,2452–2462);
-            // regenerated from the primary on export (:6534–6543,6976–7012).
+            images.insert(name, read_nonempty(archive, &path)?);
+        } else if preview_index(&name.replace("_small.png", ".png")).is_some() {
+            // Extracted but never read back (bbs_3mf.cpp:2124–2127,2452–2462): images without a
+            // plate record, and small images, which the export makes from the primary
+            // (:6534–6543,6976–7012).
         } else if name == "Metadata/custom_gcode_per_layer.xml" {
             custom_gcodes = true;
         } else if name == "Metadata/layer_config_ranges.xml" {
@@ -241,19 +174,22 @@ pub(super) fn load(
         }
     }
     auxiliary.sort_by_key(|(group, _)| *group);
-    let previews = if has_previews {
-        let [Some(primary), Some(no_light), Some(top), Some(pick)] = images else {
-            return Err(partial_previews());
-        };
-        Some(PlatePreviews {
-            plate: owner.ok_or_else(partial_previews)?,
-            mode: PreviewPolicy::All,
-            primary,
-            secondary: [no_light, top, pick],
+    let previews = owners
+        .into_iter()
+        // Arranging can leave fewer plates than the file has.
+        .filter(|&(id, _)| project.plates().iter().any(|plate| plate.id() == id))
+        .map(|(plate, source)| {
+            let [Some(primary), Some(no_light), Some(top), Some(pick)] =
+                preview_paths(source).map(|path| images.get(&path).cloned())
+            else {
+                return Err(partial_previews());
+            };
+            Ok(PlatePreviews {
+                plate,
+                files: [primary, no_light, top, pick],
+            })
         })
-    } else {
-        None
-    };
+        .collect::<Result<_, SliceError>>()?;
     Ok(SavedArchiveExtras {
         previews,
         auxiliary: auxiliary.into_iter().map(|(_, member)| member).collect(),

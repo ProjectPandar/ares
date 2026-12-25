@@ -1,6 +1,8 @@
 //! Direct CLI placement after the saved presets and overrides have been merged.
 
-use super::{Project, exclusion_span_or_zero, recenter_shrunk_bed, translate_to_larger_bed};
+use super::{
+    Project, SavedCliBed, exclusion_span_or_zero, recenter_shrunk_bed, translate_to_larger_bed,
+};
 use crate::project::{CliPlatePlacement, plate_dimensions};
 use crate::{Point2d, SliceError, slicer_context::CliLoadPlacement};
 
@@ -40,6 +42,66 @@ impl crate::project::LoadedProfileProject {
             size: [width, depth, height],
             exclusion,
         }
+    }
+}
+
+impl Project {
+    /// OrcaSlicer.cpp:1370,1911–1916 captures only present options, before preset and CLI overrides.
+    pub(crate) fn saved_clearance(&self) -> [f32; 3] {
+        let raw = &self.documents().project_settings_raw;
+        self.clearances().map(|(key, value)| {
+            if raw.contains_key(key) {
+                value as f32
+            } else {
+                0.0
+            }
+        })
+    }
+
+    /// OrcaSlicer.cpp:5331–5333 compares the saved floats with the doubles in use.
+    pub(crate) fn clearance_differs(&self, saved: [f32; 3]) -> bool {
+        saved
+            .into_iter()
+            .zip(self.clearances())
+            .any(|(old, (_, now))| old != 0.0 && f64::from(old) != now)
+    }
+
+    fn clearances(&self) -> [(&'static str, f64); 3] {
+        let printer = &self.settings().printer.remaining;
+        [
+            (
+                "extruder_clearance_height_to_rod",
+                printer.extruder_clearance_height_to_rod.0,
+            ),
+            (
+                "extruder_clearance_height_to_lid",
+                printer.extruder_clearance_height_to_lid.0,
+            ),
+            (
+                "extruder_clearance_radius",
+                printer.extruder_clearance_radius.0,
+            ),
+        ]
+    }
+}
+
+impl SavedCliBed {
+    /// OrcaSlicer.cpp:4414–4443,5329–5341: other clearances matter only on the same bed.
+    pub(crate) fn clearance_changed(&self, project: &Project) -> bool {
+        let printer = &project.settings().printer.remaining;
+        let (width, depth) = plate_dimensions(project.settings());
+        let [old_width, old_depth, old_height] = self.size;
+        let kept = |old: i32, new: i32| old == 0 || old == new;
+        let exclusion = &printer.bed_exclude_area.0;
+        kept(old_width, width)
+            && kept(old_depth, depth)
+            && old_height <= printer.printable_height.0 as i32
+            && (exclusion.is_empty()
+                || exclusion
+                    .iter()
+                    .map(|p| (p.x, p.y))
+                    .eq(self.exclusion.iter().copied()))
+            && project.clearance_differs(self.clearance)
     }
 }
 

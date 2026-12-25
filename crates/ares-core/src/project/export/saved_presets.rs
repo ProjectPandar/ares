@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 
-use super::saved_assets::PreviewPolicy;
+use super::saved_assets::{ImageChanges, PlateImages};
 use super::{
     MeshResources, SavedPlate, deferred, geometry, invalid, project_settings, write_package,
 };
 use crate::{
     ConfigOverrides, ConfigSubstitution, LoadSettingsRequest, NativeRefreshPresets,
     PresetCatalogHandle, SliceError, UpwardMachineSource,
-    options::flush_matrix::PreparationContext,
+    options::flush_matrix::{self, PreparationContext},
     profiles::ProjectPresetRefresh,
     project::{ArchiveLimits, LoadedProfileProject, ProjectArchive},
 };
@@ -175,6 +175,7 @@ impl<'a> CliUnsliced3mf<'a> {
             if uptodate && presets.settings.is_empty() && !loaded.is_bbl_family_3mf() {
                 loaded.clear_print_compatible_printers()?;
             }
+            let recoloured = flush_matrix::recoloured(loaded.project(), overrides)?;
             let retained = refresh.map(|presets| {
                 ProjectPresetRefresh::native(presets, skip_modified_gcodes)
                     .with_cli_uptodate(uptodate)
@@ -194,7 +195,12 @@ impl<'a> CliUnsliced3mf<'a> {
                     .model_metadata
                     .extend(self.model_metadata.iter().cloned());
             }
-            let preview_policy = PreviewPolicy::unsliced(orient, arrange.0);
+            let image_changes = ImageChanges {
+                selected: None,
+                oriented: orient,
+                arranged: arrange.0,
+                recoloured,
+            };
             let (project, saved_plates) =
                 orient::apply(project, orient, arrange, (&preparation, overrides))?;
             return export_saved(
@@ -205,7 +211,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 SavedExportContext {
                     mesh_metadata: &self.model_metadata,
                     overrides,
-                    preview_policy,
+                    image_changes,
                     min_save: self.min_save,
                     loaded_filament_count,
                 },
@@ -307,7 +313,7 @@ impl<'a> CliUnsliced3mf<'a> {
 struct SavedExportContext<'a> {
     mesh_metadata: &'a [(String, String)],
     overrides: &'a ConfigOverrides,
-    preview_policy: PreviewPolicy,
+    image_changes: ImageChanges,
     min_save: bool,
     loaded_filament_count: usize,
 }
@@ -329,9 +335,11 @@ fn export_saved(
     }
     let (saved, extras) =
         geometry::from_saved_project_with_extras(archive, project, filename, false, true)?;
-    let previews = extras
-        .previews
-        .and_then(|p| p.retain(context.preview_policy));
+    let previews = PlateImages::keep(
+        extras.previews,
+        project.plates().len(),
+        context.image_changes,
+    );
     let auxiliary = extras.auxiliary;
     let raw = project_settings::saved_settings(
         project,
@@ -370,7 +378,7 @@ fn export_saved(
         (
             &project.documents().model_metadata,
             saved_plates,
-            previews,
+            Some(previews),
             auxiliary,
             stored_members,
             MeshResources::for_project(project, true),

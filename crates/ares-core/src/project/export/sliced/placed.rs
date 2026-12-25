@@ -6,13 +6,15 @@ use super::super::{
     saved_presets::assign_geometric,
 };
 use crate::{
-    ConfigOverrides, gcode_processor::PlateInstance, project_slice::gcode_emit::instance_name,
+    ConfigOverrides, gcode_processor::PlateInstance, project::CliPlatePlacement,
+    project_slice::gcode_emit::instance_name,
 };
 
 /// The plates of the loaded, moved and arranged project (`OrcaSlicer.cpp:7345,8081`).
 pub(super) struct PlacedPlates {
     pub(super) settings: Vec<EffectivePlate>,
     members: BTreeMap<u32, Vec<PlateInstance>>,
+    pub(super) arranged: bool,
 }
 
 impl PlacedPlates {
@@ -91,5 +93,9 @@ pub(super) fn place_model(
             .collect();
         members.insert(record.plate_id, instances);
     }
-    PlacedPlates { settings, members }
+    PlacedPlates {
+        settings,
+        members,
+        arranged: project.cli_plate_placement == CliPlatePlacement::Arranged,
+    }
 }

@@ -1,6 +1,6 @@
 use crate::PresetCatalogHandle;
 use crate::SliceError;
-use crate::project::export::{EffectivePlate, MeshResources};
+use crate::project::export::{EffectivePlate, MeshResources, saved_assets::ImageChanges};
 
 pub(super) fn uses_selection(replacement: bool, selection: i32, plates: usize) -> bool {
     plates > 1 || (selection != 1 && !replacement)
@@ -28,7 +28,7 @@ pub(super) struct PackageOptions<'a> {
     pub(super) preserve_saved_plate_metadata: bool,
     pub(super) catalog: Option<&'a PresetCatalogHandle>,
     pub(super) mesh_resources: Option<MeshResources>,
-    pub(super) arranged: bool,
+    pub(super) image_changes: ImageChanges,
     pub(super) stored_members: Vec<(String, Vec<u8>)>,
     pub(super) model_metadata: Vec<(String, String)>,
     pub(super) plate_settings: Vec<EffectivePlate>,
