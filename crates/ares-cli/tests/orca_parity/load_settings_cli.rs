@@ -44,6 +44,8 @@ pub(crate) mod project_preset_support;
 mod project_presets_saved_export;
 #[path = "load_settings_cli/scalar_string.rs"]
 mod scalar_string;
+#[path = "load_settings_cli/unmatched_variant_flush.rs"]
+mod unmatched_variant_flush;
 #[path = "load_settings_cli/vendor_duplicate_keys.rs"]
 mod vendor_duplicate_keys;
 #[path = "load_settings_cli/vendor_filament_id_admission.rs"]
