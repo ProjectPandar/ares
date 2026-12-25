@@ -313,14 +313,25 @@ pub(super) fn emit(
         },
     );
     if state.mixed_sublayer.take().is_some() {
-        // GCode.cpp:8123–8129 flushes pending labels after all mixed groups for this tool.
-        if bucket.ends_mixed_block {
-            motion::append_exclude_end(output, state);
-        }
         state.layer_z = nominal_z;
         state.layer_change_travel_pending = true;
     }
     result
+}
+
+/// `GCode.cpp:8123-8129`: flush pending exclude-object end labels and restore
+/// nominal Z at the end of every tool pass on layers with mixed sublayer groups.
+pub(super) fn finish_mixed_tool(
+    output: &mut Vec<u8>,
+    state: &mut motion::EmitState,
+    layer_tools: &super::super::tool_ordering::LayerTools,
+    nominal_z: f64,
+) {
+    if !layer_tools.mixed_sublayers.is_empty() {
+        motion::append_exclude_end(output, state);
+        state.layer_z = nominal_z;
+        state.layer_change_travel_pending = true;
+    }
 }
 
 fn apply_object_layer(
