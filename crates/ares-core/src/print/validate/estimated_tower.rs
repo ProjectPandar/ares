@@ -26,7 +26,15 @@ pub(super) fn validate(
     if !has_tower(settings) {
         return Ok(None);
     }
-    let config = DynamicPrintConfig::new(settings)?;
+    let mut config = DynamicPrintConfig::new(settings)?;
+    let raw = &project.documents().project_settings_raw;
+    for key in ["filament_is_mixed", "filament_mixed_components"] {
+        if let Some(value) = raw.get(key)
+            && let Some(token) = value.option_token(key).map_err(SliceError::InvalidInput)?
+        {
+            config.set_deserialize_strict(key, &token)?;
+        }
+    }
     let slots = extruders(project, resolved, &config, true);
     let (mut max_height, mut layer_height) = (0.0_f64, f64::MAX);
     for object in &resolved.objects {
