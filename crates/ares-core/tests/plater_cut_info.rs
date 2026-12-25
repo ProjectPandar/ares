@@ -2,15 +2,18 @@
 //! (`GUI_ObjectList.cpp:2969-2996`, `:3680-3754`).
 
 use ares_core::{
-    ConfigOverrides, CutDowel, CutDowelShape, CutPlug, CutPlugShape, CutPlugStyle, FilamentTarget,
-    PlaterSession, ProjectVolumeType, SliceError, Transform3d,
+    Clipboard, ConfigOverrides, CutDowel, CutDowelShape, CutPlug, CutPlugShape, CutPlugStyle,
+    FilamentTarget, PlaterSession, ProjectVolumeType, SliceError, Transform3d,
 };
 
-use ProjectVolumeType::{ModelPart, NegativeVolume};
+use ProjectVolumeType::{ModelPart, NegativeVolume, ParameterModifier};
 
 /// Two 12 high prisms at (80, 50) and (200, 80).
 const TWO_OBJECTS: &[u8] =
     include_bytes!("../../../tests/parity/planar-cut/align-front-two-objects.3mf");
+/// One solid and one parameter modifier.
+const MODIFIER: &[u8] =
+    include_bytes!("../../../tests/parity/planar-cut/split-nonmodel-modifier.3mf");
 
 fn load(bytes: &[u8]) -> PlaterSession {
     PlaterSession::load(bytes.to_vec()).unwrap()
@@ -100,6 +103,9 @@ fn a_refused_part_is_named() {
         }
     }
     assert_eq!(types(&session), PLUG_CUTS);
+    assert_eq!(cut_flags(&session), [true; 4]);
+    assert_eq!(connectors(&session, 0), [false, true]);
+    assert_eq!(connectors(&session, 1), [false, true]);
 }
 
 /// Every object of the cut is free, their connectors are plain parts, and the other cut stays.
@@ -137,6 +143,91 @@ fn deleting_the_connectors_keeps_the_halves_of_the_cut() {
     }
 }
 
+type Deletion = fn(&mut PlaterSession) -> Result<(), SliceError>;
+
+/// Every way to delete a whole object (`Plater.cpp:10769-10774`): the other object of its cut is free
+/// with its peg as a plain part, undo restores the cut relation, redo drops it again, and the other
+/// cut stays.
+#[test]
+fn deleting_an_object_frees_the_rest_of_its_cut() {
+    let deletions: [Deletion; 4] = [
+        |session| session.delete_object(0),
+        |session| session.delete_selection(&[(0, 0)]),
+        |session| session.delete_instance(0, 0),
+        |session| session.cut_objects(&[(0, 0)], &mut Clipboard::default()),
+    ];
+    for delete in deletions {
+        let mut session = two_plug_cuts();
+        let before = session.snapshot();
+        delete(&mut session).unwrap();
+        let after = session.snapshot();
+        for session in [&session, &reloaded(&session)] {
+            assert_eq!(types(session), PLUG_CUTS[1..]);
+            assert_eq!(cut_flags(session), [false, true, true]);
+            assert_eq!(connectors(session, 0), [false, false]);
+            assert_eq!(connectors(session, 2), [false, true]);
+        }
+
+        // Undo puts back both halves and their cut relation; deleting only a part is refused again.
+        session.load_snapshot(&before);
+        for session in [&session, &reloaded(&session)] {
+            assert_eq!(types(session), PLUG_CUTS);
+            assert_eq!(cut_flags(session), [true; 4]);
+            assert_eq!(connectors(session, 0), [false, true]);
+            assert_eq!(connectors(session, 1), [false, true]);
+        }
+        assert!(matches!(
+            session.delete_volumes(&[(1, 0, 1)]),
+            Err(SliceError::CutCorrespondence { object: 1, part: 1 })
+        ));
+
+        // Redo drops the half and its cut relation again, so only the peg part can now be deleted.
+        session.load_snapshot(&after);
+        assert_eq!(cut_flags(&session), [false, true, true]);
+        assert_eq!(connectors(&session, 0), [false, false]);
+        session.delete_volumes(&[(0, 0, 1)]).unwrap();
+        assert_eq!(types(&session)[0], [ModelPart]);
+    }
+}
+
+/// Deleting only a modifier part of a cut object keeps the cut relation and connectors intact.
+#[test]
+fn deleting_a_modifier_part_keeps_the_cut() {
+    let mut session = two_plug_cuts();
+    let mut clipboard = Clipboard::default();
+    load(MODIFIER)
+        .copy_parts(&[(0, 0, 1)], &mut clipboard)
+        .unwrap();
+    session.paste_parts(1, 0, &clipboard).unwrap();
+    assert_eq!(
+        types(&session)[1],
+        [ModelPart, ModelPart, ParameterModifier]
+    );
+    session.delete_volumes(&[(1, 0, 2)]).unwrap();
+    for session in [&session, &reloaded(&session)] {
+        assert_eq!(types(session), PLUG_CUTS);
+        assert_eq!(cut_flags(session), [true; 4]);
+        assert_eq!(connectors(session, 0), [false, true]);
+        assert_eq!(connectors(session, 1), [false, true]);
+    }
+}
+
+/// Only a whole object breaks the cut, and removing its last copies does not go through the same
+/// deletion (`Plater::priv::remove`, `Plater.cpp:10727-10747`).
+#[test]
+fn removing_copies_keeps_the_cut() {
+    let mut session = two_plug_cuts();
+    session.increase_instances(0, 1).unwrap();
+    session.delete_instance(0, 1).unwrap();
+    assert_eq!(cut_flags(&session), [true; 4]);
+
+    session.increase_instances(0, 1).unwrap();
+    session.set_number_of_copies(0, 0).unwrap();
+    assert_eq!(types(&session), PLUG_CUTS[1..]);
+    assert_eq!(cut_flags(&session), [true; 3]);
+    assert_eq!(connectors(&session, 0), [false, true]);
+}
+
 /// A pin is an object of connectors only, so it goes with them (`:3735-3748`).
 #[test]
 fn deleting_the_connectors_removes_the_pins() {
@@ -156,6 +247,7 @@ fn deleting_the_connectors_removes_the_pins() {
 
     session.delete_all_connectors(3).unwrap();
     assert_eq!(types(&session), [[ModelPart], [ModelPart], [ModelPart]]);
+    assert_eq!(cut_flags(&session), [false, true, true]);
     assert_eq!(session.plates()[0].instances, [(0, 0), (1, 0), (2, 0)]);
 }
 
