@@ -102,6 +102,13 @@ pub(super) fn compare_slice(runner: &OrcaRunner, root: &Path, args: Vec<OsString
             "G-code at {root:?}"
         );
     }
+    for name in inventory(&native_cwd.join("out")) {
+        if name.ends_with(".stl") {
+            let [native, ares] =
+                [&native_cwd, &ares_cwd].map(|cwd| fs::read(cwd.join("out").join(&name)).unwrap());
+            assert!(ares == native, "{name} at {root:?}");
+        }
+    }
 }
 
 fn slice_args(input: &Path) -> Vec<OsString> {
