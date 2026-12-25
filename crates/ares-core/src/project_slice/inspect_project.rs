@@ -175,8 +175,9 @@ fn build_inspect_project(
     if options.orient {
         crate::plater::apply_cli_orientation(&mut project, None)?;
     }
-    let preparation = crate::options::flush_matrix::PreparationContext::capture(
+    let preparation = crate::options::flush_matrix::PreparationContext::capture_for_project(
         &project.documents().project_settings_raw,
+        project.documents().bbl_family_3mf,
         overrides,
     )?;
     let disable = matches!(options.arrange, Some(crate::CliArrangeMode::Disable));
