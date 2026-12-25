@@ -10,6 +10,8 @@ use crate::{
     runner::{OrcaRunner, repo_root},
 };
 
+#[path = "large_models/arachne_zero_min_length_factor.rs"]
+mod arachne_zero_min_length_factor;
 #[path = "large_models/steep_overhang.rs"]
 mod steep_overhang;
 
