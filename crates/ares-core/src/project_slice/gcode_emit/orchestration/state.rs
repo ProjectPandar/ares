@@ -185,6 +185,7 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
             .map_err(|error| SliceError::InvalidInput(format!("auto lift geometry: {error:?}")))?,
         extruders,
         layered_group,
+        installed_layer_heads: None,
         variant_placeholders,
         current_nozzle_id: initial_nozzle_id,
         current_hotend: initial_hotend,
