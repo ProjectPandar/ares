@@ -344,7 +344,7 @@ pub(super) fn merged_profile_raw(
         embedded_raw,
         embedded_count,
         slots,
-        loaded_kinds,
+        (loaded_kinds.0, loaded_kinds.1, profile.load_names.is_some()),
     ) {
         inserts.push(("inherits_group".to_owned(), group));
     }

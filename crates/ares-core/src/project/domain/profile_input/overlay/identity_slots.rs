@@ -20,16 +20,17 @@ pub(super) fn name_slot(
 }
 
 /// Process | filament slots | machine (`OrcaSlicer.cpp:3203-3204,3228-3231,3377-3380,3603`).
+/// The CLI run creates an absent list at `:3202-3204`.
 pub(super) fn inherits_group(
     profile: &ProjectSettingsRaw,
     embedded: &ProjectSettingsRaw,
     embedded_count: usize,
     slots: FilamentSlots<'_>,
-    (has_process, has_machine): (bool, bool),
+    (has_process, has_machine, cli): (bool, bool, bool),
 ) -> Option<RawConfigValue> {
     let loaded = profile.get("inherits_group");
     let embedded = embedded.get("inherits_group");
-    if loaded.is_none() && embedded.is_none() {
+    if !cli && loaded.is_none() && embedded.is_none() {
         return None;
     }
     let loaded_slot = |index: usize| {
