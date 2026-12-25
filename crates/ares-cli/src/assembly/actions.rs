@@ -12,7 +12,9 @@ use crate::{
     },
 };
 
-use super::{LOAD_ASSEMBLE_LIST_CONFLICT, read, read_list, slice_loaded_assembly};
+use super::{
+    LOAD_ASSEMBLE_LIST_CONFLICT, log_and_silence, read_list, read_list_files, slice_loaded_assembly,
+};
 
 pub(crate) fn check_direct_list_conflict(
     direct: &mut DirectSliceArgs,
@@ -56,33 +58,33 @@ pub(crate) async fn run_direct_list(mut direct: DirectSliceArgs) -> Result<(), C
         .load_assemble_list
         .as_deref()
         .expect("load_assemble_list checked by caller");
-    let list = read_list(list_path).map_err(failure)?;
+    let list =
+        read_list(list_path).map_err(|error| log_and_silence(error, &mut diagnostics, failure))?;
     let mut files = BTreeMap::new();
     let paths: Vec<_> = list.paths().map(std::borrow::Cow::Borrowed).collect();
-    for path in &paths {
-        if !files.contains_key(path) {
-            files.insert(
-                path.clone(),
-                read(Path::new(path.as_ref())).map_err(failure)?,
-            );
-        }
-    }
+    read_list_files(&paths, &mut files).map_err(failure)?;
     let inputs = paths
         .iter()
-        .map(|path| AssemblyFile {
-            path,
-            bytes: &files[path],
+        .filter_map(|path| {
+            files.get(path).map(|bytes| AssemblyFile {
+                path,
+                bytes: bytes.as_slice(),
+            })
         })
         .collect::<Vec<_>>();
     let assembly = Assembly::from_list_with_mtl(&list, &inputs, |path, mtl| {
         resolve_obj_mtl(Path::new(path), mtl)
     })
     .map_err(|error| {
-        if let AssemblyError::Invalid(message) | AssemblyError::Data(message) = &error
-            && message.starts_with("construct_assemble_list: ")
-        {
-            diagnostics.error(format_args!("{message}"));
-            return failure(error).with_stderr(String::new());
+        if matches!(
+            &error,
+            AssemblyError::Missing(message)
+                | AssemblyError::Invalid(message)
+                | AssemblyError::Data(message)
+                | AssemblyError::Config(message)
+                if message.starts_with("construct_assemble_list: ")
+        ) {
+            return log_and_silence(error, &mut diagnostics, failure);
         }
         failure(error)
     })?
