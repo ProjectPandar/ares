@@ -11,7 +11,7 @@ pub(super) fn load(
     args: &mut DirectSliceArgs,
     output: &Path,
     admission: &mut crate::first_3mf::Admission,
-) -> Result<(Project, Vec<String>), CliFailure> {
+) -> Result<(Project, Vec<String>, Vec<String>), CliFailure> {
     let report = output.join("result.json");
     if let Some(message) = args.saved_transform.take_ground_error() {
         return Err(crate::direct_stl::ground::parse_failure_logged(
@@ -36,6 +36,12 @@ pub(super) fn load(
         #[cfg(target_os = "linux")]
         0,
     )?;
+    let upward_machines = admission
+        .project()
+        .and_then(|project| project.project())
+        .map_or_else(Vec::new, |project| {
+            project.upward_compatible_machine().to_vec()
+        });
     let models = admission.take_models(&report)?;
     let sources: Vec<String> = args
         .inputs
@@ -87,7 +93,7 @@ pub(super) fn load(
             0,
         ),
     })?;
-    Ok((project, sources))
+    Ok((project, sources, upward_machines))
 }
 
 pub(super) fn source_string(path: &OsStr) -> String {

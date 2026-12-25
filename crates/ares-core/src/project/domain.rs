@@ -30,7 +30,7 @@ mod slot_references;
 mod slot_view;
 pub(crate) mod split;
 pub use mesh::ProjectMesh;
-pub(crate) use shared_mesh::materialize_meshes;
+pub(crate) use shared_mesh::{center_vertices, materialize_meshes};
 mod import_scope;
 mod instance;
 pub(crate) use instance::InstancePvs;
