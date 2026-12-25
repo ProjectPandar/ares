@@ -292,6 +292,8 @@ pub struct ProjectVolume {
     mesh_preparation: shared_mesh::MeshPreparation,
     stl_conversion: Option<(StlUnit, [f32; 3])>,
     pub(in crate::project) source_provenance: super::model_settings::SourceProvenance,
+    /// Known options that `region_overrides` has no field for, as loaded.
+    pub(in crate::project) other_options: Vec<super::model_settings::Metadata>,
     pub(in crate::project) emboss_shape: Option<EmbossShape>,
     pub(in crate::project) text_configuration: Option<TextConfiguration>,
 }
@@ -330,6 +332,7 @@ impl ProjectVolume {
             region_overrides: metadata.2,
             source_transform: metadata.3,
             source_provenance: super::model_settings::SourceProvenance::default(),
+            other_options: Vec::new(),
             emboss_shape: None,
             text_configuration: None,
         }
