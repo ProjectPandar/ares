@@ -12,18 +12,7 @@
         if group_start >= merged.len() {
             phase_index += 1; group_start = 0; status_layer = 0;
             if let Some(phase) = phases.get(phase_index) {
-                // `GCode.cpp:3359–3367` disables power loss recovery between
-                // objects and resets the flag for the incoming second layer.
-                output.extend_from_slice(
-                    crate::gcode_power_loss_recovery::finish_command(
-                        state.tags.is_bbl(),
-                        state.options.gcode_flavor,
-                        state.options.gcode_comments,
-                        state.power_loss_recovery,
-                    )
-                    .as_bytes(),
-                );
-                state.power_loss_recovery = Default::default();
+                cooling_result::finish_object(&mut cooling, &mut fan_chunks, state, output);
                 // `GCode.cpp:4668–4702` writes the transition directly before
                 // the next object's layer pipeline.
                 let origin = instance_origin(

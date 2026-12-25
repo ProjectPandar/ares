@@ -33,10 +33,8 @@ fn bottom_z(layer: &PlannedLayer) -> f64 {
     layer.print_z - layer.height
 }
 
-/// Shared context assembly + dispatch used by both the sparse/solid fill
-/// projection and the ironing path: meta templates run the ported
-/// interpreter, anything else runs the non-meta list path
-/// (`Fill.cpp:206-210`). Returns the angle in degrees.
+/// Shared rotation-template dispatch (`Fill.cpp:84-94,206-210`), subtracting
+/// raft layers from `layer_id` before evaluating either path. Returns degrees.
 pub(in crate::project_slice) fn template_rotation_angle(
     template: &str,
     layers: &[PlannedLayer],
@@ -44,6 +42,7 @@ pub(in crate::project_slice) fn template_rotation_angle(
     default_region: &ProcessRegionSourceOptions,
     layer_id: usize,
 ) -> f64 {
+    let layer_id = layer_id.saturating_sub(layers.first().map_or(0, |first| first.id));
     if is_meta_template(template) {
         let context = MetaLayerContext {
             layers,
