@@ -108,6 +108,20 @@ fn saved_project_process_preset_completes_defaults_and_refreshes_retained_filame
     );
 }
 
+/// `OrcaSlicer.cpp:3626-3635`: a project from before variant names still keeps its own filament
+/// values when the preset is refreshed.
+#[test]
+fn project_without_variant_names_keeps_its_filament_values() {
+    let input = rewrite(CORE_ONE, |settings| {
+        for key in ["filament_extruder_variant", "filament_self_index"] {
+            settings.as_object_mut().unwrap().remove(key);
+        }
+        settings["nozzle_temperature"] = json!(["221"]);
+        settings["fan_max_speed"] = json!(["91"]);
+    });
+    compare_process_route("no-variant-names", &input, &["--export-3mf", "o.3mf"]);
+}
+
 #[test]
 fn uptodate_export_drops_compatible_printers_from_process_column() {
     compare_uptodate_columns("export", &["--uptodate", "--export-3mf", "o.3mf"]);

@@ -68,6 +68,13 @@ pub(in crate::profiles) fn apply(
         .map_or(0, RawConfigValue::len);
     let trailing = variant_len.saturating_sub(groups.iter().map(|(_, len)| *len).sum::<usize>());
     let result_counts = variant_counts(result, count, trailing);
+    // `OrcaSlicer.cpp:3626-3635`: a project without a variant name for every filament gets one
+    // before its values are matched to the preset's variants.
+    let mut names = preset::strings(result, "filament_extruder_variant");
+    if names.len() < count {
+        names.resize(count, "Direct Drive Standard".to_owned());
+        result.insert_strings("filament_extruder_variant", &names);
+    }
 
     let mut start = 0;
     for (slot, config) in filaments.iter().enumerate() {
