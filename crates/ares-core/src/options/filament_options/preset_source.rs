@@ -42,26 +42,6 @@ impl FilamentPresetSourceOptions {
     }
 }
 
-impl FilamentPresetSourceOptionsBuilder {
-    pub(crate) fn apply_present(self, target: &mut FilamentPresetSourceOptions) {
-        if let Some(value) = self.filament_plugin_config_overrides {
-            target.filament_plugin_config_overrides = value;
-        }
-        if let Some(value) = self.compatible_printers {
-            target.compatible_printers = value;
-        }
-        if let Some(value) = self.compatible_printers_condition {
-            target.compatible_printers_condition = value;
-        }
-        if let Some(value) = self.compatible_prints {
-            target.compatible_prints = value;
-        }
-        if let Some(value) = self.compatible_prints_condition {
-            target.compatible_prints_condition = value;
-        }
-    }
-}
-
 impl Serialize for FilamentPresetSourceOptions {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut map = serializer.serialize_map(Some(5))?;

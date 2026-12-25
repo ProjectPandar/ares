@@ -241,16 +241,6 @@ macro_rules! declare_option_group {
                 )*
             }
         }
-
-        impl $builder {
-            pub(crate) fn apply_present(self, target: &mut $group) {
-                $(
-                    if let Some(value) = self.$field {
-                        target.$field = value;
-                    }
-                )*
-            }
-        }
     };
     (
         $visibility:vis struct $group:ident, $builder:ident {
@@ -381,6 +371,14 @@ macro_rules! declare_option_group {
         }
 
         impl $builder {
+            pub(crate) fn apply_present(self, target: &mut $group) {
+                $(
+                    if let Some(value) = self.$field {
+                        target.$field = value;
+                    }
+                )*
+            }
+
             pub(crate) fn resolve(self) -> $group {
                 $group {
                     $($field: self.$field.unwrap_or_else(|| $default)),*
