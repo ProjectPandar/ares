@@ -17,7 +17,7 @@ use crate::geometry::simplification::polygons_simplify;
 use crate::geometry::{ClipperError, Coord, CoordinateScale, ExPolygon, Polygon};
 pub(super) use avoidance::AvoidanceType;
 use cache::RadiusLayerPolygonCache;
-pub(super) use lookup::{LoopItem, Volumes, run_items};
+pub(super) use lookup::{Fallible, LoopItem, SliceLoopItem, Volumes, run_items, run_slice_items};
 use radius::RadiusQuantization;
 
 pub(super) struct TreeModelVolumes<'a> {
