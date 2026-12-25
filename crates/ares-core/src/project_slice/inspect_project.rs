@@ -163,6 +163,9 @@ fn build_inspect_project(
     let loaded_sources = options.loaded_sources;
     let merged = Project::from_cli_models(models);
     let saved_first = merged.merged_saved_first || merged.documents().bbl_family_3mf;
+    let saved_bed = saved_first
+        .then(|| merged.capture_cli_refresh_bed(&merged.documents().project_settings_raw))
+        .flatten();
     // The caller has merged the loaded presets into a saved first project.
     let mut project = if saved_first {
         merged
@@ -192,6 +195,9 @@ fn build_inspect_project(
             Ok,
         )?
     };
+    if project.cli_saved_bed.is_none() {
+        project.cli_saved_bed = saved_bed;
+    }
     project = project.recenter_cli_once(None, false)?;
     crate::ProjectSettings::validate_loaded_config(
         project.settings(),

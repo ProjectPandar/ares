@@ -29,7 +29,8 @@ impl DiagnosticLog {
                 resources,
             ),
             CliPlatesSettings::RetainedRefresh(refresh) => {
-                self.project_vendors(source, (&[], &[], None), (Some(refresh), None), resources)
+                self.project_vendors(source, (&[], &[], None), (Some(refresh), None), resources);
+                self.variant_misses(Some(refresh));
             }
             CliPlatesSettings::Embedded { system_catalog } => {
                 self.project_vendors(source, (&[], &[], None), (None, *system_catalog), resources)
@@ -43,6 +44,12 @@ impl DiagnosticLog {
             return;
         };
         let (machine, process) = refresh.missing_variant_config();
+        self.uptodate_missing_variants(machine, process);
+    }
+
+    /// `OrcaSlicer.cpp:3062,3212-3243,3390-3395`: `compute_variant_index` logs
+    /// missing extruder variant options under `--uptodate`.
+    pub(crate) fn uptodate_missing_variants(&mut self, machine: bool, process: bool) {
         if machine {
             self.error(format_args!(
                 "operator():3062, can not get printer_extruder_variant or printer_extruder_id from new config"

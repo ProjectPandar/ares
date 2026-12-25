@@ -137,9 +137,9 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
         sliced_plate: &mut *report_target,
     };
     // OrcaSlicer.cpp:1759,1820: only a BBL-family 3MF names retained system presets.
-    let retained = system_catalog
-        .filter(|_| bbl_family_3mf)
-        .map(|catalog| ProjectPresetRefresh::saved_catalog(catalog, cli_bbl_3mf));
+    let retained = system_catalog.filter(|_| bbl_family_3mf).map(|catalog| {
+        ProjectPresetRefresh::saved_catalog(catalog, cli_bbl_3mf).with_cli_uptodate(uptodate)
+    });
     let (prechecked, upward) = with_load_settings_source(
         (input, &[], embedded_raw),
         request,
