@@ -149,6 +149,8 @@ mod type1_petg_switcher;
 mod cli_switcher_flags;
 #[path = "cli_switcher_load_settings.rs"]
 mod cli_switcher_load_settings;
+#[path = "missing_project_keys.rs"]
+mod missing_project_keys;
 #[path = "saved_bed_columns.rs"]
 mod saved_bed_columns;
 #[path = "saved_process_defaults.rs"]
