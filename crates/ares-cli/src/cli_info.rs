@@ -26,6 +26,9 @@ fn project_load_failure(
     diagnostics: &mut crate::diagnostics::DiagnosticLog,
     report: &Path,
 ) -> CliFailure {
+    if matches!(error, ares_core::SliceError::GroundFacePointMiss) {
+        return crate::direct_stl::ground::point_miss_failure(report, Some(diagnostics));
+    }
     if is_preset_stage_error(&error) {
         return preset_stage_failure(error, diagnostics, report);
     }
@@ -41,6 +44,12 @@ fn project_load_failure(
 fn stl_info_project(
     (model, filename): (ares_core::CliModel, &str),
     loaded: Option<(&ExportPresets, &ares_core::ConfigOverrides)>,
+    (transforms, repair, orient, ensure_on_bed): (
+        &[ares_core::CliSavedProjectTransform],
+        bool,
+        bool,
+        bool,
+    ),
 ) -> Result<ares_core::Project, ares_core::SliceError> {
     let Some((presets, overrides)) = loaded else {
         return ares_core::load_cli_inspect_project_from_models(
@@ -48,7 +57,13 @@ fn stl_info_project(
             &[filename],
             (&[], &[]),
             &ares_core::ConfigOverrides::default(),
-            ares_core::CliInspectOptions::default(),
+            ares_core::CliInspectOptions {
+                transforms,
+                repair,
+                orient,
+                ensure_on_bed,
+                ..Default::default()
+            },
         );
     };
     ares_core::load_cli_inspect_project_from_models(
@@ -61,6 +76,10 @@ fn stl_info_project(
         overrides,
         ares_core::CliInspectOptions {
             loaded_sources: Some(&presets.sources),
+            transforms,
+            repair,
+            orient,
+            ensure_on_bed,
             ..Default::default()
         },
     )
@@ -246,6 +265,13 @@ fn info_text(
         crate::direct_stl::repetitions::admit(args.repetitions, &report)?;
     }
     args.saved_transform.validate_scale(&report)?;
+    if let Some(message) = args.saved_transform.take_ground_error() {
+        return Err(crate::direct_stl::ground::parse_failure_logged(
+            message,
+            &report,
+            &mut args.diagnostics,
+        ));
+    }
     let input_paths = args.inputs.clone();
     let mut text = String::new();
     for (model, input_path) in models.into_iter().zip(input_paths.iter()).rev() {
@@ -253,14 +279,6 @@ fn info_text(
             .file_name()
             .and_then(|name| name.to_str())
             .unwrap_or("input.stl");
-        let load_error = |error| {
-            slice_error_to_failure(
-                error,
-                &report,
-                #[cfg(target_os = "linux")]
-                0,
-            )
-        };
         let info_error = |error| {
             info_failure(
                 error,
@@ -268,6 +286,9 @@ fn info_text(
                 &report,
             )
         };
+        let repair = args.repair == Some(true);
+        let orient = args.orient == Some(1);
+        let ensure_on_bed = args.ensure_on_bed == Some(true);
         match model {
             ares_core::CliModel::Saved(mut project)
             | ares_core::CliModel::Plain(mut project, _) => {
@@ -275,7 +296,22 @@ fn info_text(
                 if !transforms.is_empty() {
                     project
                         .apply_cli_saved_transforms(None, transforms)
-                        .map_err(load_error)?;
+                        .map_err(|error| {
+                            project_load_failure(error, &mut args.diagnostics, &report)
+                        })?;
+                }
+                if repair {
+                    project.repair_volumes().map_err(|error| {
+                        project_load_failure(error, &mut args.diagnostics, &report)
+                    })?;
+                }
+                if orient {
+                    project.apply_cli_orientation().map_err(|error| {
+                        project_load_failure(error, &mut args.diagnostics, &report)
+                    })?;
+                }
+                if ensure_on_bed {
+                    project.ensure_import_objects_on_bed();
                 }
                 for object in project.objects() {
                     text.push_str(&object.print_info_for_source(filename).map_err(info_error)?);
@@ -286,8 +322,17 @@ fn info_text(
                     .as_ref()
                     .filter(|_| has_stl)
                     .map(|presets| (presets, &args.print_overrides));
-                let mut project = stl_info_project((model, filename), loaded)
-                    .map_err(|error| project_load_failure(error, &mut args.diagnostics, &report))?;
+                let mut project = stl_info_project(
+                    (model, filename),
+                    loaded,
+                    (
+                        args.saved_transform.ordered(),
+                        repair,
+                        orient,
+                        ensure_on_bed,
+                    ),
+                )
+                .map_err(|error| project_load_failure(error, &mut args.diagnostics, &report))?;
                 project.add_default_instances();
                 text.push_str(&project.print_info_text().map_err(info_error)?);
             }

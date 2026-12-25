@@ -136,7 +136,7 @@ impl Project {
 
     /// `ModelObject::ensure_on_bed(false)` (`Model.cpp:1896–1919`): only
     /// auto-drop objects are shifted by their first instance's min Z.
-    pub(crate) fn ensure_import_objects_on_bed(&mut self) {
+    pub fn ensure_import_objects_on_bed(&mut self) {
         self.ground_objects(|object| object.instances.iter().all(|instance| instance.auto_drop));
     }
 

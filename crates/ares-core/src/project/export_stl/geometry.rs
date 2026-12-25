@@ -11,7 +11,7 @@ use crate::project::export::geometry::load::{PreparedPlain, plain_loaded_object,
 pub(crate) use mesh::{FormatMesh, Mesh};
 
 pub(super) use saved::{
-    is_empty_saved_project, is_saved_project, saved_export, saved_export_from_project,
+    is_empty_saved_project, is_saved_project, saved_export, saved_export_from_project, saved_meshes,
 };
 
 pub(super) fn load(

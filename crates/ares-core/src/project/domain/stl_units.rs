@@ -354,14 +354,7 @@ impl ImportedStl {
         );
         let factor = unit.millimeter_scale();
         let geometry = Arc::make_mut(&mut self.volume.mesh.geometry);
-        for vertex in &mut geometry.vertices {
-            *vertex = Point3d::new(
-                f64::from(vertex.x as f32 * factor),
-                f64::from(vertex.y as f32 * factor),
-                f64::from(vertex.z as f32 * factor),
-            );
-        }
-        geometry.clear_convex_hull();
+        geometry.scale_vertices(factor);
         let matrix = self.volume.transform.to_column_major();
         let offset = Point3d::new(matrix[12], matrix[13], matrix[14]);
         self.volume.stl_conversion = Some((unit, self.volume.stl_source_offset()));

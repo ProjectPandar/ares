@@ -36,14 +36,16 @@ pub struct StlArrangeOptions {
 
 /// Transform options for saved-project STL export.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct SavedStlExportOptions {
+pub struct SavedStlExportOptions<'a> {
     pub convert_unit: bool,
+    pub transforms: &'a [crate::CliSavedProjectTransform],
     pub repair: bool,
     pub orient: bool,
     pub arrange: bool,
     pub allow_rotations: bool,
     pub allow_multicolor_oneplate: Option<bool>,
     pub enable_timelapse: bool,
+    pub ensure_on_bed: bool,
 }
 
 /// Export the objects of one STL or plain 3MF as ordered binary STL artifacts.
@@ -106,7 +108,7 @@ pub fn export_saved_stl_project(
     input: &[u8],
     presets: Option<&LoadSettingsRequest<'_>>,
     input_path: &str,
-    options: SavedStlExportOptions,
+    options: SavedStlExportOptions<'_>,
 ) -> Result<Vec<StlExport>, SliceError> {
     finish_saved_meshes(geometry::saved_export(input, presets, input_path, options)?)
 }
@@ -115,11 +117,19 @@ pub fn export_saved_stl_project(
 pub fn export_saved_stl_project_from_project(
     project: Project,
     input_path: &str,
-    options: SavedStlExportOptions,
+    options: SavedStlExportOptions<'_>,
 ) -> Result<Vec<StlExport>, SliceError> {
     finish_saved_meshes(geometry::saved_export_from_project(
         project, input_path, options,
     )?)
+}
+
+/// Export every object of an already-prepared project as binary STL artifacts.
+pub fn export_project_stls(
+    project: &Project,
+    input_path: &str,
+) -> Result<Vec<StlExport>, SliceError> {
+    finish_saved_meshes(geometry::saved_meshes(project, input_path)?)
 }
 
 fn finish_saved_meshes(meshes: Vec<geometry::Mesh>) -> Result<Vec<StlExport>, SliceError> {

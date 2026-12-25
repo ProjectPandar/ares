@@ -10,6 +10,7 @@ use crate::{
 };
 
 mod inputs;
+mod project;
 mod routes;
 mod validate;
 pub(super) use routes::run_direct_with_report;
@@ -58,7 +59,9 @@ pub(super) fn run(
             datadir: args.datadir.as_deref(),
             repair: args.repair.unwrap_or_default(),
             convert_unit: args.convert_unit,
+            transforms: &[],
             orient: args.orient == Some(1),
+            ensure_on_bed: false,
             arrange: match args.arrange {
                 Some(0) => ares_core::CliArrangeMode::Disable,
                 Some(1) => ares_core::CliArrangeMode::Force,
@@ -100,7 +103,7 @@ fn export(
     let failure = |kind, detail| stl_failure(&report_path, kind, detail);
     let inputs::ReadInputs { files, stl_models } =
         inputs::take_inputs(args.inputs, &report_path, admission)?;
-    args.technology?;
+    std::mem::replace(&mut args.technology, Ok(()))?;
     let saved_any = files
         .iter()
         .any(|(bytes, filename)| ares_core::is_saved_project_input(bytes, filename));
@@ -154,64 +157,25 @@ fn export(
         .collect::<Vec<_>>();
     let preloaded = admission.take();
     let mut saved_upward = None;
+    let has_project_transforms = args.ensure_on_bed
+        || args
+            .transforms
+            .iter()
+            .any(|t| !matches!(t, ares_core::CliSavedProjectTransform::ConvertUnit));
+    let input_path = source_paths.first().map_or("", String::as_str);
     let artifacts = if saved_any && let [(input, _)] = files.as_slice() {
-        let marked = ares_core::saved_project_is_bbl_family(input);
-        let options = ares_core::SavedStlExportOptions {
-            convert_unit: args.convert_unit,
-            repair: args.repair,
-            orient: args.orient,
-            arrange: args.arrange.forced() || (!args.arrange.disabled() && !marked),
-            allow_rotations: args.arrange_options.0,
-            allow_multicolor_oneplate: args.allow_multicolor_oneplate,
-            enable_timelapse: args.enable_timelapse,
-        };
-        let input_path = source_paths.first().map_or("", String::as_str);
-        if let Some(project) = preloaded {
-            let settings = loaded
-                .as_ref()
-                .map(|presets| as_load_settings_files(&presets.settings))
-                .unwrap_or_default();
-            let filaments = loaded
-                .as_ref()
-                .map(|presets| as_load_settings_files(&presets.filaments))
-                .unwrap_or_default();
-            let presets = ares_core::LoadSettingsRequest {
-                settings: &settings,
-                filaments: &filaments,
-                loaded_sources: loaded.as_ref().map(|presets| &presets.sources),
-                overrides: &args.overrides,
-            };
-            let refresh_args = crate::native_refresh::SavedProjectRefresh {
-                datadir: args.datadir,
-                report: &report_path,
-                uptodate: args.uptodate,
-                uptodate_settings: args.uptodate_settings,
-                uptodate_filaments: args.uptodate_filaments,
-                enable_timelapse: args.enable_timelapse,
-                skip_modified_gcodes: args.skip_modified_gcodes,
-            };
-            args.diagnostics.startup_version();
-            let (refreshed, upward) = crate::native_refresh::refresh_saved_project(
-                project,
-                &presets,
-                &refresh_args,
-                args.diagnostics,
-            )?;
-            saved_upward = Some(upward);
-            ares_core::export_saved_stl_project_from_project(refreshed, input_path, options)
-        } else if let Some(loaded) = &loaded {
-            let settings = as_load_settings_files(&loaded.settings);
-            let filaments = as_load_settings_files(&loaded.filaments);
-            let presets = loaded.request(&settings, &filaments, &args.overrides);
-            ares_core::export_saved_stl_project(
-                input.as_slice(),
-                Some(&presets),
-                input_path,
-                options,
-            )
-        } else {
-            ares_core::export_saved_stl_project(input.as_slice(), None, input_path, options)
-        }
+        let (exported, upward) = project::export_saved(
+            input.as_slice(),
+            input_path,
+            preloaded,
+            loaded.as_ref(),
+            &mut args,
+            &report_path,
+        )?;
+        saved_upward = upward;
+        exported
+    } else if !saved_any && has_project_transforms {
+        project::export_transformed_inputs(&inputs, input_path, loaded.as_ref(), &args)
     } else if let Some(loaded) = &loaded {
         let settings = as_load_settings_files(&loaded.settings);
         let filaments = as_load_settings_files(&loaded.filaments);
@@ -278,6 +242,12 @@ fn export(
         }
         if is_preset_stage_error(&err) {
             return preset_stage_failure(err, &mut *args.diagnostics, &report_path);
+        }
+        if matches!(err, SliceError::GroundFacePointMiss) {
+            return crate::direct_stl::ground::point_miss_failure(
+                &report_path,
+                Some(&mut *args.diagnostics),
+            );
         }
         match &err {
             SliceError::ModelRead(_)
