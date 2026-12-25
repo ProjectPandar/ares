@@ -250,7 +250,6 @@ pub(super) fn load_profile_slice(
         }
     ) && project.input.has_embedded_3mf();
     let bbl_family = loaded.documents().bbl_family_3mf;
-    let plain_model = loaded.plates().is_empty();
     if let Some(sync) = project.hub_ams {
         sync.apply(&mut loaded, &mut preparation)?;
     }
@@ -307,7 +306,6 @@ pub(super) fn load_profile_slice(
             align_to_y_axis,
             plain_cli_input,
             bbl_family,
-            plain_model,
             placed_without_rotations,
         ),
     )?;

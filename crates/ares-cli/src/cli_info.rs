@@ -117,9 +117,15 @@ fn info_text(
                 .to_owned()
         })
         .collect();
+    let assembled = args
+        .saved_transform
+        .ordered()
+        .iter()
+        .any(|transform| matches!(transform, ares_core::CliSavedProjectTransform::Assemble));
     let mut infos = Vec::new();
     for (model, filename) in models.iter().zip(&filenames) {
-        infos.extend(object_infos(model, filename, args, orient, &report)?);
+        let source = if assembled { "" } else { filename.as_str() };
+        infos.extend(object_infos(model, source, args, orient, &report)?);
     }
     crate::failure::technology_without_presets(args, &report)?;
     crate::direct_stl::repetitions::admit(args, &report)?;
