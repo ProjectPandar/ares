@@ -39,6 +39,22 @@ impl Project {
         Ok(selection as u32)
     }
 
+    /// Evaluates downward targets against imported plates (`OrcaSlicer.cpp:4823-4894`).
+    pub fn check_downward(
+        &self,
+        selection: i32,
+        machines: &[crate::DownwardMachine],
+    ) -> Vec<String> {
+        let selected = u32::try_from(selection).ok().filter(|&id| id != 0);
+        let mut report = Vec::new();
+        crate::downward::check_project(
+            self,
+            selected,
+            (!machines.is_empty()).then_some((machines, &mut report)),
+        );
+        report
+    }
+
     pub(crate) fn apply_fresh_plate_map_mode(&mut self) {
         // PartPlate::init (PartPlate.cpp:264) initializes each new plate's mode.
         self.settings.project.gcode.filament_map_mode = crate::ProjectFilamentMapMode::AutoForFlush;

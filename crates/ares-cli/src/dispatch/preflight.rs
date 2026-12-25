@@ -60,3 +60,44 @@ pub(super) fn loading(direct: &mut DirectSliceArgs, report: &Path) -> Result<(),
     }
     Ok(())
 }
+
+pub(super) fn saved_conflict_reports(
+    args: &mut DirectSliceArgs,
+    admission: &crate::first_3mf::Admission,
+    report: &Path,
+) -> (Vec<String>, Vec<String>) {
+    let Some(project) = admission.project() else {
+        return (Vec::new(), Vec::new());
+    };
+    let Ok(source) = project.upward_source() else {
+        return (Vec::new(), Vec::new());
+    };
+    let refresh = source.filter(|_| args.uptodate).and_then(|source| {
+        crate::native_refresh::load_for_project(
+            crate::native_refresh::RefreshInputs {
+                datadir: args.datadir.as_deref(),
+                resources_dir: None,
+                settings: args.uptodate_settings.as_deref(),
+                filaments: args.uptodate_filaments.as_deref(),
+                #[cfg(target_os = "linux")]
+                output: report,
+            },
+            source,
+            Some(&mut args.diagnostics),
+        )
+        .ok()
+    });
+    let upward =
+        crate::compatible_machine::export_upward(source, refresh.as_ref()).unwrap_or_default();
+    let identity = project.saved_printer_identity();
+    let downward = crate::downward::load(&args.project_actions, report, (identity.as_ref(), None))
+        .ok()
+        .and_then(|targets| {
+            let selection = args.selection.unwrap_or(0);
+            project
+                .project()
+                .map(|p| p.check_downward(selection, &targets))
+        })
+        .unwrap_or_default();
+    (upward, downward)
+}

@@ -61,7 +61,7 @@ pub(super) async fn run(
         let output_name = RefCell::new(None);
         let input_file = input.file_name().and_then(|n| n.to_str()).unwrap_or("");
         let context = with_output(context, (input_file, &output), &output_name);
-        return slice_plates::run(
+        let result = slice_plates::run(
             PlateOptions {
                 input,
                 directory,
@@ -104,6 +104,8 @@ pub(super) async fn run(
             ),
             pipe,
         );
+        args.diagnostics = diagnostics;
+        return result;
     }
     let map_err = |error| errors::project_load(error, (input, &output), selected_plate);
     let input_filename = input
@@ -146,28 +148,32 @@ pub(super) async fn run(
             output: &output,
         },
     );
+    let presets = presets::load(&mut project, refresh, files, &mut args.diagnostics)?;
+    let targets = presets.downward_targets(&project, (args, &output))?;
     let plate = match project.validate_plate_selection(selection) {
         Ok(plate) => plate,
         Err(error) => {
-            let upward_report = if let SliceError::InvalidPlateSelection { selection, total } =
-                &error
-            {
-                let presets = presets::load(&mut project, refresh, files, &mut args.diagnostics)?;
-                let invalid = ((*selection, *total), args.repetitions.unwrap_or(1) > 1);
-                presets.invalid_plate(&mut args.diagnostics, invalid, &output)?
-            } else {
-                Vec::new()
-            };
+            let (upward_report, downward_report) =
+                if let SliceError::InvalidPlateSelection { selection, total } = &error {
+                    let invalid = ((*selection, *total), args.repetitions.unwrap_or(1) > 1);
+                    let upward = presets.invalid_plate(&mut args.diagnostics, invalid, &output)?;
+                    let downward = project
+                        .project()
+                        .map_or_else(Vec::new, |p| p.check_downward(*selection, &targets));
+                    (upward, downward)
+                } else {
+                    (Vec::new(), Vec::new())
+                };
             return Err(slice_error_to_failure(
                 error,
                 &output,
                 #[cfg(target_os = "linux")]
                 0,
             )
-            .with_upward_report(upward_report));
+            .with_upward_report(upward_report)
+            .with_downward_report(downward_report));
         }
     };
-    let presets = presets::load(&mut project, refresh, files, &mut args.diagnostics)?;
     repetitions::admit_non_bbl(
         (project.is_bbl_family_3mf(), args.repetitions, selection),
         (&output, &mut args.diagnostics),
@@ -183,7 +189,6 @@ pub(super) async fn run(
         .with_cli_load_placement(true);
     let load = crate::slice_cache::load_payload(args.slice_load_slicedata());
     let mut downward_machines = Vec::new();
-    let targets = presets.downward_targets(&project, (args, &output))?;
     let context = crate::custom_gcodes::load(
         context
             .with_slicedata_load(load)
@@ -347,20 +352,23 @@ pub(super) async fn run(
     )?;
     #[cfg(target_os = "linux")]
     pipe.plate_finished();
-    time_limit::check(
-        timer,
-        &output,
-        &mut diagnostics.borrow_mut(),
-        plate,
-        &sliced_plate,
-    )?;
+    let mut log = diagnostics.borrow_mut();
+    time_limit::check(timer, &output, &mut log, plate, &sliced_plate)?;
+    drop(log);
+    let tab_slicedata = diagnostics.borrow().debug_level() >= 4;
     crate::slice_cache::export(
         args.slice_export_slicedata(),
         plate,
         &output,
         &sliced_plate,
-        diagnostics.borrow().debug_level() >= 4,
-    )?;
+        tab_slicedata,
+    )
+    .map_err(|failure| {
+        failure
+            .with_upward_report(upward_machines.clone())
+            .with_downward_report(downward_machines.clone())
+    })?;
+    args.diagnostics = diagnostics.into_inner();
     #[cfg(target_os = "linux")]
     let outcome_warnings = warnings.take();
     #[cfg(target_os = "linux")]
