@@ -163,27 +163,27 @@ pub(crate) fn rebuild_matrix(
             .resize(new_nozzle_count, OrcaFloat(1.0));
     }
     // A short stored type vector with a malformed supplied matrix is the
-    // scalar UB shape (`o8-x2d-scalar-flush-context`): decline reconstruction
-    // and let the downstream matrix-size authority reject the preserved
-    // matrix. A well-formed supplied matrix reconstructs with the clamped
-    // per-nozzle selector in `dataset`, matching the composed CLI context.
+    // scalar UB shape (`o8-x2d-scalar-flush-context`) when a head beyond the
+    // stored types has printer variants of its own: decline reconstruction and
+    // let the downstream matrix-size authority reject the preserved matrix.
+    // Printers whose extra heads have no matching variant (ARD-0129) and
+    // well-formed supplied matrices reconstruct with `dataset`.
     let malformed_supplied = raw.contains_key("flush_volumes_matrix")
         && settings.project.print.flush_volumes_matrix.0.len()
             != new_nozzle_count * colors.len() * colors.len();
-    if requires_dataset && malformed_supplied && types.len() < new_nozzle_count {
+    let printer = &settings.printer.gcode;
+    let ids = &printer.printer_extruder_id.0;
+    let has_variant_without_type = types.len() < new_nozzle_count
+        && (ids.len() < printer.printer_extruder_variant.0.len()
+            || ids.iter().any(|id| id.0 > types.len() as i32));
+    if requires_dataset && malformed_supplied && has_variant_without_type {
         return Ok(());
     }
-    let datasets = if requires_dataset {
-        let Some(datasets) = (0..new_nozzle_count)
+    let datasets = requires_dataset.then(|| {
+        (0..new_nozzle_count)
             .map(|nozzle| dataset(settings, raw, nozzle))
-            .collect::<Option<Vec<_>>>()
-        else {
-            return Ok(());
-        };
-        Some(datasets)
-    } else {
-        None
-    };
+            .collect::<Vec<_>>()
+    });
     if support.len() != colors.len() {
         return Err(SliceError::FilamentSupportPaletteMismatch {
             support_count: support.len(),
