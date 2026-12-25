@@ -151,8 +151,18 @@ impl Project {
         let mut counter = ObjectIdCounter::saved_arrange(self);
 
         let mut entries = records.clone();
-        let ordered = self.plate_instance_order(&records);
-        for &(_, object, instance) in &ordered {
+        let ordered: Vec<(usize, usize)> = if self.cli_assembled_plate_entries.is_empty() {
+            self.plate_instance_order(&records)
+                .into_iter()
+                .map(|(_, object, instance)| (object, instance))
+                .collect()
+        } else {
+            self.cli_assembled_plate_entries.clone()
+        };
+        for (object, instance) in ordered {
+            if object >= self.objects.len() || instance >= self.objects[object].instances.len() {
+                continue;
+            }
             let skipped = self.objects[object].instances[instance]
                 .saved_identify_id()
                 .is_some_and(|id| skip_ids.contains(&id));

@@ -250,7 +250,7 @@ fn info_text(
             arrange: args.arrange.requested().then(|| args.arrange.core_mode()),
             allow_rotations: args.arrange.allow_rotations,
             align_to_y_axis: args.arrange.align_to_y_axis,
-            orient: args.orient == Some(1),
+            orient: args.effective_orient(),
             ensure_on_bed: args.ensure_on_bed == Some(true),
             repair: args.repair == Some(true),
             preloaded: None,
