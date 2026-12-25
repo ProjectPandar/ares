@@ -256,6 +256,7 @@ impl CliPresetProject {
             bytes,
             arrange: context.cli_arrange,
             allow_rotations: context.cli_arrange_rotations,
+            allow_multicolor_oneplate: context.cli_allow_multicolor_oneplate,
             align_to_y_axis: context.cli_align_to_y_axis,
             plain_load: true,
             ensure_on_bed: context.cli_ensure_on_bed,
