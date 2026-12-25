@@ -8,16 +8,24 @@ use crate::geometry::{
 use crate::project_slice::perimeters::classic::traversal::{
     PostClassicTraversalPrintObject, PreparedPostClassicTraversal,
 };
-use crate::{FloatOrPercent, ZHopType};
+use crate::{CancelToken, FloatOrPercent, SliceError, ZHopType};
 
 mod detect;
 mod plugin;
 pub use plugin::{DetectedOverhangs, LiftOverhangLayer};
 
+fn geometry_error(error: ClipperError) -> SliceError {
+    SliceError::InvalidInput(format!("auto lift geometry: {error:?}"))
+}
+
+fn overhang_geometry_error(error: ClipperError) -> SliceError {
+    SliceError::InvalidInput(format!("overhang geometry: {error:?}"))
+}
+
 pub(in crate::project_slice) fn overhang_expolygons(
     traversal: &PreparedPostClassicTraversal,
     object_index: usize,
-) -> Result<Vec<Vec<crate::geometry::ExPolygon>>, ClipperError> {
+) -> Result<Vec<Vec<crate::geometry::ExPolygon>>, SliceError> {
     let scale = traversal.scale;
     let nozzle = traversal
         .resolved
@@ -46,7 +54,14 @@ pub(in crate::project_slice) fn overhang_expolygons(
         FloatOrPercent::Float(value) => value,
         FloatOrPercent::Percent(value) => value.0 * nozzle / 100.0,
     };
-    detect::expolygons(slices, plan, line_width, scale)
+    let cancel = CancelToken::new();
+    detect::expolygons(
+        slices,
+        plan,
+        (line_width, scale),
+        &cancel,
+        overhang_geometry_error,
+    )
 }
 
 #[derive(Default)]
@@ -69,7 +84,8 @@ struct Layer {
 impl AutoLift {
     pub(in crate::project_slice::gcode_emit) fn prepare(
         traversal: &PreparedPostClassicTraversal,
-    ) -> Result<Self, ClipperError> {
+        cancel: &CancelToken,
+    ) -> Result<Self, SliceError> {
         let runtime = &traversal.resolved.views.runtime_gcode;
         if !runtime.z_hop_types.0.contains(&ZHopType::Auto) {
             return Ok(Self::default());
@@ -78,7 +94,7 @@ impl AutoLift {
             objects: traversal
                 .objects
                 .iter()
-                .map(|object| Object::prepare(traversal, object, true))
+                .map(|object| Object::prepare(traversal, object, true, cancel))
                 .collect::<Result<_, _>>()?,
             maximum_hop: runtime
                 .z_hop
@@ -136,7 +152,8 @@ impl Object {
         traversal: &PreparedPostClassicTraversal,
         object: &PostClassicTraversalPrintObject,
         for_travel: bool,
-    ) -> Result<Self, ClipperError> {
+        cancel: &CancelToken,
+    ) -> Result<Self, SliceError> {
         let scale = traversal.scale;
         let nozzle = traversal
             .resolved
@@ -165,7 +182,7 @@ impl Object {
             FloatOrPercent::Float(value) => value,
             FloatOrPercent::Percent(value) => value.0 * nozzle / 100.0,
         };
-        let layers = detect::layers(slices, plan, line_width, scale)?;
+        let layers = detect::layers(slices, plan, (line_width, scale), cancel, geometry_error)?;
         let shifts = if for_travel {
             let project_object = &traversal.project.objects()[plan.source_object_index];
             let print_object = &resolved.print_objects[plan.transform_index];

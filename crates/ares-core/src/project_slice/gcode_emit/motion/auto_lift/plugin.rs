@@ -54,9 +54,7 @@ impl AutoLift {
             let observation;
             let result = if self.objects.is_empty() {
                 // PrintObject.cpp:930–960 runs detection even without Auto Z-hop.
-                use SliceError::InvalidInput;
-                observation = Object::prepare(traversal, source, false)
-                    .map_err(|err| InvalidInput(format!("auto lift geometry: {err:?}")))?;
+                observation = Object::prepare(traversal, source, false, context.cancel_ref())?;
                 &observation
             } else {
                 &self.objects[object]
