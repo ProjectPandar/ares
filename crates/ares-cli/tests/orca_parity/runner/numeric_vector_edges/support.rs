@@ -18,7 +18,7 @@ pub(super) const SENTINEL: &str =
 pub(super) const EMPTY: &str =
     "has an empty numeric element; Native reads an uninitialized value (undefined behaviour)";
 
-fn copy_presets(cwd: &Path, fixture: &str) {
+pub(super) fn copy_presets(cwd: &Path, fixture: &str) {
     for name in ["machine.json", "process.json", "pla.json", "petg.json"] {
         fs::copy(
             repo_root()
@@ -31,7 +31,7 @@ fn copy_presets(cwd: &Path, fixture: &str) {
     fs::copy(repo_root().join(fixture), cwd.join("input.3mf")).unwrap();
 }
 
-fn mutate_preset(cwd: &Path, edits: &[(&str, &str, Value)]) {
+pub(super) fn mutate_preset(cwd: &Path, edits: &[(&str, &str, Value)]) {
     for (file, key, value) in edits {
         let path = cwd.join(file);
         let mut document: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
@@ -40,7 +40,7 @@ fn mutate_preset(cwd: &Path, edits: &[(&str, &str, Value)]) {
     }
 }
 
-fn preset_args(route: &[&str], with_filaments: bool) -> Vec<String> {
+pub(super) fn preset_args(route: &[&str], with_filaments: bool) -> Vec<String> {
     let mut args = vec![
         "--load-settings".to_owned(),
         "machine.json;process.json".to_owned(),
@@ -166,4 +166,42 @@ pub(super) fn compare_cli_filament_map(
         };
         assert_eq!(read(&ares_dir), read(&native_dir), "{label}: gcode");
     }
+}
+
+pub(super) fn check_native_abort_refusal(
+    runner: &OrcaRunner,
+    root: &Path,
+    label: &str,
+    (fixture, edits): (&str, &[(&str, &str, Value)]),
+    route: &[&str],
+    expected: &str,
+) {
+    let native_dir = root.join(label).join("native");
+    let ares_dir = root.join(label).join("ares");
+    for dir in [&native_dir, &ares_dir] {
+        fs::create_dir_all(dir.join("out")).unwrap();
+        copy_presets(dir, fixture);
+        mutate_preset(dir, edits);
+    }
+    let args = preset_args(route, true);
+    let native = Command::new(runner.bin())
+        .current_dir(&native_dir)
+        .args(&args)
+        .output()
+        .unwrap();
+    assert!(!native.status.success(), "{label} {native_dir:?}");
+    assert!(
+        String::from_utf8_lossy(&native.stderr).contains("Serializing NaN"),
+        "{label}: Native did not abort serializing at {native_dir:?}"
+    );
+    let ares = Command::new(Path::new(env!("CARGO_BIN_EXE_ares")))
+        .current_dir(&ares_dir)
+        .args(&args)
+        .output()
+        .unwrap();
+    assert_eq!(ares.status.code(), Some(243), "{label} {ares_dir:?}");
+    assert!(
+        String::from_utf8_lossy(&ares.stderr).contains(expected),
+        "{label}: expected {expected:?} at {ares_dir:?}"
+    );
 }

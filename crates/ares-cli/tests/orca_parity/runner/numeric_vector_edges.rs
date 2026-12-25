@@ -4,6 +4,8 @@ use std::{fs, path::Path, process::Command};
 
 use serde_json::json;
 
+#[path = "numeric_vector_edges/remainder.rs"]
+mod remainder;
 #[path = "numeric_vector_edges/support.rs"]
 mod support;
 
@@ -349,7 +351,10 @@ fn preset_option_log_names_the_file_with_the_bad_value() {
     };
     let root = preset_support::fixture_root("numeric-vector-second-file");
     for (label, route) in [
-        ("petg-density-slice0", &["--slice", "0", "--outputdir", "out"][..]),
+        (
+            "petg-density-slice0",
+            &["--slice", "0", "--outputdir", "out"][..],
+        ),
         ("petg-density-slice1", &preset_support::SLICE[..]),
         ("petg-density-settings", &preset_support::SETTINGS[..]),
     ] {
