@@ -13,6 +13,7 @@ pub(super) fn run(
     if !args.inputs.is_empty() {
         let _ = crate::inspect_load::load(args, &output, admission)?;
     }
+    crate::direct_stl::repetitions::admit(args, &report)?;
     #[cfg(target_os = "linux")]
     result_json::write_action_result(
         &report,

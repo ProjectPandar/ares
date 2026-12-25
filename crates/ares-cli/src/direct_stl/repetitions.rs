@@ -2,25 +2,6 @@ use std::path::Path;
 
 use crate::{args::DirectSliceArgs, failure::CliFailure};
 
-pub(crate) fn resolve_route(args: &DirectSliceArgs) {
-    if args.repetitions.is_some()
-        && args.export_3mf.is_none()
-        && (args.inputs.is_empty()
-            || args.inputs.iter().any(|input| {
-                !matches!(
-                    crate::input_extension(input).as_deref(),
-                    Some("stl" | "3mf")
-                )
-            }))
-    {
-        clap::Error::raw(
-            clap::error::ErrorKind::ArgumentConflict,
-            "--repetitions requires STL or 3MF slicing",
-        )
-        .exit();
-    }
-}
-
 pub(crate) fn active(count: Option<i32>) -> bool {
     count.is_some_and(|count| count > 1)
 }
