@@ -104,7 +104,7 @@ pub(super) fn single_plate_error(
     plate: SlicedPlate,
     (diagnostics, no_check): (&mut DiagnosticLog, bool),
     paths: SinglePlatePaths<'_>,
-    (upward, downward): (Vec<String>, Vec<String>),
+    (upward, downward): (&mut Vec<String>, &mut Vec<String>),
 ) -> Result<SliceError, CliFailure> {
     let SinglePlatePaths {
         version_report,
@@ -150,8 +150,8 @@ pub(super) fn single_plate_error(
         (diagnostics, failure_directory, no_check),
         (output_name, true),
     )
-    .with_upward_report(upward)
-    .with_downward_report(downward);
+    .with_upward_report(std::mem::take(upward))
+    .with_downward_report(std::mem::take(downward));
     // Only a template exception occurs after the warning pass here (OrcaSlicer.cpp:7178–7193).
     #[cfg(target_os = "linux")]
     let failure = if custom {

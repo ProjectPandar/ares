@@ -298,10 +298,7 @@ pub(super) fn export(
                 outputdir: args.outputdir.as_deref(),
                 output_name: output_name.borrow().as_ref(),
             },
-            (
-                std::mem::take(upward_report),
-                std::mem::take(downward_report),
-            ),
+            (upward_report, downward_report),
         )?;
         return Ok(Err(error));
     }
