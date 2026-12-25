@@ -17,7 +17,11 @@ impl Project {
     /// still bounds the number of `--load-settings` filaments. A plater
     /// selection's count is its own.
     pub(crate) fn from_3mf_with_profiles(
-        (input, loaded): (&[u8], Option<Box<crate::project::LoadedProfileProject>>),
+        (input, filename, loaded): (
+            &[u8],
+            &str,
+            Option<Box<crate::project::LoadedProfileProject>>,
+        ),
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
         (plate, edits): (Option<u32>, &crate::plater::PlaterEdits),
@@ -28,7 +32,10 @@ impl Project {
                 let original = loaded.replacement_upward.take();
                 (loaded.into_profile_project()?, original)
             }
-            None => (crate::project::load_project_for_profiles(input)?, None),
+            None => (
+                crate::project::load_project_for_profiles(input, filename)?,
+                None,
+            ),
         };
         let cli_bbl_3mf = project.0.documents.bbl_family_3mf;
         Self::with_3mf_profiles(

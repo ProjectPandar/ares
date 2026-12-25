@@ -1,10 +1,15 @@
-use crate::Project;
+use crate::{Project, ProjectObject};
 
 use super::session::{Model, PlaterSession, SessionInput};
 
 pub(crate) fn initialize_slice_plates(mut project: Project) -> Project {
     if !project.plates().is_empty() {
-        return project;
+        // Saved plate records do not name the copies the importer split off.
+        return if project.objects().iter().any(ProjectObject::is_split_copy) {
+            reload_membership(PlaterSession::with_project(Vec::new(), project))
+        } else {
+            project
+        };
     }
     // PartPlateList::init creates plate 1 before reload_all_objects assigns membership.
     project.initialize_plate(Vec::new());

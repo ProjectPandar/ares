@@ -52,14 +52,6 @@ pub fn load_project(input: impl AsRef<[u8]>) -> Result<Project, SliceError> {
     load_project_with(input, &crate::ConfigOverrides::default())
 }
 
-pub(crate) fn load_project_named(
-    input: impl AsRef<[u8]>,
-    filename: &str,
-) -> Result<Project, SliceError> {
-    load_project_with_preparation_named(input, &crate::ConfigOverrides::default(), filename)
-        .map(|(project, _)| project)
-}
-
 /// `load_project` with user option overrides applied on the
 /// project-settings layer (`ConfigBase::apply_only`, `Config.cpp:461`:
 /// last write wins). See `crate::ConfigOverrides` (M854).
@@ -67,17 +59,10 @@ pub fn load_project_with(
     input: impl AsRef<[u8]>,
     overrides: &crate::ConfigOverrides,
 ) -> Result<Project, SliceError> {
-    load_project_with_preparation(input, overrides).map(|(project, _)| project)
+    load_project_with_preparation(input, overrides, "").map(|(project, _)| project)
 }
 
 pub(crate) fn load_project_with_preparation(
-    input: impl AsRef<[u8]>,
-    overrides: &crate::ConfigOverrides,
-) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
-    load_project_with_preparation_named(input, overrides, "")
-}
-
-pub(crate) fn load_project_with_preparation_named(
     input: impl AsRef<[u8]>,
     overrides: &crate::ConfigOverrides,
     filename: &str,
@@ -105,12 +90,6 @@ pub(crate) fn load_project_with_preparation_named(
 }
 
 pub(crate) fn load_project_for_profiles(
-    input: &[u8],
-) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
-    load_project_for_profiles_named(input, "")
-}
-
-pub(crate) fn load_project_for_profiles_named(
     input: &[u8],
     filename: &str,
 ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
@@ -195,13 +174,13 @@ fn load_project_from_archive(
     let generator_version = embedded_presets::generator_version(&graph);
     let project_presets =
         embedded_presets::load(archive, &archive_paths, generator_version.as_deref())?;
-    let model_settings = model_settings::load(archive)?.unwrap_or_default();
+    let mut model_settings = model_settings::load(archive)?.unwrap_or_default();
     previews::validate_plate_previews(&model_settings)?;
     let slice_info: SliceInfo = read_optional(archive, SLICE_INFO_PATH)?
         .map(|bytes| deserialize_xml(&bytes, XmlRole::SliceInfo))
         .transpose()?
         .unwrap_or_default();
-    let mut metadata = metadata::index(&model_settings)?;
+    let metadata = metadata::index(&model_settings)?;
     let filament_sequences = read_optional(archive, FILAMENT_SEQUENCE_PATH)?
         .map(|bytes| {
             FilamentSequences::read(&bytes, metadata.plates.iter().map(|plate| plate.id()))
@@ -286,26 +265,18 @@ fn load_project_from_archive(
         ProjectSettingsRaw::default()
     };
     let bbl_family_3mf = root_is_bbl_family;
-    let saved_filament_limit =
-        bbl_family_3mf.then(|| settings::saved_filament_limit(&project_settings_raw));
+    let filament_limit = settings::saved_filament_limit(&project_settings_raw);
     let (project_settings_raw, settings) =
         settings::resolve(project_settings_raw, overrides, retained_defaults)?;
 
-    let (mut models, mut objects) = assemble::project_domain(
+    let (models, mut objects) = assemble::project_domain(
         &graph,
         &metadata,
         &model_settings,
-        saved_filament_limit,
+        (filament_limit, filename),
         &mut substitutions,
     )?;
-    let split = archive::split_loaded_copies(
-        &graph,
-        &mut models,
-        &mut objects,
-        filename,
-        root_is_bbl_family,
-    );
-    archive::add_split_plate_instances(&mut metadata.plates, &split);
+    assemble::record_split_copies(&objects, &mut model_settings);
     super::domain::materialize_meshes(&mut objects);
     super::domain::normalize_volume_offsets(&mut objects);
     let unsupported_cut_information =

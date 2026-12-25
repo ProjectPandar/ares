@@ -168,12 +168,17 @@ impl<'a> CliUnsliced3mf<'a> {
                 ProjectPresetRefresh::native(presets, skip_modified_gcodes)
                     .with_cli_uptodate(uptodate)
             });
+            let bbl_family = loaded.is_bbl_family_3mf();
             let (mut project, preparation) = crate::profiles::project_for_3mf_export(
                 (self.input, &presets, overrides),
                 loaded,
                 retained,
                 catalog,
             )?;
+            if !bbl_family {
+                // OrcaSlicer.cpp:1967-1979 drops the objects of other files.
+                project.ensure_import_objects_on_bed();
+            }
             if self.repair {
                 project.repair_volumes()?;
             }
