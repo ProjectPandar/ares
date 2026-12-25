@@ -127,6 +127,9 @@ mod printable_object_placeholders;
 #[path = "sweep_parity/by_object_pressure_equalizer.rs"]
 mod by_object_pressure_equalizer;
 
+#[path = "sweep_parity/raft_infill_layer_parity.rs"]
+mod raft_infill_layer_parity;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
