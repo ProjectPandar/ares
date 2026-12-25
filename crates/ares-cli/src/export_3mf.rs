@@ -196,7 +196,6 @@ pub(super) async fn run_direct(
         let tab_slicedata = args.diagnostics.debug_level() >= 4;
         match stl::import_models(
             models,
-            args.convert_unit,
             args.saved_transform.ordered(),
             obj_input,
             (&args.clone_objects, &args.load_filament_ids),

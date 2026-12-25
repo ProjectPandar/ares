@@ -41,17 +41,21 @@ pub(super) fn take_inputs<'a>(
     Ok(ReadInputs { files, stl_models })
 }
 
+type LoadedStlInputs<'a> = (Vec<Option<ImportedStl>>, &'a [(Arc<Vec<u8>>, &'a str)]);
+
 pub(super) fn export_loaded_stls(
-    stl_models: Vec<Option<ImportedStl>>,
-    files: &[(Arc<Vec<u8>>, &str)],
+    (stl_models, files): LoadedStlInputs<'_>,
     source_paths: &[String],
     presets: ares_core::LoadSettingsRequest<'_>,
-    (arrange, convert_unit, orient, repair, arrange_options): (
+    (arrange, orient, repair, arrange_options): (
         ares_core::CliArrangeMode,
         bool,
         bool,
-        bool,
         (bool, Option<bool>),
+    ),
+    ((clones, filament_ids), transforms): (
+        (&[i32], &[i32]),
+        &[ares_core::CliSavedProjectTransform],
     ),
 ) -> Result<Vec<ares_core::StlExport>, ares_core::SliceError> {
     let models = stl_models
@@ -71,7 +75,8 @@ pub(super) fn export_loaded_stls(
                 allow_rotations: arrange_options.0,
                 align_to_y_axis: arrange_options.1,
             },
-            convert_unit,
+            transforms,
         ),
+        (clones, filament_ids),
     )
 }

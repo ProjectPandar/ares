@@ -233,13 +233,31 @@ async fn run_actions(
     admission: &mut Admission,
     pipe: &crate::progress_pipe::ProgressPipe,
 ) -> Result<(), CliFailure> {
-    if direct.assemble || direct.load_assemble_list.is_some() {
+    if direct.load_assemble_list.is_some() {
         let mut diagnostics = std::mem::replace(
             &mut direct.diagnostics,
             crate::diagnostics::DiagnosticLog::silent(),
         );
         let args = direct.into_slice_args();
         return crate::assembly::slice(&args, &mut diagnostics).await;
+    }
+    if direct.assemble
+        && let Err(error) = crate::direct_stl::assemble::validate(&direct)
+    {
+        #[cfg(target_os = "linux")]
+        let destination = direct
+            .outputdir
+            .as_deref()
+            .map(|directory| directory.join("plate_1.gcode"));
+        let failure = CliFailure::assembly(
+            error,
+            #[cfg(target_os = "linux")]
+            destination.as_deref().unwrap_or(Path::new("")),
+        );
+        if direct.inputs.is_empty() {
+            return Err(failure);
+        }
+        return Err(failure.with_stderr(String::new()));
     }
     if direct.strict_only_route() {
         return crate::strict_only::run(&mut direct, admission);
@@ -330,8 +348,7 @@ pub(super) async fn run(
     direct.reject_metadata_mismatch();
     let report = report_path(&direct);
     let pipe = crate::progress_pipe::ProgressPipe::start_project(&direct);
-    crate::direct_stl::clone_objects::admit(&mut direct, &report)?;
-    crate::direct_stl::filament_ids::admit(&mut direct, &report)?;
+    *admission = crate::first_3mf::admit_direct(&mut direct)?;
     preflight::loading(&mut direct, &report)?;
     pipe.loading_finished();
     if direct.repetitions.is_some_and(|count| count > 1)

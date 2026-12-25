@@ -17,6 +17,8 @@ impl fmt::Display for SliceError {
             Self::ColoredObjFilamentColourOverride => {
                 f.write_str("filament_colour should not be set when loading colored obj")
             }
+            Self::InvalidScaleRatio(ratio) => write!(f, "invalid scale ratio {ratio}"),
+            Self::InvalidRotationAngle(degrees) => write!(f, "invalid rotation angle {degrees}"),
             Self::GroundFacePointMiss => f.write_str(
                 "Invalid parameters: no face of any object contains the requested point",
             ),

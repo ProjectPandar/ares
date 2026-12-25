@@ -91,6 +91,7 @@ pub(super) struct ExportRequest<'a> {
     pub(super) technology: Result<(), CliFailure>,
     pub(super) overrides: ConfigOverrides,
     pub(super) adopt_stl: bool,
+    pub(super) transforms: Vec<ares_core::CliSavedProjectTransform>,
     pub(super) write_report: bool,
     pub(super) strict_mode: bool,
 }

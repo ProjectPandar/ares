@@ -99,6 +99,8 @@ impl Project {
                 project.replace_plate_instances(index, instances);
             }
         }
+        labels.finish_merged_loaded(count, Some(0));
+        project.cli_loaded_object_id = labels.value();
         project
     }
 }

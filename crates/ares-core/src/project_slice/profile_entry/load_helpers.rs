@@ -30,7 +30,6 @@ pub(crate) fn validate_profile_source(
 pub(crate) fn cli_loaded_input<'a>(
     bytes: &'a [u8],
     mode: Option<(crate::CliArrangeMode, bool, Option<bool>)>,
-    transforms: &'a [crate::CliSavedProjectTransform],
     skip_objects: &'a [i32],
     repetitions: i32,
 ) -> crate::project_slice::ProjectInput<'a> {
@@ -42,7 +41,6 @@ pub(crate) fn cli_loaded_input<'a>(
                 allow_rotations,
                 align_to_y_axis,
                 plain_load: true,
-                transforms,
                 skip_objects,
                 repetitions,
             }

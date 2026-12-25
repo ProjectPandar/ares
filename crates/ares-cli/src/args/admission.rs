@@ -9,10 +9,6 @@ impl DirectSliceArgs {
         self.strict.is_some()
     }
 
-    pub(crate) fn inspected(&self) -> bool {
-        self.inspect_mesh.is_some() || self.inspect_paint.is_some()
-    }
-
     pub(crate) fn action_present(&self, action: Action) -> bool {
         self.actions.contains(action)
     }

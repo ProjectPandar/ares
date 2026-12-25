@@ -1,13 +1,13 @@
 use std::{io, path::Path, sync::Arc};
 
-use ares_core::{CliSavedProjectTransform, ImportedStl};
+use ares_core::ImportedStl;
 
 use crate::args::DirectSliceArgs;
 use crate::failure::CliFailure;
 use crate::preset_sources::{PresetReadContext, ReadPresetFile, read_stl_preset_files};
 
 mod read;
-use read::{convert_loaded_stl, import_stl, load_amf};
+use read::{import_stl, load_amf};
 
 pub(super) fn selects_single_stl(args: &DirectSliceArgs) -> bool {
     args.selection.is_some()
@@ -64,24 +64,6 @@ pub(super) fn slice_selection(
     }
 }
 
-fn apply_transforms(
-    models: &mut [ImportedStl],
-    transforms: &[CliSavedProjectTransform],
-    output: &Path,
-    diagnostics: &mut crate::diagnostics::DiagnosticLog,
-) -> Result<(), CliFailure> {
-    super::ground::apply_ordered(models, transforms).map_err(|error| match error {
-        ares_core::SliceError::GroundFacePointMiss => {
-            super::ground::point_miss_failure(output, Some(diagnostics))
-        }
-        error => CliFailure::invalid_parameters(
-            #[cfg(target_os = "linux")]
-            output,
-            format!("{error}\n"),
-        ),
-    })
-}
-
 enum StagedModel {
     Ready(ares_core::CliModel),
     Stl,
@@ -123,10 +105,10 @@ pub(super) fn load_models(
     let needs_import = plate_batch || stl_actions || loaded_stl || args.export_settings.is_some();
     let mut loaded_inputs = loaded_inputs.into_iter();
     // Model.cpp:357–360,467–472 reads each input before the action selects plates.
-    let fresh = !args.info
+    let fresh = !stl_actions
+        && !args.info
         && args.selection.is_some()
         && args.load_settings.is_some() == args.load_filaments.is_some();
-    let model_loading = fresh || args.convert_unit;
     let mut models = Vec::new();
     let mut imported = None;
     let mut staged = Vec::new();
@@ -154,11 +136,11 @@ pub(super) fn load_models(
             return Err(CliFailure::Legacy(Box::new(error)));
         }
         let is_cad = ext.as_deref().is_some_and(crate::is_cad_extension);
-        let read_obj = model_loading && ext.as_deref() == Some("obj");
-        let read_drc = model_loading && ext.as_deref() == Some("drc");
-        let read_archive =
-            model_loading && (multiple || args.convert_unit) && ext.as_deref() == Some("3mf");
-        let read_amf = model_loading && ext.as_deref() == Some("amf");
+        let parse = fresh || needs_import;
+        let read_obj = parse && ext.as_deref() == Some("obj");
+        let read_drc = parse && ext.as_deref() == Some("drc");
+        let read_archive = parse && multiple && ext.as_deref() == Some("3mf");
+        let read_amf = parse && ext.as_deref() == Some("amf");
         if !read_obj
             && !read_drc
             && !read_archive
@@ -268,8 +250,8 @@ pub(super) fn load_models(
             staged.push(StagedModel::Ready(model));
         } else if !is_cad && needs_import {
             let mut model = match loaded_model {
-                Some(ares_core::CliModel::Stl(stl)) => convert_loaded_stl(*stl, args.convert_unit),
-                _ => import_stl(&bytes, name, (path, output), args.convert_unit)?,
+                Some(ares_core::CliModel::Stl(stl)) => *stl,
+                _ => import_stl(&bytes, name, (path, output))?,
             }
             .with_cli_ensure_on_bed(ensure_on_bed)
             .with_cli_skip_fresh_stl(skip_fresh_stl)
@@ -285,17 +267,6 @@ pub(super) fn load_models(
         if !read_obj && !read_drc && (!multiple || index == 0) {
             single_input = bytes;
         }
-    }
-    for model in &mut staged {
-        if let StagedModel::Ready(model) = model {
-            model.ensure_on_bed();
-            if args.convert_unit {
-                model.convert_cli_units();
-            }
-        }
-    }
-    if !stl_models.is_empty() {
-        apply_transforms(&mut stl_models, transforms, output, &mut args.diagnostics)?;
     }
     let mut stl_models = stl_models.into_iter();
     for model in staged {

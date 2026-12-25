@@ -1,4 +1,4 @@
-use crate::{CliSavedProjectTransform, ConfigOverrides, profiles::RetainedConnectionFields};
+use crate::{ConfigOverrides, profiles::RetainedConnectionFields};
 
 pub(super) fn apply_direct_catalog(
     project: &mut crate::Project,
@@ -26,7 +26,6 @@ pub(crate) enum ProjectInput<'a> {
         allow_rotations: bool,
         align_to_y_axis: Option<bool>,
         plain_load: bool,
-        transforms: &'a [CliSavedProjectTransform],
         skip_objects: &'a [i32],
         repetitions: i32,
     },
@@ -37,7 +36,6 @@ pub(crate) enum ProjectInput<'a> {
         allow_rotations: bool,
         allow_multicolor_oneplate: Option<bool>,
         align_to_y_axis: Option<bool>,
-        transforms: &'a [CliSavedProjectTransform],
         ensure_on_bed: bool,
         skip_objects: &'a [i32],
         repetitions: i32,

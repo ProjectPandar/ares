@@ -114,6 +114,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
         .and_then(crate::project::LoadedProfileProject::embedded_raw)
         .cloned();
     let run = |mut source_input: ProjectSource<'_>| {
+        source_input.transforms = context.cli_saved_transforms().to_vec();
         if let Some(profile) = source_input.profile.as_mut() {
             profile.enable_timelapse = context.enable_timelapse;
             profile.retained_refresh = profile
@@ -210,6 +211,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
         .and_then(|()| match settings {
             CliPlatesSettings::Embedded { system_catalog } => run(ProjectSource {
                 filename,
+                transforms: transforms.to_vec(),
                 input: ProjectInput::SavedCliBytes {
                     bytes: input,
                     placement,
@@ -221,7 +223,6 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                     allow_rotations,
                     allow_multicolor_oneplate,
                     align_to_y_axis: None,
-                    transforms,
                     ensure_on_bed,
                     skip_objects,
                     repetitions,
@@ -236,6 +237,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
             }),
             CliPlatesSettings::RetainedRefresh(refresh) => run(ProjectSource {
                 filename,
+                transforms: transforms.to_vec(),
                 input: ProjectInput::SavedCliBytes {
                     bytes: input,
                     placement: None,
@@ -243,7 +245,6 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                     allow_rotations,
                     allow_multicolor_oneplate,
                     align_to_y_axis: None,
-                    transforms,
                     ensure_on_bed,
                     skip_objects,
                     repetitions,
@@ -264,7 +265,6 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 profile_entry::cli_loaded_input(
                     input,
                     placement.map(|_| (arrange, allow_rotations, align)),
-                    transforms,
                     skip_objects,
                     repetitions,
                 ),
@@ -284,7 +284,10 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                     crate::Composition::Cli,
                 ),
                 &crate::plater::NO_EDITS,
-                run,
+                |mut source| {
+                    source.transforms = transforms.to_vec();
+                    run(source)
+                },
             ),
             CliPlatesSettings::Files {
                 settings,
@@ -300,7 +303,6 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                         profile_entry::cli_loaded_input(
                             input,
                             placement.map(|_| (arrange, allow_rotations, align)),
-                            transforms,
                             skip_objects,
                             repetitions,
                         ),
@@ -324,7 +326,10 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                         crate::profiles::ProjectPresetRefresh::native(refresh, skip_modified_gcodes)
                     }),
                     false,
-                    run,
+                    |mut source| {
+                        source.transforms = transforms.to_vec();
+                        run(source)
+                    },
                 )
             }
         });
