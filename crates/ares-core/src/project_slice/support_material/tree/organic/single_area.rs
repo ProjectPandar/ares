@@ -2,7 +2,7 @@
 
 mod radius;
 
-use super::super::model_volumes::TreeModelVolumes;
+use super::super::model_volumes::Volumes;
 use super::{
     TreeSettings,
     area_growth::{Expansion, safe_offset_inc, safe_union},
@@ -39,13 +39,13 @@ impl SupportElementInfluenceAreas {
     }
 }
 
-pub(super) fn increase_single_area(
-    volumes: &mut TreeModelVolumes<'_>,
+pub(super) fn increase_single_area<V: Volumes>(
+    volumes: &mut V,
     config: &TreeSettings,
     request: &IncreaseRequest<'_>,
     areas: &mut SupportElementInfluenceAreas,
     scale: CoordinateScale,
-) -> Result<Option<SupportElementState>, ClipperError> {
+) -> Result<Option<SupportElementState>, V::Error> {
     let settings = request.settings;
     let mut current = request.parent.state.propagate_down();
     if settings.increase_radius {

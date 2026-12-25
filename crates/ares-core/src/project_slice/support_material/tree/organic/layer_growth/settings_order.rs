@@ -1,18 +1,16 @@
 //! First-valid candidate priority from `increase_areas_one_layer`.
 
 use super::super::support_element::AreaIncreaseSettings;
-use super::{
-    AvoidanceType, Movement, SupportElement, SupportElementState, TreeModelVolumes, TreeSettings,
-};
-use crate::geometry::{ClipperError, intersection_polygons_paths};
+use super::{AvoidanceType, Movement, SupportElement, SupportElementState, TreeSettings, Volumes};
+use crate::geometry::intersection_polygons_paths;
 
-pub(super) fn ordered(
-    volumes: &mut TreeModelVolumes<'_>,
+pub(super) fn ordered<V: Volumes>(
+    volumes: &mut V,
     config: &TreeSettings,
     elements: (&SupportElementState, &SupportElement),
     movement: (&Movement, bool),
     layer: usize,
-) -> Result<Vec<AreaIncreaseSettings>, ClipperError> {
+) -> Result<Vec<AreaIncreaseSettings>, V::Error> {
     let (state, parent) = elements;
     let (movement, merge_layer) = movement;
     let slow = movement.slow_speed;

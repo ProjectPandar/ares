@@ -35,12 +35,7 @@ impl TreeModelVolumes<'_> {
         if layer == 0 {
             return self.collision(original_radius, layer, minimum_xy);
         }
-        let radius = self.radii.ceil(original_radius, minimum_xy);
-        let kind = if kind == AvoidanceType::FastSafe && radius >= self.holefree_limit() {
-            AvoidanceType::Fast
-        } else {
-            kind
-        };
+        let (radius, kind) = self.avoidance_key(original_radius, kind, minimum_xy);
         if self
             .avoidance_cache(kind, to_model)
             .area(radius, layer)
@@ -52,6 +47,35 @@ impl TreeModelVolumes<'_> {
             .avoidance_cache(kind, to_model)
             .area(radius, layer)
             .expect("avoidance calculation inserted every requested layer"))
+    }
+
+    pub(super) fn cached_avoidance(
+        &self,
+        key: (Coord, usize),
+        kind: AvoidanceType,
+        to_model: bool,
+        minimum_xy: bool,
+    ) -> Option<&[Polygon]> {
+        let (original_radius, layer) = key;
+        if layer == 0 {
+            return self.cached_collision(original_radius, layer, minimum_xy);
+        }
+        let (radius, kind) = self.avoidance_key(original_radius, kind, minimum_xy);
+        self.avoidance_cache(kind, to_model).area(radius, layer)
+    }
+
+    fn avoidance_key(
+        &self,
+        original_radius: Coord,
+        kind: AvoidanceType,
+        minimum_xy: bool,
+    ) -> (Coord, AvoidanceType) {
+        let radius = self.radii.ceil(original_radius, minimum_xy);
+        if kind == AvoidanceType::FastSafe && radius >= self.holefree_limit() {
+            (radius, AvoidanceType::Fast)
+        } else {
+            (radius, kind)
+        }
     }
 
     pub(super) fn holefree_limit(&self) -> Coord {

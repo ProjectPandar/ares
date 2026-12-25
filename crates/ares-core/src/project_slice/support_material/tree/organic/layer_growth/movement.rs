@@ -1,7 +1,7 @@
 //! Projected-radius speeds and lazy offsets in `increase_areas_one_layer`.
 
 use super::super::area_growth::{Expansion, safe_offset_inc};
-use super::{SupportElement, TreeModelVolumes, TreeSettings};
+use super::{SupportElement, TreeSettings, Volumes};
 use crate::geometry::{ClipperError, Coord, CoordinateScale, Polygon};
 
 pub(super) struct Movement {
@@ -16,7 +16,7 @@ pub(super) struct Movement {
 
 impl Movement {
     pub(super) fn new(
-        volumes: &TreeModelVolumes<'_>,
+        volumes: &impl Volumes,
         config: &TreeSettings,
         parent: &SupportElement,
         layer: usize,
