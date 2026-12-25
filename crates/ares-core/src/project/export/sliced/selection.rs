@@ -256,6 +256,7 @@ impl CliSavedSlicedProject<'_> {
                         Some((
                             context.cli_arrange,
                             context.cli_arrange_rotations,
+                            context.cli_allow_multicolor_oneplate,
                             context.cli_align_to_y_axis,
                         )),
                         context.cli_saved_transforms,

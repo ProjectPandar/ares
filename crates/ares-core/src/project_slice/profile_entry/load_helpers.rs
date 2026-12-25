@@ -29,17 +29,18 @@ pub(crate) fn validate_profile_source(
 /// arrange decision when the direct route marked load placement.
 pub(crate) fn cli_loaded_input<'a>(
     bytes: &'a [u8],
-    mode: Option<(crate::CliArrangeMode, bool, Option<bool>)>,
+    mode: Option<(crate::CliArrangeMode, bool, Option<bool>, Option<bool>)>,
     transforms: &'a [crate::CliSavedProjectTransform],
     skip_objects: &'a [i32],
     repetitions: i32,
 ) -> crate::project_slice::ProjectInput<'a> {
     match mode {
-        Some((arrange, allow_rotations, align_to_y_axis)) => {
+        Some((arrange, allow_rotations, allow_multicolor_oneplate, align_to_y_axis)) => {
             crate::project_slice::ProjectInput::ReplacementCliBytes {
                 bytes,
                 arrange,
                 allow_rotations,
+                allow_multicolor_oneplate,
                 align_to_y_axis,
                 plain_load: true,
                 transforms,
@@ -197,7 +198,9 @@ pub(super) fn arrange_profile_loaded(
                     .is_some_and(|plate| plate > 0 && prints_by_object(&loaded, plate))));
     let mut arranged_without_rotations = false;
     if let crate::project_slice::ProjectInput::ReplacementCliBytes {
-        allow_rotations, ..
+        allow_rotations,
+        allow_multicolor_oneplate,
+        ..
     } = project.input
         && arrange_project
         && let Some(plate) = project.plate.filter(|&plate| plate > 0)
@@ -205,7 +208,7 @@ pub(super) fn arrange_profile_loaded(
         let (arranged_project, arranged) = crate::plater::arrange_cli_project_plate(
             loaded,
             plate,
-            (allow_rotations, None, None),
+            (allow_rotations, allow_multicolor_oneplate, None),
             (
                 project.input.duplicate_count(),
                 project.input.skip_objects(),
@@ -269,13 +272,18 @@ pub(super) fn arrange_profile_loaded(
             )
         }
         crate::project_slice::ProjectInput::ReplacementCliBytes {
-            allow_rotations: plain_rotations,
-            align_to_y_axis: plain_align,
+            allow_rotations,
+            allow_multicolor_oneplate,
+            align_to_y_axis,
             ..
         } if arrange_plain => crate::plater::arrange_cli_plain_project(
             loaded,
-            plain_rotations,
-            plain_align,
+            crate::project::assembly::AssemblyArrangeOptions {
+                allow_rotations,
+                align_to_y_axis,
+                allow_multicolor_oneplate,
+                ..crate::project::assembly::AssemblyArrangeOptions::default()
+            },
             Some((preparation, project.overrides)),
         ),
         _ => Ok((loaded, placed_without_rotations)),

@@ -74,21 +74,11 @@ pub(crate) fn arrange_cli_stl_with_options_prepared(
 /// the selected-plate path (`:2042-2046` resets the plate selector to 0).
 pub(crate) fn arrange_cli_plain_project(
     project: Project,
-    allow_rotations: bool,
-    align_to_y_axis: Option<bool>,
+    options: AssemblyArrangeOptions,
     preparation: Prepared<'_>,
 ) -> Result<(Project, bool), SliceError> {
     let project = crate::plater::initialize_slice_plates(project);
-    arrange_cli_all(
-        project,
-        AssemblyArrangeOptions {
-            allow_rotations,
-            align_to_y_axis,
-            ..AssemblyArrangeOptions::default()
-        },
-        true,
-        preparation,
-    )
+    arrange_cli_all(project, options, true, preparation)
 }
 
 /// Arrange order recorded by the job, keyed by `(object_id, instance_id)`.
@@ -100,21 +90,11 @@ pub(crate) type ArrangeOrders = std::collections::BTreeMap<(u32, u32), i32>;
 /// `(object_id, instance_id)`.
 pub(crate) fn arrange_cli_plain_project_with_order(
     project: Project,
-    allow_rotations: bool,
-    align_to_y_axis: Option<bool>,
+    options: AssemblyArrangeOptions,
     preparation: Prepared<'_>,
 ) -> Result<(Project, ArrangeOrders), SliceError> {
     let project = crate::plater::initialize_slice_plates(project);
-    let (project, _, orders) = arrange_cli_all_impl(
-        project,
-        AssemblyArrangeOptions {
-            allow_rotations,
-            align_to_y_axis,
-            ..AssemblyArrangeOptions::default()
-        },
-        false,
-        preparation,
-    )?;
+    let (project, _, orders) = arrange_cli_all_impl(project, options, false, preparation)?;
     Ok((project, orders))
 }
 
