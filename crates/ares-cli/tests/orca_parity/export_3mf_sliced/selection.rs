@@ -9,6 +9,10 @@ use super::{
 
 #[path = "selection/many_plates.rs"]
 mod many_plates;
+#[path = "selection/normative_downward.rs"]
+mod normative_downward;
+#[path = "selection/options_support.rs"]
+mod options_support;
 
 const ARCHIVE: &str = "exported.3mf";
 
