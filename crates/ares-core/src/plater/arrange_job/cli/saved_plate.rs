@@ -146,7 +146,7 @@ impl PlaterSession {
         let zones = self.plates.imex_zones(&self.project, config);
         let extruders =
             self.plates
-                .plate_extruders(plate, (&self.project, config, &zones), true)?;
+                .plate_extruders_under_cli(plate, (&self.project, config, &zones), true)?;
         let wrapping = config.option("enable_wrapping_detection").bool()
             && !printer.printer.gcode.wrapping_exclude_area.0.is_empty();
         if extruders.len() <= 1 && !smooth && !wrapping {
