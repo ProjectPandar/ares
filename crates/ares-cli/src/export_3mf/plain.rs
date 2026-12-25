@@ -89,7 +89,8 @@ pub(super) fn export(
         .with_cli_ensure_on_bed(args.ensure_on_bed == Some(true))
         .with_cli_saved_transforms(args.saved_transform.ordered())
         .with_enable_timelapse(args.enable_timelapse)
-        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
+        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
+        .with_orientation_diagnostic(&crate::orientation::print);
     let context = match custom_gcodes {
         Some(info) => context.with_custom_gcodes(0, info),
         None => context,

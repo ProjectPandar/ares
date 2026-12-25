@@ -46,7 +46,7 @@ pub(super) fn export_loaded_stls(
     (arrange, convert_unit, orient, repair, arrange_options): (
         ares_core::CliArrangeMode,
         bool,
-        bool,
+        Option<ares_core::OrientationDiagnostic<'_>>,
         bool,
         (bool, Option<bool>),
     ),

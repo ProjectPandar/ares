@@ -19,10 +19,9 @@ mod context;
 pub(crate) mod export_settings;
 pub(crate) mod filament_ids;
 pub(crate) mod ground;
-mod info;
+pub(crate) mod info;
 mod inputs;
 use filament_ids::FilamentIds;
-use info::info_text;
 pub(crate) mod orient;
 mod plates;
 pub(crate) mod repetitions;
@@ -83,11 +82,12 @@ pub(super) async fn run(
     let has_loaded_presets = args.load_settings.is_some() || args.load_filaments.is_some();
     // OrcaSlicer.cpp:5084–5152,5268–5286,5343–5357: transform, orient, then arrange.
     let single_loaded_stl_slice = has_loaded_presets && inputs::selects_single_stl(args);
+    let orient = args.orient == Some(1);
     let plate_batch = multiple
+        || (orient && !has_loaded_presets)
         || selection > 1
         || (single_loaded_stl_slice && !args.arrange.disabled())
         || clone_objects::active(args);
-    let orient = args.orient == Some(1);
     let inputs::LoadedModels {
         mesh,
         mut models,
@@ -126,7 +126,13 @@ pub(super) async fn run(
         }
     }
     let info_text = if args.info {
-        Some(info_text(args, &output, &models, &imported, &single_input)?)
+        Some(info::info_text(
+            args,
+            &output,
+            &models,
+            &imported,
+            &single_input,
+        )?)
     } else {
         None
     };
@@ -152,7 +158,12 @@ pub(super) async fn run(
     let limit = args.mstpp.last().copied().unwrap_or_default();
     let no_check = args.slice_no_check();
     let mut timer = None;
-    let plates = if !has_loaded_presets && !multiple && !mesh && args.export_settings.is_none() {
+    let plates = if !has_loaded_presets
+        && !orient
+        && !multiple
+        && !mesh
+        && args.export_settings.is_none()
+    {
         crate::downward::reject_stl_targets(&args.project_actions, &output)?;
         if selection > 1 {
             Vec::new()
@@ -234,7 +245,7 @@ pub(super) async fn run(
             )
             .map_err(|error| export_settings::settings_failure(error, args, &output, &destination));
             if args.selection.is_none() {
-                settings_export::write(&destination, &json?)?;
+                export_settings::write_oriented(args, &destination, &json?)?;
                 #[cfg(target_os = "linux")]
                 crate::result_json::write_plate_batch(
                     &output,

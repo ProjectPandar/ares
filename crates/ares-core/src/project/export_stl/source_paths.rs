@@ -17,7 +17,7 @@ fn split_paths<'a>(
 pub fn export_stls_with_source_paths<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str, &'a str)>,
     repair: bool,
-    orient: bool,
+    orient: Option<crate::OrientationDiagnostic<'_>>,
 ) -> Result<Vec<StlExport>, SliceError> {
     let (inputs, source_paths) = split_paths(inputs);
     export_models(
@@ -37,7 +37,7 @@ pub fn export_stls_with_source_paths<'a>(
 pub fn export_stls_with_unit_conversion_and_source_paths<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str, &'a str)>,
     repair: bool,
-    orient: bool,
+    orient: Option<crate::OrientationDiagnostic<'_>>,
 ) -> Result<Vec<StlExport>, SliceError> {
     let (inputs, source_paths) = split_paths(inputs);
     export_models(
@@ -58,7 +58,7 @@ pub fn export_stls_arranged_with_source_paths<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str, &'a str)>,
     presets: LoadSettingsRequest<'a>,
     arrange: crate::CliArrangeMode,
-    options: StlArrangeOptions,
+    options: StlArrangeOptions<'_>,
 ) -> Result<Vec<StlExport>, SliceError> {
     let (inputs, source_paths) = split_paths(inputs);
     arranged::export_stls_arranged_inner(
@@ -83,7 +83,7 @@ pub fn export_stls_arranged_with_unit_conversion_and_source_paths<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str, &'a str)>,
     presets: LoadSettingsRequest<'a>,
     arrange: crate::CliArrangeMode,
-    options: StlArrangeOptions,
+    options: StlArrangeOptions<'_>,
 ) -> Result<Vec<StlExport>, SliceError> {
     let (inputs, source_paths) = split_paths(inputs);
     arranged::export_stls_arranged_inner(

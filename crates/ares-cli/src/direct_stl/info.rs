@@ -5,6 +5,30 @@ use crate::{
     failure::{CliFailure, slice_error_to_failure},
 };
 
+pub(crate) fn all_stl(args: &DirectSliceArgs) -> bool {
+    args.inputs
+        .iter()
+        .all(|input| crate::input_extension(input).as_deref() == Some("stl"))
+}
+
+/// The info text of the STL inputs after `--orient 1`.
+pub(crate) fn oriented_text(
+    args: &mut DirectSliceArgs,
+    orient: ares_core::OrientationDiagnostic<'_>,
+) -> Result<String, CliFailure> {
+    #[cfg(target_os = "linux")]
+    let output = args.outputdir.clone().unwrap_or_default();
+    crate::inspect_load::load_oriented(args, orient)?
+        .print_info_text()
+        .map_err(|error| {
+            crate::cli_info::info_failure(
+                error,
+                #[cfg(target_os = "linux")]
+                &output.join("result.json"),
+            )
+        })
+}
+
 pub(super) fn info_text(
     args: &mut DirectSliceArgs,
     output: &Path,
@@ -12,6 +36,9 @@ pub(super) fn info_text(
     imported: &Option<ares_core::ImportedStl>,
     single_input: &[u8],
 ) -> Result<String, CliFailure> {
+    if args.orient == Some(1) {
+        return oriented_text(args, &crate::orientation::print);
+    }
     let filename = |input: &Path| {
         let name = input.file_name().and_then(|name| name.to_str());
         name.unwrap_or("input.stl").to_owned()

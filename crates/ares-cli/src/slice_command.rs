@@ -123,7 +123,8 @@ pub(super) async fn run(
         .with_cli_align_to_y_axis(args.align_to_y_axis)
         .with_cli_allow_multicolor_oneplate(args.allow_multicolor_oneplate)
         .with_cli_load_placement(true)
-        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
+        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
+        .with_orientation_diagnostic(&crate::orientation::print);
     if let Some(session) = &mut plugin_session {
         context = context.with_plugin_session(session);
     }

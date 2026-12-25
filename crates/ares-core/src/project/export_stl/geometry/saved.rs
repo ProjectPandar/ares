@@ -54,7 +54,7 @@ pub(crate) fn saved_export(
     input: &[u8],
     presets: Option<&crate::LoadSettingsRequest<'_>>,
     input_path: &str,
-    options: SavedStlExportOptions,
+    options: SavedStlExportOptions<'_>,
 ) -> Result<Vec<Mesh>, SliceError> {
     let project = load_project(input, presets, input_path)?;
     saved_export_from_project(project, input_path, options)
@@ -63,7 +63,7 @@ pub(crate) fn saved_export(
 pub(crate) fn saved_export_from_project(
     mut project: crate::Project,
     input_path: &str,
-    options: SavedStlExportOptions,
+    options: SavedStlExportOptions<'_>,
 ) -> Result<Vec<Mesh>, SliceError> {
     project = project.recenter_cli_once(None, false)?;
     if project.objects().is_empty() {
@@ -85,8 +85,8 @@ pub(crate) fn saved_export_from_project(
     if options.repair {
         project.repair_volumes()?;
     }
-    if options.orient {
-        crate::plater::apply_cli_orientation(&mut project, None)?;
+    if options.orient.is_some() {
+        crate::plater::apply_cli_orientation(&mut project, None, options.orient)?;
     }
     if options.arrange {
         let overrides = crate::ConfigOverrides::default();
