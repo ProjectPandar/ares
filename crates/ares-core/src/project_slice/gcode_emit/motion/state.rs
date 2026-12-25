@@ -80,6 +80,8 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     pub(in crate::project_slice::gcode_emit) hold_chamber_temp_for_flat_print: bool,
     pub(in crate::project_slice::gcode_emit) first_layer_hull_placeholder:
         std::sync::Arc<std::collections::HashMap<String, super::super::value::Value>>,
+    pub(in crate::project_slice::gcode_emit) variant_placeholders:
+        Option<super::super::placeholders::VariantPlaceholders>,
     pub(in crate::project_slice::gcode_emit) in_head_wrap_detect_zone: bool,
     pub(in crate::project_slice::gcode_emit) first_layer_center: Option<[f64; 2]>,
     pub(in crate::project_slice::gcode_emit) bed_printable_area: Option<crate::geometry::Polygon>,
@@ -289,25 +291,16 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     pub(in crate::project_slice::gcode_emit) printed_objects: Vec<usize>,
     pub(in crate::project_slice::gcode_emit) farthest_point:
         super::super::layers::farthest::Context,
-    /// `has_insert_timelapse_gcode` is a `process_layer` local upstream
-    /// (`GCode.cpp:4653`) — reset at every layer, set by the traditional
-    /// timelapse insert (`GCode.cpp:5289-5297`, ported at the toolchange
-    /// boundary) and the per-layer interlude.
+    /// `process_layer` local (`GCode.cpp:4653`), reset each layer.
     pub(in crate::project_slice::gcode_emit) has_insert_timelapse_gcode: bool,
-    /// Whether this layer chunk already emitted its layer-end tail
-    /// (`GCode.cpp:5527-5546`, `process_layer` end), including layers with no
-    /// object/support entries.
+    /// Whether this layer chunk already emitted its layer-end tail (`GCode.cpp:5527-5546`).
     pub(in crate::project_slice::gcode_emit) layer_end_emitted: bool,
-    /// `ToolOrdering::most_used_extruder` (`ToolOrdering.cpp:955-981`),
-    /// resolved once from the layer tool ordering.
+    /// `ToolOrdering::most_used_extruder` (`ToolOrdering.cpp:955-981`).
     pub(in crate::project_slice::gcode_emit) most_used_extruder: usize,
-    /// Per-layer avoid-crossing routing boundary, built lazily on the first
-    /// routed travel and dropped by `begin_layer`
-    /// (`AvoidCrossingPerimeters::init_layer`).
+    /// Per-layer avoid-crossing routing boundary, dropped by `begin_layer`.
     pub(in crate::project_slice::gcode_emit) avoid_boundary:
         Option<std::rc::Rc<super::path::Boundary>>,
-    /// `ppi.failed_templates` (`GCode.cpp:3920-3933`): first failure per
-    /// template name.
+    /// `ppi.failed_templates` (`GCode.cpp:3920-3933`): first failure per template name.
     pub(in crate::project_slice::gcode_emit) failed_templates: BTreeMap<String, String>,
     /// The check before a layer (`GCode.cpp:5181,5278`) found a failed template.
     pub(in crate::project_slice::gcode_emit) stopped_by_template: bool,
@@ -334,6 +327,16 @@ impl EmitState {
     pub(in crate::project_slice::gcode_emit) fn stop_on_template_failure(&mut self) -> bool {
         self.stopped_by_template = !self.failed_templates.is_empty();
         self.stopped_by_template
+    }
+
+    /// Track an emitted Z coordinate (`GCodeWriter::m_pos(2)`).
+    pub(in crate::project_slice::gcode_emit) fn record_z(&mut self, z: f64) {
+        self.writer_z = Some(z);
+    }
+
+    /// `GCodeWriter::get_xy_offset` (`GCodeWriter.hpp:135`) narrows to `Vec2f`.
+    pub(in crate::project_slice::gcode_emit) fn xy_offset_f32(&self) -> [f32; 2] {
+        [self.xy_offset.0 as f32, self.xy_offset.1 as f32]
     }
 }
 
@@ -380,21 +383,4 @@ pub(in crate::project_slice::gcode_emit) struct AvoidCrossingGeometry<'a> {
     /// `layers/group.rs` `boundary_slices`.
     pub(in crate::project_slice::gcode_emit) chunk_slices: &'a [crate::geometry::ExPolygon],
     pub(in crate::project_slice::gcode_emit) chunk_perimeter_spacing: f64,
-}
-
-impl EmitState {
-    /// Track an emitted Z coordinate: `writer_z` mirrors
-    /// `GCodeWriter::m_pos(2)` (`GCodeWriter.cpp`) — every emitted move
-    /// carrying a Z word (lifts, descends, scarf/spiral Z-in-extrusion,
-    /// combined `G1 X..Y..Z..` travels) advances it. The eager-lift gate and
-    /// target (`GCodeWriter.cpp:659-676`) and the layer-change
-    /// `will_move_z` check (`GCode.cpp:4417`) both read this current Z.
-    pub(in crate::project_slice::gcode_emit) fn record_z(&mut self, z: f64) {
-        self.writer_z = Some(z);
-    }
-
-    /// `GCodeWriter::get_xy_offset` (`GCodeWriter.hpp:135`) narrows the offset to `Vec2f`.
-    pub(in crate::project_slice::gcode_emit) fn xy_offset_f32(&self) -> [f32; 2] {
-        [self.xy_offset.0 as f32, self.xy_offset.1 as f32]
-    }
 }

@@ -29,12 +29,7 @@ pub(in crate::project_slice::gcode_emit) fn append_print_preamble(
             metadata,
             first_layer_bounds,
         )?;
-        super::super::pressure_advance::append_secondary_heads(
-            output,
-            state.template_context.imex_mode(),
-            traversal,
-            initial,
-        );
+        super::super::pressure_advance::append_secondary_heads(output, state, traversal, initial);
         return Ok(());
     }
     // BBL's `init_extruder` already selected the initial extruder
@@ -192,11 +187,7 @@ pub(in crate::project_slice::gcode_emit) fn append_print_preamble(
     if is_bbl {
         super::super::pressure_advance::append(output, state, traversal, filament);
         super::super::machine::append_start_temperature_wait(output, traversal, state);
-        super::super::machine::append_exhaust_and_preamble(
-            output,
-            traversal,
-            state.extruders.ids(),
-        );
+        super::super::machine::append_exhaust_and_preamble(output, traversal, state);
         // `GCode.cpp:4516-4520`: after the preamble the writer is
         // re-selected onto the initial filament before the detector
         // open, unless a Type2 priming tower controls the initial
@@ -227,11 +218,6 @@ pub(in crate::project_slice::gcode_emit) fn append_print_preamble(
         }
         output.extend_from_slice(b"M981 S1 P20000 ;open spaghetti detector\n");
     }
-    super::super::pressure_advance::append_secondary_heads(
-        output,
-        state.template_context.imex_mode(),
-        traversal,
-        initial,
-    );
+    super::super::pressure_advance::append_secondary_heads(output, state, traversal, initial);
     Ok(())
 }

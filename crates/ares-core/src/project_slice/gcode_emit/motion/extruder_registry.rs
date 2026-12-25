@@ -40,6 +40,10 @@ pub(in crate::project_slice::gcode_emit) struct ExtruderRegistry {
     private: Vec<PrivateState>,
     shared: Vec<SharedAxis>,
     physical: Vec<usize>,
+    /// `Extruder::m_config_index` (`Extruder.cpp:25,31-35`): starts at `id`,
+    /// updated only by `set_extruder` (`GCode.cpp:11052,11386`) and
+    /// `process_layer` (`GCode.cpp:6637`).
+    config_index: Vec<usize>,
     /// Last filament loaded into each physical extruder — upstream
     /// `m_writer.filament(extruder_id)->id()` (`GCode.cpp:7829`), read by
     /// `set_extruder` before `toolchange` activates the new filament.
@@ -56,6 +60,7 @@ impl Default for ExtruderRegistry {
             private: vec![PrivateState::default()],
             shared: vec![SharedAxis::default()],
             physical: vec![0],
+            config_index: vec![0],
             loaded: vec![None],
             properties: vec![(1.75 * 1.75 * 0.25 * std::f64::consts::PI, 1.24)],
         }
@@ -96,9 +101,18 @@ impl ExtruderRegistry {
             private: vec![PrivateState::default(); count],
             shared: vec![SharedAxis::default(); physical_count],
             physical,
+            config_index: (0..count).collect(),
             loaded: vec![None; physical_count],
             properties,
         }
+    }
+
+    pub(in crate::project_slice::gcode_emit) fn active_config_index(&self) -> usize {
+        self.config_index[self.active_id]
+    }
+
+    pub(in crate::project_slice::gcode_emit) fn set_active_config_index(&mut self, index: usize) {
+        self.config_index[self.active_id] = index;
     }
 
     pub(in crate::project_slice::gcode_emit) fn ids(&self) -> &[usize] {

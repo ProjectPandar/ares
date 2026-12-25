@@ -177,6 +177,7 @@ pub(super) fn set_extruder(
         )?;
         super::pressure_advance::append_selection(output, state, context.traversal, filament);
         motion::tool_selection::toolchange(output, state, context.traversal, filament, "");
+        motion::tool_selection::sync_active_extruder_config(state, context.traversal);
         if let Some(before) = position_before_toolchange.as_ref() {
             motion::synchronize_toolchange_position(state, before, &output[output_start..]);
         }
@@ -209,6 +210,7 @@ pub(super) fn set_extruder(
     temperature::preheat_for_tower(output, state, filament, context);
     let custom = change::append(output, state, filament, context)?;
     motion::tool_selection::toolchange(output, state, context.traversal, filament, &custom);
+    motion::tool_selection::sync_active_extruder_config(state, context.traversal);
     state.bbl_init_pending = false;
     // `GCode.cpp:11399-11405` (`set_extruder` tail): SEMM without a prime
     // tower re-emits the nozzle temperature after every filament change —
@@ -236,7 +238,12 @@ pub(super) fn set_extruder(
         } else {
             ("nozzle_temperature", &filament_settings.nozzle_temperature)
         };
-        let temperature = crate::options::vector_at::int_def(&values.0, filament, key);
+        let new_fi = motion::tool_selection::active_filament_config_index(
+            state,
+            context.traversal,
+            filament,
+        );
+        let temperature = crate::options::vector_at::int_def(&values.0, new_fi, key);
         super::temperature::append(
             output,
             context.traversal.resolved.views.runtime_gcode.gcode_flavor,
@@ -309,29 +316,30 @@ fn append_filament(
     )?;
     motion::refresh_writer_state(&mut config, state);
     if start {
-        placeholders::refresh_filament_aliases(&mut config, filament);
-        config.insert("current_extruder", value::Value::Integer(filament as i64));
-        // GCode.cpp:11409-11414 updates the hotend before `filament_start_gcode`.
-        config.insert(
-            "current_hotend",
-            value::Value::Integer(i64::from(state.current_hotend)),
+        let fi = motion::tool_selection::active_filament_config_index(
+            state,
+            context.traversal,
+            filament,
         );
-        // GCode.cpp:11412-11413: logical filament and its physical
-        // extruder for the filament-start render.
-        config.insert(
-            "current_filament_id",
-            value::Value::Integer(filament as i64),
-        );
-        config.insert(
-            "current_extruder_id",
-            value::Value::Integer(state.initial_filaments.extruder_id(filament)),
-        );
+        placeholders::refresh_filament_aliases(&mut config, filament, fi);
+        // GCode.cpp:11409-11414 updates hotend, logical filament, and physical ids.
         let layer_id = i32::try_from(state.layer_chunk_index).unwrap_or(i32::MAX);
-        config.insert(
-            "current_nozzle_id",
-            value::Value::Integer(state.placeholder_nozzle_id(filament, layer_id)),
-        );
-        temperature::insert_override(&mut config, filament, context);
+        for (key, value) in [
+            ("current_extruder", filament as i64),
+            ("current_hotend", i64::from(state.current_hotend)),
+            ("current_filament_id", filament as i64),
+            (
+                "current_extruder_id",
+                state.initial_filaments.extruder_id(filament),
+            ),
+            (
+                "current_nozzle_id",
+                state.placeholder_nozzle_id(filament, layer_id),
+            ),
+        ] {
+            config.insert(key, value::Value::Integer(value));
+        }
+        temperature::insert_override(&mut config, state, filament, context);
     }
     config.insert("layer_num", value::Value::Integer(context.layer_num));
     config.insert(
@@ -342,8 +350,7 @@ fn append_filament(
     let template_filament = if start {
         filament as i64
     } else {
-        // The end-template argument is the old physical extruder ID; start
-        // uses the new logical filament ID (`GCode.cpp:7770,8027`).
+        // End-template uses old physical extruder ID; start uses logical (`GCode.cpp:7770,8027`).
         let map = &context
             .traversal
             .resolved
@@ -365,10 +372,9 @@ fn append_filament(
         filament,
         &mut state.template_context,
     ) {
-        Ok(rendered) => match motion::apply_writer_state(name, &config, &rendered, state) {
-            Ok(()) => Ok(rendered),
-            Err(error) => Err(error),
-        },
+        Ok(rendered) => {
+            motion::apply_writer_state(name, &config, &rendered, state).map(|()| rendered)
+        }
         Err(error) => {
             let error = error.to_string();
             state.record_template_failure(name, &error);
