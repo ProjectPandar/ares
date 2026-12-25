@@ -6,50 +6,46 @@ use super::PlaterSession;
 use crate::SliceError;
 
 impl PlaterSession {
-    /// `delete_object_from_model(object)`: `Model::delete_object`, then
-    /// `notify_instance_removed(object, -1)`. The cut-object warning cannot apply: no session object
-    /// is cut. `InvalidInput` for no such object.
+    /// `delete_object_from_model(object)`: the rest of its cut is free, and the object goes. The
+    /// question before that is the caller's (`plate_instances`, `ProjectObject::is_cut`).
+    /// `InvalidInput` for no such object.
     pub fn delete_object(&mut self, object: usize) -> Result<(), SliceError> {
-        let id = self
-            .project
-            .objects()
-            .get(object)
-            .ok_or_else(|| SliceError::InvalidInput(format!("there is no object {object}")))?
-            .id();
+        self.invalidate_cut_info(object)?;
+        self.remove_object(object);
+        Ok(())
+    }
+
+    /// `Plater::priv::remove` (`Plater.cpp:10727-10747`): `Model::delete_object`, then
+    /// `notify_instance_removed(object, -1)`; a cut stays valid.
+    pub(super) fn remove_object(&mut self, object: usize) {
+        let id = self.project.objects()[object].id();
         self.project.delete_object(object);
         self.plates.notify_object_removed(object);
         self.arrange_orders
             .retain(|&(object_id, _), _| object_id != id);
-        Ok(())
+    }
+
+    /// `get_volume_idxs_from_plate` (`Selection.cpp:2256`): every instance the current plate
+    /// contains or overlaps.
+    pub fn plate_instances(&self) -> Vec<(usize, usize)> {
+        super::session::keys(&self.project)
+            .into_iter()
+            .filter(|&key| {
+                let bbox = super::selection::instance_bounding_box(&self.project, key);
+                self.plates.holds_or_reaches(self.current_plate, key, &bbox)
+            })
+            .collect()
     }
 
     /// The plate menu's "Delete All" (`Selection::remove_curr_plate`, `Selection.cpp:507-525` at
     /// v2.5.0-beta `345efec64`; see `docs/architecture/web-plater-plate-delete-all.md`) on the
     /// current plate.
     pub fn delete_plate_objects(&mut self) -> Result<(), SliceError> {
-        // `get_volume_idxs_from_plate` (`Selection.cpp:2256`): every instance the plate contains
-        // or overlaps, whole.
-        let mut selected = std::collections::BTreeMap::<usize, Vec<usize>>::new();
-        for key in super::session::keys(&self.project) {
-            let bbox = super::selection::instance_bounding_box(&self.project, key);
-            if self.plates.holds_or_reaches(self.current_plate, key, &bbox) {
-                selected.entry(key.0).or_default().push(key.1);
-            }
+        let selection = self.plate_instances();
+        if selection.is_empty() {
+            return Ok(());
         }
-        // `erase()` (`:1893-1996`): an object with every instance selected goes whole, else its
-        // selected instances go; `delete_from_model_and_list` walks the items from the highest
-        // object and instance index down (`GUI_ObjectList.hpp:86-91`, `.cpp:4490-4558`).
-        for (object, instances) in selected.into_iter().rev() {
-            if instances.len() == self.project.objects()[object].instances().len() {
-                self.delete_object(object)?;
-            } else {
-                instances
-                    .into_iter()
-                    .rev()
-                    .try_for_each(|instance| self.delete_instance(object, instance))?;
-            }
-        }
-        Ok(())
+        self.delete_selection(&selection)
     }
 
     /// The Edit menu's "Delete All" (`Plater::priv::delete_all_objects_from_model`,

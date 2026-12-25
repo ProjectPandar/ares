@@ -31,7 +31,7 @@ impl PlaterSession {
             if volumes.any(|volume| volume.volume_type() == ProjectVolumeType::ModelPart) {
                 self.changed_parts(object);
             } else {
-                self.delete_object(object)?;
+                self.remove_object(object);
             }
         }
         Ok(())

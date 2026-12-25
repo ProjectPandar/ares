@@ -93,7 +93,8 @@ impl PlaterSession {
         if count <= num {
             // Upstream then reads the freed object to select an instance (`:19354-19355`), undefined
             // behaviour in UI selection code, not ported.
-            return self.delete_object(object);
+            self.remove_object(object);
+            return Ok(());
         }
         for _ in 0..num {
             let last = self.project.objects()[object].instances().len() - 1;
