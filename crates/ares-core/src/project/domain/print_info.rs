@@ -61,10 +61,12 @@ pub(super) fn raw_mesh_print_info_text(
     let mut vertices: Vec<[f32; 3]> = Vec::new();
     let mut triangles: Vec<[u32; 3]> = Vec::new();
     let mut repaired = MeshStatistics::default();
-    let mut volume_sum = 0.0f32;
+    let mut transformed_volume = 0.0_f32;
     for volume in volumes {
         let transform = volume.transform();
         let base = vertices.len() as u32;
+        let raw_volume = volume.mesh().stats_volume();
+        transformed_volume += (f64::from(raw_volume) * transform.linear_determinant()) as f32;
         vertices.extend(volume.mesh().vertices().iter().map(|vertex| {
             let point = transform.transform_point(*vertex);
             [point.x as f32, point.y as f32, point.z as f32]
@@ -76,22 +78,6 @@ pub(super) fn raw_mesh_print_info_text(
                 .iter()
                 .map(|triangle| [triangle[0] + base, triangle[1] + base, triangle[2] + base]),
         );
-        // `ModelObject::raw_mesh` (`Model.cpp:1690-1701`) lets
-        // `TriangleMesh::transform` (`TriangleMesh.cpp:353-363`) multiply the
-        // cached raw-mesh volume by the transform determinant instead of
-        // recomputing it from transformed vertices.
-        let raw_vertices: Vec<[f32; 3]> = volume
-            .mesh()
-            .vertices()
-            .iter()
-            .map(|vertex| [vertex.x as f32, vertex.y as f32, vertex.z as f32])
-            .collect();
-        let raw_volume = f64::from(crate::its_volume::its_volume(
-            &raw_vertices,
-            volume.mesh().triangles().iter().copied(),
-        ));
-        let scaled = (raw_volume * transform.linear_determinant()) as f32;
-        volume_sum += scaled;
         let stats = volume.mesh().repair_statistics();
         repaired.edges_fixed += stats.edges_fixed;
         repaired.degenerate_facets += stats.degenerate_facets;
@@ -112,7 +98,7 @@ pub(super) fn raw_mesh_print_info_text(
         ));
     }
     let mut stats = mesh_stats(&vertices, &triangles);
-    stats.volume = volume_sum;
+    stats.volume = transformed_volume;
     let header = std::path::Path::new(source_path)
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -185,7 +171,7 @@ fn push_repaired_lines(text: &mut String, repaired: &MeshStatistics) {
 struct MeshStats {
     min: [f32; 3],
     max: [f32; 3],
-    size: [f32; 3],
+    size: [f64; 3],
     facets: usize,
     volume: f32,
     open_edges: usize,
@@ -205,7 +191,11 @@ fn mesh_stats(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> MeshStats {
         min = [0.0; 3];
         max = [0.0; 3];
     }
-    let size = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
+    let size = [
+        f64::from(max[0]) - f64::from(min[0]),
+        f64::from(max[1]) - f64::from(min[1]),
+        f64::from(max[2]) - f64::from(min[2]),
+    ];
     let neighbors = face_neighbors(triangles);
     MeshStats {
         min,

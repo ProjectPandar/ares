@@ -33,7 +33,6 @@ pub(super) fn export(
     let input = &files[0].0;
     let followed = files.len() > 1;
     let options = SavedStlExportOptions {
-        convert_unit: args.convert_unit,
         repair: args.repair,
         orient: args.orient,
         // OrcaSlicer.cpp:1545,1768: only a run that ends with the BBL 3MF starts unarranged.
@@ -106,8 +105,15 @@ pub(super) fn export(
             }
         });
     }
+    let convert_only;
+    let transforms = if args.transforms.is_empty() && args.convert_unit {
+        convert_only = [ares_core::CliSavedProjectTransform::ConvertUnit];
+        &convert_only[..]
+    } else {
+        &args.transforms[..]
+    };
     Ok(ares_core::export_saved_stl_project_from_project(
-        project, later, input_path, options,
+        project, later, input_path, options, transforms,
     ))
 }
 

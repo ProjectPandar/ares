@@ -31,7 +31,6 @@ pub(super) fn slice(
                 allow_rotations: context.cli_arrange_rotations,
                 align_to_y_axis: context.cli_align_to_y_axis,
                 plain_load: false,
-                transforms: context.cli_saved_transforms(),
                 ensure_on_bed: context.cli_ensure_on_bed,
                 skip_objects: context.cli_skip_objects,
                 repetitions: context.cli_repetitions,

@@ -12,6 +12,9 @@ impl Project {
 }
 
 pub(super) fn convert_objects(objects: &mut [ProjectObject]) {
+    // OrcaSlicer.cpp:4039-4055 merges every CLI input into one Model
+    // before :4955-4972 runs per model; convert_from_* then scales
+    // only sub-threshold objects (`only_small_volumes`, Model.cpp:1003-1041).
     let volumes: Vec<f32> = objects.iter().map(object_solid_volume).collect();
     let unit = if volumes
         .iter()
@@ -23,7 +26,7 @@ pub(super) fn convert_objects(objects: &mut [ProjectObject]) {
     } else {
         return;
     };
-    for (object, volume) in objects.iter_mut().zip(volumes) {
+    for (object, &volume) in objects.iter_mut().zip(&volumes) {
         if unit.scales_volume(volume) {
             scale_object_after_creation(object, unit);
         }
@@ -40,14 +43,7 @@ fn object_solid_volume(object: &ProjectObject) -> f32 {
         if volume.volume_type() != ProjectVolumeType::ModelPart {
             continue;
         }
-        let vertices: Vec<[f32; 3]> = volume
-            .mesh()
-            .vertices()
-            .iter()
-            .map(|point| [point.x as f32, point.y as f32, point.z as f32])
-            .collect();
-        let mesh_volume =
-            crate::its_volume::its_volume(&vertices, volume.mesh().triangles().iter().copied());
+        let mesh_volume = volume.mesh().stats_volume();
         let transform = match instance {
             Some(instance) => volume.transform().then(instance),
             None => volume.transform(),
@@ -82,6 +78,7 @@ fn looks_like_imperial_units(objects: &[ProjectObject], volumes: &[f32]) -> bool
 fn scale_object_after_creation(object: &mut ProjectObject, unit: StlUnit) {
     let factor = unit.millimeter_scale();
     for volume in &mut object.volumes {
+        volume.mesh.scale_stats_volume(factor);
         for vertex in Arc::make_mut(&mut volume.mesh.geometry).vertices_mut() {
             *vertex = Point3d::new(
                 f64::from(vertex.x as f32 * factor),

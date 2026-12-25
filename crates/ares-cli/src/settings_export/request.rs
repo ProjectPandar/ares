@@ -19,6 +19,7 @@ pub(crate) struct SavedExport<'a> {
     pub uptodate_filaments: Option<&'a str>,
     pub enable_timelapse: bool,
     pub overrides: &'a ConfigOverrides,
+    pub transforms: &'a [ares_core::CliSavedProjectTransform],
 }
 
 pub(crate) fn saved_export<'a>(
@@ -46,5 +47,6 @@ pub(crate) fn saved_export<'a>(
         uptodate_filaments: args.uptodate_filaments.as_deref(),
         enable_timelapse: args.enable_timelapse,
         overrides,
+        transforms: args.saved_transform.ordered(),
     }
 }

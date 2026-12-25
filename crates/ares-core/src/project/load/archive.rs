@@ -151,6 +151,7 @@ fn read_archive(
         .iter()
         .map(|object| (object.id, object.name.clone()))
         .collect();
+    let saved_plate_count = metadata.plates.len() as u32;
     let (models, mut objects) = if identity.origin == ThreeMfOrigin::Prusa {
         assemble::prusa_domain(
             &graph,
@@ -205,6 +206,7 @@ fn read_archive(
         if !metadata.plates.is_empty() {
             model.replace_plates(metadata.plates);
         }
+        model.set_cli_loaded_cursor(saved_plate_count);
         return Ok(ThreeMfImport { model, info });
     };
     let mut raw = match info.effective_strategy {
@@ -280,6 +282,7 @@ fn read_archive(
     };
     let mut model = Project::new(models, objects, metadata.plates, settings, documents);
     model.has_plate_records = !model.plates().is_empty();
+    model.set_cli_loaded_cursor(saved_plate_count);
     model.unsupported_cut_information = unsupported_cut_information;
     model.plates_custom_gcodes = crate::project::plate_custom_gcodes::load(&mut archive, &paths)?;
     Ok(ThreeMfImport { model, info })
@@ -357,9 +360,8 @@ pub(crate) fn is_published_3mf_metadata(entries: &[ModelMetadata]) -> bool {
         .is_some_and(|entry| entry.value == "1")
 }
 
-/// Whether any root metadata entry marks the document as bbl-family:
-/// an `Application` value prefixed `BambuStudio-`/`OrcaSlicer-`, or a
-/// parseable `OrcaSlicer` version tag (`bbs_3mf.cpp:4167-4188`).
+/// Whether any root metadata entry marks the document as bbl-family
+/// (`bbs_3mf.cpp:4167-4188`).
 pub(crate) fn is_bbl_family_metadata<'a>(
     entries: impl IntoIterator<Item = &'a ModelMetadata>,
 ) -> bool {

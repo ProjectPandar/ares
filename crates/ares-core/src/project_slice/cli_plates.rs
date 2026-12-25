@@ -13,7 +13,10 @@ use super::{
 mod archive;
 pub(crate) use archive::slice_saved_archive_plates;
 mod entry;
-pub use entry::{slice_cli_project_plates, slice_cli_project_plates_to_sink};
+pub use entry::{
+    CliPlateFailure, CliPlateFailureKind, slice_cli_project_plates,
+    slice_cli_project_plates_to_sink,
+};
 
 pub enum CliPlatesSettings<'a> {
     Embedded {
@@ -41,29 +44,6 @@ pub struct CliPlatesRequest<'a> {
     pub overrides: &'a ConfigOverrides,
     pub orient: bool,
     pub upward: CliUpwardMachine<'a>,
-}
-
-#[derive(Debug)]
-pub enum CliPlateFailureKind {
-    Selection,
-    Slice(Box<SliceError>),
-}
-
-#[derive(Debug)]
-pub struct CliPlateFailure {
-    pub kind: CliPlateFailureKind,
-    pub plate: u32,
-    pub report: Box<SlicedPlate>,
-}
-
-impl From<SliceError> for CliPlateFailure {
-    fn from(error: SliceError) -> Self {
-        Self {
-            kind: CliPlateFailureKind::Slice(Box::new(error)),
-            plate: 0,
-            report: Box::default(),
-        }
-    }
 }
 
 fn slice_project_plates_to_sink<S: crate::GCodeSink>(
@@ -114,6 +94,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
         .and_then(crate::project::LoadedProfileProject::embedded_raw)
         .cloned();
     let run = |mut source_input: ProjectSource<'_>| {
+        source_input.transforms = context.cli_saved_transforms().to_vec();
         if let Some(profile) = source_input.profile.as_mut() {
             profile.enable_timelapse = context.enable_timelapse;
             profile.retained_refresh = profile
@@ -214,6 +195,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
         .and_then(|()| match settings {
             CliPlatesSettings::Embedded { system_catalog } => run(ProjectSource {
                 filename,
+                transforms: transforms.to_vec(),
                 input: saved_input,
                 max_triangle_count: 0,
                 plate: selected,
@@ -225,6 +207,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
             }),
             CliPlatesSettings::RetainedRefresh(refresh) => run(ProjectSource {
                 filename,
+                transforms: transforms.to_vec(),
                 input: refresh_input,
                 plate: selected,
                 overrides,
@@ -256,7 +239,10 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                     crate::Composition::Cli,
                 ),
                 &crate::plater::NO_EDITS,
-                run,
+                |mut source| {
+                    source.transforms = transforms.to_vec();
+                    run(source)
+                },
             ),
             CliPlatesSettings::Files {
                 settings,
@@ -272,7 +258,6 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                         profile_entry::cli_loaded_input(
                             input,
                             placement.map(|_| (arrange, allow_rotations, align)),
-                            transforms,
                             skip_objects,
                             repetitions,
                         ),
@@ -296,7 +281,10 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                         crate::profiles::ProjectPresetRefresh::native(refresh, skip_modified_gcodes)
                     }),
                     false,
-                    run,
+                    |mut source| {
+                        source.transforms = transforms.to_vec();
+                        run(source)
+                    },
                 )
             }
         });
@@ -334,24 +322,23 @@ fn prepare_plates(
         .into_iter()
         .map(|plate| {
             progress(plate, None);
+            let access = super::slicedata::load::SliceDataAccess::none();
+            let validation = state::PlateValidation {
+                print: true,
+                cli: true,
+                cli_mixed_filament_checks: true,
+                max_triangle_count: context.max_triangle_count,
+                cli_manual_filament_check: context.cli_manual_filament_check,
+                arranged_without_rotations: loaded.arranged_without_rotations,
+                skip_objects: context.cli_skip_objects.to_vec(),
+                sliced_count: (context.cli_repetitions > 1)
+                    .then_some(context.cli_repetitions as u32),
+                ..Default::default()
+            };
             let state = state::apply_plate(
                 project.cli_plate_view(plate, loaded.plate.is_some())?,
-                (
-                    selected_printer,
-                    super::slicedata::load::SliceDataAccess::none(),
-                ),
-                state::PlateValidation {
-                    print: true,
-                    cli: true,
-                    cli_mixed_filament_checks: true,
-                    max_triangle_count: context.max_triangle_count,
-                    cli_manual_filament_check: context.cli_manual_filament_check,
-                    arranged_without_rotations: loaded.arranged_without_rotations,
-                    skip_objects: context.cli_skip_objects.to_vec(),
-                    sliced_count: (context.cli_repetitions > 1)
-                        .then_some(context.cli_repetitions as u32),
-                    ..Default::default()
-                },
+                (selected_printer, access),
+                validation,
                 Some((&loaded.preparation, overrides)),
                 |_| {},
             )?;

@@ -1,8 +1,12 @@
 use super::mesh::{Facet, Mesh};
-use crate::geometry::mesh_normals::{dot, sub};
-use std::collections::HashMap;
+use super::normal_key::NormalKey;
+use crate::geometry::GccHashMap;
+use crate::geometry::{
+    fixed_gcc_sort_by,
+    mesh_normals::{dot, sub},
+};
 
-/// `Orient.cpp:281-344`; insertion-order groups and stable ranking per the ARD.
+/// `Orient.cpp:281-344`: unordered-map groups sorted with GCC `std::sort`.
 pub(super) fn directions(mesh: &Mesh) -> Vec<[f32; 3]> {
     let mut directions = vec![[0., 0., -1.]];
     add_groups(&mut directions, &mesh.facets, 10);
@@ -46,22 +50,39 @@ pub(super) fn directions(mesh: &Mesh) -> Vec<[f32; 3]> {
         .map(|direction| direction.map(|v| -v))
         .collect()
 }
+
+#[derive(Clone, Copy, Default)]
+struct AreaGroup {
+    max_area: f32,
+    total_area: f32,
+    normal: [f32; 3],
+}
+
 fn add_groups(directions: &mut Vec<[f32; 3]>, facets: &[Facet], count: usize) {
-    let mut indices = HashMap::new();
-    let mut groups: Vec<(f32, f32, [f32; 3])> = Vec::new();
+    let mut alignments: GccHashMap<NormalKey, AreaGroup> = GccHashMap::default();
     for facet in facets {
-        let key = facet.normal.map(|v| (v * 1000.).floor() as i32);
-        let index = *indices.entry(key).or_insert_with(|| {
-            groups.push((0., 0., [0.; 3]));
-            groups.len() - 1
-        });
-        let group = &mut groups[index];
-        group.0 += facet.area;
-        if facet.area > group.1 {
-            group.1 = facet.area;
-            group.2 = facet.normal;
+        alignments.insert(NormalKey::quantized(facet.normal), AreaGroup::default());
+    }
+    for facet in facets {
+        let key = NormalKey::quantized(facet.normal);
+        let group = alignments.get_mut(&key).expect("alignment key inserted");
+        group.total_area += facet.area;
+        if facet.area > group.max_area {
+            group.max_area = facet.area;
+            group.normal = facet.normal;
         }
     }
-    groups.sort_by(|a, b| b.0.total_cmp(&a.0));
-    directions.extend(groups.into_iter().take(count).map(|group| group.2));
+    let mut align_counts: Vec<(NormalKey, AreaGroup)> = alignments
+        .iter()
+        .map(|(key, group)| (*key, *group))
+        .collect();
+    fixed_gcc_sort_by(&mut align_counts, |left, right| {
+        left.1.total_area > right.1.total_area
+    });
+    directions.extend(
+        align_counts
+            .into_iter()
+            .take(count)
+            .map(|(_, group)| group.normal),
+    );
 }

@@ -46,32 +46,23 @@ impl PlateGate<'_> {
 
 pub(super) fn import_models(
     inputs: Vec<(std::sync::Arc<Vec<u8>>, &str)>,
-    convert: bool,
     transforms: &[CliSavedProjectTransform],
     obj: bool,
 ) -> Result<Vec<ImportedStl>, SliceError> {
     let mut models: Vec<ImportedStl> = inputs
         .into_iter()
         .map(|(bytes, name)| {
-            let mut model = if obj {
+            let model = if obj {
                 ImportedStl::from_obj(&bytes, name)?
             } else {
                 ImportedStl::read(&bytes, name)
                     .map_err(|error| SliceError::ModelRead(Box::new(error)))?
             };
             let source_offset = model.source_offset();
-            if convert && let Some(unit) = model.infer_unit() {
-                model.convert_to_millimeters(unit);
-            }
             Ok(model.with_cli_source_offset(source_offset))
         })
         .collect::<Result<_, SliceError>>()?;
-    let transforms: Vec<_> = transforms
-        .iter()
-        .copied()
-        .filter(|transform| !matches!(transform, CliSavedProjectTransform::ConvertUnit))
-        .collect();
-    crate::direct_stl::ground::apply_ordered(&mut models, &transforms)?;
+    crate::direct_stl::ground::apply_ordered(&mut models, transforms)?;
     Ok(models)
 }
 
