@@ -11,7 +11,7 @@ use crate::{
     preset_sources::{ExportPresets, as_load_settings_files, take_cli_config_overrides},
 };
 
-use super::{archive, model, options, preflight};
+use super::{archive, model, preflight};
 
 pub(super) async fn run_direct(
     args: &mut DirectSliceArgs,
@@ -147,7 +147,7 @@ pub(super) async fn run_direct(
             &version_report,
             warnings,
             (false, !sliced, false, false, !sliced),
-            options::ExportSuccessReports {
+            super::options::ExportSuccessReports {
                 upward: &upward_report,
                 downward: &[],
                 sliced_plate,
