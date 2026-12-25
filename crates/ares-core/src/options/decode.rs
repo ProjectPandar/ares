@@ -123,6 +123,15 @@ fn float_or_percent_json(value: FloatOrPercent) -> String {
     }
 }
 
+fn float_or_percent_element(element: &str) -> String {
+    let value = float_element_c_locale(element);
+    if element.contains('%') {
+        float_or_percent_json(FloatOrPercent::Percent(Percent(value)))
+    } else {
+        float_or_percent_json(FloatOrPercent::Float(value))
+    }
+}
+
 fn string_json(value: &str) -> String {
     let mut out = String::with_capacity(value.len() + 2);
     out.push('"');
@@ -229,16 +238,9 @@ pub fn decode_config_value(kind: OptionValueKind, serialized: &str) -> Result<St
         }
         (OptionValueKind::FloatsOrPercents, WireValue::Sequence(elements)) => {
             join_elements(&elements, |element| {
-                if element.trim() == "nil" {
-                    return Err(format!("expected Orca float, got {element:?}"));
-                }
-                // Config.hpp:1457-1479 stores the extraction result even on failure.
-                let value = float_element_c_locale(element);
-                Ok(float_or_percent_json(if element.contains('%') {
-                    FloatOrPercent::Percent(Percent(value))
-                } else {
-                    FloatOrPercent::Float(value)
-                }))
+                // PrintConfig.cpp constructs all coFloatsOrPercents options as
+                // ConfigOptionFloatsOrPercentsNullable (Config.hpp:1456-1479).
+                nullable(element, |e| Ok(float_or_percent_element(e)))
             })
         }
         (OptionValueKind::Floats, WireValue::Sequence(elements)) => {

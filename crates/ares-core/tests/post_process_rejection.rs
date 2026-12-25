@@ -63,7 +63,7 @@ fn base_settings(post_process: Option<Value>) -> String {
         "printer_settings_id": "Acme A1 0.4 nozzle",
         "print_settings_id": "0.20mm Standard @A1",
         "filament_settings_id": ["Acme PLA"],
-        "nozzle_diameter": [0.4],
+        "nozzle_diameter": ["0.4"],
         "printable_area": ["0x0", "256x0", "256x256", "0x256"],
         "layer_change_gcode": "G92 E0"
     });
@@ -114,9 +114,9 @@ fn catalog_parts() -> (Value, Value) {
     let machine = json!({
         "type": "machine", "name": "Acme A1 0.4 nozzle", "from": "system",
         "instantiation": "true", "printer_model": "A1", "printer_variant": "0.4",
-        "nozzle_diameter": [0.4],
+        "nozzle_diameter": ["0.4"],
         "printable_area": ["0x0", "256x0", "256x256", "0x256"],
-        "use_relative_e_distances": false
+        "use_relative_e_distances": "0"
     });
     let process = json!({
         "type": "process", "name": "0.20mm Standard @A1", "from": "system",
@@ -124,7 +124,7 @@ fn catalog_parts() -> (Value, Value) {
     });
     let filament = json!({
         "type": "filament", "name": "Acme PLA", "from": "system",
-        "instantiation": "true", "filament_diameter": [1.75]
+        "instantiation": "true", "filament_diameter": ["1.75"]
     });
     let vendor = json!({
         "id": "Acme",
