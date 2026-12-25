@@ -177,9 +177,6 @@ pub(super) async fn slice(
         }
         failure(error)
     })?;
-    if let Some(directory) = directory.filter(|directory| !directory.exists()) {
-        fs::create_dir(directory)?;
-    }
     let list = args
         .load_assemble_list
         .as_deref()
@@ -252,7 +249,7 @@ pub(super) async fn slice(
         )?;
     }
     let plate = args.plate.unwrap_or(1);
-    let upward_report = match assembly.archive() {
+    let mut upward_report = match assembly.archive() {
         Some(archive) => {
             let source =
                 ares_core::UpwardMachineSource::from_project(archive.bytes).map_err(|error| {
@@ -305,7 +302,17 @@ pub(super) async fn slice(
     if args.progress {
         context.set_status_callback(&mut progress);
     }
-    let output = ares_core::slice_assembly(
+    let mut slice_failure = |error, diagnostics: &mut crate::diagnostics::DiagnosticLog| {
+        diagnostics.project_slice_error(outputdir, plate, &error);
+        slice_error_to_failure(
+            error,
+            destination,
+            #[cfg(target_os = "linux")]
+            plate,
+        )
+        .with_upward_report(std::mem::take(&mut upward_report))
+    };
+    let gcode = ares_core::slice_assembly(
         &assembly,
         ares_core::LoadSettingsSliceRequest {
             filename: assembly
@@ -326,17 +333,15 @@ pub(super) async fn slice(
         context,
     )
     .await
-    .map_err(|error| {
-        diagnostics.volume_error(plate, &error);
-        slice_error_to_failure(
-            error,
-            destination,
-            #[cfg(target_os = "linux")]
-            plate,
-        )
-        .with_upward_report(upward_report)
-    })?;
-    fs::write(destination, output)?;
+    .map_err(|error| slice_failure(error, diagnostics))?;
+    if outputdir.is_none() {
+        fs::write(destination, gcode)?;
+    } else if let Err(error) =
+        crate::gcode_file_sink::write_gcode(None, destination, &gcode, diagnostics)
+    {
+        let error = crate::gcode_file_sink::export_error(error, plate, &sliced_plate);
+        return Err(slice_failure(error, diagnostics));
+    }
     let input = assembly.archive();
     report_success(
         input.map_or("Assembly", |file| file.path),
@@ -346,7 +351,7 @@ pub(super) async fn slice(
             strict_mode: false,
             output: destination,
             plate: args.plate.unwrap_or(1),
-            plate_index: args.plate.unwrap_or(0),
+            plate_index: args.plate.unwrap_or(args.selection.unwrap_or(0) as u32),
             sliced_plate,
             upward_machines: &[],
             downward_machines: &[],

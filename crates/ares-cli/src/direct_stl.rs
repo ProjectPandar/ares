@@ -361,7 +361,7 @@ pub(super) async fn run(
     };
     for plate in plates {
         plates::publish(
-            &output,
+            (&args.inputs[0], &output),
             (&mut args.diagnostics, no_check, strict_mode),
             plate,
             (args.export_statistics, timer),

@@ -64,7 +64,7 @@ pub(super) fn slice_arranged(
         let plate = plate.map_err(|error| failure(error, diagnostics, completed))?;
         let id = plate.id;
         publish(
-            output,
+            (input, output),
             (diagnostics, no_check, strict),
             plate,
             (statistics, timer),
@@ -137,7 +137,7 @@ pub(super) fn slice_failure(
 }
 
 pub(super) fn publish(
-    output: &Path,
+    (input, output): (&Path, &Path),
     (diagnostics, no_check, strict): (&mut DiagnosticLog, bool, bool),
     SlicedStlPlate {
         id,
@@ -159,7 +159,21 @@ pub(super) fn publish(
         .parent()
         .is_some_and(|parent| !parent.as_os_str().is_empty())
     {
-        crate::statistics::write(&gcode, processed, statistics, id, &report)?;
+        if let Err(error) =
+            crate::gcode_file_sink::write_gcode(None, &gcode, &processed.gcode, diagnostics)
+        {
+            let error = crate::gcode_file_sink::export_error(error, id, &report);
+            return Err(slice_failure(
+                (input, output),
+                diagnostics,
+                error,
+                (id, Some(&report)),
+                None,
+            ));
+        }
+        if statistics {
+            crate::statistics::write_sidecar(&gcode, &processed.result, id, &report)?;
+        }
     }
     completed.push((id, report));
     if let Some(timer) = timer {
