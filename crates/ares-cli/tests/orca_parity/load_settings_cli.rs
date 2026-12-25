@@ -18,6 +18,8 @@ mod direct_stl_compatibility;
 mod first_layer_center;
 #[path = "load_settings_cli/float_or_percent_vector.rs"]
 mod float_or_percent_vector;
+#[path = "load_settings_cli/flush_rebuild_triggers.rs"]
+mod flush_rebuild_triggers;
 #[path = "load_settings_cli/inherited_bookkeeping.rs"]
 mod inherited_bookkeeping;
 #[path = "load_settings_cli/inherited_metadata_key_case.rs"]
