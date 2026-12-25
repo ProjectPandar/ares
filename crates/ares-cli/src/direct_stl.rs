@@ -52,7 +52,7 @@ pub(super) async fn run(
     args.diagnostics.startup_version();
     let filament_ids = FilamentIds::current(args);
     if args.export_settings.is_some() {
-        export_settings::admit_export_input(args, &output)?;
+        export_settings::admit_export_input(args)?;
     }
     if args.inputs.len() == 1 && crate::input_extension(&args.inputs[0]).as_deref() == Some("3mf") {
         if saved_slice && let Some(message) = args.saved_transform.take_ground_error() {
