@@ -129,6 +129,7 @@ impl CliSavedSlicedProject<'_> {
             oriented: context.cli_orient,
             arranged: arranges(is_bbl, context.cli_arrange),
             recoloured: flush_matrix::recoloured(full, overrides)?,
+            regenerate_thumbnails: full.is_pre_1_5_9_project(),
         };
         let mesh_resources = MeshResources::for_selection(&scoped);
         // bbs_3mf.cpp:6689,6711,6716 write the stored members of the exported

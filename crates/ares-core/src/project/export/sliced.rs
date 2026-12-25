@@ -251,6 +251,7 @@ impl<'a> CliSavedSlicedProject<'a> {
                 oriented: context.cli_orient,
                 arranged: arranges(loaded.is_bbl_family_3mf(), context.cli_arrange),
                 recoloured: flush_matrix::recoloured(loaded.project(), overrides)?,
+                regenerate_thumbnails: loaded.project().is_pre_1_5_9_project(),
             },
             stored_members,
             plate_settings: EffectivePlate::for_project(loaded.project(), overrides),

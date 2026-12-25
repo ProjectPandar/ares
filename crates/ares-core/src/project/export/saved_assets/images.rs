@@ -7,7 +7,7 @@ pub(in crate::project::export) struct PlatePreviews {
     pub(super) files: [Vec<u8>; 4],
 }
 
-/// What decides which images Native keeps (`OrcaSlicer.cpp:3917,5268-5343`).
+/// What decides which images Native keeps (`OrcaSlicer.cpp:1786-1788,3917,5268-5343,7429-7503`).
 #[derive(Clone, Copy, Default)]
 pub(in crate::project::export) struct ImageChanges {
     /// The plate of `--slice N`; `None` stands for all plates.
@@ -15,6 +15,8 @@ pub(in crate::project::export) struct ImageChanges {
     pub oriented: bool,
     pub arranged: bool,
     pub recoloured: bool,
+    /// `OrcaSlicer.cpp:1786-1788`: pre-1.5.9 BBL 3MF with non-empty config clears all plate images.
+    pub regenerate_thumbnails: bool,
 }
 
 /// The images that a run without OpenGL keeps.
@@ -27,10 +29,19 @@ pub(in crate::project::export) struct PlateImages {
 
 impl PlateImages {
     /// `OrcaSlicer.cpp:5346-5373` drops the images of the sliced plates after arranging or a new
-    /// colour. `:7430` keeps no primary image after orienting or arranging. Only when every sliced
-    /// plate still has its images, `:7695-7745` drops those of the other plates and encodes the
-    /// primary images again.
+    /// colour. `:7430` keeps no primary image after orienting or arranging; `:7430-7501` clears
+    /// every plate's images when `regenerate_thumbnails` is set (and headless CLI cannot render
+    /// replacements at `:7512-7563`). Only when every sliced plate still has its images,
+    /// `:7695-7745` drops those of the other plates and encodes the primary images again.
     pub fn keep(mut plates: Vec<PlatePreviews>, plate_count: usize, changes: ImageChanges) -> Self {
+        if changes.regenerate_thumbnails {
+            return Self {
+                plates: Vec::new(),
+                primary: false,
+                encoded: false,
+                selected: changes.selected,
+            };
+        }
         let sliced = |plate: u32| changes.selected.is_none_or(|id| id == plate);
         let primary = !changes.oriented && !changes.arranged;
         let dropped = changes.arranged || changes.recoloured;
