@@ -120,11 +120,13 @@ fn load_presets_with_warnings(
     report: &Path,
     warnings: Option<&mut crate::PositionalWarnings>,
 ) -> Result<ExportPresets, CliFailure> {
-    let has_stl = args
-        .inputs
-        .iter()
-        .any(|path| crate::input_extension(path).as_deref() == Some("stl"));
-    let presets = if has_stl {
+    let has_mesh = args.inputs.iter().any(|path| {
+        matches!(
+            crate::input_extension(path).as_deref(),
+            Some("stl" | "obj" | "amf")
+        )
+    });
+    let presets = if has_mesh {
         ExportPresets::load_stl(args, report, warnings)?
     } else {
         let mut ctx = PresetReadContext::new(

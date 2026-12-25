@@ -64,10 +64,17 @@ pub(super) fn take_cli_config_overrides(args: &mut DirectSliceArgs) -> io::Resul
         Some(plate) => ConfigOverrides::for_cli_filament_maps(plate != 0, maps),
         None => ConfigOverrides::for_cli_map_overlay(&maps).map_err(invalid)?,
     };
-    let overrides = match args.nozzle_volume_type.clone() {
-        Some(types) => overrides
-            .with_cli_nozzle_volume_type(types)
-            .map_err(invalid)?,
+    let overrides = match args.nozzle_volume_type.as_ref() {
+        Some(types) => {
+            let joined = types
+                .iter()
+                .flat_map(|operand| operand.split_terminator(',').map(str::trim))
+                .collect::<Vec<_>>()
+                .join(",");
+            overrides
+                .with_cli_nozzle_volume_type(joined)
+                .map_err(invalid)?
+        }
         None => overrides,
     };
     // OrcaSlicer.cpp:1344-1350: the CLI defaults the filament switch flags
