@@ -5,18 +5,19 @@ use super::intersect::does_self_intersect;
 use super::mesh::{Mesh, NULL};
 use super::patch::PointKey;
 
+/// `check_patch_compatibility` (`repair_self_intersections.h:857-932`). The
+/// border vertices are those of this hole only.
 pub(in super::super) fn check_patch_compatibility(
     patch: &[Vec<Point>],
-    border_vertices: &[usize],
     border_hedges: &[usize],
-    interior_edges: &BTreeMap<usize, usize>,
+    interior_edges: &BTreeSet<usize>,
     mesh: &Mesh,
 ) -> bool {
     if patch.is_empty() {
         return false;
     }
     let mut point_to_vd: BTreeMap<PointKey, usize> = BTreeMap::new();
-    for &v in border_vertices {
+    for v in border_hedges.iter().map(|&h| mesh.source(h)) {
         point_to_vd.insert(PointKey(mesh.points[v]), v);
     }
     let border_set: BTreeSet<usize> = border_hedges.iter().copied().collect();
@@ -28,7 +29,7 @@ pub(in super::super) fn check_patch_compatibility(
                 continue;
             };
             let h = mesh.find_halfedge(v0, v1);
-            if h != NULL && !border_set.contains(&h) && !interior_edges.contains_key(&(h >> 1)) {
+            if h != NULL && !border_set.contains(&h) && !interior_edges.contains(&(h >> 1)) {
                 return false;
             }
         }

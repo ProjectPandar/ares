@@ -38,8 +38,6 @@ impl Ord for PointKey {
 pub(super) struct Patch {
     pub(super) faces: Vec<Vec<Point>>,
     pub(super) border_vertices: Vec<usize>,
-    pub(super) interior_vertices: BTreeSet<usize>,
-    pub(super) interior_edges: BTreeMap<usize, usize>,
 }
 
 impl Patch {
@@ -47,8 +45,6 @@ impl Patch {
         Self {
             faces: Vec::new(),
             border_vertices: Vec::new(),
-            interior_vertices: BTreeSet::new(),
-            interior_edges: BTreeMap::new(),
         }
     }
 }
@@ -181,11 +177,11 @@ fn is_degenerate_face(mesh: &Mesh, f: usize) -> bool {
     geom::is_degenerate_face(mesh, f)
 }
 
-/// `check_patch_compatibility` (`repair_self_intersections.h:878-940`).
 /// `construct_manifold_hole_patch` (`repair_self_intersections.h:1185-1235`).
 fn construct_manifold_hole_patch(
     patch: &mut Patch,
     hole: &Hole,
+    interior_edges: &BTreeSet<usize>,
     projector: &Projector,
     mesh: &Mesh,
 ) -> Result<bool, Failure> {
@@ -206,9 +202,8 @@ fn construct_manifold_hole_patch(
     }
     if !check_patch_compatibility(
         &local_point_patch,
-        &patch.border_vertices,
         &hole.border_hedges,
-        &patch.interior_edges,
+        interior_edges,
         mesh,
     ) {
         return Ok(false);
@@ -217,6 +212,9 @@ fn construct_manifold_hole_patch(
     Ok(check_patch_sanity(&patch.faces, mesh))
 }
 
+/// `construct_tentative_hole_patch_with_border`
+/// (`repair_self_intersections.h:1249-1291`). The callers there start every
+/// hole with an empty set of interior edges.
 pub(super) fn construct_tentative_hole_patch_with_border(
     patch: &mut Patch,
     hole: &Hole,
@@ -224,20 +222,15 @@ pub(super) fn construct_tentative_hole_patch_with_border(
     projector: &Projector,
     mesh: &Mesh,
 ) -> Result<bool, Failure> {
-    for &f in cc_faces {
-        for h in mesh.around_face(mesh.halfedge(f)) {
-            if mesh.vertex_halfedge(mesh.target(h)) == h {
-                patch.interior_vertices.insert(mesh.target(h));
-            }
-            let slot = h >> 1;
-            patch.interior_edges.entry(slot).or_insert(h);
-        }
-    }
+    let sides = cc_faces.iter().map(|&f| mesh.halfedge(f));
+    let mut interior_edges: BTreeSet<_> = sides
+        .flat_map(|h| mesh.around_face(h))
+        .map(|h| h >> 1)
+        .collect();
     for &h in &hole.border_hedges {
-        patch.interior_vertices.remove(&mesh.target(h));
-        patch.interior_edges.remove(&(h >> 1));
+        interior_edges.remove(&(h >> 1));
     }
-    construct_manifold_hole_patch(patch, hole, projector, mesh)
+    construct_manifold_hole_patch(patch, hole, &interior_edges, projector, mesh)
 }
 
 /// `construct_tentative_hole_patch` (`repair_self_intersections.h:1283-1330`).
@@ -325,7 +318,6 @@ pub(super) fn construct_tentative_sub_hole_patch(
     for &h in &border_hedges {
         let v = mesh.source(h);
         hole.points.push(mesh.points[v]);
-        patch.border_vertices.push(v);
         if !internal_hedges.contains(&h) && !mesh.is_border(h ^ 1) {
             hole.thirds.push(mesh.points[mesh.target(mesh.next(h ^ 1))]);
         } else {

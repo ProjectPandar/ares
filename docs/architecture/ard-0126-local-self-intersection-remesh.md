@@ -46,6 +46,12 @@ Native byte equality on `real_43ceba5f` (1274 -> 1262 faces),
 
 ## Follow-up corrections
 
+A region filled in several parts checks each part against the border
+vertices and interior edges of that part only
+(`repair_self_intersections.h:1407-1440,1862-1895`). A patch that uses an
+edge of another part is incompatible, and the whole region is filled again
+without constraints.
+
 `split_shells` keeps the first largest part on a face-count tie
 (`std::max_element`). The half-edge `is_border(vertex)` checks all incident
 halfedges, matching `Surface_mesh.h:1898-1913`, which fixes the open mesh on
