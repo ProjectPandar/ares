@@ -94,8 +94,8 @@ fn saved_one_plate_x1c_downward_check_matches_native() {
     let root = runner.work_dir().join("downward-one");
     fs::create_dir_all(&root).unwrap();
     let input = repo_root().join(X1C);
-    let fit = write_target(&root, "fit.json", "Downward Fit 0.4", 250, 250, 250);
-    let small = write_target(&root, "small.json", "Downward Small 0.4", 5, 5, 5);
+    let fit = write_target(&root, "fit.json", "Downward Fit 0.4", (250, 250, 250));
+    let small = write_target(&root, "small.json", "Downward Small 0.4", (5, 5, 5));
     let missing = root.join("missing.json");
     let bad = root.join("bad.json");
     fs::write(&bad, b"{").unwrap();
@@ -174,8 +174,8 @@ fn saved_two_plates_downward_check_matches_native() {
     let root = runner.work_dir().join("downward-two");
     fs::create_dir_all(&root).unwrap();
     let input = repo_root().join(TWO);
-    let fit = write_target(&root, "fit.json", "Downward Fit 0.4", 250, 250, 250);
-    let small = write_target(&root, "small.json", "Downward Small 0.4", 5, 5, 5);
+    let fit = write_target(&root, "fit.json", "Downward Fit 0.4", (250, 250, 250));
+    let small = write_target(&root, "small.json", "Downward Small 0.4", (5, 5, 5));
     for (selector, plates) in [("0", &[1, 2][..]), ("1", &[1][..]), ("2", &[2][..])] {
         let base = ["--debug", "0", "--slice", selector, "--outputdir", "out"];
         let fit_report = compare_case(
@@ -227,7 +227,7 @@ fn direct_stl_downward_check_parity_and_valid_target_refusal() {
     fs::create_dir_all(&root).unwrap();
     let (settings, filament, stl) = stl_inputs();
     let presets = ["--load-settings", &settings, "--load-filaments", &filament];
-    let fit = write_target(&root, "fit.json", "Downward Fit 0.4", 250, 250, 250);
+    let fit = write_target(&root, "fit.json", "Downward Fit 0.4", (250, 250, 250));
     let missing = root.join("missing.json");
     let bad = root.join("bad.json");
     fs::write(&bad, b"{").unwrap();
@@ -297,7 +297,7 @@ fn direct_stl_downward_check_parity_and_valid_target_refusal() {
     }
 }
 
-fn write_target(root: &Path, file: &str, name: &str, w: i32, d: i32, h: i32) -> PathBuf {
+fn write_target(root: &Path, file: &str, name: &str, (w, d, h): (i32, i32, i32)) -> PathBuf {
     let path = root.join(file);
     let body = json!({
         "name": name,
