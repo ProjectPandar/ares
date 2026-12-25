@@ -1,5 +1,7 @@
 //! `GCode::PlaceholderParserIntegration` writer refresh and write-back.
 
+use std::{collections::HashMap, sync::Arc};
+
 use super::EmitState;
 use crate::project_slice::gcode_emit::value::{Config, Value};
 
@@ -11,6 +13,26 @@ fn numeric(value: &Value) -> Option<f64> {
         Value::Integer(n) => Some(*n as f64),
         _ => None,
     }
+}
+
+/// `first_layer_print_convex_hull`, stored in the parser once per export (`GCode.cpp:3894-3908`).
+/// ConfigOptionPoints renders indexed values via to_string(Vec2d), in print space; the hull
+/// stays world-frame for the head-wrap check.
+pub(in crate::project_slice::gcode_emit) fn first_layer_hull_placeholder(
+    hull: &[crate::geometry::Point],
+    scale_factor: f64,
+    xy_offset: (f64, f64),
+) -> Arc<HashMap<String, Value>> {
+    Config::list_entries(
+        "first_layer_print_convex_hull",
+        hull.iter()
+            .map(|point| {
+                let x = super::format::ostream(point.x() as f64 * scale_factor - xy_offset.0);
+                let y = super::format::ostream(point.y() as f64 * scale_factor - xy_offset.1);
+                Value::String(format!("[{x}, {y}]"))
+            })
+            .collect(),
+    )
 }
 
 /// `GCode.cpp:1663-1697`: every registered extruder contributes private
@@ -28,25 +50,7 @@ pub(in crate::project_slice::gcode_emit) fn refresh_writer_state(
         "hold_chamber_temp_for_flat_print",
         Value::option_bool(state.hold_chamber_temp_for_flat_print),
     );
-    config.insert(
-        "first_layer_print_convex_hull",
-        Value::List(
-            state
-                .first_layer_hull
-                .iter()
-                .map(|point| {
-                    // ConfigOptionPoints renders indexed values via to_string(Vec2d), in print
-                    // space (`GCode.cpp:3900-3902`); the hull stays world-frame for the
-                    // head-wrap check.
-                    let x = point.x() as f64 * state.scale_factor - state.xy_offset.0;
-                    let y = point.y() as f64 * state.scale_factor - state.xy_offset.1;
-                    let x = super::format::ostream(x);
-                    let y = super::format::ostream(y);
-                    Value::String(format!("[{x}, {y}]"))
-                })
-                .collect(),
-        ),
-    );
+    config.share(&state.first_layer_hull_placeholder);
     if let Some(tower) = &state.wipe_tower {
         tower.insert_placeholders(config);
     }

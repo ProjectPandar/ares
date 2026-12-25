@@ -161,6 +161,8 @@ fn format_number(value: f64) -> String {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Config {
     base: Option<Arc<HashMap<String, Value>>>,
+    /// Values that stay the same for every render of one export, over `base`.
+    shared: Option<Arc<HashMap<String, Value>>>,
     values: HashMap<String, Option<Value>>,
     pub(crate) random: Option<TemplateRng>,
     pub(super) globals: Variables,
@@ -174,6 +176,7 @@ impl Config {
     ) -> Self {
         Self {
             base: Some(base),
+            shared: None,
             values: HashMap::new(),
             random,
             globals: Variables::default(),
@@ -186,6 +189,13 @@ impl Config {
             .base
             .map(|base| (*base).clone())
             .unwrap_or_else(|| HashMap::with_capacity(self.values.len()));
+        if let Some(shared) = self.shared {
+            map.extend(
+                shared
+                    .iter()
+                    .map(|(key, value)| (key.clone(), value.clone())),
+            );
+        }
         for (key, value) in self.values {
             match value {
                 Some(value) => {
@@ -264,6 +274,21 @@ impl Config {
         self.values.insert(key, Some(value));
     }
 
+    /// A list and its `key_index` entries as `insert` stores them, for `share`.
+    pub(crate) fn list_entries(key: &str, values: Vec<Value>) -> Arc<HashMap<String, Value>> {
+        let mut entries = HashMap::with_capacity(values.len() + 1);
+        for (index, item) in values.iter().enumerate() {
+            entries.insert(format!("{key}_{index}"), item.clone());
+        }
+        entries.insert(key.to_owned(), Value::List(values));
+        Arc::new(entries)
+    }
+
+    /// Makes `entries` visible without copying them.
+    pub(crate) fn share(&mut self, entries: &Arc<HashMap<String, Value>>) {
+        self.shared = Some(Arc::clone(entries));
+    }
+
     /// Stores an assignment target (`{var[idx] = value}`): lists grow with
     /// zero padding like the upstream per-extruder vectors.
     pub(crate) fn assign(&mut self, name: &str, index: Option<usize>, value: Value) {
@@ -300,7 +325,10 @@ impl Config {
     pub(crate) fn get(&self, key: &str) -> Option<&Value> {
         match self.values.get(key) {
             Some(value) => value.as_ref(),
-            None => self.base.as_deref().and_then(|base| base.get(key)),
+            None => [&self.shared, &self.base]
+                .into_iter()
+                .flatten()
+                .find_map(|map| map.get(key)),
         }
     }
 
@@ -350,10 +378,10 @@ impl Config {
     }
 
     fn remove_one(&mut self, key: &str) {
-        if self
-            .base
-            .as_deref()
-            .is_some_and(|base| base.contains_key(key))
+        if [&self.shared, &self.base]
+            .into_iter()
+            .flatten()
+            .any(|map| map.contains_key(key))
         {
             self.values.insert(key.to_owned(), None);
         } else {
