@@ -240,7 +240,7 @@ pub(super) fn apply_plate(
     );
     if let Some((_, overrides)) = preparation {
         if validation.cli {
-            project.reapply_plate_cli_overrides(overrides);
+            project.reapply_plate_cli_overrides(overrides)?;
         }
         project.apply_cli_filament_maps(overrides, new_extruder_count)?;
     }

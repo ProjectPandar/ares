@@ -76,6 +76,12 @@ pub(crate) struct PrinterOptionsBuilder {
 }
 
 impl PrinterOptionsBuilder {
+    pub(crate) fn apply_present(self, target: &mut PrinterOptions) {
+        self.machine.apply_present(&mut target.machine);
+        self.gcode.apply_present(&mut target.gcode);
+        self.remaining.apply_present(&mut target.remaining);
+    }
+
     pub(crate) fn overlay(&mut self, child: Self) {
         let Self {
             machine,

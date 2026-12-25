@@ -147,6 +147,15 @@ impl ProjectSettingsBuilder {
         }
     }
 
+    /// Writes the options this builder holds over `target`.
+    pub(crate) fn apply_present(mut self, target: &mut ProjectSettings) {
+        self.apply_json_effects();
+        self.printer.apply_present(&mut target.printer);
+        self.process.apply_present(&mut target.process);
+        self.filament.apply_present(&mut target.filament);
+        self.project.apply_present(&mut target.project);
+    }
+
     pub(crate) fn resolve(mut self) -> ProjectSettings {
         self.apply_json_effects();
         ProjectSettings {

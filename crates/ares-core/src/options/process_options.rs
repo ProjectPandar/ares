@@ -92,6 +92,16 @@ pub(crate) struct ProcessOptionsBuilder {
 }
 
 impl ProcessOptionsBuilder {
+    pub(crate) fn apply_present(self, target: &mut ProcessOptions) {
+        self.gcode.apply_present(&mut target.gcode);
+        self.object.apply_present(&mut target.object);
+        self.print.apply_present(&mut target.print);
+        self.region.apply_present(&mut target.region);
+        if let Some(value) = self.ironing_expansion {
+            target.ironing_expansion = value;
+        }
+    }
+
     pub(crate) fn overlay(&mut self, child: Self) {
         let Self {
             gcode,

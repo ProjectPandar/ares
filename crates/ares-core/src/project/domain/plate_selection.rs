@@ -1,4 +1,7 @@
+use std::collections::BTreeMap;
+
 use super::{ImportScope, Project};
+use crate::options::json_deserialize::with_overrides::deserialize_config_values_ref_with_overrides;
 use crate::project::plate_bounds;
 use crate::{ConfigOverrides, ProjectSettings, SliceError};
 
@@ -64,14 +67,22 @@ impl Project {
         Ok(())
     }
 
-    /// `OrcaSlicer.cpp:6924–6926` reapplies `m_extra_config` after the plate
-    /// config without recording preset edits.
-    pub(crate) fn reapply_plate_cli_overrides(&mut self, overrides: &ConfigOverrides) {
-        self.documents.project_settings_raw.extend(
-            overrides
-                .raw_entries()
-                .map(|(key, value)| (key.clone(), value)),
-        );
+    /// `OrcaSlicer.cpp:6924–6926` applies `m_extra_config` again over the plate config, without
+    /// recording preset edits. `filament_colour` has left `m_extra_config` by then (`:3872`).
+    pub(crate) fn reapply_plate_cli_overrides(
+        &mut self,
+        overrides: &ConfigOverrides,
+    ) -> Result<(), SliceError> {
+        let values: BTreeMap<_, _> = overrides
+            .raw_entries()
+            .filter(|(key, _)| *key != "filament_colour")
+            .map(|(key, value)| (key.clone(), value))
+            .collect();
+        deserialize_config_values_ref_with_overrides(&values, overrides)
+            .map_err(SliceError::InvalidInput)?
+            .apply_present(&mut self.settings);
+        self.documents.project_settings_raw.extend(values);
+        Ok(())
     }
 
     pub(crate) fn apply_assembly_plate_settings(
