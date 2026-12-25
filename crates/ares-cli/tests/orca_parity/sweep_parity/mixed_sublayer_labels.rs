@@ -9,6 +9,21 @@ use std::{
 use super::{compare_slice, temp_root};
 use crate::runner::{OrcaRunner, repo_root};
 
+fn patch_model_settings(data: Vec<u8>, object_id: &str, pairs: &[(&str, &str)]) -> Vec<u8> {
+    let mut xml = String::from_utf8(data).unwrap();
+    let needle = format!("<object id=\"{object_id}\"");
+    let start = xml.find(&needle).expect("object tag present");
+    let pos = start + xml[start..].find('>').expect("object tag closes") + 1;
+    let mut inserted = String::new();
+    for (key, value) in pairs {
+        inserted.push_str(&format!(
+            "\n    <metadata key=\"{key}\" value=\"{value}\"/>"
+        ));
+    }
+    xml.insert_str(pos, &inserted);
+    xml.into_bytes()
+}
+
 fn patch_object_metadata(base: &[u8], object_id: &str, pairs: &[(&str, &str)]) -> Vec<u8> {
     let mut reader = zip::ZipArchive::new(Cursor::new(base)).unwrap();
     let mut out = Cursor::new(Vec::new());
@@ -20,18 +35,7 @@ fn patch_object_metadata(base: &[u8], object_id: &str, pairs: &[(&str, &str)]) -
             let mut data = Vec::new();
             file.read_to_end(&mut data).unwrap();
             if name == "Metadata/model_settings.config" {
-                let mut xml = String::from_utf8(data).unwrap();
-                let needle = format!("<object id=\"{object_id}\"");
-                let start = xml.find(&needle).expect("object tag present");
-                let pos = start + xml[start..].find('>').expect("object tag closes") + 1;
-                let mut inserted = String::new();
-                for (key, value) in pairs {
-                    inserted.push_str(&format!(
-                        "\n    <metadata key=\"{key}\" value=\"{value}\"/>"
-                    ));
-                }
-                xml.insert_str(pos, &inserted);
-                data = xml.into_bytes();
+                data = patch_model_settings(data, object_id, pairs);
             }
             let options = zip::write::SimpleFileOptions::default()
                 .compression_method(zip::CompressionMethod::Deflated);

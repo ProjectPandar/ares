@@ -9,6 +9,35 @@ use std::{
 use super::{compare_slice, temp_root};
 use crate::runner::{OrcaRunner, repo_root};
 
+fn patch_model_settings(data: Vec<u8>, object_id: &str, obj_pairs: &[(&str, &str)]) -> Vec<u8> {
+    let mut xml = String::from_utf8(data).unwrap();
+    let needle = format!("<object id=\"{object_id}\"");
+    let start = xml.find(&needle).expect("object tag present");
+    let close = start + xml[start..].find('>').expect("object tag closes") + 1;
+    let mut inserted = String::new();
+    for &(key, value) in obj_pairs {
+        let existing = format!("<metadata key=\"{key}\" value=\"");
+        if let Some(pos) = xml[close..].find(&existing) {
+            let abs = close + pos + existing.len();
+            let end = abs + xml[abs..].find('"').expect("attr closes");
+            xml.replace_range(abs..end, value);
+        } else {
+            inserted.push_str(&format!("\n  <metadata key=\"{key}\" value=\"{value}\"/>"));
+        }
+    }
+    xml.insert_str(close, &inserted);
+    xml.into_bytes()
+}
+
+fn patch_project_settings(data: &[u8], proj_pairs: &[(&str, &str)]) -> Vec<u8> {
+    let mut json: serde_json::Value = serde_json::from_slice(data).unwrap();
+    let map = json.as_object_mut().unwrap();
+    for &(key, value) in proj_pairs {
+        map.insert(key.to_owned(), serde_json::Value::String(value.to_owned()));
+    }
+    serde_json::to_vec_pretty(&json).unwrap()
+}
+
 fn patch_project(
     base: &[u8],
     object_id: &str,
@@ -25,31 +54,9 @@ fn patch_project(
             let mut data = Vec::new();
             file.read_to_end(&mut data).unwrap();
             if name == "Metadata/model_settings.config" {
-                let mut xml = String::from_utf8(data).unwrap();
-                let needle = format!("<object id=\"{object_id}\"");
-                let start = xml.find(&needle).expect("object tag present");
-                let close = start + xml[start..].find('>').expect("object tag closes") + 1;
-                let mut inserted = String::new();
-                for &(key, value) in obj_pairs {
-                    let existing = format!("<metadata key=\"{key}\" value=\"");
-                    if let Some(pos) = xml[close..].find(&existing) {
-                        let abs = close + pos + existing.len();
-                        let end = abs + xml[abs..].find('"').expect("attr closes");
-                        xml.replace_range(abs..end, value);
-                    } else {
-                        inserted
-                            .push_str(&format!("\n  <metadata key=\"{key}\" value=\"{value}\"/>"));
-                    }
-                }
-                xml.insert_str(close, &inserted);
-                data = xml.into_bytes();
+                data = patch_model_settings(data, object_id, obj_pairs);
             } else if name == "Metadata/project_settings.config" && !proj_pairs.is_empty() {
-                let mut json: serde_json::Value = serde_json::from_slice(&data).unwrap();
-                let map = json.as_object_mut().unwrap();
-                for &(key, value) in proj_pairs {
-                    map.insert(key.to_owned(), serde_json::Value::String(value.to_owned()));
-                }
-                data = serde_json::to_vec_pretty(&json).unwrap();
+                data = patch_project_settings(&data, proj_pairs);
             }
             let options = zip::write::SimpleFileOptions::default()
                 .compression_method(zip::CompressionMethod::Deflated);
