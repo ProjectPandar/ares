@@ -13,6 +13,7 @@ use crate::{
 };
 
 pub(crate) mod arrange;
+pub(crate) mod assemble;
 pub(crate) mod clone_objects;
 mod context;
 mod export_settings;
@@ -82,7 +83,8 @@ pub(super) async fn run(
     let plate_batch = multiple
         || selection > 1
         || (single_loaded_stl_slice && !args.arrange.disabled())
-        || clone_objects::active(args);
+        || clone_objects::active(args)
+        || !args.saved_transform.ordered().is_empty();
     let orient = args.orient == Some(1);
     let inputs::LoadedModels {
         mesh,
@@ -114,9 +116,17 @@ pub(super) async fn run(
     }
     let mut sliced_plate = SlicedPlate::default();
     let validation_warnings = context::ValidationWarnings::new();
+    #[cfg(target_os = "linux")]
     let mut log_validation_warning = validation_warnings.callback(pipe);
-    let context = crate::custom_gcodes::load_direct_stl(context::base(args), args, &output)?
-        .with_validation_warning(&mut log_validation_warning);
+    #[cfg(not(target_os = "linux"))]
+    let mut log_validation_warning = validation_warnings.callback();
+    let ordered_transforms = args.saved_transform.ordered().to_vec();
+    let context = crate::custom_gcodes::load_direct_stl(
+        context::base(args).with_cli_saved_transforms(&ordered_transforms),
+        args,
+        &output,
+    )?
+    .with_validation_warning(&mut log_validation_warning);
     let mut completed = Vec::new();
     let context = context.with_cli_path_conflict_check();
     let output_name = std::cell::OnceCell::new();
@@ -124,7 +134,12 @@ pub(super) async fn run(
     let limit = args.mstpp.last().copied().unwrap_or_default();
     let no_check = args.slice_no_check();
     let mut timer = None;
-    let plates = if !has_loaded_presets && !multiple && !mesh && args.export_settings.is_none() {
+    let plates = if models.is_empty()
+        && !has_loaded_presets
+        && !multiple
+        && !mesh
+        && args.export_settings.is_none()
+    {
         if selection > 1 {
             Vec::new()
         } else {
@@ -215,6 +230,7 @@ pub(super) async fn run(
                     orient,
                     (args.arrange.allow_rotations, args.arrange.align_to_y_axis),
                 ),
+                args.saved_transform.ordered(),
             )
             .map_err(|error| export_settings::settings_failure(error, args, &output, &destination));
             settings_export::write(&destination, &json?)?;

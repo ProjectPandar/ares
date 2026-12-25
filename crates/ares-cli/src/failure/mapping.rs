@@ -104,13 +104,14 @@ pub(crate) fn slice_error_to_failure_staged(
             selected_plate_index,
             "Invalid parameters to the slicer.",
         ),
-        SliceError::ColoredObjMissingFilaments | SliceError::ColoredObjFilamentColourOverride => {
-            CliFailure::invalid_parameters(
-                #[cfg(target_os = "linux")]
-                output,
-                String::new(),
-            )
-        }
+        SliceError::ColoredObjMissingFilaments
+        | SliceError::ColoredObjFilamentColourOverride
+        | SliceError::InvalidScaleRatio(_)
+        | SliceError::InvalidRotationAngle(_) => CliFailure::invalid_parameters(
+            #[cfg(target_os = "linux")]
+            output,
+            String::new(),
+        ),
         SliceError::FilamentSupportCount { .. } => CliFailure::invalid_preset_file(output),
         SliceError::FilamentSupportPaletteMismatch { .. } => CliFailure::config_file_error(
             #[cfg(target_os = "linux")]

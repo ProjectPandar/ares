@@ -82,7 +82,7 @@ impl ProjectVolume {
                 Point3d::new(point[0], point[1], point[2])
             })
             .collect();
-        ProjectVolume::new(
+        let mut volume = ProjectVolume::new(
             source_model_path.to_owned(),
             id,
             ProjectMesh::new(vertices, triangles, Vec::new()),
@@ -93,7 +93,9 @@ impl ProjectVolume {
                 Default::default(),
                 Transform3d::IDENTITY,
             ),
-        )
+        );
+        volume.source_provenance.offset = [Some(center[0]), Some(center[1]), Some(center[2])];
+        volume
     }
 }
 
@@ -180,6 +182,8 @@ impl Project {
         project
             .cli_used_filaments
             .clone_from(&self.cli_used_filaments);
+        project.cli_loaded_object_id = self.cli_loaded_object_id;
+        project.cli_saved_plate_count = self.cli_saved_plate_count;
         project
     }
 

@@ -191,7 +191,6 @@ pub(super) async fn run_direct(
         let metadata = args.model_metadata();
         match stl::import_models(
             models,
-            args.convert_unit,
             args.saved_transform.ordered(),
             obj_input,
             (&args.clone_objects, &args.load_filament_ids),

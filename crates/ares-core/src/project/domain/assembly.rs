@@ -1,4 +1,5 @@
 //! Model volume copying and fixed plate construction (`OrcaSlicer.cpp:732-760,823-1097,4911-4936`).
+mod assemble;
 mod list;
 
 use std::collections::HashMap;
@@ -8,7 +9,7 @@ use super::{
     ProjectObject, ProjectVolume, Transform3d, multipart::stl_volume, plate_selection,
 };
 use crate::{
-    MtlLookup, OrcaInt, SliceError,
+    MtlLookup, OrcaInt,
     options::{ObjectOptionOverrides, RegionOptionOverrides},
     project::obj,
 };
@@ -273,7 +274,7 @@ fn read_stl(file: AssemblyFile<'_>, name: &str, id: u32) -> Result<ProjectVolume
         .map_err(|error| AssemblyError::Data(format!("{}: {error}", file.path)))
 }
 
-fn set_volume_extruder(volume: &mut ProjectVolume, filament: i32) {
+pub(super) fn set_volume_extruder(volume: &mut ProjectVolume, filament: i32) {
     volume.region_overrides.extruder = Some(OrcaInt(filament));
 }
 
@@ -351,33 +352,6 @@ fn model(objects: Vec<ProjectObject>, plates: Vec<PlateMetadata>, names: Vec<Str
 }
 
 impl Project {
-    pub(crate) fn assemble_loaded_archive(&mut self) -> Result<(), SliceError> {
-        let mut volumes = Vec::new();
-        for source in std::mem::take(&mut self.objects) {
-            let extruder = source.region_overrides.extruder.map_or(0, |value| value.0);
-            for mut volume in source.volumes {
-                volume.id = volumes.len() as u32;
-                volume.mesh_preparation.key = volume.id as i32;
-                set_volume_extruder(&mut volume, extruder);
-                volumes.push(volume);
-            }
-        }
-        if volumes.is_empty() {
-            return Err(SliceError::InvalidInput(
-                "--assemble needs at least one input model".into(),
-            ));
-        }
-        self.objects
-            .push(object(1, "Assembly".into(), volumes, Default::default()));
-        self.models = vec![ProjectModel::new(String::new(), vec![1])];
-        self.initialize_plate(vec![identity(1)]);
-        self.documents.model_settings.plates.clear();
-        self.documents.plate_documents.clear();
-        self.documents.has_painted_layer_height_profile = false;
-        self.plates_custom_gcodes.clear();
-        Ok(())
-    }
-
     pub(crate) fn place_fixed_assembly_plates(&mut self, arranged: &[usize]) {
         let (cols, dimensions) = (
             plate_selection::compute_colum_count(self.plates.len()),
