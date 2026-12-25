@@ -125,3 +125,34 @@ fn options_near_their_defaults_match_native() {
     ];
     run_case("sweep-near-default-options-", argv, &runner);
 }
+
+// `PerimeterGenerator.cpp:3117-3135`: the wall overlap truncates after a round trip through
+// millimetres, which loses one unit for this spacing.
+#[test]
+fn infill_wall_overlap_truncates_like_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let parity = super::repo_root().join("tests/parity");
+    let profiles = parity.join("direct-stl-process-compatibility");
+    let argv = vec![
+        OsString::from("--outputdir"),
+        OsString::from("out"),
+        OsString::from("--slice"),
+        OsString::from("0"),
+        OsString::from("--load-settings"),
+        OsString::from(format!(
+            "{};{}",
+            profiles.join("machine.json").display(),
+            parity
+                .join("last-digit-differences/overlap-process.json")
+                .display()
+        )),
+        OsString::from("--load-filaments"),
+        profiles.join("filament.json").into_os_string(),
+        OsString::from("--arrange"),
+        OsString::from("1"),
+        parity.join("cube10.stl").into_os_string(),
+    ];
+    run_case("sweep-overlap-truncation-", argv, &runner);
+}
