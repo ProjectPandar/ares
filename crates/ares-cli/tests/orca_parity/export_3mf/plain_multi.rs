@@ -81,6 +81,8 @@ mod multi_second_routes;
 #[cfg(target_os = "linux")]
 #[path = "obj_export_routes.rs"]
 mod obj_export_routes;
+#[path = "object_options.rs"]
+mod object_options;
 #[cfg(target_os = "linux")]
 #[path = "option_matrix.rs"]
 mod option_matrix;
