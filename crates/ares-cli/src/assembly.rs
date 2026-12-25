@@ -141,11 +141,43 @@ pub(super) fn read(path: &Path) -> Result<Vec<u8>, AssemblyError> {
 }
 
 pub(super) fn read_list(path: &Path) -> Result<AssemblyList, AssemblyError> {
-    let bytes = read(path).map_err(|error| match error {
-        AssemblyError::Data(detail) => AssemblyError::Config(detail),
-        error => error,
+    let display = path.to_string_lossy();
+    let bytes = fs::read(path).map_err(|error| match error.kind() {
+        std::io::ErrorKind::NotFound => {
+            AssemblyError::Missing(format!("directory {display} not exist."))
+        }
+        _ => AssemblyError::Config(format!("{display}: {error}")),
     })?;
-    AssemblyList::from_json(&bytes)
+    AssemblyList::from_json_named(&bytes, &display)
+}
+
+pub(super) fn log_and_silence(
+    error: AssemblyError,
+    diagnostics: &mut crate::diagnostics::DiagnosticLog,
+    failure: impl FnOnce(AssemblyError) -> CliFailure,
+) -> CliFailure {
+    diagnostics.error(format_args!("{error}"));
+    failure(error).with_stderr(String::new())
+}
+
+pub(super) fn read_list_files<'a>(
+    paths: &[std::borrow::Cow<'a, str>],
+    files: &mut BTreeMap<std::borrow::Cow<'a, str>, Vec<u8>>,
+) -> Result<(), AssemblyError> {
+    for path in paths {
+        if files.contains_key(path) {
+            continue;
+        }
+        match fs::read(Path::new(path.as_ref())) {
+            Ok(bytes) => {
+                files.insert(path.clone(), bytes);
+            }
+            // OrcaSlicer.cpp:866 checks each object file inside construct_assemble_list.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(AssemblyError::Data(format!("{path}: {error}"))),
+        }
+    }
+    Ok(())
 }
 
 pub(super) async fn slice(
@@ -193,7 +225,7 @@ pub(super) async fn slice(
         .as_deref()
         .map(read_list)
         .transpose()
-        .map_err(failure)?;
+        .map_err(|error| log_and_silence(error, diagnostics, failure))?;
     let mut files = BTreeMap::new();
     let paths = list.as_ref().map_or_else(
         || {
@@ -204,10 +236,17 @@ pub(super) async fn slice(
         },
         |list| list.paths().map(std::borrow::Cow::Borrowed).collect(),
     );
-    // Read once per name but preserve order and duplicates in the positional model stream.
-    for path in &paths {
-        if !files.contains_key(path) {
-            files.insert(path, read(Path::new(path.as_ref())).map_err(failure)?);
+    if list.is_some() {
+        read_list_files(&paths, &mut files).map_err(failure)?;
+    } else {
+        // Read once per name but preserve order and duplicates in the positional model stream.
+        for path in &paths {
+            if !files.contains_key(path) {
+                files.insert(
+                    path.clone(),
+                    read(Path::new(path.as_ref())).map_err(failure)?,
+                );
+            }
         }
     }
     // OrcaSlicer.cpp:1744,1767,1919: only Bambu/Orca 3MFs disable default arrange.
@@ -226,9 +265,11 @@ pub(super) async fn slice(
     };
     let inputs = paths
         .iter()
-        .map(|path| AssemblyFile {
-            path,
-            bytes: &files[path],
+        .filter_map(|path| {
+            files.get(path).map(|bytes| AssemblyFile {
+                path,
+                bytes: bytes.as_slice(),
+            })
         })
         .collect::<Vec<_>>();
     let assembly = match &list {
@@ -240,12 +281,16 @@ pub(super) async fn slice(
         }),
     }
     .map_err(|error| {
-        if let AssemblyError::Invalid(message) | AssemblyError::Data(message) = &error
-            && message.starts_with("construct_assemble_list: ")
-        {
+        if matches!(
+            &error,
+            AssemblyError::Missing(message)
+                | AssemblyError::Invalid(message)
+                | AssemblyError::Data(message)
+                | AssemblyError::Config(message)
+                if message.starts_with("construct_assemble_list: ")
+        ) {
             // OrcaSlicer.cpp:823-1094 logs errors and returns a failure code without stderr.
-            diagnostics.error(format_args!("{message}"));
-            return failure(error).with_stderr(String::new());
+            return log_and_silence(error, diagnostics, failure);
         }
         failure(error)
     })?
