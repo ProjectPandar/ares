@@ -256,13 +256,13 @@ fn export_json(
         if upward {
             upward_report = crate::compatible_machine::export_upward(source, None)?;
         }
-        export_explicit(opened, request, diagnostics, warnings)?
+        export_explicit(opened, request, diagnostics, warnings, &upward_report)?
     } else if !opened.is_bbl_family_3mf() {
         let resources = crate::installed_resources::resolve(None)?;
         let catalog = crate::project_presets::load_resources_catalog(&resources)?;
         opened
             .export_settings_with_catalog(&catalog, request.overrides)
-            .map_err(|error| settings_export_failure(error, request, diagnostics))?
+            .map_err(|error| settings_export_failure(error, request, diagnostics, &[]))?
     } else {
         let presets = LoadSettingsRequest {
             settings: &[],
@@ -294,7 +294,7 @@ fn export_json(
                 catalog.as_ref(),
                 (request.uptodate, request.actions.skip_modified_gcodes),
             )
-            .map_err(|error| settings_export_failure(error, request, diagnostics))?
+            .map_err(|error| settings_export_failure(error, request, diagnostics, &upward_report))?
     };
     Ok((json, upward_report))
 }
@@ -303,10 +303,12 @@ fn settings_export_failure(
     error: SliceError,
     request: &SavedExport<'_>,
     log: Option<&mut DiagnosticLog>,
+    upward: &[String],
 ) -> CliFailure {
     match error {
         SliceError::PresetAdmission(_)
         | SliceError::ProcessNotCompatible
+        | SliceError::MachineSwitchDefaultProcess { .. }
         | SliceError::InvalidValuesInProject(_)
         | SliceError::InvalidPresetFile(_)
         | SliceError::FilamentSupportCount { .. }
@@ -317,12 +319,16 @@ fn settings_export_failure(
             {
                 log.process_not_compatible();
             }
+            let upward = matches!(error, SliceError::MachineSwitchDefaultProcess { .. })
+                .then(|| upward.to_vec())
+                .unwrap_or_default();
             slice_error_to_failure(
                 error,
                 request.report,
                 #[cfg(target_os = "linux")]
                 0,
             )
+            .with_upward_report(upward)
         }
         other => io::Error::other(other).into(),
     }
@@ -333,6 +339,7 @@ fn export_explicit(
     request: &SavedExport<'_>,
     mut log: Option<&mut DiagnosticLog>,
     warnings: Option<&mut crate::PositionalWarnings>,
+    upward: &[String],
 ) -> Result<Vec<u8>, CliFailure> {
     let files = {
         let mut ctx = crate::preset_sources::PresetReadContext::new(
@@ -360,22 +367,21 @@ fn export_explicit(
         &load_request,
         log.as_deref_mut(),
     )?;
-    match project.export_settings_with_load_settings(
-        &load_request,
-        request.enable_timelapse,
-        request.overrides,
-        (
-            refresh.as_ref(),
-            request.uptodate,
-            request.actions.skip_modified_gcodes,
-        ),
-    ) {
-        Ok(json) => Ok(json),
-        Err(error) => {
+    project
+        .export_settings_with_load_settings(
+            &load_request,
+            request.enable_timelapse,
+            request.overrides,
+            (
+                refresh.as_ref(),
+                request.uptodate,
+                request.actions.skip_modified_gcodes,
+            ),
+        )
+        .map_err(|error| {
             crate::preset_sources::log_preset_option_failure(&error, log.as_deref_mut());
-            Err(settings_export_failure(error, request, log))
-        }
-    }
+            settings_export_failure(error, request, log, upward)
+        })
 }
 
 pub(super) fn write(destination: &Path, json: &[u8]) -> Result<(), CliFailure> {
@@ -383,11 +389,8 @@ pub(super) fn write(destination: &Path, json: &[u8]) -> Result<(), CliFailure> {
         io::stdout().lock().write_all(json)?;
     } else {
         // ConfigBase::save_to_json serializes before replacing the destination.
-        let parent = destination
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-            .unwrap_or_else(|| Path::new("."));
-        let mut file = tempfile::NamedTempFile::new_in(parent)?;
+        let parent = destination.parent().filter(|p| !p.as_os_str().is_empty());
+        let mut file = tempfile::NamedTempFile::new_in(parent.unwrap_or_else(|| Path::new(".")))?;
         file.write_all(json)?;
         file.persist(destination).map_err(|error| error.error)?;
     }

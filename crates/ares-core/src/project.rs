@@ -57,7 +57,9 @@ pub use domain::{
     ProjectMesh, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType, StlUnit,
     pad_wipe_tower_positions,
 };
-pub(crate) use domain::{CliPlatePlacement, InstancePvs, ModelSnapshot, SelectedProfile};
+pub(crate) use domain::{
+    CliPlatePlacement, InstancePvs, ModelSnapshot, SelectedProfile, validate_saved_machine_switch,
+};
 pub(crate) use domain::{compute_colum_count, plate_dimensions, plate_origin_at};
 pub use export::{
     CliSavedSlicedProject, CliUnsliced3mf, SavedSlicedReplacement, export_3mf,

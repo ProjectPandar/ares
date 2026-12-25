@@ -83,6 +83,9 @@ pub(super) fn map_export_error(err: SliceError, mut ctx: ExportErrorContext<'_>)
                 .filament_support_palette_mismatch(support_count, palette_count);
             slice_failure(err, ctx.output, 0)
         }
+        SliceError::MachineSwitchDefaultProcess { .. } => {
+            slice_failure(err, ctx.version_report, 0).with_upward_report(ctx.upward_report)
+        }
         SliceError::PresetAdmission(_)
         | SliceError::InvalidPresetFile(_)
         | SliceError::FileVersionNotSupported

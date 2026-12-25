@@ -93,6 +93,12 @@ pub enum SliceError {
     /// whose embedded process `print_compatible_printers` does not contain
     /// the current printer's system name (`OrcaSlicer.cpp:2653-2654`).
     ProcessNotCompatible,
+    /// `OrcaSlicer.cpp:3466-3481`: machine-switch with changed extruder or
+    /// variant count requires the new machine's `default_print_profile` from
+    /// `<resources>/profiles/BBL/process_full/<profile>.json`.
+    MachineSwitchDefaultProcess {
+        profile: String,
+    },
     /// `CLI_MODIFIED_PARAMS_TO_PRINTER` (`Utils.hpp:66`): retained project
     /// printable dimensions exceed the loaded machine's dimensions
     /// (`OrcaSlicer.cpp:2563-2600`).

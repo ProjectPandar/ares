@@ -384,5 +384,8 @@ pub(crate) fn slice_error_to_failure_staged(
             output,
             error.to_string(),
         ),
+        SliceError::MachineSwitchDefaultProcess { profile } => {
+            super::preset_stages::machine_switch_default_process(&profile, output)
+        }
     }
 }

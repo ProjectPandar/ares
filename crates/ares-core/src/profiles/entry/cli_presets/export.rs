@@ -194,4 +194,32 @@ impl CliPresetProject {
             project.cli_filament_count(),
         )
     }
+
+    /// `OrcaSlicer.cpp:3466-3481`: validate machine-switch variant changes on
+    /// saved-project `--info` invocations that pass `--load-settings`.
+    pub fn validate_saved_load_settings(
+        &self,
+        request: &LoadSettingsRequest<'_>,
+    ) -> Result<(), SliceError> {
+        if request.settings.is_empty() && request.filaments.is_empty() {
+            return Ok(());
+        }
+        let Some(loaded) = self.loaded.as_deref().filter(|l| l.is_bbl_family_3mf()) else {
+            return Ok(());
+        };
+        let Some(embedded_raw) = loaded.embedded_raw() else {
+            return Ok(());
+        };
+        let (composed, names) = crate::profiles::load_settings::compose_project_load_settings(
+            (self.input.as_slice(), Some(embedded_raw)),
+            request,
+            false,
+        )?;
+        crate::project::validate_saved_machine_switch(
+            embedded_raw,
+            composed.profile.settings(),
+            &composed.raw,
+            &names,
+        )
+    }
 }
