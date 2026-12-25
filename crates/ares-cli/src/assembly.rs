@@ -204,12 +204,14 @@ pub(super) async fn slice(
             .get(path)
             .is_some_and(|bytes| ares_core::is_saved_project_input(bytes, path.as_ref()))
     });
-    let placement =
-        if directory.is_some() || (args.assemble && args.arrange != Some(0) && !first_saved_3mf) {
-            Placement::Arrange
-        } else {
-            Placement::None
-        };
+    let placement = if directory.is_some()
+        || (args.assemble
+            && (args.arrange == Some(1) || (args.arrange != Some(0) && !first_saved_3mf)))
+    {
+        Placement::Arrange
+    } else {
+        Placement::None
+    };
     let inputs = paths
         .iter()
         .map(|path| AssemblyFile {
