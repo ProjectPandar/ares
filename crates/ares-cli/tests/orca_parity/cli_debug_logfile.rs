@@ -12,6 +12,8 @@ mod early_refusal;
 mod hybrid;
 #[path = "cli_debug_logfile/invalid_tool.rs"]
 mod invalid_tool;
+#[path = "cli_debug_logfile/model_parent.rs"]
+mod model_parent;
 #[path = "cli_debug_logfile/no_check_validation.rs"]
 mod no_check_validation;
 #[path = "cli_debug_logfile/parent.rs"]
