@@ -63,25 +63,18 @@ pub(crate) fn run_direct_with_report(
                 args.orient.is_some_and(|value| value != 0) && !all_stl_or_plain,
                 "--orient",
             ),
-            (args.export_statistics, "--export-statistics"),
-            (args.mtcpp.is_some(), "--mtcpp"),
-            (args.enable_timelapse, "--enable-timelapse"),
-            (args.uptodate, "--uptodate"),
-            (args.uptodate_settings.is_some(), "--uptodate-settings"),
-            (args.uptodate_filaments.is_some(), "--uptodate-filaments"),
-            (args.load_defaultfila, "--load-defaultfila"),
-            (args.filament_map.is_some(), "--filament-map"),
-            (args.filament_nozzle_map.is_some(), "--filament-nozzle-map"),
-            (args.filament_volume_map.is_some(), "--filament-volume-map"),
-            (args.nozzle_volume_type.is_some(), "--nozzle-volume-type"),
             (
                 args.convert_unit && !all_stl && !plain_raw_convert && !plain_arranged_convert,
                 "--convert-unit",
             ),
         ],
     )?;
-    let technology =
-        crate::failure::technology_without_presets(args, &outputdir.join("result.stl"));
+    let report = outputdir.join("result.stl");
+    let technology = crate::failure::technology_without_presets(args, &report);
+    if args.selection.is_none() {
+        crate::direct_stl::repetitions::admit(args.repetitions, &report)?;
+    }
+    args.saved_transform.validate_scale(&report)?;
     let overrides = std::mem::take(&mut args.print_overrides);
     let strict_mode = args.strict_enabled();
     super::export(

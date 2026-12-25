@@ -192,6 +192,11 @@ fn info_text(
         Vec::new()
     };
     let models = admission.take_models(&report)?;
+    crate::failure::technology_without_presets(args, &report)?;
+    if args.selection.is_none() {
+        crate::direct_stl::repetitions::admit(args.repetitions, &report)?;
+    }
+    args.saved_transform.validate_scale(&report)?;
     let input_paths = args.inputs.clone();
     let mut text = String::new();
     for (model, input_path) in models.into_iter().zip(input_paths.iter()).rev() {
@@ -242,7 +247,6 @@ fn info_text(
             }
         }
     }
-    crate::failure::technology_without_presets(args, &report)?;
     Ok((text, upward_report))
 }
 

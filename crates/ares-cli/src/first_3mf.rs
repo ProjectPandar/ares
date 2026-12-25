@@ -172,12 +172,21 @@ pub(super) fn admit_direct(
         if args.inputs[0].exists() {
             crate::direct_stl::clone_objects::reject_first_3mf(args, &report)?;
         }
-        admit(
+        let admitted = admit(
             &args.inputs,
             args.allow_newer_file,
             args.project_actions.normative_check,
             Some(&report),
-        )?
+        )?;
+        if let Some(project) = admitted.project() {
+            crate::failure::reject_technology_mismatch(
+                project,
+                &args.print_overrides,
+                &args.inputs[0],
+                &report,
+            )?;
+        }
+        admitted
     } else {
         Admission::none()
     };
