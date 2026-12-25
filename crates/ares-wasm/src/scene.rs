@@ -23,23 +23,20 @@ struct SceneMetadata<'a> {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct SceneObject<'a> {
     id: u32,
     name: &'a str,
     filament: Option<i32>,
-    #[serde(rename = "enableSupport")]
     enable_support: Option<bool>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     options: BTreeMap<String, String>,
     volumes: Vec<SceneVolume<'a>>,
     instances: Vec<SceneInstance>,
-    #[serde(rename = "usedFilaments")]
     used_filaments: Vec<i32>,
     /// `ModelObject::is_mm_painted`: a model part has Color Painting.
-    #[serde(rename = "mmPainted")]
     mm_painted: bool,
     /// `ModelObject::is_cut`: valid cut information is attached.
-    #[serde(rename = "isCut")]
     is_cut: bool,
 }
 
@@ -59,6 +56,7 @@ struct SceneVolume<'a> {
     index_count: usize,
     /// `ModelVolume::is_splittable` (Model.cpp:2703-2710).
     splittable: bool,
+    is_cut_connector: bool,
 }
 
 #[derive(Serialize)]
@@ -244,6 +242,7 @@ fn pack_project_scene(
                             index_offset,
                             index_count: mesh.triangles().len() * 3,
                             splittable: volume.is_splittable(),
+                            is_cut_connector: volume.is_cut_connector(),
                         }
                     })
                     .collect();
@@ -346,6 +345,7 @@ fn model_scene(model: &Model) -> SceneData {
                 index_offset: 0,
                 index_count: vertex_count,
                 splittable: model.is_splittable(),
+                is_cut_connector: false,
             }],
             instances: vec![SceneInstance {
                 id: [1, 0, 0],

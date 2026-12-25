@@ -43,6 +43,17 @@ fn selection_triples(selection: Vec<usize>) -> Result<Vec<(usize, usize, usize)>
         .collect())
 }
 
+/// A refused part of a cut object goes to the worker as its `[object, volume]`, for the question
+/// that Native asks there.
+fn part_error(error: SliceError) -> JsValue {
+    match error {
+        SliceError::CutCorrespondence { object, part } => {
+            js_sys::Array::of2(&object.into(), &part.into()).into()
+        }
+        error => js_error(error),
+    }
+}
+
 pub(super) fn selection_pairs(selection: Vec<usize>) -> Result<Vec<(usize, usize)>, JsValue> {
     if !selection.len().is_multiple_of(2) {
         return Err(js_error(SliceError::InvalidInput(
@@ -123,21 +134,33 @@ impl PlaterSession {
         let selection = selection_triples(selection)?;
         self.session
             .cut_parts(&selection, &mut clipboard.clipboard)
-            .map_err(js_error)
+            .map_err(part_error)
     }
 
     /// "Delete Selected" of parts (`Plater::remove_selected` -> `Selection::erase`).
     #[wasm_bindgen(js_name = deleteVolumes)]
     pub fn delete_volumes(&mut self, selection: Vec<usize>) -> Result<(), JsValue> {
         let selection = selection_triples(selection)?;
-        self.session.delete_volumes(&selection).map_err(js_error)
+        self.session.delete_volumes(&selection).map_err(part_error)
     }
 
     /// The object list's Delete key on part rows (`ObjectList::remove`).
     #[wasm_bindgen(js_name = removeParts)]
     pub fn remove_parts(&mut self, selection: Vec<usize>) -> Result<(), JsValue> {
         let selection = selection_triples(selection)?;
-        self.session.remove_parts(&selection).map_err(js_error)
+        self.session.remove_parts(&selection).map_err(part_error)
+    }
+
+    /// "Invalidate cut info" (`ObjectList::invalidate_cut_info_for_object`).
+    #[wasm_bindgen(js_name = invalidateCutInfo)]
+    pub fn invalidate_cut_info(&mut self, object: usize) -> Result<(), JsValue> {
+        self.session.invalidate_cut_info(object).map_err(js_error)
+    }
+
+    /// "Delete all connectors" (`ObjectList::delete_all_connectors_for_object`).
+    #[wasm_bindgen(js_name = deleteAllConnectors)]
+    pub fn delete_all_connectors(&mut self, object: usize) -> Result<(), JsValue> {
+        self.session.delete_all_connectors(object).map_err(js_error)
     }
 
     /// Paste of copied parts into an instance (`Selection::paste_volumes_from_clipboard`).
