@@ -12,6 +12,7 @@ pub(crate) struct PreparationContext {
     pub(super) colour_override: bool,
     pub(super) current_volume_types: Vec<NozzleVolumeType>,
     pub(crate) sparse_filament_slots: bool,
+    pub(super) filament_count: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -64,6 +65,11 @@ impl PreparationContext {
         }
     }
 
+    /// Sets the project's logical filament count (`OrcaSlicer.cpp:1893,2528-2529`).
+    pub(crate) fn bind_filament_count(&mut self, count: usize) {
+        self.filament_count = Some(count);
+    }
+
     /// Captures the pre-CLI-extra nozzle count (`OrcaSlicer.cpp:3337`) from
     /// the merged loaded config before `m_extra_config` applies (`:4168`).
     pub(crate) fn bind_loaded_nozzle_count(
@@ -111,6 +117,7 @@ impl PreparationContext {
             colour_override: overrides.contains_key("filament_colour"),
             current_volume_types: types,
             sparse_filament_slots: false,
+            filament_count: None,
         }
     }
 }

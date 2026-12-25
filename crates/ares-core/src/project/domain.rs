@@ -113,6 +113,8 @@ pub struct Project {
     next_volume_id: u32,
     /// `OrcaSlicer.cpp:1674,1936`: positive `--load-filament-ids` of non-BBL inputs.
     pub(in crate::project) cli_used_filaments: std::collections::BTreeSet<i32>,
+    /// `OrcaSlicer.cpp:1893,2528-2529`: logical filament count resolved by CLI profile loading.
+    pub(in crate::project) cli_filament_count: Option<usize>,
 }
 
 impl Project {
@@ -154,6 +156,7 @@ impl Project {
             next_object_id,
             next_volume_id,
             cli_used_filaments: Default::default(),
+            cli_filament_count: None,
         }
     }
 

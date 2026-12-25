@@ -341,6 +341,7 @@ pub(super) async fn run_direct(
                 slice_failure(err, &output, 0)
             }
             SliceError::PresetAdmission(_)
+            | SliceError::LoadedFilamentsExceedProject { .. }
             | SliceError::FileVersionNotSupported
             | SliceError::PostProcessNotSupported
             | SliceError::UnsupportedPresetSource { .. } => crate::failure::slice_error_to_failure(

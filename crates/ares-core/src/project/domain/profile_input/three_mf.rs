@@ -294,6 +294,8 @@ impl Project {
         // The plater keeps the key; the CLI creates it only for a BBL-family 3MF.
         let upward = full_fff_config.is_some() || project.documents.bbl_family_3mf;
         project.initialize_cli_loaded_project_config(filament_count, upward);
+        project.bind_cli_filament_count(filament_count);
+        preparation.bind_filament_count(filament_count);
         Ok((project, preparation))
     }
 }

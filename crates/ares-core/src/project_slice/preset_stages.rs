@@ -24,7 +24,9 @@ pub(crate) fn run(
     }
     let raw = &project.documents().project_settings_raw;
     let mut settings = project.settings().clone();
-    if let Some(grown) = flush_matrix::prepare_palette(&mut settings, raw)? {
+    if let Some(grown) =
+        flush_matrix::prepare_palette(&mut settings, raw, Some(project.cli_filament_count()))?
+    {
         let mut context =
             flush_matrix::PreparationContext::capture(&ProjectSettingsRaw::default(), overrides)?;
         context.sparse_filament_slots = true;
