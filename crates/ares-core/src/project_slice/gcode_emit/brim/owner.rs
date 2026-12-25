@@ -94,9 +94,22 @@ pub(super) fn finalize_areas(
             }
         }
     }
+    let shift = plate_shift(traversal);
+    let has_shift = shift != Point::new(0, 0);
     let owner_area_bounds = areas
         .iter()
-        .map(|area| area.as_ref().and_then(Area::bounds))
+        .map(|area| {
+            area.as_ref().and_then(Area::bounds).map(|bbox| {
+                if has_shift {
+                    BoundingBox::new(
+                        Point::new(bbox.min().x() + shift.x(), bbox.min().y() + shift.y()),
+                        Point::new(bbox.max().x() + shift.x(), bbox.max().y() + shift.y()),
+                    )
+                } else {
+                    bbox
+                }
+            })
+        })
         .collect();
     let mut infill_tasks = Vec::new();
     for area in areas.iter().flatten() {
@@ -128,12 +141,18 @@ pub(super) fn finalize_areas(
                 if entry.area.is_empty() {
                     continue;
                 }
-                let paths = infill_iter
+                let mut paths = infill_iter
                     .next()
                     .expect("each non-empty entry produced infill paths");
+                let entry_area = if has_shift {
+                    translate_paths(&mut paths, shift);
+                    translate(entry.area, shift)
+                } else {
+                    entry.area
+                };
                 instance_areas.push(InstanceArea {
                     copy: entry.copy,
-                    area: entry.area.clone(),
+                    area: entry_area.clone(),
                 });
                 if paths.is_empty() {
                     continue;
@@ -142,7 +161,7 @@ pub(super) fn finalize_areas(
                     copy: entry.copy,
                     paths,
                 });
-                area_all.extend(entry.area);
+                area_all.extend(entry_area);
             }
             if area_all.is_empty() || instances.is_empty() {
                 return None;
@@ -229,6 +248,29 @@ pub(super) struct PlateMasks<'a> {
     pub(super) object_islands: &'a mut Vec<ExPolygon>,
 }
 
+/// `Print.cpp:7135-7140`, `Brim.cpp:907-908,989-990`: scaled plate origin.
+fn plate_shift(traversal: &PreparedPostClassicTraversal) -> Point {
+    let (ox, oy) = traversal.project.plate_origin();
+    let scale = traversal.scale;
+    Point::new(
+        scale
+            .checked_scale(ox)
+            .expect("resolved plate origin has a scaled X offset"),
+        scale
+            .checked_scale(oy)
+            .expect("resolved plate origin has a scaled Y offset"),
+    )
+}
+
+fn translate_paths(paths: &mut [Vec<Point>], shift: Point) {
+    for path in paths {
+        for point in path {
+            *point = Point::new(point.x() + shift.x(), point.y() + shift.y());
+        }
+    }
+}
+
+/// `Print.cpp:7135-7140`, `Brim.cpp:69-93`: plate-local `shift_without_plate_offset`.
 fn instance_shifts(
     traversal: &PreparedPostClassicTraversal,
     object_index: usize,
@@ -236,12 +278,13 @@ fn instance_shifts(
     let (resolved, group) = traversal.print_object_config(object_index);
     let object = &traversal.project.objects()[resolved.source_object_index];
     let scale = traversal.scale;
+    let origin = plate_shift(traversal);
     let center = crate::project_slice::centering::center(object, group, scale)
         .expect("sliced object retains its raw center");
-    group
-        .instance_indices
-        .iter()
-        .map(move |&member| footprint::instance_shift(&object.instances()[member], center, scale))
+    group.instance_indices.iter().map(move |&member| {
+        let shift = footprint::instance_shift(&object.instances()[member], center, scale);
+        Point::new(shift.x() - origin.x(), shift.y() - origin.y())
+    })
 }
 
 /// `Brim.cpp:622-628`: translate into separate plate-wide clipping and contact collections.

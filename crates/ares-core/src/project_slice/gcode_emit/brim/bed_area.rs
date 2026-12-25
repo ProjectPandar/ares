@@ -15,7 +15,6 @@ use crate::{
     project_slice::{
         extrusion_islands::RegionToolUsage,
         perimeters::{classic::traversal::PreparedPostClassicTraversal, types::Flow},
-        state::global_bed_points,
     },
 };
 
@@ -132,11 +131,8 @@ pub(super) fn clip_plate(
     let scale = traversal.scale;
     let printer = &traversal.project.settings().printer.remaining;
     let bed = if printer.extruder_printable_area.0.is_empty() {
-        // Same printable-area coordinates as PrintVolume::new; O6 owns their frame.
-        let mut bed = polygon(
-            global_bed_points(&traversal.project, &printer.printable_area.0),
-            scale,
-        )?;
+        // Brim.cpp:669-675: Model::getBedPolygon() is plate-local.
+        let mut bed = polygon(printer.printable_area.0.iter().copied(), scale)?;
         if bed.area() < 0.0 {
             bed.reverse();
         }
@@ -146,7 +142,7 @@ pub(super) fn clip_plate(
             .as_chunks::<4>()
             .0
             .iter()
-            .map(|points| polygon(global_bed_points(&traversal.project, points), scale))
+            .map(|points| polygon(points.iter().copied(), scale))
             .collect::<Result<Vec<_>, _>>()?;
         let bed = if excluded.is_empty() {
             // Model.cpp:3263 skips diff() when there are no exclusion polygons.
@@ -175,7 +171,7 @@ pub(super) fn clip_plate(
             .extruder_printable_area
             .0
             .get(slot)
-            .map(|area| polygon(global_bed_points(&traversal.project, area), scale))
+            .map(|area| polygon(area.iter().copied(), scale))
             .transpose()?
     };
     if let Some(bed) = bed {
