@@ -33,6 +33,9 @@ pub(super) fn decode_preset_values(
                 crate::options::LexicalError::ScalarOverflow => {
                     SliceError::PresetScalarOverflow(key.clone())
                 }
+                crate::options::LexicalError::Invalid(message) => {
+                    SliceError::InvalidInput(format!("invalid Orca option {key}: {message}"))
+                }
                 error => SliceError::InvalidPresetFile(crate::PresetFileFailure::PresetOption(
                     crate::PresetOptionFailure {
                         key: key.clone(),

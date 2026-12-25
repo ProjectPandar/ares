@@ -92,6 +92,20 @@ pub async fn slice_with_load_settings_and_refresh(
         context,
     )
     .map(|processed| processed.gcode)
+    .map_err(public_preset_wire_error)
+}
+
+fn public_preset_wire_error(error: SliceError) -> SliceError {
+    match error {
+        SliceError::InvalidPresetFile(crate::PresetFileFailure::PresetOption(
+            crate::PresetOptionFailure {
+                key,
+                error: crate::options::LexicalError::Invalid(reason),
+                ..
+            },
+        )) if key.is_empty() => SliceError::InvalidInput(reason),
+        other => other,
+    }
 }
 
 pub(super) fn slice_load_settings_source(
