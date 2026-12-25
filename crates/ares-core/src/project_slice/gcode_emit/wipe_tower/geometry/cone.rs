@@ -1,6 +1,6 @@
 //! `WipeTower2::generate_support_cone_wall` and `get_wipe_tower_cone_base`.
 use super::super::writer::Writer;
-use super::{BoxCoordinates, Shape, scaled, unscaled};
+use super::{BoxCoordinates, Shape, new_scale, unscaled};
 use crate::{
     fill::rectilinear::{MonotonicFillParams, fill_monotonic_surface},
     geometry::{
@@ -88,7 +88,7 @@ impl Shape {
         let polygon = Polygon::new(
             points
                 .iter()
-                .map(|&(point, _)| scaled(point, scale))
+                .map(|&(point, _)| new_scale(point, scale))
                 .collect(),
         );
         let paths = if infill && self.width > 2.0 * spacing && self.depth > 2.0 * spacing {
