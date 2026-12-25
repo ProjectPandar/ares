@@ -356,8 +356,13 @@ pub(crate) fn connection(key: &str) -> bool {
 pub(in crate::profiles) fn direct_refresh_handle(
     catalog: &crate::PresetCatalogHandle,
     raw: &ProjectSettingsRaw,
-    skip_modified_gcodes: bool,
+    (skip_modified_gcodes, include_filaments): (bool, bool),
 ) -> Result<(ProjectSettingsRaw, bool), SliceError> {
+    let scope = if include_filaments {
+        RefreshScope::Project(None)
+    } else {
+        RefreshScope::ProjectMachineProcess(None)
+    };
     refresh(
         PresetLookup::CatalogHandle {
             catalog,
@@ -365,7 +370,7 @@ pub(in crate::profiles) fn direct_refresh_handle(
         },
         raw,
         false,
-        RefreshScope::Project(None),
+        scope,
     )
 }
 

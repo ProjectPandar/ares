@@ -187,13 +187,14 @@ pub use profiles::{
 };
 pub use project::is_bbl_family_3mf_input;
 pub use project::{
-    AmfLoadError, CliModel, CliSavedSlicedProject, CliTransformTarget, CliUnsliced3mf,
-    ConfigSubstitution, CustomGCodeInfo, CustomGCodeMode, ImportedStl, LayerConfigRange,
-    LoadStrategy, PlateMetadata, Point3d, Project, ProjectInstance, ProjectMesh, ProjectModel,
-    ProjectObject, ProjectVolume, ProjectVolumeType, SavedPrinterIdentity, SavedSlicedReplacement,
-    SavedStlExportOptions, StlArrangeOptions, StlExport, StlUnit, ThreeMfImport,
-    ThreeMfImportDecision, ThreeMfImportInfo, ThreeMfOrigin, Transform3d, UpwardMachineInput,
-    UpwardMachineSource, apply_cli_transforms, export_3mf, export_arranged_sliced_3mf,
+    AmfLoadError, AssembleExportRequest, CliAssembleExportRequest, CliModel, CliSavedSlicedProject,
+    CliTransformTarget, CliUnsliced3mf, ConfigSubstitution, CustomGCodeInfo, CustomGCodeMode,
+    ImportedStl, LayerConfigRange, LoadStrategy, PlateMetadata, Point3d, Project, ProjectInstance,
+    ProjectMesh, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType,
+    SavedPrinterIdentity, SavedSlicedReplacement, SavedStlExportOptions, StlArrangeOptions,
+    StlExport, StlUnit, ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo, ThreeMfOrigin,
+    Transform3d, UpwardMachineInput, UpwardMachineSource, apply_cli_transforms, export_3mf,
+    export_arranged_sliced_3mf, export_assembled_project_3mf, export_cli_assemble_3mf,
     export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
     export_imported_stl_3mf_with_orientation, export_imported_stl_3mf_with_overrides,
     export_imported_stl_3mf_with_refresh, export_imported_stl_models_3mf,
