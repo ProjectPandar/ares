@@ -4,13 +4,14 @@ mod initialize;
 mod markers;
 mod role_fans;
 
+pub(super) use feedrate::ResetToolState;
 pub(super) use role_fans::mark_belt_extrusion;
 
 use markers::strip_pressure_markers;
 
 use crate::options::PartCoolingFanRamp;
 
-const PART_FAN_MARKER: &[u8] = b";__ARES_PART_FAN_STATE__\n";
+pub(super) const PART_FAN_MARKER: &[u8] = b";__ARES_PART_FAN_STATE__\n";
 const ROLE_FAN_MARKER_PREFIX: &str = ";__ARES_ROLE_FAN_";
 
 pub(super) enum DeferredRoleFan {
@@ -49,8 +50,6 @@ pub(super) struct CoolingState {
     part_speed: Option<u8>,
     /// CoolingBuffer::m_current_fan_speed: requested percent before PWM clamping.
     current_part_speed: Option<u8>,
-    provisional_part_speed: u8,
-    pending_layer_index: Option<usize>,
     /// The layer the equalizer is holding back.
     equalized_layer_result: Option<(usize, bool)>,
     buffered_gcode: Vec<u8>,
@@ -71,40 +70,34 @@ pub(super) struct CoolingState {
 }
 
 impl CoolingState {
-    pub(super) fn reset_for_object(&mut self, writer: &super::motion::EmitState) {
+    pub(super) fn reset_for_object_state(&mut self, reset: ResetToolState) {
         // GCode.cpp:4704–4706: every sequential object resets the cooling
         // parser position, even when the next object keeps the same tool.
-        self.feedrate.reset_tool(writer);
+        self.feedrate.reset_tool_state(reset);
         self.part_speed = None;
         self.additional_speed = None;
         self.current_part_speed = None;
         self.belt_fan_off = false;
     }
 
-    pub(super) fn begin_layer(&mut self, output: &mut Vec<u8>, layer_index: usize) {
+    pub(super) fn process_layer_raw(
+        &mut self,
+        raw: Vec<u8>,
+        (layer_index, flush): (usize, bool),
+        extrusion_tools: &[usize],
+        output: &mut Vec<u8>,
+    ) {
         self.hybrid.begin_layer();
-        self.pending_layer_index = Some(layer_index);
-        self.provisional_part_speed = self
-            .ramp_for(self.feedrate.current_tool(), layer_index)
-            .speed_for_layer_time(layer_index, Some(0.0))
-            .unwrap_or(0);
-        output.extend_from_slice(PART_FAN_MARKER);
-    }
-
-    pub(super) const fn provisional_part_speed(&self) -> u8 {
-        self.provisional_part_speed
-    }
-
-    pub(super) fn finish_layer(&mut self, output: &mut Vec<u8>, layer_start: usize, flush: bool) {
+        for &tool in extrusion_tools {
+            self.hybrid.extrusion(tool);
+        }
         // Upstream pipeline order (GCode.cpp:3752): generator →
         // PressureEqualizer → CoolingBuffer → fan logic. The equalizer holds
         // each layer back until the next one arrives
         // (`PressureEqualizer.cpp:174-200`), so the cooling buffer runs one
         // layer behind; `finish` drains the last layer.
-        let layer_index = self.pending_layer_index.take().unwrap();
         if let Some(pass) = self.equalizer.as_mut() {
-            let previous = pass.process_layer(&String::from_utf8_lossy(&output[layer_start..]));
-            output.truncate(layer_start);
+            let previous = pass.process_layer(&String::from_utf8_lossy(&raw));
             let previous_result = self.equalized_layer_result.replace((layer_index, flush));
             self.flush_equalized_previous(output, previous, previous_result);
             return;
@@ -112,31 +105,23 @@ impl CoolingState {
         if self.buffered_gcode.is_empty() && flush && !self.belt_fan_off {
             let entry_tool = self.feedrate.current_tool();
             self.hybrid.fan(entry_tool);
-            let mut raw = std::mem::take(&mut self.rewritten_scratch);
-            raw.clear();
-            raw.extend_from_slice(&output[layer_start..]);
-            output.truncate(layer_start);
             let (layer_time, summary) = feedrate::prepare_layer(&raw, &mut self.feedrate);
             if raw.starts_with(PART_FAN_MARKER)
                 && !summary.has_mid_layer_toolchange
                 && !summary.has_extra_fan_markers
             {
-                let (part_speed, replacement) =
+                let (_, replacement) =
                     self.prepare_layer_fan_replacement(layer_index, entry_tool, layer_time);
                 output.reserve(raw.len() + replacement.len());
                 output.extend_from_slice(&replacement);
                 feedrate::append_prepared(&raw, PART_FAN_MARKER.len(), output, &mut self.feedrate);
-                self.finish_cooled_layer(layer_index, layer_time, part_speed);
-                raw.clear();
-                self.rewritten_scratch = raw;
+                self.finish_cooled_layer(layer_index, layer_time);
                 return;
             }
             let mut rewritten = std::mem::take(&mut self.buffered_gcode);
             rewritten.clear();
             rewritten.reserve(raw.len());
             feedrate::append_prepared(&raw, 0, &mut rewritten, &mut self.feedrate);
-            raw.clear();
-            self.rewritten_scratch = raw;
             self.emit_cooled_layer(
                 output,
                 &rewritten,
@@ -151,9 +136,7 @@ impl CoolingState {
             self.buffered_gcode = rewritten;
             return;
         }
-        self.buffered_gcode
-            .extend_from_slice(&output[layer_start..]);
-        output.truncate(layer_start);
+        self.buffered_gcode.extend_from_slice(&raw);
         if flush {
             self.flush_buffered_layer(output, layer_index, false);
         }
@@ -288,7 +271,7 @@ impl CoolingState {
         (part_speed, replacement)
     }
 
-    fn finish_cooled_layer(&mut self, layer_index: usize, layer_time: f32, part_speed: u8) {
+    fn finish_cooled_layer(&mut self, layer_index: usize, layer_time: f32) {
         // `CoolingBuffer.cpp:840-850`: after TYPE_SET_TOOL, the retained
         // baseline follows the last buffered tool of this layer.
         self.hybrid
@@ -299,7 +282,6 @@ impl CoolingState {
                 .speed_for_layer_time(layer_index, Some(f64::from(layer_time)))
                 .unwrap_or(0),
         );
-        self.provisional_part_speed = part_speed;
     }
 
     fn emit_cooled_layer(
@@ -327,7 +309,7 @@ impl CoolingState {
                 },
             );
         }
-        self.finish_cooled_layer(layer_index, layer_time, part_speed);
+        self.finish_cooled_layer(layer_index, layer_time);
     }
 
     /// The buffered tool's ramp (`EXTRUDER_CONFIG` in

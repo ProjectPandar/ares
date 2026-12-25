@@ -1,7 +1,4 @@
-use crate::project_slice::{
-    island_print_order::PreparedPostIslandPrintOrder,
-    perimeters::classic::traversal::PreparedPostClassicTraversal,
-};
+use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 use crate::{GenerationMetadata, SliceError};
 
 pub(crate) mod adaptive_pa;
@@ -15,7 +12,6 @@ mod emit_helpers;
 use emit_helpers::{append_layer_end_timelapse, layer_boundary_slices_rc, trailing_gcode_xy};
 mod cooling;
 pub(crate) mod expression;
-mod fan_chunks;
 mod fan_mover;
 mod file_start;
 mod filename;
@@ -35,6 +31,7 @@ mod nil_admission;
 mod object;
 mod object_mass;
 mod offset;
+mod pipeline;
 pub(in crate::project_slice) mod placeholders;
 mod preamble;
 mod pressure_advance;
