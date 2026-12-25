@@ -101,13 +101,36 @@ impl LoadedProfileProject {
     /// `OrcaSlicer.cpp:1895,3213,3344-3381`: an unmarked project under
     /// `--uptodate` writes the empty captured compatibility list.
     pub(crate) fn clear_print_compatible_printers(&mut self) -> Result<(), SliceError> {
+        self.apply_unmarked_uptodate_fields(true, false)
+    }
+
+    /// `OrcaSlicer.cpp:1895,3213,3344-3381,3511-3545,3836-3846,4255`: unmarked
+    /// `--uptodate` clears `print_compatible_printers` when no settings file is
+    /// loaded and resets `filament_self_index` / variant layout when no
+    /// filaments are loaded.
+    pub(crate) fn apply_unmarked_uptodate_fields(
+        &mut self,
+        clear_compatible: bool,
+        reset_filament_variants: bool,
+    ) -> Result<(), SliceError> {
+        if !clear_compatible && !reset_filament_variants {
+            return Ok(());
+        }
         let mut raw = match self.embedded_raw.clone() {
             Some(raw) => raw,
             None => self.project.documents().project_settings_raw.clone(),
         };
-        raw.insert_strings("print_compatible_printers", &[]);
-        self.sparse_settings
-            .insert_strings("print_compatible_printers", &[]);
+        for target in [&mut raw, &mut self.sparse_settings] {
+            if clear_compatible {
+                target.insert_strings("print_compatible_printers", &[]);
+            }
+            if reset_filament_variants {
+                let count = target.decoded_vector_len("filament_extruder_variant");
+                let indices = vec!["1".to_owned(); count];
+                target.insert_strings("filament_self_index", &indices);
+                target.normalize_filament_values_to_variants();
+            }
+        }
         let (resolved, settings) = settings::resolve(
             raw.clone(),
             &crate::ConfigOverrides::empty(),
