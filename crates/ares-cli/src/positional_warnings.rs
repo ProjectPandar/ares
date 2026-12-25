@@ -4,11 +4,19 @@ use ares_core::ConfigSubstitution;
 
 #[derive(Default)]
 pub(super) struct PositionalWarnings {
+    sealed: bool,
     #[cfg(target_os = "linux")]
     report: Option<(PathBuf, Vec<crate::result_json::CliWarning>)>,
 }
 
 impl PositionalWarnings {
+    /// Prevent duplicate stderr and `result.json` emission when a multi-action
+    /// command (`--info` + export) re-opens inputs or presets after reporting once
+    /// (`OrcaSlicer.cpp:1992,2263,6330-6340`).
+    pub(super) fn seal(&mut self) {
+        self.sealed = true;
+    }
+
     /// OrcaSlicer.cpp:1992: report the admitted positional project's load substitutions
     /// before any action runs. Linux keeps the same ordered records for the exit report.
     pub(super) fn record(
@@ -17,7 +25,7 @@ impl PositionalWarnings {
         output: &Path,
         substitutions: &[ConfigSubstitution],
     ) {
-        if substitutions.is_empty() {
+        if self.sealed || substitutions.is_empty() {
             return;
         }
         let path = resolve_input(input);
@@ -29,13 +37,30 @@ impl PositionalWarnings {
         self.record_substitutions(&file, output, substitutions);
     }
 
+    /// `OrcaSlicer.cpp:2263`: report one resolved preset file's substitutions once.
+    pub(super) fn record_preset(
+        &mut self,
+        file: &str,
+        output: &Path,
+        substitutions: &[ConfigSubstitution],
+    ) {
+        if self.sealed || substitutions.is_empty() {
+            return;
+        }
+        eprint!(
+            "{}",
+            crate::failure::substitution_warnings(file, substitutions)
+        );
+        self.record_substitutions(file, output, substitutions);
+    }
+
     pub(super) fn record_substitutions(
         &mut self,
         file: &str,
         output: &Path,
         substitutions: &[ConfigSubstitution],
     ) {
-        if substitutions.is_empty() {
+        if self.sealed || substitutions.is_empty() {
             return;
         }
         #[cfg(target_os = "linux")]

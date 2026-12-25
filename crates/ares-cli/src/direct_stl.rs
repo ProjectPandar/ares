@@ -212,7 +212,8 @@ pub(super) async fn run(
             }]
         }
     } else {
-        let (settings_files, filament_files) = inputs::read_presets(args, &output, warnings)?;
+        let (settings_files, filament_files, loaded_sources) =
+            inputs::read_presets(args, &output, warnings)?;
         let settings = as_load_settings_files(&settings_files);
         let mut filaments = as_load_settings_files(&filament_files);
         if args.load_defaultfila && !filaments.is_empty() {
@@ -225,14 +226,6 @@ pub(super) async fn run(
                 *file = first;
             }
         }
-        let loaded_sources = crate::preset_sources::sources_for_slice(
-            args.datadir.as_deref(),
-            (&settings, &filaments),
-            Some(&mut args.diagnostics),
-            &output,
-            #[cfg(target_os = "linux")]
-            0,
-        )?;
         crate::downward::reject_stl_targets(&args.project_actions, &output)?;
         if let Some(destination) = args.export_settings.clone() {
             let json = ares_core::export_stl_settings(

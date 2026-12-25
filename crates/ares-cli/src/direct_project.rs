@@ -54,7 +54,12 @@ pub(super) async fn run(
     )?;
     let input = &args.inputs[0];
     crate::slice_order::before_slice(args, &output)?;
+    let info_text =
+        guards::saved_project_info(preloaded_project.as_ref(), &bytes_arc, input, args, &output)?;
     if args.actions.help_between_info_and_slice() {
+        if let Some(text) = &info_text {
+            crate::cli_info::print_text(text)?;
+        }
         crate::args::print_help();
     }
     let context = context::base(args)
@@ -69,7 +74,7 @@ pub(super) async fn run(
         let output_name = RefCell::new(None);
         let input_file = input.file_name().and_then(|n| n.to_str()).unwrap_or("");
         let context = with_output(context, (input_file, &output), &output_name);
-        return slice_plates::run(
+        slice_plates::run(
             PlateOptions {
                 input,
                 directory,
@@ -116,7 +121,9 @@ pub(super) async fn run(
                 warnings,
                 &output_name,
             ),
-        );
+        )?;
+        guards::print_deferred_info(args, info_text.as_deref())?;
+        return Ok(());
     }
     let map_err = |error| errors::project_load(error, (input, &output), selected_plate);
     let input_filename = input
@@ -376,6 +383,7 @@ pub(super) async fn run(
     )?;
     let mut completed = Vec::new();
     crate::slice_order::after_slice(args, &output, plate, &sliced_plate, &mut completed)?;
+    guards::print_deferred_info(args, info_text.as_deref())?;
     #[cfg(target_os = "linux")]
     context::write_success(
         args,

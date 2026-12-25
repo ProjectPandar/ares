@@ -133,6 +133,7 @@ pub(super) async fn dispatch_none(
             || direct.export_stls.is_some()
         {
             print_info_only(&mut direct, warnings, admission)?;
+            warnings.seal();
             direct.info = false;
         } else {
             return run(direct, warnings, admission);
@@ -178,6 +179,7 @@ fn info_text(
             ExportPresets::load_stl(args, &report, Some(warnings)).map_err(with_upward)?
         } else {
             let mut ctx = crate::preset_sources::PresetReadContext::new(
+                args.datadir.as_deref(),
                 &report,
                 Some(&mut args.diagnostics),
                 Some(warnings),
@@ -335,9 +337,10 @@ pub(super) fn run_export_stl_with_info(
 ) -> Result<(), CliFailure> {
     if args.info {
         print_info_only(args, warnings, admission)?;
+        warnings.seal();
         args.info = false;
     }
-    crate::export_stl::run_direct(args, admission)
+    crate::export_stl::run_direct(args, warnings, admission)
 }
 
 pub(super) fn run(

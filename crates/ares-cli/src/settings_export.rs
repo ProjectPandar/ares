@@ -336,6 +336,7 @@ fn export_explicit(
 ) -> Result<Vec<u8>, CliFailure> {
     let files = {
         let mut ctx = crate::preset_sources::PresetReadContext::new(
+            request.datadir,
             request.report,
             log.as_deref_mut(),
             warnings,
