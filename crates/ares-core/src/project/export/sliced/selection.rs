@@ -87,12 +87,14 @@ impl CliSavedSlicedProject<'_> {
             .map(|(index, object)| (object.id(), index))
             .collect::<BTreeMap<_, _>>();
         let missing = || invalid("sliced object is missing from the saved export scope");
-        let membership = full
+        // A file without plate records gets its plate when the slice starts.
+        let plated = crate::plater::initialize_slice_plates(full.copy_for_slice());
+        let membership = plated
             .plates()
             .iter()
             .filter(|plate| selected.is_none_or(|id| id == plate.id()))
             .map(|plate| {
-                let view = full.plate_view(plate.id(), selected.is_some())?;
+                let view = plated.plate_view(plate.id(), selected.is_some())?;
                 let indices = view
                     .objects()
                     .iter()
@@ -107,7 +109,7 @@ impl CliSavedSlicedProject<'_> {
         let instances = full
             .objects()
             .iter()
-            .map(|object| object.instances().len() as u32 + object.split_allocation_extra())
+            .map(|object| object.instances().len() as u32 + object.split_allocation.unwrap_or(0))
             .sum();
         let is_bbl = self.loaded.is_bbl_family_3mf();
         // `OrcaSlicer.cpp:5620-5622` (arrange branch) default-constructs
@@ -223,6 +225,10 @@ impl CliSavedSlicedProject<'_> {
                 }
                 if arranged {
                     apply_arranged_transforms(&mut model, &archive);
+                } else if plate_count == 0 {
+                    // Only a restored plate, shrinking (OrcaSlicer.cpp:5617) or arranging
+                    // assigns the instances to a plate.
+                    archive.plate_instances.clear();
                 }
                 let count = archive.objects.len() as u32;
                 publish(&processed.gcode, &report)?;

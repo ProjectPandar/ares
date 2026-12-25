@@ -5,7 +5,7 @@ use super::{
     geometry::{Object, Part},
 };
 use crate::project::facets_annotation::FacetsAnnotation;
-use crate::{Project, ProjectVolume, ProjectVolumeType};
+use crate::{Project, ProjectVolume};
 
 #[derive(Clone, Copy)]
 struct Slot {
@@ -87,12 +87,9 @@ impl MeshResources {
             let mut slots = Vec::with_capacity(object.volumes().len());
             let mut next_offset = 0;
             for volume in object.volumes() {
-                let non_ordinary = volume.volume_type() != ProjectVolumeType::ModelPart;
-                let keep_fresh =
-                    route == Route::Selection || (route == Route::Saved && non_ordinary);
                 let slot = match slot_for(volume, index, next_offset, &mut owners, route) {
                     Some(slot) => slot,
-                    None if keep_fresh => Slot::fresh(next_offset),
+                    None if route == Route::Selection => Slot::fresh(next_offset),
                     None => return None,
                 };
                 next_offset += u32::from(slot.fresh);
@@ -161,12 +158,7 @@ fn facets(volume: &ProjectVolume) -> [&FacetsAnnotation; 4] {
 
 fn is_shareable_part(volume: &ProjectVolume, route: Route) -> bool {
     // Plain components reference meshes in the start part itself.
-    (route == Route::Plain || volume.source_model_path() != MODEL)
-        && volume.volume_type() == ProjectVolumeType::ModelPart
-        && (route != Route::Selection
-            || facets(volume)
-                .into_iter()
-                .all(|annotation| annotation.mapping.is_empty()))
+    route == Route::Plain || volume.source_model_path() != MODEL
 }
 
 struct Resource {

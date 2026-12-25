@@ -37,12 +37,15 @@ impl ProjectVolume {
 }
 
 pub(crate) fn materialize_meshes(objects: &mut [ProjectObject]) {
-    // Importer m_objects is an ordered map; output/build order is independent.
+    // Split copies are generated first (bbs_3mf.cpp:2177), then the ordered
+    // map m_objects; output/build order is independent.
     let mut order = (0..objects.len()).collect::<Vec<_>>();
-    order.sort_by(|&a, &b| {
-        (objects[a].source_model_path(), objects[a].id())
-            .cmp(&(objects[b].source_model_path(), objects[b].id()))
-    });
+    // `None` keeps the copies first, in their creation order.
+    let key = |index: usize| {
+        let object = &objects[index];
+        (!object.is_split_copy()).then(|| (object.source_model_path(), object.id()))
+    };
+    order.sort_by(|&a, &b| key(a).cmp(&key(b)));
     let mut owners = BTreeMap::new();
     for index in order {
         for volume in &mut objects[index].volumes {

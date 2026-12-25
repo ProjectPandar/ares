@@ -164,7 +164,7 @@ pub(super) async fn export_stl(
         log.project_slice_error(None, 1, &error);
         return Err(error);
     }
-    let first_object_id = ares_core::print_object_id(1, 1, false, !arrange_disabled);
+    let first_object_id = ares_core::print_object_id(1, 1, !arrange_disabled);
     ares_core::export_sliced_3mf(
         &[],
         filename,

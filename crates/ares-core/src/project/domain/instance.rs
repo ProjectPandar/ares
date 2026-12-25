@@ -61,6 +61,22 @@ impl ProjectInstance {
         }
     }
 
+    /// The instance `ModelObject::add_instance(const ModelInstance&)` puts on a
+    /// split copy: it has no saved label, and the new object drops automatically.
+    pub(in crate::project) fn into_split_copy(self, identity: [u32; 3]) -> Self {
+        Self {
+            object_id: identity[0],
+            instance_id: identity[1],
+            label: InstanceLabel::Allocated(identity[2], None),
+            auto_drop: true,
+            ..self
+        }
+    }
+
+    pub(in crate::project) fn set_auto_drop(&mut self, auto_drop: bool) {
+        self.auto_drop = auto_drop;
+    }
+
     /// `ModelInstance(ModelObject*, const ModelInstance&)` (`Model.hpp:1569-1576`): copies the
     /// transformation, assemble frame, printable flag and object auto-drop, resets the print-volume
     /// state to Inside, and gives the copy a fresh identity.

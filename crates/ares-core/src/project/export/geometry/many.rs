@@ -30,11 +30,10 @@ pub(crate) fn load_many_with_presets(
     let PreparedPlain {
         project: first_project,
         bbl_family,
-        copy_count,
         embedded,
         ..
     } = first;
-    let mut spans = vec![(first_count, copy_count)];
+    let mut spans = vec![first_count];
     let mut last_bbl_family = bbl_family;
     let mut input_keys: Vec<Vec<Vec<i32>>> = vec![object_sharing_keys(first_project.objects())];
     let mut models = Vec::with_capacity(inputs.len());
@@ -48,7 +47,7 @@ pub(crate) fn load_many_with_presets(
             return Err(crate::SliceError::FileListInvalidOrder);
         }
         last_bbl_family = prepared.bbl_family;
-        spans.push((prepared.project.objects().len(), prepared.copy_count));
+        spans.push(prepared.project.objects().len());
         input_keys.push(object_sharing_keys(prepared.project.objects()));
         origins.extend(
             (0..prepared.project.objects().len())
@@ -56,8 +55,8 @@ pub(crate) fn load_many_with_presets(
         );
         models.push(crate::CliModel::Plain(Box::new(prepared.project), None));
     }
-    let split_copies: u32 = spans.iter().map(|(_, copies)| *copies as u32).sum();
-    let mut project = crate::Project::from_cli_models_with_splits(models, split_copies);
+    let split_allocations = models.iter().map(crate::CliModel::split_allocations).sum();
+    let mut project = crate::Project::from_cli_models_with_splits(models, split_allocations);
     let mut next_key = 0_i32;
     let mut object_index = 0_usize;
     for keys_in_input in &input_keys {
@@ -82,7 +81,6 @@ pub(crate) fn load_many_with_presets(
         ground: !last_bbl_family,
         published: false,
         fresh: Some(fresh),
-        copy_count: 0,
         obj_offsets: false,
         source_origins: Some(&origins),
     })

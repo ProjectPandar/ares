@@ -14,7 +14,7 @@ pub(super) fn collect_volumes(
     root: &ObjectIdentity,
     parts: &[PartSettings],
     object_name: &str,
-    saved_filament_limit: Option<i32>,
+    filament_limit: i32,
 ) -> Result<(Vec<ProjectVolume>, BTreeSet<String>), SliceError> {
     let mut pending = VecDeque::from([(
         graph.import_namespace(&root.0).to_owned(),
@@ -70,9 +70,7 @@ pub(super) fn collect_volumes(
         mesh.validate_indices()?;
         let mut selected = volume_metadata::select(parts, output.len(), object.id)?;
         // bbs_3mf.cpp:2386-2400 clamps multi-volume part extruders.
-        if let Some(max_filament_id) = saved_filament_limit {
-            normalize_loaded_extruder(&mut selected.region_overrides.extruder, max_filament_id);
-        }
+        normalize_loaded_extruder(&mut selected.region_overrides.extruder, filament_limit);
         selected.name = volume_name(selected.name, object_name, &mut unnamed_count);
         let prepared = mesh_prepare::prepare(
             mesh,

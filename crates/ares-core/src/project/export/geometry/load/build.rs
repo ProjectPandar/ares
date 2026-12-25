@@ -209,7 +209,6 @@ pub(in crate::project::export) struct FinishPlainLoad<'a> {
     pub(in crate::project::export) ground: bool,
     pub(in crate::project::export) published: bool,
     pub(in crate::project::export) fresh: Option<std::collections::BTreeSet<(u32, usize)>>,
-    pub(in crate::project::export) copy_count: usize,
     pub(in crate::project::export) obj_offsets: bool,
     pub(in crate::project::export) source_origins: Option<&'a [(String, i32)]>,
 }
@@ -227,7 +226,6 @@ pub(in crate::project::export) fn finish_plain_load(
         ground,
         published,
         fresh,
-        copy_count,
         obj_offsets,
         source_origins,
     } = inputs;
@@ -265,7 +263,7 @@ pub(in crate::project::export) fn finish_plain_load(
     } else {
         (project, std::collections::BTreeMap::new())
     };
-    let fresh = fresh.unwrap_or_else(|| fresh_volumes(project.objects(), copy_count));
+    let fresh = fresh.unwrap_or_else(|| fresh_volumes(project.objects()));
     build_plain_load(
         project,
         PlainBuildInputs {
