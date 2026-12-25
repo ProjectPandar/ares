@@ -4,6 +4,8 @@ use std::io::{Cursor, Read, Write};
 
 use super::{FOUR_PLA_PROJECT, NativeCase, OrcaRunner};
 
+#[path = "layered_placeholders/filament_columns.rs"]
+mod filament_columns;
 #[path = "layered_placeholders/process_columns.rs"]
 mod process_columns;
 
