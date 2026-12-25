@@ -252,9 +252,10 @@ impl<'a> Assembly<'a> {
             .map(|file| (file.path, *file))
             .collect::<HashMap<_, _>>();
         let mut objects: Vec<ProjectObject> = Vec::new();
-        let mut plate_models = Vec::new();
+        let mut plate_ranges = Vec::new();
         let mut names = Vec::new();
         let mut volume_id = 0;
+        let mut object_ids = super::object_id::ObjectIdCounter::assemble_list();
         let mut obj_colours = Vec::new();
         let mut filament_counts = Vec::new();
         let mut rng = obj::colour::Rng::new();
@@ -264,21 +265,37 @@ impl<'a> Assembly<'a> {
             let targets = list::AppendTargets {
                 objects: &mut objects,
                 volume_id: &mut volume_id,
+                object_ids: &mut object_ids,
                 all_colours: &mut obj_colours,
                 rng: &mut rng,
             };
             let filament_count =
                 list::append_plate_objects(targets, &files, plate, plate_index, resolver)?;
             filament_counts.push(filament_count);
-            let instances = objects[start..]
-                .iter()
-                .map(|object| identity(object.id()))
-                .collect();
-            let mut metadata = PlateMetadata::new(plate_index as u32 + 1, instances);
-            metadata.assembly_settings = assembly_settings;
-            plate_models.push(metadata);
+            plate_ranges.push((start, objects.len(), assembly_settings));
             names.push(plate.plate_name.clone());
         }
+        // OrcaSlicer.cpp:2034 allocates default instances after construct_assemble_list returns.
+        for object in &mut objects {
+            let label = object_ids.add_instance();
+            let instance =
+                ProjectInstance::new([object.id(), 0, label], true, true, Transform3d::IDENTITY);
+            object.instances[0] = instance.clone();
+            object.import_instances[0] = instance;
+        }
+        let plate_models = plate_ranges
+            .into_iter()
+            .enumerate()
+            .map(|(plate_index, (start, end, assembly_settings))| {
+                let instances = objects[start..end]
+                    .iter()
+                    .map(|object| [object.id(), 0, object.instances()[0].labeled_id()])
+                    .collect();
+                let mut metadata = PlateMetadata::new(plate_index as u32 + 1, instances);
+                metadata.assembly_settings = assembly_settings;
+                metadata
+            })
+            .collect();
         let model = Box::new(model(objects, plate_models, names));
         Ok(Self {
             source: AssemblySource::List(

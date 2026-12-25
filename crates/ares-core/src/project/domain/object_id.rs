@@ -95,6 +95,32 @@ impl ObjectIdCounter {
         self.0 += 2;
     }
 
+    /// `construct_assemble_list` (`OrcaSlicer.cpp:823-832`): `Model model` (+2) and
+    /// `Model temp_model` (+2).
+    pub(crate) const fn assemble_list() -> Self {
+        Self(2 + 2)
+    }
+
+    /// `temp_model.add_object(name, path, mesh)` (`OrcaSlicer.cpp:890`): 1 object + 1 volume.
+    pub(crate) fn add_assemble_list_stl(&mut self) {
+        self.add_object_volumes(1);
+    }
+
+    /// `Model obj_temp_model` (+2), `obj_temp_model.add_object` (+17), and
+    /// `temp_model.add_object(*temp_object)` (+18) (`OrcaSlicer.cpp:926-951`).
+    pub(crate) fn add_assemble_list_obj(&mut self) {
+        self.add_model();
+        self.add_object_volumes(1);
+        self.add_assemble_list_clone();
+    }
+
+    /// `Model::add_object(const ModelObject&)` (`Model.cpp:649-656`): 1 object + 1 volume +
+    /// layer height profile.
+    pub(crate) fn add_assemble_list_clone(&mut self) {
+        self.add_object_volumes(1);
+        self.add_layer_height_profile();
+    }
+
     pub(super) fn assemble_label(mut self, saved_plates: u32) -> u32 {
         // PartPlateList initializes one list/two plates and one Print (3 + 3),
         // then replaces each loaded saved plate with another PartPlate + Print.
