@@ -188,6 +188,9 @@ mod mixed_filament_cli_routes;
 #[path = "mixed_first_3mf_cli.rs"]
 mod mixed_first_3mf_cli;
 #[cfg(test)]
+#[path = "multi_3mf_first_plain_settings.rs"]
+mod multi_3mf_first_plain_settings;
+#[cfg(test)]
 #[path = "multi_3mf_plate_data.rs"]
 mod multi_3mf_plate_data;
 #[cfg(test)]
