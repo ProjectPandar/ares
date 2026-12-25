@@ -216,7 +216,8 @@ pub(super) fn export(
     .with_cli_slicedata_fallback(&log_slicedata)
     .with_cli_bed_reduction(&log_bed)
     .with_gcode_diagnostic(&log_gcode)
-    .with_validation_warning(&mut log_validation_warning);
+    .with_validation_warning(&mut log_validation_warning)
+    .with_orientation_diagnostic(&crate::orientation::print);
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
     #[cfg(target_os = "linux")]

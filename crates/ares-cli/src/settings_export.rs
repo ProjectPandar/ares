@@ -186,7 +186,7 @@ pub(super) fn run(
     )?;
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
-    write(destination, &json)?;
+    crate::direct_stl::export_settings::write_oriented(args, destination, &json)?;
     #[cfg(target_os = "linux")]
     crate::result_json::write_action_result(
         &report,
@@ -240,7 +240,8 @@ fn export_json(
     let context = request
         .actions
         .context(ares_core::SlicerContext::new(0))
-        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
+        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
+        .with_orientation_diagnostic(&crate::orientation::print);
     let post_process = opened
         .check_post_process(&context)
         .map_err(io::Error::other);
@@ -339,19 +340,14 @@ fn export_explicit(
     mut log: Option<&mut DiagnosticLog>,
     warnings: Option<&mut crate::PositionalWarnings>,
 ) -> Result<Vec<u8>, CliFailure> {
-    let files = {
-        let mut ctx = crate::preset_sources::PresetReadContext::new(
-            request.report,
-            log.as_deref_mut(),
-            warnings,
-        );
-        ExportPresets::load(
-            request.datadir,
-            request.load_settings.as_deref().unwrap_or_default(),
-            request.load_filaments.as_deref().unwrap_or_default(),
-            &mut ctx,
-        )?
-    };
+    let mut ctx =
+        crate::preset_sources::PresetReadContext::new(request.report, log.as_deref_mut(), warnings);
+    let files = ExportPresets::load(
+        request.datadir,
+        request.load_settings.as_deref().unwrap_or_default(),
+        request.load_filaments.as_deref().unwrap_or_default(),
+        &mut ctx,
+    )?;
     let settings = as_load_settings_files(&files.settings);
     let filaments = as_load_settings_files(&files.filaments);
     let load_request = files.request(&settings, &filaments, request.overrides);

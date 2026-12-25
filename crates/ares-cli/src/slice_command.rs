@@ -113,7 +113,8 @@ pub(super) async fn run(
         .project_actions
         .context(ares_core::SlicerContext::new(0))
         .with_allow_mix_temp(args.allow_mix_temp)
-        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
+        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
+        .with_orientation_diagnostic(&crate::orientation::print);
     if let Some(session) = &mut plugin_session {
         context = context.with_plugin_session(session);
     }

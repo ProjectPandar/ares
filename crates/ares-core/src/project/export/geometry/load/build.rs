@@ -257,8 +257,8 @@ pub(in crate::project::export) fn finish_plain_load(
             .objects()
             .iter()
             .any(|object| !object.volumes().is_empty());
-    if options.orient {
-        crate::plater::apply_cli_orientation(&mut project, None)?;
+    if options.orient.is_some() {
+        crate::plater::apply_cli_orientation(&mut project, None, options.orient)?;
     }
     let (mut project, orders) = if arrange_enabled {
         let overrides = crate::ConfigOverrides::default();

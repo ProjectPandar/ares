@@ -329,6 +329,7 @@ pub(crate) fn with_edited_profile_source<T>(
             downward: None,
             hub_ams: None,
             edits,
+            orientation_diagnostic: None,
         });
     }
     let selection = selection(selection_json)?;
@@ -374,5 +375,6 @@ pub(crate) fn with_edited_profile_source<T>(
         downward: None,
         hub_ams: None,
         edits,
+        orientation_diagnostic: None,
     })
 }
