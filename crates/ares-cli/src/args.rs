@@ -133,14 +133,14 @@ pub(crate) struct DirectSliceArgs {
     pub(crate) selection: Option<i32>,
     /// Repeat the model COUNT times. Counts at or below 1 leave it unchanged.
     #[arg(long, allow_hyphen_values = true, overrides_with = "repetitions",
-        requires = "selection", conflicts_with_all = ["export_3mf", "export_settings"])]
+        conflicts_with_all = ["export_3mf", "export_settings"])]
     pub(crate) repetitions: Option<i32>,
     /// Skip direct STL instances matching these loaded object IDs.
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true, requires = "selection",
+    #[arg(long, value_delimiter = ',', allow_hyphen_values = true,
         conflicts_with_all = ["export_3mf", "export_settings"])]
     pub(crate) skip_objects: Vec<i32>,
     /// One signed object count per STL input for direct slicing.
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true, requires = "selection",
+    #[arg(long, value_delimiter = ',', allow_hyphen_values = true,
         conflicts_with_all = ["export_3mf", "export_settings"])]
     pub(crate) clone_objects: Vec<i32>,
     /// Data directory for slicing and export preset lookup.
