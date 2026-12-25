@@ -1,4 +1,4 @@
-use std::{io, path::Path};
+use std::path::Path;
 
 use ares_core::{
     GenerationMetadata, LoadSettingsRequest, LoadSettingsSliceRequest, SliceError, SlicedPlate,
@@ -52,12 +52,8 @@ pub(super) async fn run(
     }
     args.diagnostics.startup_version();
     let filament_ids = FilamentIds::current(args);
-    if args.export_settings.is_some() && !export_settings::admit_export_input(args) {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "--export-settings requires a saved 3MF project or STL input",
-        )
-        .into());
+    if args.export_settings.is_some() {
+        export_settings::admit_export_input(args, &output)?;
     }
     if args.inputs.len() == 1 && args.inputs[0].extension().is_some_and(|ext| ext == "3mf") {
         if saved_slice && let Some(message) = args.saved_transform.take_ground_error() {
@@ -248,7 +244,7 @@ pub(super) async fn run(
             )
             .map_err(|error| export_settings::settings_failure(error, args, &output, &destination));
             if args.selection.is_none() {
-                settings_export::write(&destination, &json?)?;
+                settings_export::write(&destination, &json?, Some(&args.diagnostics))?;
                 #[cfg(target_os = "linux")]
                 crate::result_json::write_plate_batch(
                     &output,
@@ -261,7 +257,7 @@ pub(super) async fn run(
                 pipe.finish_project();
                 return Ok(());
             } else if export_before_slice {
-                settings_export::write(&destination, &json?)?;
+                settings_export::write(&destination, &json?, Some(&args.diagnostics))?;
             } else {
                 export_after = Some((destination, json));
             }
@@ -383,7 +379,7 @@ pub(super) async fn run(
         crate::cli_info::print_text(text)?;
     }
     if let Some((destination, json)) = export_after {
-        settings_export::write(&destination, &json?)?;
+        settings_export::write(&destination, &json?, Some(&args.diagnostics))?;
     }
     #[cfg(target_os = "linux")]
     pipe.finish();

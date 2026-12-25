@@ -247,7 +247,7 @@ pub(super) async fn run_direct(
             None,
         );
         let pending = crate::settings_export::prepare(args, &version_report, &overrides)?;
-        crate::settings_export::finish(pending)?;
+        crate::settings_export::finish(pending, Some(&args.diagnostics))?;
         project.export_with_refresh_and_overrides(
             (presets, &overrides),
             refresh.as_ref(),

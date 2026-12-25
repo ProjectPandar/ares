@@ -376,7 +376,7 @@ pub(super) fn run(
         };
         return Err(failure);
     }
-    crate::settings_export::finish(pending_export)?;
+    crate::settings_export::finish(pending_export, diagnostics.borrow().as_deref())?;
     publication::finish(
         (args.slicedata_conflict_after_slice, args.strict, selection),
         &result_path,

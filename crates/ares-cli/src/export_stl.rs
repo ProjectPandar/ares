@@ -14,9 +14,8 @@ mod routes;
 mod validate;
 pub(super) use routes::run_direct_with_report;
 pub(crate) use routes::{requested, run_direct};
-use validate::{
-    ExportRequest, load_presets, reject_unloadable_inputs, reject_unsupported, stl_failure,
-};
+pub(crate) use validate::reject_unloadable_inputs;
+use validate::{ExportRequest, load_presets, reject_unsupported, stl_failure};
 
 pub(super) fn run(
     args: &SliceArgs,

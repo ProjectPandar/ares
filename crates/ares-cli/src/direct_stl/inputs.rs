@@ -159,11 +159,14 @@ pub(super) fn load_models(
         let read_archive =
             model_loading && (multiple || args.convert_unit) && ext.as_deref() == Some("3mf");
         let read_amf = model_loading && ext.as_deref() == Some("amf");
+        let export_settings_mesh =
+            args.export_settings.is_some() && matches!(ext.as_deref(), Some("obj" | "amf"));
         if !read_obj
             && !read_drc
             && !read_archive
             && !read_amf
             && !matches!(ext.as_deref(), Some("stl" | "step" | "stp"))
+            && !export_settings_mesh
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
