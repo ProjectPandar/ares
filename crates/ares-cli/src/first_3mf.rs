@@ -194,6 +194,9 @@ pub(super) fn admit_direct(
 }
 
 pub(super) fn admit_slice(args: &crate::SliceArgs) -> Result<Admission, CliFailure> {
+    if args.options.is_some() {
+        return Ok(Admission::none());
+    }
     let report = args.outputdir.as_ref().map(|dir| dir.join("result.json"));
     let report = report.as_deref().unwrap_or_else(|| args.output());
     let exports = crate::export_stl::requested(args);
