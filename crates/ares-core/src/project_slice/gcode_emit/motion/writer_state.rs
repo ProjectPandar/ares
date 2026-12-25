@@ -57,8 +57,10 @@ pub(in crate::project_slice::gcode_emit) fn refresh_writer_state(
     if let Some(tower) = &state.wipe_tower {
         tower.insert_placeholders(config);
     }
-    if let Some(group) = &state.layered_group {
-        let layer_id = i32::try_from(state.layer_chunk_index).unwrap_or(i32::MAX);
+    // `GCode.cpp:3562,4129,6733-6734,10969`: `apply_print_config` restores
+    // `print.config().filament_map` before print start; layer-keyed updates
+    // take effect once `update_layer_related_config` runs after `change_layer`.
+    if let (Some(group), Some(layer_id)) = (&state.layered_group, state.installed_layer_heads) {
         config.insert(
             "filament_map",
             Value::List(

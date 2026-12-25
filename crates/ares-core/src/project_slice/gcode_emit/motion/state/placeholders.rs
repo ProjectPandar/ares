@@ -98,9 +98,11 @@ impl EmitState {
     /// `GCode::update_layer_related_config` (`GCode.cpp:10900-10918`).
     pub(in crate::project_slice::gcode_emit) fn install_layer_heads(&mut self) {
         if let Some(group) = &self.layered_group {
+            let layer_id = i32::try_from(self.layer_chunk_index).unwrap_or(i32::MAX);
+            self.installed_layer_heads = Some(layer_id);
             self.extruders.install_layer_heads(
                 group,
-                i32::try_from(self.layer_chunk_index).unwrap_or(i32::MAX),
+                layer_id,
                 &mut self.extruder,
                 self.options.single_extruder_multi_material,
             );
