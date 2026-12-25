@@ -23,10 +23,10 @@ fn loaded_machine_filament_map_sentinel_keeps_mixed_temperature_error() {
         ("int-max", json!(["1", i32::MAX.to_string()])),
     ] {
         for (route_label, route) in [
-            ("slice", &SLICE_0[..]),
+            ("slice", SLICE_0),
             (
                 "slice-export",
-                &["--slice", "0", "--export-3mf", "out/x.3mf"][..],
+                &["--slice", "0", "--export-3mf", "out/x.3mf"],
             ),
         ] {
             preset_support::check_edits_fixture(
