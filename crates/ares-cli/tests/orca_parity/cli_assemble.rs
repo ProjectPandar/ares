@@ -22,6 +22,10 @@ mod list_overflow;
 mod list_plate_params;
 #[path = "cli_assemble/ordinary_arrange_modifiers.rs"]
 mod ordinary_arrange_modifiers;
+#[path = "cli_assemble/route_actions.rs"]
+mod route_actions;
+#[path = "cli_assemble/route_harness.rs"]
+mod route_harness;
 
 use std::{
     fs,
