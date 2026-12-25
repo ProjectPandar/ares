@@ -23,25 +23,7 @@ impl Project {
     /// volume matrix centered at the origin.
     pub(in crate::project) fn normalize_plain_3mf_for_assemble(&mut self, filename: &str) {
         for object in &mut self.objects {
-            let single = object.volumes.len() == 1;
-            for volume in &mut object.volumes {
-                if volume.source_provenance.input_file.is_empty() {
-                    volume.source_provenance.input_file = filename.to_owned();
-                }
-                let shift = volume.local_mesh_center_shift();
-                if volume.source_provenance.offset == [None, None, None] {
-                    volume.source_provenance.offset =
-                        [Some(shift[0]), Some(shift[1]), Some(shift[2])];
-                }
-                if single && shift != [0.0, 0.0, 0.0] {
-                    volume.mesh_preparation.init_shift = crate::Point3d::new(0.0, 0.0, 0.0);
-                    for instance in &mut object.instances {
-                        instance.transform = instance
-                            .transform
-                            .pretranslated(crate::Point3d::new(shift[0], shift[1], shift[2]));
-                    }
-                }
-            }
+            normalize_plain_object(object, filename);
         }
     }
 
@@ -133,4 +115,38 @@ impl Project {
             .collect();
         entries.into_iter().collect()
     }
+}
+
+fn normalize_plain_object(object: &mut ProjectObject, filename: &str) {
+    let single = object.volumes.len() == 1;
+    let mut instance_shift = None;
+    for volume in &mut object.volumes {
+        instance_shift = normalize_plain_volume(volume, filename, single).or(instance_shift);
+    }
+    let Some(shift) = instance_shift else {
+        return;
+    };
+    let delta = crate::Point3d::new(shift[0], shift[1], shift[2]);
+    for instance in &mut object.instances {
+        instance.transform = instance.transform.pretranslated(delta);
+    }
+}
+
+fn normalize_plain_volume(
+    volume: &mut crate::ProjectVolume,
+    filename: &str,
+    single: bool,
+) -> Option<[f64; 3]> {
+    if volume.source_provenance.input_file.is_empty() {
+        volume.source_provenance.input_file = filename.to_owned();
+    }
+    let shift = volume.local_mesh_center_shift();
+    if volume.source_provenance.offset == [None, None, None] {
+        volume.source_provenance.offset = [Some(shift[0]), Some(shift[1]), Some(shift[2])];
+    }
+    if single && shift != [0.0, 0.0, 0.0] {
+        volume.mesh_preparation.init_shift = crate::Point3d::new(0.0, 0.0, 0.0);
+        return Some(shift);
+    }
+    None
 }
