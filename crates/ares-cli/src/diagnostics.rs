@@ -269,6 +269,16 @@ impl DiagnosticLog {
         }
     }
 
+    pub(crate) fn embedded_settings_type_errors(&mut self, errors: &[String]) {
+        for error in errors {
+            let path = settings_backup_path();
+            self.error(format_args!(
+                "load_from_json: parse {} error, {error}",
+                path.display()
+            ));
+        }
+    }
+
     pub(crate) fn embedded_settings_parse_error(&mut self, reason: &str) {
         let path = settings_backup_path();
         self.error(format_args!(
