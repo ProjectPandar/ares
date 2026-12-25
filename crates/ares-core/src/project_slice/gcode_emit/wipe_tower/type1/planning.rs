@@ -48,22 +48,16 @@ pub(in crate::project_slice::gcode_emit) fn prepare(
         .collect::<Vec<_>>();
     let soluble = (0..count)
         .map(|i| {
-            config
-                .filament_soluble
-                .0
-                .get(i)
-                .or_else(|| config.filament_soluble.0.first())
-                .is_some_and(|value| value.0)
+            crate::options::vector_at::bool_def(&config.filament_soluble.0, i, "filament_soluble")
         })
         .collect::<Vec<_>>();
     let support_filaments = (0..count)
         .map(|i| {
-            config
-                .filament_is_support
-                .0
-                .get(i)
-                .or_else(|| config.filament_is_support.0.first())
-                .is_some_and(|value| value.0)
+            crate::options::vector_at::bool_def(
+                &config.filament_is_support.0,
+                i,
+                "filament_is_support",
+            )
         })
         .collect::<Vec<_>>();
     let first_tool = ordering

@@ -56,8 +56,8 @@ fn paired_bool(left: &[crate::OrcaBool], right: &[crate::OrcaBool]) -> bool {
         return false;
     }
     (0..len).any(|index| {
-        let a = left.get(index).or_else(|| left.first());
-        let b = right.get(index).or_else(|| right.first());
+        let a = crate::options::vector_at::opt(left, index);
+        let b = crate::options::vector_at::opt(right, index);
         a.is_some_and(|value| value.0) && b.is_some_and(|value| value.0)
     })
 }

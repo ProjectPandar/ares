@@ -132,7 +132,9 @@ pub(super) fn base_config(
         .nozzle_temperature_initial_layer
         .0;
     let first_layer_temperatures = value::Value::List(if initial_temperatures.is_empty() {
-        vec![value::Value::Integer(200)]
+        vec![value::Value::Integer(i64::from(
+            crate::options::vector_at::default_int("nozzle_temperature_initial_layer"),
+        ))]
     } else {
         initial_temperatures
             .iter()

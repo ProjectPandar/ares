@@ -195,14 +195,12 @@ pub(super) fn facts(
         plate_instances,
         layer_count: schedule.layer_count(),
         filament_color: setting("filament_colour"),
-        filament_type: settings
-            .filament
-            .gcode
-            .filament_type
-            .0
-            .first()
-            .cloned()
-            .unwrap_or_else(|| "PLA".to_owned()),
+        filament_type: crate::options::vector_at::str_def(
+            &settings.filament.gcode.filament_type.0,
+            0,
+            "filament_type",
+        )
+        .to_owned(),
         filament_id: setting("filament_ids"),
         nozzle_diameter,
         label_object_enabled: bbl || settings.process.print.exclude_object.0,

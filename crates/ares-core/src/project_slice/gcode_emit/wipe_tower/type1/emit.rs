@@ -196,14 +196,11 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
     // GCode.cpp:1554–1574 adds 2 mm independently of the PETG approach distance.
     let contact = result.contact && settings.process.print.enable_tower_interface_features.0;
     let extra = if !contact
-        && settings
-            .filament
-            .gcode
-            .filament_type
-            .0
-            .get(result.new_tool)
-            .or_else(|| settings.filament.gcode.filament_type.0.first())
-            .is_some_and(|kind| kind == "PETG")
+        && crate::options::vector_at::str_def(
+            &settings.filament.gcode.filament_type.0,
+            result.new_tool,
+            "filament_type",
+        ) == "PETG"
         && super::has_filament_switcher(context.traversal)
     {
         2.0

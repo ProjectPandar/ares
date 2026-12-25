@@ -52,12 +52,7 @@ pub(crate) fn used_tpu_map(
     let tpu = used
         .iter()
         .copied()
-        .filter(|&id| {
-            types
-                .get(id)
-                .or_else(|| types.first())
-                .is_some_and(|kind| kind == "TPU")
-        })
+        .filter(|&id| crate::options::vector_at::str_def(types, id, "filament_type") == "TPU")
         .collect::<Vec<_>>();
     if tpu.is_empty() {
         return None;
@@ -107,12 +102,8 @@ pub(crate) fn check_filament_printable_with_extruders<'a>(
             .filter(|&bit| bit < 32)
             .is_some_and(|bit| status >> bit & 1 != 0);
         if !printable {
-            let kind = filament
-                .filament_type
-                .0
-                .get(id)
-                .or_else(|| filament.filament_type.0.first())
-                .map_or("PLA", String::as_str);
+            let kind =
+                crate::options::vector_at::str_def(&filament.filament_type.0, id, "filament_type");
             return Err((id, kind, nozzle));
         }
     }

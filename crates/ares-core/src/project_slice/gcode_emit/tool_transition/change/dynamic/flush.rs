@@ -128,30 +128,23 @@ pub(super) fn insert_flush(config: &mut Config, context: FlushContext<'_>) {
     let interface = &full.filament.gcode;
     config.insert(
         "filament_tower_interface_purge_volume",
-        Value::number(
-            interface
-                .filament_tower_interface_purge_volume
-                .0
-                .get(filament)
-                .or_else(|| interface.filament_tower_interface_purge_volume.0.first())
-                .map_or(20.0, |value| value.0),
-        ),
+        Value::number(crate::options::vector_at::float_def(
+            &interface.filament_tower_interface_purge_volume.0,
+            filament,
+            "filament_tower_interface_purge_volume",
+        )),
     );
-    let mut interface_temp = interface
-        .filament_tower_interface_print_temp
-        .0
-        .get(filament)
-        .or_else(|| interface.filament_tower_interface_print_temp.0.first())
-        .map_or(-1, |value| value.0);
+    let mut interface_temp = crate::options::vector_at::int_def(
+        &interface.filament_tower_interface_print_temp.0,
+        filament,
+        "filament_tower_interface_print_temp",
+    );
     if interface_temp == -1 {
-        interface_temp = full
-            .filament
-            .print
-            .nozzle_temperature_range_high
-            .0
-            .get(filament)
-            .or_else(|| full.filament.print.nozzle_temperature_range_high.0.first())
-            .map_or(240, |value| value.0);
+        interface_temp = crate::options::vector_at::int_def(
+            &full.filament.print.nozzle_temperature_range_high.0,
+            filament,
+            "nozzle_temperature_range_high",
+        );
     }
     config.insert(
         "filament_tower_interface_print_temp",

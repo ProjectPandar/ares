@@ -83,83 +83,56 @@ impl Filament {
             Nullable::Value(temp) if pre_heating => temp.0,
             _ => 0,
         };
+        use crate::options::vector_at;
         let tower_interface = settings.process.print.enable_tower_interface_features.0;
         let interface = if tower_interface {
-            g.filament_tower_interface_print_temp
-                .0
-                .get(index)
-                .or_else(|| g.filament_tower_interface_print_temp.0.first())
-                .map_or(-1, |value| value.0)
+            vector_at::int_def(
+                &g.filament_tower_interface_print_temp.0,
+                index,
+                "filament_tower_interface_print_temp",
+            )
         } else {
-            p.nozzle_temperature
-                .0
-                .get(index)
-                .or_else(|| p.nozzle_temperature.0.first())
-                .map_or(200, |value| value.0)
+            vector_at::int_def(&p.nozzle_temperature.0, index, "nozzle_temperature")
         };
         let (interface_distance, interface_length) = if tower_interface {
             (
-                g.filament_tower_interface_pre_extrusion_dist
-                    .0
-                    .get(index)
-                    .or_else(|| g.filament_tower_interface_pre_extrusion_dist.0.first())
-                    .map_or(0.0, |value| value.0) as f32,
-                g.filament_tower_interface_pre_extrusion_length
-                    .0
-                    .get(index)
-                    .or_else(|| g.filament_tower_interface_pre_extrusion_length.0.first())
-                    .map_or(0.0, |value| value.0) as f32,
+                vector_at::float_or(&g.filament_tower_interface_pre_extrusion_dist.0, index, 0.0)
+                    as f32,
+                vector_at::float_def(
+                    &g.filament_tower_interface_pre_extrusion_length.0,
+                    index,
+                    "filament_tower_interface_pre_extrusion_length",
+                ) as f32,
             )
         } else {
             (0.0, 0.0)
         };
         Self {
-            material: g
-                .filament_type
-                .0
-                .get(index)
-                .or_else(|| g.filament_type.0.first())
-                .cloned()
-                .unwrap_or_else(|| "PLA".to_owned()),
+            material: vector_at::str_def(&g.filament_type.0, index, "filament_type").to_owned(),
             category: at(&g.filament_adhesiveness_category.0, index).0,
             soluble: if chosen == 0 {
-                g.filament_soluble
-                    .0
-                    .get(index)
-                    .or_else(|| g.filament_soluble.0.first())
-                    .is_some_and(|value| value.0)
+                vector_at::bool_def(&g.filament_soluble.0, index, "filament_soluble")
             } else {
                 index != (chosen - 1) as usize
             },
-            temperature: p
-                .nozzle_temperature
-                .0
-                .get(index)
-                .or_else(|| p.nozzle_temperature.0.first())
-                .map_or(200, |value| value.0),
-            first_temperature: p
-                .nozzle_temperature_initial_layer
-                .0
-                .get(index)
-                .or_else(|| p.nozzle_temperature_initial_layer.0.first())
-                .map_or(200, |value| value.0),
+            temperature: vector_at::int_def(&p.nozzle_temperature.0, index, "nozzle_temperature"),
+            first_temperature: vector_at::int_def(
+                &p.nozzle_temperature_initial_layer.0,
+                index,
+                "nozzle_temperature_initial_layer",
+            ),
             interface_temperature: if interface == -1 {
-                p.nozzle_temperature_range_high
-                    .0
-                    .get(index)
-                    .or_else(|| p.nozzle_temperature_range_high.0.first())
-                    .map_or(240, |value| value.0)
+                vector_at::int_def(
+                    &p.nozzle_temperature_range_high.0,
+                    index,
+                    "nozzle_temperature_range_high",
+                )
             } else {
                 interface
             },
             interface_distance,
             interface_length,
-            ironing_area: g
-                .filament_tower_ironing_area
-                .0
-                .get(index)
-                .or_else(|| g.filament_tower_ironing_area.0.first())
-                .map_or(0.0, |value| value.0) as f32,
+            ironing_area: vector_at::float_or(&g.filament_tower_ironing_area.0, index, 0.0) as f32,
 
             area,
             max_e_speed: if maximum == 0.0 {

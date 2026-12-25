@@ -272,12 +272,11 @@ fn prefer_first_layer(tools: &mut [usize], traversal: &PreparedPostClassicTraver
         .enable_prime_tower
         .0
         && let Some(index) = tools.iter().position(|&id| {
-            runtime
-                .filament_soluble
-                .0
-                .get(id - 1)
-                .or_else(|| runtime.filament_soluble.0.first())
-                .is_some_and(|value| value.0)
+            crate::options::vector_at::bool_def(
+                &runtime.filament_soluble.0,
+                id - 1,
+                "filament_soluble",
+            )
         })
     {
         tools.swap(0, index);
