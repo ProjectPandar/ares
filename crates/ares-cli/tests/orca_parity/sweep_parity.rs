@@ -103,6 +103,9 @@ mod c10_fan_support_layer;
 #[path = "sweep_parity/c11_toolchanges_tower.rs"]
 mod c11_toolchanges_tower;
 
+#[path = "sweep_parity/extra_bridge_layer_leftover.rs"]
+mod extra_bridge_layer_leftover;
+
 #[path = "sweep_parity/c12_exhaust_fan_comment.rs"]
 mod c12_exhaust_fan_comment;
 
