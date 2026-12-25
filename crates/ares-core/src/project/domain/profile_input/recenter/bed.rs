@@ -13,6 +13,7 @@ use crate::project::raw_settings::ProjectSettingsRaw;
 pub(crate) struct SavedCliBed {
     size: [i32; 3],
     exclusion: Vec<(f64, f64)>,
+    translate_old: bool,
 }
 
 impl Project {
@@ -42,6 +43,7 @@ impl Project {
             exclusion: raw
                 .get("bed_exclude_area")
                 .map_or_else(Vec::new, point_pairs),
+            translate_old: super::old_grid::should_translate(self, raw),
         })
     }
 }
@@ -49,7 +51,7 @@ impl Project {
 impl SavedCliBed {
     pub(crate) fn recenter(
         self,
-        mut project: Project,
+        project: Project,
         plate: Option<u32>,
         enable_timelapse: bool,
     ) -> Result<Project, SliceError> {
@@ -59,7 +61,6 @@ impl SavedCliBed {
             depth,
             project.settings().printer.remaining.printable_height.0 as i32,
         ];
-        let printer = &project.settings().printer.remaining;
         let mut old = self.size;
         for (saved, current) in old.iter_mut().zip(dimensions) {
             if *saved == 0 {
@@ -69,25 +70,32 @@ impl SavedCliBed {
         if old.into_iter().any(|extent| extent <= 0) {
             return Ok(project);
         }
-        let exclusion = &printer.bed_exclude_area.0;
+        let exclusion = &project.settings().printer.remaining.bed_exclude_area.0;
+        let has_exclusion = !exclusion.is_empty();
         let same_exclusion = exclusion.iter().map(|p| (p.x, p.y)).eq(self.exclusion);
+        let exclude = exclusion_span_or_zero(exclusion);
+        let (mut project, pre_bounds) = super::old_grid::apply_if_needed(
+            project,
+            self.translate_old,
+            (old, dimensions),
+            (plate, has_exclusion && !same_exclusion, enable_timelapse),
+        )?;
         if old != dimensions {
-            let exclude = exclusion_span_or_zero(exclusion);
             return recenter_changed_bed(
                 project,
                 old,
                 ChangedBed {
                     new: dimensions,
                     exclusion: exclude,
+                    pre_bounds,
                 },
                 enable_timelapse,
                 plate,
             );
         }
-        if exclusion.is_empty() || same_exclusion {
+        if !has_exclusion || same_exclusion {
             return Ok(project);
         }
-        let exclude = exclusion_span_or_zero(exclusion);
         let bed = [dimensions[0], dimensions[1]];
         if project.plates.len() == 1 {
             project.cli_plate_placement = crate::project::CliPlatePlacement::Translated;
@@ -101,6 +109,12 @@ impl SavedCliBed {
         }
         project.cli_plate_placement = crate::project::CliPlatePlacement::Translated;
         project.prepare_import_scope(plate);
-        recenter_shrunk_bed(project, dimensions, bed, exclude, enable_timelapse)
+        recenter_shrunk_bed(
+            project,
+            dimensions,
+            bed,
+            exclude,
+            (enable_timelapse, pre_bounds),
+        )
     }
 }

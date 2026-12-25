@@ -2,6 +2,7 @@
 
 mod bed;
 mod direct;
+mod old_grid;
 mod saved_plates;
 mod shared;
 
@@ -20,6 +21,7 @@ use crate::{Point2d, SliceError, plater::cli_shrink_tower_bounds};
 struct ChangedBed {
     new: [i32; 3],
     exclusion: [f64; 2],
+    pre_bounds: Option<old_grid::PreTranslatedBounds>,
 }
 
 fn recenter_changed_bed(
@@ -30,16 +32,26 @@ fn recenter_changed_bed(
     plate: Option<u32>,
 ) -> Result<Project, SliceError> {
     project.cli_plate_placement = CliPlatePlacement::Translated;
-    let ChangedBed { new, exclusion } = change;
+    let ChangedBed {
+        new,
+        exclusion,
+        pre_bounds,
+    } = change;
     let [old_width, old_depth, old_height] = old;
     let [width, depth, height] = new;
     if old_width > width || old_depth > depth || old_height > height {
         project.pending_bed_reduction = Some((old, new));
         project.prepare_import_scope(plate);
-        return recenter_shrunk_bed(project, old, [width, depth], exclusion, enable_timelapse);
+        return recenter_shrunk_bed(
+            project,
+            old,
+            [width, depth],
+            exclusion,
+            (enable_timelapse, pre_bounds),
+        );
     }
     if old_width < width || old_depth < depth {
-        translate_to_larger_bed(&mut project, [old_width, old_depth], [width, depth]);
+        project = translate_to_larger_bed(project, old, new);
     }
     Ok(project)
 }
@@ -68,20 +80,28 @@ fn recenter_shrunk_bed(
     old: [i32; 3],
     bed: [i32; 2],
     exclusion: [f64; 2],
-    enable_timelapse: bool,
+    (enable_timelapse, pre_bounds): (bool, Option<old_grid::PreTranslatedBounds>),
 ) -> Result<Project, SliceError> {
     // `PartPlateList::load_from_3mf_structure` reloads membership under the
     // refreshed shape before `check_plate_wipe_tower` and `translate_models`.
-    let project =
-        crate::plater::reload_plate_membership_with_grid(project, (old[0], old[1]), old[2]);
-    let object_bounds: Vec<_> = project
-        .plates
-        .iter()
-        .map(|plate| project.imported_plate_bbox(plate, None))
-        .collect();
+    // When `translate_old` ran, `check_plate_wipe_tower` measured `obj_bbox`
+    // before translation and `translate_old` already reloaded normal-grid membership.
+    let (mut project, object_bounds, tower_bounds) = match pre_bounds {
+        Some(bounds) => (project, bounds.objects, bounds.towers),
+        None => {
+            let project =
+                crate::plater::reload_plate_membership_with_grid(project, (old[0], old[1]), old[2]);
+            let object_bounds: Vec<_> = project
+                .plates
+                .iter()
+                .map(|plate| project.imported_plate_bbox(plate, None))
+                .collect();
+            let (project, tower_bounds) =
+                cli_shrink_tower_bounds(project, old, &object_bounds, enable_timelapse)?;
+            (project, object_bounds, tower_bounds)
+        }
+    };
     let shared = SharedCenter::from_project(&project, bed);
-    let (mut project, tower_bounds) =
-        cli_shrink_tower_bounds(project, old, &object_bounds, enable_timelapse)?;
     let cols = compute_colum_count(project.plates.len());
     let shifts: Vec<_> = tower_bounds
         .into_iter()
@@ -113,13 +133,15 @@ fn recenter_shrunk_bed(
     ))
 }
 
-fn translate_to_larger_bed(project: &mut Project, old: [i32; 2], new: [i32; 2]) {
-    let center = larger_bed_offset(old, new);
+fn translate_to_larger_bed(mut project: Project, old: [i32; 3], new: [i32; 3]) -> Project {
+    let center = larger_bed_offset([old[0], old[1]], [new[0], new[1]]);
     let count = project.plates.len();
     if count == 1 {
-        translate_plate(project, center);
-        return;
+        translate_plate(&mut project, center);
+        return project;
     }
+    let mut project =
+        crate::plater::reload_plate_membership_with_grid(project, (old[0], old[1]), old[2]);
     let cols = compute_colum_count(count);
     // `translate_models`: the world shift includes the change in grid origin.
     let offsets = (0..count).map(|index| {
@@ -127,8 +149,9 @@ fn translate_to_larger_bed(project: &mut Project, old: [i32; 2], new: [i32; 2]) 
         let (new_x, new_y) = plate_origin_at(index, cols, (new[0], new[1]));
         [new_x - old_x + center[0], new_y - old_y + center[1]]
     });
-    translate_saved_plates(project, offsets);
-    shift_stored_plate_anchors(project, std::iter::repeat_n(center, count), true);
+    translate_saved_plates(&mut project, offsets);
+    shift_stored_plate_anchors(&mut project, std::iter::repeat_n(center, count), true);
+    crate::plater::reload_plate_membership_with_grid(project, (new[0], new[1]), new[2])
 }
 
 fn shift_stored_plate_anchors(

@@ -165,23 +165,7 @@ impl Project {
         // plate's listed instances.
         let mut objects = match selected_import {
             true => self.selected_import_objects(&self.plates[index]),
-            false => {
-                let mut objects = self.objects.clone();
-                for object in &mut objects {
-                    object
-                        .instances
-                        .retain(|instance| match instance.saved_identify_id() {
-                            Some(label) => identity.contains(&[
-                                instance.object_id(),
-                                instance.instance_id(),
-                                label,
-                            ]),
-                            // All-import views retain unassigned instances for the volume gate.
-                            None => true,
-                        });
-                }
-                objects
-            }
+            false => self.all_import_plate_objects(index, &identity),
         };
         objects.retain(|object| !object.instances.is_empty());
         // Model.cpp:500–501 rejects an empty imported model. A globally loaded
@@ -250,6 +234,36 @@ impl Project {
             next_volume_id: self.next_volume_id,
             cli_used_filaments: self.cli_used_filaments.clone(),
         })
+    }
+
+    fn all_import_plate_objects(
+        &self,
+        index: usize,
+        identity: &std::collections::BTreeSet<[u32; 3]>,
+    ) -> Vec<super::ProjectObject> {
+        let plate_pairs: std::collections::BTreeSet<_> = self.plates[index]
+            .instances()
+            .iter()
+            .map(|id| (id[0], id[1]))
+            .collect();
+        let any_plate_pairs: std::collections::BTreeSet<_> = self
+            .plates
+            .iter()
+            .flat_map(|plate| plate.instances().iter().map(|id| (id[0], id[1])))
+            .collect();
+        let mut objects = self.objects.clone();
+        for object in &mut objects {
+            object.instances.retain(|instance| {
+                let pair = (instance.object_id(), instance.instance_id());
+                match instance.saved_identify_id() {
+                    Some(label) => identity.contains(&[pair.0, pair.1, label]),
+                    // All-import views retain unassigned instances for the volume gate,
+                    // while instances assigned to another plate stay on that plate.
+                    None => plate_pairs.contains(&pair) || !any_plate_pairs.contains(&pair),
+                }
+            });
+        }
+        objects
     }
 }
 
