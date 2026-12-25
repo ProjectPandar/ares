@@ -4,6 +4,9 @@ use std::io::{Cursor, Read, Write};
 
 use super::{FOUR_PLA_PROJECT, NativeCase, OrcaRunner};
 
+#[path = "layered_placeholders/process_columns.rs"]
+mod process_columns;
+
 const FILAMENTS: usize = 4;
 
 /// Prints every head, hotend and nozzle placeholder.
