@@ -333,7 +333,11 @@ impl CliFailure {
         completed: Vec<(u32, ares_core::SlicedPlate)>,
     ) -> Self {
         if let Self::Family(family) = &mut self {
-            if matches!(family.return_code, -50 | -52 | -59 | -66 | -69 | -100) {
+            if matches!(family.return_code, -50 | -52 | -59 | -66 | -69 | -100)
+                && (report.layer_height != 0.0
+                    || report.wall_loops != 0
+                    || report.sparse_infill_density != 0.0)
+            {
                 family.layer_height = report.layer_height;
                 family.wall_loops = report.wall_loops;
                 family.sparse_infill_density = report.sparse_infill_density;
