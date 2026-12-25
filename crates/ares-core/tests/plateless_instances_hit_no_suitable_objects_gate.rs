@@ -92,10 +92,10 @@ fn settings() -> String {
         "printer_settings_id": "Kobra 3",
         "print_settings_id": "Std",
         "filament_settings_id": ["PLA"],
-        "nozzle_diameter": [0.4],
+        "nozzle_diameter": ["0.4"],
         "printable_area": ["0x0", "255x0", "255x255", "0x255"],
-        "printable_height": 260,
-        "use_relative_e_distances": false,
+        "printable_height": "260",
+        "use_relative_e_distances": "0",
         "layer_change_gcode": "G92 E0"
     })
     .to_string()

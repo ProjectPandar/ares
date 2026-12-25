@@ -14,7 +14,7 @@ enum Value {
     Ints(Vec<Option<i32>>),
     Bools(Vec<Option<bool>>),
     Texts(Vec<Option<String>>),
-    Ratios(Vec<Ratio>),
+    Ratios(Vec<Option<Ratio>>),
     Points(Vec<[f64; 2]>),
     Groups(Vec<Vec<[f64; 2]>>),
 }
@@ -86,9 +86,17 @@ impl Typed {
             }
             (Value::Ratios(left), Value::Ratios(right)) => {
                 left.len() == right.len()
-                    && left.iter().zip(right).all(|(left, right)| {
-                        left.percent == right.percent && approximate(left.value, right.value)
-                    })
+                    && left
+                        .iter()
+                        .zip(right)
+                        .all(|(left, right)| match (left, right) {
+                            (Some(left), Some(right)) => {
+                                left.percent == right.percent
+                                    && approximate(left.value, right.value)
+                            }
+                            (None, None) => true,
+                            _ => false,
+                        })
             }
             _ => self.value == other.value,
         }
