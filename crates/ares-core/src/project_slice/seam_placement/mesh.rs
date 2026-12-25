@@ -140,7 +140,9 @@ impl Triangle {
     }
 
     pub(super) fn centroid(self) -> Vec3 {
-        (self.vertices[0] + self.vertices[1] + self.vertices[2]) / 3.0
+        // AABBTreeIndirect.hpp:710 computes `(1./3.) * (v1 + v2 + v3)` on Vec3f,
+        // which multiplies by `float(1./3.)` rather than dividing by `3.0f`.
+        (self.vertices[0] + self.vertices[1] + self.vertices[2]) * (1.0_f32 / 3.0_f32)
     }
 }
 
