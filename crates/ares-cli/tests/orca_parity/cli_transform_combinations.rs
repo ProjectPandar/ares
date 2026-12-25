@@ -2,6 +2,9 @@
 
 use std::fs;
 
+#[path = "cli_transform_combinations/bbl_plain_and_saved_arrange.rs"]
+mod bbl_plain_and_saved_arrange;
+
 const PRESETS: [&str; 4] = [
     "--load-settings",
     "tests/parity/cli-explicit-machine-limits/machine.json;tests/parity/cli-explicit-machine-limits/process.json",
