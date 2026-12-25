@@ -20,6 +20,25 @@ OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`).
 - `:7061-7077` reports the plate number and the plate count to `--pipe`.
 - `--slice N` imports every instance of the objects that plate N lists (`bbs_3mf.cpp:2215-2221`).
   An object with copies on two plates therefore keeps its records on both plates.
+- `:1911-1916,5329-5341`: when a clearance (`extruder_clearance_radius`, `_height_to_rod`,
+  `_height_to_lid`) that the file stores differs from the one in use, `--slice N` arranges a plate
+  that prints by object, also with `--arrange 0`. A moved or shrunk plate for a new bed size keeps
+  that path instead. When the objects do not fit, the run ends with exit 235.
+- `:3202-3205` creates `different_settings_to_system` and `inherits_group` when the file lacks them,
+  with one entry per filament, one for the process and one for the machine.
+- `:3905-3990` writes `flush_volumes_matrix` and `flush_volumes_vector` in the size of the filaments
+  in use.
+- Without OpenGL, Native makes no new plate images. It keeps the stored ones by these rules:
+  - `:5346-5373`: arranging, or a new filament colour, drops the images of the sliced plates.
+  - `:7430`: after orienting or arranging, no plate keeps its primary image.
+  - `:7695-7745`: only when every sliced plate still has its images, the images of the other plates
+    are dropped, and the primary images are encoded again with a small copy. Otherwise the stored
+    files stay as they are.
+- `bbs_3mf.cpp:6530-6634` writes the encoded images of all plates before the copied files.
+- `bbs_3mf.cpp:7072-7118` names the package covers. A run over all plates prefers the auxiliary
+  covers. The relationships of the loaded file choose the middle and the small cover
+  (`:6337-6341,9179-9185`), and only a stored auxiliary file counts. `--slice N` always names the
+  images of plate N.
 
 ## Port
 
@@ -29,6 +48,10 @@ OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`).
 | `store_to_3mf_structure` membership | `project::export::sliced::placed::place_model` |
 | `_add_model_config_file_to_archive` plate records | `project::export::xml::plates` |
 | `plate_<n>.gcode` | `ares-cli` `export_3mf::saved` |
+| clearances of the file | `Project::saved_clearance`, `SavedCliBed::clearance_changed` |
+| images that stay | `project::export::saved_assets::PlateImages` |
+| package covers | `project::export::xml::root_relationships` |
+| flush volumes of the export | `project::settings_export::write_flush` |
 
 The exporter takes poses and membership from the placed project by object and instance id. It does
 not patch the archive model with the positions of a plate view: a view renumbers the instances of an
