@@ -27,6 +27,9 @@ pub(crate) struct SpanGeneration<'a> {
 
 pub(crate) fn append_spans(input: SpanGeneration<'_>) -> Result<(), SliceError> {
     let region_count = input.prelude.records.len() / input.layers.len();
+    // `Fill.cpp:1777` and `:1873` read the print's setting; the record's leaves out the vase bottom.
+    let resolved = &input.prepared.predecessor.predecessor.resolved;
+    let spiral_mode = resolved.views.full.process.print.spiral_mode.0;
     let mut spans = Vec::with_capacity(region_count);
     for region_index in 0..region_count {
         let record_index = region_index * input.layers.len() + input.layer_index;
@@ -57,7 +60,7 @@ pub(crate) fn append_spans(input: SpanGeneration<'_>) -> Result<(), SliceError> 
                 nozzles: input.nozzles,
                 layer: input.layer,
                 last_layer,
-                spiral_mode: record_input.spiral_mode,
+                spiral_mode,
                 scale: input.scale,
             };
             if record.slices.is_empty()
