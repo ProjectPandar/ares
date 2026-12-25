@@ -48,6 +48,7 @@ pub(crate) struct PlainBuildInputs<'a> {
     pub(crate) published: bool,
     pub(crate) fresh: std::collections::BTreeSet<(u32, usize)>,
     pub(crate) embedded: Option<PlainEmbedded>,
+    pub(crate) settings: Option<Vec<u8>>,
     pub(crate) arrange_enabled: bool,
     pub(crate) orders: std::collections::BTreeMap<(u32, u32), i32>,
     pub(crate) obj_offsets: bool,
@@ -77,6 +78,7 @@ pub(crate) fn build_plain_load(
         published,
         fresh,
         embedded,
+        settings,
         arrange_enabled,
         orders,
         obj_offsets,
@@ -197,6 +199,7 @@ pub(crate) fn build_plain_load(
     Ok(PlainLoad {
         objects: sorted_objects,
         embedded,
+        settings,
         mesh_resources,
         plates,
         project_presets,
@@ -235,7 +238,7 @@ pub(in crate::project::export) fn finish_plain_load(
         obj_offsets,
         source_origins,
     } = inputs;
-    project = compose_plain(project, filename, presets, overrides)?;
+    project = compose_plain(project, filename, presets, overrides, options.uptodate)?;
     if presets.settings.is_empty()
         && presets.filaments.is_empty()
         && let Some(settings) = embedded.as_ref().and_then(|entry| entry.settings.clone())
@@ -280,6 +283,12 @@ pub(in crate::project::export) fn finish_plain_load(
     if options.ensure_on_bed {
         project.ensure_import_objects_on_bed();
     }
+    let own_settings = embedded
+        .as_ref()
+        .is_some_and(|entry| entry.settings.is_some());
+    let settings = (!own_settings && composes_presets(filename, presets))
+        .then(|| composed_settings(&project, overrides, options.uptodate))
+        .transpose()?;
     let fresh = fresh.unwrap_or_else(|| fresh_volumes(project.objects(), copy_count));
     build_plain_load(
         project,
@@ -290,6 +299,7 @@ pub(in crate::project::export) fn finish_plain_load(
             published,
             fresh,
             embedded,
+            settings,
             arrange_enabled,
             orders,
             obj_offsets,

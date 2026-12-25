@@ -5,6 +5,8 @@ use super::{Build, ModelDocument, Object, build_transform::PlainBuildTransform};
 pub(crate) struct PlainLoad {
     pub objects: Vec<Object>,
     pub embedded: Option<PlainEmbedded>,
+    /// Settings composed from preset files, for an input without its own.
+    pub settings: Option<Vec<u8>>,
     pub(in crate::project::export) mesh_resources: Option<MeshResources>,
     pub(in crate::project::export) plates: Vec<SavedPlate>,
     pub(in crate::project::export) project_presets: Vec<crate::project::ProjectPreset>,
