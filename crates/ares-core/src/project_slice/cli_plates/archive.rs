@@ -20,7 +20,9 @@ pub(crate) fn slice_saved_archive_plates<P>(
     };
     let overrides = source.overrides;
     overrides.validate_cli_config()?;
+    source.validate_post_process &= context.normative_check();
     source.custom_gcodes = context.custom_gcodes.take();
+    let downward = context.downward.take();
     let selected_printer = source
         .profile
         .map(super::super::source::ProfileInput::printer_name);
@@ -31,6 +33,7 @@ pub(crate) fn slice_saved_archive_plates<P>(
         }
         None => state::load_project_source(source)?,
     };
+    crate::downward::check_project(&loaded.project, loaded.plate, downward);
     let selected = loaded.plate;
     loaded.project = crate::plater::initialize_slice_plates(loaded.project);
     let placed = placed(&loaded.project)?;

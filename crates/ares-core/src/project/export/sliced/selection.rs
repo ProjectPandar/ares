@@ -38,6 +38,28 @@ impl CliSavedSlicedProject<'_> {
             .validate_plate_selection(selection, self.loaded.is_bbl_family_3mf())
     }
 
+    /// Saved printer model and system name for the downward default target list.
+    pub fn saved_printer_identity(&self) -> Option<crate::SavedPrinterIdentity> {
+        let raw = self.loaded.embedded_raw()?;
+        crate::SavedPrinterIdentity::from_raw_settings(raw).ok()
+    }
+
+    /// Evaluates downward targets against the imported plates (`OrcaSlicer.cpp:4823-4894`).
+    pub fn check_downward(
+        &self,
+        selection: i32,
+        machines: &[crate::DownwardMachine],
+    ) -> Vec<String> {
+        let selected = u32::try_from(selection).ok().filter(|&id| id != 0);
+        let mut report = Vec::new();
+        crate::downward::check_project(
+            self.loaded.project(),
+            selected,
+            (!machines.is_empty()).then_some((machines, &mut report)),
+        );
+        report
+    }
+
     /// The caller keeps the in-progress plate for failures before packaging (OrcaSlicer.cpp:7134–7193).
     pub fn export_single_plate_with_gcode(
         self,
@@ -213,7 +235,7 @@ impl CliSavedSlicedProject<'_> {
         let source = ProjectSource {
             filename: "",
             validate_print: true,
-            validate_post_process: true,
+            validate_post_process: context.normative_check(),
             validate_config: true,
             validate_loaded_config: true,
             upward: Some(upward),

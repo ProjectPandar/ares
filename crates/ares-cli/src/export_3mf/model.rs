@@ -41,7 +41,8 @@ pub(super) fn finish_success(
     version_report: &Path,
     warnings: &mut crate::PositionalWarnings,
     flags: (bool, bool, bool, bool, bool),
-    (upward_report, sliced_plate, completed): (
+    (upward_report, downward_report, sliced_plate, completed): (
+        &[String],
         &[String],
         ares_core::SlicedPlate,
         &[(u32, ares_core::SlicedPlate)],
@@ -52,7 +53,7 @@ pub(super) fn finish_success(
         version_report,
         warnings,
         flags,
-        (upward_report, sliced_plate, completed),
+        (upward_report, downward_report, sliced_plate, completed),
     );
 }
 

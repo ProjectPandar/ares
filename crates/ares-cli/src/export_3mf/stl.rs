@@ -1,10 +1,12 @@
 use std::path::Path;
 
-use crate::{args::DirectSliceArgs, direct_stl::arrange::DirectArrangeArgs};
+use crate::{CliFailure, args::DirectSliceArgs, direct_stl::arrange::DirectArrangeArgs};
 use ares_core::{
     CliSavedProjectTransform, ConfigOverrides, GenerationMetadata, ImportedStl,
     LoadSettingsRequest, LoadSettingsSliceRequest, SlicedPlate, SlicerContext,
 };
+
+use super::options::ExportSliceOptions;
 
 pub(super) fn import_models(
     inputs: Vec<(Vec<u8>, &str)>,
@@ -53,23 +55,27 @@ pub(super) async fn export_stl(
         Option<&ares_core::PresetCatalogHandle>,
         &[(String, String)],
     ),
-) -> Result<Vec<u8>, ares_core::SliceError> {
+    slice_options: ExportSliceOptions<'_>,
+) -> Result<Result<Vec<u8>, ares_core::SliceError>, CliFailure> {
+    crate::downward::reject_stl_targets(slice_options.actions, slice_options.report)?;
     if repair {
         for model in &mut models {
-            model.repair_volume()?;
+            if let Err(error) = model.repair_volume() {
+                return Ok(Err(error));
+            }
         }
     }
     if let Some(selection) = selection
         && selection < 0
     {
         log.invalid_plate_selection(selection, models.len());
-        return Err(ares_core::SliceError::InvalidPlateSelection {
+        return Ok(Err(ares_core::SliceError::InvalidPlateSelection {
             selection,
             total: models.len(),
-        });
+        }));
     }
     if selection.is_none_or(|plate| plate > 1) && models.len() > 1 {
-        return ares_core::export_imported_stl_models_3mf(
+        return Ok(ares_core::export_imported_stl_models_3mf(
             &models,
             (presets, overrides),
             (placement, orient, uptodate),
@@ -80,10 +86,10 @@ pub(super) async fn export_stl(
                 arrange.allow_multicolor_oneplate,
             ),
             (min_save, model_metadata),
-        );
+        ));
     }
     let [model] = models.as_slice() else {
-        let plates = ares_core::slice_stl_models_with_load_settings(
+        let plates = match ares_core::slice_stl_models_with_load_settings(
             models,
             stl_slice_request(
                 filename,
@@ -104,23 +110,36 @@ pub(super) async fn export_stl(
                 .with_cli_align_to_y_axis(arrange.align_to_y_axis)
                 .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic),
             false,
-        )
-        .map_err(|failure| *failure.error)?
-        .map(|plate| plate.map_err(|failure| *failure.error))
-        .collect::<Result<Vec<_>, _>>()?;
+        ) {
+            Ok(iter) => match iter
+                .map(|plate| plate.map_err(|failure| *failure.error))
+                .collect::<Result<Vec<_>, _>>()
+            {
+                Ok(plates) => plates,
+                Err(error) => return Ok(Err(error)),
+            },
+            Err(failure) => return Ok(Err(*failure.error)),
+        };
         for plate in &plates {
-            if let Some(template) = loose_gcode {
-                write_plate_gcode(template, plate, log)?;
+            if let Some(template) = loose_gcode
+                && let Err(error) = write_plate_gcode(template, plate, log)
+            {
+                return Ok(Err(error));
             }
             completed.push((plate.id, plate.report.clone()));
         }
         if let Some(plate) = plates.first() {
             *sliced_plate = plate.report.clone();
         }
-        return ares_core::export_arranged_sliced_3mf(plates, catalog, model_metadata, min_save);
+        return Ok(ares_core::export_arranged_sliced_3mf(
+            plates,
+            catalog,
+            model_metadata,
+            min_save,
+        ));
     };
     if selection.is_none_or(|plate| plate > 1) {
-        return ares_core::export_imported_stl_3mf_with_arrange_options(
+        return Ok(ares_core::export_imported_stl_3mf_with_arrange_options(
             model,
             (presets, overrides),
             (placement, orient, uptodate),
@@ -131,9 +150,9 @@ pub(super) async fn export_stl(
                 arrange.allow_multicolor_oneplate,
             ),
             min_save,
-        );
+        ));
     }
-    let processed = ares_core::slice_stl_with_load_settings_for_export(
+    let processed = match ares_core::slice_stl_with_load_settings_for_export(
         model,
         stl_slice_request(
             filename,
@@ -150,7 +169,11 @@ pub(super) async fn export_stl(
             .with_cli_align_to_y_axis(arrange.align_to_y_axis)
             .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic),
     )
-    .await?;
+    .await
+    {
+        Ok(processed) => processed,
+        Err(error) => return Ok(Err(error)),
+    };
     let arrange_disabled = placement == ares_core::Placement::None;
     if let Some(path) = loose_gcode
         && let Err(error) = crate::gcode_file_sink::write_loose_gcode(
@@ -162,16 +185,16 @@ pub(super) async fn export_stl(
         )
     {
         log.project_slice_error(None, 1, &error);
-        return Err(error);
+        return Ok(Err(error));
     }
     let first_object_id = ares_core::print_object_id(1, 1, false, !arrange_disabled);
-    ares_core::export_sliced_3mf(
+    Ok(ares_core::export_sliced_3mf(
         &[],
         filename,
         processed,
         first_object_id,
         (min_save, catalog, model_metadata),
-    )
+    ))
 }
 
 pub(super) fn loose_gcode(args: &DirectSliceArgs, publish: bool) -> Option<std::path::PathBuf> {
