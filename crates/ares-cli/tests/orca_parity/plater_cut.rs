@@ -170,3 +170,51 @@ fn plater_cut_multivolume_parts_like_native() {
     let oracle = session.save_project(&ConfigOverrides::default()).unwrap();
     assert_oracle_like_native("cut-multivolume-parts", &session, oracle, 1);
 }
+
+/// `tests/parity/planar-cut/split-nonmodel-modifier.3mf` or its saved cut, with settings written into
+/// each object, solid and modifier.
+fn configured(input: &[u8]) -> Vec<u8> {
+    let settings = [
+        (
+            "<object ",
+            r#"<metadata key="wall_loops" value="4"/><metadata key="sparse_infill_density" value="30%"/>"#,
+        ),
+        (
+            r#"subtype="normal_part""#,
+            r#"<metadata key="top_shell_layers" value="7"/>"#,
+        ),
+        (
+            r#"subtype="modifier_part""#,
+            r#"<metadata key="sparse_infill_density" value="60%"/>"#,
+        ),
+    ];
+    rewrite_archive(input, |name, text| {
+        (name == "Metadata/model_settings.config").then(|| {
+            text.lines()
+                .map(|line| {
+                    let own = settings.iter().find(|(element, _)| line.contains(element));
+                    format!("{line}\n{}", own.map_or("", |(_, metadata)| metadata))
+                })
+                .collect()
+        })
+    })
+}
+
+/// The live session and its saved file, against the cut of the plain project with the settings
+/// written into it by hand.
+#[test]
+fn plater_cut_keeps_the_settings_like_native() {
+    let input = read("tests/parity/planar-cut/split-nonmodel-modifier.3mf");
+    let cut = |input| {
+        let mut session = PlaterSession::load(input).unwrap();
+        session.cut((0, 0), 5.0, [true, true]).unwrap();
+        session.translate_instance(1, 0, [0.0, 60.0, 0.0]).unwrap();
+        session
+    };
+    let save = |session: &PlaterSession| session.save_project(&ConfigOverrides::default()).unwrap();
+    let session = cut(configured(&input));
+    let oracle = configured(&save(&cut(input)));
+    assert_oracle_like_native("cut-settings", &session, oracle.clone(), 1);
+    let reloaded = PlaterSession::load(save(&session)).unwrap();
+    assert_oracle_like_native("cut-settings", &reloaded, oracle, 1);
+}

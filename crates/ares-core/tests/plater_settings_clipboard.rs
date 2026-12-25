@@ -84,7 +84,7 @@ pub(super) fn project(
 pub(super) type Settings = BTreeMap<String, String>;
 
 /// The settings of every object and part in the saved file: `[object, part, part]` for each object.
-fn saved(session: &PlaterSession) -> Vec<Vec<Settings>> {
+pub(super) fn saved(session: &PlaterSession) -> Vec<Vec<Settings>> {
     let text = saved_member(session, SETTINGS).unwrap();
     text.split("<object ")
         .skip(1)

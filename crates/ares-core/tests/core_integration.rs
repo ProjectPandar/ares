@@ -219,6 +219,8 @@ mod plater_paste_parts;
 mod plater_cut_info;
 #[path = "plater_erase_parts.rs"]
 mod plater_erase_parts;
+#[path = "plater_kept_settings.rs"]
+mod plater_kept_settings;
 #[path = "plater_layer_range_clipboard.rs"]
 mod plater_layer_range_clipboard;
 #[path = "plater_settings_clipboard.rs"]
