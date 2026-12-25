@@ -9,7 +9,7 @@ mod curve;
 use curve::Curve;
 
 pub(super) struct Gradient {
-    pub(super) start: f64,
+    start: f64,
     end: f64,
     curve: Option<Curve>,
     run_lengths: VecDeque<usize>,
@@ -17,18 +17,26 @@ pub(super) struct Gradient {
     object_ratios: BTreeMap<usize, Vec<(usize, f64)>>,
 }
 
+pub(super) fn parse_start(range: &str) -> f64 {
+    parse_range(range)[0]
+}
+
+fn parse_range(range: &str) -> [f64; 2] {
+    range
+        .split_once(',')
+        .and_then(|(start, end)| {
+            Some([
+                start.trim().parse::<f32>().ok()?,
+                end.trim().parse::<f32>().ok()?,
+            ])
+        })
+        .filter(|range| range.iter().all(|&value| value > 0.0 && value < 1.0))
+        .map_or([0.1, 0.9], |range| range.map(f64::from))
+}
+
 impl Gradient {
     pub(super) fn new(range: &str, curve: &str) -> Option<Self> {
-        let [start, end] = range
-            .split_once(',')
-            .and_then(|(start, end)| {
-                Some([
-                    start.trim().parse::<f32>().ok()?,
-                    end.trim().parse::<f32>().ok()?,
-                ])
-            })
-            .filter(|range| range.iter().all(|&value| value > 0.0 && value < 1.0))
-            .map_or([0.1, 0.9], |range| range.map(f64::from));
+        let [start, end] = parse_range(range);
         let curve = if curve.is_empty() {
             None
         } else {
