@@ -8,14 +8,21 @@ use crate::{
     preset_sources::{ExportPresets, PresetReadContext, as_load_settings_files},
 };
 
+pub(super) struct LoadedInspect {
+    pub(super) project: Project,
+    pub(super) sources: Vec<String>,
+    #[cfg(target_os = "linux")]
+    pub(super) upward: Option<Vec<String>>,
+}
+
 pub(super) fn load(
     args: &mut DirectSliceArgs,
     output: &Path,
     admission: &mut crate::first_3mf::Admission,
     orient: Option<OrientationDiagnostic<'_>>,
 ) -> Result<(Project, Vec<String>), CliFailure> {
-    let (project, sources, _) = load_with_upward(args, output, admission, orient)?;
-    Ok((project, sources))
+    let loaded = load_with_upward(args, output, admission, orient)?;
+    Ok((loaded.project, loaded.sources))
 }
 
 pub(super) fn load_with_upward(
@@ -23,11 +30,11 @@ pub(super) fn load_with_upward(
     output: &Path,
     admission: &mut crate::first_3mf::Admission,
     orient: Option<OrientationDiagnostic<'_>>,
-) -> Result<(Project, Vec<String>, Option<Vec<String>>), CliFailure> {
+) -> Result<LoadedInspect, CliFailure> {
     let report = output.join("result.json");
     let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
     let presets = load_presets(args, &report)?;
-    let (models, saved_refreshed, upward_machines) = if admission
+    let (models, saved_refreshed, _upward_machines) = if admission
         .project()
         .is_some_and(|project| !project.is_plain_3mf())
     {
@@ -70,8 +77,13 @@ pub(super) fn load_with_upward(
         )
     };
     let (project, sources) =
-        load_models_inner(args, &report, models, &presets, orient, saved_refreshed)?;
-    Ok((project, sources, upward_machines))
+        load_models_inner(args, &report, models, &presets, (orient, saved_refreshed))?;
+    Ok(LoadedInspect {
+        project,
+        sources,
+        #[cfg(target_os = "linux")]
+        upward: _upward_machines,
+    })
 }
 
 pub(super) fn load_models(
@@ -146,7 +158,7 @@ pub(super) fn load_models_with(
     presets: &ExportPresets,
     orient: Option<OrientationDiagnostic<'_>>,
 ) -> Result<(Project, Vec<String>), CliFailure> {
-    load_models_inner(args, report, models, presets, orient, false)
+    load_models_inner(args, report, models, presets, (orient, false))
 }
 
 fn load_models_inner(
@@ -154,8 +166,7 @@ fn load_models_inner(
     report: &Path,
     models: Vec<CliModel>,
     presets: &ExportPresets,
-    orient: Option<OrientationDiagnostic<'_>>,
-    saved_refreshed: bool,
+    (orient, saved_refreshed): (Option<OrientationDiagnostic<'_>>, bool),
 ) -> Result<(Project, Vec<String>), CliFailure> {
     if let Some(message) = args.saved_transform.take_ground_error() {
         return Err(crate::direct_stl::ground::parse_failure_logged(
