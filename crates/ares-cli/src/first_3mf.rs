@@ -134,6 +134,8 @@ impl Admission {
         for (index, input) in inputs {
             let model = match input.model {
                 Some(model) => model,
+                // A later action in a multi-action run reloads positional input 0
+                // after an earlier action consumed `self.project` (OrcaSlicer.cpp:1759).
                 None => load_input_model(
                     (&input.path, &input.bytes),
                     (index == 0, None),

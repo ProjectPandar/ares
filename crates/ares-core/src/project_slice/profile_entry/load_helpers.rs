@@ -159,21 +159,24 @@ pub(super) fn arrange_profile_loaded(
     project: &crate::project_slice::ProjectSource<'_>,
     profile: &crate::project_slice::ProfileInput<'_>,
     preparation: &crate::options::flush_matrix::PreparationContext,
-    (
-        allow_rotations,
-        align_to_y_axis,
-        plain_cli_input,
-        bbl_family,
-        _plain_model,
-        placed_without_rotations,
-    ): (bool, Option<bool>, bool, bool, bool, bool),
+    (allow_rotations, align_to_y_axis, plain_cli_input, bbl_family, placed_without_rotations): (
+        bool,
+        Option<bool>,
+        bool,
+        bool,
+        bool,
+    ),
 ) -> Result<(Project, bool), crate::SliceError> {
     let placement = profile.placement;
     let replacement_arrange = match project.input {
         crate::project_slice::ProjectInput::ReplacementCliBytes { arrange, .. } => Some(arrange),
         _ => None,
     };
-    let plain_arranger = plain_cli_input;
+    // OrcaSlicer.cpp:1926,2042-2046,5687,6016-6034: non-BBL inputs reset
+    // plate_to_slice to 0 and always use the global arranger; BBL inputs use
+    // the global arranger for --slice 0 (plate == None) and single-plate
+    // arrange_cli_project_plate for --slice N (plate > 0).
+    let plain_arranger = plain_cli_input && (!bbl_family || project.plate.is_none());
     let arrange_plain = plain_arranger
         && match replacement_arrange {
             Some(crate::CliArrangeMode::Force) => true,
@@ -188,7 +191,9 @@ pub(super) fn arrange_profile_loaded(
             || project.input.duplicate_count() > 0);
     let mut arranged_without_rotations = false;
     if let crate::project_slice::ProjectInput::ReplacementCliBytes {
-        allow_rotations, ..
+        allow_rotations,
+        align_to_y_axis,
+        ..
     } = project.input
         && arrange_project
         && let Some(plate) = project.plate.filter(|&plate| plate > 0)
@@ -196,7 +201,7 @@ pub(super) fn arrange_profile_loaded(
         let (arranged_project, arranged) = crate::plater::arrange_cli_project_plate(
             loaded,
             plate,
-            (allow_rotations, None, None),
+            (allow_rotations, None, align_to_y_axis),
             (
                 project.input.duplicate_count(),
                 project.input.skip_objects(),
