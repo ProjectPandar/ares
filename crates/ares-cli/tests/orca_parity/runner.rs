@@ -215,6 +215,8 @@ mod command_line_per_plate;
 #[cfg(target_os = "linux")]
 #[path = "runner/custom_gcode_missing_attr.rs"]
 mod custom_gcode_missing_attr;
+#[path = "runner/filament_support_count.rs"]
+mod filament_support_count;
 #[cfg(target_os = "linux")]
 #[path = "runner/manual_plate_maps.rs"]
 mod manual_plate_maps;
