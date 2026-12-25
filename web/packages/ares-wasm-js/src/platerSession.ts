@@ -256,6 +256,10 @@ export class PlaterSession extends PlaterNozzleCountMethods {
     return this.edit({ op: "deleteAllObjects" });
   }
 
+  /** The instances "Delete All" of the plate menu selects on the current plate. */
+  plateInstances = async (): Promise<InstanceKey[]> =>
+    (await this.request({ kind: "platerPlateInstances", sessionId: this.sessionId })) as InstanceKey[];
+
   /** The plate menu's "Delete All" (`Selection::remove_curr_plate`) on the current plate. */
   deletePlateObjects(): Promise<PlaterLayout> {
     return this.edit({ op: "deletePlateObjects" });

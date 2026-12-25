@@ -155,6 +155,13 @@ impl PlaterSession {
         self.session.remove_parts(&selection).map_err(part_error)
     }
 
+    /// The instances "Delete All" of the plate menu selects, as JSON pairs
+    /// (`Selection::get_volume_idxs_from_plate`).
+    #[wasm_bindgen(js_name = plateInstances)]
+    pub fn plate_instances(&self) -> Result<String, JsValue> {
+        serde_json::to_string(&self.session.plate_instances()).map_err(js_error)
+    }
+
     /// "Invalidate cut info" (`ObjectList::invalidate_cut_info_for_object`).
     #[wasm_bindgen(js_name = invalidateCutInfo)]
     pub fn invalidate_cut_info(&mut self, object: usize) -> Result<(), JsValue> {

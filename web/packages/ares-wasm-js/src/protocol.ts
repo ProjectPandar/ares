@@ -324,6 +324,7 @@ export type WorkerRequest =
     }
   | { id: number; kind: "platerPreview"; sessionId: number; plate: number }
   | { id: number; kind: "platerPlateFilamentGrouping"; sessionId: number; index: number }
+  | { id: number; kind: "platerPlateInstances"; sessionId: number }
   | { id: number; kind: "platerShowsFlushOptions"; sessionId: number; object: number }
   | { id: number; kind: "platerCanDropObjects"; sessionId: number; selection: readonly InstanceKey[] }
   | { id: number; kind: "platerWouldSplitLeaveFloatingParts"; sessionId: number; object: number }

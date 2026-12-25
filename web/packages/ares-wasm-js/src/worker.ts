@@ -321,6 +321,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [activatePlateViewer(request.sessionId, request.plate), []];
     case "platerPlateFilamentGrouping":
       return [JSON.parse(sessions.get(request.sessionId)!.plateFilamentGrouping(request.index)), []];
+    case "platerPlateInstances":
+      return [JSON.parse(sessions.get(request.sessionId)!.plateInstances()), []];
     case "platerShowsFlushOptions":
       return [sessions.get(request.sessionId)!.showsFlushOptions(request.object), []];
     case "platerWouldSplitLeaveFloatingParts":
