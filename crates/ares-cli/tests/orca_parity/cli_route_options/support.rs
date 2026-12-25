@@ -224,23 +224,33 @@ fn replace_cwd(bytes: &[u8], cwd: &Path) -> Vec<u8> {
 pub(super) fn compare_parity(
     runner: &OrcaRunner,
     name: &str,
-    action: &[&str],
-    options: &[&str],
+    (action, options): (&[&str], &[&str]),
     inputs: &[PathBuf],
     expected_code: i32,
 ) {
-    compare_parity_inner(runner, name, action, options, inputs, expected_code, false);
+    compare_parity_inner(
+        runner,
+        name,
+        (action, options),
+        inputs,
+        (expected_code, false),
+    );
 }
 
 pub(super) fn compare_orient_parity(
     runner: &OrcaRunner,
     name: &str,
-    action: &[&str],
-    options: &[&str],
+    (action, options): (&[&str], &[&str]),
     inputs: &[PathBuf],
     expected_code: i32,
 ) {
-    compare_parity_inner(runner, name, action, options, inputs, expected_code, true);
+    compare_parity_inner(
+        runner,
+        name,
+        (action, options),
+        inputs,
+        (expected_code, true),
+    );
 }
 
 fn info_stdout_suffix(bytes: &[u8]) -> &[u8] {
@@ -258,11 +268,9 @@ fn info_stdout_suffix(bytes: &[u8]) -> &[u8] {
 fn compare_parity_inner(
     runner: &OrcaRunner,
     name: &str,
-    action: &[&str],
-    options: &[&str],
+    (action, options): (&[&str], &[&str]),
     inputs: &[PathBuf],
-    expected_code: i32,
-    strip_orient_stdout: bool,
+    (expected_code, strip_orient_stdout): (i32, bool),
 ) {
     let root = case_root(name);
     let mut argv: Vec<OsString> = vec!["--debug".into(), "0".into()];

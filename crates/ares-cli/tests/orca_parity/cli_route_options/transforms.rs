@@ -32,13 +32,40 @@ fn write_transformed_cube_stl(root: &Path, filename: &str, scale: f64, dz: f64) 
     path
 }
 
+fn rewrite_model_vertices(text: &str, (scale, dz): (f64, f64)) -> String {
+    let mut edited = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(pos) = rest.find("<vertex ") {
+        edited.push_str(&rest[..pos]);
+        let end = rest[pos..].find("/>").unwrap() + pos + 2;
+        let tag = &rest[pos..end];
+        let mut rewritten = String::from("<vertex");
+        for axis in ["x", "y", "z"] {
+            let key = format!("{axis}=\"");
+            let start = tag.find(&key).unwrap() + key.len();
+            let close = tag[start..].find('"').unwrap() + start;
+            let val: f64 = tag[start..close].parse().unwrap();
+            let updated = if axis == "z" {
+                val * scale + dz
+            } else {
+                val * scale
+            };
+            rewritten.push_str(&format!(" {axis}=\"{updated}\""));
+        }
+        rewritten.push_str("/>");
+        edited.push_str(&rewritten);
+        rest = &rest[end..];
+    }
+    edited.push_str(rest);
+    edited
+}
+
 fn write_transformed_3mf(
     root: &Path,
     filename: &str,
     src_rel: &str,
     strip_metadata: bool,
-    scale: f64,
-    dz: f64,
+    scale_dz: (f64, f64),
 ) -> PathBuf {
     let bytes = fs::read(saved_input(src_rel)).unwrap();
     let mut reader = ZipArchive::new(Cursor::new(bytes)).unwrap();
@@ -56,31 +83,7 @@ fn write_transformed_3mf(
             file.read_to_end(&mut buf).unwrap();
             if name.ends_with(".model") {
                 let text = String::from_utf8(buf).unwrap();
-                let mut edited = String::with_capacity(text.len());
-                let mut rest = text.as_str();
-                while let Some(pos) = rest.find("<vertex ") {
-                    edited.push_str(&rest[..pos]);
-                    let end = rest[pos..].find("/>").unwrap() + pos + 2;
-                    let tag = &rest[pos..end];
-                    let mut rewritten = String::from("<vertex");
-                    for axis in ["x", "y", "z"] {
-                        let key = format!("{axis}=\"");
-                        let start = tag.find(&key).unwrap() + key.len();
-                        let close = tag[start..].find('"').unwrap() + start;
-                        let val: f64 = tag[start..close].parse().unwrap();
-                        let updated = if axis == "z" {
-                            val * scale + dz
-                        } else {
-                            val * scale
-                        };
-                        rewritten.push_str(&format!(" {axis}=\"{updated}\""));
-                    }
-                    rewritten.push_str("/>");
-                    edited.push_str(&rewritten);
-                    rest = &rest[end..];
-                }
-                edited.push_str(rest);
-                buf = edited.into_bytes();
+                buf = rewrite_model_vertices(&text, scale_dz).into_bytes();
             }
             writer.start_file(name, opts).unwrap();
             writer.write_all(&buf).unwrap();
@@ -122,8 +125,7 @@ fn rotations_and_scale_apply_in_order_across_export_stl_and_info() {
                 compare_parity(
                     &runner,
                     &format!("{src_label}-{act_label}-{opt_label}"),
-                    action,
-                    opts,
+                    (action, opts),
                     std::slice::from_ref(src),
                     0,
                 );
@@ -141,8 +143,7 @@ fn rotations_and_scale_apply_in_order_across_export_stl_and_info() {
         compare_parity(
             &runner,
             &format!("saved-{act_label}-rot-bed"),
-            action,
-            bed_rot,
+            (action, bed_rot),
             std::slice::from_ref(&saved),
             0,
         );
@@ -174,8 +175,7 @@ fn ground_face_options_and_errors_match_native_across_export_stl_and_info() {
                 compare_parity(
                     &runner,
                     &format!("{src_label}-{act_label}-ground-{opt_label}"),
-                    action,
-                    opts,
+                    (action, opts),
                     std::slice::from_ref(src),
                     0,
                 );
@@ -193,8 +193,7 @@ fn ground_face_options_and_errors_match_native_across_export_stl_and_info() {
                 compare_parity(
                     &runner,
                     &format!("{src_label}-{act_label}-{opt_label}"),
-                    action,
-                    opts,
+                    (action, opts),
                     std::slice::from_ref(src),
                     254,
                 );
@@ -213,8 +212,8 @@ fn ensure_on_bed_orient_and_convert_unit_match_native_across_export_stl_and_info
     let plain = write_plain_3mf(&root, SAVED_PRISM);
     let stl = write_cube_stl(&root);
 
-    let flt_saved = write_transformed_3mf(&root, "flt-saved.3mf", SAVED_PRISM, false, 1.0, 15.0);
-    let flt_plain = write_transformed_3mf(&root, "flt-plain.3mf", SAVED_PRISM, true, 1.0, 15.0);
+    let flt_saved = write_transformed_3mf(&root, "flt-saved.3mf", SAVED_PRISM, false, (1.0, 15.0));
+    let flt_plain = write_transformed_3mf(&root, "flt-plain.3mf", SAVED_PRISM, true, (1.0, 15.0));
     let flt_stl = write_transformed_cube_stl(&root, "flt-cube.stl", 1.0, 10.0);
     for (src_label, src) in [
         ("saved", &flt_saved),
@@ -237,8 +236,7 @@ fn ensure_on_bed_orient_and_convert_unit_match_native_across_export_stl_and_info
             compare_parity(
                 &runner,
                 &format!("{src_label}-{act_label}-ensure"),
-                action,
-                opts,
+                (action, opts),
                 std::slice::from_ref(src),
                 0,
             );
@@ -249,8 +247,7 @@ fn ensure_on_bed_orient_and_convert_unit_match_native_across_export_stl_and_info
         compare_parity(
             &runner,
             &format!("{src_label}-info-orient0"),
-            &["--info"],
-            &["--orient", "0"],
+            (&["--info"], &["--orient", "0"]),
             std::slice::from_ref(src),
             0,
         );
@@ -258,16 +255,17 @@ fn ensure_on_bed_orient_and_convert_unit_match_native_across_export_stl_and_info
             compare_orient_parity(
                 &runner,
                 &format!("{src_label}-{act_label}-orient1"),
-                action,
-                &["--orient", "1"],
+                (action, &["--orient", "1"]),
                 std::slice::from_ref(src),
                 0,
             );
         }
     }
 
-    let tiny_saved = write_transformed_3mf(&root, "tiny-saved.3mf", SAVED_PRISM, false, 0.001, 0.0);
-    let tiny_plain = write_transformed_3mf(&root, "tiny-plain.3mf", SAVED_PRISM, true, 0.001, 0.0);
+    let tiny_saved =
+        write_transformed_3mf(&root, "tiny-saved.3mf", SAVED_PRISM, false, (0.001, 0.0));
+    let tiny_plain =
+        write_transformed_3mf(&root, "tiny-plain.3mf", SAVED_PRISM, true, (0.001, 0.0));
     let tiny_stl = write_transformed_cube_stl(&root, "tiny-cube.stl", 0.001, 0.0);
     for (src_label, src) in [
         ("saved", &tiny_saved),
@@ -278,8 +276,7 @@ fn ensure_on_bed_orient_and_convert_unit_match_native_across_export_stl_and_info
             compare_parity(
                 &runner,
                 &format!("{src_label}-{act_label}-convert-unit"),
-                action,
-                &["--convert-unit", "--scale", "0.5"],
+                (action, &["--convert-unit", "--scale", "0.5"]),
                 std::slice::from_ref(src),
                 0,
             );
