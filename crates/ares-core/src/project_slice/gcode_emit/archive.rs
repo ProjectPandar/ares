@@ -156,6 +156,12 @@ pub(super) fn facts(
         ArchiveSource::Saved { config, .. } => {
             let mut raw = raw.clone();
             if !matches!(config, SavedArchiveConfig::Secure) {
+                crate::project::export::complete_preset_groups(
+                    &mut raw,
+                    traversal.project.cli_filament_count(),
+                );
+                // OrcaSlicer.cpp:4250-4259 completes the defaults, then lays the variants out.
+                raw.complete_filament_variant_defaults(false)?;
                 crate::project::write_flush(&mut raw, settings, traversal.project.settings());
             }
             (raw, None)

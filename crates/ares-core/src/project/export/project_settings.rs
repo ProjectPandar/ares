@@ -170,8 +170,9 @@ pub(super) fn unsliced_stl_settings(
 }
 
 mod presets;
+pub(crate) use presets::complete_preset_groups;
 pub(in crate::project) use presets::complete_print_compatible_printers;
-pub(super) use presets::{complete_preset_groups, resize_flush_vectors};
+pub(super) use presets::resize_flush_vectors;
 
 pub(super) fn saved_settings(
     project: &crate::Project,

@@ -41,8 +41,9 @@ pub(crate) use geometry::{SavedModel, placed_plain_model, placed_stl_model};
 use mesh_resources::{MeshResources, ObjectEntry, object_entries};
 pub(in crate::project) use project_settings::complete_print_compatible_printers;
 pub(crate) use project_settings::{
-    append_auto_process_preset, direct_stl_settings, erase_private_print_host_fields,
-    normalize_export_settings, write_preset_config, write_process_preset,
+    append_auto_process_preset, complete_preset_groups, direct_stl_settings,
+    erase_private_print_host_fields, normalize_export_settings, write_preset_config,
+    write_process_preset,
 };
 use saved_assets::{PlateImages, plate_gcode_checksum_name, plate_gcode_name, plate_json_name};
 

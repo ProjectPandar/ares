@@ -54,46 +54,6 @@ pub(crate) fn fit_slice_wipe_tower(
     Ok(session.project)
 }
 
-/// `check_plate_wipe_tower` (`OrcaSlicer.cpp:4539–4597`): include the
-/// unfitted tower estimate in the saved plate's object bounds.
-pub(crate) fn cli_recenter_bounds(
-    project: Project,
-) -> Result<(Project, Option<BoundingBox>), SliceError> {
-    // `OrcaSlicer.cpp:4251-4253,4544`: FullPrintConfig materializes the tower
-    // defaults before `check_plate_wipe_tower` tests `has("wipe_tower_x")`, so
-    // a sparse project with no tower keys still includes the default footprint.
-    let belt_printer = project.settings().printer.remaining.belt_printer.0;
-    let mut session = PlaterSession::with_project(Vec::new(), project);
-    // `PartPlateList::load_from_3mf_structure` (`PartPlate.cpp:8690`) rebuilds
-    // plate membership from the build items before `check_plate_wipe_tower`.
-    session
-        .plates
-        .reload_all_objects(&super::session::Model(&mut session.project));
-    let instance_count: usize = session
-        .project
-        .objects()
-        .iter()
-        .map(|object| object.instances().len())
-        .sum();
-    // The equal-size exclusion route translates the whole model.
-    if session.plates.plates[0].instances.len() != instance_count {
-        return Ok((session.project, None));
-    }
-    let object_bounds = session.project.instances_world_bbox();
-    // OrcaSlicer.cpp:4539–4597: the plate bounds start as the objects' box and
-    // gain the tower footprint only when the tower is eligible; `translate_models`
-    // still uses those object bounds when no tower qualifies.
-    let bounds = if belt_printer {
-        object_bounds
-    } else {
-        let config = tower_config(&session.project, None)?;
-        let smooth_timelapse = config.option("timelapse_type").key() == "1";
-        session.cli_tower_bounds(&config, [Some(object_bounds)], smooth_timelapse)?[0]
-            .unwrap_or(object_bounds)
-    };
-    Ok((session.project, Some(bounds)))
-}
-
 /// Shrink-2 measures towers on the saved plate grid with the refreshed config and bed shape.
 pub(crate) fn cli_shrink_tower_bounds(
     project: Project,

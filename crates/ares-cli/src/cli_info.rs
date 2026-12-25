@@ -216,6 +216,15 @@ fn info_text(
             let request = presets.request(&settings, &filaments, &args.print_overrides);
             opened.validate_project_with_load_settings(&request, false, &args.print_overrides)
         } else {
+            // OrcaSlicer.cpp:2988-3003 checks the saved pair before any action.
+            if let Err(error) = opened.check_saved_process() {
+                return Err(slice_error_to_failure(
+                    error,
+                    &report,
+                    #[cfg(target_os = "linux")]
+                    0,
+                ));
+            }
             let request = ares_core::LoadSettingsRequest {
                 loaded_sources: None,
                 settings: &[],

@@ -175,6 +175,9 @@ impl Project {
                 settings,
                 (filament_count, filament_indices, profile.filament_raws),
             )?;
+            if filament_count == 0 && refresh.is_cli_uptodate() {
+                merged.index_variants_without_filaments();
+            }
         }
         if auto_process && load_names.is_some() && full_fff_config.is_none() {
             check_variant_change(

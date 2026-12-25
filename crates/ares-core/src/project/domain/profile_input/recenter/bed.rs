@@ -1,12 +1,11 @@
 //! Saved CLI bed capture and one-shot recentering.
 
-use super::super::{Project, bed_center_offset};
+use super::super::Project;
 use super::{
-    ChangedBed, SharedCenter, exclusion_center, exclusion_span_or_zero, point_pairs,
-    recenter_changed_bed, recenter_shrunk_bed, saved_bed_size, translate_plate,
+    ChangedBed, exclusion_span_or_zero, point_pairs, recenter_changed_bed, recenter_shrunk_bed,
+    saved_bed_size,
 };
 use crate::SliceError;
-use crate::plater::cli_recenter_bounds;
 use crate::project::raw_settings::ProjectSettingsRaw;
 
 #[derive(Clone, Debug)]
@@ -127,15 +126,6 @@ impl SavedCliBed {
         let bed = [dimensions[0], dimensions[1]];
         project.cli_plate_placement = crate::project::CliPlatePlacement::Translated;
         if !self.has_plates {
-            return Ok(project);
-        }
-        if project.plates.len() == 1 {
-            let (mut project, bounds) = cli_recenter_bounds(project)?;
-            if let Some(bounds) = bounds {
-                let shared = SharedCenter::from_project(&project, bed);
-                let center = exclusion_center(bed, exclude, bounds, &shared);
-                translate_plate(&mut project, bed_center_offset(center, bounds));
-            }
             return Ok(project);
         }
         project.prepare_import_scope(plate);

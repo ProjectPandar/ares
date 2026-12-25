@@ -184,6 +184,10 @@ impl<'a> ProjectPresetRefresh<'a> {
         matches!(self.policy, ProjectPresetPolicy::Always)
     }
 
+    pub(crate) fn is_cli_uptodate(&self) -> bool {
+        matches!(self.policy, ProjectPresetPolicy::Cli { uptodate: true })
+    }
+
     pub(crate) fn retained(
         self,
         raw: &ProjectSettingsRaw,
@@ -317,6 +321,9 @@ impl<'a> ProjectPresetRefresh<'a> {
                     connection_fields.apply_defaults(&mut raw)?;
                 }
                 preparation.bind_loaded_nozzle_count(&raw)?;
+                if uptodate && raw.decoded_vector_len("filament_settings_id") == 0 {
+                    raw.index_variants_without_filaments();
+                }
                 project.apply_project_preset_refresh(raw, overrides, retained_thumbnails)?;
             }
         }

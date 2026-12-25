@@ -164,6 +164,10 @@ impl<'a> CliUnsliced3mf<'a> {
             }
             let recoloured = flush_matrix::recoloured(loaded.project(), overrides)?;
             let regenerate_thumbnails = loaded.project().is_pre_1_5_9_project();
+            // OrcaSlicer.cpp:3512 refreshes a project without settings, too.
+            let no_presets = NativeRefreshPresets::default();
+            let refresh =
+                refresh.or((uptodate && loaded.is_bbl_family_3mf()).then_some(&no_presets));
             let retained = refresh.map(|presets| {
                 ProjectPresetRefresh::native(presets, skip_modified_gcodes)
                     .with_cli_uptodate(uptodate)

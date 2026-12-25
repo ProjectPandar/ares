@@ -88,6 +88,9 @@ impl CliPresetProject {
         let Self { input, loaded, .. } = self;
         let loaded =
             loaded.ok_or_else(|| SliceError::InvalidInput("expected a saved 3MF".to_owned()))?;
+        // OrcaSlicer.cpp:3512 refreshes a project without settings, too.
+        let no_presets = NativeRefreshPresets::default();
+        let refresh = refresh.or((uptodate && loaded.is_bbl_family_3mf()).then_some(&no_presets));
         let retained = refresh.map(|presets| {
             crate::profiles::ProjectPresetRefresh::native(presets, skip_modified_gcodes)
                 .with_cli_uptodate(uptodate)
