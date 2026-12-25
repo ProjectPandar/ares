@@ -116,6 +116,8 @@ impl FilamentRetractOverrideOptions {
         defaults: &Self,
         count: usize,
     ) -> Result<(), SliceError> {
+        fill_empty_enum(&mut self.filament_z_hop_types);
+        fill_empty_enum(&mut self.filament_retract_lift_enforce);
         retract_profile_fields!(normalize_retract_root_field, self, defaults, count);
         Ok(())
     }
@@ -123,6 +125,12 @@ impl FilamentRetractOverrideOptions {
 
 impl FilamentRetractOverrideOptionsBuilder {
     pub(super) fn normalize_profile_child(&mut self, count: usize) -> Result<(), SliceError> {
+        if let Some(values) = self.filament_z_hop_types.as_mut() {
+            fill_empty_enum(values);
+        }
+        if let Some(values) = self.filament_retract_lift_enforce.as_mut() {
+            fill_empty_enum(values);
+        }
         retract_profile_fields!(normalize_retract_child_field, self, count);
         Ok(())
     }
@@ -199,6 +207,12 @@ impl<'de> Visitor<'de> for RetractOverrideVisitor {
             }
         }
         Ok(builder.resolve())
+    }
+}
+
+fn fill_empty_enum<T: Default>(values: &mut Vec<Nullable<T>>) {
+    if values.is_empty() {
+        values.push(Nullable::Value(T::default()));
     }
 }
 

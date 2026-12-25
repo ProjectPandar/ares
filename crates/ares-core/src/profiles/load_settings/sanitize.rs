@@ -7,6 +7,7 @@ pub struct SanitizedPresetDocument {
     pub json: String,
     pub substitutions: Vec<crate::ConfigSubstitution>,
     pub invalid_json_types: Vec<String>,
+    pub invalid_json_array: Option<String>,
 }
 
 fn preset_metadata_key(key: &str) -> bool {
@@ -23,10 +24,37 @@ fn preset_metadata_key(key: &str) -> bool {
         "instantiation",
         "renamed_from",
         "inherits",
+        "include",
         "includes",
     ]
     .iter()
     .any(|name| key.eq_ignore_ascii_case(name))
+}
+
+/// `Config.cpp:886-929` (`parse_str_arr`): every element must share one JSON
+/// type and be either a string or a nested valid string/array list.
+fn valid_str_arr(items: &[crate::project::raw_settings::RawConfigValue]) -> bool {
+    use crate::project::raw_settings::RawConfigValue as Value;
+    let mut kind: Option<u8> = None;
+    for item in items {
+        let item_kind = match item {
+            Value::Text(_) => 0,
+            Value::List(_) => 1,
+            _ => return false,
+        };
+        if let Some(expected) = kind {
+            if expected != item_kind {
+                return false;
+            }
+        } else {
+            kind = Some(item_kind);
+        }
+    }
+    items.iter().all(|item| match item {
+        Value::Text(_) => true,
+        Value::List(nested) => valid_str_arr(nested),
+        _ => false,
+    })
 }
 
 fn legacy_preset_field(
@@ -64,39 +92,52 @@ fn normalize_preset_scalar(
 /// Runs the preset `load_from_json` scalar boundary in one pass, returning the
 /// normalized JSON for the core loader plus warnings/log events for the CLI.
 pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, String> {
-    let mut fields: std::collections::BTreeMap<
-        String,
-        crate::project::raw_settings::RawConfigValue,
-    > = serde_json::from_str(json).map_err(|error| error.to_string())?;
+    use crate::project::raw_settings::RawConfigValue;
+
+    let raw_fields: std::collections::BTreeMap<String, RawConfigValue> =
+        serde_json::from_str(json).map_err(|error| error.to_string())?;
     let mut invalid_json_types = Vec::new();
-    fields.retain(|key, value| {
-        if !preset_metadata_key(key)
-            && matches!(
-                value,
-                crate::project::raw_settings::RawConfigValue::Number(_)
-                    | crate::project::raw_settings::RawConfigValue::Flag(_)
-                    | crate::project::raw_settings::RawConfigValue::Object(_)
-                    | crate::project::raw_settings::RawConfigValue::Null
-            )
-        {
-            invalid_json_types.push(key.clone());
-            false
-        } else {
-            true
+    let mut invalid_json_array = None;
+    let mut fields = std::collections::BTreeMap::new();
+    // Config.cpp:939-1058 walks keys in BTreeMap order, skipping invalid scalar
+    // JSON types and breaking out of the loop on the first invalid JSON array.
+    for (key, value) in raw_fields {
+        if preset_metadata_key(&key) {
+            fields.insert(key, value);
+            continue;
         }
-    });
-    let mut legacy_fields = std::collections::BTreeMap::new();
-    for (key, value) in fields {
-        if let Some((key, value)) = legacy_preset_field((key, value)) {
-            legacy_fields.insert(key, value);
+        match value {
+            RawConfigValue::Number(_)
+            | RawConfigValue::Flag(_)
+            | RawConfigValue::Object(_)
+            | RawConfigValue::Null => {
+                invalid_json_types.push(key);
+            }
+            RawConfigValue::List(items) => {
+                let mut target_key = key.clone();
+                let mut ignored = String::new();
+                crate::options::legacy::handle_legacy(&mut target_key, &mut ignored);
+                if target_key.is_empty() {
+                    continue;
+                }
+                if !valid_str_arr(&items) {
+                    invalid_json_array = Some(key);
+                    break;
+                }
+                fields.insert(target_key, RawConfigValue::List(items));
+            }
+            RawConfigValue::Text(_) => {
+                if let Some((key, value)) = legacy_preset_field((key, value)) {
+                    fields.insert(key, value);
+                }
+            }
         }
     }
-    let mut fields = legacy_fields;
     for (key, value) in fields.iter_mut() {
         let Some(definition) = crate::options::registry::option_definition(key) else {
             continue;
         };
-        if let crate::project::raw_settings::RawConfigValue::Text(text) = value {
+        if let RawConfigValue::Text(text) = value {
             let original = text.clone();
             if let Some(updated) = normalize_preset_scalar(definition.kind, &original)
                 .map_err(|_| format!("Invalid value provided for parameter {key}: {original}"))?
@@ -117,5 +158,6 @@ pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, S
         json,
         substitutions,
         invalid_json_types,
+        invalid_json_array,
     })
 }

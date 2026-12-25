@@ -44,11 +44,27 @@ pub(super) fn replace_variants(
                 source.len()
             )));
         }
-        source.resize(new_count, source[0].clone());
+        let pad_value = source
+            .first()
+            .cloned()
+            .or_else(|| {
+                crate::options::registry::option_definition(key)
+                    .map(|definition| RawConfigValue::Text(definition.default_value.to_owned()))
+            })
+            .ok_or_else(|| {
+                SliceError::InvalidInput(format!("filament preset {key} must not be empty"))
+            })?;
+        source.resize(new_count, pad_value);
     }
     if old.len() < start + old_count {
         // `ConfigOptionVector::resize` (`Config.hpp:698-715`) extends with its own front value.
-        let pad = old.first().cloned().unwrap_or_else(|| source[0].clone());
+        let pad = old
+            .first()
+            .cloned()
+            .or_else(|| source.first().cloned())
+            .ok_or_else(|| {
+                SliceError::InvalidInput(format!("filament preset {key} must not be empty"))
+            })?;
         old.resize(start + old_count, pad);
     }
     let inserted = source

@@ -121,6 +121,9 @@ impl LoadedPresetSources {
             let mut fields = raw.fields;
             crate::options::json_deserialize::decode_document_scalar_strings(&mut fields)
                 .map_err(invalid)?;
+            // Preset.cpp:1935 loads user presets with EnableSilent substitutions.
+            let _ =
+                crate::options::json_deserialize::normalize_unknown_wire_substitutions(&mut fields);
             let document = ProfileDocument {
                 kind: kind_str.to_owned(),
                 name,

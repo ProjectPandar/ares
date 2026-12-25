@@ -21,11 +21,17 @@ const RESERVED: [&str; 11] = [
     "renamed_from",
 ];
 
+pub(super) enum ParsedPreset {
+    Document(ProfileDocument, bool),
+    UnsupportedFrom(Option<String>),
+}
+
 /// The document and whether the file names its type.
-pub(super) fn parse(json: &str) -> serde_json::Result<(ProfileDocument, bool)> {
+/// `OrcaSlicer.cpp:2228` checks `from` before reading `name`.
+pub(super) fn parse(json: &str) -> serde_json::Result<ParsedPreset> {
     // Config.cpp:932–941 parses the JSON object before dispatching its keys.
     let Ok(fields) = last_wins_object(json) else {
-        return serde_json::from_str(json).map(|document| (document, true));
+        return serde_json::from_str(json).map(|document| ParsedPreset::Document(document, true));
     };
 
     let mut canonical = BTreeMap::new();
@@ -41,7 +47,16 @@ pub(super) fn parse(json: &str) -> serde_json::Result<(ProfileDocument, bool)> {
             }
         }
     }
+    match canonical.get("from") {
+        Some(serde_json::Value::String(from))
+            if matches!(from.as_str(), "system" | "User" | "user") => {}
+        Some(serde_json::Value::String(from)) => {
+            return Ok(ParsedPreset::UnsupportedFrom(Some(from.clone())));
+        }
+        Some(_) => return Ok(ParsedPreset::UnsupportedFrom(None)),
+        None => return Ok(ParsedPreset::UnsupportedFrom(Some(String::new()))),
+    }
     let typed = canonical.contains_key("type");
     let document = ProfileDocument::deserialize(MapDeserializer::new(canonical.into_iter()))?;
-    Ok((document, typed))
+    Ok(ParsedPreset::Document(document, typed))
 }
