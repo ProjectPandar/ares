@@ -47,97 +47,105 @@ pub(super) fn parse_first_value(bytes: &[u8]) -> Option<Value> {
     loop {
         skip_ws(bytes, &mut pos);
         let byte = *bytes.get(pos)?;
-        match expect {
-            Expect::Value => match byte {
-                b'[' => {
-                    pos += 1;
-                    let items = (stack.len() < MATERIALIZE_DEPTH).then(Vec::new);
-                    stack.push(Frame::Array(items));
-                    expect = Expect::ArrayFirstOrEnd;
-                }
-                b'{' => {
-                    pos += 1;
-                    let entries = (stack.len() < MATERIALIZE_DEPTH).then(Map::new);
-                    stack.push(Frame::Object {
-                        entries,
-                        pending_key: None,
-                    });
-                    expect = Expect::ObjectKeyOrEnd;
-                }
-                _ => {
-                    let keep = stack.last().is_none_or(Frame::is_materialized);
-                    let value = parse_scalar(bytes, &mut pos, keep)?;
-                    if let Some(root) = attach(&mut stack, value, &mut expect) {
-                        return Some(root);
-                    }
-                }
-            },
-            Expect::ArrayFirstOrEnd => {
-                if byte == b']' {
-                    pos += 1;
-                    if let Some(root) = pop_container(&mut stack, &mut expect)? {
-                        return Some(root);
-                    }
-                } else {
-                    expect = Expect::Value;
-                }
-            }
-            Expect::ArrayCommaOrEnd => match byte {
-                b',' => {
-                    pos += 1;
-                    expect = Expect::Value;
-                }
-                b']' => {
-                    pos += 1;
-                    if let Some(root) = pop_container(&mut stack, &mut expect)? {
-                        return Some(root);
-                    }
-                }
-                _ => return None,
-            },
-            Expect::ObjectKeyOrEnd => {
-                if byte == b'}' {
-                    pos += 1;
-                    if let Some(root) = pop_container(&mut stack, &mut expect)? {
-                        return Some(root);
-                    }
-                } else {
-                    expect = Expect::ObjectKey;
-                }
-            }
-            Expect::ObjectKey => {
-                if byte != b'"' {
-                    return None;
-                }
-                let keep = stack.last().is_some_and(Frame::is_materialized);
-                let key = parse_string(bytes, &mut pos, keep)?;
-                let Some(Frame::Object { pending_key, .. }) = stack.last_mut() else {
-                    return None;
-                };
-                *pending_key = key;
-                expect = Expect::ObjectColon;
-            }
-            Expect::ObjectColon => {
-                if byte != b':' {
-                    return None;
-                }
-                pos += 1;
-                expect = Expect::Value;
-            }
-            Expect::ObjectCommaOrEnd => match byte {
-                b',' => {
-                    pos += 1;
-                    expect = Expect::ObjectKey;
-                }
-                b'}' => {
-                    pos += 1;
-                    if let Some(root) = pop_container(&mut stack, &mut expect)? {
-                        return Some(root);
-                    }
-                }
-                _ => return None,
-            },
+        if let Some(root) = step(bytes, byte, &mut pos, &mut stack, &mut expect)? {
+            return Some(root);
         }
+    }
+}
+
+fn step(
+    bytes: &[u8],
+    byte: u8,
+    pos: &mut usize,
+    stack: &mut Vec<Frame>,
+    expect: &mut Expect,
+) -> Option<Option<Value>> {
+    match *expect {
+        Expect::Value => match byte {
+            b'[' => {
+                *pos += 1;
+                let items = (stack.len() < MATERIALIZE_DEPTH).then(Vec::new);
+                stack.push(Frame::Array(items));
+                *expect = Expect::ArrayFirstOrEnd;
+                Some(None)
+            }
+            b'{' => {
+                *pos += 1;
+                let entries = (stack.len() < MATERIALIZE_DEPTH).then(Map::new);
+                stack.push(Frame::Object {
+                    entries,
+                    pending_key: None,
+                });
+                *expect = Expect::ObjectKeyOrEnd;
+                Some(None)
+            }
+            _ => {
+                let keep = stack.last().is_none_or(Frame::is_materialized);
+                let value = parse_scalar(bytes, pos, keep)?;
+                Some(attach(stack, value, expect))
+            }
+        },
+        Expect::ArrayFirstOrEnd if byte == b']' => {
+            *pos += 1;
+            pop_container(stack, expect)
+        }
+        Expect::ArrayFirstOrEnd => {
+            *expect = Expect::Value;
+            Some(None)
+        }
+        Expect::ArrayCommaOrEnd => match byte {
+            b',' => {
+                *pos += 1;
+                *expect = Expect::Value;
+                Some(None)
+            }
+            b']' => {
+                *pos += 1;
+                pop_container(stack, expect)
+            }
+            _ => None,
+        },
+        Expect::ObjectKeyOrEnd if byte == b'}' => {
+            *pos += 1;
+            pop_container(stack, expect)
+        }
+        Expect::ObjectKeyOrEnd => {
+            *expect = Expect::ObjectKey;
+            Some(None)
+        }
+        Expect::ObjectKey => {
+            if byte != b'"' {
+                return None;
+            }
+            let keep = stack.last().is_some_and(Frame::is_materialized);
+            let key = parse_string(bytes, pos, keep)?;
+            let Some(Frame::Object { pending_key, .. }) = stack.last_mut() else {
+                return None;
+            };
+            *pending_key = key;
+            *expect = Expect::ObjectColon;
+            Some(None)
+        }
+        Expect::ObjectColon => {
+            if byte != b':' {
+                return None;
+            }
+            *pos += 1;
+            *expect = Expect::Value;
+            Some(None)
+        }
+        Expect::ObjectCommaOrEnd => match byte {
+            b',' => {
+                *pos += 1;
+                *expect = Expect::ObjectKey;
+                Some(None)
+            }
+            b'}' => {
+                *pos += 1;
+                pop_container(stack, expect)
+            }
+            _ => None,
+        },
     }
 }
 
