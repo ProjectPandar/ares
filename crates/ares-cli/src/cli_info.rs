@@ -40,7 +40,7 @@ fn project_load_failure(
 /// The project of one STL, its loaded presets checked as `OrcaSlicer.cpp:2418-3003` does.
 fn stl_info_project(
     (model, filename): (ares_core::CliModel, &str),
-    loaded: Option<&(ExportPresets, ares_core::ConfigOverrides)>,
+    loaded: Option<(&ExportPresets, &ares_core::ConfigOverrides)>,
 ) -> Result<ares_core::Project, ares_core::SliceError> {
     let Some((presets, overrides)) = loaded else {
         return ares_core::load_cli_inspect_project_from_models(
@@ -157,7 +157,7 @@ fn info_text(
         .inputs
         .iter()
         .any(|path| crate::input_extension(path).as_deref() == Some("stl"));
-    let loaded = if has_presets {
+    let loaded_presets = if has_presets {
         let presets = if has_stl {
             ExportPresets::load_stl(args, &report, None)?
         } else {
@@ -174,24 +174,73 @@ fn info_text(
             )?
         };
         presets.validate(&report)?;
-        has_stl.then(|| (presets, args.print_overrides.clone()))
+        Some(presets)
     } else {
         None
     };
-    let upward_report = if let Some(project) = admission.project() {
-        let source = project.upward_source().map_err(|error| {
-            slice_error_to_failure(
-                error,
-                &report,
-                #[cfg(target_os = "linux")]
-                0,
-            )
-        })?;
-        crate::compatible_machine::export_upward(source, None)?
+    let (models, upward_report) = if admission
+        .project()
+        .is_some_and(|project| !project.is_plain_3mf())
+    {
+        let preloaded = admission.take().expect("checked above");
+        let settings = loaded_presets
+            .as_ref()
+            .map(|presets| as_load_settings_files(&presets.settings))
+            .unwrap_or_default();
+        let filaments = loaded_presets
+            .as_ref()
+            .map(|presets| as_load_settings_files(&presets.filaments))
+            .unwrap_or_default();
+        let presets = ares_core::LoadSettingsRequest {
+            settings: &settings,
+            filaments: &filaments,
+            loaded_sources: loaded_presets.as_ref().map(|presets| &presets.sources),
+            overrides: &args.print_overrides,
+        };
+        let refresh_args = crate::native_refresh::SavedProjectRefresh {
+            datadir: args.datadir.as_deref(),
+            report: &report,
+            uptodate: args.uptodate,
+            uptodate_settings: args.uptodate_settings.as_deref(),
+            uptodate_filaments: args.uptodate_filaments.as_deref(),
+            enable_timelapse: args.enable_timelapse,
+            skip_modified_gcodes: args.project_actions.skip_modified_gcodes,
+        };
+        let (refreshed, upward) = crate::native_refresh::refresh_saved_project(
+            preloaded,
+            &presets,
+            &refresh_args,
+            &mut args.diagnostics,
+        )?;
+        let refreshed = refreshed
+            .prepare_cli_saved(args.enable_timelapse)
+            .map_err(|error| {
+                slice_error_to_failure(
+                    error,
+                    &report,
+                    #[cfg(target_os = "linux")]
+                    0,
+                )
+            })?;
+        let models = admission
+            .take_models_with_first(ares_core::CliModel::Saved(Box::new(refreshed)), &report)?;
+        (models, upward)
     } else {
-        Vec::new()
+        let upward = if let Some(project) = admission.project() {
+            let source = project.upward_source().map_err(|error| {
+                slice_error_to_failure(
+                    error,
+                    &report,
+                    #[cfg(target_os = "linux")]
+                    0,
+                )
+            })?;
+            crate::compatible_machine::export_upward(source, None)?
+        } else {
+            Vec::new()
+        };
+        (admission.take_models(&report)?, upward)
     };
-    let models = admission.take_models(&report)?;
     crate::failure::technology_without_presets(args, &report)?;
     if args.selection.is_none() {
         crate::direct_stl::repetitions::admit(args.repetitions, &report)?;
@@ -233,7 +282,11 @@ fn info_text(
                 }
             }
             model @ ares_core::CliModel::Stl(_) => {
-                let mut project = stl_info_project((model, filename), loaded.as_ref())
+                let loaded = loaded_presets
+                    .as_ref()
+                    .filter(|_| has_stl)
+                    .map(|presets| (presets, &args.print_overrides));
+                let mut project = stl_info_project((model, filename), loaded)
                     .map_err(|error| project_load_failure(error, &mut args.diagnostics, &report))?;
                 project.add_default_instances();
                 text.push_str(&project.print_info_text().map_err(info_error)?);

@@ -142,6 +142,32 @@ impl Admission {
         }
         Ok(models)
     }
+
+    pub(super) fn take_models_with_first(
+        &mut self,
+        first_model: CliModel,
+        report: &Path,
+    ) -> Result<Vec<CliModel>, CliFailure> {
+        let mut models = Vec::with_capacity(self.inputs.len().max(1));
+        let mut inputs = self.take_inputs().into_iter();
+        let _ = inputs.next();
+        models.push(first_model);
+        for input in inputs {
+            let model = match input.model {
+                Some(model) => model,
+                None => load_input_model(&input.path, &input.bytes, false, None, report)?
+                    .ok_or_else(|| {
+                        CliFailure::invalid_model_input(
+                            &input.path,
+                            #[cfg(target_os = "linux")]
+                            report,
+                        )
+                    })?,
+            };
+            models.push(model);
+        }
+        Ok(models)
+    }
 }
 
 /// One shared CLI admission for the first positional saved 3MF: version and

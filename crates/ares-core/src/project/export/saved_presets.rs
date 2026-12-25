@@ -183,7 +183,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 (self.input, &presets, overrides),
                 loaded,
                 retained,
-                catalog,
+                (catalog, false),
             )?;
             if self.repair {
                 project.repair_volumes()?;

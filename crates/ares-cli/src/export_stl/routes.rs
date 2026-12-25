@@ -91,6 +91,11 @@ pub(crate) fn run_direct_with_report(
             arrange_options: (args.arrange.allow_rotations, args.arrange.align_to_y_axis),
             allow_multicolor_oneplate: args.arrange.allow_multicolor_oneplate,
             allow_newer_file: args.allow_newer_file,
+            uptodate: args.uptodate,
+            uptodate_settings: args.uptodate_settings.as_deref(),
+            uptodate_filaments: args.uptodate_filaments.as_deref(),
+            enable_timelapse: args.enable_timelapse,
+            skip_modified_gcodes: args.project_actions.skip_modified_gcodes,
             load_settings: args
                 .load_settings
                 .as_deref()
