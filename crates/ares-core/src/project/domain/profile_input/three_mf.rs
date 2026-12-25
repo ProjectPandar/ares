@@ -143,6 +143,7 @@ impl Project {
             .get("print_settings_id")
             .and_then(super::RawConfigValue::token)
             .unwrap_or_default();
+        let retained_refresh = retained_refresh.filter(|_| project.documents.bbl_family_3mf);
         let mut merge_base = match retained_refresh {
             Some(refresh) => refresh.retained(&embedded_raw, settings)?,
             None => embedded_raw.clone(),
