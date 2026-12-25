@@ -1,5 +1,7 @@
 //! Per-tool instance dispatch from GCode.cpp:5322–5560.
 
+mod sublayer;
+
 use super::super::{
     SliceError, brim::BrimPlan, motion, object::ObjectLabels, spiral_vase, timelapse,
 };
@@ -79,6 +81,10 @@ pub(super) fn emit(
     if purging_finished {
         output.extend_from_slice(b"; PURGING FINISHED\n");
     }
+    // GCode.cpp:7817 runs mixed sublayer passes outside the wiping pass loop.
+    if bucket.sublayer.is_some() && pass == tool_buckets::Pass::Wiping {
+        return Ok(());
+    }
     let body = match pass {
         tool_buckets::Pass::Wiping => &mut bucket.wipe_body,
         tool_buckets::Pass::Normal => &mut bucket.body,
@@ -102,7 +108,8 @@ pub(super) fn emit(
     // extrusions are overridden, the single normal loop otherwise),
     // before the instance's labels (`:5349`); the `object_skirt_done`
     // tracking keeps later loops from re-emitting.
-    if visit.first_visit
+    if bucket.sublayer.is_none()
+        && visit.first_visit
         && (entry.object_layer.is_some()
             || entry.support_layer.is_some()
             || entry.raft_layer.is_some())
@@ -160,7 +167,8 @@ pub(super) fn emit(
     let object_layer_state = entry.object_layer.inspect(|&layer_index| {
         apply_object_layer(state, traversal, object_index, layer_index);
     });
-    if let Some(layer_index) = object_layer_state
+    if bucket.sublayer.is_none()
+        && let Some(layer_index) = object_layer_state
         && visit.first_visit
     {
         brim_emit::emit(
@@ -233,12 +241,49 @@ pub(super) fn emit(
         )?;
         return Ok(());
     }
+    if let Some(sublayer) = bucket.sublayer {
+        return sublayer::emit(
+            output,
+            state,
+            sublayer::Context {
+                sublayer,
+                body,
+                volume_passes: bucket.volume_passes.as_deref_mut(),
+                visit,
+                traversal,
+                object_index,
+                object_layer: object_layer_state,
+                support_layer: entry.support_layer,
+                support_role,
+                support_layers,
+                labels,
+                emit_labels,
+                traditional_interlude,
+                traditional_timelapse,
+                timelapse_context,
+                is_group_end,
+                last_layer,
+                entry_builder,
+                chunk_slices,
+                chunk_perimeter_spacing,
+                spiral,
+                layer_z,
+                layer_height,
+                layer_output_start,
+            },
+        );
+    }
     if let Some(selected_role) = support_role {
         let support_index = entry.support_layer.expect("support bucket retains layer");
         // GCode.cpp:5388 runs the support extrusions with
         // `m_object_layer_over_raft = false` and :7705-7706 restores the
         // object-layer state before the islands.
         state.object_layer_over_raft = false;
+        let position = if body.is_none() {
+            support_entry::Position::Standalone
+        } else {
+            support_entry::Position::BeforeObject
+        };
         support_entry::emit(
             output,
             state,
@@ -252,7 +297,7 @@ pub(super) fn emit(
             chunk_perimeter_spacing,
             labels,
             emit_labels,
-            body.is_none(),
+            position,
             is_group_end,
             traditional_timelapse,
             timelapse_context,
@@ -280,13 +325,7 @@ pub(super) fn emit(
         }
         return Ok(());
     };
-    let nominal_z = state.layer_z;
-    if let Some(sublayer) = bucket.sublayer {
-        state.mixed_sublayer = Some(sublayer);
-        state.layer_z = sublayer.print_z;
-        state.layer_change_travel_pending = true;
-    }
-    let result = object_entry::emit(
+    object_entry::emit(
         output,
         state,
         object_entry::Input {
@@ -299,6 +338,7 @@ pub(super) fn emit(
             object_index,
             layer_index,
             starts_after_support: support_role.is_some(),
+            has_trailing_support: false,
             chunk_perimeter_spacing,
             labels,
             emit_labels,
@@ -311,12 +351,7 @@ pub(super) fn emit(
             last_layer,
             layer_output_start,
         },
-    );
-    if state.mixed_sublayer.take().is_some() {
-        state.layer_z = nominal_z;
-        state.layer_change_travel_pending = true;
-    }
-    result
+    )
 }
 
 /// `GCode.cpp:8123-8129`: flush pending exclude-object end labels and restore

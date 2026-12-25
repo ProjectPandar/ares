@@ -11,6 +11,13 @@ use crate::project_slice::{
     support_material::InstalledSupportLayer,
 };
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Position {
+    BeforeObject,
+    Standalone,
+    AfterObject,
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "support shares the layer chunk's live writer and labels"
@@ -28,7 +35,7 @@ pub(super) fn emit(
     chunk_perimeter_spacing: f64,
     labels: Option<&ObjectLabels>,
     emit_labels: bool,
-    standalone: bool,
+    position: Position,
     is_group_end: bool,
     traditional_timelapse: bool,
     timelapse_context: timelapse::Context<'_>,
@@ -47,42 +54,48 @@ pub(super) fn emit(
             chunk_perimeter_spacing,
         }
     };
-    if !layer.slices.is_empty() {
+    // GCode.cpp:7858,8088-8099 keeps m_layer on layer_to_print.layer() (the object
+    // layer when present) during mixed-sublayer support emission, so
+    // dynamic_cast<const SupportLayer*>(m_layer) is null at GCode.cpp:10805.
+    let active_object_layer = state.mixed_sublayer.is_some() && object_layer.is_some();
+    if !active_object_layer && !layer.slices.is_empty() {
         geometry.layer_slices = layer.slices.clone().into();
     }
     let mut motion_geometry = if let Some(index) = object_layer {
-        geometry.view(timelapse_context, object_index, index, false)
+        geometry.view(timelapse_context, object_index, index, active_object_layer)
     } else {
         geometry.view_raft(timelapse_context)
     };
-    motion_geometry.internal_surfaces = &[];
-    motion_geometry.avoid_crossing.top_surfaces = &[];
-    let owner = &traversal.objects[object_index];
-    let (source_object_index, _) = owner
-        .predecessor
-        .predecessor
-        .predecessor
-        .predecessor
-        .object
-        .identity();
-    let resolved = traversal
-        .resolved
-        .objects
-        .iter()
-        .find(|object| object.source_object_index == source_object_index)
-        .unwrap();
-    let source = &traversal.project.objects()[source_object_index];
-    let has_brim = traversal.resolved.objects.iter().any(|object| {
-        crate::project::effective_config::usage::has_brim(
-            &object.object,
-            traversal.project.objects()[object.source_object_index].has_brim_points(),
-        )
-    });
-    let spacing =
-        default_perimeter_spacing(&traversal.resolved.views.full, resolved, source, has_brim);
-    let scale_ratio = motion_geometry.scale.checked_scale(1.0).unwrap() as f64 / 1_000_000.0;
-    let normal_support_below =
-        (state.options.reduce_crossing_wall && owner.belt_slice_transform().is_none()).then(|| {
+    if !active_object_layer {
+        motion_geometry.internal_surfaces = &[];
+        motion_geometry.avoid_crossing.top_surfaces = &[];
+        let owner = &traversal.objects[object_index];
+        let (source_object_index, _) = owner
+            .predecessor
+            .predecessor
+            .predecessor
+            .predecessor
+            .object
+            .identity();
+        let resolved = traversal
+            .resolved
+            .objects
+            .iter()
+            .find(|object| object.source_object_index == source_object_index)
+            .unwrap();
+        let source = &traversal.project.objects()[source_object_index];
+        let has_brim = traversal.resolved.objects.iter().any(|object| {
+            crate::project::effective_config::usage::has_brim(
+                &object.object,
+                traversal.project.objects()[object.source_object_index].has_brim_points(),
+            )
+        });
+        let spacing =
+            default_perimeter_spacing(&traversal.resolved.views.full, resolved, source, has_brim);
+        let scale_ratio = motion_geometry.scale.checked_scale(1.0).unwrap() as f64 / 1_000_000.0;
+        let normal_support_below = (state.options.reduce_crossing_wall
+            && owner.belt_slice_transform().is_none())
+        .then(|| {
             // PrintObject.cpp:5547–5552 searches the owner's object layers at support Z + EPSILON.
             let index = owner
                 .physical_layers()
@@ -92,23 +105,26 @@ pub(super) fn emit(
                 .and_then(|index| owner.slices(index))
                 .unwrap_or_default()
         });
-    motion_geometry.support_islands = Some(motion::LayerAreas {
-        scaled_default_perimeter_spacing: Some((f64::from(spacing) * scale_ratio) as f32),
-        normal_support_below,
-        islands: &layer.support_islands,
-        tree_base: layer.tree_base_areas.as_deref(),
-    });
-    state.layer_index = layer.id;
-    // Native `add_support_layer` stores the constant `slice_z = -1` on loaded
-    // support layers (`PrintObject.cpp:1443-1446`, `Print.cpp:7055-7056`).
-    let _support_slice_z = layer.slice_z;
-    state.active_layer_print_z = layer.print_z;
-    state.on_first_layer = layer.id == 0 && (layer.print_z - layer.height).abs() < 1e-4;
-    state.object_layer_over_raft = false;
+        motion_geometry.support_islands = Some(motion::LayerAreas {
+            scaled_default_perimeter_spacing: Some((f64::from(spacing) * scale_ratio) as f32),
+            normal_support_below,
+            islands: &layer.support_islands,
+            tree_base: layer.tree_base_areas.as_deref(),
+        });
+        state.layer_index = layer.id;
+        // Native `add_support_layer` stores the constant `slice_z = -1` on loaded
+        // support layers (`PrintObject.cpp:1443-1446`, `Print.cpp:7055-7056`).
+        let _support_slice_z = layer.slice_z;
+        state.active_layer_print_z = layer.print_z;
+        state.on_first_layer = layer.id == 0 && (layer.print_z - layer.height).abs() < 1e-4;
+        state.object_layer_over_raft = false;
+        state.avoid_boundary = None;
+    }
     state.spiral_vase_layer = false;
-    state.avoid_boundary = None;
     state.path_scratch.containment_cache.clear();
-    if let Some(labels) = labels {
+    if position != Position::AfterObject
+        && let Some(labels) = labels
+    {
         labels.queue_start(output, state, emit_labels);
     }
     let phase = motion::EmissionPhase {
@@ -129,9 +145,9 @@ pub(super) fn emit(
     );
     state.belt_bands = saved_bands;
     emitted?;
-    if standalone {
+    if position != Position::BeforeObject {
         if let Some(labels) = labels {
-            labels.queue_stop(output, state, emit_labels);
+            labels.queue_stop(output, state, emit_labels && state.mixed_sublayer.is_none());
         }
         if is_group_end {
             layer_end::emit(
