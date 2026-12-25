@@ -12,6 +12,8 @@ use crate::{
 
 #[path = "large_models/arachne_zero_min_length_factor.rs"]
 mod arachne_zero_min_length_factor;
+#[path = "large_models/gap_fill_loop_start.rs"]
+mod gap_fill_loop_start;
 #[path = "large_models/short_travel_acceleration.rs"]
 mod short_travel_acceleration;
 #[path = "large_models/steep_overhang.rs"]
