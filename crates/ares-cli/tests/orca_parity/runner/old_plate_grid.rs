@@ -4,6 +4,8 @@
 
 #[path = "old_plate_grid/fixtures.rs"]
 mod fixtures;
+#[path = "old_plate_grid/thumbnails.rs"]
+mod thumbnails;
 
 use serde_json::{Value, json};
 
