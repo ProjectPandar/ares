@@ -14,6 +14,8 @@ use support::{compare, cube, cuboid, fixture, plain, presets, stl};
 mod support;
 #[path = "object_options/transforms.rs"]
 mod transforms;
+#[path = "object_options/validation_warnings.rs"]
+mod validation_warnings;
 
 const PRESETS: usize = 4;
 
