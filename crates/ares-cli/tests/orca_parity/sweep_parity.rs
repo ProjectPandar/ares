@@ -127,6 +127,12 @@ mod belt_support_crossing;
 #[path = "sweep_parity/header_print_regions.rs"]
 mod header_print_regions;
 
+#[path = "sweep_parity/mixed_sublayer_labels.rs"]
+mod mixed_sublayer_labels;
+
+#[path = "sweep_parity/mixed_sublayer_support.rs"]
+mod mixed_sublayer_support;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
