@@ -48,7 +48,9 @@ pub(in crate::project_slice) fn fill_surface(
     let aligned_min_x = align_to_grid(source_bounds.min().x(), line_spacing, reference.x())?;
     let width = source_bounds.max().x() - aligned_min_x;
     let count = usize::try_from((width + line_spacing - 1) / line_spacing).unwrap_or(0);
-    populate_vertical_lines(&mut slice, count, aligned_min_x, line_spacing)?;
+    if !populate_vertical_lines(&mut slice, count, aligned_min_x, line_spacing)? {
+        return Ok(Vec::new());
+    }
     let (x_min, x_max) = (source_bounds.min().x(), source_bounds.max().x());
     let mut fill_lines = Vec::new();
     for line in &slice.lines {
