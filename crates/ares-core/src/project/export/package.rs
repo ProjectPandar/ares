@@ -151,12 +151,17 @@ pub(super) fn plate_record(
     records: &[crate::project::model_settings::PlateSettings],
     plate_id: u32,
 ) -> Option<&crate::project::model_settings::PlateSettings> {
-    records.iter().find(|candidate| {
-        candidate
-            .metadata
-            .iter()
-            .any(|item| item.key == "plater_id" && item.value.trim().parse::<u32>() == Ok(plate_id))
-    })
+    records
+        .iter()
+        .find(|record| self::plate_id(record) == Some(plate_id))
+}
+
+pub(super) fn plate_id(record: &crate::project::model_settings::PlateSettings) -> Option<u32> {
+    record
+        .metadata
+        .iter()
+        .filter(|item| item.key == "plater_id")
+        .find_map(|item| item.value.trim().parse().ok())
 }
 
 /// A present plate `bed_type` key resolves through the loader defaults

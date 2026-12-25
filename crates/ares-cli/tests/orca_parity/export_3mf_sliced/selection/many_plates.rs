@@ -11,6 +11,11 @@ use crate::{
     runner::{OrcaRunner, repo_root},
 };
 
+#[path = "many_plates/images.rs"]
+mod images;
+#[path = "many_plates/placement.rs"]
+mod placement;
+
 const TWO: &str = "two-objects.3mf";
 const GAP: &str = "empty-middle-plate.3mf";
 const MARKED: &str = "named-not-printable.3mf";
@@ -28,11 +33,13 @@ enum Presets {
     Machine,
     Refreshed,
     RefreshedFilament,
+    BambuFilament,
 }
 
 impl Presets {
     fn argv(self, repo: &Path) -> Vec<OsString> {
-        let profiles = repo.join("OrcaSlicer/resources/profiles/Anycubic");
+        let vendors = repo.join("OrcaSlicer/resources/profiles");
+        let profiles = vendors.join("Anycubic");
         let path = |name: &str| profiles.join(name).display().to_string();
         let process = path("process/0.08mm HighDetail @Anycubic Kobra 3 0.4 nozzle.json");
         let filament = path("filament/Anycubic PETG @Anycubic Kobra 3 0.4 nozzle.json");
@@ -52,6 +59,13 @@ impl Presets {
             Self::Refreshed => vec!["--uptodate".into()],
             Self::RefreshedFilament => {
                 vec!["--uptodate".into(), "--load-filaments".into(), filament]
+            }
+            Self::BambuFilament => {
+                let filament = vendors
+                    .join("BBL/filament/Bambu PLA Basic @BBL X1C.json")
+                    .display()
+                    .to_string();
+                vec!["--load-filaments".into(), [&*filament; 3].join(";")]
             }
         };
         argv.into_iter().map(OsString::from).collect()

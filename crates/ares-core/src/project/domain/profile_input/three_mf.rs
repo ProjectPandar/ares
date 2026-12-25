@@ -290,6 +290,7 @@ impl Project {
             project = crate::plater::reload_slice_plate_membership(project);
         }
         if let Some(bed) = saved_bed {
+            project.cli_clearance_changed = bed.clearance_changed(&project);
             project = bed.recenter(project, plate, profile.enable_timelapse)?;
         }
         // The plater keeps the key; the CLI creates it only for a BBL-family 3MF.

@@ -1,14 +1,12 @@
 use crate::{CliArrangeMode, Project};
 
-/// `OrcaSlicer.cpp:5619-5627`: the arrange branch default-constructs
-/// `Model original_model`, allocating Model and ModelWipeTower ObjectBase IDs.
-pub(super) fn arrange_object_id_offset(is_bbl: bool, arrange: CliArrangeMode) -> u32 {
-    let need_arrange = match arrange {
+/// `OrcaSlicer.cpp:1978,5051-5066`: whether the run arranges every loaded project.
+pub(super) fn arranges(is_bbl: bool, arrange: CliArrangeMode) -> bool {
+    match arrange {
         CliArrangeMode::Disable => false,
         CliArrangeMode::Force => true,
         CliArrangeMode::Auto => !is_bbl,
-    };
-    if need_arrange { 2 } else { 0 }
+    }
 }
 
 pub(super) fn saved_print_object_id(

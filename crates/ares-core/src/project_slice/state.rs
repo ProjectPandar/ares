@@ -11,6 +11,7 @@ mod entry;
 mod manual_filament;
 mod mixed_filament;
 mod placement;
+pub(super) use placement::prints_by_object;
 mod print_volume;
 mod probe;
 mod report;
@@ -61,7 +62,7 @@ pub(super) fn load_project_source(
     let old_bed = saved.map(crate::project::LoadedProfileProject::capture_cli_bed);
     let old_clearance = saved
         .filter(|_| source.plate.is_some_and(|id| id > 0))
-        .map(|loaded| placement::saved_clearance(loaded.project()));
+        .map(|loaded| loaded.project().saved_clearance());
     let embedded_mixed_meta = source
         .loaded
         .as_deref()

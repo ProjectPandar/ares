@@ -14,47 +14,12 @@ pub(super) fn saved_project<'a>(
     loaded.is_bbl_family_3mf().then_some(loaded)
 }
 
-fn clearance_values(project: &Project) -> [(&'static str, f64); 3] {
-    let printer = &project.settings().printer.remaining;
-    [
-        (
-            "extruder_clearance_height_to_rod",
-            printer.extruder_clearance_height_to_rod.0,
-        ),
-        (
-            "extruder_clearance_height_to_lid",
-            printer.extruder_clearance_height_to_lid.0,
-        ),
-        (
-            "extruder_clearance_radius",
-            printer.extruder_clearance_radius.0,
-        ),
-    ]
-}
-
-// OrcaSlicer.cpp:1370,1911–1916 captures only present options, before preset and CLI overrides.
-pub(super) fn saved_clearance(project: &Project) -> [f32; 3] {
-    let raw = &project.documents().project_settings_raw;
-    clearance_values(project).map(|(key, value)| {
-        if raw.contains_key(key) {
-            value as f32
-        } else {
-            0.0
-        }
-    })
-}
-
-fn needs_sequential_arrange(project: &Project, plate: u32, saved: [f32; 3]) -> bool {
-    // OrcaSlicer.cpp:5297–5341 promotes the saved floats, even after --arrange 0.
-    let changed = saved
-        .into_iter()
-        .zip(clearance_values(project))
-        .any(|(old, (_, now))| old != 0.0 && f64::from(old) != now);
-    changed
-        && project
-            .saved_plate_sequence(plate as usize - 1)
-            .unwrap_or(project.settings().process.print.print_sequence)
-            == ProcessPrintSequence::ByObject
+/// `OrcaSlicer.cpp:5297-5323`: the sequence of the plate, or of the config without one.
+pub(crate) fn prints_by_object(project: &Project, plate: u32) -> bool {
+    project
+        .saved_plate_sequence(plate as usize - 1)
+        .unwrap_or(project.settings().process.print.print_sequence)
+        == ProcessPrintSequence::ByObject
 }
 
 type ArrangeContext<'a> = (
@@ -100,9 +65,10 @@ pub(super) fn arrange(
             ..
         } if arrange.forced()
             || input.duplicate_count() > 0
-            || plate
-                .zip(old_clearance)
-                .is_some_and(|(plate, saved)| needs_sequential_arrange(&project, plate, saved)) =>
+            || plate.zip(old_clearance).is_some_and(|(plate, saved)| {
+                // OrcaSlicer.cpp:5329-5341, even after --arrange 0.
+                project.clearance_differs(saved) && prints_by_object(&project, plate)
+            }) =>
         {
             (allow_rotations, allow_multicolor_oneplate, align_to_y_axis)
         }
