@@ -130,3 +130,21 @@ pub fn export_assembly_stls(
         crate::project::export_project_stls(&project)
     })
 }
+
+/// Loads, arranges/places, optionally slices, and packages an assembly list to 3MF
+/// (`OrcaSlicer.cpp:823-1097,5375-5606,6389,7340-7405`, `bbs_3mf.cpp:6418`).
+pub fn export_assembly_3mf(
+    assembly: &crate::Assembly<'_>,
+    request: LoadSettingsSliceRequest<'_>,
+    export: crate::AssembleExportRequest<'_>,
+    context: SlicerContext<'_>,
+    completed: &mut Vec<(u32, crate::SlicedPlate)>,
+    on_plate: impl FnMut(u32, &[u8], &crate::SlicedPlate) -> Result<(), SliceError>,
+) -> Result<Vec<u8>, SliceError> {
+    let input = ProjectInput::Assembly(assembly);
+    let bytes = assembly.archive().map_or(&[][..], |file| file.bytes);
+    with_load_settings_source((input, bytes, None), request, None, false, |source| {
+        let project = crate::project_slice::load_assembly_project_for_export(source)?;
+        crate::project::export_assembled_project_3mf(&project, export, context, completed, on_plate)
+    })
+}
