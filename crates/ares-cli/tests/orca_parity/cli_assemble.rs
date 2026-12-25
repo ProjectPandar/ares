@@ -34,6 +34,8 @@ mod route_actions;
 mod route_harness;
 #[path = "cli_assemble/saved_assemble.rs"]
 mod saved_assemble;
+#[path = "cli_assemble/transforms_and_repetitions.rs"]
+mod transforms_and_repetitions;
 #[path = "cli_assemble/uptodate_logs.rs"]
 mod uptodate_logs;
 
