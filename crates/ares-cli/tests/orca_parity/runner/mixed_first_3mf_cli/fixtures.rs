@@ -73,6 +73,12 @@ pub(super) fn write_inputs(work: &Path, fixture: Fixture) -> [&'static str; 2] {
     fs::copy(root.join(STL), work.join("cube10.stl")).unwrap();
     fs::copy(root.join(FILAMENT), work.join("filament.json")).unwrap();
     fs::write(work.join("damaged.stl"), "damaged").unwrap();
+    fs::write(work.join("bad.json"), "{ nope").unwrap();
+    fs::write(
+        work.join("type.json"),
+        r#"{"type":"machine","name":"x","from":"elsewhere"}"#,
+    )
+    .unwrap();
     let (name, bytes) = match fixture {
         Fixture::Orphan => ("orphan.3mf", orphan_fixture()),
         Fixture::Warning => ("warning.3mf", warning_fixture(false)),

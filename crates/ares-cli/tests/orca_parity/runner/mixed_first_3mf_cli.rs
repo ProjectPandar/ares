@@ -20,6 +20,8 @@ use crate::{
 
 #[path = "mixed_first_3mf_cli/fixtures.rs"]
 mod fixtures;
+#[path = "mixed_first_3mf_cli/preset_order.rs"]
+mod preset_order;
 #[path = "mixed_first_3mf_cli/second_input.rs"]
 mod second_input;
 use fixtures::{FILAMENT, Fixture, write_inputs};
@@ -48,7 +50,13 @@ fn files(work: &Path) -> Files {
                 .into_owned();
             let input = matches!(
                 name.as_str(),
-                "orphan.3mf" | "warning.3mf" | "cube10.stl" | "damaged.stl" | "filament.json"
+                "orphan.3mf"
+                    | "warning.3mf"
+                    | "cube10.stl"
+                    | "damaged.stl"
+                    | "filament.json"
+                    | "bad.json"
+                    | "type.json"
             );
             if !input {
                 out.insert(name, fs::read(&path).unwrap());
