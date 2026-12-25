@@ -169,6 +169,9 @@ fn export_json(
         }
         export_explicit(opened, request, diagnostics, warnings)?
     } else if !opened.is_bbl_family_3mf() {
+        if let Some(log) = diagnostics.as_deref_mut().filter(|_| request.uptodate) {
+            log.variant_misses(None, (&[], None));
+        }
         let resources = crate::installed_resources::resolve(None)?;
         let catalog = crate::project_presets::load_resources_catalog(&resources)?;
         opened
@@ -195,7 +198,7 @@ fn export_json(
             log.project_vendors(
                 source,
                 (&[], &[], None),
-                (refresh.as_ref(), catalog.as_ref()),
+                (refresh.as_ref(), catalog.as_ref(), request.uptodate),
                 None,
             );
         }
@@ -299,6 +302,11 @@ fn export_explicit(
         &load_request,
         log.as_deref_mut(),
     )?;
+    if let Some(log) = log.as_deref_mut() {
+        let files = (&settings[..], &filaments[..], Some(&files.sources));
+        let refresh = (refresh.as_ref(), catalog.as_ref(), request.uptodate);
+        log.project_vendors(source, files, refresh, None);
+    }
     if project.is_cli_bbl_3mf() {
         crate::compatible_machine::prepare_replacement_upward(
             &mut project,
@@ -331,11 +339,8 @@ pub(super) fn write(destination: &Path, json: &[u8]) -> Result<(), CliFailure> {
         io::stdout().lock().write_all(json)?;
     } else {
         // ConfigBase::save_to_json serializes before replacing the destination.
-        let parent = destination
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-            .unwrap_or_else(|| Path::new("."));
-        let mut file = tempfile::NamedTempFile::new_in(parent)?;
+        let parent = destination.parent().filter(|p| !p.as_os_str().is_empty());
+        let mut file = tempfile::NamedTempFile::new_in(parent.unwrap_or_else(|| Path::new(".")))?;
         file.write_all(json)?;
         file.persist(destination).map_err(|error| error.error)?;
     }
