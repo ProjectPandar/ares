@@ -69,21 +69,20 @@ impl PlaterSession {
     /// project counts only the instances its plate structure assigned.
     fn cli_plate_filament_counts(
         &self,
-        (config, zones): (&DynamicPrintConfig, &[ImexZoneLayout]),
+        config: &DynamicPrintConfig,
         count: usize,
         saved_project: bool,
-    ) -> Result<Vec<i32>, SliceError> {
+    ) -> Vec<i32> {
         if !saved_project {
-            return Ok(vec![0; count]);
+            return vec![0; count];
         }
-        let mut counts = Vec::with_capacity(count);
-        for plate in 0..count {
-            let extruders =
+        (0..count)
+            .map(|plate| {
                 self.plates
-                    .plate_extruders(plate, (&self.project, config, zones), true)?;
-            counts.push(extruders.len() as i32);
-        }
-        Ok(counts)
+                    .plate_extruders_under_cli(plate, (&self.project, config), true)
+                    .len() as i32
+            })
+            .collect()
     }
 
     /// `OrcaSlicer.cpp:5729-5812`: the CLI global loop for a loaded project or
@@ -102,7 +101,7 @@ impl PlaterSession {
         let used = self.project.cli_used_filaments().len();
         let from_project = used == 0;
         let counts = if from_project {
-            self.cli_plate_filament_counts((config, zones), count, saved_project)?
+            self.cli_plate_filament_counts(config, count, saved_project)
         } else {
             vec![used as i32; count]
         };

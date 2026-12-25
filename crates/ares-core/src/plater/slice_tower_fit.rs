@@ -183,11 +183,11 @@ impl PlaterSession {
         }
         let extruders =
             self.plates
-                .plate_extruders(index, (towers.project, config, towers.zones), true)?;
+                .plate_extruders_under_cli(index, (towers.project, config), true);
         if extruders.len() <= 1 && !smooth_timelapse {
             return Ok(None);
         }
-        let footprint = towers.footprint_for_extruders(index, extruders, false)?;
+        let footprint = towers.footprint(index, extruders.len(), false)?;
         if footprint.width < EPSILON || footprint.depth < EPSILON {
             return Ok(None);
         }
