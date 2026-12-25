@@ -1,7 +1,7 @@
 mod cleanup;
 
 pub(crate) use cleanup::remove_sticks_from_polygon;
-use cleanup::{clean_expolygon, clean_paths};
+use cleanup::{clean_expolygon, clean_paths, verify_vertical_lines};
 
 use crate::geometry::{
     ClipperError, CoordinateScale, ExPolygon, JoinType, Point, Polygon,
@@ -125,7 +125,7 @@ pub(crate) fn populate_vertical_lines(
     count: usize,
     x0: i64,
     spacing: i64,
-) -> Result<(), ClipperError> {
+) -> Result<bool, ClipperError> {
     slice.lines = (0..count)
         .map(|index| {
             let delta = i64::try_from(index)
@@ -169,7 +169,7 @@ pub(crate) fn populate_vertical_lines(
             .sort_by(|first, second| first.position.compare(second.position));
         remove_overlapping_vertices(line, &slice.contours);
     }
-    Ok(())
+    Ok(verify_vertical_lines(&slice.lines))
 }
 
 fn segment_line_range(
