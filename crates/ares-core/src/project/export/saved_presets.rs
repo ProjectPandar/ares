@@ -216,11 +216,6 @@ impl<'a> CliUnsliced3mf<'a> {
                 },
             );
         }
-        let filename = self
-            .many
-            .as_ref()
-            .and_then(|many| many.first())
-            .map_or(self.filename, |(_, name)| *name);
         let options = geometry::PlainLoadOptions {
             allow_rotations: arrange.2,
             arrange_disabled: arrange.1,
@@ -229,64 +224,34 @@ impl<'a> CliUnsliced3mf<'a> {
             repair: self.repair,
             transforms: &self.transforms,
             ensure_on_bed: self.ensure_on_bed,
+            uptodate,
         };
         let loaded = if let Some(many) = self.many.as_ref() {
             geometry::load_many_with_presets(many, options, &presets, overrides)?
         } else {
             geometry::load_with_presets(self.input, self.filename, options, &presets, overrides)?
         };
-        let (objects, embedded, project_presets) =
-            (loaded.objects, loaded.embedded, loaded.project_presets);
-        // A plain `.3mf` with no embedded record (no settings member and
-        // no root metadata) and no preset files completes an empty config
-        // from defaults (OrcaSlicer.cpp:4255-4256 after the bbs_3mf.cpp:2042
-        // branch is skipped); supplied presets and STL inputs keep the
-        // CLI-preset path below.
-        let defaults = embedded.is_none()
-            && presets.settings.is_empty()
-            && presets.filaments.is_empty()
-            && filename.to_ascii_lowercase().ends_with(".3mf");
+        let (objects, project_presets) = (loaded.objects, loaded.project_presets);
         let loaded_filament_count = presets
             .filaments
             .iter()
             .filter(|file| !file.json.is_empty())
             .count();
-        let mut loaded_metadata = BTreeMap::new();
-        let settings = match embedded {
-            Some(embedded) => {
-                loaded_metadata = embedded.metadata;
-                match embedded.settings {
-                    Some(settings) => project_settings::write_embedded(
-                        settings,
-                        embedded.bbl_family,
-                        overrides,
-                        loaded_filament_count,
-                        uptodate,
-                    )?,
-                    // No settings member was loaded (bbs_3mf.cpp:2042 branch
-                    // skipped): the empty config is completed from defaults
-                    // (OrcaSlicer.cpp:4255-4256) unless preset files were
-                    // supplied, which keep the CLI-preset path.
-                    None if presets.settings.is_empty() && presets.filaments.is_empty() => {
-                        project_settings::write_embedded(
-                            crate::project::raw_settings::ProjectSettingsRaw::default(),
-                            embedded.bbl_family,
-                            overrides,
-                            0,
-                            uptodate,
-                        )?
-                    }
-                    None => project_settings::write(&presets)?,
-                }
-            }
-            None if defaults => project_settings::write_embedded(
-                crate::project::raw_settings::ProjectSettingsRaw::default(),
-                false,
+        let (embedded, bbl_family, mut loaded_metadata) = match loaded.embedded {
+            Some(embedded) => (embedded.settings, embedded.bbl_family, embedded.metadata),
+            None => (None, false, BTreeMap::new()),
+        };
+        // Without a settings member (bbs_3mf.cpp:2042) and preset files the
+        // empty config is completed from defaults (OrcaSlicer.cpp:4255-4256).
+        let settings = match loaded.settings {
+            Some(settings) => settings,
+            None => project_settings::write_embedded(
+                embedded.unwrap_or_default(),
+                bbl_family,
                 overrides,
-                0,
+                loaded_filament_count,
                 uptodate,
             )?,
-            None => project_settings::write(&presets)?,
         };
         loaded_metadata.extend(self.model_metadata.iter().cloned());
         let saved_plates = loaded.plates;

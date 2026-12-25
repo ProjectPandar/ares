@@ -6,4 +6,5 @@ pub(crate) struct PlainLoadOptions<'a> {
     pub(crate) repair: bool,
     pub(crate) transforms: &'a [crate::CliSavedProjectTransform],
     pub(crate) ensure_on_bed: bool,
+    pub(crate) uptodate: bool,
 }

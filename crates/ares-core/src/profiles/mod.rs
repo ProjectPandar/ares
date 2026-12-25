@@ -60,11 +60,11 @@ pub use entry::{
 pub use fragment::{ProfileFragment, ProfileKind, merge_profile_fragments};
 pub use import::{BundleMetadata, ParsedPresetBundle, parse_bundle_metadata, parse_preset_bundle};
 pub use inheritance::{MergedProfile, MergedProfileMetadata};
+pub(crate) use load_settings::project_for_3mf_export;
 pub use load_settings::{
     LoadSettingsFile, LoadSettingsRequest, PresetVendorMiss, ProjectPresetLookup,
     SanitizedPresetDocument, sanitize_preset_document, validate_stl_export_presets,
 };
-pub(crate) use load_settings::{export_settings, project_for_3mf_export};
 pub use project_refresh::{NativeRefreshFile, NativeRefreshPresets};
 
 pub(crate) fn without_utf8_bom(input: &[u8]) -> &[u8] {
