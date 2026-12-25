@@ -149,6 +149,15 @@ fn info_text(
     args.saved_transform
         .validate_scale(&report)
         .map_err(with_upward)?;
+    if let Some(message) = args.saved_transform.take_ground_error() {
+        return Err(with_upward(
+            crate::direct_stl::ground::parse_failure_logged(
+                message,
+                &report,
+                &mut args.diagnostics,
+            ),
+        ));
+    }
     let merge_inspect = !args.inputs.is_empty()
         && (args
             .inputs
@@ -199,6 +208,12 @@ fn info_text(
             filename
         };
         infos.extend(object_infos(model, source, args).map_err(|error| {
+            if matches!(error, SliceError::GroundFacePointMiss) {
+                return crate::direct_stl::ground::point_miss_failure(
+                    &report,
+                    Some(&mut args.diagnostics),
+                );
+            }
             info_failure(
                 error,
                 #[cfg(target_os = "linux")]
@@ -219,14 +234,28 @@ fn object_infos(
     args: &DirectSliceArgs,
 ) -> Result<Vec<String>, SliceError> {
     let transforms = args.saved_transform.ordered();
+    let repair = args.repair == Some(true);
+    let orient = args.effective_orient();
+    let ensure_on_bed = args.ensure_on_bed == Some(true);
     let (CliModel::Saved(project) | CliModel::Plain(project, _)) = model else {
         return model.object_infos(filename);
     };
-    if transforms.is_empty() {
+    if transforms.is_empty() && !repair && !orient && !ensure_on_bed {
         return model.object_infos(filename);
     }
     let mut project = project.clone();
-    project.apply_cli_saved_transforms(None, transforms)?;
+    if !transforms.is_empty() {
+        project.apply_cli_saved_transforms(None, transforms)?;
+    }
+    if repair {
+        project.repair_volumes()?;
+    }
+    if orient {
+        project.apply_cli_orientation()?;
+    }
+    if ensure_on_bed {
+        project.ensure_import_objects_on_bed();
+    }
     CliModel::Saved(project).object_infos(filename)
 }
 

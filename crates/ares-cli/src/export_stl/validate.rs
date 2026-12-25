@@ -80,6 +80,7 @@ pub(super) struct ExportRequest<'a> {
     pub(super) repair: bool,
     pub(super) convert_unit: bool,
     pub(super) orient: bool,
+    pub(super) ensure_on_bed: bool,
     pub(super) arrange: ares_core::CliArrangeMode,
     pub(super) arrange_options: (bool, Option<bool>),
     pub(super) allow_multicolor_oneplate: Option<bool>,

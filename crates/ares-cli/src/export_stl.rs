@@ -10,6 +10,7 @@ use crate::{
 };
 
 mod inputs;
+mod project;
 mod routes;
 mod saved;
 mod validate;
@@ -65,6 +66,7 @@ pub(super) fn run(
             repair: args.repair.unwrap_or_default(),
             convert_unit: args.convert_unit,
             orient: args.orient == Some(1),
+            ensure_on_bed: false,
             arrange: match args.arrange {
                 Some(0) => ares_core::CliArrangeMode::Disable,
                 Some(1) => ares_core::CliArrangeMode::Force,
@@ -175,6 +177,8 @@ fn export(
             &source_paths[0],
             (admission, &report_path),
         )?
+    } else if args.ensure_on_bed {
+        project::export_transformed_inputs(&inputs, &source_paths[0], loaded.as_ref(), &args)
     } else if let Some(loaded) = &loaded {
         let settings = as_load_settings_files(&loaded.settings);
         let filaments = as_load_settings_files(&loaded.filaments);

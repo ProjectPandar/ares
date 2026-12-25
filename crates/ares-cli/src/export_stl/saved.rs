@@ -42,6 +42,7 @@ pub(super) fn export(
         allow_rotations: args.arrange_options.0,
         allow_multicolor_oneplate: args.allow_multicolor_oneplate,
         enable_timelapse: args.enable_timelapse,
+        ensure_on_bed: args.ensure_on_bed,
     };
     let (settings, filaments) = loaded.map_or_else(Default::default, |loaded| {
         (
