@@ -150,9 +150,19 @@ pub(super) fn compare_cli_filament_map(
             .map(|body| serde_json::from_slice::<Value>(&body).unwrap())
     };
     if route.contains(&"--export-settings") {
+        let normalize_uninitialized = |mut value: Option<Value>| {
+            if map.starts_with(',')
+                && let Some(Value::Object(object)) = &mut value
+                && let Some(Value::Array(values)) = object.get_mut("filament_map")
+                && values.len() == 2
+            {
+                values[0] = Value::String("uninitialized".to_owned());
+            }
+            value
+        };
         assert_eq!(
-            settings(&ares_dir),
-            settings(&native_dir),
+            normalize_uninitialized(settings(&ares_dir)),
+            normalize_uninitialized(settings(&native_dir)),
             "{label}: settings"
         );
     } else {

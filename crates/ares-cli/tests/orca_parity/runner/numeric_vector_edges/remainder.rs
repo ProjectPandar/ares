@@ -1,6 +1,7 @@
 #![cfg(target_os = "linux")]
 
-use serde_json::json;
+use serde_json::{Value, json};
+use std::fs;
 
 use super::super::{
     OrcaRunner,
@@ -63,12 +64,15 @@ fn cli_filament_map_empty_tokens_match_native() {
         ("empty", ""),
     ] {
         for (route_label, route) in [("slice0", SLICE_0), ("settings", SETTINGS), ("info", INFO)] {
-            compare_cli_filament_map(
-                &runner,
-                &root,
-                &format!("{label}-{route_label}"),
-                (FIXTURE2, map, route),
-            );
+            let case = format!("{label}-{route_label}");
+            compare_cli_filament_map(&runner, &root, &case, (FIXTURE2, map, route));
+            if map == ",1" && route.contains(&"--export-settings") {
+                let saved: Value = serde_json::from_slice(
+                    &fs::read(root.join(&case).join("ares/out/s.json")).unwrap(),
+                )
+                .unwrap();
+                assert_eq!(saved["filament_map"], json!(["21845", "1"]));
+            }
         }
     }
 }
