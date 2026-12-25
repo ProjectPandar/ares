@@ -335,6 +335,22 @@ pub(crate) struct DirectSliceArgs {
     pub(crate) inputs: Vec<PathBuf>,
 }
 
+impl DirectSliceArgs {
+    /// Whether any `CLITransformConfigDef` option (`PrintConfig.cpp:12896-13044`)
+    /// was supplied on the command line (`OrcaSlicer.cpp:1717-1722,8221-8226`).
+    pub(crate) fn has_cli_transform(&self) -> bool {
+        self.arrange.requested()
+            || self.repetitions.is_some()
+            || self.ensure_on_bed.is_some()
+            || self.assemble
+            || self.convert_unit
+            || self.orient.is_some()
+            || self.repair.is_some()
+            || self.saved_transform.any_specified()
+            || self.ground.any_specified()
+    }
+}
+
 pub(crate) fn print_help() {
     let mut command = print_options::command();
     let _ = command.print_long_help();

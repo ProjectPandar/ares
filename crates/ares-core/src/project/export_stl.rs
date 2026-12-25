@@ -113,6 +113,10 @@ pub fn export_saved_stl_project_from_project(
     )?)
 }
 
+pub(crate) fn export_project_stls(project: &Project) -> Result<Vec<StlExport>, SliceError> {
+    finish_saved_meshes(geometry::saved_meshes(project, "")?)
+}
+
 fn finish_saved_meshes(meshes: Vec<geometry::Mesh>) -> Result<Vec<StlExport>, SliceError> {
     meshes
         .into_iter()
