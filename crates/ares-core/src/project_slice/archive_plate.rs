@@ -133,6 +133,7 @@ pub(crate) fn slice_source_to_sink(
                     custom_gcodes: context.custom_gcodes.take(),
                     downward: context.downward.take(),
                     hub_ams: context.hub_ams.take(),
+                    orientation_diagnostic: context.orientation_diagnostic,
                     ..project
                 },
                 context,
@@ -170,6 +171,7 @@ fn slice_source_inner(
                     custom_gcodes: context.custom_gcodes.take(),
                     downward: context.downward.take(),
                     hub_ams: context.hub_ams.take(),
+                    orientation_diagnostic: context.orientation_diagnostic,
                     ..project
                 },
                 context,

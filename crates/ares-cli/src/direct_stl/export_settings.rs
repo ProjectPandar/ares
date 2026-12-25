@@ -38,6 +38,18 @@ pub(super) fn settings_failure(
     }
 }
 
+/// Writes the settings after the orientations of `--orient 1`.
+pub(crate) fn write_oriented(
+    args: &mut DirectSliceArgs,
+    destination: &Path,
+    json: &[u8],
+) -> Result<(), CliFailure> {
+    if args.orient == Some(1) {
+        crate::inspect_load::load_oriented(args, &crate::orientation::print)?;
+    }
+    crate::settings_export::write(destination, json)
+}
+
 pub(super) fn admit_export_input(args: &DirectSliceArgs) -> bool {
     if let [input] = args.inputs.as_slice()
         && crate::input_extension(input).as_deref() == Some("3mf")

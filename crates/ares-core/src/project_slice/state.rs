@@ -169,7 +169,11 @@ pub(super) fn load_project_source(
         project.apply_cli_saved_transforms(source.plate, transforms)?;
     }
     if source.orient {
-        crate::plater::apply_cli_orientation(&mut project, source.plate)?;
+        crate::plater::apply_cli_orientation(
+            &mut project,
+            source.plate,
+            source.orientation_diagnostic,
+        )?;
     }
     let (mut project, arranged_without_rotations) = placement::arrange(
         project,

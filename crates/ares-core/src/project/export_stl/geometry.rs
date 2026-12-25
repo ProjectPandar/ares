@@ -96,42 +96,27 @@ pub(super) fn load_orient_model(
     load_stl_export_model(input, filename)
 }
 
-/// Orientation model for one plain mesh, with the plain
-/// decomposition (`bbs_3mf.cpp:2337-2358`): the model is built from
-/// the already-centered vertices with an identity volume
-/// (`from_plain_model` runs no second centering), and the instance
-/// is the loaded, grounded instance instead of the STL grounding default.
+/// Orientation model for one loaded mesh. A plain 3MF volume keeps its file
+/// indices, which order the convex hull, and an identity volume transform;
+/// its instances carry the placement (`bbs_3mf.cpp:2337-2358`).
 pub(super) fn orientation_model(mesh: &Mesh) -> crate::ImportedStl {
-    if let Some(format) = &mesh.format {
-        return crate::ImportedStl::from_format(
-            (&mesh.vertices, &mesh.faces, format.volume),
-            its_volume(&mesh.vertices, mesh.faces.iter().copied()),
-            &mesh.name,
-            &format.instances,
-        );
-    }
-    crate::ImportedStl::from_plain_model(
-        &mesh_model(mesh, [0.0; 3]),
+    let (transform, instances) = mesh
+        .format
+        .as_ref()
+        .map_or((crate::Transform3d::IDENTITY, &[][..]), |format| {
+            (format.volume, format.instances.as_slice())
+        });
+    let model = crate::ImportedStl::from_format(
+        (&mesh.vertices, &mesh.faces, transform),
         its_volume(&mesh.vertices, mesh.faces.iter().copied()),
         &mesh.name,
-    )
-    .with_plain_instances(mesh.plain_instances.clone())
-}
-
-fn mesh_model(mesh: &Mesh, shift: [f64; 3]) -> crate::Model {
-    let triangles = mesh
-        .faces
-        .iter()
-        .map(|face| {
-            crate::Triangle::new((*face).map(|index| {
-                let vertex = mesh.vertices[index];
-                let point: [f32; 3] =
-                    std::array::from_fn(|axis| (f64::from(vertex[axis]) + shift[axis]) as f32);
-                crate::Point3::new(point[0], point[1], point[2])
-            }))
-        })
-        .collect();
-    crate::Model::new(crate::InputFormat::ThreeMf, triangles)
+        instances,
+    );
+    if mesh.format.is_some() {
+        model
+    } else {
+        model.with_plain_instances(mesh.plain_instances.clone())
+    }
 }
 
 pub(super) fn load_imported_stl(

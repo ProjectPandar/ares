@@ -9,10 +9,10 @@ pub(super) use repair::{Failure as RepairFailure, repair_volume};
 use crate::project::{Project, ProjectVolumeType, StlUnit};
 use crate::{ImportedStl, LoadSettingsRequest, SliceError};
 
-pub(super) struct ExportFlags {
+pub(super) struct ExportFlags<'a> {
     pub(super) repair: bool,
     pub(super) convert_unit: bool,
-    pub(super) orient: bool,
+    pub(super) orient: Option<crate::OrientationDiagnostic<'a>>,
 }
 
 /// One object produced by the Native CLI's binary STL action.
@@ -26,20 +26,20 @@ pub struct StlExport {
 }
 
 /// CLI orientation, repair and arrangement options for arranged STL export.
-#[derive(Clone, Copy, Debug)]
-pub struct StlArrangeOptions {
-    pub orient: bool,
+#[derive(Clone, Copy)]
+pub struct StlArrangeOptions<'a> {
+    pub orient: Option<crate::OrientationDiagnostic<'a>>,
     pub repair: bool,
     pub allow_rotations: bool,
     pub align_to_y_axis: Option<bool>,
 }
 
 /// Transform options for saved-project STL export.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct SavedStlExportOptions {
+#[derive(Clone, Copy, Default)]
+pub struct SavedStlExportOptions<'a> {
     pub convert_unit: bool,
     pub repair: bool,
-    pub orient: bool,
+    pub orient: Option<crate::OrientationDiagnostic<'a>>,
     pub arrange: bool,
     pub allow_rotations: bool,
     pub allow_multicolor_oneplate: Option<bool>,
@@ -60,7 +60,7 @@ pub fn export_stl(
         ExportFlags {
             repair,
             convert_unit: false,
-            orient: false,
+            orient: None,
         },
         None,
     )
@@ -71,7 +71,7 @@ pub fn export_stls_with_presets<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     presets: &LoadSettingsRequest<'_>,
     repair: bool,
-    orient: bool,
+    orient: Option<crate::OrientationDiagnostic<'_>>,
 ) -> Result<Vec<StlExport>, SliceError> {
     export_models(
         inputs,
@@ -105,7 +105,7 @@ pub fn export_saved_stl_project(
     input: &[u8],
     presets: Option<&LoadSettingsRequest<'_>>,
     input_path: &str,
-    options: SavedStlExportOptions,
+    options: SavedStlExportOptions<'_>,
 ) -> Result<Vec<StlExport>, SliceError> {
     finish_saved_meshes(geometry::saved_export(input, presets, input_path, options)?)
 }
@@ -114,7 +114,7 @@ pub fn export_saved_stl_project(
 pub fn export_saved_stl_project_from_project(
     project: Project,
     input_path: &str,
-    options: SavedStlExportOptions,
+    options: SavedStlExportOptions<'_>,
 ) -> Result<Vec<StlExport>, SliceError> {
     finish_saved_meshes(geometry::saved_export_from_project(
         project, input_path, options,
@@ -147,14 +147,15 @@ pub use source_paths::{
 pub(super) fn export_models<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     input_paths: &[String],
-    flags: ExportFlags,
+    flags: ExportFlags<'_>,
     presets: Option<&LoadSettingsRequest<'_>>,
 ) -> Result<Vec<StlExport>, SliceError> {
     let ExportFlags {
         repair,
         convert_unit,
-        orient,
+        orient: diagnostic,
     } = flags;
+    let orient = diagnostic.is_some();
     let inputs: Vec<(&[u8], &str)> = inputs.into_iter().collect();
     // OrcaSlicer.cpp:8332 loops over m_models, which :1724 leaves empty for
     // zero inputs, and returns true without exporting anything.
@@ -251,7 +252,7 @@ pub(super) fn export_models<'a>(
     // transform in place of the arranged one.
     let orientations = if orient {
         let mut project = Project::from_cli_stl_models(models);
-        crate::plater::apply_cli_orientation(&mut project, None)?;
+        crate::plater::apply_cli_orientation(&mut project, None, diagnostic)?;
         project
             .objects()
             .iter()

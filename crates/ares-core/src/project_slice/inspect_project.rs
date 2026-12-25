@@ -8,7 +8,8 @@ pub struct CliInspectOptions<'a> {
     pub arrange: Option<crate::CliArrangeMode>,
     pub allow_rotations: bool,
     pub align_to_y_axis: Option<bool>,
-    pub orient: bool,
+    /// Orients every object and reports its tested orientations.
+    pub orient: Option<crate::OrientationDiagnostic<'a>>,
     pub ensure_on_bed: bool,
     pub repair: bool,
     pub preloaded: Option<Project>,
@@ -172,8 +173,8 @@ fn build_inspect_project(
     if options.repair {
         project.repair_volumes()?;
     }
-    if options.orient {
-        crate::plater::apply_cli_orientation(&mut project, None)?;
+    if options.orient.is_some() {
+        crate::plater::apply_cli_orientation(&mut project, None, options.orient)?;
     }
     let preparation = crate::options::flush_matrix::PreparationContext::capture(
         &project.documents().project_settings_raw,

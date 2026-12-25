@@ -7,7 +7,7 @@ use super::{
 };
 
 pub(crate) fn slice_saved_archive_plates<P>(
-    mut source: ProjectSource<'_>,
+    source: ProjectSource<'_>,
     archive: SavedArchiveConfig,
     mut context: SlicerContext<'_>,
     placed: impl FnOnce(&crate::Project) -> Result<P, SliceError>,
@@ -20,7 +20,11 @@ pub(crate) fn slice_saved_archive_plates<P>(
     };
     let overrides = source.overrides;
     overrides.validate_cli_config()?;
-    source.custom_gcodes = context.custom_gcodes.take();
+    let mut source = ProjectSource {
+        custom_gcodes: context.custom_gcodes.take(),
+        orientation_diagnostic: context.orientation_diagnostic,
+        ..source
+    };
     let selected_printer = source
         .profile
         .map(super::super::source::ProfileInput::printer_name);

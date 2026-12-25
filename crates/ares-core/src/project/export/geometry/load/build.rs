@@ -202,7 +202,7 @@ pub(crate) fn build_plain_load(
 pub(in crate::project::export) struct FinishPlainLoad<'a> {
     pub(in crate::project::export) project: crate::Project,
     pub(in crate::project::export) filename: &'a str,
-    pub(in crate::project::export) options: PlainLoadOptions,
+    pub(in crate::project::export) options: PlainLoadOptions<'a>,
     pub(in crate::project::export) presets: &'a crate::LoadSettingsRequest<'a>,
     pub(in crate::project::export) overrides: &'a crate::ConfigOverrides,
     pub(in crate::project::export) embedded: Option<PlainEmbedded>,
@@ -245,8 +245,8 @@ pub(in crate::project::export) fn finish_plain_load(
             .objects()
             .iter()
             .any(|object| !object.volumes().is_empty());
-    if options.orient {
-        crate::plater::apply_cli_orientation(&mut project, None)?;
+    if options.orient.is_some() {
+        crate::plater::apply_cli_orientation(&mut project, None, options.orient)?;
     }
     let (project, orders) = if arrange_enabled {
         let overrides = crate::ConfigOverrides::default();

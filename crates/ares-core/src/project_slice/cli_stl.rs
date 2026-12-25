@@ -132,7 +132,10 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
     let (prechecked, upward) =
         with_load_settings_source((input, &[], None), request, retained, all_stl, |source| {
             precheck(
-                source,
+                ProjectSource {
+                    orientation_diagnostic: context.orientation_diagnostic,
+                    ..source
+                },
                 (selection, single_input, ensure_on_bed, skip_fresh_stl),
                 &mut context,
                 (&mut plate, &mut print_settings),
@@ -296,6 +299,7 @@ pub fn arranged_instance_placements(
     models: Vec<ImportedStl>,
     request: LoadSettingsSliceRequest<'_>,
     arrange_options: (bool, Option<bool>),
+    orientation_diagnostic: Option<crate::OrientationDiagnostic<'_>>,
 ) -> Result<Vec<ArrangedInstancePlacement>, SliceError> {
     let model = Project::from_cli_stl_models(models);
     let has_presets = !request.settings.is_empty() || !request.filaments.is_empty();
@@ -304,7 +308,11 @@ pub fn arranged_instance_placements(
         request,
         None,
         true,
-        |mut source| {
+        |source| {
+            let mut source = ProjectSource {
+                orientation_diagnostic,
+                ..source
+            };
             let profile = source.profile.expect("loaded settings supply a profile");
             let loaded = profile_entry::load_profile_slice(
                 &mut source,
