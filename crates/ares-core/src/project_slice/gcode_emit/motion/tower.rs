@@ -118,16 +118,7 @@ pub(in crate::project_slice::gcode_emit) fn writer_z(
     force: bool,
 ) {
     if !force && !will_move_z(state, z) {
-        if state.belt.is_some() {
-            update_lift_without_z_move(state, z);
-        } else {
-            let lift = state.writer_z.unwrap_or(0.0) - z;
-            state.lifted_amount = if lift.abs() < travel::EPSILON {
-                0.0
-            } else {
-                lift
-            };
-        }
+        update_lift_without_z_move(state, z);
         return;
     }
     let feedrate = if state.belt.is_some() {
