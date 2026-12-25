@@ -49,3 +49,10 @@ fn export_stl_repair_remesh_seed2193_matches_native() {
 fn export_stl_repair_remesh_two_equal_shells_matches_native() {
     compare_covered("tests/parity/stl-repair-remesh/two_equal_shells.stl");
 }
+
+/// The wall and the bottom meet in a fold, and the new wall faces would use
+/// an edge that only the bottom part of the hole contains.
+#[test]
+fn export_stl_repair_remesh_folded_box_edge_matches_native() {
+    compare_covered("tests/parity/stl-repair-remesh/folded_box_edge.stl");
+}
