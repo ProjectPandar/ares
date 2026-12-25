@@ -39,11 +39,9 @@ impl Project {
         // receive merged model identifiers.
         let mut labels = ObjectIdCounter::cli_merge(count, &objects, clones, Some(0));
         labels.add_import_skips(project.import_skipped_ids);
-        let saved_count = saved_object_ids.len();
         let mut new_identities = Vec::with_capacity(objects.len());
         let mut volume_id = 0;
         for (index, object) in objects.iter_mut().enumerate() {
-            let saved = index < saved_count;
             object.id = index as u32 + 1;
             labels.add_object_volumes(object.volumes.len());
             for volume in &mut object.volumes {
@@ -53,9 +51,13 @@ impl Project {
             }
             let mut identities = Vec::with_capacity(object.instances.len());
             for (i, instance) in object.instances.iter_mut().enumerate() {
-                let preserved = saved.then(|| instance.saved_identify_id()).flatten();
+                // Every 3MF instance keeps the identifier it was saved with
+                // (`bbs_3mf.cpp:2498`, `Model.hpp:1437-1442`).
                 let allocated = labels.add_instance();
-                let label = preserved.unwrap_or(allocated);
+                let label = instance
+                    .saved_identify_id()
+                    .filter(|&id| id != 0)
+                    .unwrap_or(allocated);
                 let identity = [object.id, i as u32, label];
                 *instance = ProjectInstance::new(
                     identity,
