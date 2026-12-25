@@ -121,10 +121,12 @@ fn info_text(
         warnings.record(first_input, &report, project.substitutions());
     }
     let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
-    let has_stl = args
-        .inputs
-        .iter()
-        .any(|path| crate::input_extension(path).as_deref() == Some("stl"));
+    let has_mesh = args.inputs.iter().any(|path| {
+        matches!(
+            crate::input_extension(path).as_deref(),
+            Some("stl" | "obj" | "amf")
+        )
+    });
     let initial_upward = if let Some(project) = admission.project() {
         let source = project
             .upward_source()
@@ -136,7 +138,7 @@ fn info_text(
     let with_initial_upward =
         |failure: CliFailure| failure.with_upward_report(initial_upward.clone());
     let loaded_presets = if has_presets {
-        let presets = if has_stl {
+        let presets = if has_mesh {
             ExportPresets::load_stl(args, &report, Some(warnings)).map_err(with_initial_upward)?
         } else {
             let mut ctx = crate::preset_sources::PresetReadContext::new(
@@ -242,10 +244,12 @@ fn info_text(
                     text.push_str(&object.print_info_for_source(filename).map_err(info_error)?);
                 }
             }
-            model @ ares_core::CliModel::Stl(_) => {
+            model @ (ares_core::CliModel::Stl(_)
+            | ares_core::CliModel::Obj(..)
+            | ares_core::CliModel::Amf(..)) => {
                 let loaded = loaded_presets
                     .as_ref()
-                    .filter(|_| has_stl)
+                    .filter(|_| has_mesh)
                     .map(|presets| (presets, &args.print_overrides));
                 let opts = (
                     args.saved_transform.ordered(),
@@ -256,7 +260,9 @@ fn info_text(
                 let mut project = stl_info_project((model, filename), loaded, opts)
                     .map_err(|error| project_load_failure(error, &mut args.diagnostics, &report))?;
                 project.add_default_instances();
-                text.push_str(&project.print_info_text().map_err(info_error)?);
+                for object in project.objects() {
+                    text.push_str(&object.print_info_for_source(filename).map_err(info_error)?);
+                }
             }
             _ => {
                 return Err(CliFailure::invalid_parameters(

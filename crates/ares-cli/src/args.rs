@@ -337,8 +337,13 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, allow_hyphen_values = true)]
     pub(crate) filament_volume_map: Option<CliIntMap>,
     /// Comma-separated nozzle volume types in physical head order for project slicing.
-    #[arg(long, allow_hyphen_values = true)]
-    pub(crate) nozzle_volume_type: Option<String>,
+    #[arg(
+        long,
+        action = clap::ArgAction::Append,
+        allow_hyphen_values = true,
+        value_parser = print_options::parse_nozzle_volume_type
+    )]
+    pub(crate) nozzle_volume_type: Option<Vec<String>>,
     #[command(flatten)]
     pub(crate) project_actions: ProjectActionArgs,
     /// Fill empty --load-filaments entries with the first specified preset for STL slicing.
