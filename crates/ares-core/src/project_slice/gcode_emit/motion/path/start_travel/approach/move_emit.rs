@@ -24,18 +24,12 @@ pub(super) struct MoveContext<'a> {
     pub type2_entry: bool,
 }
 
-pub(super) struct MoveOutcome {
-    pub travel_set_layer_z: bool,
-    pub restate_if_undefined: bool,
-    pub combined_nominal_xyz: bool,
-}
-
 #[allow(clippy::too_many_lines)]
 pub(super) fn emit_approach_move(
     output: &mut Vec<u8>,
     state: &mut EmitState,
     ctx: MoveContext<'_>,
-) -> MoveOutcome {
+) {
     let MoveContext {
         travel_x,
         travel_y,
@@ -52,8 +46,6 @@ pub(super) fn emit_approach_move(
     let z_travel_precision = state.configured_precision();
     let xy_travel_precision = state.precision();
     let mut travel_set_layer_z = false;
-    let mut restate_if_undefined = false;
-    let mut combined_nominal_xyz = false;
     // The actual-Z branch cancels an existing lift when the destination
     // falls outside the lifted band. A just-consumed pending lift instead
     // travels at the raised Z and keeps the lift for a separate descent
@@ -116,7 +108,6 @@ pub(super) fn emit_approach_move(
         state.template_lifted = false;
     } else if state.lifted_amount > 0.0 && (lifted_for_travel || !travel_will_move_z(state, leg_z))
     {
-        restate_if_undefined = true;
         if !lifted_for_travel {
             travel_emit::xy_with_comment(
                 output,
@@ -165,7 +156,7 @@ pub(super) fn emit_approach_move(
     } else if cancelled_lift && (state.positioned || state.belt.is_some()) {
         // GCodeWriter.cpp:997,1115–1139 uses regular travel speed here
         // unless a pointwise first-layer test is active for a belt.
-        let feedrate = if state.belt_bands.is_some() {
+        let feedrate = if state.belt.is_some() {
             state.pointwise_travel_feedrate([travel_x, travel_y, leg_z])
         } else {
             state.options.travel_feedrate
@@ -181,9 +172,7 @@ pub(super) fn emit_approach_move(
             feedrate,
             first_travel_comment,
         );
-        restate_if_undefined = first_position;
         travel_set_layer_z = !first_position;
-        combined_nominal_xyz = !first_position && slope_start_z.is_none();
     } else if first_position
         && state.options.z_hop.abs() > travel::EPSILON
         && (first_travel_lift.is_some() || state.pending_lift.is_some())
@@ -230,7 +219,7 @@ pub(super) fn emit_approach_move(
                 state,
                 (travel_x, travel_y),
                 state.travel_feedrate,
-                (first_travel_comment, z_travel_precision),
+                (first_travel_comment, z_travel_precision.clone()),
             );
             let z_feedrate = travel::lift_z_feedrate(state);
             output.extend_from_slice(
@@ -244,10 +233,12 @@ pub(super) fn emit_approach_move(
             state.current_feedrate = z_feedrate;
             state.record_z(leg_z);
         } else {
-            // `travel_to_xyz`'s force-z/`will_move_z` else-branch emits
-            // the combined move at `config.travel_speed` UNCONDITIONALLY
-            // (`GCodeWriter.cpp:783-806`) — the first-layer travel speed
-            // does not apply to a layer-change approach that carries Z.
+            // `travel_to_xyz` final branch: pointwise target speed on a belt, raw otherwise (`GCodeWriter.cpp:992-1000,1115-1129`).
+            let feedrate = if state.belt.is_some() {
+                state.travel_feedrate
+            } else {
+                state.options.travel_feedrate
+            };
             travel_emit::xyz_with_comment(
                 output,
                 state,
@@ -256,7 +247,7 @@ pub(super) fn emit_approach_move(
                     y: travel_y,
                     z: leg_z,
                 },
-                state.options.travel_feedrate,
+                feedrate,
                 first_travel_comment,
             );
         }
@@ -309,7 +300,7 @@ pub(super) fn emit_approach_move(
                 state,
                 (travel_x, travel_y),
                 state.travel_feedrate,
-                (first_travel_comment, z_travel_precision),
+                (first_travel_comment, z_travel_precision.clone()),
             );
             let z_feedrate = travel::lift_z_feedrate(state);
             output.extend_from_slice(
@@ -359,13 +350,11 @@ pub(super) fn emit_approach_move(
             (travel_x, travel_y),
             xy_feedrate,
             if split_position {
-                (first_travel_comment, z_travel_precision)
+                (first_travel_comment, z_travel_precision.clone())
             } else {
                 ("", xy_travel_precision)
             },
         );
-        // The first extrusion still synchronizes Z in `restate` after XY-only travel.
-        restate_if_undefined = first_position;
         if split_position && state.belt.is_none() {
             let z_feedrate = travel::lift_z_feedrate(state);
             output.extend_from_slice(
@@ -389,10 +378,5 @@ pub(super) fn emit_approach_move(
             state.lifted_amount = 0.0;
             state.lifted = false;
         }
-    }
-    MoveOutcome {
-        travel_set_layer_z,
-        restate_if_undefined,
-        combined_nominal_xyz,
     }
 }

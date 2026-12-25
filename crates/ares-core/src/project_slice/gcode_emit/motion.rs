@@ -24,6 +24,7 @@ mod options;
 mod origin;
 mod overhang;
 mod path;
+pub(super) use path::route_origin_external;
 
 mod perimeter;
 mod scan;
@@ -54,9 +55,9 @@ pub(in crate::project_slice) use overhang::{CurlEstimate, ExternalEntityPoints, 
 pub(super) use shared_reversals::{EmissionPhase, SharedLayerId};
 pub(super) use skirt_brim::{SkirtLoopParameters, emit_belt_brim, emit_brim_loop, emit_skirt_loop};
 pub(super) use state::{
-    AvoidCrossingGeometry, EmitState, LayerBegin, LayerGeometry, LiftMode, append_exclude_end,
-    append_object_start, begin_layer, begin_path_travel, queue_exclude_end, queue_exclude_start,
-    queue_object_start, queue_object_stop_label,
+    AvoidCrossingGeometry, EmitState, LayerBegin, LayerGeometry, LiftMode, OriginBoundary,
+    append_exclude_end, append_object_start, begin_layer, begin_path_travel, queue_exclude_end,
+    queue_exclude_start, queue_object_start, queue_object_stop_label,
 };
 pub(super) use support::{LayerAreas, emit as emit_support};
 pub(super) use travel::{
@@ -71,7 +72,7 @@ pub(in crate::project_slice::gcode_emit) use toolchange_position::{
     capture_toolchange_position, synchronize_toolchange_position,
 };
 pub(in crate::project_slice::gcode_emit) use writer_state::{
-    apply_writer_state, refresh_writer_state,
+    apply_writer_state, first_layer_hull_placeholder, refresh_writer_state,
 };
 
 use crate::{
@@ -130,7 +131,7 @@ pub(super) fn defer_layer_change_lift(state: &mut EmitState) {
 }
 
 pub(super) fn end_layer_for_timelapse(output: &mut Vec<u8>, state: &mut EmitState) {
-    if state.options.retract_when_changing_layer && state.positioned {
+    if state.options.retract_when_changing_layer {
         if state.traditional_timelapse && !state.has_insert_timelapse_gcode {
             // Traditional timelapse prints (i3 structure or multi-nozzle)
             // retract immediately at the layer end (`GCode.cpp:5527-5546`

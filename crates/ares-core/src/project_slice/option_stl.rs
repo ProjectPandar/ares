@@ -244,6 +244,7 @@ fn slice_with_report(
 ) -> Result<crate::ProcessedGCode, SliceError> {
     super::slice_source(
         ProjectSource {
+            filename: "",
             input: ProjectInput::OptionStl { input, options },
             validate_print: validated,
             validate_loaded_config: validated,

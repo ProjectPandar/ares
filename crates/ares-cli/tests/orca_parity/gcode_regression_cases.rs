@@ -10,6 +10,8 @@ mod overhang_reference_speed;
 
 #[path = "custom_gcode_line_endings.rs"]
 mod custom_gcode_line_endings;
+#[path = "second_layer_bed_temperature.rs"]
+mod second_layer_bed_temperature;
 #[path = "second_layer_nozzle_temperature.rs"]
 mod second_layer_nozzle_temperature;
 #[path = "sequential_first_layer_nozzle_temperature.rs"]
@@ -145,6 +147,12 @@ mod type1_petg_switcher;
 
 #[path = "cli_switcher_flags.rs"]
 mod cli_switcher_flags;
+#[path = "cli_switcher_load_settings.rs"]
+mod cli_switcher_load_settings;
+#[path = "saved_bed_columns.rs"]
+mod saved_bed_columns;
+#[path = "saved_process_defaults.rs"]
+mod saved_process_defaults;
 
 #[path = "xl_curl_segmentation.rs"]
 mod xl_curl_segmentation;

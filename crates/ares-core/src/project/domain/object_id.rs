@@ -1,6 +1,43 @@
 //! Fresh import constructor contributions to `ObjectBase::s_last_id`
 //! (`ObjectID.hpp:76–87`, `Model.hpp:582–588`, `Model.cpp:331`).
 
+use super::{ProjectDocuments, ProjectModel, ProjectObject};
+
+pub(super) fn initial_ids(
+    models: &[ProjectModel],
+    objects: &[ProjectObject],
+    documents: &ProjectDocuments,
+) -> (u32, u32) {
+    let next_object_id = models
+        .iter()
+        .flat_map(|model| model.object_ids.iter().copied())
+        .chain(objects.iter().map(ProjectObject::id))
+        .chain(
+            documents
+                .model_settings
+                .objects
+                .iter()
+                .map(|settings| settings.id),
+        )
+        .max()
+        .unwrap_or_default()
+        .saturating_add(1);
+    let next_volume_id = objects
+        .iter()
+        .flat_map(|object| object.volumes.iter().map(super::ProjectVolume::id))
+        .chain(
+            documents
+                .model_settings
+                .objects
+                .iter()
+                .flat_map(|settings| settings.parts.iter().map(|part| part.id)),
+        )
+        .max()
+        .unwrap_or_default()
+        .saturating_add(1);
+    (next_object_id, next_volume_id)
+}
+
 pub(crate) struct ObjectIdCounter(u32);
 
 impl ObjectIdCounter {
@@ -25,15 +62,6 @@ impl ObjectIdCounter {
 
     pub(crate) fn add_layer_height_profile(&mut self) {
         self.0 += 1;
-    }
-
-    pub(super) fn cli_stl_read() -> (Self, u32) {
-        let mut read = Self::model_read();
-        read.add_object();
-        read.add_volume();
-        let first_instance = read.add_instance();
-        read.0 += 1; // Read return constructs a wipe tower.
-        (read, first_instance)
     }
 
     pub(super) fn cli_merge(
@@ -64,6 +92,16 @@ impl ObjectIdCounter {
         Self(ids.0 + copied + 2 * u32::from(backup) + 2)
     }
 
+    pub(super) fn instance_label(&mut self, instance: &super::ProjectInstance, first: bool) -> u32 {
+        if first {
+            return self.add_instance();
+        }
+        instance
+            .saved_identify_id()
+            .filter(|&id| id != 0)
+            .unwrap_or_else(|| self.add_instance())
+    }
+
     pub(super) fn add_object_volumes(&mut self, count: usize) {
         self.add_object();
         for _ in 0..count {
@@ -73,5 +111,36 @@ impl ObjectIdCounter {
 
     pub(super) fn add_import_skips(&mut self, ids: u32) {
         self.0 += ids;
+    }
+}
+
+impl super::Project {
+    pub(crate) fn allocate_object_id(&mut self) -> u32 {
+        let id = self.next_object_id;
+        self.next_object_id = self.next_object_id.saturating_add(1);
+        id
+    }
+
+    pub(crate) fn allocate_volume_ids(&mut self, count: usize) -> u32 {
+        let first = self.next_volume_id;
+        self.next_volume_id = self.next_volume_id.saturating_add(count as u32);
+        first
+    }
+
+    pub(crate) fn next_volume_id(&self) -> u32 {
+        self.next_volume_id
+    }
+
+    pub(crate) fn reserve_ids_above(&mut self, objects: &[ProjectObject]) {
+        if let Some(max) = objects.iter().map(ProjectObject::id).max() {
+            self.next_object_id = self.next_object_id.max(max.saturating_add(1));
+        }
+        if let Some(max) = objects
+            .iter()
+            .flat_map(|object| object.volumes.iter().map(|volume| volume.id))
+            .max()
+        {
+            self.next_volume_id = self.next_volume_id.max(max.saturating_add(1));
+        }
     }
 }

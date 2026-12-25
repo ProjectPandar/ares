@@ -14,9 +14,7 @@ pub(super) struct EmitStateInputs<'a> {
     pub(super) seed: u32,
     pub(super) brim: &'a [Option<brim::BrimPlan>],
     pub(super) skirt: Option<&'a skirt::SkirtPlan>,
-    pub(super) tower_corners: &'a [Point],
-    pub(super) islands: &'a footprint::FirstLayerIslands,
-    pub(super) observed_hull: Option<Vec<Point>>,
+    pub(super) first_layer_hull: Vec<Point>,
     pub(super) first_layer_bounds: Option<footprint::FirstLayerBounds>,
     pub(super) first_layer_center: Option<[f64; 2]>,
     pub(super) initial_filaments: machine::first_filaments::InitialFilaments,
@@ -33,9 +31,7 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
         seed,
         brim,
         skirt,
-        tower_corners,
-        islands,
-        observed_hull,
+        first_layer_hull,
         first_layer_bounds,
         first_layer_center,
         initial_filaments,
@@ -81,9 +77,6 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
     let extruder_offset = offset::extruder(traversal, initial_filaments.initial());
     let offset = (origin.0 - extruder_offset.0, origin.1 - extruder_offset.1);
     let extrusion_role_markers = options.extrusion_role_markers;
-    let first_layer_hull = observed_hull.unwrap_or_else(|| {
-        footprint::first_layer_convex_hull(traversal, skirt, brim, tower_corners, &islands.plate)
-    });
     let in_head_wrap_detect_zone =
         placeholders::head_wrap_detect_zone(traversal, &first_layer_hull)?;
     let runtime = &traversal.resolved.views.runtime_gcode;
@@ -138,7 +131,6 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
         template_context: template::ExportContext::new(traversal),
         writer_temperatures,
         first_layer_center,
-        first_layer_hull,
         in_head_wrap_detect_zone,
         hold_chamber_temp_for_flat_print: chamber::hold_temperature(
             traversal,
@@ -182,6 +174,11 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
         role_change_config,
         ..Default::default()
     };
+    state.first_layer_hull_placeholder = motion::first_layer_hull_placeholder(
+        &first_layer_hull,
+        state.scale_factor,
+        state.xy_offset,
+    );
     state.apply_printable_area(&traversal.resolved.views.full)?;
     let exclusion_volumes =
         motion::exclusion::build_volumes(traversal, state.bed_printable_area.as_ref())?;
@@ -207,7 +204,7 @@ pub(super) fn apply_post_filters(
         (Some(mover), false) => {
             let mut rebuilt = Vec::with_capacity(output.len());
             rebuilt.extend_from_slice(&output[..fan_chunks.start]);
-            fan_chunks.process_into(mover, &output, state.tags.layer_change(), &mut rebuilt);
+            fan_chunks.process_into(mover, &output, &mut rebuilt);
             rebuilt.extend_from_slice(&output[fan_chunks.end..]);
             output = rebuilt;
         }
@@ -226,7 +223,7 @@ pub(super) fn apply_post_filters(
         (Some(mover), true) => {
             let mut fan_layers = Vec::with_capacity(fan_chunks.end - filtered_layers_start);
             fan_layers.extend_from_slice(&output[filtered_layers_start..fan_chunks.start]);
-            fan_chunks.process_into(mover, &output, state.tags.layer_change(), &mut fan_layers);
+            fan_chunks.process_into(mover, &output, &mut fan_layers);
             let mut rebuilt = Vec::with_capacity(output.len());
             rebuilt.extend_from_slice(&output[..filtered_layers_start]);
             adaptive_pa::process_into(&fan_layers, traversal, state, &mut rebuilt);

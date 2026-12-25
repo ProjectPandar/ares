@@ -4,7 +4,7 @@
 use super::super::PlaterSession;
 use super::super::plate_list::BoundingBox;
 use super::super::selection;
-use super::super::session::{Model, keys};
+use super::super::session::keys;
 use super::super::transformation::{affine, linear};
 use crate::geometry::Matrix3;
 use crate::{CoordinateType, Point3d, Project, ProjectVolumeType, Transform3d};
@@ -91,18 +91,16 @@ impl PlaterSession {
     /// with the plate notification of `GLCanvas3D::do_move`.
     pub(super) fn translate_alignment(&mut self, key: (usize, usize), displacement: [f64; 3]) {
         selection::translate(&mut self.project, key, displacement);
-        self.plates
-            .notify_instance_update(&Model(&mut self.project), key);
+        self.notify_instance_update(key, false);
     }
 
     /// `GLCanvas3D::do_move`'s sinking/flying fix (`GLCanvas3D.cpp:5762-5774`):
     /// every Auto-Drop instance whose bottom is above the threshold is lowered
     /// onto the bed after the move.
-    pub(super) fn drop_after_alignment(&mut self) {
+    pub(in crate::plater) fn drop_after_alignment(&mut self) {
         for key in keys(&self.project) {
             if selection::drop_after_move(&mut self.project, key) {
-                self.plates
-                    .notify_instance_update(&Model(&mut self.project), key);
+                self.notify_instance_update(key, false);
             }
         }
     }

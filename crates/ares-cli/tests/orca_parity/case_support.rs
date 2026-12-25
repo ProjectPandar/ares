@@ -1,4 +1,6 @@
 //! Shared construction, outcome, inventory and smoke-option helpers for the parity suite.
+#[path = "case_support/extra.rs"]
+mod extra;
 
 use crate::{BTreeMap, Runner, Value};
 use case_helpers::ParityOutcome;
@@ -19,11 +21,13 @@ pub(crate) mod smoke_overrides;
 pub(crate) mod vendor_inventory;
 
 #[cfg(target_os = "linux")]
+#[path = "cli_arrange_copies.rs"]
+mod cli_arrange_copies;
+#[cfg(target_os = "linux")]
 #[path = "cli_bbl_old_wrapping.rs"]
 mod cli_bbl_old_wrapping;
 #[path = "cli_compatible_expression_group.rs"]
 pub(crate) mod cli_compatible_expression_group;
-#[cfg(target_os = "linux")]
 #[path = "cli_convert_unit_inputs.rs"]
 mod cli_convert_unit_inputs;
 #[cfg(target_os = "linux")]
@@ -80,7 +84,7 @@ mod export_3mf;
 #[path = "export_3mf_independent_presets.rs"]
 mod export_3mf_independent_presets;
 #[path = "export_3mf_model_settings.rs"]
-mod export_3mf_model_settings;
+pub(crate) mod export_3mf_model_settings;
 #[path = "export_3mf_saved_presets.rs"]
 mod export_3mf_saved_presets;
 #[path = "export_3mf_sliced.rs"]
@@ -100,6 +104,8 @@ mod h2c_stock_nozzles;
 #[cfg(unix)]
 #[path = "h2c_tower_return.rs"]
 mod h2c_tower_return;
+#[path = "model_config_keys.rs"]
+mod model_config_keys;
 #[path = "part_source_metadata.rs"]
 mod part_source_metadata;
 #[path = "physical_layer_nominal_z.rs"]
@@ -132,6 +138,8 @@ mod export_3mf_sliced_rejection;
 #[path = "startup_fan_initial_tool.rs"]
 mod startup_fan_initial_tool;
 
+#[path = "assembled_part_brim.rs"]
+mod assembled_part_brim;
 #[path = "cli_assemble.rs"]
 mod cli_assemble;
 #[path = "seam_paint.rs"]
@@ -158,6 +166,10 @@ mod precise_seam_weak;
 
 #[path = "absolute_e_reset_comment.rs"]
 mod absolute_e_reset_comment;
+#[path = "cli_app_config.rs"]
+mod cli_app_config;
+#[path = "cli_app_config_walk.rs"]
+mod cli_app_config_walk;
 #[path = "cli_bed_filament.rs"]
 mod cli_bed_filament;
 #[path = "cli_convert_unit.rs"]
@@ -203,6 +215,11 @@ mod cli_mtcpp;
 mod cli_no_check;
 #[path = "cli_preset_parents.rs"]
 mod cli_preset_parents;
+#[cfg(target_os = "linux")]
+#[path = "loose_preset_saved.rs"]
+mod loose_preset_saved;
+mod remainder;
+
 #[path = "small_area_flow.rs"]
 mod small_area_flow;
 #[cfg(target_os = "linux")]
@@ -231,10 +248,14 @@ mod cli_saved_load_settings_remap;
 mod cli_saved_project_family;
 #[path = "cli_saved_slice_zero_flags.rs"]
 mod cli_saved_slice_zero_flags;
+#[path = "cli_saved_tower_defaults.rs"]
+mod cli_saved_tower_defaults;
 #[path = "cli_sparse_filament_slots.rs"]
 mod cli_sparse_filament_slots;
 #[path = "cli_strict.rs"]
 mod cli_strict;
+#[path = "cli_validation_error_wrapping.rs"]
+mod cli_validation_error_wrapping;
 #[path = "concentric_thick_polyline_rotation.rs"]
 mod concentric_thick_polyline_rotation;
 #[path = "direct_stl_auto_arrange.rs"]
@@ -358,35 +379,14 @@ mod timelapse_picker_remainder;
 mod timelapse_tower_keepout;
 #[path = "timelapse_type2_tower_keepout.rs"]
 mod timelapse_type2_tower_keepout;
-#[path = "traditional_timelapse_tower_layer.rs"]
-mod traditional_timelapse_tower_layer;
-#[path = "type1_compacted_exit.rs"]
-mod type1_compacted_exit;
 #[path = "type1_fast_purge_multiplier.rs"]
 mod type1_fast_purge_multiplier;
-#[path = "type1_plate_exit.rs"]
-mod type1_plate_exit;
 #[path = "type2_tower_approach_feedrate.rs"]
 mod type2_tower_approach_feedrate;
 #[path = "type2_tower_entry_z.rs"]
 mod type2_tower_entry_z;
 #[path = "unclear_travel_lift_cancellation.rs"]
 mod unclear_travel_lift_cancellation;
-
-#[path = "overhang_wall_retract_wipe.rs"]
-mod overhang_wall_retract_wipe;
-
-#[path = "fixed_surface_layer_direction.rs"]
-mod fixed_surface_layer_direction;
-
-#[path = "ironing_layer_direction.rs"]
-mod ironing_layer_direction;
-#[path = "pressure_equalizer_fractional_feedrate.rs"]
-mod pressure_equalizer_fractional_feedrate;
-#[path = "pressure_equalizer_original_feedrate.rs"]
-mod pressure_equalizer_original_feedrate;
-#[path = "raft_snug_style.rs"]
-mod raft_snug_style;
 
 #[cfg(target_os = "linux")]
 #[path = "sweep_parity.rs"]

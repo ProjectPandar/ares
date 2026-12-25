@@ -44,6 +44,7 @@ pub(crate) fn export_loaded_project_settings(
     mut preparation: flush_matrix::PreparationContext,
     catalog: Option<&PresetCatalogHandle>,
 ) -> Result<Vec<u8>, SliceError> {
+    project = project.recenter_cli_once(None, false)?;
     let overrides = ConfigOverrides::default();
     let filament_count = project.cli_filament_count();
     // OrcaSlicer.cpp:1894 creates upward_compatible_machine only for a BBL-family 3MF;
@@ -59,13 +60,13 @@ pub(crate) fn export_loaded_project_settings(
     {
         // OrcaSlicer.cpp:3167–3200 fills the missing suffix from the retained
         // machine and process before completing FullPrintConfig defaults.
-        let embedded = &documents.project_settings_raw;
+        let embedded = documents.project_settings_raw.clone();
         let (refreshed, retained_thumbnails) = if embedded.load_interrupted() {
-            let (mut raw, retained) = catalog.refresh_direct(embedded, false)?;
+            let (mut raw, retained) = catalog.refresh_direct(&embedded, false)?;
             crate::profiles::RetainedConnectionFields::Reset.apply_defaults(&mut raw)?;
             (raw, retained)
         } else {
-            (catalog.refresh_direct_filaments(embedded)?, false)
+            (catalog.refresh_direct_filaments(&embedded)?, false)
         };
         preparation.bind_loaded_nozzle_count(&refreshed)?;
         if refreshed.contains_key("flush_volumes_matrix") {
@@ -88,10 +89,12 @@ pub(crate) fn export_prepared_settings(
     overrides: &ConfigOverrides,
     filament_count: usize,
 ) -> Result<Vec<u8>, SliceError> {
-    // OrcaSlicer.cpp:3849–4023 prepares the missing matrix before default completion.
-    if !raw.contains_key("flush_volumes_matrix") {
-        prepare_flush(project, &mut raw, preparation, overrides, filament_count)?;
-    }
+    // OrcaSlicer.cpp:4276–4284 validates the merged config before all actions.
+    project.settings().validate_loaded_config(&raw, true)?;
+    // OrcaSlicer.cpp:3865–4031 rebuilds the flush matrix when its predicate holds;
+    // otherwise an existing matrix is left unchanged before default completion.
+    prepare_flush(project, &mut raw, preparation, overrides, filament_count)?;
+    crate::project::export::complete_print_compatible_printers(&mut raw, project.settings());
     export_loaded_settings(raw, filament_count)
 }
 
@@ -112,11 +115,21 @@ pub(super) fn prepare_flush(
         .0
         .truncate(filament_count);
     flush_matrix::prepare(&mut settings, raw, preparation, overrides)?;
-    let colours = &settings.filament.gcode.filament_colour;
+    write_flush(raw, &settings, source);
+    Ok(())
+}
+
+/// `OrcaSlicer.cpp:3849-4023` writes the padded colours and the new flush matrix into the config.
+pub(crate) fn write_flush(
+    raw: &mut ProjectSettingsRaw,
+    prepared: &crate::ProjectSettings,
+    source: &crate::ProjectSettings,
+) {
+    let colours = &prepared.filament.gcode.filament_colour;
     if *colours != source.filament.gcode.filament_colour {
         raw.insert_strings("filament_colour", &colours.0);
     }
-    let print = &settings.project.print;
+    let print = &prepared.project.print;
     let original = &source.project.print;
     if print.flush_volumes_matrix != original.flush_volumes_matrix
         || !raw.contains_key("flush_volumes_matrix")
@@ -143,7 +156,6 @@ pub(super) fn prepare_flush(
                 .collect::<Vec<_>>(),
         );
     }
-    Ok(())
 }
 
 pub(crate) fn export_loaded_settings(
@@ -164,8 +176,7 @@ pub(crate) fn export_loaded_settings(
             raw.insert(definition.key.to_owned(), value);
         }
     }
-    crate::options::project_fdm_normalization::normalize_fdm(&mut raw);
-    raw.normalize_filament_values_to_variants();
+    crate::project::export::normalize_export_settings(&mut raw);
     for key in ["different_settings_to_system", "inherits_group"] {
         if !raw.contains_key(key) {
             raw.insert_strings(key, &vec![String::new(); filament_count + 2]);

@@ -23,6 +23,7 @@ mod warnings;
 pub use colors::{option_colors, role_colors, view_types};
 pub use direct_project::{
     slice_project_plate_processed_with_catalog, slice_project_plate_processed_with_catalog_bytes,
+    slice_project_plate_processed_with_catalog_failure_bytes,
     slice_project_plate_processed_with_catalog_handle, slice_project_plate_with_catalog,
 };
 pub use moves::{SliceOutput, VertexBuffers, option_types};
@@ -35,6 +36,7 @@ pub use plater::{
     recalculate_flushing_volumes,
 };
 pub use raw_moves::MoveBuffers;
+pub use warnings::SliceFailure;
 
 use ares_core::{SliceError, SliceOptions};
 use wasm_bindgen::prelude::*;

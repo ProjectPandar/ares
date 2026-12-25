@@ -78,7 +78,7 @@ pub(super) fn admits(
     }
     let blocker_only = states[2] && !states[1];
     let automatic_grid = mode == (ProcessSupportType::NormalAuto, ProcessSupportStyle::Grid);
-    let with_brim = brim::enabled(settings, options);
+    let with_brim = brim::has_belt_brim(settings, options);
     let enforce_layers = options.enforce_support_layers.0;
     match printer.belt_slice_rotation {
         BeltRotationAxis::X if enforce_layers == 0 => {}

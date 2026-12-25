@@ -132,6 +132,8 @@ macro_rules! object_option_fields {
             imex_head_filament_map => "imex_head_filament_map": OrcaString = OrcaString(String::new()),
             imex_parallel_mode => "imex_parallel_mode": OrcaString = OrcaString("primary".to_owned()),
             brim_ears_outer_only => "brim_ears_outer_only": OrcaBool = OrcaBool(false),
+            leading_brim_length => "leading_brim_length": OrcaFloat = OrcaFloat(0.0),
+            extra_brim_width => "extra_brim_width": OrcaFloat = OrcaFloat(0.0),
         }
     };
 }

@@ -98,6 +98,26 @@ impl LoadedProfileProject {
         }
     }
 
+    /// `OrcaSlicer.cpp:1895,3213,3344-3381`: an unmarked project under
+    /// `--uptodate` writes the empty captured compatibility list.
+    pub(crate) fn clear_print_compatible_printers(&mut self) -> Result<(), SliceError> {
+        let mut raw = match self.embedded_raw.clone() {
+            Some(raw) => raw,
+            None => self.project.documents().project_settings_raw.clone(),
+        };
+        raw.insert_strings("print_compatible_printers", &[]);
+        self.sparse_settings
+            .insert_strings("print_compatible_printers", &[]);
+        let (resolved, settings) = settings::resolve(
+            raw.clone(),
+            &crate::ConfigOverrides::empty(),
+            Some(self.connection_fields),
+        )?;
+        self.embedded_raw = Some(raw);
+        self.project.set_embedded_settings(resolved, settings);
+        Ok(())
+    }
+
     pub(crate) fn validate_post_process(&self) -> Result<(), SliceError> {
         crate::project_slice::validate_post_process(&self.project)
     }
@@ -116,18 +136,24 @@ impl LoadedProfileProject {
         crate::project::inherits_group_warning(filament_count, entries)
     }
 
-    pub(crate) fn open(input: &[u8], check_version: bool) -> Result<Self, SliceError> {
+    pub(crate) fn open_named(
+        input: &[u8],
+        check_version: bool,
+        filename: &str,
+    ) -> Result<Self, SliceError> {
         let data = load_project_raw(
             input,
             &crate::ConfigOverrides::empty(),
             Some(RetainedConnectionFields::Reset),
             (true, check_version),
+            filename,
         )?;
         Ok(Self::from_data(data, RetainedConnectionFields::Reset))
     }
 
     pub(crate) fn open_from_archive(
         archive: &mut ProjectArchive<'_>,
+        filename: &str,
         check_version: bool,
         connection_fields: RetainedConnectionFields,
     ) -> Result<Self, SliceError> {
@@ -136,16 +162,21 @@ impl LoadedProfileProject {
             &crate::ConfigOverrides::empty(),
             Some(connection_fields),
             (true, check_version),
+            filename,
         )?;
         Ok(Self::from_data(data, connection_fields))
     }
 
-    pub(crate) fn open_for_export(archive: &mut ProjectArchive<'_>) -> Result<Self, SliceError> {
+    pub(crate) fn open_for_export(
+        archive: &mut ProjectArchive<'_>,
+        filename: &str,
+    ) -> Result<Self, SliceError> {
         let data = load_project_from_archive(
             archive,
             &crate::ConfigOverrides::default(),
             None,
             (true, false),
+            filename,
         )?;
         Ok(Self::from_data(data, RetainedConnectionFields::Reset))
     }

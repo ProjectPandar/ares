@@ -1,4 +1,4 @@
-use super::{LoadSettingsRequest, invalid, parse_file};
+use super::{LoadSettingsRequest, parse_file};
 use crate::{
     ProfileKind, SliceError,
     profiles::{
@@ -39,10 +39,12 @@ pub(super) fn load_settings_preset_names(
         match kind.as_str() {
             "machine" => {
                 if machine_seen {
-                    return Err(invalid(format!(
-                        "duplicate machine config file: {}",
-                        file.label
-                    )));
+                    return Err(SliceError::InvalidPresetFile(
+                        crate::PresetFileFailure::Message(format!(
+                            "duplicate machine config file: {}",
+                            file.label
+                        )),
+                    ));
                 }
                 machine_seen = true;
                 machine_different = parent
@@ -64,10 +66,12 @@ pub(super) fn load_settings_preset_names(
             }
             "process" => {
                 if process_seen {
-                    return Err(invalid(format!(
-                        "duplicate process config file: {}",
-                        file.label
-                    )));
+                    return Err(SliceError::InvalidPresetFile(
+                        crate::PresetFileFailure::Message(format!(
+                            "duplicate process config file: {}",
+                            file.label
+                        )),
+                    ));
                 }
                 process_seen = true;
                 let mut preset = descriptor(&document);

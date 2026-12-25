@@ -11,7 +11,12 @@ impl Project {
     /// auto-drop true).
     pub(crate) fn clipboard_object(&self, source: usize, instances: &[usize]) -> ProjectObject {
         let source_object = &self.objects[source];
+        let options = self.object_options(source);
         let mut copied = source_object.clone();
+        copied.config_edits = options
+            .into_iter()
+            .map(|(key, value)| (key, Some(value)))
+            .collect();
         copied.module.clear();
         copied.cut_identity = None;
         copied.backup_id = None;
@@ -45,23 +50,10 @@ impl Project {
         {
             clone.region_overrides.extruder = Some(OrcaInt(1));
         }
-        let object_id = self
-            .objects
-            .iter()
-            .map(|object| object.id)
-            .max()
-            .unwrap_or_default()
-            .saturating_add(1);
-        let mut next_volume_id = self
-            .objects
-            .iter()
-            .flat_map(|object| object.volumes.iter().map(|volume| volume.id))
-            .max()
-            .unwrap_or_default()
-            .saturating_add(1);
-        for volume in &mut clone.volumes {
-            volume.id = next_volume_id;
-            next_volume_id = next_volume_id.saturating_add(1);
+        let object_id = self.allocate_object_id();
+        let first_volume_id = self.allocate_volume_ids(clone.volumes.len());
+        for (index, volume) in clone.volumes.iter_mut().enumerate() {
+            volume.id = first_volume_id.saturating_add(index as u32);
         }
         clone.id = object_id;
         clone.instances = clone

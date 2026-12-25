@@ -7,7 +7,7 @@ use std::{
 use ares_core::{CliPresetProject, ConfigOverrides, LoadSettingsRequest, SliceError};
 
 use crate::{
-    args::{DirectSliceArgs, ProjectActionArgs},
+    args::{Action, DirectSliceArgs, ProjectActionArgs},
     diagnostics::DiagnosticLog,
     failure::{CliFailure, slice_error_to_failure},
     preset_sources::{ExportPresets, as_load_settings_files},
@@ -83,14 +83,13 @@ pub(super) fn prepare(
     args: &DirectSliceArgs,
     report: &Path,
     overrides: &ConfigOverrides,
-    before_slice: bool,
 ) -> Result<Pending, CliFailure> {
     let Some(destination) = args.export_settings.as_deref() else {
         return Ok(None);
     };
     let request = saved_export(args, report, overrides);
     let document = export_json(&request, None, None, false, None).map(|(json, _)| json);
-    if before_slice {
+    if args.actions.before_slice(Action::ExportSettings) {
         write(destination, &document?)?;
         Ok(None)
     } else {
@@ -131,7 +130,7 @@ pub(super) fn reject_export_stdout_conflicts(
         return Ok(());
     }
     // OrcaSlicer.cpp:1453–1467 checks actions in argv order before transforms.
-    let flag = if args.selection.is_some() && !args.export_3mf_before_slice {
+    let flag = if args.selection.is_some() && !args.actions.before_slice(Action::Export3mf) {
         "slice"
     } else {
         "export-3mf"
@@ -205,12 +204,12 @@ pub(super) fn run(
 
 fn export_json(
     request: &SavedExport<'_>,
-    diagnostics: Option<&mut DiagnosticLog>,
-    warnings: Option<&mut crate::PositionalWarnings>,
+    mut diagnostics: Option<&mut DiagnosticLog>,
+    mut warnings: Option<&mut crate::PositionalWarnings>,
     upward: bool,
     preloaded: Option<CliPresetProject>,
 ) -> Result<(Vec<u8>, Vec<String>), CliFailure> {
-    let opened = match preloaded {
+    let mut opened = match preloaded {
         Some(project) => project,
         None => {
             let project = fs::read(request.input)?;
@@ -241,26 +240,29 @@ fn export_json(
         .check_post_process(&context)
         .map_err(io::Error::other);
     if post_process.is_ok()
-        && let Some(warnings) = warnings
+        && let Some(warnings) = warnings.as_deref_mut()
     {
         warnings.record(request.input, request.report, opened.substitutions());
     }
     if explicit {
         post_process?;
     }
+    opened
+        .apply_uptodate_compatible_printers((request.uptodate, request.load_settings.is_some()))
+        .map_err(io::Error::other)?;
     let source = opened.upward_source().map_err(io::Error::other)?;
     let mut upward_report = Vec::new();
-    let json = if explicit && opened.is_bbl_family_3mf() {
+    let json = if explicit {
         if upward {
             upward_report = crate::compatible_machine::export_upward(source, None)?;
         }
-        export_explicit(opened, request, diagnostics)?
+        export_explicit(opened, request, diagnostics, warnings)?
     } else if !opened.is_bbl_family_3mf() {
         let resources = crate::installed_resources::resolve(None)?;
         let catalog = crate::project_presets::load_resources_catalog(&resources)?;
         opened
             .export_settings_with_catalog(&catalog, request.overrides)
-            .map_err(io::Error::other)?
+            .map_err(|error| settings_export_failure(error, request, diagnostics))?
     } else {
         let presets = LoadSettingsRequest {
             settings: &[],
@@ -268,12 +270,16 @@ fn export_json(
             loaded_sources: None,
             overrides: request.overrides,
         };
-        let (refresh, catalog) =
-            crate::native_refresh::load_for_saved_export(request, source, &presets)?;
+        let (refresh, catalog) = crate::native_refresh::load_for_saved_export(
+            request,
+            source,
+            &presets,
+            diagnostics.as_deref_mut(),
+        )?;
         if upward {
             upward_report = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
         }
-        if let Some(log) = diagnostics {
+        if let Some(log) = diagnostics.as_deref_mut() {
             log.project_vendors(
                 source,
                 (&[], &[], None),
@@ -288,47 +294,83 @@ fn export_json(
                 catalog.as_ref(),
                 (request.uptodate, request.actions.skip_modified_gcodes),
             )
-            .map_err(io::Error::other)?
+            .map_err(|error| settings_export_failure(error, request, diagnostics))?
     };
     Ok((json, upward_report))
+}
+
+fn settings_export_failure(
+    error: SliceError,
+    request: &SavedExport<'_>,
+    log: Option<&mut DiagnosticLog>,
+) -> CliFailure {
+    match error {
+        SliceError::PresetAdmission(_)
+        | SliceError::ProcessNotCompatible
+        | SliceError::InvalidValuesInProject(_)
+        | SliceError::FilamentSupportCount { .. }
+        | SliceError::FilamentSupportPaletteMismatch { .. }
+        | SliceError::UnsupportedPresetSource { .. } => {
+            if matches!(error, SliceError::ProcessNotCompatible)
+                && let Some(log) = log
+            {
+                log.process_not_compatible();
+            }
+            slice_error_to_failure(
+                error,
+                request.report,
+                #[cfg(target_os = "linux")]
+                0,
+            )
+        }
+        other => io::Error::other(other).into(),
+    }
 }
 
 fn export_explicit(
     project: CliPresetProject,
     request: &SavedExport<'_>,
     mut log: Option<&mut DiagnosticLog>,
+    warnings: Option<&mut crate::PositionalWarnings>,
 ) -> Result<Vec<u8>, CliFailure> {
-    let files = ExportPresets::load(
-        request.datadir,
-        request.load_settings.as_deref().unwrap_or_default(),
-        request.load_filaments.as_deref().unwrap_or_default(),
-        request.report,
-        log.as_deref_mut(),
-    )?;
+    let files = {
+        let mut ctx = crate::preset_sources::PresetReadContext::new(
+            request.report,
+            log.as_deref_mut(),
+            warnings,
+        );
+        ExportPresets::load(
+            request.datadir,
+            request.load_settings.as_deref().unwrap_or_default(),
+            request.load_filaments.as_deref().unwrap_or_default(),
+            &mut ctx,
+        )?
+    };
     let settings = as_load_settings_files(&files.settings);
     let filaments = as_load_settings_files(&files.filaments);
+    let load_request = files.request(&settings, &filaments, request.overrides);
+    // OrcaSlicer.cpp:3197-3199 still refreshes retained machine/process values
+    // when --load-filaments supplies explicit filament files.
+    let source = project.upward_source().map_err(io::Error::other)?;
+    let (refresh, _) = crate::native_refresh::load_for_explicit_export(
+        project.is_bbl_family_3mf(),
+        request,
+        source,
+        &load_request,
+        log.as_deref_mut(),
+    )?;
     project
         .export_settings_with_load_settings(
-            &files.request(&settings, &filaments, request.overrides),
+            &load_request,
             request.enable_timelapse,
             request.overrides,
+            (
+                refresh.as_ref(),
+                request.uptodate,
+                request.actions.skip_modified_gcodes,
+            ),
         )
-        .map_err(|error| match error {
-            SliceError::PresetAdmission(_) | SliceError::ProcessNotCompatible => {
-                if matches!(error, SliceError::ProcessNotCompatible)
-                    && let Some(log) = log
-                {
-                    log.process_not_compatible();
-                }
-                slice_error_to_failure(
-                    error,
-                    request.report,
-                    #[cfg(target_os = "linux")]
-                    0,
-                )
-            }
-            other => io::Error::other(other).into(),
-        })
+        .map_err(|error| settings_export_failure(error, request, log))
 }
 
 pub(super) fn write(destination: &Path, json: &[u8]) -> Result<(), CliFailure> {

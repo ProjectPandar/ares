@@ -7,8 +7,8 @@ use crate::project_slice::belt::support_admission::{
     admits_modifier_manual, admits_negative_manual, admits_support_style, tree_support_layouts,
 };
 use crate::{
-    BeltRotationAxis, PrintValidationKind, ProcessBrimType, ProcessDraftShield,
-    ProcessSupportStyle, ProcessSupportType, Project, ProjectVolumeType, SliceError,
+    PrintValidationKind, ProcessBrimType, ProcessDraftShield, ProcessSupportStyle,
+    ProcessSupportType, Project, ProjectVolumeType, SliceError,
     project::effective_config::types::BoundedResolvedProjectConfig,
 };
 
@@ -54,6 +54,7 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
         layer_height: f64::from(settings.process.object.layer_height.0 as f32),
         wall_loops: settings.process.region.wall_loops.0,
         sparse_infill_density: f64::from(settings.process.region.sparse_infill_density.0 as f32),
+        validation: Box::new(crate::ValidationData::new(None)),
     };
     // PrintApply.cpp:1956–1959 separates belt copies for the Print.cpp:2304–2309 count.
     let marked_count = objects
@@ -92,11 +93,7 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
     }
 
     let support_brim = brim::admits_support_brim(resolved, objects.clone());
-    // Print.cpp:857-868: only an X/Y rotation tilts the belt floor.
-    let tilted_belt = matches!(
-        settings.printer.remaining.belt_slice_rotation,
-        BeltRotationAxis::X | BeltRotationAxis::Y
-    );
+    let tilted_belt = brim::has_tilted_belt(settings);
     for object in objects.clone() {
         let options = &object.object;
         let source = &project.objects()[object.source_object_index];
@@ -160,7 +157,7 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
                         organic_layout,
                     },
                 )
-                || (tilted_belt && !support_brim && brim::enabled(settings, options)))
+                || (tilted_belt && !support_brim && brim::has_belt_brim(settings, options)))
         {
             return Err(unsupported("support"));
         }
@@ -174,7 +171,7 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
         // Print::validate queries PrintObject::has_belt_brim before the vase checks.
         if objects
             .clone()
-            .any(|object| brim::enabled(settings, &object.object))
+            .any(|object| brim::has_belt_brim(settings, &object.object))
         {
             return Err(validation_error(
                 "Brim is not compatible with spiral vase mode on a belt printer. Disable one of them.",
@@ -193,7 +190,7 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
             let options = &owner.object;
             options.brim_type == ProcessBrimType::AutoBrim
                 && options.brim_width.0 > 0.0
-                && brim::enabled(settings, options)
+                && brim::has_belt_brim(settings, options)
                 && options.enforce_support_layers.0 == 0
         });
     let idle_slot_outer_brim = placements == 2

@@ -44,7 +44,10 @@ pub enum TreeSupportDiagnostic {
     NotPrecalculatedPlaceableAreas { radius: i64, layer: usize },
 }
 
-type GCodeFilename<'a> = (&'a str, &'a std::cell::OnceCell<Result<String, String>>);
+type GCodeFilename<'a> = (
+    &'a str,
+    &'a std::cell::RefCell<Option<Result<String, String>>>,
+);
 
 /// Execution-local state for one project slice.
 pub struct SlicerContext<'a> {
@@ -58,8 +61,8 @@ pub struct SlicerContext<'a> {
     status: Option<&'a mut dyn FnMut(&SlicingStatus<'_>)>,
     include_warning_statuses: bool,
     pending_export_warnings: Vec<crate::PrintWarning>,
-    validation_warnings: Vec<String>,
-    validation_warning: Option<&'a mut dyn FnMut(&str)>,
+    validation_warnings: Vec<crate::ValidationWarning>,
+    validation_warning: Option<&'a mut dyn FnMut(&crate::ValidationWarning)>,
     pub(crate) gcode_diagnostic: Option<&'a dyn Fn(GCodeDiagnostic<'_>)>,
     pub(crate) tree_support_diagnostic: Option<&'a (dyn Fn(TreeSupportDiagnostic) + Sync)>,
     pub(crate) gcode_filename: Option<GCodeFilename<'a>>,
@@ -80,6 +83,7 @@ pub struct SlicerContext<'a> {
     pub(crate) cli_skip_objects: &'a [i32],
     pub(crate) cli_repetitions: i32,
     pub(crate) cli_ensure_on_bed: bool,
+    pub(crate) cli_orient: bool,
     pub(crate) enable_timelapse: bool,
     pub(crate) custom_gcodes: Option<(i32, crate::CustomGCodeInfo)>,
     pub(crate) downward: Option<crate::downward::ProjectCheck<'a>>,
@@ -125,6 +129,7 @@ impl<'a> SlicerContext<'a> {
             cli_skip_objects: &[],
             cli_repetitions: 1,
             cli_ensure_on_bed: false,
+            cli_orient: false,
             enable_timelapse: false,
             custom_gcodes: None,
             downward: None,
@@ -256,7 +261,7 @@ impl<'a> SlicerContext<'a> {
             .map(|callback| callback as &mut dyn FnMut(&SlicingStatus<'_>));
         let validation_warning = self
             .validation_warning
-            .map(|callback| callback as &mut dyn FnMut(&str));
+            .map(|callback| callback as &mut dyn FnMut(&crate::ValidationWarning));
         SlicerContext {
             status,
             validation_warning,
@@ -270,7 +275,7 @@ impl<'a> SlicerContext<'a> {
     pub fn with_gcode_filename(
         mut self,
         input_file: &'a str,
-        name: &'a std::cell::OnceCell<Result<String, String>>,
+        name: &'a std::cell::RefCell<Option<Result<String, String>>>,
     ) -> Self {
         self.gcode_filename = Some((input_file, name));
         self
@@ -380,7 +385,6 @@ impl<'a> SlicerContext<'a> {
     pub(crate) fn seed(&self) -> u32 {
         self.seed
     }
-
     pub(crate) fn rng(&mut self) -> &mut Mt19937 {
         &mut self.rng
     }

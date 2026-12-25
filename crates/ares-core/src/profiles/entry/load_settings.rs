@@ -180,7 +180,8 @@ pub async fn slice_stl_with_load_settings_for_export(
     metadata: GenerationMetadata,
     context: SlicerContext<'_>,
 ) -> Result<crate::ProcessedGCode, SliceError> {
-    with_load_settings_source(
+    let arrange_disabled = context.cli_arrange.disabled();
+    let mut processed = with_load_settings_source(
         (ProjectInput::ImportedStl(model), &[], None),
         request,
         None,
@@ -194,7 +195,15 @@ pub async fn slice_stl_with_load_settings_for_export(
                 Some(ArchiveSource::DirectStl),
             )
         },
-    )
+    )?;
+    if arrange_disabled && let Some(archive) = processed.archive.as_mut() {
+        // With arrange disabled no arrange step assigns plate members:
+        // load_from_3mf_structure is not called without plate data
+        // (OrcaSlicer.cpp:4699), so no instance is on a plate and the
+        // exported plate has no <model_instance>.
+        archive.plate_instances.clear();
+    }
+    Ok(processed)
 }
 
 /// Apply loaded presets to a previously imported STL and slice it.
@@ -280,6 +289,7 @@ pub(crate) fn with_load_settings_source<T>(
     // STEP keeps its existing validation policy.
     let step_input = crate::InputFormat::detect(bytes) == crate::InputFormat::Step;
     body(ProjectSource {
+        filename,
         loaded: None,
         input,
         plate,
@@ -299,7 +309,6 @@ pub(crate) fn with_load_settings_source<T>(
                             skip_modified_gcodes: false,
                         },
                         policy: ProjectPresetPolicy::Cli { uptodate },
-                        filename,
                         placement,
                         opened: None,
                     })

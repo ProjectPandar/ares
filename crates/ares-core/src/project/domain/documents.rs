@@ -3,6 +3,20 @@ use crate::project::{
     raw_settings::ProjectSettingsRaw, slice_info::SliceInfo,
 };
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ProjectPresetKind {
+    Print,
+    Filament,
+    Printer,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ProjectPreset {
+    pub(crate) kind: ProjectPresetKind,
+    pub(crate) name: String,
+    pub(crate) bytes: Vec<u8>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlateMetadata {
     id: u32,
@@ -25,6 +39,10 @@ impl PlateMetadata {
 
     pub fn instances(&self) -> &[[u32; 3]] {
         &self.instances
+    }
+
+    pub(crate) fn add_instance(&mut self, instance: [u32; 3]) {
+        self.instances.push(instance);
     }
 }
 
@@ -65,6 +83,9 @@ pub(crate) struct ProjectDocuments {
     pub model_metadata: std::collections::BTreeMap<String, String>,
     pub preset_selection: Option<std::sync::Arc<crate::profiles::PresetSelection>>,
     pub config_composer: ConfigComposer,
+    /// Project-embedded presets loaded from `Metadata/{process,filament,machine}_settings_*.config`
+    /// and the unloaded process preset appended by a machine switch (`OrcaSlicer.cpp:3009-3054`).
+    pub project_presets: Vec<ProjectPreset>,
 }
 
 /// What composed `project_settings_raw`: the CLI run, whose resize creates the absent dirty and
@@ -93,6 +114,7 @@ impl ProjectDocuments {
             model_metadata: self.model_metadata.clone(),
             preset_selection: self.preset_selection.clone(),
             config_composer: self.config_composer,
+            project_presets: self.project_presets.clone(),
         }
     }
 }

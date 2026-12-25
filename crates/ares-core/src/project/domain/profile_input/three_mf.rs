@@ -111,23 +111,13 @@ impl Project {
         } else {
             embedded_count
         };
-        let non_bbl_retained_filaments = load_names.is_some()
-            && !project.documents.bbl_family_3mf
-            && selected == 0
-            && project_embedded_count > 0;
         // OrcaSlicer.cpp:2528-2529: with no presets and no filaments loaded the
         // count stays zero and the CLI run continues.
-        let bare_cli_load = selected == 0
-            && load_names.is_some_and(|names| names.machine.is_none() && names.process.is_none());
-        if filament_count == 0 && !non_bbl_retained_filaments && !bare_cli_load {
-            return Err(SliceError::InvalidInput(
-                "project embeds no filament selection".to_owned(),
-            ));
-        }
         if selected > filament_count {
-            return Err(SliceError::InvalidInput(format!(
-                "selection has {selected} filaments but the project embeds {embedded_count}"
-            )));
+            return Err(SliceError::LoadedFilamentsExceedProject {
+                loaded: selected,
+                embedded: filament_count,
+            });
         }
 
         let filament_indices =
@@ -135,10 +125,10 @@ impl Project {
         if let Some(&last) = filament_indices.last()
             && last >= filament_count
         {
-            return Err(SliceError::InvalidInput(format!(
-                "selection targets filament slot {} but the project embeds {embedded_count}",
-                last + 1
-            )));
+            return Err(SliceError::LoadedFilamentsExceedProject {
+                loaded: last + 1,
+                embedded: filament_count,
+            });
         }
         let switch = machine_switch(
             &embedded_raw,
@@ -147,6 +137,12 @@ impl Project {
             load_names,
             (project.documents.bbl_family_3mf, cli_bbl_3mf),
         )?;
+        let auto_process = switch.is_some();
+        let switch_system_name = switch.as_ref().map(|switch| switch.system_name.clone());
+        let current_process_name = embedded_raw
+            .get("print_settings_id")
+            .and_then(super::RawConfigValue::token)
+            .unwrap_or_default();
         let mut merge_base = match retained_refresh {
             Some(refresh) => refresh.retained(&embedded_raw, settings)?,
             None => embedded_raw.clone(),
@@ -195,6 +191,52 @@ impl Project {
         preparation.bind_loaded_nozzle_count(&merged)?;
         // User overrides apply last (`Config.cpp:461`).
         overrides.apply(&mut merged)?;
+        // OrcaSlicer.cpp:3009-3054 creates the retained process preset for a
+        // BBL machine switch before the later prime-tower mapping mutates the
+        // live config.
+        let mut project_presets = project.documents().project_presets.clone();
+        if auto_process {
+            let name = merged
+                .get("print_settings_id")
+                .and_then(super::RawConfigValue::token)
+                .unwrap_or_default();
+            if let Some(existing) = project_presets.iter().find(|preset| {
+                preset.kind == crate::project::ProjectPresetKind::Print
+                    && preset.name == current_process_name
+            }) {
+                let new_name = format!("{}(auto)", existing.name);
+                let bytes = crate::project::export::append_auto_process_preset(
+                    &existing.bytes,
+                    &new_name,
+                    switch_system_name.as_deref().unwrap_or_default(),
+                )?;
+                project_presets.push(crate::project::ProjectPreset {
+                    kind: crate::project::ProjectPresetKind::Print,
+                    name: new_name,
+                    bytes,
+                });
+            } else {
+                let compatible = merged
+                    .get("print_compatible_printers")
+                    .cloned()
+                    .unwrap_or_else(|| super::RawConfigValue::List(Vec::new()));
+                let inherits = merged
+                    .get("inherits")
+                    .and_then(super::RawConfigValue::token)
+                    .unwrap_or_default();
+                let bytes = crate::project::export::write_process_preset(
+                    &merged,
+                    &name,
+                    &compatible,
+                    &inherits,
+                )?;
+                project_presets.push(crate::project::ProjectPreset {
+                    kind: crate::project::ProjectPresetKind::Print,
+                    name,
+                    bytes,
+                });
+            }
+        }
         // The one-colour prime-tower rule is CLI::run's alone (OrcaSlicer.cpp:2531-2535,
         // 4316-4343); the plater applies full_fff_config as it is (Plater.cpp:11429-11442).
         // It needs a BBL-family 3MF (`is_bbl_3mf`, :2531).
@@ -233,21 +275,21 @@ impl Project {
             .resolve();
         // CLI bed recentering requires the final positional `is_bbl_3mf`
         // (`OrcaSlicer.cpp:1740,4426`), which a later fresh input resets.
-        let saved_bed = if full_fff_config.is_none() && cli_bbl_3mf {
-            project.capture_cli_refresh_bed()
-        } else {
-            None
-        };
+        if full_fff_config.is_none() && cli_bbl_3mf && project.cli_saved_bed.is_none() {
+            project.cli_saved_bed =
+                project.capture_cli_refresh_bed(&project.documents.project_settings_raw);
+        }
         // OrcaSlicer.cpp:1640 chooses importer membership before placement.
         project.prepare_import_scope(plate);
         project.settings = resolved;
         project.documents.project_settings_raw = merged;
         project.apply_legacy_bbl_wrapping_disable();
+        project.documents.project_presets = project_presets;
         if project.merged_saved_first {
             project = crate::plater::reload_slice_plate_membership(project);
         }
-        if let Some(bed) = saved_bed {
-            project = bed.recenter(project, plate, profile.enable_timelapse)?;
+        if cli_bbl_3mf {
+            project = project.recenter_cli_once(plate, profile.enable_timelapse)?;
         }
         // The plater keeps the key; the CLI creates it only for a BBL-family 3MF.
         let upward = full_fff_config.is_some() || project.documents.bbl_family_3mf;

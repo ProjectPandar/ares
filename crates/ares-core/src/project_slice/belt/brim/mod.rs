@@ -54,17 +54,33 @@ impl BeltBrimPlan {
     }
 }
 
-pub(super) fn enabled(settings: &ProjectSettings, options: &ObjectOptions) -> bool {
-    let angle = settings.printer.remaining.belt_slice_rotation_angle.0;
-    let leading = settings.process.object.leading_brim_length.0;
-    let lateral = settings.process.object.extra_brim_width.0;
-    // PrintObject::has_belt_brim excludes the marked mesh independently of purge enable.
-    (1.0..=85.0).contains(&angle.abs())
-        && !options.belt_purge_tower_object.0
-        && options.brim_type != ProcessBrimType::NoBrim
+pub(crate) const BELT_BRIM_MIN_TILT_DEG: f64 = 1.0;
+pub(crate) const BELT_BRIM_MAX_TILT_DEG: f64 = 85.0;
+
+pub(crate) fn has_tilted_belt(settings: &ProjectSettings) -> bool {
+    let printer = &settings.printer.remaining;
+    let angle = printer.belt_slice_rotation_angle.0.abs();
+    printer.belt_printer.0
+        && matches!(
+            printer.belt_slice_rotation,
+            BeltRotationAxis::X | BeltRotationAxis::Y
+        )
+        && (BELT_BRIM_MIN_TILT_DEG..=BELT_BRIM_MAX_TILT_DEG).contains(&angle)
+}
+
+pub(crate) fn wants_belt_brim(options: &ObjectOptions) -> bool {
+    options.brim_type != ProcessBrimType::NoBrim
         && (options.brim_width.0 > 0.0
             || (options.brim_type != ProcessBrimType::InnerOnly
-                && (leading > 0.0 || lateral > 0.0)))
+                && (options.leading_brim_length.0 > 0.0 || options.extra_brim_width.0 > 0.0)))
+}
+
+pub(crate) fn has_belt_brim(settings: &ProjectSettings, options: &ObjectOptions) -> bool {
+    // PrintObject::has_belt_brim excludes the marked mesh independently of purge enable.
+    has_tilted_belt(settings)
+        && !options.belt_purge_tower_object.0
+        && wants_belt_brim(options)
+        && options.raft_layers.0 <= 0
 }
 
 pub(super) fn admits_placements<'a>(
@@ -76,7 +92,7 @@ pub(super) fn admits_placements<'a>(
 ) -> bool {
     let mut active = objects
         .clone()
-        .filter(|owner| enabled(settings, &owner.object))
+        .filter(|owner| has_belt_brim(settings, &owner.object))
         .peekable();
     if active.peek().is_none() {
         return true;
@@ -84,11 +100,7 @@ pub(super) fn admits_placements<'a>(
     if slots == 1 {
         // Print.cpp:857-868: a non-tilted belt generates no brim, so
         // support with a brim setting slices there.
-        let tilted_belt = matches!(
-            settings.printer.remaining.belt_slice_rotation,
-            BeltRotationAxis::X | BeltRotationAxis::Y
-        );
-        if tilted_belt && objects.clone().any(|owner| owner.object.enable_support.0) {
+        if has_tilted_belt(settings) && objects.clone().any(|owner| owner.object.enable_support.0) {
             return false;
         }
         // Preserve outer-only admission when support layers are enforced.
@@ -105,7 +117,7 @@ pub(super) fn admits_placements<'a>(
                 || (idle_slot_auto_brim && options.brim_type == ProcessBrimType::AutoBrim);
             allowed_type
                 && options.brim_width.0 > 0.0
-                && enabled(settings, options)
+                && has_belt_brim(settings, options)
                 && options.enforce_support_layers.0 == 0
         })
 }
@@ -121,16 +133,12 @@ pub(super) fn admits_support_brim<'a>(
     };
     let options = &owner.object;
     // BeltBrim.cpp:403–435 clips against installed support fills regardless of style or layout.
-    // BeltBrim.cpp:438–448 uses the tilted floor. `enabled` checks its tilt range.
-    let tilted_axis = matches!(
-        printer.belt_slice_rotation,
-        BeltRotationAxis::X | BeltRotationAxis::Y
-    );
-    tilted_axis
+    // BeltBrim.cpp:438–448 uses the tilted floor; has_belt_brim checks the tilt range.
+    has_tilted_belt(settings)
         && owners.next().is_none()
         && resolved.usage.supported_used_filaments == [0]
         && !printer.enable_belt_purge_tower.0
-        && enabled(settings, options)
+        && has_belt_brim(settings, options)
         && options.brim_width.0 > 0.0
         && options.enable_support.0
         && options.enforce_support_layers.0 == 0
@@ -156,9 +164,9 @@ fn generate(
     let printer = &full.printer.remaining;
     let object = &traversal.objects[owner];
     let options = &traversal.print_object_config(owner).0.object;
-    let leading = full.process.object.leading_brim_length.0;
-    let lateral = full.process.object.extra_brim_width.0;
-    if !enabled(full, options) {
+    let leading = options.leading_brim_length.0;
+    let lateral = options.extra_brim_width.0;
+    if !has_belt_brim(full, options) {
         return Ok(None);
     }
     let Some(floor) = object.belt_floor() else {

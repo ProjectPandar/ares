@@ -11,6 +11,7 @@ mod entry;
 mod manual_filament;
 mod mixed_filament;
 mod placement;
+pub(super) use placement::prints_by_object;
 mod print_volume;
 mod probe;
 mod report;
@@ -35,7 +36,7 @@ pub(super) struct ProjectSliceState {
     pub(super) config_block: Option<Vec<u8>>,
     pub(super) scale: CoordinateScale,
     pub(super) looped_objects: Vec<LoopedPrintObject>,
-    pub(super) validation_warnings: Vec<String>,
+    pub(super) validation_warnings: Vec<crate::ValidationWarning>,
     pub(super) loaded: Option<super::slicedata::load::LoadedSlice>,
     report_config: ReportConfig,
 }
@@ -61,12 +62,13 @@ pub(super) fn load_project_source(
     let old_bed = saved.map(crate::project::LoadedProfileProject::capture_cli_bed);
     let old_clearance = saved
         .filter(|_| source.plate.is_some_and(|id| id > 0))
-        .map(|loaded| placement::saved_clearance(loaded.project()));
+        .map(|loaded| loaded.project().saved_clearance());
     let embedded_mixed_meta = source
         .loaded
         .as_deref()
         .and_then(crate::project::LoadedProfileProject::embedded_raw)
         .map(crate::project::embedded_mixed_metadata);
+    let filename = source.filename;
     let (mut project, mut preparation) = source.input.load(
         source.overrides,
         source.refresh,
@@ -75,6 +77,7 @@ pub(super) fn load_project_source(
             source.validate_post_process,
             source.skip_modified_gcodes,
             source.loaded,
+            filename,
         ),
     )?;
     if let Some(custom_gcodes) = source.custom_gcodes {
@@ -147,19 +150,17 @@ pub(super) fn load_project_source(
         project.remove_custom_plate_gcodes();
     }
     // CLI::run translates once before transforms and any forced arrangement.
-    let change = old_bed.and_then(|bed| bed.change(&project));
-    let old_clearance = old_clearance.filter(|_| change.is_none());
-    if let Some(change) = change
-        && !project.plates().is_empty()
-        && ["printable_area", "printable_height", "bed_exclude_area"]
-            .iter()
-            .any(|key| source.overrides.contains_key(key))
-        && let ProjectInput::SavedCliBytes {
-            placement: Some(options),
-            ..
-        } = source.input
-    {
-        project = change.apply(project, source.plate, options)?;
+    let bed_changed = old_bed.is_some_and(|bed| bed.changed(&project));
+    let old_clearance = old_clearance.filter(|_| !bed_changed);
+    if let ProjectInput::SavedCliBytes { placement, .. } = source.input {
+        let reduce = placement.and_then(|options| options.bed_reduction);
+        let enable_timelapse = placement.is_some_and(|options| options.enable_timelapse);
+        project = project.recenter_cli_once(source.plate, enable_timelapse)?;
+        if let Some(report) = reduce
+            && let Some((old, new)) = project.pending_bed_reduction.take()
+        {
+            report(old, new);
+        }
     }
     crate::downward::check_project(&project, source.plate, source.downward.take());
     if let ProjectInput::SavedCliBytes { transforms, .. } = source.input
@@ -173,9 +174,12 @@ pub(super) fn load_project_source(
     let (mut project, arranged_without_rotations) = placement::arrange(
         project,
         source.input,
-        source.plate,
-        source.refresh.is_some(),
-        old_clearance,
+        (
+            source.plate,
+            source.refresh.is_some(),
+            old_clearance,
+            Some((&preparation, source.overrides)),
+        ),
     )?;
     if let ProjectInput::SavedCliBytes {
         ensure_on_bed: true,
@@ -197,7 +201,7 @@ pub(super) fn load_project_source(
 pub(super) struct AppliedPlate {
     project: Project,
     resolved: BoundedResolvedProjectConfig,
-    validation_warnings: Vec<String>,
+    validation_warnings: Vec<crate::ValidationWarning>,
     report_config: ReportConfig,
 }
 
@@ -218,7 +222,11 @@ pub(super) fn apply_plate(
         validation.max_triangle_count,
         &validation.skip_objects,
     )?;
-    let sliced_count = validation.sliced_count;
+    let sliced_count = if project.cli_repetitions_arranged {
+        project.cli_sliced_count
+    } else {
+        validation.sliced_count
+    };
     after_volume_checks(&project);
     if validation.fresh_plate_map_mode {
         project.apply_fresh_plate_map_mode();
@@ -233,7 +241,7 @@ pub(super) fn apply_plate(
     );
     if let Some((_, overrides)) = preparation {
         if validation.cli {
-            project.reapply_plate_cli_overrides(overrides);
+            project.reapply_plate_cli_overrides(overrides)?;
         }
         project.apply_cli_filament_maps(overrides, new_extruder_count)?;
     }
@@ -326,7 +334,7 @@ impl AppliedPlate {
                 project.documents().config_composer,
             ),
             project.current_plate_index(),
-            None,
+            (None, resolved.is_bbl),
             &mut config_block,
         )?;
         let config_block = (!config_block.is_empty()).then_some(config_block);

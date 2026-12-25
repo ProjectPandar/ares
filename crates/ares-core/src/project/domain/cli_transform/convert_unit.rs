@@ -82,13 +82,15 @@ fn looks_like_imperial_units(objects: &[ProjectObject], volumes: &[f32]) -> bool
 fn scale_object_after_creation(object: &mut ProjectObject, unit: StlUnit) {
     let factor = unit.millimeter_scale();
     for volume in &mut object.volumes {
-        for vertex in &mut Arc::make_mut(&mut volume.mesh.geometry).vertices {
+        let geometry = Arc::make_mut(&mut volume.mesh.geometry);
+        for vertex in &mut geometry.vertices {
             *vertex = Point3d::new(
                 f64::from(vertex.x as f32 * factor),
                 f64::from(vertex.y as f32 * factor),
                 f64::from(vertex.z as f32 * factor),
             );
         }
+        geometry.clear_convex_hull();
         let matrix = volume.transform.to_column_major();
         let offset = Point3d::new(matrix[12], matrix[13], matrix[14]);
         let scale = f64::from(factor);

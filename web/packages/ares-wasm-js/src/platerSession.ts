@@ -140,7 +140,10 @@ export class PlaterSession extends PlaterNozzleCountMethods {
    * model and its plates; later objects move up one index.
    */
   deleteObject = (object: number): Promise<PlaterLayout> => this.edit({ op: "deleteObject", object });
-  splitToObjects = (object: number): Promise<PlaterLayout> => this.edit({ op: "splitToObjects", object });
+  splitToObjects = (object: number, keepZ = false): Promise<PlaterLayout> =>
+    this.edit({ op: "splitToObjects", object, keepZ });
+  wouldSplitLeaveFloatingParts = async (object: number): Promise<boolean> =>
+    (await this.request({ kind: "platerWouldSplitLeaveFloatingParts", sessionId: this.sessionId, object })) as boolean;
   splitToParts = (object: number, volume: number): Promise<PlaterLayout> =>
     this.edit({ op: "splitToParts", object, volume });
   centerObject = (object: number): Promise<PlaterLayout> => this.edit({ op: "centerObject", object });
@@ -186,7 +189,14 @@ export class PlaterSession extends PlaterNozzleCountMethods {
     this.edit({ op: "fillBedWithCopies", object, instance, settings });
   fillBedWithInstances = (object: number, instance: number, settings: ArrangeSettings): Promise<PlaterLayout> =>
     this.edit({ op: "fillBedWithInstances", object, instance, settings });
-  dropObject = (object: number): Promise<PlaterLayout> => this.edit({ op: "dropObject", object });
+  dropObjects = (selection: readonly InstanceKey[]): Promise<PlaterLayout> =>
+    this.edit({ op: "dropObjects", selection });
+  canDropObjects = async (selection: readonly InstanceKey[]): Promise<boolean> =>
+    (await this.request({ kind: "platerCanDropObjects", sessionId: this.sessionId, selection })) as boolean;
+  canDropParts = async (parts: readonly [number, number, number][]): Promise<boolean> =>
+    (await this.request({ kind: "platerCanDropParts", sessionId: this.sessionId, parts })) as boolean;
+  dropParts = (parts: readonly [number, number, number][]): Promise<PlaterLayout> =>
+    this.edit({ op: "dropParts", parts });
   togglePrintable = (object: number, instance: number | undefined): Promise<PlaterLayout> =>
     this.edit({ op: "togglePrintable", object, instance });
   setPrintable = (objects: readonly number[], value: boolean): Promise<PlaterLayout> =>
@@ -200,6 +210,8 @@ export class PlaterSession extends PlaterNozzleCountMethods {
     this.edit({ op: "cutSelection", selection });
   deleteSelection = (selection: readonly InstanceKey[]): Promise<PlaterLayout> =>
     this.edit({ op: "deleteSelection", selection });
+  assemble = (objects: readonly number[], instances: readonly InstanceKey[]): Promise<PlaterLayout> =>
+    this.edit({ op: "assemble", objects, instances });
   pasteClipboard = (): Promise<PlaterLayout> => this.edit({ op: "pasteClipboard" });
   cloneObjects = (
     selection: readonly InstanceKey[],

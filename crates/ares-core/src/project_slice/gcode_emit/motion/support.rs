@@ -2,9 +2,8 @@
 
 use super::{EmitState, LayerGeometry, features::PathProperties, local_cursor, path};
 use crate::{
-    ExtrusionRole, FloatOrPercent, ObjectOptions,
+    ExtrusionRole, FloatOrPercent,
     geometry::CoordinateScale,
-    options::ProcessRegionSourceOptions,
     project_slice::support_material::{SupportExtrusionEntity, SupportExtrusionPath},
 };
 
@@ -13,6 +12,8 @@ pub(in crate::project_slice::gcode_emit) struct LayerAreas<'a> {
     /// Regionless SupportLayer spacing, in the route's scaled units
     /// (AvoidCrossingPerimeters.cpp:480-507), without an f32 mm round-trip.
     pub(in crate::project_slice::gcode_emit) scaled_default_perimeter_spacing: Option<f32>,
+    /// The support layer's own `lslices`: empty for normal supports.
+    pub(in crate::project_slice::gcode_emit) slices: &'a [crate::geometry::ExPolygon],
     /// Present on an unpaired normal-support layer, even with no object layer below it.
     pub(in crate::project_slice::gcode_emit) normal_support_below:
         Option<&'a [crate::geometry::ExPolygon]>,
@@ -24,16 +25,10 @@ pub(in crate::project_slice::gcode_emit) fn emit(
     output: &mut Vec<u8>,
     (entities, selected_role): (&mut Vec<SupportExtrusionEntity>, ExtrusionRole),
     phase: super::shared_reversals::EmissionPhase<'_>,
-    (region, object): (&ProcessRegionSourceOptions, &ObjectOptions),
     state: &mut EmitState,
 ) -> Result<(), crate::SliceError> {
     let geometry = phase.geometry;
-    let short_paths = ShortPathSpeeds::new(
-        region,
-        object,
-        state.options.nozzle_config_index,
-        geometry.scale,
-    );
+    let short_paths = ShortPathSpeeds::new(&state.options, geometry.scale);
     let (selected, mut remaining): (Vec<_>, Vec<_>) =
         std::mem::take(entities).into_iter().partition(|entity| {
             let role = entity.role();
@@ -289,14 +284,9 @@ struct ShortPathSpeeds {
 }
 
 impl ShortPathSpeeds {
-    fn new(
-        region: &ProcessRegionSourceOptions,
-        object: &ObjectOptions,
-        nozzle: usize,
-        scale: CoordinateScale,
-    ) -> Self {
-        let threshold = region.small_support_perimeter_threshold.get_at(nozzle);
-        let configured = region.small_support_perimeter_speed.get_at(nozzle);
+    fn new(options: &super::MotionOptions, scale: CoordinateScale) -> Self {
+        let threshold = options.small_support_perimeter_threshold;
+        let configured = options.small_support_perimeter_speed;
         let resolve = |base| match configured {
             FloatOrPercent::Float(0.0) | FloatOrPercent::Percent(crate::Percent(0.0)) => base * 0.5,
             FloatOrPercent::Float(value) => value,
@@ -304,8 +294,8 @@ impl ShortPathSpeeds {
         };
         Self {
             length_limit: scale.scaled_delta(threshold) * 2.0 * std::f64::consts::PI,
-            support: resolve(object.support_speed.get_at(nozzle)),
-            interface: resolve(object.support_interface_speed.get_at(nozzle)),
+            support: resolve(options.support_speed),
+            interface: resolve(options.support_interface_speed),
         }
     }
 
@@ -315,7 +305,7 @@ impl ShortPathSpeeds {
             ExtrusionRole::SupportMaterialInterface => self.interface,
             _ => return None,
         };
-        if self.length_limit == 0.0 || length() > self.length_limit {
+        if length() > self.length_limit {
             return None;
         }
         (speed > 0.0).then_some(speed)

@@ -1,30 +1,33 @@
 use crate::{
-    args::DirectSliceArgs,
+    args::{Action, ConflictTiming, DirectSliceArgs},
     failure::{CliFailure, slice_error_to_failure},
     gcode_file_sink::{AtomicFileSink, PlateSink, open_plate, prepare_parent, with_output},
+    native_refresh::RefreshInputs,
     preset_sources::{apply_default_filament, take_cli_config_overrides},
     slice_plates::{self, PlateOptions},
 };
 use ares_core::{
-    CliPresetProject, CliProjectSliceRequest, CliUpwardMachine, GenerationMetadata, ProcessedGCode,
-    SliceError, SlicedPlate, UpwardMachineInput,
+    CliPresetProject, CliProjectSliceRequest, CliUpwardMachine, GenerationMetadata, SliceError,
+    SlicedPlate, UpwardMachineInput,
 };
+use context::DirectOutcome;
 use std::cell::RefCell;
-
 mod context;
 mod errors;
 mod guards;
+mod outcome;
 mod presets;
+mod repetitions;
 mod replacement;
 mod slicedata;
 mod time_limit;
 use presets::ProjectPresets;
 pub(super) async fn run(
     args: &mut DirectSliceArgs,
-    export_before_slice: bool,
     warnings: &mut crate::PositionalWarnings,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
+    let export_before_slice = args.actions.before_slice(Action::ExportSettings);
     crate::data_dir::ensure(args.datadir.as_deref());
     let selection = guards::selection(args);
     let selected_plate = u32::try_from(selection).unwrap_or(0);
@@ -39,21 +42,11 @@ pub(super) async fn run(
         args.load_settings.as_deref(),
         args.load_filaments.as_deref(),
     );
-    let replacement_refresh_settings = args
-        .uptodate
-        .then(|| {
-            args.uptodate_settings
-                .as_deref()
-                .filter(|list| !list.is_empty())
-                .unwrap_or("")
-        })
-        .filter(|_| {
-            [files.0, files.1]
-                .into_iter()
-                .flatten()
-                .flatten()
-                .any(|label| !label.is_empty())
-        });
+    let replacement_refresh_settings = replacement::replacement_refresh_settings(
+        args.uptodate,
+        args.uptodate_settings.as_deref(),
+        files,
+    );
     let (bytes_arc, preloaded_project) = guards::read_input(args, &output, admission)?;
     let bytes = bytes_arc.as_slice();
     errors::reject_saved_stl_flags(
@@ -62,11 +55,20 @@ pub(super) async fn run(
         &output,
     )?;
     let input = &args.inputs[0];
+    crate::slice_order::before_slice(args, &output)?;
+    if args.actions.help_between_info_and_slice() {
+        crate::args::print_help();
+    }
     let context = context::base(args)
         .with_cli_skip_objects(&args.skip_objects)
         .with_cli_repetitions(args.repetitions.unwrap_or(1));
     if selection == 0 {
-        let output_name = std::cell::OnceCell::new();
+        let mut diagnostics = context::take_diagnostics(&mut args.diagnostics);
+        let no_check = args.slice_no_check();
+        let export_slicedata = args.slice_export_slicedata();
+        let slicedata_conflict_after_slice =
+            args.slicedata_conflict() == Some(ConflictTiming::AfterSlice);
+        let output_name = RefCell::new(None);
         let input_file = input.file_name().and_then(|n| n.to_str()).unwrap_or("");
         let context = with_output(context, (input_file, &output), &output_name);
         return slice_plates::run(
@@ -87,14 +89,15 @@ pub(super) async fn run(
                 orient: args.orient == Some(1),
                 repair: args.repair == Some(true),
                 allow_newer_file: args.allow_newer_file,
-                no_check: args.no_check,
+                no_check,
                 strict: args.strict_enabled(),
                 export_statistics: statistics,
                 export_settings: args.export_settings.as_deref(),
                 export_before_slice,
                 enable_timelapse: args.enable_timelapse,
-                export_slicedata: args.export_slicedata.as_deref(),
-                diagnostics: Some(&mut args.diagnostics),
+                export_slicedata,
+                slicedata_conflict_after_slice,
+                diagnostics: Some(&mut diagnostics),
                 #[cfg(target_os = "linux")]
                 report_plate: 1,
                 #[cfg(target_os = "linux")]
@@ -108,7 +111,7 @@ pub(super) async fn run(
                     .with_cli_ensure_on_bed(args.ensure_on_bed == Some(true))
                     .with_cli_arrange_mode(args.arrange.core_mode())
                     .with_cli_load_placement(true)
-                    .with_no_check(args.no_check)
+                    .with_no_check(no_check)
                     .with_cli_path_conflict_check()
                     .with_enable_timelapse(args.enable_timelapse),
                 warnings,
@@ -117,15 +120,21 @@ pub(super) async fn run(
         );
     }
     let map_err = |error| errors::project_load(error, (input, &output), selected_plate);
+    let input_filename = input
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default();
     let mut project = match preloaded_project {
         Some(project) => project,
-        None => {
-            CliPresetProject::open_3mf(bytes_arc.clone(), args.allow_newer_file).map_err(map_err)?
-        }
+        None => CliPresetProject::open_3mf_named(
+            bytes_arc.clone(),
+            args.allow_newer_file,
+            input_filename,
+        )
+        .map_err(map_err)?,
     };
     // OrcaSlicer.cpp:1758,1999–2002 reports an empty import before preset processing.
-    if files == (None, None)
-        && let Some(loaded) = project.project()
+    if let Some(loaded) = project.project()
         && let Err(error) = loaded.check_selected_import(selected_plate)
     {
         return Err(CliFailure::empty_selected_import(input, &output, error));
@@ -136,28 +145,37 @@ pub(super) async fn run(
         project.repair_volumes().map_err(map_err)?;
     }
     crate::failure::reject_technology_mismatch(&project, &overrides, input, &output)?;
+    project
+        .apply_uptodate_compatible_printers((args.uptodate, args.load_settings.is_some()))
+        .map_err(map_err)?;
     warnings.record(input, &output, project.substitutions());
     // OrcaSlicer.cpp:4904 emits "Loading files finished" before the plate
     // selection is validated at OrcaSlicer.cpp:5291-5299.
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
+    let refresh = (
+        args.uptodate,
+        RefreshInputs {
+            datadir: args.datadir.as_deref(),
+            resources_dir: None,
+            settings: args.uptodate_settings.as_deref(),
+            filaments: args.uptodate_filaments.as_deref(),
+            #[cfg(target_os = "linux")]
+            output: &output,
+        },
+    );
     let plate = match project.validate_plate_selection(selection) {
         Ok(plate) => plate,
         Err(error) => {
-            let upward_report =
-                if let SliceError::InvalidPlateSelection { selection, total } = &error {
-                    let presets = presets::load(
-                        &mut project,
-                        args,
-                        files,
-                        #[cfg(target_os = "linux")]
-                        &output,
-                    )?;
-                    let invalid = ((*selection, *total), args.repetitions.unwrap_or(1) > 1);
-                    presets.invalid_plate(&mut args.diagnostics, invalid, &output)?
-                } else {
-                    Vec::new()
-                };
+            let upward_report = if let SliceError::InvalidPlateSelection { selection, total } =
+                &error
+            {
+                let presets = presets::load(&mut project, refresh, files, &mut args.diagnostics)?;
+                let invalid = ((*selection, *total), args.repetitions.unwrap_or(1) > 1);
+                presets.invalid_plate(&mut args.diagnostics, invalid, &output)?
+            } else {
+                Vec::new()
+            };
             return Err(slice_error_to_failure(
                 error,
                 &output,
@@ -167,18 +185,16 @@ pub(super) async fn run(
             .with_upward_report(upward_report));
         }
     };
-    let presets = presets::load(
-        &mut project,
-        args,
-        files,
-        #[cfg(target_os = "linux")]
-        &output,
+    let presets = presets::load(&mut project, refresh, files, &mut args.diagnostics)?;
+    repetitions::admit_non_bbl(
+        (project.is_bbl_family_3mf(), args.repetitions, selection),
+        (&output, &mut args.diagnostics),
     )?;
     let context = context
         .with_cli_manual_filament_check()
         .with_cli_saved_transforms(args.saved_transform.ordered())
         .with_cli_ensure_on_bed(args.ensure_on_bed == Some(true))
-        .with_no_check(args.no_check)
+        .with_no_check(args.slice_no_check())
         .with_cli_path_conflict_check()
         .with_enable_timelapse(args.enable_timelapse)
         .with_cli_arrange_mode(args.arrange.core_mode())
@@ -198,12 +214,10 @@ pub(super) async fn run(
         &output,
         plate as i32 - 1,
     )?;
-    let pending = crate::settings_export::prepare(args, &output, &overrides, export_before_slice)?;
-    let diagnostics = RefCell::new(std::mem::replace(
-        &mut args.diagnostics,
-        crate::diagnostics::DiagnosticLog::silent(),
-    ));
-    let mut log_validation_warning = |warning: &str| {
+    let pending = crate::settings_export::prepare(args, &output, &overrides)?;
+    let diagnostics = RefCell::new(context::take_diagnostics(&mut args.diagnostics));
+    let mut log_validation_warning = |warning: &ares_core::ValidationWarning| {
+        let warning = &warning.message;
         #[cfg(target_os = "linux")]
         pipe.collect_selected_advisory(warning);
         diagnostics
@@ -222,14 +236,11 @@ pub(super) async fn run(
     let mut progress = pipe.begin_selected_project(&project, plate);
     #[cfg(target_os = "linux")]
     let context = crate::progress_pipe::with_callback(context, &mut progress);
-    let prepare = || prepare_parent(directory, Some(&mut diagnostics.borrow_mut()));
-    let filename = std::cell::OnceCell::new();
-    let open = |path: &mut _| open_plate(path, filename.get(), &mut diagnostics.borrow_mut());
-    enum DirectOutcome<'a> {
-        Buffered(ProcessedGCode),
-        Streamed(ares_core::StreamedGCode, PlateSink<'a>),
-        ReportOnly,
-    }
+    let filename = RefCell::new(None);
+    let open = |path: &mut _| {
+        let name = filename.borrow();
+        open_plate(path, name.as_ref(), &mut diagnostics.borrow_mut())
+    };
     let mut sliced_plate = SlicedPlate::default();
     let mut upward_machines = Vec::new();
     let timer = time_limit::start(args.mstpp.last().copied().unwrap_or_default());
@@ -241,6 +252,7 @@ pub(super) async fn run(
                     settings,
                     filaments,
                     diagnostics: &diagnostics,
+                    warnings: &mut *warnings,
                     datadir: args.datadir.as_deref(),
                     overrides: &overrides,
                     refresh_settings: replacement_refresh_settings,
@@ -317,7 +329,7 @@ pub(super) async fn run(
         crate::failure::slicing::check_direct(
             (
                 &mut diagnostics.borrow_mut(),
-                args.no_check,
+                args.slice_no_check(),
                 args.strict_enabled(),
             ),
             #[cfg(target_os = "linux")]
@@ -332,27 +344,21 @@ pub(super) async fn run(
             error,
             &output,
             (plate, &sliced_plate),
-            (&mut diagnostics.borrow_mut(), directory, args.no_check),
-            (filename.get(), files == (None, None)),
+            (
+                &mut diagnostics.borrow_mut(),
+                directory,
+                args.slice_no_check(),
+            ),
+            (filename.borrow().as_ref(), files == (None, None)),
         )
         .with_upward_report(upward_machines.clone())
         .with_downward_report(downward_machines.clone())
     })?;
-    match outcome {
-        DirectOutcome::Buffered(processed) => {
-            if directory.is_some() {
-                prepare()?;
-                crate::statistics::write(&output, processed, statistics, plate, &sliced_plate)?;
-            }
-        }
-        DirectOutcome::Streamed(streamed, sink) => {
-            sink.commit()?;
-            if directory.is_some() && statistics {
-                crate::statistics::write_sidecar(&output, &streamed.result, plate, &sliced_plate)?;
-            }
-        }
-        DirectOutcome::ReportOnly => {}
-    }
+    outcome::finish(
+        outcome,
+        (directory, statistics, &output, plate, &sliced_plate),
+        || prepare_parent(directory, Some(&mut diagnostics.borrow_mut())),
+    )?;
     #[cfg(target_os = "linux")]
     pipe.plate_finished();
     time_limit::check(
@@ -364,29 +370,22 @@ pub(super) async fn run(
     )?;
     crate::settings_export::finish(pending)?;
     crate::slice_cache::export(
-        args.export_slicedata.as_deref(),
+        args.slice_export_slicedata(),
         plate,
         &output,
         &sliced_plate,
         diagnostics.borrow().debug_level() >= 4,
     )?;
+    let mut completed = Vec::new();
+    crate::slice_order::after_slice(args, &output, plate, &sliced_plate, &mut completed)?;
     #[cfg(target_os = "linux")]
-    {
-        let success = crate::result_json::Success {
-            strict_mode: args.strict_enabled(),
-            output: &output,
-            plate,
-            plate_index: plate,
-            sliced_plate,
-            upward_machines: &upward_machines,
-            downward_machines: &downward_machines,
-        };
-        if report_only {
-            success.write_report_only(warnings.take());
-        } else {
-            success.write(warnings.take());
-        }
-    }
+    context::write_success(
+        args,
+        &output,
+        (plate, sliced_plate),
+        (&upward_machines, &downward_machines),
+        (warnings, report_only),
+    );
     #[cfg(target_os = "linux")]
     pipe.finish_project();
     Ok(())

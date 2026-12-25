@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::plate_list::{BoundingBox, InstanceKey, PlateList, PlateModel};
 use super::{CoordinateType, PositionEdit, coordinates, eigen, selection};
+use crate::project::SplitPreview;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{Project, SliceError, Transform3d};
 
@@ -52,6 +53,13 @@ pub struct PlaterSession {
     /// parts align/distribute); slicing reloads the input, so `edits` must carry
     /// these objects whole.
     pub(super) split_objects: Vec<u32>,
+    /// The edited global process config used by the vase setter (including unsaved web edits).
+    pub(super) global_process_overrides: crate::ConfigOverrides,
+    /// Moved-object spiral-vase notices waiting for the web layer.
+    pub(super) spiral_vase_notices: Vec<super::SpiralVaseNotice>,
+    /// Components computed by the split-to-objects prompt query, reused by the
+    /// split that follows when the source object is unchanged.
+    pub(super) split_preview: Option<SplitPreview>,
 }
 
 /// One plate of the session: its grid origin and instances.
@@ -66,6 +74,8 @@ pub struct PlaterPlate {
     pub grouping: Option<super::PlateGrouping>,
     /// The filament sequences its dialog set, over the source plate's keys.
     pub sequences: Option<super::PlateSequences>,
+    /// The plate's own `spiral_mode` key: `Some` owns the key, `None` inherits.
+    pub spiral_mode: Option<bool>,
 }
 
 pub(super) struct Model<'a>(pub(super) &'a mut Project);
@@ -175,6 +185,14 @@ impl PlaterSession {
         // `load_from_3mf_structure` (`PartPlate.cpp:8559`).
         for (index, plate) in plates.plates.iter_mut().enumerate() {
             plate.locked = project.plate_locked(index);
+            plate.spiral_mode = project
+                .documents()
+                .model_settings
+                .plates
+                .get(index)
+                .and_then(|settings| {
+                    crate::project::plate_config::own_spiral_mode(&settings.metadata)
+                });
         }
         Self {
             input,
@@ -197,6 +215,9 @@ impl PlaterSession {
             current_plate: 0,
             loaded_instances,
             split_objects: Vec::new(),
+            global_process_overrides: crate::ConfigOverrides::default(),
+            spiral_vase_notices: Vec::new(),
+            split_preview: None,
         }
     }
 

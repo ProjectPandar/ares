@@ -49,6 +49,7 @@ pub(super) struct ProcessorLimits {
     pub(super) max_feedrate: [f64; 4],
     pub(super) max_acceleration: [f64; 4],
     pub(super) jerk: [f64; 4],
+    pub(super) plate_index: u32,
 }
 
 pub(super) struct ProcessorConfig<'a> {

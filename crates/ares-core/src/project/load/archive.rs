@@ -12,7 +12,11 @@ use crate::project::{
     raw_settings::RawConfigValue,
     slice_info::{SliceInfo, SliceInfoHeader},
 };
+use crate::project::{model_xml::ModelMetadata, preset_version};
+
+mod split_plate;
 use crate::{ConfigSubstitution, LoadStrategy, ProfileSliceRequest, SliceError, profiles};
+pub(super) use split_plate::add_split_plate_instances;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(in crate::project) fn import_archive(
@@ -27,6 +31,7 @@ pub(in crate::project) fn read_cli_geometry(
     input: &[u8],
     filename: &str,
     first: bool,
+    selection: Option<u32>,
 ) -> Result<Project, SliceError> {
     // OrcaSlicer.cpp:1742–1759 loads config only for a 3MF in the first position.
     let mut strategy = LoadStrategy::LOAD_MODEL | LoadStrategy::ADD_DEFAULT_INSTANCES;
@@ -35,12 +40,35 @@ pub(in crate::project) fn read_cli_geometry(
     }
     let mut model = read_archive(input, strategy, filename, None)
         .map_err(|error| match error {
-            SliceError::UnsupportedProjectFeature(_) => error,
+            SliceError::UnsupportedProjectFeature(_) | SliceError::FileListInvalidOrder => error,
             _ => SliceError::model_read(error),
         })?
         .model;
+    if model.has_plate_records
+        && let Some(metadata) = selection
+            .filter(|&plate| plate > 0)
+            .filter(|&plate| plate as usize <= model.plates().len())
+            .and_then(|plate| {
+                model
+                    .plates()
+                    .iter()
+                    .find(|metadata| metadata.id() == plate)
+            })
+    {
+        let on_plate: BTreeSet<u32> = metadata
+            .instances()
+            .iter()
+            .map(|instance| instance[0])
+            .collect();
+        for index in (0..model.objects().len()).rev() {
+            let object = &model.objects()[index];
+            if !on_plate.contains(&object.id()) || object.volumes().is_empty() {
+                model.delete_object(index);
+            }
+        }
+    }
     if model.objects().is_empty() {
-        return Err(SliceError::model_read(SliceError::EmptyInput));
+        return Err(SliceError::EmptySelectedPlate);
     }
     model.add_default_instances();
     model.ensure_import_objects_on_bed();
@@ -49,18 +77,8 @@ pub(in crate::project) fn read_cli_geometry(
 
 pub(in crate::project) fn is_bbl_family_archive(input: &[u8]) -> Result<bool, SliceError> {
     let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
-    let paths = archive.paths().cloned().collect::<BTreeSet<_>>();
-    let relationships: Relationships = read_xml(
-        &mut archive,
-        ROOT_RELATIONSHIPS_PATH,
-        XmlRole::Relationships,
-    )?;
-    let root = relationships.resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)?;
-    let graph = graph::load(&mut archive, &paths, root, &relationships, None)
-        .map_err(|_| model_failure())?;
-    Ok(super::is_bbl_family_metadata(
-        &graph.root().document.metadata,
-    ))
+    let identity = crate::project::model_identity::ModelIdentity::read(&mut archive)?;
+    Ok(is_bbl_family_metadata(identity.metadata()))
 }
 
 fn read_archive(
@@ -79,18 +97,27 @@ fn read_archive(
     let root = relationships.resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)?;
     let graph = graph::load(&mut archive, &paths, root, &relationships, None)
         .map_err(|_| model_failure())?;
-    if request.is_none() && super::is_bbl_family_metadata(&graph.root().document.metadata) {
-        return Err(if strategy.contains(LoadStrategy::LOAD_CONFIG) {
-            SliceError::UnsupportedProjectFeature("saved 3MF among positional inputs".into())
-        } else {
-            SliceError::FileListInvalidOrder
-        });
+    if request.is_none()
+        && strategy.contains(LoadStrategy::LOAD_CONFIG)
+        && is_bbl_family_metadata(&graph.root().document.metadata)
+    {
+        return Err(SliceError::UnsupportedProjectFeature(
+            "saved 3MF among positional inputs".into(),
+        ));
     }
     let detector = !paths.contains(&PackagePath::entry(b"3D/_rels/3dmodel.model.rels")?);
     let identity = ArchiveIdentity::from_metadata(&graph.root().document.metadata, detector);
     if identity.origin == ThreeMfOrigin::Prusa && identity.format_version > 1 {
         return Err(SliceError::InvalidInput("The selected 3mf file has been saved with a newer version of OrcaSlicer and is not compatible.".to_owned()));
     }
+    let project_presets = if identity.origin != ThreeMfOrigin::Prusa
+        && strategy.contains(LoadStrategy::LOAD_CONFIG)
+    {
+        let generator_version = super::embedded_presets::generator_version(&graph);
+        super::embedded_presets::load(&mut archive, &paths, generator_version.as_deref())?
+    } else {
+        Vec::new()
+    };
     let (loaded_raw, config_substitutions) = if identity.origin != ThreeMfOrigin::Prusa
         && strategy.contains(LoadStrategy::LOAD_CONFIG)
     {
@@ -113,6 +140,17 @@ fn read_archive(
         ModelSettings::default()
     };
     let metadata = metadata::index(&model_settings)?;
+    let root_metadata = &graph.root().document.metadata;
+    let root_is_bbl_family = is_bbl_family_metadata(root_metadata);
+    let published = is_published_3mf_metadata(root_metadata);
+    let xml_names: BTreeMap<u32, String> = graph
+        .root()
+        .document
+        .resources
+        .objects
+        .iter()
+        .map(|object| (object.id, object.name.clone()))
+        .collect();
     let (models, mut objects) = if identity.origin == ThreeMfOrigin::Prusa {
         assemble::prusa_domain(
             &graph,
@@ -122,19 +160,16 @@ fn read_archive(
             identity.format_version,
         )?
     } else if strategy.contains(LoadStrategy::LOAD_MODEL) {
-        let (models, mut objects) = assemble::project_domain(
+        let (mut models, mut objects) = assemble::project_domain(
             &graph,
             &metadata,
             &model_settings,
             Some(settings::saved_filament_limit(&loaded_raw)),
         )?;
         crate::project::domain::finish_bambu_import(
+            &mut models,
             &mut objects,
-            identity.format_version,
-            |object| {
-                let path = PackagePath::entry(object.source_model_path().as_bytes()).unwrap();
-                graph.object(&path, object.id()).unwrap().1.name.clone()
-            },
+            (!root_is_bbl_family && !published).then_some((filename, &xml_names)),
             loaded_raw
                 .get("filament_ids")
                 .map_or(i32::MAX, |value| value.len() as i32),
@@ -157,7 +192,11 @@ fn read_archive(
     crate::project::layer_height_profiles::load(&mut archive, &paths, &mut objects)?;
     crate::project::brim_ear_points::load(&mut archive, &paths, &mut objects)?;
     let Some(request) = request else {
-        let model = Project::from_stl_objects(filename, objects);
+        let mut model = Project::from_stl_objects(filename, objects);
+        model.has_plate_records = !metadata.plates.is_empty();
+        if !metadata.plates.is_empty() {
+            model.replace_plates(metadata.plates);
+        }
         return Ok(ThreeMfImport { model, info });
     };
     let mut raw = match info.effective_strategy {
@@ -227,6 +266,7 @@ fn read_archive(
         },
         preset_selection: None,
         config_composer: ConfigComposer::CliRun,
+        project_presets,
     };
     let mut model = Project::new(models, objects, metadata.plates, settings, documents);
     model.unsupported_cut_information = unsupported_cut_information;
@@ -273,7 +313,7 @@ fn global_config(
         return Ok(Default::default());
     };
     let mut substitutions = raw
-        .load_embedded_values()
+        .load_embedded_values(true)
         .map_err(SliceError::InvalidInput)?;
     settings::normalize_embedded(&mut raw, &mut substitutions);
     raw.normalize_wire_vector_shapes()
@@ -283,8 +323,7 @@ fn global_config(
     // `Config.cpp:1151-1154` converts authored embedded composites at load;
     // absent options are filled from registered preset defaults later.
     if !raw.load_interrupted() {
-        raw.normalize_loaded_composites()
-            .map_err(SliceError::InvalidInput)?;
+        raw.normalize_loaded_composites();
     }
     let mut recognized = ProjectSettingsRaw::default();
     recognized.extend(
@@ -297,4 +336,56 @@ fn global_config(
 
 fn model_failure() -> SliceError {
     SliceError::InvalidInput("Loading of a model file failed.".to_owned())
+}
+
+pub(super) fn split_loaded_copies(
+    graph: &graph::ModelGraph,
+    models: &mut [crate::project::domain::ProjectModel],
+    objects: &mut Vec<crate::project::domain::ProjectObject>,
+    filename: &str,
+    root_is_bbl_family: bool,
+) -> Vec<(u32, u32, u32)> {
+    if filename.is_empty() {
+        return Vec::new();
+    }
+    let root_metadata = &graph.root().document.metadata;
+    if root_is_bbl_family || is_published_3mf_metadata(root_metadata) {
+        return Vec::new();
+    }
+    let xml_names: BTreeMap<u32, String> = graph
+        .root()
+        .document
+        .resources
+        .objects
+        .iter()
+        .map(|object| (object.id, object.name.clone()))
+        .collect();
+    let stem = filename
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(filename)
+        .strip_suffix(".3mf")
+        .unwrap_or(filename);
+    crate::project::domain::split_third_party_copies(models, objects, stem, &xml_names)
+}
+
+pub(crate) fn is_published_3mf_metadata(entries: &[ModelMetadata]) -> bool {
+    entries
+        .iter()
+        .rev()
+        .find(|entry| entry.name == "orca_published")
+        .is_some_and(|entry| entry.value == "1")
+}
+
+/// Whether any root metadata entry marks the document as bbl-family:
+/// an `Application` value prefixed `BambuStudio-`/`OrcaSlicer-`, or a
+/// parseable `OrcaSlicer` version tag (`bbs_3mf.cpp:4167-4188`).
+pub(crate) fn is_bbl_family_metadata<'a>(
+    entries: impl IntoIterator<Item = &'a ModelMetadata>,
+) -> bool {
+    entries.into_iter().any(|entry| {
+        (entry.name == "Application"
+            && (entry.value.starts_with("BambuStudio-") || entry.value.starts_with("OrcaSlicer-")))
+            || (entry.name == "OrcaSlicer" && preset_version::parse(&entry.value).is_some())
+    })
 }

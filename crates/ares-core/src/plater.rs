@@ -15,6 +15,7 @@ pub use align::{
 };
 mod arrange_job;
 mod arrange_settings;
+mod assemble;
 mod cad;
 mod center;
 mod clipboard;
@@ -84,6 +85,7 @@ mod session;
 mod slice;
 mod slice_tower_fit;
 mod snapshot;
+mod spiral_vase;
 mod split;
 mod stl_files;
 pub use stl_files::{StlFile, StlImportOptions};
@@ -93,7 +95,7 @@ pub use arrange_job::{ArrangeScope, ArrangeSettings};
 pub(crate) use arrange_job::{
     arrange_cli_assembly, arrange_cli_plain_project, arrange_cli_plain_project_with_order,
     arrange_cli_project_plate, arrange_cli_saved_project, arrange_cli_stl,
-    arrange_cli_stl_with_options, place_cli_assembly_list,
+    arrange_cli_stl_with_options, arrange_cli_stl_with_options_prepared, place_cli_assembly_list,
 };
 pub use clipboard::Clipboard;
 pub use coordinates::{CoordinateType, InstanceFrame, PositionEdit};
@@ -111,6 +113,7 @@ pub(crate) use slice_tower_fit::{
     cli_recenter_bounds, cli_shrink_tower_bounds, fit_slice_wipe_tower,
 };
 pub use snapshot::PlaterSnapshot;
+pub use spiral_vase::{PlateSpiralMode, PlateSpiralModeChoice, SpiralVaseNotice};
 
 /// No edits: the loaded model as it is.
 pub(crate) static NO_EDITS: PlaterEdits = PlaterEdits::NONE;

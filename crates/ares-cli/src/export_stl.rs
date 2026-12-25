@@ -93,31 +93,13 @@ fn export(
 ) -> Result<(), CliFailure> {
     let report_path = args.outputdir.join("result.stl");
     let failure = |kind, detail| stl_failure(&report_path, kind, detail);
-    let files = inputs::read_inputs(
-        args.inputs,
-        &report_path,
-        args.allow_newer_file,
-        admission.is_open(),
-    )?;
+    let inputs::ReadInputs { files, stl_models } =
+        inputs::take_inputs(args.inputs, &report_path, admission)?;
     args.technology?;
     let saved_any = files
         .iter()
         .any(|(bytes, filename)| ares_core::is_saved_project_input(bytes, filename));
-    if let Some((bytes, filename)) = files.first()
-        && Path::new(filename)
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
-        && let Err(error @ SliceError::FileVersionNotSupported) =
-            ares_core::validate_project_version(bytes, args.allow_newer_file)
-        && !(saved_any && ares_core::saved_project_is_empty(bytes, filename))
-    {
-        return Err(crate::failure::slice_error_to_failure(
-            error,
-            &report_path,
-            #[cfg(target_os = "linux")]
-            0,
-        ));
-    }
+    validate::reject_newer_project(&files, args.allow_newer_file, &report_path)?;
     let all_stl_or_plain = files.iter().all(|(_, filename)| {
         let extension = Path::new(filename).extension();
         extension.is_some_and(|ext| {
@@ -171,11 +153,12 @@ fn export(
         None
     };
     let artifacts = if saved_any && let [(input, _)] = files.as_slice() {
+        let marked = ares_core::saved_project_is_bbl_family(input);
         let options = ares_core::SavedStlExportOptions {
             convert_unit: args.convert_unit,
             repair: args.repair,
             orient: args.orient,
-            arrange: args.arrange.forced(),
+            arrange: args.arrange.forced() || (!args.arrange.disabled() && !marked),
             allow_rotations: args.arrange_options.0,
             allow_multicolor_oneplate: args.allow_multicolor_oneplate,
         };
@@ -191,13 +174,34 @@ fn export(
                 options,
             )
         } else if let Some(project) = preloaded {
-            match project.into_project() {
-                Ok(Some(project)) => {
-                    ares_core::export_saved_stl_project_from_project(project, input_path, options)
-                }
-                Ok(None) => Err(SliceError::EmptyInput),
-                Err(error) => Err(error),
-            }
+            let source = project.upward_source().map_err(|error| {
+                crate::failure::slice_error_to_failure(
+                    error,
+                    &report_path,
+                    #[cfg(target_os = "linux")]
+                    0,
+                )
+            })?;
+            let resources = crate::installed_resources::resolve(None)?;
+            let catalog =
+                crate::project_presets::load_system_catalog(&resources, args.datadir, source)?;
+            let request = ares_core::LoadSettingsRequest {
+                settings: &[],
+                filaments: &[],
+                loaded_sources: None,
+                overrides: &args.overrides,
+            };
+            let project = project
+                .into_refreshed_project(&request, None, Some(&catalog))
+                .map_err(|error| {
+                    crate::failure::slice_error_to_failure(
+                        error,
+                        &report_path,
+                        #[cfg(target_os = "linux")]
+                        0,
+                    )
+                })?;
+            ares_core::export_saved_stl_project_from_project(project, input_path, options)
         } else {
             ares_core::export_saved_stl_project(input.as_slice(), None, input_path, options)
         }
@@ -207,6 +211,20 @@ fn export(
         let presets = loaded.request(&settings, &filaments, &args.overrides);
         if saved_presets {
             ares_core::export_stls_with_presets(inputs.clone(), &presets, args.repair, args.orient)
+        } else if all_stl && stl_models.iter().all(Option::is_some) {
+            inputs::export_loaded_stls(
+                stl_models,
+                &files,
+                &source_paths,
+                presets,
+                (
+                    args.arrange,
+                    args.convert_unit,
+                    args.orient,
+                    args.repair,
+                    args.arrange_options,
+                ),
+            )
         } else if args.convert_unit {
             ares_core::export_stls_arranged_with_unit_conversion_and_source_paths(
                 inputs_paths.clone(),
@@ -254,7 +272,7 @@ fn export(
         if is_preset_stage_error(&err) {
             return preset_stage_failure(err, &mut *args.diagnostics, &report_path);
         }
-        match err {
+        match &err {
             SliceError::ModelRead(_)
                 if args.inputs.len() == 1
                     && args.inputs[0]
@@ -290,12 +308,17 @@ fn export(
                     &report_path,
                 )
             }
-            SliceError::PostProcessNotSupported => crate::failure::slice_error_to_failure(
-                err,
-                &report_path,
-                #[cfg(target_os = "linux")]
-                0,
-            ),
+            SliceError::PostProcessNotSupported | SliceError::InvalidValuesInProject(_) => {
+                crate::failure::slice_error_to_failure(
+                    err.clone(),
+                    &report_path,
+                    #[cfg(target_os = "linux")]
+                    0,
+                )
+            }
+            SliceError::StlRepairOrderDependentHole => {
+                failure(StlExportFailure::Unsupported, err.to_string())
+            }
             _ => failure(StlExportFailure::Input, err.to_string()),
         }
     })?;

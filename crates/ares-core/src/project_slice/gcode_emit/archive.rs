@@ -3,7 +3,9 @@ mod instances;
 mod slice_info;
 
 use super::{brim, footprint, layers};
-use crate::project::export::{erase_private_print_host_fields, write_project_settings_raw};
+use crate::project::export::{
+    erase_private_print_host_fields, normalize_export_settings, write_project_settings_raw,
+};
 use crate::project_slice::{ArchivePlate, ArchiveSource, SavedArchiveConfig};
 use crate::{PrintEstimatedStatistics, ProjectSettings, SliceError};
 use filaments::slice_filaments_info;
@@ -151,7 +153,13 @@ pub(super) fn facts(
     let (project_settings, stl_model) = match source {
         // bbs_3mf.cpp:8198-8204 writes the loaded config; options outside
         // FullPrintConfig stay absent unless a preset load supplied them.
-        ArchiveSource::Saved { .. } => (raw.clone(), None),
+        ArchiveSource::Saved { config, .. } => {
+            let mut raw = raw.clone();
+            if !matches!(config, SavedArchiveConfig::Secure) {
+                crate::project::write_flush(&mut raw, settings, traversal.project.settings());
+            }
+            (raw, None)
+        }
         ArchiveSource::PlainThreeMf | ArchiveSource::DirectStl => {
             let mut raw = crate::project::export::direct_stl_settings(&traversal.project);
             // OrcaSlicer.cpp:4250–4259 completes and normalizes defaults after slot ownership is set.
@@ -188,6 +196,7 @@ pub(super) fn facts(
     Ok(ArchivePlate {
         source,
         cli_plate_placement: traversal.project.cli_plate_placement,
+        project_presets: traversal.project.documents().project_presets.clone(),
         objects,
         plate_instances,
         layer_count: schedule.layer_count(),
@@ -196,6 +205,7 @@ pub(super) fn facts(
         filament_id: setting("filament_ids"),
         nozzle_diameter,
         label_object_enabled: bbl || settings.process.print.exclude_object.0,
+        gcode_object_names: use_gcode_name,
         support_used,
         bbl_printer: bbl,
         saved_single_nozzle_filament_map,
@@ -259,6 +269,9 @@ pub(super) fn sliced_archive(
     ) {
         erase_private_print_host_fields(&mut facts.project_settings);
     }
+    // OrcaSlicer.cpp:4226: `m_print_config.normalize_fdm()` runs before
+    // slicing and the exported project settings are that normalized config.
+    crate::options::project_fdm_normalization::normalize_fdm(&mut facts.project_settings);
     let print_sequence_by_object = facts
         .project_settings
         .get("print_sequence")
@@ -268,12 +281,14 @@ pub(super) fn sliced_archive(
         objects: facts.objects,
         plate_instances: facts.plate_instances,
         cli_plate_placement: facts.cli_plate_placement,
+        project_presets: facts.project_presets,
         layer_count: facts.layer_count,
         filament_color: facts.filament_color,
         filament_type: facts.filament_type,
         filament_id: facts.filament_id,
         nozzle_diameter: facts.nozzle_diameter,
         label_object_enabled: facts.label_object_enabled,
+        gcode_object_names: facts.gcode_object_names,
         support_used: facts.support_used,
         bbl_printer: facts.bbl_printer,
         saved_single_nozzle_filament_map: facts.saved_single_nozzle_filament_map,
@@ -292,7 +307,11 @@ pub(super) fn sliced_archive(
         slice_filaments_info: slice_filaments_info(statistics, settings, facts.filament_nozzles),
         mixed_filaments_info: facts.mixed_filaments_info,
         print_sequence_by_object,
-        project_settings: write_project_settings_raw(&facts.project_settings)?,
+        project_settings: {
+            let mut raw = facts.project_settings;
+            normalize_export_settings(&mut raw);
+            write_project_settings_raw(&raw)?
+        },
         stl_model: facts.stl_model,
     })
 }

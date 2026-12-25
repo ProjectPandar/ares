@@ -17,7 +17,7 @@ pub(in crate::project_slice::gcode_emit) struct Boundary {
     internal: Option<boundary::Boundary>,
     external: Option<boundary::Boundary>,
 }
-use super::super::state::LayerGeometry;
+use super::super::state::{AvoidCrossingGeometry, LayerGeometry};
 
 pub(super) struct Request<'a> {
     pub(super) start: arc::Point,
@@ -29,6 +29,7 @@ pub(super) struct Request<'a> {
     /// the emission `offset` minus the extruder offset. Only the external
     /// planner consumes it (`AvoidCrossingPerimeters.cpp:1237-1240`).
     pub(super) origin: (f64, f64),
+    pub(super) extruder_offset: (f64, f64),
     /// `m_use_external_mp_once` — route along the chunk-wide hole boundary
     /// (`AvoidCrossingPerimeters.cpp:1553-1556`).
     pub(super) use_external: bool,
@@ -53,7 +54,8 @@ pub(in crate::project_slice::gcode_emit) fn build_boundary(
 /// Route `start`→`end` along the boundary contours, mirroring
 /// `AvoidCrossingPerimeters::travel_to`. Rebuild the cached internal boundary
 /// when either endpoint leaves its original (pre-EdgeGrid expansion) bounds.
-/// Return interior waypoints in G-code millimetres; the caller owns endpoints.
+/// Return the points after the start in G-code millimetres: none when
+/// `Polyline::append` has collapsed the route to a single point.
 /// A `BuildResult::Unavailable` internal/external boundary maps to upstream's
 /// `{start, end}` straight travel (`AvoidCrossingPerimeters.cpp:1259-1264`
 /// and `:1284-1288` — the `!boundaries.empty()` gate fails and `result_pl`
@@ -68,6 +70,7 @@ pub(super) fn route(
         geometry,
         offset,
         origin,
+        extruder_offset,
         use_external,
         max_detour,
     } = request;
@@ -111,15 +114,19 @@ pub(super) fn route(
     let normal_support_below = geometry
         .support_islands
         .and_then(|layer| layer.normal_support_below);
-    // An internal SupportLayer route bypasses the object safe zone (OrcaSlicer 2.5.0 :1271–1274).
-    if (use_external || normal_support_below.is_none())
-        && (boundary.safe_zone.is_empty()
-            || boundary
-                .safe_zone
-                .iter()
-                .any(|polygon| safe_zone::contains(scaled_start, scaled_end, polygon)))
-    {
-        return Ok(Vec::new());
+    let is_support_layer = normal_support_below.is_some();
+    // AvoidCrossingPerimeters.cpp:1255-1275: support layers always take the
+    // internal route; non-support layers route only when outside the safe zone;
+    // the external planner is entered without the safe-zone gate.
+    let route_internal = !use_external
+        && (is_support_layer
+            || (!boundary.safe_zone.is_empty()
+                && !boundary
+                    .safe_zone
+                    .iter()
+                    .any(|polygon| safe_zone::contains(scaled_start, scaled_end, polygon))));
+    if !route_internal && !use_external {
+        return Ok(vec![end]);
     }
     if boundary
         .internal
@@ -127,12 +134,18 @@ pub(super) fn route(
         .is_none_or(|internal| !internal.contains(scaled_start) || !internal.contains(scaled_end))
         && !use_external
     {
-        let built = if let Some(spacing) = geometry
+        let built = if let Some((layer, spacing)) = geometry
             .support_islands
-            .and_then(|layer| layer.scaled_default_perimeter_spacing)
+            .and_then(|layer| Some((layer, layer.scaled_default_perimeter_spacing?)))
         {
+            // `get_boundary` (:1122-1134) insets the support layer's own slices,
+            // not those of the object layer printed with it.
+            let avoid_crossing = AvoidCrossingGeometry {
+                layer_slices: layer.slices,
+                ..geometry.avoid_crossing
+            };
             boundary::Boundary::build_with_spacing(
-                &geometry.avoid_crossing,
+                &avoid_crossing,
                 scale,
                 [scaled_start, scaled_end],
                 spacing,
@@ -151,87 +164,75 @@ pub(super) fn route(
             // boundary and returns {start, end}.
             Ok(boundary::BuildResult::Unavailable) | Ok(boundary::BuildResult::Empty) => {
                 boundary.internal = None;
-                return Ok(Vec::new());
+                return Ok(vec![end]);
             }
             Ok(boundary::BuildResult::Ready(internal)) => Some(internal),
         };
     }
-    let boundary = if use_external {
-        // `get_boundary_external` builds from every object's holes at this
-        // print z; an empty hole set or a travel clear of it routes
-        // straight (`travel_to` :1557-1571, Liang-Barsky bbox gate).
-        //
-        // `travel_to` :1262-1268: rebuild when the external boundary is
-        // empty or either endpoint left its (radius-padded) bbox.
-        if boundary.external.as_ref().is_none_or(|external| {
-            !external.contains(scaled_start) || !external.contains(scaled_end)
-        }) {
-            // The boundary input is plate-frame (`:1172-1177`); the router
-            // frame is `last_pos + scaled_origin`, so shift the holes by
-            // `-scaled_origin` (`:1237-1240`).
-            let frame_shift = Point::new(-scaled_origin.x(), -scaled_origin.y());
-            boundary.external = match boundary::Boundary::build_external(
-                geometry.avoid_crossing.chunk_slices,
-                geometry.avoid_crossing.chunk_perimeter_spacing,
-                scale,
-                [scaled_start, scaled_end],
+    let router_spacing = geometry
+        .support_islands
+        .and_then(|layer| layer.scaled_default_perimeter_spacing)
+        .or_else(|| {
+            scale
+                .checked_scale(f64::from(geometry.avoid_crossing.perimeter_spacing))
+                .map(|spacing| spacing as f32)
+        })
+        .unwrap_or(0.0);
+    let path = if use_external {
+        let frame_shift = Point::new(-scaled_origin.x(), -scaled_origin.y());
+        let Some(path) = external_path(
+            &mut boundary.external,
+            ExternalPathInput {
+                slices: geometry.avoid_crossing.chunk_slices,
+                chunk_spacing: geometry.avoid_crossing.chunk_perimeter_spacing,
+                router_spacing,
                 frame_shift,
-            ) {
-                Err(error) => {
-                    return Err(SliceError::InvalidInput(format!(
-                        "avoid-crossing external boundary: {error:?}"
-                    )));
-                }
-                // No holes anywhere in the chunk — or no boundary at all
-                // (`:1273-1288`): every travel stays outside the (empty)
-                // boundary bbox and routes straight.
-                Ok(boundary::BuildResult::Unavailable) | Ok(boundary::BuildResult::Empty) => {
-                    return Ok(Vec::new());
-                }
-                Ok(boundary::BuildResult::Ready(external)) => Some(external),
-            };
-        }
-        boundary.external.as_ref().expect("built above")
+                ends: [scaled_start, scaled_end],
+                scale,
+                max_detour,
+            },
+        )?
+        else {
+            return Ok(vec![end]);
+        };
+        path
     } else {
-        boundary.internal.as_ref().expect("built above")
+        let internal = boundary.internal.as_ref().expect("built above");
+        route_scaled(
+            internal,
+            [scaled_start, scaled_end],
+            router_spacing,
+            scale,
+            max_detour,
+        )?
     };
-    let (mut path, _intersections) = router::avoid_perimeters(boundary, scaled_start, scaled_end)
-        .map_err(|error| {
-        SliceError::InvalidInput(format!("avoid-crossing routing: {error:?}"))
-    })?;
-    // Upstream restores the original endpoints before measuring and
-    // emitting (`result_pl.points.front() = start`, `back() = end` at
-    // `AvoidCrossingPerimeters.cpp:1261-1262` and `:1278-1279`).
-    if let Some(first) = path.first_mut() {
-        *first = scaled_start;
-    }
-    if let Some(last) = path.last_mut() {
-        *last = scaled_end;
-    }
-    // `AvoidCrossingPerimeters.cpp:1291-1302`: when
-    // `max_travel_detour_distance > 0` and the routed detour
-    // (`result_pl.length() - direct_pl.length()`, scaled coord units)
-    // exceeds the cap — `percent ? direct*0.01*value : scale_(value)` —
-    // the route collapses to `{start, end}` and upstream also forces
-    // `could_be_wipe_disabled = false`; that flag's only consumer
-    // (`GCode.cpp:7435-7437`) is commented out, so the observable effect
-    // is the straight travel.
-    if detour_cap_exceeded(&path, scaled_start, scaled_end, max_detour, scale.factor()) {
-        return Ok(Vec::new());
-    }
     let mut output = Vec::with_capacity(path.len());
     // Upstream restores the original endpoints after routing (which may nudge
     // them), then emits each interior point, even if formatting rounds two
-    // distinct points to the same command. The caller appends the destination.
-    // Polyline::append suppresses equal integer endpoints, yielding a singleton.
-    let interior_count = path.len().saturating_sub(2);
-    for point in path.into_iter().skip(1).take(interior_count) {
+    // distinct points to the same command. `Polyline::append` suppresses equal
+    // integer endpoints, yielding a singleton.
+    if path.len() < 2 {
+        return Ok(output);
+    }
+    // `point_to_gcode` (`GCode.cpp:11644-11648`) subtracts the extruder offset last.
+    for point in &path[1..path.len() - 1] {
         output.push(arc::Point {
-            x: scale.unscale(point.x()) + offset.0,
-            y: scale.unscale(point.y()) + offset.1,
+            x: scale.unscale(point.x()) + origin.0 - extruder_offset.0,
+            y: scale.unscale(point.y()) + origin.1 - extruder_offset.1,
         });
     }
+    output.push(end);
     Ok(output)
+}
+
+pub(in crate::project_slice::gcode_emit) struct ExternalPathInput<'a> {
+    pub(in crate::project_slice::gcode_emit) slices: &'a [crate::geometry::ExPolygon],
+    pub(in crate::project_slice::gcode_emit) chunk_spacing: f64,
+    pub(in crate::project_slice::gcode_emit) router_spacing: f32,
+    pub(in crate::project_slice::gcode_emit) frame_shift: Point,
+    pub(super) ends: [Point; 2],
+    pub(super) scale: crate::geometry::CoordinateScale,
+    pub(super) max_detour: FloatOrPercent,
 }
 
 /// Verbatim port of the `travel_to` detour cap
@@ -262,4 +263,88 @@ fn detour_cap_exceeded(
 
 fn hypot_between(a: crate::geometry::Point, b: crate::geometry::Point) -> f64 {
     ((a.x() - b.x()) as f64).hypot((a.y() - b.y()) as f64)
+}
+
+fn route_scaled(
+    boundary: &boundary::Boundary,
+    [start, end]: [Point; 2],
+    router_spacing: f32,
+    scale: crate::geometry::CoordinateScale,
+    max_detour: FloatOrPercent,
+) -> Result<Vec<Point>, SliceError> {
+    let (mut path, _) = router::avoid_perimeters(boundary, start, end, router_spacing)
+        .map_err(|error| SliceError::InvalidInput(format!("avoid-crossing routing: {error:?}")))?;
+    if let Some(first) = path.first_mut() {
+        *first = start;
+    }
+    if let Some(last) = path.last_mut() {
+        *last = end;
+    }
+    if detour_cap_exceeded(&path, start, end, max_detour, scale.factor()) {
+        path.truncate(1);
+        path.push(end);
+    }
+    Ok(path)
+}
+
+fn external_path(
+    cache: &mut Option<boundary::Boundary>,
+    input: ExternalPathInput<'_>,
+) -> Result<Option<Vec<Point>>, SliceError> {
+    let [start, end] = input.ends;
+    let scale = input.scale;
+    if cache
+        .as_ref()
+        .is_none_or(|b| !b.contains(start) || !b.contains(end))
+    {
+        *cache = match boundary::Boundary::build_external(
+            input.slices,
+            input.chunk_spacing,
+            scale,
+            [start, end],
+            input.frame_shift,
+        ) {
+            Err(error) => {
+                return Err(SliceError::InvalidInput(format!(
+                    "avoid-crossing external boundary: {error:?}"
+                )));
+            }
+            Ok(boundary::BuildResult::Unavailable | boundary::BuildResult::Empty) => None,
+            Ok(boundary::BuildResult::Ready(external)) => Some(external),
+        };
+    }
+    let Some(boundary) = cache.as_ref() else {
+        return Ok(None);
+    };
+    route_scaled(
+        boundary,
+        [start, end],
+        input.router_spacing,
+        scale,
+        input.max_detour,
+    )
+    .map(Some)
+}
+
+pub(in crate::project_slice::gcode_emit) fn route_origin_external(
+    start: Point,
+    end: Point,
+    boundary: &crate::project_slice::gcode_emit::motion::state::OriginBoundary,
+    frame_shift: Point,
+    max_detour: FloatOrPercent,
+) -> Result<Vec<Point>, SliceError> {
+    let mut cache = None;
+    Ok(external_path(
+        &mut cache,
+        ExternalPathInput {
+            slices: &boundary.slices,
+            chunk_spacing: boundary.chunk_spacing,
+            router_spacing: boundary.router_spacing,
+            frame_shift,
+            ends: [start, end],
+            scale: boundary.scale,
+            max_detour,
+        },
+    )?
+    .unwrap_or_else(|| vec![start, end]))
 }

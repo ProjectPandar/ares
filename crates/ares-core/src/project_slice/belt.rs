@@ -12,7 +12,7 @@ pub(super) const EPSILON: f64 = 1e-4;
 
 mod active_purge;
 mod admission;
-pub(super) mod brim;
+pub(crate) mod brim;
 pub(super) use active_purge::{align_active_purge_plans, planner_active};
 pub(super) use admission::admit;
 mod filament_admission;

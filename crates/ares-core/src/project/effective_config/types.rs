@@ -14,6 +14,7 @@ pub(crate) struct BoundedResolvedProjectConfig {
     pub(crate) process_variant_indices: Vec<usize>,
     pub(crate) logical_filament_count: usize,
     pub(crate) shrinkage_z: f64,
+    pub(crate) same_shrinkage_compensations: bool,
     pub(crate) usage: BoundedProjectUsage,
     pub(crate) print_object_count: usize,
     pub(crate) new_extruder_count: usize,

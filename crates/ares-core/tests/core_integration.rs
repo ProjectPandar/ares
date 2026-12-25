@@ -1,7 +1,5 @@
 #[path = "../../../tests/support/direct_catalog.rs"]
 pub(crate) mod direct_catalog;
-#[path = "../../../tests/support/native_environment.rs"]
-pub(crate) mod native_environment;
 pub(crate) mod plugin_perimeter_copies;
 pub(crate) mod plugin_project;
 #[path = "../../../tests/support/slice_project_plate.rs"]
@@ -61,8 +59,6 @@ mod gcode_thumbnail_images;
 #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
 #[path = "gcode_thumbnail_render.rs"]
 mod gcode_thumbnail_render;
-#[path = "glu_tessellation_native_oracle.rs"]
-mod glu_tessellation_native_oracle;
 #[path = "installed_printers.rs"]
 mod installed_printers;
 #[path = "k2_legacy_alias.rs"]
@@ -81,16 +77,26 @@ mod legacy_export_guard;
 mod multi_plate_instances_keep_global_coordinates;
 #[path = "multipart_stl_import.rs"]
 mod multipart_stl_import;
+#[path = "nonfinite_latch_is_per_emission.rs"]
+mod nonfinite_latch_is_per_emission;
 #[path = "parallel_slicing.rs"]
 mod parallel_slicing;
 #[path = "placement_scene.rs"]
 mod placement_scene;
 #[path = "planar_cut_snap_mesh.rs"]
 mod planar_cut_snap_mesh;
+#[path = "plate_spiral_vase.rs"]
+mod plate_spiral_vase;
+#[path = "plate_spiral_vase_load.rs"]
+mod plate_spiral_vase_load;
 #[path = "plateless_instances_hit_no_suitable_objects_gate.rs"]
 mod plateless_instances_hit_no_suitable_objects_gate;
+#[path = "plater_assemble.rs"]
+mod plater_assemble;
 #[path = "plater_copy_paste.rs"]
 mod plater_copy_paste;
+#[path = "plater_erased_overrides.rs"]
+mod plater_erased_overrides;
 #[path = "plater_filament_device_vectors.rs"]
 mod plater_filament_device_vectors;
 #[path = "plater_filament_slot_colour.rs"]
@@ -179,8 +185,6 @@ mod qhull_qt_facet_repair;
 mod slice_bed_type_default;
 #[path = "slice_bed_type_initialization.rs"]
 mod slice_bed_type_initialization;
-#[path = "slicing_status.rs"]
-mod slicing_status;
 #[path = "template_errors_surface_upstream_format.rs"]
 mod template_errors_surface_upstream_format;
 #[path = "three_mf_import.rs"]
@@ -189,3 +193,23 @@ mod three_mf_import;
 mod vendor_nameless_include;
 #[path = "version_identity.rs"]
 mod version_identity;
+
+#[path = "plater_assemble_bounds.rs"]
+mod plater_assemble_bounds;
+#[path = "plater_unique_ids.rs"]
+mod plater_unique_ids;
+
+#[path = "plater_drop.rs"]
+mod plater_drop;
+
+#[path = "plater_center_ground.rs"]
+mod plater_center_ground;
+
+#[path = "plater_split_nonmodel.rs"]
+mod plater_split_nonmodel;
+
+#[path = "plater_split_auto_drop.rs"]
+mod plater_split_auto_drop;
+
+#[path = "plater_split_flat.rs"]
+mod plater_split_flat;

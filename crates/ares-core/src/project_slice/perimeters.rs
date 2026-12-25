@@ -36,7 +36,7 @@ pub(super) struct PreparedPostPerimeterInputs {
     pub(super) config_block: Option<Vec<u8>>,
     pub(super) scale: CoordinateScale,
     pub(super) objects: Vec<PostPerimeterInputPrintObject>,
-    pub(super) validation_warnings: Vec<String>,
+    pub(super) validation_warnings: Vec<crate::ValidationWarning>,
     pub(super) loaded: Option<super::slicedata::load::LoadedSlice>,
 }
 
@@ -111,8 +111,8 @@ pub(super) fn prepare_post_layer_region_perimeters<'a>(
         return Ok(layer_region::PreparedPostPerimeters::loaded(state));
     }
     let validation_warnings = std::mem::take(&mut inputs.validation_warnings);
-    let prelude = classic::finish_classic_prelude(inputs, context.cancel_ref())?;
     context.report_validation_warnings(&validation_warnings);
+    let prelude = classic::finish_classic_prelude(inputs, context.cancel_ref())?;
     // `Print.cpp:3420-3448` slices every object (`PrintObjectSlice.cpp:889`), then makes the
     // walls of every object (`PrintObject.cpp:528`).
     for _ in &prelude.objects {

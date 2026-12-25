@@ -166,6 +166,22 @@ fn split_groups(value: &str) -> Vec<String> {
 pub(crate) fn decode_document_scalar_strings(
     fields: &mut BTreeMap<String, RawConfigValue>,
 ) -> Result<(), String> {
+    decode_document_scalars(fields, false)
+}
+
+/// Decode as above and also reject scalar numbers `set_deserialize` refuses,
+/// naming the first bad key in document order. The typed preset loader reports
+/// those itself.
+pub(crate) fn validate_document_scalars(
+    fields: &mut BTreeMap<String, RawConfigValue>,
+) -> Result<(), String> {
+    decode_document_scalars(fields, true)
+}
+
+fn decode_document_scalars(
+    fields: &mut BTreeMap<String, RawConfigValue>,
+    numbers: bool,
+) -> Result<(), String> {
     for (key, value) in fields {
         let RawConfigValue::Text(text) = value else {
             continue;
@@ -179,11 +195,28 @@ pub(crate) fn decode_document_scalar_strings(
         let Some(definition) = crate::options::registry::option_definition(&target_key) else {
             continue;
         };
-        if definition.kind != OptionValueKind::String {
-            continue;
+        match definition.kind {
+            OptionValueKind::String => {
+                *text = decode_scalar_string(&target_text).map_err(|_| {
+                    format!("Invalid value provided for parameter {key}: {target_text}")
+                })?;
+            }
+            OptionValueKind::Float
+            | OptionValueKind::FloatOrPercent
+            | OptionValueKind::Percent
+            | OptionValueKind::Int
+                if numbers =>
+            {
+                crate::options::json_deserialize::validate_scalar_number(
+                    definition.kind,
+                    &target_text,
+                )
+                .map_err(|_| {
+                    format!("Invalid value provided for parameter {key}: {target_text}")
+                })?;
+            }
+            _ => {}
         }
-        *text = decode_scalar_string(&target_text)
-            .map_err(|error| format!("invalid Orca option {key}: {error}"))?;
     }
     Ok(())
 }

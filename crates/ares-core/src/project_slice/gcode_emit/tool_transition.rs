@@ -4,7 +4,7 @@ use super::{motion, placeholders, template, timelapse, value};
 use crate::SliceError;
 
 mod change;
-mod temperature;
+pub(super) mod temperature;
 pub(super) use change::{Context, last_start_filament, type1_config};
 
 pub(super) fn initial(
@@ -60,7 +60,7 @@ pub(super) fn before_change(
         .len()
         == 2;
     let current_is_photo_head =
-        state.extruder_selected && state.extruders.active_physical() == state.most_used_extruder;
+        state.extruder_selected && state.print_wide_head() == state.most_used_extruder;
     let is_case_b = photo.enabled && !photo.farthest_is_photo_head;
     let should_insert = if dual_nozzle {
         current_is_photo_head != is_case_b
@@ -163,16 +163,7 @@ pub(super) fn set_extruder(
     let position_before_toolchange = motion::capture_toolchange_position(state);
     let output_start = output.len();
     if !state.extruders.multiple() {
-        let is_bbl = context
-            .traversal
-            .resolved
-            .views
-            .full
-            .printer
-            .remaining
-            .printer_model
-            .0
-            .starts_with("Bambu Lab");
+        let is_bbl = context.traversal.resolved.is_bbl;
         let layer_id = i32::try_from(state.layer_chunk_index).unwrap_or(i32::MAX);
         state.current_hotend = state.placeholder_hotend_id(is_bbl, filament, layer_id);
         state.current_nozzle_id = state.placeholder_nozzle_id(filament, layer_id);
@@ -317,6 +308,11 @@ fn append_filament(
     if start {
         placeholders::refresh_filament_aliases(&mut config, filament);
         config.insert("current_extruder", value::Value::Integer(filament as i64));
+        // GCode.cpp:11409-11414 updates the hotend before `filament_start_gcode`.
+        config.insert(
+            "current_hotend",
+            value::Value::Integer(i64::from(state.current_hotend)),
+        );
         // GCode.cpp:11412-11413: logical filament and its physical
         // extruder for the filament-start render.
         config.insert(
@@ -332,6 +328,7 @@ fn append_filament(
             "current_nozzle_id",
             value::Value::Integer(state.placeholder_nozzle_id(filament, layer_id)),
         );
+        temperature::insert_override(&mut config, filament, context);
     }
     config.insert("layer_num", value::Value::Integer(context.layer_num));
     config.insert(

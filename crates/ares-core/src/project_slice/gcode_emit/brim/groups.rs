@@ -2,13 +2,16 @@ use std::borrow::Cow;
 
 use crate::{
     ProcessBrimType, ProjectVolumeType, SliceError,
-    geometry::{self},
+    geometry::{self, CoordinateScale},
     project_slice::{
-        compensation::RawBrimVolume, perimeters::classic::traversal::PreparedPostClassicTraversal,
+        compensation::{RawBrimVolume, RawFirstLayerGroup},
+        perimeters::classic::traversal::PreparedPostClassicTraversal,
     },
 };
 
 use super::{brim_geometry_error, scaled_f64};
+mod intersection;
+use intersection::{positive_volume, volumes_intersect};
 
 pub(in crate::project_slice) type FirstLayerGroup = (u64, Vec<usize>, Vec<geometry::ExPolygon>);
 
@@ -23,23 +26,37 @@ pub(in crate::project_slice) fn first_layer_groups(
         .predecessor
         .object;
     let (compensated, _) = object.as_parts();
-    let (_, slices) = compensated.as_parts();
-    let first = slices.first().map_or(&[][..], Vec::as_slice);
-    let resolution = scaled_f64(
-        traversal.scale,
-        traversal.resolved.views.full.process.print.resolution.0,
-    )?;
-    let offset = scaled_f64(traversal.scale, 0.05)?;
-    let groups = group_volume_slices(
-        compensated.volume_slices().to_vec(),
-        first,
-        resolution,
-        offset,
-    )?;
-    Ok(groups
-        .into_iter()
-        .map(|group| (group.group_id, group.volume_ids, group.slices))
+    Ok(compensated
+        .first_layer_groups()
+        .iter()
+        .map(|group| {
+            (
+                group.group_id,
+                group.volume_ids.clone(),
+                group.slices.clone(),
+            )
+        })
         .collect())
+}
+
+pub(in crate::project_slice) fn first_layer_groups_for_volumes(
+    volume_slices: &[RawBrimVolume],
+    layer_slices: &[geometry::ExPolygon],
+    resolution_mm: f64,
+    scale: CoordinateScale,
+) -> Result<Vec<RawFirstLayerGroup>, SliceError> {
+    let resolution = scaled_f64(scale, resolution_mm)?;
+    let offset = scaled_f64(scale, 0.05)?;
+    Ok(
+        group_volume_slices(volume_slices, layer_slices, resolution, offset)?
+            .into_iter()
+            .map(|group| RawFirstLayerGroup {
+                group_id: group.group_id,
+                volume_ids: group.volume_ids,
+                slices: group.slices,
+            })
+            .collect(),
+    )
 }
 
 pub(super) struct BrimVolumeGroup {
@@ -84,6 +101,25 @@ pub(super) fn non_emitting_mask(
     Ok(mask)
 }
 
+/// `ModelVolume::extruder_id()` (`Model.cpp:2690-2701`): a missing or zero
+/// part extruder falls back to the object, whose missing value is 1 but whose
+/// explicit zero stays zero.
+fn volume_extruder(object: &crate::ProjectObject, volume: &crate::ProjectVolume) -> i32 {
+    volume
+        .region_overrides()
+        .extruder
+        .filter(|value| value.0 != 0)
+        .map_or_else(
+            || {
+                object
+                    .region_overrides()
+                    .extruder
+                    .map_or(1, |value| value.0)
+            },
+            |value| value.0,
+        )
+}
+
 pub(super) fn volume_materials(
     traversal: &PreparedPostClassicTraversal,
     object_index: usize,
@@ -97,28 +133,22 @@ pub(super) fn volume_materials(
         .object
         .identity();
     let object = &traversal.project.objects()[source_index];
-    let object_extruder = object
-        .region_overrides()
-        .extruder
-        .map_or(1, |value| value.0);
     object
         .volumes()
         .iter()
         .enumerate()
-        .filter_map(|(index, volume)| {
-            let extruder = volume
-                .region_overrides()
-                .extruder
-                .map_or(object_extruder, |value| value.0);
-            (extruder > 0).then(|| {
-                (
-                    index,
-                    filament_types
-                        .get(extruder as usize - 1)
-                        .cloned()
-                        .unwrap_or_default(),
-                )
-            })
+        .map(|(index, volume)| {
+            let extruder = volume_extruder(object, volume);
+            // `Model.cpp:3292`: key 0 carries filament 1's material.
+            let filament = match extruder {
+                0 => 0,
+                value if value > 0 => value as usize - 1,
+                _ => usize::MAX,
+            };
+            (
+                index,
+                filament_types.get(filament).cloned().unwrap_or_default(),
+            )
         })
         .collect()
 }
@@ -142,23 +172,21 @@ pub(super) fn object_adhesion(
         .iter()
         .zip(regions)
         .filter(|(usage, _)| {
-            usage.perimeters || usage.internal_solid || usage.top || usage.bottom || usage.infill
+            usage.perimeters
+                || usage.outer_wall_fill
+                || usage.internal_solid
+                || usage.top
+                || usage.bottom
+                || usage.infill
         })
         .map(|(_, region)| region.options.outer_wall_filament_id.0);
     let object = &traversal.project.objects()[input.identity().0];
-    let object_extruder = object
-        .region_overrides()
-        .extruder
-        .map_or(1, |value| value.0);
     // volume_materials retains model order. Last matching volume wins;
     // unused configured filaments and non-extruding regions do not vote.
     volume_materials
         .iter()
         .rfind(|(index, _)| {
-            let extruder = object.volumes()[*index]
-                .region_overrides()
-                .extruder
-                .map_or(object_extruder, |value| value.0);
+            let extruder = volume_extruder(object, &object.volumes()[*index]);
             extruders.clone().any(|used| used == extruder)
         })
         .map_or(1.0, |(_, name)| {
@@ -167,33 +195,37 @@ pub(super) fn object_adhesion(
 }
 
 pub(super) fn group_volume_slices(
-    slices: Vec<RawBrimVolume>,
+    slices: &[RawBrimVolume],
     layer_slices: &[geometry::ExPolygon],
     resolution: f64,
     offset_value: f64,
 ) -> Result<Vec<BrimVolumeGroup>, SliceError> {
     use geometry::{JoinType, offset_expolygons};
-    // PrintObjectSlice.cpp:517-596: simplify every volume slice, then use
-    // the fixed +0.05mm safety offset for doesVolumeIntersect.
+    // PrintObjectSlice.cpp:557-609: simplify every volume slice, then use
+    // the fixed +0.05mm safety offset for doesVolumeIntersect on every layer.
     let offset = offset_value;
+    let model_parts = slices
+        .iter()
+        .filter(|volume| volume.volume_type == ProjectVolumeType::ModelPart)
+        .count();
     let mut positive = Vec::new();
     let mut negative = Vec::new();
     for volume in slices {
-        let mut raw = volume.first_layer;
-        for expolygon in &mut raw {
-            expolygon.douglas_peucker(resolution);
-        }
-        let expanded = offset_expolygons(&raw, offset as f32, JoinType::Miter, 3.0)
-            .map_err(brim_geometry_error)?;
-        let entry = (volume.source_volume_index, raw, expanded);
         if volume.volume_type == ProjectVolumeType::NegativeVolume {
-            negative.push(entry);
+            let first: &[geometry::ExPolygon] = volume.layers.first().map_or(&[], Vec::as_slice);
+            negative.push(first);
         } else if volume.volume_type == ProjectVolumeType::ModelPart {
-            positive.push(entry);
+            positive.push(positive_volume(
+                volume.source_volume_index,
+                &volume.layers,
+                resolution,
+                offset as f32,
+                model_parts > 1,
+            )?);
         }
     }
-    // PrintObjectSlice.cpp:517-596 doesVolumeIntersect: union-find over
-    // volume indices, retaining the first volume as the group representative.
+    // PrintObjectSlice.cpp:580-663 groupingVolumes: union-find over volume
+    // indices, retaining the first volume as the group representative.
     let mut parent: Vec<usize> = (0..positive.len()).collect();
     fn root(parent: &mut [usize], mut i: usize) -> usize {
         while parent[i] != i {
@@ -204,10 +236,7 @@ pub(super) fn group_volume_slices(
     }
     for (i, left) in positive.iter().enumerate() {
         for (j, right) in positive.iter().enumerate().skip(i + 1) {
-            let intersects = !geometry::intersection_ex(&left.2, &right.2)
-                .map_err(brim_geometry_error)?
-                .is_empty();
-            if !intersects {
+            if !volumes_intersect(left, right)? {
                 continue;
             }
             let ri = root(&mut parent, i);
@@ -234,8 +263,12 @@ pub(super) fn group_volume_slices(
             group_index.insert(r, index);
             index
         };
-        groups[index].volume_ids.push(positive_volume.0);
-        groups[index].slices.extend(positive_volume.1.clone());
+        groups[index]
+            .volume_ids
+            .push(positive_volume.source_volume_index);
+        groups[index]
+            .slices
+            .extend(positive_volume.first_layer.clone());
     }
     // :517-596 unions the group's expanded polygons and contracts by the
     // offset before the final Douglas-Peucker pass.
@@ -252,8 +285,8 @@ pub(super) fn group_volume_slices(
     // PrintObjectSlice.cpp:608-626 applyNegtiveVolumes: append negative
     // first-layer slices, difference them from each group, then simplify.
     let mut neg_total = Vec::new();
-    for (_, raw, _) in negative {
-        neg_total.extend(raw);
+    for raw in negative {
+        neg_total.extend(raw.iter().cloned());
     }
     if !neg_total.is_empty() {
         for group in &mut groups {

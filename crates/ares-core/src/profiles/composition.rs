@@ -47,7 +47,6 @@ impl ProfileSelection {
         let filaments = filaments.into_iter().map(Into::into).collect::<Vec<_>>();
         if process.as_ref().is_some_and(String::is_empty)
             || machine.as_ref().is_some_and(String::is_empty)
-            || filaments.is_empty()
             || filaments.iter().any(String::is_empty)
         {
             return Err(SliceError::InvalidInput(
@@ -76,27 +75,12 @@ impl ProfileSelection {
     pub(super) fn for_project_without_filaments(
         process: Option<String>,
         machine: Option<String>,
-        embedded: &crate::project::raw_settings::ProjectSettingsRaw,
     ) -> Result<Self, SliceError> {
-        use crate::project::raw_settings::RawConfigValue;
-        let nonempty_name = |value: &RawConfigValue| matches!(value, RawConfigValue::Text(name) if !name.is_empty());
-        let has_process = process.is_some()
-            || embedded
-                .get("print_settings_id")
-                .and_then(|value| value.element(0))
-                .is_some_and(nonempty_name);
-        let filaments = embedded.get("filament_settings_id").is_some_and(|value| {
-            value.len() > 0
-                && (0..value.len()).all(|index| nonempty_name(value.element(index).unwrap()))
-        });
         if machine.as_ref().is_some_and(String::is_empty)
             || process.as_ref().is_some_and(String::is_empty)
-            || !has_process
-            || !filaments
         {
             return Err(SliceError::InvalidInput(
-                "settings without filament files require a process and embedded filaments"
-                    .to_owned(),
+                "profile selection must include process, machine, and filaments".to_owned(),
             ));
         }
         Ok(Self {
@@ -168,7 +152,6 @@ impl ComposedProfile {
         let project = &mut self.settings.project;
         self.filaments = names.clone();
         project.preset.filament_settings_id = OrcaStrings(names);
-        project.gcode.filament_map.0.resize(count, OrcaInt(1));
         let dense_ids = std::mem::take(&mut project.gcode.filament_ids.0);
         let mut ids = vec![dense_ids[0].clone(); count];
         for (&slot, id) in slots.iter().zip(dense_ids) {
@@ -304,8 +287,6 @@ fn project_options(
     project.preset.printer_settings_id =
         OrcaString(selection.machine().unwrap_or_default().to_owned());
     project.preset.filament_settings_id = OrcaStrings(selection.filaments().to_vec());
-    project.gcode.filament_map =
-        OrcaInts(std::iter::repeat_n(OrcaInt(1), selection.filaments().len()).collect());
     project.gcode.filament_ids = OrcaStrings(
         filaments
             .iter()

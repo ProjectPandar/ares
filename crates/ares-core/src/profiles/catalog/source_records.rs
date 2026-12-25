@@ -1,5 +1,6 @@
 mod cache;
 mod preset_type;
+mod resolved;
 mod user;
 
 use serde::{Deserialize, de::value::MapDeserializer};
@@ -8,10 +9,7 @@ use super::{
     Catalog, ProfileDocument, Record, Scope, VendorInput, fold_inherited_from, invalid,
     last_wins_object,
 };
-use crate::{
-    NativeRefreshFile, ProfileKind, SliceError, SourceIdentity,
-    project::raw_settings::ProjectSettingsRaw,
-};
+use crate::{ProfileKind, SliceError, SourceIdentity, project::raw_settings::ProjectSettingsRaw};
 
 /// Loaded collection configs and host identities, separate from external file inputs.
 /// Identities are never part of the vendor JSON transport.
@@ -53,6 +51,10 @@ impl LoadedPresetSources {
             parent: None,
         });
         Ok(())
+    }
+
+    pub fn mark_source_manifest(&mut self, identity: &SourceIdentity) {
+        self.catalog.mark_source_manifest(identity);
     }
 
     /// `Preset.cpp:2032–2115`: resolve one directory against previously loaded collections.
@@ -199,23 +201,6 @@ impl LoadedPresetSources {
         Ok(())
     }
 
-    pub fn native_refresh_file(
-        &self,
-        kind: ProfileKind,
-        name: &str,
-        identity: &SourceIdentity,
-    ) -> Result<Option<NativeRefreshFile>, SliceError> {
-        self.loaded
-            .iter()
-            .find(|source| {
-                source.record.kind == kind
-                    && source.record.document.name == name
-                    && source.record.source_identity.as_ref() == Some(identity)
-            })
-            .map(|source| NativeRefreshFile::from_profile_document(&source.record.document))
-            .transpose()
-    }
-
     /// Manifest entries bind by their manifest locator, not external preset names.
     /// Admission later compares only kind and identity (`PresetBundle.cpp:582–600`).
     pub fn add_vendor(
@@ -297,34 +282,12 @@ impl LoadedPresetSources {
 
     pub(in crate::profiles) fn populate(&self, target: &mut Catalog) -> Result<(), SliceError> {
         target.source_records.extend(self.loaded.iter().cloned());
+        target
+            .manifest_sources
+            .extend(self.catalog.manifest_sources.iter().cloned());
         for (position, identity) in &self.bindings {
             let record = &self.catalog.records[*position];
-            let mut document = record.document.clone();
-            let layers = self.catalog.resolved_layers(*position)?;
-            document.preserve_default_thumbnails = keeps_default_thumbnails(record.kind, &layers);
-            let mut raw = ProjectSettingsRaw::default();
-            raw.extend(super::super::project_refresh::default_preset_fields(
-                record.kind,
-            )?);
-            // PresetBundle.cpp:8424–8435 deserializes each vendor file before overlay.
-            for layer in layers {
-                let mut authored = ProjectSettingsRaw::default();
-                authored.extend(layer.fields.clone());
-                authored.handle_legacy();
-                raw.extend_raw(&authored);
-            }
-            match record.kind {
-                ProfileKind::Machine => {
-                    // PresetBundle.cpp:7839–7865 extends defaults, then normalizes the instantiated preset.
-                    super::super::preset_normalization::extend_default_config_length(&mut raw)?;
-                    super::super::preset_normalization::normalize_machine(&mut raw)?;
-                }
-                ProfileKind::Process => {
-                    super::super::preset_normalization::extend_default_config_length(&mut raw)?;
-                }
-                ProfileKind::Filament => {}
-            }
-            document.fields = raw.into_entries();
+            let document = resolved::binding_document(&self.catalog, *position)?;
             target.source_records.push(SourceRecord {
                 record: Record {
                     scope: record.scope,
@@ -342,7 +305,7 @@ impl LoadedPresetSources {
 }
 
 // PrintConfig.cpp:10046-10073 rewrites only an authored value; the default keeps its spelling.
-fn keeps_default_thumbnails(
+pub(super) fn keeps_default_thumbnails(
     kind: ProfileKind,
     layers: &[std::borrow::Cow<'_, ProfileDocument>],
 ) -> bool {

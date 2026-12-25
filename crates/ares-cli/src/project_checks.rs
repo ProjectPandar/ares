@@ -1,7 +1,4 @@
-use std::{
-    io,
-    path::{Path, PathBuf},
-};
+use std::{io, path::Path};
 
 use crate::failure::{CliFailure, slice_error_to_failure};
 
@@ -83,60 +80,6 @@ pub(crate) fn ensure_supported_input(path: &Path) -> Result<(), io::Error> {
         _ => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "unsupported input extension: expected .3mf, .stl, .step, or .stp",
-        )),
-    }
-}
-
-/// Admit the first positional model in Native read order
-/// (`OrcaSlicer.cpp:1724-1809`): parse the model, then apply the family and
-/// normative checks. Used when more inputs follow so an earlier input's
-/// error beats a later project's `-4`.
-pub(crate) fn admit_leading_input(
-    input: &[u8],
-    filename: &str,
-    input_path: &Path,
-    (allow_newer_file, sliced): (bool, bool),
-    (output, report, inputs): (&Path, &Path, &[PathBuf]),
-) -> Result<(), CliFailure> {
-    let extension = Path::new(filename)
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .map(str::to_ascii_lowercase);
-    if extension.as_deref() == Some("3mf") && !sliced {
-        check_positional_project_version(input, allow_newer_file, report)?;
-    }
-    let loaded = match extension.as_deref() {
-        Some("3mf") if sliced => {
-            ares_core::CliSavedSlicedProject::admit(input, allow_newer_file).map(|_| ())
-        }
-        Some("3mf") => ares_core::CliUnsliced3mf::admit(input, filename).map(|_| ()),
-        Some("stl" | "oltp") => ares_core::ImportedStl::read(input, filename)
-            .map(|_| ())
-            .map_err(|error| ares_core::SliceError::ModelRead(Box::new(error))),
-        _ => return Ok(()),
-    };
-    match loaded {
-        Ok(()) => Ok(()),
-        Err(ares_core::SliceError::ModelRead(_)) => Err(CliFailure::invalid_model_input(
-            input_path,
-            #[cfg(target_os = "linux")]
-            report,
-        )),
-        Err(
-            error @ (ares_core::SliceError::PostProcessNotSupported
-            | ares_core::SliceError::FileVersionNotSupported),
-        ) => Err(slice_error_to_failure(
-            error,
-            report,
-            #[cfg(target_os = "linux")]
-            0,
-        )),
-        Err(error) => Err(CliFailure::import_or_export_error(
-            error,
-            inputs,
-            output,
-            #[cfg(target_os = "linux")]
-            report,
         )),
     }
 }

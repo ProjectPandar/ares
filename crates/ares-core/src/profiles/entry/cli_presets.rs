@@ -45,11 +45,35 @@ impl CliPresetProject {
         input: impl Into<Arc<Vec<u8>>>,
         allow_newer_file: bool,
     ) -> Result<Self, SliceError> {
+        Self::open_3mf_named(input, allow_newer_file, "")
+    }
+
+    pub fn open_3mf_named(
+        input: impl Into<Arc<Vec<u8>>>,
+        allow_newer_file: bool,
+        filename: &str,
+    ) -> Result<Self, SliceError> {
         let input = input.into();
-        let loaded = LoadedProfileProject::open(input.as_slice(), !allow_newer_file)?;
+        let loaded =
+            LoadedProfileProject::open_named(input.as_slice(), !allow_newer_file, filename)?;
         Ok(Self {
             input,
             loaded: Some(Box::new(loaded)),
+        })
+    }
+
+    pub fn open_named(
+        input: impl Into<Arc<Vec<u8>>>,
+        allow_newer_file: bool,
+        filename: &str,
+    ) -> Result<Self, SliceError> {
+        let input = input.into();
+        if InputFormat::detect(input.as_slice()) == InputFormat::ThreeMf {
+            return Self::open_3mf_named(input, allow_newer_file, filename);
+        }
+        Ok(Self {
+            input,
+            loaded: None,
         })
     }
 
@@ -216,6 +240,25 @@ impl CliPresetProject {
             .is_some_and(LoadedProfileProject::is_bbl_family_3mf)
     }
 
+    pub fn clear_print_compatible_printers(&mut self) -> Result<(), SliceError> {
+        if let Some(loaded) = self.loaded.as_deref_mut() {
+            loaded.clear_print_compatible_printers()?;
+        }
+        Ok(())
+    }
+
+    /// `OrcaSlicer.cpp:1895,3213,3344-3381`: unmarked `--uptodate` clears the
+    /// captured compatibility list when no machine/process file is supplied.
+    pub fn apply_uptodate_compatible_printers(
+        &mut self,
+        (uptodate, load_settings_supplied): (bool, bool),
+    ) -> Result<(), SliceError> {
+        if uptodate && !load_settings_supplied && !self.is_bbl_family_3mf() {
+            self.clear_print_compatible_printers()?;
+        }
+        Ok(())
+    }
+
     /// Number of saved filament slots, or `None` for a non-BBL input.
     pub fn bbl_embedded_filament_count(&self) -> Option<usize> {
         self.loaded
@@ -287,7 +330,8 @@ impl CliPresetProject {
             skip_objects: context.cli_skip_objects,
             repetitions: context.cli_repetitions,
         };
-        load_settings::with_load_settings_source(
+        let arrange_disabled = context.cli_arrange.disabled();
+        let mut processed = load_settings::with_load_settings_source(
             (input, bytes, None),
             request,
             None,
@@ -301,7 +345,11 @@ impl CliPresetProject {
                     Some(ArchiveSource::PlainThreeMf),
                 )
             },
-        )
+        )?;
+        if arrange_disabled && let Some(archive) = processed.archive.as_mut() {
+            archive.plate_instances.clear();
+        }
+        Ok(processed)
     }
 
     pub fn slice_with_load_settings_processed(

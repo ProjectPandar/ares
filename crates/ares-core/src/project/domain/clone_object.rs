@@ -29,23 +29,10 @@ impl Project {
         clone.module = String::new();
         clone.cut_identity = None;
         clone.backup_id = None;
-        let object_id = self
-            .objects
-            .iter()
-            .map(|object| object.id)
-            .max()
-            .unwrap_or_default()
-            .saturating_add(1);
-        let mut next_volume_id = self
-            .objects
-            .iter()
-            .flat_map(|object| object.volumes.iter().map(|volume| volume.id))
-            .max()
-            .unwrap_or_default()
-            .saturating_add(1);
-        for volume in &mut clone.volumes {
-            volume.id = next_volume_id;
-            next_volume_id = next_volume_id.saturating_add(1);
+        let object_id = self.allocate_object_id();
+        let first_volume_id = self.allocate_volume_ids(clone.volumes.len());
+        for (index, volume) in clone.volumes.iter_mut().enumerate() {
+            volume.id = first_volume_id.saturating_add(index as u32);
         }
         let source_id = clone.id;
         clone.id = object_id;
@@ -91,23 +78,10 @@ impl Project {
         let source_imports = self.objects[source].import_instances.clone();
         let source_id = self.objects[source].id;
         let mut clone = self.objects[source].clone();
-        let object_id = self
-            .objects
-            .iter()
-            .map(|object| object.id)
-            .max()
-            .unwrap_or_default()
-            .saturating_add(1);
-        let mut next_volume_id = self
-            .objects
-            .iter()
-            .flat_map(|object| object.volumes.iter().map(|volume| volume.id))
-            .max()
-            .unwrap_or_default()
-            .saturating_add(1);
-        for volume in &mut clone.volumes {
-            volume.id = next_volume_id;
-            next_volume_id = next_volume_id.saturating_add(1);
+        let object_id = self.allocate_object_id();
+        let first_volume_id = self.allocate_volume_ids(clone.volumes.len());
+        for (index, volume) in clone.volumes.iter_mut().enumerate() {
+            volume.id = first_volume_id.saturating_add(index as u32);
         }
         clone.id = object_id;
         clone.instances = source_instances

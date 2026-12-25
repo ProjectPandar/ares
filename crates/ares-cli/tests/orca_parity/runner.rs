@@ -72,6 +72,41 @@ mod aligned_rectilinear_multiline;
 #[path = "runner/aligned_template_identity.rs"]
 mod aligned_template_identity;
 
+#[path = "gcode_moves_oracle.rs"]
+mod gcode_moves_oracle;
+
+#[path = "vgcode_actual_speed_profile.rs"]
+mod vgcode_actual_speed_profile;
+#[path = "vgcode_custom_gcode_overview.rs"]
+mod vgcode_custom_gcode_overview;
+#[path = "vgcode_extrusion_roles.rs"]
+mod vgcode_extrusion_roles;
+#[path = "vgcode_heights_widths.rs"]
+mod vgcode_heights_widths;
+#[path = "vgcode_marker_time.rs"]
+mod vgcode_marker_time;
+#[path = "wasm_custom_gcode_overview.rs"]
+mod wasm_custom_gcode_overview;
+#[path = "wasm_marker_time.rs"]
+mod wasm_marker_time;
+#[path = "wasm_marker_time_tagged.rs"]
+mod wasm_marker_time_tagged;
+#[path = "wasm_slicing_warnings.rs"]
+mod wasm_slicing_warnings;
+#[path = "wasm_warning_links.rs"]
+mod wasm_warning_links;
+
+#[path = "../../../../tests/support/direct_catalog.rs"]
+mod direct_catalog;
+#[path = "gcode_thumbnail_images.rs"]
+mod gcode_thumbnail_images;
+#[path = "glu_tessellation_native_oracle.rs"]
+mod glu_tessellation_native_oracle;
+#[path = "../../../../tests/support/marker_time.rs"]
+mod marker_time_native;
+#[path = "slicing_status.rs"]
+mod slicing_status;
+
 #[path = "runner/stock_project_native_stream.rs"]
 mod stock_project_native_stream;
 
@@ -140,6 +175,30 @@ mod processor_exact_dispatch;
 mod stock_exhaust_placement;
 #[path = "runner/stock_exhaust_pwm_vector.rs"]
 mod stock_exhaust_pwm_vector;
+
+#[path = "runner/sweep_cli_support.rs"]
+mod sweep_cli_support;
+
+#[path = "runner/sweep_spiral_vase_narrow.rs"]
+mod sweep_spiral_vase_narrow;
+
+#[path = "runner/sweep_tool_filament.rs"]
+mod sweep_tool_filament;
+
+#[path = "runner/sweep_stl_loaded_filament_ids.rs"]
+mod sweep_stl_loaded_filament_ids;
+#[path = "runner/sweep_stl_loaded_filament_ids_edges.rs"]
+mod sweep_stl_loaded_filament_ids_edges;
+#[path = "runner/sweep_stl_loaded_filament_ids_import.rs"]
+mod sweep_stl_loaded_filament_ids_import;
+
+#[path = "runner/sweep_filament_dev_options.rs"]
+mod sweep_filament_dev_options;
+
+#[path = "runner/command_line_per_plate.rs"]
+mod command_line_per_plate;
+#[path = "runner/two_loaded_filament_arrange.rs"]
+mod two_loaded_filament_arrange;
 
 #[path = "runner/mesh_edge_pairing.rs"]
 mod mesh_edge_pairing;

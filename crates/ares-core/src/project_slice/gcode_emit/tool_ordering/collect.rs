@@ -81,11 +81,13 @@ pub(super) fn object(
         let region_options = &region.options;
         let has_inner_wall = region_options.wall_loops.0 > 1 && usage.inner_wall;
         // Walls are overriddable only under flush_into_objects (they are
-        // never `erInternalInfill`); a soluble wall filament keeps its
-        // extruder (`is_overriddable`'s first check).
+        // never `erInternalInfill`); a soluble filament of a whole wall
+        // collection keeps its extruder (`is_overriddable`'s first check).
         let walls_nonoverriddable = !options.flush_into_objects.0
-            || soluble(region_options.outer_wall_filament_id.0.max(1) - 1)
-            || (has_inner_wall && soluble(region_options.inner_wall_filament_id.0.max(1) - 1));
+            || (usage.outer_wall_collection
+                && soluble(region_options.outer_wall_filament_id.0.max(1) - 1))
+            || (usage.inner_wall_collection
+                && soluble(region_options.inner_wall_filament_id.0.max(1) - 1));
         if usage.perimeters && (!by_layer || walls_nonoverriddable) {
             target.extruders.push(
                 extruder_override.unwrap_or(region_options.outer_wall_filament_id.0 as usize),
@@ -235,10 +237,9 @@ pub(super) fn raft_roles(
         .flat_map(|island| island.entities.iter())
         .map(|entity| match entity {
             IslandPrintEntity::Fill(entity) => fill_role(entity),
-            IslandPrintEntity::FillCollection(collection) => collection
-                .entities
-                .first()
-                .map_or(ExtrusionRole::None, fill_role),
+            IslandPrintEntity::FillCollection(collection) => {
+                crate::project_slice::extrusion_islands::fill_collection_usage(collection).role
+            }
             IslandPrintEntity::Perimeter(_) | IslandPrintEntity::Thin(_) => {
                 unreachable!("raft adapter materializes support fill paths")
             }

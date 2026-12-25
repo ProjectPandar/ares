@@ -1,5 +1,6 @@
 //! Config.cpp:927-929/952-1006 maps preset JSON strings/arrays to ConfigOption wire values.
 mod nullable_percent;
+mod partial_strings;
 mod scalar;
 mod substitutions;
 pub(crate) mod with_overrides;
@@ -104,7 +105,16 @@ fn decode_borrowed_value<'a>(
     }
 }
 
-pub(crate) use super::model_config_deserialize::wire::decode_document_scalar_strings;
+pub(crate) use super::model_config_deserialize::wire::{
+    decode_document_scalar_strings, validate_document_scalars,
+};
+
+/// Validates a scalar numeric/percent wire token at the preset document load
+/// boundary (`Config.cpp:918-990`, `set_deserialize_raw`).
+pub(crate) fn validate_scalar_number(kind: OptionValueKind, value: &str) -> Result<(), String> {
+    let normalized = scalar::normalize(kind, value)?;
+    wire::validate_lexical(kind, &normalized).map_err(|error| error.to_string())
+}
 
 fn decode_preset_values(
     input: RawConfigValue,

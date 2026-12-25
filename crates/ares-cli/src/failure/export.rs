@@ -15,6 +15,31 @@ impl CliFailure {
         destination: &Path,
         #[cfg(target_os = "linux")] report: &Path,
     ) -> Self {
+        if matches!(error, ares_core::SliceError::FileListInvalidOrder) {
+            return CliFailure::invalid_file_list_order(destination);
+        }
+        if matches!(
+            error,
+            ares_core::SliceError::InvalidPresetFile(_) | ares_core::SliceError::PresetAdmission(_)
+        ) {
+            return crate::failure::slice_error_to_failure(
+                error,
+                destination,
+                #[cfg(target_os = "linux")]
+                0,
+            );
+        }
+        if let ares_core::SliceError::EmbeddedPresetIni(detail) = &error
+            && let [input] = inputs
+            && matches!(crate::input_extension(input).as_deref(), Some("3mf"))
+        {
+            return Self::invalid_model_input_detail(
+                input,
+                #[cfg(target_os = "linux")]
+                report,
+                detail.clone(),
+            );
+        }
         if matches!(error, ares_core::SliceError::ModelRead(_))
             && let [input] = inputs
             && matches!(

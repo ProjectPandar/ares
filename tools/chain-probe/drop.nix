@@ -60,7 +60,7 @@ pkgs.orca-slicer.overrideAttrs (old: {
   prePatch = ''
     substituteInPlace src/libslic3r/Feature/FuzzySkin/FuzzySkin.cpp --replace-fail 'libnoise/' 'noise/'
   '';
-  postPatch = ''cp ${./drop.cpp} drop.cpp'';
+  postPatch = ''cp ${./drop.cpp} drop.cpp; cp ${./drop_common.hpp} drop_common.hpp'';
   buildInputs = (builtins.filter
     (p: !(builtins.elem (pkgs.lib.getName p) [ "cgal" "opencascade-occt" ]))
     old.buildInputs) ++ [ pkgs.cgal pkgs.opencascade-occt pkgs.assimp pkgs.libdatachannel slvs python ];

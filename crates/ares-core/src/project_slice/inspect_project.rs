@@ -68,7 +68,6 @@ pub fn load_cli_inspect_project_with_options(
     if inputs.is_empty() {
         return Err(SliceError::EmptyInput);
     }
-    let loaded_sources = options.loaded_sources;
     let mut models = Vec::with_capacity(inputs.len());
     for (index, (input, filename)) in inputs.iter().enumerate() {
         let extension = std::path::Path::new(filename)
@@ -89,6 +88,51 @@ pub fn load_cli_inspect_project_with_options(
         };
         models.push(model);
     }
+    let filenames: Vec<&str> = inputs.iter().map(|(_, filename)| *filename).collect();
+    build_inspect_project(
+        models,
+        &filenames,
+        (preset_settings, preset_filaments),
+        overrides,
+        options,
+    )
+}
+
+/// Inspect loader from models the caller already parsed, avoiding a second
+/// STL parse when inputs must all be read before presets load.
+pub fn load_cli_inspect_project_from_models(
+    models: Vec<crate::CliModel>,
+    filenames: &[&str],
+    (preset_settings, preset_filaments): (
+        &[crate::LoadSettingsFile<'_>],
+        &[crate::LoadSettingsFile<'_>],
+    ),
+    overrides: &ConfigOverrides,
+    options: CliInspectOptions<'_>,
+) -> Result<Project, SliceError> {
+    if models.is_empty() {
+        return Err(SliceError::EmptyInput);
+    }
+    build_inspect_project(
+        models,
+        filenames,
+        (preset_settings, preset_filaments),
+        overrides,
+        options,
+    )
+}
+
+fn build_inspect_project(
+    models: Vec<crate::CliModel>,
+    filenames: &[&str],
+    (preset_settings, preset_filaments): (
+        &[crate::LoadSettingsFile<'_>],
+        &[crate::LoadSettingsFile<'_>],
+    ),
+    overrides: &ConfigOverrides,
+    options: CliInspectOptions<'_>,
+) -> Result<Project, SliceError> {
+    let loaded_sources = options.loaded_sources;
     let merged = Project::from_cli_models(models);
     let saved_first = merged.merged_saved_first || merged.documents().bbl_family_3mf;
     let mut project = if saved_first && preset_settings.is_empty() && preset_filaments.is_empty() {
@@ -103,11 +147,7 @@ pub fn load_cli_inspect_project_with_options(
             )?;
             merged.with_settings_raw(settings, raw)
         };
-        let filename = inputs
-            .iter()
-            .map(|(_, filename)| *filename)
-            .collect::<Vec<_>>()
-            .join(";");
+        let filename = filenames.join(";");
         let preset_request = crate::LoadSettingsSliceRequest {
             filename: &filename,
             catalog_json: None,
@@ -127,6 +167,7 @@ pub fn load_cli_inspect_project_with_options(
             Ok,
         )?
     };
+    project = project.recenter_cli_once(None, false)?;
     project.apply_cli_saved_transforms(None, options.transforms)?;
     if options.repair {
         project.repair_volumes()?;
@@ -134,10 +175,14 @@ pub fn load_cli_inspect_project_with_options(
     if options.orient {
         crate::plater::apply_cli_orientation(&mut project, None)?;
     }
+    let preparation = crate::options::flush_matrix::PreparationContext::capture(
+        &project.documents().project_settings_raw,
+        overrides,
+    )?;
     let disable = matches!(options.arrange, Some(crate::CliArrangeMode::Disable));
     let auto =
         options.arrange.is_none() || matches!(options.arrange, Some(crate::CliArrangeMode::Auto));
-    if !disable && (!(saved_first && inputs.len() == 1) || !auto) {
+    if !disable && (!(saved_first && filenames.len() == 1) || !auto) {
         if saved_first && !matches!(options.arrange, Some(crate::CliArrangeMode::Force)) {
             let (arranged, _) = crate::plater::arrange_cli_stl(
                 project,
@@ -146,8 +191,12 @@ pub fn load_cli_inspect_project_with_options(
             )?;
             project = arranged;
         } else if saved_first {
-            project =
-                crate::plater::arrange_cli_saved_project(project, options.allow_rotations, None)?;
+            project = crate::plater::arrange_cli_saved_project(
+                project,
+                options.allow_rotations,
+                None,
+                Some((&preparation, overrides)),
+            )?;
         } else {
             let (arranged, _) = crate::plater::arrange_cli_stl(
                 project,

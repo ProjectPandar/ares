@@ -1,0 +1,283 @@
+use super::super::plain_labels::fresh_volumes;
+use super::*;
+
+/// One retained build-item instance of a loaded plain object.
+pub(crate) struct PlainLoadedInstance {
+    pub(crate) transform: Transform3d,
+    pub(crate) printable: bool,
+    pub(crate) auto_drop: bool,
+    pub(crate) instance_id: u32,
+}
+
+/// The component-expanded volumes and retained instances of one plain object.
+pub(crate) struct PlainLoadedObject<'a> {
+    pub(crate) volumes: &'a [crate::ProjectVolume],
+    pub(crate) instances: Vec<PlainLoadedInstance>,
+}
+
+/// Read one loaded plain object without discarding repeated instances or
+/// component-expanded volumes. BBL-family input keeps every build item on its
+/// object (`bbs_3mf.cpp:2140-2188`, `:4361-4392`); the other-vendor route
+/// splits multi-instance objects first and requests one instance per object.
+pub(crate) fn plain_loaded_object(
+    object: &crate::ProjectObject,
+    require_single_instance: bool,
+) -> Result<PlainLoadedObject<'_>, SliceError> {
+    let instances = object.instances();
+    if instances.is_empty() || (require_single_instance && instances.len() != 1) {
+        return Err(deferred("expected one instance per object"));
+    }
+    Ok(PlainLoadedObject {
+        volumes: object.volumes(),
+        instances: instances
+            .iter()
+            .map(|instance| PlainLoadedInstance {
+                transform: instance.transform(),
+                printable: instance.printable(),
+                auto_drop: instance.auto_drop(),
+                instance_id: instance.instance_id(),
+            })
+            .collect(),
+    })
+}
+
+pub(crate) struct PlainBuildInputs<'a> {
+    pub(crate) filename: &'a str,
+    pub(crate) ground: bool,
+    pub(crate) published: bool,
+    pub(crate) fresh: std::collections::BTreeSet<(u32, usize)>,
+    pub(crate) embedded: Option<PlainEmbedded>,
+    pub(crate) arrange_enabled: bool,
+    pub(crate) orders: std::collections::BTreeMap<(u32, u32), i32>,
+    pub(crate) obj_offsets: bool,
+    pub(crate) source_origins: Option<&'a [(String, i32)]>,
+}
+
+fn source_offset(volume: &crate::ProjectVolume, obj_offsets: bool) -> [f64; 3] {
+    if obj_offsets {
+        if let [Some(x), Some(y), Some(z)] = volume.source_provenance.offset {
+            return [x, y, z];
+        }
+        let matrix = volume.transform().to_column_major();
+        [matrix[12], matrix[13], matrix[14]]
+    } else {
+        volume.local_mesh_center_shift()
+    }
+}
+
+pub(crate) fn build_plain_load(
+    project: crate::Project,
+    inputs: PlainBuildInputs<'_>,
+) -> Result<PlainLoad, SliceError> {
+    let PlainBuildInputs {
+        filename,
+        ground,
+        published,
+        fresh,
+        embedded,
+        arrange_enabled,
+        orders,
+        obj_offsets,
+        source_origins,
+    } = inputs;
+    let project_presets = project.documents().project_presets.clone();
+    let mut loaded: Vec<_> = project.objects().iter().collect();
+    loaded.sort_by_key(|object| object.id());
+    if loaded.is_empty() {
+        return Err(deferred("expected one object"));
+    }
+    let mut objects = Vec::with_capacity(loaded.len());
+    for (position, loaded_object) in loaded.into_iter().enumerate() {
+        let source = plain_loaded_object(loaded_object, ground && !published)?;
+        let mut parts = Vec::with_capacity(source.volumes.len());
+        for (index, volume) in source.volumes.iter().enumerate() {
+            let mut part = model_part(volume);
+            part.mesh.paint_seam = volume.mesh().seam_facets.clone();
+            part.mesh.paint_fuzzy_skin = volume.mesh().fuzzy_skin_facets.clone();
+            if fresh.contains(&(loaded_object.id(), index)) {
+                part.mesh.source_offset = source_offset(volume, obj_offsets);
+            }
+            let (source_file, source_object) = source_origins
+                .and_then(|origins| origins.get(position))
+                .map_or_else(
+                    || (filename.to_owned(), position as i32),
+                    |(file, object)| (file.clone(), *object),
+                );
+            part.source_file = source_file;
+            part.source_object = source_object;
+            part.source_volume = index as i32;
+            parts.push(part);
+        }
+        let order = source
+            .instances
+            .first()
+            .and_then(|instance| orders.get(&(loaded_object.id(), instance.instance_id)))
+            .copied()
+            .unwrap_or(i32::MAX);
+        // The loader already folded the sole volume's offset into the instance
+        // (bbs_3mf.cpp:2337-2358). Multiple parts retain their own translations.
+        let instances = source
+            .instances
+            .into_iter()
+            .map(|instance| Instance {
+                transform: if ground {
+                    PlainBuildTransform::ground(instance.transform, &parts)
+                } else {
+                    instance.transform
+                },
+                printable: instance.printable,
+                assemble: None,
+            })
+            .collect();
+        let mut object = Object {
+            name: loaded_object.name().to_owned(),
+            backup_id: None,
+            instances,
+            parts,
+            metadata: cli_object_metadata(),
+            auto_drop: true,
+        };
+        if let Some(extruder) = loaded_object.region_overrides().extruder {
+            object.metadata = vec![Metadata {
+                key: "extruder".into(),
+                value: extruder.0.to_string(),
+            }];
+        }
+        objects.push((order, loaded_object, object));
+    }
+    // `rebuild_plates_after_arrangement` sorts by arrange order
+    // (`PartPlate.cpp:8381`); the stable sort keeps loaded-id order for
+    // objects the job did not arrange.
+    objects.sort_by_key(|(order, _, _)| *order);
+    let mesh_resources = crate::project::export::MeshResources::for_plain(
+        objects.iter().map(|(_, loaded, _)| *loaded),
+    );
+    let mut indices = HashMap::with_capacity(objects.len());
+    let mut sorted_objects = Vec::with_capacity(objects.len());
+    for (_, loaded, object) in objects {
+        indices.insert(loaded.id(), sorted_objects.len());
+        sorted_objects.push(object);
+    }
+    let no_volumes = sorted_objects.iter().all(|object| object.parts.is_empty());
+    let mut plates = if arrange_enabled || no_volumes {
+        arranged_plates(&project, &indices)
+    } else {
+        Vec::new()
+    };
+    if no_volumes && plates.iter().all(|plate| plate.instances.is_empty()) {
+        let instances = project
+            .objects()
+            .iter()
+            .enumerate()
+            .flat_map(|(index, object)| {
+                object.instances().iter().map(move |instance| {
+                    (
+                        index,
+                        instance.instance_id(),
+                        instance
+                            .loaded_label_id()
+                            .filter(|&id| id > 0)
+                            .unwrap_or_else(|| instance.labeled_id()),
+                    )
+                })
+            })
+            .collect::<Vec<_>>();
+        if !instances.is_empty() {
+            if let Some(plate) = plates.first_mut() {
+                plate.instances = instances;
+            } else {
+                plates.push(crate::project::export::SavedPlate::plain(instances));
+            }
+        }
+    }
+    Ok(PlainLoad {
+        objects: sorted_objects,
+        embedded,
+        mesh_resources,
+        plates,
+        project_presets,
+    })
+}
+
+pub(in crate::project::export) struct FinishPlainLoad<'a> {
+    pub(in crate::project::export) project: crate::Project,
+    pub(in crate::project::export) filename: &'a str,
+    pub(in crate::project::export) options: PlainLoadOptions,
+    pub(in crate::project::export) presets: &'a crate::LoadSettingsRequest<'a>,
+    pub(in crate::project::export) overrides: &'a crate::ConfigOverrides,
+    pub(in crate::project::export) embedded: Option<PlainEmbedded>,
+    pub(in crate::project::export) ground: bool,
+    pub(in crate::project::export) published: bool,
+    pub(in crate::project::export) fresh: Option<std::collections::BTreeSet<(u32, usize)>>,
+    pub(in crate::project::export) copy_count: usize,
+    pub(in crate::project::export) obj_offsets: bool,
+    pub(in crate::project::export) source_origins: Option<&'a [(String, i32)]>,
+}
+
+pub(in crate::project::export) fn finish_plain_load(
+    inputs: FinishPlainLoad<'_>,
+) -> Result<PlainLoad, SliceError> {
+    let FinishPlainLoad {
+        mut project,
+        filename,
+        options,
+        presets,
+        overrides,
+        embedded,
+        ground,
+        published,
+        fresh,
+        copy_count,
+        obj_offsets,
+        source_origins,
+    } = inputs;
+    project = compose_plain(project, filename, presets, overrides)?;
+    if presets.settings.is_empty()
+        && presets.filaments.is_empty()
+        && let Some(settings) = embedded.as_ref().and_then(|entry| entry.settings.clone())
+    {
+        project.apply_project_config(settings, overrides, false)?;
+    }
+    if options.repair {
+        project.repair_volumes()?;
+    }
+    let arrange_enabled = ground
+        && !options.arrange_disabled
+        && project
+            .objects()
+            .iter()
+            .any(|object| !object.volumes().is_empty());
+    if options.orient {
+        crate::plater::apply_cli_orientation(&mut project, None)?;
+    }
+    let (project, orders) = if arrange_enabled {
+        let overrides = crate::ConfigOverrides::default();
+        let preparation = crate::options::flush_matrix::PreparationContext::capture(
+            &project.documents().project_settings_raw,
+            &overrides,
+        )?;
+        crate::plater::arrange_cli_plain_project_with_order(
+            project,
+            options.allow_rotations,
+            options.align_to_y_axis,
+            Some((&preparation, &overrides)),
+        )?
+    } else {
+        (project, std::collections::BTreeMap::new())
+    };
+    let fresh = fresh.unwrap_or_else(|| fresh_volumes(project.objects(), copy_count));
+    build_plain_load(
+        project,
+        PlainBuildInputs {
+            filename,
+            ground,
+            published,
+            fresh,
+            embedded,
+            arrange_enabled,
+            orders,
+            obj_offsets,
+            source_origins,
+        },
+    )
+}

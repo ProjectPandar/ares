@@ -66,7 +66,7 @@ impl Plan {
             if first.old == wall {
                 return Some(wall);
             }
-            if self.categories[first.old] == self.categories[wall] {
+            if self.filament_categories[first.old] == self.filament_categories[wall] {
                 candidate = Some(first.old);
             }
         }
@@ -74,7 +74,9 @@ impl Plan {
             if change.new == wall {
                 return Some(wall);
             }
-            if candidate.is_none() && self.categories[change.new] == self.categories[wall] {
+            if candidate.is_none()
+                && self.filament_categories[change.new] == self.filament_categories[wall]
+            {
                 candidate = Some(change.new);
             }
         }

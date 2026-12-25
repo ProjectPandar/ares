@@ -31,6 +31,9 @@ pub(super) fn project_load(
 ) -> CliFailure {
     #[cfg(not(target_os = "linux"))]
     let _ = selected_plate;
+    if matches!(error, SliceError::EmptySelectedPlate) {
+        return CliFailure::empty_selected_import(input, output, error);
+    }
     CliFailure::positional_project_load_error(
         error,
         input,

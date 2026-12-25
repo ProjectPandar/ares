@@ -89,7 +89,7 @@ const _: ValidateTask22mConfigs = validate_task22m_configs;
 pub(in crate::project_slice) struct PostCompensationPrintObject {
     post_regions: PostRegionPrintObject,
     volume_slices: Vec<RawBrimVolume>,
-    first_layer_groups: Option<Vec<RawFirstLayerGroup>>,
+    first_layer_groups: Vec<RawFirstLayerGroup>,
     lslices: Vec<Vec<ExPolygon>>,
     raw_slices: Vec<Vec<Vec<ExPolygon>>>,
 }
@@ -105,7 +105,7 @@ pub(in crate::project_slice) struct RawFirstLayerGroup {
 pub(in crate::project_slice) struct RawBrimVolume {
     pub(in crate::project_slice) source_volume_index: usize,
     pub(in crate::project_slice) volume_type: crate::ProjectVolumeType,
-    pub(in crate::project_slice) first_layer: Vec<ExPolygon>,
+    pub(in crate::project_slice) layers: Vec<Vec<ExPolygon>>,
 }
 
 impl PostCompensationPrintObject {
@@ -118,7 +118,7 @@ impl PostCompensationPrintObject {
         Self {
             post_regions,
             volume_slices: Vec::new(),
-            first_layer_groups: Some(first_layer_groups),
+            first_layer_groups,
             lslices,
             raw_slices,
         }
@@ -129,14 +129,8 @@ impl PostCompensationPrintObject {
         self.post_regions.plan.transform_index = transform;
     }
 
-    pub(in crate::project_slice) fn volume_slices(&self) -> &[RawBrimVolume] {
-        &self.volume_slices
-    }
-
-    pub(in crate::project_slice) fn loaded_first_layer_groups(
-        &self,
-    ) -> Option<&[RawFirstLayerGroup]> {
-        self.first_layer_groups.as_deref()
+    pub(in crate::project_slice) fn first_layer_groups(&self) -> &[RawFirstLayerGroup] {
+        &self.first_layer_groups
     }
 
     pub(super) fn as_parts(&self) -> (&PostRegionPrintObject, &[Vec<ExPolygon>]) {
@@ -163,7 +157,7 @@ pub(super) struct PreparedPostCompensation {
     pub(super) config_block: Option<Vec<u8>>,
     pub(super) scale: CoordinateScale,
     pub(super) objects: Vec<PostCompensationPrintObject>,
-    pub(super) validation_warnings: Vec<String>,
+    pub(super) validation_warnings: Vec<crate::ValidationWarning>,
     pub(super) reuse_shared: bool,
     pub(super) loaded: Option<super::slicedata::load::LoadedSlice>,
 }
@@ -215,6 +209,7 @@ pub(super) fn prepare_post_compensation<'a>(
     }
     let initial_layer_width = resolved.views.full.process.print.initial_layer_line_width;
     let nozzle_diameters = resolved.nozzle_diameters(&resolved.applied_filament_map);
+    let resolution = resolved.views.full.process.print.resolution.0;
     let objects = apply_project_compensation(
         objects,
         &resolved.objects,
@@ -223,6 +218,7 @@ pub(super) fn prepare_post_compensation<'a>(
         (
             scale,
             painting.iter().map(|metadata| metadata.active),
+            resolution,
             context,
         ),
     )?;
@@ -254,11 +250,12 @@ fn validate_structures(objects: &[PostRegionPrintObject]) {
 fn apply_object_compensation(
     mut object: PostRegionPrintObject,
     prepared: PreparedObjectCompensation,
-    (object_index, nozzle_diameters, scale, closing_epsilon, context): (
+    (object_index, nozzle_diameters, scale, closing_epsilon, resolution_mm, context): (
         usize,
         &OrcaFloats,
         CoordinateScale,
         Option<f32>,
+        f64,
         &mut SlicerContext<'_>,
     ),
 ) -> Result<PostCompensationPrintObject, SliceError> {
@@ -268,7 +265,7 @@ fn apply_object_compensation(
         .map(|volume| RawBrimVolume {
             source_volume_index: volume.source_volume_index(),
             volume_type: volume.volume_type(),
-            first_layer: volume.into_first_layer(),
+            layers: volume.into_layers(),
         })
         .collect::<Vec<_>>();
     let backups = if object.regions.len() > 1 {
@@ -292,7 +289,7 @@ fn apply_object_compensation(
     let mut wrapped = PostCompensationPrintObject {
         post_regions: object,
         volume_slices,
-        first_layer_groups: None,
+        first_layer_groups: Vec::new(),
         lslices,
         raw_slices: Vec::new(),
     };
@@ -322,10 +319,17 @@ fn apply_object_compensation(
                 .collect()
         })
         .collect();
+    let first = lslices.first().map_or(&[][..], Vec::as_slice);
+    let first_layer_groups = crate::project_slice::gcode_emit::first_layer_groups_for_volumes(
+        &volume_slices,
+        first,
+        resolution_mm,
+        scale,
+    )?;
     Ok(PostCompensationPrintObject {
         post_regions: object,
         volume_slices,
-        first_layer_groups: None,
+        first_layer_groups,
         lslices,
         raw_slices,
     })

@@ -14,128 +14,57 @@ mod options;
 mod plain;
 mod preflight;
 mod progress;
+mod route;
 mod saved;
 mod stl;
 
 use model::version_report;
 use options::unsupported_option;
-use preflight::read_models_ordered;
-#[cfg(target_os = "linux")]
-use preflight::write_success_report;
+use preflight::admitted_models;
 
 pub(super) async fn run_direct(
     args: &mut DirectSliceArgs,
     output: &Path,
     warnings: &mut crate::PositionalWarnings,
-    export_before_slice: bool,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
     let pipe = progress::start(args);
     let output = archive::destination(output, args.outputdir.as_deref());
     crate::settings_export::reject_export_stdout_conflicts(args, &output)?;
-    let stl = args.inputs.iter().all(|path| {
-        path.extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
-    });
-    let sliced = args.selection.is_some();
-    let single_stl = stl && args.inputs.len() == 1;
-    let stl_unsliced = single_stl && args.selection.is_some_and(|plate| plate > 1);
-    let stl_invalid = single_stl && args.selection.is_some_and(|plate| plate < 0);
-    let stl_selected = stl_unsliced || stl_invalid;
-    let unsliced = !sliced || stl_unsliced;
-    let explicit_presets = args.load_settings.is_some() && args.load_filaments.is_some();
-    let arranged_stl =
-        stl && args.inputs.len() > 1 && args.selection == Some(0) && args.arrange.forced();
-    let stl_slice_route = single_stl && matches!(args.selection, Some(0 | 1));
-    let publish_stl_gcode = (stl_slice_route || arranged_stl) && explicit_presets;
-    let loose_gcode = stl::loose_gcode(args, publish_stl_gcode);
-    let plain_input = plain::candidate(args);
-    let saved_zero = !stl && !plain_input && saved::admits_zero(args);
-    let supports_min_save = sliced && (!stl || (publish_stl_gcode && args.outputdir.is_some()));
-    let placement = if args.arrange.disabled() {
-        ares_core::Placement::None
-    } else {
-        ares_core::Placement::Arrange
-    };
-    let refresh_default_filament = args.uptodate
-        && args
-            .load_filaments
-            .as_deref()
-            .unwrap_or_default()
-            .is_empty();
-    let orient_stl = args.orient == Some(1) && stl && unsliced && !refresh_default_filament;
-    let orient_saved = args.orient == Some(1) && !stl && !sliced && args.inputs.len() == 1;
-    let arrange_saved = args.arrange.forced() && !stl && !sliced && args.inputs.len() == 1;
+    let route::Route {
+        obj_input,
+        stl,
+        sliced,
+        stl_unsliced,
+        stl_selected,
+        arranged_stl,
+        plain_multi,
+        plain_multi_unsliced,
+        publish_stl_gcode,
+        loose_gcode,
+        placement,
+        orient_stl,
+        multi,
+    } = route::Route::new(args);
     args.diagnostics.startup_version();
-    let unsupported = [
-        (
-            args.selection.is_some_and(|plate| {
-                if stl {
-                    !single_stl && plate != 0 && plate != 1
-                } else {
-                    plate != 1
-                        && !saved_zero
-                        && (args.min_save || args.load_settings.is_some())
-                        && !plain_input
-                }
-            }),
-            "--slice",
-        ),
-        (
-            sliced
-                && args.outputdir.is_some()
-                && !(stl_slice_route || arranged_stl || (stl_selected && explicit_presets))
-                && !plain_input
-                && !saved::can_publish(args),
-            "--outputdir",
-        ),
-        (
-            sliced
-                && !stl
-                && args.load_filaments.is_some()
-                && !plain_input
-                && !saved::can_replace(args),
-            "--load-filaments",
-        ),
-        (
-            !stl && !sliced && args.arrange.forced() && !arrange_saved,
-            "--arrange",
-        ),
-        (!stl && args.convert_unit, "--convert-unit"),
-        (
-            args.orient.is_some_and(|value| value != 0)
-                && !orient_stl
-                && !orient_saved
-                && !plain_input,
-            "--orient",
-        ),
-        (args.min_save && !supports_min_save, "--min-save"),
-        (args.load_defaultfila, "--load-defaultfila"),
-        (args.enable_timelapse, "--enable-timelapse"),
-        (args.export_statistics, "--export-statistics"),
-    ];
     let version_report = version_report(args);
     let input_paths = args.inputs.clone();
-    let models = read_models_ordered(
-        &input_paths,
-        (
-            args.allow_newer_file,
-            stl,
-            sliced,
-            plain_input,
-            admission.is_open(),
-        ),
-        (&output, &version_report),
-    )?;
+    let models = admitted_models(&input_paths, &output, admission)?;
     let technology = crate::failure::technology_without_presets(args, &output);
-    options::reject_unsupported(&output, &unsupported)?;
+    if sliced && args.export_statistics {
+        return Err(unsupported_option(&output, "--export-statistics"));
+    }
     let failed = |detail| CliFailure::project_export(&output, false, detail);
-    if args.inputs.len() != 1 && !arranged_stl {
+    if args.inputs.len() != 1 && !multi {
         return Err(failed(
             "3MF export requires exactly one input model".to_owned(),
         ));
     }
+    crate::preset_sources::apply_default_filament(
+        &mut args.load_filaments,
+        args.load_defaultfila,
+        &version_report,
+    )?;
     if let [(input, filename)] = models.as_slice()
         && !sliced
         && Path::new(filename)
@@ -145,33 +74,82 @@ pub(super) async fn run_direct(
         crate::check_positional_project_version(input, args.allow_newer_file, &version_report)?;
     }
     let import_error = |error, inputs: &[std::path::PathBuf]| {
-        CliFailure::import_or_export_error(
-            error,
-            inputs,
-            &output,
-            #[cfg(target_os = "linux")]
-            &version_report,
-        )
+        model::import_error(error, inputs, &output, &version_report)
     };
+    let saved_input = !stl
+        && models.len() == 1
+        && Path::new(models[0].1)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
+        && ares_core::is_saved_project_input(&models[0].0, models[0].1);
+    let plain_3mf = !stl
+        && models.len() == 1
+        && Path::new(models[0].1)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
+        && !saved_input;
+    if args.convert_unit && !stl && !(saved_input && matches!(args.selection, Some(0 | 1))) {
+        return Err(unsupported_option(&output, "--convert-unit"));
+    }
+    let obj_unsliced = obj_input && args.selection.is_none_or(|plate| plate > 1);
+    if sliced && !stl && !saved_input && !plain_3mf && !plain_multi && !obj_unsliced {
+        return Err(failed(
+            "--slice with --export-3mf supports 3MF and STL inputs, not OBJ".to_owned(),
+        ));
+    }
+    let plain_range_unsliced = plain_3mf && args.selection.is_some_and(|plate| plate > 1);
+    let unsliced_project_route =
+        !stl && (!sliced || plain_range_unsliced || plain_multi_unsliced || obj_unsliced);
+    let orient_saved = args.orient == Some(1) && unsliced_project_route;
+    let arrange_saved =
+        unsliced_project_route && saved::auto_arrange_saved(args, stl, sliced, &models);
+    let unsliced_export =
+        !sliced || stl_unsliced || plain_range_unsliced || plain_multi_unsliced || obj_unsliced;
+    let plain_input = plain_3mf || plain_multi || obj_unsliced;
+    let saved_zero = saved_input && args.selection == Some(0);
     let mut upward_report = Vec::new();
-    let unsliced_project = if !stl && !sliced {
-        let (input, filename) = &models[0];
-        let project = ares_core::CliUnsliced3mf::admit(input, filename)
-            .map_err(|error| import_error(error, &args.inputs))?;
-        warnings.record(&args.inputs[0], &version_report, project.substitutions());
-        Some(project.with_volume_repair(args.repair == Some(true)))
+    let unsliced_project = if !stl
+        && (!sliced || plain_range_unsliced || plain_multi_unsliced || obj_unsliced)
+        && !models.is_empty()
+    {
+        if plain_multi {
+            let refs: Vec<(&[u8], &str)> = models
+                .iter()
+                .map(|(input, filename)| (input.as_slice(), *filename))
+                .collect();
+            let project = ares_core::CliUnsliced3mf::admit_many(&refs)
+                .map_err(|error| import_error(error, &args.inputs))?
+                .with_min_save(args.min_save)
+                .with_model_metadata(&args.model_metadata());
+            warnings.record(&args.inputs[0], &version_report, project.substitutions());
+            Some(project.with_volume_repair(args.repair == Some(true)))
+        } else if models.len() == 1 {
+            let (input, filename) = &models[0];
+            let project = ares_core::CliUnsliced3mf::admit(input, filename)
+                .map_err(|error| import_error(error, &args.inputs))?
+                .with_min_save(args.min_save)
+                .with_model_metadata(&args.model_metadata());
+            warnings.record(&args.inputs[0], &version_report, project.substitutions());
+            Some(project.with_volume_repair(args.repair == Some(true)))
+        } else {
+            None
+        }
     } else {
         None
     };
     let files = if stl {
-        ExportPresets::load_stl(args, &version_report)?
+        ExportPresets::load_stl(args, &version_report, Some(&mut *warnings))?
     } else {
+        let mut ctx = crate::preset_sources::PresetReadContext::new(
+            &version_report,
+            Some(&mut args.diagnostics),
+            Some(&mut *warnings),
+        );
         ExportPresets::load(
             args.datadir.as_deref(),
             args.load_settings.as_deref().unwrap_or_default(),
             args.load_filaments.as_deref().unwrap_or_default(),
-            &version_report,
-            Some(&mut args.diagnostics),
+            &mut ctx,
         )?
     };
     let overrides = take_cli_config_overrides(args)?;
@@ -180,7 +158,7 @@ pub(super) async fn run_direct(
     let presets = files.request(&settings, &filaments, &overrides);
     let mut sliced_plate = ares_core::SlicedPlate::default();
     let mut completed = Vec::new();
-    let archive = if plain_input {
+    let archive = if plain_3mf && sliced && !plain_range_unsliced {
         let (bytes, filename) = models.into_iter().next().unwrap();
         let filename = filename.to_owned();
         plain::export(
@@ -206,7 +184,12 @@ pub(super) async fn run_direct(
         }
         let filename = models[0].1;
         let metadata = args.model_metadata();
-        match stl::import_models(models, args.convert_unit, args.saved_transform.ordered()) {
+        match stl::import_models(
+            models,
+            args.convert_unit,
+            args.saved_transform.ordered(),
+            obj_input,
+        ) {
             Ok(imported) => {
                 technology?;
                 stl::export_stl(
@@ -232,13 +215,30 @@ pub(super) async fn run_direct(
             Err(error) => Err(error),
         }
     } else if let Some(project) = unsliced_project {
-        let pending = crate::settings_export::prepare(args, &version_report, &overrides, true)?;
-        crate::settings_export::finish(pending)?;
         let source = project
             .upward_source()
             .map_err(|error| failed(error.to_string()))?;
+        let mut log = std::mem::replace(
+            &mut args.diagnostics,
+            crate::diagnostics::DiagnosticLog::silent(),
+        );
         let request = saved_export(args, &version_report, &overrides);
-        let (refresh, catalog) = load_for_saved_export(&request, source, &presets)?;
+        let explicit_bbl = project.is_bbl_family_3mf()
+            && !args.uptodate
+            && (!presets.settings.is_empty() || !presets.filaments.is_empty());
+        let loaded = if explicit_bbl {
+            crate::native_refresh::load_for_explicit_saved(
+                &request,
+                source,
+                &presets,
+                Some(&mut log),
+            )
+            .map(|refresh| (refresh, None))
+        } else {
+            load_for_saved_export(&request, source, &presets, Some(&mut log))
+        };
+        args.diagnostics = log;
+        let (refresh, catalog) = loaded?;
         upward_report = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
         args.diagnostics.project_vendors(
             source,
@@ -246,6 +246,8 @@ pub(super) async fn run_direct(
             (refresh.as_ref(), catalog.as_ref()),
             None,
         );
+        let pending = crate::settings_export::prepare(args, &version_report, &overrides)?;
+        crate::settings_export::finish(pending)?;
         project.export_with_refresh_and_overrides(
             (presets, &overrides),
             refresh.as_ref(),
@@ -269,7 +271,7 @@ pub(super) async fn run_direct(
             args,
             (&bytes, &filename),
             presets,
-            (warnings, &version_report, export_before_slice),
+            (warnings, &version_report),
             (&mut upward_report, &mut completed, &overrides, &pipe),
         )?
     }
@@ -287,6 +289,7 @@ pub(super) async fn run_direct(
             SliceError::EmptyVolumeAfterUnrotatedArrange { .. }
             | SliceError::EmptyVolumeBeforeApply
             | SliceError::NoSuitableObjects(_)
+            | SliceError::EmptySelectedPlate
                 if sliced && ((stl && !stl_selected) || saved_zero) =>
             {
                 slice_failure(err, &output, u32::from(!stl))
@@ -309,11 +312,14 @@ pub(super) async fn run_direct(
             SliceError::ToolpathOutsidePrintableArea { .. } => {
                 stl::retained_gcode_failure(err, loose_gcode.as_deref(), &version_report)
             }
-            SliceError::InvalidValuesInProject(_) if unsliced => slice_failure(err, &output, 0),
+            SliceError::InvalidValuesInProject(_) if unsliced_export => {
+                slice_failure(err, &version_report, 0)
+            }
             SliceError::InvalidValuesInProject(_) if sliced && !stl => {
-                slice_failure(err, &output, 0)
+                slice_failure(err, &version_report, 0)
                     .with_upward_report(std::mem::take(&mut upward_report))
             }
+            SliceError::PartlyOutside(_) => slice_failure(err, &output, u32::from(stl)),
             SliceError::InvalidPrinterTechnology => slice_failure(err, &output, 0),
             SliceError::ProcessNotCompatible => {
                 args.diagnostics.process_not_compatible();
@@ -333,7 +339,8 @@ pub(super) async fn run_direct(
             }
             SliceError::PresetAdmission(_)
             | SliceError::FileVersionNotSupported
-            | SliceError::PostProcessNotSupported => crate::failure::slice_error_to_failure(
+            | SliceError::PostProcessNotSupported
+            | SliceError::UnsupportedPresetSource { .. } => crate::failure::slice_error_to_failure(
                 err,
                 &version_report,
                 #[cfg(target_os = "linux")]
@@ -365,11 +372,17 @@ pub(super) async fn run_direct(
         );
     }
     #[cfg(target_os = "linux")]
-    write_success_report(
+    model::finish_success(
         args,
         &version_report,
         warnings,
-        (stl, stl_unsliced, arranged_stl, plain_input),
+        (
+            stl,
+            stl_unsliced,
+            arranged_stl,
+            plain_input,
+            unsliced_export,
+        ),
         (&upward_report, sliced_plate, &completed),
     );
     pipe.finish_project();

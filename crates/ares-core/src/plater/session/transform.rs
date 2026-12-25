@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{Model, PlaterSession, keys};
+use super::{PlaterSession, keys};
 use crate::SliceError;
 use crate::plater::flatten_instance;
 use crate::plater::plate_list::InstanceKey;
@@ -149,11 +149,13 @@ impl PlaterSession {
     }
 
     fn notify(&mut self, key: InstanceKey) {
-        self.plates
-            .notify_instance_update(&Model(&mut self.project), key);
+        self.notify_instance_update(key, false);
     }
 
-    fn selected(&self, instances: &[(usize, usize)]) -> Result<BTreeSet<InstanceKey>, SliceError> {
+    pub(in crate::plater) fn selected(
+        &self,
+        instances: &[(usize, usize)],
+    ) -> Result<BTreeSet<InstanceKey>, SliceError> {
         instances
             .iter()
             .map(|&(object, instance)| {

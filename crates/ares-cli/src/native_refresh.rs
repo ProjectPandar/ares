@@ -4,16 +4,18 @@ use std::{
 };
 
 use ares_core::{
-    CliPresetProject, LoadSettingsFile, LoadSettingsRequest, LoadedPresetSources,
-    NativeRefreshFile, NativeRefreshPresets, PresetCatalogHandle, ProfileKind, UpwardMachineSource,
+    CliPresetProject, LoadSettingsFile, LoadedPresetSources, NativeRefreshFile,
+    NativeRefreshPresets, ProfileKind, UpwardMachineSource,
 };
 
-use crate::{
-    SliceArgs,
-    failure::CliFailure,
-    preset_sources::{as_load_settings_files, read_preset_files},
-    split_native_list,
-};
+#[path = "native_refresh/saved.rs"]
+mod saved;
+pub(super) use saved::{load_for_explicit_export, load_for_explicit_saved, load_for_saved_export};
+
+mod explicit;
+mod retained;
+
+use crate::{SliceArgs, diagnostics::DiagnosticLog, failure::CliFailure, split_native_list};
 
 pub(super) struct RefreshInputs<'a> {
     pub datadir: Option<&'a Path>,
@@ -37,6 +39,7 @@ pub(super) fn load_admitted(
     args: &SliceArgs,
     input: &ares_core::CliPresetProject,
     load_filaments: &[&str],
+    log: &mut DiagnosticLog,
 ) -> Result<Option<NativeRefreshPresets>, CliFailure> {
     if !requested(args) {
         return Ok(None);
@@ -51,7 +54,10 @@ pub(super) fn load_admitted(
         datadir: args.datadir.as_deref(),
         resources_dir: args.resources_dir.as_deref(),
         settings: args.uptodate_settings.as_deref(),
-        filaments: args.uptodate_filaments.as_deref(),
+        filaments: args
+            .uptodate_filaments
+            .as_deref()
+            .filter(|_| load_filaments.is_empty()),
         #[cfg(target_os = "linux")]
         output: args.output(),
     };
@@ -59,14 +65,15 @@ pub(super) fn load_admitted(
         .iter()
         .map(|label| !label.is_empty())
         .collect::<Vec<_>>();
-    load(&inputs, source, &replaced).map(Some)
+    load(&inputs, source, &replaced, Some(log)).map(Some)
 }
 
 pub(super) fn load_for_project(
     inputs: RefreshInputs<'_>,
     source: &UpwardMachineSource,
+    log: Option<&mut DiagnosticLog>,
 ) -> Result<NativeRefreshPresets, CliFailure> {
-    load(&inputs, source, &[])
+    load(&inputs, source, &[], log)
 }
 
 pub(super) fn load_for_replacement(
@@ -77,14 +84,19 @@ pub(super) fn load_for_replacement(
         &[LoadSettingsFile<'_>],
         &LoadedPresetSources,
     ),
+    log: Option<&mut DiagnosticLog>,
 ) -> Result<(Option<NativeRefreshPresets>, bool), CliFailure> {
-    let mut refresh = if inputs.settings.is_some()
+    let bbl_explicit =
+        admitted.is_bbl_family_3mf() && (!settings.is_empty() || !filaments.is_empty());
+    let mut refresh = if (inputs.settings.is_some() || bbl_explicit)
         && let Some(source) = admitted
             .upward_source()
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?
     {
-        inputs.filaments = None;
-        Some(load(&inputs, source, &replacement_mask(filaments))?)
+        if inputs.settings.is_none() {
+            inputs.filaments = None;
+        }
+        Some(load(&inputs, source, &replacement_mask(filaments), log)?)
     } else {
         None
     };
@@ -93,9 +105,10 @@ pub(super) fn load_for_replacement(
         inputs.resources_dir,
         refresh.as_ref(),
     )?;
-    let uptodate = refresh.is_some();
+    let uptodate = inputs.settings.is_some();
     // CLI::run:2793–2817 still resolves the saved filament when only a process is supplied.
-    if inputs.settings.is_none()
+    if refresh.is_none()
+        && inputs.settings.is_none()
         && admitted.is_bbl_family_3mf()
         && filaments.is_empty()
         && let [file] = settings
@@ -116,45 +129,6 @@ pub(super) fn load_for_replacement(
     Ok((refresh, uptodate))
 }
 
-pub(super) fn load_for_saved_export(
-    args: &crate::settings_export::SavedExport<'_>,
-    source: Option<&UpwardMachineSource>,
-    presets: &LoadSettingsRequest<'_>,
-) -> Result<(Option<NativeRefreshPresets>, Option<PresetCatalogHandle>), CliFailure> {
-    if !args.uptodate && !args.actions.skip_modified_gcodes {
-        // The plain saved route complement-fills machine/process from the
-        // installed catalog for every family (`OrcaSlicer.cpp:3197-3200`);
-        // the filament catalog application keeps its own gate in core.
-        let catalog = if presets.settings.is_empty() && presets.filaments.is_empty() {
-            let resources = crate::installed_resources::resolve(None)?;
-            Some(crate::project_presets::load_system_catalog(
-                &resources,
-                args.datadir,
-                source,
-            )?)
-        } else {
-            None
-        };
-        return Ok((None, catalog));
-    }
-    let Some(source) = source else {
-        return Ok((None, None));
-    };
-    let filaments = presets.filaments;
-    let inputs = RefreshInputs {
-        datadir: args.datadir,
-        resources_dir: None,
-        settings: args.uptodate_settings.filter(|_| args.uptodate),
-        filaments: args
-            .uptodate_filaments
-            .filter(|_| args.uptodate && filaments.is_empty()),
-        #[cfg(target_os = "linux")]
-        output: args.report,
-    };
-    let refresh = load(&inputs, source, &replacement_mask(filaments))?;
-    Ok((Some(refresh), None))
-}
-
 fn replacement_mask(filaments: &[LoadSettingsFile<'_>]) -> Vec<bool> {
     filaments
         .iter()
@@ -166,56 +140,31 @@ fn load(
     inputs: &RefreshInputs<'_>,
     source: &UpwardMachineSource,
     replaced_filaments: &[bool],
+    mut log: Option<&mut DiagnosticLog>,
 ) -> Result<NativeRefreshPresets, CliFailure> {
     let resources = crate::installed_resources::resolve(inputs.resources_dir)?;
     let bbl = resources.join("profiles/BBL");
     let mut presets = NativeRefreshPresets::default();
+    let mut resolver = explicit::RefreshSources::default();
     let settings = list(inputs.settings);
-    let setting_files = read_preset_files(&settings)?;
-    let loaded_sources = if setting_files.is_empty() {
-        None
-    } else {
-        let files = as_load_settings_files(&setting_files);
-        Some(
-            crate::preset_sources::load(inputs.datadir, files.iter().copied())
-                .map_err(|error| config_error(inputs, error.to_string()))?,
-        )
-    };
     if settings.is_empty() {
         presets.machine = resource(inputs, &bbl, "machine_full", source.system_printer())?;
         presets.process = resource(inputs, &bbl, "process_full", source.system_process())?;
     } else {
-        for (path, source_file) in settings.iter().zip(&setting_files) {
-            let direct = explicit(inputs, path)?;
-            let file = match (
-                loaded_sources.as_ref(),
-                source_file.source_identity.as_ref(),
-            ) {
-                (Some(sources), Some(identity)) => sources
-                    .native_refresh_file(direct.kind(), direct.name(), identity)
-                    .map_err(|error| config_error(inputs, error.to_string()))?
-                    .unwrap_or(direct),
-                _ => direct,
-            };
+        for path in settings {
+            let file = resolver.load_explicit_refresh(inputs, path)?;
             let supplied = file.kind();
             let (kind, name, target) = match supplied {
                 ProfileKind::Machine => ("machine", source.system_printer(), &mut presets.machine),
                 ProfileKind::Process => ("process", source.system_process(), &mut presets.process),
                 ProfileKind::Filament => {
-                    return Err(config_error(
-                        inputs,
-                        format!("found invalid config type filament from config {path}"),
-                    ));
+                    explicit::log_invalid_settings_type(log.as_deref_mut(), path);
+                    return Err(explicit::config_error_empty(inputs));
                 }
             };
             if file.name() != name {
-                return Err(config_error(
-                    inputs,
-                    format!(
-                        "wrong {kind} config file {} loaded, current {kind} config name {name}",
-                        file.name()
-                    ),
-                ));
+                explicit::log_wrong_name(log.as_deref_mut(), kind, file.name(), name);
+                return Err(explicit::config_error_empty(inputs));
             }
             *target = Some(file);
             if supplied == ProfileKind::Machine {
@@ -228,7 +177,15 @@ fn load(
     presets.replaced_filaments = (0..names.len())
         .map(|slot| replaced_filaments.get(slot).copied().unwrap_or(false))
         .collect();
-    presets.filaments = load_retained_filaments(inputs, &bbl, names, &presets.replaced_filaments)?;
+    let (filaments, filament_ids) = retained::load_retained_filaments(
+        inputs,
+        &bbl,
+        names,
+        &presets.replaced_filaments,
+        (&mut resolver, log),
+    )?;
+    presets.filaments = filaments;
+    presets.filament_ids = filament_ids;
     let missing_unreplaced_filament = presets
         .filaments
         .iter()
@@ -246,83 +203,11 @@ fn load(
     Ok(presets)
 }
 
-fn load_retained_filaments(
-    inputs: &RefreshInputs<'_>,
-    bbl: &Path,
-    names: &[String],
-    replaced: &[bool],
-) -> Result<Vec<Option<NativeRefreshFile>>, CliFailure> {
-    let files = list(inputs.filaments);
-    if files.is_empty() {
-        return names
-            .iter()
-            .zip(replaced)
-            .map(|(name, replaced)| {
-                if *replaced {
-                    Ok(None)
-                } else {
-                    resource(inputs, bbl, "filament_full", name)
-                }
-            })
-            .collect();
-    }
-    if files.len() != names.len() {
-        return Err(CliFailure::invalid_parameters(
-            #[cfg(target_os = "linux")]
-            inputs.output,
-            format!(
-                "uptodate_filaments size {} not equal to filament_count {}\n",
-                files.len(),
-                names.len()
-            ),
-        ));
-    }
-    let mut filaments = Vec::with_capacity(files.len());
-    for (index, ((path, name), replaced)) in files.into_iter().zip(names).zip(replaced).enumerate()
-    {
-        if *replaced {
-            filaments.push(None);
-            continue;
-        }
-        let file = explicit(inputs, path)?;
-        if file.kind() != ProfileKind::Filament {
-            return Err(config_error(
-                inputs,
-                format!(
-                    "unknown config type {} of file {path} in load-filaments",
-                    type_name(file.kind())
-                ),
-            ));
-        }
-        if file.name() != name {
-            return Err(config_error(
-                inputs,
-                format!(
-                    "wrong filament config file {} loaded, current filament config name {name}, index {index}",
-                    file.name()
-                ),
-            ));
-        }
-        filaments.push(Some(file));
-    }
-    Ok(filaments)
-}
-
 fn list(value: Option<&str>) -> Vec<&str> {
     value
         .filter(|value| !value.is_empty())
         .map(split_native_list)
         .unwrap_or_default()
-}
-
-fn explicit(inputs: &RefreshInputs<'_>, label: &str) -> Result<NativeRefreshFile, CliFailure> {
-    let bytes = fs::read(label).map_err(|error| {
-        config_error(
-            inputs,
-            format!("Loading setting file \"{label}\" failed: {error}"),
-        )
-    })?;
-    parse(inputs, &bytes, Path::new(label))
 }
 
 fn resource(

@@ -31,7 +31,7 @@ pub(super) type PlateOptions = Vec<(&'static str, String)>;
 
 // bbs_3mf.cpp:4654–4673,8456–8504 writes only the plate's own options, including explicit zeros.
 pub(super) fn plate_options(metadata: &[crate::project::model_settings::Metadata]) -> PlateOptions {
-    use crate::project::plate_config::{own_imex_mode, parse_int_list};
+    use crate::project::plate_config::{own_imex_mode, own_spiral_mode, parse_int_list};
 
     let value = |key: &str| {
         metadata
@@ -49,6 +49,12 @@ pub(super) fn plate_options(metadata: &[crate::project::model_settings::Metadata
     if let Some(n) = value(count).and_then(|s| s.trim().parse::<i32>().ok()) {
         options.push((count, n.to_string()));
     }
+    if let Some(vase) = own_spiral_mode(metadata) {
+        options.push((
+            "spiral_mode",
+            if vase { "true" } else { "false" }.to_owned(),
+        ));
+    }
     if let Some(mode) = own_imex_mode(metadata).filter(|v| !v.is_empty() && *v != "primary") {
         options.push(("imex_parallel_mode", mode.to_owned()));
     }
@@ -65,6 +71,8 @@ pub(super) fn plate_options(metadata: &[crate::project::model_settings::Metadata
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct EffectivePlate {
     pub(super) plate_id: u32,
+    pub(super) name: String,
+    pub(super) locked: bool,
     pub(super) map_mode: crate::ProjectFilamentMapMode,
     pub(super) maps: super::PlateMaps,
     pub(super) options: PlateOptions,
@@ -77,6 +85,9 @@ pub(super) struct EffectivePlate {
     /// `plate_N.json` bed type: the plate value resolved against the
     /// project `curr_bed_type` (`OrcaSlicer.cpp:7994-8005`).
     pub(super) json_bed_type: &'static str,
+    /// `obj_to_instance_set` as (object, instance, identify id) of the exported model
+    /// (`PartPlate.cpp:8450-8454`), stored for sliced and unsliced plates.
+    pub(super) instances: Vec<(usize, u32, u32)>,
 }
 
 impl EffectivePlate {
@@ -84,7 +95,7 @@ impl EffectivePlate {
         project: &crate::Project,
         overrides: &crate::ConfigOverrides,
     ) -> Vec<Self> {
-        use crate::project::plate_config::{own_map_mode, supports_multi_nozzle};
+        use crate::project::plate_config::{own_locked, own_map_mode, supports_multi_nozzle};
         let cli = overrides.cli_filament_maps.as_ref();
         let manual_head = cli.is_some_and(|(_, maps)| maps.extruders.is_some());
         let manual_volume = cli.is_some_and(|(selected, _)| *selected)
@@ -101,6 +112,10 @@ impl EffectivePlate {
                 let own_seq = metadata.and_then(|record| own_print_sequence(&record.metadata));
                 EffectivePlate {
                     plate_id: plate.id(),
+                    name: metadata
+                        .and_then(|record| record.metadata.iter().rfind(|m| m.key == "plater_name"))
+                        .map_or_else(String::new, |m| m.value.clone()),
+                    locked: metadata.is_some_and(|record| own_locked(&record.metadata)),
                     map_mode: own_map_mode(metadata.map_or(&[], |p| p.metadata.as_slice())),
                     maps: metadata
                         .map(|p| super::saved_presets::plate_maps(&p.metadata))
@@ -119,6 +134,7 @@ impl EffectivePlate {
                         .to_owned()
                     }),
                     json_bed_type: json_bed_type(own_bed.unwrap_or(global_bed).resolve(global_bed)),
+                    instances: Vec::new(),
                 }
             })
             .collect()
@@ -135,12 +151,17 @@ pub(super) fn plate_record(
     records: &[crate::project::model_settings::PlateSettings],
     plate_id: u32,
 ) -> Option<&crate::project::model_settings::PlateSettings> {
-    records.iter().find(|candidate| {
-        candidate
-            .metadata
-            .iter()
-            .any(|item| item.key == "plater_id" && item.value.trim().parse::<u32>() == Ok(plate_id))
-    })
+    records
+        .iter()
+        .find(|record| self::plate_id(record) == Some(plate_id))
+}
+
+pub(super) fn plate_id(record: &crate::project::model_settings::PlateSettings) -> Option<u32> {
+    record
+        .metadata
+        .iter()
+        .filter(|item| item.key == "plater_id")
+        .find_map(|item| item.value.trim().parse().ok())
 }
 
 /// A present plate `bed_type` key resolves through the loader defaults

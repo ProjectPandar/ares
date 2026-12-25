@@ -124,8 +124,18 @@ pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
             &mut bounds,
         );
     }
+    // `PrintInstance::shift_without_plate_offset` subtracts the scaled origin (`Print.cpp:7135-7140`).
+    let local = |value: f64, origin: f64| {
+        let value = (value / scale.factor()).round() as i64;
+        scale.unscale(value - (origin / scale.factor()) as i64)
+    };
     let bounds = match bounds {
-        Some((x0, y0, x1, y1)) => [x0 - plate_x, y0 - plate_y, x1 - plate_x, y1 - plate_y],
+        Some((x0, y0, x1, y1)) => [
+            local(x0, plate_x),
+            local(y0, plate_y),
+            local(x1, plate_x),
+            local(y1, plate_y),
+        ],
         None => [0.0; 4],
     };
     let scaled_area = first_slice.iter().fold(0_f32, |area, polygon| {
@@ -138,37 +148,19 @@ pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
     }))
 }
 
+/// The box of the first-layer hull (`GCode.cpp:3926-3933`).
 pub(in crate::project_slice::gcode_emit) fn first_layer_bounds(
-    traversal: &PreparedPostClassicTraversal,
-    skirt: Option<&SkirtPlan>,
-    brim: &[Option<BrimPlan>],
-    tower_corners: &[Point],
-    islands: &[Point],
+    hull: &[Point],
+    scale: CoordinateScale,
 ) -> Option<FirstLayerBounds> {
-    let scale = traversal.scale;
     let mut bounds = None;
-    include_points(islands, Point::new(0, 0), scale, &mut bounds);
-    if let Some(skirt) = skirt {
-        include_bounds(skirt.covered_bounds(scale), &mut bounds);
-    }
-    for brim in brim.iter().flatten() {
-        let (x, y) = brim.occupied_origin();
-        include_bounds(
-            brim.covered_bounds(scale)
-                .map(|(min_x, min_y, max_x, max_y)| (min_x + x, min_y + y, max_x + x, max_y + y)),
-            &mut bounds,
-        );
-    }
-    for point in tower_corners {
-        let x = scale.unscale(point.x());
-        let y = scale.unscale(point.y());
-        include_bounds(Some((x, y, x, y)), &mut bounds);
-    }
-    bounds.map(|(min_x, min_y, max_x, max_y)| (min_x, min_y, max_x - min_x, max_y - min_y))
+    include_points(hull, Point::new(0, 0), scale, &mut bounds);
+    bounds
 }
 
-/// Print.cpp:3154–3164: prefer printed brim/skirt outlines, otherwise islands;
-/// append the tower only after deciding whether object contours are needed.
+/// `Print.cpp:3863-3872,4649-4659`: a brim joins the islands to its outline and
+/// a skirt adds its own; without both the islands stand alone. The tower comes
+/// after that decision.
 pub(in crate::project_slice::gcode_emit) fn first_layer_convex_hull(
     traversal: &PreparedPostClassicTraversal,
     skirt: Option<&SkirtPlan>,
@@ -192,7 +184,21 @@ pub(in crate::project_slice::gcode_emit) fn first_layer_convex_hull(
     if let Some(skirt) = skirt {
         points.extend(skirt.covered_points());
     }
-    if points.is_empty() {
+    let has_brim = traversal.objects.iter().enumerate().any(|(index, object)| {
+        let source = object
+            .predecessor
+            .predecessor
+            .predecessor
+            .predecessor
+            .object
+            .identity()
+            .0;
+        has_brim(
+            &traversal.print_object_config(index).0.object,
+            traversal.project.objects()[source].has_brim_points(),
+        )
+    });
+    if has_brim || points.is_empty() {
         points.extend_from_slice(islands);
     }
     points.extend_from_slice(tower_corners);
@@ -253,9 +259,6 @@ pub(in crate::project_slice::gcode_emit) fn first_layer_object_center(
                 merged.merge_point(bbox.max());
             }
         }
-        let Some(mut local) = local else {
-            continue;
-        };
         // Print.cpp:3197–3221, Brim.cpp:963–984: the default uses only the
         // first copy; the defined flat-brim box uses all copies and support.
         let has_brim = flat_plate
@@ -273,13 +276,21 @@ pub(in crate::project_slice::gcode_emit) fn first_layer_object_center(
             );
         if has_brim {
             for &point in &support_spacing[index] {
-                local.merge_point(point);
+                match &mut local {
+                    Some(bounds) => bounds.merge_point(point),
+                    None => local = BoundingBox::from_points(std::iter::once(point)),
+                }
             }
+        }
+        if !has_brim && local.is_none() {
+            continue;
         }
         let count = if has_brim { copies.len() } else { 1 };
         let points = copies.iter().take(count).flat_map(|copy| {
-            [local.min(), local.max()]
-                .map(|point| Point::new(point.x() + copy.shift.x(), point.y() + copy.shift.y()))
+            local.into_iter().flat_map(|local| {
+                [local.min(), local.max()]
+                    .map(|point| Point::new(point.x() + copy.shift.x(), point.y() + copy.shift.y()))
+            })
         });
         let brim = brim_areas[index].filter(|_| has_brim);
         if let Some(bbox) = BoundingBox::from_points(

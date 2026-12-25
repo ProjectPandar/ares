@@ -3,6 +3,7 @@
 mod cli_machine_limits;
 mod mapped_prime_tower;
 mod recenter;
+pub(crate) use recenter::SavedCliBed;
 mod stl;
 mod stl_settings;
 pub(super) use stl_settings::compose as compose_stl_settings;
@@ -113,17 +114,17 @@ impl Project {
         if !raw.contains_key("print_compatible_printers") {
             raw.insert_strings("print_compatible_printers", &[]);
         }
-        resize_cli_preset_groups(raw, filament_count + 2, false);
+        resize_cli_preset_groups(raw, filament_count + 2);
     }
 
     pub(crate) fn initialize_non_bbl_saved_cli_project_config(&mut self) {
         // CLI::run:1893,2528-2529: neither import nor preset loading sets filament_count.
-        resize_cli_preset_groups(&mut self.documents.project_settings_raw, 2, true);
+        resize_cli_preset_groups(&mut self.documents.project_settings_raw, 2);
     }
 }
 
-// CLI::run:3202-3205 grows with empty strings or truncates longer groups.
-fn resize_cli_preset_groups(raw: &mut ProjectSettingsRaw, columns: usize, create_missing: bool) {
+// CLI::run:3202-3205 creates both groups and grows with empty strings or truncates longer groups.
+fn resize_cli_preset_groups(raw: &mut ProjectSettingsRaw, columns: usize) {
     for key in ["different_settings_to_system", "inherits_group"] {
         let mut strings: Vec<String> = match raw.get(key) {
             Some(RawConfigValue::List(items)) => items
@@ -134,7 +135,7 @@ fn resize_cli_preset_groups(raw: &mut ProjectSettingsRaw, columns: usize, create
                 })
                 .collect(),
             Some(RawConfigValue::Text(token)) => token.split(';').map(str::to_owned).collect(),
-            None if create_missing => Vec::new(),
+            None => Vec::new(),
             _ => continue,
         };
         strings.resize(columns, String::new());
@@ -152,23 +153,41 @@ fn bed_center_offset(center: [f64; 2], (min, max): ([f64; 3], [f64; 3])) -> [f64
 }
 
 fn saved_bed_size(raw: &ProjectSettingsRaw) -> [f64; 3] {
-    let (width, depth) = raw
-        .get("printable_area")
-        .map_or((0.0, 0.0), printable_bed_size);
+    let (width, depth) = match raw.get("printable_area") {
+        Some(area) => printable_bed_size(area),
+        None => default_printable_area_size(),
+    };
     [width, depth, printable_height(raw).unwrap_or(0.0)]
 }
 
-/// Old bed-size loading (`OrcaSlicer.cpp:1899-1904`): the diagonal-corner
-/// difference of the embedded `printable_area`; fewer than four parsable points
-/// leave the old bed size at zero (`:1901` guard) for the caller to substitute.
+/// `OrcaSlicer.cpp:1899`: `option<ConfigOptionPoints>("printable_area", true)`
+/// creates the definition default 200x200 when the key is missing.
+pub(super) fn default_printable_area_size() -> (f64, f64) {
+    let definition = crate::option_definition("printable_area")
+        .expect("printable_area has a definition default");
+    let value =
+        crate::options::json_deserialize::decode(definition.kind, definition.default_wire_value)
+            .expect("printable_area default decodes");
+    printable_bed_size(&value)
+}
+
+/// Old bed-size loading (`OrcaSlicer.cpp:1899-1905`): the bounding-box size of
+/// the embedded `printable_area`; fewer than four parsable points leave the
+/// old bed size at zero (`:1901` guard) for the caller to substitute.
 fn printable_bed_size(area: &RawConfigValue) -> (f64, f64) {
     let points = point_pairs(area);
     if points.len() < 4 {
         return (0.0, 0.0);
     }
-    let first = &points[0];
-    let diagonal = &points[2];
-    (diagonal.0 - first.0, diagonal.1 - first.1)
+    let (mut min_x, mut max_x) = (points[0].0, points[0].0);
+    let (mut min_y, mut max_y) = (points[0].1, points[0].1);
+    for &(x, y) in &points[1..] {
+        min_x = min_x.min(x);
+        max_x = max_x.max(x);
+        min_y = min_y.min(y);
+        max_y = max_y.max(y);
+    }
+    (max_x - min_x, max_y - min_y)
 }
 
 fn printable_height(raw: &ProjectSettingsRaw) -> Option<f64> {
@@ -205,16 +224,31 @@ fn point_pairs(value: &RawConfigValue) -> Vec<(f64, f64)> {
 }
 
 /// `OrcaSlicer.cpp:4038-4048`: the plate-0 wipe tower rides the
-/// re-centering delta (`set_at(…, 0)`); absent keys stay absent.
-fn shift_wipe_tower(raw: &mut ProjectSettingsRaw, [offset_x, offset_y]: [f64; 2]) {
-    for (key, offset) in [("wipe_tower_x", offset_x), ("wipe_tower_y", offset_y)] {
-        let Some(value) = raw.get(key).cloned() else {
+/// re-centering delta (`set_at(…, 0)`). The upstream config already holds
+/// the FullPrintConfig defaults (`:4251-4253`), so an absent sparse raw key
+/// materializes the shifted default position.
+fn shift_wipe_tower(
+    raw: &mut ProjectSettingsRaw,
+    [offset_x, offset_y]: [f64; 2],
+    defaults: [f64; 2],
+) {
+    for (axis, (key, offset)) in [("wipe_tower_x", offset_x), ("wipe_tower_y", offset_y)]
+        .into_iter()
+        .enumerate()
+    {
+        if let Some(value) = raw.get(key).cloned() {
+            if let Some(shifted) = shift_first_slot(&value, offset) {
+                raw.insert(key.to_owned(), shifted);
+            }
             continue;
-        };
-        let Some(shifted) = shift_first_slot(&value, offset) else {
-            continue;
-        };
-        raw.insert(key.to_owned(), shifted);
+        }
+        raw.insert(
+            key.to_owned(),
+            RawConfigValue::List(vec![RawConfigValue::Text(format!(
+                "{}",
+                defaults[axis] + offset
+            ))]),
+        );
     }
 }
 

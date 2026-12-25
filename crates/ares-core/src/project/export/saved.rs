@@ -1,6 +1,6 @@
 use super::super::super::{
     ArchiveLimits, PackagePath, ProjectArchive,
-    model_settings::Metadata,
+    model_settings::{Metadata, ObjectSettings},
     model_xml::ModelDocument,
     relationships::{
         COVER_THUMBNAIL_MIDDLE_RELATIONSHIP_TYPE, COVER_THUMBNAIL_SMALL_RELATIONSHIP_TYPE,
@@ -130,6 +130,25 @@ pub(in crate::project::export) fn from_saved_selection(
         .map_err(|err| invalid(err.to_string()))?;
     let documents = project.documents();
     let settings = &documents.model_settings.objects;
+    let mut synthesized: std::collections::BTreeMap<u32, ObjectSettings> = settings
+        .iter()
+        .cloned()
+        .map(|entry| (entry.id, entry))
+        .collect();
+    for object in project.objects() {
+        synthesized
+            .entry(object.id())
+            .or_insert_with(|| ObjectSettings {
+                id: object.id(),
+                auto_drop: None,
+                name: object.name().to_owned(),
+                module: object.module().to_owned(),
+                overrides: object.object_overrides().clone(),
+                region_overrides: object.region_overrides().clone(),
+                options: Vec::new(),
+                parts: Vec::new(),
+            });
+    }
     // Model.cpp:747-760 (writer call at bbs_3mf.cpp:7354): objects
     // without a restored backup id take the next ids in full-project
     // order, also under plate selection.
@@ -159,9 +178,8 @@ pub(in crate::project::export) fn from_saved_selection(
             if instances.is_empty() {
                 return Err(deferred("expected one saved instance per object"));
             }
-            let settings = settings
-                .iter()
-                .find(|entry| entry.id == object.id())
+            let settings = synthesized
+                .get(&object.id())
                 .ok_or_else(|| deferred("expected saved object settings"))?;
             let saved_instances = instances
                 .iter()
@@ -171,6 +189,11 @@ pub(in crate::project::export) fn from_saved_selection(
                 .collect::<Result<Vec<_>, SliceError>>()?;
             let mut options = settings.overrides.serialized_options()?;
             options.extend(settings.region_overrides.serialized_options()?);
+            for entry in &settings.options {
+                options
+                    .entry(entry.key.clone())
+                    .or_insert_with(|| entry.value.clone());
+            }
             options.insert(
                 "extruder".into(),
                 object
@@ -234,12 +257,7 @@ pub(in crate::project::export) fn from_saved_selection(
     Ok((
         SavedModel {
             objects,
-            orca_version: doc
-                .metadata
-                .iter()
-                .rev()
-                .find(|m| m.name == "OrcaSlicer")
-                .map(|m| m.value.clone()),
+            metadata: documents.model_metadata.clone(),
             thumbnails,
             cut_information: crate::project::cut_information::write(project.objects())?,
         },

@@ -119,18 +119,20 @@ pub(super) fn insert_first_layer_bounds(
         "first_layer_center_no_wipe_tower",
         point(center_x, center_y),
     );
-    let (print_x, print_y, size_x, size_y) = match bounds {
-        Some((min_x, min_y, size_x, size_y)) => {
-            (min_x - origin_x, min_y - origin_y, size_x, size_y)
-        }
-        None => (0.0, 0.0, 0.0, 0.0),
-    };
-    config.insert("first_layer_print_min", point(print_x, print_y));
+    let (min_x, min_y, max_x, max_y) = bounds.map_or((0.0, 0.0, 0.0, 0.0), |bounds| {
+        (
+            bounds.0 - origin_x,
+            bounds.1 - origin_y,
+            bounds.2 - origin_x,
+            bounds.3 - origin_y,
+        )
+    });
+    config.insert("first_layer_print_min", point(min_x, min_y));
+    config.insert("first_layer_print_max", point(max_x, max_y));
     config.insert(
-        "first_layer_print_max",
-        point(print_x + size_x, print_y + size_y),
+        "first_layer_print_size",
+        point(max_x - min_x, max_y - min_y),
     );
-    config.insert("first_layer_print_size", point(size_x, size_y));
 }
 
 /// `print_bed_min`/`print_bed_max`/`print_bed_size` from the printable-area
@@ -203,7 +205,7 @@ pub(super) fn insert_print_bed_bounds(config: &mut value::Config) {
             Some((x.parse::<f64>().ok()?, y.parse::<f64>().ok()?))
         })
         .collect::<Vec<_>>();
-    if corners.len() < 3 {
+    if corners.is_empty() {
         return;
     }
     let min_x = corners

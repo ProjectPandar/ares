@@ -21,6 +21,18 @@ pub(super) async fn run(
         let mut diagnostics = diagnostics::DiagnosticLog::standard();
         return assembly::slice(args, &mut diagnostics).await;
     }
+    #[cfg(target_os = "linux")]
+    let missing_output = slice_plates::output_directory(args)
+        .map_or_else(|| args.output().to_owned(), |dir| dir.join("plate_1.gcode"));
+    if let Some(input) = args.inputs.first()
+        && !input.exists()
+    {
+        return Err(CliFailure::missing_input(
+            input,
+            #[cfg(target_os = "linux")]
+            &missing_output,
+        ));
+    }
     require_single_input(&args.inputs);
     ensure_supported_input(args.input())?;
     let extension = input_extension(args.input());
@@ -69,6 +81,7 @@ pub(super) async fn run(
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error.to_string()))?,
     };
     failure::validate_cli_config(&overrides);
+    let mut diagnostics = diagnostics::DiagnosticLog::standard();
     let (preloaded_bytes, preloaded_project) = if extension.as_deref() == Some("3mf") {
         admission.take_with_bytes()
     } else {
@@ -109,7 +122,7 @@ pub(super) async fn run(
         context.set_status_callback(&mut print_status);
     }
     if let Some(selection) = args.selection {
-        let output_name = std::cell::OnceCell::new();
+        let output_name = std::cell::RefCell::new(None);
         let output = slice_plates::output_directory(args)
             .unwrap_or_else(|| std::path::Path::new("."))
             .join("plate_1.gcode");
@@ -120,8 +133,10 @@ pub(super) async fn run(
             .unwrap_or_default();
         let context =
             crate::gcode_file_sink::with_output(context, (input_file, &output), &output_name);
+        let mut options: slice_plates::PlateOptions = args.into();
+        options.diagnostics = Some(&mut diagnostics);
         return slice_plates::run(
-            args.into(),
+            options,
             (selection, input_arc.clone(), preloaded_project),
             &overrides,
             (context, warnings, &output_name),
@@ -172,12 +187,13 @@ pub(super) async fn run(
                 admitted,
                 &overrides,
                 (&load_settings, &load_filaments),
-                (context, warnings),
+                (context, warnings, &mut diagnostics),
             )
             .await;
         }
         if native_refresh::requested(args)
-            && let Some(refresh) = native_refresh::load_admitted(args, &admitted, &load_filaments)?
+            && let Some(refresh) =
+                native_refresh::load_admitted(args, &admitted, &load_filaments, &mut diagnostics)?
         {
             return project_presets::slice(
                 args,
@@ -227,7 +243,7 @@ pub(super) async fn run(
             admitted,
             &overrides,
             (&load_settings, &load_filaments),
-            (context, warnings),
+            (context, warnings, &mut diagnostics),
         )
         .await;
     }

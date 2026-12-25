@@ -59,6 +59,7 @@ pub(super) fn append(
     let mut per_call = value::Config::from_shared_base(std::sync::Arc::default(), None);
     dynamic::insert(&mut per_call, state, old, filament, context)?;
     dynamic::insert_retractions(&mut per_call, state, old, filament, context);
+    super::temperature::insert_override(&mut per_call, filament, context);
     let mut injected = Vec::new();
     motion::retract_for_custom_toolchange(&mut injected, state);
     motion::refresh_writer_state(&mut config, state);
@@ -69,14 +70,6 @@ pub(super) fn append(
     injected.extend_from_slice(runtime.change_filament_gcode.0.as_bytes());
     if injected.is_empty() || (runtime.manual_filament_change.0 && state.toolchange_count == 1) {
         return Ok(String::new());
-    }
-    if !state.extruder_selected {
-        // `GCode.cpp:2856`: the parser retains the initial logical tool
-        // until the first set_extruder render has completed.
-        config.insert(
-            "current_extruder",
-            value::Value::Integer(state.initial_filaments.initial() as i64),
-        );
     }
     let source = std::str::from_utf8(&injected).expect("G-code commands and templates are UTF-8");
     let name = "change_filament_gcode";

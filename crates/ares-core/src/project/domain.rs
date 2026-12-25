@@ -1,4 +1,5 @@
 mod archive_import;
+mod assemble;
 pub(crate) mod assembly;
 mod auto_orient;
 mod cad;
@@ -8,6 +9,7 @@ mod clone_object;
 mod cut;
 mod import_slice;
 pub(crate) use archive_import::finish_bambu_import;
+pub(crate) use instance_split::split_third_party_copies;
 mod documents;
 mod facet_paint;
 mod filament;
@@ -26,12 +28,13 @@ mod slot_colour;
 mod slot_options;
 mod slot_references;
 mod slot_view;
-mod split;
+pub(crate) mod split;
 pub use mesh::ProjectMesh;
 pub(crate) use shared_mesh::materialize_meshes;
 mod import_scope;
 mod instance;
 pub(crate) use instance::InstancePvs;
+pub use instance::ProjectInstance;
 mod instance_copies;
 mod instance_split;
 mod model_snapshot;
@@ -45,12 +48,17 @@ use import_scope::ImportScope;
 pub(crate) use plate_selection::{
     CliPlatePlacement, compute_colum_count, plate_dimensions, plate_origin_at,
 };
+mod mesh_keys;
+mod precise_seam;
+pub use precise_seam::PreciseSeamType;
 mod preset_refresh;
 mod print_info;
 mod profile_input;
+pub(crate) use profile_input::SavedCliBed;
 mod purge_mode;
 pub(crate) mod stl_units;
 mod volume_offsets;
+mod wipe_tower_positions;
 pub use multipart::CliModel;
 pub use stl_units::{ImportedStl, StlUnit};
 
@@ -58,10 +66,11 @@ use super::model_settings::{EmbossShape, TextConfiguration};
 use super::transform::Transform3d;
 use crate::{ProjectSettings, options::RegionOptionOverrides};
 pub use documents::PlateMetadata;
-pub(crate) use documents::{ConfigComposer, ProjectDocuments};
+pub(crate) use documents::{ConfigComposer, ProjectDocuments, ProjectPreset, ProjectPresetKind};
 pub use object::{ProjectModel, ProjectObject};
 pub(crate) use profile_input::SelectedProfile;
 pub(crate) use volume_offsets::normalize_volume_offsets;
+pub use wipe_tower_positions::pad_wipe_tower_positions;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Point3d {
     pub x: f64,
@@ -83,7 +92,13 @@ pub struct Project {
     import_scope: ImportScope,
     plate_view: bool,
     pub(crate) cli_plate_placement: CliPlatePlacement,
+    pub(in crate::project) has_plate_records: bool,
+    pub(crate) cli_clearance_changed: bool,
+    /// Final CLI copy count decision when repetitions were arranged (`OrcaSlicer.cpp:8130`).
+    pub(crate) cli_sliced_count: Option<u32>,
+    pub(crate) cli_repetitions_arranged: bool,
     pub(crate) pending_bed_reduction: Option<([i32; 3], [i32; 3])>,
+    pub(crate) cli_saved_bed: Option<SavedCliBed>,
     pub(crate) merged_saved_first: bool,
     pub(crate) merged_saved_plate_size: Option<[i32; 3]>,
     pub(crate) import_skipped_ids: u32,
@@ -94,6 +109,10 @@ pub struct Project {
         std::collections::BTreeMap<i32, super::plate_custom_gcodes::CustomGCodeInfo>,
     /// `Model::curr_plate_index` (`Model.hpp:1562`): the selected plate's position.
     pub(in crate::project) curr_plate_index: i32,
+    next_object_id: u32,
+    next_volume_id: u32,
+    /// `OrcaSlicer.cpp:1674,1936`: positive `--load-filament-ids` of non-BBL inputs.
+    pub(in crate::project) cli_used_filaments: std::collections::BTreeSet<i32>,
 }
 
 impl Project {
@@ -104,6 +123,8 @@ impl Project {
         settings: ProjectSettings,
         documents: ProjectDocuments,
     ) -> Self {
+        let (next_object_id, next_volume_id) =
+            object_id::initial_ids(&models, &objects, &documents);
         Self {
             models,
             objects,
@@ -117,7 +138,12 @@ impl Project {
             documents,
             plate_view: false,
             cli_plate_placement: CliPlatePlacement::Unchanged,
+            has_plate_records: false,
+            cli_clearance_changed: false,
+            cli_sliced_count: None,
+            cli_repetitions_arranged: false,
             pending_bed_reduction: None,
+            cli_saved_bed: None,
             merged_saved_first: false,
             merged_saved_plate_size: None,
             import_skipped_ids: 0,
@@ -125,7 +151,15 @@ impl Project {
             plate_origin: (0.0, 0.0),
             plates_custom_gcodes: Default::default(),
             curr_plate_index: 0,
+            next_object_id,
+            next_volume_id,
+            cli_used_filaments: Default::default(),
         }
+    }
+
+    /// `OrcaSlicer.cpp:1674,1936`: filaments selected by `--load-filament-ids`.
+    pub(crate) fn cli_used_filaments(&self) -> &std::collections::BTreeSet<i32> {
+        &self.cli_used_filaments
     }
 
     pub fn models(&self) -> &[ProjectModel] {
@@ -140,6 +174,10 @@ impl Project {
 
     pub(crate) fn initialize_plate(&mut self, instances: Vec<[u32; 3]>) {
         self.plates = vec![PlateMetadata::new(1, instances)];
+    }
+
+    pub(crate) fn replace_plates(&mut self, plates: Vec<PlateMetadata>) {
+        self.plates = plates;
     }
 
     pub(super) fn set_embedded_settings(
@@ -177,6 +215,16 @@ impl Project {
         &self.settings
     }
 
+    /// `OrcaSlicer.cpp:1894,3005`: only a BBL-family 3MF loads `upward_compatible_machine`
+    /// into `sliced_info.upward_machines`.
+    pub fn upward_compatible_machine(&self) -> &[String] {
+        if self.documents.bbl_family_3mf {
+            &self.settings.printer.remaining.upward_compatible_machine.0
+        } else {
+            &[]
+        }
+    }
+
     /// Replacements recorded while loading the embedded 3MF settings, before preset composition or edits.
     pub fn config_substitutions(&self) -> &[crate::ConfigSubstitution] {
         &self.documents.config_substitutions
@@ -184,6 +232,10 @@ impl Project {
 
     pub(crate) fn documents(&self) -> &ProjectDocuments {
         &self.documents
+    }
+
+    pub(crate) fn documents_mut(&mut self) -> &mut ProjectDocuments {
+        &mut self.documents
     }
 }
 
@@ -194,44 +246,6 @@ pub enum ProjectVolumeType {
     ParameterModifier,
     SupportEnforcer,
     SupportBlocker,
-}
-
-// Model.cpp:2924-2935 type strings; stored on the volume beside its
-// ParameterModifier type (bbs_3mf.cpp:8343-8347 writes the base type
-// as the subtype and the seam type as metadata).
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum PreciseSeamType {
-    Center,
-    Left,
-    Right,
-    Enforced,
-    Blocked,
-    Neutral,
-}
-
-impl PreciseSeamType {
-    pub(crate) fn from_wire(value: &str) -> Option<Self> {
-        Some(match value {
-            "precise_seam_center" => Self::Center,
-            "precise_seam_left" => Self::Left,
-            "precise_seam_right" => Self::Right,
-            "precise_seam_enforced" => Self::Enforced,
-            "precise_seam_blocked" => Self::Blocked,
-            "precise_seam_neutral" => Self::Neutral,
-            _ => return None,
-        })
-    }
-
-    pub(crate) fn wire(self) -> &'static str {
-        match self {
-            Self::Center => "precise_seam_center",
-            Self::Left => "precise_seam_left",
-            Self::Right => "precise_seam_right",
-            Self::Enforced => "precise_seam_enforced",
-            Self::Blocked => "precise_seam_blocked",
-            Self::Neutral => "precise_seam_neutral",
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -249,6 +263,8 @@ pub struct ProjectVolume {
     mesh_preparation: shared_mesh::MeshPreparation,
     stl_conversion: Option<(StlUnit, [f32; 3])>,
     pub(in crate::project) source_provenance: super::model_settings::SourceProvenance,
+    /// Known options that `region_overrides` has no field for, as loaded.
+    pub(in crate::project) other_options: Vec<super::model_settings::Metadata>,
     pub(in crate::project) emboss_shape: Option<EmbossShape>,
     pub(in crate::project) text_configuration: Option<TextConfiguration>,
 }
@@ -287,6 +303,7 @@ impl ProjectVolume {
             region_overrides: metadata.2,
             source_transform: metadata.3,
             source_provenance: super::model_settings::SourceProvenance::default(),
+            other_options: Vec::new(),
             emboss_shape: None,
             text_configuration: None,
         }
@@ -337,16 +354,6 @@ impl ProjectVolume {
         self.stl_conversion.map(|(unit, _)| unit)
     }
 
-    pub(crate) fn stl_source_offset(&self) -> [f32; 3] {
-        self.stl_conversion.map_or_else(
-            || {
-                let m = self.transform.to_column_major();
-                [m[12] as f32, m[13] as f32, m[14] as f32]
-            },
-            |(_, offset)| offset,
-        )
-    }
-
     pub fn source_transform(&self) -> Transform3d {
         self.source_transform
     }
@@ -361,19 +368,4 @@ impl ProjectVolume {
         self.mesh_preparation.component = component;
         self.mesh_preparation.key = key;
     }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct ProjectInstance {
-    object_id: u32,
-    instance_id: u32,
-    /// Loaded plate identity or the ObjectBase ID allocated by a fresh model import.
-    label: instance::InstanceLabel,
-    printable: bool,
-    auto_drop: bool,
-    transform: Transform3d,
-    assemble: Option<Box<(Transform3d, [f64; 3])>>,
-    /// `ModelInstance::print_volume_state` (`Model.hpp:1430`), `Inside` until the CLI's
-    /// `update_print_volume_state` stores it (`Model.hpp:1564`).
-    print_volume_state: InstancePvs,
 }

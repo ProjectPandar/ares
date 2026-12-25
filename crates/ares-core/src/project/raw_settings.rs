@@ -75,6 +75,34 @@ impl ProjectSettingsRaw {
         self.0.remove(key);
     }
 
+    /// Project-config keys created by `option<...>(key, true)` while
+    /// `OrcaSlicer.cpp::run` loads a BBL 3MF, before the preset refresh at
+    /// `:3167-3200`. Their FullPrintConfig defaults stay in the project when
+    /// the refresh keeps unlisted values (`refresh_unlisted == false`).
+    pub(crate) fn seed_cli_project_config_defaults(&mut self) -> Result<(), crate::SliceError> {
+        // OrcaSlicer.cpp:1822 printer_model, :1825 printer_extruder_variant,
+        // :1826 print_extruder_variant, :1894 upward_compatible_machine,
+        // :1895 print_compatible_printers, :1896 different_settings_to_system,
+        // :1899 printable_area.
+        const KEYS: &[&str] = &[
+            "printer_model",
+            "printer_extruder_variant",
+            "print_extruder_variant",
+            "upward_compatible_machine",
+            "print_compatible_printers",
+            "different_settings_to_system",
+            "printable_area",
+        ];
+        for key in KEYS {
+            if !self.contains_key(key)
+                && let Some(value) = crate::profiles::filament_preset_default_value(key)?
+            {
+                self.insert((*key).to_owned(), value);
+            }
+        }
+        Ok(())
+    }
+
     /// Applies the shared upstream deserializer normalizations for the
     /// 3MF embedded raw: empty strings on vector-kind options become
     /// empty vectors (`ConfigOptionStrings::deserialize`,
@@ -119,22 +147,22 @@ impl ProjectSettingsRaw {
     /// Rewrites composites performed by `ConfigBase::load_from_json` after
     /// the embedded JSON has been decoded. Later typed config application
     /// intentionally does not repeat this step.
-    pub(crate) fn normalize_loaded_composites(&mut self) -> Result<(), String> {
+    pub(crate) fn normalize_loaded_composites(&mut self) {
         let Some(RawConfigValue::Text(thumbnails)) = self.get("thumbnails") else {
-            return Ok(());
+            return;
         };
         let default_format = match self.get("thumbnails_format") {
             Some(RawConfigValue::Text(format)) => Some(format.as_str()),
             _ => None,
         };
-        let definitions = crate::parse_thumbnail_definitions(thumbnails, default_format)
-            .map_err(|error| crate::thumbnail_error_string(error).to_owned())?;
+        let Ok(definitions) = crate::parse_thumbnail_definitions(thumbnails, default_format) else {
+            return;
+        };
         if definitions.is_empty() {
-            return Ok(());
+            return;
         }
         let value = crate::options::legacy::format_thumbnail_definitions(&definitions);
         self.insert("thumbnails".to_owned(), RawConfigValue::Text(value));
-        Ok(())
     }
 
     pub(crate) fn normalize_authored_preset_vectors(&mut self) -> Result<(), String> {

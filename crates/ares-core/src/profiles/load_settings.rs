@@ -12,6 +12,8 @@
 
 mod metadata;
 mod preset_names;
+mod sanitize;
+pub use sanitize::{SanitizedPresetDocument, sanitize_preset_document};
 mod vendor;
 pub use vendor::{PresetVendorMiss, ProjectPresetLookup};
 mod project;
@@ -97,19 +99,23 @@ pub(crate) fn export_settings(
                         .unwrap_or_else(|| RawConfigValue::List(Vec::new())),
                 );
             }
-            _ => {
-                return Err(invalid(
-                    "3MF export requires one machine and one process preset".to_owned(),
-                ));
-            }
+            _ => {}
         }
     }
-    let (_, filament) = parse_file(&request.filaments[0], request.loaded_sources)?;
-    raw.insert_strings(
-        "filament_ids",
-        &[super::catalog::document_text(&filament, "filament_id")],
-    );
-    raw.insert_strings("filament_settings_id", &[filament.name]);
+    let mut filament_ids = Vec::new();
+    let mut filament_names = Vec::new();
+    for file in request.filaments {
+        if file.json.is_empty() {
+            continue;
+        }
+        let (_, filament) = parse_file(file, request.loaded_sources)?;
+        filament_ids.push(super::catalog::document_text(&filament, "filament_id"));
+        filament_names.push(filament.name);
+    }
+    raw.insert_strings("filament_ids", &filament_ids);
+    if !filament_names.is_empty() {
+        raw.insert_strings("filament_settings_id", &filament_names);
+    }
     Ok(raw)
 }
 
@@ -122,18 +128,32 @@ fn parse_file(
     sources: Option<&LoadedPresetSources>,
 ) -> Result<(String, ProfileDocument), SliceError> {
     let (document, typed) = metadata::parse(file.json).map_err(|error| {
-        SliceError::InvalidPresetFile(format!(
+        SliceError::InvalidPresetFile(crate::PresetFileFailure::Message(format!(
             "Loading setting file \"{}\" failed: {error}",
             file.label
-        ))
+        )))
     })?;
-    if let Some(from) = document.fields.get("from").and_then(|value| value.token())
-        && !matches!(from.as_str(), "system" | "User" | "user")
-    {
-        return Err(invalid(format!(
-            "CLI::run:file {}'s from {from} unsupported",
-            file.label
-        )));
+    match document.fields.get("from") {
+        Some(RawConfigValue::Text(from)) if matches!(from.as_str(), "system" | "User" | "user") => {
+        }
+        Some(RawConfigValue::Text(from)) => {
+            return Err(SliceError::UnsupportedPresetSource {
+                file: file.label.to_owned(),
+                from: Some(from.clone()),
+            });
+        }
+        Some(_) => {
+            return Err(SliceError::UnsupportedPresetSource {
+                file: file.label.to_owned(),
+                from: None,
+            });
+        }
+        None => {
+            return Err(SliceError::UnsupportedPresetSource {
+                file: file.label.to_owned(),
+                from: Some(String::new()),
+            });
+        }
     }
     if !typed {
         let system = super::catalog::document_text(&document, "from") == "system";
@@ -150,9 +170,22 @@ fn parse_file(
             })?;
         return Ok((kind.to_owned(), document));
     }
-    // `ProfileKind::parse` rejects unknown `type` values with the
-    // catalog's own text; the load-settings loop's message differs only
-    // in phrasing (`:1999`), pinned by the error-parity controls.
+    if !matches!(document.kind.as_str(), "machine" | "process" | "filament") {
+        let message = if document.inherits.as_deref().is_none_or(str::is_empty) {
+            format!(
+                "operator(): unknown config type {} of file {} in load-settings",
+                document.kind, file.label
+            )
+        } else {
+            format!(
+                "operator(): can not resolve preset {}: Unsupported preset type: {}",
+                file.label, document.kind
+            )
+        };
+        return Err(SliceError::InvalidPresetFile(
+            crate::PresetFileFailure::Message(message),
+        ));
+    }
     Ok((document.kind.clone(), document))
 }
 
@@ -196,7 +229,7 @@ pub(crate) fn compose_project_load_settings(
     // sends every non-3MF input through STL parsing before adjudication.
     let direct_stl = InputFormat::detect(input) != InputFormat::ThreeMf;
     let mut names = load_settings_preset_names(request, &catalog, direct_stl)?;
-    names.embedded = project::retained_config((input, embedded_raw), request, &names)?;
+    names.embedded = project::retained_config((input, embedded_raw), request)?;
     let sparse = direct_stl && request.filaments.iter().any(|file| file.label.is_empty());
     let (mut composed, loaded_indices, filament_different) = compose_with_project(
         request,
@@ -244,20 +277,24 @@ fn compose_with_project(
         match kind.as_str() {
             "machine" => {
                 if machine.is_some() {
-                    return Err(invalid(format!(
-                        "duplicate machine config file: {}",
-                        file.label
-                    )));
+                    return Err(SliceError::InvalidPresetFile(
+                        crate::PresetFileFailure::Message(format!(
+                            "duplicate machine config file: {}",
+                            file.label
+                        )),
+                    ));
                 }
                 machine = Some(document.name.clone());
                 catalog.push_import_with_identity(document, file.source_identity)?;
             }
             "process" => {
                 if process.is_some() {
-                    return Err(invalid(format!(
-                        "duplicate process config file: {}",
-                        file.label
-                    )));
+                    return Err(SliceError::InvalidPresetFile(
+                        crate::PresetFileFailure::Message(format!(
+                            "duplicate process config file: {}",
+                            file.label
+                        )),
+                    ));
                 }
                 process = Some(document.name.clone());
                 catalog.push_import_with_identity(document, file.source_identity)?;
@@ -302,7 +339,7 @@ fn compose_with_project(
     }
     let overlay = stl_slice_overlay && flattened && machine.is_some() && process.is_some();
     let selection = match embedded {
-        Some(config) => ProfileSelection::for_project_without_filaments(process, machine, config)?,
+        Some(_) => ProfileSelection::for_project_without_filaments(process, machine)?,
         None if direct_stl && request.filaments.is_empty() => {
             ProfileSelection::for_cli_stl_without_filaments(process, machine)
         }

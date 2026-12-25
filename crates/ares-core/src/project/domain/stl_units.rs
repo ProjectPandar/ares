@@ -99,6 +99,11 @@ impl ImportedStl {
         Ok(Self::from_volume(volume, solid_volume))
     }
 
+    pub fn from_obj(input: &[u8], filename: &str) -> Result<Self, SliceError> {
+        let volume = crate::project::obj::read(input, filename).map_err(SliceError::model_read)?;
+        Ok(Self::from_volume(volume, None))
+    }
+
     /// Build from an already-parsed model, for callers that parse each
     /// STL once and feed both the export mesh and the orientation model.
     pub(crate) fn from_model(loaded: &crate::stl::LoadedStl, filename: &str) -> Self {
@@ -172,6 +177,10 @@ impl ImportedStl {
 
     pub fn source_offset(&self) -> [f32; 3] {
         self.volume.stl_source_offset()
+    }
+
+    pub(crate) fn solid_volume(&self) -> Option<f32> {
+        self.solid_volume
     }
 
     pub fn with_cli_source_offset(mut self, offset: [f32; 3]) -> Self {
@@ -344,13 +353,15 @@ impl ImportedStl {
             "STL units were already converted"
         );
         let factor = unit.millimeter_scale();
-        for vertex in &mut Arc::make_mut(&mut self.volume.mesh.geometry).vertices {
+        let geometry = Arc::make_mut(&mut self.volume.mesh.geometry);
+        for vertex in &mut geometry.vertices {
             *vertex = Point3d::new(
                 f64::from(vertex.x as f32 * factor),
                 f64::from(vertex.y as f32 * factor),
                 f64::from(vertex.z as f32 * factor),
             );
         }
+        geometry.clear_convex_hull();
         let matrix = self.volume.transform.to_column_major();
         let offset = Point3d::new(matrix[12], matrix[13], matrix[14]);
         self.volume.stl_conversion = Some((unit, self.volume.stl_source_offset()));

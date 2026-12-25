@@ -34,6 +34,25 @@ pub(in crate::project_slice::gcode_emit) struct PathScratch {
     pub(in crate::project_slice::gcode_emit) containment_cache: super::path::ContainmentCache,
 }
 
+#[derive(Clone)]
+pub(in crate::project_slice::gcode_emit) struct OriginBoundary {
+    pub(in crate::project_slice::gcode_emit) slices: std::rc::Rc<[crate::geometry::ExPolygon]>,
+    pub(in crate::project_slice::gcode_emit) chunk_spacing: f64,
+    pub(in crate::project_slice::gcode_emit) router_spacing: f32,
+    pub(in crate::project_slice::gcode_emit) scale: crate::geometry::CoordinateScale,
+}
+
+impl Default for OriginBoundary {
+    fn default() -> Self {
+        Self {
+            slices: std::rc::Rc::from([]),
+            chunk_spacing: 0.0,
+            router_spacing: 0.0,
+            scale: crate::geometry::CoordinateScale::Normal,
+        }
+    }
+}
+
 #[derive(Default)]
 pub(in crate::project_slice::gcode_emit) struct EmitState {
     pub(in crate::project_slice::gcode_emit) path_scratch: PathScratch,
@@ -41,6 +60,9 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     pub(in crate::project_slice::gcode_emit) belt_bands: Option<super::BeltBands>,
     pub(in crate::project_slice::gcode_emit) belt_piece: Option<(bool, usize)>,
     pub(in crate::project_slice::gcode_emit) belt_travel_width: f64,
+    pub(in crate::project_slice::gcode_emit) belt_travel_is_brim: bool,
+    pub(in crate::project_slice::gcode_emit) belt_apron: bool,
+    pub(in crate::project_slice::gcode_emit) belt_brim_emit: bool,
     pub(in crate::project_slice::gcode_emit) belt_fan_layers: usize,
     pub(in crate::project_slice::gcode_emit) belt_in_fan_band: bool,
     pub(in crate::project_slice::gcode_emit) emitted_brim_instances:
@@ -54,7 +76,8 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     pub(in crate::project_slice::gcode_emit) writer_temperatures:
         super::super::machine::WriterTemperatures,
     pub(in crate::project_slice::gcode_emit) hold_chamber_temp_for_flat_print: bool,
-    pub(in crate::project_slice::gcode_emit) first_layer_hull: Vec<crate::geometry::Point>,
+    pub(in crate::project_slice::gcode_emit) first_layer_hull_placeholder:
+        std::sync::Arc<std::collections::HashMap<String, super::super::value::Value>>,
     pub(in crate::project_slice::gcode_emit) in_head_wrap_detect_zone: bool,
     pub(in crate::project_slice::gcode_emit) first_layer_center: Option<[f64; 2]>,
     pub(in crate::project_slice::gcode_emit) bed_printable_area: Option<crate::geometry::Polygon>,
@@ -119,6 +142,10 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     pub(in crate::project_slice::gcode_emit) force_standard_precision: bool,
     /// Current region field in GCode::m_config; object applies do not reset it.
     pub(in crate::project_slice::gcode_emit) current_seam_gap: crate::FloatOrPercent,
+    /// Source object index of the last object config applied to `m_config`.
+    pub(in crate::project_slice::gcode_emit) motion_object: Option<usize>,
+    /// Resolved region last applied to `m_config`, as `(print object, region)`.
+    pub(in crate::project_slice::gcode_emit) active_region: Option<(usize, usize)>,
     /// Current object field in GCode::m_config, applied before each instance's body.
     pub(in crate::project_slice::gcode_emit) current_brim_flow_ratio: f64,
     pub(in crate::project_slice::gcode_emit) current_support_speed:
@@ -238,6 +265,7 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     /// (`GCode.cpp:7429-7431`) and re-armed around the post-wipe re-plan
     /// (`GCode.cpp:7446-7451`).
     pub(in crate::project_slice::gcode_emit) use_external_mp_once: bool,
+    pub(in crate::project_slice::gcode_emit) origin_boundary: Option<OriginBoundary>,
     /// `use_external_mp` (`AvoidCrossingPerimeters.hpp:19`): the
     /// skirt/brim emission windows plan every travel against the external
     /// boundary (`GCode.cpp:4413/:4448`, `:4496/:4498`).
@@ -259,6 +287,10 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     /// timelapse insert (`GCode.cpp:5289-5297`, ported at the toolchange
     /// boundary) and the per-layer interlude.
     pub(in crate::project_slice::gcode_emit) has_insert_timelapse_gcode: bool,
+    /// Whether this layer chunk already emitted its layer-end tail
+    /// (`GCode.cpp:5527-5546`, `process_layer` end), including layers with no
+    /// object/support entries.
+    pub(in crate::project_slice::gcode_emit) layer_end_emitted: bool,
     /// `ToolOrdering::most_used_extruder` (`ToolOrdering.cpp:955-981`),
     /// resolved once from the layer tool ordering.
     pub(in crate::project_slice::gcode_emit) most_used_extruder: usize,
@@ -273,6 +305,11 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
 }
 
 impl EmitState {
+    pub(in crate::project_slice::gcode_emit) fn reset_layer_timelapse(&mut self) {
+        self.has_insert_timelapse_gcode = false;
+        self.layer_end_emitted = false;
+    }
+
     pub(in crate::project_slice::gcode_emit) fn record_template_failure(
         &mut self,
         name: &str,

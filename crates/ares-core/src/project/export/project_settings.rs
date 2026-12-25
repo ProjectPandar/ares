@@ -13,21 +13,52 @@ use crate::{LoadSettingsRequest, OptionValueKind, SliceError, option_definitions
 use super::{BAMBU_VERSION, deferred, invalid};
 
 pub(super) fn write(request: &LoadSettingsRequest<'_>) -> Result<Vec<u8>, SliceError> {
-    require_complete_selection(request)?;
+    let filament_count = request
+        .filaments
+        .iter()
+        .filter(|file| !file.json.is_empty())
+        .count();
     let mut raw = crate::profiles::export_settings(request)?;
+    // OrcaSlicer.cpp:4241 writes the run's resolved technology after the
+    // preset-file loop; the CLI's `load_config_file` moves machine configs
+    // before reading their technology, so 3MF export resolves to FFF.
+    raw.insert(
+        "printer_technology".to_owned(),
+        RawConfigValue::Text("FFF".to_owned()),
+    );
+    let (materialized, settings) = crate::project::load::materialize_embedded(
+        raw.clone(),
+        &crate::ConfigOverrides::default(),
+    )?;
+    settings.validate_loaded_config(&materialized, true)?;
     require_single_nozzle(&raw)?;
     // The load-settings CLI resizes the flush table to the logical
     // filament count squared per nozzle (OrcaSlicer.cpp:3944–3945).
-    raw.insert_strings("flush_volumes_matrix", &["0".into()]);
-    complete_preset_groups(&mut raw, 1);
+    if filament_count == 1 {
+        let nozzles = raw
+            .get("nozzle_diameter")
+            .map(RawConfigValue::len)
+            .unwrap_or(1);
+        raw.insert_strings("flush_volumes_matrix", &vec!["0".to_owned(); nozzles]);
+        resize_flush_vectors(&mut raw, 1, nozzles);
+    }
+    complete_preset_groups(&mut raw, filament_count);
+    if !raw.contains_key("print_compatible_printers") {
+        raw.insert_strings("print_compatible_printers", &[]);
+    }
     // `CLI::run` overlays the dynamic config on `FullPrintConfig` and
     // applies it back (`OrcaSlicer.cpp:4252–4256`) before persisting JSON.
+    normalize_export_settings(&mut raw);
     write_raw(&raw)
 }
 
 #[path = "project_settings/embedded.rs"]
 mod embedded;
 pub(super) use embedded::write_embedded;
+
+#[path = "project_settings/process_preset.rs"]
+mod process_preset;
+pub(crate) use process_preset::{append_auto_process_preset, write_process_preset};
 
 pub(super) fn write_secure(
     raw: &crate::project::raw_settings::ProjectSettingsRaw,
@@ -44,6 +75,7 @@ pub(super) fn write_secure(
     {
         raw.remove("plugins");
     }
+    normalize_export_settings(&mut raw);
     write_raw(&raw)
 }
 
@@ -100,6 +132,7 @@ pub(super) fn unsliced_stl_settings(
         raw.resize_refreshed_self_index(count);
     }
     if count == 0 {
+        normalize_export_settings(&mut raw);
         return Ok(raw);
     }
 
@@ -135,49 +168,19 @@ pub(super) fn unsliced_stl_settings(
             .collect::<Vec<_>>();
         raw.insert_strings("flush_multiplier", &multiplier);
     }
+    normalize_export_settings(&mut raw);
     Ok(raw)
 }
 
-pub(super) fn complete_preset_groups(
-    raw: &mut crate::project::raw_settings::ProjectSettingsRaw,
-    filament_count: usize,
-) {
-    // OrcaSlicer.cpp:3202–3206 allocates process, filament and machine columns.
-    for key in ["inherits_group", "different_settings_to_system"] {
-        if !raw.contains_key(key) {
-            raw.insert_strings(key, &vec![String::new(); filament_count + 2]);
-        }
-    }
-}
-
-pub(super) fn complete_print_compatible_printers(
-    raw: &mut crate::project::raw_settings::ProjectSettingsRaw,
-    settings: &crate::ProjectSettings,
-) {
-    // OrcaSlicer.cpp:3344 creates the list even when no process supplies it.
-    if !raw.contains_key("print_compatible_printers") {
-        raw.insert_strings(
-            "print_compatible_printers",
-            &settings.project.preset.print_compatible_printers.0,
-        );
-    }
-}
-
-pub(super) fn require_complete_selection(
-    request: &LoadSettingsRequest<'_>,
-) -> Result<(), SliceError> {
-    if request.settings.len() != 2 || request.filaments.len() != 1 {
-        return Err(deferred(
-            "expected one flattened machine, process, and filament preset",
-        ));
-    }
-    Ok(())
-}
+mod presets;
+pub(in crate::project) use presets::complete_print_compatible_printers;
+pub(super) use presets::{complete_preset_groups, resize_flush_vectors};
 
 pub(super) fn saved_settings(
     project: &crate::Project,
     preparation: &flush_matrix::PreparationContext,
     overrides: &crate::ConfigOverrides,
+    loaded_filament_count: usize,
 ) -> Result<ProjectSettingsRaw, SliceError> {
     let mut raw = project.documents().project_settings_raw.clone();
     if project.settings().printer.remaining.printer_technology
@@ -188,7 +191,19 @@ pub(super) fn saved_settings(
     // OrcaSlicer.cpp:1824-1836 captures the original nozzle layout before
     // preset selection. Prepare the composed config (:3849-4023) before
     // normalizing it as a whole (:4226).
-    let count = project.cli_filament_count();
+    // OrcaSlicer.cpp:1823,1893,2528-2529: only a bbl-family project seeds
+    // `filament_count` from its embedded preset ids; otherwise it stays zero
+    // until the CLI filament files supply it.
+    let saved_count = if project.documents().bbl_family_3mf {
+        project.cli_filament_count()
+    } else {
+        0
+    };
+    let count = if saved_count == 0 {
+        loaded_filament_count
+    } else {
+        saved_count
+    };
     crate::project::settings_export::prepare_flush(
         project,
         &mut raw,
@@ -196,10 +211,17 @@ pub(super) fn saved_settings(
         overrides,
         count,
     )?;
-    crate::options::project_fdm_normalization::normalize_fdm(&mut raw);
+    normalize_export_settings(&mut raw);
     complete_preset_groups(&mut raw, count);
     complete_print_compatible_printers(&mut raw, project.settings());
     Ok(raw)
+}
+
+/// Shared `OrcaSlicer.cpp:4226` normalization for every exported settings
+/// serializer (3MF project settings and standalone `--export-settings`).
+pub(crate) fn normalize_export_settings(raw: &mut ProjectSettingsRaw) {
+    crate::options::project_fdm_normalization::normalize_fdm(raw);
+    raw.normalize_filament_values_to_variants();
 }
 
 fn is_fff(raw: &ProjectSettingsRaw) -> bool {
@@ -223,22 +245,41 @@ fn require_single_nozzle(raw: &ProjectSettingsRaw) -> Result<(), SliceError> {
 pub(super) fn write_raw(
     raw: &crate::project::raw_settings::ProjectSettingsRaw,
 ) -> Result<Vec<u8>, SliceError> {
+    write_config(raw, "project_settings", BAMBU_VERSION, true)
+}
+
+/// `ConfigBase::save_to_json` for a parsed project-embedded preset
+/// (`bbs_3mf.cpp:8208-8245`): only keys present in the parsed config, with
+/// the parsed preset name and version.
+pub(crate) fn write_preset_config(
+    raw: &crate::project::raw_settings::ProjectSettingsRaw,
+    name: &str,
+    version: &str,
+) -> Result<Vec<u8>, SliceError> {
+    write_config(raw, name, version, false)
+}
+
+fn write_config(
+    raw: &crate::project::raw_settings::ProjectSettingsRaw,
+    name: &str,
+    version: &str,
+    fill_defaults: bool,
+) -> Result<Vec<u8>, SliceError> {
     let mut output = BTreeMap::new();
     for def in option_definitions() {
         let value = match raw.get(def.key) {
             Some(value) => applied(def.key, def.kind, value.clone())?,
-            None if def.full_config_default && full_print_config_default(def.key) => {
+            None if fill_defaults
+                && def.full_config_default
+                && full_print_config_default(def.key) =>
+            {
                 from_token(def.kind, def.default_wire_value)?
             }
             None => continue,
         };
         output.insert(def.key, value);
     }
-    for (key, value) in [
-        ("from", "project"),
-        ("name", "project_settings"),
-        ("version", BAMBU_VERSION),
-    ] {
+    for (key, value) in [("from", "project"), ("name", name), ("version", version)] {
         output.insert(key, Value::String(value.to_owned()));
     }
     let mut bytes = Vec::new();

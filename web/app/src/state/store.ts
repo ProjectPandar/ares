@@ -13,10 +13,13 @@ import type {
   ParsedPresetBundle,
   SliceResult,
   PlaterSession,
+  SpiralVaseNotice,
   PlateSliderTicks,
   Scene,
   SelectablePrinter,
   SlicingStatus,
+  SlicingWarning,
+  WarningTarget,
   StlFile,
   StlImportOptions,
 } from "@ares-slicer/wasm";
@@ -39,13 +42,26 @@ export type SliceState =
   // `progress`: the latest status of the running slice (`Plater::priv::on_slicing_update`).
   | { status: "slicing"; startedAt: number; progress?: SlicingStatus }
   | ({ status: "done"; elapsedMs: number } & SliceResult)
-  | { status: "error"; error: string };
+  | { status: "error"; error: string; warnings: SlicingWarning[]; target?: WarningTarget };
 
 export type SlicedPlate = Extract<SliceState, { status: "done" }>;
+export type SliceErrorState = Extract<SliceState, { status: "error" }>;
+
+export interface OptionJump {
+  optionKey: string;
+  scope: "process" | "printer" | "filament";
+  objectId?: number;
+  instanceId?: number;
+  token: number;
+}
 
 /** A config or model change invalidates every plate's slice result; a running slice finishes. */
-export function invalidatedSlices(slice: SliceState): { slice: SliceState; plateSlices: Record<number, SlicedPlate> } {
-  return { slice: slice.status === "slicing" ? slice : { status: "idle" }, plateSlices: {} };
+export function invalidatedSlices(slice: SliceState): {
+  slice: SliceState;
+  plateSlices: Record<number, SlicedPlate>;
+  plateErrors: Record<number, SliceErrorState>;
+} {
+  return { slice: slice.status === "slicing" ? slice : { status: "idle" }, plateSlices: {}, plateErrors: {} };
 }
 
 /** Layer slider thumb: 0 lower, 1 upper (IMSlider `ssLower` / `ssHigher`). */
@@ -124,6 +140,8 @@ export interface AppState {
   orientError?: string;
   /** The latest slice of each plate by index (`PartPlate::m_gcode_result`); `slice` shows the current one. */
   plateSlices: Record<number, SlicedPlate>;
+  plateErrors: Record<number, SliceErrorState>;
+  optionJump: OptionJump | null;
   /** Each plate's thumbnail (`PartPlate::thumbnail_data`) as a data URL, while there are several plates. */
   plateThumbnails: readonly string[];
   /**
@@ -144,6 +162,8 @@ export interface AppState {
   stepImport: { id: number; name: string; bytes: Uint8Array } | null;
   /** A single 3MF from File > Import awaiting the project/geometry choice on an occupied plate. */
   pendingImportFile: File | null;
+  /** The spiral-vase notice of objects moved onto a spiral plate (`ConfigManipulation.cpp:1449-1467`). */
+  spiralVasePrompt: SpiralVaseNotice[] | null;
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
   loadWarning?: string;
   filamentSelection: FilamentSelection[];
@@ -162,6 +182,10 @@ export interface AppState {
   overrides: ConfigOverrides;
   processDraft: ConfigOverrides;
   confirmProcessDiscard: ((discard: boolean) => void) | null;
+  /** Pending Split to objects Auto Drop question; true is Yes (keep Z), false No/close. */
+  splitAutoDropPrompt: ((keepZ: boolean) => void) | null;
+  /** A split refusal message (`wxMessageBox` / `warning_catcher`). */
+  splitMessage: string | null;
   slice: SliceState;
   /** The setup wizard's installed printer models and nozzles (AppConfig `vendors` section). */
   installedPrinters: InstalledPrinters;
@@ -233,6 +257,8 @@ export const useApp = create<AppState>(() => ({
   arranging: false,
   orienting: false,
   plateSlices: {},
+  plateErrors: {},
+  optionJump: null,
   plateThumbnails: [],
   plateGrouping: null,
   typedSettings: null,
@@ -241,6 +267,7 @@ export const useApp = create<AppState>(() => ({
   stlImport: null,
   stepImport: null,
   pendingImportFile: null,
+  spiralVasePrompt: null,
   selectedObject: null,
   selectedInstance: null,
   filamentSelection: [],
@@ -250,6 +277,8 @@ export const useApp = create<AppState>(() => ({
   overrides: {},
   processDraft: {},
   confirmProcessDiscard: null,
+  splitAutoDropPrompt: null,
+  splitMessage: null,
   slice: { status: "idle" },
   installedPrinters: storedConfig.installedPrinters,
   vendors: installedVendors(storedConfig.installedPrinters),

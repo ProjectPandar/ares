@@ -67,8 +67,13 @@ impl Project {
         raw: crate::project::raw_settings::ProjectSettingsRaw,
     ) -> Self {
         let transform = imported.ground_transform();
+        let source_offset = imported.cli_source_offset();
+        let mut volume = imported.volume;
+        if let Some(offset) = source_offset {
+            volume.source_provenance.offset = offset.map(|value| Some(f64::from(value)));
+        }
         Self::from_model_part(
-            imported.volume,
+            volume,
             ModelPartInstance {
                 transform,
                 filament_slot: imported.cli_filament_slot,
@@ -137,7 +142,7 @@ impl Project {
             vec![volume],
             vec![instance],
         );
-        Self::new(
+        let mut project = Self::new(
             vec![ProjectModel::new(filename, vec![1])],
             vec![object],
             vec![PlateMetadata::new(1, vec![[1, 0, label_id]])],
@@ -163,7 +168,12 @@ impl Project {
                 model_metadata: Default::default(),
                 preset_selection: None,
                 config_composer: crate::project::domain::ConfigComposer::CliRun,
+                project_presets: Vec::new(),
             },
-        )
+        );
+        if let Some(slot) = placement.filament_slot.filter(|slot| slot.0 > 0) {
+            project.cli_used_filaments.insert(slot.0);
+        }
+        project
     }
 }

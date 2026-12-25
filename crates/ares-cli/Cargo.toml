@@ -57,3 +57,7 @@ path = "tests/gcode_moves_oracle.rs"
 [[test]]
 name = "stock_project_whole_file"
 path = "tests/stock_project_whole_file.rs"
+
+[[test]]
+name = "cli_loaded_filaments_refusal"
+path = "tests/cli_loaded_filaments_refusal.rs"

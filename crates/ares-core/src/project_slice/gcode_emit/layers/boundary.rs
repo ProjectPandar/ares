@@ -49,7 +49,7 @@ pub(in crate::project_slice::gcode_emit::layers) fn advance_for_layer(
     state.object_layer_over_raft = object_layer_over_raft;
     // `has_insert_timelapse_gcode` is a per-`process_layer` local upstream
     // (`GCode.cpp:4653`).
-    state.has_insert_timelapse_gcode = false;
+    state.reset_layer_timelapse();
     // `change_layer` retracts while the writer still sits at the previous
     // layer's z (`GCode.cpp:5693-5706` precede the z move), so the
     // deferred-lift gate must see the OLD `m_pos.z()`; only after the
@@ -262,6 +262,9 @@ pub(super) fn append<'a>(
         layer_retract_pending,
     );
     motion::flush_pending_retract_lift(output, state, live_writer_z, will_move_z);
+    if !belt_prologue {
+        state.install_layer_heads(); // GCode.cpp:6733
+    }
     if timelapse_at_layer_change {
         // Non-BBL render (`GCode.cpp:6710`): no position-clear, no Z adoption
         // — those belong to `generate_timelapse_gcode` only. It runs AFTER
@@ -354,14 +357,7 @@ pub(super) fn append<'a>(
     if first_layer {
         let command = crate::gcode_junction_deviation::junction_deviation_command(
             state.options.gcode_flavor,
-            traversal
-                .resolved
-                .views
-                .full
-                .process
-                .object
-                .default_junction_deviation
-                .get_at(state.options.nozzle_config_index),
+            state.options.default_junction_deviation,
             traversal
                 .resolved
                 .views

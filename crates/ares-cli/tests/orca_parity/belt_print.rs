@@ -42,6 +42,8 @@ mod purge;
 #[cfg(target_os = "linux")]
 #[path = "belt_print/raft.rs"]
 mod raft;
+#[path = "belt_print/remap_time.rs"]
+mod remap_time;
 #[path = "belt_print/rotation.rs"]
 mod rotation;
 #[path = "belt_print/seam_fallback.rs"]

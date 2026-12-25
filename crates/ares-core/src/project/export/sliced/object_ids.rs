@@ -1,29 +1,29 @@
 use crate::{CliArrangeMode, Project};
 
-/// `OrcaSlicer.cpp:5619-5627`: the arrange branch default-constructs
-/// `Model original_model`, allocating Model and ModelWipeTower ObjectBase IDs.
-pub(super) fn arrange_object_id_offset(is_bbl: bool, arrange: CliArrangeMode) -> u32 {
-    let need_arrange = match arrange {
+/// `OrcaSlicer.cpp:1978,5051-5066`: whether the run arranges every loaded project.
+pub(super) fn arranges(is_bbl: bool, arrange: CliArrangeMode) -> bool {
+    match arrange {
         CliArrangeMode::Disable => false,
         CliArrangeMode::Force => true,
         CliArrangeMode::Auto => !is_bbl,
-    };
-    if need_arrange { 2 } else { 0 }
+    }
 }
 
 pub(super) fn saved_print_object_id(
     project: &Project,
     plate_members: bool,
 ) -> Result<u32, &'static str> {
-    if project.plates().len() != 1 {
-        return Err("sliced export requires one saved plate");
-    }
     let (volumes, instances) = validate_saved_objects(project, plate_members)?;
+    let split_extra: u32 = project
+        .objects()
+        .iter()
+        .map(crate::project::ProjectObject::split_allocation_extra)
+        .sum();
     Ok(print_object_id_for_plates(
         project.objects().len() as u32,
         volumes,
-        instances,
-        1,
+        instances + split_extra,
+        project.plates().len() as u32,
     ))
 }
 
@@ -62,9 +62,19 @@ pub(super) fn validate_saved_objects(
 }
 
 /// The CLI's first `PrintObject` ID after loading `objects` model objects with `volumes` volumes.
-pub fn print_object_id(objects: u32, volumes: u32, saved: bool) -> u32 {
-    // Direct paths carry one instance per object.
+pub fn print_object_id(
+    objects: u32,
+    volumes: u32,
+    saved: bool,
+    arrange_original_model: bool,
+) -> u32 {
+    // Direct paths carry one instance per object. The count includes the
+    // `Model original_model` default-constructed at OrcaSlicer.cpp:5619-5621
+    // in the `else if (need_arrange)` branch; when arrange does not run, its
+    // Model and ModelWipeTower members (two ObjectBase IDs, Model.hpp:1704,1753)
+    // are not allocated, independent of object or instance count.
     print_object_id_for_plates(objects, volumes, objects, u32::from(saved))
+        - if arrange_original_model { 0 } else { 2 }
 }
 
 pub(super) fn print_object_id_for_plates(
@@ -94,4 +104,10 @@ pub(super) fn print_object_id_for_plates(
     let slice_copy = model; // Default construct before copying IDs (OrcaSlicer.cpp:6466–6470).
     let print_object = 1; // Print::apply (PrintApply.cpp:1977).
     input + model_moves + initial_list + plate_preparation + slice_copy + print_object
+}
+
+// `OrcaSlicer.cpp:5619-5627`: the arrange branch default-constructs
+// `Model original_model`, allocating Model and ModelWipeTower ObjectBase IDs.
+pub(super) fn arranged_plate_object_offset(arranged: bool) -> u32 {
+    if arranged { 2 } else { 0 }
 }

@@ -27,8 +27,27 @@
 .notification.serious {
   border-left: 4px solid var(--danger);
 }
-.notification.serious p {
+.notification.serious p,
+.notification.error p {
   font-weight: 600;
+}
+.notification.error {
+  border-left: 4px solid var(--danger);
+}
+.notification-body {
+  display: grid;
+  gap: 4px;
+}
+.notification-link {
+  justify-self: start;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--accent, var(--text));
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+  pointer-events: auto;
 }
 .slice-warnings {
   display: grid;

@@ -128,7 +128,7 @@ pub(crate) fn write(
     let settings = project_settings::write_secure(raw)?;
     write_package(
         &objects,
-        settings,
+        (settings, &[]),
         None,
         (
             &project.documents().model_metadata,
@@ -139,9 +139,10 @@ pub(crate) fn write(
             None,
             None,
             None,
+            project.documents().project_presets.clone(),
             scene.cut_information()?,
         ),
-        Some(&scene),
+        (Some(&scene), false),
     )
 }
 
@@ -293,9 +294,6 @@ impl<'a> SceneLayout<'a> {
 /// A plater plate's keys: its dialogs' filament grouping and filament sequences over the source
 /// plate's (`bbs_3mf.cpp:8456-8482`, `:8507-8530`).
 fn edited_metadata<'a>(source: &'a [Metadata], plate: &crate::PlaterPlate) -> Cow<'a, [Metadata]> {
-    if plate.grouping.is_none() && plate.sequences.is_none() {
-        return Cow::Borrowed(source);
-    }
     let mut owned = source.to_vec();
     if let Some(grouping) = &plate.grouping {
         grouping.apply(&mut owned);
@@ -303,5 +301,6 @@ fn edited_metadata<'a>(source: &'a [Metadata], plate: &crate::PlaterPlate) -> Co
     if let Some(sequences) = &plate.sequences {
         sequences.apply(&mut owned);
     }
+    crate::project::plate_config::write_plate_spiral_mode(&mut owned, plate.spiral_mode);
     Cow::Owned(owned)
 }

@@ -142,7 +142,7 @@ fn scaled_option(
 }
 
 fn validate_non_negative(key: &str, value: f64) -> Result<(), SliceError> {
-    if value.is_finite() && value >= 0.0 {
+    if value.is_nan() || value >= 0.0 {
         Ok(())
     } else {
         Err(invalid(key))

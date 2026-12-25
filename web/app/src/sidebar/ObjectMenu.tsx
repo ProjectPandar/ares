@@ -6,10 +6,10 @@ import {
   changeInstances,
   deleteInstance,
   deleteObject,
-  dropObject,
   mirrorInstance,
   scaleToFit,
 } from "../state/plates";
+import { assembleAvailability, assembleSelection } from "../state/assemble";
 import { setAutoDrop, setPrintable, toggleAutoDrop, togglePrintable } from "../state/printable";
 import { useApp } from "../state/store";
 import { sameTarget } from "../state/filamentAssignment";
@@ -18,6 +18,7 @@ import { FilamentAssignment } from "./FilamentAssignment";
 import { ObjectFlushOptions } from "./ObjectFlushOptions";
 import { ObjectMenuAlignDistribute } from "./ObjectMenuAlignDistribute";
 import { ObjectMenuFillBed } from "./ObjectMenuFillBed";
+import { DropItem, VolumeDropItems, useDropMenu } from "./ObjectMenuDrop";
 import { ObjectMenuSplit } from "./ObjectMenuSplit";
 
 /** MenuFactory::append_menu_item_transform's mirror items (GUI_Factories.cpp:1353-1363). */
@@ -123,6 +124,8 @@ export function ObjectMenu({
       stale = true;
     };
   }, [plater, object, wholeObject]);
+  const drop = useDropMenu(plater, sceneObjects, targets, volume, onClose);
+  const dropDisabled = slicing || !drop.dropEnabled || drop.dropSelection.length === 0;
   useEffect(() => {
     const close = (event: Event) => {
       if (event instanceof KeyboardEvent ? event.key === "Escape" : !menu.current?.contains(event.target as Node))
@@ -253,18 +256,7 @@ export function ObjectMenu({
             Center
           </button>
           {/* MenuFactory::append_menu_item_drop (GUI_Factories.cpp:2478-2496). */}
-          <button
-            type="button"
-            role="menuitem"
-            title="Drop the selected object onto its plate"
-            disabled={slicing || object < 0}
-            onClick={() => {
-              onClose();
-              void dropObject(object);
-            }}
-          >
-            Drop
-          </button>
+          <DropItem disabled={dropDisabled} onDrop={drop.onDropSelection} />
           {/* MenuFactory::append_menu_item_scale_selection_to_fit_print_volume (GUI_Factories.cpp:1189-1193, :1732). */}
           <button
             type="button"
@@ -309,10 +301,34 @@ export function ObjectMenu({
           </button>
         </>
       )}
+      {drop.allVolumes && (
+        <VolumeDropItems
+          slicing={slicing}
+          canDrop={drop.dropEnabled}
+          onClose={onClose}
+          parts={drop.volumeParts}
+          objects={targets.length > 1 ? drop.volumeObjects : []}
+          autoDrop={drop.volumeAutoDrop}
+        />
+      )}
       {parts && multiObjects.length <= 1 && (
         <ObjectMenuAlignDistribute parts={parts} slicing={busy} onClose={onClose} />
       )}
       {singleTarget && <ObjectMenuSplit target={singleTarget} disabled={busy} onClose={onClose} />}
+      {volume === undefined && targets.length > 1 && assembleAvailability(scene ?? null, targets) && (
+        <button
+          type="button"
+          role="menuitem"
+          title="Assemble the selected objects into an object with multiple parts"
+          disabled={slicing}
+          onClick={() => {
+            onClose();
+            void assembleSelection();
+          }}
+        >
+          Assemble
+        </button>
+      )}
       {multiObjects.length > 1 && (
         <>
           {/* MenuFactory::append_menu_item_center in multi_selection_menu (GUI_Factories.cpp:2224). */}
@@ -328,6 +344,8 @@ export function ObjectMenu({
           >
             Center
           </button>
+          {/* MenuFactory::append_menu_item_drop in multi_selection_menu (GUI_Factories.cpp:2225). */}
+          <DropItem disabled={dropDisabled} onDrop={drop.onDropSelection} />
           {/* MenuFactory::append_menu_item_set_printable (GUI_Factories.cpp:2640-2665):
               the value is the negation of all-printable over the selection. */}
           <button

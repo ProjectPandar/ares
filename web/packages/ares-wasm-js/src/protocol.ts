@@ -1,6 +1,7 @@
 import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { ClipboardEdit } from "./clipboardProtocol.js";
 import type { CutEdit } from "./cutProtocol.js";
+import type { DropEdit } from "./dropProtocol.js";
 import type { PlateTicks } from "./layerTicks.js";
 import type { PaintPress } from "./platerPaint.js";
 import type {
@@ -13,8 +14,8 @@ import type {
   PresetKind,
   LayerHeightProfileEdit,
   CoordinateType,
+  InstanceKey,
   ScaleEdit,
-  SlicingStatus,
 } from "./types.js";
 
 import type { CatalogAmsRequest, FilamentSlotState } from "./amsSync.js";
@@ -28,6 +29,7 @@ type Vec3 = [number, number, number];
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
 export type { PlaterAlignEdit } from "./alignProtocol.js";
+export type { DropEdit } from "./dropProtocol.js";
 
 /** One plater session edit; `object` and `instance` index `Scene.objects` and its `instances`. */
 export type PlaterEdit =
@@ -58,18 +60,19 @@ export type PlaterEdit =
   | { op: "selectPlate"; index: number }
   | { op: "increaseInstances" | "decreaseInstances"; object: number; num: number }
   | { op: "deleteObject"; object: number }
-  | { op: "splitToObjects"; object: number }
+  | { op: "splitToObjects"; object: number; keepZ: boolean }
   | { op: "splitToParts"; object: number; volume: number }
   | { op: "centerObject"; object: number }
   | { op: "centerObjects"; objects: readonly number[] }
   | PlaterAlignEdit
   | { op: "fillBedWithCopies" | "fillBedWithInstances"; object: number; instance: number; settings: ArrangeSettings }
-  | { op: "dropObject"; object: number }
+  | DropEdit
   | { op: "togglePrintable"; object: number; instance: number | undefined }
   | { op: "setPrintable"; objects: readonly number[]; value: boolean }
   | { op: "toggleAutoDrop"; objects: readonly number[] }
   | { op: "setAutoDrop"; objects: readonly number[]; value: boolean }
   | ClipboardEdit
+  | { op: "assemble"; objects: readonly number[]; instances: readonly InstanceKey[] }
   | { op: "deleteInstance"; object: number; instance: number }
   | { op: "deleteAllObjects" }
   | { op: "deletePlateObjects" }
@@ -263,7 +266,13 @@ export type WorkerRequest =
   | { id: number; kind: "platerLayOnFacePlanes"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
   | { id: number; kind: "platerPlateTicks"; sessionId: number; plate: number }
-  | { id: number; kind: "platerEdit"; sessionId: number; edit: PlaterEdit }
+  | {
+      id: number;
+      kind: "platerEdit";
+      sessionId: number;
+      edit: PlaterEdit;
+      globalOverrides?: Record<string, string | string[]>;
+    }
   | {
       id: number;
       kind: "platerLayerHeightProfile";
@@ -320,6 +329,9 @@ export type WorkerRequest =
   | { id: number; kind: "platerPreview"; sessionId: number; plate: number }
   | { id: number; kind: "platerPlateFilamentGrouping"; sessionId: number; index: number }
   | { id: number; kind: "platerShowsFlushOptions"; sessionId: number; object: number }
+  | { id: number; kind: "platerCanDropObjects"; sessionId: number; selection: readonly InstanceKey[] }
+  | { id: number; kind: "platerWouldSplitLeaveFloatingParts"; sessionId: number; object: number }
+  | { id: number; kind: "platerCanDropParts"; sessionId: number; parts: readonly [number, number, number][] }
   | {
       id: number;
       kind: "platerSetPlateFilamentGrouping";
@@ -330,6 +342,21 @@ export type WorkerRequest =
     }
   | { id: number; kind: "platerPlateFilamentSequences"; sessionId: number; index: number }
   | { id: number; kind: "platerSetPlateFilamentSequences"; sessionId: number; index: number; sequences: string }
+  | {
+      id: number;
+      kind: "platerPlateSpiralMode";
+      sessionId: number;
+      index: number;
+      globalOverrides?: Record<string, string | string[]>;
+    }
+  | {
+      id: number;
+      kind: "platerSetPlateSpiralMode";
+      sessionId: number;
+      index: number;
+      value: boolean | undefined;
+      globalOverrides?: Record<string, string | string[]>;
+    }
   | { id: number; kind: "platerTakeSnapshot"; sessionId: number; snapshotId: number }
   | { id: number; kind: "platerLoadSnapshot"; sessionId: number; snapshotId: number }
   | { id: number; kind: "platerDropSnapshots"; sessionId: number; snapshotIds: number[] }
@@ -363,12 +390,4 @@ export type WorkerRequest =
       cachedColors?: boolean;
     };
 
-/** A request before the client assigns its `id`. */
-export type RequestBody = WorkerRequest extends infer R ? (R extends unknown ? Omit<R, "id"> : never) : never;
-
-export type WorkerResponse =
-  | { id: number; status: SlicingStatus }
-  | { id: number; ok: true; value: unknown }
-  | { id: number; ok: false; error: string }
-  // The module trapped: every open and later request fails with this text.
-  | { crash: string };
+export type { RequestBody, WorkerResponse } from "./workerMessages.js";

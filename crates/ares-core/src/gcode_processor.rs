@@ -351,7 +351,10 @@ pub struct SlicedArchive {
     pub(crate) print_sequence_by_object: bool,
     pub(crate) stl_model: Option<crate::project::export::SavedModel>,
     pub(crate) cli_plate_placement: crate::project::CliPlatePlacement,
+    pub(crate) project_presets: Vec<crate::project::ProjectPreset>,
     pub(crate) label_object_enabled: bool,
+    /// Object records carry the G-code object names (`bbs_3mf.cpp:8814-8824`).
+    pub(crate) gcode_object_names: bool,
     pub(crate) support_used: bool,
     pub(crate) bbl_printer: bool,
     pub(crate) saved_single_nozzle_filament_map: Option<Vec<i32>>,
@@ -377,7 +380,7 @@ pub struct ProcessedGCode {
     /// PrintObject step warnings from the slice, not GCodeProcessor data.
     pub warnings: Vec<crate::PrintWarning>,
     /// `Print::validate` warnings from the slice, in report order.
-    pub validation_warnings: Vec<String>,
+    pub validation_warnings: Vec<crate::ValidationWarning>,
     pub result: GCodeProcessorResult,
     /// `Print::print_statistics()` after export.
     pub print_statistics: PrintStatistics,

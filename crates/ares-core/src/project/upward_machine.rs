@@ -44,19 +44,10 @@ pub struct SavedPrinterIdentity {
 impl SavedPrinterIdentity {
     pub(crate) fn from_raw_settings(raw: &ProjectSettingsRaw) -> Result<Self, SliceError> {
         let fields = fields_from_raw(raw)?;
-        let group = fields
-            .inherits_group
-            .as_deref()
-            .filter(|group| group.len() >= 2)
-            .unwrap_or_default();
-        let system_name = group
-            .last()
-            .filter(|name| !name.is_empty())
-            .cloned()
-            .unwrap_or(fields.printer_settings_id);
+        let inherited = crate::profiles::SystemNames::from_raw(raw)?;
         Ok(Self {
             model: fields.printer_model,
-            system_name,
+            system_name: inherited.printer(&fields.printer_settings_id).to_owned(),
         })
     }
 }
@@ -68,7 +59,6 @@ struct MachineFields {
     printer_settings_id: String,
     print_settings_id: String,
     filament_settings_id: Vec<String>,
-    inherits_group: Option<Vec<String>>,
     upward_compatible_machine: Vec<String>,
 }
 
@@ -88,41 +78,25 @@ impl UpwardMachineSource {
         let Some(bytes) = read_optional(&mut archive, "Metadata/project_settings.config")? else {
             return Ok(None);
         };
-        let (raw, _) =
-            ProjectSettingsRaw::from_embedded_json(crate::profiles::without_utf8_bom(&bytes))
-                .map_err(|error| {
-                    SliceError::InvalidInput(format!("invalid machine source JSON: {error}"))
-                })?;
+        // bbs_3mf.cpp:2806-2810: the importer records a JSON parse/load error
+        // and continues with the empty embedded config, including when a
+        // valid JSON value has an unexpected type.
+        let raw = ProjectSettingsRaw::from_embedded_json(crate::profiles::without_utf8_bom(&bytes))
+            .map(|(raw, _)| raw)
+            .unwrap_or_default();
         Self::from_raw_settings(&raw).map(Some)
     }
 
     pub(super) fn from_raw_settings(raw: &ProjectSettingsRaw) -> Result<Self, SliceError> {
         let fields = fields_from_raw(raw)?;
-        let group = fields
-            .inherits_group
-            .as_deref()
-            .filter(|group| group.len() >= 2)
-            .unwrap_or_default();
-        let system_name = |identity, inherited: Option<&String>| {
-            inherited
-                .filter(|name| !name.is_empty())
-                .cloned()
-                .unwrap_or(identity)
-        };
-        let system_printer = system_name(fields.printer_settings_id.clone(), group.last());
-        let system_process = system_name(fields.print_settings_id, group.first());
+        let inherited = crate::profiles::SystemNames::from_raw(raw)?;
+        let system_printer = inherited.printer(&fields.printer_settings_id).to_owned();
+        let system_process = inherited.process(&fields.print_settings_id).to_owned();
         let system_filaments = fields
             .filament_settings_id
-            .into_iter()
+            .iter()
             .enumerate()
-            .map(|(slot, name)| {
-                system_name(
-                    name,
-                    group
-                        .get(1..group.len().saturating_sub(1))
-                        .and_then(|group| group.get(slot)),
-                )
-            })
+            .map(|(slot, name)| inherited.filament(slot, name).to_owned())
             .collect();
         Ok(Self {
             process_compatible: crate::project_slice::compatibility::reject_incompatible_process(

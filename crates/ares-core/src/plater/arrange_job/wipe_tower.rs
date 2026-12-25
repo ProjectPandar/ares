@@ -11,14 +11,14 @@ use super::{MAX_NUM_PLATES, needs_wipe_tower, prepare};
 use crate::SliceError;
 use crate::arrangement::imex_zones::ImexZoneLayout;
 use crate::arrangement::{ArrangeParams, ArrangePolygon};
-use crate::geometry::{ExPolygon, JoinType, Point, Polygon, offset_paths};
 use crate::options::{ProcessPrintSequence, ProcessTimelapseType};
 use crate::plater::PlaterSession;
-use crate::plater::plate_list::{Relocation, Towers};
+use crate::plater::plate_list::{Relocation, Towers, tower_seed_position};
+use crate::project_slice::gcode_emit::wipe_tower_estimate::auto_brim_by_height;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::{DynamicPrintConfig, get_at};
-use crate::project_slice::gcode_emit::wipe_tower_estimate::{
-    auto_brim_by_height, first_layer_outline, resolve_wipe_tower_type,
-};
+
+mod shown;
+use shown::{ShownTower, preview_box};
 
 /// `EPSILON` (`libslic3r.h`).
 const EPSILON: f64 = 1e-4;
@@ -60,110 +60,88 @@ pub(in crate::plater) fn set_at(values: &mut Vec<f64>, index: usize, value: f64)
     values[index] = value;
 }
 
-/// `GLCanvas3D::WipeTowerInfo` of a plate's tower volume: its box with the brim and the
-/// position clamped onto the plate.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct ShownTower {
-    bb: ([f64; 2], [f64; 2]),
-    pos: [f64; 2],
-}
-
-impl ShownTower {
-    /// `WipeTower::get_arrange_polygon` through `get_wipetower_arrange_poly`: a fixed virtual
-    /// item on bed 0 with a raised priority.
-    pub(super) fn arrange_polygon(&self) -> ArrangePolygon {
-        let scaled = |value: f64| (value / 1e-6) as i64;
-        let (min, max) = self.bb;
-        let contour = Polygon::new(vec![
-            Point::new(scaled(min[0]), scaled(min[1])),
-            Point::new(scaled(max[0]), scaled(min[1])),
-            Point::new(scaled(max[0]), scaled(max[1])),
-            Point::new(scaled(min[0]), scaled(max[1])),
-        ]);
-        ArrangePolygon {
-            poly: ExPolygon::new(contour, Vec::new()),
-            translation: Point::new(scaled(self.pos[0]), scaled(self.pos[1])),
-            name: "WipeTower".to_owned(),
-            is_virt_object: true,
-            is_wipe_tower: true,
-            priority: 1,
-            bed_idx: 0,
-            ..ArrangePolygon::default()
-        }
-    }
-}
-
-/// The 2D box of `load_wipe_tower_preview`'s shell, its height last: the `float` cube and, with a
-/// brim, the brim slab under the first-layer outline grown by it. `None` where no volume loads.
-fn preview_box(
-    config: &DynamicPrintConfig,
-    (width, depth, height): (f32, f32, f32),
-    brim: f32,
-) -> Option<([f32; 2], [f32; 2], f32)> {
-    if depth < 0.01 {
-        return None;
-    }
-    let height = if height == 0.0 { 0.1 } else { height };
-    let (mut min, mut max, mut top) = ([0.0_f32; 2], [width, depth], height);
-    if brim > 0.0 {
-        let outline = first_layer_outline(
-            config,
-            resolve_wipe_tower_type(config),
-            (f64::from(width), f64::from(depth), f64::from(height)),
-        );
-        let delta = (brim / 1e-6_f32) as i64 as f32;
-        let grown = offset_paths(std::slice::from_ref(&outline), delta, JoinType::Miter, 3.0)
-            .expect("brim outline");
-        let slab = grown.first().unwrap_or(&outline);
-        // `its_make_rib_brim`: no slab under an outline smaller than `scaled(EPSILON)`.
-        if slab.area() >= (EPSILON / 1e-6).trunc() {
-            for point in slab.points() {
-                let (x, y) = (point.x() as f32 * 1e-6_f32, point.y() as f32 * 1e-6_f32);
-                min = [min[0].min(x), min[1].min(y)];
-                max = [max[0].max(x), max[1].max(y)];
-            }
-            top = top.max(0.2);
-        }
-    }
-    Some((min, max, top))
-}
-
 impl PlaterSession {
-    /// `OrcaSlicer.cpp:5729-5812`: the CLI global loop for a loaded project.
-    /// Returns the fixed tower polygons and whether loaded positions were written.
+    /// Plate filament counts for `from_project` (`OrcaSlicer.cpp:5729-5735`):
+    /// `PartPlate::get_extruders_under_cli` (`PartPlate.cpp:3247-3430`) walks
+    /// `obj_to_instance_set`, which `load_from_3mf_structure` fills from the
+    /// loaded plate structure. Fresh CLI STL/OBJ/AMF/DRC/plain-3MF inputs have
+    /// no plate membership before arrange, so every plate counts 0; a saved
+    /// project counts only the instances its plate structure assigned.
+    fn cli_plate_filament_counts(
+        &self,
+        (config, zones): (&DynamicPrintConfig, &[ImexZoneLayout]),
+        count: usize,
+        saved_project: bool,
+    ) -> Result<Vec<i32>, SliceError> {
+        if !saved_project {
+            return Ok(vec![0; count]);
+        }
+        let mut counts = Vec::with_capacity(count);
+        for plate in 0..count {
+            let extruders =
+                self.plates
+                    .plate_extruders(plate, (&self.project, config, zones), true)?;
+            counts.push(extruders.len() as i32);
+        }
+        Ok(counts)
+    }
+
+    /// `OrcaSlicer.cpp:5729-5812`: the CLI global loop for a loaded project or
+    /// plain input. Returns the fixed tower polygons and whether positions were written.
     pub(super) fn cli_project_wipe_towers(
         &self,
         (config, zones): (&DynamicPrintConfig, &[ImexZoneLayout]),
         positions: &mut TowerPositions,
+        saved_project: bool,
     ) -> Result<(Vec<ArrangePolygon>, bool), SliceError> {
         let mut items = Vec::new();
         let count = self.plates.plates.len();
         if count == 0 {
             return Ok((items, false));
         }
-        let mut counts = Vec::with_capacity(count);
-        for plate in 0..count {
-            counts.push(
-                self.plates
-                    .plate_extruders(plate, (&self.project, config, zones), true)?
-                    .len() as i32,
-            );
-        }
+        let used = self.project.cli_used_filaments().len();
+        let from_project = used == 0;
+        let counts = if from_project {
+            self.cli_plate_filament_counts((config, zones), count, saved_project)?
+        } else {
+            vec![used as i32; count]
+        };
         let max_count = counts.iter().copied().max().unwrap_or(0);
         let settings = self.project.settings();
         let smooth = settings.process.print.timelapse_type == ProcessTimelapseType::Smooth;
         let by_object = settings.process.print.print_sequence == ProcessPrintSequence::ByObject;
         let allowed = config.option("enable_prime_tower").bool() && (smooth || !by_object);
-        let needs =
-            |filament_count: i32| allowed && (filament_count > 1 || (filament_count > 0 && smooth));
+        let needs = |filament_count: i32| {
+            if from_project {
+                allowed && (filament_count > 1 || (filament_count > 0 && smooth))
+            } else {
+                filament_count > 0
+            }
+        };
         if settings.printer.remaining.belt_printer.0 || !needs(max_count) {
             return Ok((items, false));
         }
+        let mut seed = if from_project {
+            None
+        } else {
+            let brim = config.option("prime_tower_brim_width").float() as f32;
+            let is_i3 = config.option("printer_structure").key() == "i3";
+            Some(tower_seed_position(
+                is_i3,
+                if brim < 0.0 { 8.0 } else { brim },
+            ))
+        };
         for bed in 0..MAX_NUM_PLATES as usize {
             let valid = bed.min(count - 1);
             let extruder_size = counts.get(bed).copied().unwrap_or(max_count) as usize;
             if !needs(extruder_size as i32) {
                 continue;
+            }
+            if bed < count
+                && let Some(seed_pos) = seed
+            {
+                set_at(&mut positions.0, valid, seed_pos[0]);
+                set_at(&mut positions.1, valid, seed_pos[1]);
             }
             let towers = Towers {
                 plates: &self.plates,
@@ -172,11 +150,15 @@ impl PlaterSession {
                 positions: (&positions.0, &positions.1),
                 zones,
             };
-            let (mut item, fitted, _) =
-                towers.polygon((valid, valid), extruder_size, true, None)?;
+            let (mut item, fitted, _) = if from_project {
+                towers.polygon((valid, valid), extruder_size, true, None)?
+            } else {
+                towers.polygon_from_count(valid, extruder_size)?
+            };
             if bed < count {
                 set_at(&mut positions.0, valid, fitted[0]);
                 set_at(&mut positions.1, valid, fitted[1]);
+                seed = seed.map(|_| fitted);
             }
             item.bed_idx = bed as i32;
             items.push(item);
@@ -265,7 +247,13 @@ impl PlaterSession {
                 footprint.depth as f32,
                 footprint.height as f32,
             );
-            let Some((min, max, top)) = preview_box(config, size, footprint.brim_width as f32)
+            let is_bbl = crate::print::validate::project_is_bbl(
+                self.project.settings(),
+                &self.project.documents().project_settings_raw,
+                None,
+            )?;
+            let Some((min, max, top)) =
+                preview_box(config, size, footprint.brim_width as f32, is_bbl)
             else {
                 continue;
             };

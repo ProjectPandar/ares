@@ -19,19 +19,38 @@ pub(in crate::project_slice::gcode_emit) fn select(
     );
     state.extruders.set_requested(filament);
     state.options = MotionOptions::from_traversal(traversal, registered);
+    // `set_extruder` does not re-apply m_config's object or region
+    // config; restore the retained state at the writer's new nozzle
+    // column instead of leaving the global defaults from `from_traversal`.
+    if let Some(source_object_index) = state.motion_object
+        && let Some(resolved) = traversal
+            .resolved
+            .objects
+            .iter()
+            .find(|object| object.source_object_index == source_object_index)
+    {
+        state.apply_resolved_object(traversal, resolved);
+    }
+    if let Some((object_index, region_index)) = state.active_region {
+        if let Some(region) = traversal
+            .objects
+            .get(object_index)
+            .and_then(|object| object.regions().get(region_index))
+        {
+            state.apply_region(traversal, object_index, region_index, &region.options);
+        } else {
+            state.reset_region(traversal);
+        }
+    } else {
+        state.current_seam_gap = traversal.resolved.views.full.process.region.seam_gap;
+    }
     state.extruder_offset = super::super::offset::extruder(traversal, registered);
     state.offset = (
         state.origin.0 - state.extruder_offset.0,
         state.origin.1 - state.extruder_offset.1,
     );
     state.extruder_selected = true;
-    let config = &traversal.resolved.views.full;
-    let is_bbl = config
-        .printer
-        .remaining
-        .printer_model
-        .0
-        .starts_with("Bambu Lab");
+    let is_bbl = traversal.resolved.is_bbl;
     let layer_id = i32::try_from(state.layer_chunk_index).unwrap_or(i32::MAX);
     let hotend = state.placeholder_hotend_id(is_bbl, filament, layer_id);
     let nozzle = state.placeholder_nozzle_id(filament, layer_id);

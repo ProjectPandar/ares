@@ -1,6 +1,6 @@
 import type { PlaterEdit, WorkerRequest } from "./protocol.js";
 import type { PlaterClipboard, PlaterSession, PlaterSnapshot } from "./wasm/ares_wasm.js";
-import { dropPlateViewers } from "./workerViewer.js";
+import { dropPlateViewer, dropPlateViewers } from "./workerViewer.js";
 
 /** Applies one `platerEdit` request to its session. */
 export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: PlaterClipboard) {
@@ -73,7 +73,7 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
     case "deleteObject":
       return session.deleteObject(edit.object);
     case "splitToObjects":
-      return session.splitToObjects(edit.object);
+      return session.splitToObjects(edit.object, edit.keepZ);
     case "splitToParts":
       return session.splitToParts(edit.object, edit.volume);
     case "centerObject":
@@ -124,8 +124,10 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.fillBedWithCopies(edit.object, edit.instance, JSON.stringify(edit.settings));
     case "fillBedWithInstances":
       return session.fillBedWithInstances(edit.object, edit.instance, JSON.stringify(edit.settings));
-    case "dropObject":
-      return session.dropObject(edit.object);
+    case "dropObjects":
+      return session.dropObjects(Uint32Array.from(edit.selection.flat()));
+    case "dropParts":
+      return session.dropParts(Uint32Array.from(edit.parts.flat()));
     case "togglePrintable":
       return session.togglePrintable(edit.object, edit.instance);
     case "setPrintable":
@@ -140,6 +142,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.cutSelection(Uint32Array.from(edit.selection.flat()), clipboard);
     case "deleteSelection":
       return session.deleteSelection(Uint32Array.from(edit.selection.flat()));
+    case "assemble":
+      return session.assemble(Uint32Array.from(edit.objects), Uint32Array.from(edit.instances.flat()));
     case "pasteClipboard":
       return session.pasteClipboard(clipboard);
     case "cloneObjects":
@@ -252,4 +256,19 @@ function distributeTypeCode(distributeType: "x" | "y" | "z"): 0 | 1 | 2 {
     case "z":
       return 2;
   }
+}
+
+/** Applies one `platerEdit` request to its session and returns the new layout. */
+export function handlePlaterEdit(
+  request: Extract<WorkerRequest, { kind: "platerEdit" }>,
+  sessions: Map<number, PlaterSession>,
+  clipboard: () => PlaterClipboard,
+): [unknown, Transferable[]] {
+  const session = sessions.get(request.sessionId)!;
+  if (request.globalOverrides) session.setGlobalProcessOverrides(JSON.stringify(request.globalOverrides));
+  applyEdit(session, request.edit, clipboard());
+  // A tick change invalidates its own plate's slice alone (Plater.cpp:8205-8210).
+  if (request.edit.op === "setPlateTicks") dropPlateViewer(request.sessionId, request.edit.plate + 1, true);
+  else if (request.edit.op !== "copySelection") dropPlateViewers(request.sessionId);
+  return [JSON.parse(session.layout()), []];
 }

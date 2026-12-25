@@ -1,21 +1,178 @@
-use ares_core::{PrintWarning, SlicingNotificationType, WarningLevel};
-use serde_json::json;
+use std::{cell::RefCell, fmt, rc::Rc};
+
+use ares_core::{
+    ObjectRef, PrintWarning, SliceError, SlicingNotificationType, ValidationWarning, WarningLevel,
+    WarningLink,
+};
+use serde_json::{Map, Value, json};
+
+/// Validation failure exposed to wasm callers: the unchanged error message
+/// plus Native's link target and the warnings collected before the error.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SliceFailure {
+    pub message: String,
+    pub target: Option<WarningLink>,
+    pub warnings: Vec<ValidationWarning>,
+}
+
+impl SliceFailure {
+    pub fn from_error(error: SliceError) -> Self {
+        Self::from_error_and_warnings(error, Vec::new())
+    }
+
+    pub(crate) fn from_error_and_warnings(
+        error: SliceError,
+        collected: Vec<ValidationWarning>,
+    ) -> Self {
+        let warnings = if error.validation_warnings().is_empty() {
+            collected
+        } else {
+            error.validation_warnings().to_vec()
+        };
+        Self {
+            message: error.to_string(),
+            target: error.warning_link().cloned(),
+            warnings,
+        }
+    }
+
+    /// `{message, target?, warnings}` JSON, matching the warning records.
+    pub fn json(&self) -> String {
+        let mut map = Map::new();
+        map.insert("message".to_owned(), Value::String(self.message.clone()));
+        if let Some(target) = &self.target {
+            map.insert("target".to_owned(), target_json(target));
+        }
+        map.insert(
+            "warnings".to_owned(),
+            Value::Array(
+                self.warnings
+                    .iter()
+                    .map(validation_record)
+                    .collect::<Vec<_>>(),
+            ),
+        );
+        Value::Object(map).to_string()
+    }
+
+    pub(crate) fn js_value(&self) -> wasm_bindgen::JsValue {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let error = js_sys::Error::new(&self.message);
+            let _ = js_sys::Reflect::set(
+                &error,
+                &wasm_bindgen::JsValue::from_str("failure"),
+                &wasm_bindgen::JsValue::from_str(&self.json()),
+            );
+            error.into()
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            wasm_bindgen::JsValue::from_str(&self.message)
+        }
+    }
+}
+
+impl From<SliceError> for SliceFailure {
+    fn from(error: SliceError) -> Self {
+        Self::from_error(error)
+    }
+}
+
+impl From<String> for SliceFailure {
+    fn from(message: String) -> Self {
+        Self {
+            message,
+            target: None,
+            warnings: Vec::new(),
+        }
+    }
+}
+
+impl fmt::Display for SliceFailure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for SliceFailure {}
+
+/// Collects validation advisories through `SlicerContext::with_validation_warning`
+/// so a later slice failure can keep them in its `SliceFailure`.
+pub(crate) struct ValidationCollector(Rc<RefCell<Vec<ValidationWarning>>>);
+
+impl ValidationCollector {
+    pub(crate) fn new() -> (Self, impl FnMut(&ValidationWarning) + 'static) {
+        let collected = Rc::new(RefCell::new(Vec::new()));
+        let callback = {
+            let collected = Rc::clone(&collected);
+            move |warning: &ValidationWarning| collected.borrow_mut().push(warning.clone())
+        };
+        (Self(collected), callback)
+    }
+
+    pub(crate) fn failure(&self, error: SliceError) -> SliceFailure {
+        SliceFailure::from_error_and_warnings(error, self.0.borrow().clone())
+    }
+}
 
 /// Serializes the core warnings for `SliceResult.warnings` without changing their order.
-pub(crate) fn json(warnings: &[PrintWarning], validation_warnings: &[String]) -> String {
+pub(crate) fn json(warnings: &[PrintWarning], validation_warnings: &[ValidationWarning]) -> String {
     let mut records = Vec::with_capacity(validation_warnings.len() + warnings.len());
-    for message in validation_warnings {
-        records.push(json!({ "kind": "validation", "message": message }));
+    records.extend(validation_warnings.iter().map(validation_record));
+    records.extend(warnings.iter().map(slicing_record));
+    Value::Array(records).to_string()
+}
+
+fn validation_record(warning: &ValidationWarning) -> Value {
+    let mut map = Map::new();
+    map.insert("kind".to_owned(), Value::String("validation".to_owned()));
+    map.insert("message".to_owned(), Value::String(warning.message.clone()));
+    if let Some(link) = &warning.link {
+        map.insert("target".to_owned(), target_json(link));
     }
-    for warning in warnings {
-        records.push(json!({
-            "kind": "slicing",
-            "level": level(warning.level),
-            "messageType": message_type(warning.message_type),
-            "message": warning.message,
-        }));
+    Value::Object(map)
+}
+
+fn slicing_record(warning: &PrintWarning) -> Value {
+    let mut map = Map::new();
+    map.insert("kind".to_owned(), Value::String("slicing".to_owned()));
+    map.insert(
+        "level".to_owned(),
+        Value::String(level(warning.level).to_owned()),
+    );
+    map.insert(
+        "messageType".to_owned(),
+        Value::String(message_type(warning.message_type).to_owned()),
+    );
+    map.insert("message".to_owned(), Value::String(warning.message.clone()));
+    if let Some(link) = &warning.link {
+        map.insert("target".to_owned(), target_json(link));
     }
-    serde_json::to_string(&records).expect("warnings serialize")
+    Value::Object(map)
+}
+
+fn object_json(object: &ObjectRef) -> Value {
+    let mut map = Map::new();
+    map.insert("objectId".to_owned(), json!(object.object_id));
+    if let Some(instance_id) = object.instance_id {
+        map.insert("instanceId".to_owned(), json!(instance_id));
+    }
+    map.insert("objectName".to_owned(), Value::String(object.name.clone()));
+    Value::Object(map)
+}
+
+fn target_json(link: &WarningLink) -> Value {
+    let mut map = Map::new();
+    if let Some(object) = &link.object
+        && let Value::Object(fields) = object_json(object)
+    {
+        map.extend(fields);
+    }
+    if let Some(option_key) = &link.option_key {
+        map.insert("optionKey".to_owned(), Value::String(option_key.clone()));
+    }
+    Value::Object(map)
 }
 
 fn level(level: WarningLevel) -> &'static str {

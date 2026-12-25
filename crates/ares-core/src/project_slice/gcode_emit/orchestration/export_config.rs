@@ -7,6 +7,7 @@ pub(super) fn build(
     (archive, archive_facts): (Option<ArchiveSource>, Option<&ArchivePlate>),
     compat_temperatures: (i32, i32),
 ) -> Result<Option<Vec<u8>>, SliceError> {
+    let is_bbl = traversal.resolved.is_bbl;
     Ok(
         if traversal
             .resolved
@@ -24,8 +25,8 @@ pub(super) fn build(
         ) && let Some(base) = traversal.config_block.as_deref()
             && let Some(patched) = crate::options::config_block_with_compat_temperatures(
                 base,
-                &traversal.resolved.views,
                 compat_temperatures,
+                is_bbl,
             )
         {
             Some(patched)
@@ -41,7 +42,7 @@ pub(super) fn build(
                     traversal.project.documents().config_composer,
                 ),
                 traversal.project.current_plate_index(),
-                Some(compat_temperatures),
+                (Some(compat_temperatures), is_bbl),
                 &mut export_config,
             )?;
             Some(export_config)

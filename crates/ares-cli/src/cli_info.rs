@@ -2,7 +2,7 @@
 //! prints each loaded object's `ModelObject::print_info` text
 //! (`OrcaSlicer.cpp:6335-6340`, `Model.cpp:2564-2603`) and records success.
 
-use std::{fs, io, io::Write, path::Path, sync::Arc};
+use std::{io, io::Write, path::Path};
 
 use crate::{
     args::DirectSliceArgs,
@@ -37,6 +37,35 @@ fn project_load_failure(
     )
 }
 
+/// The project of one STL, its loaded presets checked as `OrcaSlicer.cpp:2418-3003` does.
+fn stl_info_project(
+    (model, filename): (ares_core::CliModel, &str),
+    loaded: Option<&(ExportPresets, ares_core::ConfigOverrides)>,
+) -> Result<ares_core::Project, ares_core::SliceError> {
+    let Some((presets, overrides)) = loaded else {
+        return ares_core::load_cli_inspect_project_from_models(
+            vec![model],
+            &[filename],
+            (&[], &[]),
+            &ares_core::ConfigOverrides::default(),
+            ares_core::CliInspectOptions::default(),
+        );
+    };
+    ares_core::load_cli_inspect_project_from_models(
+        vec![model],
+        &[filename],
+        (
+            &as_load_settings_files(&presets.settings),
+            &as_load_settings_files(&presets.filaments),
+        ),
+        overrides,
+        ares_core::CliInspectOptions {
+            loaded_sources: Some(&presets.sources),
+            ..Default::default()
+        },
+    )
+}
+
 pub(super) fn print_text(text: &str) -> Result<(), CliFailure> {
     let mut stdout = io::BufWriter::new(io::stdout().lock());
     stdout.write_all(text.as_bytes())?;
@@ -61,7 +90,6 @@ fn export_settings_stdout_conflict(args: &DirectSliceArgs) -> Option<CliFailure>
 
 pub(super) async fn dispatch_none(
     mut direct: DirectSliceArgs,
-    order: (bool, bool),
     warnings: &mut crate::PositionalWarnings,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
@@ -112,9 +140,9 @@ pub(super) async fn dispatch_none(
     }
     match direct.export_3mf.clone().as_deref() {
         Some(output) => {
-            crate::export_3mf::run_direct(&mut direct, output, warnings, order.0, admission).await
+            crate::export_3mf::run_direct(&mut direct, output, warnings, admission).await
         }
-        None => crate::direct_stl::run(&mut direct, order.0, order.1, warnings, admission).await,
+        None => crate::direct_stl::run(&mut direct, warnings, admission).await,
     }
 }
 
@@ -125,12 +153,48 @@ fn info_text(
     let output = args.outputdir.clone().unwrap_or_default();
     let report = output.join("result.json");
     let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
-    let mut loaded = None;
-    let mut text = String::new();
-    let mut upward_report = Vec::new();
+    let has_stl = args
+        .inputs
+        .iter()
+        .any(|path| crate::input_extension(path).as_deref() == Some("stl"));
+    let loaded = if has_presets {
+        let presets = if has_stl {
+            ExportPresets::load_stl(args, &report, None)?
+        } else {
+            let mut ctx = crate::preset_sources::PresetReadContext::new(
+                &report,
+                Some(&mut args.diagnostics),
+                None,
+            );
+            ExportPresets::load(
+                args.datadir.as_deref(),
+                args.load_settings.as_deref().unwrap_or_default(),
+                args.load_filaments.as_deref().unwrap_or_default(),
+                &mut ctx,
+            )?
+        };
+        presets.validate(&report)?;
+        has_stl.then(|| (presets, args.print_overrides.clone()))
+    } else {
+        None
+    };
+    let upward_report = if let Some(project) = admission.project() {
+        let source = project.upward_source().map_err(|error| {
+            slice_error_to_failure(
+                error,
+                &report,
+                #[cfg(target_os = "linux")]
+                0,
+            )
+        })?;
+        crate::compatible_machine::export_upward(source, None)?
+    } else {
+        Vec::new()
+    };
+    let models = admission.take_models(&report)?;
     let input_paths = args.inputs.clone();
-    for index in (0..input_paths.len()).rev() {
-        let input_path = &input_paths[index];
+    let mut text = String::new();
+    for (model, input_path) in models.into_iter().zip(input_paths.iter()).rev() {
         let filename = input_path
             .file_name()
             .and_then(|name| name.to_str())
@@ -150,83 +214,22 @@ fn info_text(
                 &report,
             )
         };
-        let extension = crate::input_extension(input_path);
-        let (preloaded_bytes, preloaded_project) =
-            if index == 0 && extension.as_deref() == Some("3mf") {
-                admission.take_with_bytes()
-            } else {
-                (None, None)
-            };
-        let input_arc = match preloaded_bytes {
-            Some(bytes) => bytes,
-            None => Arc::new(fs::read(input_path).map_err(|error| {
-                if error.kind() == io::ErrorKind::NotFound {
-                    CliFailure::missing_input(
-                        input_path,
-                        #[cfg(target_os = "linux")]
-                        &output.join("plate_1.gcode"),
-                    )
-                } else {
-                    error.into()
-                }
-            })?),
-        };
-        let input = input_arc.as_slice();
-        if extension.as_deref() == Some("stl") && has_presets && loaded.is_none() {
-            let presets = ExportPresets::load_stl(args, &report)?;
-            presets.validate(&report)?;
-            let overrides = args.print_overrides.clone();
-            loaded = Some((presets, overrides));
-        }
-        match extension.as_deref() {
-            Some("3mf") => {
-                let mut opened = match preloaded_project {
-                    Some(project) => project,
-                    None => ares_core::CliPresetProject::open_3mf(
-                        input_arc.clone(),
-                        args.allow_newer_file,
-                    )
-                    .map_err(load_error)?,
-                };
-                let source = opened.upward_source().map_err(|error| {
-                    slice_error_to_failure(
-                        error,
-                        &report,
-                        #[cfg(target_os = "linux")]
-                        0,
-                    )
-                })?;
-                upward_report = crate::compatible_machine::export_upward(source, None)?;
+        match model {
+            ares_core::CliModel::Saved(mut project)
+            | ares_core::CliModel::Plain(mut project, _) => {
                 let transforms = args.saved_transform.ordered();
                 if !transforms.is_empty() {
-                    opened
-                        .project_mut()
-                        .unwrap()
+                    project
                         .apply_cli_saved_transforms(None, transforms)
                         .map_err(load_error)?;
                 }
-                for object in opened.project().unwrap().objects() {
+                for object in project.objects() {
                     text.push_str(&object.print_info_for_source(filename).map_err(info_error)?);
                 }
             }
-            Some("stl") => {
-                let mut project = match loaded.as_ref() {
-                    Some((presets, overrides)) => {
-                        let settings = as_load_settings_files(&presets.settings);
-                        let filaments = as_load_settings_files(&presets.filaments);
-                        ares_core::load_cli_inspect_project_with_overrides(
-                            &[(input, filename)],
-                            Some(&presets.sources),
-                            &settings,
-                            &filaments,
-                            overrides,
-                        )
-                    }
-                    None => {
-                        ares_core::load_cli_inspect_project(&[(input, filename)], None, &[], &[])
-                    }
-                }
-                .map_err(|error| project_load_failure(error, &mut args.diagnostics, &report))?;
+            model @ ares_core::CliModel::Stl(_) => {
+                let mut project = stl_info_project((model, filename), loaded.as_ref())
+                    .map_err(|error| project_load_failure(error, &mut args.diagnostics, &report))?;
                 project.add_default_instances();
                 text.push_str(&project.print_info_text().map_err(info_error)?);
             }
@@ -238,16 +241,6 @@ fn info_text(
                 ));
             }
         }
-    }
-    if has_presets && loaded.is_none() {
-        ExportPresets::load(
-            args.datadir.as_deref(),
-            args.load_settings.as_deref().unwrap_or_default(),
-            args.load_filaments.as_deref().unwrap_or_default(),
-            &report,
-            Some(&mut args.diagnostics),
-        )?
-        .validate(&report)?;
     }
     crate::failure::technology_without_presets(args, &report)?;
     Ok((text, upward_report))

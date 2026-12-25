@@ -29,7 +29,7 @@ pub(super) fn load(
     }
     if extension.is_some_and(|ext| ext.eq_ignore_ascii_case("3mf")) {
         if is_saved_project(input, filename) {
-            return saved::saved_project(input, unit, repair_saved_volumes, presets);
+            return saved::saved_project(input, filename, unit, repair_saved_volumes, presets);
         }
         return plain(input, filename, unit);
     }
@@ -134,6 +134,43 @@ fn mesh_model(mesh: &Mesh, shift: [f64; 3]) -> crate::Model {
     crate::Model::new(crate::InputFormat::ThreeMf, triangles)
 }
 
+pub(super) fn load_imported_stl(
+    model: &crate::ImportedStl,
+    filename: &str,
+    unit: Option<StlUnit>,
+) -> Result<Mesh, SliceError> {
+    let volume = model.volume();
+    let mesh = volume.mesh();
+    let matrix = volume.transform().to_column_major();
+    let center = [matrix[12], matrix[13], matrix[14]];
+    let vertices = mesh
+        .vertices()
+        .iter()
+        .map(|point| {
+            [
+                (point.x + center[0]) as f32,
+                (point.y + center[1]) as f32,
+                (point.z + center[2]) as f32,
+            ]
+        })
+        .collect();
+    let faces = mesh
+        .triangles()
+        .iter()
+        .map(|face| face.map(|index| index as usize))
+        .collect();
+    let mut out = Mesh::imported(filename.to_owned(), vertices, faces, [0.0; 3])?;
+    if let Some(unit) = unit {
+        let scale = unit.millimeter_scale();
+        for point in &mut out.vertices {
+            *point = point.map(|value| value * scale);
+        }
+        out.center = out.center.map(|value| value * f64::from(scale));
+        out.unit_converted = true;
+    }
+    Ok(out)
+}
+
 fn stl(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Mesh, SliceError> {
     let loaded = load_stl_export_model(input, filename)?;
     mesh_from_model(&loaded, filename, unit)
@@ -186,6 +223,7 @@ fn plain(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Vec<Mesh
     let PreparedPlain {
         project,
         bbl_family,
+        published,
         settings_parse_error,
         ..
     } = prepare_plain(input, filename)?;
@@ -195,7 +233,7 @@ fn plain(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Vec<Mesh
         .iter()
         .enumerate()
         .map(|(index, object)| {
-            let loaded = plain_loaded_object(object, ground)?;
+            let loaded = plain_loaded_object(object, ground && !published)?;
             if !object.name().is_empty() && !leaf_name(object.name()) {
                 return Err(unsupported("STL export requires safe named 3MF objects"));
             }

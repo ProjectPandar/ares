@@ -36,6 +36,7 @@ pub(crate) enum SavedArchiveConfig {
 pub(crate) struct ArchivePlate {
     pub(crate) source: ArchiveSource,
     pub(crate) cli_plate_placement: crate::project::CliPlatePlacement,
+    pub(crate) project_presets: Vec<crate::project::ProjectPreset>,
     pub(crate) objects: Vec<crate::SlicedArchiveObject>,
     pub(crate) plate_instances: Vec<crate::gcode_processor::PlateInstance>,
     pub(crate) layer_count: usize,
@@ -44,6 +45,7 @@ pub(crate) struct ArchivePlate {
     pub(crate) filament_id: String,
     pub(crate) nozzle_diameter: f32,
     pub(crate) label_object_enabled: bool,
+    pub(crate) gcode_object_names: bool,
     pub(crate) support_used: bool,
     pub(crate) bbl_printer: bool,
     pub(crate) saved_single_nozzle_filament_map: Option<Vec<i32>>,
@@ -121,6 +123,7 @@ pub(crate) fn slice_source_to_sink(
             }
             perimeters::prepare_post_layer_region_perimeters(
                 ProjectSource {
+                    filename: "",
                     sliced_plate: report,
                     validate_post_process: project.validate_post_process
                         && context.normative_check(),
@@ -157,6 +160,7 @@ fn slice_source_inner(
             }
             perimeters::prepare_post_layer_region_perimeters(
                 ProjectSource {
+                    filename: "",
                     sliced_plate: report,
                     validate_post_process: project.validate_post_process
                         && context.normative_check(),

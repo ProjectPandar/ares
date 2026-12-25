@@ -46,6 +46,7 @@
                         max_layer_z,
                         origin,
                         bed_cache: &mut bed_cache,
+                        previous_boundary: previous_boundary.clone(),
                     },
                 )?;
                 fan_chunks.record_direct(
@@ -81,7 +82,7 @@
         slicer.set_status(80, format_args!("Generating G-code: layer {status_layer}"), 0);
         slicer.check_canceled()?;
         if tool_ordering.tools_for_layer(group_z).is_empty() {
-            cooling.empty_layer(output, cooling_layer_index, group_end == merged.len());
+            cooling_result::empty_layer(&mut cooling, &mut fan_chunks, output, cooling_layer_index, group_end == merged.len());
             continue;
         }
         // GCode.cpp:4559-4594 selects the first object layer in source order,
@@ -93,21 +94,25 @@
             .unwrap_or(&entries[0])
             .object_index;
         let layer_config = &traversal.print_object_config(layer_object).0.object;
-        state.apply_object_config(layer_config);
+        state.apply_object_only(traversal, layer_object);
         entries.sort_by_key(|entry| print_position[entry.object_index]);
         max_layer_z = max_layer_z.max(f64::from(group_z as f32));
         // Chunk-wide inputs for the external motion planner
         // (`get_perimeter_spacing_external` averages the perimeter
         // spacing over every object with slices at this print z,
         // `AvoidCrossingPerimeters.cpp:511-529`).
-        let (chunk_slices, chunk_perimeter_spacing) = group::geometry(traversal, &entries);
-        let chunk_slices: std::rc::Rc<[crate::geometry::ExPolygon]> = chunk_slices.into();
+        let chunk_perimeter_spacing = group::spacing(traversal, group_z);
         // `get_boundary_external` translates every appended hole by its
         // print instance's shift (`AvoidCrossingPerimeters.cpp:1172-1177`),
         // so the external boundary's input is plate-frame while the
         // brim/skirt/tower copy above stays object-local.
-        entry_builder.boundary_slices =
-            group::boundary_slices(traversal, &entries, &instances).into();
+        entry_builder.boundary_slices = if state.options.reduce_crossing_wall {
+            group::boundary_slices(traversal, &entries, &instances, group_z).into()
+        } else {
+            std::rc::Rc::from([])
+        };
+        let chunk_slices = std::rc::Rc::clone(&entry_builder.boundary_slices);
+        previous_boundary = Some(entry_builder.origin_boundary(traversal, &entries, chunk_perimeter_spacing));
         // The preamble fires on the first PHYSICAL layer chunk — raft layer
         // 0 included (`first_layer` is a sentinel there, so the check keys
         // off `first_group`, not `first_layer == 0`). Upstream emits the
@@ -240,7 +245,7 @@
                 output, state, (timelapse_context, &instances), &layer_tools.extruders,
             )?;
             state.feedrate.check(traversal)?;
-            cooling.finish_layer(output, layer_output_start, cooling_buffer_flush);
+            cooling_result::finish_layer(&mut cooling, &mut fan_chunks, output, layer_output_start, cooling_buffer_flush);
             previous_layer_z = layer_z;
             chunk_index += 1;
             state.adaptive_pa_layer = chunk_index;
@@ -325,9 +330,6 @@
             if has_tower {
                 state.last_feature = Some("Prime tower");
             }
-            if needs_change {
-                last_object_copy = None;
-            }
             let entry_count = tool_entries.visits.len();
             brims.emit_aprons(output, state, (*tool, timelapse_context), &instances)?;
             for (pass, entry_position) in [tool_buckets::Pass::Wiping, tool_buckets::Pass::Normal]
@@ -386,10 +388,9 @@
             (timelapse_context, &instances),
             (&mut entry_builder, chunk_perimeter_spacing),
         )?;
-        // An empty final visit can bypass the per-entry tail.
-        layer_end::append_farthest_fallback(output, state, timelapse_context)?;
+        layer_end::emit_if_missing(output, state, timelapse_gate.traditional_timelapse, timelapse_context)?;
         state.feedrate.check(traversal)?;
-        cooling.finish_layer(output, layer_output_start, cooling_buffer_flush);
+        cooling_result::finish_layer(&mut cooling, &mut fan_chunks, output, layer_output_start, cooling_buffer_flush);
         if state.wipe_tower.is_some() {
             final_chunk = Some((tool_ordering, final_entry, chunk_slices, chunk_perimeter_spacing));
         }

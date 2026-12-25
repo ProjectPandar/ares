@@ -110,6 +110,8 @@ mod empty_tools;
 #[cfg(test)]
 #[path = "empty_zip_member.rs"]
 mod empty_zip_member;
+#[path = "export_stl_lost_models.rs"]
+mod export_stl_lost_models;
 #[cfg(test)]
 #[path = "extra_solid_infills_pattern.rs"]
 mod extra_solid_infills_pattern;
@@ -122,6 +124,19 @@ mod filament_map_tests;
 #[cfg(test)]
 #[path = "filament_self_index.rs"]
 mod filament_self_index;
+#[path = "first_3mf_bbl_identity.rs"]
+mod first_3mf_bbl_identity;
+#[cfg(test)]
+#[path = "first_3mf_missing_keys.rs"]
+mod first_3mf_missing_keys;
+#[path = "first_3mf_missing_option_keys.rs"]
+mod first_3mf_missing_option_keys;
+#[cfg(test)]
+#[path = "first_3mf_open_errors.rs"]
+mod first_3mf_open_errors;
+#[cfg(test)]
+#[path = "first_3mf_recenter_cli.rs"]
+mod first_3mf_recenter_cli;
 #[cfg(test)]
 #[path = "first_non_support_hotend.rs"]
 mod first_non_support_hotend;
@@ -228,6 +243,8 @@ mod plate_custom_gcode_emission;
 #[cfg(target_os = "linux")]
 #[path = "precise_seam_warnings.rs"]
 mod precise_seam_warnings;
+#[path = "preset_malformed.rs"]
+mod preset_malformed;
 #[path = "print_sequence_by_object.rs"]
 mod print_sequence_by_object;
 #[cfg(test)]
@@ -265,6 +282,12 @@ mod seam_visibility_eigen_distance;
 #[cfg(test)]
 #[path = "seam_visibility_search_radius.rs"]
 mod seam_visibility_search_radius;
+#[cfg(test)]
+#[path = "second_input_open_errors.rs"]
+mod second_input_open_errors;
+#[cfg(test)]
+#[path = "second_input_order.rs"]
+mod second_input_order;
 #[cfg(test)]
 #[path = "separated_infills.rs"]
 mod separated_infills;
@@ -318,6 +341,8 @@ mod template_rng;
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
+#[path = "text_escape_export.rs"]
+mod text_escape_export;
 #[cfg(test)]
 #[path = "tiq2_footer_dispatch_whole_file.rs"]
 mod tiq2_footer_dispatch_whole_file;
@@ -351,3 +376,15 @@ mod zero_skirt_height_combined_brim;
 #[cfg(test)]
 #[path = "zigzag_multiline_anchoring.rs"]
 mod zigzag_multiline_anchoring;
+
+#[cfg(test)]
+#[path = "object_motion_config.rs"]
+mod object_motion_config;
+
+#[cfg(test)]
+#[path = "object_junction_deviation.rs"]
+mod object_junction_deviation;
+
+#[cfg(test)]
+#[path = "object_region_motion_config.rs"]
+mod object_region_motion_config;

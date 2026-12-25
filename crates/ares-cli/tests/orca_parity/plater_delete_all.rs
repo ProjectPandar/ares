@@ -52,7 +52,8 @@ fn plater_delete_all_empties_the_plates_and_fails_to_slice_like_native() {
             ares_core::GenerationMetadata::default(),
             ares_core::SlicerContext::new(0),
         ));
-    assert!(matches!(actual, Err(SliceError::NoSuitableObjects(text)) if text == MESSAGE));
+    assert!(matches!(&actual, Err(SliceError::EmptySelectedPlate)));
+    assert_eq!(actual.unwrap_err().to_string(), MESSAGE);
     assert_native_read_error(&session);
 }
 

@@ -5,7 +5,8 @@ use crate::{
     args::ProjectActionArgs,
     diagnostics::DiagnosticLog,
     failure::CliFailure,
-    preset_sources::{ReadPresetFile, read_filament_files, read_setting_files},
+    native_refresh,
+    preset_sources::{PresetReadContext, ReadPresetFile, read_filament_files, read_setting_files},
 };
 
 pub(crate) fn output_directory(args: &SliceArgs) -> Option<&Path> {
@@ -45,6 +46,7 @@ pub(crate) struct PlateOptions<'a> {
     pub export_before_slice: bool,
     pub enable_timelapse: bool,
     pub export_slicedata: Option<&'a Path>,
+    pub slicedata_conflict_after_slice: bool,
     pub diagnostics: Option<&'a mut DiagnosticLog>,
     #[cfg(target_os = "linux")]
     pub report_plate: u32,
@@ -54,16 +56,17 @@ pub(crate) struct PlateOptions<'a> {
 
 impl PlateOptions<'_> {
     /// Reads `--load-settings` then `--load-filaments` (`OrcaSlicer.cpp:2280-2287,2420-2443`).
-    pub(super) fn read_setting_files(
+    pub(super) fn read(
         &mut self,
         report: &Path,
         mut technology: Option<u8>,
+        warnings: Option<&mut crate::PositionalWarnings>,
     ) -> Result<(Vec<ReadPresetFile>, Vec<ReadPresetFile>), CliFailure> {
         let settings = self.load_settings.as_deref().unwrap_or_default();
-        let settings = read_setting_files(settings, report, self.diagnostics.as_deref_mut())?;
         let filaments = self.load_filaments.as_deref().unwrap_or_default();
-        let log = self.diagnostics.as_deref_mut();
-        let filaments = read_filament_files(filaments, report, log, &mut technology)?;
+        let mut ctx = PresetReadContext::new(report, self.diagnostics.as_deref_mut(), warnings);
+        let settings = read_setting_files(settings, &mut ctx)?;
+        let filaments = read_filament_files(filaments, &mut technology, &mut ctx)?;
         Ok((settings, filaments))
     }
 }
@@ -93,7 +96,9 @@ impl<'a> From<&'a SliceArgs> for PlateOptions<'a> {
             export_settings: None,
             export_before_slice: false,
             enable_timelapse: false,
-            export_slicedata: args.export_slicedata.as_deref(),
+            export_slicedata: args.slice_export_slicedata(),
+            slicedata_conflict_after_slice: args.slicedata_conflict()
+                == Some(crate::args::ConflictTiming::AfterSlice),
             diagnostics: None,
             #[cfg(target_os = "linux")]
             report_plate: args.plate.unwrap_or(1),
@@ -111,8 +116,9 @@ pub(super) struct SliceLog<'a, 'd> {
 }
 
 impl SliceLog<'_, '_> {
-    pub(super) fn validation_warning(&self) -> impl FnMut(&str) + '_ {
+    pub(super) fn validation_warning(&self) -> impl FnMut(&ares_core::ValidationWarning) + '_ {
         move |warning| {
+            let warning = &warning.message;
             #[cfg(target_os = "linux")]
             self.pipe.collect_selected_advisory(warning);
             if let Some(log) = self.diagnostics.borrow_mut().as_deref_mut() {
@@ -143,4 +149,25 @@ pub(super) fn prepare_parent(
     diagnostics: &RefCell<Option<&mut DiagnosticLog>>,
 ) -> Result<(), io::Error> {
     crate::gcode_file_sink::prepare_parent(directory, diagnostics.borrow_mut().as_deref_mut())
+}
+
+pub(super) fn load_retained_refresh(
+    args: &mut PlateOptions<'_>,
+    source: &ares_core::UpwardMachineSource,
+    result_path: &Path,
+) -> Result<ares_core::NativeRefreshPresets, CliFailure> {
+    #[cfg(not(target_os = "linux"))]
+    let _ = result_path;
+    native_refresh::load_for_project(
+        native_refresh::RefreshInputs {
+            datadir: args.datadir,
+            resources_dir: args.resources_dir,
+            settings: args.uptodate_settings,
+            filaments: args.uptodate_filaments,
+            #[cfg(target_os = "linux")]
+            output: result_path,
+        },
+        source,
+        args.diagnostics.as_deref_mut(),
+    )
 }

@@ -170,7 +170,9 @@ pub(crate) fn slice_error_to_failure_staged(
             depth,
             height,
         ),
-        SliceError::NoSuitableObjects(_) | SliceError::EmptyVolumeBeforeApply => {
+        SliceError::NoSuitableObjects(_)
+        | SliceError::EmptySelectedPlate
+        | SliceError::EmptyVolumeBeforeApply => {
             volume_failure(-50, SliceError::EMPTY_PLATE_REASON.to_owned())
         }
         SliceError::PartlyOutside(_) => volume_failure(-52, error.to_string()),
@@ -254,6 +256,7 @@ pub(crate) fn slice_error_to_failure_staged(
             "Some filaments cannot be mapped to correct extruders for multi-extruder Printer.",
             String::new(),
         ),
+        SliceError::BedExcludeCoversBed { .. } => family::bed_exclude_covers_bed(output, error),
         SliceError::NonFiniteFeedrate { .. } => family::nonfinite_feedrate(output, error),
         SliceError::EmptyFirstLayers { .. } => family::empty_first_layers(output, error),
         // OrcaSlicer.cpp:6286–6291: generic slicing/export exceptions share -100.
@@ -355,6 +358,9 @@ pub(crate) fn slice_error_to_failure_staged(
         SliceError::HubAms(_) => crate::hub_ams::admission_error(output, -2, error.to_string()),
         SliceError::EmptyInput
         | SliceError::InvalidInput(_)
+        | SliceError::LoadedFilamentsExceedProject { .. }
+        | SliceError::EmbeddedFilamentPresetEmptyId
+        | SliceError::EmbeddedPresetIni(_)
         | SliceError::StlRepairCycle
         | SliceError::NonFiniteStlGeometry
         | SliceError::GcodePathConflict(_)
@@ -364,14 +370,26 @@ pub(crate) fn slice_error_to_failure_staged(
         | SliceError::Canceled
         | SliceError::SliceData(_)
         | SliceError::UnsupportedModelFormat { .. }
-        | SliceError::UnsupportedProjectFeature(_) => CliFailure::Legacy(Box::new(error)),
+        | SliceError::UnsupportedProjectFeature(_)
+        | SliceError::VendorVersionInvalid { .. }
+        | SliceError::StlRepairOrderDependentHole => CliFailure::Legacy(Box::new(error)),
         // OrcaSlicer.cpp:2216–2220 logs lexical preset rejection, without a stderr line.
         SliceError::PresetScalarOverflow(_) => CliFailure::invalid_preset_file(output),
         SliceError::PresetAdmission(reason) => CliFailure::preset_admission(output, reason),
-        SliceError::InvalidPresetFile(_) => CliFailure::config_file_error(
+        SliceError::InvalidPresetFile(failure) => CliFailure::config_file_error(
             #[cfg(target_os = "linux")]
             output,
-            format!("{error}\n"),
+            match failure {
+                ares_core::PresetFileFailure::Message(message) => format!("{message}\n"),
+                // The Native-argv readers log this reason and stop before the core reads the file.
+                ares_core::PresetFileFailure::Logged(reason) => format!("Error: {reason}\n"),
+                ares_core::PresetFileFailure::NoNewline(message) => message.clone(),
+            },
+        ),
+        SliceError::UnsupportedPresetSource { .. } => CliFailure::config_file_error(
+            #[cfg(target_os = "linux")]
+            output,
+            error.to_string(),
         ),
     }
 }

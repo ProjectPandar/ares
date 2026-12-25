@@ -21,7 +21,7 @@ mod project_refresh;
 mod project_selection;
 pub(crate) use project_refresh::{
     OpenedSelection, ProjectPresetPolicy, ProjectPresetRefresh, RetainedConnectionFields,
-    apply_retained_preset_defaults, filament_preset_default_value, full_config_value,
+    SystemNames, apply_retained_preset_defaults, filament_preset_default_value, full_config_value,
     is_connection_option, is_filament_dev_key, loaded_filament_ordinary_values, preset_owns_option,
     select_imported_project_presets, set_filament_dev_options,
 };
@@ -62,7 +62,7 @@ pub use import::{BundleMetadata, ParsedPresetBundle, parse_bundle_metadata, pars
 pub use inheritance::{MergedProfile, MergedProfileMetadata};
 pub use load_settings::{
     LoadSettingsFile, LoadSettingsRequest, PresetVendorMiss, ProjectPresetLookup,
-    validate_stl_export_presets,
+    SanitizedPresetDocument, sanitize_preset_document, validate_stl_export_presets,
 };
 pub(crate) use load_settings::{export_settings, project_for_3mf_export};
 pub use project_refresh::{NativeRefreshFile, NativeRefreshPresets};

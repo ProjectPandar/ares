@@ -108,4 +108,11 @@ impl<'a> SlicerContext<'a> {
     pub(crate) fn cli_ensure_on_bed(&self) -> bool {
         self.cli_ensure_on_bed
     }
+
+    /// Forces CLI orientation of each selected plate before arrangement and slicing.
+    #[must_use]
+    pub fn with_cli_orient(mut self, orient: bool) -> Self {
+        self.cli_orient = orient;
+        self
+    }
 }

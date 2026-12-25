@@ -11,6 +11,9 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::{OrcaRunner, runner::stages};
 
+#[path = "plate_spiral_vase_saved.rs"]
+mod saved;
+
 const FIXTURE: &[u8] = include_bytes!("../../../../tests/parity/seam-paint-spiral/k1-plain.3mf");
 const MODEL_SETTINGS: &str = "Metadata/model_settings.config";
 const PROJECT_SETTINGS: &str = "Metadata/project_settings.config";
@@ -29,6 +32,73 @@ fn preserves_an_explicitly_disabled_spiral_mode_on_a_saved_plate() {
 #[test]
 fn leaves_spiral_mode_absent_when_the_plate_inherits_the_project() {
     compare_round_trip(None);
+}
+
+#[test]
+fn reads_plate_spiral_mode_with_native_boolalpha_rules() {
+    for mode in ["1", "0", "2", "True", "TRUE", "yes", "", " true"] {
+        compare_round_trip(Some(mode));
+    }
+}
+
+#[test]
+fn writes_plate_spiral_mode_on_export_and_slice_export_like_native() {
+    for mode in ["true", "false", "1"] {
+        for slice in [false, true] {
+            compare_exported_model_settings(mode, slice);
+        }
+    }
+}
+
+fn compare_exported_model_settings(mode: &str, slice: bool) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped("plate spiral mode export requires Native OrcaSlicer");
+        return;
+    };
+    let work = runner.work_dir().join(format!("export-{mode}-{slice}"));
+    fs::create_dir_all(&work).unwrap();
+    fs::write(work.join("input.3mf"), fixture_with_plate_mode(Some(mode))).unwrap();
+    let argv: &[&str] = if slice {
+        &["--slice", "1", "--export-3mf", "out.3mf", "input.3mf"]
+    } else {
+        &["--export-3mf", "out.3mf", "input.3mf"]
+    };
+    let export = |bin: &Path, engine: &str| {
+        let cwd = work.join(engine).join("cwd");
+        fs::create_dir_all(&cwd).unwrap();
+        fs::copy(work.join("input.3mf"), cwd.join("input.3mf")).unwrap();
+        assert_eq!(
+            super::export_3mf_sliced::invoke(bin, &cwd, argv),
+            Some(0),
+            "{engine} export {mode} slice={slice} in {work:?}"
+        );
+        let mut archive =
+            ZipArchive::new(Cursor::new(fs::read(cwd.join("out.3mf")).unwrap())).unwrap();
+        let mut xml = String::new();
+        archive
+            .by_name(MODEL_SETTINGS)
+            .unwrap()
+            .read_to_string(&mut xml)
+            .unwrap();
+        xml
+    };
+    let native = export(runner.bin(), "native");
+    let ares = export(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");
+    assert_eq!(
+        ares, native,
+        "model_settings.config {mode} slice={slice} in {work:?}"
+    );
+    let expected = if mode.trim_start().starts_with("true") {
+        "true"
+    } else {
+        "false"
+    };
+    assert!(
+        ares.contains(&format!(
+            "<metadata key=\"spiral_mode\" value=\"{expected}\"/>"
+        )),
+        "missing spiral_mode={expected} for {mode} slice={slice} in {work:?}"
+    );
 }
 
 fn compare_round_trip(mode: Option<&str>) {
@@ -58,8 +128,11 @@ fn compare_round_trip(mode: Option<&str>) {
     let ares_original = ares_slice(work, "input.3mf", "ares-original");
     let ares_reopened = ares_slice(work, "ares.3mf", "ares-reopened");
 
-    let expected = mode.map(str::to_owned).into_iter().collect::<Vec<_>>();
-    let enabled = mode == Some("true");
+    let enabled = mode.is_some_and(|value| value.trim_start().starts_with("true"));
+    let expected = mode
+        .map(|_| if enabled { "true" } else { "false" }.to_owned())
+        .into_iter()
+        .collect::<Vec<_>>();
     assert_eq!(plate_mode(&native), expected, "Native archive in {work:?}");
     check_slice(&native_original, enabled);
     check_slice(&native_reopened, enabled);

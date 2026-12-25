@@ -1,9 +1,13 @@
-use std::{fs, io, path::Path};
+use std::{io, path::Path, sync::Arc};
 
 use ares_core::{CliSavedProjectTransform, ImportedStl};
 
 use crate::args::DirectSliceArgs;
 use crate::failure::CliFailure;
+use crate::preset_sources::{PresetReadContext, ReadPresetFile, read_stl_preset_files};
+
+mod read;
+use read::{convert_loaded_stl, import_stl, load_amf};
 
 pub(super) fn selects_single_stl(args: &DirectSliceArgs) -> bool {
     args.selection.is_some()
@@ -16,11 +20,7 @@ pub(super) fn slice_selection(
     output: &Path,
 ) -> Result<u32, (CliFailure, Option<i32>)> {
     if args.selection.is_some() && args.datadir.is_some() {
-        if args.selection != Some(0)
-            || !selects_single_stl(args)
-            || args.load_settings.is_none()
-            || args.load_filaments.is_none()
-        {
+        if args.selection != Some(0) || !selects_single_stl(args) {
             return Err((
                 io::Error::new(
                     io::ErrorKind::InvalidInput,
@@ -64,45 +64,6 @@ pub(super) fn slice_selection(
     }
 }
 
-pub(super) fn read(path: &Path, output: &Path) -> Result<Vec<u8>, CliFailure> {
-    #[cfg(not(target_os = "linux"))]
-    let _ = output;
-    match fs::read(path) {
-        Ok(bytes) => Ok(bytes),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Err(CliFailure::missing_input(
-            path,
-            #[cfg(target_os = "linux")]
-            output,
-        )),
-        Err(_) => Err(CliFailure::invalid_model_input(
-            path,
-            #[cfg(target_os = "linux")]
-            output,
-        )),
-    }
-}
-
-pub(super) fn import_stl(
-    bytes: &[u8],
-    name: &str,
-    (path, output): (&Path, &Path),
-    convert_unit: bool,
-) -> Result<ImportedStl, CliFailure> {
-    #[cfg(not(target_os = "linux"))]
-    let _ = output;
-    let mut model = ImportedStl::read(bytes, name).map_err(|_| {
-        CliFailure::invalid_model_input(
-            path,
-            #[cfg(target_os = "linux")]
-            output,
-        )
-    })?;
-    if convert_unit && let Some(unit) = model.infer_unit() {
-        model.convert_to_millimeters(unit);
-    }
-    Ok(model)
-}
-
 fn apply_transforms(
     models: &mut [ImportedStl],
     transforms: &[CliSavedProjectTransform],
@@ -129,7 +90,7 @@ enum StagedModel {
 pub(super) struct LoadedModels {
     pub(super) models: Vec<ares_core::CliModel>,
     pub(super) imported: Option<ImportedStl>,
-    pub(super) single_input: Vec<u8>,
+    pub(super) single_input: Arc<Vec<u8>>,
     pub(super) mesh: bool,
     pub(super) filename: String,
 }
@@ -139,6 +100,7 @@ pub(super) fn load_models(
     output: &Path,
     plate_batch: bool,
     filament_ids: &super::filament_ids::FilamentIds,
+    admission: &mut crate::first_3mf::Admission,
 ) -> Result<LoadedModels, CliFailure> {
     let multiple = args.inputs.len() > 1;
     let ensure_on_bed = args.ensure_on_bed == Some(true);
@@ -152,10 +114,16 @@ pub(super) fn load_models(
         || super::repetitions::active(args.repetitions)
         || filament_ids.requested()
         || skip_fresh_stl;
-    let needs_import = plate_batch || stl_actions;
+    let loaded_inputs = admission.take_inputs();
+    let loaded_stl = args.selection.is_some()
+        && matches!(
+            loaded_inputs.first().and_then(|input| input.model.as_ref()),
+            Some(ares_core::CliModel::Stl(_))
+        );
+    let needs_import = plate_batch || stl_actions || loaded_stl;
+    let mut loaded_inputs = loaded_inputs.into_iter();
     // Model.cpp:357–360,467–472 reads each input before the action selects plates.
-    let fresh = !stl_actions
-        && !args.info
+    let fresh = !args.info
         && args.selection.is_some()
         && args.load_settings.is_some() == args.load_filaments.is_some();
     let model_loading = fresh || args.convert_unit;
@@ -163,7 +131,7 @@ pub(super) fn load_models(
     let mut imported = None;
     let mut staged = Vec::new();
     let mut stl_models = Vec::new();
-    let mut single_input = Vec::new();
+    let mut single_input = Arc::new(Vec::new());
     let mut filename = String::new();
     for (index, path) in args.inputs.iter().enumerate() {
         let ext = crate::input_extension(path);
@@ -224,7 +192,11 @@ pub(super) fn load_models(
         if filename.is_empty() {
             filename.push_str(name);
         }
-        let bytes = read(path, output)?;
+        let crate::first_3mf::LoadedInput {
+            bytes,
+            model: loaded_model,
+            ..
+        } = loaded_inputs.next().expect("every input is admitted");
         if let Some(ext) = ext.as_deref() {
             crate::ensure_cad_bytes_match(
                 ext,
@@ -234,63 +206,74 @@ pub(super) fn load_models(
                 output,
             )?;
         }
+        let cli_slot = filament_ids.slot(index, output)?;
         if read_archive {
             let selection = args.selection.and_then(|plate| u32::try_from(plate).ok());
-            let archive =
-                ares_core::CliModel::plain_3mf_selected(&bytes, name, index == 0, selection)
-                    .map_err(|error| match error {
-                        ares_core::SliceError::ModelRead(_) => CliFailure::invalid_model_input(
-                            path,
-                            #[cfg(target_os = "linux")]
-                            output,
-                        ),
-                        ares_core::SliceError::FileListInvalidOrder => {
-                            CliFailure::invalid_file_list_order(output)
-                        }
-                        error => io::Error::other(error).into(),
-                    })?;
-            staged.push(StagedModel::Ready(archive));
-        } else if read_obj {
-            let model = ares_core::CliModel::obj_with_mtl(&bytes, name, |_, mtl| {
-                crate::preset_sources::resolve_obj_mtl(path, mtl)
-            })
-            .map_err(|error| {
-                args.diagnostics.obj_load_error(path, &error);
-                CliFailure::invalid_model_input(
+            let archive = match loaded_model {
+                Some(model) => Ok(model),
+                None => {
+                    ares_core::CliModel::plain_3mf_selected(&bytes, name, index == 0, selection)
+                }
+            }
+            .map_err(|error| match error {
+                error @ ares_core::SliceError::EmptySelectedPlate => {
+                    CliFailure::empty_selected_import(path, output, error)
+                }
+                ares_core::SliceError::ModelRead(_) => CliFailure::invalid_model_input(
                     path,
                     #[cfg(target_os = "linux")]
                     output,
-                )
-                .with_stderr(format!("{}: {error}\n", path.display()))
+                ),
+                ares_core::SliceError::FileListInvalidOrder => {
+                    CliFailure::invalid_file_list_order(output)
+                }
+                error => io::Error::other(error).into(),
             })?;
-            staged.push(StagedModel::Ready(model));
-        } else if read_amf {
-            let (model, _use_inches) = ares_core::CliModel::amf_with_diagnostic(&bytes, name)
+            staged.push(StagedModel::Ready(archive.with_cli_filament_slot(cli_slot)));
+        } else if read_obj {
+            let model = match loaded_model {
+                Some(model) => model,
+                None => ares_core::CliModel::obj_with_mtl(&bytes, name, |_, mtl| {
+                    crate::preset_sources::resolve_obj_mtl(path, mtl)
+                })
                 .map_err(|error| {
-                    args.diagnostics.amf_load_error(&error);
+                    args.diagnostics.obj_load_error(path, &error);
                     CliFailure::invalid_model_input(
                         path,
                         #[cfg(target_os = "linux")]
                         output,
                     )
                     .with_stderr(format!("{}: {error}\n", path.display()))
-                })?;
-            staged.push(StagedModel::Ready(model));
+                })?,
+            };
+            staged.push(StagedModel::Ready(model.with_cli_filament_slot(cli_slot)));
+        } else if read_amf {
+            let model = match loaded_model {
+                Some(model) => model,
+                None => load_amf(&bytes, name, (path, output), &mut args.diagnostics)?,
+            };
+            staged.push(StagedModel::Ready(model.with_cli_filament_slot(cli_slot)));
         } else if read_drc {
-            let model = ares_core::CliModel::drc(&bytes, name).map_err(|error| {
-                CliFailure::invalid_model_input(
-                    path,
-                    #[cfg(target_os = "linux")]
-                    output,
-                )
-                .with_stderr(format!("{}: {error}\n", path.display()))
-            })?;
+            let model = match loaded_model {
+                Some(model) => model,
+                None => ares_core::CliModel::drc(&bytes, name).map_err(|error| {
+                    CliFailure::invalid_model_input(
+                        path,
+                        #[cfg(target_os = "linux")]
+                        output,
+                    )
+                    .with_stderr(format!("{}: {error}\n", path.display()))
+                })?,
+            };
             staged.push(StagedModel::Ready(model));
         } else if !is_cad && needs_import {
-            let mut model = import_stl(&bytes, name, (path, output), args.convert_unit)?
-                .with_cli_ensure_on_bed(ensure_on_bed)
-                .with_cli_skip_fresh_stl(skip_fresh_stl)
-                .with_cli_filament_slot(filament_ids.slot(index, output)?);
+            let mut model = match loaded_model {
+                Some(ares_core::CliModel::Stl(stl)) => convert_loaded_stl(*stl, args.convert_unit),
+                _ => import_stl(&bytes, name, (path, output), args.convert_unit)?,
+            }
+            .with_cli_ensure_on_bed(ensure_on_bed)
+            .with_cli_skip_fresh_stl(skip_fresh_stl)
+            .with_cli_filament_slot(cli_slot);
             if plate_batch {
                 model =
                     model.with_cli_clone_count(super::clone_objects::count(args, index, output)?);
@@ -331,14 +314,28 @@ pub(super) fn load_models(
     Ok(LoadedModels {
         mesh: matches!(
             models.as_slice(),
-            [ares_core::CliModel::Obj(_)
-                | ares_core::CliModel::Drc(_)
-                | ares_core::CliModel::Amf(_)
-                | ares_core::CliModel::Plain(_)]
+            [ares_core::CliModel::Obj(..)
+                | ares_core::CliModel::Drc(..)
+                | ares_core::CliModel::Amf(..)
+                | ares_core::CliModel::Plain(..)]
         ),
         models,
         imported,
         single_input,
         filename,
     })
+}
+
+pub(super) fn read_presets(
+    args: &mut DirectSliceArgs,
+    output: &Path,
+    warnings: &mut crate::PositionalWarnings,
+) -> Result<(Vec<ReadPresetFile>, Vec<ReadPresetFile>), CliFailure> {
+    let mut ctx = PresetReadContext::new(output, Some(&mut args.diagnostics), Some(warnings));
+    read_stl_preset_files(
+        args.load_settings.as_deref().unwrap_or_default(),
+        args.load_filaments.as_deref().unwrap_or_default(),
+        &mut args.print_overrides,
+        &mut ctx,
+    )
 }

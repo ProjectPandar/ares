@@ -15,7 +15,7 @@ pub(super) fn compensation(
     settings: &ProjectSettings,
     slots: usize,
     variants: &[usize],
-) -> (f64, f64) {
+) -> (f64, f64, bool) {
     let xy = &settings.filament.print.filament_shrink.0;
     let z = &settings.filament.print.filament_shrinkage_compensation_z.0;
     let pair = |slot: usize| {
@@ -27,7 +27,8 @@ pub(super) fn compensation(
     let factors = |(xy, z)| (100.0 / xy, 100.0 / z);
     let first = pair(0);
     if (1..slots).all(|slot| pair(slot) == first) {
-        return factors(first);
+        let factors = factors(first);
+        return (factors.0, factors.1, true);
     }
 
     let mut used = Vec::new();
@@ -67,10 +68,11 @@ pub(super) fn compensation(
     if let Some((first, rest)) = used.split_first() {
         let first = pair(*first as usize);
         if rest.iter().all(|&slot| pair(slot as usize) == first) {
-            return factors(first);
+            let factors = factors(first);
+            return (factors.0, factors.1, true);
         }
     }
-    (1.0, 1.0)
+    (1.0, 1.0, false)
 }
 
 fn append_object_slots(

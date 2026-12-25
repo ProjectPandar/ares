@@ -23,20 +23,21 @@ import init, {
   sliceProjectPlateProcessedWithCatalogHandle,
   sliceProjectPlateProcessedWithPlugin,
   sliceWithProfilesProcessed,
-  type SceneData,
   slice_stl,
 } from "./wasm/ares_wasm.js";
 import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
-import { applyEdit, freeSnapshots, handlePlaterSnapshots } from "./platerEdit.js";
+import { freeSnapshots, handlePlaterEdit, handlePlaterSnapshots } from "./platerEdit.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
 import type { SliceResult } from "./toolpaths.js";
-import type { Scene } from "./types.js";
 import { catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
+import { errorMessage, failureOf } from "./workerErrors.js";
 import { loadJsRunner } from "./workerJsRunner.js";
 import { paintedFacets } from "./workerPaint.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
+import { sceneResult } from "./workerScene.js";
+import { handleSpiralVase } from "./workerSpiralVase.js";
 import { handleProjectOption } from "./workerProjectOptions.js";
 import { handleProjectSession } from "./workerProjectSession.js";
 import {
@@ -57,15 +58,6 @@ const sessions = new Map<number, PlaterSession>();
 let clipboard: PlaterClipboard | undefined;
 const platerClipboard = () => (clipboard ??= new PlaterClipboard());
 let jsRunnerUrl: string | undefined;
-
-/** G-code and libvgcode toolpaths of a processed slice; its vertices stay loaded for `viewRange`. */
-function sceneResult(data: SceneData): [Scene, Transferable[]] {
-  const positions = data.takePositions();
-  const indices = data.takeIndices();
-  const scene: Scene = { ...JSON.parse(data.metadata), positions, indices };
-  data.free();
-  return [scene, [positions.buffer, indices.buffer]];
-}
 
 /** Posts each slicing status of request `id` to the client before the request's response. */
 function reportStatus(id: number) {
@@ -213,14 +205,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [JSON.parse(sessions.get(request.sessionId)!.invalidValues()), []];
     case "platerPlateTicks":
       return [JSON.parse(sessions.get(request.sessionId)!.plateTicks(request.plate)), []];
-    case "platerEdit": {
-      const session = sessions.get(request.sessionId)!;
-      applyEdit(session, request.edit, platerClipboard());
-      // A tick change invalidates its own plate's slice alone (Plater.cpp:8205-8210).
-      if (request.edit.op === "setPlateTicks") dropPlateViewer(request.sessionId, request.edit.plate + 1, true);
-      else if (request.edit.op !== "copySelection") dropPlateViewers(request.sessionId);
-      return [JSON.parse(session.layout()), []];
-    }
+    case "platerEdit":
+      return handlePlaterEdit(request, sessions, platerClipboard);
     case "platerTakeSnapshot":
     case "platerLoadSnapshot":
     case "platerDropSnapshots":
@@ -329,6 +315,12 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [JSON.parse(sessions.get(request.sessionId)!.plateFilamentGrouping(request.index)), []];
     case "platerShowsFlushOptions":
       return [sessions.get(request.sessionId)!.showsFlushOptions(request.object), []];
+    case "platerWouldSplitLeaveFloatingParts":
+      return [sessions.get(request.sessionId)!.wouldSplitLeaveFloatingParts(request.object), []];
+    case "platerCanDropObjects":
+      return [sessions.get(request.sessionId)!.canDropObjects(Uint32Array.from(request.selection.flat())), []];
+    case "platerCanDropParts":
+      return [sessions.get(request.sessionId)!.canDropParts(Uint32Array.from(request.parts.flat())), []];
     case "platerSetPlateFilamentGrouping": {
       const { sessionId, index, mode, maps } = request;
       const changed = sessions.get(sessionId)!.setPlateFilamentGrouping(index, mode, maps && Int32Array.from(maps));
@@ -343,6 +335,9 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       if (changed) dropPlateViewer(sessionId, index + 1);
       return [changed, []];
     }
+    case "platerPlateSpiralMode":
+    case "platerSetPlateSpiralMode":
+      return handleSpiralVase(request, sessions, dropPlateViewer);
     case "platerFree":
       dropPlateViewers(request.sessionId);
       freeSnapshots(request.sessionId);
@@ -353,7 +348,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       try {
         return [JSON.parse(decodeConfigValuesJson(JSON.stringify(request.entries))), []];
       } catch (error) {
-        throw new Error(String(error), { cause: error });
+        throw new Error(errorMessage(error), { cause: error });
       }
     case "encodeConfigValues": {
       for (const [key, value] of request.entries) {
@@ -362,7 +357,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       try {
         return [JSON.parse(encodeConfigValuesJson(JSON.stringify(request.entries))), []];
       } catch (error) {
-        throw new Error(String(error), { cause: error });
+        throw new Error(errorMessage(error), { cause: error });
       }
     }
     case "viewRange":
@@ -387,7 +382,13 @@ self.onmessage = async ({ data: request }: MessageEvent<WorkerRequest>) => {
     transfer = buffers;
   } catch (error) {
     if (trapped(error)) return;
-    response = { id: request.id, ok: false, error: String(error) };
+    const failure = failureOf(error);
+    response = {
+      id: request.id,
+      ok: false,
+      error: errorMessage(error),
+      ...(failure === undefined ? {} : { failure }),
+    };
   }
   self.postMessage(response, transfer);
 };

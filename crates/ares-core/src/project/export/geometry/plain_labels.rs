@@ -7,6 +7,7 @@ pub(crate) struct PlainLoad {
     pub embedded: Option<PlainEmbedded>,
     pub(in crate::project::export) mesh_resources: Option<MeshResources>,
     pub(in crate::project::export) plates: Vec<SavedPlate>,
+    pub(in crate::project::export) project_presets: Vec<crate::project::ProjectPreset>,
 }
 
 // PartPlate.cpp:8374-8385,8450-8455 stores the rebuilt plate membership.
@@ -54,6 +55,36 @@ pub(super) fn fresh_volumes(
         }
     }
     fresh
+}
+
+pub(super) fn fresh_volumes_many(
+    objects: &[crate::ProjectObject],
+    inputs: &[(usize, usize)],
+) -> std::collections::BTreeSet<(u32, usize)> {
+    let mut seen = std::collections::HashSet::new();
+    let mut fresh = std::collections::BTreeSet::new();
+    let mut start = 0;
+    for &(len, copy_count) in inputs {
+        let span = &objects[start..start + len];
+        let split = len - copy_count;
+        for object in span[split..].iter().chain(span[..split].iter()) {
+            mark_fresh_object(object, &mut seen, &mut fresh);
+        }
+        start += len;
+    }
+    fresh
+}
+
+fn mark_fresh_object(
+    object: &crate::ProjectObject,
+    seen: &mut std::collections::HashSet<u32>,
+    fresh: &mut std::collections::BTreeSet<(u32, usize)>,
+) {
+    for (index, volume) in object.volumes().iter().enumerate() {
+        if seen.insert(volume.mesh_sharing_key()) {
+            fresh.insert((object.id(), index));
+        }
+    }
 }
 
 pub(super) fn filename_stem(filename: &str) -> String {

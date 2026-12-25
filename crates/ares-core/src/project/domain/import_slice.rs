@@ -42,7 +42,12 @@ impl Project {
             import_scope: self.import_scope,
             plate_view: self.plate_view,
             cli_plate_placement: self.cli_plate_placement,
+            has_plate_records: self.has_plate_records,
+            cli_clearance_changed: self.cli_clearance_changed,
+            cli_sliced_count: self.cli_sliced_count,
+            cli_repetitions_arranged: self.cli_repetitions_arranged,
             pending_bed_reduction: self.pending_bed_reduction,
+            cli_saved_bed: self.cli_saved_bed.clone(),
             merged_saved_first: self.merged_saved_first,
             merged_saved_plate_size: self.merged_saved_plate_size,
             import_skipped_ids: self.import_skipped_ids,
@@ -50,6 +55,9 @@ impl Project {
             plate_origin: self.plate_origin,
             plates_custom_gcodes: self.plates_custom_gcodes.clone(),
             curr_plate_index: self.curr_plate_index,
+            next_object_id: self.next_object_id,
+            next_volume_id: self.next_volume_id,
+            cli_used_filaments: self.cli_used_filaments.clone(),
         }
     }
 

@@ -22,17 +22,11 @@ macro_rules! declare_process_object_source_options {
     ($($field:ident => $key:literal: $ty:ty = $default:expr),* $(,)?) => {
         declare_option_group! {
             pub struct ProcessObjectSourceOptions, ProcessObjectSourceOptionsBuilder {
-                $($field => $key: $ty = $default),*,
-                leading_brim_length => "leading_brim_length": OrcaFloat = OrcaFloat(0.0),
-                extra_brim_width => "extra_brim_width": OrcaFloat = OrcaFloat(0.0),
+                $($field => $key: $ty = $default),*
             }
         }
         impl ProcessObjectSourceOptions {
-            pub const DECLARATION_ORDER: [&'static str; 132] = [
-                $($key),*,
-                "leading_brim_length",
-                "extra_brim_width",
-            ];
+            pub const DECLARATION_ORDER: [&'static str; 132] = [$($key),*];
         }
     };
 }

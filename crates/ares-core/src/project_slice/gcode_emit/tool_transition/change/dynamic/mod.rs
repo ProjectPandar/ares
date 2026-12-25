@@ -21,12 +21,7 @@ pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
     let full = &context.traversal.resolved.views.full;
     let runtime = &context.traversal.resolved.views.runtime_gcode;
     let map = &full.project.gcode.filament_map.0;
-    let is_bbl = full
-        .printer
-        .remaining
-        .printer_model
-        .0
-        .starts_with("Bambu Lab");
+    let is_bbl = context.traversal.resolved.is_bbl;
     let layer_id = i32::try_from(state.layer_chunk_index).unwrap_or(i32::MAX);
     for (name, number) in [
         ("previous_extruder", old.map_or(-1, |id| id as i64)),
@@ -62,7 +57,7 @@ pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
         "old_extruder_variant",
         Value::String(extruder_variant(
             variants,
-            old.map(|id| extruder_of(map, id)),
+            old.map(|id| old_extruder(state, map, id)),
         )),
     );
     config.insert(
@@ -220,6 +215,16 @@ pub(super) fn extruder_of(map: &[crate::OrcaInt], filament: usize) -> usize {
         (map[filament].0 - 1) as usize
     } else {
         0
+    }
+}
+
+/// `GCode.cpp:11167`: the writer's head of the selected filament on this
+/// layer, or the print-wide head of the filament that start G-code loaded.
+fn old_extruder(state: &motion::EmitState, map: &[crate::OrcaInt], old: usize) -> usize {
+    if state.extruder_selected {
+        state.extruders.active_physical()
+    } else {
+        extruder_of(map, old)
     }
 }
 

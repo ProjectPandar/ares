@@ -4,7 +4,6 @@
 
 use super::super::PlaterSession;
 use super::super::plate_list::BoundingBox;
-use super::super::session::Model;
 use super::frame;
 use super::{AlignParent, AlignType, DistributeType, MIN_DISPLACEMENT};
 use crate::CoordinateType;
@@ -286,7 +285,7 @@ impl PlaterSession {
         Ok(selected)
     }
 
-    fn translate_volumes(
+    pub(in crate::plater) fn translate_volumes(
         &mut self,
         (object, instance): (usize, usize),
         volumes: &[usize],
@@ -303,15 +302,14 @@ impl PlaterSession {
     /// volumes are shared by every copy of the object in the model, all
     /// instances are notified to the plate list (`GLCanvas3D.cpp:5724-5731`),
     /// and session slicing carries the edited object from `PlaterEdits`.
-    fn finish_parts_edit(&mut self, object: usize) {
+    pub(in crate::plater) fn finish_parts_edit(&mut self, object: usize) {
         let id = self.project.objects()[object].id();
         if !self.split_objects.contains(&id) {
             self.split_objects.push(id);
         }
         let instances = self.project.objects()[object].instances().len();
         for instance in 0..instances {
-            self.plates
-                .notify_instance_update(&Model(&mut self.project), (object, instance));
+            self.notify_instance_update((object, instance), false);
         }
     }
 }

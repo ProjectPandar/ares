@@ -23,7 +23,10 @@ pub(super) fn admit(
     };
     let mut admitted = match preloaded {
         Some(project) => project,
-        None => CliPresetProject::open(input, args.allow_newer_file).map_err(map_err)?,
+        None => {
+            let filename = super::options::model_filename(args.input)?;
+            CliPresetProject::open_named(input, args.allow_newer_file, filename).map_err(map_err)?
+        }
     };
     admitted.check_post_process(context).map_err(map_err)?;
     if args.repair {

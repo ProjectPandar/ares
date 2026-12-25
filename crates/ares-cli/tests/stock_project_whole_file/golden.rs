@@ -2,10 +2,6 @@
 //! GCodeProcessor::run_post_process (Orca 8500fcd), per ARD-0023.
 use std::fmt;
 
-#[cfg(test)]
-#[path = "ordered_bytes_tests.rs"]
-pub(crate) mod ordered_bytes_tests;
-
 const MAX_CONTEXT_LINE_BYTES: usize = 160;
 
 pub(crate) enum GeneratorKind {

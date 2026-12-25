@@ -7,7 +7,7 @@ use crate::{
 pub(in crate::project_slice) const CONSTRAINED_TEST_STACK_SIZE: usize = 256 * 1024;
 
 mod archive_plate;
-mod belt;
+pub(crate) mod belt;
 pub(crate) use belt::kinematics::MachineFrameTransform;
 
 mod validation;
@@ -74,13 +74,15 @@ pub(crate) mod resident;
 mod validated;
 pub(crate) use profile_entry::validate_profile_source;
 pub(crate) use profile_entry::{
-    bed_center, center_profile_project, load_and_place, load_and_place_with_arrange_options,
+    bed_center, center_profile_project, load_and_place, load_and_place_export_models,
+    load_and_place_with_arrange_options,
 };
 pub use resident::{ResidentProjectOutput, ResidentProjectSlice};
 
 pub use source::{CliUpwardMachine, SlicedPlate};
 mod cli_plates;
 pub(crate) use cli_plates::slice_saved_archive_plates;
+pub(crate) use profile_entry::cli_loaded_input;
 mod cli_stl;
 mod streaming;
 pub use cli_plates::{
@@ -329,7 +331,7 @@ struct PreparedPostClosing {
     config_block: Option<Vec<u8>>,
     scale: CoordinateScale,
     objects: Vec<closing::PostClosingPrintObject>,
-    validation_warnings: Vec<String>,
+    validation_warnings: Vec<crate::ValidationWarning>,
     loaded: Option<slicedata::load::LoadedSlice>,
 }
 
@@ -340,6 +342,6 @@ struct PreparedPostRegions {
     scale: CoordinateScale,
     objects: Vec<region_slices::PostRegionPrintObject>,
     painting: Vec<region_slices::painted::ObjectRegions>,
-    validation_warnings: Vec<String>,
+    validation_warnings: Vec<crate::ValidationWarning>,
     loaded: Option<slicedata::load::LoadedSlice>,
 }

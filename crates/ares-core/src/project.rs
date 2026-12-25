@@ -3,8 +3,9 @@ mod brim_ear_points;
 mod cut_information;
 
 mod domain;
-pub(crate) use domain::ConfigComposer;
 pub(crate) use domain::assembly;
+pub(crate) use domain::split::SplitPreview;
+pub(crate) use domain::{ConfigComposer, ProjectPreset, ProjectPresetKind};
 pub(crate) mod amf;
 pub(crate) mod drc;
 pub(crate) mod effective_config;
@@ -35,7 +36,7 @@ pub(crate) mod region_graph;
 mod relationships;
 mod settings_export;
 pub(crate) use settings_export::{
-    export_loaded_project_settings, export_loaded_settings, export_prepared_settings,
+    export_loaded_project_settings, export_loaded_settings, export_prepared_settings, write_flush,
 };
 pub use settings_export::{export_project_settings, export_project_settings_with_catalog};
 mod slice_info;
@@ -54,6 +55,7 @@ pub(crate) use domain::stl_units::PlainInstance;
 pub use domain::{
     CliModel, ImportedStl, PlateMetadata, Point3d, PreciseSeamType, Project, ProjectInstance,
     ProjectMesh, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType, StlUnit,
+    pad_wipe_tower_positions,
 };
 pub(crate) use domain::{CliPlatePlacement, InstancePvs, ModelSnapshot, SelectedProfile};
 pub(crate) use domain::{compute_colum_count, plate_dimensions, plate_origin_at};
@@ -62,15 +64,17 @@ pub use export::{
     export_arranged_sliced_3mf, export_imported_stl_3mf,
     export_imported_stl_3mf_with_arrange_options, export_imported_stl_3mf_with_orientation,
     export_imported_stl_3mf_with_overrides, export_imported_stl_3mf_with_refresh,
-    export_project_3mf, export_saved_sliced_3mf, export_saved_sliced_3mf_with_gcode,
-    export_sliced_3mf, print_object_id, validate_stl_preset_stages,
+    export_imported_stl_models_3mf, export_project_3mf, export_saved_sliced_3mf,
+    export_saved_sliced_3mf_with_gcode, export_sliced_3mf, print_object_id,
+    validate_stl_preset_stages,
 };
 pub use export_stl::{
     SavedStlExportOptions, StlArrangeOptions, StlExport, export_saved_stl_project,
-    export_saved_stl_project_from_project, export_stl, export_stls_arranged_with_source_paths,
+    export_saved_stl_project_from_project, export_stl, export_stls_arranged_from_imported,
+    export_stls_arranged_with_source_paths,
     export_stls_arranged_with_unit_conversion_and_source_paths, export_stls_with_presets,
     export_stls_with_source_paths, export_stls_with_unit_conversion_and_source_paths,
-    is_saved_project_input, saved_project_is_empty,
+    is_saved_project_input, saved_project_is_bbl_family, saved_project_is_empty,
 };
 pub use import::{
     LoadStrategy, ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo, ThreeMfOrigin,
@@ -81,9 +85,11 @@ pub fn is_bbl_family_3mf_input(input: &[u8]) -> bool {
     load::is_bbl_family_archive(input).unwrap_or(false)
 }
 
+pub(crate) use load::load_project_named;
 pub use load::{ConfigSubstitution, load_project, load_project_with, project_config_substitutions};
 pub(crate) use load::{
-    LoadedProfileProject, load_project_for_profiles, load_project_with_preparation,
+    LoadedProfileProject, load_project_for_profiles, load_project_for_profiles_named,
+    load_project_with_preparation, load_project_with_preparation_named,
     read_embedded_project_settings,
 };
 pub use paint_summary::{paint_summary, paint_summary_json, replace_invalid_utf8};

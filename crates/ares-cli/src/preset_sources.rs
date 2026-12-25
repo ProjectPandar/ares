@@ -5,19 +5,20 @@ use ares_core::{
     PresetInheritanceSource, ProfileKind, SliceError, SourceIdentity, VendorManifest,
     preset_inheritance_source,
 };
-use serde_json::Value;
 use std::{
     collections::BTreeSet,
     fs, io,
     path::{Path, PathBuf},
 };
 
+mod app_config;
 mod bundles;
 mod export;
 mod mtl;
 mod vendor;
 pub(super) use export::{
-    ExportPresets, read_filament_files, read_setting_files, read_stl_preset_files,
+    ExportPresets, PresetReadContext, read_filament_files, read_setting_files,
+    read_stl_preset_files,
 };
 pub(crate) use mtl::resolve_obj_mtl;
 
@@ -62,15 +63,12 @@ pub(super) fn take_cli_config_overrides(args: &mut DirectSliceArgs) -> io::Resul
             .map_err(invalid)?,
         None => overrides,
     };
-    // OrcaSlicer.cpp:1344-1350: a saved-project slice (--slice 0 or a
-    // selected plate) runs with the filament switch flags off unless
-    // they were given explicitly.
-    let overrides = match args.selection {
-        Some(_) => overrides
-            .with_saved_switcher_flags_cleared()
-            .map_err(invalid)?,
-        None => overrides,
-    };
+    // OrcaSlicer.cpp:1344-1350: the CLI defaults the filament switch flags
+    // off unless they were given explicitly, on every route including
+    // saved-project settings and 3MF export.
+    let overrides = overrides
+        .with_saved_switcher_flags_cleared()
+        .map_err(invalid)?;
     Ok(overrides.with_cli_print_overrides(print))
 }
 
@@ -249,10 +247,20 @@ pub(super) fn load<'a>(
                 continue;
             }
             let library = "OrcaFilamentLibrary";
-            if id != library && vendor::exists(root, library) {
-                vendor::add_vendor(&mut sources, &mut loaded, root, library)?;
+            if id != library
+                && vendor::exists(root, library)
+                && let Err(error) = vendor::add_vendor(&mut sources, &mut loaded, root, library)
+                && vendor::has_type_and_inherits(file.json)
+            {
+                return Err(Box::new(vendor::system_failure(error, file.label, root)));
             }
-            vendor::add_vendor(&mut sources, &mut loaded, root, id)?;
+            // PresetBundle.cpp:618-647,689-722: a vendor manifest error is a
+            // per-candidate failure in resolve_preset_config_type, not a
+            // global load error.
+            let _ = vendor::add_vendor(&mut sources, &mut loaded, root, id);
+            if let Some(identity) = file.source_identity {
+                sources.mark_source_manifest(identity);
+            }
             break;
         }
     }
@@ -288,27 +296,10 @@ fn load_user_presets(
     vendors.sort_by_key(|id| (id != "OrcaFilamentLibrary", id.clone()));
     let mut loaded = BTreeSet::new();
     for id in vendors {
-        vendor::add_vendor(sources, &mut loaded, &system, &id)?;
+        vendor::add_vendor(sources, &mut loaded, &system, &id)
+            .map_err(|error| vendor::failure(error, label, &system))?;
     }
-    let app_config = datadir.join("OrcaSlicer.conf");
-    let user = if app_config.is_file() {
-        let document = match serde_json::from_slice::<Value>(&fs::read(app_config)?) {
-            Ok(document) => document,
-            Err(error) => {
-                eprintln!("Ignoring invalid app config during CLI preset resolution: {error}");
-                Value::Null
-            }
-        };
-        document
-            .get("app")
-            .and_then(|presets| presets.get("preset_folder"))
-            .and_then(Value::as_str)
-            .filter(|value| !value.is_empty())
-            .unwrap_or("default")
-            .to_owned()
-    } else {
-        "default".to_owned()
-    };
+    let user = app_config::preset_folder(datadir)?;
     // PresetBundle.cpp:1424 joins strings: without --datadir this is `/user`, not a relative path.
     let mut root = datadir.as_os_str().to_owned();
     root.push("/user");

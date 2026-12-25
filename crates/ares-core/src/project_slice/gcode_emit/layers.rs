@@ -261,6 +261,7 @@ pub(super) fn append(
     let mut chunk_index = 0;
     let mut final_chunk = None;
     let mut status_layer = 0;
+    let mut previous_boundary: Option<motion::OriginBoundary> = None;
     include!("layers/drive.inc");
     cooling.finish(output);
     // `GCode.cpp:3440-3441` (ByLayer; the per-object completion

@@ -12,15 +12,17 @@ use crate::{
 pub(super) fn slice(
     (input, loaded): (&[u8], Box<LoadedProfileProject>),
     (filename, crate::SavedSlicedReplacement { presets, uptodate }): ArchiveReplacement<'_>,
-    (upward, refresh, plate): (
+    (upward, refresh, plate, overrides): (
         Option<CliUpwardMachine<'_>>,
         Option<ProjectPresetRefresh<'_>>,
         Option<&mut SlicedPlate>,
+        &ConfigOverrides,
     ),
     metadata: GenerationMetadata,
     context: SlicerContext<'_>,
 ) -> Result<ProcessedGCode, SliceError> {
     let embedded = loaded.embedded_raw().cloned();
+    let orient = context.cli_orient;
     with_load_settings_source(
         (ProjectInput::Bytes(input), input, embedded.as_ref()),
         LoadSettingsSliceRequest {
@@ -31,9 +33,9 @@ pub(super) fn slice(
             settings: presets.settings,
             filaments: presets.filaments,
             plate: Some(1),
-            overrides: &ConfigOverrides::empty(),
+            overrides,
             placement: Placement::None,
-            orient: false,
+            orient,
             sliced_plate: plate.unwrap_or(&mut SlicedPlate::default()),
         },
         refresh,
@@ -41,6 +43,7 @@ pub(super) fn slice(
         |source| {
             slice_source_with_archive(
                 ProjectSource {
+                    filename: "",
                     loaded: Some(loaded),
                     upward,
                     ..source

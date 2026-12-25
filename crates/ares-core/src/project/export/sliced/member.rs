@@ -6,6 +6,24 @@ use super::plate_maps::plate_maps;
 use super::{PackageOptions, write_sliced_3mf_package};
 use crate::{PresetCatalogHandle, ProcessedGCode, SliceError};
 
+pub(super) fn apply_archive_transforms(
+    model: &mut crate::project::export::SavedModel,
+    archive: Option<&crate::SlicedArchive>,
+) {
+    let Some(archive) = archive else {
+        return;
+    };
+    for instance in &archive.plate_instances {
+        if let Some(target) = model
+            .objects
+            .get_mut(instance.model_index)
+            .and_then(|object| object.instances.get_mut(instance.instance_index as usize))
+        {
+            target.transform = instance.transform;
+        }
+    }
+}
+
 pub(super) fn sliced_member(
     processed: ProcessedGCode,
     archive: crate::SlicedArchive,
@@ -113,11 +131,12 @@ pub fn export_sliced_3mf(
             preserve_saved_plate_metadata: false,
             catalog,
             mesh_resources: None,
-            arranged: false,
+            image_changes: Default::default(),
             stored_members: Vec::new(),
             model_metadata: model_metadata.to_vec(),
             plate_settings: Vec::new(),
             custom_gcodes: None,
+            plate_count: None,
         },
         SavedArchiveExtras::default(),
     )

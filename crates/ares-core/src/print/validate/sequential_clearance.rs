@@ -1,9 +1,9 @@
 //! `Print::sequential_print_clearance_valid` (`Print.cpp:895–1213`).
 
 use crate::{
-    BedExcludeVolumeMode, DynamicPrintConfig, PrintValidationKind, ProcessPrintSequence,
+    BedExcludeVolumeMode, DynamicPrintConfig, ObjectRef, PrintValidationKind, ProcessPrintSequence,
     ProcessTimelapseType, Project, ProjectObject, ProjectSettings, ProjectVolumeType, SliceError,
-    Transform3d,
+    Transform3d, WarningLink,
     bed_exclusion::{BedExcludeRegion, get_bed_excluded_regions, model_part_intersects_region},
     geometry::{
         BoundingBox, CoordinateScale, JoinType, Point, Polygon, convex_hull,
@@ -18,6 +18,7 @@ use crate::{
 
 struct Instance<'a> {
     object: &'a ProjectObject,
+    object_ref: ObjectRef,
     transform: Transform3d,
     hull: Polygon,
     max_z: f64,
@@ -60,8 +61,9 @@ pub(super) fn validate(
     let count = project
         .objects()
         .iter()
-        .map(|o| o.instances().len())
-        .sum::<usize>();
+        .flat_map(|o| o.instances())
+        .filter(|instance| instance.is_printable())
+        .count();
     if count < 2 {
         return Ok(());
     }
@@ -77,6 +79,7 @@ pub(super) fn validate(
             sparse_infill_density: f64::from(
                 settings.process.region.sparse_infill_density.0 as f32,
             ),
+            validation: Box::new(crate::ValidationData::new(None)),
         });
     }
     if settings.process.gcode.enable_wrapping_detection.0 {
@@ -90,6 +93,9 @@ pub(super) fn validate(
             sparse_infill_density: f64::from(
                 settings.process.region.sparse_infill_density.0 as f32,
             ),
+            validation: Box::new(crate::ValidationData::new(Some(WarningLink::option(
+                "enable_wrapping_detection",
+            )))),
         });
     }
     let scale = CoordinateScale::Normal;
@@ -128,6 +134,7 @@ pub(super) fn validate(
     let collision_volumes = shared_collision_volumes(settings, (ox, oy))?;
     let mut inflated = Vec::with_capacity(instances.len());
     let mut messages = Vec::new();
+    let mut link: Option<WarningLink> = None;
     for instance in &instances {
         let name = instance.object.name();
         let hull = offset_paths(
@@ -141,16 +148,27 @@ pub(super) fn validate(
         .next()
         .unwrap_or_else(|| Polygon::new(Vec::new()));
         if intersects(&excluded, &instance.hull)? {
+            link = if messages.is_empty() {
+                Some(WarningLink::object(instance.object_ref.clone()))
+            } else {
+                None
+            };
             messages.push(format!(
-                "{name} is too close to exclusion area, there may be collisions when printing."
+                "{name} is too close to exclusion area. There may be collisions when printing."
             ));
         } else if instance.intersects_collision_volume(&collision_volumes) {
+            link = if messages.is_empty() {
+                Some(WarningLink::object(instance.object_ref.clone()))
+            } else {
+                None
+            };
             messages.push(format!(
                 "{name} intersects a collision volume for extruder 1."
             ));
         }
         for other in &inflated {
             if intersects(other, &hull)? {
+                keep_first_link(&mut link, &messages, instance);
                 messages.push(format!(
                     "{name} is too close to others, and collisions may be caused."
                 ));
@@ -185,6 +203,11 @@ pub(super) fn validate(
             }
         }
         if limit < instance.max_z {
+            link = if messages.is_empty() {
+                Some(WarningLink::object(ObjectRef::from_object(instance.object)))
+            } else {
+                None
+            };
             messages.push(format!(
                 "{} is too tall, and collisions will be caused.",
                 instance.object.name()
@@ -200,6 +223,7 @@ pub(super) fn validate(
         layer_height: f64::from(settings.process.object.layer_height.0 as f32),
         wall_loops: settings.process.region.wall_loops.0,
         sparse_infill_density: f64::from(settings.process.region.sparse_infill_density.0 as f32),
+        validation: Box::new(crate::ValidationData::new(link)),
     })
 }
 
@@ -240,6 +264,9 @@ fn instances(project: &Project, scale: CoordinateScale) -> Result<Vec<Instance<'
             .iter()
             .map(move |instance| (object, instance))
     }) {
+        if !instance.is_printable() {
+            continue;
+        }
         let transform = instance.transform();
         let mut points = Vec::new();
         let mut min_z = f64::INFINITY;
@@ -259,6 +286,7 @@ fn instances(project: &Project, scale: CoordinateScale) -> Result<Vec<Instance<'
         }
         output.push(Instance {
             object,
+            object_ref: ObjectRef::from_instance(object, instance),
             transform,
             hull: Polygon::new(convex_hull(&points)),
             max_z,
@@ -284,4 +312,10 @@ fn intersects(first: &Polygon, second: &Polygon) -> Result<bool, SliceError> {
         .map_err(|_| {
             SliceError::InvalidInput("sequential clearance intersection failed".to_owned())
         })
+}
+
+fn keep_first_link(link: &mut Option<WarningLink>, messages: &[String], instance: &Instance<'_>) {
+    if messages.is_empty() {
+        *link = Some(WarningLink::object(instance.object_ref.clone()));
+    }
 }

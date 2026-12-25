@@ -8,8 +8,8 @@ use ares_core::{
 mod admission;
 mod downward;
 mod options;
+mod publication;
 mod time_limit;
-
 use crate::{
     failure::CliFailure,
     native_refresh,
@@ -25,7 +25,7 @@ pub(super) fn run(
     (context, warnings, output_name): (
         SlicerContext<'_>,
         &mut crate::PositionalWarnings,
-        &std::cell::OnceCell<Result<String, String>>,
+        &std::cell::RefCell<Option<Result<String, String>>>,
     ),
 ) -> Result<(), CliFailure> {
     let directory = args.directory;
@@ -42,7 +42,7 @@ pub(super) fn run(
         .map(fs::read_to_string)
         .transpose()?;
     let technology = admitted.printer_technology(overrides);
-    let (settings_files, filament_files) = args.read_setting_files(&result_path, technology)?;
+    let (settings_files, filament_files) = args.read(&result_path, technology, Some(warnings))?;
     #[cfg(target_os = "linux")]
     let pipe = std::mem::take(&mut args.pipe);
     let settings = as_load_settings_files(&settings_files);
@@ -80,6 +80,7 @@ pub(super) fn run(
                 &filaments,
                 &loaded_sources,
             ),
+            args.diagnostics.as_deref_mut(),
         )?;
         (
             CliPlatesSettings::Files {
@@ -112,17 +113,7 @@ pub(super) fn run(
         if args.uptodate
             && let Some(source) = source
         {
-            refresh = native_refresh::load_for_project(
-                native_refresh::RefreshInputs {
-                    datadir: args.datadir,
-                    resources_dir: args.resources_dir,
-                    settings: args.uptodate_settings,
-                    filaments: args.uptodate_filaments,
-                    #[cfg(target_os = "linux")]
-                    output: &result_path,
-                },
-                &source,
-            )?;
+            refresh = options::load_retained_refresh(&mut args, &source, &result_path)?;
             (
                 CliPlatesSettings::RetainedRefresh(&refresh),
                 Some(source),
@@ -352,7 +343,7 @@ pub(super) fn run(
                         && let SliceError::ToolpathOutsidePrintableArea { .. } = reason.as_ref()
                         && let Some(write_error) = crate::failure::slicing::stage_retained_gcode(
                             &reason,
-                            output_name.get(),
+                            output_name.borrow().as_ref(),
                             &result_path,
                             diagnostics.as_deref_mut(),
                         )
@@ -386,15 +377,12 @@ pub(super) fn run(
         return Err(failure);
     }
     crate::settings_export::finish(pending_export)?;
-    #[cfg(target_os = "linux")]
-    pipe.finish_project();
-    #[cfg(target_os = "linux")]
-    crate::result_json::write_plate_batch(
+    publication::finish(
+        (args.slicedata_conflict_after_slice, args.strict, selection),
         &result_path,
-        (selection as u32, args.strict),
-        warnings.take(),
-        (&upward_report, &downward_report),
-        &completed,
-    );
-    Ok(())
+        warnings,
+        (&upward_report, &downward_report, completed),
+        #[cfg(target_os = "linux")]
+        &pipe,
+    )
 }

@@ -48,6 +48,10 @@ const KEYS: [&str; 3] = [
 
 #[path = "cli_uptodate_refresh/direct.rs"]
 mod direct;
+#[path = "cli_uptodate_refresh/explicit_inheritance.rs"]
+mod explicit_inheritance;
+#[path = "cli_uptodate_refresh/refresh_file_errors.rs"]
+mod refresh_file_errors;
 #[path = "cli_uptodate_refresh/selected_plate.rs"]
 mod selected_plate;
 

@@ -1,7 +1,7 @@
 use std::fmt::Write;
 
 use super::super::super::model_settings::Metadata;
-use super::super::saved_assets::{PREVIEW_KEYS, PreviewPolicy, plate_gcode_name, preview_paths};
+use super::super::saved_assets::{PlateImages, plate_gcode_name};
 use super::super::{EffectivePlate, ObjectEntry, PlateMaps, SavedPlates, SlicedMembers};
 use crate::{ProjectFilamentMapMode, gcode_processor::PlateInstance};
 
@@ -36,7 +36,7 @@ pub(crate) fn write_package_plates(
     saved: SavedPlates<'_>,
     skip_model: bool,
 ) {
-    let (saved_plates, preview, plate_count, fallback_bed_type, plate_settings) = saved;
+    let (saved_plates, images, plate_count, fallback_bed_type, plate_settings) = saved;
     if let Some(plates) = sliced {
         let count = plate_count.unwrap_or(plates.len());
         for plate_id in 1..=count {
@@ -51,15 +51,16 @@ pub(crate) fn write_package_plates(
                 objects,
                 PlateBlock {
                     plate_id,
-                    plater_name: "",
-                    locked: false,
+                    plater_name: record.map_or("", |record| &record.name),
+                    locked: record.is_some_and(|record| record.locked),
                     bed_type: record.map_or(fallback_bed_type, |record| record.bed_type.as_deref()),
                     print_sequence: record.and_then(|record| record.print_sequence.as_deref()),
                     plate,
-                    instances: plate.map_or(&[], |plate| plate.object_ids.as_slice()),
-                    preview: preview
-                        .filter(|(plate, _)| *plate == plate_id as u32)
-                        .map(|(_, mode)| mode),
+                    instances: plate.map_or_else(
+                        || record.map_or(&[][..], |record| &record.instances),
+                        |plate| &plate.object_ids,
+                    ),
+                    images,
                     options: record.map_or(&[], |r| r.options.as_slice()),
                     plate_maps: plate
                         .map(|member| &member.plate_maps)
@@ -85,7 +86,7 @@ pub(crate) fn write_package_plates(
                 print_sequence: None,
                 plate: None,
                 instances: &[],
-                preview: None,
+                images: None,
                 options: &[],
                 plate_maps: None,
                 map_mode: ProjectFilamentMapMode::AutoForFlush,
@@ -106,9 +107,7 @@ pub(crate) fn write_package_plates(
                 print_sequence: None,
                 plate: None,
                 instances: &plate.instances,
-                preview: preview
-                    .filter(|(plate, _)| *plate == index as u32 + 1)
-                    .map(|(_, mode)| mode),
+                images,
                 options: &plate.options,
                 plate_maps: Some(&plate.maps),
                 map_mode: plate.map_mode,
@@ -126,7 +125,7 @@ struct PlateBlock<'a> {
     print_sequence: Option<&'a str>,
     plate: Option<&'a SlicedMembers>,
     instances: &'a [(usize, u32, u32)],
-    preview: Option<PreviewPolicy>,
+    images: Option<&'a PlateImages>,
     options: &'a [(&'static str, String)],
     plate_maps: Option<&'a PlateMaps>,
     map_mode: ProjectFilamentMapMode,
@@ -186,15 +185,9 @@ fn write_plate(
         "    <metadata key=\"gcode_file\" value=\"{gcode_file}\"/>"
     )
     .unwrap();
-    if let Some(mode) = block.preview {
-        for (index, (key, path)) in PREVIEW_KEYS
-            .into_iter()
-            .zip(preview_paths(plate_id))
-            .enumerate()
-        {
-            if mode.writes_field(index) {
-                super::metadata(out, "    ", key, &path);
-            }
+    if let Some(images) = block.images {
+        for (key, path) in images.records(plate_id) {
+            super::metadata(out, "    ", key, &path);
         }
     }
     for &(model_index, instance_index, identify_id) in

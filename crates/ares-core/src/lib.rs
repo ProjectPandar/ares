@@ -115,14 +115,17 @@ pub use plater::{
     FilamentSlot, FilamentSlotEdit, FilamentSlots, FilamentTarget, FlushData, FlushNozzle,
     FlushingVolumes, InstanceFrame, LayOnFacePlane, LayerHeightProfileEdit, LayerSequence,
     LayerSliderMode, NozzleCountDialog, NozzleCountPrinter, NozzleCountRow, NozzleCountState,
-    PaintTool, PaintedFacets, PlateFilamentGrouping, PlateGrouping, PlateSequences, PlaterEdits,
-    PlaterPlate, PlaterSession, PlaterSlice, PlaterSnapshot, PositionEdit, ProcessExtruderSwitch,
-    PurgeModePrinter, PurgeModeState, ScaleEdit, SlotPalette, StlFile, StlImportOptions,
-    lay_on_face_planes, lay_on_face_rotation, recalculate_flushing_volumes, slice_plater_plate,
+    PaintTool, PaintedFacets, PlateFilamentGrouping, PlateGrouping, PlateSequences,
+    PlateSpiralMode, PlateSpiralModeChoice, PlaterEdits, PlaterPlate, PlaterSession, PlaterSlice,
+    PlaterSnapshot, PositionEdit, ProcessExtruderSwitch, PurgeModePrinter, PurgeModeState,
+    ScaleEdit, SlotPalette, SpiralVaseNotice, StlFile, StlImportOptions, lay_on_face_planes,
+    lay_on_face_rotation, recalculate_flushing_volumes, slice_plater_plate,
     slice_plater_with_profiles,
 };
 pub use print::validate::{validate_print, validate_project_plate, validate_stl};
-pub use print::warnings::{PrintWarning, SlicingNotificationType, WarningLevel};
+pub use print::warnings::{
+    ObjectRef, PrintWarning, SlicingNotificationType, ValidationWarning, WarningLevel, WarningLink,
+};
 
 pub use profiles::entry::load_settings::{
     slice_obj_with_load_settings_processed, slice_stl_with_load_settings_for_export,
@@ -132,8 +135,8 @@ pub use project::assembly::{Assembly, AssemblyError, AssemblyFile, AssemblyList}
 pub use project::obj::MtlLookup;
 pub use project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 pub use project_slice::inspect_project::{
-    CliInspectOptions, load_cli_inspect_project, load_cli_inspect_project_with_options,
-    load_cli_inspect_project_with_overrides,
+    CliInspectOptions, load_cli_inspect_project, load_cli_inspect_project_from_models,
+    load_cli_inspect_project_with_options, load_cli_inspect_project_with_overrides,
 };
 pub use project_slice::option_stl::{
     slice_cli_stl_with_defaults, slice_cli_stl_with_defaults_processed,
@@ -162,10 +165,11 @@ pub use profiles::{
     MergedProfile, MergedProfileMetadata, MissingParent, ParsedPresetBundle, PresetCatalogHandle,
     PresetInheritanceSource, PresetValues, PrinterModelInfo, ProfileFragment, ProfileGroupMetadata,
     ProfileKind, ProfileRequest, ProfileSelection, ProfileSettings, ProfileSliceRequest,
-    SelectablePrinter, SourceIdentity, VendorManifest, cli_printer_technology,
-    compose_profile_fragments, export_stl_settings, filter_compatible_presets, guide_models,
-    merge_profile_fragments, parse_bundle_metadata, parse_preset_bundle, preset_inheritance_source,
-    printer_technology_byte, profile_placed_project, profile_settings,
+    SanitizedPresetDocument, SelectablePrinter, SourceIdentity, VendorManifest,
+    cli_printer_technology, compose_profile_fragments, export_stl_settings,
+    filter_compatible_presets, guide_models, merge_profile_fragments, parse_bundle_metadata,
+    parse_preset_bundle, preset_inheritance_source, printer_technology_byte,
+    profile_placed_project, profile_settings, sanitize_preset_document,
     slice_imported_stl_with_load_settings_processed, slice_with_load_settings,
     slice_with_load_settings_processed, slice_with_profiles, slice_with_profiles_processed,
     validate_stl_export_presets, validate_with_profiles,
@@ -191,15 +195,17 @@ pub use project::{
     export_arranged_sliced_3mf, export_imported_stl_3mf,
     export_imported_stl_3mf_with_arrange_options, export_imported_stl_3mf_with_orientation,
     export_imported_stl_3mf_with_overrides, export_imported_stl_3mf_with_refresh,
-    export_project_3mf, export_project_settings, export_project_settings_with_catalog,
-    export_saved_sliced_3mf, export_saved_sliced_3mf_with_gcode, export_saved_stl_project,
+    export_imported_stl_models_3mf, export_project_3mf, export_project_settings,
+    export_project_settings_with_catalog, export_saved_sliced_3mf,
+    export_saved_sliced_3mf_with_gcode, export_saved_stl_project,
     export_saved_stl_project_from_project, export_sliced_3mf, export_stl,
-    export_stls_arranged_with_source_paths,
+    export_stls_arranged_from_imported, export_stls_arranged_with_source_paths,
     export_stls_arranged_with_unit_conversion_and_source_paths, export_stls_with_presets,
     export_stls_with_source_paths, export_stls_with_unit_conversion_and_source_paths,
-    import_three_mf, is_saved_project_input, load_project, paint_summary, paint_summary_json,
-    print_object_id, project_config_substitutions, replace_invalid_utf8, saved_project_is_empty,
-    validate_project_version, validate_stl_preset_stages,
+    import_three_mf, is_saved_project_input, load_project, pad_wipe_tower_positions, paint_summary,
+    paint_summary_json, print_object_id, project_config_substitutions, replace_invalid_utf8,
+    saved_project_is_bbl_family, saved_project_is_empty, validate_project_version,
+    validate_stl_preset_stages,
 };
 pub use project_slice::{
     CliPlateFailure, CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings,
@@ -221,7 +227,8 @@ pub use project_slice::{
 };
 pub(crate) use segments::Point2;
 pub use slice_error::{
-    FlowSpacingError, PresetAdmissionError, PresetAdmissionReason, PrintValidationKind, SliceError,
+    FlowSpacingError, PresetAdmissionError, PresetAdmissionReason, PresetFileFailure,
+    PrintValidationKind, SliceError, ValidationData,
 };
 pub use slicer_context::{
     CancelToken, CliArrangeMode, CliSavedProjectTransform, GCodeDiagnostic, SlicerContext,

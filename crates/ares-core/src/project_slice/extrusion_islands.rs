@@ -3,7 +3,9 @@
 
 mod tool_regions;
 mod volume;
-pub(in crate::project_slice) use tool_regions::{RegionToolUsage, fill_role, gap_role, wall_role};
+pub(in crate::project_slice) use tool_regions::{
+    RegionToolUsage, fill_collection_usage, fill_role, gap_role, is_inner_wall, wall_role,
+};
 
 use crate::{
     geometry::{Coord, CoordinateScale, ExPolygon, Point, fixed_gcc_sort_by},
@@ -13,7 +15,8 @@ use crate::{
             PreparedPostFillEntities,
         },
         perimeters::classic::{
-            entity_collections::ExtrusionEntityCollection, gap_extrusion::GapFillEntity,
+            entity_collections::{ExtrusionEntity, ExtrusionEntityCollection},
+            gap_extrusion::GapFillEntity,
         },
     },
 };
@@ -161,11 +164,7 @@ fn assign_layer(
         volume::LayerVolumes::default()
     };
     let tool_regions = tool_regions::collect(layer);
-    let bounds = slices.iter().map(contour_bounds).collect::<Vec<_>>();
-    let mut order = (0..slices.len()).collect::<Vec<_>>();
-    fixed_gcc_sort_by(&mut order, |left, right| {
-        bounds[*left].area() < bounds[*right].area()
-    });
+    let lookup = IslandLookup::new(slices);
     let mut islands = (0..=slices.len())
         .map(|_| ExtrusionIsland::default())
         .collect::<Vec<_>>();
@@ -179,7 +178,7 @@ fn assign_layer(
         .zip(std::mem::take(&mut layer.collections))
         .enumerate()
     {
-        let island = island_index(collection.first_point(), slices, &bounds, &order);
+        let island = lookup.island(collection.first_point());
         if collection.no_sort {
             islands[island].infills.push((
                 region,
@@ -203,8 +202,7 @@ fn assign_layer(
         .flat_map(|(region, range)| std::iter::repeat_n(region, range.len()));
     for (source_order, (region, mut perimeter)) in perimeter_regions.zip(perimeters).enumerate() {
         perimeter.source_order = source_order;
-        let first = *perimeter.entities[0].first_point3();
-        let island = island_index(Point::new(first.x, first.y), slices, &bounds, &order);
+        let island = lookup.wall_island(&perimeter);
         islands[island].perimeters.push((region, perimeter));
     }
     let thin_regions = layer
@@ -216,7 +214,7 @@ fn assign_layer(
         .zip(std::mem::take(&mut layer.thin_fills))
         .enumerate()
     {
-        let island = island_index(thin_first_point(&thin), slices, &bounds, &order);
+        let island = lookup.island(thin_first_point(&thin));
         islands[island].infills.push((
             region,
             collection_count + source_order,
@@ -238,12 +236,48 @@ fn thin_first_point(entity: &GapFillEntity) -> Point {
     Point::new(point.x, point.y)
 }
 
-fn island_index(point: Point, slices: &[ExPolygon], bounds: &[Bounds], order: &[usize]) -> usize {
-    order
-        .iter()
-        .copied()
-        .find(|&index| bounds[index].contains(point) && slices[index].contour().contains(&point))
-        .unwrap_or(slices.len())
+/// `slices_test_order` and `point_inside_surface` (`GCode.cpp:7134-7151`).
+pub(in crate::project_slice) struct IslandLookup<'a> {
+    slices: &'a [ExPolygon],
+    bounds: Vec<Bounds>,
+    order: Vec<usize>,
+}
+
+impl<'a> IslandLookup<'a> {
+    pub(in crate::project_slice) fn new(slices: &'a [ExPolygon]) -> Self {
+        let bounds = slices.iter().map(contour_bounds).collect::<Vec<_>>();
+        let mut order = (0..slices.len()).collect::<Vec<_>>();
+        fixed_gcc_sort_by(&mut order, |left, right| {
+            bounds[*left].area() < bounds[*right].area()
+        });
+        Self {
+            slices,
+            bounds,
+            order,
+        }
+    }
+
+    pub(in crate::project_slice) fn wall_island(&self, wall: &ExtrusionEntityCollection) -> usize {
+        let first = &wall.entities[0];
+        // Native looks walls up before `extrude_loop` moves their start to the seam.
+        if let ExtrusionEntity::Loop(ordered) = first
+            && let Some(&[start, ..]) = ordered.pre_seam_polyline.as_deref()
+        {
+            return self.island(start);
+        }
+        let start = first.first_point3();
+        self.island(Point::new(start.x, start.y))
+    }
+
+    fn island(&self, point: Point) -> usize {
+        self.order
+            .iter()
+            .copied()
+            .find(|&index| {
+                self.bounds[index].contains(point) && self.slices[index].contour().contains(&point)
+            })
+            .unwrap_or(self.slices.len())
+    }
 }
 
 #[derive(Clone, Copy)]

@@ -3,16 +3,14 @@
 //! slice runs in `ares_core::PlaterSession`; this adapter converts arguments
 //! and results.
 
-use ares_core::{
-    ArrangeScope, ArrangeSettings, GenerationMetadata, PlaterSlice, ProfileSliceRequest,
-};
-use serde::{Deserialize, Serialize};
+use ares_core::{ArrangeScope, ProfileSliceRequest};
 use wasm_bindgen::prelude::*;
 
+use crate::SceneData;
 use crate::profiles::{PresetCatalog, ProfileSliceOptions};
 use crate::scene::{self, ScenePlate};
-use crate::{SceneData, SliceOutput};
 
+mod assemble;
 mod clipboard;
 mod custom_gcodes;
 mod filament;
@@ -34,7 +32,12 @@ mod error;
 pub(crate) use error::js_error;
 mod fill_bed;
 mod save;
+mod settings;
+pub(super) use settings::SettingsJson;
+mod slice;
 mod snapshot;
+mod spiral_vase;
+mod split;
 mod step;
 mod stl_files;
 mod transform;
@@ -53,41 +56,6 @@ pub struct PlaterSession {
     session: ares_core::PlaterSession,
     /// The loaded file's name, for preset slicing (`ProfileSliceRequest::filename`).
     filename: String,
-}
-
-/// `GLCanvas3D::ArrangeSettings` as the web passes it.
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct SettingsJson {
-    distance: f32,
-    enable_rotation: bool,
-    allow_multi_materials_on_same_plate: bool,
-    avoid_extrusion_cali_region: bool,
-    align_to_y_axis: bool,
-}
-
-impl SettingsJson {
-    fn parse(json: &str) -> Result<ArrangeSettings, JsValue> {
-        let settings: Self = serde_json::from_str(json).map_err(js_error)?;
-        Ok(ArrangeSettings {
-            distance: settings.distance,
-            enable_rotation: settings.enable_rotation,
-            allow_multi_materials_on_same_plate: settings.allow_multi_materials_on_same_plate,
-            avoid_extrusion_cali_region: settings.avoid_extrusion_cali_region,
-            align_to_y_axis: settings.align_to_y_axis,
-        })
-    }
-
-    fn json(settings: ArrangeSettings) -> String {
-        serde_json::to_string(&Self {
-            distance: settings.distance,
-            enable_rotation: settings.enable_rotation,
-            allow_multi_materials_on_same_plate: settings.allow_multi_materials_on_same_plate,
-            avoid_extrusion_cali_region: settings.avoid_extrusion_cali_region,
-            align_to_y_axis: settings.align_to_y_axis,
-        })
-        .expect("arrange settings serialize")
-    }
 }
 
 /// Loads a model with selected presets into a plater session: an STL lands on the bed centre
@@ -192,20 +160,6 @@ impl PlaterSession {
         self.session.delete_object(object).map_err(js_error)
     }
 
-    /// Splits one object into its disconnected model components.
-    #[wasm_bindgen(js_name = splitToObjects)]
-    pub fn split_to_objects(&mut self, object: usize) -> Result<(), JsValue> {
-        self.session.split_to_objects(object).map_err(js_error)
-    }
-
-    /// Splits one model-part volume into disconnected parts in its owning object.
-    #[wasm_bindgen(js_name = splitToParts)]
-    pub fn split_to_parts(&mut self, object: usize, volume: usize) -> Result<(), JsValue> {
-        self.session
-            .split_to_parts(object, volume)
-            .map_err(js_error)
-    }
-
     /// The Edit menu's "Delete All" (`Plater::priv::delete_all_objects_from_model`): every object
     /// leaves the model; the plates stay.
     #[wasm_bindgen(js_name = deletePlateObjects)]
@@ -269,71 +223,6 @@ impl PlaterSession {
     #[wasm_bindgen(js_name = arrangeSettingsKey)]
     pub fn arrange_settings_key(&self) -> String {
         self.session.arrange_settings_key().to_owned()
-    }
-
-    /// Slices plate `plate` (1-based; the first when omitted) with the project's presets and
-    /// `overridesJson` edits, as `sliceProjectPlateProcessed` slices a loaded project.
-    /// `onStatus(percent, text)` receives each slicing status (`PrintBase::set_status`).
-    #[wasm_bindgen(js_name = sliceProcessed)]
-    pub async fn slice_processed(
-        &self,
-        plate: Option<u32>,
-        overrides_json: Option<String>,
-        on_status: Option<js_sys::Function>,
-    ) -> Result<SliceOutput, JsValue> {
-        let overrides = crate::parse_overrides(overrides_json.as_deref()).map_err(js_error)?;
-        let mut report = on_status.as_ref().map(crate::status::report_to);
-        let output = ares_core::slice_plater_plate(
-            &self.session,
-            PlaterSlice {
-                plate,
-                overrides: &overrides,
-                validate_print: true,
-            },
-            GenerationMetadata::default(),
-            crate::status::context(0, report.as_mut()).with_gui_path_conflict_check(),
-        )
-        .await
-        .map_err(js_error)?;
-        Ok(SliceOutput::from_processed(output).with_custom_gcodes(&self.custom_gcodes(plate)))
-    }
-
-    /// Slices a plate with selected presets; `options.plate` selects the plate.
-    /// `onStatus(percent, text)` receives each slicing status.
-    #[wasm_bindgen(js_name = sliceWithProfilesProcessed)]
-    pub async fn slice_with_profiles_processed(
-        &self,
-        catalog: &PresetCatalog,
-        selection_json: String,
-        options_json: String,
-        on_status: Option<js_sys::Function>,
-    ) -> Result<SliceOutput, JsValue> {
-        #[cfg(feature = "panic-probe")]
-        crate::panic_probe::panic_probe();
-        let options = ProfileSliceOptions::parse(&options_json).map_err(js_error)?;
-        let mut report = on_status.as_ref().map(crate::status::report_to);
-        let overrides = options.overrides();
-        let request = ares_core::GuiProfileSliceRequest(ProfileSliceRequest {
-            filename: &self.filename,
-            catalog_json: catalog.catalog_json(),
-            selection_json: &selection_json,
-            plate: options.plate,
-            overrides: &overrides,
-            placement: options.placement(),
-        });
-        let output = ares_core::slice_plater_with_profiles(
-            &self.session,
-            request,
-            true,
-            GenerationMetadata::default(),
-            crate::status::context(options.seed, report.as_mut())
-                .with_gui_path_conflict_check()
-                .with_render_thumbnails(options.render_thumbnails),
-        )
-        .await
-        .map_err(js_error)?;
-        Ok(SliceOutput::from_processed(output)
-            .with_custom_gcodes(&self.custom_gcodes(options.plate)))
     }
 }
 

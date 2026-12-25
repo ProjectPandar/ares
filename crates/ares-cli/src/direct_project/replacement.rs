@@ -9,12 +9,14 @@ use crate::{
     failure::CliFailure,
     native_refresh,
     preset_sources::{
-        as_load_settings_files, read_filament_files, read_setting_files, sources_for_slice,
+        PresetReadContext, as_load_settings_files, read_filament_files, read_setting_files,
+        sources_for_slice,
     },
 };
 
 pub(super) struct Options<'a> {
     pub diagnostics: &'a std::cell::RefCell<crate::diagnostics::DiagnosticLog>,
+    pub warnings: &'a mut crate::PositionalWarnings,
     pub settings: &'a [String],
     pub filaments: Option<&'a [String]>,
     pub datadir: Option<&'a Path>,
@@ -31,10 +33,14 @@ pub(super) fn slice(
     record_moves: bool,
 ) -> Result<Result<Option<ProcessedGCode>, SliceError>, CliFailure> {
     let mut log = options.diagnostics.borrow_mut();
-    let settings_files = read_setting_files(options.settings, output, Some(&mut *log))?;
     let filaments = options.filaments.unwrap_or_default();
     let mut technology = admitted.printer_technology(options.overrides);
-    let filament_files = read_filament_files(filaments, output, Some(&mut *log), &mut technology)?;
+    let (settings_files, filament_files) = {
+        let mut ctx = PresetReadContext::new(output, Some(&mut *log), Some(&mut *options.warnings));
+        let settings_files = read_setting_files(options.settings, &mut ctx)?;
+        let filament_files = read_filament_files(filaments, &mut technology, &mut ctx)?;
+        (settings_files, filament_files)
+    };
     drop(log);
     let settings = as_load_settings_files(&settings_files);
     let filaments = as_load_settings_files(&filament_files);
@@ -46,18 +52,22 @@ pub(super) fn slice(
         #[cfg(target_os = "linux")]
         plate,
     )?;
-    let (refresh, uptodate) = native_refresh::load_for_replacement(
-        native_refresh::RefreshInputs {
-            datadir: options.datadir,
-            resources_dir: None,
-            settings: options.refresh_settings,
-            filaments: None,
-            #[cfg(target_os = "linux")]
-            output,
-        },
-        &mut admitted,
-        (&settings, &filaments, &loaded_sources),
-    )?;
+    let (refresh, uptodate) = {
+        let mut log = options.diagnostics.borrow_mut();
+        native_refresh::load_for_replacement(
+            native_refresh::RefreshInputs {
+                datadir: options.datadir,
+                resources_dir: None,
+                settings: options.refresh_settings,
+                filaments: None,
+                #[cfg(target_os = "linux")]
+                output,
+            },
+            &mut admitted,
+            (&settings, &filaments, &loaded_sources),
+            Some(&mut *log),
+        )?
+    };
     options.diagnostics.borrow_mut().project_vendors(
         admitted.upward_source().ok().flatten(),
         (&settings, &filaments, Some(&loaded_sources)),
@@ -91,4 +101,20 @@ pub(super) fn slice(
         Err(SliceError::MissingProjectPlate(id)) if !is_bbl && plate > 0 && id == plate => Ok(None),
         result => result.map(Some),
     })
+}
+
+pub(super) fn replacement_refresh_settings<'a>(
+    uptodate: bool,
+    settings: Option<&'a str>,
+    files: (Option<&[String]>, Option<&[String]>),
+) -> Option<&'a str> {
+    uptodate
+        .then(|| settings.filter(|list| !list.is_empty()).unwrap_or(""))
+        .filter(|_| {
+            [files.0, files.1]
+                .into_iter()
+                .flatten()
+                .flatten()
+                .any(|label| !label.is_empty())
+        })
 }
