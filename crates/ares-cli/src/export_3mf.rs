@@ -171,6 +171,7 @@ pub(super) async fn run_direct(
     let mut sliced_plate = ares_core::SlicedPlate::default();
     let mut completed = Vec::new();
     let archive = if plain_3mf && sliced && !plain_range_unsliced {
+        crate::slice_order::before_slice(args, &version_report)?;
         let (bytes, filename) = models.into_iter().next().unwrap();
         let filename = filename.to_owned();
         plain::export(
@@ -181,6 +182,9 @@ pub(super) async fn run_direct(
             &version_report,
         )?
     } else if stl {
+        if sliced {
+            crate::slice_order::before_slice(args, &version_report)?;
+        }
         let catalog = if sliced && !stl_selected {
             let resources = crate::installed_resources::resolve(None)?;
             crate::project_presets::sliced_export_catalog(&resources, None, None)?
@@ -196,6 +200,9 @@ pub(super) async fn run_direct(
         }
         let filename = models[0].1;
         let metadata = args.model_metadata();
+        let export_slicedata = args.slice_export_slicedata().map(Path::to_path_buf);
+        let load_slicedata = args.slice_load_slicedata().map(Path::to_path_buf);
+        let tab_slicedata = args.diagnostics.debug_level() >= 4;
         match stl::import_models(
             models,
             args.convert_unit,
@@ -224,6 +231,9 @@ pub(super) async fn run_direct(
                     ExportSliceOptions {
                         actions: &args.project_actions,
                         report: &version_report,
+                        export_slicedata: export_slicedata.as_deref(),
+                        load_slicedata: load_slicedata.as_deref(),
+                        tab_slicedata,
                     },
                 )
                 .await?
@@ -310,6 +320,23 @@ pub(super) async fn run_direct(
             },
         )
     })?;
+    if sliced && !unsliced_export {
+        let (plate, last_report) = completed.last().map_or_else(
+            || {
+                (
+                    args.selection.unwrap_or(1).max(1) as u32,
+                    sliced_plate.clone(),
+                )
+            },
+            |(id, report)| (*id, report.clone()),
+        );
+        crate::slice_order::after_slice(args, &version_report, plate, &last_report, &mut completed)
+            .map_err(|failure| {
+                failure
+                    .with_upward_report(std::mem::take(&mut upward_report))
+                    .with_downward_report(std::mem::take(&mut downward_report))
+            })?;
+    }
     if !sliced || stl || plain_input {
         pipe.loading_finished();
     }
