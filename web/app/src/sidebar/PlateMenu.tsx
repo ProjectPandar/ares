@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { deletePlateObjects } from "../state/plates";
+import { deletePlateObjects } from "../state/deleteObjects";
 import { useApp } from "../state/store";
 
 /**

@@ -9,8 +9,12 @@ const PART = { connector: "connector", solid: "solid part", negative: "negative 
 export function CutPartDialog() {
   const prompt = useApp((state) => state.cutPrompt);
   const dialog = useRef<HTMLDialogElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (prompt) dialog.current!.showModal();
+    if (!prompt) return;
+    dialog.current!.showModal();
+    // The dialog focuses its first button; `wxCANCEL_DEFAULT`.
+    cancel.current!.focus();
   }, [prompt]);
   if (!prompt) return null;
   const connector = prompt.part === "connector";
@@ -46,7 +50,7 @@ export function CutPartDialog() {
             Delete all connectors
           </button>
         )}
-        <button className="button primary" autoFocus>
+        <button ref={cancel} className="button primary">
           Cancel
         </button>
       </form>

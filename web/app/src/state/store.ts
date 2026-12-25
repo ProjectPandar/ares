@@ -172,6 +172,8 @@ export interface AppState {
   splitMessage: string | null;
   /** A refused part of the cut object with this id, until the user answers. */
   cutPrompt: { object: number; part: "connector" | "solid" | "negative" } | null;
+  /** Pending question before objects of a cut are deleted; true is "Delete". */
+  cutDeletePrompt: ((confirmed: boolean) => void) | null;
   slice: SliceState;
   /** The setup wizard's installed printer models and nozzles (AppConfig `vendors` section). */
   installedPrinters: InstalledPrinters;
@@ -265,6 +267,7 @@ export const useApp = create<AppState>(() => ({
   splitAutoDropPrompt: null,
   splitMessage: null,
   cutPrompt: null,
+  cutDeletePrompt: null,
   slice: { status: "idle" },
   installedPrinters: storedConfig.installedPrinters,
   vendors: installedVendors(storedConfig.installedPrinters),

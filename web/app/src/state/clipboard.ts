@@ -1,4 +1,5 @@
 import { CutPartError, type InstanceKey, type PlaterSession, type Scene, type VolumeKey } from "@ares-slicer/wasm";
+import { deleteInstances } from "./deleteObjects";
 import { applyLayout } from "./plates";
 import { copySelectedRanges, pasteRows } from "./settingsClipboard";
 import { useApp, type AppState } from "./store";
@@ -225,15 +226,10 @@ export function cutObjects(selection?: readonly InstanceKey[]) {
     }
     const keys = selection ?? selectedInstanceKeys(state);
     if (keys.length === 0) return;
-    takeSnapshot("Cut Selected Objects");
-    const layout = await state.plater.cutSelection(keys);
-    useApp.setState({
-      ...filled("objects"),
-      selectedObject: null,
-      selectedInstance: null,
-      filamentSelection: [],
-    });
-    applyLayout(layout, state.currentPlate);
+    // The copy comes first, so it is there even when the objects stay.
+    if (!(await deleteInstances(keys, (plater) => plater.cutSelection(keys), "Cut Selected Objects")))
+      await state.plater.copySelection(keys);
+    useApp.setState(filled("objects"));
   });
 }
 
@@ -341,9 +337,6 @@ export function deleteSelection() {
     }
     const selection = selectedInstanceKeys(state);
     if (selection.length === 0) return;
-    takeSnapshot("Delete selected");
-    const layout = await plater.deleteSelection(selection);
-    useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] });
-    applyLayout(layout, currentPlate);
+    await deleteInstances(selection, (session) => session.deleteSelection(selection), "Delete selected");
   });
 }

@@ -163,24 +163,6 @@ export async function changeInstances(object: number, more: boolean) {
   applyLayout(await (more ? plater!.increaseInstances(object) : plater!.decreaseInstances(object)), currentPlate);
 }
 
-/** "Delete" of one instance (Plater::remove_selected → ObjectList::del_subobject_from_object, GUI_ObjectList.cpp:2998-3073); the selection clears. */
-export async function deleteInstance(object: number, instance: number) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  const layout = await plater!.deleteInstance(object, instance);
-  useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] });
-  applyLayout(layout, currentPlate);
-}
-
-/** The object menu's "Delete" (Plater::priv::delete_object_from_model, Plater.cpp:10750-10791); the selection clears. */
-export async function deleteObject(object: number) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  const layout = await plater!.deleteObject(object);
-  useApp.setState({ selectedObject: null });
-  applyLayout(layout, currentPlate);
-}
-
 /** The object menu's "Center" (Plater::center_selection). */
 export async function centerObject(object: number) {
   const { plater, currentPlate } = useApp.getState();
@@ -281,16 +263,6 @@ export async function dropObjects(selection: readonly InstanceKey[]) {
 }
 
 /** The Edit menu's "Delete All" (Plater::priv::delete_all_objects_from_model, Plater.cpp:10793-10822); the selection clears. */
-/** The plate menu's "Delete All" (Selection::remove_curr_plate, Selection.cpp:507-525) on plate `index`, made current first; the selection clears. */
-export async function deletePlateObjects(index: number) {
-  await selectPlate(index);
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  const layout = await plater!.deletePlateObjects();
-  useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] });
-  applyLayout(layout, currentPlate);
-}
-
 export async function deleteAllObjects() {
   const { plater, currentPlate } = useApp.getState();
   takeSnapshot();

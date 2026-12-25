@@ -1,14 +1,8 @@
 import type { SceneObject } from "@ares-slicer/wasm";
 import { useEffect, useRef, useState } from "react";
-import {
-  centerObject,
-  centerObjects,
-  changeInstances,
-  deleteInstance,
-  deleteObject,
-  scaleToFit,
-} from "../state/plates";
+import { centerObject, centerObjects, changeInstances, scaleToFit } from "../state/plates";
 import { assembleAvailability, assembleSelection } from "../state/assemble";
+import { deleteInstance, deleteObject } from "../state/deleteObjects";
 import { setAutoDrop, setPrintable, toggleAutoDrop, togglePrintable } from "../state/printable";
 import { useApp } from "../state/store";
 import { sameTarget } from "../state/filamentAssignment";
