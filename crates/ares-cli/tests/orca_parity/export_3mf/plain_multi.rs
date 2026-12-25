@@ -70,6 +70,9 @@ fn sorted_object_block(mut members: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<
 }
 
 #[cfg(target_os = "linux")]
+#[path = "dual_nozzle_presets.rs"]
+mod dual_nozzle_presets;
+#[cfg(target_os = "linux")]
 #[path = "embedded_presets.rs"]
 mod embedded_presets;
 #[cfg(target_os = "linux")]
