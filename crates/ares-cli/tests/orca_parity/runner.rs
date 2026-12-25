@@ -206,6 +206,8 @@ mod arranged_project_support;
 
 #[path = "runner/command_line_per_plate.rs"]
 mod command_line_per_plate;
+#[path = "runner/filament_support_count.rs"]
+mod filament_support_count;
 #[path = "runner/two_loaded_filament_arrange.rs"]
 mod two_loaded_filament_arrange;
 
