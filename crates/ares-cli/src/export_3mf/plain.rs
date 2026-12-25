@@ -65,7 +65,13 @@ pub(super) fn export(
     crate::direct_stl::repetitions::admit(args, report)?;
     let resources = crate::installed_resources::resolve(None)?;
     let catalog = crate::project_presets::sliced_export_catalog(&resources, None, None)?;
+    let mut log_warning = |warning: &ares_core::ValidationWarning| {
+        // OrcaSlicer.cpp:7043-7046.
+        args.diagnostics
+            .warning(format_args!("got warnings: {}", warning.message));
+    };
     let context = SlicerContext::new(0)
+        .with_validation_warning(&mut log_warning)
         .with_cli_arrange_mode(args.arrange.core_mode())
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)

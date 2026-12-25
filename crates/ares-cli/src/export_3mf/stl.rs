@@ -131,6 +131,9 @@ pub(super) async fn export_stl(
                 selection.unwrap_or(0) as u32,
             ),
             SlicerContext::new(0)
+                .with_validation_warning(&mut |warning| {
+                    log.warning(format_args!("got warnings: {}", warning.message));
+                })
                 .with_cli_arrange_mode(arrange.core_mode())
                 .with_cli_arrange_rotations(arrange.allow_rotations)
                 .with_cli_allow_multicolor_oneplate(arrange.allow_multicolor_oneplate)
@@ -182,6 +185,9 @@ pub(super) async fn export_stl(
         ),
         GenerationMetadata::default(),
         SlicerContext::new(0)
+            .with_validation_warning(&mut |warning| {
+                log.warning(format_args!("got warnings: {}", warning.message));
+            })
             .with_cli_arrange_mode(arrange.core_mode())
             .with_cli_arrange_rotations(arrange.allow_rotations)
             .with_cli_allow_multicolor_oneplate(arrange.allow_multicolor_oneplate)
