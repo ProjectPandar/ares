@@ -198,6 +198,9 @@ mod arranged_later_plate_settings;
 #[path = "runner/assembled_transforms.rs"]
 mod assembled_transforms;
 
+#[path = "runner/assembled_system_machine.rs"]
+mod assembled_system_machine;
+
 #[path = "runner/two_loaded_filament_arrange.rs"]
 mod two_loaded_filament_arrange;
 
