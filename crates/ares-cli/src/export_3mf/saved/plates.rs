@@ -10,7 +10,7 @@ pub(super) fn failure(
     failure: CliPlateFailure,
     rejected: Option<CliFailure>,
     (diagnostics, no_check, strict): (&mut DiagnosticLog, bool, bool),
-    output: &Path,
+    (output, output_dir): (&Path, Option<&Path>),
     (upward, _completed): (Vec<String>, Vec<(u32, SlicedPlate)>),
 ) -> CliFailure {
     let CliPlateFailure {
@@ -56,7 +56,7 @@ pub(super) fn failure(
             failure
         }
         None => {
-            diagnostics.project_slice_error(None, plate, &error);
+            diagnostics.project_slice_error(output_dir, plate, &error);
             let triangles = matches!(*error, SliceError::TriangleCountExceedsLimit { .. });
             let failure = if triangles {
                 slicing::all_plates_failure(

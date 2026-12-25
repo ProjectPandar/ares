@@ -109,7 +109,16 @@ impl DiagnosticLog {
                     "found slicing or export error for partplate {plate}"
                 ));
             }
-            SliceError::Slicing { .. } | SliceError::FilamentHeadGrouping { .. } => {
+            SliceError::Slicing { message, .. } => {
+                // GCode.cpp:2905–2910 creates the parent before GCode.cpp:8297 checks matrix size.
+                if message == "Flush volumes matrix do not match to the correct size!" {
+                    let _ = crate::gcode_file_sink::prepare_parent(directory, Some(self));
+                }
+                self.error(format_args!(
+                    "found slicing or export error for partplate {plate}"
+                ));
+            }
+            SliceError::FilamentHeadGrouping { .. } => {
                 // OrcaSlicer.cpp:7280–7285: caught slicing exceptions log the per-plate
                 // failure before ex.what() reaches stderr.
                 self.error(format_args!(

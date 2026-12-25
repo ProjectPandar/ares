@@ -266,20 +266,16 @@ pub(super) fn export(
         }
         #[cfg(target_os = "linux")]
         let custom = matches!(error, SliceError::CustomGCode { .. });
-        let (failure_output, failure_directory) =
-            if matches!(error, SliceError::ToolpathOutsidePrintableArea { .. }) {
-                (
-                    loose.as_deref().unwrap_or(version_report),
-                    args.outputdir.as_deref(),
-                )
-            } else {
-                (version_report, None)
-            };
+        let failure_output = if matches!(error, SliceError::ToolpathOutsidePrintableArea { .. }) {
+            loose.as_deref().unwrap_or(version_report)
+        } else {
+            version_report
+        };
         let failure = crate::failure::slicing::selected_failure(
             error,
             failure_output,
             (1, &plate),
-            (diagnostics, failure_directory, no_check),
+            (diagnostics, args.outputdir.as_deref(), no_check),
             (output_name.borrow().as_ref(), true),
         )
         .with_upward_report(std::mem::take(upward_report));
@@ -353,7 +349,7 @@ pub(super) fn export(
             failure,
             rejected.into_inner(),
             (diagnostics, no_check, strict_mode),
-            version_report,
+            (version_report, args.outputdir.as_deref()),
             (std::mem::take(upward_report), std::mem::take(completed)),
         )),
     }
