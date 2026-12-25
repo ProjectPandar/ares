@@ -11,7 +11,12 @@ pub(super) fn run(
     #[cfg(not(target_os = "linux"))]
     let _ = &report;
     if !args.inputs.is_empty() {
-        let _ = crate::inspect_load::load(args, &output, admission)?;
+        let _ = crate::inspect_load::load(
+            args,
+            &output,
+            admission,
+            crate::orientation::diagnostic(args.orient == Some(1)),
+        )?;
     }
     #[cfg(target_os = "linux")]
     result_json::write_action_result(

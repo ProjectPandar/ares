@@ -15,7 +15,7 @@ pub(crate) struct PlainEmbedded {
 pub(crate) fn load_with_presets(
     input: &[u8],
     filename: &str,
-    options: PlainLoadOptions,
+    options: PlainLoadOptions<'_>,
     presets: &crate::LoadSettingsRequest<'_>,
     overrides: &crate::ConfigOverrides,
 ) -> Result<PlainLoad, SliceError> {
@@ -233,7 +233,7 @@ pub(crate) fn prepare_plain(input: &[u8], filename: &str) -> Result<PreparedPlai
 fn obj(
     input: &[u8],
     filename: &str,
-    options: PlainLoadOptions,
+    options: PlainLoadOptions<'_>,
     presets: &crate::LoadSettingsRequest<'_>,
     overrides: &crate::ConfigOverrides,
 ) -> Result<PlainLoad, SliceError> {
@@ -257,7 +257,7 @@ fn obj(
 fn plain(
     input: &[u8],
     filename: &str,
-    options: PlainLoadOptions,
+    options: PlainLoadOptions<'_>,
     presets: &crate::LoadSettingsRequest<'_>,
     overrides: &crate::ConfigOverrides,
 ) -> Result<PlainLoad, SliceError> {

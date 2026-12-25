@@ -19,6 +19,8 @@ impl<'a> SlicerContext<'a> {
             validation_warning: None,
             gcode_diagnostic: self.gcode_diagnostic,
             tree_support_diagnostic: self.tree_support_diagnostic,
+            // The slice that follows the probe reports the orientations.
+            orientation_diagnostic: None,
             gcode_filename: self.gcode_filename,
             thumbnail_images: self.thumbnail_images.clone(),
             render_thumbnails: self.render_thumbnails,

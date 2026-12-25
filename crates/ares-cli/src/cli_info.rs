@@ -132,12 +132,24 @@ pub(super) async fn dispatch_none(
             || direct.export_settings.is_some()
             || direct.export_stls.is_some()
         {
-            print_info_only(&mut direct, admission)?;
+            // The export prints the orientations itself.
+            let (text, _) = info_text(&mut direct, admission, &|_| {})?;
             direct.info = false;
+            let result = run_action(direct, warnings, admission).await;
+            print_text(&text)?;
+            return result;
         } else {
             return run(direct, admission);
         }
     }
+    run_action(direct, warnings, admission).await
+}
+
+async fn run_action(
+    mut direct: DirectSliceArgs,
+    warnings: &mut crate::PositionalWarnings,
+    admission: &mut crate::first_3mf::Admission,
+) -> Result<(), CliFailure> {
     match direct.export_3mf.clone().as_deref() {
         Some(output) => {
             crate::export_3mf::run_direct(&mut direct, output, warnings, admission).await
@@ -149,9 +161,15 @@ pub(super) async fn dispatch_none(
 fn info_text(
     args: &mut DirectSliceArgs,
     admission: &mut crate::first_3mf::Admission,
+    orient: ares_core::OrientationDiagnostic<'_>,
 ) -> Result<(String, Vec<String>), CliFailure> {
     let output = args.outputdir.clone().unwrap_or_default();
     let report = output.join("result.json");
+    if args.orient == Some(1) && crate::direct_stl::info::all_stl(args) {
+        let text = crate::direct_stl::info::oriented_text(args, orient)?;
+        crate::failure::technology_without_presets(args, &report)?;
+        return Ok((text, Vec::new()));
+    }
     let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
     let has_stl = args
         .inputs
@@ -223,7 +241,10 @@ fn info_text(
                         .apply_cli_saved_transforms(None, transforms)
                         .map_err(load_error)?;
                 }
-                for object in project.objects() {
+                let oriented = (args.orient == Some(1))
+                    .then(|| crate::inspect_load::load_oriented(args, orient))
+                    .transpose()?;
+                for object in oriented.as_ref().unwrap_or(&project).objects() {
                     text.push_str(&object.print_info_for_source(filename).map_err(info_error)?);
                 }
             }
@@ -246,21 +267,16 @@ fn info_text(
     Ok((text, upward_report))
 }
 
-pub(super) fn print_info_only(
-    args: &mut DirectSliceArgs,
-    admission: &mut crate::first_3mf::Admission,
-) -> Result<(), CliFailure> {
-    let (text, _) = info_text(args, admission)?;
-    print_text(&text)
-}
-
 pub(super) fn run_export_stl_with_info(
     args: &mut DirectSliceArgs,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
     if args.info {
-        print_info_only(args, admission)?;
+        let (text, _) = info_text(args, admission, &|_| {})?;
         args.info = false;
+        let result = crate::export_stl::run_direct(args, admission);
+        print_text(&text)?;
+        return result;
     }
     crate::export_stl::run_direct(args, admission)
 }
@@ -271,7 +287,7 @@ pub(super) fn run(
 ) -> Result<(), CliFailure> {
     #[cfg(target_os = "linux")]
     let pipe = crate::progress_pipe::ProgressPipe::start_project(&args);
-    let (text, upward_report) = info_text(&mut args, admission)?;
+    let (text, upward_report) = info_text(&mut args, admission, &crate::orientation::print)?;
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
     print_text(&text)?;

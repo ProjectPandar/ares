@@ -144,7 +144,7 @@ impl<'a> CliUnsliced3mf<'a> {
             (
                 refresh_options.0,
                 refresh_options.1,
-                false,
+                None,
                 (false, false, false, None),
             ),
         )
@@ -159,8 +159,8 @@ impl<'a> CliUnsliced3mf<'a> {
         (uptodate, skip_modified_gcodes, orient, arrange): (
             bool,
             bool,
-            bool,
-            (bool, bool, bool, Option<bool>),
+            Option<crate::OrientationDiagnostic<'_>>,
+            orient::ArrangeFlags,
         ),
     ) -> Result<Vec<u8>, SliceError> {
         let catalog = catalog.filter(|_| {
@@ -199,7 +199,7 @@ impl<'a> CliUnsliced3mf<'a> {
                     .model_metadata
                     .extend(self.model_metadata.iter().cloned());
             }
-            let preview_policy = PreviewPolicy::unsliced(orient, arrange.0);
+            let preview_policy = PreviewPolicy::unsliced(orient.is_some(), arrange.0);
             let (project, saved_plates) =
                 orient::apply(project, orient, arrange, (&preparation, overrides))?;
             return export_saved(

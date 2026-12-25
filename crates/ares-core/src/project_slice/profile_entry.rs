@@ -270,7 +270,11 @@ pub(super) fn load_profile_slice(
         loaded.remove_custom_plate_gcodes();
     }
     if project.orient && !orient_in_load {
-        crate::plater::apply_cli_orientation(&mut loaded, project.plate)?;
+        crate::plater::apply_cli_orientation(
+            &mut loaded,
+            project.plate,
+            project.orientation_diagnostic,
+        )?;
     }
     let (mut loaded, arranged_without_rotations) = load_helpers::arrange_profile_loaded(
         loaded,

@@ -166,6 +166,7 @@ pub(super) fn export(
         .with_gcode_diagnostic(&log_gcode)
         .with_validation_warning(&mut log_validation_warning)
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
+        .with_orientation_diagnostic(&crate::orientation::print)
         .with_cli_arrange_mode(args.arrange.core_mode())
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_allow_multicolor_oneplate(args.arrange.allow_multicolor_oneplate)

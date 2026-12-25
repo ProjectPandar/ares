@@ -72,7 +72,7 @@ pub(super) async fn export_stl(
         return ares_core::export_imported_stl_models_3mf(
             &models,
             (presets, overrides),
-            (placement, orient, uptodate),
+            (placement, crate::orientation::diagnostic(orient), uptodate),
             (
                 arrange.allow_rotations,
                 arrange.align_to_y_axis,
@@ -102,7 +102,8 @@ pub(super) async fn export_stl(
                 .with_cli_arrange_rotations(arrange.allow_rotations)
                 .with_cli_allow_multicolor_oneplate(arrange.allow_multicolor_oneplate)
                 .with_cli_align_to_y_axis(arrange.align_to_y_axis)
-                .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic),
+                .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
+                .with_orientation_diagnostic(&crate::orientation::print),
             false,
         )
         .map_err(|failure| *failure.error)?
@@ -123,7 +124,7 @@ pub(super) async fn export_stl(
         return ares_core::export_imported_stl_3mf_with_arrange_options(
             model,
             (presets, overrides),
-            (placement, orient, uptodate),
+            (placement, crate::orientation::diagnostic(orient), uptodate),
             (
                 arrange.allow_rotations,
                 arrange.align_to_y_axis,
@@ -148,7 +149,8 @@ pub(super) async fn export_stl(
             .with_cli_arrange_rotations(arrange.allow_rotations)
             .with_cli_allow_multicolor_oneplate(arrange.allow_multicolor_oneplate)
             .with_cli_align_to_y_axis(arrange.align_to_y_axis)
-            .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic),
+            .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
+            .with_orientation_diagnostic(&crate::orientation::print),
     )
     .await?;
     let arrange_disabled = placement == ares_core::Placement::None;

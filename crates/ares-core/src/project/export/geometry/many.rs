@@ -7,7 +7,7 @@ use crate::{ConfigOverrides, LoadSettingsRequest, SliceError};
 /// (`OrcaSlicer.cpp:4039-4056`), then run the single-input plain export path.
 pub(crate) fn load_many_with_presets(
     inputs: &[(&[u8], &str)],
-    options: PlainLoadOptions,
+    options: PlainLoadOptions<'_>,
     presets: &LoadSettingsRequest<'_>,
     overrides: &ConfigOverrides,
 ) -> Result<PlainLoad, SliceError> {

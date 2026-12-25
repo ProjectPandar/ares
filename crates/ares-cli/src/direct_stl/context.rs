@@ -39,7 +39,7 @@ impl ValidationWarnings {
 }
 
 pub(super) fn base<'a>(args: &DirectSliceArgs) -> SlicerContext<'a> {
-    SlicerContext::new(0)
+    let context = SlicerContext::new(0)
         .with_max_triangle_count(args.mtcpp.unwrap_or_default())
         .with_no_check(args.slice_no_check())
         .with_allow_mix_temp(args.allow_mix_temp)
@@ -48,6 +48,12 @@ pub(super) fn base<'a>(args: &DirectSliceArgs) -> SlicerContext<'a> {
             args.slice_load_slicedata(),
         ))
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
+        .with_orientation_diagnostic(&crate::orientation::print);
+    if args.info {
+        // The info text needs the oriented model and has printed the orientations.
+        return context.with_orientation_diagnostic(&|_| {});
+    }
+    context
 }
 
 pub(super) fn slicedata_load_only(output: &Path, strict_mode: bool) -> Result<(), CliFailure> {

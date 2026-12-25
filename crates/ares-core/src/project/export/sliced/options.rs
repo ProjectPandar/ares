@@ -19,7 +19,8 @@ pub(super) fn oriented_export_project(
         return Ok(None);
     }
     let mut oriented = project.copy_for_slice();
-    crate::plater::apply_cli_orientation(&mut oriented, plate)?;
+    // The slice orients its own copy and reports it.
+    crate::plater::apply_cli_orientation(&mut oriented, plate, None)?;
     Ok(Some(oriented))
 }
 

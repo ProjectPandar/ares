@@ -50,7 +50,8 @@ pub(super) fn export(
         .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
         .with_cli_load_placement(true)
         .with_enable_timelapse(args.enable_timelapse)
-        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
+        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
+        .with_orientation_diagnostic(&crate::orientation::print);
     let processed = project.slice_plain_3mf_for_export(
         LoadSettingsSliceRequest {
             filename,

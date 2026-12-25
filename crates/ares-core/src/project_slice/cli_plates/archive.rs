@@ -4,7 +4,7 @@ use super::super::{ArchiveSource, ProjectSource, SavedArchiveConfig, slice_plate
 use super::{CliPlateFailure, CliPlateFailureKind, PlateInput, perimeters, prepare_plates, state};
 
 pub(crate) fn slice_saved_archive_plates(
-    mut source: ProjectSource<'_>,
+    source: ProjectSource<'_>,
     archive: SavedArchiveConfig,
     mut context: SlicerContext<'_>,
     mut complete: impl FnMut(u32, ProcessedGCode, SlicedPlate) -> Result<(), SliceError>,
@@ -16,7 +16,11 @@ pub(crate) fn slice_saved_archive_plates(
     };
     let overrides = source.overrides;
     overrides.validate_cli_config()?;
-    source.custom_gcodes = context.custom_gcodes.take();
+    let source = ProjectSource {
+        custom_gcodes: context.custom_gcodes.take(),
+        orientation_diagnostic: context.orientation_diagnostic,
+        ..source
+    };
     let mut loaded = state::load_project_source(source)?;
     let selected = loaded.plate;
     loaded.project = crate::plater::initialize_slice_plates(loaded.project);

@@ -305,7 +305,11 @@ pub(crate) fn load_and_place_with_preparation(
         super::load_with_profile_preparation(project, profile, upward_report, loaded)?;
     let mut arranged_without_rotations = false;
     if orient_before_placement {
-        crate::plater::apply_cli_orientation(&mut loaded, project.plate)?;
+        crate::plater::apply_cli_orientation(
+            &mut loaded,
+            project.plate,
+            project.orientation_diagnostic,
+        )?;
     }
     if profile.placement == crate::profiles::Placement::Center {
         let bed = bed_center(&profile.composed.settings().printer.remaining.printable_area);

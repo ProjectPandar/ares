@@ -49,6 +49,7 @@ pub fn auto_orient_instance(
 pub(crate) fn apply_cli_orientation(
     project: &mut Project,
     plate: Option<u32>,
+    diagnostic: Option<super::OrientationDiagnostic<'_>>,
 ) -> Result<(), SliceError> {
     // An explicit plate's importer membership is established before model actions;
     // do not rematerialize pre-action volume transforms in later plate selection.
@@ -57,6 +58,9 @@ pub(crate) fn apply_cli_orientation(
         let result = auto_orient_object(&project.objects()[index])?;
         let angles = super::super::eigen::angle_axis_euler(result.angle, result.axis);
         project.apply_object_orientation(index, angles);
+        if let Some(report) = diagnostic {
+            report(&result.report);
+        }
     }
     Ok(())
 }
