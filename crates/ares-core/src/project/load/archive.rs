@@ -118,7 +118,7 @@ fn read_archive(
     } else {
         Vec::new()
     };
-    let (loaded_raw, config_substitutions) = if identity.origin != ThreeMfOrigin::Prusa
+    let (loaded_raw, mut config_substitutions) = if identity.origin != ThreeMfOrigin::Prusa
         && strategy.contains(LoadStrategy::LOAD_CONFIG)
     {
         global_config(&mut archive, &paths)?
@@ -165,6 +165,7 @@ fn read_archive(
             &metadata,
             &model_settings,
             Some(settings::saved_filament_limit(&loaded_raw)),
+            &mut config_substitutions,
         )?;
         crate::project::domain::finish_bambu_import(
             &mut models,
@@ -188,7 +189,13 @@ fn read_archive(
     let unsupported_cut_information = identity.origin != ThreeMfOrigin::Prusa
         && strategy.contains(LoadStrategy::LOAD_MODEL)
         && crate::project::cut_information::load(&mut archive, &paths, &mut objects)?;
-    crate::project::layer_config_ranges::load(&mut archive, &paths, &mut objects)?;
+    crate::project::layer_config_ranges::load(
+        &mut archive,
+        &paths,
+        &mut objects,
+        &mut config_substitutions,
+    )?;
+    ConfigSubstitution::sort_remove_duplicates(&mut config_substitutions);
     crate::project::layer_height_profiles::load(&mut archive, &paths, &mut objects)?;
     crate::project::brim_ear_points::load(&mut archive, &paths, &mut objects)?;
     let Some(request) = request else {

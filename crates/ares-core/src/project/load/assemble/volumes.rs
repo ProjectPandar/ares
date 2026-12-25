@@ -3,7 +3,7 @@ use std::collections::{BTreeSet, VecDeque};
 use super::super::{graph::ModelGraph, mesh_prepare, volume_metadata};
 use super::ObjectIdentity;
 use crate::{
-    OrcaInt, SliceError,
+    ConfigSubstitution, OrcaInt, SliceError,
     project::{ProjectVolume, model_settings::PartSettings, transform::Transform3d},
 };
 
@@ -13,8 +13,8 @@ pub(super) fn collect_volumes(
     graph: &ModelGraph,
     root: &ObjectIdentity,
     parts: &[PartSettings],
-    object_name: &str,
-    saved_filament_limit: Option<i32>,
+    (object_name, saved_filament_limit): (&str, Option<i32>),
+    substitutions: &mut Vec<ConfigSubstitution>,
 ) -> Result<(Vec<ProjectVolume>, BTreeSet<String>), SliceError> {
     let mut pending = VecDeque::from([(
         graph.import_namespace(&root.0).to_owned(),
@@ -69,6 +69,7 @@ pub(super) fn collect_volumes(
         }
         mesh.validate_indices()?;
         let mut selected = volume_metadata::select(parts, output.len(), object.id)?;
+        substitutions.extend(std::mem::take(&mut selected.substitutions));
         // bbs_3mf.cpp:2386-2400 clamps multi-volume part extruders.
         if let Some(max_filament_id) = saved_filament_limit {
             normalize_loaded_extruder(&mut selected.region_overrides.extruder, max_filament_id);
