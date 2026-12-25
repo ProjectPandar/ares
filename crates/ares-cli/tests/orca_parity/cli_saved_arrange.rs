@@ -1,19 +1,28 @@
 #![cfg(target_os = "linux")]
 //! Auto-arrangement of marked saved projects and sliced export object ids.
 
-use std::{ffi::OsString, fs, path::PathBuf};
+use std::{
+    ffi::OsString,
+    fs,
+    path::{Path, PathBuf},
+};
 
 use crate::{
     OrcaRunner, artifacts,
     case_support::{
         cli_compatible_expression_group::stage_installed_cli,
         cli_no_check::{gcode, inventory, run},
+        export_3mf_sliced_rejection::rewrite_project,
     },
     native_wall_clock::result_comparison_bytes,
     runner::repo_root,
 };
 
 fn compare(label: &str, input: &str, actions: &[&str]) -> Option<PathBuf> {
+    compare_path(label, &repo_root().join(input), actions)
+}
+
+fn compare_path(label: &str, input: &Path, actions: &[&str]) -> Option<PathBuf> {
     let runner = OrcaRunner::from_env().unwrap()?;
     let root = tempfile::Builder::new()
         .prefix(&format!("saved-arrange-{label}-"))
@@ -21,7 +30,7 @@ fn compare(label: &str, input: &str, actions: &[&str]) -> Option<PathBuf> {
         .unwrap()
         .keep();
     let mut argv: Vec<OsString> = actions.iter().map(OsString::from).collect();
-    argv.push(repo_root().join(input).into_os_string());
+    argv.push(input.as_os_str().to_os_string());
     let native = run(runner.bin(), &root, "native", &argv);
     assert_eq!(
         native.status.code(),
@@ -161,5 +170,48 @@ fn sliced_marked_project_keeps_native_plate_object_id() {
             &root.join("native/cwd/out/x.3mf"),
             &root.join("ares/cwd/out/x.3mf"),
         );
+    }
+}
+
+#[test]
+fn non_bbl_saved_project_keeps_native_plate_object_id() {
+    let source = fs::read(repo_root().join("tests/parity/orca_cli_ender3.3mf")).unwrap();
+    let non_bbl = rewrite_project(&source, |name, text| {
+        if name != "3D/3dmodel.model" {
+            return text.to_owned();
+        }
+        text.replace("BambuStudio-02.06.00.51", "Cura-5.0.0")
+            .replace(" <metadata name=\"OrcaSlicer\">2.4.2</metadata>\n", "")
+    });
+    let dir = tempfile::Builder::new()
+        .prefix("saved-arrange-nonbbl-src-")
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let input = dir.join("nonbbl.3mf");
+    fs::write(&input, non_bbl).unwrap();
+    for plate in ["0", "1"] {
+        for (arrange_label, arrange) in [("auto", None), ("0", Some("0")), ("1", Some("1"))] {
+            let mut actions = vec![
+                "--slice",
+                plate,
+                "--outputdir",
+                "out",
+                "--export-3mf",
+                "x.3mf",
+            ];
+            if let Some(mode) = arrange {
+                actions.extend(["--arrange", mode]);
+            }
+            if compare_path(
+                &format!("nonbbl-s{plate}-a{arrange_label}"),
+                &input,
+                &actions,
+            )
+            .is_none()
+            {
+                return;
+            }
+        }
     }
 }
