@@ -258,6 +258,7 @@ fn obj(
         fresh: None,
         obj_offsets: true,
         source_origins: None,
+        saved_count: 0,
     })
 }
 
@@ -287,6 +288,7 @@ fn plain(
         fresh: None,
         obj_offsets: false,
         source_origins: None,
+        saved_count: 0,
     })
 }
 
