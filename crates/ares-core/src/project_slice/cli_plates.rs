@@ -362,8 +362,13 @@ fn prepare_plates(
         .into_iter()
         .map(|plate| {
             progress(plate, None);
+            let plate_view = if loaded.plate.is_some() {
+                project.plate_view(plate, true)?
+            } else {
+                project.cli_slice_all_plate_view(plate)?
+            };
             let state = state::apply_plate(
-                project.plate_view(plate, loaded.plate.is_some())?,
+                plate_view,
                 (selected_printer, context.slicedata_load.as_ref()),
                 state::PlateValidation {
                     print: true,
