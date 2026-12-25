@@ -132,10 +132,32 @@ pub fn export_imported_stl_3mf_with_arrange_options(
 /// matching the upstream merge loop (`OrcaSlicer.cpp:4039-4056`).
 pub fn export_imported_stl_models_3mf(
     models: &[ImportedStl],
+    presets: (LoadSettingsRequest<'_>, &ConfigOverrides),
+    modes: (Placement, bool, bool),
+    arrange: (bool, Option<bool>, bool, Option<bool>),
+    (min_save, model_metadata): (bool, &[(String, String)]),
+) -> Result<Vec<u8>, SliceError> {
+    export_imported_stl_models_3mf_with_custom_gcodes(
+        models,
+        presets,
+        modes,
+        arrange,
+        (min_save, model_metadata, None),
+    )
+}
+
+/// Merge imported STL models into an unsliced 3MF and embed loaded plate custom G-codes
+/// (`OrcaSlicer.cpp:4102-4134`, `bbs_3mf.cpp:9079-9132`).
+pub fn export_imported_stl_models_3mf_with_custom_gcodes(
+    models: &[ImportedStl],
     (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
     (placement, orient, uptodate): (Placement, bool, bool),
     arrange: (bool, Option<bool>, bool, Option<bool>),
-    (min_save, model_metadata): (bool, &[(String, String)]),
+    (min_save, model_metadata, custom_gcodes): (
+        bool,
+        &[(String, String)],
+        Option<&crate::CustomGCodeInfo>,
+    ),
 ) -> Result<Vec<u8>, SliceError> {
     let single = models.len() == 1;
     let filename = models.first().map_or("", |model| model.volume().name());
@@ -202,6 +224,16 @@ pub fn export_imported_stl_models_3mf(
             vec![plate]
         };
         let loaded_metadata: BTreeMap<String, String> = model_metadata.iter().cloned().collect();
+        let custom_member = custom_gcodes.and_then(|info| {
+            let plates = BTreeMap::from([(0, info.clone())]);
+            let gcode = &project.settings().printer.gcode;
+            super::sliced::custom_gcodes::write_for_archive(
+                &plates,
+                (&gcode.machine_pause_gcode.0, &gcode.template_custom_gcode.0),
+                Some(&settings),
+            )
+            .map(|bytes| ("Metadata/custom_gcode_per_layer.xml".to_owned(), bytes))
+        });
         write_package(
             &model.objects,
             (settings, model_metadata),
@@ -214,7 +246,7 @@ pub fn export_imported_stl_models_3mf(
                 Vec::new(),
                 None,
                 None,
-                None,
+                custom_member,
                 Vec::new(),
                 model.cut_information,
             ),

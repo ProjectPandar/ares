@@ -65,6 +65,11 @@ pub(crate) struct ArchivePlate {
     pub(crate) mixed_filaments_info: Vec<crate::gcode_processor::MixedFilamentInfo>,
     pub(crate) project_settings: ProjectSettingsRaw,
     pub(crate) stl_model: Option<crate::project::export::SavedModel>,
+    pub(crate) custom_gcodes: (
+        std::collections::BTreeMap<i32, crate::CustomGCodeInfo>,
+        String,
+        String,
+    ),
 }
 
 #[inline(never)]
@@ -118,16 +123,23 @@ pub(crate) fn slice_source_to_sink(
         (sliced_plate, None),
         None,
         |report, context| {
+            let skip_modified_gcodes = context.skip_modified_gcodes();
             if let Some(profile) = project.profile.as_mut() {
                 profile.enable_timelapse = context.enable_timelapse;
+                profile.retained_refresh = profile
+                    .retained_refresh
+                    .map(|refresh| refresh.with_skip_modified_gcodes(skip_modified_gcodes));
             }
+            project.refresh = project
+                .refresh
+                .map(|refresh| refresh.with_skip_modified_gcodes(skip_modified_gcodes));
             perimeters::prepare_post_layer_region_perimeters(
                 ProjectSource {
                     filename: "",
                     sliced_plate: report,
                     validate_post_process: project.validate_post_process
                         && context.normative_check(),
-                    skip_modified_gcodes: context.skip_modified_gcodes(),
+                    skip_modified_gcodes,
                     allow_mix_temp: context.allow_mix_temp(),
                     max_triangle_count: context.max_triangle_count,
                     custom_gcodes: context.custom_gcodes.take(),
@@ -155,16 +167,23 @@ fn slice_source_inner(
         (sliced_plate, plate_custom_gcodes),
         archive,
         |report, context| {
+            let skip_modified_gcodes = context.skip_modified_gcodes();
             if let Some(profile) = project.profile.as_mut() {
                 profile.enable_timelapse = context.enable_timelapse;
+                profile.retained_refresh = profile
+                    .retained_refresh
+                    .map(|refresh| refresh.with_skip_modified_gcodes(skip_modified_gcodes));
             }
+            project.refresh = project
+                .refresh
+                .map(|refresh| refresh.with_skip_modified_gcodes(skip_modified_gcodes));
             perimeters::prepare_post_layer_region_perimeters(
                 ProjectSource {
                     filename: "",
                     sliced_plate: report,
                     validate_post_process: project.validate_post_process
                         && context.normative_check(),
-                    skip_modified_gcodes: context.skip_modified_gcodes(),
+                    skip_modified_gcodes,
                     allow_mix_temp: context.allow_mix_temp(),
                     max_triangle_count: context.max_triangle_count,
                     custom_gcodes: context.custom_gcodes.take(),

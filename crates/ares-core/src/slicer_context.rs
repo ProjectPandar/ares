@@ -1,7 +1,7 @@
 mod cancel;
 mod cli_arrange;
 mod plugin;
-mod probe_clone;
+mod slicedata;
 pub use cancel::CancelToken;
 mod rng;
 mod status;
@@ -10,6 +10,7 @@ mod validation;
 pub use cli_arrange::CliArrangeMode;
 pub(crate) use cli_arrange::CliLoadPlacement;
 pub(crate) use rng::Mt19937;
+pub use slicedata::SliceDataFallback;
 pub use status::SlicingStatus;
 
 use crate::{GroundFace, SliceError, ThumbnailData, plugin::PluginSliceSession};
@@ -58,6 +59,7 @@ pub struct SlicerContext<'a> {
     pub(crate) export_capture: Option<&'a mut crate::project_slice::resident::ExportCapture>,
     pub(crate) capture_slicedata: bool,
     pub(crate) slicedata_load: Option<crate::SliceDataLoad>,
+    pub(crate) cli_slicedata_fallback: Option<&'a dyn Fn(SliceDataFallback)>,
     status: Option<&'a mut dyn FnMut(&SlicingStatus<'_>)>,
     include_warning_statuses: bool,
     pending_export_warnings: Vec<crate::PrintWarning>,
@@ -104,6 +106,7 @@ impl<'a> SlicerContext<'a> {
             export_capture: None,
             capture_slicedata: false,
             slicedata_load: None,
+            cli_slicedata_fallback: None,
             status: None,
             include_warning_statuses: false,
             pending_export_warnings: Vec::new(),

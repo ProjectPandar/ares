@@ -58,12 +58,14 @@ pub(super) fn write_success_report(
         bool,
         bool,
     ),
-    (upward_report, sliced_plate, completed): (
-        &[String],
-        ares_core::SlicedPlate,
-        &[(u32, ares_core::SlicedPlate)],
-    ),
+    reports: super::options::ExportSuccessReports<'_>,
 ) {
+    let super::options::ExportSuccessReports {
+        upward: upward_report,
+        downward: downward_report,
+        sliced_plate,
+        completed,
+    } = reports;
     if (stl && !arranged_stl) || plain_input {
         if let Some(selection) = args.selection {
             crate::result_json::Success {
@@ -73,7 +75,7 @@ pub(super) fn write_success_report(
                 plate_index: selection as u32,
                 sliced_plate,
                 upward_machines: upward_report,
-                downward_machines: &[],
+                downward_machines: downward_report,
             }
             .write_with_plate(!unsliced_export, warnings.take());
         } else {
@@ -90,7 +92,7 @@ pub(super) fn write_success_report(
             version_report,
             (selection as u32, args.strict_enabled()),
             warnings.take(),
-            (upward_report, &[]),
+            (upward_report, downward_report),
             completed,
         );
     } else {

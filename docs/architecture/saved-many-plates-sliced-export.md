@@ -73,10 +73,41 @@ object that has copies on several plates.
   wrote. Native ignores the plates of such a file, imports only the objects that plate N lists, and
   writes a 3MF without G-code (exit 0). Ares exits 1 and writes no 3MF. When the file has fewer than N
   plates, Ares exits 254.
+- STL input with `--downward-check` and a valid `--downward-settings` target: Native dereferences
+  empty `plate_obj_size_infos[0]` at `OrcaSlicer.cpp:4836` (SIGSEGV). Ares refuses with
+  `SliceError::DownwardCheckRequiresSavedPlates` (exit 1, no output files); see
+  [ARD-0123](ard-0123-loaded-filament-refusal.md).
 
-## Open differences
+## Slice options carried into the export
 
-- `--skip-modified-gcodes`, `--load-custom-gcodes`, `--normative-check=0`, `--downward-check`,
-  `--export-slicedata` and `--load-slicedata` do not reach the sliced 3MF export yet, for projects
-  with one plate or with several plates. `--slice` without `--export-3mf` applies them.
+The six slice-path options apply identically to `--slice N --export-3mf` (one plate, several plates,
+and direct STL) as to `--slice` alone:
+
+- `--normative-check=0` (`OrcaSlicer.cpp:1577-1579,1800-1809,6431-6432`): disables the embedded
+  `post_process` rejection across single-plate and multi-plate selection routes.
+- `--downward-check` and `--downward-settings` (`OrcaSlicer.cpp:1104-1153,1366,1400-1402,4723-4894`):
+  loads explicit targets or the saved BBL default list before plate selection validation (`:5291`),
+  and writes `downward_compatible_machine` to `result.json` on success and on later failures.
+- `--skip-modified-gcodes` (`OrcaSlicer.cpp:668-669,1605-1607,3243,3393,3674-3678,4117-4134`):
+  resets dirty preset G-codes during refresh/catalog composition and removes `CustomGCode::Custom`
+  entries from `plates_custom_gcodes` before slicing and before `Metadata/custom_gcode_per_layer.xml`
+  serialization (`bbs_3mf.cpp:9079-9131`).
+- `--load-custom-gcodes` (`OrcaSlicer.cpp:1659-1662,2042-2082,4105-4107`, `bbs_3mf.cpp:9079-9131`):
+  reads the JSON file before preset/upward reporting (exit 253 missing, 251 parse error), replaces
+  `plates_custom_gcodes` at plate index `0` (for `--slice 0`, `--slice 1`, or STL/non-BBL) or
+  `plate_to_slice - 1` (before `--skip-modified-gcodes` filtering), and writes
+  `Metadata/custom_gcode_per_layer.xml` whenever `plates_custom_gcodes` is non-empty, including on
+  STL inputs and unsliced STL `--slice 2`.
+- `--export-slicedata` (`OrcaSlicer.cpp:6433-6441,7245-7259`): action-order relative to `--slice`,
+  writes `DIR/<plate>/obj_<id>.json` after each plate's G-code (compact when `--debug < 4`, tab when
+  `--debug >= 4`); a missing root exits `-53` (203) before writing the 3MF, keeping already-exported
+  plate G-code.
+- `--load-slicedata` (`OrcaSlicer.cpp:6306-6326,7093-7112`): action-order relative to `--slice`,
+  enforces pre-slice and post-slice conflicts with `--export-slicedata` (exit 254, no 3MF), loads
+  per-plate object-form caches, and on per-plate `Print::load_cached_data` failure (`-55`/`-56`/`-57`)
+  logs Native's warning lines and falls back to normal slicing for that plate while keeping loud
+  refusals for unrepresentable payloads.
+
+Deferred: `--repetitions` combined with `--export-3mf`, and unsliced `--export-3mf` without `--slice`
+for `--load-custom-gcodes` / `--downward-check`.
 

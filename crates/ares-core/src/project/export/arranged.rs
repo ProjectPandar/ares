@@ -101,13 +101,21 @@ pub fn export_arranged_sliced_3mf(
         })
         .collect();
     let loaded_metadata = &model.metadata;
+    let custom_gcodes = {
+        let (plates, pause, template) = &archives[0].1.custom_gcodes;
+        super::sliced::custom_gcodes::write_for_archive(
+            plates,
+            (pause, template),
+            Some(archives[0].1.project_settings.as_slice()),
+        )
+    };
     write_package(
         &model.objects,
         (archives[0].1.project_settings.clone(), &[]),
         Some(Sliced {
             members: sliced,
             plate_count: None,
-            custom_gcodes: None,
+            custom_gcodes,
             cover_targets: Default::default(),
             model_metadata: model_metadata.to_vec(),
             skip_model: min_save,

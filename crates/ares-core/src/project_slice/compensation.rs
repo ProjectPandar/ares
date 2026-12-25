@@ -166,7 +166,8 @@ pub(super) fn prepare_post_compensation<'a>(
     project: impl ProjectBytes<'a>,
     context: &mut SlicerContext<'_>,
 ) -> Result<PreparedPostCompensation, SliceError> {
-    let cancel = context.cancel_ref();
+    let cancel = context.cancel_token();
+    let reuse_shared = context.reuses_shared_clone_geometry();
     let PreparedPostRegions {
         mut project,
         resolved,
@@ -178,9 +179,12 @@ pub(super) fn prepare_post_compensation<'a>(
         loaded,
     } = prepare_post_interlocking(
         project.into_plate_input(),
-        cancel,
-        context.reuses_shared_clone_geometry(),
-        context.slicedata_load.as_ref(),
+        &cancel,
+        reuse_shared,
+        super::slicedata::load::SliceDataAccess {
+            load: context.slicedata_load.as_mut(),
+            fallback: context.cli_slicedata_fallback,
+        },
     )?;
     if loaded.is_some() {
         cancel.check()?;

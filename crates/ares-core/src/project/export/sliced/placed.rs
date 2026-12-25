@@ -13,6 +13,7 @@ use crate::{
 /// The plates of the loaded, moved and arranged project (`OrcaSlicer.cpp:7345,8081`).
 pub(super) struct PlacedPlates {
     pub(super) settings: Vec<EffectivePlate>,
+    pub(super) custom_gcodes: (super::custom_gcodes::CustomGCodePlates, String, String),
     members: BTreeMap<u32, Vec<PlateInstance>>,
     pub(super) arranged: bool,
 }
@@ -95,6 +96,7 @@ pub(super) fn place_model(
     }
     PlacedPlates {
         settings,
+        custom_gcodes: super::custom_gcodes::archive_inputs(project),
         members,
         arranged: project.cli_plate_placement == CliPlatePlacement::Arranged,
     }

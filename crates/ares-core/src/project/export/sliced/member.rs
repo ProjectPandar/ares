@@ -121,6 +121,14 @@ pub fn export_sliced_3mf(
         }
         geometry::load_saved(input, filename)?
     };
+    let custom_gcodes = processed.archive.as_ref().and_then(|archive| {
+        let (plates, pause, template) = &archive.custom_gcodes;
+        super::custom_gcodes::write_for_archive(
+            plates,
+            (pause, template),
+            Some(archive.project_settings.as_slice()),
+        )
+    });
     write_sliced_3mf_package(
         model,
         processed,
@@ -135,7 +143,7 @@ pub fn export_sliced_3mf(
             stored_members: Vec::new(),
             model_metadata: model_metadata.to_vec(),
             plate_settings: Vec::new(),
-            custom_gcodes: None,
+            custom_gcodes,
             plate_count: None,
         },
         SavedArchiveExtras::default(),

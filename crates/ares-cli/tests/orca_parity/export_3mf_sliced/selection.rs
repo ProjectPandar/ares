@@ -7,8 +7,18 @@ use super::{
     uptodate::{installed_ares, report},
 };
 
+#[path = "selection/custom_skip_gcodes.rs"]
+mod custom_skip_gcodes;
 #[path = "selection/many_plates.rs"]
 mod many_plates;
+#[path = "selection/normative_downward.rs"]
+mod normative_downward;
+#[path = "selection/options_support.rs"]
+mod options_support;
+#[path = "selection/slicedata_export.rs"]
+mod slicedata_export;
+#[path = "selection/slicedata_load.rs"]
+mod slicedata_load;
 
 const ARCHIVE: &str = "exported.3mf";
 

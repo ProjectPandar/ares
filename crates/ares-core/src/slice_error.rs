@@ -27,6 +27,10 @@ pub enum SliceError {
         loaded: usize,
         embedded: usize,
     },
+    /// STL input with `--downward-check` and a valid `--downward-settings`
+    /// target dereferences empty `plate_obj_size_infos[0]` upstream
+    /// (`OrcaSlicer.cpp:4836`, ARD-0123).
+    DownwardCheckRequiresSavedPlates,
     /// `bbs_3mf.cpp:2882-2888`: a `filament_settings_*.config` whose
     /// `filament_settings_id` parsed to an empty list reaches `values[0]`,
     /// which is undefined in Native; refused instead (ARD-0124).

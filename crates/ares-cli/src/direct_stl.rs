@@ -148,17 +148,18 @@ pub(super) async fn run(
     let mut log_validation_warning = validation_warnings.callback(&pipe);
     #[cfg(not(target_os = "linux"))]
     let mut log_validation_warning = validation_warnings.callback();
+    let log_slicedata = validation_warnings.slicedata_fallback();
     let context = crate::custom_gcodes::load_direct_stl(context::base(args), args, &output)?
-        .with_validation_warning(&mut log_validation_warning);
-    let mut export_after = None;
-    let mut completed = Vec::new();
-    let context = context.with_cli_path_conflict_check();
+        .with_validation_warning(&mut log_validation_warning)
+        .with_cli_slicedata_fallback(&log_slicedata);
+    let (mut export_after, mut completed) = (None, Vec::new());
     let output_name = std::cell::RefCell::new(None);
     let context = crate::gcode_file_sink::with_output(context, (filename, &output), &output_name);
     let limit = args.mstpp.last().copied().unwrap_or_default();
     let no_check = args.slice_no_check();
     let mut timer = None;
     let plates = if !has_loaded_presets && !multiple && !mesh && args.export_settings.is_none() {
+        crate::downward::reject_stl_targets(&args.project_actions, &output)?;
         if selection > 1 {
             Vec::new()
         } else {
@@ -232,9 +233,7 @@ pub(super) async fn run(
             #[cfg(target_os = "linux")]
             0,
         )?;
-        if single_loaded_stl_slice {
-            crate::downward::load(&args.project_actions, &output, (None, None))?;
-        }
+        crate::downward::reject_stl_targets(&args.project_actions, &output)?;
         if let Some(destination) = args.export_settings.clone() {
             let json = ares_core::export_stl_settings(
                 single_input.as_slice(),

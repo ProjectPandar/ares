@@ -55,6 +55,24 @@ impl DiagnosticLog {
         ));
     }
 
+    pub(crate) fn slicedata_load_fallback(&mut self, event: ares_core::SliceDataFallback) {
+        match event {
+            ares_core::SliceDataFallback::PlateError { plate, ret } => {
+                // OrcaSlicer.cpp:7095-7098
+                self.warning(format_args!(
+                    "plate {plate}: load Slicing data error, ret={ret}"
+                ));
+                self.warning(format_args!("plate {plate}: switch normal slicing"));
+            }
+            ares_core::SliceDataFallback::MissingSharedObject { loaded_id } => {
+                // Print.cpp:3405
+                self.warning(format_args!(
+                    "Also can not find the shared object, identify_id {loaded_id}, maybe shared object is skipped"
+                ));
+            }
+        }
+    }
+
     pub(crate) fn bed_reduction(&mut self, [x, y, z]: [i32; 3], [w, d, h]: [i32; 3]) {
         // OrcaSlicer.cpp:4420–4424 logs the reduction and continues loading.
         self.error(format_args!(

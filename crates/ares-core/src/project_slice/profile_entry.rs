@@ -154,7 +154,7 @@ pub(super) fn prepare_profile_slice(
     (cli_manual_filament_check, reuse_shared, slicedata_load): (
         bool,
         bool,
-        Option<&crate::SliceDataLoad>,
+        super::slicedata::load::SliceDataAccess<'_>,
     ),
     cancel: &crate::CancelToken,
 ) -> Result<ProjectSliceState, SliceError> {

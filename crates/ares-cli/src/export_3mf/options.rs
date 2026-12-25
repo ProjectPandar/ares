@@ -1,6 +1,37 @@
 use std::path::Path;
 
-use crate::CliFailure;
+use ares_core::SlicedPlate;
+
+use crate::{CliFailure, args::ProjectActionArgs};
+
+/// Shared slice-path option bundle threaded through `--slice N --export-3mf` routes.
+#[derive(Clone, Copy)]
+pub(super) struct ExportSliceOptions<'a> {
+    pub(super) actions: &'a ProjectActionArgs,
+    pub(super) report: &'a Path,
+    pub(super) export_slicedata: Option<&'a Path>,
+    pub(super) load_slicedata: Option<&'a Path>,
+    pub(super) tab_slicedata: bool,
+    pub(super) min_save: bool,
+    pub(super) catalog: Option<&'a ares_core::PresetCatalogHandle>,
+    pub(super) model_metadata: &'a [(String, String)],
+}
+
+/// Shared compatibility reports and completed plate list for `--export-3mf`.
+pub(super) struct ExportReports<'a> {
+    pub(super) upward: &'a mut Vec<String>,
+    pub(super) downward: &'a mut Vec<String>,
+    pub(super) completed: &'a mut Vec<(u32, SlicedPlate)>,
+}
+
+/// Read-only success reports passed to Linux `result.json` emission.
+#[cfg(target_os = "linux")]
+pub(super) struct ExportSuccessReports<'a> {
+    pub(super) upward: &'a [String],
+    pub(super) downward: &'a [String],
+    pub(super) sliced_plate: SlicedPlate,
+    pub(super) completed: &'a [(u32, SlicedPlate)],
+}
 
 pub(super) fn unsupported_option(output: &Path, option: &str) -> CliFailure {
     CliFailure::project_export(
