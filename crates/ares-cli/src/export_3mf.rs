@@ -20,7 +20,7 @@ mod stl;
 
 use model::version_report;
 use options::unsupported_option;
-use preflight::read_models_ordered;
+use preflight::admitted_models;
 
 pub(super) async fn run_direct(
     args: &mut DirectSliceArgs,
@@ -49,18 +49,7 @@ pub(super) async fn run_direct(
     args.diagnostics.startup_version();
     let version_report = version_report(args);
     let input_paths = args.inputs.clone();
-    let plain_candidate = plain::candidate(args);
-    let models = read_models_ordered(
-        &input_paths,
-        (
-            args.allow_newer_file,
-            stl,
-            sliced,
-            plain_candidate,
-            admission.is_open(),
-        ),
-        (&output, &version_report),
-    )?;
+    let models = admitted_models(&input_paths, &output, admission)?;
     if sliced && args.export_statistics {
         return Err(unsupported_option(&output, "--export-statistics"));
     }

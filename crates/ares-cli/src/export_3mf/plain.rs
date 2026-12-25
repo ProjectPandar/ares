@@ -6,29 +6,9 @@ use ares_core::{
     SlicerContext,
 };
 
-pub(super) fn candidate(args: &DirectSliceArgs) -> bool {
-    let [input] = args.inputs.as_slice() else {
-        return false;
-    };
-    input
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
-        && args.selection == Some(0)
-        && matches!(args.orient, Some(0 | 1))
-        && args
-            .outputdir
-            .as_ref()
-            .is_some_and(|dir| !dir.as_os_str().is_empty())
-        && matches!(args.load_settings.as_deref(), Some([m,p]) if !m.is_empty() && !p.is_empty())
-        && matches!(args.load_filaments.as_deref(), Some([f]) if !f.is_empty())
-        && !args.arrange.requested()
-        && !args.min_save
-        && !args.uptodate
-}
-
 pub(super) fn export(
     args: &mut DirectSliceArgs,
-    (bytes, filename, preloaded): (Vec<u8>, &str, Option<CliPresetProject>),
+    (bytes, filename, preloaded): (std::sync::Arc<Vec<u8>>, &str, Option<CliPresetProject>),
     presets: LoadSettingsRequest<'_>,
     (overrides, plate): (&ares_core::ConfigOverrides, &mut SlicedPlate),
     report: &Path,

@@ -50,13 +50,7 @@ pub(in crate::project_slice::gcode_emit) fn select(
         state.origin.1 - state.extruder_offset.1,
     );
     state.extruder_selected = true;
-    let config = &traversal.resolved.views.full;
-    let is_bbl = config
-        .printer
-        .remaining
-        .printer_model
-        .0
-        .starts_with("Bambu Lab");
+    let is_bbl = traversal.resolved.is_bbl;
     let layer_id = i32::try_from(state.layer_chunk_index).unwrap_or(i32::MAX);
     let hotend = state.placeholder_hotend_id(is_bbl, filament, layer_id);
     let nozzle = state.placeholder_nozzle_id(filament, layer_id);

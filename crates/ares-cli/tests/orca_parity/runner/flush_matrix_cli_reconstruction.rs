@@ -219,8 +219,7 @@ fn flush_matrix_cli_reconstruction_scalar_four_cell_input_fails_exactly_at_the_c
     .unwrap();
     assert_eq!(output.status.code(), Some(156), "{directory:?}");
     assert_eq!(
-        output.stdout,
-        b"run found error, return -100, exit...\n",
+        output.stdout, b"run found error, return -100, exit...\n",
         "{directory:?}"
     );
     assert_eq!(

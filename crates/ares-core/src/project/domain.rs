@@ -54,6 +54,7 @@ pub use precise_seam::PreciseSeamType;
 mod preset_refresh;
 mod print_info;
 mod profile_input;
+pub(crate) use profile_input::SavedCliBed;
 mod purge_mode;
 pub(crate) mod stl_units;
 mod volume_offsets;
@@ -96,6 +97,7 @@ pub struct Project {
     pub(crate) cli_sliced_count: Option<u32>,
     pub(crate) cli_repetitions_arranged: bool,
     pub(crate) pending_bed_reduction: Option<([i32; 3], [i32; 3])>,
+    pub(crate) cli_saved_bed: Option<SavedCliBed>,
     pub(crate) merged_saved_first: bool,
     pub(crate) merged_saved_plate_size: Option<[i32; 3]>,
     pub(crate) import_skipped_ids: u32,
@@ -111,7 +113,6 @@ pub struct Project {
     /// `OrcaSlicer.cpp:1674,1936`: positive `--load-filament-ids` of non-BBL inputs.
     pub(in crate::project) cli_used_filaments: std::collections::BTreeSet<i32>,
 }
-
 impl Project {
     pub(crate) fn new(
         models: Vec<ProjectModel>,
@@ -139,6 +140,7 @@ impl Project {
             cli_sliced_count: None,
             cli_repetitions_arranged: false,
             pending_bed_reduction: None,
+            cli_saved_bed: None,
             merged_saved_first: false,
             merged_saved_plate_size: None,
             import_skipped_ids: 0,
