@@ -31,7 +31,7 @@ impl Project {
         let Some(bed) = self.cli_saved_bed.take() else {
             return Ok(self);
         };
-        if !self.documents().bbl_family_3mf {
+        if !self.documents().cli_bbl_3mf {
             return Ok(self);
         }
         self.cli_clearance_changed = bed.clearance_changed(&self);
@@ -41,7 +41,7 @@ impl Project {
 
     /// `OrcaSlicer.cpp:1899-1921`: the bed `raw` describes before presets merge into it.
     pub(crate) fn capture_cli_refresh_bed(&self, raw: &ProjectSettingsRaw) -> Option<SavedCliBed> {
-        self.documents.bbl_family_3mf.then(|| SavedCliBed {
+        self.documents.cli_bbl_3mf.then(|| SavedCliBed {
             size: saved_bed_size(raw).map(|extent| extent as i32),
             exclusion: raw
                 .get("bed_exclude_area")
@@ -69,6 +69,14 @@ impl SavedCliBed {
                     .map(|p| (p.x, p.y))
                     .eq(self.exclusion.iter().copied()))
             && project.clearance_differs(self.clearance)
+    }
+
+    /// The plate size, when the file names all of it.
+    pub(crate) fn plate_size(&self) -> Option<[i32; 3]> {
+        self.size
+            .iter()
+            .all(|extent| *extent > 0)
+            .then_some(self.size)
     }
 
     pub(crate) fn recenter(

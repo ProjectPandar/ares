@@ -56,7 +56,6 @@ pub(crate) fn saved_model(
     selected: crate::project::SelectedProfile<'_>,
     source: &crate::project_slice::ProjectSource<'_>,
     upward_report: Option<&mut Vec<String>>,
-    cli_bbl_3mf: bool,
 ) -> Result<
     (
         crate::Project,
@@ -67,13 +66,14 @@ pub(crate) fn saved_model(
     let preparation = crate::options::flush_matrix::PreparationContext::capture(
         &model.documents().project_settings_raw,
         source.overrides,
+        model.documents().bbl_family_3mf,
     )?;
     crate::Project::with_3mf_profiles(
         (model.copy_for_slice(), preparation),
         selected,
         source.overrides,
         (source.plate, source.edits),
-        (upward_report, None, cli_bbl_3mf),
+        (upward_report, None),
     )
 }
 

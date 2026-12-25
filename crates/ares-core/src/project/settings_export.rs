@@ -16,6 +16,38 @@ use crate::{
     },
 };
 
+/// The arrange step a run performs before it writes the settings
+/// (`OrcaSlicer.cpp:5615-5812`).
+pub struct SettingsArrange {
+    /// The models of the inputs after the project.
+    pub later: Vec<crate::CliModel>,
+    pub allow_rotations: bool,
+    pub allow_multicolor_oneplate: Option<bool>,
+}
+
+impl SettingsArrange {
+    /// Stores the tower positions the arrange leaves behind, one per plate (`:5782-5803`).
+    pub(crate) fn store_towers(
+        self,
+        project: super::Project,
+        raw: &mut ProjectSettingsRaw,
+        preparation: (&flush_matrix::PreparationContext, &ConfigOverrides),
+    ) -> Result<(), SliceError> {
+        let arranged = crate::plater::arrange_cli_saved_project(
+            super::Project::merge_saved_project(project, self.later),
+            self.allow_rotations,
+            self.allow_multicolor_oneplate,
+            Some(preparation),
+        )?;
+        for key in ["wipe_tower_x", "wipe_tower_y"] {
+            if let Some(positions) = arranged.documents().project_settings_raw.get(key) {
+                raw.insert(key.to_owned(), positions.clone());
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Produce the standalone Orca `--export-settings` document for a saved FFF 3MF.
 ///
 /// The project bytes are loaded and composed without selecting a plate or slicing.
@@ -36,13 +68,14 @@ fn export_saved_settings(
     catalog: Option<&PresetCatalogHandle>,
 ) -> Result<Vec<u8>, SliceError> {
     let (project, preparation) = load_project_for_profiles(input)?;
-    export_loaded_project_settings(project, preparation, catalog)
+    export_loaded_project_settings(project, preparation, catalog, None)
 }
 
 pub(crate) fn export_loaded_project_settings(
     mut project: super::Project,
     mut preparation: flush_matrix::PreparationContext,
     catalog: Option<&PresetCatalogHandle>,
+    arrange: Option<SettingsArrange>,
 ) -> Result<Vec<u8>, SliceError> {
     project = project.recenter_cli_once(None, false)?;
     let overrides = ConfigOverrides::default();
@@ -55,7 +88,7 @@ pub(crate) fn export_loaded_project_settings(
         project.initialize_non_bbl_saved_cli_project_config();
     }
     let documents = project.documents();
-    let raw = if documents.bbl_family_3mf
+    let mut raw = if documents.bbl_family_3mf
         && let Some(catalog) = catalog
     {
         // OrcaSlicer.cpp:3167–3200 fills the missing suffix from the retained
@@ -79,6 +112,9 @@ pub(crate) fn export_loaded_project_settings(
     } else {
         documents.project_settings_raw.clone()
     };
+    if let Some(arrange) = arrange {
+        arrange.store_towers(project.clone(), &mut raw, (&preparation, &overrides))?;
+    }
     export_prepared_settings(&project, raw, &preparation, &overrides, filament_count)
 }
 

@@ -5,15 +5,14 @@ use crate::{args::DirectSliceArgs, failure::CliFailure};
 pub(crate) fn resolve_route(args: &DirectSliceArgs) {
     if !args.clone_objects.is_empty()
         && args.inputs.iter().any(|input| {
-            !matches!(
-                crate::input_extension(input).as_deref(),
-                Some("stl" | "3mf")
-            )
+            crate::input_extension(input)
+                .as_deref()
+                .is_some_and(crate::is_cad_extension)
         })
     {
         clap::Error::raw(
             clap::error::ErrorKind::ArgumentConflict,
-            "--clone-objects requires direct STL slicing",
+            "--clone-objects does not support STEP input",
         )
         .exit();
     }
@@ -59,13 +58,9 @@ pub(super) fn active(args: &DirectSliceArgs) -> bool {
     args.clone_objects.iter().any(|&count| count > 1)
 }
 
-pub(super) fn count(
-    args: &DirectSliceArgs,
-    index: usize,
-    output: &Path,
-) -> Result<u16, CliFailure> {
+pub(crate) fn count(counts: &[i32], index: usize, output: &Path) -> Result<u16, CliFailure> {
     const MAX_CLONEABLE_SIZE: i32 = 512;
-    let count = args.clone_objects.get(index).copied().unwrap_or(1).max(1);
+    let count = counts.get(index).copied().unwrap_or(1).max(1);
     if count > MAX_CLONEABLE_SIZE {
         return Err(invalid(output));
     }

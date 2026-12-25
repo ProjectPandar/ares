@@ -30,13 +30,12 @@ impl Project {
             }
             None => (crate::project::load_project_for_profiles(input)?, None),
         };
-        let cli_bbl_3mf = project.0.documents.bbl_family_3mf;
         Self::with_3mf_profiles(
             project,
             profile,
             overrides,
             (plate, edits),
-            (upward_report, original, cli_bbl_3mf),
+            (upward_report, original),
         )
     }
 
@@ -45,11 +44,7 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
         (plate, edits): (Option<u32>, &crate::plater::PlaterEdits),
-        (upward_report, original, cli_bbl_3mf): (
-            Option<&mut Vec<String>>,
-            Option<Vec<String>>,
-            bool,
-        ),
+        (upward_report, original): (Option<&mut Vec<String>>, Option<Vec<String>>),
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
         let SelectedProfile {
             settings,
@@ -59,6 +54,7 @@ impl Project {
             full_fff_config,
             ..
         } = profile;
+        let cli_bbl_3mf = project.documents.cli_bbl_3mf;
         project.apply_plater_edits(edits);
         let mut preparation = preparation.for_overrides(overrides);
         let embedded_raw = project.documents.project_settings_raw.clone();
@@ -166,6 +162,7 @@ impl Project {
                 },
                 embedded_count: filament_count,
                 machine_switch: switch,
+                cli_bbl_3mf,
             },
         )?;
         if let Some(refresh) = retained_refresh {
@@ -285,7 +282,7 @@ impl Project {
         project.documents.project_settings_raw = merged;
         project.apply_legacy_bbl_wrapping_disable();
         project.documents.project_presets = project_presets;
-        if project.merged_saved_first {
+        if project.merged_saved_first || (project.has_plate_records && !cli_bbl_3mf) {
             project = crate::plater::reload_slice_plate_membership(project);
         }
         if cli_bbl_3mf {

@@ -5,15 +5,14 @@ use crate::{args::DirectSliceArgs, failure::CliFailure};
 pub(crate) fn resolve_route(args: &DirectSliceArgs) {
     if !args.load_filament_ids.is_empty()
         && args.inputs.iter().any(|input| {
-            !matches!(
-                crate::input_extension(input).as_deref(),
-                Some("stl" | "3mf" | "obj" | "amf" | "drc")
-            )
+            crate::input_extension(input)
+                .as_deref()
+                .is_some_and(crate::is_cad_extension)
         })
     {
         clap::Error::raw(
             clap::error::ErrorKind::ArgumentConflict,
-            "--load-filament-ids requires direct model slicing",
+            "--load-filament-ids does not support STEP input",
         )
         .exit();
     }
@@ -67,7 +66,7 @@ impl FilamentIds {
         !self.ids.is_empty()
     }
 
-    pub(super) fn slot(&self, index: usize, output: &Path) -> Result<Option<i32>, CliFailure> {
+    pub(crate) fn slot(&self, index: usize, output: &Path) -> Result<Option<i32>, CliFailure> {
         let slot = self.ids.get(index).copied().filter(|&id| id > 0);
         // OrcaSlicer.cpp:1927–1936 checks the slot against the loaded list during STL import.
         if slot.is_some_and(|id| id as usize > self.preset_count) {

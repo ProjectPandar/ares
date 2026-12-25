@@ -42,6 +42,7 @@ pub(super) struct OverlayContext<'a> {
     pub(super) slots: FilamentSlots<'a>,
     pub(super) embedded_count: usize,
     pub(super) machine_switch: Option<MachineSwitch>,
+    pub(super) cli_bbl_3mf: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -76,6 +77,7 @@ pub(super) fn merged_profile_raw(
         slots,
         embedded_count,
         machine_switch,
+        cli_bbl_3mf,
     } = context;
     let selected = slots.selected;
     let sparse_variants = SparseVariants::new(embedded_raw, filament_raws, embedded_count, slots);
@@ -299,7 +301,9 @@ pub(super) fn merged_profile_raw(
             switch_compatible_printers: machine_switch.is_some(),
             loaded_process: profile
                 .load_names
-                .and_then(|names| names.process_different.as_deref()),
+                .map(|names| names.process_column(cli_bbl_3mf))
+                .transpose()?
+                .flatten(),
             machine_different: profile
                 .load_names
                 .and_then(|names| names.machine_different.as_deref()),

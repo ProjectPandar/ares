@@ -2,27 +2,7 @@ use std::path::Path;
 
 use ares_core::SliceError;
 
-use crate::{diagnostics::DiagnosticLog, failure::CliFailure};
-
-pub(super) fn reject_saved_stl_flags(
-    (clone_objects, load_filament_ids): (&[i32], &[i32]),
-    diagnostics: &mut DiagnosticLog,
-    output: &Path,
-) -> Result<(), CliFailure> {
-    #[cfg(not(target_os = "linux"))]
-    let _ = output;
-    if clone_objects.is_empty() && load_filament_ids.is_empty() {
-        return Ok(());
-    }
-    diagnostics.error(format_args!(
-        "can not load 3mf when set loaded_filament_ids or clone_objects"
-    ));
-    Err(CliFailure::invalid_parameters(
-        #[cfg(target_os = "linux")]
-        output,
-        String::new(),
-    ))
-}
+use crate::failure::CliFailure;
 
 pub(super) fn project_load(
     error: SliceError,

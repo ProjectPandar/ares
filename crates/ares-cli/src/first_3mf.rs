@@ -5,18 +5,17 @@ use std::{
 
 use ares_core::{CliModel, CliPresetProject, SliceError, SlicerContext};
 
-use crate::failure::{CliFailure, mixed_filament_load_failure, slice_error_to_failure};
+use crate::{
+    args::DirectSliceArgs,
+    failure::{
+        CliFailure, mixed_filament_load_failure, preset_stage_failure, slice_error_to_failure,
+    },
+    preset_sources::{ExportPresets, as_load_settings_files},
+};
 
 mod models;
-use models::{input_name, load_input_model, read_input};
-
-/// One positional input loaded once by admission.
-pub(super) struct LoadedInput {
-    pub(super) path: PathBuf,
-    pub(super) filename: String,
-    pub(super) bytes: Arc<Vec<u8>>,
-    pub(super) model: Option<CliModel>,
-}
+pub(super) use models::{LoadedInput, load_input_model};
+use models::{input_name, read_input};
 
 /// The saved first 3MF and all positional inputs loaded once by the shared
 /// CLI admission step (`OrcaSlicer.cpp:1724-2002`).
@@ -68,9 +67,13 @@ impl Admission {
     fn load_inputs(
         &mut self,
         inputs: &[PathBuf],
-        (selection, report): (Option<u32>, &Path),
-        mut diagnostics: Option<&mut crate::diagnostics::DiagnosticLog>,
+        (selection, report, mut diagnostics): (
+            Option<u32>,
+            &Path,
+            Option<&mut crate::diagnostics::DiagnosticLog>,
+        ),
         supported: impl Fn(&Path) -> Result<(), CliFailure>,
+        loaded: impl Fn(usize, bool) -> Result<(), CliFailure>,
     ) -> Result<(), CliFailure> {
         for (index, path) in inputs.iter().enumerate() {
             let opened = self.project.as_ref().filter(|_| index == 0);
@@ -85,6 +88,7 @@ impl Admission {
                         report,
                         diagnostics.as_deref_mut(),
                     )?;
+                    loaded(index, model.is_some())?;
                     (Arc::new(bytes), model)
                 }
             };
@@ -98,7 +102,26 @@ impl Admission {
         Ok(())
     }
 
-    pub(super) fn take_models(&mut self, report: &Path) -> Result<Vec<CliModel>, CliFailure> {
+    /// `OrcaSlicer.cpp:4228-4242`: the mixed slots are checked after every input is loaded.
+    pub(super) fn check_mixed_slots(self, report: Option<&Path>) -> Result<Self, CliFailure> {
+        let Some(project) = &self.project else {
+            return Ok(self);
+        };
+        let Err(error) = project.check_mixed_filament_load() else {
+            return Ok(self);
+        };
+        let upward = crate::compatible_machine::project_upward(project, None)?;
+        let path = report.unwrap_or_else(|| Path::new("result.json"));
+        report_failure(mixed_filament_load_failure(error, path, upward), report)
+    }
+
+    /// The loaded models, a saved first project already merged with the loaded presets.
+    pub(super) fn take_models(
+        &mut self,
+        args: &mut DirectSliceArgs,
+        report: &Path,
+        presets: Option<&ExportPresets>,
+    ) -> Result<Vec<CliModel>, CliFailure> {
         let mut models = Vec::with_capacity(self.inputs.len());
         let project = self.project.take();
         let mut inputs = self.take_inputs().into_iter();
@@ -108,23 +131,25 @@ impl Admission {
             };
             let plain = project.is_plain_3mf();
             let filename = first.filename;
-            let project = project
-                .into_project()
-                .map_err(|error| {
-                    slice_error_to_failure(
-                        error,
-                        report,
-                        #[cfg(target_os = "linux")]
-                        0,
-                    )
-                })?
-                .ok_or_else(|| {
-                    CliFailure::invalid_model_input(
-                        &first.path,
-                        #[cfg(target_os = "linux")]
-                        report,
-                    )
-                })?;
+            let project = match presets.filter(|_| !plain) {
+                Some(presets) => {
+                    let settings = as_load_settings_files(&presets.settings);
+                    let filaments = as_load_settings_files(&presets.filaments);
+                    let request = presets.request(&settings, &filaments, &args.print_overrides);
+                    project
+                        .into_refreshed_project(&request, None, None)
+                        .map(Some)
+                }
+                None => project.into_project(),
+            }
+            .map_err(|error| preset_stage_failure(error, &mut args.diagnostics, report))?
+            .ok_or_else(|| {
+                CliFailure::invalid_model_input(
+                    &first.path,
+                    #[cfg(target_os = "linux")]
+                    report,
+                )
+            })?;
             models.push(if plain {
                 CliModel::plain_from_project(project, &filename)
             } else {
@@ -132,36 +157,33 @@ impl Admission {
             });
         }
         for input in inputs {
-            let model = match input.model {
-                Some(model) => model,
-                None => load_input_model((&input.path, &input.bytes), (false, None), report, None)?
-                    .ok_or_else(|| {
-                        CliFailure::invalid_model_input(
-                            &input.path,
-                            #[cfg(target_os = "linux")]
-                            report,
-                        )
-                    })?,
-            };
-            models.push(model);
+            models.push(input.into_model(report)?);
         }
         Ok(models)
+    }
+
+    /// The models of the inputs after the first.
+    pub(super) fn take_later_models(&mut self, report: &Path) -> Result<Vec<CliModel>, CliFailure> {
+        self.take_inputs()
+            .into_iter()
+            .skip(1)
+            .map(|input| input.into_model(report))
+            .collect()
     }
 }
 
 /// One shared CLI admission for the first positional saved 3MF: version and
 /// normative post_process are checked before the `inherits_group` warning,
-/// and the mixed-slot gate runs before any transform, action or plate pick.
-pub(super) fn admit_direct(
-    args: &mut crate::args::DirectSliceArgs,
-) -> Result<Admission, CliFailure> {
+/// and the mixed-slot gate runs after the later inputs are loaded and before
+/// any transform, action or plate pick.
+pub(super) fn admit_direct(args: &mut DirectSliceArgs) -> Result<Admission, CliFailure> {
     let report = args
         .outputdir
         .as_deref()
         .unwrap_or_else(|| Path::new("."))
         .join("result.json");
     crate::direct_stl::clone_objects::admit(args, &report)?;
-    let _ = crate::direct_stl::filament_ids::admit(args, &report)?;
+    let filament_ids = crate::direct_stl::filament_ids::admit(args, &report)?;
     let first_is_3mf = args
         .inputs
         .first()
@@ -186,11 +208,23 @@ pub(super) fn admit_direct(
         .and_then(|selection| u32::try_from(selection).ok());
     admission.load_inputs(
         &args.inputs,
-        (selection, &report),
-        Some(&mut args.diagnostics),
+        (selection, &report, Some(&mut args.diagnostics)),
         |_| Ok(()),
+        |index, known| {
+            if !known {
+                models::refuse_unknown_format(
+                    &args.inputs[index],
+                    args.selection.is_some(),
+                    &report,
+                )?;
+            }
+            // OrcaSlicer.cpp:1928-1947 checks both options as each file is read.
+            filament_ids.slot(index, &report)?;
+            crate::direct_stl::clone_objects::count(&args.clone_objects, index, &report)?;
+            Ok(())
+        },
     )?;
-    Ok(admission)
+    admission.check_mixed_slots(Some(&report))
 }
 
 pub(super) fn admit_slice(args: &crate::SliceArgs) -> Result<Admission, CliFailure> {
@@ -212,14 +246,19 @@ pub(super) fn admit_slice(args: &crate::SliceArgs) -> Result<Admission, CliFailu
     )?;
     if exports || args.inputs.len() > 1 {
         let selection = args.selection.and_then(|plate| u32::try_from(plate).ok());
-        admission.load_inputs(&args.inputs, (selection, report), None, |path| {
-            if !exports {
-                crate::project_checks::ensure_supported_input(path)?;
-            }
-            Ok(())
-        })?;
+        admission.load_inputs(
+            &args.inputs,
+            (selection, report, None),
+            |path| {
+                if !exports {
+                    crate::project_checks::ensure_supported_input(path)?;
+                }
+                Ok(())
+            },
+            |_, _| Ok(()),
+        )?;
     }
-    Ok(admission)
+    admission.check_mixed_slots(Some(report))
 }
 
 pub(super) fn admit(
@@ -267,7 +306,7 @@ fn admit_first(
         CliFailure::empty_selected_import(first, path, SliceError::EmptySelectedPlate)
     };
     let bytes = Arc::new(bytes);
-    let project =
+    let mut project =
         match CliPresetProject::open_3mf_named(Arc::clone(&bytes), allow_newer_file, filename) {
             Ok(project)
                 if project
@@ -311,40 +350,25 @@ fn admit_first(
                 return report_failure(failure, report);
             }
         };
+    if inputs.len() > 1 {
+        project.followed_by_input();
+    }
     let context = SlicerContext::new(0).with_normative_check(normative_check);
     if let Err(error) = project.check_post_process(&context) {
-        return refuse(error, report, None);
-    }
-    crate::positional_warnings::report_mixed_load_warning(project.mixed_load_warning());
-    if let Err(error) = project.check_mixed_filament_load() {
-        let upward = match project.upward_source() {
-            Ok(source) => crate::compatible_machine::export_upward(source, None)?,
-            Err(error) => return refuse(error, report, None),
-        };
-        return refuse(error, report, Some(upward));
-    }
-    Ok(Admission {
-        project: Some(project),
-        inputs: Vec::new(),
-    })
-}
-
-fn refuse(
-    error: ares_core::SliceError,
-    report: Option<&Path>,
-    upward: Option<Vec<String>>,
-) -> Result<Admission, CliFailure> {
-    let path = report.unwrap_or_else(|| Path::new("result.json"));
-    let failure = match upward {
-        Some(upward) => mixed_filament_load_failure(error, path, upward),
-        None => slice_error_to_failure(
+        let path = report.unwrap_or_else(|| Path::new("result.json"));
+        let failure = slice_error_to_failure(
             error,
             path,
             #[cfg(target_os = "linux")]
             0,
-        ),
-    };
-    report_failure(failure, report)
+        );
+        return report_failure(failure, report);
+    }
+    crate::positional_warnings::report_mixed_load_warning(project.mixed_load_warning());
+    Ok(Admission {
+        project: Some(project),
+        inputs: Vec::new(),
+    })
 }
 
 fn report_failure(failure: CliFailure, report: Option<&Path>) -> Result<Admission, CliFailure> {

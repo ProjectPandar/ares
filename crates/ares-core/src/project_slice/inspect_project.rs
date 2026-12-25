@@ -135,18 +135,15 @@ fn build_inspect_project(
     let loaded_sources = options.loaded_sources;
     let merged = Project::from_cli_models(models);
     let saved_first = merged.merged_saved_first || merged.documents().bbl_family_3mf;
-    let mut project = if saved_first && preset_settings.is_empty() && preset_filaments.is_empty() {
+    // The caller has merged the loaded presets into a saved first project.
+    let mut project = if saved_first {
         merged
     } else {
-        let unarranged = if saved_first {
-            merged
-        } else {
-            let (settings, raw, _) = super::option_stl::default_settings_with_overrides(
-                &SliceOptions::default(),
-                overrides,
-            )?;
-            merged.with_settings_raw(settings, raw)
-        };
+        let (settings, raw, _) = super::option_stl::default_settings_with_overrides(
+            &SliceOptions::default(),
+            overrides,
+        )?;
+        let unarranged = merged.with_settings_raw(settings, raw);
         let filename = filenames.join(";");
         let preset_request = crate::LoadSettingsSliceRequest {
             filename: &filename,
@@ -178,19 +175,13 @@ fn build_inspect_project(
     let preparation = crate::options::flush_matrix::PreparationContext::capture(
         &project.documents().project_settings_raw,
         overrides,
+        project.documents().bbl_family_3mf,
     )?;
     let disable = matches!(options.arrange, Some(crate::CliArrangeMode::Disable));
     let auto =
         options.arrange.is_none() || matches!(options.arrange, Some(crate::CliArrangeMode::Auto));
     if !disable && (!(saved_first && filenames.len() == 1) || !auto) {
-        if saved_first && !matches!(options.arrange, Some(crate::CliArrangeMode::Force)) {
-            let (arranged, _) = crate::plater::arrange_cli_stl(
-                project,
-                options.allow_rotations,
-                options.align_to_y_axis,
-            )?;
-            project = arranged;
-        } else if saved_first {
+        if saved_first {
             project = crate::plater::arrange_cli_saved_project(
                 project,
                 options.allow_rotations,

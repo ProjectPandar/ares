@@ -59,6 +59,7 @@ mod purge_mode;
 pub(crate) mod stl_units;
 mod volume_offsets;
 mod wipe_tower_positions;
+mod wrapping;
 pub use multipart::CliModel;
 pub use stl_units::{ImportedStl, StlUnit};
 
@@ -82,7 +83,7 @@ impl Point3d {
         Self { x, y, z }
     }
 }
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Project {
     models: Vec<ProjectModel>,
     objects: Vec<ProjectObject>,
@@ -92,13 +93,15 @@ pub struct Project {
     import_scope: ImportScope,
     plate_view: bool,
     pub(crate) cli_plate_placement: CliPlatePlacement,
-    pub(in crate::project) has_plate_records: bool,
+    pub(crate) has_plate_records: bool,
     pub(crate) cli_clearance_changed: bool,
     /// Final CLI copy count decision when repetitions were arranged (`OrcaSlicer.cpp:8130`).
     pub(crate) cli_sliced_count: Option<u32>,
     pub(crate) cli_repetitions_arranged: bool,
     pub(crate) pending_bed_reduction: Option<([i32; 3], [i32; 3])>,
     pub(crate) cli_saved_bed: Option<SavedCliBed>,
+    /// The load turned off the file's wrapping detection.
+    pub(crate) wrapping_removed: bool,
     pub(crate) merged_saved_first: bool,
     pub(crate) merged_saved_plate_size: Option<[i32; 3]>,
     pub(crate) import_skipped_ids: u32,
@@ -144,6 +147,7 @@ impl Project {
             cli_repetitions_arranged: false,
             pending_bed_reduction: None,
             cli_saved_bed: None,
+            wrapping_removed: false,
             merged_saved_first: false,
             merged_saved_plate_size: None,
             import_skipped_ids: 0,
@@ -188,27 +192,6 @@ impl Project {
         self.documents.project_settings_raw = raw;
         self.settings = settings;
         self.apply_legacy_bbl_wrapping_disable();
-    }
-
-    /// `OrcaSlicer.cpp:1547,1792,4287-4290`: a BBL-family 3MF older than 2.2.0
-    /// force-disables wrapping detection after presets and CLI overrides; a
-    /// missing or unreadable version stays at the default 0.0.0.
-    pub(crate) fn apply_legacy_bbl_wrapping_disable(&mut self) {
-        if !self.documents.bbl_family_3mf {
-            return;
-        }
-        let old = match self.documents.preset_file_version.as_deref() {
-            Some(version) => crate::project::preset_version::older_than(version, (2, 2, 0)),
-            None => true,
-        };
-        if !old {
-            return;
-        }
-        self.settings.process.gcode.enable_wrapping_detection.0 = false;
-        self.documents.project_settings_raw.insert(
-            "enable_wrapping_detection".to_owned(),
-            crate::project::raw_settings::RawConfigValue::Text("0".to_owned()),
-        );
     }
 
     pub fn settings(&self) -> &ProjectSettings {

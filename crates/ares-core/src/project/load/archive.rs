@@ -232,6 +232,7 @@ fn read_archive(
             SliceError::InvalidInput(format!("imported project settings are invalid: {error}"))
         })?
         .resolve();
+    let bbl_family_3mf = matches!(identity.origin, ThreeMfOrigin::Bambu | ThreeMfOrigin::Orca);
     let documents = ProjectDocuments {
         model_settings,
         project_settings_raw: raw,
@@ -258,7 +259,8 @@ fn read_archive(
             path.as_str()
                 .eq_ignore_ascii_case(super::LAYER_HEIGHT_PROFILE_PATH)
         }),
-        bbl_family_3mf: matches!(identity.origin, ThreeMfOrigin::Bambu | ThreeMfOrigin::Orca),
+        bbl_family_3mf,
+        cli_bbl_3mf: bbl_family_3mf,
         preset_file_version: None,
         model_metadata: match info.effective_strategy {
             ThreeMfImportDecision::Project => graph.model_info(&relationships),
@@ -269,6 +271,7 @@ fn read_archive(
         project_presets,
     };
     let mut model = Project::new(models, objects, metadata.plates, settings, documents);
+    model.has_plate_records = !model.plates().is_empty();
     model.unsupported_cut_information = unsupported_cut_information;
     model.plates_custom_gcodes = crate::project::plate_custom_gcodes::load(&mut archive, &paths)?;
     Ok(ThreeMfImport { model, info })

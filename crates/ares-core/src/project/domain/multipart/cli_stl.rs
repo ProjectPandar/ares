@@ -4,7 +4,19 @@ use crate::{
     project::domain::{ImportedStl, object_id::ObjectIdCounter},
 };
 
+mod objects;
+
+#[derive(Clone)]
+pub struct Prepared {
+    objects: Vec<ProjectObject>,
+    clones: u32,
+    slot: Option<OrcaInt>,
+    /// Plate presence and count of the plain 3MF these objects come from.
+    plates: Option<(bool, usize)>,
+}
+
 /// One model read before plate selection (OrcaSlicer.cpp:1724–1768,6441–6446).
+#[derive(Clone)]
 pub enum CliModel {
     Stl(Box<ImportedStl>),
     Obj(Box<ProjectVolume>, Option<OrcaInt>),
@@ -12,6 +24,8 @@ pub enum CliModel {
     Drc(Box<ProjectVolume>, Option<OrcaInt>),
     Plain(Box<Project>, Option<OrcaInt>),
     Saved(Box<Project>),
+    /// A fresh model other than STL after `--clone-objects`.
+    Prepared(Prepared),
 }
 
 impl From<ImportedStl> for CliModel {
@@ -45,48 +59,6 @@ impl CliModel {
     pub fn amf_with_diagnostic(input: &[u8], name: &str) -> Result<(Self, bool), AmfLoadError> {
         let (objects, use_inches) = crate::project::amf::read(input, name)?;
         Ok((Self::Amf(objects, None), use_inches))
-    }
-
-    /// `OrcaSlicer.cpp:1969-1978`: positional models are grounded at load,
-    /// before CLI transforms run. OBJ/DRC already use `on_bed_transform`;
-    /// AMF/plain objects carry raw load transforms.
-    pub fn ensure_on_bed(&mut self) {
-        match self {
-            Self::Amf(objects, _) => {
-                for object in objects {
-                    super::super::placement::ground_object(object);
-                }
-            }
-            Self::Plain(project, _) => {
-                for object in &mut project.objects {
-                    super::super::placement::ground_object(object);
-                }
-            }
-            _ => {}
-        }
-    }
-
-    pub fn convert_cli_units(&mut self) {
-        match self {
-            Self::Stl(_) => {}
-            Self::Obj(volume, _) | Self::Drc(volume, _) => {
-                let mut object =
-                    mesh_object((**volume).clone(), volume.on_bed_transform(), true, true);
-                crate::project::domain::cli_transform::convert_cli_objects_units(
-                    std::slice::from_mut(&mut object),
-                );
-                **volume = object.volumes.pop().expect("single volume object");
-            }
-            Self::Amf(objects, _) => {
-                crate::project::domain::cli_transform::convert_cli_objects_units(objects);
-            }
-            Self::Plain(project, _) => {
-                crate::project::domain::cli_transform::convert_cli_objects_units(
-                    &mut project.objects,
-                );
-            }
-            Self::Saved(project) => project.convert_cli_saved_units(),
-        }
     }
 
     pub fn drc(input: &[u8], name: &str) -> Result<Self, SliceError> {
@@ -130,7 +102,16 @@ impl CliModel {
             }
             return Ok(Self::Saved(Box::new(project)));
         }
-        let mut model = crate::project::load::read_cli_geometry(input, name, first, selection)?;
+        if first {
+            let (mut project, _) =
+                crate::project::load_project_for_profiles(input).map_err(SliceError::model_read)?;
+            project.ensure_import_objects_on_bed();
+            if let Some(plate) = selection.filter(|&plate| plate > 0) {
+                project.prepare_import_scope(Some(plate));
+            }
+            return Ok(Self::Saved(Box::new(project)));
+        }
+        let mut model = crate::project::load::read_cli_geometry(input, name, false, selection)?;
         for object in &mut model.objects {
             object.source_model_path = name.to_owned();
         }
@@ -147,6 +128,7 @@ impl CliModel {
             Self::Amf(objects, _) => Self::Amf(objects, slot),
             Self::Drc(volume, _) => Self::Drc(volume, slot),
             Self::Plain(project, _) => Self::Plain(project, slot),
+            Self::Prepared(prepared) => Self::Prepared(Prepared { slot, ..prepared }),
             Self::Saved(project) => Self::Saved(project),
         }
     }
@@ -154,10 +136,21 @@ impl CliModel {
     fn cli_filament_slot(&self) -> Option<i32> {
         match self {
             Self::Stl(stl) => stl.cli_filament_slot.map(|slot| slot.0),
-            Self::Obj(_, slot) | Self::Amf(_, slot) | Self::Drc(_, slot) | Self::Plain(_, slot) => {
-                slot.map(|slot| slot.0)
-            }
+            Self::Obj(_, slot)
+            | Self::Amf(_, slot)
+            | Self::Drc(_, slot)
+            | Self::Plain(_, slot)
+            | Self::Prepared(Prepared { slot, .. }) => slot.map(|slot| slot.0),
             Self::Saved(_) => None,
+        }
+    }
+
+    /// Plate presence and count of a plain 3MF; no other fresh model has any.
+    pub(super) fn plain_plates(&self) -> Option<(bool, usize)> {
+        match self {
+            Self::Plain(project, _) => Some((project.has_plate_records, project.plates.len())),
+            Self::Prepared(prepared) => prepared.plates,
+            _ => None,
         }
     }
 
@@ -174,6 +167,11 @@ impl CliModel {
             Self::Plain(project, slot) => {
                 let mut model = project.objects;
                 set_cli_filament_slot(&mut model, slot);
+                objects.extend(model);
+            }
+            Self::Prepared(prepared) => {
+                let mut model = prepared.objects;
+                set_cli_filament_slot(&mut model, prepared.slot);
                 objects.extend(model);
             }
             Self::Saved(_) => unreachable!("saved project must be first"),
@@ -277,14 +275,13 @@ impl Project {
             return Self::merge_saved_project(*project, models);
         }
         let cli_used_filaments = cli_used_filaments(&models);
-        let plain_plate_count = models
-            .iter()
-            .filter_map(|model| match model {
-                CliModel::Plain(project, _) => Some(project.plates.len()),
-                _ => None,
-            })
-            .max()
-            .unwrap_or(0);
+        let last_plain = models.iter().rev().find_map(CliModel::plain_plates);
+        let has_plate_records = last_plain.is_some_and(|(present, _)| present);
+        let plain_plate_count = if has_plate_records {
+            last_plain.unwrap().1
+        } else {
+            1
+        };
         if models.len() == 1 {
             match models.pop().unwrap() {
                 CliModel::Stl(model)
@@ -301,13 +298,9 @@ impl Project {
         let mut first_archive = None;
         let mut clones = 0;
         for (index, model) in models.into_iter().enumerate() {
-            match &model {
-                CliModel::Stl(stl) => clones += u32::from(stl.cli_clone_count - 1),
-                CliModel::Plain(..) => {
-                    first_archive.get_or_insert(index as u32);
-                }
-                CliModel::Obj(..) | CliModel::Amf(..) | CliModel::Drc(..) => {}
-                CliModel::Saved(_) => unreachable!("saved project must be first"),
+            clones += model.cli_clones();
+            if model.plain_plates().is_some() {
+                first_archive.get_or_insert(index as u32);
             }
             model.append(&mut objects);
         }
@@ -362,6 +355,7 @@ impl Project {
             project.plates.push(PlateMetadata::new(id, Vec::new()));
         }
         project.cli_used_filaments = cli_used_filaments;
+        project.has_plate_records = has_plate_records;
         project
     }
 }
