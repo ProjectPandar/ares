@@ -44,6 +44,10 @@ impl Project {
                 .map_or_else(Vec::new, point_pairs),
         })
     }
+
+    pub fn take_pending_bed_reduction(&mut self) -> Option<([i32; 3], [i32; 3])> {
+        self.pending_bed_reduction.take()
+    }
 }
 
 impl SavedCliBed {
