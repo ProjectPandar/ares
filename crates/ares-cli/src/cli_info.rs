@@ -2,67 +2,24 @@
 //! prints each loaded object's `ModelObject::print_info` text
 //! (`OrcaSlicer.cpp:6335-6340`, `Model.cpp:2564-2603`) and records success.
 
-use std::{io, io::Write, path::Path};
+use std::{collections::BTreeMap, io, io::Write, path::Path};
+
+use ares_core::{CliModel, SliceError};
 
 use crate::{
     args::DirectSliceArgs,
-    failure::{CliFailure, is_preset_stage_error, preset_stage_failure, slice_error_to_failure},
+    failure::{CliFailure, slice_error_to_failure},
     preset_sources::{ExportPresets, as_load_settings_files},
 };
 
 pub(super) fn info_failure(
-    error: ares_core::SliceError,
+    error: SliceError,
     #[cfg(target_os = "linux")] output: &Path,
 ) -> CliFailure {
     CliFailure::invalid_parameters(
         #[cfg(target_os = "linux")]
         output,
         format!("{error}\n"),
-    )
-}
-
-fn project_load_failure(
-    error: ares_core::SliceError,
-    diagnostics: &mut crate::diagnostics::DiagnosticLog,
-    report: &Path,
-) -> CliFailure {
-    if is_preset_stage_error(&error) {
-        return preset_stage_failure(error, diagnostics, report);
-    }
-    slice_error_to_failure(
-        error,
-        report,
-        #[cfg(target_os = "linux")]
-        0,
-    )
-}
-
-/// The project of one STL, its loaded presets checked as `OrcaSlicer.cpp:2418-3003` does.
-fn stl_info_project(
-    (model, filename): (ares_core::CliModel, &str),
-    loaded: Option<&(ExportPresets, ares_core::ConfigOverrides)>,
-) -> Result<ares_core::Project, ares_core::SliceError> {
-    let Some((presets, overrides)) = loaded else {
-        return ares_core::load_cli_inspect_project_from_models(
-            vec![model],
-            &[filename],
-            (&[], &[]),
-            &ares_core::ConfigOverrides::default(),
-            ares_core::CliInspectOptions::default(),
-        );
-    };
-    ares_core::load_cli_inspect_project_from_models(
-        vec![model],
-        &[filename],
-        (
-            &as_load_settings_files(&presets.settings),
-            &as_load_settings_files(&presets.filaments),
-        ),
-        overrides,
-        ares_core::CliInspectOptions {
-            loaded_sources: Some(&presets.sources),
-            ..Default::default()
-        },
     )
 }
 
@@ -158,25 +115,15 @@ fn info_text(
     let report = output.join("result.json");
     admission.record_warnings(&report, warnings);
     let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
+    let upward_report = crate::compatible_machine::admitted_upward(admission)?;
     let has_stl = args
         .inputs
         .iter()
         .any(|path| crate::input_extension(path).as_deref() == Some("stl"));
-    let upward_report = if let Some(project) = admission.project() {
-        let source = project.upward_source().map_err(|error| {
-            slice_error_to_failure(
-                error,
-                &report,
-                #[cfg(target_os = "linux")]
-                0,
-            )
-        })?;
-        crate::compatible_machine::export_upward(source, None)?
-    } else {
-        Vec::new()
-    };
     let with_upward = |failure: CliFailure| failure.with_upward_report(upward_report.clone());
-    let presets = if has_presets {
+    let presets = if !has_presets {
+        None
+    } else {
         let presets = if has_stl {
             ExportPresets::load_stl(args, &report, Some(warnings)).map_err(with_upward)?
         } else {
@@ -196,8 +143,6 @@ fn info_text(
         };
         presets.validate(&report).map_err(with_upward)?;
         Some(presets)
-    } else {
-        None
     };
     let validated_first = if admission
         .project()
@@ -232,7 +177,7 @@ fn info_text(
             let flags = (saved.uptodate, saved.actions.skip_modified_gcodes);
             let loaded_refresh = crate::native_refresh::load_for_saved_export(
                 &saved,
-                source,
+                (source, opened.is_bbl_family_3mf() && args.inputs.len() == 1),
                 &request,
                 Some(&mut log),
             );
@@ -258,70 +203,78 @@ fn info_text(
     } else {
         None
     };
-    let loaded = has_stl
-        .then(|| presets.map(|presets| (presets, args.print_overrides.clone())))
-        .flatten();
-    let saved_first = validated_first.is_some();
-    let models = admission.take_models_with_first(validated_first, &report)?;
-    let input_paths = args.inputs.clone();
-    let mut pairs: Vec<_> = models.into_iter().zip(input_paths.iter()).collect();
-    // `OrcaSlicer.cpp:4045-4055,5346,6337`: non-BBL inputs without `--arrange 0`
-    // auto-arrange before `--info`, while saved BBL 3MFs and `--arrange 0` keep input order.
-    if !saved_first && !args.arrange.disabled() {
-        pairs.reverse();
-    }
-    let mut text = String::new();
-    for (model, input_path) in pairs {
+    let models =
+        admission.take_models_with_first(validated_first, args, &report, presets.as_ref())?;
+    let mut infos = Vec::new();
+    for (model, input_path) in models.iter().zip(&args.inputs) {
         let filename = input_path
             .file_name()
             .and_then(|name| name.to_str())
             .unwrap_or("input.stl");
-        let load_error = |error| {
-            with_upward(slice_error_to_failure(
-                error,
-                &report,
-                #[cfg(target_os = "linux")]
-                0,
-            ))
-        };
-        let info_error = |error| {
+        infos.extend(object_infos(model, filename, args).map_err(|error| {
             info_failure(
                 error,
                 #[cfg(target_os = "linux")]
                 &report,
             )
-        };
-        match model {
-            ares_core::CliModel::Saved(mut project)
-            | ares_core::CliModel::Plain(mut project, _) => {
-                let transforms = args.saved_transform.ordered();
-                if !transforms.is_empty() {
-                    project
-                        .apply_cli_saved_transforms(None, transforms)
-                        .map_err(load_error)?;
-                }
-                for object in project.objects() {
-                    text.push_str(&object.print_info_for_source(filename).map_err(info_error)?);
-                }
-            }
-            model @ ares_core::CliModel::Stl(_) => {
-                let mut project = stl_info_project((model, filename), loaded.as_ref())
-                    .map_err(|error| project_load_failure(error, &mut args.diagnostics, &report))?;
-                project.add_default_instances();
-                text.push_str(&project.print_info_text().map_err(info_error)?);
-            }
-            _ => {
-                return Err(CliFailure::invalid_parameters(
-                    #[cfg(target_os = "linux")]
-                    &report,
-                    "--info requires STL or 3MF input\n".to_owned(),
-                ));
-            }
-        }
+        })?);
     }
     crate::failure::technology_without_presets(args, &report)?;
     crate::direct_stl::repetitions::admit(args, &report)?;
+    let text = arranged_text(args, &output, presets.as_ref(), (models, infos))?;
     Ok((text, upward_report))
+}
+
+/// The info texts of one file's objects after the transforms given for a 3MF.
+fn object_infos(
+    model: &CliModel,
+    filename: &str,
+    args: &DirectSliceArgs,
+) -> Result<Vec<String>, SliceError> {
+    let transforms = args.saved_transform.ordered();
+    let (CliModel::Saved(project) | CliModel::Plain(project, _)) = model else {
+        return model.object_infos(filename);
+    };
+    if transforms.is_empty() {
+        return model.object_infos(filename);
+    }
+    let mut project = project.clone();
+    project.apply_cli_saved_transforms(None, transforms)?;
+    CliModel::Saved(project).object_infos(filename)
+}
+
+/// The info text of every object, in the order the action finds them.
+pub(super) fn arranged_text(
+    args: &mut DirectSliceArgs,
+    output: &Path,
+    presets: Option<&ExportPresets>,
+    (models, infos): (Vec<CliModel>, Vec<String>),
+) -> Result<String, CliFailure> {
+    if infos.len() < 2 && presets.is_none() {
+        return Ok(infos.concat());
+    }
+    // A single saved project keeps its object ids; merged objects are numbered from 1.
+    let ids: Vec<u32> = match models.as_slice() {
+        [CliModel::Saved(project)] => project.objects().iter().map(|object| object.id()).collect(),
+        _ => (1..=infos.len() as u32).collect(),
+    };
+    let infos: BTreeMap<u32, String> = ids.into_iter().zip(infos).collect();
+    // PartPlate.cpp:8381 leaves the merged objects in arrange order before the action runs.
+    let (project, _) = match presets {
+        // OrcaSlicer.cpp:2418-3003 checks the loaded presets before any action.
+        Some(presets) => crate::inspect_load::load_models_with(
+            args,
+            &output.join("result.json"),
+            models,
+            presets,
+        )?,
+        None => crate::inspect_load::load_models(args, output, models)?,
+    };
+    Ok(project
+        .objects()
+        .iter()
+        .map(|object| infos[&object.id()].as_str())
+        .collect())
 }
 
 pub(super) fn print_info_only(
@@ -342,6 +295,17 @@ pub(super) fn run_export_stl_with_info(
         print_info_only(args, warnings, admission)?;
         warnings.seal();
         args.info = false;
+    }
+    if let Some(destination) = args.export_settings.clone() {
+        let input = args.inputs[0].clone();
+        let overrides = crate::preset_sources::take_cli_config_overrides(args)?;
+        crate::settings_export::run(
+            (&input, &destination),
+            args,
+            &overrides,
+            warnings,
+            admission,
+        )?;
     }
     crate::export_stl::run_direct(args, warnings, admission)
 }

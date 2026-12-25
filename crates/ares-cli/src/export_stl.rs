@@ -11,6 +11,7 @@ use crate::{
 
 mod inputs;
 mod routes;
+mod saved;
 mod validate;
 pub(super) use routes::run_direct_with_report;
 pub(crate) use routes::{requested, run_direct};
@@ -95,9 +96,9 @@ fn export(
 ) -> Result<(), CliFailure> {
     let report_path = args.outputdir.join("result.stl");
     let failure = |kind, detail| stl_failure(&report_path, kind, detail);
-    let inputs::ReadInputs { files, stl_models } =
+    let inputs::ReadInputs { files, models } =
         inputs::take_inputs(args.inputs, &report_path, admission)?;
-    args.technology?;
+    std::mem::replace(&mut args.technology, Ok(()))?;
     let saved_any = files
         .iter()
         .any(|(bytes, filename)| ares_core::is_saved_project_input(bytes, filename));
@@ -149,73 +150,30 @@ fn export(
         .zip(&source_paths)
         .map(|((input, filename), path)| (input, filename, path.as_str()))
         .collect::<Vec<_>>();
-    let preloaded = if loaded.is_none() {
-        admission.take()
-    } else {
-        None
-    };
-    let artifacts = if saved_any && let [(input, _)] = files.as_slice() {
-        let marked = ares_core::saved_project_is_bbl_family(input);
-        let options = ares_core::SavedStlExportOptions {
-            convert_unit: args.convert_unit,
-            repair: args.repair,
-            orient: args.orient,
-            arrange: args.arrange.forced() || (!args.arrange.disabled() && !marked),
-            allow_rotations: args.arrange_options.0,
-            allow_multicolor_oneplate: args.allow_multicolor_oneplate,
-        };
-        let input_path = source_paths.first().map_or("", String::as_str);
-        if let Some(loaded) = &loaded {
-            let settings = as_load_settings_files(&loaded.settings);
-            let filaments = as_load_settings_files(&loaded.filaments);
-            let presets = loaded.request(&settings, &filaments, &args.overrides);
-            ares_core::export_saved_stl_project(
-                input.as_slice(),
-                Some(&presets),
-                input_path,
-                options,
-            )
-        } else if let Some(project) = preloaded {
-            let source = project.upward_source().map_err(|error| {
-                crate::failure::slice_error_to_failure(
-                    error,
-                    &report_path,
-                    #[cfg(target_os = "linux")]
-                    0,
-                )
-            })?;
-            let resources = crate::installed_resources::resolve(None)?;
-            let catalog =
-                crate::project_presets::load_system_catalog(&resources, args.datadir, source)?;
-            let request = ares_core::LoadSettingsRequest {
-                settings: &[],
-                filaments: &[],
-                loaded_sources: None,
-                overrides: &args.overrides,
-            };
-            let project = project
-                .into_refreshed_project(&request, None, Some(&catalog))
-                .map_err(|error| {
-                    crate::failure::slice_error_to_failure(
-                        error,
-                        &report_path,
-                        #[cfg(target_os = "linux")]
-                        0,
-                    )
-                })?;
-            ares_core::export_saved_stl_project_from_project(project, input_path, options)
-        } else {
-            ares_core::export_saved_stl_project(input.as_slice(), None, input_path, options)
-        }
+    let saved_first = files
+        .first()
+        .is_some_and(|(bytes, filename)| ares_core::is_saved_project_input(bytes, filename));
+    let artifacts = if saved_first {
+        saved::export(
+            (&args, loaded.as_ref()),
+            &files,
+            models,
+            &source_paths[0],
+            (admission, &report_path),
+        )?
     } else if let Some(loaded) = &loaded {
         let settings = as_load_settings_files(&loaded.settings);
         let filaments = as_load_settings_files(&loaded.filaments);
         let presets = loaded.request(&settings, &filaments, &args.overrides);
         if saved_presets {
             ares_core::export_stls_with_presets(inputs.clone(), &presets, args.repair, args.orient)
-        } else if all_stl && stl_models.iter().all(Option::is_some) {
+        } else if all_stl
+            && models
+                .iter()
+                .all(|model| matches!(model, Some(ares_core::CliModel::Stl(_))))
+        {
             inputs::export_loaded_stls(
-                stl_models,
+                models,
                 &files,
                 &source_paths,
                 presets,
@@ -343,10 +301,11 @@ fn export(
             &mut *args.diagnostics,
         )?;
     }
-    let upward_machines = if saved_any && let [(input, _)] = files.as_slice() {
-        presets.saved_diagnostics(input, args.diagnostics)?
-    } else {
-        Vec::new()
+    let upward_machines = match files.as_slice() {
+        [(input, _), rest @ ..] if saved_first => {
+            presets.saved_diagnostics(input, !rest.is_empty(), args.diagnostics)?
+        }
+        _ => Vec::new(),
     };
     #[cfg(not(target_os = "linux"))]
     let _ = upward_machines;

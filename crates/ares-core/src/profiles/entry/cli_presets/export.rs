@@ -24,7 +24,7 @@ impl CliPresetProject {
             (self.input.as_slice(), request, &ConfigOverrides::default()),
             loaded,
             retained,
-            catalog,
+            (catalog, false),
         )
         .map(|(project, _)| project)
     }
@@ -47,7 +47,7 @@ impl CliPresetProject {
         } else {
             loaded.into_unretained_project(overrides)?
         };
-        export_loaded_project_settings(project, preparation, Some(catalog))
+        export_loaded_project_settings(project, preparation, Some(catalog), self.arrange)
     }
 
     /// Refresh and validate the loaded project with the saved-export refresh inputs.
@@ -69,7 +69,7 @@ impl CliPresetProject {
             (input.as_slice(), request, overrides),
             loaded,
             retained,
-            catalog,
+            (catalog, uptodate),
         )?;
         project
             .settings()
@@ -85,7 +85,11 @@ impl CliPresetProject {
         catalog: Option<&PresetCatalogHandle>,
         (uptodate, skip_modified_gcodes): (bool, bool),
     ) -> Result<Vec<u8>, SliceError> {
-        let Self { input, loaded, .. } = self;
+        let Self {
+            input,
+            loaded,
+            arrange,
+        } = self;
         let loaded =
             loaded.ok_or_else(|| SliceError::InvalidInput("expected a saved 3MF".to_owned()))?;
         let retained = refresh.map(|presets| {
@@ -96,11 +100,15 @@ impl CliPresetProject {
             (input.as_slice(), request, overrides),
             loaded,
             retained,
-            catalog,
+            (catalog, uptodate),
         )?;
+        let mut raw = project.documents().project_settings_raw.clone();
+        if let Some(arrange) = arrange {
+            arrange.store_towers(project.clone(), &mut raw, (&preparation, overrides))?;
+        }
         export_prepared_settings(
             &project,
-            project.documents().project_settings_raw.clone(),
+            raw,
             &preparation,
             overrides,
             project.cli_filament_count(),
@@ -114,7 +122,7 @@ impl CliPresetProject {
         enable_timelapse: bool,
         overrides: &ConfigOverrides,
     ) -> Result<Project, SliceError> {
-        let (project, _) = self.project_and_preparation_with_load_settings(
+        let (project, _, _) = self.project_and_preparation_with_load_settings(
             request,
             enable_timelapse,
             overrides,
@@ -132,14 +140,22 @@ impl CliPresetProject {
         enable_timelapse: bool,
         overrides: &ConfigOverrides,
         (refresh, uptodate, skip_modified_gcodes): (Option<&NativeRefreshPresets>, bool, bool),
-    ) -> Result<(Project, PreparationContext), SliceError> {
-        let (input, loaded) = self.into_parts();
+    ) -> Result<(Project, PreparationContext, Option<crate::SettingsArrange>), SliceError> {
+        let Self {
+            input,
+            loaded,
+            arrange,
+        } = self;
         let (composed, names) = {
             let embedded_raw = loaded
                 .as_deref()
                 .and_then(LoadedProfileProject::embedded_raw);
             crate::profiles::load_settings::compose_project_load_settings(
-                (input.as_slice(), embedded_raw),
+                (
+                    crate::InputFormat::detect(input.as_slice()),
+                    input.as_slice(),
+                    embedded_raw,
+                ),
                 request,
                 false,
             )?
@@ -158,13 +174,14 @@ impl CliPresetProject {
             retained_refresh,
             full_fff_config: None,
         };
-        Project::from_3mf_with_profiles(
+        let (project, preparation) = Project::from_3mf_with_profiles(
             (input.as_slice(), loaded),
             profile,
             overrides,
             (None, &crate::plater::NO_EDITS),
             None,
-        )
+        )?;
+        Ok((project, preparation, arrange))
     }
 
     /// Save the composed configuration of a BBL 3MF without slicing a plate.
@@ -175,7 +192,7 @@ impl CliPresetProject {
         overrides: &ConfigOverrides,
         retained: (Option<&NativeRefreshPresets>, bool, bool),
     ) -> Result<Vec<u8>, SliceError> {
-        let (project, preparation) = self.project_and_preparation_with_load_settings(
+        let (project, preparation, arrange) = self.project_and_preparation_with_load_settings(
             request,
             enable_timelapse,
             overrides,
@@ -186,6 +203,9 @@ impl CliPresetProject {
         let mut raw = project.documents().project_settings_raw.clone();
         raw.normalize_wire_vector_shapes()
             .map_err(SliceError::InvalidInput)?;
+        if let Some(arrange) = arrange {
+            arrange.store_towers(project.clone(), &mut raw, (&preparation, overrides))?;
+        }
         export_prepared_settings(
             &project,
             raw,

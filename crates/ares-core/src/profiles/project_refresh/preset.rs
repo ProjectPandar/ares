@@ -211,19 +211,16 @@ pub(super) fn refresh(
             dirty_changed = true;
         }
     }
-    if matches!(scope, RefreshScope::ProjectMachineProcess(_)) {
-        if dirty_changed {
-            result.insert_strings(columns, &dirty_out);
-        }
-        return Ok((result, retained_thumbnails));
-    }
+    let machine_process = matches!(scope, RefreshScope::ProjectMachineProcess(_));
     // CLI:2295,2693,2793: a supplied named machine skips catalog filament refresh
     // (but still allows Native --uptodate-filaments / filament_full files);
     // explicit --load-filaments replaces instead of refreshing.
     let machine_replaced = supplied.is_some_and(|p| !p.printer_settings_id.0.is_empty());
-    if (matches!(scope, RefreshScope::Project(_))
-        && supplied.is_some_and(|p| !p.filament_settings_id.0.is_empty()))
+    if (machine_process && !uptodate)
+        || (matches!(scope, RefreshScope::Project(_))
+            && supplied.is_some_and(|p| !p.filament_settings_id.0.is_empty()))
         || (machine_replaced
+            && !machine_process
             && matches!(
                 lookup,
                 PresetLookup::Catalog { .. } | PresetLookup::CatalogHandle { .. }
@@ -240,7 +237,7 @@ pub(super) fn refresh(
         .map(|(slot, name)| {
             let name = inherited.filament(slot, name);
             // CLI:2805–2807: a resolver miss keeps the imported filament slot.
-            if name.is_empty() || lookup.filament_replaced(slot) {
+            if name.is_empty() || machine_process || lookup.filament_replaced(slot) {
                 Ok(None)
             } else if machine_replaced {
                 Ok(lookup.native_file(ProfileKind::Filament, slot))
@@ -274,6 +271,7 @@ pub(super) fn refresh(
         (&dirty, &mut dirty_out, &mut dirty_changed),
         (
             refresh_unlisted,
+            uptodate,
             lookup.skip_modified_gcodes(),
             &filament_ids,
         ),

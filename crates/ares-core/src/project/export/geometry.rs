@@ -88,75 +88,64 @@ impl Object {
         source_offset: Option<[f32; 3]>,
         keep_instance_pose: bool,
     ) -> Result<Self, SliceError> {
-        let ([instance], [volume]) = (object.instances(), object.volumes()) else {
-            return Err(deferred("expected one STL instance and volume"));
-        };
-        let name = object.name();
-        let [.., x, y, z, _] = instance.transform().to_column_major();
-        // Model.cpp:1990–1998 scales vertices in float, but the
-        // scaled volume offset remains in the double-precision transform.
-        let volume_transform = volume.transform();
-        let mesh = Mesh {
-            name: volume.name().to_owned(),
-            vertices: volume
-                .mesh()
-                .vertices()
-                .iter()
-                .map(|p| [p.x as f32, p.y as f32, p.z as f32])
-                .collect(),
-            triangles: volume
-                .mesh()
-                .triangles()
-                .iter()
-                .map(|tri| tri.map(|i| i as usize))
-                .collect(),
-            // bbs_3mf.cpp:7781-7788 writes each volume's MMU segmentation painting.
-            paint_color: volume.mesh().mmu_segmentation_facets.clone(),
-            paint_seam: FacetsAnnotation::default(),
-            paint_fuzzy_skin: FacetsAnnotation::default(),
-            use_f32_vertices: true,
-            paint_supports: FacetsAnnotation::default(),
-            source_offset: source_offset
-                .unwrap_or_else(|| volume.stl_source_offset())
-                .map(f64::from),
-            loaded: Some(volume.mesh().clone()),
-        };
-        let metadata = volume.converted_from().map(|unit| Metadata {
-            key: match unit {
-                crate::StlUnit::Meters => "source_in_meters",
-                crate::StlUnit::Inches => "source_in_inches",
-            }
-            .into(),
-            value: "1".into(),
-        });
-        Ok(Self {
-            name: name.to_owned(),
-            backup_id: None,
-            instances: vec![if keep_instance_pose {
-                Instance {
-                    transform: instance.transform(),
-                    ..Instance::at([0.; 3])
+        let mut options = object.object_overrides().serialized_options()?;
+        options.extend(object.region_overrides().serialized_options()?);
+        options.insert(
+            "extruder".into(),
+            object
+                .region_overrides()
+                .extruder
+                .map_or(1, |selector| selector.0)
+                .to_string(),
+        );
+        let parts = object
+            .volumes()
+            .iter()
+            .enumerate()
+            .map(|(index, volume)| {
+                let mut part = saved_part::saved_part(volume, true, false)?;
+                if volume.source_provenance.input_file.is_empty() {
+                    part.source_file = volume.source_model_path().to_owned();
+                    part.source_object = 0;
+                    part.source_volume = index as i32;
+                    part.mesh.source_offset = source_offset
+                        .unwrap_or_else(|| volume.stl_source_offset())
+                        .map(f64::from);
+                    part.mesh.loaded = Some(volume.mesh().clone());
                 }
-            } else {
-                Instance::at([x, y, z])
-            }],
-            metadata: cli_object_metadata(),
-            auto_drop: true,
-            parts: vec![Part {
-                volume_type: crate::ProjectVolumeType::ModelPart,
-                mesh,
-                transform: volume_transform,
-                matrix: volume_transform,
-                source_file: volume.name().to_owned(),
-                source_object: 0,
-                source_volume: 0,
-                precise_source_offsets: false,
-                metadata: metadata.into_iter().collect(),
-                precise_seam: None,
-                mesh_stat: None,
-                emboss_shape: None,
-                text_configuration: None,
-            }],
+                Ok(part)
+            })
+            .collect::<Result<Vec<_>, SliceError>>()?;
+        let instances = object
+            .instances()
+            .iter()
+            .map(|instance| {
+                let transform = if keep_instance_pose {
+                    instance.transform()
+                } else {
+                    let [.., x, y, z, _] = instance.transform().to_column_major();
+                    Instance::at([x, y, z]).transform
+                };
+                Instance {
+                    transform,
+                    printable: instance.printable(),
+                    assemble: instance.assemble(),
+                }
+            })
+            .collect();
+        Ok(Self {
+            name: object.name().to_owned(),
+            backup_id: None,
+            instances,
+            metadata: options
+                .into_iter()
+                .map(|(key, value)| Metadata { key, value })
+                .collect(),
+            auto_drop: object
+                .instances()
+                .first()
+                .is_none_or(crate::ProjectInstance::auto_drop),
+            parts,
         })
     }
     fn unsliced(mesh: Mesh, instance: Instance, filename: &str) -> Self {

@@ -7,16 +7,23 @@ use super::{
 use crate::project::domain::object_id::ObjectIdCounter;
 
 impl Project {
-    pub(super) fn merge_saved_project(mut project: Self, models: Vec<CliModel>) -> Self {
+    pub(crate) fn merge_saved_project(mut project: Self, models: Vec<CliModel>) -> Self {
         if models.is_empty() {
             return project;
         }
         let cli_used_filaments = cli_used_filaments(&models);
         project.cli_used_filaments.extend(cli_used_filaments);
+        // bbs_3mf.cpp:2417 clears plate_data_list on every later 3MF read.
+        if let Some((present, _)) = models.iter().rev().find_map(CliModel::plain_plates) {
+            project.has_plate_records = present;
+        }
         project.merged_saved_first = true;
-        let (width, depth) = crate::project::plate_dimensions(project.settings());
-        let height = project.settings().printer.remaining.printable_height.0 as i32;
-        project.merged_saved_plate_size = Some([width, depth, height]);
+        project.clear_cli_bbl_3mf();
+        if project.documents().bbl_family_3mf && project.merged_saved_plate_size.is_none() {
+            let (width, depth) = crate::project::plate_dimensions(project.settings());
+            let height = project.settings().printer.remaining.printable_height.0 as i32;
+            project.merged_saved_plate_size = Some([width, depth, height]);
+        }
         // `Model::add_object` clones saved objects without carrying per-plate custom G-code.
         project.plates_custom_gcodes.clear();
         let count = models.len() as u32 + 1;
@@ -29,9 +36,7 @@ impl Project {
         let mut objects = std::mem::take(&mut project.objects);
         let mut clones = 0;
         for model in models {
-            if let CliModel::Stl(stl) = &model {
-                clones += u32::from(stl.cli_clone_count - 1);
-            }
+            clones += model.cli_clones();
             model.append(&mut objects);
         }
         // The saved project is the first positional archive (`OrcaSlicer.cpp:1724-1768`);
@@ -39,11 +44,9 @@ impl Project {
         // receive merged model identifiers.
         let mut labels = ObjectIdCounter::cli_merge(count, &objects, clones, Some(0));
         labels.add_import_skips(project.import_skipped_ids.last().copied().unwrap_or(0));
-        let saved_count = saved_object_ids.len();
         let mut new_identities = Vec::with_capacity(objects.len());
         let mut volume_id = 0;
         for (index, object) in objects.iter_mut().enumerate() {
-            let saved = index < saved_count;
             object.id = index as u32 + 1;
             labels.add_object_volumes(object.volumes.len());
             for volume in &mut object.volumes {
@@ -53,7 +56,8 @@ impl Project {
             }
             let mut identities = Vec::with_capacity(object.instances.len());
             for (i, instance) in object.instances.iter_mut().enumerate() {
-                let preserved = saved.then(|| instance.saved_identify_id()).flatten();
+                // Model.hpp:1439: a zero `loaded_id` is unset.
+                let preserved = instance.saved_identify_id().filter(|&id| id > 0);
                 let allocated = labels.add_instance();
                 let label = preserved.unwrap_or(allocated);
                 let identity = [object.id, i as u32, label];

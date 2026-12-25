@@ -49,6 +49,7 @@ impl Project {
             pending_bed_reduction: self.pending_bed_reduction,
             cli_saved_bed: self.cli_saved_bed.clone(),
             embedded_config_nonempty: self.embedded_config_nonempty,
+            wrapping_removed: self.wrapping_removed,
             merged_saved_first: self.merged_saved_first,
             merged_saved_plate_size: self.merged_saved_plate_size,
             import_skipped_ids: self.import_skipped_ids.clone(),
@@ -66,8 +67,11 @@ impl Project {
         &self,
         overrides: &ConfigOverrides,
     ) -> Result<(Self, PreparationContext), SliceError> {
-        let preparation =
-            PreparationContext::capture(&self.documents.project_settings_raw, overrides)?;
+        let preparation = PreparationContext::capture(
+            &self.documents.project_settings_raw,
+            overrides,
+            self.documents.bbl_family_3mf,
+        )?;
         let mut project = self.copy_for_slice();
         if !overrides.is_empty() {
             let raw = &mut project.documents.project_settings_raw;

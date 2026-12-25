@@ -258,7 +258,7 @@ pub(super) async fn run_direct(
             )
             .map(|refresh| (refresh, None))
         } else {
-            load_for_saved_export(&request, source, &presets, Some(&mut log))
+            load_for_saved_export(&request, (source, true), &presets, Some(&mut log))
         };
         args.diagnostics = log;
         let (refresh, catalog) = loaded?;

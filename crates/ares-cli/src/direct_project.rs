@@ -47,11 +47,6 @@ pub(super) async fn run(
         files,
     );
     let (bytes_arc, preloaded_project) = guards::read_input(args, &output, admission)?;
-    errors::reject_saved_stl_flags(
-        (&args.clone_objects, &args.load_filament_ids),
-        &mut args.diagnostics,
-        &output,
-    )?;
     let input = &args.inputs[0];
     crate::slice_order::before_slice(args, &output)?;
     let info_text =
