@@ -172,7 +172,6 @@ fn arrange_cli_all_impl(
         settings,
         super::ArrangeRun {
             origin: ArrangeOrigin::Cli,
-            saved_project,
             prepared_full: prepared_full.as_ref(),
         },
     )?;

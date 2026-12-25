@@ -141,7 +141,6 @@ pub(in crate::plater) fn prepared_full_config(
 
 struct ArrangeRun<'a> {
     origin: ArrangeOrigin,
-    saved_project: bool,
     prepared_full: Option<&'a DynamicPrintConfig>,
 }
 
@@ -158,7 +157,6 @@ impl PlaterSession {
             settings,
             ArrangeRun {
                 origin: ArrangeOrigin::Gui,
-                saved_project: false,
                 prepared_full: None,
             },
         )
@@ -172,7 +170,6 @@ impl PlaterSession {
     ) -> Result<(), SliceError> {
         let ArrangeRun {
             origin,
-            saved_project,
             prepared_full,
         } = run;
         let current = match scope {
@@ -196,7 +193,6 @@ impl PlaterSession {
             }
         };
         let cli_global = matches!((scope, &origin), (ArrangeScope::All, ArrangeOrigin::Cli));
-        let cli_project = cli_global && saved_project;
         let cli_tower_loop = cli_global;
         let project_settings = self.project.settings();
         let plate_sequence =
@@ -329,8 +325,10 @@ impl PlaterSession {
         prepared.selected = keys.into_iter().zip(items).chain(empty).collect();
         fixed_gcc_sort_by(&mut prepared.selected, |a, b| a.1.itemid < b.1.itemid);
         // `finalize` would create a plate on an emptied position list: refused before it changes
-        // anything, with the print-sequence locks released.
-        if current.is_none()
+        // anything, with the print-sequence locks released. Only GUI `create_plate` populates
+        // default wipe tower positions (`PartPlate.cpp:6636-6639`).
+        if matches!(origin, ArrangeOrigin::Gui)
+            && current.is_none()
             && prepared
                 .selected
                 .iter()
@@ -349,7 +347,7 @@ impl PlaterSession {
             &uncompatible,
             cli_global.then_some(&full),
         )?;
-        if !cli_project {
+        if matches!(origin, ArrangeOrigin::Gui) {
             self.place_new_towers(&full, &mut positions, plates_before)?;
         }
         if !cli_tower_loop || cli_tower_updated {
