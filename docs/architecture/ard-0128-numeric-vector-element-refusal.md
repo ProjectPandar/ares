@@ -37,7 +37,11 @@
 | 3MF `z_hop ["0.4","","","1.25"]`, `--export-3mf` | exit 0, exports `["0.4","0.4","0.4","1.25"]` |
 | 3MF `filament_map ["1","99999999999"]` (or `2147483647`), `--slice 0/1`, `--info` | exit 0, G-code `; filament_map = 1` (or `1,1` for two filaments) |
 | 3MF `filament_map ["1","99999999999"]`, `--export-settings`/`--export-3mf` | SIGABRT `-6`, `Serializing NaN` |
-| Preset `machine.json filament_map ["+1","99999999999"]`, `--export-settings`/`--export-3mf` | SIGABRT `-6` |
+| Preset `machine.json filament_map ["1","99999999999"]` on two-categories + pla/petg, `--slice 0` | exit 194 mixed nozzle temperatures (refusal waits for serialization) |
+| Preset `machine.json filament_map ["1","99999999999"]`, `--export-settings`/`--export-3mf` (or `["+1","99999999999"]`) | SIGABRT `-6` (3MF export only alone; slice+export-3mf gives 194) |
+| `two-categories.3mf` embedded `fan_max_speed ["99999999999","80"]`, `--info`/`--slice 0` | exit 238 `fan_max_speed: 1e+11,100,80,1e+11 not in range [0, 100]` (variants spread first) |
+| Loaded filament preset `fan_max_speed ["99999999999","80"]`, `--info` | exit 238 `fan_max_speed: 1e+11,50 not in range [0, 100]` |
+| `--filament-map "1,"` / `"1,2,"` / `",1"` / `"1,,2"` / `""` | exit 0: `[1]`, `[1,2]`, `[21845,1]`/`[32767,1]` (debug), `[1,1,2]`, `[]` |
 | 3MF `nozzle_temperature ["220","99999999999"]`, any route including `--info`/`--slice` | SIGABRT `-6` (validation range message serialize) |
 | Preset `pla.json nozzle_temperature ["220","99999999999"]`, every route | exit 0 (only first element used; `nozzle_temperature = 220,230`) |
 | `--filament-map 1,99999999999`, every route | SIGABRT `-6` (CLI override diff serialization) |
@@ -64,7 +68,7 @@
   `nil_sentinel_serialization_error(key)` (and `INTEGER_NIL_SENTINEL` constant for
   `INT_MAX`'s decimal spelling) produces the typed refusal
   `option <key> has an integer element equal to the nil sentinel; Native aborts serializing
-  (Serializing NaN)` at the serialization/comparison boundaries listed above:
+  (Serializing NaN)` only at the serialization/comparison boundaries listed above:
   - `options/config_export/value.rs` non-nullable `Ints` serializer (config block/collector,
     CLI override comparison),
   - `project/raw_settings/numeric.rs` raw config-block fallback,
@@ -72,6 +76,23 @@
   - `options/validation/loaded.rs` range-validation error serialization (`PrintConfig.cpp:12660`),
   - CLI `--filament-map`/`--filament-nozzle-map`/`--filament-volume-map` sentinel check at
     setup (`Config.cpp:1953-1955`).
+  An in-memory `DynamicPrintConfig` copy (`wipe_tower::estimate::config`) uses the tolerant
+  collector mode, so the wipe-tower recenter during project load does not refuse before
+  `Print::validate`; a loaded machine preset with an overflowing `filament_map` on a
+  two-temperature project therefore reaches Native's `194` mixed-temperature error on
+  `--slice 0` (and slice+`--export-3mf`), while a pure `--export-3mf` keeps the `243`
+  serialization refusal where Native aborts. The reduced-bed log is emitted as soon as the
+  load applies it, before validation, matching Native's log order on that failure.
+- **CLI integer maps (`--filament-map`, `--filament-nozzle-map`, `--filament-volume-map`):**
+  split like `std::getline` (`split_terminator`), so a trailing comma adds no element and
+  an empty argument parses as `[]`. An empty leading/middle item repeats the previous
+  `>> int` stack value; Native's first empty item reads an uninitialised `int` (observed
+  `21845` on the parity CLI argv, `32767` with `--debug 0`), and Ares uses the parity value.
+- **`--info` with loaded presets / saved settings:** the 3MF branch composes the same
+  loaded-profile project as slicing (rebuilding variants first, so an embedded
+  `fan_max_speed ["99999999999","80"]` validates over the spread variant vector) and
+  validates `Slicer3D`-equivalent loaded values before printing; on failure the result
+  report carries the original `upward_compatible_machine` list like Native.
 - **Included/deferred:** included typed refusals, single-extruder map reset before
   wipe-tower estimate/config block, CLI override parse saturation, and Native parity tests
   for the exit-0 cases. Deferred: Native's SIGABRT and stack-repeat UB output.
