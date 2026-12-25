@@ -50,6 +50,7 @@ pub struct ResidentProjectSlice {
     plugins: PluginSliceSession,
     checkpoint: Option<PristineExport>,
     preloaded_cli: Option<CliPresetProject>,
+    filename: String,
 }
 
 impl ResidentProjectSlice {
@@ -69,13 +70,16 @@ impl ResidentProjectSlice {
             plugins: PluginSliceSession::new(Vec::new()),
             checkpoint: None,
             preloaded_cli: None,
+            filename: String::new(),
         }
     }
 
-    /// Reuse the session-start CLI admission project for the first slice.
+    /// Reuse the session-start CLI admission project for the first slice; later
+    /// slices reopen the input under the same filename.
     #[must_use]
-    pub fn with_preloaded_cli(mut self, project: CliPresetProject) -> Self {
+    pub fn with_preloaded_cli(mut self, project: CliPresetProject, filename: String) -> Self {
         self.preloaded_cli = Some(project);
+        self.filename = filename;
         self
     }
 
@@ -155,7 +159,7 @@ impl ResidentProjectSlice {
             SliceRoute::SavedCli { machine_full } => {
                 let mut admitted = match self.preloaded_cli.take() {
                     Some(project) => project,
-                    None => CliPresetProject::open(Arc::clone(&self.input), false)?,
+                    None => CliPresetProject::open(Arc::clone(&self.input), false, &self.filename)?,
                 };
                 admitted.check_post_process(&context)?;
                 let source = admitted.take_upward_source()?;

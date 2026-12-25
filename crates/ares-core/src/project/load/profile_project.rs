@@ -159,7 +159,7 @@ impl LoadedProfileProject {
         crate::project::inherits_group_warning(filament_count, entries)
     }
 
-    pub(crate) fn open_named(
+    pub(crate) fn open(
         input: &[u8],
         check_version: bool,
         filename: &str,

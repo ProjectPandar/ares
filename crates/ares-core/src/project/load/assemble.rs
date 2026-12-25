@@ -15,6 +15,8 @@ use crate::project::{
 mod component_graph;
 mod prusa;
 pub(super) use prusa::prusa_domain;
+mod split;
+pub(super) use split::record_split_copies;
 mod volumes;
 use component_graph::{validate_bare_metadata_identity, validate_component_cycles};
 use volumes::collect_volumes;
@@ -32,10 +34,10 @@ pub(super) fn project_domain(
     graph: &ModelGraph,
     metadata: &MetadataIndex,
     settings: &ModelSettings,
-    saved_filament_limit: Option<i32>,
+    (filament_limit, filename): (i32, &str),
     substitutions: &mut Vec<ConfigSubstitution>,
 ) -> Result<(Vec<ProjectModel>, Vec<ProjectObject>), SliceError> {
-    let models = graph
+    let mut models: Vec<_> = graph
         .models
         .iter()
         .map(|model| {
@@ -78,11 +80,11 @@ pub(super) fn project_domain(
                 .map(|index| &settings.objects[*index]);
             let object_ordinal = order.len() + 1;
             let object_metadata = object_metadata(
-                source_settings.map(|settings| (settings, saved_filament_limit)),
+                source_settings,
                 &source_object.name,
                 source_object.pid,
                 object_ordinal,
-                &group_extruders,
+                (&group_extruders, filament_limit),
             );
             if let Some(settings) = source_settings {
                 substitutions.extend(settings.substitutions.iter().cloned());
@@ -91,7 +93,7 @@ pub(super) fn project_domain(
                 graph,
                 &identity,
                 source_settings.map_or(&[], |object| object.parts.as_slice()),
-                (&object_metadata.0, saved_filament_limit),
+                (&object_metadata.0, filament_limit),
                 substitutions,
             )?;
             entry.insert(ObjectBuilder {
@@ -171,6 +173,13 @@ pub(super) fn project_domain(
         }
     }
 
+    let copies = split::split_instances(
+        graph,
+        (settings, filename),
+        &mut builders,
+        &mut models,
+        &mut object_ids,
+    )?;
     let objects = order
         .into_iter()
         .map(|identity| {
@@ -188,49 +197,43 @@ pub(super) fn project_domain(
             object.component_model_files = builder.component_files;
             object
         })
+        .chain(copies)
         .collect();
     Ok((models, objects))
 }
 
 fn object_metadata(
-    saved: Option<(&ObjectSettings, Option<i32>)>,
+    saved: Option<&ObjectSettings>,
     xml_name: &str,
     pid: i32,
     ordinal: usize,
-    group_extruders: &BTreeMap<i32, i32>,
+    (group_extruders, filament_limit): (&BTreeMap<i32, i32>, i32),
 ) -> (String, String, ObjectOptionOverrides, RegionOptionOverrides) {
-    if let Some((settings, saved_filament_limit)) = saved {
-        let mut region = settings.region_overrides.clone();
-        // bbs_3mf.cpp:2376–2384 applies the saved object default before slicing.
-        if let Some(max) = saved_filament_limit {
-            let selector = region.extruder.map_or(0, |selector| selector.0);
-            if selector == 0 || selector > max {
-                region.extruder = Some(OrcaInt(1));
-            }
-        }
-        return (
+    let (name, module, overrides, mut region) = if let Some(settings) = saved {
+        (
             settings.name.clone(),
             settings.module.clone(),
             settings.overrides.clone(),
-            region,
-        );
-    }
-
-    let name = if xml_name.is_empty() {
-        format!("Object_{ordinal}")
+            settings.region_overrides.clone(),
+        )
     } else {
-        xml_name.to_owned()
+        let name = if xml_name.is_empty() {
+            format!("Object_{ordinal}")
+        } else {
+            xml_name.to_owned()
+        };
+        let region = RegionOptionOverrides {
+            extruder: group_extruders.get(&pid).copied().map(OrcaInt),
+            ..Default::default()
+        };
+        (name, String::new(), Default::default(), region)
     };
-    let region_overrides = RegionOptionOverrides {
-        extruder: group_extruders.get(&pid).copied().map(OrcaInt),
-        ..Default::default()
-    };
-    (
-        name,
-        String::new(),
-        ObjectOptionOverrides::default(),
-        region_overrides,
-    )
+    // bbs_3mf.cpp:2376–2384 applies the object default before slicing.
+    let selector = region.extruder.map_or(0, |selector| selector.0);
+    if selector == 0 || selector > filament_limit {
+        region.extruder = Some(OrcaInt(1));
+    }
+    (name, module, overrides, region)
 }
 
 fn invalid(reason: impl std::fmt::Display) -> SliceError {

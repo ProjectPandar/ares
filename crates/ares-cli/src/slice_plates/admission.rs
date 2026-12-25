@@ -25,7 +25,7 @@ pub(super) fn admit(
         Some(project) => project,
         None => {
             let filename = super::options::model_filename(args.input)?;
-            CliPresetProject::open_named(input, args.allow_newer_file, filename).map_err(map_err)?
+            CliPresetProject::open(input, args.allow_newer_file, filename).map_err(map_err)?
         }
     };
     admitted.check_post_process(context).map_err(map_err)?;

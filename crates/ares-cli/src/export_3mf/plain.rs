@@ -21,7 +21,7 @@ pub(super) fn export(
 ) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
     let mut project = match preloaded {
         Some(project) => project,
-        None => match CliPresetProject::open(bytes, args.allow_newer_file) {
+        None => match CliPresetProject::open(bytes, args.allow_newer_file, filename) {
             Ok(project) => project,
             Err(error) => return Ok(Err(error)),
         },
@@ -150,7 +150,7 @@ pub(super) fn export(
         ares_core::CliArrangeMode::Force => true,
         ares_core::CliArrangeMode::Auto => !is_bbl_family,
     };
-    let first_object_id = ares_core::print_object_id(count, count, false, arranged);
+    let first_object_id = ares_core::print_object_id(count, count, arranged);
     Ok(ares_core::export_sliced_3mf(
         &[],
         filename,

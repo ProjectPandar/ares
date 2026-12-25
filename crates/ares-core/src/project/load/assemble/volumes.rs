@@ -13,7 +13,7 @@ pub(super) fn collect_volumes(
     graph: &ModelGraph,
     root: &ObjectIdentity,
     parts: &[PartSettings],
-    (object_name, saved_filament_limit): (&str, Option<i32>),
+    (object_name, filament_limit): (&str, i32),
     substitutions: &mut Vec<ConfigSubstitution>,
 ) -> Result<(Vec<ProjectVolume>, BTreeSet<String>), SliceError> {
     let mut pending = VecDeque::from([(
@@ -71,9 +71,7 @@ pub(super) fn collect_volumes(
         let mut selected = volume_metadata::select(parts, output.len(), object.id)?;
         substitutions.extend(std::mem::take(&mut selected.substitutions));
         // bbs_3mf.cpp:2386-2400 clamps multi-volume part extruders.
-        if let Some(max_filament_id) = saved_filament_limit {
-            normalize_loaded_extruder(&mut selected.region_overrides.extruder, max_filament_id);
-        }
+        normalize_loaded_extruder(&mut selected.region_overrides.extruder, filament_limit);
         selected.name = volume_name(selected.name, object_name, &mut unnamed_count);
         let prepared = mesh_prepare::prepare(
             mesh,

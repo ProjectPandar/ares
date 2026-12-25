@@ -108,9 +108,11 @@ impl Session {
             Some(bytes) => bytes,
             None => Arc::new(fs::read(&args.input)?),
         };
+        let filename = args.input.to_string_lossy().into_owned();
         let admitted = match preloaded_project {
             Some(project) => project,
-            None => CliPresetProject::open(Arc::clone(&input), false).map_err(io::Error::other)?,
+            None => CliPresetProject::open(Arc::clone(&input), false, &filename)
+                .map_err(io::Error::other)?,
         };
         let resources = crate::installed_resources::resolve(args.resources_dir.as_deref())?;
         let machine = crate::compatible_machine::read_machine_full(
@@ -136,7 +138,7 @@ impl Session {
                 machine,
                 MAX_GCODE_BYTES,
             )
-            .with_preloaded_cli(admitted),
+            .with_preloaded_cli(admitted, filename),
             watched,
             accepted: None,
         })

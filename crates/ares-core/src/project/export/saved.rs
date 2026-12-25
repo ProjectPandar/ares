@@ -24,7 +24,11 @@ use inspection::has_painted_triangles;
 #[path = "saved/transform.rs"]
 mod transform;
 pub(crate) fn load_saved(input: &[u8], source_filename: &str) -> Result<SavedModel, SliceError> {
-    let project = crate::load_project(input)?;
+    let (project, _) = crate::project::load_project_with_preparation(
+        input,
+        &crate::ConfigOverrides::default(),
+        source_filename,
+    )?;
     from_saved_project(
         ProjectArchive::open(input, ArchiveLimits::PROJECT)?,
         &project,

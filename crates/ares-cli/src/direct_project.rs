@@ -127,12 +127,10 @@ pub(super) async fn run(
         .unwrap_or_default();
     let mut project = match preloaded_project {
         Some(project) => project,
-        None => CliPresetProject::open_3mf_named(
-            bytes_arc.clone(),
-            args.allow_newer_file,
-            input_filename,
-        )
-        .map_err(map_err)?,
+        None => {
+            CliPresetProject::open_3mf(bytes_arc.clone(), args.allow_newer_file, input_filename)
+                .map_err(map_err)?
+        }
     };
     // OrcaSlicer.cpp:1758,1999–2002 reports an empty import before preset processing.
     if let Some(loaded) = project.project()

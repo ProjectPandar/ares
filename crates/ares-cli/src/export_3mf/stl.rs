@@ -304,8 +304,7 @@ pub(super) async fn export_stl(
         sliced_plate,
         slice_options.tab_slicedata,
     )?;
-    let first_object_id =
-        ares_core::print_object_id(1, 1, false, placement != ares_core::Placement::None);
+    let first_object_id = ares_core::print_object_id(1, 1, placement != ares_core::Placement::None);
     Ok(ares_core::export_sliced_3mf(
         &[],
         filename,
