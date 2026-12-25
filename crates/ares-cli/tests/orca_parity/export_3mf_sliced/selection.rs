@@ -7,6 +7,8 @@ use super::{
     uptodate::{installed_ares, report},
 };
 
+#[path = "selection/custom_skip_gcodes.rs"]
+mod custom_skip_gcodes;
 #[path = "selection/many_plates.rs"]
 mod many_plates;
 #[path = "selection/normative_downward.rs"]
