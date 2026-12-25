@@ -11,8 +11,7 @@ pub(super) use instances::check_instances;
 
 use crate::{
     Point3d, Project, ProjectObject, ProjectVolume, ProjectVolumeType, SliceError, Transform3d,
-    geometry::{CoordinateScale, convex_hull_3d},
-    project::InstancePvs,
+    geometry::CoordinateScale, project::InstancePvs,
 };
 use bounds::{extents, overlaps_inflated_bounds};
 use circle::fit_circle;
@@ -308,16 +307,12 @@ fn contributing_parts(object: &ProjectObject) -> Vec<&ProjectVolume> {
         .volumes()
         .iter()
         .filter(|part| part.volume_type() == ProjectVolumeType::ModelPart)
-        .filter(|part| has_local_extent(part.mesh().vertices()))
+        .filter(|part| has_local_extent(part.mesh()))
         .collect()
 }
 
-fn has_local_extent(vertices: &[Point3d]) -> bool {
-    let points: Vec<_> = vertices
-        .iter()
-        .map(|p| [p.x as f32, p.y as f32, p.z as f32])
-        .collect();
-    let Some(hull) = convex_hull_3d(&points) else {
+fn has_local_extent(mesh: &crate::ProjectMesh) -> bool {
+    let Some(hull) = mesh.convex_hull_3d() else {
         return false;
     };
     hull.vertices.first().is_some_and(|first| {
