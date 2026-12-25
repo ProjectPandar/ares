@@ -149,3 +149,32 @@ fn typed_tower_position_replaces_the_arranged_one() {
     ];
     slice("typed-tower-position-", None, 1, &flags);
 }
+
+/// A blank colour keeps the project's own (`:3917-3937`).
+#[test]
+fn typed_blank_colour_keeps_the_project_colour() {
+    let flags = ["--arrange=0", "--filament-colour=;#0000FF"];
+    slice("typed-blank-colour-", Some(project(false)), 1, &flags);
+}
+
+#[test]
+fn typed_short_colour_list_keeps_the_other_project_colours() {
+    let flags = ["--arrange=0", "--filament-colour=#FF0000"];
+    slice("typed-short-colours-", Some(project(false)), 1, &flags);
+}
+
+/// Models without a palette get the default colour and white (`:3855-3863`). A colour without a
+/// filament is dropped.
+#[test]
+fn typed_colours_fill_the_palette_of_the_loaded_filaments() {
+    for (name, colours) in [
+        ("typed-model-blank-", "--filament-colour=;#0000FF"),
+        (
+            "typed-model-extra-",
+            "--filament-colour=#FF0000;#0000FF;#00FF00",
+        ),
+    ] {
+        let flags = ["--arrange=1", "--load-filament-ids=1,2", colours];
+        slice(name, None, 1, &flags);
+    }
+}
