@@ -70,3 +70,16 @@ fn loaded_spiral_bottom_ends_at_the_first_region_setting() {
         &[],
     );
 }
+
+#[test]
+fn loaded_spiral_irons_the_top_of_the_vase_bottom() {
+    let mut process = spiral_process();
+    process.push(("ironing_type", json!("top")));
+    compare(
+        "ironing",
+        "tests/parity/spiral-vase-witness/extruder_idler.obj",
+        &[],
+        &process,
+        &[";TYPE:Ironing"],
+    );
+}
