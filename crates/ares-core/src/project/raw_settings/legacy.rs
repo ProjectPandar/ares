@@ -119,7 +119,8 @@ impl ProjectSettingsRaw {
                 preserved.push((key, value));
                 continue;
             }
-            if !self.load_interrupted()
+            if !decode_scalar_strings
+                && !self.load_interrupted()
                 && let RawConfigValue::Text(token) = &value
                 && let Some(assignment) = crate::options::legacy::handle_legacy_derived(&key, token)
             {
@@ -156,12 +157,11 @@ impl ProjectSettingsRaw {
                 break;
             }
         }
-        normalized.extend(derived.into_iter().map(|(key, value)| {
-            (
-                key.to_owned(),
-                RawConfigValue::Text(u8::from(value).to_string()),
-            )
-        }));
+        normalized.extend(
+            derived
+                .into_iter()
+                .map(|(key, value)| (key.to_owned(), RawConfigValue::Text(value.to_owned()))),
+        );
         normalized.extend(preserved);
         self.0 = normalized;
         if let Some(key) = interrupted {

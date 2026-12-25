@@ -82,12 +82,15 @@ fn normalize_legacy_options(values: BTreeMap<String, Value>) -> BTreeMap<String,
             normalized.insert(key, value);
         }
     }
-    // Config.cpp:1072–1075 applies this write after every explicit field.
-    normalized.extend(
-        derived
-            .into_iter()
-            .map(|(key, value)| (key.to_owned(), Value::Bool(value))),
-    );
+    // Config.cpp:1066–1075 applies these writes after every explicit field.
+    normalized.extend(derived.into_iter().map(|(key, value)| {
+        let value = if key == "is_infill_first" {
+            Value::Bool(value == "1")
+        } else {
+            Value::String(value.to_owned())
+        };
+        (key.to_owned(), value)
+    }));
     normalized
 }
 

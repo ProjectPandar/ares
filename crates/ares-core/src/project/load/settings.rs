@@ -54,12 +54,18 @@ pub(crate) fn normalize_embedded(
         return;
     }
 
-    // Config.cpp:989–995,1066–1070: the derived style overrides the loaded
-    // value even when the document is not named project_settings.
+    // Config.cpp:989–1005,1066–1075: the derived values override explicit
+    // fields even when the document is not named project_settings.
     if hybrid_support {
         raw.insert(
             "support_style".to_owned(),
             RawConfigValue::Text("tree_hybrid".to_owned()),
+        );
+    }
+    if infill_first {
+        raw.insert(
+            "is_infill_first".to_owned(),
+            RawConfigValue::Text("1".to_owned()),
         );
     }
     if record_changes {

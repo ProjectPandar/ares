@@ -342,21 +342,20 @@ fn strip_surrounding_quotes(token: &str) -> &str {
 }
 
 /// Extra keys `load_from_json` derives alongside `handle_legacy`
-/// (`Config.cpp:937-945`): a `wall_infill_order` value carrying an `infill/…`
-/// order also sets `is_infill_first`. The derivation reads the source
+/// (`Config.cpp:989-1005,1066-1075`): `support_type == "hybrid(auto)"` also
+/// sets `support_style = "tree_hybrid"`, and an `infill/…` `wall_infill_order`
+/// also sets `is_infill_first = "1"`. The derivation reads the source
 /// `key`/`value` tokens — `handle_legacy` itself only rewrites the pair.
-///
-/// Returns the derived boolean assignment if the source pair produces one.
-pub(crate) fn handle_legacy_derived(opt_key: &str, value: &str) -> Option<(&'static str, bool)> {
-    if opt_key == "wall_infill_order"
-        && matches!(
-            value,
-            "infill/inner wall/outer wall" | "infill/outer wall/inner wall"
-        )
-    {
-        Some(("is_infill_first", true))
-    } else {
-        None
+pub(crate) fn handle_legacy_derived(
+    opt_key: &str,
+    value: &str,
+) -> Option<(&'static str, &'static str)> {
+    match (opt_key, value) {
+        ("support_type", "hybrid(auto)") => Some(("support_style", "tree_hybrid")),
+        ("wall_infill_order", "infill/inner wall/outer wall" | "infill/outer wall/inner wall") => {
+            Some(("is_infill_first", "1"))
+        }
+        _ => None,
     }
 }
 

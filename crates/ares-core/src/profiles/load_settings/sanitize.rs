@@ -72,7 +72,13 @@ pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, S
         }
     });
     let mut legacy_fields = std::collections::BTreeMap::new();
+    let mut derived = Vec::new();
     for (key, value) in fields {
+        if let crate::project::raw_settings::RawConfigValue::Text(text) = &value
+            && let Some(assignment) = crate::options::legacy::handle_legacy_derived(&key, text)
+        {
+            derived.push(assignment);
+        }
         if let Some((key, value)) = legacy_preset_field((key, value)) {
             legacy_fields.insert(key, value);
         }
@@ -80,6 +86,13 @@ pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, S
     let mut fields = legacy_fields;
     let substitutions =
         crate::options::json_deserialize::normalize_unknown_wire_substitutions(&mut fields);
+    // Config.cpp:1066-1075 applies derived keys after loop substitutions.
+    for (key, value) in derived {
+        fields.insert(
+            key.to_owned(),
+            crate::project::raw_settings::RawConfigValue::Text(value.to_owned()),
+        );
+    }
     let json = serde_json::to_string(&fields).map_err(|error| error.to_string())?;
     Ok(SanitizedPresetDocument {
         json,
