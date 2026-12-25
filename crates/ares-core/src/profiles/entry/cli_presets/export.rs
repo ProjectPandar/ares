@@ -25,6 +25,7 @@ impl CliPresetProject {
             loaded,
             retained,
             catalog,
+            false,
         )
         .map(|(project, _)| project)
     }
@@ -70,6 +71,7 @@ impl CliPresetProject {
             loaded,
             retained,
             catalog,
+            false,
         )?;
         project
             .settings()
@@ -97,6 +99,7 @@ impl CliPresetProject {
             loaded,
             retained,
             catalog,
+            false,
         )?;
         export_prepared_settings(
             &project,

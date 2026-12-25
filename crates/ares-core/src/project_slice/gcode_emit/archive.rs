@@ -304,6 +304,10 @@ pub(super) fn sliced_archive(
         nozzle_diameter: facts.nozzle_diameter,
         label_object_enabled: facts.label_object_enabled,
         gcode_object_names: facts.gcode_object_names,
+        timelapse_type: match settings.process.print.timelapse_type {
+            crate::ProcessTimelapseType::Traditional => 0,
+            crate::ProcessTimelapseType::Smooth => 1,
+        },
         support_used: facts.support_used,
         bbl_printer: facts.bbl_printer,
         saved_single_nozzle_filament_map: facts.saved_single_nozzle_filament_map,

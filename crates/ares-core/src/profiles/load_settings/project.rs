@@ -19,6 +19,7 @@ pub(crate) fn project_for_3mf_export(
     mut loaded: Box<LoadedProfileProject>,
     retained_refresh: Option<ProjectPresetRefresh<'_>>,
     catalog: Option<&PresetCatalogHandle>,
+    enable_timelapse: bool,
 ) -> Result<(Project, PreparationContext), SliceError> {
     let embedded_raw = loaded.take_embedded_raw();
     // Exact upstream `is_bbl_3mf` (`bbs_3mf.cpp:4171-4186`): system names are
@@ -81,7 +82,7 @@ pub(crate) fn project_for_3mf_export(
             profile_raw: &composed.raw,
             filament_raws: &composed.filament_raws,
             validate_post_process: false,
-            enable_timelapse: false,
+            enable_timelapse,
             load_names: Some(&names),
             retained_refresh,
             full_fff_config: None,
@@ -91,7 +92,7 @@ pub(crate) fn project_for_3mf_export(
             profile_raw: &empty_raw,
             filament_raws: &[],
             validate_post_process: false,
-            enable_timelapse: false,
+            enable_timelapse,
             load_names: Some(&names),
             retained_refresh,
             full_fff_config: None,
