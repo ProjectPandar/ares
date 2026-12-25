@@ -20,6 +20,7 @@ use crate::{Point2d, SliceError, plater::cli_shrink_tower_bounds};
 struct ChangedBed {
     new: [i32; 3],
     exclusion: [f64; 2],
+    has_plates: bool,
 }
 
 fn recenter_changed_bed(
@@ -30,15 +31,22 @@ fn recenter_changed_bed(
     plate: Option<u32>,
 ) -> Result<Project, SliceError> {
     project.cli_plate_placement = CliPlatePlacement::Translated;
-    let ChangedBed { new, exclusion } = change;
+    let ChangedBed {
+        new,
+        exclusion,
+        has_plates,
+    } = change;
     let [old_width, old_depth, old_height] = old;
     let [width, depth, height] = new;
     if old_width > width || old_depth > depth || old_height > height {
         project.pending_bed_reduction = Some((old, new));
+        if !has_plates {
+            return Ok(project);
+        }
         project.prepare_import_scope(plate);
         return recenter_shrunk_bed(project, old, [width, depth], exclusion, enable_timelapse);
     }
-    if old_width < width || old_depth < depth {
+    if has_plates && (old_width < width || old_depth < depth) {
         translate_to_larger_bed(&mut project, [old_width, old_depth], [width, depth]);
     }
     Ok(project)
