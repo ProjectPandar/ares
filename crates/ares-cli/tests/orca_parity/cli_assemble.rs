@@ -24,6 +24,8 @@ mod list_object_params;
 mod list_overflow;
 #[path = "cli_assemble/list_plate_params.rs"]
 mod list_plate_params;
+#[path = "cli_assemble/mixed_info.rs"]
+mod mixed_info;
 #[path = "cli_assemble/ordinary_arrange_modifiers.rs"]
 mod ordinary_arrange_modifiers;
 #[path = "cli_assemble/route_actions.rs"]
