@@ -255,31 +255,29 @@ pub(super) fn load<'a>(
             let library = "OrcaFilamentLibrary";
             let typed_inherits = vendor::has_type_and_inherits(file.json);
             if id != library && vendor::exists(root, library) {
-                match vendor::add_vendor(&mut sources, &mut loaded, root, library) {
-                    Ok(errors) if errors != 0 && typed_inherits => {
-                        return Err(Box::new(vendor::system_message(
-                            "OrcaFilamentLibrary contains invalid presets",
-                            file.label,
-                        )));
-                    }
-                    Err(error) if typed_inherits => {
-                        return Err(Box::new(vendor::system_failure(error, file.label)));
-                    }
-                    _ => {}
-                }
-            }
-            match vendor::add_vendor(&mut sources, &mut loaded, root, id) {
-                Ok(errors) if errors != 0 && typed_inherits => {
-                    return Err(Box::new(vendor::system_message(
-                        "Vendor bundle contains invalid presets",
+                load_system_vendor(
+                    &mut sources,
+                    &mut loaded,
+                    root,
+                    library,
+                    (
+                        typed_inherits,
                         file.label,
-                    )));
-                }
-                Err(error) if typed_inherits => {
-                    return Err(Box::new(vendor::system_failure(error, file.label)));
-                }
-                _ => {}
+                        "OrcaFilamentLibrary contains invalid presets",
+                    ),
+                )?;
             }
+            load_system_vendor(
+                &mut sources,
+                &mut loaded,
+                root,
+                id,
+                (
+                    typed_inherits,
+                    file.label,
+                    "Vendor bundle contains invalid presets",
+                ),
+            )?;
             if let Some(identity) = file.source_identity {
                 sources.mark_source_manifest(identity);
             }
@@ -287,6 +285,22 @@ pub(super) fn load<'a>(
         }
     }
     Ok(sources)
+}
+
+fn load_system_vendor(
+    sources: &mut LoadedPresetSources,
+    loaded: &mut BTreeSet<PathBuf>,
+    root: &Path,
+    id: &str,
+    (typed_inherits, label, invalid_message): (bool, &str, &str),
+) -> Result<(), Box<dyn std::error::Error>> {
+    match vendor::add_vendor(sources, loaded, root, id) {
+        Ok(errors) if errors != 0 && typed_inherits => {
+            Err(Box::new(vendor::system_message(invalid_message, label)))
+        }
+        Err(error) if typed_inherits => Err(Box::new(vendor::system_failure(error, label))),
+        _ => Ok(()),
+    }
 }
 
 /// Loads the collections, then checks the types in the order of the upstream file loops
