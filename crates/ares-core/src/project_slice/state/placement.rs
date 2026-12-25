@@ -42,20 +42,26 @@ pub(super) fn arrange(
             ProjectInput::SavedCliBytes {
                 arrange,
                 allow_rotations,
+                allow_multicolor_oneplate,
                 align_to_y_axis,
                 ..
             }
             | ProjectInput::ReplacementCliBytes {
                 arrange,
                 allow_rotations,
+                allow_multicolor_oneplate,
                 align_to_y_axis,
                 plain_load: true,
                 ..
             } if !arrange.disabled() => {
                 return plater::arrange_cli_plain_project(
                     project,
-                    allow_rotations,
-                    align_to_y_axis,
+                    crate::project::assembly::AssemblyArrangeOptions {
+                        allow_rotations,
+                        align_to_y_axis,
+                        allow_multicolor_oneplate,
+                        ..crate::project::assembly::AssemblyArrangeOptions::default()
+                    },
                     preparation,
                 );
             }
@@ -83,10 +89,11 @@ pub(super) fn arrange(
         ProjectInput::ReplacementCliBytes {
             arrange,
             allow_rotations,
+            allow_multicolor_oneplate,
             align_to_y_axis,
             ..
         } if matches!(arrange, CliArrangeMode::Force) || input.duplicate_count() > 0 => {
-            (allow_rotations, None, align_to_y_axis)
+            (allow_rotations, allow_multicolor_oneplate, align_to_y_axis)
         }
         _ => return Ok((project, false)),
     };
