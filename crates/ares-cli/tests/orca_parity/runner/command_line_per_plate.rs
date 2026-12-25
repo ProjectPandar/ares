@@ -47,11 +47,9 @@ fn on_two_plates(project: &[u8]) -> Vec<u8> {
 }
 
 /// Slices `project` (or two STL cubes) with one filament preset loaded for both slots, and
-/// compares the report and the G-code of every plate with Native.
-fn slice(name: &str, project: Option<Vec<u8>>, plates: usize, flags: &[&str]) {
-    let Some(runner) = OrcaRunner::from_env().unwrap() else {
-        return;
-    };
+/// compares the report and the G-code of every plate with Native. Returns the work directory.
+fn slice(name: &str, project: Option<Vec<u8>>, plates: usize, flags: &[&str]) -> Option<PathBuf> {
+    let runner = OrcaRunner::from_env().unwrap()?;
     let root = tempfile::Builder::new()
         .prefix(name)
         .tempdir_in(crate::artifacts::root_from_env().unwrap())
@@ -96,6 +94,7 @@ fn slice(name: &str, project: Option<Vec<u8>>, plates: usize, flags: &[&str]) {
         golden::compare_ordered_bytes_generator_only(&gcode("native"), &gcode("ares"))
             .unwrap_or_else(|difference| panic!("plate {plate} differs at {root:?}: {difference}"));
     }
+    Some(root)
 }
 
 /// One preset for all filaments switches the tower off (`:4316-4343`), the option switches it on.
@@ -148,4 +147,26 @@ fn typed_tower_position_replaces_the_arranged_one() {
         "--load-filament-ids=1,2",
     ];
     slice("typed-tower-position-", None, 1, &flags);
+}
+
+/// The exported project holds the settings from before the plate's own (`:8081`): one preset for
+/// all filaments switched the tower off there.
+#[test]
+fn exported_project_keeps_the_settings_of_all_plates() {
+    let flags = [
+        "--arrange=0",
+        "--enable-prime-tower=1",
+        "--export-3mf=sliced.3mf",
+    ];
+    let Some(root) = slice("typed-tower-export-", Some(project(false)), 1, &flags) else {
+        return;
+    };
+    let [native, ares] = ["native", "ares"].map(|side| -> serde_json::Value {
+        let file = fs::File::open(root.join(side).join("cwd/out/sliced.3mf")).unwrap();
+        let mut archive = zip::ZipArchive::new(file).unwrap();
+        let settings = archive.by_name("Metadata/project_settings.config").unwrap();
+        serde_json::from_reader(settings).unwrap()
+    });
+    assert_eq!(native["enable_prime_tower"], "0");
+    assert_eq!(ares, native, "exported settings differ at {root:?}");
 }
