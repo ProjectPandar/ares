@@ -284,3 +284,50 @@ fn route_waypoints_subtract_the_extruder_offset_last() {
         &["extruder_idler.obj"],
     );
 }
+
+/// Gap fill takes the filament of the surface it fills (`region_filament`,
+/// `ToolOrdering.cpp:144-159`), so a soluble bottom surface with gap fill is
+/// never used to wipe.
+#[test]
+fn gap_fill_in_a_soluble_surface_keeps_its_filament() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = temp_root("sweep-soluble-gap-fill-");
+    let process = with_options(
+        &root,
+        &fixture("process.json"),
+        "process.json",
+        &[
+            ("flush_into_objects", json!("1")),
+            ("enable_prime_tower", json!("1")),
+            ("sparse_infill_filament_id", json!("3")),
+            ("bottom_surface_filament_id", json!("2")),
+            ("wall_generator", json!("classic")),
+            ("gap_fill_target", json!("everywhere")),
+            ("filter_out_gap_fill", json!("0")),
+        ],
+    );
+    let filament = |name: &str, soluble: &str| {
+        with_options(
+            &root,
+            &fixture("filament_2.json"),
+            &format!("{name}.json"),
+            &[
+                ("name", json!(name)),
+                ("filament_soluble", json!([soluble])),
+            ],
+        )
+    };
+    compare_models(
+        &runner,
+        &root,
+        [&fixture("machine.json"), &process],
+        &[
+            fixture("filament_1.json"),
+            filament("second", "1"),
+            filament("third", "0"),
+        ],
+        &["V.obj"],
+    );
+}
