@@ -79,7 +79,7 @@ fn scale_object_after_creation(object: &mut ProjectObject, unit: StlUnit) {
     let factor = unit.millimeter_scale();
     let single_volume = object.volumes.len() == 1;
     for volume in &mut object.volumes {
-        for vertex in &mut Arc::make_mut(&mut volume.mesh.geometry).vertices {
+        for vertex in Arc::make_mut(&mut volume.mesh.geometry).vertices_mut() {
             *vertex = Point3d::new(
                 f64::from(vertex.x as f32 * factor),
                 f64::from(vertex.y as f32 * factor),

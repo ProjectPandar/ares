@@ -7,7 +7,7 @@
 use super::super::plate_list::{InstanceKey, volume_extruders};
 use super::super::{selection, transformation};
 use crate::arrangement::{ArrangePolygon, SCALING_FACTOR};
-use crate::geometry::{ExPolygon, Point, Polygon, convex_hull, convex_hull_3d};
+use crate::geometry::{ExPolygon, Point, Polygon, convex_hull};
 use crate::options::{ObjectOptions, ProcessSupportType, ProjectBedType, ProjectSettings};
 use crate::{Point3d, Project, ProjectObject, ProjectVolumeType, Transform3d};
 
@@ -147,18 +147,13 @@ pub(in crate::plater) fn convex_hull_2d(object: &ProjectObject, instance: Transf
             let p = linear.transform_point(vertex);
             Point::new(scaled(p.x), scaled(p.y))
         };
-        let vertices = volume.mesh().vertices();
-        let input: Vec<_> = vertices
-            .iter()
-            .map(|p| [p.x as f32, p.y as f32, p.z as f32])
-            .collect();
-        let Some(hull) = convex_hull_3d(&input) else {
+        let Some(hull) = volume.mesh().convex_hull_3d() else {
             continue;
         };
         let projected: Vec<_> = hull
             .vertices
-            .into_iter()
-            .map(|[x, y, z]| project(Point3d::new(f64::from(x), f64::from(y), f64::from(z))))
+            .iter()
+            .map(|&[x, y, z]| project(Point3d::new(f64::from(x), f64::from(y), f64::from(z))))
             .collect();
         let offset = matrix.as_matrix();
         let shift = Point::new(scaled(offset[0][3]), scaled(offset[1][3]));

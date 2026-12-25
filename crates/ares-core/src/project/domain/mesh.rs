@@ -1,32 +1,8 @@
 use super::{super::model_settings::MeshStatistics, Point3d, ProjectVolume, Transform3d};
 use std::sync::Arc;
 
-#[derive(Clone, Debug, PartialEq)]
-pub(super) struct MeshGeometry {
-    pub(super) vertices: Vec<Point3d>,
-    pub(super) triangles: Vec<[u32; 3]>,
-    pub(super) face_properties: Vec<Box<str>>,
-    repair_statistics: MeshStatistics,
-}
-
-impl MeshGeometry {
-    /// Replacement vertices (the originals plus any duplicated by
-    /// repair), repair statistics, replacement triangles and face
-    /// properties (one per replacement triangle).
-    pub(super) fn with_triangles(
-        &self,
-        vertices: Vec<Point3d>,
-        triangles: Vec<[u32; 3]>,
-        face_properties: Vec<Box<str>>,
-    ) -> Self {
-        Self {
-            vertices,
-            triangles,
-            face_properties,
-            repair_statistics: self.repair_statistics.clone(),
-        }
-    }
-}
+mod geometry;
+pub(super) use geometry::MeshGeometry;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectMesh {
@@ -86,12 +62,12 @@ impl ProjectMesh {
         repair_statistics: MeshStatistics,
     ) -> Self {
         Self {
-            geometry: Arc::new(MeshGeometry {
+            geometry: Arc::new(MeshGeometry::new(
                 vertices,
                 triangles,
                 face_properties,
                 repair_statistics,
-            }),
+            )),
             supported_facets: crate::project::facets_annotation::FacetsAnnotation::default(),
             mmu_segmentation_facets: crate::project::facets_annotation::FacetsAnnotation::default(),
             fuzzy_skin_facets: crate::project::facets_annotation::FacetsAnnotation::default(),
@@ -100,7 +76,12 @@ impl ProjectMesh {
     }
 
     pub fn vertices(&self) -> &[Point3d] {
-        &self.geometry.vertices
+        self.geometry.vertices()
+    }
+
+    /// The hull of this mesh, computed once and kept with the shared geometry.
+    pub(crate) fn convex_hull_3d(&self) -> Option<&crate::geometry::ConvexHull3d> {
+        self.geometry.convex_hull_3d()
     }
 
     pub(crate) fn has_painted_facets(&self) -> bool {
@@ -117,7 +98,7 @@ impl ProjectMesh {
         &self.geometry.triangles
     }
     pub(crate) fn repair_statistics(&self) -> &MeshStatistics {
-        &self.geometry.repair_statistics
+        self.geometry.repair_statistics()
     }
     /// Opaque BBS triangle properties, in source-triangle order.
     pub fn face_properties(&self) -> &[Box<str>] {
