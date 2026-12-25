@@ -167,15 +167,19 @@ pub(crate) fn rebuild_matrix(
             .0
             .resize(new_nozzle_count, OrcaFloat(1.0));
     }
-    // A short stored type vector with a malformed supplied matrix is the
-    // scalar UB shape (`o8-x2d-scalar-flush-context`): decline reconstruction
-    // and let the downstream matrix-size authority reject the preserved
-    // matrix. A well-formed supplied matrix reconstructs with the clamped
-    // per-nozzle selector in `dataset`, matching the composed CLI context.
+    // Only the same-nozzle short type vector with a malformed supplied matrix
+    // (the scalar UB shape, `o8-x2d-scalar-flush-context`) declines
+    // reconstruction so the downstream matrix-size authority rejects the
+    // preserved matrix; a nozzle-count change always rebuilds at
+    // `OrcaSlicer.cpp:3866`.
     let malformed_supplied = raw.contains_key("flush_volumes_matrix")
         && settings.project.print.flush_volumes_matrix.0.len()
             != new_nozzle_count * colors.len() * colors.len();
-    if requires_dataset && malformed_supplied && types.len() < new_nozzle_count {
+    if requires_dataset
+        && malformed_supplied
+        && types.len() < new_nozzle_count
+        && context.current_nozzle_count == new_nozzle_count
+    {
         return Ok(());
     }
     let datasets = if requires_dataset {
