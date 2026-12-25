@@ -176,12 +176,7 @@ pub(super) fn prepare_post_compensation<'a>(
         painting,
         validation_warnings,
         loaded,
-    } = prepare_post_interlocking(
-        project.into_plate_input(),
-        cancel,
-        context.reuses_shared_clone_geometry(),
-        context.slicedata_load.as_ref(),
-    )?;
+    } = prepare_post_interlocking(project.into_plate_input(), context)?;
     if loaded.is_some() {
         cancel.check()?;
         return Ok(PreparedPostCompensation {
