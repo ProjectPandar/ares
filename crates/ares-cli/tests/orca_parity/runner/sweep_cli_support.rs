@@ -25,10 +25,7 @@ pub(super) fn compare_cli(root: &Path, argv: &[OsString], runner: &OrcaRunner) {
     let native_cwd = root.join("native/cwd");
     let ares_cwd = root.join("ares/cwd");
     for cwd in [&native_cwd, &ares_cwd] {
-        assert!(
-            cwd.join("out/plate_1.gcode").is_file(),
-            "missing G-code in {cwd:?}"
-        );
+        assert!(!gcode_files(cwd).is_empty(), "missing G-code in {cwd:?}");
         assert!(
             cwd.join("out/result.json").is_file(),
             "missing report in {cwd:?}"

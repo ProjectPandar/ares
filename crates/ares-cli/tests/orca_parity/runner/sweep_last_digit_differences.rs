@@ -78,3 +78,21 @@ fn stanford_bunny_arachne_transition_widths_match_native() {
     ];
     run_case("sweep-bunny-transition-width-", argv, &runner);
 }
+
+// `GCode.cpp:10868-10870`: a tool change lifts even when the filament does not retract.
+#[test]
+fn tool_change_lift_without_retraction_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let argv = vec![
+        OsString::from("--outputdir"),
+        OsString::from("out"),
+        OsString::from("--slice"),
+        OsString::from("0"),
+        super::repo_root()
+            .join("tests/parity/last-digit-differences/tower-zero-retraction.3mf")
+            .into_os_string(),
+    ];
+    run_case("sweep-zero-retraction-", argv, &runner);
+}
