@@ -10,13 +10,16 @@ const FIRST: &str = "  <object id=\"3\">\n    <part id=\"1\"/>\n  </object>\n";
 const SECOND: &str = "  <object id=\"5\">\n    <part id=\"2\"/>\n  </object>\n";
 const PLATE_A: &str = "  <plate>\n    <model_instance><metadata key=\"object_id\" value=\"3\"/></model_instance>\n  </plate>\n";
 const PLATE_B: &str = "  <plate>\n    <model_instance><metadata key=\"object_id\" value=\"5\"/></model_instance>\n  </plate>\n";
-const ASSEMBLE_FIRST: &str = "    <assemble_item object_id=\"3\"/>\n";
-const ASSEMBLE_SECOND: &str = "    <assemble_item object_id=\"5\"/>\n";
+const ASSEMBLE_FIRST: &str = "    <assemble_item object_id=\"3\" instance_id=\"0\"/>\n";
+const ASSEMBLE_FIRST_COPY: &str = "    <assemble_item object_id=\"3\" instance_id=\"1\"/>\n";
+const ASSEMBLE_SECOND: &str = "    <assemble_item object_id=\"5\" instance_id=\"0\"/>\n";
 
 #[test]
 fn compares_complete_model_settings_objects_without_ordering_them() {
-    let reference = config(&[FIRST, SECOND, PLATE_A, PLATE_B]);
-    let swapped = config(&[SECOND, FIRST, PLATE_A, PLATE_B]);
+    let assembly = assemble(&[ASSEMBLE_FIRST, ASSEMBLE_FIRST_COPY, ASSEMBLE_SECOND]);
+    let swapped_assembly = assemble(&[ASSEMBLE_SECOND, ASSEMBLE_FIRST, ASSEMBLE_FIRST_COPY]);
+    let reference = config(&[FIRST, SECOND, PLATE_A, PLATE_B, &assembly]);
+    let swapped = config(&[SECOND, FIRST, PLATE_A, PLATE_B, &swapped_assembly]);
     let temp = temp_dir();
     assert!(compare(temp.path(), &[(&reference, ""), (&swapped, "")]));
 }
@@ -43,17 +46,24 @@ fn rejects_changes_to_model_settings_object_bytes_or_membership() {
 
 #[test]
 fn keeps_model_settings_structure_and_other_members_ordered() {
-    let assembly = assemble(ASSEMBLE_FIRST, ASSEMBLE_SECOND);
-    let reversed_assembly = assemble(ASSEMBLE_SECOND, ASSEMBLE_FIRST);
+    let assembly = assemble(&[ASSEMBLE_FIRST, ASSEMBLE_FIRST_COPY, ASSEMBLE_SECOND]);
+    let swapped_assembly = assemble(&[ASSEMBLE_SECOND, ASSEMBLE_FIRST, ASSEMBLE_FIRST_COPY]);
+    let reordered_instances = assemble(&[ASSEMBLE_SECOND, ASSEMBLE_FIRST_COPY, ASSEMBLE_FIRST]);
+    let split_object = assemble(&[ASSEMBLE_FIRST, ASSEMBLE_SECOND, ASSEMBLE_FIRST_COPY]);
+    let extra_blank = assemble(&[ASSEMBLE_SECOND, "\n", ASSEMBLE_FIRST, ASSEMBLE_FIRST_COPY]);
     let reference = config(&[FIRST, SECOND, PLATE_A, PLATE_B, &assembly]);
     let objects = config(&[FIRST, SECOND]);
     let swapped_objects = config(&[SECOND, FIRST]);
     let temp = temp_dir();
     for changed in [
-        config(&[SECOND, FIRST, PLATE_B, PLATE_A, &assembly]),
-        config(&[SECOND, PLATE_A, FIRST, PLATE_B, &assembly]),
-        config(&[SECOND, FIRST, PLATE_A, PLATE_B, &reversed_assembly]),
-        config(&[SECOND, "\n", FIRST, PLATE_A, PLATE_B, &assembly]),
+        config(&[SECOND, FIRST, PLATE_B, PLATE_A, &swapped_assembly]),
+        config(&[SECOND, PLATE_A, FIRST, PLATE_B, &swapped_assembly]),
+        config(&[SECOND, FIRST, PLATE_A, PLATE_B, &assembly]),
+        config(&[FIRST, SECOND, PLATE_A, PLATE_B, &swapped_assembly]),
+        config(&[SECOND, FIRST, PLATE_A, PLATE_B, &reordered_instances]),
+        config(&[FIRST, SECOND, PLATE_A, PLATE_B, &split_object]),
+        config(&[SECOND, FIRST, PLATE_A, PLATE_B, &extra_blank]),
+        config(&[SECOND, "\n", FIRST, PLATE_A, PLATE_B, &swapped_assembly]),
     ] {
         assert!(!compare(temp.path(), &[(&reference, ""), (&changed, "")]));
     }
@@ -113,8 +123,8 @@ fn compares_object_models_as_one_unordered_span() {
     }
 }
 
-fn assemble(first: &str, second: &str) -> String {
-    format!("  <assemble>\n{first}{second}  </assemble>\n")
+fn assemble(items: &[&str]) -> String {
+    format!("  <assemble>\n{}  </assemble>\n", items.concat())
 }
 
 fn config(children: &[&str]) -> String {
