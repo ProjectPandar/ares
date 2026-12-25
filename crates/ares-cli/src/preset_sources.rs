@@ -50,9 +50,9 @@ pub(crate) fn as_load_settings_files(files: &[ReadPresetFile]) -> Vec<LoadSettin
 pub(super) fn take_cli_config_overrides(args: &mut DirectSliceArgs) -> io::Result<ConfigOverrides> {
     let print = std::mem::take(&mut args.print_overrides);
     let maps = CliFilamentMaps {
-        extruders: args.filament_map.take(),
-        nozzles: args.filament_nozzle_map.take(),
-        volumes: args.filament_volume_map.take(),
+        extruders: args.filament_map.take().map(|value| value.values),
+        nozzles: args.filament_nozzle_map.take().map(|value| value.values),
+        volumes: args.filament_volume_map.take().map(|value| value.values),
     };
     let invalid = |error| io::Error::new(io::ErrorKind::InvalidInput, error);
     let overrides = match args.selection {

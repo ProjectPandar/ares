@@ -22,6 +22,7 @@ pub(super) struct ConfigSequence {
     kind: SequenceKind,
     values: Vec<SerializedConfigValue>,
     active_count: Option<usize>,
+    allow_int_sentinel: bool,
 }
 
 impl ConfigSequence {
@@ -29,11 +30,13 @@ impl ConfigSequence {
         kind: SequenceKind,
         length: Option<usize>,
         active_count: Option<usize>,
+        allow_int_sentinel: bool,
     ) -> Self {
         Self {
             kind,
             values: Vec::with_capacity(length.unwrap_or(0)),
             active_count,
+            allow_int_sentinel,
         }
     }
 
@@ -43,7 +46,11 @@ impl ConfigSequence {
     {
         let value = match self.kind {
             SequenceKind::Strings => token(value.serialize(RawStringSerializer)?),
-            _ => serialize_config_value_with_sequence_kind(value, self.kind)?,
+            _ => serialize_config_value_with_sequence_kind(
+                value,
+                self.kind,
+                self.allow_int_sentinel,
+            )?,
         };
         self.values.push(value);
         Ok(())

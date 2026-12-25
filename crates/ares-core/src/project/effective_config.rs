@@ -62,6 +62,11 @@ pub(crate) fn prepared_source(
         context,
         overrides,
     )?;
+    crate::options::normalize_cli_filament_map(
+        &mut source.project.gcode.filament_map,
+        source.filament.gcode.filament_diameter.0.len(),
+        source.project.print.nozzle_diameter.0.len() == 1,
+    );
     Ok(source)
 }
 

@@ -261,6 +261,15 @@ pub(in crate::options) fn collect_range_errors(
             .iter()
             .any(|element| !is_value_valid(element.value, metadata))
         {
+            let int_nonnullable = matches!(
+                definition.kind,
+                OptionValueKind::Int | OptionValueKind::Ints
+            );
+            if int_nonnullable && elements.iter().any(|element| element.value == INT_NIL) {
+                return Err(SliceError::InvalidInput(
+                    crate::options::nil_sentinel_serialization_error(Some(key)),
+                ));
+            }
             let min = metadata.min.unwrap_or(-(f32::MAX) as f64);
             let max = metadata.max.unwrap_or(f32::MAX as f64);
             let serialized = serialize_value(&elements);

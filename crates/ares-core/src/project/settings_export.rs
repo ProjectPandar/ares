@@ -210,7 +210,32 @@ enum Setting {
 
 // ConfigBase::save_to_json (Config.cpp:1564–1589) uses serialize/vserialize,
 // not the delimiter-joined wire for a vector or the escaped wire for ordinary strings.
+
+pub(crate) fn ensure_int_nil_sentinel_serializable(
+    key: &str,
+    kind: Kind,
+    value: &RawConfigValue,
+) -> Result<(), String> {
+    if !matches!(kind, Kind::Int | Kind::Ints) {
+        return Ok(());
+    }
+    let sentinel = crate::options::INTEGER_NIL_SENTINEL;
+    let rendered = match value {
+        RawConfigValue::List(items) => items
+            .iter()
+            .filter_map(RawConfigValue::token)
+            .collect::<Vec<_>>(),
+        RawConfigValue::Text(text) => text.split(',').map(str::trim).map(str::to_owned).collect(),
+        other => other.token().into_iter().collect(),
+    };
+    if rendered.iter().any(|token| token == sentinel) {
+        return Err(crate::options::nil_sentinel_serialization_error(Some(key)));
+    }
+    Ok(())
+}
+
 fn setting(key: &str, kind: Kind, value: &RawConfigValue) -> Result<Setting, String> {
+    ensure_int_nil_sentinel_serializable(key, kind, value)?;
     if let RawConfigValue::List(values) = value {
         let items = values
             .iter()
