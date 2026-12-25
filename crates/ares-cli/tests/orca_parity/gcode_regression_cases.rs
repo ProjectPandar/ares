@@ -10,6 +10,8 @@ mod overhang_reference_speed;
 
 #[path = "custom_gcode_line_endings.rs"]
 mod custom_gcode_line_endings;
+#[path = "second_layer_bed_temperature.rs"]
+mod second_layer_bed_temperature;
 #[path = "second_layer_nozzle_temperature.rs"]
 mod second_layer_nozzle_temperature;
 #[path = "sequential_first_layer_nozzle_temperature.rs"]
