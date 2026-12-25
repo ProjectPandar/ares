@@ -18,6 +18,8 @@ mod cli_machine_start_extruder_id;
 mod cli_persistent_current_ids;
 #[path = "cli_plate_number.rs"]
 mod cli_plate_number;
+#[path = "cli_support_initial_filament.rs"]
+mod cli_support_initial_filament;
 #[path = "custom_gcode_predicates.rs"]
 mod custom_gcode_predicates;
 
