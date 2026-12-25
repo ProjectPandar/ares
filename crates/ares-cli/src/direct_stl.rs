@@ -136,6 +136,9 @@ pub(super) async fn run(
     let limit = args.mstpp.last().copied().unwrap_or_default();
     let no_check = args.slice_no_check();
     let mut timer = None;
+    if args.uptodate && args.load_settings.is_none() {
+        args.diagnostics.uptodate_missing_variants(true, true);
+    }
     let plates = if models.is_empty()
         && !has_loaded_presets
         && !multiple

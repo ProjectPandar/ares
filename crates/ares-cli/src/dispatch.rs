@@ -242,6 +242,9 @@ async fn run_actions(
     if direct.assemble
         && let Err(error) = crate::direct_stl::assemble::validate(&direct)
     {
+        if !direct.inputs.is_empty() {
+            direct.diagnostics.error(format_args!("{error}"));
+        }
         #[cfg(target_os = "linux")]
         let destination = direct
             .outputdir
