@@ -122,6 +122,41 @@ fn layer_change_template_resolves_every_timelapse_variable_like_native() {
     }
 }
 
+/// `GCode.cpp:3894-3908` stores `first_layer_print_convex_hull` in the placeholder parser once
+/// per export, so the layer change, timelapse and end templates all render the same points.
+#[test]
+fn first_layer_hull_is_the_same_in_every_template_like_native() {
+    const MARKERS: [&str; 3] = [";HULL_LAYER", ";HULL_TIMELAPSE", ";HULL_END"];
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let [layer, timelapse, end] = MARKERS.map(|marker| {
+        json!(format!(
+            "{marker} {{size(first_layer_print_convex_hull)}} \
+             {{first_layer_print_convex_hull[0]}} {{first_layer_print_convex_hull[1]}}"
+        ))
+    });
+    for print_sequence in ["by layer", "by object"] {
+        let project = with_settings(&[
+            ("layer_change_gcode", layer.clone()),
+            ("time_lapse_gcode", timelapse.clone()),
+            ("machine_end_gcode", end.clone()),
+            ("print_sequence", json!(print_sequence)),
+        ]);
+        let case = NativeCase::slice(&runner, &project, "first-layer-hull-templates-");
+        assert_one_render_per_layer(&case.native, MARKERS[0]);
+        assert_one_render_per_layer(&case.native, MARKERS[1]);
+        let hulls = case
+            .native
+            .lines()
+            .filter_map(|line| MARKERS.iter().find_map(|marker| line.strip_prefix(marker)))
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(hulls.len(), 1, "{print_sequence}: {hulls:?}");
+        assert!(case.native.lines().any(|line| line.starts_with(MARKERS[2])));
+        case.compare(ares_core::GenerationMetadata::default());
+    }
+}
+
 /// `TimelapsePosPicker.hpp:83`, `.cpp:36`, `:361-363`: the camera limit inflates by the clearance
 /// truncated to an int and halved by integer division.
 #[test]
