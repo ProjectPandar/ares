@@ -1,5 +1,6 @@
 use std::{borrow::Cow, collections::BTreeMap};
 
+use super::array_types::{has_mixed_element_types, valid_str_array};
 use super::{decode, encode_array, is_string_array, scalar_token, wire};
 use crate::ConfigSubstitution;
 use crate::options::registry::{
@@ -7,16 +8,24 @@ use crate::options::registry::{
 };
 use crate::project::raw_settings::RawConfigValue;
 
+pub(crate) struct EmbeddedLoad {
+    pub(crate) substitutions: Vec<ConfigSubstitution>,
+    pub(crate) interrupted_at: Option<&'static str>,
+    /// `Config.cpp:1055,1065`: what Native logs about a value of a wrong JSON type.
+    pub(crate) type_errors: Vec<String>,
+}
+
 /// Config.cpp:875–1171 reads in key order. Only mixed arrays and broken
 /// string vectors use the per-option recovery in ard-project-settings-malformed-reset.
 pub(crate) fn load_embedded_values(
     values: &mut BTreeMap<String, RawConfigValue>,
     reset_mixed: bool,
-) -> Result<(Vec<ConfigSubstitution>, Option<&'static str>), String> {
+) -> Result<EmbeddedLoad, String> {
     let mut substitutions = Vec::new();
     let mut interrupted_at = None;
     let mut invalid_array_at: Option<String> = None;
     let mut remove_keys: Vec<String> = Vec::new();
+    let mut type_errors = Vec::new();
     for (key, value) in values.iter_mut() {
         let Some(definition) = option_definition(key) else {
             continue;
@@ -25,6 +34,7 @@ pub(crate) fn load_embedded_values(
             RawConfigValue::Text(_) => {}
             RawConfigValue::List(items) if reset_mixed && has_mixed_element_types(items) => {}
             RawConfigValue::List(items) if !valid_str_array(items) => {
+                type_errors.push(format!("invalid json array for {key}"));
                 invalid_array_at = Some(key.clone());
                 break;
             }
@@ -45,6 +55,7 @@ pub(crate) fn load_embedded_values(
             }
             RawConfigValue::List(_) => {}
             _ => {
+                type_errors.push(format!("invalid json type for {key}"));
                 remove_keys.push(key.clone());
                 continue;
             }
@@ -83,7 +94,11 @@ pub(crate) fn load_embedded_values(
     }
     crate::options::json_deserialize::normalize_empty_vector_strings(values);
     crate::options::json_deserialize::normalize_scalar_arrays(values)?;
-    Ok((substitutions, interrupted_at))
+    Ok(EmbeddedLoad {
+        substitutions,
+        interrupted_at,
+        type_errors,
+    })
 }
 
 enum NestedOutcome {
@@ -126,35 +141,6 @@ fn apply_nested_outcome_value(value: &mut RawConfigValue, outcome: NestedOutcome
             (true, true)
         }
     }
-}
-
-/// Check JSON types before the array wire encoder, which also rejects some
-/// homogeneous arrays. Like `parse_str_arr`, check each level independently.
-fn has_mixed_element_types(values: &[RawConfigValue]) -> bool {
-    let Some(first) = values.first().map(std::mem::discriminant) else {
-        return false;
-    };
-    values.iter().any(|value| {
-        std::mem::discriminant(value) != first
-            || matches!(value, RawConfigValue::List(items) if has_mixed_element_types(items))
-    })
-}
-
-/// `Config.cpp:886-895`: `parse_str_arr` requires one element JSON type per
-/// array level and only strings/arrays; nested arrays join with '#'.
-fn valid_str_array(values: &[RawConfigValue]) -> bool {
-    let Some(first) = values.first() else {
-        return true;
-    };
-    let nested = matches!(first, RawConfigValue::List(_));
-    if !matches!(first, RawConfigValue::Text(_) | RawConfigValue::List(_)) {
-        return false;
-    }
-    values.iter().all(|value| match value {
-        RawConfigValue::Text(_) => !nested,
-        RawConfigValue::List(items) => nested && valid_str_array(items),
-        _ => false,
-    })
 }
 
 fn interrupted_numeric_value(

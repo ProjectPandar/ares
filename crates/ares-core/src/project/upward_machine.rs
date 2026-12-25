@@ -114,6 +114,10 @@ impl UpwardMachineSource {
         })
     }
 
+    pub fn settings_type_errors(&self) -> &[String] {
+        self.settings.embedded_type_errors()
+    }
+
     pub fn hybrid_head_count(&self) -> usize {
         self.hybrid_heads
     }
