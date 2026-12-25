@@ -6,7 +6,7 @@ use crate::{
     },
 };
 
-use super::{LayerFillEntities, ironing, plugin, simplify};
+use super::{LayerFillEntities, ironing, plugin};
 
 pub(super) fn observed_layers(
     prepared: &PreparedPostExternalSurfaces,
@@ -42,10 +42,6 @@ pub(super) fn observed_layers(
                 },
             )?;
             plugin::observe_ironing(prepared, object_index, layers, &range_starts, context)?;
-            crate::parallel::par_for_each_mut_try(layers, context.cancel_ref(), |_, output| {
-                simplify_layer(output, prepared);
-                Ok(())
-            })?;
         } else {
             crate::parallel::par_chunks_mut_try(
                 layers,
@@ -73,16 +69,7 @@ pub(super) fn layer(
     prelude: &PostPerimeterInputPrintObject,
     object: &ObjectOptions,
 ) -> Result<(), SliceError> {
-    append_ironing(output, prepared, location, prelude, object)?;
-    simplify_layer(output, prepared);
-    Ok(())
-}
-
-pub(super) fn simplify_only(
-    output: &mut LayerFillEntities,
-    prepared: &PreparedPostExternalSurfaces,
-) {
-    simplify_layer(output, prepared);
+    append_ironing(output, prepared, location, prelude, object)
 }
 
 pub(super) fn ironing_only(
@@ -93,9 +80,6 @@ pub(super) fn ironing_only(
 ) -> Result<LayerFillEntities, SliceError> {
     let mut output = LayerFillEntities::default();
     append_ironing(&mut output, prepared, location, prelude, object)?;
-    if !output.collections.is_empty() {
-        simplify_layer(&mut output, prepared);
-    }
     Ok(output)
 }
 
@@ -126,16 +110,4 @@ fn append_ironing(
             .nozzle_diameters(&traversal.resolved.applied_filament_map),
         scale: traversal.scale,
     })
-}
-
-fn simplify_layer(output: &mut LayerFillEntities, prepared: &PreparedPostExternalSurfaces) {
-    let traversal = &prepared.predecessor.predecessor;
-    let process = &traversal.resolved.views.full.process;
-    simplify::apply(
-        output,
-        process.print.resolution.0.max(1.0e-4),
-        traversal.scale,
-        process.gcode.enable_arc_fitting,
-        process.print.spiral_mode.0,
-    );
 }
