@@ -82,16 +82,27 @@ fn info_text(
             args.diagnostics.bed_reduction(old, new);
         }
     }
-    if !args.inputs.is_empty()
-        && args
+    let merge_inspect = !args.inputs.is_empty()
+        && (args
             .inputs
             .iter()
             .all(|path| crate::input_extension(path).as_deref() == Some("stl"))
-    {
+            || (args.assemble
+                && args.inputs.len() > 1
+                && args.inputs.iter().all(|path| {
+                    matches!(
+                        crate::input_extension(path).as_deref(),
+                        Some("stl" | "3mf" | "obj")
+                    )
+                })));
+    if merge_inspect {
         let (mut project, _) = match presets.as_ref() {
             Some(presets) => crate::inspect_load::load_models_with(args, &report, models, presets)?,
             None => crate::inspect_load::load_models(args, &output, models)?,
         };
+        if standalone && let Some((old, new)) = project.take_pending_bed_reduction() {
+            args.diagnostics.bed_reduction(old, new);
+        }
         project.add_default_instances();
         let text = project.print_info_text().map_err(|error| {
             info_failure(
