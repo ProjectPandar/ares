@@ -16,14 +16,12 @@ pub(super) fn archive_inputs(project: &Project) -> (CustomGCodePlates, String, S
 pub(super) fn write_for_archive(
     plates: &CustomGCodePlates,
     (fallback_pause, fallback_template): (&str, &str),
-    archive: Option<&crate::SlicedArchive>,
+    project_settings: Option<&[u8]>,
 ) -> Option<Vec<u8>> {
-    let settings = archive.and_then(|archive| {
-        crate::project::raw_settings::ProjectSettingsRaw::from_embedded_json(
-            &archive.project_settings,
-        )
-        .ok()
-        .map(|(raw, _)| raw)
+    let settings = project_settings.and_then(|settings| {
+        crate::project::raw_settings::ProjectSettingsRaw::from_embedded_json(settings)
+            .ok()
+            .map(|(raw, _)| raw)
     });
     write_plates(
         plates,
@@ -32,19 +30,7 @@ pub(super) fn write_for_archive(
     )
 }
 
-pub(super) fn write(project: &Project) -> Option<Vec<u8>> {
-    let printer = &project.settings().printer.gcode;
-    write_plates(
-        project.plates_custom_gcodes(),
-        (
-            printer.machine_pause_gcode.0.as_str(),
-            printer.template_custom_gcode.0.as_str(),
-        ),
-        None,
-    )
-}
-
-pub(super) fn write_plates(
+fn write_plates(
     plates: &CustomGCodePlates,
     (fallback_pause, fallback_template): (&str, &str),
     settings: Option<&crate::project::raw_settings::ProjectSettingsRaw>,

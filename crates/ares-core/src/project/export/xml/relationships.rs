@@ -1,4 +1,4 @@
-use std::fmt::Write;
+use std::{collections::BTreeMap, fmt::Write};
 
 use super::DECL;
 use crate::project::{
@@ -9,65 +9,66 @@ use crate::project::{
     relationships::MODEL_RELATIONSHIP_TYPE,
 };
 
-pub(in crate::project::export) fn root_relationships(
+/// bbs_3mf.cpp:7072-7118: the branch for all plates prefers the auxiliary covers, the branch for
+/// one plate always names the images of that plate. The loaded file names the middle and small
+/// covers (:6337-6341), and only a stored file other than the 3MF cover counts (:9179-9185).
+pub(in crate::project::export) fn root_relationships<'a>(
     cover: Option<(u32, bool)>,
-    auxiliary_cover: bool,
-    sliced_output: bool,
+    loaded_metadata: &BTreeMap<String, String>,
+    auxiliary: impl Iterator<Item = &'a str> + Clone,
+    one_plate: bool,
 ) -> String {
-    let model = std::iter::once((1, MODEL, MODEL_RELATIONSHIP_TYPE));
-    let Some((plate, has_small)) = cover else {
-        if !auxiliary_cover || sliced_output {
-            return relationship(model);
-        }
-        return relationship(model.chain(std::iter::once((
-            2,
-            AUXILIARY_COVER,
-            "http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail",
-        ))));
-    };
-    let [primary, ..] = preview_paths(plate);
-    let primary = primary.as_str();
-    let small = small_preview(plate);
-    // bbs_3mf.cpp:7081-7118: the unsliced branch prefers the auxiliary cover,
-    // while the selected-plate branch always writes this plate's cover targets.
-    let thumbnail = if auxiliary_cover && !sliced_output {
-        AUXILIARY_COVER
-    } else {
+    let primary = cover.map(|(plate, _)| {
+        let [primary, ..] = preview_paths(plate);
         primary
+    });
+    let small = cover.and_then(|(plate, has_small)| has_small.then(|| small_preview(plate)));
+    let auxiliary = |path: &str| auxiliary.clone().find(|name| !one_plate && *name == path);
+    let named = |key, default| {
+        let target = loaded_metadata.get(key).map_or(default, String::as_str);
+        auxiliary(target.strip_prefix('/').unwrap_or(target))
+            .filter(|name| *name != AUXILIARY_COVER)
     };
-    let previews = [
+    let covers = [
         (
             2,
-            thumbnail,
+            auxiliary(AUXILIARY_COVER).or(primary.as_deref()),
             "http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail",
         ),
         (
             4,
-            primary,
+            named(
+                "Thumbnail_Middle",
+                "Auxiliaries/.thumbnails/thumbnail_middle.png",
+            )
+            .or(primary.as_deref()),
             "http://schemas.bambulab.com/package/2021/cover-thumbnail-middle",
         ),
         (
             5,
-            small.as_str(),
+            named(
+                "Thumbnail_Small",
+                "Auxiliaries/.thumbnails/thumbnail_small.png",
+            )
+            .or(small.as_deref()),
             "http://schemas.bambulab.com/package/2021/cover-thumbnail-small",
         ),
     ];
-    let mut out = relationship(
-        model.chain(
-            previews
+    let out = relationship(
+        std::iter::once((1, MODEL, MODEL_RELATIONSHIP_TYPE)).chain(
+            covers
                 .into_iter()
-                .filter(|(id, _, _)| *id != 5 || has_small),
+                .filter_map(|(id, path, kind)| Some((id, path?, kind))),
         ),
     );
-    // bbs_3mf.cpp:7095 streams the rel-5 line without its leading space on the
-    // unsliced route (the sliced route at :7110-7115 keeps it).
-    if has_small && !sliced_output {
-        out = out.replace(
-            "\n <Relationship Target=\"/Metadata/plate_1_small.png\"",
-            "\n<Relationship Target=\"/Metadata/plate_1_small.png\"",
-        );
+    if one_plate {
+        return out;
     }
-    out
+    // bbs_3mf.cpp:7095 streams this line without its leading space.
+    out.replace(
+        "\n <Relationship Target=\"/Metadata/plate_1_small.png\"",
+        "\n<Relationship Target=\"/Metadata/plate_1_small.png\"",
+    )
 }
 
 pub(in crate::project::export) fn relationships<'a>(

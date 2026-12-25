@@ -44,7 +44,10 @@ pub enum TreeSupportDiagnostic {
     NotPrecalculatedPlaceableAreas { radius: i64, layer: usize },
 }
 
-type GCodeFilename<'a> = (&'a str, &'a std::cell::OnceCell<Result<String, String>>);
+type GCodeFilename<'a> = (
+    &'a str,
+    &'a std::cell::RefCell<Option<Result<String, String>>>,
+);
 
 /// Execution-local state for one project slice.
 pub struct SlicerContext<'a> {
@@ -272,7 +275,7 @@ impl<'a> SlicerContext<'a> {
     pub fn with_gcode_filename(
         mut self,
         input_file: &'a str,
-        name: &'a std::cell::OnceCell<Result<String, String>>,
+        name: &'a std::cell::RefCell<Option<Result<String, String>>>,
     ) -> Self {
         self.gcode_filename = Some((input_file, name));
         self

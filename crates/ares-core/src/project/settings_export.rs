@@ -115,11 +115,21 @@ pub(super) fn prepare_flush(
         .0
         .truncate(filament_count);
     flush_matrix::prepare(&mut settings, raw, preparation, overrides)?;
-    let colours = &settings.filament.gcode.filament_colour;
+    write_flush(raw, &settings, source);
+    Ok(())
+}
+
+/// `OrcaSlicer.cpp:3849-4023` writes the padded colours and the new flush matrix into the config.
+pub(crate) fn write_flush(
+    raw: &mut ProjectSettingsRaw,
+    prepared: &crate::ProjectSettings,
+    source: &crate::ProjectSettings,
+) {
+    let colours = &prepared.filament.gcode.filament_colour;
     if *colours != source.filament.gcode.filament_colour {
         raw.insert_strings("filament_colour", &colours.0);
     }
-    let print = &settings.project.print;
+    let print = &prepared.project.print;
     let original = &source.project.print;
     if print.flush_volumes_matrix != original.flush_volumes_matrix
         || !raw.contains_key("flush_volumes_matrix")
@@ -146,7 +156,6 @@ pub(super) fn prepare_flush(
                 .collect::<Vec<_>>(),
         );
     }
-    Ok(())
 }
 
 pub(crate) fn export_loaded_settings(

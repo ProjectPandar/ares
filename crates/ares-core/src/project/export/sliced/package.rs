@@ -1,4 +1,4 @@
-use super::super::saved_assets::SavedArchiveExtras;
+use super::super::saved_assets::{ImageChanges, PlateImages, SavedArchiveExtras};
 use super::super::{EffectivePlate, SavedModel, Sliced, invalid, write_package};
 use super::member::sliced_member;
 use super::object_ids;
@@ -17,7 +17,7 @@ pub(super) fn write_sliced_3mf_package(
         preserve_saved_plate_metadata,
         catalog,
         mesh_resources,
-        arranged,
+        image_changes,
         stored_members,
         model_metadata,
         plate_settings,
@@ -33,7 +33,7 @@ pub(super) fn write_sliced_3mf_package(
     let project_presets = archive.project_presets.clone();
     let loaded_metadata = &model.metadata;
     records::check_instances(&archive, &model, full_saved_cli_slice)?;
-    let placement = if arranged {
+    let placement = if image_changes.arranged {
         CliPlatePlacement::Arranged
     } else if full_saved_cli_slice {
         archive.cli_plate_placement
@@ -52,6 +52,14 @@ pub(super) fn write_sliced_3mf_package(
         }
     }
     let arranged = placement == CliPlatePlacement::Arranged;
+    let previews = PlateImages::keep(
+        extras.previews,
+        1,
+        ImageChanges {
+            arranged,
+            ..image_changes
+        },
+    );
     let (settings, sliced) = sliced_member(
         processed,
         archive,
@@ -93,7 +101,7 @@ pub(super) fn write_sliced_3mf_package(
         (
             loaded_metadata,
             Vec::new(),
-            extras.previews,
+            Some(previews),
             extras.auxiliary,
             stored_members,
             None,

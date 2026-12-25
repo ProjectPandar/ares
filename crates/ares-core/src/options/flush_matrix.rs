@@ -9,6 +9,6 @@ mod table;
 pub(crate) use calculation::initialize_slot;
 pub(crate) use context::PreparationContext;
 pub(crate) use preparation::{
-    prepare, prepare_palette, prepare_stl_settings_export, rebuild_matrix,
+    prepare, prepare_palette, prepare_stl_settings_export, rebuild_matrix, recoloured,
 };
 pub(crate) use table::{MAX_FLUSH_VOLUME, default_matrix, min_flush_volume};

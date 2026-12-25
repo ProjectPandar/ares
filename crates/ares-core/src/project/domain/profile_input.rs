@@ -114,17 +114,17 @@ impl Project {
         if !raw.contains_key("print_compatible_printers") {
             raw.insert_strings("print_compatible_printers", &[]);
         }
-        resize_cli_preset_groups(raw, filament_count + 2, false);
+        resize_cli_preset_groups(raw, filament_count + 2);
     }
 
     pub(crate) fn initialize_non_bbl_saved_cli_project_config(&mut self) {
         // CLI::run:1893,2528-2529: neither import nor preset loading sets filament_count.
-        resize_cli_preset_groups(&mut self.documents.project_settings_raw, 2, true);
+        resize_cli_preset_groups(&mut self.documents.project_settings_raw, 2);
     }
 }
 
-// CLI::run:3202-3205 grows with empty strings or truncates longer groups.
-fn resize_cli_preset_groups(raw: &mut ProjectSettingsRaw, columns: usize, create_missing: bool) {
+// CLI::run:3202-3205 creates both groups and grows with empty strings or truncates longer groups.
+fn resize_cli_preset_groups(raw: &mut ProjectSettingsRaw, columns: usize) {
     for key in ["different_settings_to_system", "inherits_group"] {
         let mut strings: Vec<String> = match raw.get(key) {
             Some(RawConfigValue::List(items)) => items
@@ -135,7 +135,7 @@ fn resize_cli_preset_groups(raw: &mut ProjectSettingsRaw, columns: usize, create
                 })
                 .collect(),
             Some(RawConfigValue::Text(token)) => token.split(';').map(str::to_owned).collect(),
-            None if create_missing => Vec::new(),
+            None => Vec::new(),
             _ => continue,
         };
         strings.resize(columns, String::new());

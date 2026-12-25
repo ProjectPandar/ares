@@ -1,6 +1,6 @@
 //! Profile-entry placement helpers shared with the load routes.
 
-use crate::Project;
+use crate::{Project, project_slice::state::prints_by_object};
 
 pub(crate) fn validate_profile_source(
     source: &crate::project_slice::ProjectSource<'_>,
@@ -188,7 +188,12 @@ pub(super) fn arrange_profile_loaded(
     let arrange_project = !plain_arranger
         && replacement_arrange.is_some()
         && (matches!(replacement_arrange, Some(crate::CliArrangeMode::Force))
-            || project.input.duplicate_count() > 0);
+            || project.input.duplicate_count() > 0
+            // OrcaSlicer.cpp:5329-5341, even after --arrange 0.
+            || (loaded.cli_clearance_changed
+                && project
+                    .plate
+                    .is_some_and(|plate| plate > 0 && prints_by_object(&loaded, plate))));
     let mut arranged_without_rotations = false;
     if let crate::project_slice::ProjectInput::ReplacementCliBytes {
         allow_rotations, ..
@@ -210,6 +215,7 @@ pub(super) fn arrange_profile_loaded(
             ),
         )?;
         loaded = arranged_project;
+        loaded.cli_plate_placement = crate::project::CliPlatePlacement::Arranged;
         arranged_without_rotations = arranged && !allow_rotations;
     }
     let (loaded, matched_without_rotations) = match project.input {

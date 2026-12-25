@@ -32,9 +32,10 @@ set in `saved_assets` and associate it with its `plater_id`. Carry the
 owner through `sliced/selection.rs`, `project/export.rs` and the XML
 writers. Replace the first-plate shortcuts for preview references and
 unsliced maps. Use the existing map parser in `saved_presets/plates.rs`.
-Keep the current scope of one complete preview set, the headless CLI
-and the existing primary encoder. Partial groups, multiple simultaneous
-groups, rendering, sliced map selection and refusal codes are separate.
+Keep the headless CLI and the existing primary encoder. Several plates
+can have images; [the rules for several plates](saved-many-plates-sliced-export.md)
+say which ones stay. Partial groups, rendering, sliced map selection and
+refusal codes are separate.
 
 ## Verification
 

@@ -38,8 +38,9 @@ copying source members verbatim:
   (`export_plate_idx < 0`), when the input carries
   `Auxiliaries/.thumbnails/thumbnail_3mf.png`, the auxiliary walker records it
   as `data._3mf_thumbnail` (`:224-226,9136-9193`) and that path replaces the
-  plate target for rel-2 while rel-4/rel-5 still follow the written plate
-  preview; the sliced selected-plate branch (`:7104-7118`) always writes the
+  plate target for rel-2. A stored middle or small cover replaces the plate
+  target of rel-4 or rel-5 when the loaded relationships name it, or name no
+  such cover and the file has the default name (`:6337-6341,9179-9185`); the sliced selected-plate branch (`:7104-7118`) always writes the
   selected plate's cover targets. Loaded `Thumbnail_Middle` and
   `Thumbnail_Small` model metadata are
   preserved independently of whether those output members or relationships
@@ -77,8 +78,8 @@ route-neutral policy consumed by every unsliced saved export:
   Unknown auxiliary paths continue to be refused by the shared loader.
 - The package writer's root relationship builder gives an emitted
   `Auxiliaries/.thumbnails/thumbnail_3mf.png` the rel-2 thumbnail target on the
-  unsliced root branch and retains the plate rel-4/rel-5 targets only when a
-  plate cover is written. Sliced selected-plate outputs always keep the
+  unsliced root branch, a stored middle or small cover rel-4 or rel-5, and
+  uses the plate targets for the rest only when a plate cover is written. Sliced selected-plate outputs always keep the
   selected plate's rel-2/rel-4/rel-5 targets.
 
 Do not change orient or arrange admission shapes, the sliced route's selected

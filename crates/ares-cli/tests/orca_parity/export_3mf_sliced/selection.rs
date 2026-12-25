@@ -7,6 +7,9 @@ use super::{
     uptodate::{installed_ares, report},
 };
 
+#[path = "selection/many_plates.rs"]
+mod many_plates;
+
 const ARCHIVE: &str = "exported.3mf";
 
 #[test]

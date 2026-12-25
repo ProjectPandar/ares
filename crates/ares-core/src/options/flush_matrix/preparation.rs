@@ -112,6 +112,23 @@ pub(crate) fn prepare_palette(
     Ok(Some(grown))
 }
 
+/// `OrcaSlicer.cpp:3905-3917`: whether `--filament-colour` changes a colour of the loaded project.
+pub(crate) fn recoloured(
+    project: &crate::Project,
+    overrides: &crate::ConfigOverrides,
+) -> Result<bool, SliceError> {
+    let Some(selected) = overrides.tokens("filament_colour") else {
+        return Ok(false);
+    };
+    let mut settings = project.settings().clone();
+    prepare_palette(&mut settings, &project.documents().project_settings_raw)?;
+    let palette = &settings.filament.gcode.filament_colour.0;
+    Ok(palette
+        .iter()
+        .zip(selected)
+        .any(|(saved, selected)| !selected.is_empty() && rgba(saved) != rgba(selected)))
+}
+
 pub(crate) fn rebuild_matrix(
     settings: &mut ProjectSettings,
     raw: &ProjectSettingsRaw,

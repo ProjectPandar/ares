@@ -124,8 +124,18 @@ pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
             &mut bounds,
         );
     }
+    // `PrintInstance::shift_without_plate_offset` subtracts the scaled origin (`Print.cpp:7135-7140`).
+    let local = |value: f64, origin: f64| {
+        let value = (value / scale.factor()).round() as i64;
+        scale.unscale(value - (origin / scale.factor()) as i64)
+    };
     let bounds = match bounds {
-        Some((x0, y0, x1, y1)) => [x0 - plate_x, y0 - plate_y, x1 - plate_x, y1 - plate_y],
+        Some((x0, y0, x1, y1)) => [
+            local(x0, plate_x),
+            local(y0, plate_y),
+            local(x1, plate_x),
+            local(y1, plate_y),
+        ],
         None => [0.0; 4],
     };
     let scaled_area = first_slice.iter().fold(0_f32, |area, polygon| {

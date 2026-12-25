@@ -9,7 +9,7 @@ use super::{
 mod load_helpers;
 
 use crate::{Project, SliceError, profiles::Placement, project::SelectedProfile};
-pub(super) use load_helpers::cli_loaded_input;
+pub(crate) use load_helpers::cli_loaded_input;
 pub(crate) use load_helpers::{
     bed_center, center_profile_project, load_and_place, load_and_place_export_models,
     load_and_place_with_arrange_options, load_and_place_with_preparation, validate_profile_source,

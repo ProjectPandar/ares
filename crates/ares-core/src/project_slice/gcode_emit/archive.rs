@@ -153,7 +153,13 @@ pub(super) fn facts(
     let (project_settings, stl_model) = match source {
         // bbs_3mf.cpp:8198-8204 writes the loaded config; options outside
         // FullPrintConfig stay absent unless a preset load supplied them.
-        ArchiveSource::Saved { .. } => (raw.clone(), None),
+        ArchiveSource::Saved { config, .. } => {
+            let mut raw = raw.clone();
+            if !matches!(config, SavedArchiveConfig::Secure) {
+                crate::project::write_flush(&mut raw, settings, traversal.project.settings());
+            }
+            (raw, None)
+        }
         ArchiveSource::PlainThreeMf | ArchiveSource::DirectStl => {
             let mut raw = crate::project::export::direct_stl_settings(&traversal.project);
             // OrcaSlicer.cpp:4250–4259 completes and normalizes defaults after slot ownership is set.
@@ -199,6 +205,7 @@ pub(super) fn facts(
         filament_id: setting("filament_ids"),
         nozzle_diameter,
         label_object_enabled: bbl || settings.process.print.exclude_object.0,
+        gcode_object_names: use_gcode_name,
         support_used,
         bbl_printer: bbl,
         saved_single_nozzle_filament_map,
@@ -281,6 +288,7 @@ pub(super) fn sliced_archive(
         filament_id: facts.filament_id,
         nozzle_diameter: facts.nozzle_diameter,
         label_object_enabled: facts.label_object_enabled,
+        gcode_object_names: facts.gcode_object_names,
         support_used: facts.support_used,
         bbl_printer: facts.bbl_printer,
         saved_single_nozzle_filament_map: facts.saved_single_nozzle_filament_map,

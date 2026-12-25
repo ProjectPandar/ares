@@ -236,6 +236,7 @@ impl Project {
             plate_view: true,
             cli_plate_placement: self.cli_plate_placement,
             has_plate_records: self.has_plate_records,
+            cli_clearance_changed: self.cli_clearance_changed,
             cli_sliced_count: self.cli_sliced_count,
             cli_repetitions_arranged: self.cli_repetitions_arranged,
             pending_bed_reduction: self.pending_bed_reduction,

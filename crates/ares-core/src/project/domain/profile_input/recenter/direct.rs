@@ -43,6 +43,46 @@ impl crate::project::LoadedProfileProject {
     }
 }
 
+impl Project {
+    /// OrcaSlicer.cpp:1370,1911–1916 captures only present options, before preset and CLI overrides.
+    pub(crate) fn saved_clearance(&self) -> [f32; 3] {
+        let raw = &self.documents().project_settings_raw;
+        self.clearances().map(|(key, value)| {
+            if raw.contains_key(key) {
+                value as f32
+            } else {
+                0.0
+            }
+        })
+    }
+
+    /// OrcaSlicer.cpp:5331–5333 compares the saved floats with the doubles in use.
+    pub(crate) fn clearance_differs(&self, saved: [f32; 3]) -> bool {
+        saved
+            .into_iter()
+            .zip(self.clearances())
+            .any(|(old, (_, now))| old != 0.0 && f64::from(old) != now)
+    }
+
+    fn clearances(&self) -> [(&'static str, f64); 3] {
+        let printer = &self.settings().printer.remaining;
+        [
+            (
+                "extruder_clearance_height_to_rod",
+                printer.extruder_clearance_height_to_rod.0,
+            ),
+            (
+                "extruder_clearance_height_to_lid",
+                printer.extruder_clearance_height_to_lid.0,
+            ),
+            (
+                "extruder_clearance_radius",
+                printer.extruder_clearance_radius.0,
+            ),
+        ]
+    }
+}
+
 impl SavedBed {
     /// OrcaSlicer.cpp:4372–4382,4414–4443,5329–5341. The same decision
     /// suppresses automatic arrangement for changed sequential clearances.
