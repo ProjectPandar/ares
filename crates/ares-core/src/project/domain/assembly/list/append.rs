@@ -18,6 +18,7 @@ use crate::{
 pub(crate) struct AppendTargets<'a> {
     pub(crate) objects: &'a mut Vec<ProjectObject>,
     pub(crate) volume_id: &'a mut u32,
+    pub(crate) object_ids: &'a mut crate::project::domain::object_id::ObjectIdCounter,
     pub(crate) all_colours: &'a mut Vec<[f32; 4]>,
     pub(crate) rng: &'a mut colour::Rng,
 }
@@ -32,6 +33,7 @@ pub(crate) fn append_plate_objects(
     let AppendTargets {
         objects,
         volume_id,
+        object_ids,
         all_colours,
         rng,
     } = targets;
@@ -87,7 +89,16 @@ pub(crate) fn append_plate_objects(
             colored_extruder.unwrap_or(entry.filaments[0]),
         )?;
         let ranges = decode_height_ranges(&entry.height_ranges)?;
+        if is_obj {
+            object_ids.add_assemble_list_obj();
+        } else {
+            object_ids.add_assemble_list_stl();
+        }
         for copy in 0..entry.count as usize {
+            if copy != 0 {
+                // OrcaSlicer.cpp:1017 clones into temp_model before merge_or_add_object.
+                object_ids.add_assemble_list_clone();
+            }
             let mut volume = source.clone();
             volume.id = *volume_id;
             let [x, y, z] = entry.translation(copy);
@@ -127,9 +138,13 @@ pub(crate) fn append_plate_objects(
                 continue;
             }
             let (source, name) = if group > 0 {
+                // OrcaSlicer.cpp:740 creates an empty ModelObject; add_volume copies IDs.
+                object_ids.add_object();
                 groups.insert(group, objects.len());
                 (String::new(), format!("assemble_{group}"))
             } else {
+                // OrcaSlicer.cpp:756 clones the single-volume source object into model.
+                object_ids.add_assemble_list_clone();
                 (file.path.to_owned(), volume.name.clone())
             };
             let mut object = object(
