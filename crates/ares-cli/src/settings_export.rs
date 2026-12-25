@@ -258,6 +258,9 @@ fn export_json(
         }
         export_explicit(opened, request, diagnostics, warnings)?
     } else if !opened.is_bbl_family_3mf() {
+        if let Some(log) = diagnostics.as_deref_mut().filter(|_| request.uptodate) {
+            log.variant_misses(None, (&[], None));
+        }
         let resources = crate::installed_resources::resolve(None)?;
         let catalog = crate::project_presets::load_resources_catalog(&resources)?;
         opened
@@ -283,7 +286,7 @@ fn export_json(
             log.project_vendors(
                 source,
                 (&[], &[], None),
-                (refresh.as_ref(), catalog.as_ref()),
+                (refresh.as_ref(), catalog.as_ref(), request.uptodate),
                 None,
             );
         }
@@ -360,22 +363,26 @@ fn export_explicit(
         &load_request,
         log.as_deref_mut(),
     )?;
-    match project.export_settings_with_load_settings(
-        &load_request,
-        request.enable_timelapse,
-        request.overrides,
-        (
-            refresh.as_ref(),
-            request.uptodate,
-            request.actions.skip_modified_gcodes,
-        ),
-    ) {
-        Ok(json) => Ok(json),
-        Err(error) => {
-            crate::preset_sources::log_preset_option_failure(&error, log.as_deref_mut());
-            Err(settings_export_failure(error, request, log))
-        }
+    if let Some(log) = log.as_deref_mut() {
+        let files = (&settings[..], &filaments[..], Some(&files.sources));
+        let refresh = (refresh.as_ref(), None, request.uptodate);
+        log.project_vendors(source, files, refresh, None);
     }
+    project
+        .export_settings_with_load_settings(
+            &load_request,
+            request.enable_timelapse,
+            request.overrides,
+            (
+                refresh.as_ref(),
+                request.uptodate,
+                request.actions.skip_modified_gcodes,
+            ),
+        )
+        .map_err(|error| {
+            crate::preset_sources::log_preset_option_failure(&error, log.as_deref_mut());
+            settings_export_failure(error, request, log)
+        })
 }
 
 pub(super) fn write(destination: &Path, json: &[u8]) -> Result<(), CliFailure> {
@@ -383,11 +390,8 @@ pub(super) fn write(destination: &Path, json: &[u8]) -> Result<(), CliFailure> {
         io::stdout().lock().write_all(json)?;
     } else {
         // ConfigBase::save_to_json serializes before replacing the destination.
-        let parent = destination
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-            .unwrap_or_else(|| Path::new("."));
-        let mut file = tempfile::NamedTempFile::new_in(parent)?;
+        let parent = destination.parent().filter(|p| !p.as_os_str().is_empty());
+        let mut file = tempfile::NamedTempFile::new_in(parent.unwrap_or_else(|| Path::new(".")))?;
         file.write_all(json)?;
         file.persist(destination).map_err(|error| error.error)?;
     }

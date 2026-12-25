@@ -12,7 +12,7 @@ use ares_core::{
 mod saved;
 pub(super) use saved::{
     SavedProjectRefresh, load_for_explicit_export, load_for_explicit_saved, load_for_saved_export,
-    refresh_saved_project,
+    load_whole_project, refresh_saved_project,
 };
 
 mod explicit;

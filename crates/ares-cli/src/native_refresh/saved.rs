@@ -6,9 +6,10 @@ use ares_core::{
 };
 
 use crate::{
+    args::DirectSliceArgs,
     diagnostics::DiagnosticLog,
     failure::{CliFailure, is_preset_stage_error, preset_stage_failure, slice_error_to_failure},
-    settings_export::SavedExport,
+    settings_export::{SavedExport, saved_export},
 };
 
 use super::{RefreshInputs, load, replacement_mask};
@@ -76,7 +77,7 @@ pub(crate) fn refresh_saved_project(
     diagnostics.project_vendors(
         source,
         (presets.settings, presets.filaments, presets.loaded_sources),
-        (refresh.as_ref(), catalog.as_ref()),
+        (refresh.as_ref(), catalog.as_ref(), args.uptodate),
         None,
     );
     let refreshed = project
@@ -198,4 +199,31 @@ pub(crate) fn load_for_explicit_export(
         ));
     }
     load_for_saved_export(request, source, presets, log)
+}
+
+/// Loads and logs the presets of an unsliced project (`OrcaSlicer.cpp:2434-3270`).
+pub(crate) fn load_whole_project(
+    args: &mut DirectSliceArgs,
+    (bbl, source): (bool, Option<&UpwardMachineSource>),
+    presets: &LoadSettingsRequest<'_>,
+    report: &Path,
+) -> Result<(Option<NativeRefreshPresets>, Option<PresetCatalogHandle>), CliFailure> {
+    let mut log = std::mem::replace(&mut args.diagnostics, DiagnosticLog::silent());
+    let request = saved_export(args, report, presets.overrides);
+    let explicit = !presets.settings.is_empty() || !presets.filaments.is_empty();
+    let loaded = if bbl && !args.uptodate && explicit {
+        load_for_explicit_saved(&request, source, presets, Some(&mut log))
+            .map(|refresh| (refresh, None))
+    } else {
+        load_for_saved_export(&request, source, presets, Some(&mut log))
+    };
+    args.diagnostics = log;
+    let (refresh, catalog) = loaded?;
+    args.diagnostics.project_vendors(
+        source,
+        (presets.settings, presets.filaments, presets.loaded_sources),
+        (refresh.as_ref(), catalog.as_ref(), args.uptodate),
+        None,
+    );
+    Ok((refresh, catalog))
 }

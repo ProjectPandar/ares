@@ -63,6 +63,10 @@ pub(super) fn export(
     let load_slicedata = crate::slice_cache::load_payload(args.slice_load_slicedata());
     let fallbacks = std::cell::RefCell::new(Vec::new());
     let log_slicedata = |event| fallbacks.borrow_mut().push(event);
+    if args.uptodate {
+        args.diagnostics
+            .variant_misses(None, (presets.settings, presets.loaded_sources));
+    }
     let mut log_warning = |warning: &ares_core::ValidationWarning| {
         // OrcaSlicer.cpp:7043-7046.
         args.diagnostics
@@ -131,7 +135,15 @@ pub(super) fn export(
                 (no_check, strict),
             ));
         }
-        Err(error) => return Ok(Err(error)),
+        Err(error) => {
+            super::stl::log_non_plate_error(
+                &mut args.diagnostics,
+                args.outputdir.as_deref(),
+                1,
+                &error,
+            );
+            return Ok(Err(error));
+        }
     };
     crate::slice_cache::export(
         args.slice_export_slicedata(),

@@ -32,6 +32,7 @@ impl PlateGate<'_> {
         log: &mut crate::diagnostics::DiagnosticLog,
     ) -> Result<SliceError, CliFailure> {
         if !is_plate_error(&error) {
+            log_non_plate_error(log, self.directory, plate, &error);
             return Ok(error);
         }
         Err(plate_failure(
@@ -371,5 +372,23 @@ fn stl_slice_request<'a>(
         placement,
         orient,
         sliced_plate,
+    }
+}
+
+/// Logs non-plate validation errors from `--export-3mf`; `run_direct` logs preset refusals.
+pub(super) fn log_non_plate_error(
+    log: &mut crate::diagnostics::DiagnosticLog,
+    directory: Option<&Path>,
+    plate: u32,
+    error: &ares_core::SliceError,
+) {
+    if !matches!(
+        error,
+        SliceError::ProcessNotCompatible
+            | SliceError::FilamentSupportCount { .. }
+            | SliceError::FilamentSupportPaletteMismatch { .. }
+            | SliceError::GroundFacePointMiss
+    ) {
+        log.project_slice_error(directory, plate, error);
     }
 }

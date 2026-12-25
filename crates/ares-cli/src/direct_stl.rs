@@ -106,6 +106,9 @@ pub(super) async fn run(
         return Ok(());
     }
     crate::failure::technology_without_presets(args, &output)?;
+    if args.uptodate && args.load_settings.is_none() {
+        args.diagnostics.variant_misses(None, (&[], None));
+    }
     repetitions::admit(args, &output)?;
     if args.repair == Some(true) {
         let repair_error = |error| {
@@ -200,7 +203,7 @@ pub(super) async fn run(
                 plates::slice_failure(
                     (&args.inputs[0], &output),
                     &mut args.diagnostics,
-                    error,
+                    args.arrange.empty_volume(error),
                     (1, Some(&sliced_plate)),
                     output_name.borrow().as_ref(),
                 )
@@ -233,6 +236,10 @@ pub(super) async fn run(
             #[cfg(target_os = "linux")]
             0,
         )?;
+        if args.uptodate && !settings.is_empty() {
+            let files = (&*settings, Some(&loaded_sources));
+            args.diagnostics.variant_misses(None, files);
+        }
         crate::downward::reject_stl_targets(&args.project_actions, &output)?;
         if let Some(destination) = args.export_settings.clone() {
             let json = ares_core::export_stl_settings(

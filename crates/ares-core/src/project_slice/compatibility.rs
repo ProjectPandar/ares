@@ -87,16 +87,7 @@ pub(crate) fn reject_incompatible_load_settings(
             } else {
                 String::new()
             };
-            let compatible = if !process.compatible_printers.is_empty() {
-                printer.is_empty()
-                    || process
-                        .compatible_printers
-                        .iter()
-                        .any(|entry| entry == &printer)
-            } else {
-                machine_condition_compatible(&process.compatible_printers_condition, raw, &printer)?
-            };
-            return if compatible {
+            return if process_fits_printer(process, raw, &printer)? {
                 Ok(())
             } else {
                 Err(SliceError::ProcessNotCompatible)
@@ -193,6 +184,22 @@ pub(crate) fn retained_process_compatible(
         })
         .unwrap_or_default();
     machine_condition_compatible(&condition, machine, printer_name)
+}
+
+pub(crate) fn process_fits_printer(
+    process: &PresetDescriptor,
+    raw: &ProjectSettingsRaw,
+    printer: &str,
+) -> Result<bool, SliceError> {
+    if process.compatible_printers.is_empty() {
+        machine_condition_compatible(&process.compatible_printers_condition, raw, printer)
+    } else {
+        Ok(printer.is_empty()
+            || process
+                .compatible_printers
+                .iter()
+                .any(|entry| entry == printer))
+    }
 }
 
 fn machine_condition_compatible(
