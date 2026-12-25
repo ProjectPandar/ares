@@ -5,6 +5,7 @@ use crate::{FloatOrPercent, RawOverhangFanThreshold, RetractLiftEnforce};
 pub(in crate::project_slice::gcode_emit) use helpers::{first_nullable_float, nullable_float_at};
 
 mod build;
+pub(in crate::project_slice::gcode_emit) use build::HeadSlots;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(in crate::project_slice::gcode_emit) struct ScarfOptions {

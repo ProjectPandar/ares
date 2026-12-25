@@ -20,15 +20,14 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
         filament,
         filament_diameter,
         travel_speed,
-        nozzle_index,
+        heads,
         ..
     } = prelude;
-    let physical_index = crate::options::mapped_extruder_id(full, filament);
     let use_mach_limits = use_mach_limits(full.printer.gcode.gcode_flavor);
     let mut options = MotionOptions {
         high_precision_gcode: full.process.gcode.high_precision_gcode.0,
         adaptive_pa: crate::project_slice::gcode_emit::adaptive_pa::Options::new(full, filament),
-        nozzle_config_index: nozzle_index,
+        nozzle_config_index: heads.process,
         // `filament_crossection` (Extruder.hpp:61): `diameter*diameter*0.25*PI`
         // — the multiplication order matters for f64 parity with upstream.
         filament_area: filament_diameter * filament_diameter * 0.25 * std::f64::consts::PI,
@@ -58,17 +57,17 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
             .cloned()
             .unwrap_or_default(),
         travel_feedrate: travel_speed * 60.0,
-        z_travel_feedrate: gcode.travel_speed_z.get_at(physical_index) * 60.0,
+        z_travel_feedrate: gcode.travel_speed_z.get_at(heads.travel) * 60.0,
         first_layer_travel_feedrate: absolute(
-            gcode.initial_layer_travel_speed.get_at(physical_index),
+            gcode.initial_layer_travel_speed.get_at(heads.travel),
             travel_speed,
         ) * 60.0,
-        initial_layer_speed: full.process.print.initial_layer_speed.get_at(nozzle_index),
+        initial_layer_speed: full.process.print.initial_layer_speed.get_at(heads.process),
         initial_layer_infill_speed: full
             .process
             .print
             .initial_layer_infill_speed
-            .get_at(nozzle_index),
+            .get_at(heads.process),
         skirt_speed: full.process.print.skirt_speed.0,
         resonance_avoidance: full.printer.machine.resonance_avoidance.0.then_some((
             full.printer.machine.min_resonance_avoidance_speed.0,
@@ -173,7 +172,7 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
         arc_fitting_tolerance: full.process.print.resolution.0,
         ..Default::default()
     };
-    super::object::apply(&mut options, full, gcode, None, nozzle_index);
+    super::object::apply(&mut options, full, gcode, None, heads.process);
     super::retraction::apply(&mut options, &prelude, &traversal.resolved.views.runtime);
     // `GCode.cpp:3564,6136,6163`: initial region state is the print's
     // default region config; `nozzle_diameter` was set by `wipe::tail`.

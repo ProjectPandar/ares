@@ -67,7 +67,9 @@ pub(super) use travel::{
 
 use features::PathProperties;
 pub(in crate::project_slice::gcode_emit) use motion_state::invalidate_after_custom_gcode;
-pub(in crate::project_slice::gcode_emit) use options::{MotionOptions, first_nullable_float};
+pub(in crate::project_slice::gcode_emit) use options::{
+    HeadSlots, MotionOptions, first_nullable_float,
+};
 pub(in crate::project_slice::gcode_emit) use toolchange_position::{
     capture_toolchange_position, synchronize_toolchange_position,
 };

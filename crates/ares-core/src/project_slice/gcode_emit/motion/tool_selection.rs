@@ -1,7 +1,10 @@
 //! Writer tool installation and command (`GCodeWriter.cpp:547–585`).
 
-use super::{EmitState, MotionOptions};
-use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
+use super::{EmitState, HeadSlots, MotionOptions};
+use crate::project_slice::{
+    gcode_emit::tool_ordering::layered_group::LayeredNozzleGroupResult,
+    perimeters::classic::traversal::PreparedPostClassicTraversal,
+};
 
 pub(in crate::project_slice::gcode_emit) fn select(
     state: &mut EmitState,
@@ -18,7 +21,91 @@ pub(in crate::project_slice::gcode_emit) fn select(
         state.options.single_extruder_multi_material,
     );
     state.extruders.set_requested(filament);
-    state.options = MotionOptions::from_traversal(traversal, registered);
+    state.travel_head = state.extruders.active_physical();
+    apply_options(state, traversal, registered);
+    state.refresh_travel_feedrate();
+    apply_offset(state, traversal);
+    state.extruder_selected = true;
+    publish_head(state, traversal, filament);
+}
+
+/// `GCode.cpp:6633`: the active filament may move to a head with other process
+/// settings without a filament change.
+pub(in crate::project_slice::gcode_emit) fn enter_config_layer(
+    state: &mut EmitState,
+    traversal: &PreparedPostClassicTraversal,
+    layer_id: usize,
+) {
+    state.config_layer = layer_id;
+    let filament = state.extruders.active_id();
+    if active_nozzle_config_index(state, traversal, filament) != state.options.nozzle_config_index {
+        apply_options(state, traversal, filament);
+    }
+}
+
+/// `GCode::update_layer_related_config` (`GCode.cpp:10900-10918`).
+pub(in crate::project_slice::gcode_emit) fn install_layer_heads(
+    state: &mut EmitState,
+    traversal: &PreparedPostClassicTraversal,
+) {
+    let old = state.extruders.active_physical();
+    state.install_layer_heads();
+    if state.extruders.active_physical() != old {
+        apply_options(state, traversal, state.extruders.active_id());
+        apply_offset(state, traversal);
+    }
+}
+
+fn apply_offset(state: &mut EmitState, traversal: &PreparedPostClassicTraversal) {
+    state.extruder_offset =
+        super::super::offset::of_head(traversal, state.extruders.active_physical());
+    state.offset = (
+        state.origin.0 - state.extruder_offset.0,
+        state.origin.1 - state.extruder_offset.1,
+    );
+}
+
+/// `GCode::get_nozzle_config_index` (`GCode.cpp:5083`, `Print.cpp:5155-5190`).
+pub(in crate::project_slice::gcode_emit) fn nozzle_config_index(
+    traversal: &PreparedPostClassicTraversal,
+    group: Option<&LayeredNozzleGroupResult>,
+    filament: usize,
+    layer_id: usize,
+) -> usize {
+    let Some(group) = group else {
+        return traversal.resolved.nozzle_config_index(filament);
+    };
+    let layer_id = i32::try_from(layer_id).unwrap_or(i32::MAX);
+    group
+        .nozzle_for_filament(filament, layer_id)
+        .map_or(0, |nozzle| {
+            crate::options::process_nozzle_config_index(
+                &traversal.resolved.views.full,
+                nozzle.process(),
+            )
+        })
+}
+
+fn active_nozzle_config_index(
+    state: &EmitState,
+    traversal: &PreparedPostClassicTraversal,
+    filament: usize,
+) -> usize {
+    nozzle_config_index(
+        traversal,
+        state.layered_group.as_ref(),
+        filament,
+        state.config_layer,
+    )
+}
+
+fn apply_options(state: &mut EmitState, traversal: &PreparedPostClassicTraversal, filament: usize) {
+    let heads = HeadSlots {
+        process: active_nozzle_config_index(state, traversal, filament),
+        live: state.extruders.active_physical(),
+        travel: state.travel_head,
+    };
+    state.options = MotionOptions::from_traversal(traversal, filament, heads);
     // `set_extruder` does not re-apply m_config's object or region
     // config; restore the retained state at the writer's new nozzle
     // column instead of leaving the global defaults from `from_traversal`.
@@ -44,13 +131,6 @@ pub(in crate::project_slice::gcode_emit) fn select(
     } else {
         state.current_seam_gap = traversal.resolved.views.full.process.region.seam_gap;
     }
-    state.extruder_offset = super::super::offset::extruder(traversal, registered);
-    state.offset = (
-        state.origin.0 - state.extruder_offset.0,
-        state.origin.1 - state.extruder_offset.1,
-    );
-    state.extruder_selected = true;
-    publish_head(state, traversal, filament);
 }
 
 /// Sets `current_nozzle_id` and `current_hotend` to the filament's nozzle on

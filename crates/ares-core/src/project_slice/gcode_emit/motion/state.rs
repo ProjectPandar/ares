@@ -179,6 +179,12 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     /// Current `m_layer`'s `id()==0 && abs(bottom_z)<EPSILON`, distinct
     /// from the global layer counter (`GCode.hpp:670`).
     pub(in crate::project_slice::gcode_emit) on_first_layer: bool,
+    /// `GCode::m_cur_layer_idx` (`GCode.cpp:6188,6633`): the active layer's id.
+    pub(in crate::project_slice::gcode_emit) config_layer: usize,
+    /// `GCodeWriter::m_cached_extruder_idx` (`GCodeWriter.cpp:810,1674`).
+    pub(in crate::project_slice::gcode_emit) travel_head: usize,
+    /// `GCodeWriter::m_is_first_layer` (`GCode.cpp:6649`).
+    pub(in crate::project_slice::gcode_emit) writer_first_layer: bool,
     /// Global merged chunk counter (`GCode::m_layer_index`).
     pub(in crate::project_slice::gcode_emit) layer_chunk_index: usize,
     /// `m_object_layer_over_raft` (`GCode.cpp:5339-5344`): the first

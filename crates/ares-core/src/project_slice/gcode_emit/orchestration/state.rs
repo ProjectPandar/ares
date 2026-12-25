@@ -73,7 +73,19 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
             .len(),
     );
     let writer_temperatures = machine::WriterTemperatures::new(traversal, extruders.ids());
-    let options = motion::MotionOptions::from_traversal(traversal, 0);
+    let layered_group = schedule.tool_ordering.layered_group.clone();
+    let travel_head = extruders.active_physical();
+    let heads = motion::HeadSlots {
+        process: motion::tool_selection::nozzle_config_index(
+            traversal,
+            layered_group.as_ref(),
+            0,
+            0,
+        ),
+        live: travel_head,
+        travel: travel_head,
+    };
+    let options = motion::MotionOptions::from_traversal(traversal, 0, heads);
     let small_area_flow = small_area::from_traversal(traversal)?;
     // `GCode.hpp:185-187`: origin starts at zero; real set_origin calls
     // accumulate the numeric generator cursor's local-frame translations.
@@ -109,7 +121,6 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
             )
         })
         .transpose()?;
-    let layered_group = schedule.tool_ordering.layered_group.clone();
     let initial_nozzle_id = initial_filaments.initial_nozzle_id();
     let initial_hotend = initial_filaments.initial_hotend();
     let mut state = motion::EmitState {
@@ -171,6 +182,8 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
         xy_offset: motion::writer_xy_offset(traversal)?,
         extruder_offset,
         scale_factor: traversal.scale.factor(),
+        travel_head,
+        writer_first_layer: true,
         travel_feedrate: options.first_layer_travel_feedrate,
         extrusion_feedrate: 3600.0,
         options,
