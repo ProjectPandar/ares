@@ -214,14 +214,18 @@ fn export_3mf_plain_copies_sliced_and_unsliced() {
     for (label, extra) in [
         ("unsliced", vec!["--export-3mf", "out/model.3mf"]),
         (
-            "sliced",
+            "sliced-0",
             vec!["--slice", "0", "--export-3mf", "out/model.3mf"],
+        ),
+        (
+            "sliced-1",
+            vec!["--slice", "1", "--export-3mf", "out/model.3mf"],
         ),
     ] {
         let Some((root, _)) = compare_run(label, None, 2, &extra) else {
             return;
         };
-        if label == "sliced" {
+        if label.starts_with("sliced") {
             super::export_3mf_sliced::compare_sliced_archives(
                 &root.join("native/cwd/out/model.3mf"),
                 &root.join("ares/cwd/out/model.3mf"),
