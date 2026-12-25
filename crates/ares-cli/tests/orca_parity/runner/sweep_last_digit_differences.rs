@@ -156,3 +156,31 @@ fn infill_wall_overlap_truncates_like_native() {
     ];
     run_case("sweep-overlap-truncation-", argv, &runner);
 }
+
+// `PrintObject.cpp:1967-1977,2222-2228`: the last base layer of a vase keeps its slices whole.
+#[test]
+fn spiral_vase_top_layer_keeps_whole_slices_like_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let parity = super::repo_root().join("tests/parity");
+    let fixture = parity.join("last-digit-differences");
+    let argv = vec![
+        OsString::from("--slice"),
+        OsString::from("1"),
+        OsString::from("--outputdir"),
+        OsString::from("out"),
+        OsString::from("--load-settings"),
+        OsString::from(format!(
+            "{};{}",
+            fixture.join("spiral-top-machine.json").display(),
+            fixture.join("spiral-top-process.json").display()
+        )),
+        OsString::from("--load-filaments"),
+        fixture.join("spiral-top-filament.json").into_os_string(),
+        parity
+            .join("spiral-vase-narrow-layers/extruder_idler.obj")
+            .into_os_string(),
+    ];
+    run_case("sweep-spiral-top-layer-", argv, &runner);
+}
