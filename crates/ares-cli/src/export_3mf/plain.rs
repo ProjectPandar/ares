@@ -74,7 +74,7 @@ pub(super) fn export(
                 None,
                 &path,
                 &processed.gcode,
-                plate,
+                (1, plate),
                 &mut args.diagnostics,
             ) {
                 args.diagnostics.project_slice_error(None, 1, &error);

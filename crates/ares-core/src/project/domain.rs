@@ -93,6 +93,7 @@ pub struct Project {
     plate_view: bool,
     pub(crate) cli_plate_placement: CliPlatePlacement,
     pub(in crate::project) has_plate_records: bool,
+    pub(crate) cli_clearance_changed: bool,
     /// Final CLI copy count decision when repetitions were arranged (`OrcaSlicer.cpp:8130`).
     pub(crate) cli_sliced_count: Option<u32>,
     pub(crate) cli_repetitions_arranged: bool,
@@ -138,6 +139,7 @@ impl Project {
             plate_view: false,
             cli_plate_placement: CliPlatePlacement::Unchanged,
             has_plate_records: false,
+            cli_clearance_changed: false,
             cli_sliced_count: None,
             cli_repetitions_arranged: false,
             pending_bed_reduction: None,

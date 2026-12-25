@@ -68,7 +68,7 @@ pub(super) async fn run(
         let export_slicedata = args.slice_export_slicedata();
         let slicedata_conflict_after_slice =
             args.slicedata_conflict() == Some(ConflictTiming::AfterSlice);
-        let output_name = std::cell::OnceCell::new();
+        let output_name = RefCell::new(None);
         let input_file = input.file_name().and_then(|n| n.to_str()).unwrap_or("");
         let context = with_output(context, (input_file, &output), &output_name);
         return slice_plates::run(
@@ -236,9 +236,11 @@ pub(super) async fn run(
     let mut progress = pipe.begin_selected_project(&project, plate);
     #[cfg(target_os = "linux")]
     let context = crate::progress_pipe::with_callback(context, &mut progress);
-    let prepare = || prepare_parent(directory, Some(&mut diagnostics.borrow_mut()));
-    let filename = std::cell::OnceCell::new();
-    let open = |path: &mut _| open_plate(path, filename.get(), &mut diagnostics.borrow_mut());
+    let filename = RefCell::new(None);
+    let open = |path: &mut _| {
+        let name = filename.borrow();
+        open_plate(path, name.as_ref(), &mut diagnostics.borrow_mut())
+    };
     let mut sliced_plate = SlicedPlate::default();
     let mut upward_machines = Vec::new();
     let timer = time_limit::start(args.mstpp.last().copied().unwrap_or_default());
@@ -347,7 +349,7 @@ pub(super) async fn run(
                 directory,
                 args.slice_no_check(),
             ),
-            (filename.get(), files == (None, None)),
+            (filename.borrow().as_ref(), files == (None, None)),
         )
         .with_upward_report(upward_machines.clone())
         .with_downward_report(downward_machines.clone())
@@ -355,7 +357,7 @@ pub(super) async fn run(
     outcome::finish(
         outcome,
         (directory, statistics, &output, plate, &sliced_plate),
-        prepare,
+        || prepare_parent(directory, Some(&mut diagnostics.borrow_mut())),
     )?;
     #[cfg(target_os = "linux")]
     pipe.plate_finished();

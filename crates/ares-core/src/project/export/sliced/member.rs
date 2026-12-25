@@ -131,7 +131,7 @@ pub fn export_sliced_3mf(
             preserve_saved_plate_metadata: false,
             catalog,
             mesh_resources: None,
-            arranged: false,
+            image_changes: Default::default(),
             stored_members: Vec::new(),
             model_metadata: model_metadata.to_vec(),
             plate_settings: Vec::new(),

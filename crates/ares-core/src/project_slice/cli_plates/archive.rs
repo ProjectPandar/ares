@@ -1,14 +1,18 @@
 use crate::{GenerationMetadata, ProcessedGCode, SliceError, SlicedPlate, SlicerContext};
 
 use super::super::{ArchiveSource, ProjectSource, SavedArchiveConfig, slice_plate};
-use super::{CliPlateFailure, CliPlateFailureKind, PlateInput, perimeters, prepare_plates, state};
+use super::{
+    CliPlateFailure, CliPlateFailureKind, PlateInput, perimeters, prepare_plates, profile_entry,
+    state,
+};
 
-pub(crate) fn slice_saved_archive_plates(
+pub(crate) fn slice_saved_archive_plates<P>(
     mut source: ProjectSource<'_>,
     archive: SavedArchiveConfig,
     mut context: SlicerContext<'_>,
-    mut complete: impl FnMut(u32, ProcessedGCode, SlicedPlate) -> Result<(), SliceError>,
-) -> Result<(), CliPlateFailure> {
+    placed: impl FnOnce(&crate::Project) -> Result<P, SliceError>,
+    mut complete: impl FnMut(&P, u32, ProcessedGCode, SlicedPlate) -> Result<(), SliceError>,
+) -> Result<P, CliPlateFailure> {
     let failure = |plate, report, error| CliPlateFailure {
         kind: CliPlateFailureKind::Slice(Box::new(error)),
         plate,
@@ -17,9 +21,19 @@ pub(crate) fn slice_saved_archive_plates(
     let overrides = source.overrides;
     overrides.validate_cli_config()?;
     source.custom_gcodes = context.custom_gcodes.take();
-    let mut loaded = state::load_project_source(source)?;
+    let selected_printer = source
+        .profile
+        .map(super::super::source::ProfileInput::printer_name);
+    let mut loaded = match source.profile.take() {
+        Some(mut profile) => {
+            profile.enable_timelapse = context.enable_timelapse;
+            profile_entry::load_profile_slice(&mut source, profile, None, (false, None, false))?
+        }
+        None => state::load_project_source(source)?,
+    };
     let selected = loaded.plate;
     loaded.project = crate::plater::initialize_slice_plates(loaded.project);
+    let placed = placed(&loaded.project)?;
     let plates: Vec<_> = loaded
         .project
         .plates()
@@ -39,7 +53,7 @@ pub(crate) fn slice_saved_archive_plates(
     let mut loaded_report = SlicedPlate::default();
     let applied = prepare_plates(
         loaded,
-        (plates, None),
+        (plates, selected_printer),
         overrides,
         &context,
         |plate, report| {
@@ -67,8 +81,8 @@ pub(crate) fn slice_saved_archive_plates(
         loaded_report = report;
         let processed =
             result.map_err(|error| failure(current, std::mem::take(&mut loaded_report), error))?;
-        complete(id, processed, loaded_report.clone())
+        complete(&placed, id, processed, loaded_report.clone())
             .map_err(|error| failure(current, std::mem::take(&mut loaded_report), error))?;
     }
-    Ok(())
+    Ok(placed)
 }

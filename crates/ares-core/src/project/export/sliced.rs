@@ -11,7 +11,9 @@ use crate::{
     CliPlateFailure, CliPlateFailureKind, CliUpwardMachine, ConfigOverrides, ConfigSubstitution,
     DirectProjectSliceRequest, GenerationMetadata, LoadSettingsRequest, NativeRefreshPresets,
     PresetCatalogHandle, SliceError, SlicedPlate, SlicerContext, UpwardMachineSource,
+    options::flush_matrix,
     profiles::{ProjectPresetRefresh, RetainedConnectionFields},
+    project::export::saved_assets::ImageChanges,
     project_slice::SavedArchiveConfig,
 };
 
@@ -20,11 +22,12 @@ pub use member::export_sliced_3mf;
 mod custom_gcodes;
 mod member;
 mod object_ids;
+mod placed;
 mod plate_maps;
 mod selection;
 
 pub use object_ids::print_object_id;
-use object_ids::saved_print_object_id;
+use object_ids::{arranges, saved_print_object_id};
 
 mod options;
 mod package;
@@ -52,7 +55,7 @@ pub async fn export_saved_sliced_3mf_with_gcode(
 ) -> Result<Vec<u8>, SliceError> {
     CliSavedSlicedProject::open(input, "", false, SavedArchiveConfig::Secure)?.export_inner(
         filename,
-        min_save,
+        (min_save, Some(1)),
         (None, None, None, None),
         (context, None, gcode, &ConfigOverrides::default(), None),
     )
@@ -122,7 +125,7 @@ impl<'a> CliSavedSlicedProject<'a> {
     ) -> Result<Vec<u8>, SliceError> {
         self.export_inner(
             filename,
-            min_save,
+            (min_save, Some(1)),
             (system_catalog, None, None, Some(upward)),
             (context, None, None, &ConfigOverrides::default(), None),
         )
@@ -143,7 +146,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             &mut Vec<(u32, SlicedPlate)>,
             &ConfigOverrides,
         ),
-        publish: impl Fn(&[u8], &SlicedPlate) -> Result<(), SliceError>,
+        publish: impl Fn(u32, &[u8], &SlicedPlate) -> Result<(), SliceError>,
     ) -> Result<Vec<u8>, CliPlateFailure> {
         if options::uses_selection(
             replacement.is_some(),
@@ -153,14 +156,14 @@ impl<'a> CliSavedSlicedProject<'a> {
             return self.export_selection(
                 filename,
                 (selection, min_save),
-                (system_catalog, refresh, upward),
+                (system_catalog, refresh, replacement, upward),
                 (context, completed, overrides, &publish),
             );
         }
         let mut plate = SlicedPlate::default();
         let result = match self.export_inner(
             filename,
-            min_save,
+            (min_save, (selection != 0).then_some(1)),
             (system_catalog, refresh, replacement, Some(upward)),
             (context, Some(&mut plate), None, overrides, Some(&publish)),
         ) {
@@ -180,7 +183,7 @@ impl<'a> CliSavedSlicedProject<'a> {
     fn export_inner(
         self,
         filename: &str,
-        min_save: bool,
+        (min_save, selected): (bool, Option<u32>),
         (system_catalog, refresh, replacement, upward): (
             Option<&PresetCatalogHandle>,
             Option<&NativeRefreshPresets>,
@@ -243,8 +246,12 @@ impl<'a> CliSavedSlicedProject<'a> {
             mesh_resources: full_saved_cli_slice
                 .then(|| MeshResources::for_project(loaded.project(), true))
                 .flatten(),
-            arranged: context.cli_arrange.forced()
-                || (!context.cli_arrange.disabled() && !loaded.is_bbl_family_3mf()),
+            image_changes: ImageChanges {
+                selected,
+                oriented: context.cli_orient,
+                arranged: arranges(loaded.is_bbl_family_3mf(), context.cli_arrange),
+                recoloured: flush_matrix::recoloured(loaded.project(), overrides)?,
+            },
             stored_members,
             plate_settings: EffectivePlate::for_project(loaded.project(), overrides),
             custom_gcodes: None,
@@ -291,7 +298,10 @@ impl<'a> CliSavedSlicedProject<'a> {
         options.custom_gcodes = custom_gcodes::write_for_archive(
             &custom_gcode_plates,
             (&fallback_pause, &fallback_template),
-            processed.archive.as_ref(),
+            processed
+                .archive
+                .as_ref()
+                .map(|archive| archive.project_settings.as_slice()),
         );
         let (mut model, extras) = saved_model?;
         member::apply_archive_transforms(&mut model, processed.archive.as_ref());
@@ -299,7 +309,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             processed.gcode = gcode.to_vec();
         }
         if let (Some(publish), Some(plate)) = (publish, plate) {
-            publish(&processed.gcode, plate)?;
+            publish(1, &processed.gcode, plate)?;
         }
         write_sliced_3mf_package(model, processed, first_id, options, extras)
     }

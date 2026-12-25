@@ -15,6 +15,7 @@ pub(crate) struct SavedCliBed {
     exclusion: Vec<(f64, f64)>,
     /// `OrcaSlicer.cpp:4699`: only plates that come from the file are moved.
     has_plates: bool,
+    clearance: [f32; 3],
 }
 
 impl Project {
@@ -33,6 +34,7 @@ impl Project {
         if !self.documents().bbl_family_3mf {
             return Ok(self);
         }
+        self.cli_clearance_changed = bed.clearance_changed(&self);
         self = bed.recenter(self, plate, enable_timelapse)?;
         Ok(self)
     }
@@ -45,11 +47,30 @@ impl Project {
                 .get("bed_exclude_area")
                 .map_or_else(Vec::new, point_pairs),
             has_plates: !self.plates.is_empty(),
+            clearance: self.saved_clearance(),
         })
     }
 }
 
 impl SavedCliBed {
+    /// OrcaSlicer.cpp:4414–4443,5329–5341: other clearances matter only on the same bed.
+    pub(crate) fn clearance_changed(&self, project: &Project) -> bool {
+        let printer = &project.settings().printer.remaining;
+        let (width, depth) = crate::project::plate_dimensions(project.settings());
+        let [old_width, old_depth, old_height] = self.size;
+        let kept = |old: i32, new: i32| old == 0 || old == new;
+        let exclusion = &printer.bed_exclude_area.0;
+        kept(old_width, width)
+            && kept(old_depth, depth)
+            && old_height <= printer.printable_height.0 as i32
+            && (exclusion.is_empty()
+                || exclusion
+                    .iter()
+                    .map(|p| (p.x, p.y))
+                    .eq(self.exclusion.iter().copied()))
+            && project.clearance_differs(self.clearance)
+    }
+
     pub(crate) fn recenter(
         self,
         mut project: Project,
