@@ -1,4 +1,5 @@
 mod family;
+mod preset;
 mod validation;
 
 use super::CliFailure;
@@ -376,16 +377,7 @@ pub(crate) fn slice_error_to_failure_staged(
         // OrcaSlicer.cpp:2216–2220 logs lexical preset rejection, without a stderr line.
         SliceError::PresetScalarOverflow(_) => CliFailure::invalid_preset_file(output),
         SliceError::PresetAdmission(reason) => CliFailure::preset_admission(output, reason),
-        SliceError::InvalidPresetFile(failure) => CliFailure::config_file_error(
-            #[cfg(target_os = "linux")]
-            output,
-            match failure {
-                ares_core::PresetFileFailure::Message(message) => format!("{message}\n"),
-                // The Native-argv readers log this reason and stop before the core reads the file.
-                ares_core::PresetFileFailure::Logged(reason) => format!("Error: {reason}\n"),
-                ares_core::PresetFileFailure::NoNewline(message) => message.clone(),
-            },
-        ),
+        SliceError::InvalidPresetFile(failure) => preset::invalid_preset_file(output, failure),
         SliceError::UnsupportedPresetSource { .. } => CliFailure::config_file_error(
             #[cfg(target_os = "linux")]
             output,

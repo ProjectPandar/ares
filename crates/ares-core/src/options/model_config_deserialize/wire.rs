@@ -5,9 +5,12 @@ use serde::de::{
     value::{Error as ValueError, SeqDeserializer, StrDeserializer},
 };
 
+pub(crate) use super::super::decode::LexicalError;
 use super::super::decode::{FloatPrefixError, cxx_float_prefix_c_locale, trim_c_locale_whitespace};
+mod errors;
 use super::OptionValueKind;
 use crate::project::raw_settings::RawConfigValue;
+pub(crate) use errors::validate_lexical;
 
 #[derive(Debug)]
 pub(crate) enum WireValue {
@@ -15,10 +18,14 @@ pub(crate) enum WireValue {
     Sequence(Vec<String>),
 }
 
-pub(crate) fn decode(kind: OptionValueKind, value: &str) -> Result<WireValue, String> {
+pub(crate) fn decode(kind: OptionValueKind, value: &str) -> Result<WireValue, LexicalError> {
     match kind {
-        OptionValueKind::String => decode_scalar_string(value).map(WireValue::Scalar),
-        OptionValueKind::Strings => decode_string_vector(value).map(WireValue::Sequence),
+        OptionValueKind::String => decode_scalar_string(value)
+            .map(WireValue::Scalar)
+            .map_err(LexicalError::Invalid),
+        OptionValueKind::Strings => decode_string_vector(value)
+            .map(WireValue::Sequence)
+            .map_err(LexicalError::Invalid),
         OptionValueKind::Point => Ok(WireValue::Scalar(value.to_owned())),
         OptionValueKind::Points => Ok(WireValue::Sequence(
             value.split_terminator(',').map(str::to_owned).collect(),
@@ -27,7 +34,7 @@ pub(crate) fn decode(kind: OptionValueKind, value: &str) -> Result<WireValue, St
         OptionValueKind::Floats
         | OptionValueKind::FloatsNullable
         | OptionValueKind::Percents
-        | OptionValueKind::PercentsNullable => decode_numeric_vector(
+        | OptionValueKind::PercentsNullable => decode_numeric_vector_typed(
             value,
             matches!(
                 kind,
@@ -49,9 +56,9 @@ pub(crate) fn decode(kind: OptionValueKind, value: &str) -> Result<WireValue, St
             })
             .collect::<Result<_, _>>()
             .map(WireValue::Sequence),
-        OptionValueKind::FloatsOrPercents => {
-            decode_float_or_percent_vector(value).map(WireValue::Sequence)
-        }
+        OptionValueKind::FloatsOrPercents => decode_float_or_percent_vector(value)
+            .map(WireValue::Sequence)
+            .map_err(LexicalError::Invalid),
         OptionValueKind::Bools
         | OptionValueKind::BoolsNullable
         | OptionValueKind::Enums
@@ -100,6 +107,14 @@ pub fn decode_numeric_vector(
     percent: bool,
     nullable: bool,
 ) -> Result<Vec<String>, String> {
+    decode_numeric_vector_typed(value, percent, nullable).map_err(|error| error.to_string())
+}
+
+fn decode_numeric_vector_typed(
+    value: &str,
+    percent: bool,
+    nullable: bool,
+) -> Result<Vec<String>, LexicalError> {
     if value.is_empty() {
         return Ok(vec!["0".to_owned()]);
     }
@@ -114,15 +129,19 @@ pub(crate) fn decode_numeric_vector_element(
     element: &str,
     percent: bool,
     nullable: bool,
-) -> Result<String, String> {
+) -> Result<String, LexicalError> {
     let element = trim_c_locale_whitespace(element);
     if element == "nil" {
-        return nullable
-            .then(|| element.to_owned())
-            .ok_or_else(|| "nil value for non-nullable vector".to_owned());
+        return if nullable {
+            Ok(element.to_owned())
+        } else {
+            Err(LexicalError::NonNullableNil(
+                "nil value for non-nullable vector".to_owned(),
+            ))
+        };
     }
     if element.is_empty() {
-        return Err("empty numeric vector element".to_owned());
+        return Err(LexicalError::EmptyNumericElement);
     }
     let number = match cxx_float_prefix_c_locale(element) {
         // Config.hpp:951–954: a nonempty failed extraction stores
@@ -306,13 +325,11 @@ pub(crate) fn deserialize_sequence<T>(kind: OptionValueKind, value: &str) -> Res
 where
     T: DeserializeOwned,
 {
-    let WireValue::Sequence(values) = decode(kind, value)? else {
+    let WireValue::Sequence(values) = decode(kind, value).map_err(|error| error.to_string())?
+    else {
         unreachable!("sequence kind decoded as scalar")
     };
     T::deserialize(SeqDeserializer::<_, ValueError>::new(values.into_iter()))
         .map(drop)
         .map_err(|error| error.to_string())
 }
-
-mod lexical;
-pub(crate) use lexical::{LexicalError, validate_lexical};
