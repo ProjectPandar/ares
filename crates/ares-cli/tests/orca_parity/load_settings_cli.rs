@@ -34,6 +34,8 @@ mod metadata_key_case;
 mod nullable_metadata;
 #[path = "load_settings_cli/numeric_prefix_c_locale.rs"]
 mod numeric_prefix_c_locale;
+#[path = "load_settings_cli/partial_filament_load.rs"]
+mod partial_filament_load;
 #[path = "load_settings_cli/point_vector_wire_whitespace.rs"]
 mod point_vector_wire_whitespace;
 #[path = "load_settings_cli/project_preset_support.rs"]
