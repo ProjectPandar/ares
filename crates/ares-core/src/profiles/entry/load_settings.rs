@@ -12,7 +12,7 @@ use crate::{
 mod assembly;
 mod compose;
 mod source;
-pub use assembly::slice_assembly;
+pub use assembly::{export_assembly_stls, slice_assembly};
 pub(crate) use compose::compose_project_for_model;
 pub(crate) use source::with_load_settings_source;
 

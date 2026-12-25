@@ -237,12 +237,7 @@ async fn run_actions(
     pipe: &crate::progress_pipe::ProgressPipe,
 ) -> Result<(), CliFailure> {
     if direct.load_assemble_list.is_some() {
-        let mut diagnostics = std::mem::replace(
-            &mut direct.diagnostics,
-            crate::diagnostics::DiagnosticLog::silent(),
-        );
-        let args = direct.into_slice_args();
-        return crate::assembly::slice(&args, &mut diagnostics).await;
+        return crate::assembly::run_direct_list(direct).await;
     }
     if direct.assemble
         && let Err(error) = crate::direct_stl::assemble::validate(&direct)
@@ -355,6 +350,7 @@ pub(super) async fn run(
     }
     direct.reject_metadata_mismatch();
     let report = report_path(&direct);
+    crate::assembly::check_direct_list_conflict(&mut direct, &report)?;
     let pipe = crate::progress_pipe::ProgressPipe::start_project(&direct);
     *admission = crate::first_3mf::admit_direct(&mut direct)?;
     preflight::loading(&mut direct, &report)?;

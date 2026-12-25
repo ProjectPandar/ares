@@ -130,7 +130,7 @@ pub use print::warnings::{
 pub use profiles::entry::load_settings::{
     slice_obj_with_load_settings_processed, slice_stl_with_load_settings_for_export,
 };
-pub use profiles::entry::slice_assembly;
+pub use profiles::entry::{export_assembly_stls, slice_assembly};
 pub use project::assembly::{Assembly, AssemblyError, AssemblyFile, AssemblyList};
 pub use project::obj::MtlLookup;
 pub use project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
