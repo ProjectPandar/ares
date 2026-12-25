@@ -9,6 +9,7 @@ impl ValidationWarnings {
         Self(Default::default())
     }
 
+    #[cfg(target_os = "linux")]
     pub(super) fn callback<'a>(
         &'a self,
         pipe: &'a crate::progress_pipe::ProgressPipe,

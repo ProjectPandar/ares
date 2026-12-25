@@ -156,6 +156,7 @@ fn read_archive(
         .iter()
         .map(|object| (object.id, object.name.clone()))
         .collect();
+    let saved_plate_count = metadata.plates.len() as u32;
     let (models, mut objects) = if identity.origin == ThreeMfOrigin::Prusa {
         assemble::prusa_domain(
             &graph,
@@ -201,6 +202,7 @@ fn read_archive(
         if !metadata.plates.is_empty() {
             model.replace_plates(metadata.plates);
         }
+        model.set_cli_loaded_cursor(saved_plate_count);
         return Ok(ThreeMfImport { model, info });
     };
     let mut raw = match info.effective_strategy {
@@ -273,6 +275,7 @@ fn read_archive(
         project_presets,
     };
     let mut model = Project::new(models, objects, metadata.plates, settings, documents);
+    model.set_cli_loaded_cursor(saved_plate_count);
     model.unsupported_cut_information = unsupported_cut_information;
     model.plates_custom_gcodes = crate::project::plate_custom_gcodes::load(&mut archive, &paths)?;
     Ok(ThreeMfImport { model, info })

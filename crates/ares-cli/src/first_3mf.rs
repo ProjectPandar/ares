@@ -96,9 +96,9 @@ impl Admission {
     pub(super) fn take_models(&mut self, report: &Path) -> Result<Vec<CliModel>, CliFailure> {
         let mut models = Vec::with_capacity(self.inputs.len());
         let project = self.project.take();
-        let mut inputs = self.take_inputs().into_iter();
+        let mut inputs = self.take_inputs().into_iter().enumerate();
         if let Some(project) = project {
-            let Some(first) = inputs.next() else {
+            let Some((_, first)) = inputs.next() else {
                 return Ok(models);
             };
             let plain = project.is_plain_3mf();
@@ -126,10 +126,10 @@ impl Admission {
                 CliModel::Saved(Box::new(project))
             });
         }
-        for input in inputs {
+        for (index, input) in inputs {
             let model = match input.model {
                 Some(model) => model,
-                None => load_input_model(&input.path, &input.bytes, false, None, report)?
+                None => load_input_model(&input.path, &input.bytes, index == 0, None, report)?
                     .ok_or_else(|| {
                         CliFailure::invalid_model_input(
                             &input.path,

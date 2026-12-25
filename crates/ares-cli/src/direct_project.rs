@@ -57,7 +57,7 @@ pub(super) async fn run(
         .with_cli_skip_objects(&args.skip_objects)
         .with_cli_repetitions(args.repetitions.unwrap_or(1));
     if selection == 0 {
-        let mut diagnostics = context::take_diagnostics(&mut args.diagnostics);
+        let mut diagnostics = refresh_log;
         let no_check = args.slice_no_check();
         let export_slicedata = args.slice_export_slicedata();
         let output_name = std::cell::OnceCell::new();

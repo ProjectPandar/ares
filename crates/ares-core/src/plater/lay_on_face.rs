@@ -84,7 +84,7 @@ pub fn lay_on_face_planes(
             .map(|point| outline_transform(to_plane_frame, [point.x, point.y, point.z]))
             .collect();
         let polygon = plane_outline(polygon);
-        let area = polygon_area(&polygon) as f32;
+        let area = polygon_area(&polygon);
         if area < 5. || has_sharp_angle(&polygon) {
             continue;
         }
@@ -262,16 +262,16 @@ fn convex_hull_2d(points: &mut [Point3d]) -> Vec<Point3d> {
     hull
 }
 
-fn polygon_area(points: &[Point3d]) -> f64 {
-    0.5 * points
-        .iter()
-        .enumerate()
-        .map(|(index, point)| {
-            let next = points[(index + 1) % points.len()];
-            point.x * next.y - next.x * point.y
-        })
-        .sum::<f64>()
-        .abs()
+fn polygon_area(points: &[Point3d]) -> f32 {
+    // LayOnFace.cpp:120-124 accumulates each double shoelace term into a
+    // float `area`; round after every addition, then apply 0.5f.
+    let mut area = 0.0_f32;
+    for (index, point) in points.iter().enumerate() {
+        let next = points[(index + 1) % points.len()];
+        let term = point.x * next.y - next.x * point.y;
+        area = (f64::from(area) + term) as f32;
+    }
+    0.5_f32 * area.abs()
 }
 
 fn has_sharp_angle(points: &[Point3d]) -> bool {

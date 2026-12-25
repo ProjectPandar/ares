@@ -174,6 +174,7 @@ impl Project {
         if let Some(slot) = placement.filament_slot.filter(|slot| slot.0 > 0) {
             project.cli_used_filaments.insert(slot.0);
         }
+        project.cli_loaded_object_id = ObjectIdCounter::cli_loaded(1, project.objects(), 0, None);
         project
     }
 }
