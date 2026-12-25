@@ -136,6 +136,9 @@ mod mixed_sublayer_support;
 #[path = "sweep_parity/estimated_tower_mixed.rs"]
 mod estimated_tower_mixed;
 
+#[path = "sweep_parity/mixed_gradient_whole_layer.rs"]
+mod mixed_gradient_whole_layer;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",

@@ -11,7 +11,7 @@ use crate::project_slice::{
 };
 
 mod gradient;
-use gradient::Gradient;
+use gradient::{Gradient, parse_start};
 mod ratios;
 mod volumes;
 use volumes::{VolumeLayers, VolumeRuns};
@@ -61,6 +61,7 @@ struct Slot {
     ratios: Vec<f64>,
     deficits: Vec<i64>,
     split_fixed: bool,
+    gradient_start: Option<f64>,
     gradient: Option<Gradient>,
     volumes: Option<VolumeRuns>,
     owners: BTreeMap<usize, Vec<usize>>,
@@ -117,14 +118,15 @@ impl MixedFilaments {
                     let per_part = enabled("filament_mixed_gradient_per_part");
                     let gradient_enabled = enabled("filament_mixed_gradient");
                     let two_tools = count == 2 && components[0] != components[1];
+                    let range = wire("filament_mixed_gradient_range", index);
+                    let gradient_start =
+                        (count == 2 && gradient_enabled).then(|| parse_start(&range));
                     let curve = (sublayers
                         && two_tools
                         && gradient_enabled
                         && (!per_part || supports_per_part))
                         .then(|| wire("filament_mixed_gradient_curve", index));
-                    let gradient = curve.and_then(|curve| {
-                        Gradient::new(&wire("filament_mixed_gradient_range", index), &curve)
-                    });
+                    let gradient = curve.and_then(|curve| Gradient::new(&range, &curve));
                     let split_fixed = sublayers
                         && !gradient_enabled
                         && components
@@ -145,6 +147,7 @@ impl MixedFilaments {
                         ratios,
                         deficits: vec![0; count],
                         split_fixed,
+                        gradient_start,
                         gradient,
                         volumes,
                         owners: BTreeMap::new(),
@@ -273,11 +276,8 @@ impl Slot {
 
     fn resolve(&mut self, slot: usize, print_z: f64, height: f64, index: usize) -> LayerMix {
         if index == 0 || (!self.split_fixed && self.gradient.is_none()) {
-            if let Some(gradient) = &self.gradient {
-                let start = gradient.start;
-                self.ratios.copy_from_slice(&[start, 1.0 - start]);
-            }
-            return LayerMix::Whole(self.select(height));
+            let start = (index == 0).then_some(self.gradient_start).flatten();
+            return LayerMix::Whole(self.select(height, start));
         }
         if self.split_fixed {
             let mut components = self
@@ -358,10 +358,12 @@ impl Slot {
         })
     }
 
-    fn select(&mut self, height: f64) -> usize {
+    fn select(&mut self, height: f64, gradient_start: Option<f64>) -> usize {
         let height = (height * 1e6).round() as i64;
+        let first = gradient_start.map(|start| [start, 1.0 - start]);
+        let ratios = first.as_ref().map_or(self.ratios.as_slice(), |r| &r[..]);
         let mut selected = 0;
-        for (index, &ratio) in self.ratios.iter().enumerate() {
+        for (index, &ratio) in ratios.iter().enumerate() {
             self.deficits[index] += (ratio * height as f64).round() as i64;
             if self.deficits[index] > self.deficits[selected] {
                 selected = index;
