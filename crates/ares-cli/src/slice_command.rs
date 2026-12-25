@@ -109,10 +109,19 @@ pub(super) async fn run(
         eprintln!("Percent {}: {}", status.percent, status.text);
     };
     let mut plugin_session = args.plugin.load()?;
+    let arrange_mode = match args.arrange {
+        Some(0) => ares_core::CliArrangeMode::Disable,
+        Some(1) => ares_core::CliArrangeMode::Force,
+        _ => ares_core::CliArrangeMode::Auto,
+    };
     let mut context = args
         .project_actions
         .context(ares_core::SlicerContext::new(0))
         .with_allow_mix_temp(args.allow_mix_temp)
+        .with_cli_arrange_mode(arrange_mode)
+        .with_cli_arrange_rotations(args.allow_rotations)
+        .with_cli_align_to_y_axis(args.align_to_y_axis)
+        .with_cli_allow_multicolor_oneplate(args.allow_multicolor_oneplate)
         .with_cli_load_placement(true)
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
     if let Some(session) = &mut plugin_session {
@@ -163,13 +172,20 @@ pub(super) async fn run(
                 args.plate.unwrap_or(1),
             )
         };
-        let admitted = match preloaded_project {
+        let mut admitted = match preloaded_project {
             Some(project) => project,
             None => ares_core::CliPresetProject::open_3mf(input_arc.clone(), args.allow_newer_file)
                 .map_err(map_err)?,
         };
         admitted.check_post_process(&context).map_err(map_err)?;
         failure::reject_technology_mismatch(&admitted, &overrides, args.input(), args.output())?;
+        admitted
+            .apply_uptodate_unmarked((
+                args.uptodate,
+                !load_settings.is_empty(),
+                !load_filaments.is_empty(),
+            ))
+            .map_err(map_err)?;
         warnings.record(args.input(), args.output(), admitted.substitutions());
         if let Some(catalog) = &args.project_preset_catalog
             && args.load_settings.is_none()

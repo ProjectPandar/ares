@@ -294,6 +294,19 @@ impl<'a> ProjectPresetRefresh<'a> {
                     retained_thumbnails,
                 )?;
             }
+            ProjectPresetPolicy::Cli { .. } if !project.documents().bbl_family_3mf => {
+                // OrcaSlicer.cpp:1759-1896,2793,3168: non-BBL 3MFs never capture
+                // system preset names and skip CLI preset refresh.
+                if !overrides.is_empty() {
+                    preparation
+                        .bind_loaded_nozzle_count(&project.documents().project_settings_raw)?;
+                    project.apply_project_config(
+                        project.documents().project_settings_raw.clone(),
+                        overrides,
+                        false,
+                    )?;
+                }
+            }
             ProjectPresetPolicy::Cli { uptodate } => {
                 // Upstream runs this admission only for a machine config named by
                 // --uptodate-settings, against that file (OrcaSlicer.cpp:2540,2545,2563-2600);

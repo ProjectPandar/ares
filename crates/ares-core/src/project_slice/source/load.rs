@@ -91,7 +91,7 @@ impl<'a> ProjectInput<'a> {
                 };
                 // CLI::run collects the retained names only for BBL-family 3MFs.
                 let embedded_only = saved_cli && !project.documents().bbl_family_3mf;
-                if embedded_only && !overrides.is_empty() {
+                if embedded_only && refresh.is_none() && !overrides.is_empty() {
                     preparation
                         .bind_loaded_nozzle_count(&project.documents().project_settings_raw)?;
                     project.apply_project_config(

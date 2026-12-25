@@ -33,6 +33,13 @@ pub(super) fn admit(
         admitted.repair_volumes().map_err(map_err)?;
     }
     crate::failure::reject_technology_mismatch(&admitted, overrides, args.input, result_path)?;
+    admitted
+        .apply_uptodate_unmarked((
+            args.uptodate,
+            args.load_settings.is_some(),
+            args.load_filaments.is_some(),
+        ))
+        .map_err(map_err)?;
     Ok(admitted)
 }
 
