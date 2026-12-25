@@ -11,6 +11,7 @@ use crate::project::raw_settings::RawConfigValue;
 /// string vectors use the per-option recovery in ard-project-settings-malformed-reset.
 pub(crate) fn load_embedded_values(
     values: &mut BTreeMap<String, RawConfigValue>,
+    reset_mixed: bool,
 ) -> Result<(Vec<ConfigSubstitution>, Option<&'static str>), String> {
     let mut substitutions = Vec::new();
     let mut interrupted_at = None;
@@ -22,6 +23,7 @@ pub(crate) fn load_embedded_values(
         };
         match value {
             RawConfigValue::Text(_) => {}
+            RawConfigValue::List(items) if reset_mixed && has_mixed_element_types(items) => {}
             RawConfigValue::List(items) if !valid_str_array(items) => {
                 invalid_array_at = Some(key.clone());
                 break;
@@ -48,6 +50,9 @@ pub(crate) fn load_embedded_values(
             }
         }
         let old_wire = match value {
+            RawConfigValue::List(items) if has_mixed_element_types(items) => {
+                serde_json::to_string(value).map_err(|error| error.to_string())?
+            }
             RawConfigValue::Text(text)
                 if definition.kind == OptionValueKind::Strings
                     && decode(definition.kind, text).is_err() =>
@@ -121,6 +126,18 @@ fn apply_nested_outcome_value(value: &mut RawConfigValue, outcome: NestedOutcome
             (true, true)
         }
     }
+}
+
+/// Check JSON types before the array wire encoder, which also rejects some
+/// homogeneous arrays. Like `parse_str_arr`, check each level independently.
+fn has_mixed_element_types(values: &[RawConfigValue]) -> bool {
+    let Some(first) = values.first().map(std::mem::discriminant) else {
+        return false;
+    };
+    values.iter().any(|value| {
+        std::mem::discriminant(value) != first
+            || matches!(value, RawConfigValue::List(items) if has_mixed_element_types(items))
+    })
 }
 
 /// `Config.cpp:886-895`: `parse_str_arr` requires one element JSON type per
