@@ -126,6 +126,8 @@ pub struct Project {
     pub(in crate::project) cli_used_filaments: std::collections::BTreeSet<i32>,
     /// `OrcaSlicer.cpp:1893,2528-2529`: logical filament count resolved by CLI profile loading.
     pub(in crate::project) cli_filament_count: Option<usize>,
+    /// Global values replaced per plate (`OrcaSlicer.cpp:6924-6926`), kept for export (`:8081`).
+    cli_plate_replaced: Vec<(String, Option<super::raw_settings::RawConfigValue>)>,
 }
 
 impl Project {
@@ -172,6 +174,7 @@ impl Project {
             next_volume_id,
             cli_used_filaments: Default::default(),
             cli_filament_count: None,
+            cli_plate_replaced: Vec::new(),
         }
     }
     /// `OrcaSlicer.cpp:1674,1936`: filaments selected by `--load-filament-ids`.
@@ -323,11 +326,9 @@ impl ProjectVolume {
     pub fn transform(&self) -> Transform3d {
         self.transform
     }
-
     pub fn name(&self) -> &str {
         &self.name
     }
-
     pub fn volume_type(&self) -> ProjectVolumeType {
         self.volume_type
     }
