@@ -38,6 +38,8 @@ mod numeric_prefix_c_locale;
 mod point_vector_wire_whitespace;
 #[path = "load_settings_cli/scalar_string.rs"]
 mod scalar_string;
+#[path = "load_settings_cli/spiral_bottom_surfaces.rs"]
+mod spiral_bottom_surfaces;
 #[path = "load_settings_cli/spiral_enable_condition.rs"]
 mod spiral_enable_condition;
 #[path = "load_settings_cli/spiral_gcode_comments.rs"]
