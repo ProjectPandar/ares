@@ -125,8 +125,12 @@ fn increase_one(
             },
             merge_layer,
         };
-        let Some(mut state) = increase_single_area(volumes, config, &request, &mut areas, scale)?
-        else {
+        let state = increase_single_area(volumes, config, &request, &mut areas, scale)?;
+        if !settings.no_error {
+            // `TreeSupport3D.cpp:2022`: reported whether or not the area could be increased.
+            volumes.report(crate::TreeSupportDiagnostic::PotentiallyLostBranch);
+        }
+        let Some(mut state) = state else {
             continue;
         };
         if !settings.no_error {

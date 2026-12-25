@@ -105,6 +105,12 @@ impl<'a> TreeModelVolumes<'a> {
         self
     }
 
+    pub(super) fn report(&self, event: TreeSupportDiagnostic) {
+        if let Some(report) = self.tree_support_diagnostic {
+            report(event);
+        }
+    }
+
     pub(super) fn collision(
         &mut self,
         radius: Coord,
