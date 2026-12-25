@@ -36,6 +36,8 @@ mod nullable_metadata;
 mod numeric_prefix_c_locale;
 #[path = "load_settings_cli/point_vector_wire_whitespace.rs"]
 mod point_vector_wire_whitespace;
+#[path = "load_settings_cli/preset_substitution_warnings.rs"]
+mod preset_substitution_warnings;
 #[path = "load_settings_cli/project_preset_support.rs"]
 pub(crate) mod project_preset_support;
 #[path = "load_settings_cli/project_presets_saved_export.rs"]
