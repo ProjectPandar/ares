@@ -1,10 +1,12 @@
 //! Scene data for the browser plater (`GLCanvas3D` volumes / `3DBed`):
 //! project or STL meshes as flat buffers plus JSON metadata.
 
+mod stl;
+
 use std::collections::BTreeMap;
 
 use ares_core::{
-    FilamentOptions, Model, Point3d, PrinterOptions, ProcessOptions, Project, ProjectInstance,
+    FilamentOptions, Point3d, PrinterOptions, ProcessOptions, Project, ProjectInstance,
     ProjectObject, ProjectRuntimeOptions, ProjectVolumeType, SliceError, Transform3d,
 };
 use serde::Serialize;
@@ -38,6 +40,15 @@ struct SceneObject<'a> {
     mm_painted: bool,
     /// `ModelObject::is_cut`: valid cut information is attached.
     is_cut: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    layer_ranges: Vec<SceneLayerRange>,
+}
+
+/// `ModelObject::layer_config_ranges`, without the settings.
+#[derive(Serialize)]
+struct SceneLayerRange {
+    limits: [f64; 2],
+    filament: Option<i32>,
 }
 
 #[derive(Serialize)]
@@ -158,7 +169,7 @@ pub fn scene_from_bytes(input: &[u8]) -> Result<SceneData, SliceError> {
                 .map(|project| cad_scene(&project, "step"))
         }
         ares_core::InputFormat::Stl | ares_core::InputFormat::Unknown => {
-            ares_core::load_model(input).map(|model| model_scene(&model))
+            ares_core::load_model(input).map(|model| stl::model_scene(&model))
         }
     }
 }
@@ -260,6 +271,14 @@ fn pack_project_scene(
                 used_filaments: used_filaments(project, object),
                 mm_painted: object.volumes().iter().any(|volume| volume.is_mm_painted()),
                 is_cut: object.is_cut(),
+                layer_ranges: object
+                    .layer_config_ranges()
+                    .iter()
+                    .map(|range| SceneLayerRange {
+                        limits: [range.min_z(), range.max_z()],
+                        filament: range.filament(),
+                    })
+                    .collect(),
             }
         })
         .collect();
@@ -309,63 +328,6 @@ pub(crate) fn instance_identity(instance: &ProjectInstance) -> [u32; 3] {
         instance.instance_id(),
         instance.saved_identify_id().unwrap_or(0),
     ]
-}
-
-fn model_scene(model: &Model) -> SceneData {
-    let positions = model
-        .triangles()
-        .iter()
-        .flat_map(|triangle| triangle.vertices().iter())
-        .flat_map(|vertex| [vertex.x, vertex.y, vertex.z])
-        .collect::<Vec<_>>();
-    let vertex_count = positions.len() / 3;
-    let identity = column_major(Transform3d::IDENTITY);
-    let metadata = SceneMetadata {
-        format: "stl",
-        substituted_settings: Vec::new(),
-        filament_slots: None,
-        objects: vec![SceneObject {
-            id: 1,
-            name: "model",
-            filament: None,
-            enable_support: None,
-            options: BTreeMap::new(),
-            volumes: vec![SceneVolume {
-                id: 0,
-                name: "model",
-                volume_type: volume_type_name(ProjectVolumeType::ModelPart),
-                filaments: SceneVolumeFilaments {
-                    filament: None,
-                    effective_filament: 1,
-                    paint_timestamp: 0,
-                },
-                matrix: identity,
-                vertex_offset: 0,
-                vertex_count,
-                index_offset: 0,
-                index_count: vertex_count,
-                splittable: model.is_splittable(),
-                is_cut_connector: false,
-            }],
-            instances: vec![SceneInstance {
-                id: [1, 0, 0],
-                printable: true,
-                auto_drop: true,
-                matrix: identity,
-            }],
-            used_filaments: vec![1],
-            mm_painted: false,
-            is_cut: false,
-        }],
-        plates: Vec::new(),
-        settings: None,
-    }
-    .to_json();
-    SceneData {
-        metadata,
-        positions,
-        indices: (0..vertex_count as u32).collect(),
-    }
 }
 
 fn volume_type_name(volume_type: ProjectVolumeType) -> &'static str {

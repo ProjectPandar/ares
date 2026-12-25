@@ -20,6 +20,7 @@ mod filament;
 mod flushing_volumes;
 mod grouping;
 mod sequences;
+mod settings_clipboard;
 pub use flushing_volumes::recalculate_flushing_volumes;
 mod extruder_switch;
 mod import;

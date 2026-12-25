@@ -1,31 +1,35 @@
 //! Clipboard copy, cut, paste and group clone of the plater session
 //! (`docs/architecture/web-plate-copy-paste.md`).
 
-use ares_core::SliceError;
 use ares_core::plater::Clipboard;
+use ares_core::{SettingsClipboard, SliceError};
 use wasm_bindgen::prelude::*;
 
 use super::{PlaterSession, SettingsJson, js_error};
 
-/// The selection clipboard (`Selection::m_clipboard`, `GUI/Selection.hpp:113-140`).
+/// The selection clipboard (`Selection::m_clipboard`, `GUI/Selection.hpp:113-140`) and the object
+/// list's (`ObjectList::m_clipboard`, `GUI_ObjectList.hpp:120-138`).
 #[wasm_bindgen]
+#[derive(Default)]
 pub struct PlaterClipboard {
     clipboard: Clipboard,
+    pub(super) settings: SettingsClipboard,
 }
 
 #[wasm_bindgen]
 impl PlaterClipboard {
     #[wasm_bindgen(constructor)]
     pub fn new() -> Self {
-        Self {
-            clipboard: Clipboard::default(),
-        }
+        Self::default()
     }
 }
 
-impl Default for PlaterClipboard {
-    fn default() -> Self {
-        Self::new()
+impl PlaterClipboard {
+    /// The clipboard for a copy of objects or parts, which forgets copied settings and ranges
+    /// (`ObjectList::copy_to_clipboard`, `GUI_ObjectList.cpp:1783-1801`).
+    fn selection(&mut self) -> &mut Clipboard {
+        self.settings = SettingsClipboard::default();
+        &mut self.clipboard
     }
 }
 
@@ -79,7 +83,7 @@ impl PlaterSession {
     ) -> Result<(), JsValue> {
         let selection = selection_pairs(selection)?;
         self.session
-            .copy_objects(&selection, &mut clipboard.clipboard)
+            .copy_objects(&selection, clipboard.selection())
             .map_err(js_error)
     }
 
@@ -92,7 +96,7 @@ impl PlaterSession {
     ) -> Result<(), JsValue> {
         let selection = selection_pairs(selection)?;
         self.session
-            .cut_objects(&selection, &mut clipboard.clipboard)
+            .cut_objects(&selection, clipboard.selection())
             .map_err(js_error)
     }
 
@@ -120,7 +124,7 @@ impl PlaterSession {
     ) -> Result<(), JsValue> {
         let selection = selection_triples(selection)?;
         self.session
-            .copy_parts(&selection, &mut clipboard.clipboard)
+            .copy_parts(&selection, clipboard.selection())
             .map_err(js_error)
     }
 
@@ -133,7 +137,7 @@ impl PlaterSession {
     ) -> Result<(), JsValue> {
         let selection = selection_triples(selection)?;
         self.session
-            .cut_parts(&selection, &mut clipboard.clipboard)
+            .cut_parts(&selection, clipboard.selection())
             .map_err(part_error)
     }
 
