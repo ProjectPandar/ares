@@ -305,7 +305,7 @@ pub(super) fn apply_plate(
     let report_config = if assembly_settings_applied {
         base_report_config
     } else {
-        ReportConfig::from_settings(&resolved.views.full, triangle_count, sliced_count)
+        ReportConfig::from_views(&resolved.views, triangle_count, sliced_count)
     };
     Ok(AppliedPlate {
         project,

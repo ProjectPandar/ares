@@ -380,6 +380,12 @@ macro_rules! declare_option_group {
             }
         }
 
+        impl $crate::options::default_tolerance::PrintDefaults for $group {
+            fn keep_print_defaults(&mut self) {
+                $($crate::options::default_tolerance::keep(&mut self.$field, $default);)*
+            }
+        }
+
         impl $builder {
             pub(crate) fn resolve(self) -> $group {
                 $group {
