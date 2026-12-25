@@ -25,11 +25,14 @@ const GCODES_KEY_SET: [&str; 12] = [
 ];
 const MACHINE_GCODES: &[&str] = GCODES_KEY_SET.split_at(10).0;
 
+use columns::drop_compatible_printers;
+mod columns;
 mod resolved;
 mod system_names;
 pub(crate) use system_names::SystemNames;
 pub(super) use system_names::printable_size;
 
+pub(in crate::profiles) use columns::strings;
 pub(in crate::profiles) use resolved::{resolved_preset_config, system_config};
 
 pub(super) fn is_gcode_key(key: &str) -> bool {
@@ -51,9 +54,7 @@ pub(super) fn refresh(
     let names = strings(project, "filament_settings_id");
     let inherited = SystemNames::from_raw(project)?;
     let columns = "different_settings_to_system";
-    let dirty = strings(project, columns);
-    let mut dirty_out = dirty.clone();
-    let mut dirty_changed = false;
+    let mut dirty = strings(project, columns);
     // Replacement bookkeeping must not turn a keep-project refresh into an opt-in refresh.
     let has_dirty = |keys: &[String]| keys.iter().any(|entry| !entry.is_empty());
     let refresh_unlisted = uptodate
@@ -70,6 +71,10 @@ pub(super) fn refresh(
         }
         RefreshScope::Filaments(loaded) => loaded.map(|loaded| &loaded.settings.project.preset),
     };
+    let mut dirty_changed = uptodate
+        && supplied.is_none_or(|p| p.print_settings_id.0.is_empty())
+        && drop_compatible_printers(&mut dirty)?;
+    let mut dirty_out = dirty.clone();
     for (kind, identity_key, slot, replaced) in [
         (
             ProfileKind::Machine,
@@ -292,23 +297,6 @@ pub(in crate::profiles) fn normalize_authored_thumbnails(
         authored.get("thumbnails").unwrap().clone(),
     );
     Ok(())
-}
-
-pub(in crate::profiles) fn strings(raw: &ProjectSettingsRaw, key: &str) -> Vec<String> {
-    let Some(value) = raw.get(key) else {
-        return Vec::new();
-    };
-    match value {
-        RawConfigValue::List(values) => values
-            .iter()
-            .map(|value| match value {
-                RawConfigValue::Text(text) => text.clone(),
-                other => other.token().unwrap_or_default(),
-            })
-            .collect(),
-        RawConfigValue::Text(text) => vec![text.clone()],
-        _ => Vec::new(),
-    }
 }
 
 pub(super) fn authored_dirty_keys(
