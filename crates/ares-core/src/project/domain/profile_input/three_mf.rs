@@ -275,11 +275,10 @@ impl Project {
             .resolve();
         // CLI bed recentering requires the final positional `is_bbl_3mf`
         // (`OrcaSlicer.cpp:1740,4426`), which a later fresh input resets.
-        let saved_bed = if full_fff_config.is_none() && cli_bbl_3mf {
-            project.capture_cli_refresh_bed()
-        } else {
-            None
-        };
+        if full_fff_config.is_none() && cli_bbl_3mf && project.cli_saved_bed.is_none() {
+            project.cli_saved_bed =
+                project.capture_cli_refresh_bed(&project.documents.project_settings_raw);
+        }
         // OrcaSlicer.cpp:1640 chooses importer membership before placement.
         project.prepare_import_scope(plate);
         project.settings = resolved;
@@ -289,8 +288,8 @@ impl Project {
         if project.merged_saved_first {
             project = crate::plater::reload_slice_plate_membership(project);
         }
-        if let Some(bed) = saved_bed {
-            project = bed.recenter(project, plate, profile.enable_timelapse)?;
+        if cli_bbl_3mf {
+            project = project.recenter_cli_once(plate, profile.enable_timelapse)?;
         }
         // The plater keeps the key; the CLI creates it only for a BBL-family 3MF.
         let upward = full_fff_config.is_some() || project.documents.bbl_family_3mf;

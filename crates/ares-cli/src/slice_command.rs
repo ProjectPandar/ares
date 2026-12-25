@@ -24,34 +24,7 @@ pub(super) async fn run(
     #[cfg(target_os = "linux")]
     let missing_output = slice_plates::output_directory(args)
         .map_or_else(|| args.output().to_owned(), |dir| dir.join("plate_1.gcode"));
-    #[cfg(not(target_os = "linux"))]
-    let missing_output = args.output().to_owned();
-    if args.inputs.len() > 1 {
-        // OrcaSlicer.cpp:1724-1740 checks and loads one positional file before
-        // inspecting the next; an earlier damaged model beats a later missing one.
-        for input in &args.inputs {
-            if !input.exists() {
-                return Err(CliFailure::missing_input(
-                    input,
-                    #[cfg(target_os = "linux")]
-                    &missing_output,
-                ));
-            }
-            let bytes = fs::read(input)?;
-            ensure_supported_input(input)?;
-            let filename = input
-                .file_name()
-                .and_then(|name| name.to_str())
-                .unwrap_or_default();
-            crate::project_checks::admit_leading_input(
-                &bytes,
-                filename,
-                input,
-                (args.allow_newer_file, false),
-                (&missing_output, &missing_output, &args.inputs),
-            )?;
-        }
-    } else if let Some(input) = args.inputs.first()
+    if let Some(input) = args.inputs.first()
         && !input.exists()
     {
         return Err(CliFailure::missing_input(
@@ -140,6 +113,7 @@ pub(super) async fn run(
         .project_actions
         .context(ares_core::SlicerContext::new(0))
         .with_allow_mix_temp(args.allow_mix_temp)
+        .with_cli_load_placement(true)
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
     if let Some(session) = &mut plugin_session {
         context = context.with_plugin_session(session);
