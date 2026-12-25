@@ -26,16 +26,14 @@ fn print_override_admitted_across_export_stl_info_and_inspect_mesh() {
         compare_parity(
             &runner,
             &format!("saved-{label}-lh"),
-            action,
-            override_opts,
+            (action, override_opts),
             std::slice::from_ref(&saved),
             0,
         );
         compare_parity(
             &runner,
             &format!("plain-{label}-lh"),
-            action,
-            override_opts,
+            (action, override_opts),
             std::slice::from_ref(&plain),
             0,
         );
@@ -52,8 +50,7 @@ fn print_override_admitted_across_export_stl_info_and_inspect_mesh() {
         compare_parity(
             &runner,
             &format!("inspect-mesh-positional-{tag}"),
-            &["--inspect-mesh", "1"],
-            opts,
+            (&["--inspect-mesh", "1"], opts),
             std::slice::from_ref(&saved),
             253,
         );
@@ -71,16 +68,14 @@ fn invalid_technology_and_config_values_match_native_across_routes() {
         compare_parity(
             &runner,
             &format!("{label}-sla"),
-            action,
-            &["--printer-technology", "SLA"],
+            (action, &["--printer-technology", "SLA"]),
             std::slice::from_ref(&saved),
             249,
         );
         compare_parity(
             &runner,
             &format!("{label}-nozzle-zero"),
-            action,
-            &["--nozzle-diameter", "0"],
+            (action, &["--nozzle-diameter", "0"]),
             std::slice::from_ref(&saved),
             254,
         );
@@ -114,8 +109,7 @@ fn stl_export_admits_non_slicing_and_refresh_options() {
             compare_parity(
                 &runner,
                 &format!("saved-{action_label}-{opt_label}"),
-                action,
-                opts,
+                (action, opts),
                 std::slice::from_ref(&saved),
                 0,
             );
@@ -123,16 +117,14 @@ fn stl_export_admits_non_slicing_and_refresh_options() {
         compare_parity(
             &runner,
             &format!("plain-{action_label}-tl-upt"),
-            action,
-            &["--enable-timelapse", "--uptodate"],
+            (action, &["--enable-timelapse", "--uptodate"]),
             std::slice::from_ref(&plain),
             0,
         );
         compare_parity(
             &runner,
             &format!("stl-{action_label}-tl-upt"),
-            action,
-            &["--enable-timelapse", "--uptodate"],
+            (action, &["--enable-timelapse", "--uptodate"]),
             std::slice::from_ref(&cube),
             0,
         );
@@ -157,8 +149,7 @@ fn object_count_and_scale_refusals_match_native_across_routes() {
             compare_parity(
                 &runner,
                 &format!("{label}-{opt_label}"),
-                action,
-                opts,
+                (action, opts),
                 std::slice::from_ref(&saved),
                 code,
             );
