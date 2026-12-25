@@ -24,6 +24,8 @@ pub(crate) struct DiagnosticLog {
     logfile: Option<OsString>,
     #[arg(skip)]
     file: Option<fs::File>,
+    #[arg(skip)]
+    embedded_settings_parse_error_logged: bool,
 }
 
 impl DiagnosticLog {
@@ -32,6 +34,7 @@ impl DiagnosticLog {
             debug: 0,
             logfile: None,
             file: None,
+            embedded_settings_parse_error_logged: false,
         }
     }
 
@@ -40,6 +43,7 @@ impl DiagnosticLog {
             debug: 1,
             logfile: None,
             file: None,
+            embedded_settings_parse_error_logged: false,
         }
     }
 
@@ -283,6 +287,10 @@ impl DiagnosticLog {
     }
 
     pub(crate) fn embedded_settings_parse_error(&mut self, reason: &str) {
+        if self.embedded_settings_parse_error_logged {
+            return;
+        }
+        self.embedded_settings_parse_error_logged = true;
         let path = settings_backup_path();
         self.error(format_args!(
             "load_from_json: parse {} got a nlohmann::detail::parse_error, reason = {reason}",

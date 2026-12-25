@@ -116,3 +116,16 @@ fn model_detail(error: &SliceError, ext: &str) -> String {
         _ => "Loading of a model file failed.".to_owned(),
     }
 }
+
+pub(super) fn is_unopenable_3mf(error: &SliceError) -> bool {
+    let SliceError::ModelRead(inner) = error else {
+        return false;
+    };
+    matches!(inner.as_ref(), SliceError::EmptyInput)
+        || matches!(
+            inner.as_ref(),
+            SliceError::InvalidInput(message)
+                if message.starts_with("invalid project archive:")
+                    && !message.starts_with("invalid project archive: entry ")
+        )
+}

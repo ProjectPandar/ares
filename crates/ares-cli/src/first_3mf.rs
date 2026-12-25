@@ -8,7 +8,7 @@ use ares_core::{CliModel, CliPresetProject, SliceError, SlicerContext};
 use crate::failure::{CliFailure, mixed_filament_load_failure, slice_error_to_failure};
 
 mod models;
-use models::{input_name, load_input_model, read_input};
+use models::{input_name, is_unopenable_3mf, load_input_model, read_input};
 
 /// One positional input loaded once by admission.
 pub(super) struct LoadedInput {
@@ -301,6 +301,11 @@ fn admit_first(
             }
             Ok(project) => project,
             Err(error) => {
+                if let Some(diagnostics) = diagnostics
+                    && is_unopenable_3mf(&error)
+                {
+                    diagnostics.cannot_open_file(first);
+                }
                 let path = report.unwrap_or_else(|| Path::new("result.json"));
                 let failure = match error {
                     SliceError::ModelRead(_) if !legacy_model_read => {
@@ -337,6 +342,9 @@ fn admit_first(
     if let Some(diagnostics) = diagnostics
         && let Some(loaded) = project.project()
     {
+        if let Some(reason) = loaded.embedded_settings_parse_error() {
+            diagnostics.embedded_settings_parse_error(reason);
+        }
         for _ in 0..loaded.failed_convex_hull_count() {
             diagnostics.convex_hull_failed();
         }
