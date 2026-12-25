@@ -9,7 +9,10 @@ use std::{
 
 use serde_json::json;
 
-use super::route_harness::{parity_fixture, preset_paths, run_ares, run_native};
+use super::{
+    route_harness::{parity_fixture, preset_paths, run_ares, run_native},
+    square_stl,
+};
 use crate::{
     case_support::{
         export_3mf::{archive_members, compare_archive_members},
@@ -126,8 +129,14 @@ fn assemble_list_export_3mf_two_plates_matches_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
+    let dir = tempfile::Builder::new()
+        .prefix("assemble-list-3mf-two-mesh-")
+        .tempdir()
+        .unwrap();
+    let prism_path = dir.path().join("prism14.stl");
+    fs::write(&prism_path, square_stl([-7.0, -7.0], 14.0, 8.0)).unwrap();
     let cube = fixture_path("cube10.stl");
-    let overhang = fixture_path("overhang.stl");
+    let prism = prism_path.display().to_string();
     let list = json!({
         "plates": [
             {
@@ -145,7 +154,7 @@ fn assemble_list_export_3mf_two_plates_matches_native() {
                 "plate_name": "Plate 2",
                 "need_arrange": false,
                 "objects": [{
-                    "path": overhang,
+                    "path": prism,
                     "count": 1,
                     "filaments": [1],
                     "pos_x": [120],
