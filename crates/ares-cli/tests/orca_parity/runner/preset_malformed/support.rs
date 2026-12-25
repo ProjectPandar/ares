@@ -201,16 +201,28 @@ pub(crate) fn check_edits(
     edits: &[(&str, &str, Value)],
     route: &[&str],
 ) {
+    check_edits_fixture(
+        runner,
+        root,
+        label,
+        ("tests/parity/interface-shells/two-region-prism.3mf", edits),
+        route,
+    );
+}
+
+pub(crate) fn check_edits_fixture(
+    runner: &OrcaRunner,
+    root: &Path,
+    label: &str,
+    (fixture, edits): (&str, &[(&str, &str, Value)]),
+    route: &[&str],
+) {
     let native = root.join(label).join("native");
     let ares = root.join(label).join("ares");
     for dir in [&native, &ares] {
         fs::create_dir_all(dir).unwrap();
         copy_presets(dir);
-        fs::copy(
-            repo_root().join("tests/parity/interface-shells/two-region-prism.3mf"),
-            dir.join("input.3mf"),
-        )
-        .unwrap();
+        fs::copy(repo_root().join(fixture), dir.join("input.3mf")).unwrap();
         for (file, key, value) in edits {
             mutate(dir, (file, key, value.clone()));
         }
