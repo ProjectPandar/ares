@@ -187,6 +187,7 @@ pub(crate) fn split_third_party_copies(
                 volume.name.clone_from(&copied.name);
                 volume.region_overrides = Default::default();
                 volume.source_provenance = Default::default();
+                volume.other_options = Vec::new();
             }
             copies.push((source_id, next_id, copied, label));
             next_id = next_id.saturating_add(1);

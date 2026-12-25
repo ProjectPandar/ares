@@ -49,6 +49,8 @@ pub(crate) use plate_selection::{
     CliPlatePlacement, compute_colum_count, plate_dimensions, plate_origin_at,
 };
 mod mesh_keys;
+mod precise_seam;
+pub use precise_seam::PreciseSeamType;
 mod preset_refresh;
 mod print_info;
 mod profile_input;
@@ -241,44 +243,6 @@ pub enum ProjectVolumeType {
     SupportBlocker,
 }
 
-// Model.cpp:2924-2935 type strings; stored on the volume beside its
-// ParameterModifier type (bbs_3mf.cpp:8343-8347 writes the base type
-// as the subtype and the seam type as metadata).
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum PreciseSeamType {
-    Center,
-    Left,
-    Right,
-    Enforced,
-    Blocked,
-    Neutral,
-}
-
-impl PreciseSeamType {
-    pub(crate) fn from_wire(value: &str) -> Option<Self> {
-        Some(match value {
-            "precise_seam_center" => Self::Center,
-            "precise_seam_left" => Self::Left,
-            "precise_seam_right" => Self::Right,
-            "precise_seam_enforced" => Self::Enforced,
-            "precise_seam_blocked" => Self::Blocked,
-            "precise_seam_neutral" => Self::Neutral,
-            _ => return None,
-        })
-    }
-
-    pub(crate) fn wire(self) -> &'static str {
-        match self {
-            Self::Center => "precise_seam_center",
-            Self::Left => "precise_seam_left",
-            Self::Right => "precise_seam_right",
-            Self::Enforced => "precise_seam_enforced",
-            Self::Blocked => "precise_seam_blocked",
-            Self::Neutral => "precise_seam_neutral",
-        }
-    }
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectVolume {
     source_model_path: String,
@@ -294,6 +258,8 @@ pub struct ProjectVolume {
     mesh_preparation: shared_mesh::MeshPreparation,
     stl_conversion: Option<(StlUnit, [f32; 3])>,
     pub(in crate::project) source_provenance: super::model_settings::SourceProvenance,
+    /// Known options that `region_overrides` has no field for, as loaded.
+    pub(in crate::project) other_options: Vec<super::model_settings::Metadata>,
     pub(in crate::project) emboss_shape: Option<EmbossShape>,
     pub(in crate::project) text_configuration: Option<TextConfiguration>,
 }
@@ -332,6 +298,7 @@ impl ProjectVolume {
             region_overrides: metadata.2,
             source_transform: metadata.3,
             source_provenance: super::model_settings::SourceProvenance::default(),
+            other_options: Vec::new(),
             emboss_shape: None,
             text_configuration: None,
         }
