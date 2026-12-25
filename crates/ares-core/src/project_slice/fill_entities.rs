@@ -21,7 +21,6 @@ mod origin_aligned;
 mod plane_path;
 mod plugin;
 pub(in crate::project_slice) mod quartercubic;
-mod simplify;
 mod spiral_inset;
 pub(in crate::project_slice) mod stars;
 mod surface;
@@ -195,7 +194,7 @@ fn prepare_object_layers<const FINISH: bool>(
         let layer_count = plan.layers.len();
         let mut combined = crate::parallel::par_range_map_try(2 * layer_count, cancel, |task| {
             if task < layer_count {
-                let mut output = generate::generate_layer(
+                generate::generate_layer(
                     external,
                     object_index,
                     task,
@@ -205,9 +204,7 @@ fn prepare_object_layers<const FINISH: bool>(
                         (lightning_ref, adaptive_fields),
                         grid_bounds,
                     ),
-                )?;
-                finish::simplify_only(&mut output, external);
-                Ok(output)
+                )
             } else {
                 finish::ironing_only(
                     external,
@@ -276,15 +273,6 @@ fn move_thin_fills(
                 .push(thin_start..layer.thin_fills.len());
         }
     }
-}
-
-pub(in crate::project_slice) fn simplify_before_ordering(
-    arc_fitting: crate::ArcFittingMode,
-    spiral_mode: bool,
-    is_sparse_infill: bool,
-) -> bool {
-    // LayerRegion.cpp (345efec64c7b):1104-1112.
-    !arc_fitting.fits(is_sparse_infill) || spiral_mode
 }
 
 fn layer_options<'a>(
