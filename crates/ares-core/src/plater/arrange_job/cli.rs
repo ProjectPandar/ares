@@ -165,6 +165,12 @@ fn arrange_cli_all_impl(
         .map(|(context, overrides)| super::prepared_full_config(&project, context, overrides))
         .transpose()?;
     let mut session = PlaterSession::with_project(Vec::new(), project);
+    if saved_project {
+        // PartPlate.cpp:8690 / OrcaSlicer.cpp:4701: rebuild geometric membership before CLI arrange.
+        session
+            .plates
+            .reload_all_objects(&Model(&mut session.project));
+    }
     session.cli_arrange = true;
     let settings = cli_settings_with_options(&session, options);
     session.arrange_job(
@@ -176,16 +182,6 @@ fn arrange_cli_all_impl(
             prepared_full: prepared_full.as_ref(),
         },
     )?;
-    // PartPlate.cpp:8384–8405 recycles trailing empty plates after reloading membership.
-    while saved_project
-        && session.plates.plates.len() > 1
-        && session.plates.plates.last().unwrap().instances.is_empty()
-    {
-        session.plates.delete_plate(
-            session.plates.plates.len() - 1,
-            &mut Model(&mut session.project),
-        );
-    }
     let edits = session.edits();
     session.project.apply_plater_edits(&edits);
     let orders = session.arrange_orders.clone();
@@ -242,7 +238,7 @@ pub(crate) fn arrange_cli_project_plate(
     let (allow_rotations, allow_multicolor_oneplate, align_to_y_axis) = options;
     let (requested_duplicate_count, skip_objects) = repetitions;
     let has_plate_data = !project.plates().is_empty();
-    let mut base = crate::plater::initialize_slice_plates(project);
+    let mut base = crate::plater::reload_slice_plate_membership(project);
     let index = base
         .plates()
         .iter()
