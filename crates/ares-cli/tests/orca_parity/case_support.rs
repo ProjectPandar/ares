@@ -138,6 +138,8 @@ mod export_3mf_sliced_rejection;
 #[path = "startup_fan_initial_tool.rs"]
 mod startup_fan_initial_tool;
 
+#[path = "assembled_part_brim.rs"]
+mod assembled_part_brim;
 #[path = "cli_assemble.rs"]
 mod cli_assemble;
 #[path = "seam_paint.rs"]
