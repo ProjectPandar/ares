@@ -3,6 +3,8 @@ use std::{fs, path::Path};
 use super::super::direct_stl_slice::{inventory, normalized_gcode, normalized_report};
 use super::{GCODE, OrcaRunner, SETTINGS, STL, compare_sliced_archives, invoke, read_members};
 
+#[path = "plain_and_multi_stl.rs"]
+mod plain_and_multi_stl;
 #[path = "stl_print_options.rs"]
 mod stl_print_options;
 
