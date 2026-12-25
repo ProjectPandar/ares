@@ -139,13 +139,7 @@ fn check<'a>(
     for (index, copies) in schedule.instances.iter().enumerate() {
         let source = sources.len();
         sources.push(collect::object(&objects[index], &traversal.objects[index]));
-        sources.push(collect::support(
-            &support[index],
-            schedule
-                .raft
-                .as_ref()
-                .map(|raft| (raft.plans[index].as_slice(), raft.layers[index].as_slice())),
-        ));
+        sources.push(collect::support(&support[index]));
         let source_index = traversal.objects[index]
             .predecessor
             .predecessor

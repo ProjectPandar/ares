@@ -50,6 +50,7 @@ pub(super) struct PathProperties<'a> {
     pub(super) height: f32,
     pub(super) feature: &'static str,
     pub(super) is_perimeter: bool,
+    pub(super) is_support: bool,
     pub(super) end_clip: f64,
     pub(super) fitting: &'a [FittedMove],
     pub(super) slope: Option<super::scarf::Slope>,
@@ -335,6 +336,18 @@ pub(super) fn for_fill(role: ExtrusionRole) -> &'static str {
     }
 }
 
+impl PathProperties<'_> {
+    /// `extrude_support` and `extrude_infill` describe the shared ironing
+    /// feature differently (`GCode.cpp:9012-9016`).
+    pub(super) fn description_feature(&self) -> &'static str {
+        if self.is_support && self.feature == "Ironing" {
+            "Support ironing"
+        } else {
+            self.feature
+        }
+    }
+}
+
 /// The extrude descriptions upstream passes per entity family
 /// (`GCode.cpp:6144/6160/4438/4503`); only emitted under `gcode_comments`.
 pub(super) fn feature_description(feature: &str) -> &'static str {
@@ -343,8 +356,10 @@ pub(super) fn feature_description(feature: &str) -> &'static str {
         "Brim" => "brim",
         "Inner wall" | "Outer wall" | "Overhang wall" => "perimeter",
         "Ironing" => "ironing",
+        "Support ironing" => "support ironing",
         "Support" => "support material",
         "Support interface" => "support material interface",
+        "Support transition" => "support transition",
         _ => "infill",
     }
 }
@@ -367,8 +382,10 @@ pub(super) fn feature_comment_line_end(gcode_comments: bool, feature: &str) -> &
         "Overhang wall" => b" ; perimeter (bridge)\n",
         "Bridge" | "Internal Bridge" => b" ; infill (bridge)\n",
         "Ironing" => b" ; ironing\n",
+        "Support ironing" => b" ; support ironing\n",
         "Support" => b" ; support material\n",
         "Support interface" => b" ; support material interface\n",
+        "Support transition" => b" ; support transition\n",
         "Skirt" => b" ; skirt\n",
         "Brim" => b" ; brim\n",
         _ => b" ; infill\n",

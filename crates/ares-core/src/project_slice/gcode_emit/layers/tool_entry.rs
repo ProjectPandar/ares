@@ -6,8 +6,7 @@ use super::super::{
     SliceError, brim::BrimPlan, motion, object::ObjectLabels, spiral_vase, timelapse,
 };
 use super::{
-    belt_brim, brim_emit, entry_builder::EntryBuilder, object_entry, raft_entry, support_entry,
-    tool_buckets,
+    belt_brim, brim_emit, entry_builder::EntryBuilder, object_entry, support_entry, tool_buckets,
 };
 use crate::{
     geometry::ExPolygon,
@@ -23,7 +22,6 @@ pub(super) struct Input<'a, 'b> {
     pub(super) pass: tool_buckets::Pass,
     pub(super) purging_finished: bool,
     pub(super) support_layers: &'a mut [Vec<InstalledSupportLayer>],
-    pub(super) raft: &'a Option<super::RaftSchedule>,
     pub(super) labels: &'a [Vec<Option<ObjectLabels>>],
     pub(super) emit_labels: bool,
     pub(super) traditional_interlude: bool,
@@ -57,7 +55,6 @@ pub(super) fn emit(
         pass,
         purging_finished,
         support_layers,
-        raft,
         labels,
         emit_labels,
         traditional_interlude,
@@ -95,7 +92,6 @@ pub(super) fn emit(
     let entry = &bucket.source;
     let object_index = entry.object_index;
     let labels = labels[object_index][bucket.instance.copy].as_ref();
-    let raft_index = entry.raft_layer;
     let (source_object_index, _) = traversal.objects[object_index]
         .predecessor
         .predecessor
@@ -110,9 +106,7 @@ pub(super) fn emit(
     // tracking keeps later loops from re-emitting.
     if bucket.sublayer.is_none()
         && visit.first_visit
-        && (entry.object_layer.is_some()
-            || entry.support_layer.is_some()
-            || entry.raft_layer.is_some())
+        && (entry.object_layer.is_some() || entry.support_layer.is_some())
     {
         super::object_skirt::emit(
             output,
@@ -129,9 +123,7 @@ pub(super) fn emit(
                 slices: chunk_slices,
                 spacing: chunk_perimeter_spacing,
                 support_layers,
-                raft,
                 support_layer: entry.support_layer,
-                raft_layer: entry.raft_layer,
                 print_z: layer_z,
             },
         )?;
@@ -215,32 +207,9 @@ pub(super) fn emit(
     }
     // Upstream re-initializes the avoid-crossing boundaries for every
     // instance's layer (`init_layer(*m_layer)` per `instance_to_print`,
-    // `GCode.cpp:7631`), raft/support included.
+    // `GCode.cpp:7631`), support included.
     state.avoid_boundary = None;
     state.path_scratch.containment_cache.clear();
-    // Raft chunks emit the materialized raft layer; the motion
-    // machinery (travel/Z/TYPE/wipe/retract) is identical to the
-    // object path.
-    if let Some(raft_index) = raft_index {
-        let Some(body) = body.as_mut() else {
-            return Ok(());
-        };
-        raft_entry::emit(
-            output,
-            state,
-            (body, visit),
-            raft,
-            traversal,
-            object_index,
-            raft_index,
-            labels,
-            emit_labels,
-            traditional_timelapse,
-            timelapse_context,
-            is_group_end,
-        )?;
-        return Ok(());
-    }
     if let Some(sublayer) = bucket.sublayer {
         return sublayer::emit(
             output,

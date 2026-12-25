@@ -20,8 +20,6 @@ mod object_entry;
 pub(super) mod object_order;
 mod object_skirt;
 mod preamble;
-mod raft_entry;
-mod raft_schedule;
 mod schedule;
 mod skirt_emit;
 mod skirt_schedule;
@@ -35,7 +33,6 @@ mod wrapping;
 
 use entry_builder::EntryBuilder;
 pub(super) use fan_setup::gate as fan_mover_gate;
-pub(super) use raft_schedule::RaftSchedule;
 pub(super) use schedule::Schedule;
 pub(super) use schedule::build as build_schedule;
 
@@ -127,7 +124,6 @@ pub(super) fn append(
         && schedule.tower.is_none();
     let Schedule {
         merged,
-        mut raft,
         print_position,
         instances,
         label_inventory,
@@ -230,10 +226,6 @@ pub(super) fn append(
             tool_ordering: &tool_ordering,
         }]
     };
-    let mut raft_layers = raft
-        .as_mut()
-        .map(|raft| std::mem::take(&mut raft.layers))
-        .unwrap_or_default();
 
     let mut active_phase: Option<usize> = None;
     let mut phase_index = 0usize;

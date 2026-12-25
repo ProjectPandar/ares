@@ -169,7 +169,7 @@ pub(super) fn emit(emission: Emission<'_, '_>) -> Result<(), crate::SliceError> 
                 extrusion::push_feature_comment(
                     output,
                     state.options.gcode_comments,
-                    properties.feature,
+                    properties.description_feature(),
                 );
                 output.push(b'\n');
                 state.x = arc_segment.end.x;

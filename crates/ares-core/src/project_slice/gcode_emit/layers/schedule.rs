@@ -1,13 +1,12 @@
 //! `GCode.cpp::collect_layers_to_print` object/support pairs and plate chunks.
 
-use super::{object::ObjectLabels, raft_schedule};
+use super::object::ObjectLabels;
 use crate::project_slice::belt::brim::BeltBrimPlan;
 
 mod belt_brim;
 mod empty_layers;
 mod object_counts;
 mod pairs;
-mod raft;
 
 const EPSILON: f64 = 1e-4;
 
@@ -16,8 +15,6 @@ pub(in crate::project_slice::gcode_emit) struct LayerToPrint {
     pub(super) object_index: usize,
     pub(super) object_layer: Option<usize>,
     pub(super) support_layer: Option<usize>,
-    // Temporary raft-only adapter; ordinary support owns its raft layers.
-    pub(super) raft_layer: Option<usize>,
     pub(super) belt_prologue: Option<usize>,
 }
 
@@ -28,7 +25,6 @@ pub(in crate::project_slice::gcode_emit) struct Schedule {
     pub(in crate::project_slice::gcode_emit) scoped_orderings:
         Vec<super::super::tool_ordering::ToolOrdering>,
     pub(in crate::project_slice::gcode_emit) merged: Vec<(f64, LayerToPrint)>,
-    pub(in crate::project_slice::gcode_emit) raft: Option<raft_schedule::RaftSchedule>,
     pub(super) print_position: Vec<usize>,
     pub(in crate::project_slice::gcode_emit) instances: Vec<Vec<super::instances::Instance>>,
     pub(in crate::project_slice::gcode_emit) tower: Option<super::super::wipe_tower::Data>,
@@ -91,55 +87,6 @@ pub(in crate::project_slice::gcode_emit) fn build(
     let object_count = objects.len();
     let settings = &traversal.resolved.views.full;
     let belt_printer = settings.printer.remaining.belt_printer.0;
-    let object_options = traversal
-        .objects
-        .iter()
-        .enumerate()
-        .map(|(index, source)| {
-            let source_index = source
-                .predecessor
-                .predecessor
-                .predecessor
-                .predecessor
-                .object
-                .identity()
-                .0;
-            let mut options = traversal
-                .resolved
-                .objects
-                .iter()
-                .find(|object| object.source_object_index == source_index)
-                .expect("print object retains its resolved source")
-                .object
-                .clone();
-            if !support[index].is_empty() {
-                options.raft_layers.0 = 0;
-            }
-            options
-        })
-        .collect::<Vec<_>>();
-    let first_layer_lslices = traversal
-        .objects
-        .iter()
-        .map(|object| object.slices(0))
-        .collect::<Vec<_>>();
-    let slicing_parameters = traversal
-        .objects
-        .iter()
-        .map(|object| object.slicing_parameters())
-        .collect::<Vec<_>>();
-    let raft = raft_schedule::build(
-        (
-            settings,
-            traversal
-                .resolved
-                .nozzle_diameters(&traversal.resolved.applied_filament_map),
-        ),
-        &object_options,
-        &first_layer_lslices,
-        &slicing_parameters,
-        traversal.scale,
-    )?;
     let belt_brim = if belt_printer {
         let shifts = instances
             .iter()
@@ -158,7 +105,6 @@ pub(in crate::project_slice::gcode_emit) fn build(
             .predecessor,
         objects,
         support,
-        raft.as_ref(),
         (&belt_brim, &instances),
     )?;
     let belt_purge = tool_ordering.plan_belt_purge(original, objects, support)?;
@@ -170,6 +116,9 @@ pub(in crate::project_slice::gcode_emit) fn build(
         .predecessor
         .predecessor;
     let settings = &traversal.resolved.views.full;
+    let object_options = (0..object_count)
+        .map(|index| super::super::tool_ordering::object_options(traversal, index))
+        .collect::<Vec<_>>();
     empty_layers::check_print(traversal, &tool_ordering, belt_purge)?;
     tool_ordering.install_tower_support_layers(support);
     let mut merged = Vec::new();
@@ -220,37 +169,13 @@ pub(in crate::project_slice::gcode_emit) fn build(
             traversal,
         );
     }
-    if let Some(raft) = &raft {
-        raw_zs.extend(raft.entries.iter().map(|entry| entry.0));
-        skirt_layers.extend(raft.entries.iter().map(|&(z, object, sentinel)| {
-            let layer = sentinel - raft_schedule::RAFT_SENTINEL_BASE;
-            let has_extrusions = raft.layers[object][layer]
-                .islands
-                .iter()
-                .any(|island| !island.entities.is_empty());
-            super::skirt_schedule::Layer::new(z, false, has_extrusions)
-        }));
-        merged.extend(raft.entries.iter().map(|&(z, object_index, sentinel)| {
-            (
-                z,
-                LayerToPrint {
-                    object_index,
-                    object_layer: None,
-                    support_layer: None,
-                    raft_layer: Some(sentinel - raft_schedule::RAFT_SENTINEL_BASE),
-                    belt_prologue: None,
-                },
-            )
-        }));
-    }
     merged.sort_by(|a, b| a.0.total_cmp(&b.0));
-    empty_layers::check_first_layers(&merged, traversal, objects, support, raft.as_ref())?;
+    empty_layers::check_first_layers(&merged, traversal, objects, support)?;
     let sequential_layer_counts = object_counts::count(object_counts::Input {
         traversal,
         objects,
         support,
         belt_brim: &belt_brim,
-        raft: raft.as_ref(),
         belt: belt_printer,
     });
     // Header/tail m_layer_count uses raw unique Z adjacency, not chunk groups.
@@ -264,7 +189,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
     let warnings = empty_layers::collect(
         &merged,
         traversal,
-        (objects, support, &belt_brim, raft.as_ref()),
+        (objects, support, &belt_brim),
         &object_options,
         context,
     );
@@ -345,12 +270,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
     let scoped_orderings = if scoped_orderings.is_empty()
         && settings.process.print.print_sequence == crate::ProcessPrintSequence::ByObject
     {
-        super::super::tool_ordering::build_sequential(
-            traversal,
-            objects,
-            support,
-            (raft.as_ref(), &belt_brim),
-        )?
+        super::super::tool_ordering::build_sequential(traversal, objects, support, &belt_brim)?
     } else {
         scoped_orderings
     };
@@ -360,7 +280,6 @@ pub(in crate::project_slice::gcode_emit) fn build(
         tool_ordering,
         scoped_orderings,
         merged,
-        raft,
         print_position,
         instances,
         label_inventory,
