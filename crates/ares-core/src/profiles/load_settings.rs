@@ -127,34 +127,20 @@ fn parse_file(
     file: &LoadSettingsFile<'_>,
     sources: Option<&LoadedPresetSources>,
 ) -> Result<(String, ProfileDocument), SliceError> {
-    let (document, typed) = metadata::parse(file.json).map_err(|error| {
+    let (document, typed) = match metadata::parse(file.json).map_err(|error| {
         SliceError::InvalidPresetFile(crate::PresetFileFailure::Message(format!(
             "Loading setting file \"{}\" failed: {error}",
             file.label
         )))
-    })?;
-    match document.fields.get("from") {
-        Some(RawConfigValue::Text(from)) if matches!(from.as_str(), "system" | "User" | "user") => {
-        }
-        Some(RawConfigValue::Text(from)) => {
+    })? {
+        metadata::ParsedPreset::Document(document, typed) => (document, typed),
+        metadata::ParsedPreset::UnsupportedFrom(from) => {
             return Err(SliceError::UnsupportedPresetSource {
                 file: file.label.to_owned(),
-                from: Some(from.clone()),
+                from,
             });
         }
-        Some(_) => {
-            return Err(SliceError::UnsupportedPresetSource {
-                file: file.label.to_owned(),
-                from: None,
-            });
-        }
-        None => {
-            return Err(SliceError::UnsupportedPresetSource {
-                file: file.label.to_owned(),
-                from: Some(String::new()),
-            });
-        }
-    }
+    };
     if !typed {
         let system = super::catalog::document_text(&document, "from") == "system";
         let kind = sources

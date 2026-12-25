@@ -317,7 +317,10 @@ pub(super) fn sources_for_slice(
     })?;
     for (index, file) in files.enumerate() {
         match file.config_type(&sources) {
-            Err(error @ SliceError::PresetAdmission(_)) => return Err(slice_failure(error)),
+            Err(
+                error @ (SliceError::PresetAdmission(_)
+                | SliceError::UnsupportedPresetSource { .. }),
+            ) => return Err(slice_failure(error)),
             Ok(kind) if index >= settings.len() && kind != "filament" => {
                 if let Some(log) = log {
                     log.unknown_config_type_in_filaments(&kind, file.label);
