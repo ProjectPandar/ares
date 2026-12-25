@@ -42,11 +42,12 @@ pub(super) fn import_models(
 pub(super) async fn export_stl(
     (filename, mut models, repair): (&str, Vec<ImportedStl>, bool),
     (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
-    (selection, placement, orient, arrange, uptodate): (
+    (selection, placement, orient, arrange, uptodate, enable_timelapse): (
         Option<i32>,
         ares_core::Placement,
         bool,
         &DirectArrangeArgs,
+        bool,
         bool,
     ),
     (sliced_plate, completed, loose_gcode, log): (
@@ -118,6 +119,7 @@ pub(super) async fn export_stl(
                     selection.unwrap_or(0) as u32,
                 ),
                 stl_context(arrange, slice_options, custom_gcodes)
+                    .with_enable_timelapse(enable_timelapse)
                     .with_cli_slicedata_fallback(&log_slicedata),
                 false,
             ) {
@@ -186,6 +188,7 @@ pub(super) async fn export_stl(
         ),
         GenerationMetadata::default(),
         stl_context(arrange, slice_options, custom_gcodes)
+            .with_enable_timelapse(enable_timelapse)
             .with_cli_slicedata_fallback(&log_slicedata),
     )
     .await

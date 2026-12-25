@@ -127,6 +127,7 @@ pub(super) async fn run_direct(
             let project = ares_core::CliUnsliced3mf::admit_many(&refs)
                 .map_err(|error| import_error(error, &args.inputs))?
                 .with_min_save(args.min_save)
+                .with_enable_timelapse(args.enable_timelapse)
                 .with_model_metadata(&args.model_metadata());
             warnings.record(&args.inputs[0], &version_report, project.substitutions());
             Some(project.with_volume_repair(args.repair == Some(true)))
@@ -135,6 +136,7 @@ pub(super) async fn run_direct(
             let project = ares_core::CliUnsliced3mf::admit(input, filename)
                 .map_err(|error| import_error(error, &args.inputs))?
                 .with_min_save(args.min_save)
+                .with_enable_timelapse(args.enable_timelapse)
                 .with_model_metadata(&args.model_metadata());
             warnings.record(&args.inputs[0], &version_report, project.substitutions());
             Some(project.with_volume_repair(args.repair == Some(true)))
@@ -211,6 +213,7 @@ pub(super) async fn run_direct(
                         orient_stl,
                         &args.arrange,
                         args.uptodate,
+                        args.enable_timelapse,
                     ),
                     (
                         &mut sliced_plate,
