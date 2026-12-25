@@ -229,6 +229,7 @@ impl<'a> CliUnsliced3mf<'a> {
             arrange_forced: arrange.0,
             arrange_disabled: arrange.1,
             align_to_y_axis: None,
+            allow_multicolor_oneplate: arrange.3,
             orient,
             repair: self.repair,
             transforms: &self.transforms,

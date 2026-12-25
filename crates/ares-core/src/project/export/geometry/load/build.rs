@@ -282,8 +282,12 @@ pub(in crate::project::export) fn finish_plain_load(
         )?;
         crate::plater::arrange_cli_plain_project_with_order(
             project,
-            options.allow_rotations,
-            options.align_to_y_axis,
+            crate::project::assembly::AssemblyArrangeOptions {
+                allow_rotations: options.allow_rotations,
+                align_to_y_axis: options.align_to_y_axis,
+                allow_multicolor_oneplate: options.allow_multicolor_oneplate,
+                ..Default::default()
+            },
             Some((&preparation, &overrides)),
         )?
     } else {
