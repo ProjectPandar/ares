@@ -180,6 +180,9 @@ mod spiral_vase_smooth;
 #[path = "sweep_parity/wipe_tower_cone_brim.rs"]
 mod wipe_tower_cone_brim;
 
+#[path = "sweep_parity/seam_query_unscaled_float.rs"]
+mod seam_query_unscaled_float;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
