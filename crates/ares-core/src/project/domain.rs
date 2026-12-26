@@ -365,4 +365,12 @@ impl ProjectVolume {
         self.mesh_preparation.component = component;
         self.mesh_preparation.key = key;
     }
+
+    /// Rebinds `mesh_preparation` to this volume's already-normalized live frame and unique id
+    /// while preserving `source_shift` (`ModelVolume::Source::mesh_offset`, `Model.cpp:649-670`).
+    pub(crate) fn reset_live_mesh_preparation(&mut self) {
+        self.mesh_preparation.init_shift = Point3d::new(0.0, 0.0, 0.0);
+        self.mesh_preparation.component = self.transform;
+        self.mesh_preparation.key = self.id as i32;
+    }
 }
