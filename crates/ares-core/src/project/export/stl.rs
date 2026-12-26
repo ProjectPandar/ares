@@ -320,9 +320,11 @@ pub fn export_imported_stl_models_3mf_with_custom_gcodes(
         let saved_plates: Vec<SavedPlate> = if placement == Placement::None {
             Vec::new()
         } else {
-            let mut plate = SavedPlate::plain(Vec::new());
-            assign_geometric(&project, std::slice::from_mut(&mut plate));
-            vec![plate]
+            let mut plates = (0..project.plates().len().max(1))
+                .map(|_| SavedPlate::plain(Vec::new()))
+                .collect::<Vec<_>>();
+            assign_geometric(&project, &mut plates);
+            plates
         };
         let loaded_metadata: BTreeMap<String, String> = model_metadata.iter().cloned().collect();
         let custom_member = custom_gcodes.and_then(|info| {
