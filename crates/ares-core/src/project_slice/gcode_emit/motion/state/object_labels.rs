@@ -70,11 +70,6 @@ pub(in crate::project_slice::gcode_emit) fn append_object_start(
         output.push(b'\n');
     }
     if let Some(text) = state.pending_exclude_start.take() {
-        if !state.options.use_relative_e_distances && state.extruder.e_position.abs() > f64::EPSILON
-        {
-            output.extend_from_slice(b"G92 E0\n");
-            state.extruder.e_position = 0.0;
-        }
         output.extend_from_slice(text.as_bytes());
     }
 }
