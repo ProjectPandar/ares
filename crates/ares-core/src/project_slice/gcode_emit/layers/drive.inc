@@ -144,9 +144,6 @@
         let layer_output_start = 0usize;
         // `GCode.cpp:6610–6644,6732`: change_layer uses the first physical
         // object layer (or support), not the Z used to group and order the chunk.
-        let slicing = traversal.objects[entries[0].object_index].slicing_parameters();
-        let object_layer_over_raft = entries[0].object_layer == Some(0)
-            && slicing.base_raft_layers + slicing.interface_raft_layers > 0;
         let apron = brims.apron_boundary();
         let prologue = apron.is_some();
         let layer_z = if let Some(band) = apron {
@@ -215,7 +212,6 @@
             },
             boundary::LayerBoundary {
                 layer_index: chunk_index,
-                object_layer_over_raft,
                 layer_z,
                 layer_height,
                 first_layer,

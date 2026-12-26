@@ -27,7 +27,6 @@ pub(super) struct BoundaryAdvance<'a> {
 /// Per-layer inputs to `GCode.cpp::change_layer`.
 pub(super) struct LayerBoundary<'a> {
     pub(super) layer_index: usize,
-    pub(super) object_layer_over_raft: bool,
     pub(super) layer_z: f64,
     pub(super) layer_height: f64,
     /// The per-object `first_layer` (`GCode.cpp:4589`): the leading
@@ -61,7 +60,6 @@ pub(super) fn append<'a>(
     }: Boundary<'a>,
     LayerBoundary {
         layer_index,
-        object_layer_over_raft,
         layer_z,
         layer_height,
         first_layer,
@@ -220,7 +218,6 @@ pub(super) fn append<'a>(
             layer_z,
         },
         layer_index,
-        object_layer_over_raft,
         layer_retract_pending,
     );
     motion::flush_pending_retract_lift(output, state, live_writer_z, will_move_z);

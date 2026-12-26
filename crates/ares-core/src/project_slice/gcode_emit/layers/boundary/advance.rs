@@ -19,7 +19,6 @@ pub(in crate::project_slice::gcode_emit::layers) fn advance_for_layer(
         layer_z,
     }: LayerHeights,
     layer_index: usize,
-    object_layer_over_raft: bool,
     layer_retract_pending: bool,
 ) {
     // `GCode.cpp:5692`: `z = print_z + m_config.z_offset` — the writer's
@@ -29,7 +28,9 @@ pub(in crate::project_slice::gcode_emit::layers) fn advance_for_layer(
     state.active_layer_print_z = precise_layer_z;
     state.layer_index = layer_index;
     state.layer_chunk_index = layer_index;
-    state.object_layer_over_raft = object_layer_over_raft;
+    // `GCode.cpp:6736`: reset before skirt/draft-shield emission; per-object
+    // entries set `object_layer_over_raft` in `apply_object_layer`.
+    state.object_layer_over_raft = false;
     // `has_insert_timelapse_gcode` is a per-`process_layer` local upstream
     // (`GCode.cpp:4653`).
     state.reset_layer_timelapse();
