@@ -44,25 +44,16 @@ pub(super) fn enabled(full: &ProjectSettings, column: usize) -> bool {
     )
 }
 
-pub(super) fn any_enabled(full: &ProjectSettings, used_filaments: &[usize]) -> bool {
-    active_columns(full, used_filaments)
-        .into_iter()
-        .any(|column| enabled(full, column))
-}
-
-fn active_columns(full: &ProjectSettings, used_filaments: &[usize]) -> Vec<usize> {
-    let column_count = full.filament.gcode.enable_pressure_advance.0.len();
-    let self_index = &full.project.preset.filament_self_index.0;
-    if self_index.len() == column_count && column_count > full.filament.gcode.filament_type.0.len()
-    {
-        return (0..column_count)
-            .filter(|&col| {
-                usize::try_from(self_index[col].0 - 1)
-                    .is_ok_and(|filament| used_filaments.contains(&filament))
-            })
-            .collect();
-    }
-    used_filaments.to_vec()
+/// `AdaptivePAProcessor.cpp:52-55`: enabled when any filament column has both
+/// `adaptive_pressure_advance` and `enable_pressure_advance` set.
+pub(super) fn any_enabled(full: &ProjectSettings) -> bool {
+    let filament = &full.filament.gcode;
+    let indices = filament
+        .adaptive_pressure_advance
+        .0
+        .len()
+        .max(filament.enable_pressure_advance.0.len());
+    (0..indices).any(|column| enabled(full, column))
 }
 
 // `ConfigOptionVector::get_at` broadcasts the first value for a short vector.
@@ -77,27 +68,12 @@ pub(super) fn process_into(
     out: &mut Vec<u8>,
 ) {
     let full = &traversal.resolved.views.full;
-    let columns = active_columns(full, state.extruders.ids());
-    if !columns.iter().any(|&col| enabled(full, col)) || full.process.print.spiral_mode.0 {
+    if !any_enabled(full) || full.process.print.spiral_mode.0 {
         out.extend_from_slice(layers);
         return;
     }
-    let filament = &full.filament.gcode;
     let mut processor = Processor {
-        models: columns
-            .into_iter()
-            .filter(|&col| enabled(full, col))
-            .map(|col| {
-                (
-                    col,
-                    model::Model::parse(vector_at::str_or(
-                        &filament.adaptive_pressure_advance_model.0,
-                        col,
-                        "",
-                    )),
-                )
-            })
-            .collect(),
+        models: std::collections::BTreeMap::new(),
         full,
         is_bbl: super::tags::Tags::of(traversal).is_bbl(),
         previous: 0.0,
@@ -132,8 +108,14 @@ pub(super) fn process_into(
     }
 }
 
+enum CachedModel {
+    Disabled,
+    Failed,
+    Ready(model::Model),
+}
+
 struct Processor<'a> {
-    models: std::collections::BTreeMap<usize, Option<model::Model>>,
+    models: std::collections::BTreeMap<usize, CachedModel>,
     full: &'a ProjectSettings,
     is_bbl: bool,
     previous: f64,
@@ -143,6 +125,24 @@ struct Processor<'a> {
 }
 
 impl Processor<'_> {
+    /// `AdaptivePAProcessor::getInterpolator` (`:60-68`): lazily build and
+    /// cache the interpolator for each encountered `config_index`.
+    fn interpolator(&mut self, config_index: usize) -> &CachedModel {
+        let full = self.full;
+        self.models.entry(config_index).or_insert_with(|| {
+            if !enabled(full, config_index) {
+                return CachedModel::Disabled;
+            }
+            match model::Model::parse(vector_at::str_or(
+                &full.filament.gcode.adaptive_pressure_advance_model.0,
+                config_index,
+                "",
+            )) {
+                Some(model) => CachedModel::Ready(model),
+                None => CachedModel::Failed,
+            }
+        })
+    }
     fn reset<'a>(
         &mut self,
         layer: usize,
@@ -198,7 +198,8 @@ impl Processor<'_> {
         self.last_tool = Some(tool);
         let speeds = scan::lookahead(following, self.current_speed, self.modal_speed);
         self.current_speed = speeds.current;
-        let filament = &self.full.filament.gcode;
+        let full = self.full;
+        let filament = &full.filament.gcode;
         let default = if vector_at::bool_def(
             &filament.enable_pressure_advance.0,
             tool,
@@ -210,33 +211,38 @@ impl Processor<'_> {
         };
         let mut used_speed = 0.0;
         let mut predicted = default;
-        let comments = self.full.process.print.gcode_comments.0;
-        if let Some(Some(model)) = self.models.get(&tool) {
-            used_speed = if !overhang {
-                speeds.maximum.max(speeds.current)
-            } else if speeds.current == 0.0 || speeds.next == 0.0 {
-                speeds.current.max(speeds.next)
-            } else {
-                speeds.current.min(speeds.next)
-            };
-            predicted = model.predict(flow * used_speed, acceleration);
-            if bridge && at(&filament.adaptive_pressure_advance_bridges.0, tool).0 > 1e-4 {
-                predicted = at(&filament.adaptive_pressure_advance_bridges.0, tool).0;
+        let comments = full.process.print.gcode_comments.0;
+        match self.interpolator(tool) {
+            CachedModel::Ready(model) => {
+                used_speed = if !overhang {
+                    speeds.maximum.max(speeds.current)
+                } else if speeds.current == 0.0 || speeds.next == 0.0 {
+                    speeds.current.max(speeds.next)
+                } else {
+                    speeds.current.min(speeds.next)
+                };
+                predicted = model.predict(flow * used_speed, acceleration);
+                if bridge && at(&filament.adaptive_pressure_advance_bridges.0, tool).0 > 1e-4 {
+                    predicted = at(&filament.adaptive_pressure_advance_bridges.0, tool).0;
+                }
+                if predicted < 0.0 && comments {
+                    output.extend_from_slice(
+                        b"; APA: Interpolation failed, using fallback pressure advance value\n",
+                    );
+                }
+                if predicted < 0.0 {
+                    predicted = default;
+                }
             }
-            if predicted < 0.0 && comments {
+            CachedModel::Failed if comments => {
                 output.extend_from_slice(
-                    b"; APA: Interpolation failed, using fallback pressure advance value\n",
+                    b"; APA: Interpolator setup failed, using default pressure advance\n",
                 );
             }
-            if predicted < 0.0 {
-                predicted = default;
+            CachedModel::Disabled if comments => {
+                output.extend_from_slice(b"; APA: Tool doesnt have APA enabled\n");
             }
-        } else if comments {
-            output.extend_from_slice(if self.models.contains_key(&tool) {
-                b"; APA: Interpolator setup failed, using default pressure advance\n"
-            } else {
-                b"; APA: Tool doesnt have APA enabled\n"
-            });
+            CachedModel::Failed | CachedModel::Disabled => {}
         }
         if comments {
             output.extend_from_slice(line.as_bytes());
