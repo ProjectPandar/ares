@@ -37,9 +37,10 @@ pub use types::{
     move_type_to_option,
 };
 pub use viewer::{
-    ColorPrintLegend, ColorPrintRange, CustomGCodeOverviewRow, DEFAULT_EXTRUSION_ROLES_COLORS,
-    DEFAULT_OPTIONS_COLORS, ExtruderColorPrints, LayerColorsState, MissingColorVolume, PartialTime,
-    PartialTimeKind, PrintedColor, ViewerImpl,
+    ColorPrintLegend, ColorPrintRange, CustomGCodeOverviewRow, DEFAULT_BOUNDING_BOX_MOVE_TYPES,
+    DEFAULT_EXTRUSION_BOUNDING_BOX_ROLES, DEFAULT_EXTRUSION_ROLES_COLORS, DEFAULT_OPTIONS_COLORS,
+    ExtruderColorPrints, LayerColorsState, MissingColorVolume, PartialTime, PartialTimeKind,
+    PrintedColor, ViewerImpl,
 };
 #[cfg(feature = "ares-core-convert")]
 pub use viewer::{color_print_legend, custom_gcode_overview};
