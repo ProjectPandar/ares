@@ -93,6 +93,33 @@ fn cli_info_volume_matches_native_for_seckit_hotend() {
 }
 
 #[test]
+fn cli_info_size_matches_native_f64_bounding_box_for_synthetic_obj() {
+    let obj = b"\
+v 0 9.138266 0
+v 10 9.138266 0
+v 10 58.860577 0
+v 0 58.860577 0
+v 0 9.138266 10
+v 10 9.138266 10
+v 10 58.860577 10
+v 0 58.860577 10
+f 1 4 3 2
+f 5 6 7 8
+f 1 2 6 5
+f 3 4 8 7
+f 1 5 8 4
+f 2 3 7 6
+";
+    compare_info("f64-bbox-synthetic-obj", &[("bbox.obj", obj)]);
+}
+
+#[test]
+fn cli_info_size_matches_native_f64_bounding_box_for_frog_legs_obj() {
+    let input = fs::read(repo_root().join("OrcaSlicer/tests/data/frog_legs.obj")).unwrap();
+    compare_info("frog-legs-bbox", &[("frog_legs.obj", &input)]);
+}
+
+#[test]
 fn cli_info_without_input_prints_nothing() {
     compare_info("no-input", &[]);
 }

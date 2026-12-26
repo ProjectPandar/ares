@@ -11,6 +11,8 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::{OrcaRunner, runner::stages};
 
+#[path = "plate_spiral_mode/raft_surface_type.rs"]
+mod raft_surface_type;
 #[path = "plate_spiral_vase_saved.rs"]
 mod saved;
 
