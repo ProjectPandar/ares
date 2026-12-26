@@ -147,14 +147,14 @@ impl SkirtPlan {
             height,
             mm3_per_mm,
         };
+        // `GCode::generate_skirt` (`GCode.cpp:5963-5969`) passes `find_start_point`
+        // only for the first loop of the first layer; every other loop splits at
+        // numeric `last_pos()` (`GCode.cpp:8543`, `GCode.hpp:224`), even when
+        // `last_position_defined` was cleared by `set_extruder` (`GCode.cpp:11470`).
         let mut seam_target = if layer.first_layer {
             find_start_point(&loops[0], layer.start_angle_deg)
         } else {
-            if state.last_position_defined {
-                Point::new(state.last_scaled_position.0, state.last_scaled_position.1)
-            } else {
-                find_start_point(&loops[0], layer.start_angle_deg)
-            }
+            Point::new(state.last_scaled_position.0, state.last_scaled_position.1)
         };
         for loop_points in loops {
             let oriented = if state.spiral_vase {
@@ -185,10 +185,7 @@ impl SkirtPlan {
                 geometry,
                 state,
             )?;
-            if state.last_position_defined {
-                seam_target =
-                    Point::new(state.last_scaled_position.0, state.last_scaled_position.1);
-            }
+            seam_target = Point::new(state.last_scaled_position.0, state.last_scaled_position.1);
         }
         Ok(())
     }
