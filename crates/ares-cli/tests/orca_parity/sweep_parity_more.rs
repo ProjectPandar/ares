@@ -72,3 +72,6 @@ mod delta_exclude_object_scientific_float;
 
 #[path = "sweep_parity/wipe_before_external_clipped_loop.rs"]
 mod wipe_before_external_clipped_loop;
+
+#[path = "sweep_parity/support_concentric_zero_offset.rs"]
+mod support_concentric_zero_offset;
