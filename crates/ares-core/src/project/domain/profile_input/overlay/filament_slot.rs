@@ -14,6 +14,16 @@ const SKIPPED_BY_SET_AT: [&str; 5] = [
     "filament_settings_id",
 ];
 
+/// Element 0 of the registered `FullPrintConfig` default for `key`
+/// (`OrcaSlicer.cpp:3293-3301,3566-3570`).
+pub(super) fn registered_default_element(key: &str) -> Option<RawConfigValue> {
+    let definition = crate::options::registry::option_definition(key)?;
+    let decoded =
+        crate::options::json_deserialize::decode(definition.kind, definition.default_wire_value)
+            .ok()?;
+    decoded.element(0).cloned()
+}
+
 /// One slot of a non-variant filament-vector overlay (`OrcaSlicer.cpp:3293–3301` `set_at`).
 pub(super) fn filament_slot(
     embedded_raw: &ProjectSettingsRaw,
@@ -41,5 +51,6 @@ pub(super) fn filament_slot(
         .get(key)
         .and_then(|value| value.element(index).or_else(|| value.element(0)))
         .cloned()
+        .or_else(|| registered_default_element(key))
         .unwrap_or(RawConfigValue::Null))
 }

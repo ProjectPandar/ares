@@ -101,11 +101,10 @@ pub(super) fn merged_profile_raw(
     }
 
     // Filament keys overlay per loaded slot (`set_at(src, index - 1, 0)`):
-    // supplied slots take the filament's first element, the rest keep the
-    // embedded element (front-copy for growth, `Config.hpp:427-447`). A key
-    // absent from the embedded config leaves `Null` placeholders in slots
-    // no filament supplies; Orca-exported projects embed the full config,
-    // so that case is bounded to synthetic inputs.
+    // supplied slots take the filament's first element, while omitted slots
+    // keep the embedded element (front-copy for growth, `Config.hpp:427-447`)
+    // or fall back to the registered `FullPrintConfig` default when the input
+    // embeds no project settings (`OrcaSlicer.cpp:3293-3301`).
     let mut inserts: Vec<(String, RawConfigValue)> = Vec::new();
     for key in &filament_keys {
         if device::is_key(key) {

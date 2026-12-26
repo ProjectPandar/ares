@@ -63,7 +63,16 @@ impl<'a> SparseVariants<'a> {
         let mut values = if key == "filament_extruder_variant" {
             variants.clone()
         } else {
-            Self::raw_values(embedded.get(key))
+            // `OrcaSlicer.cpp:3566-3569`: `m_print_config.option(opt_key, true)`
+            // seeds absent per-variant keys with their single `FullPrintConfig`
+            // default element before per-slot overlay.
+            let mut values = Self::raw_values(embedded.get(key));
+            if values.is_empty()
+                && let Some(default) = super::filament_slot::registered_default_element(key)
+            {
+                values.push(default);
+            }
+            values
         };
         let mut shift = 0isize;
         for slot in &self.slots {
