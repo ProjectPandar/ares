@@ -1,7 +1,9 @@
 #![cfg(target_os = "linux")]
 
-//! `PlaceholderParser` `filament_change(expr)` builtin (`PlaceholderParser.cpp:1871-1879,2484`;
-//! spec: `docs/architecture/placeholder-filament-change-builtin.md`).
+//! `PlaceholderParser` `filament_change(expr)` (`PlaceholderParser.cpp:1871-1879,2484`;
+//! spec: `docs/architecture/placeholder-filament-change-builtin.md`) and
+//! `regex_replace(subject, /pattern/, replacement)` (`PlaceholderParser.cpp:785-802,1882-1886,2489-2490`;
+//! spec: `docs/architecture/placeholder-regex-replace-builtin.md`) builtins.
 
 use std::{ffi::OsString, fs, path::Path};
 
@@ -96,6 +98,45 @@ fn filament_change_rejects_deferred_argument_like_native() {
     assert_rejection_matches_native(
         "placeholder-builtins/filament-change-deferred",
         "; FC={filament_change(total_weight)}",
+        DEFERRED_MESSAGE,
+    );
+}
+
+#[test]
+fn regex_replace_matches_native_for_basic_captures_nesting_division_and_deferred_output() {
+    let start_prefix = concat!(
+        "; rr_basic={regex_replace(\"hello 123 world 456\", /[0-9]+/, \"N\")}\n",
+        "; rr_cap={regex_replace(\"ab12cd34\", /([a-z]+)([0-9]+)/, \"[$2-$1:$&-$$]\")}\n",
+        "; rr_nest={regex_replace(regex_replace(\"a1b\", /[0-9]/, \"2\"), /2/, 6 / 2)}\n",
+        "; rr_inactive={false ? regex_replace(123, /1/, \"x\") : \"ok\"}\n",
+        "; rr_deferred={regex_replace(\"W=X\", /X/, total_weight)}",
+    );
+    run_custom_start_gcode_case("sweep-placeholder-rr-", start_prefix, false);
+}
+
+#[test]
+fn regex_replace_rejects_non_string_subject_like_native() {
+    assert_rejection_matches_native(
+        "placeholder-builtins/regex-replace-non-string",
+        "; RR={regex_replace(123, /1/, \"x\")}",
+        "regex_replace() first parameter must be a string.",
+    );
+}
+
+#[test]
+fn regex_replace_rejects_deferred_subject_like_native() {
+    assert_rejection_matches_native(
+        "placeholder-builtins/regex-replace-deferred-subject",
+        "; RR={regex_replace(total_weight, /x/, \"y\")}",
+        DEFERRED_MESSAGE,
+    );
+}
+
+#[test]
+fn regex_replace_propagates_deferred_mark_to_subsequent_arithmetic() {
+    assert_rejection_matches_native(
+        "placeholder-builtins/regex-replace-deferred-result",
+        "; RR={regex_replace(\"X\", /X/, total_weight) - 1}",
         DEFERRED_MESSAGE,
     );
 }
