@@ -131,7 +131,7 @@ impl<'a> CliUnsliced3mf<'a> {
             (
                 refresh_options.0,
                 refresh_options.1,
-                false,
+                None,
                 (false, false, false, None),
             ),
         )
@@ -146,8 +146,8 @@ impl<'a> CliUnsliced3mf<'a> {
         (uptodate, skip_modified_gcodes, orient, arrange): (
             bool,
             bool,
-            bool,
-            (bool, bool, bool, Option<bool>),
+            Option<crate::OrientationDiagnostic<'_>>,
+            orient::ArrangeFlags,
         ),
     ) -> Result<Vec<u8>, SliceError> {
         let catalog = catalog.filter(|_| {
@@ -171,12 +171,17 @@ impl<'a> CliUnsliced3mf<'a> {
                 ProjectPresetRefresh::native(presets, skip_modified_gcodes)
                     .with_cli_uptodate(uptodate)
             });
+            let bbl_family = loaded.is_bbl_family_3mf();
             let (mut project, preparation) = crate::profiles::project_for_3mf_export(
                 (self.input, &presets, overrides),
                 loaded,
                 retained,
                 (catalog, uptodate),
             )?;
+            if !bbl_family {
+                // OrcaSlicer.cpp:1967-1979 drops the objects of other files.
+                project.ensure_import_objects_on_bed();
+            }
             if self.repair {
                 project.repair_volumes()?;
             }
@@ -189,7 +194,7 @@ impl<'a> CliUnsliced3mf<'a> {
             project.apply_cli_saved_transforms(None, &self.transforms)?;
             let image_changes = ImageChanges {
                 selected: None,
-                oriented: orient,
+                oriented: orient.is_some(),
                 arranged: arrange.0,
                 recoloured,
                 regenerate_thumbnails,

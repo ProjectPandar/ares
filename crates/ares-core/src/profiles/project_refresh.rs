@@ -220,7 +220,7 @@ impl<'a> ProjectPresetRefresh<'a> {
             });
         let (project, preparation) = match loaded {
             Some(project) => project.into_profile_project()?,
-            None => crate::project::load_project_for_profiles_named(input, filename)?,
+            None => crate::project::load_project_for_profiles(input, filename)?,
         };
         let recenter = match self.source {
             RefreshSource::Native {

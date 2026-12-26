@@ -1,0 +1,46 @@
+#[path = "arachne_disconnected_loop.rs"]
+mod arachne_disconnected_loop;
+#[path = "arachne_ioi_proximity.rs"]
+mod arachne_ioi_proximity;
+#[path = "arachne_outline_collinear_cleanup.rs"]
+mod arachne_outline_collinear_cleanup;
+#[path = "cyclic_toolchange_ordering.rs"]
+mod cyclic_toolchange_ordering;
+#[path = "empty_int_vector_operands.rs"]
+mod empty_int_vector_operands;
+#[path = "empty_int_vector_variant_fill.rs"]
+mod empty_int_vector_variant_fill;
+#[path = "empty_points_enum_vector_operands.rs"]
+mod empty_points_enum_vector_operands;
+#[path = "empty_temperature_vector_defaults.rs"]
+mod empty_temperature_vector_defaults;
+#[path = "fan_mover_custom_fan_state.rs"]
+mod fan_mover_custom_fan_state;
+#[path = "fan_mover_lead_time_endpoint.rs"]
+mod fan_mover_lead_time_endpoint;
+#[path = "fan_mover_split_flush_remainder.rs"]
+mod fan_mover_split_flush_remainder;
+#[path = "fast_purge_temperature.rs"]
+mod fast_purge_temperature;
+#[path = "other_layers_print_sequence.rs"]
+mod other_layers_print_sequence;
+#[path = "outer_brim_width_quantization.rs"]
+mod outer_brim_width_quantization;
+#[path = "sequential_fan_mover.rs"]
+mod sequential_fan_mover;
+#[path = "timelapse_photo_head_count.rs"]
+mod timelapse_photo_head_count;
+#[path = "timelapse_picker_remainder.rs"]
+mod timelapse_picker_remainder;
+#[path = "timelapse_tower_keepout.rs"]
+mod timelapse_tower_keepout;
+#[path = "timelapse_type2_tower_keepout.rs"]
+mod timelapse_type2_tower_keepout;
+#[path = "type1_fast_purge_multiplier.rs"]
+mod type1_fast_purge_multiplier;
+#[path = "type2_tower_approach_feedrate.rs"]
+mod type2_tower_approach_feedrate;
+#[path = "type2_tower_entry_z.rs"]
+mod type2_tower_entry_z;
+#[path = "unclear_travel_lift_cancellation.rs"]
+mod unclear_travel_lift_cancellation;

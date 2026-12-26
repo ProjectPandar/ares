@@ -14,9 +14,7 @@ use crate::project::{
 };
 use crate::project::{model_xml::ModelMetadata, preset_version};
 
-mod split_plate;
 use crate::{ConfigSubstitution, LoadStrategy, ProfileSliceRequest, SliceError, profiles};
-pub(super) use split_plate::{add_split_plate_instances, split_loaded_copies};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(in crate::project) fn import_archive(
@@ -134,23 +132,12 @@ fn read_archive(
         .flatten()
         .collect::<BTreeMap<_, _>>();
     let info = identity.info(strategy, config_loaded);
-    let model_settings = if identity.origin != ThreeMfOrigin::Prusa {
+    let mut model_settings = if identity.origin != ThreeMfOrigin::Prusa {
         super::model_settings::load(&mut archive)?.unwrap_or_default()
     } else {
         ModelSettings::default()
     };
     let metadata = metadata::index(&model_settings)?;
-    let root_metadata = &graph.root().document.metadata;
-    let root_is_bbl_family = is_bbl_family_metadata(root_metadata);
-    let published = is_published_3mf_metadata(root_metadata);
-    let xml_names: BTreeMap<u32, String> = graph
-        .root()
-        .document
-        .resources
-        .objects
-        .iter()
-        .map(|object| (object.id, object.name.clone()))
-        .collect();
     let (models, mut objects) = if identity.origin == ThreeMfOrigin::Prusa {
         assemble::prusa_domain(
             &graph,
@@ -160,17 +147,16 @@ fn read_archive(
             identity.format_version,
         )?
     } else if strategy.contains(LoadStrategy::LOAD_MODEL) {
-        let (mut models, mut objects) = assemble::project_domain(
+        let (models, mut objects) = assemble::project_domain(
             &graph,
             &metadata,
             &model_settings,
-            Some(settings::saved_filament_limit(&loaded_raw)),
+            (settings::saved_filament_limit(&loaded_raw), filename),
             &mut config_substitutions,
         )?;
+        assemble::record_split_copies(&objects, &mut model_settings);
         crate::project::domain::finish_bambu_import(
-            &mut models,
             &mut objects,
-            (!root_is_bbl_family && !published).then_some((filename, &xml_names)),
             loaded_raw
                 .get("filament_ids")
                 .map_or(i32::MAX, |value| value.len() as i32),

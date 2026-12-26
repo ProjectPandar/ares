@@ -26,7 +26,8 @@ impl Project {
         let mut objects = self
             .objects
             .iter()
-            .filter(|object| selected.lists_object(object.id()))
+            // The split runs before the plate filter (bbs_3mf.cpp:2140, :2214).
+            .filter(|object| object.is_split_copy() || selected.lists_object(object.id()))
             .cloned()
             .collect::<Vec<_>>();
         if self.import_scope == ImportScope::Unplated {
@@ -46,7 +47,7 @@ impl Project {
         let mut skipped = 0;
         let mut ids = Vec::new();
         for object in &self.objects {
-            if selected.lists_object(object.id()) {
+            if object.is_split_copy() || selected.lists_object(object.id()) {
                 ids.push(skipped);
             } else if !object.import_instances.is_empty() {
                 skipped += 3 + object.import_instances.len() as u32;

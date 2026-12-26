@@ -6,7 +6,6 @@ mod shared_vertices;
 mod volume;
 
 use crate::{Point3, SliceError};
-pub(crate) use shared_vertices::index_vertices;
 
 const OPEN_EDGE: usize = usize::MAX;
 

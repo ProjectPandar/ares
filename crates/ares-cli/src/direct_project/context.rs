@@ -14,7 +14,8 @@ pub(super) fn base<'a>(args: &DirectSliceArgs) -> SlicerContext<'a> {
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_allow_multicolor_oneplate(args.arrange.allow_multicolor_oneplate)
         .with_slicedata_capture(args.slice_export_slicedata().is_some())
-        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
+        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
+        .with_orientation_diagnostic(&crate::orientation::print);
     #[cfg(target_os = "linux")]
     let context = context.with_cli_warning_admission(args.strict_enabled());
     context

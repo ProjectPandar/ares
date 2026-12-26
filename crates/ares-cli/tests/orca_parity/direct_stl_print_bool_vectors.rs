@@ -106,7 +106,7 @@ fn detached_boolean_token_remains_positional() {
             "false",
             "missing.stl",
         ],
-        Some("print options require one STL"),
+        Some("No such file:"),
     );
 }
 

@@ -188,6 +188,19 @@ pub(super) fn publish(
     Ok(())
 }
 
+pub(super) fn export_slicedata(
+    args: &crate::args::DirectSliceArgs,
+    output: &Path,
+    completed: &[(u32, SlicedPlate)],
+) -> Result<(), CliFailure> {
+    let dir = args.slice_export_slicedata();
+    let verbose = args.diagnostics.debug_level() >= 4;
+    for (plate, report) in completed {
+        crate::slice_cache::export(dir, *plate, output, report, verbose)?;
+    }
+    Ok(())
+}
+
 #[cfg(target_os = "linux")]
 pub(super) fn write_result(
     output: &Path,

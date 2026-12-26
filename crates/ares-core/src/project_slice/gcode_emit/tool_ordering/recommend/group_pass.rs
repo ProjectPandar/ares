@@ -77,7 +77,7 @@ pub(super) fn run(
     validate_master_head(
         traversal,
         &used,
-        context.is_bbl,
+        (context.is_bbl, context.multiple_nozzles),
         (manual_group.is_some(), automatic),
     )?;
     let sequential = current.process.print.print_sequence == ProcessPrintSequence::ByObject;
@@ -159,7 +159,7 @@ fn should_publish(
 fn validate_master_head(
     traversal: &PreparedPostClassicTraversal,
     used: &[usize],
-    is_bbl: bool,
+    (is_bbl, multiple_nozzles): (bool, bool),
     (is_manual_group, automatic): (bool, bool),
 ) -> Result<(), SliceError> {
     let current = &traversal.resolved.views.full;
@@ -170,7 +170,16 @@ fn validate_master_head(
         return Ok(());
     }
     let plate_index = traversal.project.first_plate_id();
-    if !is_bbl && head_count == 1 {
+    // ToolOrdering.cpp:1770-1797: Manual/Nozzle Manual return before the
+    // master-seeded map, and the context at :1807 handles several nozzles;
+    // only the one-nozzle Auto path passes an unchecked master nozzle id.
+    // BBL reaches the printable check at :3094 and returns its clean error.
+    let native_auto_single_nozzle = !is_bbl
+        && !multiple_nozzles
+        && head_count == 1
+        && !is_manual_group
+        && current.project.gcode.filament_map_mode != ProjectFilamentMapMode::Manual;
+    if native_auto_single_nozzle {
         return Err(SliceError::slicing(
             current,
             plate_index,

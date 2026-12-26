@@ -71,6 +71,7 @@ fn check(input: Input, label: &str, orient: &[&str], presets: bool) {
         "result.json at {root:?}"
     );
     assert!(ares.2 == native.2, "G-code at {root:?}");
+    assert_eq!(ares.3, native.3, "stdout at {root:?}");
 }
 
 fn input_bytes(runner: &OrcaRunner, root: &Path, input: Input) -> Vec<u8> {
@@ -104,8 +105,8 @@ fn preset_args(root: &Path) -> [String; 4] {
     ]
 }
 
-/// Exit code, `result.json`, banner-normalised `plate_1.gcode`.
-fn slice(bin: &Path, cwd: &Path, args: &[String]) -> (Option<i32>, Vec<u8>, Vec<u8>) {
+/// Exit code, `result.json`, banner-normalised `plate_1.gcode`, stdout.
+fn slice(bin: &Path, cwd: &Path, args: &[String]) -> (Option<i32>, Vec<u8>, Vec<u8>, String) {
     fs::create_dir_all(cwd.join("out")).unwrap();
     let result = Command::new(bin)
         .current_dir(cwd)
@@ -120,6 +121,7 @@ fn slice(bin: &Path, cwd: &Path, args: &[String]) -> (Option<i32>, Vec<u8>, Vec<
         result.status.code(),
         read("result.json"),
         banner_normalized(&read("plate_1.gcode")),
+        String::from_utf8(result.stdout).unwrap(),
     )
 }
 

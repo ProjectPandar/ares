@@ -11,6 +11,16 @@ impl<'a> SlicerContext<'a> {
         self
     }
 
+    /// Reports the tested orientations of `--orient` while the project loads.
+    #[must_use]
+    pub fn with_orientation_diagnostic(
+        mut self,
+        callback: crate::OrientationDiagnostic<'a>,
+    ) -> Self {
+        self.orientation_diagnostic = Some(callback);
+        self
+    }
+
     pub(crate) fn tree_support_diagnostic(
         &self,
     ) -> Option<&'a (dyn Fn(TreeSupportDiagnostic) + Sync)> {

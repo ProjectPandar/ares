@@ -80,11 +80,11 @@ impl<'a> ProjectInput<'a> {
                     }
                     None if saved_cli || system_catalog.is_some() => match loaded {
                         Some(project) => project.into_profile_project()?,
-                        None => crate::project::load_project_for_profiles_named(bytes, filename)?,
+                        None => crate::project::load_project_for_profiles(bytes, filename)?,
                     },
                     None => match loaded {
                         Some(project) => project.into_direct_project(overrides)?,
-                        None => crate::project::load_project_with_preparation_named(
+                        None => crate::project::load_project_with_preparation(
                             bytes, overrides, filename,
                         )?,
                     },
@@ -115,8 +115,9 @@ impl<'a> ProjectInput<'a> {
             }
             Self::Assembly(assembly) => match &assembly.source {
                 crate::project::assembly::AssemblySource::Archive(file) => {
-                    let (mut project, preparation) =
-                        crate::project::load_project_with_preparation(file.bytes, overrides)?;
+                    let (mut project, preparation) = crate::project::load_project_with_preparation(
+                        file.bytes, overrides, file.path,
+                    )?;
                     project.assemble_loaded_archive()?;
                     Ok((project, preparation.for_overrides(overrides)))
                 }

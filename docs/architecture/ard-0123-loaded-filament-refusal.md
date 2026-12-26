@@ -21,6 +21,7 @@ files and never rejects.
 | 1 + 1, 5 + 1, 8 + 1 | thousands of garbage entries, up to 30 GB memory |
 | 4 + 1, 6 + 1, 7 + 1 | crash |
 | 5 + 1 with `MALLOC_PERTURB_=165` | changes from garbage to a crash |
+| `h2c-0.6-two-heads.3mf` with `machine.json`, `extruder_max_nozzle_count=["1"]`, `master_extruder_id=2`, Auto For Flush or Auto For Match | exit 139 (SIGSEGV); `ToolOrdering.cpp:1796-1797` fills `ret` with `master - 1 = 1`, skips `:1807`, and `GCode.cpp:5456` reads `v.values[extruder * stride]` past the one-extruder machine-limit arrays |
 
 The out-of-range reads/writes are undefined behaviour whose output depends
 on allocator state, so it is not ported.
@@ -40,6 +41,20 @@ with the message:
 The CLI returns exit 1, writes the message to stderr with empty stdout, and
 creates no output file. Projects with `N` embedded filaments and `1..=N`
 loaded files keep Native parity (only in-range overlays).
+
+Ares also refuses `master_extruder_id out of range` when one nozzle is
+configured (`extruder_max_nozzle_count` has no value above 1 and one
+`nozzle_diameter` entry), the printer is not BBL, and the mode is Auto For
+Flush or Auto For Match, with `master_extruder_id` outside
+`1..=nozzle_diameter.len()`. This is the only branch where Native fills
+`ret` with `master - 1` and passes it to `LayeredNozzleGroupResult::create`
+without the FilamentGroup context; the Manual and Nozzle Manual modes return
+earlier, and with several nozzles `ToolOrdering.cpp:1807` enters the context.
+BBL reaches `ToolOrdering.cpp:3094` and reports its clean grouping error.
+The same project with Manual mode and `extruder_max_nozzle_count=["1"]`, and
+the original H2C project with `[1,6]` in Manual or Auto For Flush, succeeds
+in Native and keeps parity; Auto For Match with `[1,6]` reports Native's
+clean `Empty ams filament in For-Match mode.` refusal.
 
 ## Included / deferred
 
