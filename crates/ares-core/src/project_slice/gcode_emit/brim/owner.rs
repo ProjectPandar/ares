@@ -178,6 +178,7 @@ pub(super) fn finalize_areas(
                 instance_areas,
                 paths: Vec::new(),
                 covered_hull,
+                filament_id: area.logical_filament,
                 width: area.flow.width,
                 spacing: area.flow.spacing,
                 height: area.flow.height,

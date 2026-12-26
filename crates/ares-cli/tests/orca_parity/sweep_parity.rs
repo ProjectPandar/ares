@@ -192,6 +192,21 @@ mod seam_query_unscaled_float;
 #[path = "sweep_parity/scarf_z_contoured_length.rs"]
 mod scarf_z_contoured_length;
 
+#[path = "sweep_parity/purging_finished_empty_visits.rs"]
+mod purging_finished_empty_visits;
+
+#[path = "sweep_parity/ironing_zag_consistent_bbox.rs"]
+mod ironing_zag_consistent_bbox;
+
+#[path = "sweep_parity/brim_owner_filament_gate.rs"]
+mod brim_owner_filament_gate;
+
+#[path = "sweep_parity/by_object_flush_and_model_order.rs"]
+mod by_object_flush_and_model_order;
+
+#[path = "sweep_parity/wipe_tower_filament_regroup.rs"]
+mod wipe_tower_filament_regroup;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",

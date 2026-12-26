@@ -319,6 +319,10 @@
             }
             let entry_count = tool_entries.visits.len();
             brims.emit_aprons(output, state, (*tool, timelapse_context), &instances)?;
+            // GCode.cpp:7598–7600: emit `; PURGING FINISHED` even on zero visits.
+            if entry_count == 0 && wiping.has_overrides() {
+                output.extend_from_slice(b"; PURGING FINISHED\n");
+            }
             for (pass, entry_position) in [tool_buckets::Pass::Wiping, tool_buckets::Pass::Normal]
                 .into_iter()
                 .filter(|pass| *pass == tool_buckets::Pass::Normal || wiping.has_overrides())
@@ -342,6 +346,7 @@
                         purging_finished: pass == tool_buckets::Pass::Normal
                             && entry_position == 0
                             && wiping.has_overrides(),
+                        extruder_id: *tool,
                         support_layers,
                         labels: &labels,
                         emit_labels,

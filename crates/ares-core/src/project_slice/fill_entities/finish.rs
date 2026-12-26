@@ -1,12 +1,13 @@
 use crate::{
     ObjectOptions, SliceError, SlicerContext,
+    geometry::BoundingBox,
     project_slice::{
         perimeters::types::PostPerimeterInputPrintObject,
         prepare_infill::external_surfaces::PreparedPostExternalSurfaces,
     },
 };
 
-use super::{LayerFillEntities, ironing, plugin};
+use super::{LayerFillEntities, ironing, object_bounds, plugin};
 
 pub(super) fn observed_layers(
     prepared: &PreparedPostExternalSurfaces,
@@ -23,6 +24,12 @@ pub(super) fn observed_layers(
             .predecessor
             .object;
         let (resolved, _) = traversal.print_object_config(object_index);
+        let (plan, _, _) = prelude.as_parts().0.as_parts().0.as_parts();
+        let object_bounding_box = object_bounds::object(
+            &traversal.project.objects()[plan.source_object_index],
+            resolved.print_objects[plan.transform_index].transform,
+            traversal.scale,
+        );
         if observe_ironing {
             let range_starts = layers
                 .iter()
@@ -37,7 +44,7 @@ pub(super) fn observed_layers(
                         prepared,
                         (object_index, index),
                         prelude,
-                        &resolved.object,
+                        (&resolved.object, object_bounding_box),
                     )
                 },
             )?;
@@ -53,7 +60,7 @@ pub(super) fn observed_layers(
                         prepared,
                         (object_index, index),
                         prelude,
-                        &resolved.object,
+                        (&resolved.object, object_bounding_box),
                     )
                 },
             )?;
@@ -67,7 +74,7 @@ pub(super) fn layer(
     prepared: &PreparedPostExternalSurfaces,
     location: (usize, usize),
     prelude: &PostPerimeterInputPrintObject,
-    object: &ObjectOptions,
+    object: (&ObjectOptions, BoundingBox),
 ) -> Result<(), SliceError> {
     append_ironing(output, prepared, location, prelude, object)
 }
@@ -76,7 +83,7 @@ pub(super) fn ironing_only(
     prepared: &PreparedPostExternalSurfaces,
     location: (usize, usize),
     prelude: &PostPerimeterInputPrintObject,
-    object: &ObjectOptions,
+    object: (&ObjectOptions, BoundingBox),
 ) -> Result<LayerFillEntities, SliceError> {
     let mut output = LayerFillEntities::default();
     append_ironing(&mut output, prepared, location, prelude, object)?;
@@ -88,7 +95,7 @@ fn append_ironing(
     prepared: &PreparedPostExternalSurfaces,
     (object_index, layer_index): (usize, usize),
     prelude: &PostPerimeterInputPrintObject,
-    object: &ObjectOptions,
+    (object, object_bounding_box): (&ObjectOptions, BoundingBox),
 ) -> Result<(), SliceError> {
     let traversal = &prepared.predecessor.predecessor;
     let (post_regions, object_slices) = prelude.as_parts().0.as_parts();
@@ -104,6 +111,7 @@ fn append_ironing(
         layers: &plan.layers,
         layer_slices: &object_slices[layer_index],
         object,
+        object_bounding_box,
         default_region: &process.region,
         nozzles: traversal
             .resolved

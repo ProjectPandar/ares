@@ -55,3 +55,39 @@ pub(super) fn object_islands(
 ) -> Result<Vec<ExPolygon>, SliceError> {
     offset_expolygons(outline, gap, JoinType::Round, resolution).map_err(super::brim_geometry_error)
 }
+
+/// `Brim.cpp:635-665`: support no-brim mask applies only when the object's
+/// support extruder matches a resolved first-layer print extruder.
+pub(super) fn support_mask(
+    options: &ObjectOptions,
+    support: &[Vec<crate::project_slice::support_material::InstalledSupportLayer>],
+    object_index: usize,
+    print_extruders: &[usize],
+    scale: CoordinateScale,
+) -> Result<Vec<ExPolygon>, SliceError> {
+    let support_extruder = options.support_filament.0;
+    let support_matches = if support_extruder == 0 {
+        !print_extruders.is_empty()
+    } else {
+        usize::try_from(support_extruder - 1).is_ok_and(|id| print_extruders.contains(&id))
+    };
+    if !support_matches
+        || !matches!(
+            options.brim_type,
+            crate::ProcessBrimType::AutoBrim
+                | crate::ProcessBrimType::OuterOnly
+                | crate::ProcessBrimType::OuterAndInner
+                | crate::ProcessBrimType::InnerOnly
+                | crate::ProcessBrimType::BrimEars
+                | crate::ProcessBrimType::Painted
+                | crate::ProcessBrimType::LeadingEdgeOnly
+        )
+    {
+        return Ok(Vec::new());
+    }
+    match support.get(object_index).and_then(|layers| layers.first()) {
+        Some(first) => super::super::footprint::support_no_brim(first.inner_tree, first, scale)
+            .map_err(super::brim_geometry_error),
+        None => Ok(Vec::new()),
+    }
+}

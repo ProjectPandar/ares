@@ -39,7 +39,7 @@ pub(in crate::project_slice::gcode_emit) fn plan(
     let mut layer_maps = Vec::new();
     let mut stitched_filaments = Vec::new();
     let mut single_order = None;
-    for object in model_order(traversal, instances, object_count) {
+    for object in super::super::super::sequential::model_order(traversal, instances, object_count) {
         let seeded = seed_extruder.is_some();
         let collected = collect_layers(
             traversal,
@@ -119,28 +119,4 @@ pub(in crate::project_slice::gcode_emit) fn plan(
         order,
         scoped_orderings,
     })
-}
-
-fn model_order(
-    traversal: &PreparedPostClassicTraversal,
-    instances: &[Vec<Instance>],
-    object_count: usize,
-) -> Vec<usize> {
-    let mut order = (0..object_count).collect::<Vec<_>>();
-    order.sort_by_key(|&object| {
-        let source = traversal.objects[object]
-            .predecessor
-            .predecessor
-            .predecessor
-            .predecessor
-            .object
-            .identity()
-            .0;
-        let instance = instances
-            .get(object)
-            .and_then(|copies| copies.iter().map(|copy| copy.source_instance).min())
-            .unwrap_or(usize::MAX);
-        (source, instance)
-    });
-    order
 }

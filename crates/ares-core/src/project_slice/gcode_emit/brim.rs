@@ -11,12 +11,18 @@ use crate::{
     project_slice::support_material::InstalledSupportLayer,
 };
 
+struct BrimInputs<'a> {
+    support: &'a [Vec<InstalledSupportLayer>],
+    print_extruders: &'a [usize],
+    mixed_resolution: &'a [(usize, usize)],
+}
+
 impl BrimPlan {
     pub(super) fn generate_all<'a>(
         traversal: &PreparedPostClassicTraversal,
         support: &[Vec<InstalledSupportLayer>],
         tower_exclusions: &[crate::geometry::ExPolygon],
-        print_extruders: &[usize],
+        schedule: &super::layers::Schedule,
         first_layer_regions: impl Fn(
             usize,
         )
@@ -55,6 +61,7 @@ impl BrimPlan {
         let first_layers: Vec<_> = (0..traversal.objects.len())
             .map(&first_layer_regions)
             .collect();
+        let print_extruders = schedule.brim_print_extruders();
         let order = owner::generation_order(traversal);
         let prepared = crate::parallel::par_range_map_ordered_try(order.len(), &cancel, |pos| {
             let index = order[pos];
@@ -62,7 +69,11 @@ impl BrimPlan {
             let mut local_islands = Vec::new();
             let result = Self::prepare_area(
                 traversal,
-                (support, print_extruders),
+                BrimInputs {
+                    support,
+                    print_extruders: &print_extruders,
+                    mixed_resolution: schedule.brim_mixed_resolution(index),
+                },
                 first_layers[index],
                 index,
                 owner::PlateMasks {
@@ -91,11 +102,25 @@ impl BrimPlan {
 
     fn prepare_area(
         traversal: &PreparedPostClassicTraversal,
-        (support, print_extruders): (&[Vec<InstalledSupportLayer>], &[usize]),
+        inputs: BrimInputs<'_>,
         first_layer_regions: &[crate::project_slice::extrusion_islands::RegionToolUsage],
         object_index: usize,
         plate_masks: owner::PlateMasks<'_>,
     ) -> Result<Option<(owner::Area, Vec<crate::geometry::ExPolygon>)>, SliceError> {
+        let BrimInputs {
+            support,
+            print_extruders,
+            mixed_resolution,
+        } = inputs;
+        let Some(owner_filament) = bed_area::owner_filament(
+            traversal,
+            object_index,
+            first_layer_regions,
+            mixed_resolution,
+        )
+        .filter(|id| print_extruders.contains(id)) else {
+            return Ok(None);
+        };
         let (resolved, _) = traversal.print_object_config(object_index);
         let options = &resolved.object;
         let brim_points_present = owner::has_brim_points(traversal, object_index);
@@ -218,35 +243,8 @@ impl BrimPlan {
 
         // Brim.cpp:497, libslic3r.h:106: double scale_ directly to float.
         let brim_width = scale.scaled_delta(brim_width_mm) as f32;
-
-        // Brim.cpp:635-665: support no-brim mask applies only when the
-        // object's support extruder matches a resolved first-layer print
-        // extruder (virtual mixed slot IDs are absent from printExtruders).
-        let support_extruder = options.support_filament.0;
-        let support_matches = if support_extruder == 0 {
-            !print_extruders.is_empty()
-        } else {
-            usize::try_from(support_extruder - 1).is_ok_and(|id| print_extruders.contains(&id))
-        };
-        let support_mask = if support_matches
-            && matches!(
-                options.brim_type,
-                ProcessBrimType::AutoBrim
-                    | ProcessBrimType::OuterOnly
-                    | ProcessBrimType::OuterAndInner
-                    | ProcessBrimType::InnerOnly
-                    | ProcessBrimType::BrimEars
-                    | ProcessBrimType::Painted
-                    | ProcessBrimType::LeadingEdgeOnly
-            ) {
-            match support.get(object_index).and_then(|layers| layers.first()) {
-                Some(first) => super::footprint::support_no_brim(first.inner_tree, first, scale)
-                    .map_err(brim_geometry_error)?,
-                None => Vec::new(),
-            }
-        } else {
-            Vec::new()
-        };
+        let support_mask =
+            outline::support_mask(options, support, object_index, print_extruders, scale)?;
         let (brim_area, inner) = if options.brim_type == ProcessBrimType::InnerOnly {
             let area = crate::brims::inner::area(&source, gap, brim_width, spacing, resolution)?;
             // :558-560 adds no hole-mask for InnerOnly; the support
@@ -364,7 +362,7 @@ impl BrimPlan {
                 flow,
                 spacing,
                 resolution,
-                logical_filament: region.outer_wall_filament_id.0 as usize - 1,
+                logical_filament: owner_filament,
                 collision_volumes: bed_area::collision_volume_source(
                     traversal,
                     object_index,

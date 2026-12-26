@@ -61,7 +61,6 @@ pub(in crate::project_slice) fn emit_to_sink(
     let tower_exclusions = schedule.tower.as_ref().map_or_else(Vec::new, |tower| {
         tower.brim_exclusions(wipe_tower::plate_position(traversal), traversal.scale)
     });
-    let brim_print_extruders = schedule.brim_print_extruders();
     let brim::GeneratedBrims {
         plans: brim,
         owner_area_bounds,
@@ -69,7 +68,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         traversal,
         &prepared.support_layers,
         &tower_exclusions,
-        &brim_print_extruders,
+        &schedule,
         |index| &prepared.objects[index][0].tool_regions,
     )?;
     let islands =

@@ -1,7 +1,7 @@
 use crate::print::nozzle_diameters::NozzleDiameters;
 use crate::{ObjectOptions, ProcessRegionSourceOptions, SliceError};
 use crate::{
-    geometry::{CoordinateScale, ExPolygon},
+    geometry::{BoundingBox, CoordinateScale, ExPolygon},
     project_slice::{
         layers::PlannedLayer, perimeters::types::PostPerimeterInputPrintObject,
         prepare_infill::external_surfaces::PreparedPostExternalSurfaces,
@@ -20,6 +20,7 @@ pub(crate) struct SpanGeneration<'a> {
     pub(crate) layers: &'a [PlannedLayer],
     pub(crate) layer_slices: &'a [ExPolygon],
     pub(crate) object: &'a ObjectOptions,
+    pub(crate) object_bounding_box: BoundingBox,
     pub(crate) default_region: &'a ProcessRegionSourceOptions,
     pub(crate) nozzles: NozzleDiameters<'a>,
     pub(crate) scale: CoordinateScale,
@@ -57,6 +58,7 @@ pub(crate) fn append_spans(input: SpanGeneration<'_>) -> Result<(), SliceError> 
                 region,
                 dont_alternate_fill_direction: false,
                 object: input.object,
+                object_bounding_box: input.object_bounding_box,
                 nozzles: input.nozzles,
                 layer: input.layer,
                 last_layer,

@@ -1,0 +1,79 @@
+//! `ToolOrdering.cpp:445-476`: reorder, wipe-tower partitions, and final statistics.
+
+use super::{
+    CollectedLayers, LayerTools, ToolOrdering, max_layer_height, mixed, nozzle_group, partitions,
+    reorder, statistics,
+};
+use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
+
+pub(super) fn apply_reorder(
+    layers: &mut [LayerTools],
+    traversal: &PreparedPostClassicTraversal,
+    (scoped, seeded): (bool, bool),
+    dynamic: Option<&[Vec<usize>]>,
+) -> Result<(), crate::SliceError> {
+    if let Some(sequences) = dynamic {
+        for (layer, sequence) in layers.iter_mut().zip(sequences) {
+            layer.extruders.clone_from(sequence);
+        }
+        mixed::enforce_component_order(layers);
+    } else {
+        reorder::apply(layers, traversal, scoped, seeded)?;
+    }
+    Ok(())
+}
+
+pub(super) fn finalize_ordering(
+    traversal: &PreparedPostClassicTraversal,
+    layers: Vec<LayerTools>,
+    used_mixed_filaments: Vec<usize>,
+) -> ToolOrdering {
+    let settings = &traversal.resolved.views.full;
+    let requested = super::super::wipe_tower::requested(
+        settings,
+        super::super::tags::Tags::of(traversal).is_bbl(),
+    );
+    let prime = requested == Some(crate::WipeTowerType::Type2);
+    let (all_extruders, first_extruder) = statistics::collect(&layers, prime);
+    let last_layer_per_extruder =
+        statistics::collect_last_layer_per_extruder(&layers, &all_extruders);
+    let tower_type = requested.filter(|_| {
+        first_extruder.is_some() && layers.first().is_some_and(|layer| layer.has_wipe_tower)
+    });
+    ToolOrdering {
+        layers,
+        nozzle_groups: nozzle_group::static_groups(settings),
+        grouped_filaments: Vec::new(),
+        used_mixed_filaments,
+        all_extruders,
+        last_layer_per_extruder,
+        first_extruder,
+        tower_type,
+        layered_group: None,
+    }
+}
+
+pub(super) fn finish_layers(
+    traversal: &PreparedPostClassicTraversal,
+    collected: CollectedLayers,
+    (scoped, seeded): (bool, bool),
+    dynamic: Option<&[Vec<usize>]>,
+) -> Result<ToolOrdering, crate::SliceError> {
+    let mut layers = collected.layers;
+    let object_bottom_z = collected.object_bottom_z;
+    apply_reorder(&mut layers, traversal, (scoped, seeded), dynamic)?;
+    let settings = &traversal.resolved.views.full;
+    let max_height = max_layer_height(settings, collected.max_object_layer_height);
+    partitions::fill(&mut layers, settings, object_bottom_z, max_height);
+    if partitions::insert_extruder(&mut layers, settings) {
+        if dynamic.is_none() {
+            reorder::apply(&mut layers, traversal, scoped, seeded)?;
+        }
+        partitions::fill(&mut layers, settings, object_bottom_z, max_height);
+    }
+    Ok(finalize_ordering(
+        traversal,
+        layers,
+        collected.used_mixed_filaments,
+    ))
+}
