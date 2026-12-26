@@ -94,12 +94,16 @@ impl VertexBuffers {
 
     /// JSON `{rangeType, range, values, palette}` of libvgcode
     /// `ViewerImpl::get_color_range(view_type)` after `prepareVertexColors`, or `null`
-    /// for a view type without a range.
+    /// for a view type without a range or with an unset range.
     #[wasm_bindgen(js_name = colorRange)]
     pub fn color_range(&self, view_type_name: &str) -> Result<String, JsError> {
         let range = self
             .viewer
             .get_color_range(view_type(view_type_name)?)
+            .filter(|range| {
+                let [min, max] = range.get_range();
+                min.is_finite() && max.is_finite() && min <= max
+            })
             .map(|range| ColorRangeView {
                 range_type: match range.get_type() {
                     ColorRangeType::Linear => "Linear",

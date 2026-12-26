@@ -54,8 +54,8 @@ export function packTextures(vertices: VertexBuffers, arrays: VertexArrays): Too
   const { values, ids, tags, options, colors, heightsWidths, segmentPositions, segmentAngles } = arrays;
   const vertexCount = vertices.count;
   // libvgcode `width_height` (`ViewerImpl.cpp:352-361`): rows of up to the maximum texture size.
-  const width = Math.min(vertexCount, maxTextureSize);
-  const extent: [number, number] = [width, Math.ceil(vertexCount / width)];
+  const width = vertexCount === 0 ? 0 : Math.min(vertexCount, maxTextureSize);
+  const extent: [number, number] = [width, width === 0 ? 0 : Math.ceil(vertexCount / width)];
   const size = extent[0] * extent[1];
   const positions = new Float32Array(size * 4);
   const heightsWidthsAngles = new Float32Array(size * 4);
