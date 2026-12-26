@@ -156,19 +156,21 @@ impl<'a> EstimateSession<'a> {
             f64::NEG_INFINITY,
             f64::NEG_INFINITY,
         ];
-        self.seams.role(line);
+        self.seams.role(line, self.limits.bbl_printer);
         self.used_filaments.tags(line, self.filaments.selection().1);
         self.printable_area.tag(line, self.limits.bbl_printer);
         let parsed = ParsedLine::new(line, self.limits.bbl_printer);
         if let Some(wiping) = parsed.wiping {
             self.state.set_wiping(wiping);
         }
-        match line.trim() {
-            "; FEATURE: Custom" | ";TYPE:Custom" => self.prepare_stage = !self.saw_motion_command,
-            line if line.starts_with("; FEATURE:") || line.starts_with(";TYPE:") => {
-                self.prepare_stage = false
-            }
-            _ => {}
+        let role_prefix = if self.limits.bbl_printer {
+            "; FEATURE: "
+        } else {
+            ";TYPE:"
+        };
+        if let Some(role) = line.trim().strip_prefix(role_prefix) {
+            self.prepare_stage =
+                role == "Custom" && self.g1_line_id == 0 && !self.saw_motion_command;
         }
         if line.trim() == "; MACHINE_END_GCODE_START" {
             self.skip_end_gcode_delays = true;

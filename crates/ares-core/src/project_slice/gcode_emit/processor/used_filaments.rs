@@ -6,6 +6,7 @@ use super::ProcessorConfig;
 use super::filament_change::FilamentChange;
 
 pub(super) struct UsedFilaments<'a> {
+    bbl_printer: bool,
     diameters: &'a [crate::OrcaFloat],
     densities: &'a [crate::OrcaFloat],
     nozzle_volumes: Vec<f32>,
@@ -25,6 +26,7 @@ impl<'a> UsedFilaments<'a> {
         let diameters = &config.settings.filament.gcode.filament_diameter.0;
         let count = diameters.len();
         Self {
+            bbl_printer: config.limits.bbl_printer,
             diameters,
             densities: &config.settings.filament.gcode.filament_density.0,
             nozzle_volumes: config
@@ -76,10 +78,12 @@ impl<'a> UsedFilaments<'a> {
     }
 
     pub(super) fn comment_tags(&mut self, comment: &str, filament: usize) {
-        if let Some(role) = comment
-            .strip_prefix("TYPE:")
-            .or_else(|| comment.strip_prefix(" FEATURE: "))
-        {
+        let role_prefix = if self.bbl_printer {
+            " FEATURE: "
+        } else {
+            "TYPE:"
+        };
+        if let Some(role) = comment.strip_prefix(role_prefix) {
             // set_extrusion_role flushes before replacing the active role.
             self.process_role_cache(filament);
             self.role = crate::ExtrusionRole::from_name(role);
