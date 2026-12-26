@@ -109,3 +109,35 @@ fn scaled_and_multi_object_templates_match_native_scale_and_counts() {
         &["; TWO 2 2 x:100% y:100% z:100% x:100% y:100% z:100% cube-1.stl"],
     );
 }
+
+#[test]
+fn start_and_end_templates_read_version_and_model_name() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = fixture_root("placeholder-version-model-name");
+    check_project_fixture(
+        &runner,
+        &root,
+        "version-and-model-name",
+        (
+            ENDER3,
+            &[
+                (
+                    "machine_start_gcode",
+                    json!("G28\n; START V={version} MN=({model_name})\nG92 E0"),
+                ),
+                (
+                    "machine_end_gcode",
+                    json!("; END V={version} MN=({model_name})\nM84"),
+                ),
+            ],
+        ),
+        &["--slice", "1", "--outputdir", "out"],
+    );
+    assert_witnesses(
+        &root,
+        "version-and-model-name",
+        &["; START V=2.5.0 MN=()", "; END V=2.5.0 MN=()"],
+    );
+}
