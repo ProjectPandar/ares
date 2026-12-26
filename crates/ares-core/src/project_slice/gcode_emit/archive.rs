@@ -196,6 +196,17 @@ pub(super) fn facts(
     );
     let used_nozzles =
         slice_info::used_nozzles(traversal, schedule, &filament_nozzles, &slice_info_vectors);
+    let layered_group = schedule
+        .tool_ordering
+        .layered_group
+        .as_ref()
+        .filter(|group| group.is_dynamic());
+    let last_layer_id = if by_object {
+        schedule.object_layer_counts().iter().sum::<usize>()
+    } else {
+        schedule.layer_count()
+    }
+    .saturating_sub(1) as i32;
     Ok(ArchivePlate {
         source,
         cli_plate_placement: traversal.project.cli_plate_placement,
@@ -220,6 +231,7 @@ pub(super) fn facts(
         nozzle_diameter,
         json_bed_type: crate::project::export::json_bed_type(settings.project.print.curr_bed_type),
         label_object_enabled: bbl || settings.process.print.exclude_object.0,
+        enable_filament_dynamic_map: layered_group.is_some(),
         gcode_object_names: use_gcode_name,
         support_used,
         bbl_printer: bbl,
@@ -231,17 +243,24 @@ pub(super) fn facts(
         resolved_filament_map,
         resolved_volume_map,
         filament_sequence,
-        // GCode.cpp:10900–10919,4969 uses the grouping's physical assignment
-        // for every slot, including entries skipped by print config write-back.
-        sequence_map: traversal
-            .resolved
-            .process_nozzle_assignments
-            .as_ref()
-            .map(|assignments| {
-                assignments
-                    .iter()
-                    .map(|slot| slot.as_ref().map_or(0, |nozzle| nozzle.physical as i32 + 1))
-                    .collect()
+        // GCode.cpp:6732-6733,10900-10919,4969-5037: dynamic map plates keep
+        // the last emitted layer's extruder map in m_config for export; static
+        // plates use the grouping's physical assignment for every slot.
+        sequence_map: layered_group
+            .map(|group| group.extruder_map_1based(last_layer_id))
+            .or_else(|| {
+                traversal
+                    .resolved
+                    .process_nozzle_assignments
+                    .as_ref()
+                    .map(|assignments| {
+                        assignments
+                            .iter()
+                            .map(|slot| {
+                                slot.as_ref().map_or(0, |nozzle| nozzle.physical as i32 + 1)
+                            })
+                            .collect()
+                    })
             }),
         filament_map_mode,
         extruder_count,
@@ -333,6 +352,7 @@ pub(super) fn sliced_archive(
         slice_filaments_info: slice_filaments_info(statistics, settings, facts.filament_nozzles),
         mixed_filaments_info: facts.mixed_filaments_info,
         print_sequence_by_object,
+        enable_filament_dynamic_map: facts.enable_filament_dynamic_map,
         has_filament_switcher,
         project_settings: {
             let mut raw = facts.project_settings;

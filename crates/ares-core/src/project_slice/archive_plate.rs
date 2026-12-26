@@ -47,6 +47,7 @@ pub(crate) struct ArchivePlate {
     pub(crate) nozzle_diameter: f32,
     pub(crate) json_bed_type: &'static str,
     pub(crate) label_object_enabled: bool,
+    pub(crate) enable_filament_dynamic_map: bool,
     pub(crate) gcode_object_names: bool,
     pub(crate) support_used: bool,
     pub(crate) bbl_printer: bool,

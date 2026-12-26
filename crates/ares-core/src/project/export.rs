@@ -80,6 +80,7 @@ struct SlicedMembers {
     slice_info: Vec<u8>,
     filament_map: Vec<i32>,
     filament_sequence: Vec<u32>,
+    enable_filament_dynamic_map: bool,
     plate_maps: PlateMaps,
 }
 

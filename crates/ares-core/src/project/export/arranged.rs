@@ -107,6 +107,7 @@ pub fn export_arranged_sliced_3mf(
                 .unwrap_or(&archive.resolved_filament_map)
                 .clone(),
             filament_sequence: archive.filament_sequence.clone(),
+            enable_filament_dynamic_map: archive.enable_filament_dynamic_map,
             plate_maps: super::PlateMaps::default(),
             gcode: source.processed.gcode.clone(),
         })

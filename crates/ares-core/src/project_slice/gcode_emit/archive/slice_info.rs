@@ -97,13 +97,24 @@ pub(super) fn fill_limits(
     vectors.limit_filament_maps = limits;
 }
 
-// MultiNozzleUtils.cpp:390–415. Static assignments use the default map,
+// MultiNozzleUtils.cpp:390–415. Dynamic plates collect every nozzle assigned
+// to each filament across all layers; static assignments use the default map,
 // including the print-wide result retained for sequential manual prints.
 pub(super) fn filament_nozzles(
     traversal: &PreparedPostClassicTraversal,
     schedule: &Schedule,
     clustered: bool,
 ) -> Vec<FilamentNozzles> {
+    if let Some(layered) = schedule
+        .tool_ordering
+        .layered_group
+        .as_ref()
+        .filter(|group| group.is_dynamic())
+    {
+        return (0..layered.default_map().len())
+            .map(|slot| stamp(layered.nozzles_for_filament(slot)))
+            .collect();
+    }
     let resolved = &traversal.resolved;
     let config = &resolved.views.full.project.gcode;
     let groups = &schedule.tool_ordering.nozzle_groups;

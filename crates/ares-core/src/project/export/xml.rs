@@ -224,14 +224,25 @@ pub(super) fn filament_sequence(members: &[SlicedMembers], count: usize) -> Vec<
                 sequence.push(filament + 1);
             }
         }
-        plates.insert(
-            format!("plate_{id}"),
-            serde_json::json!({
-                "nozzle_sequence": nozzle_sequence,
-                "optimal_assignment": optimal_assignment,
-                "sequence": sequence,
-            }),
+        // bbs_3mf.cpp:8679-8683 uses "filament_sequence" on dynamic-map plates
+        // and "sequence" on static plates; nlohmann::json sorts keys alphabetically.
+        let mut entry = serde_json::Map::new();
+        let dynamic = plate.is_some_and(|member| member.enable_filament_dynamic_map);
+        if dynamic {
+            entry.insert("filament_sequence".to_owned(), serde_json::json!(sequence));
+        }
+        entry.insert(
+            "nozzle_sequence".to_owned(),
+            serde_json::json!(nozzle_sequence),
         );
+        entry.insert(
+            "optimal_assignment".to_owned(),
+            serde_json::json!(optimal_assignment),
+        );
+        if !dynamic {
+            entry.insert("sequence".to_owned(), serde_json::json!(sequence));
+        }
+        plates.insert(format!("plate_{id}"), serde_json::Value::Object(entry));
     }
     serde_json::to_vec(&plates).unwrap()
 }
