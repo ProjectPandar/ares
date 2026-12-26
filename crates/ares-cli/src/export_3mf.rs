@@ -4,18 +4,16 @@ use crate::{
     CliFailure,
     args::DirectSliceArgs,
     direct_stl::repetitions,
-    native_refresh::load_for_saved_export,
     preset_sources::{ExportPresets, as_load_settings_files, take_cli_config_overrides},
-    settings_export::saved_export,
 };
 
 mod archive;
+mod assemble;
 mod errors;
 mod model;
 mod options;
 mod plain;
 mod preflight;
-mod progress;
 mod route;
 mod saved;
 mod stl;
@@ -29,9 +27,12 @@ pub(super) async fn run_direct(
     output: &Path,
     warnings: &mut crate::PositionalWarnings,
     admission: &mut crate::first_3mf::Admission,
+    pipe: &crate::progress_pipe::ProgressPipe,
 ) -> Result<(), CliFailure> {
-    let pipe = progress::start(args);
     let output = archive::destination(output, args.outputdir.as_deref());
+    if args.assemble {
+        return assemble::run_direct(args, &output, warnings, admission, pipe).await;
+    }
     crate::settings_export::reject_export_stdout_conflicts(args, &output)?;
     let route::Route {
         obj_input,
@@ -122,8 +123,12 @@ pub(super) async fn run_direct(
                 .map(|(input, filename)| (input.as_slice(), *filename))
                 .collect();
             ares_core::CliUnsliced3mf::admit_many(&refs)
-        } else {
+        } else if models.len() == 1 {
             ares_core::CliUnsliced3mf::admit(&models[0].0, models[0].1)
+        } else {
+            return Err(failed(
+                "3MF export requires exactly one input model".to_owned(),
+            ));
         }
         .map_err(|error| import_error(error, &args.inputs))?;
         warnings.record(&args.inputs[0], &version_report, project.substitutions());
@@ -131,6 +136,7 @@ pub(super) async fn run_direct(
         Some(
             project
                 .with_min_save(args.min_save)
+                .with_enable_timelapse(args.enable_timelapse)
                 .with_model_metadata(&args.model_metadata())
                 .with_volume_repair(args.repair == Some(true))
                 .with_object_options(transforms, args.ensure_on_bed == Some(true)),
@@ -164,20 +170,16 @@ pub(super) async fn run_direct(
     let mut sliced_plate = ares_core::SlicedPlate::default();
     let mut completed = Vec::new();
     let archive = if plain_3mf && sliced && !plain_range_unsliced {
-        crate::slice_order::before_slice(args, &version_report)?;
         let (bytes, filename) = models.into_iter().next().unwrap();
         let filename = filename.to_owned();
         plain::export(
             args,
             (bytes, &filename, admission.take()),
             presets,
-            (&overrides, &mut sliced_plate),
+            (&overrides, &mut sliced_plate, pipe),
             &version_report,
         )?
     } else if stl {
-        if sliced {
-            crate::slice_order::before_slice(args, &version_report)?;
-        }
         let catalog = if sliced && !stl_selected {
             let resources = crate::installed_resources::resolve(None)?;
             crate::project_presets::sliced_export_catalog(&resources, None, None)?
@@ -197,16 +199,15 @@ pub(super) async fn run_direct(
         let load_slicedata = args.slice_load_slicedata().map(Path::to_path_buf);
         let tab_slicedata = args.diagnostics.debug_level() >= 4;
         let strict = args.strict_enabled();
-        match stl::import_models(
-            models,
-            args.convert_unit,
-            args.saved_transform.ordered(),
-            obj_input,
-        ) {
+        match stl::import_models(models, args.saved_transform.ordered(), obj_input) {
             Ok(imported) => {
                 let imported = stl::apply_object_options(imported, args, &version_report)?;
                 technology?;
                 repetitions::admit(args, &version_report)?;
+                if args.uptodate {
+                    args.diagnostics
+                        .variant_misses(None, (presets.settings, presets.loaded_sources));
+                }
                 stl::export_stl(
                     (filename, imported, args.repair == Some(true)),
                     (presets, &overrides),
@@ -216,6 +217,7 @@ pub(super) async fn run_direct(
                         orient_stl,
                         &args.arrange,
                         args.uptodate,
+                        args.enable_timelapse,
                     ),
                     (
                         &mut sliced_plate,
@@ -238,6 +240,7 @@ pub(super) async fn run_direct(
                         min_save: args.min_save,
                         catalog: catalog.as_ref(),
                         model_metadata: &metadata,
+                        pipe,
                     },
                 )
                 .await?
@@ -248,37 +251,14 @@ pub(super) async fn run_direct(
         let source = project
             .upward_source()
             .map_err(|error| failed(error.to_string()))?;
-        let mut log = std::mem::replace(
-            &mut args.diagnostics,
-            crate::diagnostics::DiagnosticLog::silent(),
-        );
-        let request = saved_export(args, &version_report, &overrides);
-        let explicit_bbl = project.is_bbl_family_3mf()
-            && !args.uptodate
-            && (!presets.settings.is_empty() || !presets.filaments.is_empty());
-        let loaded = if explicit_bbl {
-            crate::native_refresh::load_for_explicit_saved(
-                &request,
-                source,
-                &presets,
-                Some(&mut log),
-            )
-            .map(|refresh| (refresh, None))
-        } else {
-            load_for_saved_export(&request, (source, true), &presets, Some(&mut log))
-        };
-        args.diagnostics = log;
-        let (refresh, catalog) = loaded?;
+        let (refresh, catalog) = crate::native_refresh::load_whole_project(
+            args,
+            (project.is_bbl_family_3mf(), source),
+            &presets,
+            &version_report,
+        )?;
         upward_report = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
-        args.diagnostics.project_vendors(
-            source,
-            (presets.settings, presets.filaments, presets.loaded_sources),
-            (refresh.as_ref(), catalog.as_ref()),
-            None,
-        );
         repetitions::admit(args, &version_report)?;
-        let pending = crate::settings_export::prepare(args, &version_report, &overrides)?;
-        crate::settings_export::finish(pending, Some(&args.diagnostics))?;
         project.export_with_refresh_and_overrides(
             (presets, &overrides),
             refresh.as_ref(),
@@ -310,7 +290,7 @@ pub(super) async fn run_direct(
                     completed: &mut completed,
                 },
                 &overrides,
-                &pipe,
+                pipe,
             ),
         )?
     }
@@ -332,26 +312,6 @@ pub(super) async fn run_direct(
             },
         )
     })?;
-    if sliced && !unsliced_export {
-        let (plate, last_report) = completed.last().map_or_else(
-            || {
-                (
-                    args.selection.unwrap_or(1).max(1) as u32,
-                    sliced_plate.clone(),
-                )
-            },
-            |(id, report)| (*id, report.clone()),
-        );
-        crate::slice_order::after_slice(args, &version_report, plate, &last_report, &mut completed)
-            .map_err(|failure| {
-                failure
-                    .with_upward_report(std::mem::take(&mut upward_report))
-                    .with_downward_report(std::mem::take(&mut downward_report))
-            })?;
-    }
-    if !sliced || stl || plain_input {
-        pipe.loading_finished();
-    }
     pipe.export_milestones();
     if !archive::publish(&output, &archive, &mut args.diagnostics) {
         if sliced && !stl_selected && (plain_input || (stl && !arranged_stl)) {
@@ -380,6 +340,5 @@ pub(super) async fn run_direct(
             completed: &completed,
         },
     );
-    pipe.finish_project();
     Ok(())
 }

@@ -1,6 +1,29 @@
 use crate::{GenerationMetadata, SliceError, SlicedPlate, SlicerContext};
 
-use super::{CliPlateFailure, CliPlatesRequest, slice_project_plates_to_sink};
+use super::{CliPlatesRequest, slice_project_plates_to_sink};
+
+#[derive(Debug)]
+pub enum CliPlateFailureKind {
+    Selection,
+    Slice(Box<SliceError>),
+}
+
+#[derive(Debug)]
+pub struct CliPlateFailure {
+    pub kind: CliPlateFailureKind,
+    pub plate: u32,
+    pub report: Box<SlicedPlate>,
+}
+
+impl From<SliceError> for CliPlateFailure {
+    fn from(error: SliceError) -> Self {
+        Self {
+            kind: CliPlateFailureKind::Slice(Box::new(error)),
+            plate: 0,
+            report: Box::default(),
+        }
+    }
+}
 
 /// Precheck every selected 3MF plate before publishing any G-code. The sink
 /// receives each completed plate in Native's order; an error stops the run.

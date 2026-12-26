@@ -58,6 +58,7 @@ pub(crate) mod stl_units;
 mod volume_offsets;
 mod wipe_tower_positions;
 mod wrapping;
+pub use cli_transform::{CliTransformTarget, apply_cli_transforms};
 pub use multipart::CliModel;
 pub use stl_units::{ImportedStl, StlUnit};
 
@@ -104,6 +105,12 @@ pub struct Project {
     pub(crate) wrapping_removed: bool,
     pub(crate) merged_saved_first: bool,
     pub(crate) merged_saved_plate_size: Option<[i32; 3]>,
+    pub(crate) cli_loaded_object_id: u32,
+    pub(crate) cli_saved_plate_count: u32,
+    /// Pre-assemble `(obj_idx, inst_idx)` entries retained on the assembled plate so
+    /// `duplicate_plate_instances` mirrors `PartPlate::duplicate_all_instance`
+    /// (`PartPlate.cpp:4785-4821`).
+    pub(in crate::project) cli_assembled_plate_entries: Vec<(usize, usize)>,
     pub(crate) import_skipped_ids: Vec<u32>,
     /// Selected plate's grid origin in project-global space (`PartPlate.cpp:3914-3962`).
     plate_origin: (f64, f64),
@@ -117,6 +124,8 @@ pub struct Project {
     pub(in crate::project) cli_used_filaments: std::collections::BTreeSet<i32>,
     /// `OrcaSlicer.cpp:1893,2528-2529`: logical filament count resolved by CLI profile loading.
     pub(in crate::project) cli_filament_count: Option<usize>,
+    /// Global values replaced per plate (`OrcaSlicer.cpp:6924-6926`), kept for export (`:8081`).
+    cli_plate_replaced: Vec<(String, Option<super::raw_settings::RawConfigValue>)>,
 }
 
 impl Project {
@@ -152,6 +161,9 @@ impl Project {
             wrapping_removed: false,
             merged_saved_first: false,
             merged_saved_plate_size: None,
+            cli_loaded_object_id: 0,
+            cli_saved_plate_count: 0,
+            cli_assembled_plate_entries: Vec::new(),
             import_skipped_ids: Vec::new(),
             plate_origin: (0.0, 0.0),
             plates_custom_gcodes: Default::default(),
@@ -160,9 +172,9 @@ impl Project {
             next_volume_id,
             cli_used_filaments: Default::default(),
             cli_filament_count: None,
+            cli_plate_replaced: Vec::new(),
         }
     }
-
     /// `OrcaSlicer.cpp:1674,1936`: filaments selected by `--load-filament-ids`.
     pub(crate) fn cli_used_filaments(&self) -> &std::collections::BTreeSet<i32> {
         &self.cli_used_filaments
@@ -298,11 +310,9 @@ impl ProjectVolume {
             text_configuration: None,
         }
     }
-
     pub fn id(&self) -> u32 {
         self.id
     }
-
     pub fn source_model_path(&self) -> &str {
         &self.source_model_path
     }
@@ -314,11 +324,9 @@ impl ProjectVolume {
     pub fn transform(&self) -> Transform3d {
         self.transform
     }
-
     pub fn name(&self) -> &str {
         &self.name
     }
-
     pub fn volume_type(&self) -> ProjectVolumeType {
         self.volume_type
     }
@@ -343,11 +351,9 @@ impl ProjectVolume {
     pub fn converted_from(&self) -> Option<StlUnit> {
         self.stl_conversion.map(|(unit, _)| unit)
     }
-
     pub fn source_transform(&self) -> Transform3d {
         self.source_transform
     }
-
     pub(crate) fn set_mesh_preparation(
         &mut self,
         shift: Point3d,

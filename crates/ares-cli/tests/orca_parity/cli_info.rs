@@ -1,5 +1,8 @@
 #![cfg(target_os = "linux")]
 
+#[path = "cli_route_options.rs"]
+mod route_options;
+
 use std::{ffi::OsString, fs, path::Path};
 
 use serde_json::Value;

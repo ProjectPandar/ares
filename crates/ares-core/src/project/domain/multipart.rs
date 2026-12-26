@@ -107,6 +107,7 @@ impl ProjectVolume {
             Transform3d::IDENTITY,
             id as i32,
         );
+        volume.source_provenance.offset = [Some(center[0]), Some(center[1]), Some(center[2])];
         volume
     }
 }
@@ -196,6 +197,11 @@ impl Project {
             .cli_used_filaments
             .clone_from(&self.cli_used_filaments);
         project.has_plate_records = self.has_plate_records;
+        project.cli_loaded_object_id = self.cli_loaded_object_id;
+        project.cli_saved_plate_count = self.cli_saved_plate_count;
+        project
+            .cli_assembled_plate_entries
+            .clone_from(&self.cli_assembled_plate_entries);
         project
     }
 

@@ -52,7 +52,11 @@ impl ObjectIdCounter {
 
     pub(crate) fn add_volume(&mut self) {
         // Volume/config/four facets, plus eight displacement facets (Model.hpp:903–935).
-        self.0 += 6 + 8;
+        self.0 += Self::volume_ids(1);
+    }
+
+    pub(super) const fn volume_ids(count: usize) -> u32 {
+        (6 + 8) * count as u32
     }
 
     pub(crate) fn add_instance(&mut self) -> u32 {
@@ -78,18 +82,113 @@ impl ObjectIdCounter {
         }
         // Each pre-merge clone also gets a layer height profile (Model.cpp:1346–1354).
         ids.0 += clones;
-        // Reallocation copies previously loaded models, one wipe tower per copy.
+        let (copied, capacity) = Self::reallocation_copies(count);
+        // The first discarded archive starts the backup manager, which owns a
+        // model and wipe tower (Model.cpp:231–237, bbs_3mf.cpp:9211–9213,9560,9774–9776).
+        let backup = first_archive.is_some_and(|i| i < capacity / 2);
+        // The merged Model owns an ID and wipe tower (OrcaSlicer.cpp:4040–4055).
+        Self(ids.0 + copied + 2 * u32::from(backup) + 2)
+    }
+
+    pub(super) const fn loaded(value: u32) -> Self {
+        Self(value)
+    }
+
+    pub(super) fn add_model(&mut self) {
+        // Model constructor id and its wipe tower id.
+        self.0 += 2;
+    }
+
+    /// `construct_assemble_list` (`OrcaSlicer.cpp:823-832`): `Model model` (+2) and
+    /// `Model temp_model` (+2).
+    pub(crate) const fn assemble_list() -> Self {
+        Self(2 + 2)
+    }
+
+    /// `temp_model.add_object(name, path, mesh)` (`OrcaSlicer.cpp:890`): 1 object + 1 volume.
+    pub(crate) fn add_assemble_list_stl(&mut self) {
+        self.add_object_volumes(1);
+    }
+
+    /// `Model obj_temp_model` (+2), `obj_temp_model.add_object` (+17), and
+    /// `temp_model.add_object(*temp_object)` (+18) (`OrcaSlicer.cpp:926-951`).
+    pub(crate) fn add_assemble_list_obj(&mut self) {
+        self.add_model();
+        self.add_object_volumes(1);
+        self.add_assemble_list_clone();
+    }
+
+    /// `Model::add_object(const ModelObject&)` (`Model.cpp:649-656`): 1 object + 1 volume +
+    /// layer height profile.
+    pub(crate) fn add_assemble_list_clone(&mut self) {
+        self.add_object_volumes(1);
+        self.add_layer_height_profile();
+    }
+
+    pub(super) fn assemble_label(mut self, saved_plates: u32) -> u32 {
+        // PartPlateList initializes one list/two plates and one Print (3 + 3),
+        // then replaces each loaded saved plate with another PartPlate + Print.
+        self.0 += 6 + 4 * saved_plates;
+        self.add_model();
+        self.add_object();
+        self.add_instance()
+    }
+
+    fn add_instances(&mut self, object: &super::ProjectObject) {
+        for _ in object.instances() {
+            self.add_instance();
+        }
+    }
+
+    pub(crate) fn cli_loaded(
+        count: u32,
+        objects: &[super::ProjectObject],
+        clones: u32,
+        first_archive: Option<u32>,
+    ) -> u32 {
+        if count == 1 {
+            let mut ids = Self::model_read();
+            for object in objects {
+                ids.add_object_volumes(object.volumes.len());
+                ids.add_instances(object);
+            }
+            ids.0 += clones;
+            // Read return and vector insertion construct one wipe tower each.
+            return ids.0 + 2;
+        }
+        let mut ids = Self::cli_merge(count, objects, clones, first_archive);
+        for object in objects {
+            ids.add_object_volumes(object.volumes.len());
+            ids.add_instances(object);
+            ids.add_layer_height_profile();
+        }
+        ids.finish_merged_loaded(count, first_archive);
+        ids.0
+    }
+
+    pub(super) fn finish_merged_loaded(&mut self, count: u32, first_archive: Option<u32>) {
+        // Moving the merged Model into m_models constructs a new wipe tower.
+        self.0 += 1;
+        // When no archive started the backup manager earlier, clearing the old
+        // models constructs its temporary Model and wipe tower here.
+        let (_, capacity) = Self::reallocation_copies(count);
+        if !first_archive.is_some_and(|i| i < capacity / 2) {
+            self.0 += 2;
+        }
+    }
+
+    pub(super) fn value(&self) -> u32 {
+        self.0
+    }
+
+    fn reallocation_copies(count: u32) -> (u32, u32) {
         let mut copied = 0;
         let mut capacity = 1;
         while capacity < count {
             copied += capacity;
             capacity *= 2;
         }
-        // The first discarded archive starts the backup manager, which owns a
-        // model and wipe tower (Model.cpp:231–237, bbs_3mf.cpp:9211–9213,9560,9774–9776).
-        let backup = first_archive.is_some_and(|i| i < capacity / 2);
-        // The merged Model owns an ID and wipe tower (OrcaSlicer.cpp:4040–4055).
-        Self(ids.0 + copied + 2 * u32::from(backup) + 2)
+        (copied, capacity)
     }
 
     pub(super) fn instance_label(&mut self, instance: &super::ProjectInstance, first: bool) -> u32 {
@@ -142,6 +241,11 @@ impl ObjectIdCounter {
 }
 
 impl super::Project {
+    pub(crate) fn set_cli_loaded_cursor(&mut self, saved_plate_count: u32) {
+        self.cli_loaded_object_id = ObjectIdCounter::cli_loaded(1, self.objects(), 0, None);
+        self.cli_saved_plate_count = saved_plate_count;
+    }
+
     pub(crate) fn allocate_object_id(&mut self) -> u32 {
         let id = self.next_object_id;
         self.next_object_id = self.next_object_id.saturating_add(1);

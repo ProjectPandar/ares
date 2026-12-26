@@ -55,24 +55,27 @@ pub(crate) use domain::mixed_filament::{
 };
 pub(crate) use domain::stl_units::PlainInstance;
 pub use domain::{
-    CliModel, ImportedStl, PlateMetadata, Point3d, PreciseSeamType, Project, ProjectInstance,
-    ProjectMesh, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType, StlUnit,
-    pad_wipe_tower_positions,
+    CliModel, CliTransformTarget, ImportedStl, PlateMetadata, Point3d, PreciseSeamType, Project,
+    ProjectInstance, ProjectMesh, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType,
+    StlUnit, apply_cli_transforms, pad_wipe_tower_positions,
 };
 pub(crate) use domain::{CliPlatePlacement, InstancePvs, ModelSnapshot, SelectedProfile};
 pub(crate) use domain::{compute_colum_count, plate_dimensions, plate_origin_at};
 pub use export::{
-    CliSavedSlicedProject, CliUnsliced3mf, SavedSlicedReplacement, export_3mf,
-    export_arranged_sliced_3mf, export_imported_stl_3mf,
-    export_imported_stl_3mf_with_arrange_options, export_imported_stl_3mf_with_orientation,
-    export_imported_stl_3mf_with_overrides, export_imported_stl_3mf_with_refresh,
-    export_imported_stl_models_3mf, export_imported_stl_models_3mf_with_custom_gcodes,
-    export_project_3mf, export_saved_sliced_3mf, export_saved_sliced_3mf_with_gcode,
-    export_sliced_3mf, print_object_id, validate_stl_preset_stages,
+    AssembleExportRequest, CliAssembleExportRequest, CliSavedSlicedProject, CliUnsliced3mf,
+    SavedSlicedReplacement, export_3mf, export_arranged_sliced_3mf, export_assembled_project_3mf,
+    export_cli_assemble_3mf, export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
+    export_imported_stl_3mf_with_orientation, export_imported_stl_3mf_with_overrides,
+    export_imported_stl_3mf_with_refresh, export_imported_stl_models_3mf,
+    export_imported_stl_models_3mf_with_arrange_options,
+    export_imported_stl_models_3mf_with_custom_gcodes, export_project_3mf, export_saved_sliced_3mf,
+    export_saved_sliced_3mf_with_gcode, export_sliced_3mf, print_object_id,
+    validate_stl_preset_stages,
 };
 pub use export_stl::{
-    SavedStlExportOptions, StlArrangeOptions, StlExport, export_saved_stl_project,
-    export_saved_stl_project_from_project, export_stl, export_stls_arranged_from_imported,
+    SavedStlExportOptions, StlArrangeOptions, StlExport, export_project_stls,
+    export_saved_stl_project, export_saved_stl_project_from_project, export_stl,
+    export_stls_arranged_cli_with_source_paths, export_stls_arranged_from_imported,
     export_stls_arranged_with_source_paths,
     export_stls_arranged_with_unit_conversion_and_source_paths, export_stls_with_presets,
     export_stls_with_source_paths, export_stls_with_unit_conversion_and_source_paths,

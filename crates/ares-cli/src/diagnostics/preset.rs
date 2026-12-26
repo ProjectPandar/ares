@@ -14,6 +14,16 @@ impl DiagnosticLog {
         self.preset_generic_error(&failure.file, &failure.log_reason());
     }
 
+    pub(crate) fn embedded_settings_type_errors(&mut self, errors: &[String]) {
+        for error in errors {
+            let path = super::backup_path::settings_backup_path();
+            self.error(format_args!(
+                "load_from_json: parse {} error, {error}",
+                path.display()
+            ));
+        }
+    }
+
     pub(crate) fn preset_invalid_json_type(&mut self, file: &str, key: &str) {
         // Config.cpp:1170-1175 logs the skipped non-string/non-array value.
         self.error(format_args!(

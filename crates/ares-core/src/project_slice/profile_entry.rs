@@ -141,10 +141,25 @@ pub(super) fn load_with_profile_preparation(
     if profile.full_fff_config.is_some() {
         loaded.compose_as_full_fff_config();
     }
+    let plain_load = matches!(
+        project.input,
+        super::ProjectInput::ReplacementCliBytes {
+            plain_load: true,
+            ..
+        }
+    );
+    let plain_input =
+        plain_load || matches!(project.input, super::ProjectInput::SavedCliBytes { .. });
+    let ground_cli_load = (plain_input && !loaded.documents().bbl_family_3mf)
+        || (plain_load && loaded.plates().is_empty());
+    if ground_cli_load {
+        loaded.ensure_import_objects_on_bed();
+    }
+    if !project.transforms.is_empty() {
+        crate::apply_cli_transforms(&mut loaded, &project.transforms)?;
+    }
     Ok((loaded, preparation))
 }
-
-pub(super) type BedReductionCallback<'a> = Option<&'a dyn Fn([i32; 3], [i32; 3])>;
 
 /// Prepares the slice state for a selected-profile request: the loaded
 /// project enters the ordinary plate-selection lifecycle, with the
@@ -153,16 +168,13 @@ pub(super) fn prepare_profile_slice(
     project: &mut ProjectSource<'_>,
     profile: ProfileInput<'_>,
     upward_report: Option<&mut Vec<String>>,
-    (cli_manual_filament_check, reuse_shared, slicedata_load): (
-        bool,
-        bool,
-        super::slicedata::load::SliceDataAccess<'_>,
-    ),
-    (cancel, bed_reduction): (&crate::CancelToken, BedReductionCallback<'_>),
+    cli_manual_filament_check: bool,
+    context: &mut crate::SlicerContext<'_>,
 ) -> Result<ProjectSliceState, SliceError> {
+    let cancel = context.cancel_token();
     cancel.check()?;
     let state::LoadedSlice {
-        project: loaded,
+        project: mut loaded,
         preparation,
         plate,
         arranged_without_rotations,
@@ -172,8 +184,13 @@ pub(super) fn prepare_profile_slice(
         profile,
         upward_report,
         (false, None, false),
-        bed_reduction,
+        context.cli_bed_reduction(),
     )?;
+    if let Some(report) = context.cli_bed_reduction()
+        && let Some((old, new)) = loaded.pending_bed_reduction.take()
+    {
+        report(old, new);
+    }
     crate::downward::check_project(&loaded, project.plate, project.downward.take());
     state::prepare_loaded_project_slice_with_validation(
         (loaded, fit_tower),
@@ -197,7 +214,14 @@ pub(super) fn prepare_profile_slice(
             .full_fff_config
             .is_none()
             .then_some((&preparation, project.overrides)),
-        (cancel, reuse_shared, slicedata_load),
+        (
+            &cancel,
+            context.reuses_shared_clone_geometry(),
+            super::slicedata::load::SliceDataAccess {
+                load: context.slicedata_load.as_mut(),
+                fallback: context.cli_slicedata_fallback,
+            },
+        ),
     )
 }
 
@@ -233,18 +257,6 @@ pub(super) fn load_profile_slice(
         }
     ) && project.input.has_embedded_3mf();
     let bbl_family = loaded.documents().bbl_family_3mf;
-    let plain_model = loaded.plates().is_empty();
-    // OrcaSlicer.cpp:1969-1978 grounds models loaded without a BBL project at
-    // load, before transforms.
-    let ground_cli_load = plain_cli_input && (!bbl_family || plain_model);
-    if ground_cli_load {
-        loaded.ensure_import_objects_on_bed();
-    }
-    if let super::ProjectInput::ReplacementCliBytes { transforms, .. } = project.input
-        && !transforms.is_empty()
-    {
-        loaded.apply_cli_saved_transforms(project.plate, transforms)?;
-    }
     if let Some(sync) = project.hub_ams {
         sync.apply(&mut loaded, &mut preparation)?;
     }
@@ -265,6 +277,14 @@ pub(super) fn load_profile_slice(
             profile.raw,
             false,
             &[],
+        )?;
+    }
+    if profile.full_fff_config.is_none() {
+        // OrcaSlicer.cpp:3851-4023 checks the palette before anything is arranged or sliced.
+        crate::project::effective_config::prepared_source(
+            &loaded,
+            &preparation,
+            project.overrides,
         )?;
     }
     if let Some(upward) = project.upward.take() {
@@ -301,7 +321,6 @@ pub(super) fn load_profile_slice(
             align_to_y_axis,
             plain_cli_input,
             bbl_family,
-            plain_model,
             placed_without_rotations,
         ),
     )?;
@@ -325,4 +344,15 @@ pub(super) fn load_profile_slice(
         arranged_without_rotations,
         fit_tower,
     })
+}
+
+/// Loads and places an assembly-list project for CLI STL export (`OrcaSlicer.cpp:5375-5606,6364`).
+pub(crate) fn load_assembly_project_for_export(
+    mut source: ProjectSource<'_>,
+) -> Result<Project, SliceError> {
+    let profile = source
+        .profile
+        .take()
+        .ok_or_else(|| SliceError::InvalidInput("missing export profile".into()))?;
+    load_profile_slice(&mut source, profile, None, (false, None, false), None).map(|s| s.project)
 }

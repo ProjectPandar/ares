@@ -1,4 +1,4 @@
-use crate::{CliSavedProjectTransform, ConfigOverrides, profiles::RetainedConnectionFields};
+use crate::{ConfigOverrides, profiles::RetainedConnectionFields};
 
 pub(super) fn apply_direct_catalog(
     project: &mut crate::Project,
@@ -9,7 +9,7 @@ pub(super) fn apply_direct_catalog(
 ) -> Result<(), crate::SliceError> {
     let embedded = project.documents().project_settings_raw.clone();
     let (mut raw, retained_thumbnails) = match catalog {
-        Some(catalog) => catalog.refresh_direct(&embedded, skip_modified_gcodes)?,
+        Some(catalog) => catalog.refresh_direct(&embedded, (skip_modified_gcodes, true))?,
         None => (embedded, false),
     };
     connection_fields.apply_defaults(&mut raw)?;
@@ -24,9 +24,9 @@ pub(crate) enum ProjectInput<'a> {
         bytes: &'a [u8],
         arrange: crate::CliArrangeMode,
         allow_rotations: bool,
+        allow_multicolor_oneplate: Option<bool>,
         align_to_y_axis: Option<bool>,
         plain_load: bool,
-        transforms: &'a [CliSavedProjectTransform],
         ensure_on_bed: bool,
         skip_objects: &'a [i32],
         repetitions: i32,
@@ -38,7 +38,6 @@ pub(crate) enum ProjectInput<'a> {
         allow_rotations: bool,
         allow_multicolor_oneplate: Option<bool>,
         align_to_y_axis: Option<bool>,
-        transforms: &'a [CliSavedProjectTransform],
         ensure_on_bed: bool,
         skip_objects: &'a [i32],
         repetitions: i32,
@@ -93,7 +92,6 @@ impl<'a> ProjectInput<'a> {
             allow_rotations: context.cli_arrange_rotations,
             allow_multicolor_oneplate: context.cli_allow_multicolor_oneplate,
             align_to_y_axis: context.cli_align_to_y_axis,
-            transforms: context.cli_saved_transforms(),
             ensure_on_bed: context.cli_ensure_on_bed(),
             skip_objects: context.cli_skip_objects,
             repetitions: context.cli_repetitions,

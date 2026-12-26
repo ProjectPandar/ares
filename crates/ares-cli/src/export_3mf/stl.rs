@@ -32,6 +32,7 @@ impl PlateGate<'_> {
         log: &mut crate::diagnostics::DiagnosticLog,
     ) -> Result<SliceError, CliFailure> {
         if !is_plate_error(&error) {
+            super::options::log_non_plate_error(log, self.directory, plate, &error);
             return Ok(error);
         }
         Err(plate_failure(
@@ -46,32 +47,23 @@ impl PlateGate<'_> {
 
 pub(super) fn import_models(
     inputs: Vec<(std::sync::Arc<Vec<u8>>, &str)>,
-    convert: bool,
     transforms: &[CliSavedProjectTransform],
     obj: bool,
 ) -> Result<Vec<ImportedStl>, SliceError> {
     let mut models: Vec<ImportedStl> = inputs
         .into_iter()
         .map(|(bytes, name)| {
-            let mut model = if obj {
+            let model = if obj {
                 ImportedStl::from_obj(&bytes, name)?
             } else {
                 ImportedStl::read(&bytes, name)
                     .map_err(|error| SliceError::ModelRead(Box::new(error)))?
             };
             let source_offset = model.source_offset();
-            if convert && let Some(unit) = model.infer_unit() {
-                model.convert_to_millimeters(unit);
-            }
             Ok(model.with_cli_source_offset(source_offset))
         })
         .collect::<Result<_, SliceError>>()?;
-    let transforms: Vec<_> = transforms
-        .iter()
-        .copied()
-        .filter(|transform| !matches!(transform, CliSavedProjectTransform::ConvertUnit))
-        .collect();
-    crate::direct_stl::ground::apply_ordered(&mut models, &transforms)?;
+    crate::direct_stl::ground::apply_ordered(&mut models, transforms)?;
     Ok(models)
 }
 
@@ -89,9 +81,15 @@ pub(super) fn apply_object_options(
         .map(|(index, model)| {
             let clones =
                 clone_objects::count((&args.clone_objects, index), &mut args.diagnostics, report)?;
+            let slot = args
+                .load_filament_ids
+                .get(index)
+                .copied()
+                .filter(|&id| id > 0);
             Ok(model
                 .with_cli_ensure_on_bed(ensure_on_bed)
                 .with_cli_skip_fresh_stl(skip)
+                .with_cli_filament_slot(slot)
                 .with_cli_clone_count(clones))
         })
         .collect()
@@ -100,11 +98,12 @@ pub(super) fn apply_object_options(
 pub(super) async fn export_stl(
     (filename, mut models, repair): (&str, Vec<ImportedStl>, bool),
     (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
-    (selection, placement, orient, arrange, uptodate): (
+    (selection, placement, orient, arrange, uptodate, enable_timelapse): (
         Option<i32>,
         ares_core::Placement,
         bool,
         &DirectArrangeArgs,
+        bool,
         bool,
     ),
     (sliced_plate, completed, gate, log): (
@@ -166,6 +165,15 @@ pub(super) async fn export_stl(
             log.borrow_mut()
                 .warning(format_args!("got warnings: {}", warning.message));
         };
+        let mut progress = slice_options.pipe.begin_slice();
+        let context = crate::progress_pipe::with_callback(
+            stl_context(arrange, slice_options, &gate, custom_gcodes)
+                .with_enable_timelapse(enable_timelapse)
+                .with_cli_slicedata_fallback(&log_slicedata)
+                .with_validation_warning(&mut log_warning)
+                .with_orientation_diagnostic(&crate::orientation::print),
+            &mut progress,
+        );
         let sliced = ares_core::slice_stl_models_with_load_settings(
             models,
             stl_slice_request(
@@ -180,10 +188,7 @@ pub(super) async fn export_stl(
                 // Negative selection returned above as InvalidPlateSelection.
                 selection.unwrap_or(0) as u32,
             ),
-            stl_context(arrange, slice_options, &gate, custom_gcodes)
-                .with_cli_slicedata_fallback(&log_slicedata)
-                .with_validation_warning(&mut log_warning)
-                .with_orientation_diagnostic(&crate::orientation::print),
+            context,
             (false, true),
         );
         let fail = |failure: ares_core::StlPlateFailure,
@@ -231,6 +236,7 @@ pub(super) async fn export_stl(
                 slice_options.tab_slicedata,
             )?;
             completed.push((plate.id, plate.report.clone()));
+            slice_options.pipe.plate_finished();
             plates.push(plate);
         }
         flush_fallbacks(
@@ -265,6 +271,18 @@ pub(super) async fn export_stl(
     }
     let fallbacks = std::cell::RefCell::new(Vec::new());
     let log_slicedata = |event| fallbacks.borrow_mut().push(event);
+    let mut progress = slice_options.pipe.prepare_slice();
+    let mut log_warning = |warning: &ares_core::ValidationWarning| {
+        log.warning(format_args!("got warnings: {}", warning.message));
+    };
+    let context = crate::progress_pipe::with_callback(
+        stl_context(arrange, slice_options, &gate, custom_gcodes)
+            .with_enable_timelapse(enable_timelapse)
+            .with_cli_slicedata_fallback(&log_slicedata)
+            .with_validation_warning(&mut log_warning)
+            .with_orientation_diagnostic(&crate::orientation::print),
+        &mut progress,
+    );
     let processed = ares_core::slice_stl_with_load_settings_for_export(
         model,
         stl_slice_request(
@@ -275,12 +293,7 @@ pub(super) async fn export_stl(
             overrides,
         ),
         GenerationMetadata::default(),
-        stl_context(arrange, slice_options, &gate, custom_gcodes)
-            .with_cli_slicedata_fallback(&log_slicedata)
-            .with_validation_warning(&mut |warning| {
-                log.warning(format_args!("got warnings: {}", warning.message));
-            })
-            .with_orientation_diagnostic(&crate::orientation::print),
+        context,
     )
     .await;
     flush_fallbacks(fallbacks.into_inner(), log);
@@ -306,6 +319,7 @@ pub(super) async fn export_stl(
         sliced_plate,
         slice_options.tab_slicedata,
     )?;
+    slice_options.pipe.plate_finished();
     let first_object_id = ares_core::print_object_id(1, 1, placement != ares_core::Placement::None);
     Ok(ares_core::export_sliced_3mf(
         &[],

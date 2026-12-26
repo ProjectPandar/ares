@@ -103,5 +103,6 @@ pub(crate) fn with_load_settings_source<T>(
         hub_ams: None,
         edits: &crate::plater::NO_EDITS,
         orientation_diagnostic: None,
+        transforms: Vec::new(),
     })
 }

@@ -269,9 +269,9 @@ impl PresetCatalogHandle {
     pub(crate) fn refresh_direct(
         &self,
         raw: &ProjectSettingsRaw,
-        skip_modified_gcodes: bool,
+        flags: (bool, bool),
     ) -> Result<(ProjectSettingsRaw, bool), SliceError> {
-        super::project_refresh::direct_refresh_handle(self, raw, skip_modified_gcodes)
+        super::project_refresh::direct_refresh_handle(self, raw, flags)
     }
 
     pub(crate) fn refresh_direct_filaments(

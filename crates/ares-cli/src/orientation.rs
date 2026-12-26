@@ -1,7 +1,21 @@
 use ares_core::{OrientationCost, OrientationDiagnostic, OrientationReport};
-use std::io::Write;
+use std::{
+    io::Write,
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 const HEADER: &str = "                                      overhang, bottom, bothull, contour, A_laf, A_prj, unprintability";
+
+static PRINTED: AtomicBool = AtomicBool::new(false);
+static SILENCED: AtomicBool = AtomicBool::new(false);
+
+/// Silence further orientation reports after an earlier CLI action already
+/// printed them (`OrcaSlicer.cpp:5278` orients once before the action loop).
+pub(crate) fn seal() {
+    if PRINTED.load(Ordering::Relaxed) {
+        SILENCED.store(true, Ordering::Relaxed);
+    }
+}
 
 /// The report callback of `--orient 1` for actions without a slicing context.
 pub(crate) fn diagnostic(orient: bool) -> Option<OrientationDiagnostic<'static>> {
@@ -10,6 +24,10 @@ pub(crate) fn diagnostic(orient: bool) -> Option<OrientationDiagnostic<'static>>
 
 /// Writes one object's tested orientations to stdout (`Orient.cpp:153-203`).
 pub(crate) fn print(report: &OrientationReport) {
+    if SILENCED.load(Ordering::Relaxed) {
+        return;
+    }
+    PRINTED.store(true, Ordering::Relaxed);
     let mut output = format!("{HEADER}\n");
     for item in &report.tested {
         output.push_str(&format!(

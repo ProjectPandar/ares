@@ -1,0 +1,238 @@
+use std::path::Path;
+
+use crate::{
+    CliModel, Project, SliceError,
+    project::{ProjectInstance, ProjectVolume, model_settings::Metadata},
+};
+
+use super::super::{geometry, project_settings, write_project_settings_raw};
+use super::AssembleExportRequest;
+
+pub(super) fn load_cli_models(
+    inputs: &[(&[u8], &str)],
+    selected_plate: Option<u32>,
+    load_filament_ids: &[i32],
+) -> Result<Vec<CliModel>, SliceError> {
+    let mut models = Vec::with_capacity(inputs.len());
+    for (index, (input, filename)) in inputs.iter().enumerate() {
+        let ext = Path::new(filename).extension().and_then(|e| e.to_str());
+        let model = match ext {
+            Some(ext) if ext.eq_ignore_ascii_case("3mf") => {
+                match CliModel::plain_3mf_selected(input, filename, index == 0, selected_plate)? {
+                    CliModel::Plain(mut project, source) => {
+                        project.normalize_plain_3mf_for_assemble(filename);
+                        CliModel::Plain(project, source)
+                    }
+                    CliModel::Saved(mut project) if !project.documents().bbl_family_3mf => {
+                        project.normalize_plain_3mf_for_assemble(filename);
+                        CliModel::Plain(project, None)
+                    }
+                    other => other,
+                }
+            }
+            Some(ext) if ext.eq_ignore_ascii_case("obj") => CliModel::obj(input, filename)?,
+            _ => {
+                let mut stl = crate::ImportedStl::read(input, filename)?;
+                if let Some(&slot) = load_filament_ids.get(index).filter(|&&id| id > 0) {
+                    stl = stl.with_cli_filament_slot(Some(slot));
+                }
+                stl.into()
+            }
+        };
+        models.push(model);
+    }
+    Ok(models)
+}
+
+pub(super) fn unsliced_settings(
+    project: &Project,
+    request: &AssembleExportRequest<'_>,
+) -> Result<Vec<u8>, SliceError> {
+    if request.saved_project || request.mixed_saved_project {
+        let mut raw = project.documents().project_settings_raw.clone();
+        crate::project::write_flush(&mut raw, project.settings(), project.settings());
+        project_settings::normalize_export_settings(&mut raw);
+        write_project_settings_raw(&raw)
+    } else {
+        let raw =
+            project_settings::unsliced_stl_settings(project, request.uptodate, request.overrides)?;
+        write_project_settings_raw(&raw)
+    }
+}
+
+pub(super) fn build_objects(project: &Project) -> Result<Vec<geometry::Object>, SliceError> {
+    project
+        .objects()
+        .iter()
+        .enumerate()
+        .map(|(index, object)| {
+            let mut metadata = Vec::new();
+            metadata.extend(
+                project
+                    .object_metadata(index)
+                    .into_iter()
+                    .filter(|item| item.key != "extruder"),
+            );
+            if let Some(extruder) = object.region_overrides().extruder {
+                metadata.push(Metadata {
+                    key: "extruder".into(),
+                    value: extruder.0.to_string(),
+                });
+            }
+            let parts = object
+                .volumes()
+                .iter()
+                .map(|volume| build_part(volume, object.name()))
+                .collect::<Result<Vec<_>, SliceError>>()?;
+            Ok(geometry::Object {
+                name: object.name().to_owned(),
+                backup_id: None,
+                creation_order: object.id(),
+                instances: object
+                    .instances()
+                    .iter()
+                    .map(|instance| geometry::Instance {
+                        transform: instance.transform(),
+                        printable: instance.printable(),
+                        assemble: instance.assemble(),
+                    })
+                    .collect(),
+                parts,
+                metadata,
+                auto_drop: object
+                    .instances()
+                    .first()
+                    .is_none_or(ProjectInstance::auto_drop),
+            })
+        })
+        .collect()
+}
+
+fn build_part(volume: &ProjectVolume, fallback_name: &str) -> Result<geometry::Part, SliceError> {
+    let mut part = geometry::model_part(volume);
+    part.apply_loaded_source(&volume.source_provenance);
+    part.strip_source_directory();
+    if part.source_file.is_empty() {
+        let raw = if volume.name().is_empty() {
+            fallback_name
+        } else {
+            volume.name()
+        };
+        part.source_file = Path::new(raw)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(raw)
+            .to_owned();
+    }
+    if part.source_object < 0 {
+        part.source_object = 0;
+    }
+    if part.source_volume < 0 {
+        part.source_volume = 0;
+    }
+    if let [Some(x), Some(y), Some(z)] = volume.source_provenance.offset {
+        part.mesh.source_offset = [x, y, z];
+    } else {
+        part.mesh.source_offset = volume.stl_source_offset().map(f64::from);
+    }
+    let mut config_meta = geometry::volume_config_metadata(volume)?;
+    for entry in &mut config_meta {
+        if entry.key == "extruder" && entry.value == "0" {
+            entry.value = "1".to_owned();
+        }
+    }
+    part.metadata.extend(config_meta);
+    part.mesh_stat = Some(volume.mesh().repair_statistics().clone());
+    Ok(part)
+}
+
+pub(super) type PlateRecord = (String, Vec<(usize, u32, u32)>);
+
+pub(super) fn target_plates(
+    selection: i32,
+    plate_count: usize,
+    plate_records: &[PlateRecord],
+) -> Vec<u32> {
+    if selection == 0 {
+        (1..=plate_count as u32)
+            .filter(|&id| {
+                plate_records
+                    .get((id - 1) as usize)
+                    .is_some_and(|(_, instances)| !instances.is_empty())
+            })
+            .collect()
+    } else if selection > 0 && (selection as usize) <= plate_count {
+        if plate_records
+            .get((selection - 1) as usize)
+            .is_some_and(|(_, instances)| !instances.is_empty())
+        {
+            vec![selection as u32]
+        } else {
+            Vec::new()
+        }
+    } else {
+        Vec::new()
+    }
+}
+
+pub(super) fn collect_plate_records(project: &Project) -> Vec<PlateRecord> {
+    let docs = &project.documents().model_settings.plates;
+    let mut records = Vec::new();
+    for (plate_idx, plate) in project.plates().iter().enumerate() {
+        let name = docs
+            .iter()
+            .find(|record| {
+                record
+                    .metadata
+                    .iter()
+                    .rfind(|m| m.key == "plater_id")
+                    .and_then(|m| m.value.parse::<u32>().ok())
+                    == Some(plate.id())
+            })
+            .or_else(|| docs.get(plate_idx))
+            .and_then(|record| record.metadata.iter().rfind(|m| m.key == "plater_name"))
+            .map_or_else(String::new, |m| m.value.clone());
+        let instances = plate
+            .instances()
+            .iter()
+            .filter_map(|entry| {
+                let obj_idx = project.objects().iter().position(|o| o.id() == entry[0])?;
+                let inst_idx = project.objects()[obj_idx]
+                    .instances()
+                    .iter()
+                    .position(|i| i.instance_id() == entry[1])?;
+                let identify = if entry[2] != 0 {
+                    entry[2]
+                } else {
+                    project.objects()[obj_idx].instances()[inst_idx]
+                        .saved_identify_id()
+                        .unwrap_or(0)
+                };
+                Some((obj_idx, inst_idx as u32, identify))
+            })
+            .collect();
+        records.push((name, instances));
+    }
+    if records.is_empty() && !project.objects().is_empty() {
+        let instances = project
+            .objects()
+            .iter()
+            .enumerate()
+            .flat_map(|(obj_idx, object)| {
+                object
+                    .instances()
+                    .iter()
+                    .enumerate()
+                    .map(move |(inst_idx, inst)| {
+                        (
+                            obj_idx,
+                            inst_idx as u32,
+                            inst.saved_identify_id().unwrap_or(0),
+                        )
+                    })
+            })
+            .collect();
+        records.push((String::new(), instances));
+    }
+    records
+}

@@ -212,11 +212,22 @@ mod sweep_saved_plate_sequence;
 #[path = "runner/sweep_last_digit_differences.rs"]
 mod sweep_last_digit_differences;
 
+#[path = "runner/arranged_by_object_plate.rs"]
+mod arranged_by_object_plate;
+#[path = "runner/arranged_one_colour.rs"]
+mod arranged_one_colour;
+#[path = "runner/arranged_plain_after_saved_labels.rs"]
+mod arranged_plain_after_saved_labels;
+#[path = "runner/arranged_project_support.rs"]
+mod arranged_project_support;
+
 #[path = "runner/command_line_per_plate.rs"]
 mod command_line_per_plate;
 #[cfg(target_os = "linux")]
 #[path = "runner/custom_gcode_missing_attr.rs"]
 mod custom_gcode_missing_attr;
+#[path = "runner/filament_support_count.rs"]
+mod filament_support_count;
 #[cfg(target_os = "linux")]
 #[path = "runner/manual_plate_maps.rs"]
 mod manual_plate_maps;

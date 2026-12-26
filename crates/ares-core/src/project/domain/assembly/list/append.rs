@@ -18,6 +18,7 @@ use crate::{
 pub(crate) struct AppendTargets<'a> {
     pub(crate) objects: &'a mut Vec<ProjectObject>,
     pub(crate) volume_id: &'a mut u32,
+    pub(crate) object_ids: &'a mut crate::project::domain::object_id::ObjectIdCounter,
     pub(crate) all_colours: &'a mut Vec<[f32; 4]>,
     pub(crate) rng: &'a mut colour::Rng,
 }
@@ -32,6 +33,7 @@ pub(crate) fn append_plate_objects(
     let AppendTargets {
         objects,
         volume_id,
+        object_ids,
         all_colours,
         rng,
     } = targets;
@@ -87,7 +89,16 @@ pub(crate) fn append_plate_objects(
             colored_extruder.unwrap_or(entry.filaments[0]),
         )?;
         let ranges = decode_height_ranges(&entry.height_ranges)?;
+        if is_obj {
+            object_ids.add_assemble_list_obj();
+        } else {
+            object_ids.add_assemble_list_stl();
+        }
         for copy in 0..entry.count as usize {
+            if copy != 0 {
+                // OrcaSlicer.cpp:1017 clones into temp_model before merge_or_add_object.
+                object_ids.add_assemble_list_clone();
+            }
             let mut volume = source.clone();
             volume.id = *volume_id;
             let [x, y, z] = entry.translation(copy);
@@ -99,6 +110,9 @@ pub(crate) fn append_plate_objects(
             );
             *volume_id += 1;
             volume.name = format!("{stem}_{}", copy + 1);
+            volume.source_provenance.input_file = basename(file.path).to_owned();
+            volume.source_provenance.object_index = objects.len() as i32;
+            volume.source_provenance.volume_index = 0;
             let group = repeat(&entry.assemble_index, copy).unwrap_or(0);
             let filament = repeat(&entry.filaments, copy).unwrap();
             if !skip_filament {
@@ -126,13 +140,23 @@ pub(crate) fn append_plate_objects(
                 target.volumes.push(volume);
                 continue;
             }
-            let name = if group > 0 {
+            let (source, name) = if group > 0 {
+                // OrcaSlicer.cpp:740 creates an empty ModelObject; add_volume copies IDs.
+                object_ids.add_object();
                 groups.insert(group, objects.len());
-                format!("assemble_{group}")
+                (String::new(), format!("assemble_{group}"))
             } else {
-                volume.name.clone()
+                // OrcaSlicer.cpp:756 clones the single-volume source object into model.
+                object_ids.add_assemble_list_clone();
+                (file.path.to_owned(), volume.name.clone())
             };
-            let mut object = object(objects.len() as u32 + 1, name, vec![volume], settings);
+            let mut object = object(
+                objects.len() as u32 + 1,
+                source,
+                name,
+                vec![volume],
+                settings,
+            );
             if group <= 0 {
                 object.set_layer_config_ranges(ranges.clone());
             }

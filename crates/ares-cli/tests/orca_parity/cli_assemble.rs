@@ -1,11 +1,17 @@
 #![cfg(target_os = "linux")]
 
+#[path = "cli_assemble/export_3mf_assemble.rs"]
+mod export_3mf_assemble;
+#[path = "cli_assemble/export_3mf_list.rs"]
+mod export_3mf_list;
 #[path = "cli_assemble/fixture.rs"]
 mod fixture;
 #[path = "cli_assemble/list_arrange.rs"]
 mod list_arrange;
 #[path = "cli_assemble/list_calibration.rs"]
 mod list_calibration;
+#[path = "cli_assemble/list_diagnostics.rs"]
+mod list_diagnostics;
 #[path = "cli_assemble/list_fixed_tower.rs"]
 mod list_fixed_tower;
 #[path = "cli_assemble/list_grouped_params.rs"]
@@ -14,14 +20,28 @@ mod list_grouped_params;
 mod list_height_ranges;
 #[path = "cli_assemble/list_multiplate.rs"]
 mod list_multiplate;
+#[path = "cli_assemble/list_object_ids.rs"]
+mod list_object_ids;
 #[path = "cli_assemble/list_object_params.rs"]
 mod list_object_params;
 #[path = "cli_assemble/list_overflow.rs"]
 mod list_overflow;
 #[path = "cli_assemble/list_plate_params.rs"]
 mod list_plate_params;
+#[path = "cli_assemble/mixed_info.rs"]
+mod mixed_info;
 #[path = "cli_assemble/ordinary_arrange_modifiers.rs"]
 mod ordinary_arrange_modifiers;
+#[path = "cli_assemble/route_actions.rs"]
+mod route_actions;
+#[path = "cli_assemble/route_harness.rs"]
+mod route_harness;
+#[path = "cli_assemble/saved_assemble.rs"]
+mod saved_assemble;
+#[path = "cli_assemble/transforms_and_repetitions.rs"]
+mod transforms_and_repetitions;
+#[path = "cli_assemble/uptodate_logs.rs"]
+mod uptodate_logs;
 
 use std::{
     fs,

@@ -38,20 +38,34 @@ pub(super) fn arrange(
     (plate, refreshed, old_clearance, preparation): ArrangeContext<'_>,
 ) -> Result<(Project, bool), SliceError> {
     if !project.documents().bbl_family_3mf {
-        if let ProjectInput::SavedCliBytes {
-            arrange,
-            allow_rotations,
-            align_to_y_axis,
-            ..
-        } = input
-            && !arrange.disabled()
-        {
-            return plater::arrange_cli_plain_project(
-                project,
+        match input {
+            ProjectInput::SavedCliBytes {
+                arrange,
                 allow_rotations,
+                allow_multicolor_oneplate,
                 align_to_y_axis,
-                preparation,
-            );
+                ..
+            }
+            | ProjectInput::ReplacementCliBytes {
+                arrange,
+                allow_rotations,
+                allow_multicolor_oneplate,
+                align_to_y_axis,
+                plain_load: true,
+                ..
+            } if !arrange.disabled() => {
+                return plater::arrange_cli_plain_project(
+                    project,
+                    crate::project::assembly::AssemblyArrangeOptions {
+                        allow_rotations,
+                        align_to_y_axis,
+                        allow_multicolor_oneplate,
+                        ..crate::project::assembly::AssemblyArrangeOptions::default()
+                    },
+                    preparation,
+                );
+            }
+            _ => {}
         }
         return Ok((project, false));
     }
@@ -75,10 +89,11 @@ pub(super) fn arrange(
         ProjectInput::ReplacementCliBytes {
             arrange,
             allow_rotations,
+            allow_multicolor_oneplate,
             align_to_y_axis,
             ..
         } if matches!(arrange, CliArrangeMode::Force) || input.duplicate_count() > 0 => {
-            (allow_rotations, None, align_to_y_axis)
+            (allow_rotations, allow_multicolor_oneplate, align_to_y_axis)
         }
         _ => return Ok((project, false)),
     };

@@ -1,10 +1,109 @@
+use std::path::Path;
+
 use ares_core::{
-    LoadSettingsRequest, NativeRefreshPresets, PresetCatalogHandle, UpwardMachineSource,
+    CliPresetProject, LoadSettingsRequest, NativeRefreshPresets, PresetCatalogHandle, Project,
+    UpwardMachineSource,
 };
 
-use crate::{diagnostics::DiagnosticLog, failure::CliFailure, settings_export::SavedExport};
+use crate::{
+    args::DirectSliceArgs,
+    diagnostics::DiagnosticLog,
+    failure::{CliFailure, is_preset_stage_error, preset_stage_failure, slice_error_to_failure},
+    settings_export::{SavedExport, saved_export},
+};
 
 use super::{RefreshInputs, load, replacement_mask};
+
+pub(crate) struct SavedProjectRefresh<'a> {
+    pub datadir: Option<&'a Path>,
+    pub report: &'a Path,
+    pub uptodate: bool,
+    pub uptodate_settings: Option<&'a str>,
+    pub uptodate_filaments: Option<&'a str>,
+    pub enable_timelapse: bool,
+    pub skip_modified_gcodes: bool,
+}
+
+/// Compose an admitted saved 3MF with CLI overrides, explicit presets, and
+/// `--uptodate` refresh (`OrcaSlicer.cpp:2540-3680,4158-4714`) for non-slice
+/// routes (`--export-stl`, `--export-stls`, `--info`, `--inspect-mesh`).
+pub(crate) fn refresh_saved_project(
+    project: CliPresetProject,
+    presets: &LoadSettingsRequest<'_>,
+    args: &SavedProjectRefresh<'_>,
+    diagnostics: &mut DiagnosticLog,
+) -> Result<(Project, Vec<String>), CliFailure> {
+    let source = project.upward_source().map_err(|error| {
+        slice_error_to_failure(
+            error,
+            args.report,
+            #[cfg(target_os = "linux")]
+            0,
+        )
+    })?;
+    let actions = crate::args::ProjectActionArgs {
+        load_custom_gcodes: None,
+        skip_modified_gcodes: args.skip_modified_gcodes,
+        normative_check: true,
+        downward_check: false,
+        downward_settings: None,
+    };
+    let request = SavedExport {
+        input: Path::new(""),
+        followed: !project.is_cli_bbl_3mf(),
+        report: args.report,
+        allow_newer_file: false,
+        load_settings: None,
+        load_filaments: None,
+        datadir: args.datadir,
+        actions: &actions,
+        uptodate: args.uptodate,
+        uptodate_settings: args.uptodate_settings,
+        uptodate_filaments: args.uptodate_filaments,
+        enable_timelapse: args.enable_timelapse,
+        overrides: presets.overrides,
+        transforms: &[],
+    };
+    let (refresh, catalog) = load_for_explicit_export(
+        project.is_bbl_family_3mf(),
+        &request,
+        (source, project.is_cli_bbl_3mf()),
+        presets,
+        Some(diagnostics),
+    )?;
+    let upward = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
+    diagnostics.project_vendors(
+        source.filter(|_| project.is_cli_bbl_3mf()),
+        (presets.settings, presets.filaments, presets.loaded_sources),
+        (refresh.as_ref(), catalog.as_ref(), args.uptodate),
+        None,
+    );
+    let refreshed = project
+        .into_refreshed_project(
+            presets,
+            refresh.as_ref(),
+            catalog.as_ref(),
+            (args.uptodate, args.enable_timelapse),
+        )
+        .map_err(|error| match error {
+            ares_core::SliceError::MixedFilamentInvalid { .. } => {
+                crate::failure::mixed_filament_load_failure(error, args.report, upward.clone())
+            }
+            error if is_preset_stage_error(&error) => {
+                preset_stage_failure(error, diagnostics, args.report)
+            }
+            error => {
+                crate::preset_sources::log_preset_option_failure(&error, Some(diagnostics));
+                slice_error_to_failure(
+                    error,
+                    args.report,
+                    #[cfg(target_os = "linux")]
+                    0,
+                )
+            }
+        })?;
+    Ok((refreshed, upward))
+}
 
 pub(crate) fn load_for_explicit_saved(
     request: &SavedExport<'_>,
@@ -116,4 +215,32 @@ pub(crate) fn load_for_explicit_export(
         return Ok((None, Some(catalog)));
     }
     load_for_saved_export(request, (source, cli_bbl_3mf), presets, log)
+}
+
+/// Loads and logs the presets of an unsliced project (`OrcaSlicer.cpp:2434-3270`).
+pub(crate) fn load_whole_project(
+    args: &mut DirectSliceArgs,
+    (bbl, source): (bool, Option<&UpwardMachineSource>),
+    presets: &LoadSettingsRequest<'_>,
+    report: &Path,
+) -> Result<(Option<NativeRefreshPresets>, Option<PresetCatalogHandle>), CliFailure> {
+    let mut log = std::mem::replace(&mut args.diagnostics, DiagnosticLog::silent());
+    let request = saved_export(args, report, presets.overrides);
+    let explicit = !presets.settings.is_empty() || !presets.filaments.is_empty();
+    let cli_bbl_3mf = args.inputs.len() == 1;
+    let loaded = if bbl && !args.uptodate && explicit {
+        load_for_explicit_saved(&request, source, presets, Some(&mut log))
+            .map(|refresh| (refresh, None))
+    } else {
+        load_for_saved_export(&request, (source, cli_bbl_3mf), presets, Some(&mut log))
+    };
+    args.diagnostics = log;
+    let (refresh, catalog) = loaded?;
+    args.diagnostics.project_vendors(
+        source,
+        (presets.settings, presets.filaments, presets.loaded_sources),
+        (refresh.as_ref(), catalog.as_ref(), args.uptodate),
+        None,
+    );
+    Ok((refresh, catalog))
 }
