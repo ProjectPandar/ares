@@ -10,6 +10,9 @@ use super::super::saved_multi_object::check;
 use super::super::{archive_members, compare_archive_members};
 use crate::{OrcaRunner, golden, runner::repo_root};
 
+#[path = "scene_cut_information_edge_cases.rs"]
+mod scene_cut_information_edge_cases;
+
 const CUT: &str = "Metadata/cut_information.xml";
 const NEGATIVE: &str = "tests/parity/saved-nonordinary-volumes/negative.3mf";
 const ALIGNED: &str = "tests/parity/planar-cut/align-z-two-objects.3mf";
