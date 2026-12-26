@@ -8,7 +8,7 @@ mod objects;
 
 #[derive(Clone)]
 pub struct Prepared {
-    objects: Vec<ProjectObject>,
+    pub(in crate::project::domain) objects: Vec<ProjectObject>,
     clones: u32,
     slot: Option<OrcaInt>,
     /// Plate presence and count of the plain 3MF these objects come from.

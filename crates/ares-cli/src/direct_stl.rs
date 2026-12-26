@@ -117,9 +117,7 @@ pub(super) async fn run(
             )
         };
         for model in &mut models {
-            if let ares_core::CliModel::Stl(stl) = model {
-                stl.repair_volume().map_err(repair_error)?;
-            }
+            model.repair_volumes().map_err(repair_error)?;
         }
         if let Some(imported) = imported.as_mut() {
             imported.repair_volume().map_err(repair_error)?;

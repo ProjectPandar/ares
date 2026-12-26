@@ -9,7 +9,9 @@ use std::{
     sync::Arc,
 };
 
-use super::{ImportedStl, Point3d, Project, ProjectVolume, mesh::MeshGeometry};
+use super::{
+    CliModel, ImportedStl, Point3d, Project, ProjectObject, ProjectVolume, mesh::MeshGeometry,
+};
 use crate::{
     SliceError,
     project::{
@@ -21,13 +23,7 @@ use crate::{
 impl Project {
     /// OrcaSlicer.cpp:5246-5258 visits every volume before slicing or exporting.
     pub(crate) fn repair_volumes(&mut self) -> Result<(), SliceError> {
-        let mut cache = HashMap::new();
-        for object in &mut self.objects {
-            for volume in &mut object.volumes {
-                volume.repair_mesh(&mut cache)?;
-            }
-        }
-        Ok(())
+        repair_objects(&mut self.objects)
     }
 }
 
@@ -35,6 +31,30 @@ impl ImportedStl {
     pub fn repair_volume(&mut self) -> Result<(), SliceError> {
         self.volume.repair_mesh(&mut HashMap::new())
     }
+}
+
+impl CliModel {
+    /// `OrcaSlicer.cpp:5246-5261`: `--repair` runs `ModelVolume::repair` on
+    /// every loaded model volume regardless of input format.
+    pub fn repair_volumes(&mut self) -> Result<(), SliceError> {
+        match self {
+            Self::Stl(stl) => stl.repair_volume(),
+            Self::Obj(volume, _) | Self::Drc(volume, _) => volume.repair_mesh(&mut HashMap::new()),
+            Self::Amf(objects, _) => repair_objects(objects),
+            Self::Plain(project, _) | Self::Saved(project) => project.repair_volumes(),
+            Self::Prepared(prepared) => repair_objects(&mut prepared.objects),
+        }
+    }
+}
+
+fn repair_objects(objects: &mut [ProjectObject]) -> Result<(), SliceError> {
+    let mut cache = HashMap::new();
+    for object in objects {
+        for volume in &mut object.volumes {
+            volume.repair_mesh(&mut cache)?;
+        }
+    }
+    Ok(())
 }
 
 type CleanedGeometry = (Vec<Point3d>, Vec<[u32; 3]>, Vec<Vec<usize>>);
