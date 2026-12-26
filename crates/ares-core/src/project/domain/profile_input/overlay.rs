@@ -15,7 +15,7 @@ use crate::{
 
 pub(super) use self::machine_switch::machine_switch;
 use cli_bookkeeping::{DifferentSettingsContext, expression_group_slot};
-use filament_slot::filament_slot;
+use filament_slot::overlay_non_variant_filament_vector;
 use identity_slots::{inherits_group, name_slot};
 use machine_switch::MachineSwitch;
 use variant::SparseVariants;
@@ -59,6 +59,10 @@ impl FilamentSlots<'_> {
             self.filament_indices.binary_search(&slot).ok()
         }
     }
+
+    pub(super) fn target(self, source: usize) -> usize {
+        self.filament_indices.get(source).copied().unwrap_or(source)
+    }
 }
 
 pub(super) fn merged_profile_raw(
@@ -100,11 +104,10 @@ pub(super) fn merged_profile_raw(
         merged.insert(key.clone(), value.clone());
     }
 
-    // Filament keys overlay per loaded slot (`set_at(src, index - 1, 0)`):
-    // supplied slots take the filament's first element, while omitted slots
-    // keep the embedded element (front-copy for growth, `Config.hpp:427-447`)
-    // or fall back to the registered `FullPrintConfig` default when the input
-    // embeds no project settings (`OrcaSlicer.cpp:3293-3301`).
+    // Filament keys overlay per loaded slot (`OrcaSlicer.cpp:3738-3773`,
+    // `Config.hpp:451-472` `set_at(src, index - 1, 0)`): each slot defining a
+    // non-variant key resizes via `values.front()` and writes element 0, while
+    // slots omitting the key never call `set_at`.
     let mut inserts: Vec<(String, RawConfigValue)> = Vec::new();
     for key in &filament_keys {
         if device::is_key(key) {
@@ -129,25 +132,16 @@ pub(super) fn merged_profile_raw(
             if crate::options::registry::filament_options_with_variant().contains(&key.as_str()) {
                 sparse_variants.values(embedded_raw, key.as_str())
             } else {
-                let embedded_len = embedded_raw
-                    .get(key.as_str())
-                    .map_or(0, RawConfigValue::len);
-                let loaded_len = if slots.filament_indices.is_empty() {
-                    selected
-                } else {
-                    let source = filament_raws
-                        .iter()
-                        .rposition(|raw| raw.get(key.as_str()).is_some())
-                        .expect("each filament key comes from at least one loaded file");
-                    slots.filament_indices[source] + 1
+                let Some(values) = overlay_non_variant_filament_vector(
+                    embedded_raw,
+                    filament_raws,
+                    slots,
+                    key.as_str(),
+                )?
+                else {
+                    continue;
                 };
-                let len = embedded_len.max(loaded_len);
-                (0..len)
-                    .map(|index| {
-                        let loaded = slots.source(index).map(|source| &filament_raws[source]);
-                        filament_slot(embedded_raw, loaded, key.as_str(), index)
-                    })
-                    .collect::<Result<Vec<_>, _>>()?
+                values
             };
         inserts.push(((*key).clone(), RawConfigValue::List(values)));
     }

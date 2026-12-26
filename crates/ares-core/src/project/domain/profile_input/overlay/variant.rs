@@ -122,17 +122,7 @@ impl<'a> SparseVariants<'a> {
     }
 
     fn default_value(key: &str) -> RawConfigValue {
-        let definition = crate::options::registry::option_definition(key)
-            .expect("per-variant options have definitions");
-        let decoded = crate::options::json_deserialize::decode(
-            definition.kind,
-            definition.default_wire_value,
-        )
-        .expect("per-variant option defaults decode");
-        match decoded {
-            RawConfigValue::List(mut values) => values.remove(0),
-            value => value,
-        }
+        try_default_value(key).expect("per-variant options have defaults")
     }
 
     fn apply_loaded_slot(
@@ -305,4 +295,15 @@ fn variant_strings(value: Option<&RawConfigValue>) -> Vec<String> {
                 .unwrap_or_else(|| DEFAULT_VARIANT.to_owned())
         })
         .collect()
+}
+
+pub(super) fn try_default_value(key: &str) -> Option<RawConfigValue> {
+    let definition = crate::options::registry::option_definition(key)?;
+    let decoded =
+        crate::options::json_deserialize::decode(definition.kind, definition.default_wire_value)
+            .ok()?;
+    match decoded {
+        RawConfigValue::List(values) => values.into_iter().next(),
+        value => Some(value),
+    }
 }
