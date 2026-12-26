@@ -69,3 +69,6 @@ mod zero_seam_gap_thick_polyline_clip;
 
 #[path = "sweep_parity/delta_exclude_object_scientific_float.rs"]
 mod delta_exclude_object_scientific_float;
+
+#[path = "sweep_parity/wipe_before_external_clipped_loop.rs"]
+mod wipe_before_external_clipped_loop;
