@@ -47,28 +47,75 @@ fn cli_slice_options(raw: &BTreeMap<String, RawConfigValue>) -> SliceOptions {
         let Some(definition) = option_definition(key) else {
             continue;
         };
-        let Some(serialized) = raw_serialized(value) else {
-            continue;
-        };
-        let value = if definition.kind == OptionValueKind::FloatOrPercent {
-            serde_json::Value::String(serialized)
-        } else {
-            let Ok(decoded) = decode_config_value_by_key(key, &serialized) else {
-                continue;
-            };
-            let Ok(value) = serde_json::from_str(&decoded) else {
-                continue;
-            };
-            value
+        let value = match definition.kind {
+            OptionValueKind::String => match value {
+                RawConfigValue::Text(text) => serde_json::Value::String(text.clone()),
+                _ => continue,
+            },
+            OptionValueKind::Strings => match value {
+                RawConfigValue::Text(text) => {
+                    serde_json::Value::Array(vec![serde_json::Value::String(text.clone())])
+                }
+                RawConfigValue::List(items) => {
+                    let Some(strings) = items
+                        .iter()
+                        .map(|item| match item {
+                            RawConfigValue::Text(text) => {
+                                Some(serde_json::Value::String(text.clone()))
+                            }
+                            _ => None,
+                        })
+                        .collect::<Option<Vec<_>>>()
+                    else {
+                        continue;
+                    };
+                    serde_json::Value::Array(strings)
+                }
+                _ => continue,
+            },
+            OptionValueKind::FloatOrPercent => {
+                let Some(serialized) = raw_serialized(definition.kind, value) else {
+                    continue;
+                };
+                serde_json::Value::String(serialized)
+            }
+            kind => {
+                let Some(serialized) = raw_serialized(kind, value) else {
+                    continue;
+                };
+                let Ok(decoded) = decode_config_value_by_key(key, &serialized) else {
+                    continue;
+                };
+                let Ok(value) = serde_json::from_str(&decoded) else {
+                    continue;
+                };
+                value
+            }
         };
         values.insert(key.clone(), value);
     }
     SliceOptions { values }
 }
 
-fn raw_serialized(value: &RawConfigValue) -> Option<String> {
+fn raw_serialized(kind: OptionValueKind, value: &RawConfigValue) -> Option<String> {
     match value {
         RawConfigValue::Text(text) => Some(text.clone()),
+        RawConfigValue::List(items) if kind == OptionValueKind::PointsGroups => items
+            .iter()
+            .map(|group| match group {
+                RawConfigValue::Text(text) => Some(text.clone()),
+                RawConfigValue::List(points) => points
+                    .iter()
+                    .map(|point| match point {
+                        RawConfigValue::Text(text) => Some(text.as_str()),
+                        _ => None,
+                    })
+                    .collect::<Option<Vec<_>>>()
+                    .map(|points| points.join(",")),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()
+            .map(|groups| groups.join("#")),
         RawConfigValue::List(items) => items
             .iter()
             .map(|item| match item {

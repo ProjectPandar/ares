@@ -235,15 +235,13 @@ fn validate_entry(
         WireValue::Sequence(items)
     };
     let cli_numbers = validate_numeric_range(key, definition.kind, &decoded)?;
-    let token = match &decoded {
-        WireValue::Scalar(value) => value.clone(),
-        WireValue::Sequence(values) => values.join(","),
-    };
 
     // Reject values the typed field cannot deserialize; registry-only keys
-    // pass lexical validation (`validate_model_config_value`).
+    // pass lexical validation without re-decoding wire escapes/delimiters.
     if !cli_raw_string {
-        crate::options::model_config_deserialize::validate_model_config_value(key, &token)?;
+        crate::options::model_config_deserialize::validate_decoded_model_config_value(
+            key, &decoded,
+        )?;
     }
     let tokens = match decoded {
         WireValue::Scalar(value) => vec![value],
