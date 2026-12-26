@@ -13,7 +13,16 @@ use crate::{
 /// `LibVGCodeWrapper::convert` with result-derived palettes from
 /// `Plater.cpp:16927-16946` and `GUI_Preview.cpp:680-688` (G-code viewer path).
 pub fn from_processor_result(result: &GCodeProcessorResult) -> GCodeInputData {
-    let mut conversion = ProcessorConversion::new(result);
+    from_processor_result_with_belt_xform(result, None)
+}
+
+/// `LibVGCodeWrapper::convert` (`LibVGCodeWrapper.cpp:240-255`) with an optional
+/// row-major 4x4 `f64` belt display back-transform applied only to vertex positions.
+pub fn from_processor_result_with_belt_xform(
+    result: &GCodeProcessorResult,
+    belt_xform: Option<[[f64; 4]; 4]>,
+) -> GCodeInputData {
+    let mut conversion = ProcessorConversion::with_belt_xform(result, belt_xform);
     for chunk in result.moves.chunks() {
         conversion.extend(chunk);
     }
@@ -23,6 +32,7 @@ pub fn from_processor_result(result: &GCodeProcessorResult) -> GCodeInputData {
 /// Chunk-wise `LibVGCodeWrapper::convert`; only the adjacent previous move is retained.
 pub struct ProcessorConversion {
     data: GCodeInputData,
+    belt_xform: Option<[[f64; 4]; 4]>,
     previous: Option<MoveVertex>,
     move_id: usize,
     src_layer_id: Option<u32>,
@@ -32,6 +42,13 @@ pub struct ProcessorConversion {
 
 impl ProcessorConversion {
     pub fn new(result: &GCodeProcessorResult) -> Self {
+        Self::with_belt_xform(result, None)
+    }
+
+    pub fn with_belt_xform(
+        result: &GCodeProcessorResult,
+        belt_xform: Option<[[f64; 4]; 4]>,
+    ) -> Self {
         let tools_colors: Vec<_> = result
             .extruder_colors
             .iter()
@@ -69,6 +86,7 @@ impl ProcessorConversion {
                 tools_colors,
                 color_print_colors,
             },
+            belt_xform,
             previous: None,
             move_id: 0,
             src_layer_id: None,
@@ -90,13 +108,15 @@ impl ProcessorConversion {
             if starts_path(&prev, curr, move_type, self.move_id == 2) {
                 // Phantom vertex at the preceding position; its times stay zero.
                 self.data.vertices.push(PathVertex {
-                    position: prev.position,
+                    position: transform_position(self.belt_xform, prev.position),
                     actual_feedrate: prev.actual_feedrate,
                     times: [0.0; TimeMode::COUNT],
-                    ..vertex(curr, move_type, layer_id)
+                    ..vertex(curr, move_type, layer_id, self.belt_xform)
                 });
             }
-            self.data.vertices.push(vertex(curr, move_type, layer_id));
+            self.data
+                .vertices
+                .push(vertex(curr, move_type, layer_id, self.belt_xform));
         }
     }
 
@@ -134,10 +154,29 @@ fn starts_path(prev: &MoveVertex, curr: &MoveVertex, curr_type: MoveType, first:
         || prev.jerk != curr.jerk)
 }
 
+/// `LibVGCodeWrapper.cpp:249-253`: `(*belt_xform * v.cast<double>()).cast<float>()`.
+#[inline]
+fn transform_position(belt_xform: Option<[[f64; 4]; 4]>, position: [f32; 3]) -> [f32; 3] {
+    let Some(m) = belt_xform else {
+        return position;
+    };
+    let [x, y, z] = position.map(f64::from);
+    [
+        (m[0][0] * x + m[0][1] * y + m[0][2] * z + m[0][3]) as f32,
+        (m[1][0] * x + m[1][1] * y + m[1][2] * z + m[1][3]) as f32,
+        (m[2][0] * x + m[2][1] * y + m[2][2] * z + m[2][3]) as f32,
+    ]
+}
+
 /// Stealth time (deferred by M853) stays zero.
-fn vertex(curr: &MoveVertex, move_type: MoveType, layer_id: u32) -> PathVertex {
+fn vertex(
+    curr: &MoveVertex,
+    move_type: MoveType,
+    layer_id: u32,
+    belt_xform: Option<[[f64; 4]; 4]>,
+) -> PathVertex {
     PathVertex {
-        position: curr.position,
+        position: transform_position(belt_xform, curr.position),
         height: curr.height,
         width: curr.width,
         feedrate: curr.feedrate,
