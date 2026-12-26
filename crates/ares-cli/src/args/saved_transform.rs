@@ -169,6 +169,7 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
     if cli.command.is_none()
         && args.export_3mf.is_none()
         && !args.export_stl
+        && !args.info
         && args.orient.is_some()
         && args.selection.is_none()
         && !(matches!(args.orient, Some(0 | 1)) && saved_project_slice)
