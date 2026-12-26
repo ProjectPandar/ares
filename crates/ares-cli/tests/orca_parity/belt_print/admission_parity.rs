@@ -14,6 +14,10 @@ const ENFORCER_TWO_SLOTS: &[u8] =
     include_bytes!("../../../../../tests/parity/belt-placement/ir3-v2-grid-enforcer-two-slots.3mf");
 const CANTILEVER: &[u8] =
     include_bytes!("../../../../../tests/parity/belt-tree-support/organic-cantilever.3mf");
+const STAGGERED: &[u8] = include_bytes!("../../../../../tests/parity/belt-placement/staggered.3mf");
+const DISTINCT_TWO_SLOTS: &[u8] = include_bytes!(
+    "../../../../../tests/parity/belt-placement/ir3-v2-distinct-objects-two-slots.3mf"
+);
 const SETTINGS: &str = "Metadata/project_settings.config";
 
 fn with_settings(fixture: &[u8], edits: &[(&str, Value)]) -> Vec<u8> {
@@ -133,5 +137,71 @@ fn slices_belt_support_enforcer_with_manual_organic_tree_support() {
                 .lines()
                 .any(|line| line == "; support_style = organic")
         );
+    });
+}
+
+#[test]
+fn slices_belt_staggered_placements_with_tree_support_styles() {
+    for style in ["organic", "tree_hybrid", "tree_strong"] {
+        let input = with_settings(
+            STAGGERED,
+            &[
+                ("wall_generator", json!("classic")),
+                ("enable_support", json!("1")),
+                ("support_type", json!("tree(auto)")),
+                ("support_style", json!(style)),
+            ],
+        );
+        compare_project_with_native(&format!("belt-staggered-{style}"), input, |native| {
+            assert!(
+                native
+                    .lines()
+                    .any(|line| line == "; support_type = tree(auto)")
+            );
+            assert!(
+                native
+                    .lines()
+                    .any(|line| line == format!("; support_style = {style}"))
+            );
+        });
+    }
+}
+
+#[test]
+fn slices_belt_two_slot_distinct_objects_with_support_and_brim() {
+    let input = with_settings(
+        DISTINCT_TWO_SLOTS,
+        &[
+            ("wall_generator", json!("classic")),
+            ("enable_support", json!("1")),
+            ("support_type", json!("normal(auto)")),
+            ("support_style", json!("grid")),
+            ("brim_type", json!("outer_only")),
+            ("brim_width", json!("4")),
+        ],
+    );
+    compare_project_with_native("belt-two-slot-distinct-support-brim", input, |native| {
+        assert!(native.lines().any(|line| line.starts_with(";TYPE:Support")));
+        assert!(native.contains(";TYPE:Brim"));
+    });
+}
+
+#[test]
+fn slices_belt_two_slot_distinct_objects_with_outer_and_inner_brim() {
+    let input = with_settings(
+        DISTINCT_TWO_SLOTS,
+        &[
+            ("wall_generator", json!("classic")),
+            ("brim_type", json!("outer_and_inner")),
+            ("brim_width", json!("4")),
+        ],
+    );
+    compare_project_with_native("belt-two-slot-distinct-outer-inner-brim", input, |native| {
+        assert!(
+            native
+                .lines()
+                .any(|line| line == "; brim_type = outer_and_inner")
+        );
+        assert!(native.contains(";TYPE:Brim"));
     });
 }
