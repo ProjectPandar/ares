@@ -107,6 +107,8 @@ mod plater_flush_recalculation;
 mod plater_flushing_volumes;
 #[path = "plater_inline_filament.rs"]
 mod plater_inline_filament;
+#[path = "plater_nozzle_count_bounds.rs"]
+mod plater_nozzle_count_bounds;
 #[path = "plater_physical_filament_slots.rs"]
 mod plater_physical_filament_slots;
 #[path = "plater_plate_filament_edits.rs"]
