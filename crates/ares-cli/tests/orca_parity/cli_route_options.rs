@@ -4,6 +4,8 @@
 mod admission;
 #[path = "cli_route_options/bed_adaptation.rs"]
 mod bed_adaptation;
+#[path = "cli_route_options/drc_transforms_and_info.rs"]
+mod drc_transforms_and_info;
 #[path = "cli_route_options/obj_info_and_nozzle_enum.rs"]
 mod obj_info_and_nozzle_enum;
 #[path = "cli_route_options/support.rs"]
