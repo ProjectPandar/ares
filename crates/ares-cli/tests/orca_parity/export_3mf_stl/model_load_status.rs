@@ -5,6 +5,9 @@ use serde_json::Value;
 use super::{ARCHIVE, ascii_terminators::ascii_cube, cube_stl, invoke_export, prepare_pair};
 use crate::load_settings_cli::preset_files;
 
+#[path = "multi_stl_overflow.rs"]
+mod multi_stl_overflow;
+
 const SHORT_PROBE: &[u8] = b"solid short\nendsolid short\n";
 const SLICE: &[&str] = &["--slice", "1", "--arrange", "1", "--outputdir", "out"];
 const LOADED: &[&str] = &[
