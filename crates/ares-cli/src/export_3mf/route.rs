@@ -30,6 +30,8 @@ impl Route {
         let stl_unsliced = stl && args.selection.is_some_and(|plate| plate > 1);
         let stl_invalid = single_stl && args.selection.is_some_and(|plate| plate < 0);
         let stl_selected = stl_unsliced || stl_invalid;
+        // OrcaSlicer.cpp:4040-4055,5051-5066,6423: multi-STL/cloned `--slice 0` runs for
+        // auto-arrange, `--arrange 1`, and `--arrange 0`.
         let arranged_stl = stl && several && args.selection == Some(0);
         let stl_multi_unsliced = stl && several && args.selection.is_none_or(|plate| plate > 1);
         let plain_multi = !stl

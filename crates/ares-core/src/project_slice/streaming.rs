@@ -149,18 +149,6 @@ pub(super) fn slice_cli_project_to_sink(
     upward.report.clear();
     overrides.validate_cli_config()?;
     let input = match refresh {
-        None => ProjectInput::SavedCliBytes {
-            bytes: input,
-            placement: context.cli_placement(),
-            arrange: context.cli_arrange,
-            allow_rotations: context.cli_arrange_rotations,
-            allow_multicolor_oneplate: context.cli_allow_multicolor_oneplate,
-            align_to_y_axis: context.cli_align_to_y_axis,
-            transforms: context.cli_saved_transforms,
-            ensure_on_bed: context.cli_ensure_on_bed,
-            skip_objects: context.cli_skip_objects,
-            repetitions: context.cli_repetitions,
-        },
         // OrcaSlicer.cpp:4713,5051–5066: force arrangement uses the refreshed grid.
         Some(_)
             if context.cli_arrange.forced()
@@ -168,31 +156,14 @@ pub(super) fn slice_cli_project_to_sink(
                     .as_deref()
                     .is_some_and(crate::project::LoadedProfileProject::is_bbl_family_3mf) =>
         {
-            ProjectInput::SavedCliBytes {
-                bytes: input,
-                placement: None,
-                arrange: crate::CliArrangeMode::Force,
-                allow_rotations: context.cli_arrange_rotations,
-                allow_multicolor_oneplate: context.cli_allow_multicolor_oneplate,
-                align_to_y_axis: context.cli_align_to_y_axis,
-                transforms: context.cli_saved_transforms(),
-                ensure_on_bed: context.cli_ensure_on_bed,
-                skip_objects: context.cli_skip_objects,
-                repetitions: context.cli_repetitions,
-            }
+            ProjectInput::saved_cli_bytes(input, &context, None, crate::CliArrangeMode::Force)
         }
-        Some(_) => ProjectInput::SavedCliBytes {
-            bytes: input,
-            placement: context.cli_placement(),
-            arrange: context.cli_arrange,
-            allow_rotations: context.cli_arrange_rotations,
-            allow_multicolor_oneplate: context.cli_allow_multicolor_oneplate,
-            align_to_y_axis: context.cli_align_to_y_axis,
-            transforms: context.cli_saved_transforms(),
-            ensure_on_bed: context.cli_ensure_on_bed,
-            skip_objects: context.cli_skip_objects,
-            repetitions: context.cli_repetitions,
-        },
+        None | Some(_) => ProjectInput::saved_cli_bytes(
+            input,
+            &context,
+            context.cli_placement(),
+            context.cli_arrange,
+        ),
     };
     slice_source_to_sink(
         ProjectSource {

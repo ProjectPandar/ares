@@ -1,3 +1,6 @@
+#[path = "project_catalog_cli/placement_and_non_bbl.rs"]
+mod placement_and_non_bbl;
+
 use super::super::{OrcaRunner, repo_root};
 use super::project_catalog_supply::{native, produce};
 

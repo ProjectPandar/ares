@@ -90,7 +90,6 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
         report: upward_report,
     } = upward;
     let transforms = context.cli_saved_transforms();
-    let ensure_on_bed = context.cli_ensure_on_bed();
     let skip_objects = context.cli_skip_objects;
     let repetitions = context.cli_repetitions;
     upward_report.clear();
@@ -102,10 +101,11 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
     let skip_modified_gcodes = context.skip_modified_gcodes();
     let enable_timelapse = context.enable_timelapse;
     let allow_rotations = context.cli_arrange_rotations;
-    let allow_multicolor_oneplate = context.cli_allow_multicolor_oneplate;
     let arrange = context.cli_arrange;
     let align = context.cli_align_to_y_axis;
     let placement = context.cli_placement();
+    let saved_input = ProjectInput::saved_cli_bytes(input, &context, placement, arrange);
+    let refresh_input = ProjectInput::saved_cli_bytes(input, &context, None, arrange);
     let custom_gcodes = context.custom_gcodes.take();
     let downward = context.downward.take();
     let hub_ams = context.hub_ams.take();
@@ -214,22 +214,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
         .and_then(|()| match settings {
             CliPlatesSettings::Embedded { system_catalog } => run(ProjectSource {
                 filename,
-                input: ProjectInput::SavedCliBytes {
-                    bytes: input,
-                    placement,
-                    arrange: if selection != 0 && arrange.forced() {
-                        crate::CliArrangeMode::Auto
-                    } else {
-                        arrange
-                    },
-                    allow_rotations,
-                    allow_multicolor_oneplate,
-                    align_to_y_axis: None,
-                    transforms,
-                    ensure_on_bed,
-                    skip_objects,
-                    repetitions,
-                },
+                input: saved_input,
                 max_triangle_count: 0,
                 plate: selected,
                 overrides,
@@ -240,18 +225,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
             }),
             CliPlatesSettings::RetainedRefresh(refresh) => run(ProjectSource {
                 filename,
-                input: ProjectInput::SavedCliBytes {
-                    bytes: input,
-                    placement: None,
-                    arrange: (selection == 0 && arrange.forced()).into(),
-                    allow_rotations,
-                    allow_multicolor_oneplate,
-                    align_to_y_axis: None,
-                    transforms,
-                    ensure_on_bed,
-                    skip_objects,
-                    repetitions,
-                },
+                input: refresh_input,
                 plate: selected,
                 overrides,
                 refresh: Some(crate::profiles::ProjectPresetRefresh::native_cli_slice(
@@ -265,13 +239,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 ..ProjectSource::from(input)
             }),
             CliPlatesSettings::Catalog { json, uptodate } => with_edited_profile_source(
-                profile_entry::cli_loaded_input(
-                    input,
-                    placement.map(|_| (arrange, allow_rotations, align)),
-                    transforms,
-                    skip_objects,
-                    repetitions,
-                ),
+                saved_input,
                 (
                     ProfileSliceRequest {
                         filename,

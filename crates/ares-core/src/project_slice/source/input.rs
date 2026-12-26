@@ -61,7 +61,7 @@ pub(crate) enum ProjectInput<'a> {
     },
 }
 
-impl ProjectInput<'_> {
+impl<'a> ProjectInput<'a> {
     pub(crate) fn format(&self) -> crate::InputFormat {
         match self {
             Self::Bytes(bytes)
@@ -77,6 +77,26 @@ impl ProjectInput<'_> {
             | Self::ImportedStl(_)
             | Self::ImportedObj(_)
             | Self::OptionStl { .. } => crate::InputFormat::Unknown,
+        }
+    }
+
+    pub(crate) fn saved_cli_bytes<'c: 'a>(
+        bytes: &'a [u8],
+        context: &crate::SlicerContext<'c>,
+        placement: Option<crate::slicer_context::CliLoadPlacement<'a>>,
+        arrange: crate::CliArrangeMode,
+    ) -> Self {
+        Self::SavedCliBytes {
+            bytes,
+            placement,
+            arrange,
+            allow_rotations: context.cli_arrange_rotations,
+            allow_multicolor_oneplate: context.cli_allow_multicolor_oneplate,
+            align_to_y_axis: context.cli_align_to_y_axis,
+            transforms: context.cli_saved_transforms(),
+            ensure_on_bed: context.cli_ensure_on_bed(),
+            skip_objects: context.cli_skip_objects,
+            repetitions: context.cli_repetitions,
         }
     }
 

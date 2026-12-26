@@ -3,7 +3,7 @@
 use crate::{
     CliModel, GenerationMetadata, ImportedStl, LoadSettingsSliceRequest, ProcessedGCode, Project,
     ProjectInstance, ProjectObject, ProjectVolumeType, SliceError, SlicedPlate, SlicerContext,
-    profiles::{Placement, ProjectPresetRefresh, entry::load_settings::with_load_settings_source},
+    profiles::{ProjectPresetRefresh, entry::load_settings::with_load_settings_source},
 };
 
 use super::{
@@ -57,12 +57,11 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
     request: LoadSettingsSliceRequest<'_>,
     (system_catalog, selection): (Option<&crate::PresetCatalogHandle>, u32),
     mut context: SlicerContext<'a>,
-    record_moves: bool,
+    (record_moves, capture_archive): (bool, bool),
 ) -> Result<
     impl Iterator<Item = Result<SlicedStlPlate, StlPlateFailure>> + use<'a, M>,
     StlPlateFailure,
 > {
-    let capture_archive = request.placement == Placement::Arrange;
     if models.is_empty() {
         return Err(StlPlateFailure::before_process(
             SliceError::EmptyInput,
