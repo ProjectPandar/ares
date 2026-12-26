@@ -51,3 +51,7 @@ mod large_bed_scale;
 #[cfg(test)]
 #[path = "z_travel_writer_first_layer.rs"]
 mod z_travel_writer_first_layer;
+
+#[cfg(test)]
+#[path = "type1_nozzle_change_ramming_position.rs"]
+mod type1_nozzle_change_ramming_position;
