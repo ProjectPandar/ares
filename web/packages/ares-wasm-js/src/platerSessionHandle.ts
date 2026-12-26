@@ -53,7 +53,7 @@ export class PlaterSessionHandle {
   /** Takes a snapshot of the worker's current model and plates and returns its id. */
   takeSnapshot(): number {
     const snapshotId = this.#nextSnapshotId++;
-    void this.#call({ kind: "platerTakeSnapshot", sessionId: this.#sessionId, snapshotId });
+    void this.#call({ kind: "platerTakeSnapshot", sessionId: this.#sessionId, snapshotId }).catch(() => undefined);
     return snapshotId;
   }
 

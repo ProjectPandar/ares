@@ -8,6 +8,7 @@ import {
   createPlaterSessionFromStlFilesWithProfiles,
 } from "./wasm/ares_wasm.js";
 import type { WorkerRequest } from "./protocol.js";
+import { sessionFor } from "./platerEdit.js";
 import { catalogHandleFor } from "./workerCatalog.js";
 
 type Request = Extract<
@@ -78,7 +79,7 @@ export function handlePlaterSource(
     case "platerProfileSettings": {
       const { sessionId, catalog, selection, options } = request;
       return JSON.parse(
-        sessions.get(sessionId)!.profileSettings(catalogHandleFor(catalog, catalogs), selection, options),
+        sessionFor(sessionId, sessions).profileSettings(catalogHandleFor(catalog, catalogs), selection, options),
       );
     }
   }

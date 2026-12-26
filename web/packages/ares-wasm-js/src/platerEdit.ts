@@ -174,6 +174,13 @@ type SnapshotRequest = Extract<
 /** Undo/redo snapshots of each plater session by id (`UndoRedo::Stack`). */
 const snapshots = new Map<number, Map<number, PlaterSnapshot>>();
 
+/** Returns the open `PlaterSession` handle for `sessionId`. */
+export function sessionFor(sessionId: number, sessions: Map<number, PlaterSession>): PlaterSession {
+  const session = sessions.get(sessionId);
+  if (!session) throw new Error("Plater session is closed");
+  return session;
+}
+
 /** Applies one snapshot request to its session: take one, load one back, or drop the ones it names. */
 export function handlePlaterSnapshots(
   request: SnapshotRequest,
@@ -182,21 +189,26 @@ export function handlePlaterSnapshots(
   const { sessionId } = request;
   switch (request.kind) {
     case "platerTakeSnapshot": {
+      const session = sessionFor(sessionId, sessions);
       const taken = snapshots.get(sessionId) ?? new Map<number, PlaterSnapshot>();
-      taken.set(request.snapshotId, sessions.get(sessionId)!.takeSnapshot());
+      taken.get(request.snapshotId)?.free();
+      taken.set(request.snapshotId, session.takeSnapshot());
       snapshots.set(sessionId, taken);
       return [undefined, []];
     }
     case "platerLoadSnapshot": {
-      const session = sessions.get(sessionId)!;
-      session.loadSnapshot(snapshots.get(sessionId)!.get(request.snapshotId)!);
+      const session = sessionFor(sessionId, sessions);
+      const snapshot = snapshots.get(sessionId)?.get(request.snapshotId);
+      if (!snapshot) throw new Error("Plater snapshot is closed");
+      session.loadSnapshot(snapshot);
       dropPlateViewers(sessionId);
       return [JSON.parse(session.layout()), []];
     }
     case "platerDropSnapshots": {
-      const taken = snapshots.get(sessionId)!;
+      const taken = snapshots.get(sessionId);
+      if (!taken) return [undefined, []];
       for (const snapshotId of request.snapshotIds) {
-        taken.get(snapshotId)!.free();
+        taken.get(snapshotId)?.free();
         taken.delete(snapshotId);
       }
       return [undefined, []];
@@ -264,7 +276,7 @@ export function handlePlaterEdit(
   sessions: Map<number, PlaterSession>,
   clipboard: () => PlaterClipboard,
 ): [unknown, Transferable[]] {
-  const session = sessions.get(request.sessionId)!;
+  const session = sessionFor(request.sessionId, sessions);
   if (request.globalOverrides) session.setGlobalProcessOverrides(JSON.stringify(request.globalOverrides));
   applyEdit(session, request.edit, clipboard());
   // A tick change invalidates its own plate's slice alone (Plater.cpp:8205-8210).
