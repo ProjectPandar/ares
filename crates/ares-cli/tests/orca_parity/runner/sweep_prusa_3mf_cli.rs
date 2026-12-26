@@ -178,3 +178,45 @@ fn second_position_prusa_3mf_with_model_config_uses_bbs_loader_like_native() {
 fn second_position_prusa_3mf_multi_instance_rot_mirror_matches_native() {
     run_second_position_prusa_case("sweep-prusa-3mf-second-rot-", ROT_MIRROR_MODEL_XML, None);
 }
+
+#[test]
+fn first_position_non_bbl_3mf_multi_filament_uses_registered_defaults() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix("sweep-prusa-3mf-multi-filament-")
+        .tempdir_in(crate::artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let profiles = repo_root().join("tests/parity/direct-stl-process-compatibility");
+    let second_filament = repo_root()
+        .join("OrcaSlicer/resources/profiles/Prusa/filament/Generic ABS @Prusa CORE One.json");
+    let prusa_path = root.join("prusa_first.3mf");
+    write_prusa_3mf(&prusa_path, ROT_MIRROR_MODEL_XML, None);
+
+    let argv: Vec<OsString> = vec![
+        "--outputdir".into(),
+        "out".into(),
+        "--slice".into(),
+        "0".into(),
+        "--arrange".into(),
+        "1".into(),
+        "--load-settings".into(),
+        format!(
+            "{};{}",
+            profiles.join("machine.json").display(),
+            profiles.join("process.json").display()
+        )
+        .into(),
+        "--load-filaments".into(),
+        format!(
+            "{};{}",
+            profiles.join("filament.json").display(),
+            second_filament.display()
+        )
+        .into(),
+        prusa_path.into_os_string(),
+    ];
+    compare_cli(Path::new(&root), &argv, &runner);
+}
