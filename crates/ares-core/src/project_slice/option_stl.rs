@@ -62,7 +62,7 @@ pub(crate) fn default_settings_with_overrides(
     if !raw.contains_key("print_compatible_printers") {
         raw.insert_strings("print_compatible_printers", &[]);
     }
-    let preparation = PreparationContext::capture(&raw, overrides)?;
+    let preparation = PreparationContext::without_saved_project(overrides);
     overrides.apply(&mut raw)?;
 
     // OrcaSlicer.cpp:4248–4259: overlay the options on the static FFF

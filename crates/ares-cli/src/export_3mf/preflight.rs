@@ -31,11 +31,7 @@ pub(super) fn admit_clones(args: &mut DirectSliceArgs, report: &Path) -> Result<
         crate::input_extension(path).as_deref() == Some("3mf") && path.exists()
     });
     if first_3mf {
-        crate::direct_project::errors::reject_saved_stl_flags(
-            (&args.clone_objects, &[]),
-            &mut args.diagnostics,
-            report,
-        )?;
+        crate::direct_stl::clone_objects::reject_first_3mf(args, report)?;
     }
     Ok(())
 }

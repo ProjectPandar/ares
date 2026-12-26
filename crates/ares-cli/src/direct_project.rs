@@ -47,11 +47,6 @@ pub(super) async fn run(
         files,
     );
     let (bytes_arc, preloaded_project) = guards::read_input(args, &output, admission)?;
-    errors::reject_saved_stl_flags(
-        (&args.clone_objects, &args.load_filament_ids),
-        &mut args.diagnostics,
-        &output,
-    )?;
     let input = &args.inputs[0];
     crate::slice_order::before_slice(args, &output)?;
     let info_text =
@@ -173,15 +168,23 @@ pub(super) async fn run(
     let plate = match project.validate_plate_selection(selection) {
         Ok(plate) => plate,
         Err(error) => {
-            let upward_report = if let SliceError::InvalidPlateSelection { selection, total } =
-                &error
-            {
-                let presets = presets::load(&mut project, refresh, files, &mut args.diagnostics)?;
-                let invalid = ((*selection, *total), args.repetitions.unwrap_or(1) > 1);
-                presets.invalid_plate(&mut args.diagnostics, invalid, &output)?
-            } else {
-                Vec::new()
-            };
+            let upward_report =
+                if let SliceError::InvalidPlateSelection { selection, total } = &error {
+                    presets::admit_invalid_plate(
+                        project,
+                        refresh,
+                        files,
+                        (
+                            &mut args.diagnostics,
+                            &output,
+                            &overrides,
+                            replacement_refresh_settings,
+                        ),
+                        ((*selection, *total), args.repetitions.unwrap_or(1) > 1),
+                    )?
+                } else {
+                    Vec::new()
+                };
             return Err(slice_error_to_failure(
                 error,
                 &output,
@@ -329,35 +332,21 @@ pub(super) async fn run(
     };
     #[cfg(target_os = "linux")]
     let report_only = matches!(&outcome, Ok(DirectOutcome::ReportOnly));
-    if matches!(&outcome, Ok(_) | Err(SliceError::SlicingWarningsRejected)) {
-        crate::failure::slicing::check_direct(
-            (
-                &mut diagnostics.borrow_mut(),
-                args.slice_no_check(),
-                args.strict_enabled(),
-            ),
-            #[cfg(target_os = "linux")]
-            &output,
-            (plate, &sliced_plate),
-            &upward_machines,
-        )
-        .map_err(|failure| failure.with_downward_report(downward_machines.clone()))?;
-    }
-    let outcome = outcome.map_err(|error| {
-        crate::failure::slicing::selected_failure(
-            error,
-            &output,
-            (plate, &sliced_plate),
-            (
-                &mut diagnostics.borrow_mut(),
-                directory,
-                args.slice_no_check(),
-            ),
-            (filename.borrow().as_ref(), files == (None, None)),
-        )
-        .with_upward_report(upward_machines.clone())
-        .with_downward_report(downward_machines.clone())
-    })?;
+    let outcome = outcome::admit(
+        outcome,
+        (&output, directory, plate, &sliced_plate),
+        (
+            &mut diagnostics.borrow_mut(),
+            args.slice_no_check(),
+            args.strict_enabled(),
+        ),
+        outcome::AdmitReports {
+            filename: filename.borrow().as_ref(),
+            embedded: files == (None, None),
+            upward: &upward_machines,
+            downward: &downward_machines,
+        },
+    )?;
     outcome::finish(
         outcome,
         (directory, statistics, &output, plate, &sliced_plate),

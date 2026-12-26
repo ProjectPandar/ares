@@ -52,7 +52,7 @@ impl super::Project {
     }
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct ProjectDocuments {
     pub model_settings: ModelSettings,
     /// Raw `Metadata/project_settings.config` key/values, used to drive the
@@ -77,6 +77,10 @@ pub(crate) struct ProjectDocuments {
     /// model's `Application` metadata starts with `BambuStudio-` or
     /// `OrcaSlicer-`.
     pub bbl_family_3mf: bool,
+    /// `CLI::run`'s `is_bbl_3mf` after its input loop, which resets the flag before every
+    /// positional file (`OrcaSlicer.cpp:1740`): the last input decides it, while
+    /// [`Self::bbl_family_3mf`] keeps what this file was.
+    pub cli_bbl_3mf: bool,
     pub preset_file_version: Option<String>,
     /// The opened file's `ModelInfo::metadata_items` (bbs_3mf.cpp:1967-1970), which Open Project
     /// keeps (Plater.cpp:9488-9496) and Save Project seeds its model metadata from.
@@ -110,6 +114,7 @@ impl ProjectDocuments {
             plate_documents: self.plate_documents.clone(),
             has_painted_layer_height_profile: self.has_painted_layer_height_profile,
             bbl_family_3mf: self.bbl_family_3mf,
+            cli_bbl_3mf: self.cli_bbl_3mf,
             preset_file_version: self.preset_file_version.clone(),
             model_metadata: self.model_metadata.clone(),
             preset_selection: self.preset_selection.clone(),

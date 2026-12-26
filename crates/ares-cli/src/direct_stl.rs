@@ -70,7 +70,7 @@ pub(super) async fn run(
         }
         return crate::direct_project::run(args, warnings, admission).await;
     }
-    let selection = match inputs::slice_selection(args, &output) {
+    let selection = match inputs::slice_selection(args, admission.project(), &output) {
         Ok(selection) => selection,
         Err((failure, selection)) => {
             if let Some(selection) = selection {
@@ -126,13 +126,7 @@ pub(super) async fn run(
         }
     }
     let info_text = if args.info {
-        Some(info_text(
-            &output,
-            &models,
-            &imported,
-            single_input.as_slice(),
-            filename,
-        )?)
+        Some(info_text(args, &output, &models, &imported, &single_input)?)
     } else {
         None
     };
@@ -266,7 +260,7 @@ pub(super) async fn run(
             filename,
             catalog_json: None,
             loaded_sources: Some(&loaded_sources),
-            uptodate: false,
+            uptodate: args.uptodate,
             settings: &settings,
             filaments: &filaments,
             plate: None,

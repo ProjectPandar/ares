@@ -212,7 +212,7 @@ mod cli_loose_printer_switch;
 #[path = "cli_mtcpp.rs"]
 mod cli_mtcpp;
 #[path = "cli_no_check.rs"]
-mod cli_no_check;
+pub(crate) mod cli_no_check;
 #[path = "cli_preset_parents.rs"]
 mod cli_preset_parents;
 #[cfg(target_os = "linux")]
@@ -232,7 +232,7 @@ mod cli_new_options;
 #[path = "cli_no_check_support_warning.rs"]
 mod cli_no_check_support_warning;
 #[path = "cli_non_bbl_3mf.rs"]
-mod cli_non_bbl_3mf;
+pub(crate) mod cli_non_bbl_3mf;
 #[path = "cli_ordered_slicing_warnings.rs"]
 mod cli_ordered_slicing_warnings;
 #[path = "cli_orient_3mf_slice.rs"]

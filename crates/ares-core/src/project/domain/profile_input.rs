@@ -116,6 +116,11 @@ impl Project {
             create_missing_groups,
         );
     }
+
+    pub fn validate_loaded_config(&self) -> Result<(), SliceError> {
+        self.settings
+            .validate_loaded_config(&self.documents.project_settings_raw, true)
+    }
 }
 
 // CLI::run:3202-3205 creates both groups and grows with empty strings or truncates longer groups.

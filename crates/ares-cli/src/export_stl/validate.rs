@@ -86,6 +86,9 @@ pub(super) struct ExportRequest<'a> {
     pub(super) allow_newer_file: bool,
     pub(super) load_settings: Vec<&'a str>,
     pub(super) load_filaments: Vec<&'a str>,
+    pub(super) uptodate: bool,
+    pub(super) uptodate_settings: Option<&'a str>,
+    pub(super) uptodate_filaments: Option<&'a str>,
     /// `OrcaSlicer.cpp:4254-4262`, due once the input files are read.
     pub(super) technology: Result<(), CliFailure>,
     pub(super) overrides: ConfigOverrides,
@@ -98,6 +101,7 @@ impl ExportPresets {
     pub(super) fn saved_diagnostics(
         &self,
         input: &[u8],
+        followed: bool,
         diagnostics: &mut DiagnosticLog,
     ) -> Result<Vec<String>, CliFailure> {
         let Some(source) =
@@ -118,6 +122,12 @@ impl ExportPresets {
             (None, None),
             Some(&resources),
         );
+        if followed {
+            // OrcaSlicer.cpp:1740,2820: a later input leaves the archive's own list.
+            return Ok(source
+                .select(UpwardMachineInput::Embedded)
+                .map_err(std::io::Error::other)?);
+        }
         let machine = crate::compatible_machine::read_machine_full(Some(&source), &resources)?;
         Ok(source
             .select(UpwardMachineInput::FetchOriginal(machine.as_deref()))
