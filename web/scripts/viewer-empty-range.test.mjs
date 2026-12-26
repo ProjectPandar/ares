@@ -1,0 +1,39 @@
+import { describe, expect, test } from "bun:test";
+import { colorsProbe, packTextures, prepareViewerTextures } from "../packages/ares-wasm-js/src/toolpathTextures.ts";
+
+const EMPTY_ARRAYS = {
+  values: new Float32Array(0),
+  ids: new Uint32Array(0),
+  tags: new Uint8Array(0),
+  options: new Uint8Array(0),
+  colors: new Uint8Array(0),
+  heightsWidths: new Float32Array(0),
+  segmentPositions: new Float32Array(0),
+  segmentAngles: new Float32Array(0),
+};
+
+/**
+ * Failure inventory for empty toolpath texture packing:
+ * 1. `packTextures` divides `0 / 0` when `vertexCount === 0`, returning `extent: [0, NaN]`.
+ * 2. `packTextures` with probes enabled on empty toolpaths fails to record empty `drawnSegments`
+ *    and FNV-1a `"0:811c9dc5"` probes for subsequent `colorsProbe` calls.
+ */
+describe("empty toolpath texture packing", () => {
+  test("packTextures returns [0, 0] extent and valid empty probes for zero vertices", () => {
+    prepareViewerTextures(4096, { probes: true });
+    const vertices = { count: 0 };
+    const textures = packTextures(vertices, EMPTY_ARRAYS);
+    expect(textures).toBeDefined();
+    expect(textures.extent).toEqual([0, 0]);
+    expect(Number.isNaN(textures.extent[1])).toBe(false);
+    expect(textures.positions.length).toBe(0);
+    expect(textures.heightsWidthsAngles.length).toBe(0);
+    expect(textures.segments.length).toBe(0);
+    expect(textures.probes).toEqual({
+      sizes: "0:811c9dc5",
+      geometry: "0:811c9dc5",
+      colors: "0:811c9dc5",
+    });
+    expect(colorsProbe(vertices, new Uint8Array(0))).toBe("0:811c9dc5");
+  });
+});

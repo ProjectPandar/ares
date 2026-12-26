@@ -244,3 +244,62 @@ fn packed_vec4_positions_hwa_and_radii_are_exposed() {
         .expect("retract vertex");
     assert_eq!(hwa[4 * retract_idx + 3], 0.1);
 }
+
+#[test]
+fn unset_color_range_returns_null_json_for_empty_or_hidden_ranges() {
+    // 1. Empty VertexBuffers: every range view is unset and must serialize to JSON null.
+    let mut empty = ares_wasm::VertexBuffers::default();
+    empty
+        .prepare_vertex_colors("Height", u32::MAX, u16::MAX)
+        .unwrap();
+    for view in ["Height", "Width", "PressureAdvance", "LayerTimeLinear"] {
+        assert_eq!(empty.color_range(view).unwrap(), "null", "empty {view}");
+    }
+
+    // 2. Custom-only extrusion with Custom role hidden leaves Width / Flow ranges unset.
+    let mut output = SliceOutput::from_processed(ProcessedGCode {
+        warnings: Vec::new(),
+        validation_warnings: Vec::new(),
+        gcode: Vec::new(),
+        result: GCodeProcessorResult {
+            moves: vec![
+                MoveVertex {
+                    position: [0.0, 0.0, 0.2],
+                    ..MoveVertex::default()
+                },
+                MoveVertex {
+                    position: [10.0, 0.0, 0.2],
+                    height: 0.2,
+                    width: 0.4,
+                    move_type: EMoveType::Extrude,
+                    extrusion_role: ExtrusionRole::Custom,
+                    layer_id: 0,
+                    time: 1.0,
+                    ..MoveVertex::default()
+                },
+            ]
+            .into(),
+            ..Default::default()
+        },
+        print_statistics: Default::default(),
+        archive: None,
+    });
+    let mut vertices = output.take_vertices();
+    let hide_custom = !(1u32 << ares_vgcode::GCodeExtrusionRole::Custom.index());
+    vertices
+        .prepare_vertex_colors("Width", hide_custom, 0)
+        .unwrap();
+    for view in ["Width", "VolumetricFlowRate", "ActualVolumetricFlowRate"] {
+        assert_eq!(
+            vertices.color_range(view).unwrap(),
+            "null",
+            "hidden custom {view}"
+        );
+    }
+    // Height is still populated for Custom extrusions even when Custom role is hidden.
+    let height: serde_json::Value =
+        serde_json::from_str(&vertices.color_range("Height").unwrap()).unwrap();
+    let values = height["values"].as_array().unwrap();
+    assert_eq!(values.len(), 1);
+    assert!((values[0].as_f64().unwrap() - 0.2).abs() < 1e-6);
+}
