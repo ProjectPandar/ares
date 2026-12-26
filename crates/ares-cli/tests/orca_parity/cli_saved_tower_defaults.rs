@@ -1,6 +1,9 @@
 //! Saved projects without tower keys still use the FullPrintConfig tower
 //! defaults where upstream does, and do not materialize them elsewhere.
 
+#[path = "cli_saved_tower_defaults/empty_plate_tower.rs"]
+mod empty_plate_tower;
+
 use std::{fs, path::Path, process::Command};
 
 use serde_json::Value;
