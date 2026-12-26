@@ -291,6 +291,18 @@ fn stl_sliced_export_3mf_route(args: &super::DirectSliceArgs) -> bool {
         }
 }
 
+fn missing_input_route(args: &super::DirectSliceArgs) -> bool {
+    args.inputs.iter().any(|input| !input.exists())
+        && (args.selection.is_some()
+            || args.info
+            || args.inspect_mesh.is_some()
+            || args.inspect_paint.is_some()
+            || args.export_3mf.is_some()
+            || args.export_settings.is_some()
+            || args.export_stl
+            || args.export_stls.is_some())
+}
+
 pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
     let args = &cli.direct;
     let direct_print = cli.command.is_none()
@@ -300,7 +312,8 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
             || stl_metadata_route(args)
             || stl_model_export_route(args)
             || stl_export_settings_route(args)
-            || stl_sliced_export_3mf_route(args));
+            || stl_sliced_export_3mf_route(args)
+            || missing_input_route(args));
     let admitted = direct_print || (cli.command.is_none() && saved_project_route(args));
     // Config.cpp:1864–1916: accumulate each vector in argv order, replacing
     // the base vector once. For a scalar, only the last operand is applied.
