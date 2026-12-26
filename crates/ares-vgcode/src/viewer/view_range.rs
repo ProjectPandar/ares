@@ -27,9 +27,9 @@ impl ViewerImpl {
         let last = self.full_range_end(first, layers_range[1]);
         if first == last {
             self.view_range.set_full(0, 0);
-        } else {
-            self.view_range.set_full(first, last);
+            return;
         }
+        self.view_range.set_full(first, last);
 
         if self.settings.top_layer_only_view_range {
             let full = self.view_range.get_full();
@@ -115,7 +115,7 @@ impl ViewerImpl {
         last
     }
 
-    /// ViewerImpl.cpp:1794-1808: one step before the first visible vertex of
+    /// ViewerImpl.cpp:2092-2106: one step before the first visible vertex of
     /// the top layer, one more in spiral vase mode with a single layer shown.
     fn top_layer_start(&self, full_first: usize, layers_range: Interval) -> usize {
         let (mut top_first, shortened) = if self.monotonic_layers {
@@ -142,13 +142,13 @@ impl ViewerImpl {
             (idx, shortened)
         };
         if shortened {
-            top_first -= 1;
+            top_first = top_first.saturating_sub(1);
         }
         if self.settings.spiral_vase_mode
             && layers_range[0] > 0
             && layers_range[0] == layers_range[1]
         {
-            top_first -= 1;
+            top_first = top_first.saturating_sub(1);
         }
         top_first
     }

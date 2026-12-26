@@ -3,7 +3,7 @@
 
 use crate::{Color, ColorPrintLegend};
 #[cfg(feature = "ares-core-convert")]
-use crate::{ViewerImpl, color_print_legend};
+use crate::{DUMMY_COLOR_WITH_ALPHA, ViewerImpl, color_print_legend};
 #[cfg(feature = "ares-core-convert")]
 use ares_core::gcode_processor::GCodeProcessorResult;
 
@@ -74,7 +74,11 @@ pub fn filament_legend(viewer: &ViewerImpl, result: &GCodeProcessorResult) -> Fi
     let rows = used
         .into_iter()
         .map(|id| {
-            let color = viewer.get_tool_colors()[usize::from(id)];
+            let color = viewer
+                .get_tool_colors()
+                .get(usize::from(id))
+                .copied()
+                .unwrap_or(DUMMY_COLOR_WITH_ALPHA);
             FilamentRow {
                 extruder_id: id,
                 color: [color[0], color[1], color[2]],
