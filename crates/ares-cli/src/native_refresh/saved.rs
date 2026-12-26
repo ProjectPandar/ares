@@ -101,11 +101,19 @@ pub(crate) fn load_for_explicit_export(
     presets: &LoadSettingsRequest<'_>,
     log: Option<&mut DiagnosticLog>,
 ) -> Result<(Option<NativeRefreshPresets>, Option<PresetCatalogHandle>), CliFailure> {
-    if bbl && !request.uptodate && presets.filaments.is_empty() {
+    if bbl && cli_bbl_3mf && !request.uptodate && presets.filaments.is_empty() {
         return Ok((
             load_for_explicit_saved(request, source, presets, log)?,
             None,
         ));
+    }
+    // OrcaSlicer.cpp:1740,2793,3167-3200: a followed BBL 3MF skips filament
+    // refresh but still fills retained system printer/process defaults.
+    if bbl && !cli_bbl_3mf {
+        let resources = crate::installed_resources::resolve(None)?;
+        let catalog =
+            crate::project_presets::load_system_catalog(&resources, request.datadir, source)?;
+        return Ok((None, Some(catalog)));
     }
     load_for_saved_export(request, (source, cli_bbl_3mf), presets, log)
 }

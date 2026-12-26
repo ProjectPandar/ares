@@ -14,9 +14,8 @@ use super::time_limit::SliceTimer;
 pub(super) fn saved_catalog(
     args: &crate::args::DirectSliceArgs,
     models: &[CliModel],
-    has_loaded_presets: bool,
 ) -> Result<Option<ares_core::PresetCatalogHandle>, CliFailure> {
-    if has_loaded_presets || !matches!(models.first(), Some(CliModel::Saved(_))) {
+    if !matches!(models.first(), Some(CliModel::Saved(_))) {
         return Ok(None);
     }
     let resources = crate::installed_resources::resolve(None)?;

@@ -123,10 +123,10 @@ impl CliPresetProject {
         overrides: &ConfigOverrides,
     ) -> Result<Project, SliceError> {
         let (project, _, _) = self.project_and_preparation_with_load_settings(
-            request,
+            (request, overrides),
             enable_timelapse,
-            overrides,
-            (None, false, false),
+            (None, None),
+            (false, false),
         )?;
         project
             .settings()
@@ -136,10 +136,10 @@ impl CliPresetProject {
 
     fn project_and_preparation_with_load_settings(
         self,
-        request: &LoadSettingsRequest<'_>,
+        (request, overrides): (&LoadSettingsRequest<'_>, &ConfigOverrides),
         enable_timelapse: bool,
-        overrides: &ConfigOverrides,
-        (refresh, uptodate, skip_modified_gcodes): (Option<&NativeRefreshPresets>, bool, bool),
+        (refresh, catalog): (Option<&NativeRefreshPresets>, Option<&PresetCatalogHandle>),
+        (uptodate, skip_modified_gcodes): (bool, bool),
     ) -> Result<(Project, PreparationContext, Option<crate::SettingsArrange>), SliceError> {
         let Self {
             input,
@@ -160,10 +160,25 @@ impl CliPresetProject {
                 false,
             )?
         };
-        let retained_refresh = refresh.map(|presets| {
-            crate::profiles::ProjectPresetRefresh::native(presets, skip_modified_gcodes)
-                .with_cli_uptodate(uptodate)
-        });
+        let retained_refresh = match refresh {
+            Some(presets) => Some(
+                crate::profiles::ProjectPresetRefresh::native(presets, skip_modified_gcodes)
+                    .with_cli_uptodate(uptodate),
+            ),
+            None => catalog
+                .filter(|_| {
+                    loaded
+                        .as_deref()
+                        .is_some_and(LoadedProfileProject::is_bbl_family_3mf)
+                })
+                .map(|catalog| {
+                    let cli_bbl_3mf = loaded
+                        .as_deref()
+                        .is_some_and(|loaded| loaded.project().documents().cli_bbl_3mf);
+                    crate::profiles::ProjectPresetRefresh::saved_catalog(catalog, cli_bbl_3mf)
+                        .with_cli_uptodate(uptodate)
+                }),
+        };
         let profile = SelectedProfile {
             settings: composed.profile.settings(),
             profile_raw: &composed.raw,
@@ -187,16 +202,16 @@ impl CliPresetProject {
     /// Save the composed configuration of a BBL 3MF without slicing a plate.
     pub fn export_settings_with_load_settings(
         self,
-        request: &LoadSettingsRequest<'_>,
+        (request, overrides): (&LoadSettingsRequest<'_>, &ConfigOverrides),
         enable_timelapse: bool,
-        overrides: &ConfigOverrides,
-        retained: (Option<&NativeRefreshPresets>, bool, bool),
+        retained: (Option<&NativeRefreshPresets>, Option<&PresetCatalogHandle>),
+        flags: (bool, bool),
     ) -> Result<Vec<u8>, SliceError> {
         let (project, preparation, arrange) = self.project_and_preparation_with_load_settings(
-            request,
+            (request, overrides),
             enable_timelapse,
-            overrides,
             retained,
+            flags,
         )?;
         // Config.cpp's preset deserializer binds vector-valued preset tokens
         // as vectors before ConfigBase::save_to_json calls vserialize().
