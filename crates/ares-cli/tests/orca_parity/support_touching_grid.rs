@@ -1,5 +1,8 @@
 //! FillBase.cpp:996-1241,1432-1565,1580-1594; EdgeGrid.hpp:172 onwards.
 
+#[path = "support_touching_grid/split_paint_slabs.rs"]
+mod split_paint_slabs;
+
 use crate::{OrcaRunner, golden, runner::stages};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
