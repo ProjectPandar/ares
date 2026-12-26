@@ -113,8 +113,14 @@ pub(super) fn write_entries(
             // GCode.cpp:8342-8347 also writes the ordinary serialization.
         }
         // Preset metadata that was never applied is not a config member.
+        // `normalize_fdm_1` materializes `filament_retract_when_changing_layer`
+        // via `opt(..., true)` under `spiral_mode` (`PrintConfig.cpp:10460`).
+        let materialized_spiral_retract = entry.key == "filament_retract_when_changing_layer"
+            && settings.process.print.spiral_mode.0;
         let known = registry::option_definition(&entry.key).is_some_and(|definition| {
-            definition.full_config_default || raw_settings.contains_key(&entry.key)
+            definition.full_config_default
+                || raw_settings.contains_key(&entry.key)
+                || materialized_spiral_retract
         });
         if !known {
             continue;
