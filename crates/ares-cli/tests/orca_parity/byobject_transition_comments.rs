@@ -134,3 +134,6 @@ fn check(label: &str) {
 
 #[path = "gcode_comments_wipe_tower.rs"]
 mod gcode_comments_wipe_tower;
+
+#[path = "gcode_comments_small_area_flow.rs"]
+mod gcode_comments_small_area_flow;
