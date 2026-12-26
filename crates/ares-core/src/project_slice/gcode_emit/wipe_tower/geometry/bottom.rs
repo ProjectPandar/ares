@@ -82,19 +82,13 @@ impl Data {
                 ),
             });
         }
-        let excluded = &settings.printer.remaining.bed_exclude_area.0;
-        if excluded.len() < 3 {
-            return Ok(());
-        }
-        let exclusion = Polygon::new(
-            excluded
-                .iter()
-                .map(|p| Point::new((p.x / scale.factor()) as i64, (p.y / scale.factor()) as i64))
-                .collect(),
-        );
-        if !intersection_polygons_paths(&[exclusion], bottom)
-            .map_err(geometry_error)?
-            .is_empty()
+        let config = crate::DynamicPrintConfig::new(settings)
+            .map_err(|error| SliceError::InvalidInput(format!("{error:?}")))?;
+        let exclusion = crate::bed_exclusion::get_bed_excluded_area_at(&config, scale);
+        if !exclusion.is_empty()
+            && !intersection_polygons_paths(&exclusion, bottom)
+                .map_err(geometry_error)?
+                .is_empty()
         {
             return Err(slicing_error(
                 "Prime tower is too close to an exclusion area, and collisions will be caused.\n",

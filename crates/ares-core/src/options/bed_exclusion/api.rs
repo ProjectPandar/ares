@@ -1,8 +1,10 @@
 use crate::DynamicPrintConfig;
-use crate::geometry::CoordinateScale;
+use crate::geometry::{CoordinateScale, Polygon};
 use crate::options::BedExcludeVolumeMode;
 
-use super::{Inputs, append_volume_regions};
+use super::{Inputs, append_volume_regions, get_bed_excluded_regions_at};
+
+const EPSILON: f64 = 1.0e-4;
 
 /// `is_valid_bed_exclude_volumes_string` (`PrintConfig.cpp:14298-14317`).
 pub fn is_valid_bed_exclude_volumes_string(value: &str, printable_height: f64) -> bool {
@@ -43,4 +45,16 @@ pub fn active_bed_exclude_volume_mode(config: &DynamicPrintConfig) -> BedExclude
     } else {
         BedExcludeVolumeMode::Shared
     }
+}
+
+/// `get_bed_excluded_area(const PrintConfig&)` (`PrintConfig.cpp:14347-14363`).
+pub(crate) fn get_bed_excluded_area_at(
+    config: &DynamicPrintConfig,
+    scale: CoordinateScale,
+) -> Vec<Polygon> {
+    get_bed_excluded_regions_at(config, scale)
+        .into_iter()
+        .filter(|region| (!region.has_z_range || region.z_min <= EPSILON) && region.z_max > EPSILON)
+        .map(|region| region.polygon)
+        .collect()
 }
