@@ -14,8 +14,6 @@ pub(crate) fn placed_plain_model(project: &crate::Project) -> Result<SavedModel,
             index as i32
         };
         part.mesh.source_offset = volume.local_mesh_center_shift();
-        part.metadata
-            .extend(volume.source_provenance.unit_metadata());
         part.mesh.paint_supports = volume.mesh().supported_facets.clone();
         part.mesh.paint_seam = volume.mesh().seam_facets.clone();
         part.mesh.paint_fuzzy_skin = volume.mesh().fuzzy_skin_facets.clone();
