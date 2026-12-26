@@ -11,7 +11,8 @@ use ares_core::{
     },
 };
 use ares_vgcode::{
-    PartialTimeKind, ViewerImpl, color_print_legend, convert::from_processor_result,
+    GCodeExtrusionRole, GCodeInputData, MoveType, PartialTimeKind, PathVertex, ViewerImpl,
+    color_print_legend, convert::from_processor_result,
 };
 
 #[test]
@@ -138,4 +139,45 @@ fn partial_records_keep_pause_and_trailing_print_separate_from_layer_brackets() 
             .unwrap()
             .is_empty()
     );
+}
+
+#[test]
+fn negative_custom_gcode_extruder_does_not_wrap_to_match_extruder_254() {
+    let mut viewer = ViewerImpl::default();
+    viewer.load(GCodeInputData {
+        vertices: vec![
+            PathVertex {
+                move_type: MoveType::Extrude,
+                role: GCodeExtrusionRole::Perimeter,
+                position: [0.0, 0.0, 0.2],
+                layer_id: 0,
+                extruder_id: 254,
+                ..Default::default()
+            },
+            PathVertex {
+                move_type: MoveType::Extrude,
+                role: GCodeExtrusionRole::Perimeter,
+                position: [5.0, 0.0, 0.2],
+                layer_id: 0,
+                extruder_id: 254,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+    let result = GCodeProcessorResult {
+        custom_gcode_per_print_z: vec![CustomGCodeItem {
+            kind: CustomGCodeType::ColorChange,
+            print_z: 0.2,
+            color: "#FF0000".into(),
+            extruder: -1,
+            extra: String::new(),
+        }],
+        ..Default::default()
+    };
+
+    let legend = color_print_legend(&viewer, &result);
+    assert_eq!(legend.extruders.len(), 1);
+    assert_eq!(legend.extruders[0].extruder_id, 254);
+    assert!(legend.extruders[0].ranges.is_empty());
 }

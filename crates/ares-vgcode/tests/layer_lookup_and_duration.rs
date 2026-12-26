@@ -12,8 +12,8 @@ use ares_core::{
 #[cfg(feature = "ares-core-convert")]
 use ares_vgcode::convert::{ProcessorConversion, from_processor_result};
 use ares_vgcode::{
-    GCodeExtrusionRole, GCodeInputData, Layers, MoveType, PathVertex, TimeMode, ViewType,
-    ViewerImpl,
+    GCodeExtrusionRole, GCodeInputData, Layers, MarkerTime, MoveType, PathVertex, TimeMode,
+    ViewType, ViewerImpl,
 };
 
 #[test]
@@ -156,4 +156,85 @@ fn convert_renumbers_non_consecutive_layer_ids_for_single_and_chunked_paths() {
             .collect::<Vec<_>>(),
         vec![1.0, 1.0, 5.0, 5.0, 4.0]
     );
+}
+
+#[test]
+fn layers_update_and_load_handle_nonzero_starting_layer_id_without_panicking() {
+    let mut layers = Layers::default();
+    let v0 = PathVertex {
+        move_type: MoveType::Extrude,
+        role: GCodeExtrusionRole::Perimeter,
+        layer_id: 5,
+        position: [0.0, 0.0, 0.2],
+        times: [2.0, 0.0],
+        ..Default::default()
+    };
+    let v1 = PathVertex {
+        move_type: MoveType::Extrude,
+        role: GCodeExtrusionRole::Perimeter,
+        layer_id: 5,
+        position: [5.0, 0.0, 0.2],
+        times: [3.0, 0.0],
+        ..Default::default()
+    };
+    layers.update(&v0, 0);
+    layers.update(&v1, 1);
+    assert_eq!(layers.count(), 1);
+    assert_eq!(layers.get_zs(), vec![0.2]);
+    assert_eq!(layers.get_layer_time(TimeMode::Normal, 0), 5.0);
+
+    let mut viewer = ViewerImpl::default();
+    viewer.load(GCodeInputData {
+        vertices: vec![v0, v1],
+        ..Default::default()
+    });
+    assert_eq!(viewer.get_layers_count(), 1);
+    assert_eq!(viewer.colors().len(), 2);
+
+    // Also verify starting at layer_id = 1 does not trap via assert_eq!
+    let mut one_based = ViewerImpl::default();
+    one_based.load(GCodeInputData {
+        vertices: vec![PathVertex {
+            move_type: MoveType::Extrude,
+            role: GCodeExtrusionRole::Perimeter,
+            layer_id: 1,
+            position: [0.0, 0.0, 0.2],
+            times: [1.0, 0.0],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    assert_eq!(one_based.get_layers_count(), 1);
+    assert_eq!(one_based.colors().len(), 1);
+}
+
+#[test]
+fn get_marker_time_returns_zero_when_empty_or_out_of_bounds() {
+    let mut viewer = ViewerImpl::default();
+    let zero = MarkerTime {
+        elapsed_seconds: 0.0,
+        vertex_seconds: 0.0,
+    };
+    assert_eq!(viewer.get_marker_time(0), zero);
+
+    viewer.load(GCodeInputData {
+        vertices: vec![PathVertex {
+            move_type: MoveType::Extrude,
+            role: GCodeExtrusionRole::Perimeter,
+            layer_id: 0,
+            position: [0.0, 0.0, 0.2],
+            times: [2.5, 0.0],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    assert_eq!(
+        viewer.get_marker_time(0),
+        MarkerTime {
+            elapsed_seconds: 2.5,
+            vertex_seconds: 2.5,
+        }
+    );
+    assert_eq!(viewer.get_marker_time(1), zero);
+    assert_eq!(viewer.get_marker_time(usize::MAX), zero);
 }
