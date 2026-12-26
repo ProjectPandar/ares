@@ -282,20 +282,24 @@ fn process_points(
             .min(original_speed);
         // Existing source curl distance contributes to speed AND overlap.
         let mut artificial = 0.0_f32;
-        if let Some(filter) = curled_filter {
-            if filter.midpoint_near_any(
+        if let Some(filter) = curled_filter
+            && filter.midpoint_near_any(
                 (current.x, current.y),
                 (next.x, next.y),
                 request.geometry.scale,
-            ) {
-                artificial = curl::artificial_distance(
-                    filter.lines,
-                    [(current.x, current.y), (next.x, next.y)],
-                    request.properties.width,
-                    request.properties.height,
-                    request.geometry.scale,
-                );
-            }
+            )
+        {
+            artificial = curl::artificial_distance(
+                filter.lines,
+                [(current.x, current.y), (next.x, next.y)],
+                request.properties.width,
+                request.properties.height,
+                request.geometry.scale,
+            );
+        }
+        // ExtrusionProcessor.hpp:703-706 clamps against calculate_speed(artificial)
+        // whenever slowdown_for_curled_edges is enabled, even with empty prev_curled.
+        if request.options.slowdown_for_curled_perimeters {
             speed = speed.min(speed_for_distance(artificial, sections, original_speed));
         }
         if !request.options.enable_overhang_speed {
