@@ -61,32 +61,25 @@ async fn default_tree_style_prints_organic_branches_on_a_y_tilted_belt() {
 }
 
 #[test]
-fn rejects_remaining_tree_model_landings_and_manual_support_on_belts() {
+fn rejects_remaining_tree_manual_support_on_belts() {
     let root = crate::artifacts::root_from_env().unwrap();
-    for edits in [
-        &[
-            ("support_style", "tree_strong"),
-            ("support_on_build_plate_only", "0"),
-        ][..],
-        &[
-            ("support_style", "tree_slim"),
-            ("support_type", "tree(manual)"),
-        ],
-    ] {
-        let work = tempfile::Builder::new()
-            .prefix("unsupported-belt-tree-")
-            .tempdir_in(&root)
-            .unwrap()
-            .keep();
-        prepare(&work, &project(CANTILEVER, edits, false));
-        let result = run_ares(&work);
-        assert!(!result.status.success(), "{edits:?} at {work:?}");
-        assert!(
-            String::from_utf8_lossy(&result.stderr).contains("belt_printer: support"),
-            "wrong rejection for {edits:?} at {work:?}"
-        );
-        assert!(!work.join("out/plate_1.gcode").exists(), "{work:?}");
-    }
+    let edits = &[
+        ("support_style", "tree_slim"),
+        ("support_type", "tree(manual)"),
+    ][..];
+    let work = tempfile::Builder::new()
+        .prefix("unsupported-belt-tree-")
+        .tempdir_in(&root)
+        .unwrap()
+        .keep();
+    prepare(&work, &project(CANTILEVER, edits, false));
+    let result = run_ares(&work);
+    assert!(!result.status.success(), "{edits:?} at {work:?}");
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains("belt_printer: support"),
+        "wrong rejection for {edits:?} at {work:?}"
+    );
+    assert!(!work.join("out/plate_1.gcode").exists(), "{work:?}");
 }
 
 pub(super) fn reference() -> Option<OrcaRunner> {

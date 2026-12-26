@@ -107,17 +107,42 @@ fn independent_heads_slice_a_saved_dynamic_map_assignment_like_native() {
 }
 
 #[test]
-fn independent_heads_reject_support_or_brim() {
-    for edits in [
-        &[("enable_support", json!("1"))][..],
-        &[("enforce_support_layers", json!("2"))],
-        &[
+fn independent_heads_slice_outer_brim_like_native() {
+    belt_print::compare_project_with_native(
+        "belt-independent-heads-outer-brim",
+        edited(&[
             ("brim_type", json!("outer_only")),
             ("brim_width", json!("4")),
-        ],
-    ] {
-        rejects_project(Some("materials"), edited(edits));
-    }
+        ]),
+        |native| {
+            assert!(native.contains(";TYPE:Brim"));
+            assert!(native.lines().any(|line| line.starts_with("T1")));
+        },
+    );
+}
+
+#[test]
+fn independent_heads_slice_normal_support_like_native() {
+    belt_print::compare_project_with_native(
+        "belt-independent-heads-normal-support",
+        edited(&[
+            ("enable_support", json!("1")),
+            ("support_type", json!("normal(auto)")),
+            ("support_style", json!("grid")),
+        ]),
+        |native| {
+            assert!(native.lines().any(|line| line.starts_with(";TYPE:Support")));
+            assert!(native.lines().any(|line| line.starts_with("T1")));
+        },
+    );
+}
+
+#[test]
+fn independent_heads_reject_enforced_support_layers() {
+    rejects_project(
+        Some("materials"),
+        edited(&[("enforce_support_layers", json!("2"))]),
+    );
 }
 
 #[test]
