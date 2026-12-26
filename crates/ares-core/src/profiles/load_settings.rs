@@ -237,7 +237,13 @@ fn loaded_catalog(request: &LoadSettingsRequest<'_>) -> Result<Catalog, SliceErr
     let mut catalog = Catalog::empty();
     catalog.enable_direct_imports();
     if let Some(sources) = request.loaded_sources {
-        sources.populate(&mut catalog)?;
+        let requested: Vec<&SourceIdentity> = request
+            .settings
+            .iter()
+            .chain(request.filaments)
+            .filter_map(|file| file.source_identity)
+            .collect();
+        sources.populate_for(&mut catalog, &requested)?;
     }
     Ok(catalog)
 }
