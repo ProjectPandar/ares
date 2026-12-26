@@ -100,6 +100,31 @@ fn extruder_type_array_rewrites_before_enum_substitution() {
 }
 
 #[test]
+fn enum_vector_arrays_rewrite_legacy_tokens_before_substitution() {
+    check(
+        "nozzle-volume-normal-",
+        "nozzle_volume_type",
+        &[("array-normal", json!(["Normal"]))],
+        "nozzle_volume_type",
+        (json!(["Standard"]), Some(&[json!([])])),
+    );
+    check(
+        "nozzle-volume-big-traffic-",
+        "nozzle_volume_type",
+        &[("array-big-traffic", json!(["Big Traffic"]))],
+        "nozzle_volume_type",
+        (json!(["High Flow"]), Some(&[json!([])])),
+    );
+    check(
+        "overhang-fan-threshold-5pct-",
+        "overhang_fan_threshold",
+        &[("array-5pct", json!(["5%"]))],
+        "overhang_fan_threshold",
+        (json!(["10%"]), Some(&[json!([])])),
+    );
+}
+
+#[test]
 fn bookkeeping_array_rewrites_names_without_losing_slots() {
     check(
         "bookkeeping-array-",

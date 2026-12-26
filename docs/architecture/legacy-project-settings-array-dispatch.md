@@ -55,7 +55,15 @@ legacy key and the token together, so it still maps to inherit (`0`).
   wire using the final destination kind. Do not reconstruct the wire from
   the original array after the prefix or joined wire has been changed. Keep
   the existing per-kind interpretation of unchanged input; do not repeat
-  array legacy or vector decoding on already-bound values.
+  array legacy or vector decoding on already-bound values. In particular,
+  `Bools`, `BoolsNullable`, `Enums`, and `EnumsNullable` arrays in
+  `crates/ares-core/src/project/raw_settings/legacy.rs` may keep the original
+  `RawConfigValue::List(values)` only when `wire == array_wire` (preserving
+  untrimmed or empty elements for downstream substitution and vector
+  interruption); whenever `handle_legacy` rewrites `wire` (such as
+  `extruder_type`, `nozzle_volume_type`, `default_nozzle_volume_type`, or
+  `overhang_fan_threshold`), the post-legacy `wire` must be retained as the
+  comma-split list so substitution sees the rewritten tokens.
 - With the empty-wire pass now retaining the final key and the prefix,
   remove the scalar-only `handle_legacy_scalar` split from the raw project
   path. Use one legacy rule set for scalar wires, both array calls, and
