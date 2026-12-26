@@ -1,22 +1,60 @@
-//! Convex helpers of the print-volume bed shape classification.
+//! Convex and scaled-area helpers of the print-volume bed shape classification.
 
 use super::SCENE_EPSILON;
+use crate::geometry::CoordinateScale;
 
-/// 4 corners on the bbox edges (axis-aligned rectangle).
-pub(super) fn is_axis_aligned_rectangle(area: &[crate::Point2d]) -> bool {
-    let min = [
-        area.iter().map(|p| p.x).fold(f64::INFINITY, f64::min),
-        area.iter().map(|p| p.y).fold(f64::INFINITY, f64::min),
-    ];
-    let max = [
-        area.iter().map(|p| p.x).fold(f64::NEG_INFINITY, f64::max),
-        area.iter().map(|p| p.y).fold(f64::NEG_INFINITY, f64::max),
-    ];
-    area.iter().all(|p| {
-        let on_x = (p.x - min[0]).abs() < SCENE_EPSILON || (p.x - max[0]).abs() < SCENE_EPSILON;
-        let on_y = (p.y - min[1]).abs() < SCENE_EPSILON || (p.y - max[1]).abs() < SCENE_EPSILON;
-        on_x && on_y
+/// `BuildVolume.cpp:30-41`: scaled `printable_area` matches its bounding-box area within
+/// `sqr(SCALED_EPSILON)` and has at least 4 vertices.
+pub(super) fn is_scaled_rectangle(area: &[crate::Point2d]) -> bool {
+    if area.len() < 4 {
+        return false;
+    }
+    let scaled: Vec<[f64; 2]> = area.iter().map(|p| scale_point([p.x, p.y])).collect();
+    let min = scaled.iter().fold([f64::INFINITY; 2], |acc, p| {
+        [acc[0].min(p[0]), acc[1].min(p[1])]
+    });
+    let max = scaled.iter().fold([f64::NEG_INFINITY; 2], |acc, p| {
+        [acc[0].max(p[0]), acc[1].max(p[1])]
+    });
+    let bbox_area = (max[0] - min[0]) * (max[1] - min[1]);
+    (signed_area(&scaled) - bbox_area).abs() < scaled_epsilon_sq()
+}
+
+/// `BuildVolume.cpp:79`: `m_convex_hull.area() - m_area < sqr(SCALED_EPSILON)`.
+pub(super) fn is_convex_polygon(area: &[crate::Point2d], hull: &[[f64; 2]]) -> bool {
+    let scaled_area: Vec<[f64; 2]> = area.iter().map(|p| scale_point([p.x, p.y])).collect();
+    let scaled_hull: Vec<[f64; 2]> = hull.iter().map(|&p| scale_point(p)).collect();
+    (signed_area(&scaled_hull) - signed_area(&scaled_area)) < scaled_epsilon_sq()
+}
+
+fn scale_point(point: [f64; 2]) -> [f64; 2] {
+    let scale = CoordinateScale::Normal;
+    point.map(|v| {
+        scale
+            .checked_scale(v)
+            .map_or_else(|| scale.scaled_delta(v), |coord| coord as f64)
     })
+}
+
+fn scaled_epsilon_sq() -> f64 {
+    let eps = CoordinateScale::Normal.scaled_delta(SCENE_EPSILON);
+    eps * eps
+}
+
+/// `Polygon::area` (`Polygon.cpp:65-77`): signed shoelace area.
+fn signed_area(points: &[[f64; 2]]) -> f64 {
+    let Some(&(mut prev)) = points.last() else {
+        return 0.0;
+    };
+    if points.len() < 3 {
+        return 0.0;
+    }
+    let mut sum = 0.0;
+    for &curr in points {
+        sum += prev[0] * curr[1] - prev[1] * curr[0];
+        prev = curr;
+    }
+    0.5 * sum
 }
 
 /// Andrew's monotone chain convex hull.
