@@ -64,10 +64,19 @@ pub(crate) fn saved_model(
     ),
     crate::SliceError,
 > {
-    let preparation = crate::options::flush_matrix::PreparationContext::capture(
-        &model.documents().project_settings_raw,
-        source.overrides,
-    )?;
+    // `OrcaSlicer.cpp:1544,1759,1824-1838`: `current_extruder_count` and
+    // `current_nozzle_volume_type` are only populated inside `if (is_bbl_3mf)`.
+    let preparation = if model.documents().bbl_family_3mf {
+        crate::options::flush_matrix::PreparationContext::capture(
+            &model.documents().project_settings_raw,
+            source.overrides,
+        )?
+    } else {
+        crate::options::flush_matrix::PreparationContext::capture(
+            &crate::project::raw_settings::ProjectSettingsRaw::default(),
+            source.overrides,
+        )?
+    };
     crate::Project::with_3mf_profiles(
         (model.copy_for_slice(), preparation),
         selected,

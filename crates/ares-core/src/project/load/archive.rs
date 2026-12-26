@@ -1,9 +1,9 @@
 //! `Model.cpp:522–604`, `bbs_3mf.cpp:1979–2207`: archive model/config loading.
 
 use super::{
-    ArchiveLimits, MODEL_RELATIONSHIP_TYPE, ModelSettings, PROJECT_SETTINGS_PATH, PackagePath,
-    Project, ProjectArchive, ProjectDocuments, ProjectSettingsRaw, ROOT_RELATIONSHIPS_PATH,
-    Relationships, XmlRole, assemble, graph, metadata, read, read_xml, settings,
+    ArchiveLimits, MODEL_RELATIONSHIP_TYPE, ModelSettings, PackagePath, Project, ProjectArchive,
+    ProjectDocuments, ProjectSettingsRaw, ROOT_RELATIONSHIPS_PATH, Relationships, XmlRole,
+    assemble, graph, metadata, read_xml, settings,
 };
 use crate::project::{
     domain::ConfigComposer,
@@ -14,8 +14,9 @@ use crate::project::{
 };
 use crate::project::{model_xml::ModelMetadata, preset_version};
 
+mod cli_config;
 mod split_plate;
-use crate::{ConfigSubstitution, LoadStrategy, ProfileSliceRequest, SliceError, profiles};
+use crate::{LoadStrategy, ProfileSliceRequest, SliceError, profiles};
 pub(super) use split_plate::add_split_plate_instances;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -121,7 +122,7 @@ fn read_archive(
     let (loaded_raw, config_substitutions) = if identity.origin != ThreeMfOrigin::Prusa
         && strategy.contains(LoadStrategy::LOAD_CONFIG)
     {
-        global_config(&mut archive, &paths)?
+        cli_config::global_config(&mut archive, &paths)?
     } else {
         Default::default()
     };
@@ -193,6 +194,14 @@ fn read_archive(
     crate::project::brim_ear_points::load(&mut archive, &paths, &mut objects)?;
     let Some(request) = request else {
         let mut model = Project::from_stl_objects(filename, objects);
+        if strategy.contains(LoadStrategy::LOAD_CONFIG) {
+            cli_config::attach_cli_config(
+                &mut model,
+                loaded_raw,
+                project_presets,
+                config_substitutions,
+            );
+        }
         model.has_plate_records = !metadata.plates.is_empty();
         if !metadata.plates.is_empty() {
             model.replace_plates(metadata.plates);
@@ -249,7 +258,7 @@ fn read_archive(
         filament_sequences: if paths.contains(&PackagePath::entry(
             super::FILAMENT_SEQUENCE_PATH.as_bytes(),
         )?) {
-            let bytes = read(&mut archive, super::FILAMENT_SEQUENCE_PATH)?;
+            let bytes = super::read(&mut archive, super::FILAMENT_SEQUENCE_PATH)?;
             FilamentSequences::read(&bytes, metadata.plates.iter().map(|plate| plate.id()))?
         } else {
             FilamentSequences::default()
@@ -299,40 +308,6 @@ fn current_config(
         raw.insert_strings("filament_settings_id", &preset.filament_settings_id.0);
         Ok(raw)
     })
-}
-
-fn global_config(
-    archive: &mut ProjectArchive<'_>,
-    paths: &BTreeSet<PackagePath>,
-) -> Result<(ProjectSettingsRaw, Vec<ConfigSubstitution>), SliceError> {
-    if !paths.contains(&PackagePath::entry(PROJECT_SETTINGS_PATH.as_bytes())?) {
-        return Ok(Default::default());
-    }
-    let bytes = read(archive, PROJECT_SETTINGS_PATH)?;
-    // bbs_3mf.cpp:2790–2810: malformed project JSON is nonfatal, unlike archive/XML errors.
-    let Ok(mut raw) = serde_json::from_slice::<ProjectSettingsRaw>(&bytes) else {
-        return Ok(Default::default());
-    };
-    let mut substitutions = raw
-        .load_embedded_values()
-        .map_err(SliceError::InvalidInput)?;
-    settings::normalize_embedded(&mut raw, &mut substitutions);
-    raw.normalize_wire_vector_shapes()
-        .map_err(SliceError::InvalidInput)?;
-    raw.normalize_scalar_arrays()
-        .map_err(SliceError::InvalidInput)?;
-    // `Config.cpp:1151-1154` converts authored embedded composites at load;
-    // absent options are filled from registered preset defaults later.
-    if !raw.load_interrupted() {
-        raw.normalize_loaded_composites();
-    }
-    let mut recognized = ProjectSettingsRaw::default();
-    recognized.extend(
-        raw.entries()
-            .filter(|(key, _)| crate::options::registry::option_definition(key).is_some())
-            .map(|(key, value)| (key.clone(), value.clone())),
-    );
-    Ok((recognized, substitutions))
 }
 
 fn model_failure() -> SliceError {

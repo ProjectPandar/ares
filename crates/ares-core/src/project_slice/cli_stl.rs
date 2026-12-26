@@ -88,7 +88,9 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
         ProjectInput::ImportedObj(volume)
     } else {
         project = Project::from_cli_models(models);
-        if project.documents().bbl_family_3mf {
+        let has_embedded_3mf = project.documents().bbl_family_3mf
+            || !project.documents().project_settings_raw.is_empty();
+        if has_embedded_3mf {
             ProjectInput::SavedModel(&project, cli_bbl_3mf)
         } else {
             ProjectInput::Model(&project)
