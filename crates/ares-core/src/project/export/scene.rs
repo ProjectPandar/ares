@@ -42,9 +42,6 @@ pub(crate) fn write(
     raw: &ProjectSettingsRaw,
     plates: Option<&[crate::PlaterPlate]>,
 ) -> Result<Vec<u8>, SliceError> {
-    if project.unsupported_cut_information {
-        return Err(unsupported("unsupported cut information"));
-    }
     let docs = &project.documents().model_settings;
     let objects = project
         .objects()
@@ -156,10 +153,6 @@ fn retain_part_settings(part: &mut geometry::Part, settings: &PartSettings) {
     part.apply_loaded_source(&settings.source_provenance);
     part.strip_source_directory();
     part.mesh_stat = settings.mesh_stat.clone();
-}
-
-pub(super) fn unsupported(reason: &str) -> SliceError {
-    invalid(format!("Cannot save a project containing {reason}."))
 }
 
 /// A project config string as `DynamicPrintConfig::opt_string` reads it; a key

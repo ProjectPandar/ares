@@ -186,9 +186,9 @@ fn read_archive(
     if identity.origin == ThreeMfOrigin::Prusa && objects.is_empty() {
         return Err(model_failure());
     }
-    let unsupported_cut_information = identity.origin != ThreeMfOrigin::Prusa
-        && strategy.contains(LoadStrategy::LOAD_MODEL)
-        && crate::project::cut_information::load(&mut archive, &paths, &mut objects)?;
+    if identity.origin != ThreeMfOrigin::Prusa && strategy.contains(LoadStrategy::LOAD_MODEL) {
+        crate::project::cut_information::load(&mut archive, &paths, &mut objects)?;
+    }
     crate::project::layer_config_ranges::load(
         &mut archive,
         &paths,
@@ -276,7 +276,6 @@ fn read_archive(
         project_presets,
     };
     let mut model = Project::new(models, objects, metadata.plates, settings, documents);
-    model.unsupported_cut_information = unsupported_cut_information;
     model.plates_custom_gcodes = crate::project::plate_custom_gcodes::load(&mut archive, &paths)?;
     Ok(ThreeMfImport { model, info })
 }

@@ -104,7 +104,6 @@ pub struct Project {
     pub(crate) merged_saved_first: bool,
     pub(crate) merged_saved_plate_size: Option<[i32; 3]>,
     pub(crate) import_skipped_ids: Vec<u32>,
-    pub(in crate::project) unsupported_cut_information: bool,
     /// Selected plate's grid origin in project-global space (`PartPlate.cpp:3914-3962`).
     plate_origin: (f64, f64),
     pub(in crate::project) plates_custom_gcodes:
@@ -150,7 +149,6 @@ impl Project {
             merged_saved_first: false,
             merged_saved_plate_size: None,
             import_skipped_ids: Vec::new(),
-            unsupported_cut_information: false,
             plate_origin: (0.0, 0.0),
             plates_custom_gcodes: Default::default(),
             curr_plate_index: 0,

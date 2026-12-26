@@ -229,7 +229,6 @@ impl Project {
             merged_saved_first: self.merged_saved_first,
             merged_saved_plate_size: self.merged_saved_plate_size,
             import_skipped_ids: self.import_skipped_ids.clone(),
-            unsupported_cut_information: self.unsupported_cut_information,
             plate_origin: if self.plate_view {
                 self.plate_origin
             } else {
