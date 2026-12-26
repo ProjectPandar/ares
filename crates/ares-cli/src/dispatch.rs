@@ -338,6 +338,7 @@ pub(super) async fn run(
     direct.reject_metadata_mismatch();
     let report = report_path(&direct);
     crate::assembly::check_direct_list_conflict(&mut direct, &report)?;
+    direct.diagnostics.startup_version();
     let pipe = crate::progress_pipe::ProgressPipe::start_project(&direct);
     *admission = crate::first_3mf::admit_direct(&mut direct)?;
     admission.record_warnings(&report, warnings);

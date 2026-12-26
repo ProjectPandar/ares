@@ -83,6 +83,7 @@ pub(super) fn export(
         .with_skip_modified_gcodes(args.project_actions.skip_modified_gcodes)
         .with_slicedata_capture(capture_slicedata)
         .with_slicedata_load(load_slicedata)
+        .with_export_statistics(args.export_statistics)
         .with_cli_slicedata_fallback(&log_slicedata)
         .with_no_check(no_check)
         .with_allow_mix_temp(args.allow_mix_temp)
@@ -158,6 +159,14 @@ pub(super) fn export(
         }
     };
     pipe.plate_finished();
+    if args.export_statistics
+        && let Some(dir) = args
+            .outputdir
+            .as_deref()
+            .filter(|path| !path.as_os_str().is_empty())
+    {
+        crate::statistics::write_sidecar(&dir.join("plate_1.gcode"), &processed.result, 1, plate)?;
+    }
     crate::slice_cache::export(
         args.slice_export_slicedata(),
         1,

@@ -7,7 +7,7 @@ use crate::project::export::{
     erase_private_print_host_fields, normalize_export_settings, write_project_settings_raw,
 };
 use crate::project_slice::{ArchivePlate, ArchiveSource, SavedArchiveConfig};
-use crate::{PrintEstimatedStatistics, ProjectSettings, SliceError};
+use crate::{ProjectSettings, SliceError};
 use filaments::slice_filaments_info;
 
 pub(super) fn facts(
@@ -300,7 +300,7 @@ pub(super) fn fill_limits(
 
 pub(super) fn sliced_archive(
     mut facts: ArchivePlate,
-    statistics: &PrintEstimatedStatistics,
+    (result, export_statistics): (&crate::GCodeProcessorResult, bool),
     settings: &ProjectSettings,
 ) -> Result<crate::SlicedArchive, SliceError> {
     if matches!(
@@ -326,6 +326,14 @@ pub(super) fn sliced_archive(
         .get("has_filament_switcher")
         .and_then(|value| value.token())
         .is_some_and(|token| matches!(token.as_str(), "1" | "true"));
+    let statistics = export_statistics
+        .then(|| {
+            result
+                .statistics()
+                .to_json_bytes()
+                .map_err(|error| SliceError::InvalidInput(error.to_string()))
+        })
+        .transpose()?;
     Ok(crate::SlicedArchive {
         objects: facts.objects,
         model_order: facts.model_order,
@@ -359,7 +367,11 @@ pub(super) fn sliced_archive(
         first_extruder: facts.first_extruder,
         wipe_tower: facts.wipe_tower,
         layer_filaments: facts.layer_filaments,
-        slice_filaments_info: slice_filaments_info(statistics, settings, facts.filament_nozzles),
+        slice_filaments_info: slice_filaments_info(
+            &result.print_statistics,
+            settings,
+            facts.filament_nozzles,
+        ),
         mixed_filaments_info: facts.mixed_filaments_info,
         print_sequence_by_object,
         enable_filament_dynamic_map: facts.enable_filament_dynamic_map,
@@ -371,5 +383,6 @@ pub(super) fn sliced_archive(
         },
         stl_model: facts.stl_model,
         custom_gcodes: facts.custom_gcodes,
+        statistics,
     })
 }

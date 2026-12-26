@@ -16,4 +16,12 @@ impl<'a> SlicerContext<'a> {
         self.cli_slicedata_fallback = Some(callback);
         self
     }
+
+    /// Enables move recording and per-plate statistics JSON capture for `--export-statistics`
+    /// (`OrcaSlicer.cpp:1621-1622,7208,7345`).
+    #[must_use]
+    pub fn with_export_statistics(mut self, enabled: bool) -> Self {
+        self.export_statistics = enabled;
+        self
+    }
 }

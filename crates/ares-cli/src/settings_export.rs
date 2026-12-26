@@ -36,6 +36,11 @@ pub(super) fn run(
         .join("result.json");
     #[cfg(not(target_os = "linux"))]
     let _ = write_report;
+    crate::preset_sources::apply_default_filament(
+        &mut args.load_filaments,
+        args.load_defaultfila,
+        &report,
+    )?;
     let request = SavedExport {
         input,
         followed: args.inputs.len() > 1,
