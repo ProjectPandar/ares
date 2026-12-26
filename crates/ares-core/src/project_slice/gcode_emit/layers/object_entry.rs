@@ -68,7 +68,7 @@ pub(super) fn emit(
     let motion_geometry = geometry.view(timelapse_context, object_index, layer_index, true);
     let entry_output_start = output.len();
     if !starts_after_support && let Some(labels) = labels {
-        labels.queue_start(output, state, emit_labels);
+        labels.queue_start(traversal, output, state, emit_labels)?;
     }
     let first_layer =
         physical_layer.id == 0 && (physical_layer.print_z - physical_layer.height).abs() < 0.0001;

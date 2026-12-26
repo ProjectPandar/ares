@@ -121,7 +121,7 @@ pub(super) fn emit(
     if position != Position::AfterObject
         && let Some(labels) = labels
     {
-        labels.queue_start(output, state, emit_labels);
+        labels.queue_start(traversal, output, state, emit_labels)?;
     }
     let phase = motion::EmissionPhase {
         geometry: motion_geometry,

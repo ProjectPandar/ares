@@ -1,7 +1,21 @@
 mod label_inventory;
+use label_inventory::LabelMaskError;
 pub(super) use label_inventory::{LabelInventory, LayerLabels};
 
-use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
+use crate::{
+    SliceError, project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
+};
+
+/// `GCode.cpp:8240,4237-4268`: `m_enable_exclude_object` starts from
+/// `exclude_object`; BBL printers force it on only when the header block is
+/// emitted (`!has_BTT_thumbnail`).
+pub(super) fn bbl_exclude_object_enabled(
+    traversal: &PreparedPostClassicTraversal,
+    is_bbl: bool,
+) -> bool {
+    (is_bbl && super::header::enabled(traversal))
+        || traversal.resolved.views.full.process.print.exclude_object.0
+}
 
 pub(super) fn append_definitions(
     output: &mut Vec<u8>,
@@ -30,7 +44,7 @@ pub(super) struct ObjectLabels {
     object_id: u32,
     copy_id: u32,
     label_id: u32,
-    encoded_labels: Option<[u8; 12]>,
+    encoded_labels: Option<Result<[u8; 12], LabelMaskError>>,
     exclude_start: Option<String>,
     exclude_end: Option<String>,
 }
@@ -45,7 +59,12 @@ impl ObjectLabels {
         let (resolved, group) = traversal.print_object_config(object_index);
         let object = &traversal.project.objects()[resolved.source_object_index];
         let instance = &object.instances()[group.instance_indices[copy_index]];
-        let encoded_labels = inventory.encode_one(instance.labeled_id());
+        let is_bbl = super::tags::Tags::of(traversal).is_bbl();
+        let encoded_labels = if is_bbl && bbl_exclude_object_enabled(traversal, is_bbl) {
+            inventory.encode_one(instance.labeled_id()).transpose()
+        } else {
+            None
+        };
         let (exclude_start, exclude_end) =
             super::footprint::in_print_labels(traversal, object_index, copy_index);
         // Beta GCode.cpp:4336-4340 assigns label IDs before the exclusion gate.
@@ -86,20 +105,24 @@ impl ObjectLabels {
     /// (`GCode.cpp:5348-5352`).
     pub(super) fn queue_start(
         &self,
+        traversal: &PreparedPostClassicTraversal,
         output: &mut Vec<u8>,
         state: &mut super::motion::EmitState,
         emit_comments: bool,
-    ) {
+    ) -> Result<(), SliceError> {
         if emit_comments {
             self.append_printing(output);
         }
         if state.tags.is_bbl() {
             if let Some(encoded_labels) = self.encoded_labels {
-                super::motion::queue_object_start(state, self.label_id, encoded_labels);
+                let encoded = encoded_labels
+                    .map_err(|error| super::slicing_error(traversal, error.message().into()))?;
+                super::motion::queue_object_start(state, self.label_id, encoded);
             }
         } else if let Some(start) = self.exclude_start() {
             super::motion::queue_exclude_start(state, start.clone());
         }
+        Ok(())
     }
 
     /// Arms the in-print object-end marker after instance content
@@ -117,7 +140,7 @@ impl ObjectLabels {
             self.append_stopping(output);
         }
         if state.tags.is_bbl() {
-            if self.encoded_labels.is_some() {
+            if matches!(self.encoded_labels, Some(Ok(_))) {
                 super::motion::queue_object_stop_label(state, self.label_id);
             }
         } else if let Some(end) = self.exclude_end() {

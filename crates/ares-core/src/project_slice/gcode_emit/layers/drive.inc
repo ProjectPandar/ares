@@ -274,7 +274,6 @@
             if track_hybrid { extrusion_tools.push(*tool); }
             if let Some(instances) = &filament_instances {
                 state.filament_instances_code = instances.encode_skip_flush(
-                    state.tags.is_bbl(),
                     tool_entries.instances.iter().map(|entry| entry.instance.label_id),
                 )
                 .map_err(|error| super::slicing_error(traversal, error.message().into()))?;

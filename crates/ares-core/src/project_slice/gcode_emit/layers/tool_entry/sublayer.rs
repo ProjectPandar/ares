@@ -146,8 +146,10 @@ pub(super) fn emit(
         && !has_object
         && let Some(labels) = labels
     {
-        labels.queue_start(output, state, emit_labels);
-        labels.queue_stop(output, state, false);
+        result = labels.queue_start(traversal, output, state, emit_labels);
+        if result.is_ok() {
+            labels.queue_stop(output, state, false);
+        }
     }
     state.mixed_sublayer = None;
     state.layer_z = nominal_z;

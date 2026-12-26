@@ -290,7 +290,7 @@ pub(super) fn emit(
         if support_role.is_none()
             && let Some(labels) = labels
         {
-            labels.queue_start(output, state, emit_labels);
+            labels.queue_start(traversal, output, state, emit_labels)?;
             labels.queue_stop(output, state, emit_labels);
         }
         return Ok(());

@@ -218,7 +218,7 @@ pub(super) fn facts(
         .to_owned(),
         filament_id: setting("filament_ids"),
         nozzle_diameter,
-        label_object_enabled: bbl || settings.process.print.exclude_object.0,
+        label_object_enabled: super::object::bbl_exclude_object_enabled(traversal, bbl),
         gcode_object_names: use_gcode_name,
         support_used,
         bbl_printer: bbl,
