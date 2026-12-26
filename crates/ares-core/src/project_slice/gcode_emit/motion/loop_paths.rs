@@ -87,7 +87,7 @@ pub(super) fn emit(
         state.options.seam_gap
     };
     let mut path_count = paths.len();
-    while path_count > 0 {
+    while remaining_clip > 0.0 && path_count > 0 {
         let length = path_length(&paths[path_count - 1], geometry);
         if length > remaining_clip {
             break;

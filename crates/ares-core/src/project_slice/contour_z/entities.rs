@@ -73,17 +73,118 @@ pub(super) fn prepare_layer(
             .iter()
             .filter(|(owner, _)| *owner == region_index)
         {
+            // ContourZ.cpp:232-240,248 + ExtrusionEntityCollection.hpp:64-71:
+            // skip top-level fill entries whose computed collection role is not
+            // TopSolidInfill, Ironing, Perimeter, ExternalPerimeter, or Mixed.
             for entity in layer.collections[range.clone()]
                 .iter_mut()
-                .flat_map(|collection| &mut collection.entities)
+                .filter(|item| fill_collection_eligible(item))
+                .flat_map(|item| &mut item.entities)
             {
                 fill(entity, mesh, &context);
             }
         }
         for item in &mut layer.perimeters[layer.perimeter_ranges[region_index].clone()] {
-            collection(item, mesh, &context);
+            // ContourZ.cpp:232-240,249 + ExtrusionEntityCollection.hpp:64-71 +
+            // ExtrusionEntity.hpp:438,512: skip top-level perimeter entries whose
+            // computed collection role is not Perimeter, ExternalPerimeter, or Mixed.
+            if perimeter_collection_eligible(item) {
+                collection(item, mesh, &context);
+            }
         }
     }
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum CollectionRole<R> {
+    None,
+    Single(R),
+    Mixed,
+}
+
+fn fold_role<R: Copy + Eq>(
+    current: CollectionRole<R>,
+    next: CollectionRole<R>,
+) -> CollectionRole<R> {
+    if current == CollectionRole::None || current == next {
+        next
+    } else {
+        CollectionRole::Mixed
+    }
+}
+
+fn fill_collection_eligible(
+    collection: &crate::project_slice::fill_entities::FillExtrusionCollection,
+) -> bool {
+    use crate::project_slice::{
+        fill_entities::FillExtrusionEntity, perimeters::classic::gap_extrusion::GapFillEntity,
+    };
+    let mut role = CollectionRole::None;
+    for entity in &collection.entities {
+        let entity_role = match entity {
+            FillExtrusionEntity::Path(item) | FillExtrusionEntity::Oriented(item) => {
+                CollectionRole::Single(item.role)
+            }
+            FillExtrusionEntity::VariableWidth(GapFillEntity::Path(item)) => {
+                CollectionRole::Single(public_role(item.role))
+            }
+            FillExtrusionEntity::VariableWidth(GapFillEntity::Loop(paths)) => {
+                paths.first().map_or(CollectionRole::None, |item| {
+                    CollectionRole::Single(public_role(item.role))
+                })
+            }
+        };
+        role = fold_role(role, entity_role);
+    }
+    matches!(
+        role,
+        CollectionRole::Single(
+            crate::ExtrusionRole::TopSolidInfill
+                | crate::ExtrusionRole::Ironing
+                | crate::ExtrusionRole::Perimeter
+                | crate::ExtrusionRole::ExternalPerimeter
+        ) | CollectionRole::Mixed
+    )
+}
+
+const fn public_role(role: ExtrusionRole) -> crate::ExtrusionRole {
+    match role {
+        ExtrusionRole::ExternalPerimeter => crate::ExtrusionRole::ExternalPerimeter,
+        ExtrusionRole::Perimeter => crate::ExtrusionRole::Perimeter,
+        ExtrusionRole::OverhangPerimeter => crate::ExtrusionRole::OverhangPerimeter,
+        ExtrusionRole::GapFill => crate::ExtrusionRole::GapFill,
+        ExtrusionRole::InternalInfill => crate::ExtrusionRole::InternalInfill,
+        ExtrusionRole::SolidInfill => crate::ExtrusionRole::SolidInfill,
+        ExtrusionRole::TopSolidInfill => crate::ExtrusionRole::TopSolidInfill,
+        ExtrusionRole::BottomSurface => crate::ExtrusionRole::BottomSurface,
+    }
+}
+
+fn perimeter_collection_eligible(collection: &ExtrusionEntityCollection) -> bool {
+    let mut role = CollectionRole::None;
+    for entity in &collection.entities {
+        let entity_role = match entity {
+            ExtrusionEntity::Path(item) => CollectionRole::Single(item.role),
+            ExtrusionEntity::Loop(loop_) => loop_
+                .extrusion_loop
+                .paths
+                .first()
+                .map_or(CollectionRole::None, |item| {
+                    CollectionRole::Single(item.role)
+                }),
+            ExtrusionEntity::MultiPath(multi) => {
+                multi.paths.first().map_or(CollectionRole::None, |item| {
+                    CollectionRole::Single(item.role)
+                })
+            }
+        };
+        role = fold_role(role, entity_role);
+    }
+    matches!(
+        role,
+        CollectionRole::Single(ExtrusionRole::Perimeter | ExtrusionRole::ExternalPerimeter)
+            | CollectionRole::Mixed
+    )
 }
 
 fn fill(
