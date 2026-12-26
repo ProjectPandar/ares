@@ -243,6 +243,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
                     != traversal.resolved.views.full.project.gcode.filament_map)
         {
             // Print.cpp:3166-3200 refreshes from the PrintApply.cpp:1165-1172 checkpoint.
+            let given = std::mem::take(&mut traversal.resolved.views.given);
             traversal.resolved.views = if let Some(views) = static_views {
                 views
             } else {
@@ -253,6 +254,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
                     &traversal.project.documents().project_settings_raw,
                 )?
             };
+            traversal.resolved.views.given = given;
             let mut block = Vec::new();
             // The same `GCode.cpp:8342-8346` block, rendered again from the refreshed config:
             // the sliced plate's tower entry.
