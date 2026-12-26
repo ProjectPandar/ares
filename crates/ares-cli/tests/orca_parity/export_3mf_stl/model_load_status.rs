@@ -7,6 +7,8 @@ use crate::load_settings_cli::preset_files;
 
 #[path = "multi_stl_overflow.rs"]
 mod multi_stl_overflow;
+#[path = "multi_stl_selected_plate.rs"]
+mod multi_stl_selected_plate;
 
 const SHORT_PROBE: &[u8] = b"solid short\nendsolid short\n";
 const SLICE: &[&str] = &["--slice", "1", "--arrange", "1", "--outputdir", "out"];
