@@ -270,10 +270,10 @@ fn sanitize_read_file(
         return Ok(Vec::new());
     }
     let ares_core::SanitizedPresetDocument {
-        json: sanitized_json,
         substitutions,
         invalid_json_types,
         invalid_json_array,
+        ..
     } = match ares_core::sanitize_preset_document(json) {
         Ok(sanitized) => sanitized,
         Err(reason) => {
@@ -291,7 +291,7 @@ fn sanitize_read_file(
             log.preset_invalid_json_array(label, &key);
         }
     }
-    file.json = sanitized_json;
+    file.json = json.to_owned();
     Ok(substitutions)
 }
 

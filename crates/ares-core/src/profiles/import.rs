@@ -99,6 +99,7 @@ pub(super) fn parse_import_documents(
                 instantiation: text("instantiation"),
                 includes: Vec::new(),
                 preserve_default_thumbnails: false,
+                legacy_normalized: false,
                 source_label: String::new(),
                 fields,
             }

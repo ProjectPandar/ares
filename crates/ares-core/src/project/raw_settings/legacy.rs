@@ -98,45 +98,64 @@ impl ProjectSettingsRaw {
     /// before substitution and decoding (`Config.cpp:1008-1058`).
     /// Cleared keys drop; arrays without a definition keep their original value.
     pub(crate) fn handle_legacy(&mut self) {
-        self.handle_legacy_entries(true, None, false);
+        let _ = self.handle_legacy_entries(true, None, false);
     }
 
-    /// `Config.cpp:983-990` decodes scalar `coString` values after
-    /// `handle_legacy`; a trailing backslash aborts the load at that key.
-    pub(crate) fn handle_legacy_load(&mut self) {
-        self.handle_legacy_entries(true, None, true);
+    /// `Config.cpp:983-990` decodes scalar `coString` values and records
+    /// per-entry `ConfigSubstitution` values (`Config.cpp:600-713`) immediately
+    /// after `handle_legacy`, before any later JSON key can overwrite the same
+    /// target key; a trailing backslash aborts the load at that key.
+    pub(crate) fn handle_legacy_load(&mut self) -> Vec<crate::ConfigSubstitution> {
+        self.handle_legacy_entries(true, None, true)
     }
 
     /// `OrcaSlicer.cpp:3202-3223` edits bound bookkeeping without rebinding it.
+    /// Only keys supplied by `overrides` run `handle_legacy`; previously loaded
+    /// entries are already post-`handle_legacy` and must not chain a second pass.
     pub(crate) fn handle_legacy_after_merge(&mut self, overrides: &crate::ConfigOverrides) {
-        self.handle_legacy_entries(
+        if overrides.is_empty() {
+            return;
+        }
+        let _ = self.handle_legacy_entries(
             overrides.contains_key("different_settings_to_system"),
             Some(overrides),
             false,
         );
     }
 
-    /// Post-override normalization keeps direct CLI print options untouched
-    /// (`Config.cpp:1873-1918`) while preserving the existing bookkeeping rule.
+    /// Post-override normalization keeps direct CLI print options and
+    /// previously loaded entries untouched (`Config.cpp:600-616,1873-1918`).
     pub(crate) fn handle_legacy_after_overrides(&mut self, overrides: &crate::ConfigOverrides) {
-        self.handle_legacy_entries(true, Some(overrides), false);
+        if overrides.is_empty() {
+            return;
+        }
+        let _ = self.handle_legacy_entries(true, Some(overrides), false);
     }
 
     fn handle_legacy_entries(
         &mut self,
         normalize_bookkeeping: bool,
         overrides: Option<&crate::ConfigOverrides>,
-        decode_scalar_strings: bool,
-    ) {
+        load_pass: bool,
+    ) -> Vec<crate::ConfigSubstitution> {
         let mut normalized = BTreeMap::new();
+        let mut override_entries = Vec::new();
         let mut derived = Vec::new();
-        let mut preserved = Vec::new();
+        let mut substitutions = Vec::new();
         let mut interrupted = None;
         for (key, value) in std::mem::take(&mut self.0) {
-            if overrides.is_some_and(|overrides| overrides.cli_print_option_skips_legacy(&key)) {
-                preserved.push((key, value));
-                continue;
+            let preserve = overrides.is_some_and(|overrides| {
+                !overrides.contains_key(&key)
+                    || overrides.cli_print_option_skips_legacy(&key)
+                    || (!normalize_bookkeeping && key == "different_settings_to_system")
+            });
+            if preserve {
+                normalized.insert(key, value);
+            } else {
+                override_entries.push((key, value));
             }
+        }
+        for (key, value) in override_entries {
             if !self.load_interrupted()
                 && let RawConfigValue::Text(token) = &value
                 && let Some(assignment) = crate::options::legacy::handle_legacy_derived(&key, token)
@@ -162,11 +181,18 @@ impl ProjectSettingsRaw {
             let Some((key, value)) = normalized_entry else {
                 continue;
             };
-            let (value, interrupted_at) = if decode_scalar_strings {
+            let (mut value, interrupted_at) = if load_pass {
                 decode_scalar_entry(&key, value)
             } else {
                 (value, None)
             };
+            if load_pass
+                && interrupted_at.is_none()
+                && let Some(record) =
+                    crate::options::json_deserialize::substitute_entry(&key, &mut value)
+            {
+                substitutions.push(record);
+            }
             normalized.insert(key, value);
             if let Some(definition_key) = interrupted_at {
                 derived.clear();
@@ -180,10 +206,10 @@ impl ProjectSettingsRaw {
                 RawConfigValue::Text(u8::from(value).to_string()),
             )
         }));
-        normalized.extend(preserved);
         self.0 = normalized;
         if let Some(key) = interrupted {
             self.2 = Some(key);
         }
+        substitutions
     }
 }

@@ -190,16 +190,9 @@ impl Catalog {
         if let Some(group) = composed.metadata().inherits_group() {
             raw.insert_strings("inherits_group", group);
         }
-        // Every loaded preset file normalizes through
-        // `set_deserialize`/`handle_legacy` at load (`Config.cpp:577-579`,
-        // `PrintConfig.cpp:8033`), before `update_full_config` overlays it
-        // onto the embedded project (`OrcaSlicer.cpp:2750-2812`); the
-        // embedded base keeps its own post-merge normalization in the
-        // profile entries.
-        raw.handle_legacy();
-        for filament_raw in &mut filament_raws {
-            filament_raw.handle_legacy();
-        }
+        // Every loaded layer already ran `set_deserialize`/`handle_legacy` once
+        // inside `self.merge` (`Config.cpp:577-579`, `PrintConfig.cpp:9819`),
+        // so `raw` and `filament_raws` must not run a second chaining pass.
         if let Some(slots) = sparse_slots {
             super::cli_slots::merge_sparse(&mut composed, &mut raw, &filament_raws, slots)?;
         } else if dense_cli_stl && !filament_raws.is_empty() {
@@ -268,9 +261,11 @@ impl Catalog {
                     .filter(|(key, _)| super::raw::applies(kind, key))
                     .map(|(key, value)| (key.clone(), value.clone())),
             );
-            // Config.cpp:600-615 normalizes each source before PresetBundle.cpp:7839
+            // Config.cpp:600-615 normalizes each source once before PresetBundle.cpp:7839
             // applies it over the parent/default config, not over a joined raw map.
-            authored.handle_legacy();
+            if !layer.legacy_normalized {
+                authored.handle_legacy();
+            }
             authored
                 .normalize_authored_preset_vectors()
                 .map_err(SliceError::InvalidInput)?;

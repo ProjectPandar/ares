@@ -127,7 +127,7 @@ fn parse_file(
     file: &LoadSettingsFile<'_>,
     sources: Option<&LoadedPresetSources>,
 ) -> Result<(String, ProfileDocument), SliceError> {
-    let (document, typed) = match metadata::parse(file.json).map_err(|error| {
+    let (mut document, typed) = match metadata::parse(file.json).map_err(|error| {
         SliceError::InvalidPresetFile(crate::PresetFileFailure::Message(format!(
             "Loading setting file \"{}\" failed: {error}",
             file.label
@@ -141,6 +141,10 @@ fn parse_file(
             });
         }
     };
+    if let Ok(sanitized) = sanitize::sanitize_preset_fields(document.fields.clone(), false) {
+        document.fields = sanitized.fields;
+        document.legacy_normalized = true;
+    }
     if !typed {
         let system = super::catalog::document_text(&document, "from") == "system";
         let kind = sources

@@ -9,7 +9,7 @@ use preset_decode::decode_preset_values;
 
 pub(crate) use substitutions::{
     EmbeddedLoadError, bool_vector_wire_error, load_embedded_values,
-    normalize_unknown_wire_substitutions, substitute_wire_value,
+    normalize_unknown_wire_substitutions, substitute_entry, substitute_wire_value,
 };
 
 use std::{borrow::Cow, collections::BTreeMap};

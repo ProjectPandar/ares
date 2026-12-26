@@ -120,16 +120,6 @@ impl ProjectSettingsRaw {
         self.normalize_wire_vector_shapes()
     }
 
-    /// The 3MF load's wire substitutions alone (`Config.cpp:654-676`) for
-    /// the EMBEDDED raw, before CLI overrides merge in: override values
-    /// reach the config through their own deserialization rule and are not
-    /// substituted.
-    pub(crate) fn normalize_embedded_wire_substitutions(
-        &mut self,
-    ) -> Vec<crate::ConfigSubstitution> {
-        crate::options::json_deserialize::normalize_unknown_wire_substitutions(&mut self.0)
-    }
-
     /// `DynamicPrintConfig::load_from_json` (`Config.cpp:905-990`) hands
     /// only JSON strings (`:927-929`) and arrays to `set_deserialize`;
     /// every other scalar JSON type hits the `invalid json type`

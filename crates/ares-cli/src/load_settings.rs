@@ -139,7 +139,6 @@ fn sanitize_presets(
         };
         if !sanitized.substitutions.is_empty() {
             warnings.record_preset(&file.label, report, &sanitized.substitutions);
-            file.json = sanitized.json;
         }
     }
 }

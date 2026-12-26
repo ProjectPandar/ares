@@ -217,29 +217,27 @@ pub(crate) fn bool_vector_wire_error(
 /// (`Config.cpp:668-671`). Everything else keeps its value — the typed
 /// builders still diagnose other failures. Returns each substitution in key
 /// order, as `ConfigSubstitutionContext` records them.
-pub(crate) fn normalize_unknown_wire_substitutions(
-    values: &mut BTreeMap<String, RawConfigValue>,
-) -> Vec<ConfigSubstitution> {
-    let mut substitutions = Vec::new();
-    for (key, value) in values {
-        let Some(definition) = option_definition(key) else {
-            continue;
-        };
-        let Some(wire) = (match definition.kind {
-            OptionValueKind::Bool
-            | OptionValueKind::Enum
-            | OptionValueKind::Bools
-            | OptionValueKind::BoolsNullable
-            | OptionValueKind::Enums
-            | OptionValueKind::EnumsNullable => wire_value(definition.kind, value),
-            _ => None,
-        }) else {
-            continue;
-        };
-        if let Some((new_value, record)) = substitute_wire_value(definition, &wire) {
-            substitutions.push(record);
-            *value = RawConfigValue::Text(new_value);
-        } else if matches!(
+/// `Config.cpp:654-672` per-entry forward-compatibility substitution for one
+/// loaded key/value pair (`ForwardCompatibilitySubstitutionRule::Enable`).
+pub(crate) fn substitute_entry(
+    key: &str,
+    value: &mut RawConfigValue,
+) -> Option<ConfigSubstitution> {
+    let definition = option_definition(key)?;
+    let wire = match definition.kind {
+        OptionValueKind::Bool
+        | OptionValueKind::Enum
+        | OptionValueKind::Bools
+        | OptionValueKind::BoolsNullable
+        | OptionValueKind::Enums
+        | OptionValueKind::EnumsNullable => wire_value(definition.kind, value)?,
+        _ => return None,
+    };
+    if let Some((new_value, record)) = substitute_wire_value(definition, &wire) {
+        *value = RawConfigValue::Text(new_value);
+        Some(record)
+    } else {
+        if matches!(
             definition.kind,
             OptionValueKind::Bools
                 | OptionValueKind::BoolsNullable
@@ -248,6 +246,18 @@ pub(crate) fn normalize_unknown_wire_substitutions(
         ) {
             let wire = wire.into_owned();
             normalize_valid_vector(definition.kind, value, &wire);
+        }
+        None
+    }
+}
+
+pub(crate) fn normalize_unknown_wire_substitutions(
+    values: &mut BTreeMap<String, RawConfigValue>,
+) -> Vec<ConfigSubstitution> {
+    let mut substitutions = Vec::new();
+    for (key, value) in values {
+        if let Some(record) = substitute_entry(key, value) {
+            substitutions.push(record);
         }
     }
     substitutions

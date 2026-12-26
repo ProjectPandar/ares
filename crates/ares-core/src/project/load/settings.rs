@@ -55,8 +55,7 @@ pub(crate) fn normalize_embedded(
                 && matches!(value, RawConfigValue::Text(name) if name == "project_settings")
         });
     raw.drop_invalid_wire_scalars();
-    raw.handle_legacy_load();
-    substitutions.extend(raw.normalize_embedded_wire_substitutions());
+    substitutions.extend(raw.handle_legacy_load());
     substitutions.sort_by(|left, right| left.key.cmp(&right.key));
     if raw.load_interrupted() {
         return;

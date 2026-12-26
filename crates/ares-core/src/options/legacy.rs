@@ -59,12 +59,13 @@ impl<'de> Deserialize<'de> for SliceOptions {
 }
 
 impl SliceOptions {
+    /// Deserializes already-normalized `ProjectSettingsRaw` entries for
+    /// loaded validation without running a second `handle_legacy` pass.
     pub(crate) fn deserialize_loaded<'de, D>(deserializer: D) -> Result<Self, D::Error>
     where
         D: Deserializer<'de>,
     {
         let values = BTreeMap::<String, Value>::deserialize(deserializer)?;
-        let values = normalize_legacy_options(values);
         Ok(Self { values })
     }
 }
