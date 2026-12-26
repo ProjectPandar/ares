@@ -157,7 +157,7 @@ pub(in crate::project_slice::gcode_emit) fn finish(
     wipe: impl IntoIterator<Item = [f32; 2]>,
 ) {
     set_exit_position(state, scale, end);
-    // Nozzle changes and Type2 include the plate origin in the wipe path (GCode.cpp:1255,1973).
+    // Type2 includes the plate origin in the wipe path (GCode.cpp:1973).
     let [dx, dy] = state.xy_offset_f32();
     prepare_wipe(
         state,
@@ -165,6 +165,26 @@ pub(in crate::project_slice::gcode_emit) fn finish(
         wipe.into_iter().map(|[x, y]| [x + dx, y + dy]),
     );
     state.use_external_mp_once = true;
+}
+
+/// Type 1 `nozzle_change` updates `GCode::m_last_pos` and the wipe path
+/// without calling `writer().travel_to_xy(...)` or `use_external_mp_once()`
+/// (`GCode.cpp:1252-1255`).
+pub(in crate::project_slice::gcode_emit) fn finish_nozzle_change(
+    state: &mut EmitState,
+    scale: CoordinateScale,
+    end: [f32; 2],
+    wipe: impl IntoIterator<Item = [f32; 2]>,
+) {
+    state.last_scaled_position = object_point(end, state, scale);
+    state.last_position_defined = true;
+    state.pending_start_position = None;
+    let [dx, dy] = state.xy_offset_f32();
+    prepare_wipe(
+        state,
+        scale,
+        wipe.into_iter().map(|[x, y]| [x + dx, y + dy]),
+    );
 }
 
 pub(in crate::project_slice::gcode_emit) fn set_exit_position(

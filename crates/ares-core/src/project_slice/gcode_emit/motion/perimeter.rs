@@ -7,7 +7,11 @@ use super::{
     state::LayerGeometry,
 };
 use crate::project_slice::{
-    island_print_order::IslandPrintEntity, perimeters::classic::entity_collections::ExtrusionEntity,
+    island_print_order::IslandPrintEntity,
+    perimeters::classic::{
+        chained_loops::ExtrusionLoopRole,
+        entity_collections::{ExtrusionEntity, orient_loop},
+    },
 };
 
 pub(super) fn emit_perimeter(
@@ -117,8 +121,14 @@ fn emit_entity(
         }
     };
     if state.spiral_vase {
+        let loop_mut = &mut loop_.to_mut().extrusion_loop;
+        // `GCode.cpp:8528-8536`: force non-hole contours to match
+        // `wall_direction` in spiral vase mode before splitting at `last_pos`.
+        if loop_mut.role != ExtrusionLoopRole::Hole {
+            orient_loop(loop_mut, state.options.wall_direction, true, false);
+        }
         crate::project_slice::seam_placement::place_nearest_projection(
-            &mut loop_.to_mut().extrusion_loop,
+            loop_mut,
             crate::project_slice::perimeters::classic::materialize::Point3 {
                 x: local_cursor(state, geometry).x(),
                 y: local_cursor(state, geometry).y(),

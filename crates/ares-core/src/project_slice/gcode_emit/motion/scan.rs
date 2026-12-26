@@ -29,7 +29,7 @@ pub(super) fn scan_first_layer_block(output: &mut Vec<u8>, state: &mut EmitState
             // selected at `GCode.cpp:4590`).
             let feedrate = if state.options.z_travel_feedrate != 0.0 {
                 state.options.z_travel_feedrate
-            } else if state.on_first_layer {
+            } else if state.writer_first_layer {
                 state.options.first_layer_travel_feedrate
             } else {
                 state.options.travel_feedrate
@@ -73,7 +73,7 @@ pub(super) fn scan_first_layer_block(output: &mut Vec<u8>, state: &mut EmitState
         // `state.travel_feedrate`.
         let z_feedrate = if state.options.z_travel_feedrate != 0.0 {
             state.options.z_travel_feedrate
-        } else if state.on_first_layer {
+        } else if state.writer_first_layer {
             state.options.first_layer_travel_feedrate
         } else {
             state.options.travel_feedrate

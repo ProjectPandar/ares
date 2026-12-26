@@ -47,3 +47,15 @@ mod object_region_motion_config;
 #[cfg(all(test, target_os = "linux"))]
 #[path = "large_bed_scale.rs"]
 mod large_bed_scale;
+
+#[cfg(test)]
+#[path = "z_travel_writer_first_layer.rs"]
+mod z_travel_writer_first_layer;
+
+#[cfg(test)]
+#[path = "type1_nozzle_change_ramming_position.rs"]
+mod type1_nozzle_change_ramming_position;
+
+#[cfg(test)]
+#[path = "spiral_vase_loop_orientation.rs"]
+mod spiral_vase_loop_orientation;
