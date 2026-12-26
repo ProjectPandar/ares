@@ -6,6 +6,9 @@ use zip::{ZipWriter, write::SimpleFileOptions};
 use super::export_3mf::{archive_members, synthetic_3mf};
 use crate::OrcaRunner;
 
+#[path = "export_3mf_saved_presets/plain_model_arrange.rs"]
+mod plain_model_arrange;
+
 const SAVED_PROJECT: &[u8] =
     include_bytes!("../../../../tests/parity/interface-shells/two-region-prism.3mf");
 
