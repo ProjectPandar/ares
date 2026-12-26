@@ -121,6 +121,10 @@ fn take_first_project(
             SliceError::MixedFilamentInvalid { .. } => {
                 mixed_filament_load_failure(error, report, upward)
             }
+            SliceError::MachineSwitchDefaultProcess { .. } => {
+                preset_stage_failure(error, &mut args.diagnostics, report)
+                    .with_upward_report(upward)
+            }
             error => preset_stage_failure(error, &mut args.diagnostics, report),
         })?
         .ok_or_else(|| {

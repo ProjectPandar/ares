@@ -13,7 +13,7 @@ use crate::{
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 
-pub(super) use self::machine_switch::machine_switch;
+pub(super) use self::machine_switch::{check_variant_change, machine_switch};
 use cli_bookkeeping::{DifferentSettingsContext, expression_group_slot};
 use filament_slot::filament_slot;
 use identity_slots::{inherits_group, name_slot};

@@ -1,6 +1,6 @@
 use super::{
-    OverlayContext, Project, SelectedProfile, SliceError, machine_switch, mapped_prime_tower,
-    merged_profile_raw,
+    OverlayContext, Project, SelectedProfile, SliceError, check_variant_change, machine_switch,
+    mapped_prime_tower, merged_profile_raw,
 };
 
 impl Project {
@@ -190,6 +190,17 @@ impl Project {
                 &embedded_raw,
                 settings,
                 (filament_count, filament_indices, profile.filament_raws),
+            )?;
+            if filament_count == 0 && refresh.is_cli_uptodate() {
+                merged.index_variants_without_filaments();
+            }
+        }
+        if auto_process && load_names.is_some() && full_fff_config.is_none() {
+            check_variant_change(
+                &embedded_raw,
+                &merged,
+                profile_raw,
+                retained_refresh.is_some(),
             )?;
         }
         if let Some(groups) = full_fff_config {

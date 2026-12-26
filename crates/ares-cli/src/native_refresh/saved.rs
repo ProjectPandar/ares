@@ -89,6 +89,10 @@ pub(crate) fn refresh_saved_project(
             ares_core::SliceError::MixedFilamentInvalid { .. } => {
                 crate::failure::mixed_filament_load_failure(error, args.report, upward.clone())
             }
+            ares_core::SliceError::MachineSwitchDefaultProcess { .. } => {
+                preset_stage_failure(error, diagnostics, args.report)
+                    .with_upward_report(upward.clone())
+            }
             error if is_preset_stage_error(&error) => {
                 preset_stage_failure(error, diagnostics, args.report)
             }

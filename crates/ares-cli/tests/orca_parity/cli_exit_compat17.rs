@@ -14,6 +14,8 @@ use crate::runner::EarlyExit;
 
 #[path = "cli_exit_compat17/diagnostic_log.rs"]
 mod diagnostic_log;
+#[path = "cli_exit_compat17/machine_switch_variant_change.rs"]
+mod machine_switch_variant_change;
 
 fn fixture(name: &str) -> std::path::PathBuf {
     crate::runner::repo_root()
