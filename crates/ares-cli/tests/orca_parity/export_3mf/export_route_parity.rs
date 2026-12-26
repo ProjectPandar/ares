@@ -17,6 +17,8 @@ mod amf_and_mixed_unsliced;
 mod drc_export_3mf;
 #[path = "export_route_parity/mixed_sliced.rs"]
 mod mixed_sliced;
+#[path = "export_route_parity/multiplate_offsets_and_ordinals.rs"]
+mod multiplate_offsets_and_ordinals;
 #[path = "export_route_parity/saved_backslash_name.rs"]
 mod saved_backslash_name;
 #[path = "export_route_parity/timelapse_and_uptodate.rs"]
