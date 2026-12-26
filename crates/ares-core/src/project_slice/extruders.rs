@@ -38,9 +38,12 @@ pub(crate) fn collect_project_object_extruders(
                         ProjectVolumeType::ModelPart | ProjectVolumeType::ParameterModifier
                     )
             }) {
+                // `Model.cpp:2690-2701,2738-2740` (`ModelVolume::extruder_id`): only
+                // absent or `0` falls back to the object extruder; non-positive IDs
+                // are skipped when collecting used extruders.
                 let volume_extruder = volume.region_overrides().extruder;
                 let selected = match volume_extruder {
-                    Some(value) if value.0 > 0 => value.0,
+                    Some(value) if value.0 != 0 => value.0,
                     _ => object_extruder.map_or(1, |value| value.0),
                 };
                 if selected > 0 {
