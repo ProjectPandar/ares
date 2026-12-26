@@ -261,7 +261,7 @@ pub(crate) fn ensure_int_nil_sentinel_serializable(
     kind: Kind,
     value: &RawConfigValue,
 ) -> Result<(), String> {
-    if !matches!(kind, Kind::Int | Kind::Ints) {
+    if kind != Kind::Ints {
         return Ok(());
     }
     let sentinel = crate::options::INTEGER_NIL_SENTINEL;
