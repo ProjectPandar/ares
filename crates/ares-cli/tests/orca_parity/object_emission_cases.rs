@@ -92,3 +92,6 @@ mod thin_gap_seam_embedding;
 
 #[path = "fuzzy_allwalls_rng_order.rs"]
 mod fuzzy_allwalls_rng_order;
+
+#[path = "startup_extruder_temperatures.rs"]
+mod startup_extruder_temperatures;
