@@ -85,7 +85,7 @@ pub fn lay_on_face_planes(
             .collect();
         let polygon = plane_outline(polygon);
         let area = polygon_area(&polygon) as f32;
-        if area < 5. || has_sharp_angle(&polygon) {
+        if !area.is_finite() || area < 5. || has_sharp_angle(&polygon) {
             continue;
         }
         let centroid = centroid(&polygon);
@@ -99,7 +99,7 @@ pub fn lay_on_face_planes(
             center,
         });
     }
-    planes.sort_by(|a, b| b.area.partial_cmp(&a.area).unwrap());
+    planes.sort_by(|a, b| b.area.total_cmp(&a.area));
     planes
 }
 
@@ -211,6 +211,9 @@ fn bounds_size(points: &[Point3d]) -> [f64; 2] {
 fn plane_outline(mut points: Vec<Point3d>) -> Vec<Point3d> {
     // LayOnFace.cpp:113–118 stores the normalization factor as float.
     let [width, height] = bounds_size(&points);
+    if !width.is_finite() || !height.is_finite() || width <= 0. || height <= 0. {
+        return Vec::new();
+    }
     let scale = f64::from((1. / width).min(1. / height) as f32);
     for point in &mut points {
         point.x *= scale;
@@ -231,6 +234,10 @@ fn plane_outline(mut points: Vec<Point3d>) -> Vec<Point3d> {
 
 fn convex_hull_2d(points: &mut [Point3d]) -> Vec<Point3d> {
     use crate::arrangement::SCALING_FACTOR;
+
+    if points.len() < 3 {
+        return points.to_vec();
+    }
 
     points.sort_by(|a, b| {
         let equal = std::cmp::Ordering::Equal;
@@ -263,6 +270,9 @@ fn convex_hull_2d(points: &mut [Point3d]) -> Vec<Point3d> {
 }
 
 fn polygon_area(points: &[Point3d]) -> f64 {
+    if points.len() < 3 {
+        return 0.0;
+    }
     0.5 * points
         .iter()
         .enumerate()

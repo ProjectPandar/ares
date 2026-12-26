@@ -138,20 +138,24 @@ fn select_plane(
                     let right = normalize(
                         normal_matrix(instance_matrix_no_offset).map_vector(right.normal),
                     );
-                    left[2].partial_cmp(&right[2]).unwrap()
+                    left[2].total_cmp(&right[2])
                 })
                 .map(|(index, _)| index)
         }
         GroundFace::Normal(direction) => {
-            let direction = normalize(direction);
+            let length = dot(direction, direction).sqrt();
+            if !length.is_finite() || length <= 0.0 {
+                return None;
+            }
+            let direction = direction.map(|component| component / length);
             planes
                 .iter()
                 .enumerate()
-                .max_by(|(_, left), (_, right)| {
-                    dot(left.normal, direction)
-                        .partial_cmp(&dot(right.normal, direction))
-                        .unwrap()
+                .filter_map(|(index, plane)| {
+                    let score = dot(plane.normal, direction);
+                    score.is_finite().then_some((index, score))
                 })
+                .max_by(|(_, left), (_, right)| left.total_cmp(right))
                 .map(|(index, _)| index)
         }
         GroundFace::Point(point) => planes
