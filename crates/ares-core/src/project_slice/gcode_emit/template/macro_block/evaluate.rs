@@ -69,6 +69,13 @@ impl Block<'_> {
         if self.config.resolve(name).is_none() {
             return Err(self.failure(name, "Not a variable name"));
         }
+        if rhs.starts_with(['=', '~']) {
+            return Err(PathError::Parse(ParseFailure {
+                message: "Expecting tag alternative".to_owned(),
+                offset: offset_in(self.body, rhs),
+                grammar: true,
+            }));
+        }
         let kind = self.vector_kind(name);
         match (Rhs::parse(rhs), kind) {
             (Rhs::List(elements), kind) => self.assign_list(name, kind, &elements),
