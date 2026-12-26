@@ -38,6 +38,10 @@ pub enum SliceError {
     /// `bbs_3mf.cpp:2067-2069,2846` legacy `print_setting_N.config` INI parse
     /// or value failure (`Config.cpp:1175-1191`); Native returns CLI_DATA_FILE_ERROR.
     EmbeddedPresetIni(String),
+    /// `Config.cpp:620-621`, `Config.hpp:2280`, `bbs_3mf.cpp:2280,3087,3099`:
+    /// invalid option value, non-nullable vector `nil`, or non-numeric range bound
+    /// in `model_settings.config` or `layer_config_ranges.xml` (`CLI_FILE_CAN_NOT_READ`).
+    ModelConfigParse(String),
     /// STL import repair vertex-fan walk cycled without returning (`admesh/connect.cpp:340-407`).
     StlRepairCycle,
     /// A repaired STL mesh retains a non-finite coordinate; downstream geometry is undefined (`stlinit.cpp:297-308`, ARD-0120).

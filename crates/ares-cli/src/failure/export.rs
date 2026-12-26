@@ -29,10 +29,8 @@ impl CliFailure {
                 0,
             );
         }
-        if let Some(detail) = match &error {
-            ares_core::SliceError::EmbeddedPresetIni(detail) => Some(detail.as_str()),
-            _ => Self::custom_gcode_xml_detail(&error),
-        } && let [input] = inputs
+        if let Some(detail) = Self::model_import_detail(&error)
+            && let [input] = inputs
             && matches!(crate::input_extension(input).as_deref(), Some("3mf"))
         {
             return Self::invalid_model_input_detail(

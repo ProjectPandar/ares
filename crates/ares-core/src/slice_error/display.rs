@@ -31,7 +31,7 @@ impl fmt::Display for SliceError {
             Self::EmbeddedFilamentPresetEmptyId => {
                 f.write_str("embedded filament preset has an empty filament_settings_id")
             }
-            Self::EmbeddedPresetIni(detail) => f.write_str(detail),
+            Self::EmbeddedPresetIni(detail) | Self::ModelConfigParse(detail) => f.write_str(detail),
             Self::StlRepairCycle => f.write_str(
                 "STL import repair vertex fan cycle did not terminate",
             ),

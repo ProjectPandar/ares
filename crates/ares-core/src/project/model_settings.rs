@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Deserializer, de::Error as _};
+use serde::{Deserialize, Deserializer};
 
 use crate::options::{ObjectOptionOverrides, RegionOptionOverrides};
 use crate::{ConfigSubstitution, SliceError, Transform3d};
@@ -10,6 +10,7 @@ pub(crate) mod parametric;
 mod part_metadata;
 use super::xml::{XmlRole, deserialize_xml};
 pub(crate) use parametric::{EmbossShape, TextConfiguration};
+use part_metadata::PartSettingsWire;
 pub(super) use part_metadata::SourceProvenance;
 
 // bbs_3mf.cpp:430: dormant config keys of a precise-seam volume.
@@ -52,7 +53,7 @@ struct ModelSettingsWire {
 #[derive(Deserialize)]
 enum ConfigChild {
     #[serde(rename = "object")]
-    Object(Box<ObjectSettings>),
+    Object(Box<ObjectSettingsWire>),
     #[serde(rename = "plate")]
     Plate(Box<PlateSettings>),
     #[serde(rename = "assemble")]
@@ -61,18 +62,14 @@ enum ConfigChild {
     Other,
 }
 
-// `bbs_3mf.cpp:4488-5040` parses `<object>`, `<plate>`, and `<assemble>`
-// children of `<config>` in arbitrary order and merges `<assemble_item>`s.
-impl<'de> Deserialize<'de> for ModelSettings {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        let wire = ModelSettingsWire::deserialize(deserializer)?;
+impl ModelSettings {
+    // `bbs_3mf.cpp:4488-5040` parses `<object>`, `<plate>`, and `<assemble>`
+    // children of `<config>` in arbitrary order and merges `<assemble_item>`s.
+    fn from_wire(wire: ModelSettingsWire) -> Result<Self, SliceError> {
         let mut settings = Self::default();
         for child in wire.children {
             match child {
-                ConfigChild::Object(object) => settings.objects.push(*object),
+                ConfigChild::Object(object) => settings.objects.push(object.into_settings()?),
                 ConfigChild::Plate(plate) => settings.plates.push(*plate),
                 ConfigChild::Assemble(assemble) => match &mut settings.assemble {
                     Some(existing) => existing.items.extend(assemble.items),
@@ -83,14 +80,13 @@ impl<'de> Deserialize<'de> for ModelSettings {
         }
         Ok(settings)
     }
-}
 
-impl ModelSettings {
     pub(crate) fn parse(
         input: &[u8],
         svg_files: &BTreeMap<String, Vec<u8>>,
     ) -> Result<Self, SliceError> {
-        let mut settings: Self = deserialize_xml(input, XmlRole::ModelSettings)?;
+        let wire: ModelSettingsWire = deserialize_xml(input, XmlRole::ModelSettings)?;
+        let mut settings = Self::from_wire(wire)?;
         let payloads = parametric::parse(input)?;
         parametric::attach(&mut settings, payloads, svg_files);
         Ok(settings)
@@ -133,37 +129,34 @@ enum ObjectChild {
     #[serde(rename = "metadata")]
     Metadata(ObjectMetadataWire),
     #[serde(rename = "part")]
-    Part(Box<PartSettings>),
+    Part(Box<PartSettingsWire>),
     #[serde(other)]
     Other,
 }
 
-impl<'de> Deserialize<'de> for ObjectSettings {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        let ObjectSettingsWire {
-            id,
-            auto_drop,
-            children,
-        } = ObjectSettingsWire::deserialize(deserializer)?;
+impl ObjectSettingsWire {
+    fn into_settings(self) -> Result<ObjectSettings, SliceError> {
         let mut metadata = Vec::new();
         let mut parts = Vec::new();
-        for child in children {
+        for child in self.children {
             match child {
                 ObjectChild::Metadata(ObjectMetadataWire {
                     key: Some(key),
-                    value,
+                    value: Some(value),
+                }) if !key.is_empty() => metadata.push(Metadata { key, value }),
+                ObjectChild::Metadata(ObjectMetadataWire {
+                    key: Some(key),
+                    value: None,
                 }) if !key.is_empty() => {
-                    let value = value.ok_or_else(|| D::Error::missing_field("@value"))?;
-                    metadata.push(Metadata { key, value });
+                    return Err(SliceError::InvalidInput(
+                        "invalid project model settings XML: missing field `@value`".to_owned(),
+                    ));
                 }
-                ObjectChild::Part(part) => parts.push(*part),
+                ObjectChild::Part(part) => parts.push(part.into_settings()?),
                 ObjectChild::Metadata(_) | ObjectChild::Other => {}
             }
         }
-        Self::from_ordered_metadata(id, auto_drop, metadata, parts).map_err(D::Error::custom)
+        ObjectSettings::from_ordered_metadata(self.id, self.auto_drop, metadata, parts)
     }
 }
 

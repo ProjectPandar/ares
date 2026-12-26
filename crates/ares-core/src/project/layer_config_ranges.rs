@@ -316,8 +316,12 @@ fn parse_ranges(
                 .collect();
             (option.key, value)
         });
-        LayerConfigRange::decode(min_z, max_z, options, Some(substitutions))
-            .map_err(|error| invalid(bounded(&error.to_string(), 416)))
+        LayerConfigRange::decode(min_z, max_z, options, Some(substitutions)).map_err(|error| {
+            match error {
+                SliceError::ModelConfigParse(_) => error,
+                other => invalid(bounded(&other.to_string(), 416)),
+            }
+        })
     }))
 }
 
@@ -345,9 +349,10 @@ pub(super) fn collect_decoded_ranges(
 }
 
 fn parse_bound(value: &str, name: &str) -> Result<f64, SliceError> {
-    let parsed = value
-        .parse::<f64>()
-        .map_err(|_| invalid(format!("{name} {} is invalid", bounded(value, 96))))?;
+    // `bbs_3mf.cpp:3087-3088`: `ptree::get<double>` throws `ptree_bad_data`.
+    let parsed = value.parse::<f64>().map_err(|_| {
+        SliceError::ModelConfigParse("conversion of data to type \"double\" failed".to_owned())
+    })?;
     if !parsed.is_finite() {
         return Err(invalid(format!("{name} must be finite")));
     }

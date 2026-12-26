@@ -364,6 +364,7 @@ pub(crate) fn slice_error_to_failure_staged(
         | SliceError::DownwardCheckRequiresSavedPlates
         | SliceError::EmbeddedFilamentPresetEmptyId
         | SliceError::EmbeddedPresetIni(_)
+        | SliceError::ModelConfigParse(_)
         | SliceError::StlRepairCycle
         | SliceError::NonFiniteStlGeometry
         | SliceError::GcodePathConflict(_)

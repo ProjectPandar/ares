@@ -307,29 +307,20 @@ pub(super) fn open_3mf_failure(
     (first, path, filename): (&Path, &Path, &str),
     (bytes, legacy_model_read): (&[u8], bool),
 ) -> CliFailure {
+    if let Some(detail) = CliFailure::model_import_detail(&error) {
+        return CliFailure::invalid_model_input_detail(
+            first,
+            #[cfg(target_os = "linux")]
+            path,
+            detail.to_owned(),
+        );
+    }
     match error {
         SliceError::ModelRead(_) if !legacy_model_read => CliFailure::invalid_model_input(
             first,
             #[cfg(target_os = "linux")]
             path,
         ),
-        SliceError::EmbeddedPresetIni(detail) => CliFailure::invalid_model_input_detail(
-            first,
-            #[cfg(target_os = "linux")]
-            path,
-            detail,
-        ),
-        error if CliFailure::custom_gcode_xml_detail(&error).is_some() => {
-            let detail = CliFailure::custom_gcode_xml_detail(&error)
-                .unwrap()
-                .to_owned();
-            CliFailure::invalid_model_input_detail(
-                first,
-                #[cfg(target_os = "linux")]
-                path,
-                detail,
-            )
-        }
         SliceError::FileVersionNotSupported
             if ares_core::saved_project_is_empty(bytes, filename) =>
         {
