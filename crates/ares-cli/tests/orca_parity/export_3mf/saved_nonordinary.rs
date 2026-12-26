@@ -3,6 +3,9 @@ use std::path::Path;
 use super::saved_multi_object::{check, check_export, native_generated_input};
 use crate::OrcaRunner;
 
+#[path = "saved_zero_instance.rs"]
+mod saved_zero_instance;
+
 fn check_auxiliary_source(label: &str, seed: &str, repair: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;

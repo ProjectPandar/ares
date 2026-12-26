@@ -53,7 +53,6 @@ impl Project {
             merged_saved_first: self.merged_saved_first,
             merged_saved_plate_size: self.merged_saved_plate_size,
             import_skipped_ids: self.import_skipped_ids.clone(),
-            unsupported_cut_information: self.unsupported_cut_information,
             plate_origin: self.plate_origin,
             plates_custom_gcodes: self.plates_custom_gcodes.clone(),
             curr_plate_index: self.curr_plate_index,
