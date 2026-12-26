@@ -222,6 +222,16 @@ pub(super) async fn export_stl(
                     *log.borrow_mut(),
                 )?));
             }
+            if slice_options.export_statistics
+                && let Some(dir) = gate.directory.filter(|path| !path.as_os_str().is_empty())
+            {
+                crate::statistics::write_sidecar(
+                    &dir.join(format!("plate_{}.gcode", plate.id)),
+                    &plate.processed.result,
+                    plate.id,
+                    &plate.report,
+                )?;
+            }
             crate::slice_cache::export(
                 slice_options.export_slicedata,
                 plate.id,
@@ -297,6 +307,16 @@ pub(super) async fn export_stl(
             return Ok(Err(gate.fail(error, (1, report, completed), log)?));
         }
     };
+    if slice_options.export_statistics
+        && let Some(dir) = gate.directory.filter(|path| !path.as_os_str().is_empty())
+    {
+        crate::statistics::write_sidecar(
+            &dir.join("plate_1.gcode"),
+            &processed.result,
+            1,
+            sliced_plate,
+        )?;
+    }
     crate::slice_cache::export(
         slice_options.export_slicedata,
         1,
@@ -332,6 +352,7 @@ fn stl_context<'a>(
         .with_slicedata_load(crate::slice_cache::load_payload(
             slice_options.load_slicedata,
         ))
+        .with_export_statistics(slice_options.export_statistics)
         .with_cli_arrange_mode(arrange.core_mode())
         .with_cli_arrange_rotations(arrange.allow_rotations)
         .with_cli_allow_multicolor_oneplate(arrange.allow_multicolor_oneplate)

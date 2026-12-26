@@ -17,6 +17,7 @@ pub(in crate::project_slice) fn emit_to_sink(
     warnings: &mut Vec<crate::PrintWarning>,
     archive: Option<ArchiveSource>,
 ) -> Result<StreamedGCode, SliceError> {
+    let record_moves = record_moves || context.export_statistics;
     let traversal = &prepared
         .predecessor
         .predecessor
@@ -387,7 +388,7 @@ pub(in crate::project_slice) fn emit_to_sink(
             );
             archive::sliced_archive(
                 facts,
-                &result.result.print_statistics,
+                (&result.result, context.export_statistics),
                 &traversal.resolved.views.full,
             )
         })

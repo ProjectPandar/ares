@@ -380,6 +380,7 @@ pub struct SlicedArchive {
         String,
         String,
     ),
+    pub(crate) statistics: Option<Vec<u8>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

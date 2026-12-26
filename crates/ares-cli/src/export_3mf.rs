@@ -52,9 +52,6 @@ pub(super) async fn run_direct(
     let input_paths = args.inputs.clone();
     let models = admitted_models(&input_paths, &output, admission)?;
     let technology = crate::failure::technology_without_presets(args, &output);
-    if sliced && args.export_statistics {
-        return Err(unsupported_option(&output, "--export-statistics"));
-    }
     let failed = |detail| CliFailure::project_export(&output, false, detail);
     if args.inputs.len() != 1 && !multi {
         let presets = crate::inspect_load::load_optional_presets(args, &version_report)?;
@@ -232,6 +229,7 @@ pub(super) async fn run_direct(
                         export_slicedata: export_slicedata.as_deref(),
                         load_slicedata: load_slicedata.as_deref(),
                         tab_slicedata,
+                        export_statistics: args.export_statistics,
                         min_save: args.min_save,
                         catalog: catalog.as_ref(),
                         model_metadata: &metadata,

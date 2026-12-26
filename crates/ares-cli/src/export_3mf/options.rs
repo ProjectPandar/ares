@@ -12,6 +12,7 @@ pub(super) struct ExportSliceOptions<'a> {
     pub(super) export_slicedata: Option<&'a Path>,
     pub(super) load_slicedata: Option<&'a Path>,
     pub(super) tab_slicedata: bool,
+    pub(super) export_statistics: bool,
     pub(super) min_save: bool,
     pub(super) catalog: Option<&'a ares_core::PresetCatalogHandle>,
     pub(super) model_metadata: &'a [(String, String)],

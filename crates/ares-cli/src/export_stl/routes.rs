@@ -65,7 +65,6 @@ pub(crate) fn run_direct_with_report(
                 args.orient.is_some_and(|value| value != 0) && !all_stl_or_plain,
                 "--orient",
             ),
-            (args.export_statistics, "--export-statistics"),
             (args.mtcpp.is_some(), "--mtcpp"),
             (args.enable_timelapse, "--enable-timelapse"),
             (args.filament_map.is_some(), "--filament-map"),

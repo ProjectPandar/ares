@@ -44,7 +44,10 @@ pub(crate) use project_settings::{
     append_auto_process_preset, direct_stl_settings, erase_private_print_host_fields,
     normalize_export_settings, write_preset_config, write_process_preset,
 };
-use saved_assets::{PlateImages, plate_gcode_checksum_name, plate_gcode_name, plate_json_name};
+use saved_assets::{
+    PlateImages, plate_gcode_checksum_name, plate_gcode_name, plate_json_name,
+    plate_statistics_name,
+};
 
 const MODEL: &str = "3D/3dmodel.model";
 const SETTINGS: &str = "Metadata/project_settings.config";
@@ -76,6 +79,7 @@ struct SlicedMembers {
     object_ids: Vec<(usize, u32, u32)>,
     plate_json: Vec<u8>,
     gcode: Vec<u8>,
+    statistics: Option<Vec<u8>>,
     slice_info: Vec<u8>,
     filament_map: Vec<i32>,
     filament_sequence: Vec<u32>,
@@ -261,11 +265,17 @@ fn write_package(
         // bbs_3mf.cpp:9005-9026 stages G-code in parallel. Keep plate-index
         // order in Ares so the archive doesn't depend on scheduling.
         let mut paths = Vec::with_capacity(sliced.len());
+        let mut statistics = Vec::new();
         for member in sliced {
             let path = plate_gcode_name(member.plate);
             paths.push(path.clone());
             entries.push((path, member.gcode));
+            if let Some(json) = member.statistics {
+                statistics.push((plate_statistics_name(member.plate), json));
+            }
         }
+        // bbs_3mf.cpp:9066-9074 writes plate statistics immediately after G-code.
+        entries.extend(statistics);
         entries.push((
             "Metadata/_rels/model_settings.config.rels".to_owned(),
             xml::gcode_relationship(paths.iter().map(String::as_str)).into_bytes(),

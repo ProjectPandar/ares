@@ -77,6 +77,7 @@ pub(super) fn sliced_member(
             .unwrap_or(archive.resolved_filament_map),
         filament_sequence: archive.filament_sequence,
         gcode: processed.gcode,
+        statistics: archive.statistics,
     };
     (archive.project_settings, sliced)
 }

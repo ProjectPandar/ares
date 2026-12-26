@@ -26,6 +26,7 @@ pub(super) struct SavedContextOptions<'a> {
     pub(super) max_triangle_count: i32,
     pub(super) export_slicedata: Option<&'a Path>,
     pub(super) load_slicedata: Option<&'a Path>,
+    pub(super) export_statistics: bool,
 }
 
 /// Loads `--load-custom-gcodes` before upward/downward reporting (`OrcaSlicer.cpp:4102-4116`).
@@ -81,7 +82,8 @@ pub(super) fn apply_slice_options<'a>(
         .with_model_metadata(options.metadata)
         .with_max_triangle_count(options.max_triangle_count)
         .with_slicedata_capture(options.export_slicedata.is_some())
-        .with_slicedata_load(crate::slice_cache::load_payload(options.load_slicedata));
+        .with_slicedata_load(crate::slice_cache::load_payload(options.load_slicedata))
+        .with_export_statistics(options.export_statistics);
     match custom_gcodes {
         Some((plate, info)) => context.with_custom_gcodes(plate, info),
         None => context,

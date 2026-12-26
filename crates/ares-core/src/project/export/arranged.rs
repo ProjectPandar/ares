@@ -109,6 +109,7 @@ pub fn export_arranged_sliced_3mf(
             filament_sequence: archive.filament_sequence.clone(),
             plate_maps: super::PlateMaps::default(),
             gcode: source.processed.gcode.clone(),
+            statistics: archive.statistics.clone(),
         })
         .collect();
     let loaded_metadata = &model.metadata;

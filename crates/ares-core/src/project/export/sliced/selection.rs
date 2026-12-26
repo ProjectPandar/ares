@@ -22,7 +22,8 @@ use crate::{
     project_slice::{ProjectInput, ProjectSource, cli_loaded_input, slice_saved_archive_plates},
 };
 
-pub(super) type PlateWriter<'a> = &'a dyn Fn(u32, &[u8], &SlicedPlate) -> Result<(), SliceError>;
+pub(super) type PlateWriter<'a> =
+    &'a dyn Fn(u32, &[u8], Option<&[u8]>, &SlicedPlate) -> Result<(), SliceError>;
 
 impl CliSavedSlicedProject<'_> {
     pub fn check_selected_import(&self, plate: u32) -> Result<(), SliceError> {
@@ -209,7 +210,7 @@ impl CliSavedSlicedProject<'_> {
                     .ok_or_else(|| invalid("sliced export requires captured plate data"))?;
                 project_presets = archive.project_presets.clone();
                 let count = archive.objects.len() as u32;
-                publish(id, &processed.gcode, &report)?;
+                publish(id, &processed.gcode, archive.statistics.as_deref(), &report)?;
                 archive.plate_instances = placed.members(
                     id,
                     archive.gcode_object_names,
