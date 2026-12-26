@@ -11,7 +11,7 @@ use crate::{
     SliceError,
     geometry::{
         BoundingBox, ClipperError, CoordinateScale, ExPolygon, FillRule, JoinType, closing_ex,
-        intersection_ex, opening_ex, union_ex,
+        intersection_ex, opening_paths, union_ex,
     },
 };
 
@@ -128,12 +128,13 @@ fn split_layer(
         }
         if !mine.is_empty() {
             let delta = scale.scaled_delta(5.0 * 1e-4) as f32;
-            mine = paths(opening_ex(
-                &union_ex(&mine, FillRule::NonZero)?,
+            mine = opening_paths(
+                &paths(union_ex(&mine, FillRule::NonZero)?),
+                delta,
                 delta,
                 JoinType::Miter,
                 3.0,
-            )?);
+            )?;
         }
         if !mine.is_empty() {
             output[parent.id].append(union_ex(&mine, FillRule::NonZero)?);

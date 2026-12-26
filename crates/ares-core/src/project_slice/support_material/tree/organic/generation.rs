@@ -61,6 +61,7 @@ pub(in crate::project_slice::support_material) struct TreeInput<'a> {
     pub(in crate::project_slice::support_material) enforcers: &'a [Vec<Polygon>],
     pub(in crate::project_slice::support_material) vertical_enforcers: &'a [VerticalEnforcer],
     pub(in crate::project_slice::support_material) blockers: &'a [Vec<Polygon>],
+    pub(in crate::project_slice::support_material) volume_blockers: &'a [Vec<Polygon>],
     pub(in crate::project_slice::support_material) extrusion_width: f64,
     pub(in crate::project_slice::support_material) bed: Polygon,
     pub(in crate::project_slice::support_material) has_brim: bool,
@@ -92,7 +93,8 @@ pub(in crate::project_slice::support_material) fn generate(
     let mut volumes = TreeModelVolumes::new(
         &config,
         input.slices,
-        input.blockers.to_vec(),
+        // TreeModelVolumes.cpp:111: m_anti_overhang uses slice_support_blockers() only.
+        input.volume_blockers.to_vec(),
         input.bed.clone(),
         input.scale,
     )

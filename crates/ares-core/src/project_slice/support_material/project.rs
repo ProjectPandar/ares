@@ -98,13 +98,14 @@ pub(in crate::project_slice) fn generate(
             ProjectVolumeType::SupportEnforcer,
             (scale, context.cancel_ref()),
         )?;
-        let mut blockers = annotations::slice_volumes(
+        let volume_blockers = annotations::slice_volumes(
             source_object,
             resolved_object,
             plan,
             ProjectVolumeType::SupportBlocker,
             (scale, context.cancel_ref()),
         )?;
+        let mut blockers = volume_blockers.clone();
         let facets = super::facet_projection::Input {
             source: source_object,
             resolved: resolved_object,
@@ -275,6 +276,7 @@ pub(in crate::project_slice) fn generate(
                 enforcers: &enforcers,
                 vertical_enforcers: &vertical_enforcers,
                 blockers: &blockers,
+                volume_blockers: &volume_blockers,
                 extrusion_width,
                 bed: bed::polygon(
                     settings,
