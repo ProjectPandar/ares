@@ -128,12 +128,14 @@ pub(super) fn append_layer_end_timelapse(
     timelapse::append_and_track(output, state, context)
 }
 
-/// `GCodeWriter`/`GCodeProcessor` float formatting for emitted motion and
-/// time values: up to 5 significant decimals, trailing zeros trimmed.
+/// `GCodeWriter`/`GCodeProcessor` float formatting matching default C++
+/// `std::ostringstream` (precision 6 `%g`): fixed-point for post-rounding
+/// base-10 exponents in `-4..=5`, scientific notation (`e±dd`) outside that
+/// range, with trailing fractional zeros and decimal point trimmed.
 pub(in crate::project_slice) fn format_processor_float(value: f64) -> String {
     let mut out = Vec::with_capacity(16);
     push_processor_float(&mut out, value);
-    // SAFETY: `push_processor_float` only emits ASCII digits, '-', and '.'.
+    // SAFETY: `push_processor_float` only emits ASCII digits, '-', '+', '.', and 'e'.
     String::from_utf8(out).expect("processor float is ASCII")
 }
 
@@ -143,18 +145,75 @@ pub(in crate::project_slice) fn push_processor_float(output: &mut Vec<u8>, value
         output.push(b'0');
         return;
     }
-    let magnitude = value.abs().log10().floor() as i32;
-    let precision = (5 - magnitude).max(0) as usize;
-    let start = output.len();
-    let _ = std::io::Write::write_fmt(output, format_args!("{value:.precision$}"));
-    if output[start..].contains(&b'.') {
-        while output.len() > start && output.last() == Some(&b'0') {
-            output.pop();
+    if !value.is_finite() {
+        let _ = std::io::Write::write_fmt(output, format_args!("{value}"));
+        return;
+    }
+    if value.is_sign_negative() {
+        output.push(b'-');
+    }
+    let mut scratch = [0u8; 24];
+    let mut cursor = std::io::Cursor::new(&mut scratch[..]);
+    let _ = std::io::Write::write_fmt(&mut cursor, format_args!("{:.5e}", value.abs()));
+    let len = cursor.position() as usize;
+    let formatted = &scratch[..len];
+    let exp_pos = formatted
+        .iter()
+        .position(|&byte| byte == b'e')
+        .expect("scientific float contains exponent");
+    let exp = parse_exponent(&formatted[exp_pos + 1..]);
+    let digits = [
+        formatted[0],
+        formatted[2],
+        formatted[3],
+        formatted[4],
+        formatted[5],
+        formatted[6],
+    ];
+    let mut sig_len = 6usize;
+    while sig_len > 1 && digits[sig_len - 1] == b'0' {
+        sig_len -= 1;
+    }
+    if !(-4..=5).contains(&exp) {
+        output.push(digits[0]);
+        if sig_len > 1 {
+            output.push(b'.');
+            output.extend_from_slice(&digits[1..sig_len]);
         }
-        if output.len() > start && output.last() == Some(&b'.') {
-            output.pop();
+        output.push(b'e');
+        let abs_exp = exp.unsigned_abs();
+        output.push(if exp < 0 { b'-' } else { b'+' });
+        if abs_exp < 10 {
+            output.push(b'0');
+        }
+        let _ = std::io::Write::write_fmt(output, format_args!("{abs_exp}"));
+    } else if exp < 0 {
+        output.extend_from_slice(b"0.");
+        for _ in 0..(-exp - 1) {
+            output.push(b'0');
+        }
+        output.extend_from_slice(&digits[..sig_len]);
+    } else {
+        let int_len = (exp + 1) as usize;
+        output.extend_from_slice(&digits[..int_len]);
+        if sig_len > int_len {
+            output.push(b'.');
+            output.extend_from_slice(&digits[int_len..sig_len]);
         }
     }
+}
+
+fn parse_exponent(bytes: &[u8]) -> i32 {
+    let (neg, rest) = match bytes.first() {
+        Some(b'-') => (true, &bytes[1..]),
+        Some(b'+') => (false, &bytes[1..]),
+        _ => (false, bytes),
+    };
+    let mut acc = 0i32;
+    for &byte in rest {
+        acc = acc * 10 + i32::from(byte - b'0');
+    }
+    if neg { -acc } else { acc }
 }
 
 const POW10: [f64; 16] = [
