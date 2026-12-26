@@ -1,11 +1,16 @@
 use crate::{
-    ProcessExtraBridgeLayer, SliceError,
+    FloatOrPercent, ObjectOptions, ProcessExtraBridgeLayer, RegionOptions, SliceError,
     geometry::{
         ClipperError, CoordinateScale, ExPolygon, JoinType, difference_ex_with_safety_offset,
         intersection_ex_with_safety_offset, offset_expolygons, union_safety_offset_expolygons,
     },
+    print::nozzle_diameters::NozzleDiameters,
     project_slice::{
-        perimeters::types::PerimeterInputRecord,
+        layers::PlannedLayer,
+        perimeters::{
+            flow::{FillFlowContext, FillFlowRole, resolve_fill_flow},
+            types::PerimeterInputRecord,
+        },
         prepare_infill::{
             bridge_over_infill::transaction::geometry_error,
             external_surfaces::PreparedPostExternalSurfaces,
@@ -21,6 +26,15 @@ struct Cache {
     offset: f32,
 }
 
+struct RegionZeroFlowContext<'a> {
+    layers: &'a [PlannedLayer],
+    initial_layer_line_width: FloatOrPercent,
+    first_region: &'a RegionOptions,
+    object: &'a ObjectOptions,
+    nozzles: NozzleDiameters<'a>,
+    scale: CoordinateScale,
+}
+
 fn shrink_then_expand(polygons: &[ExPolygon], delta: f32) -> Result<Vec<ExPolygon>, ClipperError> {
     let shrunk = offset_expolygons(polygons, -delta, JoinType::Miter, 3.0)?;
     offset_expolygons(&shrunk, delta, JoinType::Miter, 3.0)
@@ -30,13 +44,20 @@ pub(super) fn prepare(predecessor: &mut PreparedPostExternalSurfaces) -> Result<
     let horizontal = &mut predecessor.predecessor;
     let traversal = &horizontal.predecessor;
     let scale = traversal.scale;
+    let initial_layer_line_width = traversal
+        .resolved
+        .views
+        .full
+        .process
+        .print
+        .initial_layer_line_width;
+    let nozzles = traversal
+        .resolved
+        .nozzle_diameters(&traversal.resolved.applied_filament_map);
     for object_index in 0..horizontal.objects.len() {
+        let resolved_object = &traversal.print_object_config(object_index).0.object;
         if !matches!(
-            traversal
-                .print_object_config(object_index)
-                .0
-                .object
-                .enable_extra_bridge_layer,
+            resolved_object.enable_extra_bridge_layer,
             ProcessExtraBridgeLayer::InternalBridgeOnly | ProcessExtraBridgeLayer::ApplyToAll
         ) {
             continue;
@@ -50,11 +71,19 @@ pub(super) fn prepare(predecessor: &mut PreparedPostExternalSurfaces) -> Result<
         let (post_regions, _) = compensated.as_parts();
         let (plan, _, regions) = post_regions.as_parts();
         let dims = (plan.layers.len(), regions.len());
+        let flow_context = regions.first().map(|region| RegionZeroFlowContext {
+            layers: &plan.layers,
+            initial_layer_line_width,
+            first_region: region.as_parts().1,
+            object: resolved_object,
+            nozzles,
+            scale,
+        });
         let caches = collect(
             &horizontal.objects[object_index].records,
             inputs,
+            flow_context.as_ref(),
             dims,
-            scale,
         )?;
         apply(&mut horizontal.objects[object_index].records, &caches, dims)?;
     }
@@ -64,12 +93,13 @@ pub(super) fn prepare(predecessor: &mut PreparedPostExternalSurfaces) -> Result<
 fn collect(
     records: &[Option<PreparedSurfaceTypeRecord>],
     inputs: &[Option<PerimeterInputRecord>],
+    flow_context: Option<&RegionZeroFlowContext<'_>>,
     (layer_count, region_count): (usize, usize),
-    scale: CoordinateScale,
 ) -> Result<Vec<Option<Cache>>, SliceError> {
     if layer_count < 2 || region_count == 0 {
         return Ok(Vec::new());
     }
+    let flow_context = flow_context.expect("non-empty regions carry region-zero config");
     inputs
         .iter()
         .take(layer_count - 1)
@@ -78,8 +108,8 @@ fn collect(
             collect_layer(
                 records,
                 input.as_ref(),
+                flow_context,
                 (layer_index, layer_count, region_count),
-                scale,
             )
         })
         .collect()
@@ -88,8 +118,8 @@ fn collect(
 fn collect_layer(
     records: &[Option<PreparedSurfaceTypeRecord>],
     first_region_input: Option<&PerimeterInputRecord>,
+    flow_context: &RegionZeroFlowContext<'_>,
     (layer_index, layer_count, region_count): (usize, usize, usize),
-    scale: CoordinateScale,
 ) -> Result<Option<Cache>, SliceError> {
     let mut polygons = Vec::new();
     let mut angle = 0.0;
@@ -108,9 +138,24 @@ fn collect_layer(
     if polygons.is_empty() {
         return Ok(None);
     }
-    let offset = first_region_input.map_or(0.0, |input| {
-        input.solid_infill_flow.scaled_width(scale) as f32
-    });
+    // `PrintObject.cpp:4136-4138`: always use Region 0's solid infill flow even
+    // when Region 0 has no materialized slice on `layer_index`.
+    let layer = &flow_context.layers[layer_index];
+    let solid_flow = match first_region_input {
+        Some(input) => input.solid_infill_flow,
+        None => resolve_fill_flow(
+            FillFlowContext::new(
+                layer,
+                layer.height,
+                flow_context.initial_layer_line_width,
+                flow_context.first_region,
+                flow_context.object,
+                flow_context.nozzles,
+            ),
+            FillFlowRole::Solid,
+        )?,
+    };
+    let offset = solid_flow.scaled_width(flow_context.scale) as f32;
     let polygons = shrink_then_expand(&polygons, offset).map_err(geometry_error)?;
     Ok((!polygons.is_empty()).then_some(Cache {
         polygons,
