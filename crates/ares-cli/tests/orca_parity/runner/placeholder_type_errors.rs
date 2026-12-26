@@ -102,3 +102,19 @@ fn a_fractional_digits_width_fails_like_native() {
         "digits: second parameter must be integer",
     );
 }
+
+#[test]
+fn regex_matching_a_non_string_fails_like_native() {
+    for (label, template) in [
+        ("regex-int-match", "; X={123 =~ /123/}"),
+        ("regex-int-not-match", "; X={123 !~ /123/}"),
+        ("regex-float", "; X={1.5 =~ /1/}"),
+        ("regex-bool", "; X={true =~ /true/}"),
+    ] {
+        assert_rejection_matches_native(
+            &format!("placeholder-type-errors/{label}"),
+            template,
+            "Left hand side of a regex match must be a string.",
+        );
+    }
+}
