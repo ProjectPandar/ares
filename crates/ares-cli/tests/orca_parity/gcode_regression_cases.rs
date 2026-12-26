@@ -256,3 +256,6 @@ mod cooling_feedrate_atoi;
 mod processor_nonfinite_motion;
 #[path = "placeholder_brace_literals.rs"]
 mod placeholder_brace_literals;
+
+#[path = "placeholder_string_escapes.rs"]
+mod placeholder_string_escapes;
