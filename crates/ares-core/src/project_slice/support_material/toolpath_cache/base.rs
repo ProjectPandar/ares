@@ -65,14 +65,10 @@ impl LayerCache<SupportExtrusionEntity> {
                 },
                 sheath: first_layer || organic || parameters.with_sheath,
                 no_sort: first_layer,
-                tree_double_wall_area: if organic && base.source.print_z(geometry) > 100.0 {
-                    0.1
-                } else {
-                    tree_double_wall_area(
-                        input.object.tree_support_wall_count.0,
-                        1.0 / input.scale.factor(),
-                    )
-                },
+                tree_double_wall_area: tree_double_wall_area(
+                    input.object.tree_support_wall_count.0,
+                    1.0 / input.scale.factor(),
+                ),
                 width_mm: f64::from(flow.width),
                 pattern: if first_layer {
                     first_pattern
