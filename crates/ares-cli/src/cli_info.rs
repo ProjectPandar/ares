@@ -178,12 +178,12 @@ fn info_text(
             ),
         ));
     }
-    let single_obj_or_amf = matches!(
+    let single_mesh = matches!(
         args.inputs.as_slice(),
-        [path] if matches!(crate::input_extension(path).as_deref(), Some("obj" | "amf"))
+        [path] if matches!(crate::input_extension(path).as_deref(), Some("obj" | "amf" | "drc"))
     );
     let merge_inspect = all_stl(args)
-        || single_obj_or_amf
+        || single_mesh
         || (args.assemble
             && args.inputs.len() > 1
             && args.inputs.iter().all(|path| {
@@ -203,7 +203,7 @@ fn info_text(
             args.diagnostics.bed_reduction(old, new);
         }
         project.add_default_instances();
-        let single_source = single_obj_or_amf.then(|| {
+        let single_source = single_mesh.then(|| {
             args.inputs[0]
                 .file_name()
                 .and_then(|name| name.to_str())

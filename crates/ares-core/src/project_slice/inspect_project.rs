@@ -89,6 +89,10 @@ pub fn load_cli_inspect_project_with_options(
                 }
             }
             Some(ext) if ext.eq_ignore_ascii_case("obj") => crate::CliModel::obj(input, filename)?,
+            Some(ext) if ext.eq_ignore_ascii_case("amf") => {
+                crate::CliModel::amf(input, filename)?.0
+            }
+            Some(ext) if ext.eq_ignore_ascii_case("drc") => crate::CliModel::drc(input, filename)?,
             _ => {
                 let mut stl = crate::ImportedStl::read(input, filename)?;
                 if let Some(&slot) = options.load_filament_ids.get(index).filter(|&&id| id > 0) {
