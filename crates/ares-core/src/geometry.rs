@@ -60,14 +60,14 @@ pub(crate) use clipper::{
     difference_polygons_paths_with_safety_offset, intersection_ex, intersection_ex_at,
     intersection_ex_polygons, intersection_ex_refs, intersection_ex_refs_ex,
     intersection_ex_with_safety_offset, intersection_open_polylines, intersection_pl,
-    intersection_polygons_ex, intersection_polygons_paths,
-    intersection_polygons_paths_with_safety_offset, intersection_polygons_polygons_ex,
-    offset_expolygon, offset_expolygon_refs_paths, offset_expolygons, offset_expolygons_paths,
-    offset_open_paths, offset_paths, offset_paths_tree, offset2_ex, open_polyline_inside_expolygon,
-    opening_ex, opening_ex_at, opening_paths, point_in_polygon, union_even_odd_polygons_paths,
-    union_ex, union_ex_at, union_expolygons, union_expolygons_at, union_polygons_paths,
-    union_polygons_paths_pair, union_safety_offset_ex, union_safety_offset_expolygons,
-    union_safety_offset_polygons, variable_offset_inner_ex, xor_ex,
+    intersection_polygons_ex, intersection_polygons_ex_with_safety_offset,
+    intersection_polygons_paths, intersection_polygons_paths_with_safety_offset,
+    intersection_polygons_polygons_ex, offset_expolygon, offset_expolygon_refs_paths,
+    offset_expolygons, offset_expolygons_paths, offset_open_paths, offset_paths, offset_paths_tree,
+    offset2_ex, open_polyline_inside_expolygon, opening_ex, opening_ex_at, opening_paths,
+    point_in_polygon, union_even_odd_polygons_paths, union_ex, union_ex_at, union_expolygons,
+    union_expolygons_at, union_polygons_paths, union_polygons_paths_pair, union_safety_offset_ex,
+    union_safety_offset_expolygons, union_safety_offset_polygons, variable_offset_inner_ex, xor_ex,
 };
 pub(crate) use clipper2::EndType;
 pub(crate) use convex_hull::convex_hull;

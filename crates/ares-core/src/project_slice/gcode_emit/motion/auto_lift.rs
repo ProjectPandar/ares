@@ -79,6 +79,7 @@ struct Layer {
     print_z: f64,
     bounds: Option<BoundingBox>,
     polygons: Vec<Polygon>,
+    overhangs: Vec<(BoundingBox, std::ops::Range<usize>)>,
 }
 
 impl AutoLift {
@@ -228,19 +229,20 @@ impl Object {
             return false;
         };
         object_bounds.offset(scale.checked_scale(1e-4).unwrap());
-        let min = object_bounds.min();
-        let max = object_bounds.max();
-        self.shifts.iter().any(|shift| {
-            let translate = |point: Point| Point::new(point.x() - shift.x(), point.y() - shift.y());
-            let (start, end) = (translate(start), translate(end));
-            let bounds = BoundingBox::new(
-                Point::new(start.x().min(end.x()), start.y().min(end.y())),
-                Point::new(start.x().max(end.x()), start.y().max(end.y())),
-            );
-            if !overlaps(bounds, object_bounds) {
+        let travel_bounds = BoundingBox::new(
+            Point::new(start.x().min(end.x()), start.y().min(end.y())),
+            Point::new(start.x().max(end.x()), start.y().max(end.y())),
+        );
+        let travel = Polyline::new(vec![start, end]);
+        // `GCode.cpp:10742-10776`: clip in plate coordinates by translating the
+        // object box and each overlapping overhang by `+instance_shift`.
+        self.shifts.iter().any(|&shift| {
+            let instance_bounds = translate_box(object_bounds, shift);
+            if !instance_bounds.overlap(travel_bounds) {
                 return false;
             }
-            let travel = Polyline::new(vec![start, end]);
+            let min = instance_bounds.min();
+            let max = instance_bounds.max();
             let rectangle = Polygon::new(vec![
                 min,
                 Point::new(max.x(), min.y()),
@@ -256,25 +258,49 @@ impl Object {
             {
                 return false;
             }
-            layers.iter().any(|layer| layer.crosses(bounds, &travel))
+            layers
+                .iter()
+                .any(|layer| layer.crosses(travel_bounds, &travel, shift))
         })
     }
 }
 
 impl Layer {
-    fn crosses(&self, bounds: BoundingBox, travel: &Polyline) -> bool {
-        self.bounds.is_some_and(|candidate| {
-            overlaps(bounds, candidate)
-                && !intersection_open_polylines(std::slice::from_ref(travel), &self.polygons)
-                    .expect("validated slice and travel coordinates clip successfully")
-                    .is_empty()
+    fn crosses(&self, travel_bounds: BoundingBox, travel: &Polyline, shift: Point) -> bool {
+        if !self
+            .bounds
+            .is_some_and(|candidate| translate_box(candidate, shift).overlap(travel_bounds))
+        {
+            return false;
+        }
+        self.overhangs.iter().any(|(bounds, range)| {
+            if !translate_box(*bounds, shift).overlap(travel_bounds) {
+                return false;
+            }
+            let translated = self.polygons[range.clone()]
+                .iter()
+                .map(|polygon| translate_polygon(polygon, shift))
+                .collect::<Vec<_>>();
+            !intersection_open_polylines(std::slice::from_ref(travel), &translated)
+                .expect("validated slice and travel coordinates clip successfully")
+                .is_empty()
         })
     }
 }
 
-fn overlaps(left: BoundingBox, right: BoundingBox) -> bool {
-    left.min().x() <= right.max().x()
-        && left.max().x() >= right.min().x()
-        && left.min().y() <= right.max().y()
-        && left.max().y() >= right.min().y()
+fn translate_box(bounds: BoundingBox, shift: Point) -> BoundingBox {
+    BoundingBox::new(
+        Point::new(bounds.min().x() + shift.x(), bounds.min().y() + shift.y()),
+        Point::new(bounds.max().x() + shift.x(), bounds.max().y() + shift.y()),
+    )
+}
+
+fn translate_polygon(polygon: &Polygon, shift: Point) -> Polygon {
+    Polygon::new(
+        polygon
+            .points()
+            .iter()
+            .map(|point| Point::new(point.x() + shift.x(), point.y() + shift.y()))
+            .collect(),
+    )
 }
