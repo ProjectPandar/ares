@@ -7,7 +7,7 @@ impl CliModel {
     /// AMF/plain objects carry raw load transforms.
     pub fn ensure_on_bed(&mut self) {
         match self {
-            Self::Amf(objects, _) => {
+            Self::Amf(objects, _, _) => {
                 for object in objects {
                     crate::project::domain::placement::ground_object(object);
                 }
@@ -37,7 +37,7 @@ impl CliModel {
                 );
                 **volume = object.volumes.pop().expect("single volume object");
             }
-            Self::Amf(objects, _) => {
+            Self::Amf(objects, _, _) => {
                 crate::project::domain::cli_transform::convert_cli_objects_units(objects);
             }
             Self::Plain(project, _) => {
@@ -58,7 +58,7 @@ impl CliModel {
     pub fn object_infos(&self, filename: &str) -> Result<Vec<String>, SliceError> {
         let objects = match self {
             Self::Saved(project) | Self::Plain(project, _) => project.objects(),
-            Self::Amf(objects, _) | Self::Prepared(Prepared { objects, .. }) => objects,
+            Self::Amf(objects, _, _) | Self::Prepared(Prepared { objects, .. }) => objects,
             Self::Stl(stl) => {
                 return Ok(vec![
                     stl.print_info_text()?;
@@ -90,6 +90,7 @@ impl CliModel {
 
     fn cloned(self, count: u16) -> Self {
         let plates = self.plain_plates();
+        let import_extra_ids = self.import_extra_ids();
         let mut objects = Vec::new();
         self.append(&mut objects);
         let read = objects.len();
@@ -103,6 +104,7 @@ impl CliModel {
         objects.extend(clones);
         Self::Prepared(Prepared {
             clones: (objects.len() - read) as u32,
+            import_extra_ids,
             objects,
             slot: None,
             plates,
