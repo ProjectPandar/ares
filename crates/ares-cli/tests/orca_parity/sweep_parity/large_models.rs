@@ -14,6 +14,8 @@ use crate::{
 mod arachne_transition_rest_rounding;
 #[path = "large_models/arachne_zero_min_length_factor.rs"]
 mod arachne_zero_min_length_factor;
+#[path = "large_models/classic_one_wall_first_layer_zero_loops.rs"]
+mod classic_one_wall_first_layer_zero_loops;
 #[path = "large_models/gap_fill_loop_start.rs"]
 mod gap_fill_loop_start;
 #[path = "large_models/inward_wipe_direction.rs"]
