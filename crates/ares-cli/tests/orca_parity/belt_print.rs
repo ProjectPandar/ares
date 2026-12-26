@@ -8,6 +8,8 @@ mod admission_parity;
 mod admission_remainder;
 #[path = "belt_print/arrangement.rs"]
 mod arrangement;
+#[path = "belt_print/auto_lift_negative_z.rs"]
+mod auto_lift_negative_z;
 #[path = "belt_print/blocked_seam.rs"]
 mod blocked_seam;
 #[path = "belt_print/bounds.rs"]
