@@ -10,6 +10,7 @@ pub(crate) use collector::{
 };
 pub(crate) use value::{
     ConfigValueError, escape_scalar_string, escape_string_vector_element, serialize_config_value,
+    unescape_scalar_string,
 };
 
 pub(crate) use writer::{config_block_with_compat_temperatures, write_config_block};

@@ -16,6 +16,27 @@ pub(crate) fn escape_scalar_string(value: &str) -> String {
     output
 }
 
+/// `Config.cpp:150-171`: reverses `escape_string_cstyle`.
+pub(crate) fn unescape_scalar_string(value: &str) -> String {
+    let mut output = String::with_capacity(value.len());
+    let mut chars = value.chars();
+    while let Some(character) = chars.next() {
+        if character == '\\' {
+            let Some(escaped) = chars.next() else {
+                return value.to_owned();
+            };
+            match escaped {
+                'r' => output.push('\r'),
+                'n' => output.push('\n'),
+                other => output.push(other),
+            }
+        } else {
+            output.push(character);
+        }
+    }
+    output
+}
+
 pub(super) fn serialize_string_vector(values: &[SerializedConfigValue]) -> String {
     values
         .iter()

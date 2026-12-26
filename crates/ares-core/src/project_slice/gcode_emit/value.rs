@@ -128,6 +128,15 @@ impl Value {
             value => value.as_string(),
         }
     }
+
+    /// `PlaceholderParser.cpp:1067` + `Config.hpp:1172-1174`: scalar
+    /// `ConfigOptionString::serialize()` applies `escape_string_cstyle`.
+    pub(crate) fn as_legacy_scalar_string(&self) -> String {
+        match self.scalar() {
+            Self::String(value) => crate::options::escape_scalar_string(value),
+            value => value.as_legacy_string(),
+        }
+    }
 }
 
 fn format_number(value: f64) -> String {
