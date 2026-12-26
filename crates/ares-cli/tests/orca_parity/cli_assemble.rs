@@ -34,6 +34,8 @@ mod mixed_info;
 mod multifilament_export;
 #[path = "cli_assemble/ordinary_arrange_modifiers.rs"]
 mod ordinary_arrange_modifiers;
+#[path = "cli_assemble/orient_export.rs"]
+mod orient_export;
 #[path = "cli_assemble/out_of_range_export.rs"]
 mod out_of_range_export;
 #[path = "cli_assemble/route_actions.rs"]
