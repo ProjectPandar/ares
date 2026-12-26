@@ -1,11 +1,13 @@
 //! `GCodeProcessor` axis limits, junction deviation and logical position.
 
 use super::super::motion_util::{MMMIN_TO_MMSEC, has_unknown_axis};
+use super::super::slot_limits::SlotMachineLimits;
 use super::{GCodeFlavor, MotionState, word};
 
 impl MotionState {
-    pub(in crate::project_slice::gcode_emit::processor) fn with_limits(
+    pub(in crate::project_slice::gcode_emit::processor) fn with_slot_limits(
         limits: crate::project_slice::gcode_emit::processor::ProcessorLimits,
+        slot_limits: SlotMachineLimits,
         retraction: super::super::RetractionValues,
     ) -> Self {
         let travel = if limits.gcode_flavor.supports_separate_travel_acceleration() {
@@ -13,13 +15,16 @@ impl MotionState {
         } else {
             0.0
         };
+        let max_feedrate = slot_limits.active_feedrate();
+        let max_acceleration = slot_limits.active_acceleration();
         Self {
             gcode_flavor: limits.gcode_flavor,
             junction_deviation: limits.junction_deviation,
             min_extruding_rate: limits.min_extruding_rate,
             min_travel_rate: limits.min_travel_rate,
-            max_feedrate: limits.max_feedrate,
-            max_acceleration: limits.max_acceleration,
+            max_feedrate,
+            max_acceleration,
+            slot_limits,
             jerk: limits.jerk,
             retraction,
             ..Self::with_acceleration_limits(
@@ -28,6 +33,21 @@ impl MotionState {
                 travel,
             )
         }
+    }
+
+    pub(in crate::project_slice::gcode_emit::processor) fn set_machine_config_idx(
+        &mut self,
+        slot: usize,
+    ) {
+        self.slot_limits.set_active_slot(slot);
+        self.max_feedrate = self.slot_limits.active_feedrate();
+        self.max_acceleration = self.slot_limits.active_acceleration();
+    }
+
+    pub(in crate::project_slice::gcode_emit::processor) fn slot0_max_acceleration(
+        &self,
+    ) -> [f32; 4] {
+        self.slot_limits.slot0_acceleration()
     }
 
     /// `GCodeProcessor.cpp:3987–3989,4347–4349,5726–5740`: zero E delta
@@ -71,14 +91,16 @@ impl MotionState {
         } else {
             MMMIN_TO_MMSEC
         };
-        let limits = if acceleration {
-            &mut self.max_acceleration
-        } else {
-            &mut self.max_feedrate
-        };
         for (axis, letter) in ['X', 'Y', 'Z', 'E'].into_iter().enumerate() {
-            limits[axis] =
-                word(code, letter).map_or(limits[axis], |value| (value as f32 * factor) as f64);
+            if let Some(value) = word(code, letter) {
+                let scaled = (value as f32 * factor) as f64;
+                self.slot_limits.set_all_slots(acceleration, axis, scaled);
+            }
+        }
+        if acceleration {
+            self.max_acceleration = self.slot_limits.active_acceleration();
+        } else {
+            self.max_feedrate = self.slot_limits.active_feedrate();
         }
     }
 

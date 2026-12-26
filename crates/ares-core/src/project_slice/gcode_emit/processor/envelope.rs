@@ -63,20 +63,6 @@ impl ProcessorLimits {
             } else {
                 normal(&machine.machine_min_travel_rate)
             },
-            max_feedrate: [
-                &machine.machine_max_speed_x,
-                &machine.machine_max_speed_y,
-                &machine.machine_max_speed_z,
-                &machine.machine_max_speed_e,
-            ]
-            .map(normal),
-            max_acceleration: [
-                &machine.machine_max_acceleration_x,
-                &machine.machine_max_acceleration_y,
-                &machine.machine_max_acceleration_z,
-                &machine.machine_max_acceleration_e,
-            ]
-            .map(normal),
             jerk: [
                 &machine.machine_max_jerk_x,
                 &machine.machine_max_jerk_y,

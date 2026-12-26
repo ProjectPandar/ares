@@ -21,6 +21,27 @@ pub(crate) fn process_nozzle_config_index(
     )
 }
 
+/// `GCodeProcessor::get_machine_config_idx` (`GCodeProcessor.cpp:7765-7769`)
+/// via `PrintConfig.cpp:833-838` `get_config_index_base` over
+/// `printer_extruder_variant` / `printer_extruder_id`.
+pub(crate) fn printer_machine_config_index(
+    settings: &ProjectSettings,
+    nozzle: ProcessNozzle,
+) -> usize {
+    let extruders = &settings.printer.gcode.extruder_type.0;
+    if nozzle.physical >= extruders.len() {
+        return 0;
+    }
+    let variant = variant_string(extruders, nozzle);
+    let printer = &settings.printer.gcode;
+    find_variant_index(
+        &variant,
+        i32::try_from(nozzle.physical).expect("validated physical extruder index") + 1,
+        &printer.printer_extruder_variant.0,
+        &printer.printer_extruder_id.0,
+    )
+}
+
 fn variant_string(extruders: &[ExtruderType], nozzle: ProcessNozzle) -> String {
     let extruder = extruders
         .get(nozzle.physical)

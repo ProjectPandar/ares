@@ -15,6 +15,9 @@ use crate::project_slice::gcode_emit::processor::motion_util::{command_word, is_
 use crate::project_slice::gcode_emit::processor::moves::MoveRecorder;
 use crate::project_slice::gcode_emit::processor::moves::tags::ParsedLine;
 use crate::project_slice::gcode_emit::processor::schedule::{DelayTarget, PendingDelay};
+use crate::project_slice::gcode_emit::processor::slot_limits::{
+    NozzleSlotTracker, SlotMachineLimits,
+};
 use crate::project_slice::gcode_emit::processor::used_filaments::UsedFilaments;
 use crate::project_slice::gcode_emit::processor::{ProcessorConfig, ProcessorLimits};
 
@@ -28,6 +31,7 @@ pub(in crate::project_slice::gcode_emit::processor) struct EstimateSession<'a> {
     measure_g29_time: bool,
     g29_time_added: bool,
     pub(super) filaments: FilamentChange<'a>,
+    nozzle_slots: NozzleSlotTracker<'a>,
     pub(super) exclusion: ExclusionVolumePathChecker,
     pub(super) used_filaments: UsedFilaments<'a>,
     elegoo: Option<elegoo::Model>,
@@ -54,13 +58,18 @@ impl<'a> EstimateSession<'a> {
         Self {
             limits,
             timing: Timing::new(limits.gcode_flavor),
-            state: MotionState::with_limits(limits, config.retraction.clone()),
+            state: MotionState::with_slot_limits(
+                limits,
+                SlotMachineLimits::from_config(config.settings, limits.gcode_flavor),
+                config.retraction.clone(),
+            ),
             prepare_stage: false,
             skip_end_gcode_delays: false,
             saw_motion_command: false,
             measure_g29_time: false,
             g29_time_added: false,
             filaments: FilamentChange::new(config, machine_load_filament_time),
+            nozzle_slots: NozzleSlotTracker::new(config),
             exclusion: ExclusionVolumePathChecker::configure(config.settings),
             used_filaments: UsedFilaments::new(config),
             elegoo: elegoo::Model::from_printer_model(
@@ -231,17 +240,32 @@ impl<'a> EstimateSession<'a> {
         let purge = self.elegoo.and_then(|model| {
             model.purge(code, self.filament_count, [line_start[0], line_start[1]])
         });
-        let change = if let Some(purge) = &purge {
+        let parsed_change = if let Some(purge) = &purge {
             recorder.elegoo_purge_temperature(
                 self.filaments.physical_for(purge.filament),
                 purge.temperature,
             );
-            self.filaments
-                .elegoo_purge(purge.filament, purge.seconds, diagnostics)
+            Some(super::super::filament_change::ParsedToolChange {
+                filament: purge.filament,
+                nozzle_id: None,
+                change: self
+                    .filaments
+                    .elegoo_purge(purge.filament, purge.seconds, diagnostics),
+            })
         } else {
-            self.filaments.command(code, line, diagnostics)
+            self.filaments.command_with_nozzle(code, line, diagnostics)
         };
-        self.state.active_extruder = usize::try_from(self.filaments.extruder_id()).unwrap_or(0);
+        if let Some(parsed) = parsed_change {
+            self.nozzle_slots
+                .record_tool(parsed.filament, parsed.nozzle_id);
+        }
+        let change = parsed_change.and_then(|parsed| parsed.change);
+        let extruder_id = self.filaments.extruder_id();
+        self.state.active_extruder = usize::try_from(extruder_id).unwrap_or(0);
+        if change.is_some() || parsed_change.is_some_and(|parsed| parsed.nozzle_id.is_some()) {
+            let slot = self.nozzle_slots.machine_config_idx(extruder_id);
+            self.state.set_machine_config_idx(slot);
+        }
         if change.is_some() && initialized {
             self.used_filaments
                 .tool_change(previous_selection.0, previous_selection.1);

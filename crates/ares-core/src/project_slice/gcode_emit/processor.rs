@@ -19,6 +19,7 @@ mod pre_heating;
 mod retraction;
 pub(super) use retraction::RetractionValues;
 mod schedule;
+mod slot_limits;
 mod stats;
 mod stop_times;
 mod time;
@@ -48,8 +49,6 @@ pub(super) struct ProcessorLimits {
     pub(super) junction_deviation: f64,
     pub(super) min_extruding_rate: f64,
     pub(super) min_travel_rate: f64,
-    pub(super) max_feedrate: [f64; 4],
-    pub(super) max_acceleration: [f64; 4],
     pub(super) jerk: [f64; 4],
     pub(super) plate_index: u32,
 }

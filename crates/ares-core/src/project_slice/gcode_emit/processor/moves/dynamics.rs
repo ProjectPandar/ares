@@ -28,7 +28,7 @@ impl PreviewMachine {
             acceleration: state.acceleration as f32,
             retract_acceleration: state.retract_acceleration as f32,
             travel_acceleration: state.travel_acceleration as f32,
-            max_axis_acceleration: state.max_acceleration.map(|value| value as f32),
+            max_axis_acceleration: state.slot0_max_acceleration(),
             jerk: state.jerk.map(|value| value as f32),
             junction_deviation: if state.gcode_flavor == GCodeFlavor::MarlinFirmware
                 && junction_deviation > 0.0

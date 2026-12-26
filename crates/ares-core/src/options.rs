@@ -98,9 +98,10 @@ pub(crate) use project_variants::{
     FilamentVariantUse, MaterializedProjectVariants, NozzleInventory, ProcessNozzle,
     StaticFilamentMapInput, canonical_variant, filament_config_index_in, format_nozzle_counts,
     get_index_for_extruder, mapped_extruder_id, materialize_project_variants,
-    normalize_cli_filament_map, parse_nozzle_counts, printer_variants_materialize,
-    process_filament_config_index, process_nozzle_config_index, refresh_dynamic_filament_variants,
-    refresh_filament_map, refresh_filament_variants, update_static_filament_maps,
+    normalize_cli_filament_map, parse_nozzle_counts, printer_machine_config_index,
+    printer_variants_materialize, process_filament_config_index, process_nozzle_config_index,
+    refresh_dynamic_filament_variants, refresh_filament_map, refresh_filament_variants,
+    update_static_filament_maps,
 };
 pub use region_options::RegionOptionOverrides;
 #[cfg_attr(not(test), allow(unused_imports))]
