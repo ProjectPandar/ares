@@ -75,9 +75,15 @@ impl Generator<'_> {
             },
             bounds.lower[1] + if self.index % 2 == 1 { offset } else { 0.0 },
         ];
-        // WipeTower.cpp:2267–2283 selects one outward entry offset.
-        if interface || (material == "PETG" && self.has_filament_switcher) {
-            initial[0] = self.offset_entry_x(initial[0], new);
+        // WipeTower.cpp:2267–2285 selects one outward entry offset.
+        let petg_pre_extrusion = !interface && material == "PETG" && self.has_filament_switcher;
+        if interface || petg_pre_extrusion {
+            let distance = if petg_pre_extrusion {
+                self.filaments[new].petg_offset_distance
+            } else {
+                self.filaments[new].interface_distance
+            };
+            initial[0] = self.offset_entry_x(initial[0], distance);
         }
         writer.set_position(initial, [self.plan.width, self.plan.depth], 0.0);
         writer.gcode.push_str("; WIPE_TOWER_START\n");
