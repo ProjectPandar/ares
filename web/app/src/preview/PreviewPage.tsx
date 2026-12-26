@@ -51,9 +51,12 @@ function useViewColors(toolpaths: Toolpaths | null, viewType: string, hiddenRole
   useEffect(() => {
     if (!toolpaths || lineType) return;
     let stale = false;
-    void slicer.viewColors(viewType, ALL_ROLES & ~hiddenRoles, visibleOptions).then((colors) => {
-      if (!stale) setState({ toolpaths, colors });
-    });
+    void slicer.viewColors(viewType, ALL_ROLES & ~hiddenRoles, visibleOptions).then(
+      (colors) => {
+        if (!stale) setState({ toolpaths, colors });
+      },
+      () => undefined,
+    );
     return () => {
       stale = true;
     };

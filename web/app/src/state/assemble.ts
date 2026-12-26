@@ -2,7 +2,7 @@ import type { Scene } from "@ares-slicer/wasm";
 import type { FilamentSelection } from "./filamentAssignment";
 import { applyLayout } from "./plates";
 import { useApp } from "./store";
-import { takeSnapshot } from "./undoRedo";
+import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
 /** `ObjectList::can_merge_to_multipart_object` (`GUI_ObjectList.cpp:3757-3776`). */
 export function assembleAvailability(scene: Scene | null, targets: readonly FilamentSelection[]) {
@@ -31,13 +31,19 @@ export async function assembleSelection() {
   }
   const before = new Set(scene.objects.map(({ id }) => id));
   takeSnapshot("Assemble");
-  const layout = await plater.assemble(objects, instances);
-  const refreshed = await plater.scene();
-  applyLayout(layout, currentPlate, refreshed.objects, refreshed);
-  const created = refreshed.objects.filter(({ id }) => !before.has(id));
-  useApp.setState({
-    selectedObject: created.at(-1)?.id ?? null,
-    selectedInstance: null,
-    filamentSelection: created.map(({ id }) => ({ object: id })),
-  });
+  try {
+    const layout = await plater.assemble(objects, instances);
+    const refreshed = await plater.scene();
+    if (useApp.getState().plater !== plater) return;
+    applyLayout(layout, currentPlate, refreshed.objects, refreshed);
+    const created = refreshed.objects.filter(({ id }) => !before.has(id));
+    useApp.setState({
+      selectedObject: created.at(-1)?.id ?? null,
+      selectedInstance: null,
+      filamentSelection: created.map(({ id }) => ({ object: id })),
+    });
+  } catch (error) {
+    if (useApp.getState().plater === plater) await discardSnapshot();
+    throw error;
+  }
 }

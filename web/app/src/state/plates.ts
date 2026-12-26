@@ -2,7 +2,7 @@ import type { CoordinateType, InstanceKey, PlaterLayout, ScaleEdit, Scene, Scene
 import type { InstanceRef } from "../viewport/instanceDrag";
 import { setSliceResult } from "./actions";
 import { invalidatedSlices, useApp } from "./store";
-import { takeSnapshot } from "./undoRedo";
+import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
 /** `PartPlateList::MAX_PLATES_COUNT` (PartPlate.hpp:36, 682): "Add plate" stops there (Plater.cpp:11413-11416). */
 export const MAX_PLATES = 36;
@@ -131,9 +131,12 @@ export async function autoOrient(currentPlateOnly = false) {
   useApp.setState({ orienting: true, orientError: undefined });
   try {
     const layout = await plater.autoOrient(object, currentPlateOnly ? currentPlate : null);
-    applyLayout(layout, currentPlate);
+    if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
   } catch (error) {
-    useApp.setState({ orientError: (error as Error).message });
+    if (useApp.getState().plater === plater) {
+      await discardSnapshot();
+      useApp.setState({ orientError: (error as Error).message });
+    }
   } finally {
     useApp.setState({ orienting: false });
   }
