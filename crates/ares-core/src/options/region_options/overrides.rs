@@ -1,6 +1,6 @@
 #![cfg_attr(not(test), allow(dead_code))]
 
-use crate::options::OrcaFloatOrPercentsNullable;
+use crate::options::{OrcaFloatOrPercentsNullable, OrcaPercentsNullable};
 
 use std::collections::BTreeMap;
 
@@ -38,6 +38,9 @@ macro_rules! declare_region_option_overrides {
             pub(crate) adaptive_infill_mode: Option<ProcessAdaptiveInfillMode>,
             pub(crate) adaptive_infill_interior_density: Option<Percent>,
             pub(crate) adaptive_infill_gradient: Option<ProcessAdaptiveInfillGradient>,
+            pub(crate) filament_ironing_flow: Option<OrcaPercentsNullable>,
+            pub(crate) filament_ironing_spacing: Option<OrcaFloatsNullable>,
+            pub(crate) filament_ironing_inset: Option<OrcaFloatsNullable>,
             pub(crate) filament_ironing_speed: Option<OrcaFloatsNullable>,
             pub(crate) small_support_perimeter_speed: Option<OrcaFloatOrPercentsNullable>,
             pub(crate) small_support_perimeter_threshold: Option<OrcaFloatsNullable>,
@@ -81,6 +84,18 @@ macro_rules! declare_region_option_overrides {
                     }
                     "adaptive_infill_gradient" => {
                         self.adaptive_infill_gradient = Some(deserialize_value(key, value)?);
+                        Ok(true)
+                    }
+                    "filament_ironing_flow" => {
+                        self.filament_ironing_flow = Some(deserialize_value(key, value)?);
+                        Ok(true)
+                    }
+                    "filament_ironing_spacing" => {
+                        self.filament_ironing_spacing = Some(deserialize_value(key, value)?);
+                        Ok(true)
+                    }
+                    "filament_ironing_inset" => {
+                        self.filament_ironing_inset = Some(deserialize_value(key, value)?);
                         Ok(true)
                     }
                     "filament_ironing_speed" => {
@@ -155,6 +170,21 @@ macro_rules! declare_region_option_overrides {
                         serialize_option(value)?,
                     );
                 }
+                if let Some(value) = &self.filament_ironing_flow {
+                    options.insert("filament_ironing_flow".to_owned(), serialize_option(value)?);
+                }
+                if let Some(value) = &self.filament_ironing_spacing {
+                    options.insert(
+                        "filament_ironing_spacing".to_owned(),
+                        serialize_option(value)?,
+                    );
+                }
+                if let Some(value) = &self.filament_ironing_inset {
+                    options.insert(
+                        "filament_ironing_inset".to_owned(),
+                        serialize_option(value)?,
+                    );
+                }
                 if let Some(value) = &self.filament_ironing_speed {
                     options.insert("filament_ironing_speed".to_owned(), serialize_option(value)?);
                 }
@@ -189,6 +219,9 @@ macro_rules! declare_region_option_overrides {
                         self.adaptive_infill_interior_density = None
                     }
                     "adaptive_infill_gradient" => self.adaptive_infill_gradient = None,
+                    "filament_ironing_flow" => self.filament_ironing_flow = None,
+                    "filament_ironing_spacing" => self.filament_ironing_spacing = None,
+                    "filament_ironing_inset" => self.filament_ironing_inset = None,
                     "filament_ironing_speed" => self.filament_ironing_speed = None,
                     "small_support_perimeter_speed" => self.small_support_perimeter_speed = None,
                     "small_support_perimeter_threshold" => {
@@ -242,6 +275,15 @@ macro_rules! declare_region_option_overrides_serialize {
                 }
                 if let Some(value) = &self.adaptive_infill_gradient {
                     map.serialize_entry("adaptive_infill_gradient", value)?;
+                }
+                if let Some(value) = &self.filament_ironing_flow {
+                    map.serialize_entry("filament_ironing_flow", value)?;
+                }
+                if let Some(value) = &self.filament_ironing_spacing {
+                    map.serialize_entry("filament_ironing_spacing", value)?;
+                }
+                if let Some(value) = &self.filament_ironing_inset {
+                    map.serialize_entry("filament_ironing_inset", value)?;
                 }
                 if let Some(value) = &self.filament_ironing_speed {
                     map.serialize_entry("filament_ironing_speed", value)?;

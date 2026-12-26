@@ -113,9 +113,9 @@ pub use {
         AmsCounts, CsvTable, FlatMatrix, FloatOrPercent, Millimeters, Nullable,
         NullablePrinterTechnologies, OrcaBool, OrcaBools, OrcaBoolsNullable, OrcaFloat,
         OrcaFloatOrPercents, OrcaFloatOrPercentsNullable, OrcaFloats, OrcaFloatsNullable, OrcaInt,
-        OrcaInts, OrcaPercents, OrcaString, OrcaStrings, OrcaUInt, Percent, Point2d, Point2dGroups,
-        Point2dList, PrinterTechnologies, PrinterTechnology, RammingParameters, SpaceTuple,
-        VariantStride,
+        OrcaInts, OrcaPercents, OrcaPercentsNullable, OrcaString, OrcaStrings, OrcaUInt, Percent,
+        Point2d, Point2dGroups, Point2dList, PrinterTechnologies, PrinterTechnology,
+        RammingParameters, SpaceTuple, VariantStride,
     },
     filament_options::{
         FilamentGCodeSourceOptions, FilamentOptions, FilamentPresetSourceOptions,
