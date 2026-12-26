@@ -352,5 +352,7 @@ fn copy_paste_clone_and_cut_refuse_invalid_input() {
     assert_eq!(session.project().objects().len(), 2);
 }
 
+#[path = "plater_copy_paste_tests/live_slice.rs"]
+mod live_slice;
 #[path = "plater_copy_paste_tests/paste_order.rs"]
 mod paste_order;
