@@ -243,11 +243,6 @@ fn emit_loop(
     if end_clip > 0.0 && length <= end_clip / geometry.scale.factor() {
         return Ok(());
     }
-    let previous_wipe = if state.options.wipe {
-        Vec::new()
-    } else {
-        std::mem::take(&mut state.wipe_path)
-    };
     path::emit_with_speed(
         output,
         polyline.points.iter().map(|point| (point.x, point.y)),
@@ -271,8 +266,6 @@ fn emit_loop(
     )?;
     if state.options.wipe {
         state.wipe_path.reverse();
-    } else {
-        state.wipe_path = previous_wipe;
     }
     Ok(())
 }

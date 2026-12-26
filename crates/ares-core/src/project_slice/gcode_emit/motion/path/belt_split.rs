@@ -47,6 +47,9 @@ pub(super) fn populate_gcode_points(
 }
 
 pub(super) fn record_wipe(local_points: &[(f64, f64)], wipe_mode: WipeMode, state: &mut EmitState) {
+    if !state.options.wipe {
+        return;
+    }
     match wipe_mode {
         WipeMode::Discard => {}
         WipeMode::ReplaceState => {
@@ -127,31 +130,33 @@ pub(super) fn emit(
         state.belt_piece = None;
         result?;
     }
-    match wipe_mode {
-        WipeMode::Discard => {}
-        WipeMode::ReplaceState => {
-            state.wipe_path.clear();
-            state
-                .wipe_path
-                .extend(points.iter().rev().map(|&(x, y)| arc::Point {
-                    x: geometry.scale.unscale(x),
-                    y: geometry.scale.unscale(y),
-                }));
-        }
-        WipeMode::AppendLoop => {
-            if let Some(&(fx, fy)) = points.first() {
-                let first = arc::Point {
-                    x: geometry.scale.unscale(fx),
-                    y: geometry.scale.unscale(fy),
-                };
-                let skip = usize::from(state.path_scratch.loop_wipe.last() == Some(&first));
+    if state.options.wipe {
+        match wipe_mode {
+            WipeMode::Discard => {}
+            WipeMode::ReplaceState => {
+                state.wipe_path.clear();
                 state
-                    .path_scratch
-                    .loop_wipe
-                    .extend(points.iter().skip(skip).map(|&(x, y)| arc::Point {
+                    .wipe_path
+                    .extend(points.iter().rev().map(|&(x, y)| arc::Point {
                         x: geometry.scale.unscale(x),
                         y: geometry.scale.unscale(y),
                     }));
+            }
+            WipeMode::AppendLoop => {
+                if let Some(&(fx, fy)) = points.first() {
+                    let first = arc::Point {
+                        x: geometry.scale.unscale(fx),
+                        y: geometry.scale.unscale(fy),
+                    };
+                    let skip = usize::from(state.path_scratch.loop_wipe.last() == Some(&first));
+                    state
+                        .path_scratch
+                        .loop_wipe
+                        .extend(points.iter().skip(skip).map(|&(x, y)| arc::Point {
+                            x: geometry.scale.unscale(x),
+                            y: geometry.scale.unscale(y),
+                        }));
+                }
             }
         }
     }

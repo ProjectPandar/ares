@@ -65,7 +65,9 @@ pub(super) fn emit(
         }
         state.adaptive_pa_flow = None;
         state.adaptive_pa_emitted = false;
-        state.wipe_path = wipe_points(&scarf.wipe_paths, geometry);
+        if state.options.wipe {
+            state.wipe_path = wipe_points(&scarf.wipe_paths, geometry);
+        }
         wipe_inward::finish_loop(
             output,
             (
@@ -139,8 +141,10 @@ pub(super) fn emit(
     }
     state.adaptive_pa_flow = None;
     state.adaptive_pa_emitted = false;
-    state.wipe_path.clear();
-    std::mem::swap(&mut state.wipe_path, &mut state.path_scratch.loop_wipe);
+    if state.options.wipe {
+        state.wipe_path.clear();
+        std::mem::swap(&mut state.wipe_path, &mut state.path_scratch.loop_wipe);
+    }
     wipe_inward::finish_loop(
         output,
         (

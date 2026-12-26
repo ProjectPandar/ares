@@ -78,13 +78,15 @@ pub(in crate::project_slice::gcode_emit) fn emit_brim_loop(
         // the loop's paths FORWARD (no reverse) — the brim retract's wipe
         // walks the ring from the seam. `path::emit` stored the reversed
         // per-path list; overwrite with the pre-clip split in order.
-        state.wipe_path = split
-            .iter()
-            .map(|point| arc::Point {
-                x: geometry.scale.unscale(point.0 - offset.0),
-                y: geometry.scale.unscale(point.1 - offset.1),
-            })
-            .collect::<Vec<_>>();
+        if state.options.wipe {
+            state.wipe_path = split
+                .iter()
+                .map(|point| arc::Point {
+                    x: geometry.scale.unscale(point.0 - offset.0),
+                    y: geometry.scale.unscale(point.1 - offset.1),
+                })
+                .collect::<Vec<_>>();
+        }
         state.adaptive_pa_flow = None;
         state.adaptive_pa_emitted = false;
         return Ok(());
@@ -216,6 +218,8 @@ pub(in crate::project_slice::gcode_emit) fn emit_skirt_loop(
     state.adaptive_pa_emitted = false;
     // `GCode.cpp:5979-5991` stores loop wipe paths forward so the wipe
     // wraps from the loop end back toward the path start.
-    state.wipe_path.reverse();
+    if state.options.wipe {
+        state.wipe_path.reverse();
+    }
     Ok(())
 }
