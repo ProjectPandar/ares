@@ -1,5 +1,6 @@
 //! `GCodeProcessor::process_filament_change` timing state, independent of the writer.
 
+use super::motion_util::is_command;
 use super::{super::hybrid::ExportDiagnostics, GCodeFlavor, ProcessorConfig};
 
 pub(super) struct FilamentChange<'a> {
@@ -142,7 +143,7 @@ impl<'a> FilamentChange<'a> {
 /// `stoi` skips leading whitespace and one optional sign and tolerates
 /// trailing junk, and ids outside `[0, filaments_count)` select nothing.
 fn m1020_filament(command: &str, code: &str, count: usize) -> Option<usize> {
-    if command != "M1020" || code.len() <= 5 {
+    if !is_command(command, "M1020") || code.len() <= 5 {
         return None;
     }
     let rest = code.get(7..)?.trim_start();
@@ -203,8 +204,7 @@ impl ToolCommands {
         }
         let id = digits[..end].parse::<u32>().unwrap_or(0);
         if id <= 254 && (id as usize) < self.count {
-            // Preserve the estimator's uppercase-only selection for valid changes.
-            return command.starts_with('T').then_some(id as usize);
+            return Some(id as usize);
         }
         if let Some(diagnostics) = diagnostics
             && !matches!(
@@ -246,5 +246,6 @@ pub(super) fn unloads_filament(code: &str) -> bool {
         .next()
         .unwrap_or_default();
     let mut words = code.split([' ', '\t']).filter(|word| !word.is_empty());
-    words.next() == Some("M702") && words.any(|word| word.starts_with('C'))
+    words.next().is_some_and(|word| is_command(word, "M702"))
+        && words.any(|word| word.starts_with('C'))
 }
