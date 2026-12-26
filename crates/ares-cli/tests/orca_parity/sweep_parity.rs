@@ -201,6 +201,9 @@ mod hilbert_change_layer_retract;
 #[path = "sweep_parity/archimedean_arc_fitting.rs"]
 mod archimedean_arc_fitting;
 
+#[path = "sweep_parity/internal_bridge_nofilter.rs"]
+mod internal_bridge_nofilter;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
