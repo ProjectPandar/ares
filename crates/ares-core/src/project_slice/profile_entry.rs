@@ -152,7 +152,7 @@ pub(super) type BedReductionCallback<'a> = Option<&'a dyn Fn([i32; 3], [i32; 3])
 pub(super) fn prepare_profile_slice(
     project: &mut ProjectSource<'_>,
     profile: ProfileInput<'_>,
-    upward_report: Option<&mut Vec<String>>,
+    mut report: Option<&mut crate::SlicedPlate>,
     (cli_manual_filament_check, reuse_shared, slicedata_load): (
         bool,
         bool,
@@ -170,7 +170,7 @@ pub(super) fn prepare_profile_slice(
     } = load_profile_slice(
         project,
         profile,
-        upward_report,
+        report.as_deref_mut().map(|r| &mut r.upward_machines),
         (false, None, false),
         bed_reduction,
     )?;
@@ -197,7 +197,7 @@ pub(super) fn prepare_profile_slice(
             .full_fff_config
             .is_none()
             .then_some((&preparation, project.overrides)),
-        (cancel, reuse_shared, slicedata_load),
+        (cancel, reuse_shared, slicedata_load, report),
     )
 }
 

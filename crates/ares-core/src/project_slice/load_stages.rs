@@ -40,9 +40,7 @@ pub(super) fn prepare_post_closing(
                 profile_entry::prepare_profile_slice(
                     &mut source,
                     profile,
-                    report
-                        .as_deref_mut()
-                        .map(|report| &mut report.upward_machines),
+                    report.as_deref_mut(),
                     (cli_manual_filament_check, reuse_shared, slicedata_load),
                     (cancel, bed_reduction),
                 )?
@@ -51,7 +49,7 @@ pub(super) fn prepare_post_closing(
                     *source,
                     (cli_manual_filament_check, reuse_shared),
                     cancel,
-                    slicedata_load,
+                    (slicedata_load, report.as_deref_mut()),
                     bed_reduction,
                 )?
             };

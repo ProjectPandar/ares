@@ -354,7 +354,21 @@ fn prepare_plates(
                     ..Default::default()
                 },
                 Some((&loaded.preparation, overrides)),
-                |_| {},
+                |plate_project| {
+                    // `OrcaSlicer.cpp:6925-6932`: populate `sliced_info` print summary
+                    // fields from `m_print_config` after volume/triangle checks, before
+                    // `Print::apply`, `Print::validate`, and `Print::empty()` (`:7047-7055`).
+                    let process = &plate_project.settings().process;
+                    let report = SlicedPlate {
+                        layer_height: f64::from(process.object.layer_height.0 as f32),
+                        wall_loops: process.region.wall_loops.0,
+                        sparse_infill_density: f64::from(
+                            process.region.sparse_infill_density.0 as f32,
+                        ),
+                        ..Default::default()
+                    };
+                    progress(plate, Some(&report));
+                },
             )?;
             let mut report = SlicedPlate::default();
             state.report(&mut report);
