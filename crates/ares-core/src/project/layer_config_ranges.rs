@@ -66,6 +66,7 @@ pub struct LayerConfigRange {
     max_z: f64,
     layer_height: Option<OrcaFloat>,
     region_overrides: RegionOptionOverrides,
+    other_options: BTreeMap<String, String>,
 }
 
 impl LayerConfigRange {
@@ -82,6 +83,7 @@ impl LayerConfigRange {
         }
         let mut layer_height = None;
         let mut region_overrides = RegionOptionOverrides::default();
+        let mut other_options = BTreeMap::new();
         for (key, value) in options {
             if key == "layer_height" {
                 let mut object_overrides = ObjectOptionOverrides::default();
@@ -93,13 +95,13 @@ impl LayerConfigRange {
                     substitutions.as_deref_mut(),
                 )?;
                 layer_height = object_overrides.layer_height;
-            } else {
-                deserialize_region_model_field(
-                    key,
-                    value,
-                    &mut region_overrides,
-                    substitutions.as_deref_mut(),
-                )?;
+            } else if let Some((key, value)) = deserialize_region_model_field(
+                key,
+                value,
+                &mut region_overrides,
+                substitutions.as_deref_mut(),
+            )? {
+                other_options.insert(key, value);
             }
         }
         Ok(Self {
@@ -107,6 +109,7 @@ impl LayerConfigRange {
             max_z,
             layer_height,
             region_overrides,
+            other_options,
         })
     }
 
@@ -136,6 +139,11 @@ impl LayerConfigRange {
         &self,
     ) -> Result<BTreeMap<String, String>, crate::options::ConfigValueError> {
         let mut options = crate::options::collect_option_entries(&self.region_overrides)?;
+        options.extend(
+            self.other_options
+                .iter()
+                .map(|(key, value)| (key.clone(), value.clone())),
+        );
         if let Some(layer_height) = self.layer_height {
             options.insert(
                 "layer_height".to_owned(),
