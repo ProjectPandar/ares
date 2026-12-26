@@ -224,58 +224,9 @@ fn handle_legacy_token(opt_key: &mut String, value: &mut String, migrate_feature
         "ixex_carriage_width_x" => *opt_key = "imex_nozzle_clearance_x".to_owned(),
         "ixex_carriage_width_y" => *opt_key = "imex_nozzle_clearance_y".to_owned(),
         key if key.starts_with("ixex_") => opt_key.replace_range(.."ixex_".len(), "imex_"),
-        key if is_obsolete_legacy_key(key) => opt_key.clear(),
+        key if is_obsolete_input(key) => opt_key.clear(),
         _ => {}
     }
-}
-
-/// `PrintConfig.cpp:8262-8288` obsolete-key set: these entries are dropped.
-fn is_obsolete_legacy_key(key: &str) -> bool {
-    matches!(
-        key,
-        "acceleration"
-            | "scale"
-            | "rotate"
-            | "duplicate"
-            | "duplicate_grid"
-            | "bed_size"
-            | "print_center"
-            | "g0"
-            | "wipe_tower_per_color_wipe"
-            | "support_sharp_tails"
-            | "support_remove_small_overhangs"
-            | "support_with_sheath"
-            | "tree_support_collision_resolution"
-            | "tree_support_with_infill"
-            | "max_volumetric_speed"
-            | "max_print_speed"
-            | "support_closing_radius"
-            | "remove_freq_sweep"
-            | "remove_bed_leveling"
-            | "remove_extrusion_calibration"
-            | "support_transition_line_width"
-            | "support_transition_speed"
-            | "bed_temperature"
-            | "bed_temperature_initial_layer"
-            | "can_switch_nozzle_type"
-            | "can_add_auxiliary_fan"
-            | "extra_flush_volume"
-            | "spaghetti_detector"
-            | "adaptive_layer_height"
-            | "z_hop_type"
-            | "z_lift_type"
-            | "bed_temperature_difference"
-            | "long_retraction_when_cut"
-            | "retraction_distance_when_cut"
-            | "internal_bridge_support_thickness"
-            | "top_area_threshold"
-            | "reduce_wall_solid_infill"
-            | "filament_load_time"
-            | "filament_unload_time"
-            | "smooth_coefficient"
-            | "overhang_totally_speed"
-            | "overhang_speed_classic"
-    )
 }
 
 /// `PrintConfig.cpp:9844-9854` runs `handle_legacy` on each sub-key and
