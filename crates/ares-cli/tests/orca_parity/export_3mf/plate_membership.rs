@@ -7,6 +7,9 @@ use crate::{
     runner::{repo_root, stages},
 };
 
+#[path = "plate_membership/empty_plate_recenter.rs"]
+mod empty_plate_recenter;
+
 const MODEL_SETTINGS: &str = "Metadata/model_settings.config";
 const PROJECT_SETTINGS: &str = "Metadata/project_settings.config";
 

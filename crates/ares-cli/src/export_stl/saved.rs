@@ -93,6 +93,9 @@ pub(super) fn export(
         Err(error @ SliceError::MixedFilamentInvalid { .. }) => {
             return Err(mixed_filament_load_failure(error, report, upward));
         }
+        Err(error @ SliceError::MachineSwitchDefaultProcess { .. }) => {
+            return Err(failed(error).with_upward_report(upward));
+        }
         Err(error) if loaded.is_some() => return Ok(Err(error)),
         Err(error) => return Err(failed(error)),
     };

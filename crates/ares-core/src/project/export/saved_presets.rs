@@ -183,6 +183,12 @@ impl<'a> CliUnsliced3mf<'a> {
             }
             let recoloured = flush_matrix::recoloured(loaded.project(), overrides)?;
             let regenerate_thumbnails = loaded.project().is_pre_1_5_9_project();
+            // OrcaSlicer.cpp:3512 refreshes a project without settings, too.
+            let no_presets = NativeRefreshPresets::default();
+            let refresh = refresh.or(
+                (uptodate && catalog.is_none() && loaded.is_bbl_family_3mf())
+                    .then_some(&no_presets),
+            );
             let retained = refresh.map(|presets| {
                 ProjectPresetRefresh::native(presets, skip_modified_gcodes)
                     .with_cli_uptodate(uptodate)
@@ -219,11 +225,6 @@ impl<'a> CliUnsliced3mf<'a> {
         } else {
             None
         };
-        let filename = self
-            .many
-            .as_ref()
-            .and_then(|many| many.first())
-            .map_or(self.filename, |(_, name)| *name);
         let options = geometry::PlainLoadOptions {
             allow_rotations: arrange.2,
             arrange_forced: arrange.0,
@@ -234,37 +235,28 @@ impl<'a> CliUnsliced3mf<'a> {
             repair: self.repair,
             transforms: &self.transforms,
             ensure_on_bed: self.ensure_on_bed,
+            uptodate,
         };
         let loaded = if let Some(many) = self.many.as_ref() {
             geometry::load_many_with_presets(many, options, &presets, overrides)?
         } else {
             geometry::load_with_presets(self.input, self.filename, options, &presets, overrides)?
         };
-        let (objects, embedded, project_presets) =
-            (loaded.objects, loaded.embedded, loaded.project_presets);
-        // A plain `.3mf` with no embedded record (no settings member and
-        // no root metadata) and no preset files completes an empty config
-        // from defaults (OrcaSlicer.cpp:4255-4256 after the bbs_3mf.cpp:2042
-        // branch is skipped); supplied presets and STL inputs keep the
-        // CLI-preset path below.
-        let has_3mf = self.many.as_ref().map_or_else(
-            || filename.to_ascii_lowercase().ends_with(".3mf"),
-            |many| {
-                many.iter()
-                    .any(|(_, name)| name.to_ascii_lowercase().ends_with(".3mf"))
-            },
-        );
-        let defaults = embedded.is_none()
-            && presets.settings.is_empty()
-            && presets.filaments.is_empty()
-            && has_3mf;
-        let (settings, mut loaded_metadata) = match saved_settings {
-            Some(settings) => (settings, BTreeMap::new()),
-            None => resolve_plain_settings(
-                embedded,
-                defaults,
-                (&presets, overrides),
-                (loaded_filament_count, uptodate),
+        let (objects, project_presets) = (loaded.objects, loaded.project_presets);
+        let (embedded, bbl_family, mut loaded_metadata) = match loaded.embedded {
+            Some(embedded) => (embedded.settings, embedded.bbl_family, embedded.metadata),
+            None => (None, false, BTreeMap::new()),
+        };
+        // Without a settings member (bbs_3mf.cpp:2042) and preset files the
+        // empty config is completed from defaults (OrcaSlicer.cpp:4255-4256).
+        let settings = match saved_settings.or(loaded.settings) {
+            Some(settings) => settings,
+            None => project_settings::write_embedded(
+                embedded.unwrap_or_default(),
+                bbl_family,
+                overrides,
+                loaded_filament_count,
+                uptodate,
             )?,
         };
         loaded_metadata.extend(self.model_metadata.iter().cloned());
@@ -344,49 +336,4 @@ impl<'a> CliUnsliced3mf<'a> {
             },
         )
     }
-}
-
-fn resolve_plain_settings(
-    embedded: Option<geometry::load::PlainEmbedded>,
-    defaults: bool,
-    (presets, overrides): (&LoadSettingsRequest<'_>, &ConfigOverrides),
-    (loaded_filament_count, uptodate): (usize, bool),
-) -> Result<(Vec<u8>, BTreeMap<String, String>), SliceError> {
-    let Some(embedded) = embedded else {
-        let settings = if defaults {
-            project_settings::write_embedded(
-                crate::project::raw_settings::ProjectSettingsRaw::default(),
-                false,
-                overrides,
-                0,
-                uptodate,
-            )?
-        } else {
-            project_settings::write(presets)?
-        };
-        return Ok((settings, BTreeMap::new()));
-    };
-    let settings = match embedded.settings {
-        Some(settings) => project_settings::write_embedded(
-            settings,
-            embedded.bbl_family,
-            overrides,
-            loaded_filament_count,
-            uptodate,
-        )?,
-        // No settings member was loaded (bbs_3mf.cpp:2042 branch skipped):
-        // the empty config is completed from defaults (OrcaSlicer.cpp:4255-4256)
-        // unless preset files were supplied, which keep the CLI-preset path.
-        None if presets.settings.is_empty() && presets.filaments.is_empty() => {
-            project_settings::write_embedded(
-                crate::project::raw_settings::ProjectSettingsRaw::default(),
-                embedded.bbl_family,
-                overrides,
-                0,
-                uptodate,
-            )?
-        }
-        None => project_settings::write(presets)?,
-    };
-    Ok((settings, embedded.metadata))
 }
