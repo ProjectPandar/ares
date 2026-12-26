@@ -103,11 +103,6 @@ impl Catalog {
         // Each filament keeps its own merged raw for the 3MF per-slot overlay
         // (`OrcaSlicer.cpp:3301` set_at per loaded filament index).
         let mut filament_raws = Vec::with_capacity(selection.filaments().len());
-        let keep_raw = |key: &str| {
-            !dense_cli_stl
-                || (key != super::cli_slots::SELF_INDEX
-                    && !crate::filament_options_with_variant().contains(&key))
-        };
         let filaments = selection
             .filaments()
             .iter()
@@ -132,11 +127,10 @@ impl Catalog {
                     // OrcaSlicer.cpp:3625-3635.
                     insert_default_options(&mut filament_raw, &["filament_extruder_variant"]);
                 }
-                if sparse_slots.is_none() {
+                if sparse_slots.is_none() && !dense_cli_stl {
                     raw.extend(
                         filament_raw
                             .entries()
-                            .filter(|(key, _)| keep_raw(key))
                             .map(|(key, value)| (key.clone(), value.clone())),
                     );
                 }

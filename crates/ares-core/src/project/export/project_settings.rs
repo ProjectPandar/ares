@@ -23,7 +23,7 @@ pub(super) fn write(request: &LoadSettingsRequest<'_>) -> Result<Vec<u8>, SliceE
         "printer_technology".to_owned(),
         RawConfigValue::Text("FFF".to_owned()),
     );
-    let (materialized, settings) = crate::project::load::materialize_embedded(
+    let (materialized, mut settings) = crate::project::load::materialize_embedded(
         raw.clone(),
         &crate::ConfigOverrides::default(),
     )?;
@@ -38,6 +38,10 @@ pub(super) fn write(request: &LoadSettingsRequest<'_>) -> Result<Vec<u8>, SliceE
             .unwrap_or(1);
         raw.insert_strings("flush_volumes_matrix", &vec!["0".to_owned(); nozzles]);
         resize_flush_vectors(&mut raw, 1, nozzles);
+    } else if filament_count > 1 {
+        prepare_unsliced_flush(&mut settings, &mut raw, request.overrides)?;
+        let old = raw.get("filament_is_mixed").map_or(0, RawConfigValue::len);
+        crate::project::domain::resize_mixed_filament_metadata(&mut raw, old, filament_count);
     }
     complete_preset_groups(&mut raw, filament_count);
     if !raw.contains_key("print_compatible_printers") {
@@ -134,7 +138,17 @@ pub(super) fn unsliced_stl_settings(
     }
 
     let mut settings = project.settings().clone();
-    if let Some(grown) = flush_matrix::prepare_palette(&mut settings, &raw, None)? {
+    prepare_unsliced_flush(&mut settings, &mut raw, overrides)?;
+    normalize_export_settings(&mut raw);
+    Ok(raw)
+}
+
+fn prepare_unsliced_flush(
+    settings: &mut crate::ProjectSettings,
+    raw: &mut ProjectSettingsRaw,
+    overrides: &crate::ConfigOverrides,
+) -> Result<(), SliceError> {
+    if let Some(grown) = flush_matrix::prepare_palette(settings, raw, None)? {
         raw.insert_strings(
             "filament_colour",
             &settings.filament.gcode.filament_colour.0,
@@ -144,13 +158,14 @@ pub(super) fn unsliced_stl_settings(
             raw.remove("filament_map");
         }
         let context = flush_matrix::PreparationContext::without_saved_project(overrides);
-        flush_matrix::rebuild_matrix(&mut settings, &raw, &context, overrides, grown)?;
+        flush_matrix::rebuild_matrix(settings, raw, &context, overrides, grown)?;
         let matrix = settings
             .project
             .print
             .flush_volumes_matrix
             .0
-            .into_iter()
+            .iter()
+            .copied()
             .map(format_number)
             .collect::<Vec<_>>();
         raw.insert_strings("flush_volumes_matrix", &matrix);
@@ -159,13 +174,12 @@ pub(super) fn unsliced_stl_settings(
             .print
             .flush_multiplier
             .0
-            .into_iter()
+            .iter()
             .map(|value| format_number(value.0))
             .collect::<Vec<_>>();
         raw.insert_strings("flush_multiplier", &multiplier);
     }
-    normalize_export_settings(&mut raw);
-    Ok(raw)
+    Ok(())
 }
 
 mod presets;

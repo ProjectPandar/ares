@@ -53,6 +53,7 @@ mod preset_refresh;
 mod print_info;
 mod profile_input;
 pub(crate) use profile_input::SavedCliBed;
+pub(in crate::project) use profile_input::resize_mixed_filament_metadata;
 mod purge_mode;
 pub(crate) mod stl_units;
 mod volume_offsets;

@@ -19,6 +19,14 @@ pub(super) fn merge_dense_variants(
     filaments: &[ProjectSettingsRaw],
 ) -> Result<(), SliceError> {
     let count = filaments.len();
+    for (slot, source) in filaments.iter().enumerate() {
+        for (key, _) in source.entries() {
+            if is_skipped_non_variant(key) {
+                continue;
+            }
+            merge_non_variant_slot(raw, source, key, slot)?;
+        }
+    }
     let ownership = vector(raw, SELF_INDEX)?;
     let (mut merged, widths) = prepare_old_variants(raw, filaments, ownership)?;
     let mut self_index = Vec::new();
@@ -246,6 +254,48 @@ fn merge_option(
         destination.resize(destination.len().max(slot + 1), seed);
         destination[slot] = first;
     }
+    raw.insert(key.to_owned(), RawConfigValue::List(destination));
+    Ok(())
+}
+
+fn is_skipped_non_variant(key: &str) -> bool {
+    matches!(
+        key,
+        SELF_INDEX
+            | VARIANT
+            | "compatible_prints"
+            | "compatible_printers"
+            | "model_id"
+            | "dev_model_name"
+            | "filament_settings_id"
+            | "filament_ids"
+    ) || key.starts_with("filament_dev_")
+        || filament_options_with_variant().contains(&key)
+}
+
+fn merge_non_variant_slot(
+    raw: &mut ProjectSettingsRaw,
+    source: &ProjectSettingsRaw,
+    key: &str,
+    slot: usize,
+) -> Result<(), SliceError> {
+    let Some(definition) = option_definition(key) else {
+        return Ok(());
+    };
+    let values = vector(source, key)?;
+    let Some(first) = values.first().cloned() else {
+        return Ok(());
+    };
+    let mut destination = vector(raw, key)?;
+    if destination.is_empty() {
+        destination = decode_vector(definition.kind, definition.default_wire_value)?;
+    }
+    let Some(seed) = destination.first().cloned() else {
+        return Ok(());
+    };
+    // Config.hpp:451-472: set_at(src, slot, 0) grows from element 0 and writes slot.
+    destination.resize(destination.len().max(slot + 1), seed);
+    destination[slot] = first;
     raw.insert(key.to_owned(), RawConfigValue::List(destination));
     Ok(())
 }

@@ -66,8 +66,9 @@ pub(crate) fn export_settings(
     // identity, compatibility list, and system diffs (`OrcaSlicer.cpp:2084-2135,
     // 2205-2374,3202-3206,3372-3385`).
     let names = load_settings_preset_names(request, &catalog, true)?;
+    let sparse = request.filaments.iter().any(|file| file.label.is_empty());
     let (composed, loaded_indices, filament_different) =
-        compose_with_project(request, None, catalog, (false, false, false))?;
+        compose_with_project(request, None, catalog, (true, sparse, false))?;
     let mut raw = composed.raw;
     if let Some(machine) = &names.machine {
         raw.insert(
