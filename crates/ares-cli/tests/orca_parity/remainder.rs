@@ -29,5 +29,7 @@ mod inspect_mesh_geometry;
 mod inspect_mesh_planes;
 #[path = "mstpp_routes.rs"]
 mod mstpp_routes;
+#[path = "raft_skirt_over_raft_speed.rs"]
+mod raft_skirt_over_raft_speed;
 #[path = "uptodate_saved_matrix.rs"]
 mod uptodate_saved_matrix;
