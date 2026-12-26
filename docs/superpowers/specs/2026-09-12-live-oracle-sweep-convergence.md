@@ -7043,7 +7043,7 @@ Remaining 26→38 residual: propagated trees arrive at lower layers as **root-on
 Applied + verified (ares-core suite 6993/6993 green, `e41df7fb`):
 - P0 `layer_geom.rs` grounding-path borrow panic — `root_p`/`last_grounding` copied to locals before `add_child_node`'s `borrow_mut`.
 - `gyroid_optimized` — `GyroidField` now gets mm `z` (was scale-domain) and the real planned `layer.height` (was combined `flow.height`); gate removed from emit + sparse-anchoring arms.
-- `LOCATOR_CELL_SIZE` now `locator_cell_size(scale)` = `scaled<coord_t>(4.)` (4e6 Normal / 400k LargeBed) threaded through `Layer`/`Generator`/`to_grid_point`.
+- `LOCATOR_CELL_SIZE` now `locator_cell_size(scale)` = `scaled<coord_t>(4.)` (4e6 on the single 1e-6 scale; ARD-0130) threaded through `Layer`/`Generator`/`to_grid_point`.
 - `tree_node` pruning endpoint — displacement vector component-truncated then `b + disp` (was `b + disp` rounded; upstream `TreeNode.cpp:338` `b + disp.cast<coord_t>`).
 - Lightning anchoring — `multiline_fill` applied (upstream `FillLightning.cpp:20`).
 - Sweep — `provably_legal` cleared when `ARES_OPTION_VALUES` filters a domain; `domains.rs` no longer clamps percent-max by `max_literal`, and `coFloatOrPercent` emits an absolute-literal seeded case.

@@ -123,7 +123,7 @@ for source splitting.
 
 TDD must freeze exact no-collision allocation retention, boundary-allocation
 retention on collision, first-collision ownership, composer-order break, spacing
-cast/promotion for Normal and LargeBed scales, exact expansion input,
+cast/promotion on the single 1e-6 coordinate scale (ARD-0130), exact expansion input,
 intersection subject/clip roles, discarded intersection geometry, actual
 production Clipper and O53 behavior, empty completed history, empty initial
 geometry, natural range errors, injected competing-error precedence,

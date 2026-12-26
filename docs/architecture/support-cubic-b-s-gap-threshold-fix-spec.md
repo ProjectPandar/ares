@@ -22,7 +22,7 @@ FillContext; replace only this incorrect threshold conversion with literal
 Keep the existing strict `gap > connect_epsilon` comparison, max-absolute gap,
 slot/address/traversal order, flush/update logic and constructor carrier.
 No rescaling of1000 to a physical distance: upstream keeps the literal in
-the active domain, including its large-printer SCALING_FACTOR setting.
+the active domain, on the single 1e-6 SCALING_FACTOR scale (ARD-0130).
 No helper extraction, API/option change, guard, suppression or fallback.
 This is shared Adaptive/Support Filler behavior; no fixture/pattern predicate.
 

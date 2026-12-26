@@ -79,8 +79,8 @@ fn normalize_precise_polygon(points: &mut Vec<Point>) {
 pub(super) const MACHINE_PRECISION_SQUARED: f64 = 2.5;
 
 /// Snapping radius for point insertion, shared by every rule that must
-/// match insertion. Deliberately in scaled units (1 um by default, 10 um
-/// on large beds). (`PreciseSeam.cpp:75-77`.)
+/// match insertion. Deliberately in scaled units (1 um on the single 1e-6
+/// coordinate scale; ARD-0130). (`PreciseSeam.cpp:75-77`.)
 pub(super) const TOLERANCE_LINEAR: i64 = 1000;
 pub(super) const TOLERANCE_SQUARED: i64 = TOLERANCE_LINEAR * TOLERANCE_LINEAR;
 

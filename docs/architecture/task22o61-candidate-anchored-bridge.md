@@ -99,7 +99,7 @@ remain required.
 
 Behavioral RED failed 0/5; GREEN plus real-KSR provenance pass 9/9. A removed
 repeatable source-derived driver freezes anchor append/line order and exact
-Normal/LargeBed `scale_(10)` bits. Driver source/binary/output SHA-256 values are
+the single 1e-6 scale's `scale_(10)` bits (ARD-0130). Driver source/binary/output SHA-256 values are
 `e6710df487466d3258790f6be55782990554fc5034920add69892a555dd85a78`,
 `edfcb578e3b9ee43ed7490119734f36fdd051e15cc9a23174c00c590f51087ad`, and
 `1b5db0f377afd362e0dff95e45a97f1190cc07990dfa97343059e6706e1fc6d8`;

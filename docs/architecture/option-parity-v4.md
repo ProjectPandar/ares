@@ -2056,8 +2056,8 @@ and the source's closure-before-attachment and conditional 30% branch order.
 Coordinate differences, cell arithmetic, and area intermediates widen before
 subtraction, addition, or squaring. The upstream 2 mm repair threshold is not
 a 3MF Option: production scales it through the request-local
-`CoordinateScale` already selected from the resolved 3MF `printable_area`,
-yielding 2,000,000 normal units or 199,999 large-bed units. Junction omission,
+`CoordinateScale` on the single 1e-6 coordinate scale (ARD-0130), yielding
+2,000,000 units. Junction omission,
 nonzero bridge retention, changed-end reinsertion, and reversal/orientation
 gates follow the fixed source.
 
@@ -2194,7 +2194,8 @@ resolves `slice_closing_radius=0.049` and normal scale, yielding
 `+49000/-49000` and `offset2_ex(..., Miter, 3.0)`. Zero or f32-underflow radii
 move the owned records unchanged; invalid external values and scaled overflow
 are rejected at the Option boundary. Archive mutations cover process-base and
-object-override precedence, large-bed scale, and non-integer float values.
+object-override precedence, the single coordinate scale (ARD-0130), and
+non-integer float values.
 Synthetic owned-stage vectors separately cover reversed object association,
 empty layers, and metadata retention without a fixture identity branch.
 
@@ -2261,7 +2262,7 @@ The only new runtime input is the already resolved
 `0.001` return before geometry traversal. Larger values select fixed
 `0.0025 mm`, evaluated as `f64` division by the existing coordinate-scale
 factor, narrowed to `f32`, then promoted to `f64`. The exact tolerance is
-therefore `2500.0` at Normal scale and `250.0` at LargeBed scale. The private
+therefore `2500.0` at the single 1e-6 coordinate scale (ARD-0130). The private
 project stage runs after Task 22H for every retained slicing mode and walks
 object, volume, layer, then each source ExPolygon independently. It changes
 only each layer's ExPolygon vector; plans, volume identity, layer mode, source
@@ -2912,7 +2913,7 @@ Task 22O.15 advances the fixed source boundary through
 typed `RegionOptions.infill_wall_overlap` and
 `top_bottom_infill_wall_overlap`. Whole-project numeric preflight preserves
 the source signed half operations and the full unscale/percent/scale
-conversion sequence at Normal and LargeBed scales. O15 uses raw
+conversion sequence on the single 1e-6 coordinate scale (ARD-0130). O15 uses raw
 `m_scaled_resolution`, not O1's arc-fitting-adjusted tolerance.
 
 The sibling geometry helper implements reached `ExPolygon::simplify_p` flat
@@ -3223,9 +3224,8 @@ checksum `-41564956609250807593946297629749369320`, totals
 `-167664109034474951983490568976349754300`, and ordered event totals
 `[259, 259, 259, 632, 66, 80, 80, 259]` for neighbor intersection, closing
 grow, closing shrink, candidate scan, visibility difference, candidate
-expansion, protection difference, and empty gate. The LargeBed scale witness is
-`[1221399551, 150000, 1209170944, 799999, 1229148144, 1365946746,
-1385985605, 4621819117588971520]`, retaining truncating `scaled(8.0) = 799999`.
+expansion, protection difference, and empty gate. The single 1e-6 coordinate lattice (ARD-0130) uses the normal-scale
+witness; the old dynamic LargeBed witness is gone.
 
 The exact next rewrite boundary is
 `intersection_ex(polygonsInternal, regularized_shell)` at
@@ -3426,7 +3426,8 @@ returned directly.
 
 Twenty-one O27-focused tests freeze six end-type cases, five bit-exact
 parameter cases, nine propagation cases, and the bbox constructor. They cover
-Normal and LargeBed scales, open/closed/multi-step complete paths, holes,
+the single 1e-6 coordinate scale (ARD-0130), open/closed/multi-step complete
+paths, holes,
 contiguous and separated groups, strict bbox truncation, Positive versus
 NonZero, clockwise sign/reversal, and three range-failure sites. ARD-0024
 remains accepted and unchanged.
@@ -3493,8 +3494,8 @@ unchanged O27 propagation. The scalar wrapper builds once and delegates once,
 using the same retained explicit `CoordinateScale`.
 
 Complete composition evidence includes the compact and sorted/unsorted ordered
-vectors and full scalar polygons with 16 Normal-scale points and 128
-LargeBed-scale points. The scalar wrapper makes exactly one scalar
+vectors and full scalar polygons with 16 points on the single 1e-6 coordinate
+scale (ARD-0130; the old 128 LargeBed-scale points are gone); the scalar wrapper makes exactly one scalar
 builder call followed by exactly one parameter-wrapper call. The frozen
 six-argument scalar signature has one function-scoped, reasoned
 `#[expect(clippy::too_many_arguments)]` because the workspace threshold is five;
@@ -3756,9 +3757,9 @@ raw ExPolygon plus already-resolved source-typed fields and explicit
 clipping, strict filtering, O44 connection, and rotate-back. The legacy
 `infills` scaffold remains an uncalled compatibility shell.
 
-Exact public Orca, raw-pattern-order, and arithmetic harnesses cover both
-scales and source arithmetic/order. The LargeBed fixture correction preserves
-`scaled<coord_t>` truncation toward zero, and all four LargeBed cases pass.
+Exact public Orca, raw-pattern-order, and arithmetic harnesses cover the single
+1e-6 coordinate scale (ARD-0130) and source arithmetic/order. The remaining
+cases preserve `scaled<coord_t>` truncation toward zero.
 Reversible arithmetic/composition/f32-repeat-ratio mutants are covered.
 
 This dependency does not consume O43 or create a public prepared checkpoint.
