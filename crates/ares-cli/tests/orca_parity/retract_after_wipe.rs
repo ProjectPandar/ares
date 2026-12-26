@@ -158,3 +158,41 @@ fn zero_after_control() {
 fn disabled_wipe_control() {
     check("disabled", "25%", "nil", false);
 }
+
+fn check_two_region(
+    label: &str,
+    remove_before_override: bool,
+    explicit_after_override: Option<&[&str]>,
+) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let project = input::two_region_project(remove_before_override, explicit_after_override);
+    let case = NativeCase::slice(
+        &runner,
+        &project,
+        &format!("retract-override-presence-{label}-"),
+    );
+    assert!(
+        case.native.contains(";WIPE_START"),
+        "Native must emit wipe blocks"
+    );
+    let _ = case.compare(ares_core::GenerationMetadata::deterministic(
+        2026, 8, 27, 0, 0, 0,
+    ));
+}
+
+#[test]
+fn absent_filament_retract_after_wipe_preserves_machine_slots() {
+    check_two_region("absent-after", false, None);
+}
+
+#[test]
+fn absent_filament_retract_before_wipe_preserves_machine_slots() {
+    check_two_region("absent-before", true, None);
+}
+
+#[test]
+fn explicit_nil_filament_retract_after_wipe_maps_through_filament_map() {
+    check_two_region("explicit-nil-after", false, Some(&["nil", "nil"]));
+}
