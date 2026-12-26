@@ -66,6 +66,8 @@ mod stock_presets;
 mod stock_presets_ordered;
 #[path = "cli_slice_plates/thumbnails_override.rs"]
 mod thumbnails_override;
+#[path = "cli_slice_plates/tree_support_plate_origin.rs"]
+mod tree_support_plate_origin;
 #[path = "cli_slice_plates/triangle_limit.rs"]
 mod triangle_limit;
 #[path = "cli_slice_plates/validation_diagnostics.rs"]
