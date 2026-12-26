@@ -1,3 +1,4 @@
+import type { WorkerResponse } from "./protocol.js";
 import type { SliceFailure } from "./toolpaths.js";
 
 /** The visible message of an error without a nested `Error:` prefix. */
@@ -16,5 +17,26 @@ export function failureOf(error: unknown): SliceFailure | undefined {
     return JSON.parse(raw) as SliceFailure;
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * Posts a response with optional transferables, falling back to a plain error reply if cloning or
+ * transferring throws so the serialized message queue never rejects permanently.
+ */
+export function postResponse(
+  target: { postMessage(message: WorkerResponse, transfer?: Transferable[]): void },
+  id: number,
+  response: WorkerResponse,
+  transfer: Transferable[],
+): void {
+  try {
+    target.postMessage(response, transfer);
+  } catch (error) {
+    try {
+      target.postMessage({ id, ok: false, error: errorMessage(error) });
+    } catch {
+      // Secondary postMessage failure: keep the message queue alive for subsequent requests.
+    }
   }
 }
