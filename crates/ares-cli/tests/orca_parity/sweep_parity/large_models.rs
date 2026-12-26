@@ -14,12 +14,20 @@ use crate::{
 mod arachne_transition_rest_rounding;
 #[path = "large_models/arachne_zero_min_length_factor.rs"]
 mod arachne_zero_min_length_factor;
+#[path = "large_models/auto_lift_plate_frame_overhang_clip.rs"]
+mod auto_lift_plate_frame_overhang_clip;
+#[path = "large_models/classic_one_wall_first_layer_zero_loops.rs"]
+mod classic_one_wall_first_layer_zero_loops;
+#[path = "large_models/concentric_no_overlap_subject_bbox_clip.rs"]
+mod concentric_no_overlap_subject_bbox_clip;
 #[path = "large_models/gap_fill_loop_start.rs"]
 mod gap_fill_loop_start;
 #[path = "large_models/inward_wipe_direction.rs"]
 mod inward_wipe_direction;
 #[path = "large_models/rectilinear_vertical_line_validation.rs"]
 mod rectilinear_vertical_line_validation;
+#[path = "large_models/region_expansion_wave_seeds_recovery.rs"]
+mod region_expansion_wave_seeds_recovery;
 #[path = "large_models/seam_bvh_centroid.rs"]
 mod seam_bvh_centroid;
 #[path = "large_models/seam_bvh_centroid_rounding.rs"]

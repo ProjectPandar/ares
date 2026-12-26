@@ -8,6 +8,7 @@ pub(super) struct ValidatedClassicConfig {
     pub(super) precise_outer_wall: bool,
     pub(super) detect_overhang_wall: bool,
     pub(super) detect_thin_wall: bool,
+    pub(super) only_one_wall_first_layer: bool,
     pub(super) only_one_wall_top: bool,
     pub(super) gap_infill_speed: f64,
     pub(super) surface_simplify_resolution: f64,
@@ -140,14 +141,10 @@ fn validate_record(
     let mut wall_loops = region.wall_loops.0;
     if region.alternate_extra_wall.0
         && record.layer_id % 2 == 1
+        && !spiral_mode
         && region.sparse_infill_density.0 > 0.0
     {
         wall_loops += 1;
-    }
-    // v2.5.0-beta PerimeterGenerator.cpp:628-631,1540-1556.
-    if region.only_one_wall_first_layer.0 && region.bottom_shell_layers.0 > 0 && first_object_layer
-    {
-        wall_loops = wall_loops.min(1);
     }
     Ok(ValidatedClassicConfig {
         wall_loops,
@@ -155,6 +152,10 @@ fn validate_record(
             && region.wall_sequence == crate::ProcessWallSequence::InnerOuter,
         detect_overhang_wall: region.detect_overhang_wall.0,
         detect_thin_wall: region.detect_thin_wall.0,
+        // v2.5.0-beta PerimeterGenerator.cpp:628-631,1541,1549-1550.
+        only_one_wall_first_layer: region.only_one_wall_first_layer.0
+            && region.bottom_shell_layers.0 > 0
+            && first_object_layer,
         // v2.5.0-beta PerimeterGenerator.cpp:619-622,1540.
         only_one_wall_top: region.only_one_wall_top.0 && region.top_shell_layers.0 > 0,
         // PerimeterGenerator.cpp:829,1505 uses the mapped outer-wall extruder.
