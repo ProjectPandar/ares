@@ -21,6 +21,7 @@ pub(super) struct Input<'a, 'b> {
     pub(super) visit: &'a crate::project_slice::island_print_order::visits::InstanceVisit,
     pub(super) traversal: &'a PreparedPostClassicTraversal,
     pub(super) pass: tool_buckets::Pass,
+    pub(super) purging_finished: bool,
     pub(super) extruder_id: usize,
     pub(super) support_layers: &'a mut [Vec<InstalledSupportLayer>],
     pub(super) raft: &'a Option<super::RaftSchedule>,
@@ -55,6 +56,7 @@ pub(super) fn emit(
         visit,
         traversal,
         pass,
+        purging_finished,
         extruder_id,
         support_layers,
         raft,
@@ -78,6 +80,9 @@ pub(super) fn emit(
         layer_height,
         layer_output_start,
     } = input;
+    if purging_finished {
+        output.extend_from_slice(b"; PURGING FINISHED\n");
+    }
     // GCode.cpp:7817 runs mixed sublayer passes outside the wiping pass loop.
     if bucket.sublayer.is_some() && pass == tool_buckets::Pass::Wiping {
         return Ok(());

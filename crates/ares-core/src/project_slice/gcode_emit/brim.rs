@@ -11,6 +11,12 @@ use crate::{
     project_slice::support_material::InstalledSupportLayer,
 };
 
+struct BrimInputs<'a> {
+    support: &'a [Vec<InstalledSupportLayer>],
+    print_extruders: &'a [usize],
+    mixed_resolution: &'a [(usize, usize)],
+}
+
 impl BrimPlan {
     pub(super) fn generate_all<'a>(
         traversal: &PreparedPostClassicTraversal,
@@ -63,11 +69,11 @@ impl BrimPlan {
             let mut local_islands = Vec::new();
             let result = Self::prepare_area(
                 traversal,
-                (
+                BrimInputs {
                     support,
-                    &print_extruders,
-                    schedule.brim_mixed_resolution(index),
-                ),
+                    print_extruders: &print_extruders,
+                    mixed_resolution: schedule.brim_mixed_resolution(index),
+                },
                 first_layers[index],
                 index,
                 owner::PlateMasks {
@@ -96,15 +102,16 @@ impl BrimPlan {
 
     fn prepare_area(
         traversal: &PreparedPostClassicTraversal,
-        (support, print_extruders, mixed_resolution): (
-            &[Vec<InstalledSupportLayer>],
-            &[usize],
-            &[(usize, usize)],
-        ),
+        inputs: BrimInputs<'_>,
         first_layer_regions: &[crate::project_slice::extrusion_islands::RegionToolUsage],
         object_index: usize,
         plate_masks: owner::PlateMasks<'_>,
     ) -> Result<Option<(owner::Area, Vec<crate::geometry::ExPolygon>)>, SliceError> {
+        let BrimInputs {
+            support,
+            print_extruders,
+            mixed_resolution,
+        } = inputs;
         let Some(owner_filament) = bed_area::owner_filament(
             traversal,
             object_index,
