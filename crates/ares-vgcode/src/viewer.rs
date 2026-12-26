@@ -253,7 +253,10 @@ impl ViewerImpl {
     pub fn get_marker_time(&self, window_vertex: usize) -> crate::MarkerTime {
         crate::MarkerTime {
             elapsed_seconds: self.get_estimated_time_at(window_vertex),
-            vertex_seconds: self.vertices[window_vertex].times[self.settings.time_mode.index()],
+            vertex_seconds: self
+                .vertices
+                .get(window_vertex)
+                .map_or(0.0, |v| v.times[self.settings.time_mode.index()]),
         }
     }
 
