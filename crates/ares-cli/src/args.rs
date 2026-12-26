@@ -83,7 +83,6 @@ pub(crate) fn parse() -> Cli {
     if cli.command.is_none() {
         cli.direct.reject_metadata_mismatch();
     }
-    crate::direct_stl::repetitions::resolve_route(&cli.direct);
     crate::direct_stl::clone_objects::resolve_route(&cli.direct);
     crate::direct_stl::filament_ids::resolve_route(&cli.direct);
     crate::direct_stl::skip_objects::resolve_route(&cli.direct);
@@ -191,13 +190,7 @@ pub(crate) struct DirectSliceArgs {
     )]
     pub(crate) selection: Option<i32>,
     /// Repeat the model COUNT times. Counts at or below 1 leave it unchanged.
-    #[arg(
-        long,
-        allow_hyphen_values = true,
-        overrides_with = "repetitions",
-        requires = "slice_or_project",
-        conflicts_with = "export_settings"
-    )]
+    #[arg(long, allow_hyphen_values = true, overrides_with = "repetitions")]
     pub(crate) repetitions: Option<i32>,
     /// Skip direct STL instances matching these loaded object IDs.
     #[arg(

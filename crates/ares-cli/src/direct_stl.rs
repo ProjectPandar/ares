@@ -16,7 +16,7 @@ use crate::{
 pub(crate) mod arrange;
 pub(crate) mod clone_objects;
 mod context;
-mod export_settings;
+pub(crate) mod export_settings;
 pub(crate) mod filament_ids;
 pub(crate) mod ground;
 mod info;
