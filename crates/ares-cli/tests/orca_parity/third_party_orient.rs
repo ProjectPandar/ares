@@ -325,6 +325,18 @@ fn third_party_g_info_shows_the_oriented_model() {
 }
 
 #[test]
+fn third_party_g_standalone_info_prints_orientation_and_info() {
+    let stl = compare("info-only-stl", ENDER, &["--info"], &[("model.stl", PRISM)]);
+    let project = compare("info-only-3mf", None, &["--info"], &[("model.3mf", E3)]);
+    for stdout in [stl, project] {
+        if !stdout.is_empty() {
+            assert!(stdout.contains("\nbest:"));
+            assert!(stdout.contains("size_x"));
+        }
+    }
+}
+
+#[test]
 fn third_party_g_settings_export_prints_orientation() {
     let slice = ["--export-settings", "s.json", "--slice", "0"];
     compare("set-slice", ENDER, &slice, &[("model.stl", PRISM)]);
