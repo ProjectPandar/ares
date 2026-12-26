@@ -38,11 +38,12 @@ pub(super) fn load_user_presets(
     }
     let mut vendors: Vec<String> = stems.into_keys().collect();
     vendors.sort_by_key(|id| (id != "OrcaFilamentLibrary", id.clone()));
+    let mut bundle = LoadedPresetSources::new();
     let mut loaded = BTreeSet::new();
     let mut cumulative_errors = String::new();
     let mut error_count = 0usize;
     for id in vendors {
-        match vendor::add_vendor(sources, &mut loaded, &system, &id) {
+        match vendor::add_vendor(&mut bundle, &mut loaded, &system, &id) {
             Ok(count) => error_count += count,
             Err(error) if error.escapes => {
                 return Err(Box::new(vendor::escaping_failure(error, label)));
@@ -67,7 +68,7 @@ pub(super) fn load_user_presets(
     let mut root = datadir.as_os_str().to_owned();
     root.push("/user");
     let root = PathBuf::from(root).join(user);
-    bundles::load_user_bundles(&root, sources)?;
+    bundles::load_user_bundles(&root, &mut bundle)?;
     for (kind, directory) in [
         (ProfileKind::Process, "process"),
         (ProfileKind::Filament, "filament"),
@@ -77,8 +78,9 @@ pub(super) fn load_user_presets(
         if !path.is_dir() {
             continue;
         }
-        load_user_directory(&path, kind, "", sources)?;
+        load_user_directory(&path, kind, "", &mut bundle)?;
     }
+    sources.extend_loaded(bundle);
     Ok(())
 }
 
