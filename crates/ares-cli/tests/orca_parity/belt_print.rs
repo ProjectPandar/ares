@@ -16,6 +16,8 @@ mod blocked_seam;
 mod bounds;
 #[path = "belt_print/brim.rs"]
 mod brim;
+#[path = "belt_print/brim_active_layer.rs"]
+mod brim_active_layer;
 #[path = "belt_print/brim_enforced_support.rs"]
 mod brim_enforced_support;
 #[cfg(target_os = "linux")]
