@@ -1,5 +1,6 @@
 import { importThreeMfWithCatalog } from "./wasm/ares_wasm.js";
 import type { PlaterSession, PresetCatalog } from "./wasm/ares_wasm.js";
+import { sessionFor } from "./platerEdit.js";
 import type { WorkerRequest } from "./protocol.js";
 import type { ThreeMfImportInfo } from "./types.js";
 import { catalogHandleFor } from "./workerCatalog.js";
@@ -25,5 +26,5 @@ export function currentProfiles(
   request: Extract<WorkerRequest, { kind: "platerCurrentProfiles" }>,
   sessions: Map<number, PlaterSession>,
 ): unknown {
-  return JSON.parse(sessions.get(request.sessionId)!.currentProfilesJson(request.overrides));
+  return JSON.parse(sessionFor(request.sessionId, sessions).currentProfilesJson(request.overrides));
 }
