@@ -97,12 +97,11 @@ pub(super) fn route(
     let scaled_start = to_scaled(start)?;
     let scaled_end = to_scaled(end)?;
     // `Point::new_scale(gcodegen.origin())` — the use_external planning
-    // frame's `scaled_origin` (`AvoidCrossingPerimeters.cpp:1237-1240`).
-    // The plate-frame external holes move into this frame by
-    // `-scaled_origin`; deriving the shift from the emission `offset`
-    // instead displaced the boundary by the extruder offset and changed
-    // which boundary lines the travel reaches. `checked_scale` truncates
-    // exactly like upstream `coord_t(scale_(v))`.
+    // frame's `scaled_origin` (`AvoidCrossingPerimeters.cpp:1257-1262`).
+    // External routing shifts `[start, end]` by `+scaled_origin` into world
+    // coordinates (`get_boundary_external`'s plate frame) and translates the
+    // resulting polyline back by `-scaled_origin` (`:1327-1328`).
+    // `checked_scale` truncates exactly like upstream `coord_t(scale_(v))`.
     let scaled_origin = Point::new(
         scale.checked_scale(origin.0).ok_or_else(|| {
             SliceError::InvalidInput("avoid-crossing endpoint out of range".into())
@@ -179,14 +178,13 @@ pub(super) fn route(
         })
         .unwrap_or(0.0);
     let path = if use_external {
-        let frame_shift = Point::new(-scaled_origin.x(), -scaled_origin.y());
         let Some(path) = external_path(
             &mut boundary.external,
             ExternalPathInput {
                 slices: geometry.avoid_crossing.chunk_slices,
                 chunk_spacing: geometry.avoid_crossing.chunk_perimeter_spacing,
                 router_spacing,
-                frame_shift,
+                scaled_origin,
                 ends: [scaled_start, scaled_end],
                 scale,
                 max_detour,
@@ -229,7 +227,7 @@ pub(in crate::project_slice::gcode_emit) struct ExternalPathInput<'a> {
     pub(in crate::project_slice::gcode_emit) slices: &'a [crate::geometry::ExPolygon],
     pub(in crate::project_slice::gcode_emit) chunk_spacing: f64,
     pub(in crate::project_slice::gcode_emit) router_spacing: f32,
-    pub(in crate::project_slice::gcode_emit) frame_shift: Point,
+    pub(in crate::project_slice::gcode_emit) scaled_origin: Point,
     pub(super) ends: [Point; 2],
     pub(super) scale: crate::geometry::CoordinateScale,
     pub(super) max_detour: FloatOrPercent,
@@ -291,7 +289,10 @@ fn external_path(
     cache: &mut Option<boundary::Boundary>,
     input: ExternalPathInput<'_>,
 ) -> Result<Option<Vec<Point>>, SliceError> {
-    let [start, end] = input.ends;
+    let [local_start, local_end] = input.ends;
+    let origin = input.scaled_origin;
+    let start = Point::new(local_start.x() + origin.x(), local_start.y() + origin.y());
+    let end = Point::new(local_end.x() + origin.x(), local_end.y() + origin.y());
     let scale = input.scale;
     if cache
         .as_ref()
@@ -302,7 +303,6 @@ fn external_path(
             input.chunk_spacing,
             scale,
             [start, end],
-            input.frame_shift,
         ) {
             Err(error) => {
                 return Err(SliceError::InvalidInput(format!(
@@ -316,21 +316,24 @@ fn external_path(
     let Some(boundary) = cache.as_ref() else {
         return Ok(None);
     };
-    route_scaled(
+    let mut path = route_scaled(
         boundary,
         [start, end],
         input.router_spacing,
         scale,
         input.max_detour,
-    )
-    .map(Some)
+    )?;
+    for point in &mut path {
+        *point = Point::new(point.x() - origin.x(), point.y() - origin.y());
+    }
+    Ok(Some(path))
 }
 
 pub(in crate::project_slice::gcode_emit) fn route_origin_external(
     start: Point,
     end: Point,
     boundary: &crate::project_slice::gcode_emit::motion::state::OriginBoundary,
-    frame_shift: Point,
+    scaled_origin: Point,
     max_detour: FloatOrPercent,
 ) -> Result<Vec<Point>, SliceError> {
     let mut cache = None;
@@ -340,7 +343,7 @@ pub(in crate::project_slice::gcode_emit) fn route_origin_external(
             slices: &boundary.slices,
             chunk_spacing: boundary.chunk_spacing,
             router_spacing: boundary.router_spacing,
-            frame_shift,
+            scaled_origin,
             ends: [start, end],
             scale: boundary.scale,
             max_detour,
