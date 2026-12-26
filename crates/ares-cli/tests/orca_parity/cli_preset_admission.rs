@@ -203,3 +203,6 @@ fn broken_vendor_manifest_beside_a_system_file_reports_the_type_probe() {
             .contains("Preset type could not be resolved")
     );
 }
+
+#[path = "cli_preset_admission/mixed_bundles.rs"]
+mod mixed_bundles;
