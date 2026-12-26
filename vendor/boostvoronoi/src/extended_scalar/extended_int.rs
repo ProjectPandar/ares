@@ -1,6 +1,6 @@
 // SPDX-License-Identifier:BSL-1.0
 
-// Boost.Polygon library detail/voronoi_structures.hpp header file
+// Boost.Polygon library detail/voronoi_ctypes.hpp header file
 //
 //          Copyright Andrii Sydorchuk 2010-2012.
 // Distributed under the Boost Software License, Version 1.0.
@@ -12,25 +12,28 @@
 //! Utilities for big integers. Supports next set of arithmetic operations: +, -, *.
 
 use crate::cast;
-use num_traits::PrimInt as InputType;
-use num_traits::{One, ToPrimitive, Zero};
+use num_traits::{One, PrimInt as InputType, Zero};
+use smallvec::SmallVec;
 use std::cmp;
-use std::num::Wrapping;
 
 #[cfg(test)]
 mod extendedint_tests;
 mod ops;
 
-/// Stack inline capacity of `SmallVec` inside `ExtendedInt` (16 * 32 = 512 bits),
-/// avoiding heap spills during 64-bit coordinate exact circle predicates.
-const EXTENDED_INT_VEC_SIZE: usize = 16;
+/// Inline limb capacity in 64-bit words (`16 * 64 = 1024` bits, equivalent to
+/// 32 upstream 32-bit limbs in `boost::polygon::detail::extended_int<N>`).
+/// Fits 64-bit coordinate `eval4` intermediates inline without zeroing unused
+/// stack space, while spilling cleanly to the heap beyond 1024 bits.
+const INLINE_LIMBS: usize = 16;
 
-/// Stack allocated big integer class.
+/// Stack-allocated big integer class with heap spillover beyond 1024 bits.
 /// Supports next set of arithmetic operations: +, -, *.
-/// Ported from voronoi_ctypes.hpp
+/// Ported from `voronoi_ctypes.hpp` (`boost::polygon::detail::extended_int<N>`).
 #[derive(Clone)]
 pub struct ExtendedInt {
-    chunks_: smallvec::SmallVec<[Wrapping<u32>; EXTENDED_INT_VEC_SIZE]>,
+    chunks_: SmallVec<[u64; INLINE_LIMBS]>,
+    /// Signed limb count: `0` for zero, `+k` for positive `k` active `u64` limbs,
+    /// `-k` for negative `k` active `u64` limbs.
     count_: i32,
 }
 
@@ -46,30 +49,9 @@ impl<I: InputType> From<I> for ExtendedInt {
     fn from(that: I) -> Self {
         let that = cast::<I, i64>(that);
         let mut rv = Self::zero();
-        match that.cmp(&0) {
-            cmp::Ordering::Greater => {
-                let mut c = that as u64;
-                rv.chunks_.push(Wrapping((c & 0xFFFFFFFF) as u32));
-                c >>= 32;
-                if c != 0 {
-                    rv.chunks_.push(Wrapping(c as u32));
-                    rv.count_ = 2
-                } else {
-                    rv.count_ = 1
-                }
-            }
-            cmp::Ordering::Less => {
-                let mut c: u64 = (-that) as u64;
-                rv.chunks_.push(Wrapping((c & 0xFFFFFFFF) as u32));
-                c >>= 32;
-                if c != 0 {
-                    rv.chunks_.push(Wrapping(c as u32));
-                    rv.count_ = -2
-                } else {
-                    rv.count_ = -1
-                }
-            }
-            _ => (),
+        if that != 0 {
+            rv.chunks_.push(that.unsigned_abs());
+            rv.count_ = if that > 0 { 1 } else { -1 };
         }
         rv
     }
@@ -86,42 +68,52 @@ impl Zero for ExtendedInt {
     #[inline]
     fn zero() -> Self {
         Self {
-            chunks_: smallvec::SmallVec::<[Wrapping<u32>; EXTENDED_INT_VEC_SIZE]>::default(),
+            chunks_: SmallVec::new(),
             count_: 0,
         }
     }
+
     #[inline]
     fn is_zero(&self) -> bool {
-        unimplemented!()
+        self.count_ == 0
     }
 }
 
 impl ExtendedInt {
     /// Return the mantissa and exponent components of this integer.
-    /// `value` ≈ `mantissa` * 2^`exponent`
+    /// `value` ≈ `mantissa` * 2^`exponent`, bit-identical to upstream 32-bit chunk `p()`.
     pub fn p(&self) -> (f64, i32) {
-        let sep = 0x100000000_u64 as f64;
-        let mut rv = (0.0, 0);
-        match self.size() {
-            0 => return rv,
-            1 => {
-                rv.0 = self.chunks_[0].0 as f64;
-            }
-            2 => {
-                rv.0 = (self.chunks_[1].0 as f64) * sep + (self.chunks_[0].0 as f64);
-            }
-            _ => {
-                for v in self.chunks_.iter().rev().take(3) {
-                    rv.0 *= sep;
-                    rv.0 += v.0 as f64;
-                }
-                rv.1 = ((self.size() - 3) << 5).to_i32().unwrap();
-            }
+        const SEP: f64 = 0x1_0000_0000_u64 as f64;
+        let s = self.chunks_.as_slice();
+        let n = s.len();
+        if n == 0 {
+            return (0.0, 0);
         }
+        let top = s[n - 1];
+        let top_hi = (top >> 32) as u32;
+        let top_lo = top as u32;
+        let (mut mant, exp) = if n == 1 {
+            if top_hi == 0 {
+                (top_lo as f64, 0)
+            } else {
+                ((top_hi as f64) * SEP + (top_lo as f64), 0)
+            }
+        } else {
+            let prev = s[n - 2];
+            let prev_hi = (prev >> 32) as u32;
+            let prev_lo = prev as u32;
+            let (c0, c1, c2, len32) = if top_hi != 0 {
+                (top_hi, top_lo, prev_hi, 2 * n)
+            } else {
+                (top_lo, prev_hi, prev_lo, 2 * n - 1)
+            };
+            let m = ((c0 as f64) * SEP + (c1 as f64)) * SEP + (c2 as f64);
+            (m, ((len32 - 3) << 5) as i32)
+        };
         if self.count_ < 0 {
-            rv.0 = -rv.0;
+            mant = -mant;
         }
-        rv
+        (mant, exp)
     }
 
     #[inline(always)]
@@ -147,7 +139,7 @@ impl ExtendedInt {
     }
 
     #[inline(always)]
-    /// return the number of words in 'self.count'
+    /// return the number of active 64-bit limbs
     pub fn size(&self) -> usize {
         self.chunks_.len()
     }
@@ -155,142 +147,117 @@ impl ExtendedInt {
     /// this method assumes self is an empty object
     pub(super) fn add_others(&mut self, e1: &Self, e2: &Self) {
         if e1.count_ == 0 {
+            self.chunks_.extend_from_slice(&e2.chunks_);
             self.count_ = e2.count_;
-            self.chunks_ = e2.chunks_.clone();
             return;
         }
         if e2.count_ == 0 {
+            self.chunks_.extend_from_slice(&e1.chunks_);
             self.count_ = e1.count_;
-            self.chunks_ = e1.chunks_.clone();
             return;
         }
         if (e1.count_ > 0) ^ (e2.count_ > 0) {
-            self.dif_slice(&e1.chunks_, e1.size(), &e2.chunks_, e2.size(), false);
+            self.dif_slice(&e1.chunks_, &e2.chunks_);
         } else {
-            self.add_slice(&e1.chunks_, e1.size(), &e2.chunks_, e2.size());
+            self.add_slice(&e1.chunks_, &e2.chunks_);
         }
         if e1.count_ < 0 {
             self.count_ = -self.count_;
-        }
-    }
-
-    fn add_slice(&mut self, c1: &[Wrapping<u32>], sz1: usize, c2: &[Wrapping<u32>], sz2: usize) {
-        if sz1 < sz2 {
-            self.add_slice(c2, sz2, c1, sz1);
-            return;
-        }
-        self.count_ = sz1 as i32;
-        let mut temp = 0_u64;
-
-        if self.chunks_.len() < sz1 {
-            self.chunks_.resize(sz1, Wrapping(0));
-        }
-        for i in 0..sz2 {
-            temp += (c1[i].0 as u64) + (c2[i].0 as u64);
-            self.chunks_[i] = Wrapping(temp as u32);
-            temp >>= 32;
-        }
-        for (i, c1_i) in c1.iter().enumerate().take(sz1).skip(sz2) {
-            temp += c1_i.0 as u64;
-            self.chunks_[i] = Wrapping(temp as u32);
-            temp >>= 32;
-        }
-        if temp != 0 {
-            if self.chunks_.len() <= self.count_ as usize {
-                self.chunks_.push(Wrapping(temp as u32));
-            } else {
-                self.chunks_[self.count_ as usize] = Wrapping(temp as u32);
-            }
-            self.count_ += 1;
         }
     }
 
     /// this method assumes self is an empty object
     pub(super) fn dif_other(&mut self, e1: &Self, e2: &Self) {
         if e1.count_ == 0 {
+            self.chunks_.extend_from_slice(&e2.chunks_);
             self.count_ = -e2.count_;
-            self.chunks_ = e2.chunks_.clone();
             return;
         }
         if e2.count_ == 0 {
+            self.chunks_.extend_from_slice(&e1.chunks_);
             self.count_ = e1.count_;
-            self.chunks_ = e1.chunks_.clone();
             return;
         }
         if (e1.count_ > 0) ^ (e2.count_ > 0) {
-            self.add_slice(&e1.chunks_, e1.size(), &e2.chunks_, e2.size());
+            self.add_slice(&e1.chunks_, &e2.chunks_);
         } else {
-            self.dif_slice(&e1.chunks_, e1.size(), &e2.chunks_, e2.size(), false);
+            self.dif_slice(&e1.chunks_, &e2.chunks_);
         }
         if e1.count_ < 0 {
             self.count_ = -self.count_;
         }
     }
 
-    fn dif_slice(
-        &mut self,
-        c1: &[Wrapping<u32>],
-        sz1: usize,
-        c2: &[Wrapping<u32>],
-        sz2: usize,
-        rec: bool,
-    ) {
-        let mut sz2 = sz2;
-        let mut sz1 = sz1;
-        if sz1 < sz2 {
-            self.dif_slice(c2, sz2, c1, sz1, true);
-            self.count_ = -self.count_;
-            return;
-        } else if (sz1 == sz2) && !rec {
-            loop {
-                sz1 -= 1;
-                match c1[sz1].cmp(&c2[sz1]) {
-                    cmp::Ordering::Less => {
-                        sz1 += 1;
-                        self.dif_slice(c2, sz1, c1, sz1, true);
-                        self.count_ = -self.count_;
-                        return;
-                    }
-                    cmp::Ordering::Greater => {
-                        sz1 += 1;
+    fn add_slice(&mut self, c1: &[u64], c2: &[u64]) {
+        let (big, small) = if c1.len() >= c2.len() {
+            (c1, c2)
+        } else {
+            (c2, c1)
+        };
+        let sz1 = big.len();
+        let sz2 = small.len();
+        self.chunks_.reserve(sz1 + 1);
+        let mut carry = 0_u64;
+        for i in 0..sz2 {
+            let (s1, ov1) = big[i].overflowing_add(small[i]);
+            let (s2, ov2) = s1.overflowing_add(carry);
+            self.chunks_.push(s2);
+            carry = u64::from(ov1 || ov2);
+        }
+        for &limb in &big[sz2..sz1] {
+            let (s, ov) = limb.overflowing_add(carry);
+            self.chunks_.push(s);
+            carry = u64::from(ov);
+        }
+        if carry != 0 {
+            self.chunks_.push(carry);
+        }
+        self.count_ = self.chunks_.len() as i32;
+    }
+
+    fn dif_slice(&mut self, c1: &[u64], c2: &[u64]) {
+        let (big, small, n, neg) = match c1.len().cmp(&c2.len()) {
+            cmp::Ordering::Greater => (c1, c2, c1.len(), false),
+            cmp::Ordering::Less => (c2, c1, c2.len(), true),
+            cmp::Ordering::Equal => {
+                let mut idx = c1.len();
+                let mut ord = cmp::Ordering::Equal;
+                while idx > 0 {
+                    idx -= 1;
+                    ord = c1[idx].cmp(&c2[idx]);
+                    if ord != cmp::Ordering::Equal {
                         break;
                     }
-                    _ => (),
                 }
-                if sz1 == 0 {
-                    break;
+                match ord {
+                    cmp::Ordering::Equal => {
+                        self.count_ = 0;
+                        return;
+                    }
+                    cmp::Ordering::Greater => (c1, c2, idx + 1, false),
+                    cmp::Ordering::Less => (c2, c1, idx + 1, true),
                 }
             }
-            if sz1 == 0 {
-                self.count_ = 0;
-                return;
-            }
-            sz2 = sz1;
+        };
+        let m = small.len().min(n);
+        self.chunks_.reserve(n);
+        let mut borrow = 0_u64;
+        for i in 0..m {
+            let (d1, b1) = big[i].overflowing_sub(small[i]);
+            let (d2, b2) = d1.overflowing_sub(borrow);
+            self.chunks_.push(d2);
+            borrow = u64::from(b1 || b2);
         }
-        self.count_ = (sz1 - 1) as i32;
-        let mut flag = false;
-
-        if self.chunks_.len() < sz1 {
-            self.chunks_.resize(sz1, Wrapping(0));
+        for &limb in &big[m..n] {
+            let (d, b) = limb.overflowing_sub(borrow);
+            self.chunks_.push(d);
+            borrow = u64::from(b);
         }
-
-        for i in 0..sz2 {
-            self.chunks_[i] = c1[i] - c2[i] - if flag { Wrapping(1) } else { Wrapping(0) };
-            flag = (c1[i] < c2[i]) || ((c1[i] == c2[i]) && flag);
-        }
-        for (i, c1_i) in c1.iter().enumerate().take(sz1).skip(sz2) {
-            self.chunks_[i] = c1_i - if flag { Wrapping(1) } else { Wrapping(0) };
-            flag = (c1_i.0 == 0) && flag;
-        }
-        if self.chunks_[self.count_ as usize].0 != 0 {
-            self.count_ += 1;
-            if (self.count_ as usize) > self.chunks_.len() {
-                self.chunks_.push(Wrapping(0));
-            }
-        }
-        if (self.count_ as usize) < self.chunks_.len() {
+        while self.chunks_.last() == Some(&0) {
             let _ = self.chunks_.pop();
         }
+        let len = self.chunks_.len() as i32;
+        self.count_ = if neg { -len } else { len };
     }
 
     pub(super) fn mul_other(&mut self, e1: &Self, e2: &Self) {
@@ -298,38 +265,73 @@ impl ExtendedInt {
             self.count_ = 0;
             return;
         }
-        self.mul_slice(&e1.chunks_, e1.size(), &e2.chunks_, e2.size());
+        self.mul_slice(&e1.chunks_, &e2.chunks_);
         if (e1.count_ > 0) ^ (e2.count_ > 0) {
             self.count_ = -self.count_;
         }
     }
 
-    fn mul_slice(&mut self, c1: &[Wrapping<u32>], sz1: usize, c2: &[Wrapping<u32>], sz2: usize) {
-        let mut cur: u64 = 0;
-        let count = sz1 + sz2 - 1;
-        self.count_ = count as i32;
-
-        if self.chunks_.len() < count {
-            self.chunks_.resize(count, Wrapping(0));
+    pub(super) fn mul_u64(&mut self, e1: &Self, rhs: u64, rhs_neg: bool) {
+        if e1.count_ == 0 || rhs == 0 {
+            self.count_ = 0;
+            return;
         }
+        self.mul_slice_u64(&e1.chunks_, rhs);
+        if (e1.count_ < 0) ^ rhs_neg {
+            self.count_ = -self.count_;
+        }
+    }
 
-        for shift in 0..count {
-            let mut nxt: u64 = 0;
-            let first_min = (shift + 1).saturating_sub(sz2);
-            let first_max = (shift + 1).min(sz1);
-            for first in first_min..first_max {
-                let second = shift - first;
-                let tmp = (c1[first].0 as u64) * (c2[second].0 as u64);
-                cur += tmp & 0xFFFF_FFFF;
-                nxt += tmp >> 32;
+    #[inline]
+    fn mul_slice_u64(&mut self, c1: &[u64], rhs: u64) {
+        self.chunks_.reserve(c1.len() + 1);
+        let r = u128::from(rhs);
+        let mut carry = 0_u128;
+        for &limb in c1 {
+            let prod = u128::from(limb) * r + carry;
+            self.chunks_.push(prod as u64);
+            carry = prod >> 64;
+        }
+        if carry != 0 {
+            self.chunks_.push(carry as u64);
+        }
+        self.count_ = self.chunks_.len() as i32;
+    }
+
+    fn mul_slice(&mut self, c1: &[u64], c2: &[u64]) {
+        let sz1 = c1.len();
+        let sz2 = c2.len();
+        if sz1 == 1 {
+            self.mul_slice_u64(c2, c1[0]);
+            return;
+        }
+        if sz2 == 1 {
+            self.mul_slice_u64(c1, c2[0]);
+            return;
+        }
+        self.chunks_.resize(sz1 + sz2, 0);
+        let dst = self.chunks_.as_mut_slice();
+        let a0 = u128::from(c1[0]);
+        let mut carry = 0_u128;
+        for (j, &c2_j) in c2.iter().enumerate() {
+            let prod = a0 * u128::from(c2_j) + carry;
+            dst[j] = prod as u64;
+            carry = prod >> 64;
+        }
+        dst[sz2] = carry as u64;
+        for (i, &c1_i) in c1.iter().enumerate().skip(1) {
+            let ai = u128::from(c1_i);
+            let mut carry = 0_u128;
+            for (j, &c2_j) in c2.iter().enumerate() {
+                let sum = ai * u128::from(c2_j) + u128::from(dst[i + j]) + carry;
+                dst[i + j] = sum as u64;
+                carry = sum >> 64;
             }
-
-            self.chunks_[shift] = Wrapping((cur & 0xFFFF_FFFF) as u32);
-            cur = nxt + (cur >> 32);
+            dst[i + sz2] = carry as u64;
         }
-        if cur != 0 {
-            self.chunks_.push(Wrapping(cur as u32));
-            self.count_ += 1;
+        while self.chunks_.last() == Some(&0) {
+            let _ = self.chunks_.pop();
         }
+        self.count_ = self.chunks_.len() as i32;
     }
 }
