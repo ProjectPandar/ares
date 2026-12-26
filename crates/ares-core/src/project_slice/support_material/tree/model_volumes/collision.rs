@@ -221,14 +221,15 @@ impl TreeModelVolumes<'_> {
             JoinType::Miter,
             3.0,
         )?;
-        if let Some(blockers) = self.anti_overhang.get(below) {
+        let placeable = if let Some(blockers) = self.anti_overhang.get(below) {
             let mut combined = Vec::with_capacity(current.len() + blockers.len());
             combined.extend_from_slice(current);
             combined.extend_from_slice(blockers);
-            difference_polygons_paths(&inflated, &union_polygons_paths(&combined)?)
+            difference_polygons_paths(&inflated, &union_polygons_paths(&combined)?)?
         } else {
-            difference_polygons_paths(&inflated, current)
-        }
+            difference_polygons_paths(&inflated, current)?
+        };
+        polygons_simplify(placeable, self.settings.mesh.resolution as f64)
     }
 }
 
