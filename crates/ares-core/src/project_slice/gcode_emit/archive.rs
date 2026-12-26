@@ -324,6 +324,9 @@ pub(super) fn sliced_archive(
         print_sequence_by_object,
         project_settings: {
             let mut raw = facts.project_settings;
+            // OrcaSlicer.cpp:4250-4259 materializes missing FullPrintConfig variant
+            // defaults before expanding filament_options_with_variant to variants.
+            raw.complete_filament_variant_defaults(false)?;
             normalize_export_settings(&mut raw);
             write_project_settings_raw(&raw)?
         },
