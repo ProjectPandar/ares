@@ -32,6 +32,8 @@ mod list_plate_params;
 mod mixed_info;
 #[path = "cli_assemble/ordinary_arrange_modifiers.rs"]
 mod ordinary_arrange_modifiers;
+#[path = "cli_assemble/out_of_range_export.rs"]
+mod out_of_range_export;
 #[path = "cli_assemble/route_actions.rs"]
 mod route_actions;
 #[path = "cli_assemble/route_harness.rs"]
