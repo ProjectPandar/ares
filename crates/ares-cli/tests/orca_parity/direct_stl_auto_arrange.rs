@@ -13,6 +13,8 @@ mod align_to_y_axis;
 mod all_routes;
 #[path = "direct_stl_auto_arrange/arrange_modes.rs"]
 mod arrange_modes;
+#[path = "direct_stl_auto_arrange/circle_bed_area.rs"]
+mod circle_bed_area;
 #[path = "direct_stl_brim.rs"]
 mod direct_stl_brim;
 #[path = "direct_stl_ground_face.rs"]
