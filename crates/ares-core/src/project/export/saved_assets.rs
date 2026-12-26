@@ -137,12 +137,12 @@ pub(super) fn load(
             // Extracted but never read back (bbs_3mf.cpp:2124–2127,2452–2462): images without a
             // plate record, and small images, which the export makes from the primary
             // (:6534–6543,6976–7012).
-        } else if name == "Metadata/custom_gcode_per_layer.xml" {
+        } else if name.eq_ignore_ascii_case("Metadata/custom_gcode_per_layer.xml") {
             // Regenerated from loaded/modified plate custom G-codes on export
             // (`bbs_3mf.cpp:9079-9132`).
-        } else if name == "Metadata/layer_config_ranges.xml" {
-            // Already loaded into the objects (`layer_config_ranges::load`);
-            // regenerated from them on export.
+        } else if is_regenerated_metadata(&name) {
+            // Already loaded case-insensitively (`bbs_3mf.cpp:2015-2027`);
+            // regenerated canonically on export (`:6687-6718`).
         } else if crate::project::load::is_member(&name) {
             // Parsed into `ProjectDocuments::project_presets` and rewritten
             // through `save_to_json` (`bbs_3mf.cpp:2824-2918,8208-8245`);
@@ -155,8 +155,11 @@ pub(super) fn load(
             // paths have equal depth; first appearance orders sibling directories.
             let first = *group_order[group].get_or_insert_with(|| archive.entry_index(&path));
             auxiliary.push((first, (name, read_nonempty(archive, &path)?)));
-        } else {
+        } else if is_unported_extracted_member(&name) {
             return Err(unsupported());
+        } else {
+            // Unknown / unsupported archive members are skipped on load
+            // (`bbs_3mf.cpp:2132-2134`) and never written on export.
         }
     }
     auxiliary.sort_by_key(|(group, _)| *group);
@@ -210,4 +213,25 @@ fn auxiliary_group(name: &str) -> Option<usize> {
         }
         _ => None,
     }
+}
+
+pub(super) fn is_regenerated_metadata(name: &str) -> bool {
+    name.eq_ignore_ascii_case("Metadata/layer_heights_profile.txt")
+        || name.eq_ignore_ascii_case("Metadata/layer_config_ranges.xml")
+        || name.eq_ignore_ascii_case("Metadata/brim_ear_points.txt")
+}
+
+fn is_unported_extracted_member(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.starts_with("auxiliaries")
+        || lower.ends_with(".model")
+        || matches!(
+            lower.as_str(),
+            "metadata/orca_cad.bin" | "metadata/snaporca_cad.bin"
+        )
+        || lower.starts_with("metadata/texture_displacement/")
+        || (lower.starts_with("metadata/")
+            && (lower.ends_with(".gcode")
+                || lower.ends_with(".gcode.md5")
+                || lower.ends_with(".json")))
 }

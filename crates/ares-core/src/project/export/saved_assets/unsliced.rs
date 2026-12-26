@@ -28,8 +28,8 @@ pub(in crate::project::export) fn unsliced_admitted<'a>(
         if crate::project::load::is_member(name)
             || preview_index(name).is_some()
             || name.eq_ignore_ascii_case(crate::project::cut_information::PATH)
-            || name == "Metadata/custom_gcode_per_layer.xml"
-            || name == "Metadata/layer_config_ranges.xml"
+            || name.eq_ignore_ascii_case("Metadata/custom_gcode_per_layer.xml")
+            || super::is_regenerated_metadata(name)
             || name.starts_with("Auxiliaries/")
         {
             admitted.push(path.clone());

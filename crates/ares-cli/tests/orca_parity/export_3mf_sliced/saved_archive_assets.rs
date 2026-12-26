@@ -8,7 +8,7 @@ use zip::write::SimpleFileOptions;
 
 use super::super::export_3mf_sliced_rejection::rewrite_project;
 use super::{comparator, invoke, write_saved_input};
-use crate::OrcaRunner;
+use crate::{OrcaRunner, runner::repo_root};
 
 const PREVIEWS: [(&str, &str); 4] = [
     ("thumbnail_file", "Metadata/plate_1.png"),
@@ -216,4 +216,132 @@ fn rgba_png(edge: u16, rgba: impl Fn(u16, u16) -> [u8; 4]) -> Vec<u8> {
         png.extend_from_slice(&(!crc).to_be_bytes());
     }
     png
+}
+
+#[test]
+fn saved_sliced_export_drops_skipped_stray_and_rels_members() {
+    for (label, fixture) in [
+        (
+            "orphan-rels",
+            "tests/parity/3mf-import-relationship-admission/orphan-model-rels.3mf",
+        ),
+        (
+            "submodel-rels",
+            "tests/parity/3mf-import-relationship-admission/submodel-rels-ignored.3mf",
+        ),
+        (
+            "stray-files",
+            "tests/parity/per-head-retraction-column/x2d_pla_auto_map_toolchange_boundary.3mf",
+        ),
+    ] {
+        compare_fixture_export(label, fixture, None);
+    }
+}
+
+#[test]
+fn saved_sliced_export_admits_mixed_case_layer_heights_profile() {
+    compare_fixture_export(
+        "layer-heights",
+        "tests/parity/object-layer-profiles/member-order.3mf",
+        Some("Metadata/layer_heights_profile.txt"),
+    );
+}
+
+#[test]
+fn saved_sliced_export_admits_mixed_case_custom_gcodes() {
+    compare_fixture_export(
+        "custom-gcodes",
+        "tests/parity/plate-custom-gcodes/no-plate.3mf",
+        Some("Metadata/custom_gcode_per_layer.xml"),
+    );
+}
+
+#[test]
+fn saved_sliced_export_with_stray_log_reaches_config_validation() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let argv = [
+        "--slice",
+        "0",
+        "--outputdir",
+        "out",
+        "--export-3mf",
+        "export.3mf",
+        "input.3mf",
+    ];
+    for (label, fixture, expected_rc) in [
+        ("range", "tests/parity/validation/cli-exit/range.3mf", 238),
+        (
+            "validate",
+            "tests/parity/validation/cli-exit/validate.3mf",
+            205,
+        ),
+        ("values", "tests/parity/validation/cli-exit/values.3mf", 238),
+    ] {
+        let bytes = fs::read(repo_root().join(fixture)).unwrap();
+        let run = |bin: &Path, side: &str| {
+            let side_dir = root.join(label).join(side);
+            let cwd = side_dir.join("cwd");
+            fs::create_dir_all(cwd.join("out")).unwrap();
+            fs::write(cwd.join("input.3mf"), &bytes).unwrap();
+            let code = invoke(bin, &cwd, &argv);
+            assert!(
+                !cwd.join("out/export.3mf").exists(),
+                "{label}/{side} exported archive"
+            );
+            (
+                code,
+                fs::read(side_dir.join("stdout.log")).unwrap(),
+                fs::read(side_dir.join("stderr.log")).unwrap(),
+            )
+        };
+        let native = run(runner.bin(), "native");
+        if cfg!(unix) {
+            assert_eq!(native.0, Some(expected_rc), "{label} Native rc");
+        }
+        let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");
+        assert_eq!(ares.0, native.0, "{label} rc");
+        assert_eq!(ares.1, native.1, "{label} stdout");
+        assert_eq!(ares.2, native.2, "{label} stderr");
+    }
+}
+
+fn compare_fixture_export(label: &str, fixture: &str, required_member: Option<&str>) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let bytes = fs::read(repo_root().join(fixture)).unwrap();
+    let argv = [
+        "--slice",
+        "0",
+        "--outputdir",
+        "out",
+        "--export-3mf",
+        "export.3mf",
+        "input.3mf",
+    ];
+    let export = |bin: &Path, side: &str| {
+        let cwd = root.join(label).join(side).join("cwd");
+        fs::create_dir_all(cwd.join("out")).unwrap();
+        fs::write(cwd.join("input.3mf"), &bytes).unwrap();
+        assert_eq!(
+            invoke(bin, &cwd, &argv),
+            Some(0),
+            "{label}/{side} failed in {}",
+            cwd.display()
+        );
+        comparator::read_members(&cwd.join("out/export.3mf"))
+    };
+    let native = export(runner.bin(), "native");
+    if let Some(member) = required_member {
+        assert!(
+            native.iter().any(|entry| entry.name == member),
+            "{label} missing {member}"
+        );
+    }
+    let ares = export(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");
+    comparator::compare_members(native, ares);
 }
