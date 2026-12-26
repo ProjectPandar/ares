@@ -29,15 +29,17 @@ impl CliFailure {
                 0,
             );
         }
-        if let ares_core::SliceError::EmbeddedPresetIni(detail) = &error
-            && let [input] = inputs
+        if let Some(detail) = match &error {
+            ares_core::SliceError::EmbeddedPresetIni(detail) => Some(detail.as_str()),
+            _ => Self::custom_gcode_xml_detail(&error),
+        } && let [input] = inputs
             && matches!(crate::input_extension(input).as_deref(), Some("3mf"))
         {
             return Self::invalid_model_input_detail(
                 input,
                 #[cfg(target_os = "linux")]
                 report,
-                detail.clone(),
+                detail.to_owned(),
             );
         }
         if matches!(error, ares_core::SliceError::ModelRead(_))

@@ -169,12 +169,29 @@ impl CliFailure {
         }))
     }
 
+    pub(crate) fn custom_gcode_xml_detail(error: &ares_core::SliceError) -> Option<&str> {
+        match error {
+            ares_core::SliceError::InvalidInput(message) => {
+                message.strip_prefix("invalid project custom G-codes per layer XML: ")
+            }
+            _ => None,
+        }
+    }
+
     pub(crate) fn positional_project_load_error(
         error: ares_core::SliceError,
         input: &Path,
         output: &Path,
         #[cfg(target_os = "linux")] plate: u32,
     ) -> Self {
+        if let Some(detail) = Self::custom_gcode_xml_detail(&error) {
+            return Self::invalid_model_input_detail(
+                input,
+                #[cfg(target_os = "linux")]
+                output,
+                detail.to_owned(),
+            );
+        }
         match error {
             ares_core::SliceError::ModelRead(_) => Self::invalid_model_input(
                 input,
@@ -333,7 +350,11 @@ impl CliFailure {
         completed: Vec<(u32, ares_core::SlicedPlate)>,
     ) -> Self {
         if let Self::Family(family) = &mut self {
-            if matches!(family.return_code, -50 | -52 | -59 | -66 | -69 | -100) {
+            if matches!(family.return_code, -50 | -52 | -59 | -66 | -69 | -100)
+                && (report.layer_height != 0.0
+                    || report.wall_loops != 0
+                    || report.sparse_infill_density != 0.0)
+            {
                 family.layer_height = report.layer_height;
                 family.wall_loops = report.wall_loops;
                 family.sparse_infill_density = report.sparse_infill_density;
