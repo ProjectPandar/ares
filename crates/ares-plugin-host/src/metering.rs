@@ -12,9 +12,24 @@ use crate::{
 pub(super) const FUEL_EXPORT: &str = "__ares_fuel";
 pub(super) const EXHAUSTED: i64 = -1;
 pub(super) const DEPTH_EXHAUSTED: i64 = -2;
+const MAX_METERED_GUEST_BYTES: usize = 2 << 20;
 const MAX_METERED_RUNNER_BYTES: usize = 4 << 20;
 const MAX_MEMORY_PAGES: u64 = 1_024;
 const MEMORY_OPERATION_COST: i64 = 65_536;
+
+const fn max_metered_bytes(profile: Profile) -> usize {
+    match profile {
+        Profile::Guest => MAX_METERED_GUEST_BYTES,
+        Profile::Runner => MAX_METERED_RUNNER_BYTES,
+    }
+}
+
+fn metered_size_error(profile: Profile) -> LoadError {
+    LoadError(match profile {
+        Profile::Guest => "metered WASM guest exceeds the size limit".into(),
+        Profile::Runner => "metered WASM runner exceeds the size limit".into(),
+    })
+}
 
 pub(super) fn instrument(
     wasm: &[u8],
@@ -66,18 +81,7 @@ pub(super) fn instrument(
                 let index = fuel_index
                     .filter(|_| exported)
                     .ok_or_else(missing_exports)?;
-                let mut code = CodeSection::new();
-                let mut output = Vec::new();
-                for function in CodeSectionReader::new(BinaryReader::new(section, range.start))? {
-                    let function = function?;
-                    let mut ops = function.get_operators_reader()?;
-                    output.clear();
-                    output.extend_from_slice(
-                        &wasm[function.range().start as usize..ops.original_position() as usize],
-                    );
-                    meter_body(&mut output, &mut ops, wasm, index, profile)?;
-                    code.raw(&output);
-                }
+                let code = meter_code_section(section, range.start, wasm, index, profile)?;
                 module.section(&code);
             }
             Payload::CustomSection(_) => {}
@@ -90,10 +94,8 @@ pub(super) fn instrument(
         return Err(missing_exports());
     }
     let bytes = module.finish();
-    if matches!(profile, Profile::Runner) && bytes.len() > MAX_METERED_RUNNER_BYTES {
-        return Err(LoadError(
-            "metered WASM runner exceeds the size limit".into(),
-        ));
+    if bytes.len() > max_metered_bytes(profile) {
+        return Err(metered_size_error(profile));
     }
     Validator::new_with_features(profile.features()).validate_all(&bytes)?;
     Ok(bytes)
@@ -172,12 +174,43 @@ fn append_meter_globals(module: &mut Module, count: u32, globals: &[u8], profile
     });
 }
 
+fn meter_code_section(
+    section: &[u8],
+    offset: u64,
+    wasm: &[u8],
+    fuel: u32,
+    profile: Profile,
+) -> Result<CodeSection, LoadError> {
+    let max_bytes = max_metered_bytes(profile);
+    let mut code = CodeSection::new();
+    let mut output = Vec::new();
+    let mut metered_code_bytes = 0usize;
+    for function in CodeSectionReader::new(BinaryReader::new(section, offset))? {
+        let function = function?;
+        let mut ops = function.get_operators_reader()?;
+        output.clear();
+        output.extend_from_slice(
+            &wasm[function.range().start as usize..ops.original_position() as usize],
+        );
+        let remaining = max_bytes
+            .checked_sub(metered_code_bytes)
+            .ok_or_else(|| metered_size_error(profile))?;
+        meter_body(&mut output, &mut ops, wasm, fuel, (profile, remaining))?;
+        metered_code_bytes = metered_code_bytes.saturating_add(output.len());
+        if metered_code_bytes > max_bytes {
+            return Err(metered_size_error(profile));
+        }
+        code.raw(&output);
+    }
+    Ok(code)
+}
+
 fn meter_body(
     output: &mut Vec<u8>,
     ops: &mut wasmparser::OperatorsReader<'_>,
     wasm: &[u8],
     fuel: u32,
-    profile: Profile,
+    (profile, max_body_bytes): (Profile, usize),
 ) -> Result<(), LoadError> {
     let mut start = ops.original_position() as usize;
     let mut cost = 0;
@@ -224,6 +257,9 @@ fn meter_body(
                 cost += 1;
                 continue;
             }
+        }
+        if output.len() > max_body_bytes {
+            return Err(metered_size_error(profile));
         }
         cost = 0;
         start = end;

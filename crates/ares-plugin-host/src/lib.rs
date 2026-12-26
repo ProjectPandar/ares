@@ -132,6 +132,7 @@ fn load(
     arguments: Vec<u8>,
     entry: Entry,
 ) -> Result<PluginCapability, LoadError> {
+    declaration.validate()?;
     let wasm = metering::instrument(wasm, profile, entry)?;
     let module = GuestModule::compile(&wasm)?;
     let keys = OptionKeys::from_declarations(&declaration.options);
