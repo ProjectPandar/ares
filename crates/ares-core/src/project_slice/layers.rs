@@ -140,33 +140,35 @@ pub(super) fn adjust_layer_pairs_to_object_height(
     let mut adjustable = [true; 5];
     let grow = last.hi < object_height;
     let mut gap = (last.hi - object_height).abs();
-    while gap >= 1.0e-4 {
+    // `Slicing.cpp:756-809` (`adjust_layer_series_to_align_object_height`):
+    // `can_adjust[i]` gates only the boundary-clamp checks; subsequent
+    // iterations still apply the `else` delta update to saturated layers.
+    let boundary = if grow {
+        parameters.max_layer_height
+    } else {
+        parameters.min_layer_height
+    };
+    while gap > 0.0 {
         let count = adjustable.iter().filter(|enabled| **enabled).count();
         if count == 0 {
             return Ok(false);
         }
         let delta = gap / count as f64;
+        let signed_delta = if grow { delta } else { -delta };
         let mut remaining = 0.0;
         for (height, enabled) in heights.iter_mut().zip(&mut adjustable) {
-            if !*enabled {
+            if *enabled && (*height - boundary).abs() < 1.0e-4 {
+                remaining += delta;
+                *enabled = false;
                 continue;
             }
-            let candidate = if grow {
-                *height + delta
-            } else {
-                *height - delta
-            };
-            let boundary = if grow {
-                parameters.max_layer_height
-            } else {
-                parameters.min_layer_height
-            };
+            let candidate = *height + signed_delta;
             let exceeds = if grow {
                 candidate > boundary
             } else {
                 candidate < boundary
             };
-            if exceeds {
+            if *enabled && exceeds {
                 remaining += (candidate - boundary).abs();
                 *height = boundary;
                 *enabled = false;
@@ -176,6 +178,9 @@ pub(super) fn adjust_layer_pairs_to_object_height(
         }
         require_finite(remaining)?;
         gap = remaining;
+        if gap.abs() < 1.0e-4 {
+            break;
+        }
     }
     for index in 0..5 {
         if index > 0 {

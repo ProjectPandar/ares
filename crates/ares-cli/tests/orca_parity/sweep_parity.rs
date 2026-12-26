@@ -189,6 +189,18 @@ mod wipe_tower_cone_brim;
 #[path = "sweep_parity/seam_query_unscaled_float.rs"]
 mod seam_query_unscaled_float;
 
+#[path = "sweep_parity/multi_region_efc_closing_radius.rs"]
+mod multi_region_efc_closing_radius;
+
+#[path = "sweep_parity/precise_z_height_saturation.rs"]
+mod precise_z_height_saturation;
+
+#[path = "sweep_parity/floating_layer_config_ranges.rs"]
+mod floating_layer_config_ranges;
+
+#[path = "sweep_parity/model_settings_element_order.rs"]
+mod model_settings_element_order;
+
 #[path = "sweep_parity/scarf_z_contoured_length.rs"]
 mod scarf_z_contoured_length;
 
