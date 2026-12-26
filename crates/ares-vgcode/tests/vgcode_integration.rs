@@ -11,5 +11,7 @@ mod convert;
 mod filament_legend;
 #[path = "layer_lookup_and_duration.rs"]
 mod layer_lookup_and_duration;
+#[path = "translucent_and_dim_layers.rs"]
+mod translucent_and_dim_layers;
 #[path = "visibility_equivalence.rs"]
 mod visibility_equivalence;
