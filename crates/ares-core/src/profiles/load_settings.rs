@@ -61,46 +61,26 @@ fn invalid(message: String) -> SliceError {
 pub(crate) fn export_settings(
     request: &LoadSettingsRequest<'_>,
 ) -> Result<crate::project::raw_settings::ProjectSettingsRaw, SliceError> {
-    let mut raw = compose_with_project(
-        request,
-        None,
-        loaded_catalog(request)?,
-        (false, false, false),
-    )?
-    .0
-    .raw;
-    // CLI::run inserts selected machine/process identity and the process's
-    // compatibility list separately from update_full_config (:2304,:2344-2346,:3381).
-    for file in request.settings {
-        let (kind, document) = parse_file(file, request.loaded_sources)?;
-        if document
-            .inherits
-            .as_ref()
-            .is_some_and(|value| !value.is_empty())
-        {
-            return Err(invalid("3MF export requires flattened presets".to_owned()));
-        }
-        match kind.as_str() {
-            "machine" => raw.insert(
-                "printer_settings_id".into(),
-                RawConfigValue::Text(document.name),
-            ),
-            "process" => {
-                raw.insert(
-                    "print_settings_id".into(),
-                    RawConfigValue::Text(document.name),
-                );
-                raw.insert(
-                    "print_compatible_printers".into(),
-                    document
-                        .fields
-                        .get("compatible_printers")
-                        .cloned()
-                        .unwrap_or_else(|| RawConfigValue::List(Vec::new())),
-                );
-            }
-            _ => {}
-        }
+    let catalog = loaded_catalog(request)?;
+    // CLI::run resolves inherited machine/process presets and captures their
+    // identity, compatibility list, and system diffs (`OrcaSlicer.cpp:2084-2135,
+    // 2205-2374,3202-3206,3372-3385`).
+    let names = load_settings_preset_names(request, &catalog, true)?;
+    let (composed, loaded_indices, filament_different) =
+        compose_with_project(request, None, catalog, (false, false, false))?;
+    let mut raw = composed.raw;
+    if let Some(machine) = &names.machine {
+        raw.insert(
+            "printer_settings_id".into(),
+            RawConfigValue::Text(machine.name.clone()),
+        );
+    }
+    if let Some(process) = &names.process {
+        raw.insert(
+            "print_settings_id".into(),
+            RawConfigValue::Text(process.name.clone()),
+        );
+        raw.insert_strings("print_compatible_printers", &process.compatible_printers);
     }
     let mut filament_ids = Vec::new();
     let mut filament_names = Vec::new();
@@ -116,6 +96,20 @@ pub(crate) fn export_settings(
     if !filament_names.is_empty() {
         raw.insert_strings("filament_settings_id", &filament_names);
     }
+    let filament_count = filament_names.len();
+    let mut different = vec![String::new(); filament_count + 2];
+    if let Some(diff) = &names.process_different {
+        different[0] = diff.clone();
+    }
+    for (index, diff) in loaded_indices.iter().zip(filament_different) {
+        if let Some(slot) = different.get_mut(*index + 1) {
+            *slot = diff;
+        }
+    }
+    if let Some(diff) = &names.machine_different {
+        different[filament_count + 1] = diff.clone();
+    }
+    raw.insert_strings("different_settings_to_system", &different);
     Ok(raw)
 }
 
