@@ -244,3 +244,122 @@ async fn step_slices_end_to_end_via_model_project_plater_and_slice() {
     .expect("slice_project STEP bytes");
     assert!(!project_gcode.is_empty());
 }
+
+fn trimmed_surface_step(name: &str, surface_def: &str, v_span: &str) -> String {
+    format!(
+        "ISO-10303-21;\n\
+         HEADER;\n\
+         FILE_DESCRIPTION(('trimmed'),'2;1');\n\
+         FILE_NAME('{name}.step','2026-01-01T00:00:00',(''),(''),'','','');\n\
+         FILE_SCHEMA(('AUTOMOTIVE_DESIGN'));\n\
+         ENDSEC;\n\
+         DATA;\n\
+         #1 = APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#2);\n\
+         #2 = APPLICATION_CONTEXT('core data for automotive mechanical design processes');\n\
+         #3 = PRODUCT('{name}','{name}','',(#4));\n\
+         #4 = PRODUCT_CONTEXT('',#2,'mechanical');\n\
+         #5 = PRODUCT_DEFINITION_FORMATION('','',#3);\n\
+         #6 = PRODUCT_DEFINITION('design','',#5,#7);\n\
+         #7 = PRODUCT_DEFINITION_CONTEXT('part definition',#2,'design');\n\
+         #8 = PRODUCT_DEFINITION_SHAPE('','',#6);\n\
+         #9 = GEOMETRICALLY_BOUNDED_SURFACE_SHAPE_REPRESENTATION('',(#10,#40),#15);\n\
+         #10 = AXIS2_PLACEMENT_3D('',#11,#12,#13);\n\
+         #11 = CARTESIAN_POINT('',(0.,0.,0.));\n\
+         #12 = DIRECTION('',(0.,0.,1.));\n\
+         #13 = DIRECTION('',(1.,0.,0.));\n\
+         #14 = SHAPE_DEFINITION_REPRESENTATION(#8,#9);\n\
+         #15 = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#25)) GLOBAL_UNIT_ASSIGNED_CONTEXT((#20,#21,#23)) REPRESENTATION_CONTEXT('','3D') );\n\
+         #20 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );\n\
+         #21 = ( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.) );\n\
+         #23 = ( NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT() );\n\
+         #25 = UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-07),#20,'distance_accuracy_value','');\n\
+         #30 = {surface_def};\n\
+         #31 = RECTANGULAR_TRIMMED_SURFACE('',#30,0.,6.283185307179586,{v_span},.T.,.T.);\n\
+         #40 = GEOMETRIC_SET('',(#31));\n\
+         ENDSEC;\n\
+         END-ISO-10303-21;\n"
+    )
+}
+
+#[test]
+fn step_rectangular_trimmed_cone_and_torus_tessellate_with_expected_bounds() {
+    let cone_step = trimmed_surface_step("ConePatch", "CONICAL_SURFACE('',#10,5.,0.25)", "0.,10.");
+    let cone = load_step_project(
+        cone_step.as_bytes(),
+        "cone_patch.step",
+        CadImportOptions::default(),
+    )
+    .expect("load rectangular trimmed cone");
+    let cone_vol = &cone.objects()[0].volumes()[0];
+    assert!(cone_vol.mesh().triangles().len() >= 16);
+    let cone_size = volume_size(cone_vol);
+    let expected_diam = 2.0 * (5.0 + 10.0 * 0.25_f64.tan());
+    assert!(
+        (cone_size[0] - expected_diam).abs() < 0.05,
+        "dx={}",
+        cone_size[0]
+    );
+    assert!(
+        (cone_size[1] - expected_diam).abs() < 0.05,
+        "dy={}",
+        cone_size[1]
+    );
+    assert!((cone_size[2] - 10.0).abs() < 0.01, "dz={}", cone_size[2]);
+    assert_eq!(
+        step_triangle_count(cone_step.as_bytes(), CadImportOptions::default()).unwrap(),
+        cone_vol.mesh().triangles().len()
+    );
+
+    let torus_step = trimmed_surface_step(
+        "TorusPatch",
+        "TOROIDAL_SURFACE('',#10,10.,3.)",
+        "0.,6.283185307179586",
+    );
+    let torus = load_step_project(
+        torus_step.as_bytes(),
+        "torus_patch.step",
+        CadImportOptions::default(),
+    )
+    .expect("load rectangular trimmed torus");
+    let torus_vol = &torus.objects()[0].volumes()[0];
+    assert!(torus_vol.mesh().triangles().len() >= 64);
+    let torus_size = volume_size(torus_vol);
+    assert!((torus_size[0] - 26.0).abs() < 0.05, "dx={}", torus_size[0]);
+    assert!((torus_size[1] - 26.0).abs() < 0.05, "dy={}", torus_size[1]);
+    assert!((torus_size[2] - 6.0).abs() < 0.05, "dz={}", torus_size[2]);
+    assert_eq!(
+        step_triangle_count(torus_step.as_bytes(), CadImportOptions::default()).unwrap(),
+        torus_vol.mesh().triangles().len()
+    );
+}
+
+#[test]
+fn step_iso10303_latin1_escape_part_names_are_preserved_and_non_utf8_falls_back() {
+    let base = std::str::from_utf8(SECURITY_CLASS).unwrap();
+    for (escaped, expected) in [
+        (r"caf\X2\00E9\X0\", "caf\u{00E9}"),
+        (r"Geh\X\E4use", "Geh\u{00E4}use"),
+    ] {
+        let step = base.replace("tetrahedron", escaped);
+        let project = load_step_project(
+            step.as_bytes(),
+            "latin1_escape.step",
+            CadImportOptions::default(),
+        )
+        .expect("load STEP with ISO-10303-21 Latin-1 escape");
+        assert_eq!(project.objects()[0].volumes()[0].name(), expected);
+    }
+
+    let mut non_utf8 = Vec::new();
+    let mut rest = SECURITY_CLASS;
+    let needle = b"tetrahedron";
+    while let Some(pos) = rest.windows(needle.len()).position(|w| w == needle) {
+        non_utf8.extend_from_slice(&rest[..pos]);
+        non_utf8.extend_from_slice(b"\xD6\xD0\xCE\xC4");
+        rest = &rest[pos + needle.len()..];
+    }
+    non_utf8.extend_from_slice(rest);
+    let project = load_step_project(&non_utf8, "gbk.step", CadImportOptions::default())
+        .expect("load STEP with raw non-UTF-8 bytes");
+    assert_eq!(project.objects()[0].volumes()[0].name(), "1");
+}
