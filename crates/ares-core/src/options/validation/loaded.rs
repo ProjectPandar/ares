@@ -188,17 +188,19 @@ fn elements_of(
     }
 }
 
-/// `ConfigOption::serialize` / `ConfigOptionVector::serialize`: each element
-/// is formatted from its value with the upstream `ss << v` `%g`-style 6
-/// significant digits (`format_number`), comma-joined (Config.hpp:845-854).
+/// `ConfigOption::serialize` / `ConfigOptionVector::serialize`: floats format
+/// with upstream `ss << v` `%g`-style 6 significant digits (`format_number`),
+/// integers with decimal `ss << int` (Config.hpp:845-854,1035,1140-1147).
 /// nil elements render `nil` (Config.hpp:1070-1078); `FloatOrPercent`/`Percents`
 /// elements re-append `%` (Config.hpp:1406-1417).
-fn serialize_value(elements: &[LoadedElement]) -> String {
+fn serialize_value(elements: &[LoadedElement], int_kind: bool) -> String {
     elements
         .iter()
         .map(|element| {
             if element.nil {
                 "nil".to_owned()
+            } else if int_kind {
+                (element.value as i32).to_string()
             } else {
                 let mut token = format_number(element.value);
                 if element.percent {
@@ -261,18 +263,18 @@ pub(in crate::options) fn collect_range_errors(
             .iter()
             .any(|element| !is_value_valid(element.value, metadata))
         {
-            let int_nonnullable = matches!(
-                definition.kind,
-                OptionValueKind::Int | OptionValueKind::Ints
-            );
-            if int_nonnullable && elements.iter().any(|element| element.value == INT_NIL) {
+            // `Config.hpp:1040-1052,1083,1140-1147`: only non-nullable vector `coInts`
+            // reserves `INT_MAX` as its nil sentinel; scalar `coInt` serializes it directly.
+            if definition.kind == OptionValueKind::Ints
+                && elements.iter().any(|element| element.value == INT_NIL)
+            {
                 return Err(SliceError::InvalidInput(
                     crate::options::nil_sentinel_serialization_error(Some(key)),
                 ));
             }
             let min = metadata.min.unwrap_or(-(f32::MAX) as f64);
             let max = metadata.max.unwrap_or(f32::MAX as f64);
-            let serialized = serialize_value(&elements);
+            let serialized = serialize_value(&elements, int_kind);
             errors.entry(key.clone()).or_insert_with(|| {
                 format!(
                     "{serialized} not in range [{}, {}]",
