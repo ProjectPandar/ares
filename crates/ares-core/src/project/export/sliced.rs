@@ -207,7 +207,8 @@ impl<'a> CliSavedSlicedProject<'a> {
             loaded,
             archive_config,
         } = self;
-        let full_saved_cli_slice = upward.is_some() && !min_save;
+        let cli_slice = upward.is_some();
+        let full_saved_cli_slice = cli_slice && !min_save;
         let plate_members = full_saved_cli_slice
             && replacement.is_none()
             && !context.cli_arrange.forced()
@@ -246,7 +247,9 @@ impl<'a> CliSavedSlicedProject<'a> {
             stored_members: Vec::new(),
             plate_settings: EffectivePlate::for_project(loaded.project(), overrides),
             custom_gcodes: None,
-            plate_count: Some(loaded.project().plates().len()),
+            plate_count: (!loaded.project().plates().is_empty())
+                .then_some(loaded.project().plates().len()),
+            clear_unarranged_plate_instances: loaded.project().plates().is_empty(),
         };
         let mut placed = repetitions
             .as_ref()
@@ -276,7 +279,7 @@ impl<'a> CliSavedSlicedProject<'a> {
                 replacement.map(|replacement| (filename, replacement)),
             ),
             (
-                context.with_cli_load_placement(full_saved_cli_slice),
+                context.with_cli_load_placement(cli_slice),
                 plate.as_deref_mut(),
             ),
         )?;

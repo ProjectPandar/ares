@@ -145,6 +145,7 @@ pub fn export_sliced_3mf(
             plate_settings: Vec::new(),
             custom_gcodes,
             plate_count: None,
+            clear_unarranged_plate_instances: false,
         },
         SavedArchiveExtras::default(),
     )

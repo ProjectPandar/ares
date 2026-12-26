@@ -44,4 +44,5 @@ pub(super) struct PackageOptions<'a> {
     pub(super) plate_settings: Vec<EffectivePlate>,
     pub(super) custom_gcodes: Option<Vec<u8>>,
     pub(super) plate_count: Option<usize>,
+    pub(super) clear_unarranged_plate_instances: bool,
 }
