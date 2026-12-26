@@ -58,18 +58,24 @@ pub(super) fn layers(
 ) -> Result<Vec<Layer>, SliceError> {
     let (raft, deltas) = parameters(plan, line_width, scale);
     par_range_map_ordered_try(plan.layers.len(), cancel, |index| {
-        let polygons = detect_layer(slices, index, raft, deltas)
-            .map_err(error)?
-            .into_iter()
-            .flat_map(|polygon| {
-                let (contour, holes) = polygon.into_parts();
-                std::iter::once(contour).chain(holes)
-            })
-            .collect::<Vec<_>>();
+        let detected = detect_layer(slices, index, raft, deltas).map_err(error)?;
+        let mut polygons = Vec::new();
+        let mut overhangs = Vec::with_capacity(detected.len());
+        for expolygon in detected {
+            let start = polygons.len();
+            let bounds = BoundingBox::from_expolygon(&expolygon);
+            let (contour, holes) = expolygon.into_parts();
+            polygons.push(contour);
+            polygons.extend(holes);
+            if let Some(bounds) = bounds {
+                overhangs.push((bounds, start..polygons.len()));
+            }
+        }
         Ok(Layer {
             print_z: plan.layers[index].print_z,
             bounds: BoundingBox::from_polygons(&polygons),
             polygons,
+            overhangs,
         })
     })
 }
