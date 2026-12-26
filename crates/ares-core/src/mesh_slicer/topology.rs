@@ -90,6 +90,44 @@ pub(crate) fn index_mesh_edges(triangles: &[[u32; 3]]) -> Result<MeshTopology, S
     })
 }
 
+/// `its_face_edge_ids(its, face_neighbors, true, &num_edges)` (`TriangleMesh.cpp:648-687`).
+pub(super) fn face_edge_ids_from_neighbors(
+    triangles: &[[u32; 3]],
+    face_neighbors: &[[Option<usize>; 3]],
+) -> Result<(Vec<[u32; 3]>, u32), SliceError> {
+    let mut out = vec![[0_u32; 3]; face_neighbors.len()];
+    let mut last_edge_id = 0_u64;
+    for (face, (triangle, neighbors)) in triangles.iter().zip(face_neighbors).enumerate() {
+        for (local, &neighbor) in neighbors.iter().enumerate() {
+            match neighbor {
+                Some(other) if other > face => {
+                    let edge_id = checked_edge_id(last_edge_id)?;
+                    last_edge_id = last_edge_id.checked_add(1).ok_or_else(edge_range_error)?;
+                    let a = triangle[local];
+                    let b = triangle[(local + 1) % 3];
+                    let other_tri = triangles[other];
+                    let other_local = triangle_edge_index(other_tri, b, a)
+                        .or_else(|| triangle_edge_index(other_tri, a, b))
+                        .expect("neighbor face shares edge");
+                    out[face][local] = edge_id;
+                    out[other][other_local] = edge_id;
+                }
+                None => {
+                    let edge_id = checked_edge_id(last_edge_id)?;
+                    last_edge_id = last_edge_id.checked_add(1).ok_or_else(edge_range_error)?;
+                    out[face][local] = edge_id;
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    Ok((out, checked_edge_id(last_edge_id)?))
+}
+
+fn triangle_edge_index(triangle: [u32; 3], start: u32, end: u32) -> Option<usize> {
+    (0..3).find(|&edge| triangle[edge] == start && triangle[(edge + 1) % 3] == end)
+}
+
 /// `its_is_splittable` (MeshSplitImpl.hpp:203): some face is not reachable
 /// from face 0 across shared edges. Edge ids stay `usize` here, so unlike
 /// `index_mesh_edges` this check has no range-error path.
