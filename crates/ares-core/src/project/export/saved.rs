@@ -176,9 +176,6 @@ pub(in crate::project::export) fn from_saved_selection(
         .enumerate()
         .map(|(object_index, object)| {
             let instances = object.instances();
-            if instances.is_empty() {
-                return Err(deferred("expected one saved instance per object"));
-            }
             let settings = synthesized
                 .get(&object.id())
                 .ok_or_else(|| deferred("expected saved object settings"))?;
@@ -236,9 +233,10 @@ pub(in crate::project::export) fn from_saved_selection(
                     .map(|(key, value)| Metadata { key, value })
                     .collect(),
                 // bbs_3mf.cpp:4502 reads the object flag and :8313 writes it back.
-                auto_drop: instances
-                    .first()
-                    .is_none_or(crate::ProjectInstance::auto_drop),
+                auto_drop: instances.first().map_or_else(
+                    || settings.auto_drop.as_deref().is_none_or(|v| v != "0"),
+                    crate::ProjectInstance::auto_drop,
+                ),
                 parts,
             })
         })
