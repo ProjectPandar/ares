@@ -97,8 +97,8 @@ pub(in crate::project_slice::gcode_emit) struct MotionOptions {
     pub(in crate::project_slice::gcode_emit) role_change_process: String,
     pub(in crate::project_slice::gcode_emit) role_change_filament: String,
 
-    pub(in crate::project_slice::gcode_emit) support_interface_fan_speed: Option<u8>,
-    pub(in crate::project_slice::gcode_emit) ironing_fan_speed: Option<u8>,
+    pub(in crate::project_slice::gcode_emit) support_interface_fan_enabled: bool,
+    pub(in crate::project_slice::gcode_emit) ironing_fan_enabled: bool,
     pub(in crate::project_slice::gcode_emit) initial_layer_acceleration: f64,
     pub(in crate::project_slice::gcode_emit) default_acceleration: f64,
     pub(in crate::project_slice::gcode_emit) outer_wall_acceleration: f64,

@@ -104,7 +104,7 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
             .cloned()
             .unwrap_or_default(),
 
-        support_interface_fan_speed: full
+        support_interface_fan_enabled: full
             .filament
             .print
             .support_material_interface_fan_speed
@@ -117,15 +117,15 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
                     .0
                     .first()
             })
-            .and_then(|value| (value.0 >= 0).then_some(value.0 as u8)),
-        ironing_fan_speed: full
+            .is_some_and(|value| value.0 >= 0),
+        ironing_fan_enabled: full
             .filament
             .print
             .ironing_fan_speed
             .0
             .get(fi)
             .or_else(|| full.filament.print.ironing_fan_speed.0.first())
-            .and_then(|value| (value.0 >= 0).then_some(value.0 as u8)),
+            .is_some_and(|value| value.0 >= 0),
         max_jerk_x: if use_mach_limits {
             first_float(&full.printer.machine.machine_max_jerk_x).round()
         } else {

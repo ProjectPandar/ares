@@ -17,30 +17,25 @@ const ROLE_FAN_MARKER_PREFIX: &str = ";__ARES_ROLE_FAN_";
 pub(super) enum DeferredRoleFan {
     Overhang(bool),
     InternalBridge(bool),
-    SupportInterface(Option<u8>),
-    Ironing(Option<u8>),
+    SupportInterface(bool),
+    Ironing(bool),
 }
 
 pub(super) fn append_deferred_role_fan(output: &mut Vec<u8>, target: DeferredRoleFan) {
-    use std::io::Write;
     output.extend_from_slice(ROLE_FAN_MARKER_PREFIX.as_bytes());
     match target {
         DeferredRoleFan::Overhang(true) => output.extend_from_slice(b"OVERHANG_START__\n"),
         DeferredRoleFan::Overhang(false) => output.extend_from_slice(b"OVERHANG_END__\n"),
         DeferredRoleFan::InternalBridge(true) => output.extend_from_slice(b"BRIDGE_START__\n"),
         DeferredRoleFan::InternalBridge(false) => output.extend_from_slice(b"BRIDGE_END__\n"),
-        DeferredRoleFan::SupportInterface(Some(speed)) => {
-            let _ = writeln!(output, "SUPPORT_INTERFACE_{speed}__");
+        DeferredRoleFan::SupportInterface(true) => {
+            output.extend_from_slice(b"SUPPORT_INTERFACE_START__\n");
         }
-        DeferredRoleFan::SupportInterface(None) => {
+        DeferredRoleFan::SupportInterface(false) => {
             output.extend_from_slice(b"SUPPORT_INTERFACE_END__\n");
         }
-        DeferredRoleFan::Ironing(Some(speed)) => {
-            let _ = writeln!(output, "IRONING_{speed}__");
-        }
-        DeferredRoleFan::Ironing(None) => {
-            output.extend_from_slice(b"IRONING_END__\n");
-        }
+        DeferredRoleFan::Ironing(true) => output.extend_from_slice(b"IRONING_START__\n"),
+        DeferredRoleFan::Ironing(false) => output.extend_from_slice(b"IRONING_END__\n"),
     }
 }
 

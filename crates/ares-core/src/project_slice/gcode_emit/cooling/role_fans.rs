@@ -68,12 +68,9 @@ impl CoolingState {
             layer_time,
             has_mid_layer_toolchange,
         } = context;
-        let mut layer_open = layer_index >= self.ramp(tool).close_fan_first_layers() as usize;
         let mut initial_override = self.ramp(tool).initial_layer_override(layer_index);
         let mut bridge_requests = Requests::default();
         bridge_requests.change_tool(self, tool, layer_index, baseline);
-        let mut support_speed = None;
-        let mut ironing_speed = None;
         let mut part_fan_replacement = Some(part_fan_replacement);
         output.reserve(layer.len() + part_fan_replacement.map_or(0, <[u8]>::len));
 
@@ -87,8 +84,8 @@ impl CoolingState {
                 self.emit_fan_marker(
                     (output, &mut part_fan_replacement),
                     &layer[marker_abs..line_end],
-                    (layer_open, initial_override, baseline),
-                    (&mut bridge_requests, &mut support_speed, &mut ironing_speed),
+                    (initial_override, baseline),
+                    &mut bridge_requests,
                 );
             }
             flush_plain(output, layer, plain_start, layer.len());
@@ -119,7 +116,7 @@ impl CoolingState {
                 flush_plain(output, layer, plain_start, line_start);
                 tool = new_tool;
                 self.hybrid.fan(tool);
-                layer_open = layer_index >= self.ramp(tool).close_fan_first_layers() as usize;
+                let layer_open = layer_index >= self.ramp(tool).close_fan_first_layers() as usize;
                 initial_override = self.ramp(tool).initial_layer_override(layer_index);
                 let (replacement, part_speed) = self.set_tool_fan(
                     SetToolContext {
@@ -146,8 +143,8 @@ impl CoolingState {
             self.emit_fan_marker(
                 (output, &mut part_fan_replacement),
                 &line[marker_pos..],
-                (layer_open, initial_override, baseline),
-                (&mut bridge_requests, &mut support_speed, &mut ironing_speed),
+                (initial_override, baseline),
+                &mut bridge_requests,
             );
         }
         flush_plain(output, layer, plain_start, layer.len());
@@ -157,12 +154,8 @@ impl CoolingState {
         &mut self,
         (output, part_fan_replacement): (&mut Vec<u8>, &mut Option<&[u8]>),
         marker_bytes: &[u8],
-        (layer_open, initial_override, baseline): (bool, Option<u8>, u8),
-        (bridge_requests, support_speed, ironing_speed): (
-            &mut Requests,
-            &mut Option<u8>,
-            &mut Option<u8>,
-        ),
+        (initial_override, baseline): (Option<u8>, u8),
+        bridge_requests: &mut Requests,
     ) {
         if marker_bytes == PART_FAN_MARKER {
             output.extend_from_slice(part_fan_replacement.take().unwrap_or_default());
@@ -177,51 +170,26 @@ impl CoolingState {
             };
             let target = initial_override
                 .or_else(|| bridge_requests.speed())
-                .or(*support_speed)
-                .or(*ironing_speed)
                 .unwrap_or(baseline);
             output.extend_from_slice(&self.set_gated_part_fan(target));
             return;
         }
         if marker == FORCE_RESUME_FAN {
-            let has_request = bridge_requests.speed().is_some()
-                || support_speed.is_some()
-                || ironing_speed.is_some();
-            output.extend_from_slice(&self.resume_fan_commands(has_request));
+            output.extend_from_slice(&self.resume_fan_commands(bridge_requests.speed().is_some()));
             return;
         }
-        let support_value = marker
-            .strip_prefix(";__ARES_ROLE_FAN_SUPPORT_INTERFACE_")
-            .and_then(|value| value.strip_suffix("__\n"));
-        if support_value == Some("END") && support_speed.is_none() {
-            // CoolingBuffer.cpp:875 leaves an inactive END as an ordinary line.
+        if marker == ";__ARES_ROLE_FAN_SUPPORT_INTERFACE_END__\n"
+            && !bridge_requests.support_interface_active()
+        {
+            // CoolingBuffer.cpp:950–954, 1063 leaves an inactive END as an ordinary line.
             output.extend_from_slice(b";_SUPP_INTERFACE_FAN_END\n");
             return;
         }
-        let ironing_value = marker
-            .strip_prefix(";__ARES_ROLE_FAN_IRONING_")
-            .and_then(|value| value.strip_suffix("__\n"));
-        // CoolingBuffer.cpp:885 consumes even an inactive ironing END.
-        let ironing_end = ironing_value == Some("END");
-        let role_controls = layer_open && initial_override.is_none();
-        let emit = if let Some(emit) = bridge_requests.update(marker) {
-            emit
-        } else if let Some(value) = ironing_value {
-            let was_active = ironing_speed.is_some();
-            *ironing_speed = (!ironing_end && role_controls).then(|| value.parse::<u8>().unwrap());
-            ironing_end || (!was_active && ironing_speed.is_some())
-        } else if let Some(value) = support_value {
-            let was_active = support_speed.is_some();
-            *support_speed =
-                (value != "END" && role_controls).then(|| value.parse::<u8>().unwrap());
-            layer_open && was_active != support_speed.is_some()
-        } else {
-            unreachable!("unknown role fan marker: {marker:?}");
-        };
+        let emit = bridge_requests
+            .update(marker)
+            .unwrap_or_else(|| unreachable!("unknown role fan marker: {marker:?}"));
         let target = initial_override
             .or_else(|| bridge_requests.speed())
-            .or(*support_speed)
-            .or(*ironing_speed)
             .unwrap_or(baseline);
         if emit {
             output.extend_from_slice(&self.set_gated_part_fan(target));
