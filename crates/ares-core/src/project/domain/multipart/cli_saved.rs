@@ -91,9 +91,10 @@ impl Project {
                 volume.mesh_preparation.key = volume_id as i32;
                 volume_id += 1;
             }
+            let saved = index < saved_object_ids.len();
             let mut identities = Vec::with_capacity(object.instances.len());
             for (i, instance) in object.instances.iter_mut().enumerate() {
-                let preserved = instance.saved_identify_id();
+                let preserved = instance.saved_identify_id().filter(|&id| saved || id != 0);
                 let allocated = labels.add_instance();
                 let label = preserved.unwrap_or(allocated);
                 let identity = [object.id, i as u32, label];
