@@ -52,6 +52,40 @@ impl VertexBuffers {
         Ok(self.viewer.texture_colors_range(range).into_flattened())
     }
 
+    /// Uint8Array RGBA stride4 matching `vertexColorsRange` with per-vertex alpha.
+    #[wasm_bindgen(js_name = vertexColorsRgbaRange)]
+    pub fn vertex_colors_rgba_range(&mut self, first: u32, count: u32) -> Result<Vec<u8>, JsError> {
+        let range = self.vertex_range(first, count)?;
+        Ok(self
+            .viewer
+            .texture_colors_rgba_range(range)
+            .into_flattened())
+    }
+
+    /// `ViewerImpl::is_translucent_filaments` (`ViewerImpl.hpp:127`).
+    #[wasm_bindgen(getter, js_name = isTranslucentFilaments)]
+    pub fn is_translucent_filaments(&self) -> bool {
+        self.viewer.is_translucent_filaments()
+    }
+
+    /// `ViewerImpl::set_translucent_filaments` (`ViewerImpl.cpp:1594-1600`).
+    #[wasm_bindgen(js_name = setTranslucentFilaments)]
+    pub fn set_translucent_filaments(&mut self, value: bool) {
+        self.viewer.set_translucent_filaments(value);
+    }
+
+    /// Trailing translucent entry count in `enabledSegmentsRange` (`ViewerImpl.cpp:1357-1368`).
+    #[wasm_bindgen(js_name = enabledTranslucentSegmentsCount)]
+    pub fn enabled_translucent_segments_count(&mut self) -> u32 {
+        self.viewer.enabled_translucent_segments_count() as u32
+    }
+
+    /// `ViewerImpl::has_translucent_toolpaths` (`ViewerImpl.hpp:81`).
+    #[wasm_bindgen(js_name = hasTranslucentToolpaths)]
+    pub fn has_translucent_toolpaths(&mut self) -> bool {
+        self.viewer.has_translucent_toolpaths()
+    }
+
     /// Whether `vertexColorsRange` currently grays out vertices below the top layer.
     #[wasm_bindgen(js_name = colorsTopLayerOnly)]
     pub fn colors_top_layer_only(&self) -> bool {
