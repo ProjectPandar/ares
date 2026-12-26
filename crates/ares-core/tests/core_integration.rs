@@ -119,6 +119,8 @@ mod plater_plate_sync_and_lock_save;
 mod plater_selected_preset_slot_edits;
 #[path = "plater_selection_flush_recalculation.rs"]
 mod plater_selection_flush_recalculation;
+#[path = "plater_transform_numeric_bounds.rs"]
+mod plater_transform_numeric_bounds;
 #[path = "plugin_contouring.rs"]
 mod plugin_contouring;
 #[path = "plugin_curl_estimation.rs"]
