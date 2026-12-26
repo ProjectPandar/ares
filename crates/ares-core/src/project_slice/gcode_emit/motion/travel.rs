@@ -41,13 +41,19 @@ pub(in crate::project_slice::gcode_emit) fn effective_retraction_length(state: &
 }
 
 /// The sequential by-object transition retract: `m_enable_cooling_markers
-/// = false` (`GCode.cpp:3308`) strips the `;_WIPE` marker from the wipe.
+/// = false` (`GCode.cpp:3308`) strips the `;_WIPE` marker from the wipe,
+/// and `GCode::retract()` (`GCode.cpp:4687,10890-10895`) delegates to
+/// `GCodeWriter::lazy_lift(NormalLift, m_spiral_vase != nullptr)`.
 pub(in crate::project_slice::gcode_emit) fn transition_retract(
     output: &mut Vec<u8>,
     state: &mut EmitState,
 ) {
     wipe_sequence::retract_and_wipe_with(output, state, false);
-    schedule_normal(state);
+    if state.spiral_vase && state.lifted_amount <= 0.0 && state.pending_lift.is_none() {
+        lift::append_spiral_vase(output, state);
+    } else {
+        schedule_normal(state);
+    }
     state.extruder.retracted = true;
 }
 

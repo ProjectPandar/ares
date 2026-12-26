@@ -109,16 +109,6 @@ pub(in crate::project_slice::gcode_emit) fn travel_to_same_tool_origin(
     travel::transition_retract(output, state);
     tower::writer_z(output, state, max_layer_z + state.options.z_hop, "", false);
     begin_path_travel(output, state, "", f64::INFINITY);
-    // The vase retract materializes its scheduled lift before the label flush.
-    if state.spiral_vase
-        && let Some(pending) = state.pending_lift.take()
-    {
-        let lift = pending.amount;
-        let raised = state.writer_z.unwrap_or(state.layer_z) + lift;
-        tower::writer_z(output, state, raised, "lift Z", true);
-        state.lifted_amount = lift;
-        state.lifted = lift > 0.0;
-    }
     travel_to_origin(output, state)
 }
 
