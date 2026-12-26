@@ -1,3 +1,6 @@
+#[path = "outside_plate.rs"]
+mod outside_plate;
+
 use std::{ffi::OsString, path::Path};
 
 use crate::{

@@ -32,6 +32,7 @@ pub(crate) fn is_dynamic_filament_override_key(key: &str) -> bool {
     FilamentRetractOverrideOptionsBuilder::is_known_field(key)
 }
 
+use super::default_tolerance::PrintDefaults;
 use super::{OrcaFloat, OrcaFloats, VariantStride, option_group::OverlayOptionGroup};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -45,6 +46,11 @@ pub struct FilamentOptions {
 }
 
 impl FilamentOptions {
+    pub(crate) fn keep_print_defaults(&mut self) {
+        self.gcode.keep_print_defaults();
+        self.region.keep_print_defaults();
+    }
+
     pub(crate) fn restore_absent_defaults(&mut self, present: impl Fn(&str) -> bool) {
         self.restore_absent(Self::default(), present);
     }

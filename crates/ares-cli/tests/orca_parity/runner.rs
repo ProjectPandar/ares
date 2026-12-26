@@ -195,6 +195,12 @@ mod sweep_stl_loaded_filament_ids_import;
 #[path = "runner/sweep_filament_dev_options.rs"]
 mod sweep_filament_dev_options;
 
+#[path = "runner/sweep_saved_plate_sequence.rs"]
+mod sweep_saved_plate_sequence;
+
+#[path = "runner/sweep_last_digit_differences.rs"]
+mod sweep_last_digit_differences;
+
 #[path = "runner/command_line_per_plate.rs"]
 mod command_line_per_plate;
 #[cfg(target_os = "linux")]

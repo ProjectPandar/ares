@@ -31,6 +31,7 @@ pub use region_source::{
     ProcessWallDirection, ProcessWallSequence,
 };
 
+use super::default_tolerance::{PrintDefaults, keep};
 use super::{OrcaFloat, option_group::OverlayOptionGroup};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -40,6 +41,16 @@ pub struct ProcessOptions {
     pub print: ProcessPrintSourceOptions,
     pub region: ProcessRegionSourceOptions,
     pub ironing_expansion: OrcaFloat,
+}
+
+impl ProcessOptions {
+    pub(crate) fn keep_print_defaults(&mut self) {
+        self.gcode.keep_print_defaults();
+        self.object.keep_print_defaults();
+        self.print.keep_print_defaults();
+        self.region.keep_print_defaults();
+        keep(&mut self.ironing_expansion, OrcaFloat(0.0));
+    }
 }
 
 impl Default for ProcessOptions {

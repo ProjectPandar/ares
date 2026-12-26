@@ -1,6 +1,6 @@
 mod retract;
 
-use super::{GCodeOptions, OrcaInts, ProjectSettings};
+use super::{GCodeOptions, OrcaInts, ProjectSettings, default_tolerance::GivenValue};
 use crate::SliceError;
 pub(crate) use retract::effective_retraction;
 
@@ -12,6 +12,8 @@ pub(crate) struct ProjectConfigViews {
     /// The dynamic-support write-back updates `filament_map` directly and
     /// leaves `filament_map_2` at its apply-time derivation (`Print.cpp:4834`).
     pub(crate) applied_filament_map: Option<OrcaInts>,
+    /// Exported in place of the default that `Print::apply` kept.
+    pub(crate) given: Vec<GivenValue>,
 }
 
 pub(crate) fn resolve_project_config_views(
@@ -47,5 +49,6 @@ fn build_views(
         runtime,
         runtime_gcode,
         applied_filament_map: None,
+        given: Vec::new(),
     })
 }
