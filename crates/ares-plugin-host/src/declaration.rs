@@ -1,4 +1,4 @@
-use std::ops::RangeInclusive;
+use std::{collections::BTreeSet, ops::RangeInclusive};
 
 use ares_core::plugin::{CapabilityReference, PluginOption, PluginOptionKind, PluginOptionScope};
 use serde::Deserialize;
@@ -36,19 +36,59 @@ impl PluginDeclaration {
             uuid,
             capability,
         } = json.reference;
-        Ok((
-            Self {
-                reference: CapabilityReference {
-                    name,
-                    uuid,
-                    capability,
-                },
-                version: json.version,
-                options: json.options.into_iter().map(PluginOption::from).collect(),
+        let declaration = Self {
+            reference: CapabilityReference {
+                name,
+                uuid,
+                capability,
             },
-            json.step,
-        ))
+            version: json.version,
+            options: json.options.into_iter().map(PluginOption::from).collect(),
+        };
+        declaration.validate()?;
+        Ok((declaration, json.step))
     }
+
+    pub(super) fn validate(&self) -> Result<(), LoadError> {
+        let mut seen = BTreeSet::new();
+        for option in &self.options {
+            if !seen.insert((option.scope, option.key.as_str())) {
+                return Err(LoadError(format!(
+                    "invalid plugin declaration: duplicate option '{}'",
+                    option.key
+                )));
+            }
+            if !option_default_valid(&option.kind) {
+                return Err(LoadError(format!(
+                    "invalid plugin declaration: option '{}' has an invalid default or constraints",
+                    option.key
+                )));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn option_default_valid(kind: &PluginOptionKind) -> bool {
+    match kind {
+        PluginOptionKind::Boolean { .. } | PluginOptionKind::Text { .. } => true,
+        PluginOptionKind::Integer { default, range } => {
+            range.as_ref().is_none_or(|range| range.contains(default))
+        }
+        PluginOptionKind::Number { default, range } => {
+            default.is_finite()
+                && range
+                    .as_ref()
+                    .is_none_or(|range| finite_contains(range, default))
+        }
+        PluginOptionKind::Enum { default, choices } => {
+            choices.iter().any(|choice| choice == default)
+        }
+    }
+}
+
+fn finite_contains(range: &RangeInclusive<f64>, value: &f64) -> bool {
+    range.start().is_finite() && range.end().is_finite() && range.contains(value)
 }
 
 #[derive(Deserialize)]
