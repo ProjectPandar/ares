@@ -208,6 +208,9 @@ mod arranged_project_support;
 mod command_line_per_plate;
 #[path = "runner/filament_support_count.rs"]
 mod filament_support_count;
+#[cfg(target_os = "linux")]
+#[path = "runner/manual_plate_maps.rs"]
+mod manual_plate_maps;
 #[path = "runner/two_loaded_filament_arrange.rs"]
 mod two_loaded_filament_arrange;
 
