@@ -106,6 +106,9 @@ mod c11_toolchanges_tower;
 #[path = "sweep_parity/extra_bridge_layer_leftover.rs"]
 mod extra_bridge_layer_leftover;
 
+#[path = "sweep_parity/extra_bridge_region0_flow.rs"]
+mod extra_bridge_region0_flow;
+
 #[path = "sweep_parity/bridge_postprocess_empty_top_diff.rs"]
 mod bridge_postprocess_empty_top_diff;
 
