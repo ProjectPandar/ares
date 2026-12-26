@@ -23,7 +23,8 @@ pub(super) fn tree_support_layouts(
             && slots == 1
             && uses_first_filament
             && owner.print_objects.len() == placements
-            && lateral_placement_frame(source, printer.belt_slice_rotation, placements).is_some()
+            && (lateral_placement_frame(source, printer.belt_slice_rotation, placements).is_some()
+                || admits_distinct_xy_copies(source, placements))
     };
     let hybrid_single_landing = placements == 1 && (slots == 1 || slots == 2);
     let hybrid_landing = hybrid_single_landing
