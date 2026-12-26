@@ -1,6 +1,9 @@
 //! Success-required public painting parity; MMS1955–2207 / PrintObjectSlice874–1030.
 //! Failure inventory and Native-first protocol: painted-projection-graph-spec §7–8.
 
+#[path = "paint_color/base_opening.rs"]
+mod base_opening;
+
 use crate::runner::{
     native_api_cli::{NativeCase, sha},
     native_stream_case,
