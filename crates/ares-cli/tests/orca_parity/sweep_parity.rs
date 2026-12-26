@@ -129,6 +129,8 @@ mod raft_support_walls;
 
 #[path = "sweep_parity/belt_support_crossing.rs"]
 mod belt_support_crossing;
+#[path = "sweep_parity/initial_filament.rs"]
+mod initial_filament;
 #[path = "sweep_parity/legacy_brackets.rs"]
 mod legacy_brackets;
 

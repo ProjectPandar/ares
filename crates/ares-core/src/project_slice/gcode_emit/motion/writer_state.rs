@@ -72,67 +72,49 @@ pub(in crate::project_slice::gcode_emit) fn refresh_writer_state(
             ),
         );
     }
-    if state.extruder_selected {
-        // `GCode.cpp:11408-11419`: these persistent parser values track the
+    let active_filament = if state.extruder_selected && !state.bbl_init_pending {
+        // `GCode.cpp:11408-11420`: these persistent parser values track the
         // requested filament id from the last `set_extruder`, while the writer
         // may hold a different registered Extruder after the lower-bound
         // lookup (`GCodeWriter.cpp:803-806`).
         let requested = state.extruders.requested_id();
-        let fi = state
-            .variant_placeholders
-            .as_ref()
-            .map_or(requested, |variants| variants.index_for(requested));
-        crate::project_slice::gcode_emit::placeholders::refresh_filament_aliases(
-            config, requested, fi,
+        config.insert("current_extruder", Value::Integer(requested as i64));
+        config.insert("current_filament_id", Value::Integer(requested as i64));
+        config.insert(
+            "current_extruder_id",
+            Value::Integer(state.initial_filaments.extruder_id(requested)),
         );
-        if state.bbl_init_pending {
-            // GCode.cpp:4418 leaves the persistent parser seeded with the
-            // initial filament (`:3760-3764`) until the first set_extruder
-            // completes (`:11408-11410`): BBL init_extruder selects the
-            // non-support filament without updating these names.
-            let initial = state.initial_filaments.initial();
-            config.insert("current_extruder", Value::Integer(initial as i64));
-            config.insert("current_filament_id", Value::Integer(initial as i64));
-            config.insert(
-                "current_extruder_id",
-                Value::Integer(state.initial_filaments.extruder_id(initial)),
-            );
-            config.insert(
-                "current_nozzle_id",
-                Value::Integer(state.initial_filaments.initial_nozzle_id()),
-            );
-            config.insert(
-                "current_hotend",
-                Value::Integer(i64::from(state.initial_filaments.initial_hotend())),
-            );
-        } else {
-            config.insert("current_extruder", Value::Integer(requested as i64));
-            config.insert("current_filament_id", Value::Integer(requested as i64));
-            config.insert(
-                "current_extruder_id",
-                Value::Integer(state.initial_filaments.extruder_id(requested)),
-            );
-            config.insert(
-                "current_nozzle_id",
-                Value::Integer(if state.layered_group.is_some() {
-                    state.current_nozzle_id
-                } else {
-                    state.initial_filaments.nozzle_id(requested)
-                }),
-            );
-            config.insert(
-                "current_hotend",
-                Value::Integer(i64::from(state.current_hotend)),
-            );
-        }
-    } else if let Some(variants) = &state.variant_placeholders {
-        let initial = state.initial_filaments.initial();
-        crate::project_slice::gcode_emit::placeholders::refresh_filament_aliases(
-            config,
-            initial,
-            variants.index_for(initial),
+        config.insert(
+            "current_nozzle_id",
+            Value::Integer(if state.layered_group.is_some() {
+                state.current_nozzle_id
+            } else {
+                state.initial_filaments.nozzle_id(requested)
+            }),
         );
-    }
+        config.insert(
+            "current_hotend",
+            Value::Integer(i64::from(state.current_hotend)),
+        );
+        requested
+    } else {
+        // `GCode.cpp:3759-3780,4418`: until the first `set_extruder` completes
+        // (`:11408-11420`), `initial_filaments.insert` already seeded the active
+        // IDs and the scalar cut/ec retraction aliases stay on the initial
+        // filament (even after BBL `init_extruder` selects the non-support one).
+        state.initial_filaments.initial()
+    };
+    let fi = state
+        .variant_placeholders
+        .as_ref()
+        .map_or(active_filament, |variants| {
+            variants.index_for(active_filament)
+        });
+    crate::project_slice::gcode_emit::placeholders::refresh_filament_aliases(
+        config,
+        active_filament,
+        fi,
+    );
     config.insert(
         "position",
         Value::List(vec![
