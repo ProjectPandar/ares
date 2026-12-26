@@ -221,6 +221,9 @@ mod by_object_flush_and_model_order;
 #[path = "sweep_parity/wipe_tower_filament_regroup.rs"]
 mod wipe_tower_filament_regroup;
 
+#[path = "sweep_parity/object_start_no_reset_e.rs"]
+mod object_start_no_reset_e;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
