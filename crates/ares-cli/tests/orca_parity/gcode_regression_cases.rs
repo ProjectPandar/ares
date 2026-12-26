@@ -252,5 +252,7 @@ mod negative_extruder_selector;
 #[path = "cooling_feedrate_atoi.rs"]
 mod cooling_feedrate_atoi;
 
+#[path = "cli_no_suitable_objects_summary.rs"]
+mod cli_no_suitable_objects_summary;
 #[path = "processor_nonfinite_motion.rs"]
 mod processor_nonfinite_motion;
