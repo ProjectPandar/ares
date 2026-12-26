@@ -1,14 +1,19 @@
 //! Slicedata cache export parity cases.
 #![cfg(target_os = "linux")]
 
-use crate::runner::OrcaRunner;
+use std::{fs, path::Path};
 
-use super::cli_slicedata_load::{case_root, save_project, with_settings};
+use crate::runner::{OrcaRunner, repo_root};
+
+use super::cli_slicedata_load::{
+    case_root, normalized, repaired, run_bin, save_project, with_settings,
+};
 use super::cli_top_level_slice_actions::{
     Case, MK4, X1C, compare_case, compare_direct_case, compare_saved_case,
 };
 
 const TWO_PLATES: &str = "tests/parity/custom-gcode-overview/two-plates.3mf";
+const TWO_OBJECT_MULTI_EXTRUDER: &str = "tests/parity/bbl-layer-object-labels/two-object.3mf";
 const TREE_SUPPORT_FIXTURE: &str = "tests/parity/mk4-tree-support-default-short-edge/default.3mf";
 const NORMAL_SUPPORT_FIXTURE: &str = "tests/parity/support-continuity/floating-indep0.3mf";
 
@@ -157,6 +162,142 @@ fn slicedata_export_all_plates_stops_at_failing_plate_like_native() {
             prepare: &["out"],
         },
     );
+}
+
+#[test]
+fn slicedata_export_and_cross_load_match_native_on_multi_extruder_objects() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    compare_direct_case(
+        &runner,
+        &Case {
+            name: "export-slicedata-multi-extruder-two-object",
+            fixture: TWO_OBJECT_MULTI_EXTRUDER,
+            args: &[
+                "--debug",
+                "0",
+                "--export-slicedata",
+                "out/cache",
+                "--slice",
+                "1",
+                "--outputdir",
+                "out",
+                "saved.3mf",
+            ],
+            ares_prefix: &[],
+            exit: 0,
+            stderr: false,
+            prepare: &["out/cache"],
+        },
+    );
+
+    let raw = fs::read(repo_root().join(TWO_OBJECT_MULTI_EXTRUDER)).unwrap();
+    let overridden = with_settings(&raw, &[("sparse_infill_filament_id", "2")]);
+    compare_saved_case(
+        &runner,
+        &Case {
+            name: "export-slicedata-feature-filament-override",
+            fixture: TWO_OBJECT_MULTI_EXTRUDER,
+            args: &[
+                "--debug",
+                "0",
+                "--export-slicedata",
+                "out/cache",
+                "--slice",
+                "1",
+                "--outputdir",
+                "out",
+                "saved.3mf",
+            ],
+            ares_prefix: &[],
+            exit: 0,
+            stderr: false,
+            prepare: &["out/cache"],
+        },
+        &overridden,
+    );
+
+    // Verify bidirectional Native <-> Ares object-form slicedata cross-load succeeds
+    // without Print::load_cached_data region hash mismatch (ret=-56, Print.cpp:7015-7032).
+    // Exported polylines are converted to the object form read by Print.cpp:6325-6353
+    // while leaving every layer_regions[*].config_hash untouched.
+    let root = case_root("cross-load-multi-extruder");
+    let ares_bin = Path::new(env!("CARGO_BIN_EXE_ares"));
+    let load_args = [
+        "--debug",
+        "2",
+        "--logfile",
+        "slice.log",
+        "--load-slicedata",
+        "cache",
+        "--slice",
+        "1",
+        "--outputdir",
+        "out",
+        "saved.3mf",
+    ];
+    for (source, exporter) in [
+        ("native-cache", runner.bin().as_path()),
+        ("ares-cache", ares_bin),
+    ] {
+        let exp_dir = root.join(format!("{source}-export"));
+        fs::create_dir_all(exp_dir.join("out/cache")).unwrap();
+        fs::write(exp_dir.join("saved.3mf"), &raw).unwrap();
+        let exp = run_bin(
+            exporter,
+            &exp_dir,
+            &[
+                "--debug",
+                "0",
+                "--export-slicedata",
+                "out/cache",
+                "--slice",
+                "1",
+                "--outputdir",
+                "out",
+                "saved.3mf",
+            ],
+        );
+        assert_eq!(exp.status.code(), Some(0), "{source} export failed");
+
+        let mut gcodes = Vec::new();
+        for (side, loader, producer) in [
+            ("native", runner.bin().as_path(), "OrcaSlicer"),
+            ("ares", ares_bin, "Ares"),
+        ] {
+            let load_dir = root.join(format!("{source}-into-{side}"));
+            let plate_dir = load_dir.join("cache/1");
+            fs::create_dir_all(&plate_dir).unwrap();
+            fs::create_dir_all(load_dir.join("out")).unwrap();
+            fs::write(load_dir.join("saved.3mf"), &raw).unwrap();
+            for entry in fs::read_dir(exp_dir.join("out/cache/1")).unwrap() {
+                let path = entry.unwrap().path();
+                let obj_json = fs::read(&path).unwrap();
+                let object_form = serde_json::to_vec(&repaired(&obj_json)).unwrap();
+                fs::write(plate_dir.join(path.file_name().unwrap()), object_form).unwrap();
+            }
+            let load = run_bin(loader, &load_dir, &load_args);
+            assert_eq!(
+                load.status.code(),
+                Some(0),
+                "{source} -> {side} load failed"
+            );
+            let log = fs::read_to_string(load_dir.join("slice.log")).unwrap_or_default();
+            assert!(
+                !log.contains("load Slicing data error") && !log.contains("switch normal slicing"),
+                "{source} -> {side}: unexpected slicedata fallback in slice.log:\n{log}"
+            );
+            gcodes.push(normalized(
+                &fs::read(load_dir.join("out/plate_1.gcode")).unwrap(),
+                producer,
+            ));
+        }
+        assert_eq!(
+            gcodes[1], gcodes[0],
+            "{source}: Ares vs Native loaded G-code differs at {root:?}"
+        );
+    }
 }
 
 #[path = "cli_action_order.rs"]
