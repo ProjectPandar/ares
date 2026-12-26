@@ -28,6 +28,11 @@ impl ProjectSettingsRaw {
         let mut errors = BTreeMap::new();
         // `PrintConfig.cpp:12419-12476`: basic numeric and shell domains.
         merge_first(&mut errors, normalized.validate_basic_fdm_options()?);
+        // `PrintConfig.cpp:12445-12462`: collision volume definitions & offsets.
+        merge_first(
+            &mut errors,
+            normalized.validate_bed_exclude_volumes_options()?,
+        );
         // `PrintConfig.cpp:3904-3920`: known flavor tokens must also be allowed.
         merge_first(&mut errors, normalized.validate_gcode_flavor_option()?);
         merge_first(&mut errors, normalized.validate_infill_pattern_options()?);

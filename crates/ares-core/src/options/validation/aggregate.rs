@@ -12,6 +12,7 @@ impl SliceOptions {
         let mut errors = BTreeMap::new();
 
         merge_first(&mut errors, self.validate_basic_fdm_options()?);
+        merge_first(&mut errors, self.validate_bed_exclude_volumes_options()?);
         merge_first(&mut errors, self.validate_firmware_retraction_options()?);
         merge_first(&mut errors, self.validate_gcode_flavor_option()?);
         merge_first(&mut errors, self.validate_infill_pattern_options()?);

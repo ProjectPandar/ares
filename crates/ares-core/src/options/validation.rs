@@ -1,5 +1,6 @@
 mod aggregate;
 mod basic;
+mod bed_exclude_volumes;
 mod dimensions;
 mod dispatch;
 mod extrusion_width;
@@ -30,6 +31,7 @@ pub(super) fn collect_cli_validation_errors(
 ) -> Result<(), SliceError> {
     let options = cli_slice_options(raw);
     merge_first(errors, options.validate_basic_fdm_options()?);
+    merge_first(errors, options.validate_bed_exclude_volumes_options()?);
     merge_first(errors, options.validate_firmware_retraction_options()?);
     merge_first(errors, options.validate_gcode_flavor_option()?);
     merge_first(errors, options.validate_infill_pattern_options()?);
