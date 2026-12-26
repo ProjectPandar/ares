@@ -342,8 +342,7 @@ fn find_next_in_layer(
     }
     let selected = layer.choices[layer.candidates.points[nearest].perimeter_index].seam_index;
     // SeamPlacer.cpp:1802–1818: the alignment shortcut is separate from comparator priority.
-    if layer.placement == ProcessSeamPosition::Back
-        && layer.candidates.points[selected].central_enforcer
+    if layer.candidates.points[selected].central_enforcer
         && distance_squared(layer, selected, projected) < (3.0 * max_distance).powi(2)
     {
         return (Some((layer_index, selected)), single_perim);
