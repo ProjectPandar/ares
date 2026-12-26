@@ -30,6 +30,8 @@ impl PlaterSession {
         let (allow_rotations, allow_multicolor_oneplate, align_to_y_axis) = options;
         let duplicate_active = duplicate_count > 0;
         self.plates.plates[plate].locked = false;
+        // OrcaSlicer.cpp:5817: `partplate_list.select_plate(plate_to_slice - 1)`.
+        self.project.set_partplate_curr_index(plate as u32);
         let settings = self.project.settings();
         let sequence =
             super::super::prepare::real_print_sequence(&self.project, &self.plates, plate);

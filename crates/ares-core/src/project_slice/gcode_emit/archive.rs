@@ -145,10 +145,7 @@ pub(super) fn facts(
             traversal.scale.unscale(max.x()) - origin.0,
             traversal.scale.unscale(max.y()) - origin.1,
         ];
-        (
-            1000 + traversal.project.current_plate_index() as u32,
-            bounds,
-        )
+        (1000 + traversal.project.partplate_curr_index(), bounds)
     });
     let (project_settings, stl_model) = match source {
         // bbs_3mf.cpp:8198-8204 writes the loaded config; options outside
