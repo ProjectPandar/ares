@@ -7,6 +7,8 @@ use serde_json::json;
 mod manual;
 #[path = "tree_support/organic_bottom_contact_seed.rs"]
 mod organic_bottom_contact_seed;
+#[path = "tree_support/organic_double_wall_threshold.rs"]
+mod organic_double_wall_threshold;
 #[path = "tree_support/retraction.rs"]
 mod retraction;
 #[path = "tree_support/roof_layers.rs"]
