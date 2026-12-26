@@ -20,8 +20,6 @@ mod object_entry;
 pub(super) mod object_order;
 mod object_skirt;
 mod preamble;
-mod raft_entry;
-mod raft_schedule;
 mod schedule;
 mod skirt_emit;
 mod skirt_schedule;
@@ -35,7 +33,6 @@ mod wrapping;
 
 use entry_builder::EntryBuilder;
 pub(super) use fan_setup::gate as fan_mover_gate;
-pub(super) use raft_schedule::RaftSchedule;
 pub(super) use schedule::Schedule;
 pub(super) use schedule::build as build_schedule;
 
@@ -80,11 +77,8 @@ pub(super) fn append(
         .0;
     let track_hybrid = slicer.gcode_diagnostic.is_some();
     let mut object_skirt_done = vec![(0, 0.0); skirt.as_ref().map_or(0, |plan| plan.group_count())];
-    let mut spiral = spiral_vase::SpiralVaseFilter::from_traversal(
-        traversal,
-        brim.iter().any(Option::is_some),
-        state.options.travel_feedrate,
-    );
+    let mut spiral =
+        spiral_vase::SpiralVaseFilter::from_traversal(traversal, brim.iter().any(Option::is_some));
     // `GCode.cpp:4629-4630`: upstream tracks `m_max_layer_z` as the
     // running max of `float(print_z)` — the f32 cast absorbs the f64
     // accumulation drift so `{max_layer_z}`/`max_print_z` placeholders
@@ -127,7 +121,6 @@ pub(super) fn append(
         && schedule.tower.is_none();
     let Schedule {
         merged,
-        mut raft,
         print_position,
         instances,
         label_inventory,
@@ -230,10 +223,6 @@ pub(super) fn append(
             tool_ordering: &tool_ordering,
         }]
     };
-    let mut raft_layers = raft
-        .as_mut()
-        .map(|raft| std::mem::take(&mut raft.layers))
-        .unwrap_or_default();
 
     let mut active_phase: Option<usize> = None;
     let mut phase_index = 0usize;

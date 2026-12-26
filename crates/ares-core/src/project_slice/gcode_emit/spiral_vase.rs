@@ -6,31 +6,22 @@ use crate::{
     project_slice::{
         island_print_order::{IslandPrintEntity, OrderedExtrusionLayer},
         perimeters::classic::traversal::PreparedPostClassicTraversal,
+        region_slices::PostRegion,
     },
 };
-
-const SOURCE_EPSILON_MM: f64 = 1e-4;
 
 pub(super) struct SpiralVaseFilter {
     run: ProjectSpiralVaseRunState,
     enabled: bool,
-    bottom_shell_layers: usize,
-    bottom_shell_thickness: f64,
     skirt_height: usize,
     has_brim: bool,
     infinite_skirt: bool,
-    travel_feedrate: f64,
 }
 
 impl SpiralVaseFilter {
-    pub(super) fn from_traversal(
-        traversal: &PreparedPostClassicTraversal,
-        has_brim: bool,
-        travel_feedrate: f64,
-    ) -> Self {
+    pub(super) fn from_traversal(traversal: &PreparedPostClassicTraversal, has_brim: bool) -> Self {
         let full = &traversal.resolved.views.full;
         let print = &full.process.print;
-        let region = &full.process.region;
         let nozzle = full
             .project
             .print
@@ -57,48 +48,58 @@ impl SpiralVaseFilter {
                     .runtime_gcode
                     .use_relative_e_distances
                     .0,
-                belt_printer: full.printer.remaining.belt_printer.0,
+                high_precision: full.process.gcode.high_precision_gcode.0,
             }),
             enabled,
-            bottom_shell_layers: usize::try_from(region.bottom_shell_layers.0)
-                .expect("normalized bottom_shell_layers is non-negative"),
-            bottom_shell_thickness: region.bottom_shell_thickness.0,
             skirt_height: usize::try_from(print.skirt_height.0)
                 .expect("normalized skirt_height is non-negative"),
             has_brim,
             infinite_skirt: print.draft_shield != crate::ProcessDraftShield::Disabled,
-            travel_feedrate,
         }
     }
 
-    /// `GCode.cpp:4596-4612` enables the vase filter only after bottom/skirt
-    /// layers and only for a layer containing one perimeter and no fill.
+    /// `GCode.cpp:6656-6671`: each region of the layer must be past its bottom
+    /// shell and hold at most one perimeter and no fill. Gap fill counts as fill
+    /// (`Fill.cpp:1529-1537` copies `thin_fills` into `fills`).
     pub(super) fn is_body_layer(
         &self,
         layer: &OrderedExtrusionLayer,
         layer_index: usize,
-        layer_z: f64,
+        spiral_scope: bool,
+        regions: &[PostRegion],
     ) -> bool {
-        let mut perimeter_count = 0;
-        let mut has_fill = false;
-        for entity in layer.islands.iter().flat_map(|island| &island.entities) {
-            match entity {
-                IslandPrintEntity::Perimeter(collection) => {
-                    perimeter_count += collection.entities.len();
-                }
-                IslandPrintEntity::Fill(_)
-                | IslandPrintEntity::FillCollection(_)
-                | IslandPrintEntity::Thin(_) => has_fill = true,
-            }
+        if !self.enabled
+            || !spiral_scope
+            || (layer_index == 0 && self.has_brim)
+            || self.infinite_skirt
+            || layer_index < self.skirt_height
+        {
+            return false;
         }
-        self.enabled
-            && (layer_index > 0 || !self.has_brim)
-            && !self.infinite_skirt
-            && layer_index >= self.skirt_height
-            && layer_index >= self.bottom_shell_layers
-            && layer_z >= self.bottom_shell_thickness - SOURCE_EPSILON_MM
-            && perimeter_count <= 1
-            && !has_fill
+        let mut perimeter_counts = vec![0; regions.len()];
+        let entities = layer.islands.iter().flat_map(|island| {
+            let mut perimeter_regions = island.perimeter_regions.iter();
+            island.entities.iter().map(move |entity| match entity {
+                IslandPrintEntity::Perimeter(collection) => {
+                    let region = perimeter_regions
+                        .next()
+                        .expect("each island perimeter has its region");
+                    Some((*region, collection.entities.len()))
+                }
+                _ => None,
+            })
+        });
+        for entity in entities {
+            let Some((region, count)) = entity else {
+                return false;
+            };
+            perimeter_counts[region] += count;
+        }
+        regions.iter().zip(perimeter_counts).all(|(region, count)| {
+            let bottom_shell_layers = usize::try_from(region.options.bottom_shell_layers.0)
+                .expect("normalized bottom_shell_layers is non-negative");
+            bottom_shell_layers <= layer_index && count <= 1
+        })
     }
 
     pub(super) fn append_layer_z(
@@ -108,23 +109,24 @@ impl SpiralVaseFilter {
         layer_z: f64,
         state: &mut super::motion::EmitState,
     ) {
-        // `GCode.cpp` `change_layer` unconditionally travels to the new
-        // print Z (the SpiralVase filter only rewrites it for body layers;
-        // layer 0 and the bottom layers pass it through untouched).
-        if self.enabled && self.run.is_belt_printer() && layer_index >= self.bottom_shell_layers {
-            // On a belt, Native routes the first leg from the previous
-            // extruded endpoint at the new Z instead of emitting a Z-only
-            // move (`GCode.cpp:7488-7498`; `GCodeWriter.cpp:685-710`).
-            super::motion::append_belt_spiral_layer_start(output, state, layer_z);
-        } else if self.enabled {
+        // `change_layer` (`GCode.cpp:8474-8479`) travels to the new print Z on
+        // every layer; the SpiralVase filter only rewrites it for body layers.
+        if self.enabled {
+            let feedrate = super::motion::lift_z_feedrate_at(state, layer_z);
+            let comment = if state.options.gcode_comments {
+                format!(" ; move to next layer ({layer_index})")
+            } else {
+                String::new()
+            };
             output.extend_from_slice(
                 format!(
-                    "G1 {} F{}\n",
+                    "G1 {} F{}{comment}\n",
                     state.z_words(layer_z),
-                    super::format_processor_float(self.travel_feedrate)
+                    state.feedrate.format(feedrate)
                 )
                 .as_bytes(),
             );
+            state.current_feedrate = feedrate;
         }
     }
 

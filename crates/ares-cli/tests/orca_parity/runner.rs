@@ -313,6 +313,8 @@ pub(super) use fixture_support::preset_helpers::{
 };
 pub(super) use fixture_support::volume_fixture;
 
+#[path = "runner/locked_plate_arrange.rs"]
+mod locked_plate_arrange;
 #[path = "runner/old_plate_grid.rs"]
 mod old_plate_grid;
 #[path = "option_coverage/safc_reference.rs"]

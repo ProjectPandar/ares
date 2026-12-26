@@ -302,6 +302,7 @@ fn append_wipe_before_external(
             height: first.height,
             feature: "Outer wall",
             is_perimeter: true,
+            is_support: false,
             end_clip: 0.0,
             fitting: &[],
             slope: None,

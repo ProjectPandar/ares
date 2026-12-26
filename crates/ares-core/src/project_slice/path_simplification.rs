@@ -7,9 +7,7 @@ use crate::{
     project_slice::{
         fill_entities::FillExtrusionEntity,
         gcode_emit,
-        island_print_order::{
-            IslandPrintEntity, OrderedExtrusionLayer, PreparedPostIslandPrintOrder,
-        },
+        island_print_order::{IslandPrintEntity, PreparedPostIslandPrintOrder},
         perimeters::classic::{
             entity_collections::ExtrusionEntity,
             gap_extrusion::GapFillEntity,
@@ -114,19 +112,6 @@ fn simplify_support_layer(
                     scratch,
                 );
             });
-        }
-    });
-}
-
-pub(in crate::project_slice) fn simplify_layers(
-    layers: &mut [OrderedExtrusionLayer],
-    scale: CoordinateScale,
-    tolerance: f64,
-    arc_fitting: crate::ArcFittingMode,
-) {
-    POINTS_SCRATCH.with_borrow_mut(|scratch| {
-        for island in layers.iter_mut().flat_map(|layer| &mut layer.islands) {
-            simplify_island(&mut island.entities, scale, tolerance, arc_fitting, scratch);
         }
     });
 }

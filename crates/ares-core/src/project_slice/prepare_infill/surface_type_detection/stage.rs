@@ -94,7 +94,10 @@ fn stage_object(
         .nozzle_diameters(&classic.resolved.applied_filament_map);
     let (compensated, _) = input_object.as_parts();
     let (post_region, _) = compensated.as_parts();
-    let (plan, _, _) = post_region.as_parts();
+    let (plan, _, regions) = post_region.as_parts();
+    // `PrintObject.cpp:1952`: the vase bottom ends at region 0's setting in every region.
+    let bottom_shell_layers = usize::try_from(regions[0].options.bottom_shell_layers.0)
+        .expect("normalized bottom_shell_layers is non-negative");
     let layer_count = input_object
         .records
         .iter()
@@ -106,8 +109,6 @@ fn stage_object(
         match (&object.records[index], &input_object.records[index]) {
             (Some(output), Some(input)) => {
                 let region = input_object.region_options(input);
-                let bottom_shell_layers = usize::try_from(region.bottom_shell_layers.0)
-                    .expect("normalized bottom_shell_layers is non-negative");
                 let top_expansion = TopExpansion::new(
                     region,
                     (input.ext_perimeter_flow, input.perimeter_flow),
@@ -139,7 +140,8 @@ fn stage_object(
                         bottom_shell_layers,
                         layer_count,
                         spiral_mode,
-                        interface_shells: options.interface_shells.0,
+                        // `PrintObject.cpp:1951`
+                        interface_shells: !spiral_mode && options.interface_shells.0,
                         top_expansion,
                     },
                 )
@@ -178,6 +180,27 @@ fn stage_record(
     context: StageRecordContext,
 ) -> Result<StagedRecord, SliceError> {
     let source = object.current_surfaces(input);
+    let slices = match spiral_surface_kind(input.layer_id, context) {
+        Some(kind) => source
+            .iter()
+            .map(|surface| surface.clone_with_kind(kind))
+            .collect(),
+        None => detect_surface_types(object, input, output, source, context)?,
+    };
+    let fill_surfaces = clipped_fill(&slices, &output.fill_expolygons)?;
+    Ok(StagedRecord {
+        slices,
+        fill_surfaces,
+    })
+}
+
+fn detect_surface_types(
+    object: &PostPerimeterInputPrintObject,
+    input: &PerimeterInputRecord,
+    output: &PreparedLayerRegionPerimeterRecord,
+    source: &[RegionSurface],
+    context: StageRecordContext,
+) -> Result<Vec<RegionSurface>, SliceError> {
     let same_region_upper = context
         .interface_shells
         .then(|| object.upper_same_region_surfaces(input))
@@ -203,7 +226,7 @@ fn stage_record(
         } else {
             (source, None)
         };
-    let mut slices = classify_with_fill(
+    classify_with_fill(
         domain,
         upper,
         lower,
@@ -212,43 +235,22 @@ fn stage_record(
             context.bottom_kind,
             context.top_expansion,
         ),
-    )?;
-    apply_spiral_surface_types(
-        &mut slices,
-        context.spiral_mode,
-        input.layer_id,
-        context.bottom_shell_layers,
-        context.layer_count,
-    );
-    let fill_surfaces = clipped_fill(&slices, &output.fill_expolygons)?;
-    Ok(StagedRecord {
-        slices,
-        fill_surfaces,
-    })
+    )
 }
 
-pub(super) fn apply_spiral_surface_types(
-    surfaces: &mut [RegionSurface],
-    spiral_mode: bool,
-    layer_id: usize,
-    bottom_shell_layers: usize,
-    layer_count: usize,
-) {
-    if !spiral_mode {
-        return;
+/// `PrintObject.cpp:1969-1975` and `:2222-2228`: a vase detects surface types only below its last
+/// bottom layer. That layer becomes a top surface as a whole, every layer above it internal.
+fn spiral_surface_kind(layer_id: usize, context: StageRecordContext) -> Option<RegionSurfaceKind> {
+    if !context.spiral_mode {
+        return None;
     }
-    let base_layer_count = bottom_shell_layers.min(layer_count);
-    let kind = if base_layer_count > 1 && layer_id + 1 == base_layer_count {
-        Some(RegionSurfaceKind::Top)
-    } else if layer_id >= base_layer_count {
+    let base_layer_count = context.bottom_shell_layers.min(context.layer_count);
+    if layer_id >= base_layer_count {
         Some(RegionSurfaceKind::Internal)
+    } else if base_layer_count > 1 && layer_id + 1 == base_layer_count {
+        Some(RegionSurfaceKind::Top)
     } else {
         None
-    };
-    if let Some(kind) = kind {
-        for surface in surfaces {
-            surface.retag(kind);
-        }
     }
 }
 

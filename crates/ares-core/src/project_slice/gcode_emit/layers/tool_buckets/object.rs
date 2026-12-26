@@ -7,9 +7,8 @@ use crate::project_slice::{
     extrusion_islands::{IslandLookup, fill_collection_usage, fill_role, gap_role, is_inner_wall},
     island_print_order::{IslandPrintEntity, OrderedExtrusionIsland, OrderedExtrusionLayer},
     perimeters::classic::entity_collections::ExtrusionEntityCollection,
-    perimeters::classic::traversal::PreparedPostClassicTraversal,
 };
-use crate::{ExtrusionRole, ObjectOptions, RegionOptions, geometry::ExPolygon};
+use crate::{ExtrusionRole, RegionOptions, geometry::ExPolygon};
 
 pub(super) fn split<'a>(
     layer: &mut OrderedExtrusionLayer,
@@ -98,53 +97,6 @@ pub(super) fn split<'a>(
                 for (half, id) in halves {
                     place(lookup.wall_island(&half), half, (select_tool(id), false));
                 }
-            }
-        }
-    }
-    buckets
-}
-
-pub(super) fn raft(
-    layer: &mut OrderedExtrusionLayer,
-    options: &ObjectOptions,
-    traversal: &PreparedPostClassicTraversal,
-    tools: &[usize],
-) -> BTreeMap<usize, OrderedExtrusionLayer> {
-    let count = layer.islands.len();
-    let mut buckets = BTreeMap::new();
-    let selectors = super::support::selectors(
-        layer
-            .islands
-            .iter()
-            .flat_map(|island| &island.entities)
-            .map(|entity| entity_kind(entity).0),
-        options,
-        traversal,
-        tools,
-        [None; 2],
-    );
-    for (index, island) in layer.islands.iter_mut().enumerate() {
-        let mut regions = std::mem::take(&mut island.infill_regions)
-            .into_iter()
-            .zip(std::mem::take(&mut island.infill_collections));
-        for entity in std::mem::take(&mut island.entities) {
-            let role = entity_kind(&entity).0;
-            let (region, collection) = regions.next().expect("raft retains owner");
-            if let Some(&(tool, _)) = selectors.iter().find(|&&(_, selected)| {
-                role == selected
-                    || (selected == ExtrusionRole::Mixed && role != ExtrusionRole::Ironing)
-                    || (role == ExtrusionRole::Ironing
-                        && matches!(
-                            selected,
-                            ExtrusionRole::Mixed | ExtrusionRole::SupportMaterialInterface
-                        ))
-            }) {
-                append(
-                    &mut buckets,
-                    tool,
-                    (count, index, region, collection),
-                    entity,
-                );
             }
         }
     }

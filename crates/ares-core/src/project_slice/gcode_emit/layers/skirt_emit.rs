@@ -7,7 +7,6 @@
 use super::super::{motion, skirt};
 use super::entry::EntryGeometry;
 use super::entry_builder::EntryBuilder;
-use super::raft_schedule::RaftSchedule;
 use super::schedule::LayerToPrint;
 use crate::geometry::ExPolygon;
 use crate::project_slice::{
@@ -21,7 +20,6 @@ pub(super) struct SkirtEmission<'a, 'b> {
     pub(super) entries: &'a [LayerToPrint],
     pub(super) support: &'a [Vec<InstalledSupportLayer>],
     pub(super) skirt: &'a Option<skirt::SkirtPlan>,
-    pub(super) raft: &'a Option<RaftSchedule>,
     pub(super) print_z: f64,
     pub(super) start_angle_deg: f64,
     pub(super) schedule: &'a mut super::skirt_schedule::SkirtSchedule,
@@ -39,7 +37,6 @@ pub(super) fn emit(
         entries,
         support,
         skirt,
-        raft,
         print_z,
         start_angle_deg,
         schedule,
@@ -58,7 +55,6 @@ pub(super) fn emit(
     if let (Some(entry), Some(plan)) = (entries.first(), skirt) {
         let object = entry.object_index;
         let synthetic_only = entry.object_layer.is_none()
-            && entry.raft_layer.is_none()
             && entry.support_layer.is_some_and(|index| {
                 support[object]
                     .get(index)
@@ -72,30 +68,7 @@ pub(super) fn emit(
             return Ok(());
         };
         let skirt_layer = entry.object_layer.unwrap_or(0);
-        let geometry = if let Some(raft_index) = entry.raft_layer {
-            let raft_polygons = raft
-                .as_ref()
-                .and_then(|raft| raft.plans.get(object))
-                .and_then(|plans| plans.get(raft_index))
-                .map(|plan| {
-                    plan.polygons
-                        .iter()
-                        .map(|polygon| crate::geometry::ExPolygon::new(polygon.clone(), Vec::new()))
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default();
-            let raft_polygons: std::rc::Rc<[ExPolygon]> = raft_polygons.into();
-            EntryGeometry {
-                previous_curled: &[],
-                top_surfaces: Vec::new(),
-                lower_boundary: None,
-                nearest_penalties: None,
-                layer_slices: std::rc::Rc::clone(&raft_polygons),
-                internal_surfaces: Vec::new(),
-                chunk_slices: raft_polygons,
-                chunk_perimeter_spacing: 0.0,
-            }
-        } else if entry.object_layer.is_some() {
+        let geometry = if entry.object_layer.is_some() {
             entry_builder.geometry(object, skirt_layer, chunk_perimeter_spacing)
         } else {
             let layer = &support[object][entry
@@ -124,7 +97,7 @@ pub(super) fn emit(
         // layer (upstream `loops.first == 0` loop-0 extruder condition;
         // multi-extruder loop ranges deferred).
         state.use_external_mp = true;
-        let first_layer = super::group::on_first_layer(traversal, entries, support, raft);
+        let first_layer = super::group::on_first_layer(traversal, entries, support);
         plan.emit(
             output,
             skirt::SkirtLayer {

@@ -28,8 +28,6 @@ use collect::CollectedLayers;
 pub(super) use collect::{object_options, print_extruders};
 pub(super) use partitions::max_layer_height;
 
-use super::layers::RaftSchedule;
-
 use crate::project_slice::{
     belt::brim::BeltBrimPlan, island_print_order::OrderedExtrusionLayer,
     perimeters::classic::traversal::PreparedPostClassicTraversal,
@@ -182,7 +180,6 @@ pub(super) fn build(
     traversal: &PreparedPostClassicTraversal,
     objects: &[Vec<OrderedExtrusionLayer>],
     support: &[Vec<InstalledSupportLayer>],
-    raft: Option<&RaftSchedule>,
     scope: OrderingScope,
 ) -> Result<ToolOrdering, crate::SliceError> {
     let scoped = !matches!(scope, OrderingScope::All);
@@ -191,7 +188,7 @@ pub(super) fn build(
         | OrderingScope::ObjectPrescan { seed_extruder, .. } => seed_extruder.is_some(),
         OrderingScope::All => false,
     };
-    let collected = collect_layers(traversal, objects, support, (raft, &[]), scope)?;
+    let collected = collect_layers(traversal, objects, support, &[], scope)?;
     finish_layers(traversal, collected, (scoped, seeded), None)
 }
 
@@ -199,7 +196,7 @@ fn collect_layers(
     traversal: &PreparedPostClassicTraversal,
     objects: &[Vec<OrderedExtrusionLayer>],
     support: &[Vec<InstalledSupportLayer>],
-    (raft, brim): (Option<&RaftSchedule>, &[Option<BeltBrimPlan>]),
+    brim: &[Option<BeltBrimPlan>],
     scope: OrderingScope,
 ) -> Result<CollectedLayers, crate::SliceError> {
     let scoped_object = match scope {
@@ -212,16 +209,10 @@ fn collect_layers(
         Some(object) => initialize_layers_scoped(
             traversal,
             support,
-            raft.map(|raft| raft.plans.as_slice()),
             brim.get(object).and_then(Option::as_ref),
             object,
         ),
-        None => initialize_layers(
-            traversal,
-            support,
-            raft.map(|raft| raft.plans.as_slice()),
-            brim,
-        ),
+        None => initialize_layers(traversal, support, brim),
     };
     let mut mixed = mixed::MixedFilaments::from_config(traversal);
     let per_part = mixed.has_volume_runs();
@@ -300,18 +291,6 @@ fn collect_layers(
                 traversal,
                 &candidates,
             );
-        }
-        if let Some(raft) = raft {
-            for (index, layer) in raft.layers[object].iter().enumerate() {
-                let target = layer_index(&layers, raft.plans[object][index].z.print_z);
-                collect::support(
-                    &mut layers[target],
-                    collect::raft_roles(layer),
-                    options,
-                    traversal,
-                    &candidates,
-                );
-            }
         }
         if let Some(Some(brim)) = brim.get(object) {
             initialize::collect_belt_brim(&mut layers, brim);

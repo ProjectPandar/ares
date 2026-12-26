@@ -1,5 +1,5 @@
 //! ToolOrdering.cpp:1278-1316: actual layer usage precedes grouping and reorder.
-use super::{LayerTools, OrderingScope, RaftSchedule, ToolOrdering, collect_layers, finish_layers};
+use super::{LayerTools, OrderingScope, ToolOrdering, collect_layers, finish_layers};
 use crate::project_slice::gcode_emit::layers::Instance;
 use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 #[path = "filament_group/mod.rs"]
@@ -25,17 +25,10 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     horizontal: &mut PreparedPostHorizontalShellPropagation,
     objects: &[Vec<OrderedExtrusionLayer>],
     support: &[Vec<InstalledSupportLayer>],
-    raft: Option<&RaftSchedule>,
     (brim, instances): (&[Option<BeltBrimPlan>], &[Vec<Instance>]),
 ) -> Result<(ToolOrdering, Vec<ToolOrdering>), SliceError> {
     let traversal = &mut horizontal.predecessor;
-    let collected = collect_layers(
-        traversal,
-        objects,
-        support,
-        (raft, brim),
-        OrderingScope::All,
-    )?;
+    let collected = collect_layers(traversal, objects, support, brim, OrderingScope::All)?;
     let layers = &collected.layers;
     let mut used = used_filaments(layers);
     let is_bbl = crate::print::validate::project_is_bbl(
@@ -110,7 +103,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         && filament_map_recommend::used_tpu_map(current, &used, is_bbl).is_some();
     let sequential_layers =
         ((automatic || tpu_split_candidate) && sequential && traversal.objects.len() > 1)
-            .then(|| sequential_filament_layers(traversal, objects, support, raft, instances))
+            .then(|| sequential_filament_layers(traversal, objects, support, instances))
             .transpose()?;
     let grouping_layers = sequential_layers.as_deref().unwrap_or(layers);
     if sequential_layers.is_some() {
@@ -170,7 +163,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
                     traversal,
                     objects,
                     support,
-                    (raft, brim, instances),
+                    (brim, instances),
                     (
                         filament_group::Input {
                             settings: &traversal.resolved.views.full,
@@ -357,7 +350,6 @@ fn sequential_filament_layers(
     traversal: &PreparedPostClassicTraversal,
     objects: &[Vec<OrderedExtrusionLayer>],
     support: &[Vec<InstalledSupportLayer>],
-    raft: Option<&RaftSchedule>,
     instances: &[Vec<Instance>],
 ) -> Result<Vec<LayerTools>, SliceError> {
     let mut layers = Vec::new();
@@ -366,7 +358,7 @@ fn sequential_filament_layers(
             traversal,
             objects,
             support,
-            (raft, &[]),
+            &[],
             OrderingScope::Object {
                 object,
                 seed_extruder: None,

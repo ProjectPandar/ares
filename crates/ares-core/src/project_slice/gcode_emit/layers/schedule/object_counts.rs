@@ -1,6 +1,5 @@
 //! Per-object sequential layer counts (`GCode.cpp:3499-3531`).
 
-use super::super::raft_schedule;
 use super::{EPSILON, Schedule, belt_brim};
 use crate::project_slice::{
     belt::brim::BeltBrimPlan, island_print_order::OrderedExtrusionLayer,
@@ -13,11 +12,10 @@ pub(super) struct Input<'a> {
     pub(super) objects: &'a [Vec<OrderedExtrusionLayer>],
     pub(super) support: &'a [Vec<InstalledSupportLayer>],
     pub(super) belt_brim: &'a [Option<BeltBrimPlan>],
-    pub(super) raft: Option<&'a raft_schedule::RaftSchedule>,
     pub(super) belt: bool,
 }
 
-/// Collects each print object's object/support/raft/prologue Zs, then applies
+/// Collects each print object's object/support/prologue Zs, then applies
 /// upstream `sort`, `unique` and adjacent `EPSILON` decrement.
 pub(super) fn count(input: Input<'_>) -> Vec<usize> {
     (0..input.objects.len())
@@ -30,9 +28,6 @@ fn object_zs(input: &Input<'_>, object_index: usize) -> Vec<f64> {
     zs.extend(support_zs(input, object_index));
     if let Some(Some(brim)) = input.belt_brim.get(object_index) {
         zs.extend(brim.prologue.iter().map(|band| band.print_z));
-    }
-    if let Some(raft) = input.raft {
-        zs.extend(raft_zs(raft, object_index, input.belt));
     }
     zs
 }
@@ -64,21 +59,6 @@ fn support_zs(input: &Input<'_>, object_index: usize) -> Vec<f64> {
         .iter()
         .filter(|layer| !input.belt || !layer.support_fills.is_empty())
         .map(|layer| layer.print_z)
-        .collect()
-}
-
-fn raft_zs(raft: &raft_schedule::RaftSchedule, object_index: usize, belt: bool) -> Vec<f64> {
-    raft.entries
-        .iter()
-        .filter(|(_, object, _)| *object == object_index)
-        .filter_map(|&(z, object, sentinel)| {
-            let layer = sentinel - raft_schedule::RAFT_SENTINEL_BASE;
-            let prints = raft.layers[object][layer]
-                .islands
-                .iter()
-                .any(|island| !island.entities.is_empty());
-            (!belt || prints).then_some(z)
-        })
         .collect()
 }
 
