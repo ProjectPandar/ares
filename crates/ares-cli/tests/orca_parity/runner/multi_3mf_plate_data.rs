@@ -176,18 +176,22 @@ pub(super) fn compare_multi_case(
     let ares_dir = root.join("ares");
     fs::create_dir(&native_dir).unwrap();
     fs::create_dir(&ares_dir).unwrap();
-    let run_one = |bin: &Path, dir: &Path| {
-        Command::new(bin)
-            .current_dir(dir)
+    let build_cmd = |bin: &Path, dir: &Path| {
+        let mut cmd = Command::new(bin);
+        cmd.current_dir(dir)
             .args(extra_args)
             .arg("--outputdir")
             .arg(dir)
-            .args(inputs)
-            .output()
-            .unwrap()
+            .args(inputs);
+        cmd
     };
-    let native = run_one(runner.bin(), &native_dir);
-    let ares = run_one(Path::new(env!("CARGO_BIN_EXE_ares")), &ares_dir);
+    let native = super::native_command::run(
+        &mut build_cmd(runner.bin(), &native_dir),
+        &root.join("capture"),
+    );
+    let ares = build_cmd(Path::new(env!("CARGO_BIN_EXE_ares")), &ares_dir)
+        .output()
+        .unwrap();
     fs::write(root.join("native.stderr"), &native.stderr).unwrap();
     fs::write(root.join("ares.stderr"), &ares.stderr).unwrap();
     assert_eq!(
