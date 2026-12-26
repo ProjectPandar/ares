@@ -22,20 +22,7 @@ impl Project {
     /// volumes so modifier/negative volumes do not gain fabricated provenance.
     pub(in crate::project) fn normalize_saved_3mf_for_assemble(&mut self, filename: &str) {
         for (object_index, object) in self.objects.iter_mut().enumerate() {
-            for (volume_index, volume) in object.volumes.iter_mut().enumerate() {
-                if volume.volume_type() != crate::ProjectVolumeType::ModelPart {
-                    continue;
-                }
-                if volume.source_provenance.input_file.is_empty() {
-                    volume.source_provenance.input_file = filename.to_owned();
-                    if volume.source_provenance.object_index < 0 {
-                        volume.source_provenance.object_index = object_index as i32;
-                    }
-                    if volume.source_provenance.volume_index < 0 {
-                        volume.source_provenance.volume_index = volume_index as i32;
-                    }
-                }
-            }
+            normalize_saved_object(object, filename, object_index);
         }
     }
 
@@ -140,6 +127,23 @@ impl Project {
             })
             .collect();
         entries.into_iter().collect()
+    }
+}
+
+fn normalize_saved_object(object: &mut ProjectObject, filename: &str, object_index: usize) {
+    for (volume_index, volume) in object.volumes.iter_mut().enumerate() {
+        if volume.volume_type() != crate::ProjectVolumeType::ModelPart
+            || !volume.source_provenance.input_file.is_empty()
+        {
+            continue;
+        }
+        volume.source_provenance.input_file = filename.to_owned();
+        if volume.source_provenance.object_index < 0 {
+            volume.source_provenance.object_index = object_index as i32;
+        }
+        if volume.source_provenance.volume_index < 0 {
+            volume.source_provenance.volume_index = volume_index as i32;
+        }
     }
 }
 

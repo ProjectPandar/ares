@@ -194,30 +194,40 @@ impl<'a> ProjectInput<'a> {
                     preparation.bind_filament_count(model.cli_filament_count());
                 }
                 let mut project = model.copy_for_slice();
-                if !overrides.is_empty() {
-                    let raw = &model.documents().project_settings_raw;
-                    let keep_tower = !overrides.contains_key("wipe_tower_x")
-                        && !overrides.contains_key("wipe_tower_y")
-                        && raw.contains_key("wipe_tower_x")
-                        && raw.contains_key("wipe_tower_y");
-                    let tower = keep_tower.then(|| {
-                        let print = &model.settings().project.print;
-                        (
-                            print.wipe_tower_x.0.iter().map(|v| v.0).collect(),
-                            print.wipe_tower_y.0.iter().map(|v| v.0).collect(),
-                        )
-                    });
-                    project.apply_project_preset_refresh(raw.clone(), overrides, false)?;
-                    if let Some(positions) = tower {
-                        project.apply_plater_edits(&crate::plater::PlaterEdits {
-                            wipe_tower: Some(positions),
-                            ..crate::plater::PlaterEdits::NONE
-                        });
-                    }
-                }
+                refresh_model_overrides(&mut project, model, overrides)?;
                 Ok((project, preparation))
             }
         }?;
         Ok((project, preparation))
     }
+}
+
+fn refresh_model_overrides(
+    project: &mut crate::Project,
+    model: &crate::Project,
+    overrides: &ConfigOverrides,
+) -> Result<(), crate::SliceError> {
+    if overrides.is_empty() {
+        return Ok(());
+    }
+    let raw = &model.documents().project_settings_raw;
+    let keep_tower = !overrides.contains_key("wipe_tower_x")
+        && !overrides.contains_key("wipe_tower_y")
+        && raw.contains_key("wipe_tower_x")
+        && raw.contains_key("wipe_tower_y");
+    let tower = keep_tower.then(|| {
+        let print = &model.settings().project.print;
+        (
+            print.wipe_tower_x.0.iter().map(|v| v.0).collect(),
+            print.wipe_tower_y.0.iter().map(|v| v.0).collect(),
+        )
+    });
+    project.apply_project_preset_refresh(raw.clone(), overrides, false)?;
+    if let Some(positions) = tower {
+        project.apply_plater_edits(&crate::plater::PlaterEdits {
+            wipe_tower: Some(positions),
+            ..crate::plater::PlaterEdits::NONE
+        });
+    }
+    Ok(())
 }
