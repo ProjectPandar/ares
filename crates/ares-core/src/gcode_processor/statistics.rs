@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeMap, f64::consts::PI};
 
-use serde::Serialize;
+use serde::{Serialize, Serializer, ser::SerializeMap};
 
 use super::{EMoveType, GCodeProcessorResult};
 use crate::ExtrusionRole;
@@ -50,7 +50,20 @@ struct Summary {
     features: Features,
 }
 
-type Features = BTreeMap<&'static str, Usage>;
+/// `GCodeStatistics.cpp:27,59-65,78-81`: serialize features in `ExtrusionRole`
+/// enum order (`ExtrusionEntity.hpp:26-49`) using `role_to_string` names.
+#[derive(Default)]
+struct Features(BTreeMap<ExtrusionRole, Usage>);
+
+impl Serialize for Features {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(self.0.len()))?;
+        for (&role, usage) in &self.0 {
+            map.serialize_entry(role_name(role), usage)?;
+        }
+        map.end()
+    }
+}
 
 #[derive(Default, Serialize)]
 struct Layer {
@@ -121,7 +134,7 @@ impl Usage {
 }
 
 fn round_features(features: &mut Features) {
-    for usage in features.values_mut() {
+    for usage in features.0.values_mut() {
         usage.time = rounded(usage.time, 1000.0);
         usage.volume = rounded(usage.volume, 1000.0);
         usage.weight = rounded(usage.weight, 10000.0);
@@ -134,7 +147,7 @@ impl GCodeProcessorResult {
         let area = |id: usize| PI * (0.5 * f64::from(self.filament_diameters[id])).powi(2);
         let weight = |id, volume| 0.001 * volume * density(&self.filament_densities, id);
         let mut layers = Vec::<Layer>::new();
-        let mut features = Features::new();
+        let mut features = Features::default();
         let mut travel_time = 0.0;
         for vertex in &self.moves {
             let index = vertex.layer_id as usize;
@@ -159,13 +172,18 @@ impl GCodeProcessorResult {
             let weight = weight(id, volume);
             layer.volume += volume;
             layer.weight += weight;
-            let role = role_name(vertex.extrusion_role);
+            let role = vertex.extrusion_role;
             layer
                 .features
+                .0
                 .entry(role)
                 .or_default()
                 .add(time, volume, weight);
-            features.entry(role).or_default().add(time, volume, weight);
+            features
+                .0
+                .entry(role)
+                .or_default()
+                .add(time, volume, weight);
         }
         for layer in &mut layers {
             layer.z = rounded(layer.z, 1000.0);
