@@ -182,6 +182,7 @@ pub(super) fn publish(
 pub(super) fn write_result(
     output: &Path,
     selection: (u32, bool),
+    warnings: Vec<crate::result_json::CliWarning>,
     sliced_plate: &SlicedPlate,
     completed: &[(u32, SlicedPlate)],
 ) {
@@ -198,7 +199,7 @@ pub(super) fn write_result(
     crate::result_json::write_plate_batch(
         output,
         selection,
-        Vec::new(),
+        warnings,
         (upward_machines, &[]),
         completed,
     );
