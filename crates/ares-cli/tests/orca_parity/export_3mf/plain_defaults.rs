@@ -5,6 +5,10 @@ use std::process::Command;
 use super::{archive_members, compare_archive_members};
 use crate::{OrcaRunner, runner::repo_root};
 
+#[cfg(target_os = "linux")]
+#[path = "plain_inherited_presets.rs"]
+mod plain_inherited_presets;
+
 macro_rules! plain_defaults_case {
     ($name:ident, $dir:literal, $file:literal) => {
         #[test]
