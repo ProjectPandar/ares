@@ -36,9 +36,6 @@ pub(in crate::project_slice::perimeters::classic) fn validate_project(
                 .map(|(input, prelude)| match (input, prelude) {
                     (Some(input), Some(prelude)) => {
                         let region = object.object.region_options(input);
-                        if region.wall_loops.0 < 0 {
-                            return Err(invalid("wall_loops"));
-                        }
                         validate_non_negative(
                             "gap_infill_speed",
                             region

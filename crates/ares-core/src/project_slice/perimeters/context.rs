@@ -86,8 +86,8 @@ fn prepare_object_contexts(
         } else {
             0.0
         };
-        let bottom_shell_layers = usize::try_from(region_options.bottom_shell_layers.0)
-            .expect("earlier slicing stages validate bottom_shell_layers");
+        // `LayerRegion.cpp:121`: `size_t(region_config.bottom_shell_layers.value)` casts signed int.
+        let bottom_shell_layers = region_options.bottom_shell_layers.0 as usize;
         for (layer_index, ((layer, region_layer), flows)) in plan
             .layers
             .iter()

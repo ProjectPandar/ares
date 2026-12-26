@@ -95,9 +95,8 @@ fn stage_object(
     let (compensated, _) = input_object.as_parts();
     let (post_region, _) = compensated.as_parts();
     let (plan, _, regions) = post_region.as_parts();
-    // `PrintObject.cpp:1952`: the vase bottom ends at region 0's setting in every region.
-    let bottom_shell_layers = usize::try_from(regions[0].options.bottom_shell_layers.0)
-        .expect("normalized bottom_shell_layers is non-negative");
+    // `PrintObject.cpp:1952`: the vase bottom ends at `size_t(region0.bottom_shell_layers)`.
+    let bottom_shell_layers = regions[0].options.bottom_shell_layers.0 as usize;
     let layer_count = input_object
         .records
         .iter()

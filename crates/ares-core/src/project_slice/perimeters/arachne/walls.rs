@@ -150,8 +150,8 @@ pub(in crate::project_slice) fn generate_surface_walls(
         wall_toolpaths::RawWallToolPathConfig {
             outer_spacing: spacings.ext_perimeter_spacing,
             inner_spacing: spacings.perimeter_spacing,
-            inset_count: usize::try_from(loop_number + 1)
-                .map_err(|_| invalid("wall_loops underflow"))?,
+            // `PerimeterGenerator.cpp:2739`: `coord_t(loop_number + 1)` converts to `size_t`.
+            inset_count: (loop_number + 1) as usize,
             outer_wall_inset: wall_0_inset,
             layer_height,
             min_bead_width: params.min_bead_width,
@@ -352,8 +352,4 @@ fn geometry_error(_: ClipperError) -> SliceError {
     SliceError::InvalidInput(
         "Arachne perimeter geometry is outside the supported Clipper range".to_owned(),
     )
-}
-
-fn invalid(message: &str) -> SliceError {
-    SliceError::InvalidInput(message.to_owned())
 }

@@ -161,8 +161,7 @@ pub(super) fn spiral_bottom_threshold(
     layers: &[PlannedLayer],
     region: &RegionOptions,
 ) -> Result<usize, SliceError> {
-    let mut threshold = usize::try_from(region.bottom_shell_layers.0)
-        .map_err(|_| invalid_option("bottom_shell_layers"))?;
+    let mut threshold = region.bottom_shell_layers.0 as usize;
     let thickness = region.bottom_shell_thickness.0;
     if !thickness.is_finite() || thickness < 0.0 {
         return Err(invalid_option("bottom_shell_thickness"));
