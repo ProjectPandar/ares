@@ -74,8 +74,11 @@ impl SpanSortKey {
     }
 }
 
+/// `PrintConfig.hpp:213`: minimum ironing line spacing (`IRONING_SPACING_MIN`).
+const IRONING_SPACING_MIN: f64 = 0.05;
+
 pub(super) fn span_sort_key(region: &RegionOptions, context: &SpanContext<'_>) -> SpanSortKey {
-    let spacing = region.filament_ironing_spacing.0;
+    let spacing = region.filament_ironing_spacing.0.max(IRONING_SPACING_MIN);
     let height = context.object.layer_height.0 * 0.01 * region.filament_ironing_flow.0;
     let (angle, fixed_angle) = areas::ironing_angle(region, context);
     SpanSortKey {
@@ -96,10 +99,12 @@ pub(super) fn append_areas(
     ironing_areas: Vec<ExPolygon>,
     (angle, fixed_angle): (f64, bool),
 ) -> Result<(), SliceError> {
-    let spacing = input.region.filament_ironing_spacing.0;
-    if spacing <= 0.0 {
-        return Ok(());
-    }
+    // `Fill.cpp:1784-1786`: clamp effective ironing spacing to `IRONING_SPACING_MIN`.
+    let spacing = input
+        .region
+        .filament_ironing_spacing
+        .0
+        .max(IRONING_SPACING_MIN);
     let nozzle = input
         .nozzles
         .for_filament(input.region.top_surface_filament_id.0);

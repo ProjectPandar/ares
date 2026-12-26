@@ -49,6 +49,9 @@ mod instance_name_sanitize;
 #[path = "ironing_equivalent_span.rs"]
 mod ironing_equivalent_span;
 
+#[path = "ironing_overrides_and_clamp.rs"]
+mod ironing_overrides_and_clamp;
+
 #[path = "medial_endpoint_zero.rs"]
 mod medial_endpoint_zero;
 

@@ -13,12 +13,13 @@
 
 use super::super::{MotionOptions, helpers::absolute};
 use super::scarf;
-use crate::options::ProcessRegionSourceOptions;
+use crate::options::{Nullable, ProjectSettings};
 use crate::{FloatOrPercent, Percent, RegionOptions};
 
-/// Region `config()` apply — `default` is the print-level
-/// `full.process.region` fallback, `region` the resolved region being
-/// emitted (`None` only on the initial build without any region).
+/// Region `config()` apply — `full` carries the print-level
+/// `full.process.region` fallback and filament ironing speed vector,
+/// `region` is the resolved region being emitted (`None` only on the
+/// initial build or `reset_region` without any active region).
 ///
 /// Still deferred upstream consumers (`GCode.cpp`): `is_infill_first`
 /// at `:6137-6141`, per-path overhang-band selection, resonance
@@ -27,11 +28,13 @@ use crate::{FloatOrPercent, Percent, RegionOptions};
 /// per phase (`:6132-6141` ordering).
 pub(in crate::project_slice::gcode_emit) fn apply(
     options: &mut MotionOptions,
-    default: &ProcessRegionSourceOptions,
+    full: &ProjectSettings,
     region: Option<&RegionOptions>,
     wipe_travel_speed: f64,
     nozzle: f64,
 ) {
+    let default = &full.process.region;
+    let filament_ironing_speed = full.filament.region.filament_ironing_speed.as_slice();
     options.wall_direction = region.map_or(default.wall_direction, |value| value.wall_direction);
     options.print_flow_ratio =
         region.map_or(default.print_flow_ratio.0, |value| value.print_flow_ratio.0);
@@ -105,9 +108,22 @@ pub(in crate::project_slice::gcode_emit) fn apply(
     options.top_surface_speed = region.map_or(default.top_surface_speed.get_at(slot), |value| {
         value.top_surface_speed.get_at(slot)
     });
-    options.ironing_speed = region.map_or(default.ironing_speed.0, |value| {
-        value.filament_ironing_speed.0
+    // `GCode.cpp:9552-9556`: `erIroning` indexes `m_config.filament_ironing_speed`
+    // at `get_filament_config_index(m_writer.filament()->id())` with front-clamp
+    // (`Config.hpp:676-680,902`), falling back to `m_config.ironing_speed`.
+    let ironing_speed_overrides = region.map_or(filament_ironing_speed, |value| {
+        value.filament_ironing_speed_source.as_slice()
     });
+    let default_ironing_speed =
+        region.map_or(default.ironing_speed.0, |value| value.ironing_speed.0);
+    options.ironing_speed = ironing_speed_overrides
+        .get(options.filament_config_index)
+        .or_else(|| ironing_speed_overrides.first())
+        .and_then(|value| match value {
+            Nullable::Value(speed) => Some(speed.0),
+            Nullable::Nil => None,
+        })
+        .unwrap_or(default_ironing_speed);
     options.gap_infill_speed = region.map_or(default.gap_infill_speed.get_at(slot), |value| {
         value.gap_infill_speed.get_at(slot)
     });
