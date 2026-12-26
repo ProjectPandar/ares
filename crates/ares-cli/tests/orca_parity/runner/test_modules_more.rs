@@ -47,3 +47,7 @@ mod object_region_motion_config;
 #[cfg(all(test, target_os = "linux"))]
 #[path = "large_bed_scale.rs"]
 mod large_bed_scale;
+
+#[cfg(test)]
+#[path = "z_travel_writer_first_layer.rs"]
+mod z_travel_writer_first_layer;
