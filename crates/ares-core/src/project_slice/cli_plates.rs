@@ -344,6 +344,7 @@ fn prepare_plates(
                     print: true,
                     cli: true,
                     cli_mixed_filament_checks: true,
+                    allow_mix_temp: context.allow_mix_temp(),
                     max_triangle_count: context.max_triangle_count,
                     cli_manual_filament_check: context.cli_manual_filament_check,
                     arranged_without_rotations: loaded.arranged_without_rotations,

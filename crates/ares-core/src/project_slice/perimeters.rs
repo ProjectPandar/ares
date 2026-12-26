@@ -90,11 +90,12 @@ pub(super) fn prepare_post_layer_region_perimeters<'a>(
     context.check_canceled()?;
     let mut input = project.into_plate_input();
     if let PlateInput::Source {
+        project,
         cli_manual_filament_check,
-        ..
     } = &mut input
     {
         *cli_manual_filament_check = context.cli_manual_filament_check;
+        project.allow_mix_temp |= context.allow_mix_temp();
     }
     let mut inputs = prepare_post_perimeter_inputs(input, context)?;
     if let Some(loaded) = inputs.loaded.take() {
