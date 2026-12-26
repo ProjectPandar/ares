@@ -326,8 +326,11 @@ impl PlaterSession {
         }
         let max = (*printer.max_counts.get(extruder)?)?;
         let volume_type = volume_types[extruder];
-        let force_no_zero = volume_type == NozzleVolumeType::Hybrid
-            || (volume_types.len() > 1 && stats.total(1 - extruder) == 0);
+        let peer_zero = 1usize
+            .checked_sub(extruder)
+            .is_none_or(|other| stats.total(other) == 0);
+        let force_no_zero =
+            volume_type == NozzleVolumeType::Hybrid || (volume_types.len() > 1 && peer_zero);
         // An empty set skips the filter (MultiNozzleSync.cpp:343–345).
         let supported = printer.supported_types(extruder);
         let rows = DIALOG_TYPES

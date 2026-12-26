@@ -1,6 +1,6 @@
 use ares_core::{
-    Placement, ProfileSliceRequest, Transform3d, lay_on_face_planes, lay_on_face_rotation,
-    profile_placed_project,
+    GroundFace, GroundFaceOutcome, ImportedStl, Placement, ProfileSliceRequest, Transform3d,
+    lay_on_face_planes, lay_on_face_rotation, profile_placed_project,
 };
 use serde_json::{Value, json};
 
@@ -131,4 +131,44 @@ async fn lay_on_face_planes_preserve_upstream_candidate_order() {
             .iter()
             .all(|plane| plane.normal.iter().all(|value| value.is_finite()))
     );
+}
+
+#[tokio::test]
+async fn lay_on_face_planes_handles_singular_instance_matrix_without_panicking() {
+    let (catalog, selection) = catalog_parts();
+    let catalog_json = catalog.to_string();
+    let selection_json = selection.to_string();
+    let project = profile_placed_project(
+        tetrahedron(),
+        ProfileSliceRequest {
+            filename: "tetrahedron.stl",
+            catalog_json: &catalog_json,
+            selection_json: &selection_json,
+            plate: None,
+            overrides: &ares_core::ConfigOverrides::default(),
+            placement: Placement::None,
+        },
+    )
+    .await
+    .unwrap();
+    let singular = Transform3d::parse_3mf("0 0 0 0 1 0 0 0 1 0 0 0").unwrap();
+    let planes = lay_on_face_planes(&project.objects()[0], singular);
+    assert!(planes.iter().all(|plane| plane.area.is_finite()));
+}
+
+#[test]
+fn ground_face_normal_returns_point_miss_for_zero_and_non_finite_directions() {
+    let obj = b"v 0 0 0\nv 0 8 0\nv 12 0 0\nv 0 0 5\nf 1 2 3\nf 1 4 2\nf 1 3 4\nf 3 2 4\n";
+    let mut model = ImportedStl::from_obj(obj, "tetrahedron.obj").unwrap();
+    for bad in [
+        [0.0, 0.0, 0.0],
+        [f64::NAN, 0.0, 1.0],
+        [f64::INFINITY, 0.0, 0.0],
+    ] {
+        assert_eq!(
+            model.apply_ground_face(GroundFace::Normal(bad)),
+            GroundFaceOutcome::PointMiss,
+            "zero or non-finite normal {bad:?} must return PointMiss"
+        );
+    }
 }

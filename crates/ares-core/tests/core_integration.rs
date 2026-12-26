@@ -107,14 +107,20 @@ mod plater_flush_recalculation;
 mod plater_flushing_volumes;
 #[path = "plater_inline_filament.rs"]
 mod plater_inline_filament;
+#[path = "plater_nozzle_count_bounds.rs"]
+mod plater_nozzle_count_bounds;
 #[path = "plater_physical_filament_slots.rs"]
 mod plater_physical_filament_slots;
 #[path = "plater_plate_filament_edits.rs"]
 mod plater_plate_filament_edits;
+#[path = "plater_plate_sync_and_lock_save.rs"]
+mod plater_plate_sync_and_lock_save;
 #[path = "plater_selected_preset_slot_edits.rs"]
 mod plater_selected_preset_slot_edits;
 #[path = "plater_selection_flush_recalculation.rs"]
 mod plater_selection_flush_recalculation;
+#[path = "plater_transform_numeric_bounds.rs"]
+mod plater_transform_numeric_bounds;
 #[path = "plugin_contouring.rs"]
 mod plugin_contouring;
 #[path = "plugin_curl_estimation.rs"]

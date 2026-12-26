@@ -119,7 +119,13 @@ pub(super) fn scale(
         TransformationType::Absolute => {
             let current_size = world_box_size(project, key);
             let original_size = unscaled_instance_box_size(project, key, false);
-            std::array::from_fn(|axis| original_size[axis] * scale[axis] / current_size[axis])
+            std::array::from_fn(|axis| {
+                if current_size[axis] > 0.0 {
+                    original_size[axis] * scale[axis] / current_size[axis]
+                } else {
+                    1.0
+                }
+            })
         }
         TransformationType::Relative => scale,
     };

@@ -50,6 +50,11 @@ impl PlaterSession {
         displacement: [f64; 3],
         coordinates: CoordinateType,
     ) -> Result<(), SliceError> {
+        if !displacement.iter().all(|value| value.is_finite()) {
+            return Err(SliceError::InvalidInput(
+                "translation displacement must be finite".into(),
+            ));
+        }
         let selected = self.selected(instances)?;
         coordinates::translate_selection(&mut self.project, &selected, displacement, coordinates);
         for key in selected {
@@ -83,6 +88,11 @@ impl PlaterSession {
         instances: &[(usize, usize)],
         rotation: [f64; 3],
     ) -> Result<(), SliceError> {
+        if !rotation.iter().all(|value| value.is_finite()) {
+            return Err(SliceError::InvalidInput(
+                "rotation angles must be finite".into(),
+            ));
+        }
         let selected = self.selected(instances)?;
         let min_zs = self.min_zs();
         selection::rotate(&mut self.project, &selected, rotation);
@@ -100,6 +110,12 @@ impl PlaterSession {
         normal: [f64; 3],
     ) -> Result<(), SliceError> {
         self.check(object, instance)?;
+        if !normal.iter().all(|value| value.is_finite()) || normal.iter().all(|&value| value == 0.0)
+        {
+            return Err(SliceError::InvalidInput(
+                "face normal must be finite and non-zero".into(),
+            ));
+        }
         let mut min_zs = self.min_zs();
         for (key, min_z) in &mut min_zs {
             if key.0 == object {

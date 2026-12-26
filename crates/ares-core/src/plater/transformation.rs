@@ -248,7 +248,7 @@ pub(crate) fn scale_volume(transform: Transform3d, ratio: f64) -> Transform3d {
 /// `Transformation::get_mirror` (`Geometry.cpp:550-554`): each extracted scale's sign.
 pub(super) fn mirror(transform: Transform3d) -> [f64; 3] {
     let scale = rotation_scale(transform).1;
-    [0, 1, 2].map(|axis| scale[axis][axis] / scale[axis][axis].abs())
+    [0, 1, 2].map(|axis| if scale[axis][axis] < 0.0 { -1.0 } else { 1.0 })
 }
 
 /// `Transformation::set_mirror(const Vec3d&)` (`Geometry.cpp:565-587`): a zero component reads as
