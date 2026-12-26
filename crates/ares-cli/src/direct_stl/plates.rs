@@ -33,7 +33,7 @@ pub(super) fn slice_arranged(
         u32,
         SlicerContext<'_>,
     ),
-    time_limit: i32,
+    (time_limit, emit_info_before): (i32, &mut dyn FnMut() -> Result<(), CliFailure>),
     completed: &mut Vec<(u32, SlicedPlate)>,
 ) -> Result<(), CliFailure> {
     let failure = |failure: ares_core::StlPlateFailure,
@@ -52,14 +52,25 @@ pub(super) fn slice_arranged(
         )
     };
     let mut timer = SliceTimer::start(time_limit);
-    let plates = ares_core::slice_stl_models_with_load_settings(
+    let plates = match ares_core::slice_stl_models_with_load_settings(
         models,
         request,
         (system_catalog, selection),
         context,
         statistics,
-    )
-    .map_err(|error| failure(error, diagnostics, completed))?;
+    ) {
+        Ok(plates) => {
+            emit_info_before()?;
+            plates
+        }
+        Err(error) => {
+            // OrcaSlicer.cpp:6335 runs --info after preset/arrange setup and before plate slicing.
+            if error.plate > 0 {
+                emit_info_before()?;
+            }
+            return Err(failure(error, diagnostics, completed));
+        }
+    };
     for plate in plates {
         let plate = plate.map_err(|error| failure(error, diagnostics, completed))?;
         let id = plate.id;

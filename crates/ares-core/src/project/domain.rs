@@ -216,6 +216,11 @@ impl Project {
         &self.documents.config_substitutions
     }
 
+    /// Pending CLI bed-size reduction recorded by `recenter_cli_once` (`OrcaSlicer.cpp:4414-4425`).
+    pub fn take_pending_bed_reduction(&mut self) -> Option<([i32; 3], [i32; 3])> {
+        self.pending_bed_reduction.take()
+    }
+
     pub(crate) fn documents(&self) -> &ProjectDocuments {
         &self.documents
     }
