@@ -17,6 +17,7 @@ const NAMED_AMF: &str = "tests/parity/export-stl-direct/named.amf";
 const SHIFTED_AMF: &str = "tests/parity/export-stl-direct/shifted.amf";
 const INCH_OBJ: &str = "tests/parity/convert-unit-inputs/inch.obj";
 const TINY_AMF: &str = "tests/parity/convert-unit-inputs/tiny.amf";
+const EXTRUDER_IDLER_OBJ: &str = "tests/parity/spiral-vase-witness/extruder_idler.obj";
 const MIXED_FLOW_3MF: &str = "tests/parity/cli-nozzle-volume-type/h2c-mixed-flow.3mf";
 
 #[test]
@@ -118,6 +119,28 @@ fn obj_and_amf_info_match_native() {
             &["--load-settings", &settings, "--load-filaments", &filaments],
         ),
         std::slice::from_ref(&cube_obj),
+        0,
+    );
+}
+
+#[test]
+fn extruder_idler_obj_info_matches_native_volume() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let extruder_obj = saved_input(EXTRUDER_IDLER_OBJ);
+    compare_parity(
+        &runner,
+        "obj-extruder-idler-info",
+        (&["--info"], &[]),
+        std::slice::from_ref(&extruder_obj),
+        0,
+    );
+    compare_orient_parity(
+        &runner,
+        "obj-extruder-idler-info-orient",
+        (&["--info"], &["--orient", "1"]),
+        std::slice::from_ref(&extruder_obj),
         0,
     );
 }
