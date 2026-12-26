@@ -298,9 +298,14 @@ impl PlaterSession {
         axis: usize,
         degrees: f64,
     ) -> Result<(), SliceError> {
+        let axis = check_axis(axis)?;
+        if !degrees.is_finite() {
+            return Err(SliceError::InvalidInput(
+                "rotation angle must be finite".into(),
+            ));
+        }
         let current = self.absolute_rotation(object, instance)?;
         let mut change = [0.0; 3];
-        let axis = check_axis(axis)?;
         change[axis] = degrees - current[axis];
         self.rotate_instance(
             object,

@@ -75,6 +75,11 @@ impl PlaterSession {
     ) -> Result<(), SliceError> {
         self.check(object, instance)?;
         let axis = check_axis(edit.axis)?;
+        if !edit.value.is_finite() {
+            return Err(SliceError::InvalidInput(
+                "scale value must be finite".into(),
+            ));
+        }
         let fields = Fields::read(self, (object, instance), coordinates);
         if edit.value <= 0.0 || (rounded(fields.scale[axis]) - edit.value).abs() < EPSILON {
             return Ok(());
@@ -102,6 +107,9 @@ impl PlaterSession {
     ) -> Result<(), SliceError> {
         self.check(object, instance)?;
         let axis = check_axis(edit.axis)?;
+        if !edit.value.is_finite() {
+            return Err(SliceError::InvalidInput("size value must be finite".into()));
+        }
         let fields = Fields::read(self, (object, instance), coordinates);
         if edit.value <= 0.0 || (rounded(fields.size[axis]) - edit.value).abs() < EPSILON {
             return Ok(());
@@ -110,7 +118,16 @@ impl PlaterSession {
         size[axis] = edit.value;
         let ref_size =
             super::coordinates::full_unscaled_size(&self.project, (object, instance), coordinates);
-        let scale = std::array::from_fn(|axis| size[axis] / ref_size[axis]);
+        if !(ref_size[axis] > 0.0 && ref_size[axis].is_finite()) {
+            return Ok(());
+        }
+        let scale = std::array::from_fn(|i| {
+            if ref_size[i] > 0.0 {
+                size[i] / ref_size[i]
+            } else {
+                1.0
+            }
+        });
         self.do_scale(
             (object, instance),
             (edit, scale),
@@ -128,13 +145,7 @@ impl PlaterSession {
         instance: usize,
         factor: [f64; 3],
     ) -> Result<(), SliceError> {
-        self.check(object, instance)?;
-        self.scale_and_drop(
-            (object, instance),
-            (factor, TransformationType::Relative),
-            CoordinateType::World,
-        );
-        Ok(())
+        self.scale_instance_in(object, instance, factor, CoordinateType::World)
     }
 
     /// A relative scale drag step in `coordinates`.
@@ -146,6 +157,14 @@ impl PlaterSession {
         coordinates: CoordinateType,
     ) -> Result<(), SliceError> {
         self.check(object, instance)?;
+        if !factor
+            .iter()
+            .all(|value| value.is_finite() && *value != 0.0)
+        {
+            return Err(SliceError::InvalidInput(
+                "scale factor must be finite and non-zero".into(),
+            ));
+        }
         self.scale_and_drop(
             (object, instance),
             (factor, TransformationType::Relative),
@@ -171,7 +190,7 @@ impl PlaterSession {
             scale
         };
         for (factor, unscale) in scaling_factor.iter_mut().zip(unscale_size) {
-            if *factor * unscale > MAX_NUM {
+            if unscale > 0.0 && *factor * unscale > MAX_NUM {
                 *factor = MAX_NUM / unscale;
             }
         }
