@@ -6,8 +6,8 @@ use ares_core::ExtrusionRole;
 use ares_core::gcode_processor::{CustomGCodeType, EMoveType, GCodeProcessorResult, MoveVertex};
 
 use crate::{
-    Color, DUMMY_COLOR, GCodeExtrusionRole, GCodeInputData, MoveType, OptionType, PathVertex,
-    TimeMode, move_type_to_option,
+    ColorWithAlpha, DUMMY_COLOR_WITH_ALPHA, GCodeExtrusionRole, GCodeInputData, MoveType,
+    OptionType, PathVertex, TimeMode, move_type_to_option,
 };
 
 /// `LibVGCodeWrapper::convert` with result-derived palettes from
@@ -25,6 +25,8 @@ pub struct ProcessorConversion {
     data: GCodeInputData,
     previous: Option<MoveVertex>,
     move_id: usize,
+    src_layer_id: Option<u32>,
+    layer_id: u32,
     counts: [u32; MoveType::COUNT],
 }
 
@@ -44,7 +46,7 @@ impl ProcessorConversion {
                     .filter(|item| item.kind == CustomGCodeType::ColorChange)
                     .map(|item| decode(&item.color)),
             );
-            color_print_colors.push([128; 3]);
+            color_print_colors.push([128, 128, 128, 255]);
         }
         let moves = &result.moves;
         let mut path_starts = 0usize;
@@ -69,6 +71,8 @@ impl ProcessorConversion {
             },
             previous: None,
             move_id: 0,
+            src_layer_id: None,
+            layer_id: 0,
             counts: [0; MoveType::COUNT],
         }
     }
@@ -82,17 +86,30 @@ impl ProcessorConversion {
             let previous = self.previous.replace(*curr);
             self.move_id += 1;
             let Some(prev) = previous else { continue };
+            let layer_id = self.next_layer_id(curr.layer_id);
             if starts_path(&prev, curr, move_type, self.move_id == 2) {
                 // Phantom vertex at the preceding position; its times stay zero.
                 self.data.vertices.push(PathVertex {
                     position: prev.position,
                     actual_feedrate: prev.actual_feedrate,
                     times: [0.0; TimeMode::COUNT],
-                    ..vertex(curr, move_type)
+                    ..vertex(curr, move_type, layer_id)
                 });
             }
-            self.data.vertices.push(vertex(curr, move_type));
+            self.data.vertices.push(vertex(curr, move_type, layer_id));
         }
+    }
+
+    // LibVGCodeWrapper.cpp:259-277: renumber distinct layer_ids consecutively
+    // from 0 so empty layers cannot leave gaps for Layers::update.
+    fn next_layer_id(&mut self, src: u32) -> u32 {
+        if self.src_layer_id != Some(src) {
+            if self.src_layer_id.is_some() {
+                self.layer_id += 1;
+            }
+            self.src_layer_id = Some(src);
+        }
+        self.layer_id
     }
 
     pub fn finish(self) -> GCodeInputData {
@@ -118,7 +135,7 @@ fn starts_path(prev: &MoveVertex, curr: &MoveVertex, curr_type: MoveType, first:
 }
 
 /// Stealth time (deferred by M853) stays zero.
-fn vertex(curr: &MoveVertex, move_type: MoveType) -> PathVertex {
+fn vertex(curr: &MoveVertex, move_type: MoveType, layer_id: u32) -> PathVertex {
     PathVertex {
         position: curr.position,
         height: curr.height,
@@ -131,7 +148,7 @@ fn vertex(curr: &MoveVertex, move_type: MoveType) -> PathVertex {
         role: role(curr.extrusion_role),
         move_type,
         gcode_id: curr.gcode_id,
-        layer_id: curr.layer_id,
+        layer_id,
         extruder_id: curr.extruder_id,
         color_id: curr.cp_color_id,
         times: [curr.time, 0.0],
@@ -197,22 +214,42 @@ const fn role(role: ExtrusionRole) -> GCodeExtrusionRole {
     }
 }
 
-/// `convert(const std::string&)` over `decode_color` (`Color.cpp:332-367`):
-/// `#RRGGBB` / `#RRGGBBAA`, invalid digit pairs stay black, and the ORCA
-/// minimum brightness clamps each channel to 48.
-fn decode(color: &str) -> Color {
+/// `convert_filament_colors` (`LibVGCodeWrapper.cpp:83-98`) over
+/// `decode_color` (`Color.cpp:340-375`) and `adjust_color_for_rendering`
+/// (`3DScene.cpp:103,110,114-124`).
+fn decode(color: &str) -> ColorWithAlpha {
     let bytes = color.as_bytes();
     if !matches!(bytes.len(), 7 | 9) || bytes[0] != b'#' {
-        return DUMMY_COLOR;
+        return DUMMY_COLOR_WITH_ALPHA;
     }
     let digit = |c: u8| (c as char).to_digit(16).map(|d| d as u8);
-    std::array::from_fn(|i| {
-        let value = match (digit(bytes[1 + 2 * i]), digit(bytes[2 + 2 * i])) {
-            (Some(high), Some(low)) => f32::from(high * 16 + low) * INV_255,
-            _ => 0.0,
-        };
-        ((value * 255.0) as u8).max(48)
-    })
+    // Color.cpp:349 initializes to ColorRGBA::BLACK() = {0, 0, 0, 1}.
+    let mut rgba = [0.0_f32, 0.0, 0.0, 1.0];
+    let channels = if bytes.len() == 9 { 4 } else { 3 };
+    for (i, slot) in rgba.iter_mut().take(channels).enumerate() {
+        if let (Some(high), Some(low)) = (digit(bytes[1 + 2 * i]), digit(bytes[2 + 2 * i])) {
+            *slot = f32::from(high * 16 + low) * INV_255;
+        }
+    }
+    let alpha = rgba[3].max(FULLY_TRANSPARENT_MATERIAL_THRESHOLD);
+    if rgba[0] < FULL_BLACK_THRESHOLD
+        && rgba[1] < FULL_BLACK_THRESHOLD
+        && rgba[2] < FULL_BLACK_THRESHOLD
+    {
+        let grey = FULL_BLACK_THRESHOLD + 0.3 * (1.0 - alpha);
+        rgba[0] = grey;
+        rgba[1] = grey;
+        rgba[2] = grey;
+    }
+    let safe_val = |v: f32| ((v * 255.0) as u8).max(48);
+    [
+        safe_val(rgba[0]),
+        safe_val(rgba[1]),
+        safe_val(rgba[2]),
+        (255.0 * alpha).round() as u8,
+    ]
 }
 
 const INV_255: f32 = 1.0 / 255.0;
+const FULLY_TRANSPARENT_MATERIAL_THRESHOLD: f32 = 0.1;
+const FULL_BLACK_THRESHOLD: f32 = 0.2;

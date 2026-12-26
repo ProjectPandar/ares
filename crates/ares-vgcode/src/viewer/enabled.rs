@@ -7,27 +7,50 @@ use crate::{OptionType, move_type_to_option};
 
 impl ViewerImpl {
     /// Vertex ids of the enabled segments (`i -> i + 1`), refreshed as
-    /// `render` does when `update_enabled_entities` is set (`ViewerImpl.cpp:1294-1295`).
+    /// `apply_pending_updates` does (`ViewerImpl.cpp:1503-1514`): colors first,
+    /// then enabled entities partitioned opaque-first / translucent-last.
     pub fn enabled_segments(&mut self) -> &[u32] {
-        if self.settings.update_enabled_entities {
-            self.update_enabled_entities();
-        }
+        self.refresh_enabled_entities();
         &self.enabled_segments
     }
 
     /// Vertex ids of the enabled option markers.
     pub fn enabled_options(&mut self) -> &[u32] {
-        if self.settings.update_enabled_entities {
-            self.update_enabled_entities();
-        }
+        self.refresh_enabled_entities();
         &self.enabled_options
     }
 
-    /// `update_enabled_entities` (`ViewerImpl.cpp:1130-1184, 1215`).
+    /// Count of trailing translucent entries in `enabled_segments()`
+    /// (`ViewerImpl.cpp:1357-1368`).
+    pub fn enabled_translucent_segments_count(&mut self) -> usize {
+        self.refresh_enabled_entities();
+        self.enabled_translucent_segments_count
+    }
+
+    /// `ViewerImpl::has_translucent_toolpaths` (`ViewerImpl.hpp:81`).
+    pub fn has_translucent_toolpaths(&mut self) -> bool {
+        self.enabled_translucent_segments_count() > 0
+    }
+
+    fn refresh_enabled_entities(&mut self) {
+        // ORCA: colors first, which decide the opacity order of enabled segments.
+        if self.settings.update_colors {
+            self.update_colors();
+        }
+        if self.settings.update_enabled_entities {
+            self.update_enabled_entities();
+        }
+    }
+
+    /// `update_enabled_entities` (`ViewerImpl.cpp:1310-1371`).
     pub(super) fn update_enabled_entities(&mut self) {
+        if self.settings.update_colors {
+            self.update_colors();
+        }
         self.settings.update_enabled_entities = false;
         self.enabled_segments.clear();
         self.enabled_options.clear();
+        self.enabled_translucent_segments_count = 0;
         if self.vertices.is_empty() {
             return;
         }
@@ -73,5 +96,20 @@ impl ViewerImpl {
                 self.enabled_segments.push(i as u32);
             }
         }
+        // ORCA: stably partition opaque segments first and translucent last,
+        // preserving print order in both halves (`ViewerImpl.cpp:1364-1368`).
+        if self.has_translucent_colors {
+            self.partition_translucent();
+        }
+    }
+
+    fn partition_translucent(&mut self) {
+        let (opaque, translucent): (Vec<u32>, Vec<u32>) = self
+            .enabled_segments
+            .drain(..)
+            .partition(|&id| self.vertices_colors[id as usize][3] == 255);
+        self.enabled_translucent_segments_count = translucent.len();
+        self.enabled_segments.extend(opaque);
+        self.enabled_segments.extend(translucent);
     }
 }
