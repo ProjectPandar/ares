@@ -118,3 +118,19 @@ fn regex_matching_a_non_string_fails_like_native() {
         );
     }
 }
+
+#[test]
+fn non_ascii7_outside_text_and_strings_fails_like_native() {
+    for (label, template) in [
+        ("non-ascii7-lead", "模型\n; ok"),
+        ("non-ascii7-lead-ws", "  \n模型\n; ok"),
+        ("non-ascii7-code", "; X={1 + 模型}"),
+        ("non-ascii7-nbsp", "; X={1 +\u{00a0}2}"),
+    ] {
+        assert_rejection_matches_native(
+            &format!("placeholder-type-errors/{label}"),
+            template,
+            "Non-ASCII7 characters are only allowed inside text blocks and string literals, not inside code blocks.",
+        );
+    }
+}
