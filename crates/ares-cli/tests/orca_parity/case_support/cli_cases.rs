@@ -15,6 +15,9 @@ mod cli_allow_newer_file;
 #[path = "../cli_downward_machine_result.rs"]
 mod cli_downward_machine_result;
 
+#[path = "../cli_filament_colour_list.rs"]
+mod cli_filament_colour_list;
+
 #[path = "../cli_downward_default_targets.rs"]
 mod cli_downward_default_targets;
 #[path = "../cli_early_report_channel.rs"]
