@@ -62,13 +62,29 @@ impl PlateOptions<'_> {
         report: &Path,
         mut technology: Option<u8>,
         warnings: Option<&mut crate::PositionalWarnings>,
-    ) -> Result<(Vec<ReadPresetFile>, Vec<ReadPresetFile>), CliFailure> {
+    ) -> Result<
+        (
+            Vec<ReadPresetFile>,
+            Vec<ReadPresetFile>,
+            ares_core::LoadedPresetSources,
+        ),
+        CliFailure,
+    > {
         let settings = self.load_settings.as_deref().unwrap_or_default();
         let filaments = self.load_filaments.as_deref().unwrap_or_default();
-        let mut ctx = PresetReadContext::new(report, self.diagnostics.as_deref_mut(), warnings);
+        let mut ctx = PresetReadContext::new(
+            self.datadir,
+            report,
+            self.diagnostics.as_deref_mut(),
+            warnings,
+        );
+        #[cfg(target_os = "linux")]
+        {
+            ctx = ctx.with_plate(self.report_plate);
+        }
         let settings = read_setting_files(settings, &mut ctx)?;
         let filaments = read_filament_files(filaments, &mut technology, &mut ctx)?;
-        Ok((settings, filaments))
+        Ok((settings, filaments, ctx.into_sources()))
     }
 }
 

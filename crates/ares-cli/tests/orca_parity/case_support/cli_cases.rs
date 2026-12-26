@@ -28,6 +28,8 @@ mod cli_help;
 mod cli_info_export_combinations;
 #[path = "../cli_info_saved_project.rs"]
 mod cli_info_saved_project;
+#[path = "../cli_info_substitutions.rs"]
+mod cli_info_substitutions;
 #[path = "../cli_option_value_errors.rs"]
 mod cli_option_value_errors;
 #[path = "../cli_slicedata_export.rs"]

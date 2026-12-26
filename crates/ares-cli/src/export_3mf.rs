@@ -138,6 +138,7 @@ pub(super) async fn run_direct(
         ExportPresets::load_stl(args, &version_report, Some(&mut *warnings))?
     } else {
         let mut ctx = crate::preset_sources::PresetReadContext::new(
+            args.datadir.as_deref(),
             &version_report,
             Some(&mut args.diagnostics),
             Some(&mut *warnings),

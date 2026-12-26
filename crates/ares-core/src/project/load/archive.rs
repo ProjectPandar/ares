@@ -200,6 +200,7 @@ fn read_archive(
     crate::project::brim_ear_points::load(&mut archive, &paths, &mut objects)?;
     let Some(request) = request else {
         let mut model = Project::from_stl_objects(filename, objects);
+        model.documents_mut().config_substitutions = config_substitutions;
         model.has_plate_records = !metadata.plates.is_empty();
         if !metadata.plates.is_empty() {
             model.replace_plates(metadata.plates);

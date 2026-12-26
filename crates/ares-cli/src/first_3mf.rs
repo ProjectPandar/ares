@@ -51,6 +51,27 @@ impl Admission {
         self.project.as_ref()
     }
 
+    /// `OrcaSlicer.cpp:1724-1998`: report every admitted positional 3MF's load
+    /// substitutions in argument order before presets or actions run.
+    pub(super) fn record_warnings(&self, report: &Path, warnings: &mut crate::PositionalWarnings) {
+        for (index, input) in self.inputs.iter().enumerate() {
+            let substitutions = if index == 0 {
+                self.project
+                    .as_ref()
+                    .map(CliPresetProject::substitutions)
+                    .or_else(|| input.model.as_ref().map(CliModel::substitutions))
+                    .unwrap_or_default()
+            } else {
+                input
+                    .model
+                    .as_ref()
+                    .map(CliModel::substitutions)
+                    .unwrap_or_default()
+            };
+            warnings.record(&input.path, report, substitutions);
+        }
+    }
+
     /// The loaded inputs. A second action of the run gets the shared bytes without a model.
     pub(super) fn take_inputs(&mut self) -> Vec<LoadedInput> {
         self.inputs
