@@ -103,7 +103,7 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
         before.extend_from_slice(
             postprocess::nozzle_moves(&nozzle.gcode, nozzle.start, offset, angle).as_bytes(),
         );
-        motion::tower::finish(
+        motion::tower::finish_nozzle_change(
             state,
             geometry.scale,
             transform(nozzle.end),
