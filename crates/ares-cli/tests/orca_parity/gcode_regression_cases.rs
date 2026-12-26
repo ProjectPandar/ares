@@ -231,3 +231,6 @@ mod by_object_restart_temperature;
 
 #[path = "cooling_feedrate_atoi.rs"]
 mod cooling_feedrate_atoi;
+
+#[path = "processor_nonfinite_motion.rs"]
+mod processor_nonfinite_motion;
