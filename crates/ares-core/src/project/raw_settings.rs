@@ -12,6 +12,7 @@ mod filament_variants;
 mod grown;
 mod legacy;
 pub(crate) use filament_variants::SelfIndexRule;
+pub(crate) use legacy::normalize_legacy_array;
 mod numeric;
 
 pub(crate) use deserialize::RawValueRef;

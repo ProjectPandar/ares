@@ -4,9 +4,20 @@ use super::{ProjectSettingsRaw, RawConfigValue};
 
 type RawEntry = (String, RawConfigValue);
 
-fn normalize_legacy_array(mut key: String, values: Vec<RawConfigValue>) -> Option<RawEntry> {
+pub(crate) fn normalize_legacy_array(
+    mut key: String,
+    values: Vec<RawConfigValue>,
+    migrate_feature_filament: bool,
+) -> Option<RawEntry> {
+    let apply_legacy = |opt_key: &mut String, wire: &mut String| {
+        if migrate_feature_filament {
+            crate::options::legacy::handle_legacy_scalar(opt_key, wire);
+        } else {
+            crate::options::legacy::handle_legacy(opt_key, wire);
+        }
+    };
     let mut wire = String::new();
-    crate::options::legacy::handle_legacy_scalar(&mut key, &mut wire);
+    apply_legacy(&mut key, &mut wire);
     if key.is_empty() {
         return None;
     }
@@ -18,7 +29,7 @@ fn normalize_legacy_array(mut key: String, values: Vec<RawConfigValue>) -> Optio
         return Some((key, RawConfigValue::List(values)));
     };
     wire.push_str(&array_wire);
-    crate::options::legacy::handle_legacy_scalar(&mut key, &mut wire);
+    apply_legacy(&mut key, &mut wire);
     if key.is_empty() {
         return None;
     }
@@ -41,8 +52,12 @@ fn normalize_legacy_array(mut key: String, values: Vec<RawConfigValue>) -> Optio
             )
         }
     } else if crate::options::json_deserialize::is_vector(definition.kind) {
-        crate::options::json_deserialize::decode(definition.kind, &wire)
-            .unwrap_or(RawConfigValue::Text(wire))
+        if wire == array_wire {
+            RawConfigValue::List(values)
+        } else {
+            crate::options::json_deserialize::decode(definition.kind, &wire)
+                .unwrap_or(RawConfigValue::Text(wire))
+        }
     } else {
         RawConfigValue::Text(wire)
     };
@@ -170,7 +185,7 @@ impl ProjectSettingsRaw {
                     if !(values.is_empty() && self.2 == Some(&key))
                         && crate::options::json_deserialize::is_string_array(&values) =>
                 {
-                    normalize_legacy_array(key, values)
+                    normalize_legacy_array(key, values, true)
                 }
                 RawConfigValue::Text(token) => normalize_legacy_scalar(key, token),
                 other @ (RawConfigValue::Number(_) | RawConfigValue::Flag(_)) => {

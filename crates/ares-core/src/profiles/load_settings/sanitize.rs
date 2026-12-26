@@ -149,17 +149,21 @@ pub(super) fn sanitize_preset_fields(
                 invalid_json_types.push(key);
             }
             RawConfigValue::List(items) => {
-                let mut target_key = key.clone();
+                let mut lookup_key = key.clone();
                 let mut ignored = String::new();
-                crate::options::legacy::handle_legacy(&mut target_key, &mut ignored);
-                if target_key.is_empty() {
+                crate::options::legacy::handle_legacy(&mut lookup_key, &mut ignored);
+                if lookup_key.is_empty() {
                     continue;
                 }
                 if !valid_str_arr(&items) {
                     invalid_json_array = Some(key);
                     break;
                 }
-                let mut value = RawConfigValue::List(items);
+                let Some((target_key, mut value)) =
+                    crate::project::raw_settings::normalize_legacy_array(key, items, false)
+                else {
+                    continue;
+                };
                 validate_and_substitute_entry(
                     &target_key,
                     &mut value,
