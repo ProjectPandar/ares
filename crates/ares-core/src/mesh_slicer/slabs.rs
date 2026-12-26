@@ -4,7 +4,7 @@ use std::{ops::Range, sync::LazyLock};
 
 use super::{
     EndpointReference, FacetEdgeType, IntersectionLine, IntersectionPoint,
-    chain_lines_by_triangle_connectivity, index_mesh_edges,
+    chain_lines_by_triangle_connectivity, index_mesh_edges, topology::face_edge_ids_from_neighbors,
 };
 use crate::{
     CancelToken, SliceError,
@@ -249,9 +249,8 @@ pub(crate) fn slice_mesh_slabs(
 ) -> Result<ProjectedSlabs, SliceError> {
     const FACES_PER_RANGE: usize = 2048;
 
-    let topology = index_mesh_edges(triangles)?;
-    let face_neighbors = topology.build_face_neighbors();
-    let edge_count = topology.edge_count() as u32;
+    let face_neighbors = index_mesh_edges(triangles)?.build_face_neighbors();
+    let (face_edges, edge_count) = face_edge_ids_from_neighbors(triangles, &face_neighbors)?;
     let mut orientations = Vec::with_capacity(triangles.len());
     let mut vertical = Vec::new();
     for triangle in triangles {
@@ -285,7 +284,7 @@ pub(crate) fn slice_mesh_slabs(
         triangles,
         zs,
         face_neighbors: &face_neighbors,
-        face_edges: topology.face_edge_ids(),
+        face_edges: &face_edges,
         orientations: &orientations,
         edge_count,
     };
