@@ -256,14 +256,14 @@ impl Block<'_> {
             .ok_or_else(|| self.failure(name, "Unsupported output vector variable type"))
     }
 
-    fn operands<'b>(&self, elements: &[&'b str]) -> Result<Vec<(Operand, &'b str)>, PathError> {
+    fn operands<'b>(&mut self, elements: &[&'b str]) -> Result<Vec<(Operand, &'b str)>, PathError> {
         elements
             .iter()
             .map(|element| Ok((self.operand(element)?, *element)))
             .collect()
     }
 
-    fn operand(&self, part: &str) -> Result<Operand, PathError> {
+    fn operand(&mut self, part: &str) -> Result<Operand, PathError> {
         evaluate_operand(part, self.config, self.filament)
             .map_err(|error| self.located(error, part))
     }

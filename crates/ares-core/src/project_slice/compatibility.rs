@@ -278,7 +278,7 @@ fn machine_condition_compatible(
         config.insert("num_extruders", Value::Integer(nozzles.len() as i64));
     }
     // Preset.cpp:929–937 accepts a malformed compatibility expression.
-    Ok(evaluate_condition(condition, &config, 0).unwrap_or(true))
+    Ok(evaluate_condition(condition, &config, &mut 0).unwrap_or(true))
 }
 
 /// The printer's system name: the printer slot of `inherits_group` — the

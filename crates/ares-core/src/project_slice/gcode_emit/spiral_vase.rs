@@ -54,7 +54,9 @@ impl SpiralVaseFilter {
             skirt_height: usize::try_from(print.skirt_height.0)
                 .expect("normalized skirt_height is non-negative"),
             has_brim,
-            infinite_skirt: print.draft_shield != crate::ProcessDraftShield::Disabled,
+            infinite_skirt: !full.printer.remaining.belt_printer.0
+                && print.draft_shield == crate::ProcessDraftShield::Enabled
+                && print.skirt_loops.0 > 0,
         }
     }
 

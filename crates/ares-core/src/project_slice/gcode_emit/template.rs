@@ -227,11 +227,7 @@ impl Renderer<'_> {
         for arm in arms {
             let holds = match &arm.condition {
                 None => true,
-                Some(condition) => evaluate_condition(&condition.text, self.config, self.filament)
-                    .map_err(|error| {
-                        let error = error.in_expression(&condition.text);
-                        error::describe(self.template, error, condition.offset)
-                    })?,
+                Some(condition) => self.eval_branch_condition(condition)?,
             };
             if holds && chosen.is_none() {
                 chosen = Some(self.render_nodes(&arm.nodes)?);
@@ -243,6 +239,16 @@ impl Renderer<'_> {
             out.push_str(&branch_out);
         }
         Ok(())
+    }
+
+    fn eval_branch_condition(&mut self, condition: &Condition) -> Result<bool, String> {
+        evaluate_condition(&condition.text, self.config, &mut self.filament).map_err(|error| {
+            error::describe(
+                self.template,
+                error.in_expression(&condition.text),
+                condition.offset,
+            )
+        })
     }
 
     /// The brackets of an arm that is not taken are still parsed, but not expanded
@@ -308,12 +314,12 @@ impl Renderer<'_> {
     ) -> Result<(), String> {
         let template = self.template;
         if is_block {
-            let rendered = macro_block::evaluate_block(expression, self.config, self.filament)
+            let rendered = macro_block::evaluate_block(expression, self.config, &mut self.filament)
                 .map_err(|error| error::describe(template, error, start))?;
             output.push_str(&rendered);
             return Ok(());
         }
-        let value = evaluate_value(expression, self.config, self.filament)
+        let value = evaluate_value(expression, self.config, &mut self.filament)
             .map_err(|error| error::describe(template, error.in_expression(expression), start))?;
         let value = value.index(0).unwrap_or(&value);
         value.ensure_defined()?;

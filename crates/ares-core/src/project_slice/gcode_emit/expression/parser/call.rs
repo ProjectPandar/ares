@@ -2,7 +2,8 @@
 
 use super::super::super::lexer::Token;
 use super::super::super::value::Value;
-use super::super::deferred::Operand;
+use super::super::arithmetic::to_string;
+use super::super::deferred::{Deferred, Operand};
 use super::super::functions::{InterpolateTableError, function, interpolate_table};
 use super::super::type_check;
 use super::{Parser, regex_is_match};
@@ -22,6 +23,16 @@ impl Parser<'_> {
         }
         if name == "one_of" {
             return Ok(Operand::plain(Value::Bool(self.one_of()?), start));
+        }
+        // PlaceholderParser.cpp:1871-1879,2484: `filament_change(expr)` updates
+        // the current filament index for this template invocation and emits "".
+        if name == "filament_change" {
+            return self.filament_change(start);
+        }
+        // PlaceholderParser.cpp:785-802,1882-1886,2489-2490:
+        // `regex_replace(subject, /pattern/, replacement)`.
+        if name == "regex_replace" {
+            return self.regex_replace();
         }
         // PlaceholderParser.cpp:1687,2333: size takes an unindexed
         // vector variable, not a scalar or an arbitrary expression.
@@ -62,6 +73,68 @@ impl Parser<'_> {
             }
         };
         Ok(Operand::plain(value, start))
+    }
+
+    fn filament_change(&mut self, start: usize) -> Result<Operand, String> {
+        let param = self.parse_or()?;
+        if !self.take(Token::Right) {
+            return Err("expected closing parenthesis".to_owned());
+        }
+        if self.suppressed == 0 {
+            self.reject_deferred(&[&param])?;
+            let id = match param.value.scalar() {
+                Value::Integer(value) => *value as usize,
+                Value::Number(value) => (*value as i32) as usize,
+                _ => return Err(self.fail((param.start, "Not a numeric type."))),
+            };
+            *self.filament = id;
+        }
+        Ok(Operand::plain(Value::String(String::new()), start))
+    }
+
+    /// `expr::regex_replace` and `MyContext::regex_replace`
+    /// (`PlaceholderParser.cpp:785-802,1882-1886,2489-2490`).
+    fn regex_replace(&mut self) -> Result<Operand, String> {
+        let subject = self.parse_or()?;
+        if !self.take(Token::Comma) {
+            return Err("expected comma in function".to_owned());
+        }
+        let pattern_offset = self.offsets.get(self.index).copied().unwrap_or(0);
+        let Some(Token::PatternRegex(pattern)) = self.next() else {
+            return Err(self.expect("regular_expression"));
+        };
+        if !self.take(Token::Comma) {
+            return Err("expected comma in function".to_owned());
+        }
+        let replacement = self.parse_or()?;
+        if !self.take(Token::Right) {
+            return Err("expected closing parenthesis".to_owned());
+        }
+        if self.suppressed > 0 {
+            return Ok(Operand::plain(Value::Bool(false), subject.start));
+        }
+        self.reject_deferred(&[&subject])?;
+        let Value::String(text) = &subject.value else {
+            return Err(self.fail((
+                subject.start,
+                "regex_replace() first parameter must be a string.",
+            )));
+        };
+        let regex = regex::Regex::new(&pattern)
+            .map_err(|_| self.fail((pattern_offset, "Regular expression compilation failed")))?;
+        let replacement_text = to_string(&replacement.value);
+        let result = regex
+            .replace_all(text, |captures: &regex::Captures<'_>| {
+                expand_regex_replacement(text, captures, &replacement_text)
+            })
+            .into_owned();
+        let value = Value::String(result);
+        let deferred = Deferred::of(&value);
+        Ok(Operand {
+            value,
+            deferred,
+            start: subject.start,
+        })
     }
 
     fn empty(&mut self) -> Result<Value, String> {
@@ -219,4 +292,83 @@ impl Parser<'_> {
         self.scalar_failure = Some((self.offsets[token], message));
         Err(message.to_owned())
     }
+}
+
+/// Boost `regex_replace` `format_default` expansion (`$$`, `$&`, `$0`, `` $` ``,
+/// `$'`, `$n`/`$nn`, `${n}`) used by `PlaceholderParser.cpp:795`.
+fn expand_regex_replacement(
+    subject: &str,
+    captures: &regex::Captures<'_>,
+    replacement: &str,
+) -> String {
+    let mut out = String::with_capacity(replacement.len());
+    let mut rest = replacement;
+    while let Some(pos) = rest.find('$') {
+        out.push_str(&rest[..pos]);
+        rest = &rest[pos + 1..];
+        let Some(next) = rest.as_bytes().first().copied() else {
+            out.push('$');
+            break;
+        };
+        match next {
+            b'$' => {
+                out.push('$');
+                rest = &rest[1..];
+            }
+            b'&' => {
+                if let Some(m) = captures.get(0) {
+                    out.push_str(m.as_str());
+                }
+                rest = &rest[1..];
+            }
+            b'`' => {
+                if let Some(m) = captures.get(0) {
+                    out.push_str(&subject[..m.start()]);
+                }
+                rest = &rest[1..];
+            }
+            b'\'' => {
+                if let Some(m) = captures.get(0) {
+                    out.push_str(&subject[m.end()..]);
+                }
+                rest = &rest[1..];
+            }
+            b'{' => rest = expand_braced_capture(rest, captures, &mut out),
+            b'0'..=b'9' => {
+                let two = rest
+                    .get(..2)
+                    .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
+                    .and_then(|s| s.parse::<usize>().ok());
+                let (idx, consumed) = match two {
+                    Some(n) if n > 0 && n < captures.len() => (n, 2),
+                    _ => (usize::from(next - b'0'), 1),
+                };
+                if let Some(m) = captures.get(idx) {
+                    out.push_str(m.as_str());
+                }
+                rest = &rest[consumed..];
+            }
+            _ => out.push('$'),
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn expand_braced_capture<'a>(
+    rest: &'a str,
+    captures: &regex::Captures<'_>,
+    out: &mut String,
+) -> &'a str {
+    let digits_len = rest[1..].bytes().take_while(u8::is_ascii_digit).count();
+    if digits_len == 0 || rest.as_bytes().get(1 + digits_len) != Some(&b'}') {
+        out.push('$');
+        return rest;
+    }
+    if let Ok(idx) = rest[1..1 + digits_len].parse::<usize>()
+        && let Some(m) = captures.get(idx)
+    {
+        out.push_str(m.as_str());
+    }
+    &rest[2 + digits_len..]
 }
