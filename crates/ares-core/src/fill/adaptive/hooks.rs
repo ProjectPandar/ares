@@ -103,7 +103,7 @@ pub(crate) fn connect_lines_using_hooks(
     let scaled_epsilon = 1e-4 * units_per_mm;
 
     let mut working: Vec<Vec<Point>> = lines.into_iter().map(Polyline::into_points).collect();
-    let touching_pairs = touching::collect(&mut working);
+    let (touching_pairs, live_in_rtree) = touching::collect(&mut working);
     // `:874-878`: keep cleared collinear slots in the source-line index domain.
     let source: Vec<Line> = working
         .iter()
@@ -201,10 +201,11 @@ pub(crate) fn connect_lines_using_hooks(
     // merged into a lower slot (`:1042-1049`).
     let mut merged_with: Vec<usize> = (0..working.len()).collect();
     touching::merge(&mut working, &touching_pairs, &mut merged_with);
-    let segments = collision_segments(&source, boundary);
+    let (segments, segment_ids) = collision_segments(&source, &live_in_rtree, boundary);
     let hook_params = HookParams {
         source: &source,
         segments: &segments,
+        segment_ids: &segment_ids,
         index: LineDistanceTree::new(&segments),
         offset: scaled_offset,
         length: hook_length,
