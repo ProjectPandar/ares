@@ -32,10 +32,11 @@ fn normalized<'a, T: Output>(
             append_offset_hole(&mut paths, hole, shortest);
         }
     }
-    let mut co = setup(delta, kind, limit, 0.0);
-    co.add_paths(paths, join(kind), c2::EndType::Polygon);
     let mut output = T::default();
-    output.offset(&mut co, f64::from(delta));
+    with_offset(delta, kind, limit, 0.0, |co| {
+        co.add_paths(paths, join(kind), c2::EndType::Polygon);
+        output.offset(co, f64::from(delta));
+    });
     output
 }
 

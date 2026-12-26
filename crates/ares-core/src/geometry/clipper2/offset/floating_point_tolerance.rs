@@ -281,6 +281,54 @@ impl ClipperOffset {
     pub fn new_default() -> Self {
         Self::new(2.0, 0.0, false, false)
     }
+
+    /// Reset configuration, callbacks, and working buffers back to defaults
+    /// while retaining scratch `Vec` capacities across calls.
+    pub fn reset_for_reuse(&mut self) {
+        const MAX_RETAINED_CAP: usize = 65_536;
+        self.delta = 0.0;
+        self.group_delta = 0.0;
+        self.temp_lim = 0.0;
+        self.steps_per_rad = 0.0;
+        self.step_sin = 0.0;
+        self.step_cos = 0.0;
+        self.norms.clear();
+        if self.norms.capacity() > MAX_RETAINED_CAP {
+            self.norms.shrink_to(MAX_RETAINED_CAP);
+        }
+        self.path_out.clear();
+        if self.path_out.capacity() > MAX_RETAINED_CAP {
+            self.path_out.shrink_to(MAX_RETAINED_CAP);
+        }
+        self.solution.clear();
+        self.groups.clear();
+        self.join_type = JoinType::Bevel;
+        self.end_type = EndType::Polygon;
+        self.miter_limit = 2.0;
+        self.arc_tolerance = 0.0;
+        self.preserve_collinear = false;
+        self.reverse_solution = false;
+        self.delta_callback = None;
+        self.z_callback = None;
+    }
+
+    /// Run `f` with a thread-local scratch `ClipperOffset` whose internal
+    /// buffers retain capacity across calls. Re-entrant calls fall back to a
+    /// fresh instance safely via `Cell::take`.
+    pub fn with_tls<R>(f: impl FnOnce(&mut Self) -> R) -> R {
+        thread_local! {
+            static SCRATCH: std::cell::Cell<Option<ClipperOffset>> =
+                const { std::cell::Cell::new(None) };
+        }
+        let mut co = SCRATCH
+            .with(|cell| cell.take())
+            .unwrap_or_else(Self::new_default);
+        co.reset_for_reuse();
+        let result = f(&mut co);
+        co.reset_for_reuse();
+        SCRATCH.with(|cell| cell.set(Some(co)));
+        result
+    }
 }
 
 impl ClipperOffset {

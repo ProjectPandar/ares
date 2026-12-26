@@ -92,27 +92,34 @@ fn append_path<P: OffsetPoint>(
     true
 }
 
-fn setup(delta: f32, kind: JoinType, limit: f64, cap_tolerance: f64) -> c2::ClipperOffset {
+fn with_offset<R>(
+    delta: f32,
+    kind: JoinType,
+    limit: f64,
+    cap_tolerance: f64,
+    f: impl FnOnce(&mut c2::ClipperOffset) -> R,
+) -> R {
     let maximum = f64::from(delta).abs() * 0.25;
-    let mut co = c2::ClipperOffset::new_default();
-    if kind == JoinType::Round {
-        co.set_arc_tolerance(if limit > 0.0 {
-            limit.min(maximum)
-        } else {
-            0.25
-        });
-    } else {
-        co.set_miter_limit(limit.max(2.0));
-        co.set_arc_tolerance(
-            (if cap_tolerance > 0.0 {
-                cap_tolerance
+    c2::ClipperOffset::with_tls(|co| {
+        if kind == JoinType::Round {
+            co.set_arc_tolerance(if limit > 0.0 {
+                limit.min(maximum)
             } else {
                 0.25
-            })
-            .min(maximum),
-        );
-    }
-    co
+            });
+        } else {
+            co.set_miter_limit(limit.max(2.0));
+            co.set_arc_tolerance(
+                (if cap_tolerance > 0.0 {
+                    cap_tolerance
+                } else {
+                    0.25
+                })
+                .min(maximum),
+            );
+        }
+        f(co)
+    })
 }
 
 // Mirrors the upstream TOut overload, avoiding a second union to construct trees.
@@ -168,16 +175,19 @@ fn can_group(paths: &c2::Paths64, areas: &[f64]) -> bool {
 
 fn closed<T: Output>(paths: c2::Paths64, delta: f32, kind: JoinType, limit: f64) -> T {
     let areas: Vec<_> = paths.iter().map(c2::area).collect();
-    let mut co = setup(delta, kind, limit, 0.0);
     let mut output = T::default();
     if can_group(&paths, &areas) {
         if delta < 0.0 && areas.iter().all(|&area| area == 0.0) {
             return output;
         }
-        co.add_paths(paths, join(kind), c2::EndType::Polygon);
-        output.offset(&mut co, f64::from(delta));
-    } else {
-        let mut offset = Vec::new();
+        with_offset(delta, kind, limit, 0.0, |co| {
+            co.add_paths(paths, join(kind), c2::EndType::Polygon);
+            output.offset(co, f64::from(delta));
+        });
+        return output;
+    }
+    let mut offset = Vec::new();
+    with_offset(delta, kind, limit, 0.0, |co| {
         let mut single = Vec::new();
         for (path, area) in paths.into_iter().zip(areas) {
             if area == 0.0 && delta < 0.0 {
@@ -185,21 +195,19 @@ fn closed<T: Output>(paths: c2::Paths64, delta: f32, kind: JoinType, limit: f64)
             }
             co.clear();
             co.add_path(path, join(kind), c2::EndType::Polygon);
-            co.execute(
-                f64::from(if area < 0.0 { -delta } else { delta }),
-                &mut single,
-            );
+            let signed_delta = if area < 0.0 { -delta } else { delta };
+            co.execute(f64::from(signed_delta), &mut single);
             offset.append(&mut single);
         }
-        output.unite(
-            &offset,
-            if delta > 0.0 {
-                FillRule::NonZero
-            } else {
-                FillRule::Positive
-            },
-        );
-    }
+    });
+    output.unite(
+        &offset,
+        if delta > 0.0 {
+            FillRule::NonZero
+        } else {
+            FillRule::Positive
+        },
+    );
     output
 }
 fn prepare(paths: &[Polygon], delta: f32, end: c2::EndType) -> c2::Paths64 {
