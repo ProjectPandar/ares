@@ -333,19 +333,7 @@ fn expand_regex_replacement(
                 }
                 rest = &rest[1..];
             }
-            b'{' => {
-                let digits_len = rest[1..].bytes().take_while(u8::is_ascii_digit).count();
-                if digits_len > 0 && rest.as_bytes().get(1 + digits_len) == Some(&b'}') {
-                    if let Ok(idx) = rest[1..1 + digits_len].parse::<usize>()
-                        && let Some(m) = captures.get(idx)
-                    {
-                        out.push_str(m.as_str());
-                    }
-                    rest = &rest[2 + digits_len..];
-                } else {
-                    out.push('$');
-                }
-            }
+            b'{' => rest = expand_braced_capture(rest, captures, &mut out),
             b'0'..=b'9' => {
                 let two = rest
                     .get(..2)
@@ -365,4 +353,22 @@ fn expand_regex_replacement(
     }
     out.push_str(rest);
     out
+}
+
+fn expand_braced_capture<'a>(
+    rest: &'a str,
+    captures: &regex::Captures<'_>,
+    out: &mut String,
+) -> &'a str {
+    let digits_len = rest[1..].bytes().take_while(u8::is_ascii_digit).count();
+    if digits_len == 0 || rest.as_bytes().get(1 + digits_len) != Some(&b'}') {
+        out.push('$');
+        return rest;
+    }
+    if let Ok(idx) = rest[1..1 + digits_len].parse::<usize>()
+        && let Some(m) = captures.get(idx)
+    {
+        out.push_str(m.as_str());
+    }
+    &rest[2 + digits_len..]
 }
