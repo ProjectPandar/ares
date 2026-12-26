@@ -118,6 +118,9 @@ mod c12_exhaust_fan_comment;
 #[path = "sweep_parity/s028_empty_layer_timelapse.rs"]
 mod s028_empty_layer_timelapse;
 
+#[path = "sweep_parity/type1_contact_wipe_ironing_guard.rs"]
+mod type1_contact_wipe_ironing_guard;
+
 #[path = "sweep_parity/s336_overhang_wall_tool.rs"]
 mod s336_overhang_wall_tool;
 
