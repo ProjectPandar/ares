@@ -157,8 +157,13 @@ fn process_surface(
             context,
         )?,
         ProcessCounterboreHoleBridging::PartiallyBridged => {
-            last = difference_ex_with_safety_offset(&last, &filtered)?;
-            partial_mask(&last, &filtered, &bridgeable, &context.geometry)?
+            // PerimeterGenerator.cpp:2275,2300-2301: keep `last` unchanged when no bridgeable mask survives.
+            let remaining = difference_ex_with_safety_offset(&last, &filtered)?;
+            let mask = partial_mask(&remaining, &filtered, &bridgeable, &context.geometry)?;
+            if !mask.is_empty() {
+                last = remaining;
+            }
+            mask
         }
         ProcessCounterboreHoleBridging::None => {
             unreachable!("None is gated before surface processing")
