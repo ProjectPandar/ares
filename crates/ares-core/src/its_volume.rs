@@ -1,7 +1,8 @@
 //! `TriangleMesh.cpp:1479-1495` `its_volume`, shared by import repair, STL
 //! export unit conversion, `--info`, saved-project unit conversion, and
-//! indexed winding checks. Eigen evaluates three-element dots and norms as
-//! `x + (y + z)`; keep that order and float precision here.
+//! indexed winding checks. Eigen evaluates `C.squaredNorm()` as `x + (y + z)`
+//! and `normal.dot(triangle[0] - p0)` as `(x + y) + z` with `C / C.norm()`;
+//! keep that order and float precision here.
 
 pub(crate) trait TriangleIndex: Copy {
     fn index(self) -> usize;
@@ -36,7 +37,7 @@ pub(crate) fn its_volume<I: TriangleIndex>(
             u[2] * v[0] - u[0] * v[2],
             u[0] * v[1] - u[1] * v[0],
         ];
-        let squared = dot(cross, cross);
+        let squared = cross[0] * cross[0] + (cross[1] * cross[1] + cross[2] * cross[2]);
         let length = squared.sqrt();
         let normal = if squared > 0.0 {
             cross.map(|component| component / length)
@@ -44,7 +45,8 @@ pub(crate) fn its_volume<I: TriangleIndex>(
             cross
         };
         let area = 0.5 * length;
-        let height = dot(normal, minus(a, origin));
+        let offset = minus(a, origin);
+        let height = (normal[0] * offset[0] + normal[1] * offset[1]) + normal[2] * offset[2];
         volume += (area * height) / 3.0;
     }
     volume
@@ -52,8 +54,4 @@ pub(crate) fn its_volume<I: TriangleIndex>(
 
 fn minus(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     std::array::from_fn(|axis| a[axis] - b[axis])
-}
-
-fn dot([x, y, z]: [f32; 3], [a, b, c]: [f32; 3]) -> f32 {
-    x * a + (y * b + z * c)
 }

@@ -160,7 +160,12 @@ pub(crate) fn load(
     }
     let positions = data.positions;
     super::indexed_winding::flip_if_negative(&positions, &mut triangles, |index| index as usize);
+    // `OBJ.cpp:221`, `Model.cpp:2793-2808`, `TriangleMesh.cpp:353-363`:
+    // `TriangleMesh(its)` caches `m_stats.volume` from the raw OBJ vertices
+    // before import centering translates them by `-center` (det = 1).
+    let pre_center_volume = crate::its_volume::its_volume(&positions, triangles.iter().copied());
     let mut volume = ProjectVolume::indexed_model_part(positions, triangles, filename, 0);
+    volume.set_stats_volume(pre_center_volume);
     // `Model.cpp:2793-2808`: the import centering shift is recorded in
     // `source.mesh_offset`, independent of later volume/object transforms.
     let matrix = volume.transform().to_column_major();
