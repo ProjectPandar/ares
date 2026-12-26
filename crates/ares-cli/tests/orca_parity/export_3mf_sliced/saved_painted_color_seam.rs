@@ -10,6 +10,9 @@ use zip::ZipArchive;
 use super::super::export_3mf_sliced::{comparator, invoke};
 use crate::OrcaRunner;
 
+#[path = "saved_painted_fuzzy.rs"]
+mod saved_painted_fuzzy;
+
 const SLICED_ARGV: [&str; 7] = [
     "--slice",
     "1",
