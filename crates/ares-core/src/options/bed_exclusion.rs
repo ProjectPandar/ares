@@ -198,7 +198,7 @@ fn has_nonempty_string(value: &str) -> bool {
 }
 
 /// `collision_volumes_configured` (`:14061-14069`).
-fn collision_volumes_configured(
+pub(crate) fn collision_volumes_configured(
     shared: &str,
     mode: BedExcludeVolumeMode,
     per_extruder: &[String],
