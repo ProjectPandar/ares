@@ -187,6 +187,9 @@ mod stock_exhaust_pwm_vector;
 #[path = "runner/sweep_cli_support.rs"]
 mod sweep_cli_support;
 
+#[path = "runner/sweep_prusa_3mf_cli.rs"]
+mod sweep_prusa_3mf_cli;
+
 #[path = "runner/sweep_spiral_vase_narrow.rs"]
 mod sweep_spiral_vase_narrow;
 

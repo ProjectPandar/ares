@@ -103,7 +103,11 @@ fn read_archive(
             "saved 3MF among positional inputs".into(),
         ));
     }
-    let detector = !paths.contains(&PackagePath::entry(b"3D/_rels/3dmodel.model.rels")?);
+    // `Model::read_from_file` (CLI, `Model.cpp:470-476`) loads every `.3mf`
+    // through `load_bbs_3mf`; only `Model::read_from_archive` (`Model.cpp:535`)
+    // runs `PrusaFileParser`.
+    let detector =
+        request.is_some() && !paths.contains(&PackagePath::entry(b"3D/_rels/3dmodel.model.rels")?);
     let identity = ArchiveIdentity::from_metadata(&graph.root().document.metadata, detector);
     if identity.origin == ThreeMfOrigin::Prusa && identity.format_version > 1 {
         return Err(SliceError::InvalidInput("The selected 3mf file has been saved with a newer version of OrcaSlicer and is not compatible.".to_owned()));

@@ -187,6 +187,8 @@ mod profile_json_bom;
 mod profile_public_api;
 #[path = "profile_settings.rs"]
 mod profile_settings;
+#[path = "prusa_3mf_import.rs"]
+mod prusa_3mf_import;
 #[path = "qhull_qt_facet_repair.rs"]
 mod qhull_qt_facet_repair;
 #[path = "slice_bed_type_default.rs"]
