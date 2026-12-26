@@ -57,6 +57,16 @@ pub(in crate::project_slice) struct RegionToolUsage {
 }
 
 impl RegionToolUsage {
+    /// `LayerRegion::has_extrusions` (`Layer.hpp:205`) for first-layer brim owner fallback.
+    pub(in crate::project_slice) const fn has_extrusions(&self) -> bool {
+        self.perimeters
+            || self.outer_wall_fill
+            || self.internal_solid
+            || self.top
+            || self.bottom
+            || self.infill
+    }
+
     fn record(&mut self, role: ExtrusionRole) {
         if matches!(role, ExtrusionRole::TopSolidInfill | ExtrusionRole::Ironing) {
             self.top = true;

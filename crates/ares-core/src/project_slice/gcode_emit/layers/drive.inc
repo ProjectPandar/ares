@@ -354,6 +354,7 @@
                         visit,
                         traversal,
                         pass,
+                        extruder_id: *tool,
                         support_layers,
                         raft: &raft,
                         labels: &labels,

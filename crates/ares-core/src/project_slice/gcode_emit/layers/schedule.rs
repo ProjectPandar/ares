@@ -71,6 +71,21 @@ impl Schedule {
         }
         extruders
     }
+
+    /// `Print.cpp:3824-3842`: first-layer mixed-filament resolution for brim matching.
+    pub(in crate::project_slice::gcode_emit) fn brim_mixed_resolution(
+        &self,
+        object_index: usize,
+    ) -> &[(usize, usize)] {
+        let ordering = if self.scoped_orderings.is_empty() {
+            Some(&self.tool_ordering)
+        } else {
+            self.scoped_orderings.get(object_index)
+        };
+        ordering
+            .and_then(|ordering| ordering.layers.first())
+            .map_or(&[], |layer| layer.mixed_resolution.as_slice())
+    }
 }
 
 pub(in crate::project_slice::gcode_emit) fn build(
