@@ -1,3 +1,5 @@
+#![cfg(target_os = "linux")]
+
 //! Two-cube project fixtures and plate comparisons for CLI arrangement parity tests.
 
 use std::{ffi::OsString, fs, path::Path};
