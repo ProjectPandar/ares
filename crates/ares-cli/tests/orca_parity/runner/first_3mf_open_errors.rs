@@ -108,6 +108,124 @@ fn first_3mf_open_failures_match_native_route_table() {
     .unwrap();
 }
 
+#[test]
+fn first_3mf_open_errors_default_debug_log_matches_native() {
+    let runner = OrcaRunner::from_env().unwrap().unwrap();
+    let root = tempfile::Builder::new()
+        .prefix("first-3mf-open-log-")
+        .tempdir_in(crate::artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let inputs = root.join("in");
+    fs::create_dir(&inputs).unwrap();
+    let job = orca_job_appdir::job_appdir(root.join("native-job"));
+    let log_routes: &[(&str, &[&str])] = &[
+        (
+            "slice_0_export_3mf",
+            &[
+                "--slice",
+                "0",
+                "--export-3mf",
+                "out.3mf",
+                "--outputdir",
+                "out",
+            ],
+        ),
+        (
+            "export_3mf",
+            &["--export-3mf", "out.3mf", "--outputdir", "out"],
+        ),
+    ];
+    for (fixture, bytes) in FIXTURES
+        .iter()
+        .filter(|(name, _)| matches!(*name, "empty" | "not_zip" | "bad_json"))
+    {
+        let input = inputs.join(format!("{fixture}.3mf"));
+        if *fixture == "empty" {
+            fs::write(&input, b"").unwrap();
+        } else {
+            fs::write(&input, bytes).unwrap();
+        }
+        for (route, args) in log_routes {
+            let native = observe_default_debug(
+                runner.bin(),
+                (&root, &job),
+                (fixture, route, "native"),
+                args,
+                &input,
+            );
+            let ares = observe_default_debug(
+                Path::new(env!("CARGO_BIN_EXE_ares")),
+                (&root, &job),
+                (fixture, route, "ares"),
+                args,
+                &input,
+            );
+            assert_eq!(
+                ares, native,
+                "default-debug fixture {fixture} route {route} at {:?}",
+                root
+            );
+        }
+    }
+}
+
+fn observe_default_debug(
+    bin: &Path,
+    (root, job): (&Path, &Path),
+    (fixture, route, lane): (&str, &str, &str),
+    args: &[&str],
+    input: &Path,
+) -> (Option<i32>, Vec<String>, Vec<(String, String)>) {
+    let cwd = root.join("run").join(fixture).join(route).join(lane);
+    fs::create_dir_all(cwd.join("out")).unwrap();
+    let output = Command::new(bin)
+        .current_dir(&cwd)
+        .env("ORCA_JOB_APPDIR", job)
+        .env("ORCA_250_JOB_APPDIR", job)
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .args(args)
+        .arg(input)
+        .output()
+        .unwrap();
+    let log = fs::read_to_string(cwd.join("00000.log")).unwrap_or_default();
+    let lines = normalize_bytes(log.as_bytes(), &cwd, input, root)
+        .lines()
+        .filter(|line| {
+            !line.contains("error_code 65550")
+                && !line.contains("error_code 65542")
+                && !line.contains("glfwInit return error")
+                && !line.contains("Failed to detect any supported platform")
+                && !line.contains("Failed to create GLFW window")
+                && !line.contains("OpenGL context unavailable")
+        })
+        .map(normalize_temp_config_line)
+        .collect();
+    let digests = if cwd.join("out/out.3mf").exists() {
+        content_digests(&cwd, &["out/out.3mf".to_owned()])
+    } else {
+        Vec::new()
+    };
+    (output.status.code(), lines, digests)
+}
+
+fn normalize_temp_config_line(line: &str) -> String {
+    const PREFIX: &str = "load_from_json: parse ";
+    const SUFFIX: &str = "/_temp_3.config got ";
+    if let Some(rest) = line.strip_prefix(PREFIX)
+        && let Some(end) = rest.find(SUFFIX)
+    {
+        let path = &rest[..end];
+        assert!(
+            path.contains("/orcaslicer_model/"),
+            "unexpected temp config path: {path}"
+        );
+        return format!("{PREFIX}<TEMP_CONFIG> got {}", &rest[end + SUFFIX.len()..]);
+    }
+    line.to_owned()
+}
+
 pub(crate) fn observe(
     bin: &Path,
     root_job: (&Path, &Path),

@@ -190,15 +190,27 @@ impl Object {
             let center =
                 crate::project_slice::centering::center(project_object, print_object, scale)
                     .expect("sliced object has validated raw bounds");
+            // `Print.cpp:890,7135-7140` (`PrintInstance::shift_without_plate_offset`):
+            // overhang queries run in the current plate's local coordinates.
+            let plate_origin = traversal.project.plate_origin();
+            let plate_shift = Point::new(
+                scale
+                    .checked_scale(plate_origin.0)
+                    .expect("plate origin X scales"),
+                scale
+                    .checked_scale(plate_origin.1)
+                    .expect("plate origin Y scales"),
+            );
             print_object
                 .instance_indices
                 .iter()
                 .map(|&index| {
-                    super::super::footprint::instance_shift(
+                    let shift = super::super::footprint::instance_shift(
                         &project_object.instances()[index],
                         center,
                         scale,
-                    )
+                    );
+                    Point::new(shift.x() - plate_shift.x(), shift.y() - plate_shift.y())
                 })
                 .collect()
         } else {

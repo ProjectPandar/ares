@@ -171,6 +171,16 @@ fn saved_copy_across_the_plate_border_matches_native() {
 }
 
 #[test]
+fn saved_copy_across_the_plate_border_all_plates_matches_native() {
+    compare(ACROSS, Presets::Embedded, &["--slice", "0"], &[1, 2]);
+}
+
+#[test]
+fn saved_overhang_all_plates_matches_native() {
+    compare(OVERHANG, Presets::Embedded, &["--slice", "0"], &[1, 2]);
+}
+
+#[test]
 fn saved_plates_of_a_smaller_bed_uptodate_match_native() {
     compare(SMALLER_BED, Presets::Refreshed, &["--slice", "0"], &[1, 2]);
 }
