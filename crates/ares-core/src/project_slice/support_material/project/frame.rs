@@ -41,6 +41,10 @@ impl<'a> SupportFrame<'a> {
         }
     }
 
+    pub(super) fn offset(&self) -> f64 {
+        self.offset
+    }
+
     pub(super) fn restore(&self, layers: &mut [InstalledSupportLayer]) {
         if self.offset != 0.0 {
             for layer in layers {

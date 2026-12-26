@@ -129,6 +129,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
         .map(|object| object.slicing_parameters())
         .collect::<Vec<_>>();
     let raft = raft_schedule::build(
+        traversal,
         (
             settings,
             traversal
@@ -138,7 +139,6 @@ pub(in crate::project_slice::gcode_emit) fn build(
         &object_options,
         &first_layer_lslices,
         &slicing_parameters,
-        traversal.scale,
     )?;
     let belt_brim = if belt_printer {
         let shifts = instances

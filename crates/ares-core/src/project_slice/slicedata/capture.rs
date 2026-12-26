@@ -83,7 +83,7 @@ pub(in crate::project_slice) fn capture(
         }
         let parameters = traversal.objects[object_index].slicing_parameters();
         let first_layer = traversal.objects[object_index].slices(0).unwrap_or(&[]);
-        let Some(stream) = build_project_raft(
+        let Some(mut stream) = build_project_raft(
             (
                 &traversal.resolved.views.full,
                 traversal
@@ -98,6 +98,15 @@ pub(in crate::project_slice) fn capture(
         else {
             continue;
         };
+        if let Some(exclusion) =
+            crate::project_slice::support_material::exclusion_volumes::SupportExclusionContext::new(
+                traversal,
+                object_index,
+                0.0,
+            )?
+        {
+            exclusion.trim_raft_plans(object, &mut stream.plans)?;
+        }
         let total_raft_layers = parameters.base_raft_layers + parameters.interface_raft_layers;
         let n_raft_layers = stream.plans.len().min(total_raft_layers.saturating_sub(1));
         let mut layers = Vec::with_capacity(stream.plans.len());

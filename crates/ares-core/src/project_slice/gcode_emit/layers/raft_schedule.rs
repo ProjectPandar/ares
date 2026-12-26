@@ -61,6 +61,7 @@ impl RaftSchedule {
 }
 
 pub(super) fn build(
+    traversal: &crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
     (settings, nozzles): (
         &crate::ProjectSettings,
         crate::print::nozzle_diameters::NozzleDiameters<'_>,
@@ -68,8 +69,8 @@ pub(super) fn build(
     objects: &[crate::ObjectOptions],
     first_layer_lslices: &[Option<&[crate::geometry::ExPolygon]>],
     slicing_parameters: &[&crate::project_slice::parameters::SlicingParameters],
-    scale: crate::geometry::CoordinateScale,
 ) -> Result<Option<RaftSchedule>, crate::SliceError> {
+    let scale = traversal.scale;
     let object_count = objects.len();
     let mut entries = Vec::new();
     let mut plans = vec![Vec::new(); object_count];
@@ -85,7 +86,7 @@ pub(super) fn build(
             .copied()
             .flatten()
             .unwrap_or(&[]);
-        let Some(stream) = build_project_raft(
+        let Some(mut stream) = build_project_raft(
             (settings, nozzles),
             &objects[object_index],
             slicing_parameters[object_index],
@@ -95,7 +96,19 @@ pub(super) fn build(
         else {
             continue;
         };
+        if let Some(exclusion) =
+            crate::project_slice::support_material::exclusion_volumes::SupportExclusionContext::new(
+                traversal,
+                object_index,
+                0.0,
+            )?
+        {
+            exclusion.trim_raft_plans(&objects[object_index], &mut stream.plans)?;
+        }
         for (raft_index, plan) in stream.plans.iter().enumerate() {
+            if plan.polygons.is_empty() {
+                continue;
+            }
             entries.push((
                 plan.z.print_z,
                 object_index,
