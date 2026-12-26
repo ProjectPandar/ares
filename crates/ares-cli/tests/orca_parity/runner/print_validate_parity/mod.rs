@@ -16,6 +16,7 @@ use crate::{
     runner::{OrcaRunner, repo_root},
 };
 
+mod allow_mix_temp_all_plates;
 mod collision_volume_config;
 mod sequential_volumes;
 
