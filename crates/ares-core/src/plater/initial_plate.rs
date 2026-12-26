@@ -4,6 +4,15 @@ use super::session::{Model, PlaterSession, SessionInput};
 
 pub(crate) fn initialize_slice_plates(mut project: Project) -> Project {
     if !project.plates().is_empty() {
+        // PartPlate.cpp:8562-8693: loaded plates without <model_instance> entries
+        // still run reload_all_objects() so plate bounds and tower fitting see them.
+        if project
+            .plates()
+            .iter()
+            .all(|plate| plate.instances().is_empty())
+        {
+            return reload_slice_plate_membership(project);
+        }
         return project;
     }
     // PartPlateList::init creates plate 1 before reload_all_objects assigns membership.
