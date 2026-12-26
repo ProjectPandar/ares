@@ -27,3 +27,6 @@ mod raft_snug_style;
 
 #[path = "../support_bottom_interface_pattern.rs"]
 mod support_bottom_interface_pattern;
+
+#[path = "../support_exclusion_volumes.rs"]
+mod support_exclusion_volumes;
