@@ -48,6 +48,8 @@ mod saved_assemble;
 mod saved_metadata_and_provenance;
 #[path = "cli_assemble/transforms_and_repetitions.rs"]
 mod transforms_and_repetitions;
+#[path = "cli_assemble/uptodate_export.rs"]
+mod uptodate_export;
 #[path = "cli_assemble/uptodate_logs.rs"]
 mod uptodate_logs;
 
