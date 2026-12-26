@@ -10,6 +10,8 @@ use crate::runner::{OrcaRunner, stages};
 
 #[path = "brim_painted_ears_from_ear_points/center_offset.rs"]
 mod center_offset;
+#[path = "brim_painted_ears_from_ear_points/parser_edges.rs"]
+mod parser_edges;
 
 const INPUT: &[u8] =
     include_bytes!("../../../../tests/parity/validation/brim_support_and_painted_ears/painted.3mf");
