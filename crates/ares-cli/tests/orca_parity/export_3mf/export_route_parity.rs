@@ -11,6 +11,8 @@ use super::super::{OrcaRunner, archive_members, compare_archive_members};
 use super::sorted_object_block;
 use crate::{native_wall_clock::result_comparison_bytes, runner::repo_root};
 
+#[path = "export_route_parity/saved_backslash_name.rs"]
+mod saved_backslash_name;
 #[path = "export_route_parity/timelapse_and_uptodate.rs"]
 mod timelapse_and_uptodate;
 
