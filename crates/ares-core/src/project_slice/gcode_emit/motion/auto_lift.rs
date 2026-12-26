@@ -190,15 +190,27 @@ impl Object {
             let center =
                 crate::project_slice::centering::center(project_object, print_object, scale)
                     .expect("sliced object has validated raw bounds");
+            // `Print.cpp:890,7135-7140` (`PrintInstance::shift_without_plate_offset`):
+            // cache instance shifts in the plate-local frame matching `GCode.cpp:10790`.
+            let (plate_x, plate_y) = traversal.project.plate_origin();
+            let plate_offset = Point::new(
+                scale
+                    .checked_scale(plate_x)
+                    .expect("resolved plate origin has a scaled X offset"),
+                scale
+                    .checked_scale(plate_y)
+                    .expect("resolved plate origin has a scaled Y offset"),
+            );
             print_object
                 .instance_indices
                 .iter()
                 .map(|&index| {
-                    super::super::footprint::instance_shift(
+                    let shift = super::super::footprint::instance_shift(
                         &project_object.instances()[index],
                         center,
                         scale,
-                    )
+                    );
+                    Point::new(shift.x() - plate_offset.x(), shift.y() - plate_offset.y())
                 })
                 .collect()
         } else {
