@@ -245,3 +245,46 @@ fn invalid_attachment_inputs_fail_before_writing_gcode() {
     fails(attach(&mut selected()), "guest.wasm");
     assert!(!dir.join("output.gcode").exists());
 }
+
+#[test]
+fn invalid_js_declaration_reports_declaration_file_before_runner() {
+    let work = tempfile::tempdir().unwrap();
+    let dir = work.path();
+    write_selected_project(&dir.join("selected.3mf"));
+    fs::write(dir.join("guest.js"), "function gcodePostProcess() {}").unwrap();
+
+    let attach_js = || {
+        let mut command = slice(dir, "selected.3mf", "output.gcode");
+        command.args([JS_MODULE_FLAG, "guest.js", DECLARATION_FLAG, "guest.json"]);
+        command
+    };
+
+    fs::write(dir.join("guest.json"), b"{").unwrap();
+    let malformed = attach_js().output().unwrap();
+    let stderr = String::from_utf8_lossy(&malformed.stderr);
+    assert!(!malformed.status.success(), "{stderr}");
+    assert!(stderr.contains("guest.json"), "{stderr}");
+    assert!(!stderr.contains("ares-gcode-js-runner.wasm"), "{stderr}");
+
+    let mut invalid_default = declaration();
+    invalid_default["options"][1]["kind"]["default"] = json!(99);
+    fs::write(dir.join("guest.json"), invalid_default.to_string()).unwrap();
+    let out_of_range = attach_js().output().unwrap();
+    let stderr = String::from_utf8_lossy(&out_of_range.stderr);
+    assert!(!out_of_range.status.success(), "{stderr}");
+    assert!(stderr.contains("guest.json"), "{stderr}");
+    assert!(!stderr.contains("ares-gcode-js-runner.wasm"), "{stderr}");
+
+    let mut perimeters = declaration();
+    perimeters["step"] = json!("perimeters");
+    fs::write(dir.join("guest.json"), perimeters.to_string()).unwrap();
+    fs::write(dir.join("guest.js"), [0xff, 0xfe]).unwrap();
+    let invalid_utf8 = attach_js().output().unwrap();
+    let stderr = String::from_utf8_lossy(&invalid_utf8.stderr);
+    assert!(!invalid_utf8.status.success(), "{stderr}");
+    assert!(stderr.contains("guest.js"), "{stderr}");
+    assert!(!stderr.contains("guest.json"), "{stderr}");
+    assert!(!stderr.contains("ares-gcode-js-runner.wasm"), "{stderr}");
+
+    assert!(!dir.join("output.gcode").exists());
+}
