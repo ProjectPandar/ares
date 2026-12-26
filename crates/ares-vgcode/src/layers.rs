@@ -73,20 +73,10 @@ impl Layers {
         self.items.get(layer_id).map_or(0.0, |item| item.z)
     }
 
+    /// `Layers::get_layer_id_at` (`Layers.cpp:74-78`): `std::upper_bound` on
+    /// ascending layer Z.
     pub fn get_layer_id_at(&self, z: f32) -> usize {
-        let mut first = 0;
-        let mut count = self.items.len();
-        while count > 0 {
-            let step = count / 2;
-            let index = first + step;
-            if self.items[index].z < z {
-                count = step;
-            } else {
-                first = index + 1;
-                count -= step + 1;
-            }
-        }
-        first
+        self.items.partition_point(|item| item.z <= z)
     }
 
     pub fn get_view_range(&self) -> Interval {

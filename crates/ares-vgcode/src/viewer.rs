@@ -60,8 +60,8 @@ pub struct ViewerImpl {
 }
 
 impl ViewerImpl {
-    /// `load` (ViewerImpl.cpp:985-1125): the vertex, layer and view range part.
-    /// Per-vertex `layer_duration` is not populated.
+    /// `load` (ViewerImpl.cpp:985-1230): vertices, layers, per-vertex
+    /// `layer_duration`, and view ranges.
     pub fn load(&mut self, data: GCodeInputData) {
         if data.vertices.is_empty() {
             return;
@@ -143,6 +143,11 @@ impl ViewerImpl {
             self.tool_colors.resize(len, DUMMY_COLOR);
         }
         self.total_time = total_time;
+        // ViewerImpl.cpp:1182-1185: populate layer_duration from accumulated layer times.
+        let time_mode = self.settings.time_mode;
+        for v in &mut self.vertices {
+            v.layer_duration = self.layers.get_layer_time(time_mode, v.layer_id as usize);
+        }
         self.finalize_layer_time_caches(vertices_len as u32, total_time);
         self.monotonic_layers = monotonic_layers
             && !self.layers.empty()
@@ -188,6 +193,20 @@ impl ViewerImpl {
 
     pub fn layers(&self) -> &Layers {
         &self.layers
+    }
+
+    /// `ViewerImpl::get_time_mode` (`ViewerImpl.hpp:107`).
+    pub fn get_time_mode(&self) -> TimeMode {
+        self.settings.time_mode
+    }
+
+    /// `ViewerImpl::set_time_mode` (`ViewerImpl.cpp:1556-1564`).
+    pub fn set_time_mode(&mut self, mode: TimeMode) {
+        self.settings.time_mode = mode;
+        self.settings.update_colors = true;
+        for v in &mut self.vertices {
+            v.layer_duration = self.layers.get_layer_time(mode, v.layer_id as usize);
+        }
     }
 
     /// ViewerImpl.cpp:1717-1732: layer-seeded partial sum; `id >= size`

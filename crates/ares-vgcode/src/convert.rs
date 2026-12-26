@@ -25,6 +25,8 @@ pub struct ProcessorConversion {
     data: GCodeInputData,
     previous: Option<MoveVertex>,
     move_id: usize,
+    src_layer_id: Option<u32>,
+    layer_id: u32,
     counts: [u32; MoveType::COUNT],
 }
 
@@ -69,6 +71,8 @@ impl ProcessorConversion {
             },
             previous: None,
             move_id: 0,
+            src_layer_id: None,
+            layer_id: 0,
             counts: [0; MoveType::COUNT],
         }
     }
@@ -82,16 +86,26 @@ impl ProcessorConversion {
             let previous = self.previous.replace(*curr);
             self.move_id += 1;
             let Some(prev) = previous else { continue };
+            // LibVGCodeWrapper.cpp:259-277: renumber distinct layer_ids consecutively
+            // from 0 so empty layers cannot leave gaps for Layers::update.
+            if self.src_layer_id != Some(curr.layer_id) {
+                if self.src_layer_id.is_some() {
+                    self.layer_id += 1;
+                }
+                self.src_layer_id = Some(curr.layer_id);
+            }
             if starts_path(&prev, curr, move_type, self.move_id == 2) {
                 // Phantom vertex at the preceding position; its times stay zero.
                 self.data.vertices.push(PathVertex {
                     position: prev.position,
                     actual_feedrate: prev.actual_feedrate,
                     times: [0.0; TimeMode::COUNT],
-                    ..vertex(curr, move_type)
+                    ..vertex(curr, move_type, self.layer_id)
                 });
             }
-            self.data.vertices.push(vertex(curr, move_type));
+            self.data
+                .vertices
+                .push(vertex(curr, move_type, self.layer_id));
         }
     }
 
@@ -118,7 +132,7 @@ fn starts_path(prev: &MoveVertex, curr: &MoveVertex, curr_type: MoveType, first:
 }
 
 /// Stealth time (deferred by M853) stays zero.
-fn vertex(curr: &MoveVertex, move_type: MoveType) -> PathVertex {
+fn vertex(curr: &MoveVertex, move_type: MoveType, layer_id: u32) -> PathVertex {
     PathVertex {
         position: curr.position,
         height: curr.height,
@@ -131,7 +145,7 @@ fn vertex(curr: &MoveVertex, move_type: MoveType) -> PathVertex {
         role: role(curr.extrusion_role),
         move_type,
         gcode_id: curr.gcode_id,
-        layer_id: curr.layer_id,
+        layer_id,
         extruder_id: curr.extruder_id,
         color_id: curr.cp_color_id,
         times: [curr.time, 0.0],

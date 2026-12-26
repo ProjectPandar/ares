@@ -295,7 +295,8 @@ impl ViewerImpl {
     /// role and option visibility used last time.
     fn update_color_ranges(&mut self) {
         if self.settings_used_for_ranges.as_ref().is_some_and(|used| {
-            used.extrusion_roles_visibility == self.settings.extrusion_roles_visibility
+            used.time_mode == self.settings.time_mode
+                && used.extrusion_roles_visibility == self.settings.extrusion_roles_visibility
                 && used.options_visibility == self.settings.options_visibility
         }) {
             return;
