@@ -237,3 +237,6 @@ mod bbs_3mf_plate_index;
 
 #[path = "bbs_3mf_filament_sequence.rs"]
 mod bbs_3mf_filament_sequence;
+
+#[path = "negative_extruder_selector.rs"]
+mod negative_extruder_selector;
