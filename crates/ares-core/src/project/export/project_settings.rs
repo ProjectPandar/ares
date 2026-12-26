@@ -122,7 +122,7 @@ pub(super) fn unsliced_stl_settings(
     uptodate: bool,
     overrides: &crate::ConfigOverrides,
 ) -> Result<ProjectSettingsRaw, SliceError> {
-    let mut raw = project.documents().project_settings_raw.clone();
+    let mut raw = project.cli_global_settings_raw();
     let count = project.cli_filament_count();
     complete_preset_groups(&mut raw, count);
     if uptodate {

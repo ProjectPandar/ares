@@ -35,12 +35,6 @@ fn load_profile_project_with_preparation(
 
 /// Loads the project and runs the CLI's loaded-preset compatibility and
 /// flush-preparation stages when a selected profile is present.
-pub(crate) fn load_profile_project_with_stages(
-    source: &ProjectSource<'_>,
-) -> Result<Project, SliceError> {
-    load_profile_project_with_stages_and_preparation(source).map(|(project, _)| project)
-}
-
 pub(crate) fn load_profile_project_with_stages_and_preparation(
     source: &ProjectSource<'_>,
 ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {

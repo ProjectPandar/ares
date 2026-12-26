@@ -277,3 +277,42 @@ pub(super) fn saved_plates_for_unsliced(
         })
         .collect()
 }
+
+pub(super) fn arrange_project(
+    project: Project,
+    req: &super::CliAssembleExportRequest<'_>,
+    saved_first: bool,
+    selected_plate: Option<u32>,
+    preparation: &crate::options::flush_matrix::PreparationContext,
+) -> Result<Project, SliceError> {
+    if saved_first && matches!(req.arrange, crate::CliArrangeMode::Force) {
+        if let Some(plate) = selected_plate {
+            Ok(crate::plater::arrange_cli_project_plate(
+                project,
+                plate,
+                (req.allow_rotations, None, req.align_to_y_axis),
+                (0, &[]),
+                (Some((preparation, req.overrides)), true),
+            )?
+            .0)
+        } else {
+            crate::plater::arrange_cli_saved_project(
+                project,
+                req.allow_rotations,
+                None,
+                Some((preparation, req.overrides)),
+            )
+        }
+    } else {
+        Ok(crate::plater::arrange_cli_stl_with_options_prepared(
+            project,
+            crate::project::assembly::AssemblyArrangeOptions {
+                allow_rotations: req.allow_rotations,
+                align_to_y_axis: req.align_to_y_axis,
+                ..Default::default()
+            },
+            (preparation, req.overrides),
+        )?
+        .0)
+    }
+}

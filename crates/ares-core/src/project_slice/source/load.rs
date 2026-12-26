@@ -190,13 +190,30 @@ impl<'a> ProjectInput<'a> {
                     model.documents().bbl_family_3mf,
                 )?;
                 preparation.bind_loaded_nozzle_count(&model.documents().project_settings_raw)?;
+                if model.cli_filament_count() > 0 {
+                    preparation.bind_filament_count(model.cli_filament_count());
+                }
                 let mut project = model.copy_for_slice();
                 if !overrides.is_empty() {
-                    project.apply_project_preset_refresh(
-                        model.documents().project_settings_raw.clone(),
-                        overrides,
-                        false,
-                    )?;
+                    let raw = &model.documents().project_settings_raw;
+                    let keep_tower = !overrides.contains_key("wipe_tower_x")
+                        && !overrides.contains_key("wipe_tower_y")
+                        && raw.contains_key("wipe_tower_x")
+                        && raw.contains_key("wipe_tower_y");
+                    let tower = keep_tower.then(|| {
+                        let print = &model.settings().project.print;
+                        (
+                            print.wipe_tower_x.0.iter().map(|v| v.0).collect(),
+                            print.wipe_tower_y.0.iter().map(|v| v.0).collect(),
+                        )
+                    });
+                    project.apply_project_preset_refresh(raw.clone(), overrides, false)?;
+                    if let Some(positions) = tower {
+                        project.apply_plater_edits(&crate::plater::PlaterEdits {
+                            wipe_tower: Some(positions),
+                            ..crate::plater::PlaterEdits::NONE
+                        });
+                    }
                 }
                 Ok((project, preparation))
             }
