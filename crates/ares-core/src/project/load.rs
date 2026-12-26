@@ -309,8 +309,7 @@ fn load_project_from_archive(
     archive::add_split_plate_instances(&mut metadata.plates, &split);
     super::domain::materialize_meshes(&mut objects);
     super::domain::normalize_volume_offsets(&mut objects);
-    let unsupported_cut_information =
-        super::cut_information::load(archive, &archive_paths, &mut objects)?;
+    super::cut_information::load(archive, &archive_paths, &mut objects).map_err(model_read)?;
     super::layer_config_ranges::load(archive, &archive_paths, &mut objects, &mut substitutions)?;
     ConfigSubstitution::sort_remove_duplicates(&mut substitutions);
     super::layer_height_profiles::load(archive, &archive_paths, &mut objects)?;
@@ -368,7 +367,6 @@ fn load_project_from_archive(
     project.apply_legacy_bbl_wrapping_disable();
     project.cli_saved_bed = project.capture_cli_refresh_bed(&saved_bed_raw);
     project.plates_custom_gcodes = plates_custom_gcodes;
-    project.unsupported_cut_information = unsupported_cut_information;
     Ok(profile_project::LoadedProjectData {
         project,
         preparation,
