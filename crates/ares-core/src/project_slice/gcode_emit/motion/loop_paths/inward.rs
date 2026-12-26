@@ -67,7 +67,11 @@ pub(super) fn append_inward_move(
     state.pending_start_position = None;
 }
 
-fn clipped_last(path: &ExtrusionPath, distance: f64, scale: CoordinateScale) -> Cow<'_, [Point3]> {
+pub(super) fn clipped_last(
+    path: &ExtrusionPath,
+    distance: f64,
+    scale: CoordinateScale,
+) -> Cow<'_, [Point3]> {
     let points = &path.polyline.points;
     if path.z_kind.is_some() {
         return super::super::path::contour::clipped(points, distance);
