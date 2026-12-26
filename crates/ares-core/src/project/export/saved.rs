@@ -151,9 +151,9 @@ pub(in crate::project::export) fn from_saved_selection(
                 parts: Vec::new(),
             });
     }
-    // Model.cpp:747-760 (writer call at bbs_3mf.cpp:7354): objects
-    // without a restored backup id take the next ids in full-project
-    // order, also under plate selection.
+    // Model.cpp:747-760 (import `bbs_3mf.cpp:4405`, writer `:7354`): restored
+    // backup IDs raise `next_object_backup_id` across the full imported model,
+    // while lazy fallback IDs are assigned only to the exported selection.
     let mut fallback_backup_ids = std::collections::BTreeMap::new();
     {
         let mut next = full_project
@@ -164,7 +164,7 @@ pub(in crate::project::export) fn from_saved_selection(
             .unwrap_or(0)
             .max(0)
             + 1;
-        for object in full_project.objects() {
+        for object in project.objects() {
             if object.backup_id.is_none() {
                 fallback_backup_ids.insert(object.id(), next);
                 next += 1;
@@ -204,8 +204,11 @@ pub(in crate::project::export) fn from_saved_selection(
                 .iter()
                 .enumerate()
                 .map(|(volume_index, volume)| {
-                    let mut part =
-                        saved_part(volume, full_cli_slice, offset_seeds.contains(&volume.id()))?;
+                    let mut part = saved_part(
+                        volume,
+                        full_cli_slice,
+                        offset_seeds.contains(&(object.id(), volume.id())),
+                    )?;
                     project_source_provenance(
                         &mut part,
                         source_filename,
