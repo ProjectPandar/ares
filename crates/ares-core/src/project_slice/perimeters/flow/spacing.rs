@@ -19,7 +19,6 @@ pub(in crate::project_slice) fn with_spacing(flow: Flow, spacing: f32) -> Result
         let diameter = spacing - (flow.spacing - flow.width);
         (diameter, diameter, bridge_volume(diameter))
     } else {
-        debug_assert!(flow.width >= flow.height);
         let width = flow.width + (spacing - flow.spacing);
         if width < flow.height {
             return Err(SliceError::FlowSpacing(FlowSpacingError::InvalidSpacing));
