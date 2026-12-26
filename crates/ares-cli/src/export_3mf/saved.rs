@@ -257,6 +257,7 @@ pub(super) fn export(
                 | SliceError::Slicing { .. }
                 | SliceError::WipeTowerOutsidePrintableArea { .. }
                 | SliceError::FilamentHeadGrouping { .. }
+                | SliceError::FilamentCanNotMap { .. }
                 | SliceError::MixedFilamentInvalid { .. }
                 | SliceError::CustomGCode { .. }
                 | SliceError::TriangleCountExceedsLimit { .. }
