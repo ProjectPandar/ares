@@ -185,7 +185,7 @@ pub(crate) struct DirectSliceArgs {
     /// Slice all plates (0) or the given one-based plate number.
     #[arg(
         long = "slice",
-        required_unless_present_any = ["export_settings", "export_3mf", "export_stl", "export_stls", "inspect_mesh", "inspect_paint", "info", "help", "strict", "load_slicedata"],
+        required_unless_present_any = ["export_settings", "export_3mf", "export_stl", "export_stls", "inspect_mesh", "inspect_paint", "info", "help", "strict", "load_slicedata", "export_slicedata"],
         allow_hyphen_values = true
     )]
     pub(crate) selection: Option<i32>,

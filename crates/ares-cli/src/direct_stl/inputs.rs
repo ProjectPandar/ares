@@ -20,19 +20,7 @@ pub(super) fn slice_selection(
     project: Option<&ares_core::CliPresetProject>,
     output: &Path,
 ) -> Result<u32, (CliFailure, Option<i32>)> {
-    if args.selection.is_some() && args.datadir.is_some() {
-        if args.selection != Some(0) || !selects_single_stl(args) {
-            return Err((
-                io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    "--datadir requires a saved 3MF project or a single STL with --slice 0 and explicit presets",
-                )
-                .into(),
-                None,
-            ));
-        }
-        crate::data_dir::ensure(args.datadir.as_deref());
-    }
+    crate::data_dir::ensure(args.datadir.as_deref());
     #[cfg(not(target_os = "linux"))]
     let _ = output;
     let selection = args.selection.unwrap_or_default();
@@ -369,4 +357,28 @@ pub(super) fn read_presets(
         &mut ctx,
     )?;
     Ok((settings, filaments, ctx.into_sources()))
+}
+
+pub(super) fn repair_models(
+    models: &mut [ares_core::CliModel],
+    imported: &mut Option<ImportedStl>,
+    output: &Path,
+) -> Result<(), CliFailure> {
+    let repair_error = |error| {
+        crate::failure::slice_error_to_failure(
+            error,
+            output,
+            #[cfg(target_os = "linux")]
+            0,
+        )
+    };
+    for model in models {
+        if let ares_core::CliModel::Stl(stl) = model {
+            stl.repair_volume().map_err(repair_error)?;
+        }
+    }
+    if let Some(imported) = imported.as_mut() {
+        imported.repair_volume().map_err(repair_error)?;
+    }
+    Ok(())
 }

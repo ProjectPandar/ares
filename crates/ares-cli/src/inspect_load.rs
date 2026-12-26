@@ -57,6 +57,11 @@ fn load_presets_with_warnings(
     report: &Path,
     warnings: Option<&mut crate::PositionalWarnings>,
 ) -> Result<ExportPresets, CliFailure> {
+    crate::preset_sources::apply_default_filament(
+        &mut args.load_filaments,
+        args.load_defaultfila,
+        report,
+    )?;
     let has_stl = args
         .inputs
         .iter()

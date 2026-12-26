@@ -68,7 +68,6 @@ pub(crate) fn run_direct_with_report(
             (args.export_statistics, "--export-statistics"),
             (args.mtcpp.is_some(), "--mtcpp"),
             (args.enable_timelapse, "--enable-timelapse"),
-            (args.load_defaultfila, "--load-defaultfila"),
             (args.filament_map.is_some(), "--filament-map"),
             (args.filament_nozzle_map.is_some(), "--filament-nozzle-map"),
             (args.filament_volume_map.is_some(), "--filament-volume-map"),
@@ -80,6 +79,11 @@ pub(crate) fn run_direct_with_report(
         ],
     )?;
     let report = outputdir.join("result.stl");
+    crate::preset_sources::apply_default_filament(
+        &mut args.load_filaments,
+        args.load_defaultfila,
+        &report,
+    )?;
     let technology = crate::failure::technology_without_presets(args, &report);
     if args.selection.is_none() {
         crate::direct_stl::repetitions::admit(args, &report)?;

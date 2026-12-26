@@ -64,10 +64,28 @@ pub(super) fn base<'a>(args: &DirectSliceArgs) -> SlicerContext<'a> {
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
 }
 
-pub(super) fn slicedata_load_only(output: &Path, strict_mode: bool) -> Result<(), CliFailure> {
+pub(super) fn slicedata_only(
+    args: &mut DirectSliceArgs,
+    output: &Path,
+    admission: &crate::first_3mf::Admission,
+    #[cfg(target_os = "linux")] pipe: &crate::progress_pipe::ProgressPipe,
+) -> Result<(), CliFailure> {
+    crate::data_dir::ensure(args.datadir.as_deref());
+    let upward = crate::compatible_machine::admitted_upward(admission)?;
     #[cfg(target_os = "linux")]
-    crate::result_json::write_action_result(output, (0, "Success."), (0, strict_mode), &[], &[]);
+    pipe.loading_finished();
+    crate::slice_order::before_slice(args, output)?;
+    #[cfg(target_os = "linux")]
+    crate::result_json::write_action_result(
+        output,
+        (0, "Success."),
+        (0, args.strict_enabled()),
+        &upward,
+        &[],
+    );
     #[cfg(not(target_os = "linux"))]
-    let _ = (output, strict_mode);
+    let _ = (output, upward);
+    #[cfg(target_os = "linux")]
+    pipe.finish_project();
     Ok(())
 }

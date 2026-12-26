@@ -60,6 +60,15 @@ pub(super) async fn run(
         .into());
     }
     if args.inputs.len() == 1 && args.inputs[0].extension().is_some_and(|ext| ext == "3mf") {
+        if args.selection.is_none() && args.export_settings.is_none() {
+            return context::slicedata_only(
+                args,
+                &output,
+                admission,
+                #[cfg(target_os = "linux")]
+                &pipe,
+            );
+        }
         if saved_slice && let Some(message) = args.saved_transform.take_ground_error() {
             args.diagnostics.error(format_args!("{message}"));
             return Err(CliFailure::invalid_parameters(
@@ -96,34 +105,22 @@ pub(super) async fn run(
         filename,
     } = inputs::load_models(args, &output, plate_batch, &filament_ids, admission)?;
     let filename = filename.as_str();
+    if args.selection.is_none() && args.export_settings.is_none() {
+        return context::slicedata_only(
+            args,
+            &output,
+            admission,
+            #[cfg(target_os = "linux")]
+            &pipe,
+        );
+    }
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
     before_slice(args, &output)?;
-    if args.selection.is_none() && args.export_settings.is_none() {
-        context::slicedata_load_only(&output, strict_mode)?;
-        #[cfg(target_os = "linux")]
-        pipe.finish_project();
-        return Ok(());
-    }
     crate::failure::technology_without_presets(args, &output)?;
     repetitions::admit(args, &output)?;
     if args.repair == Some(true) {
-        let repair_error = |error| {
-            slice_error_to_failure(
-                error,
-                &output,
-                #[cfg(target_os = "linux")]
-                0,
-            )
-        };
-        for model in &mut models {
-            if let ares_core::CliModel::Stl(stl) = model {
-                stl.repair_volume().map_err(repair_error)?;
-            }
-        }
-        if let Some(imported) = imported.as_mut() {
-            imported.repair_volume().map_err(repair_error)?;
-        }
+        inputs::repair_models(&mut models, &mut imported, &output)?;
     }
     let info_text = if args.info {
         Some(info_text(args, &output, &models, &imported, &single_input)?)

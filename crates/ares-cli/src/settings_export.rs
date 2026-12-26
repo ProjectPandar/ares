@@ -79,6 +79,11 @@ pub(super) fn run(
         .as_deref()
         .unwrap_or_else(|| Path::new("."))
         .join("result.json");
+    crate::preset_sources::apply_default_filament(
+        &mut args.load_filaments,
+        args.load_defaultfila,
+        &report,
+    )?;
     let request = SavedExport {
         input,
         followed: args.inputs.len() > 1,
