@@ -17,6 +17,7 @@ use crate::{
     runner::{OrcaRunner, repo_root},
 };
 
+mod layer_config_range_options;
 mod single_pass_legacy_substitutions;
 
 pub(super) const SAVED_PROJECT: &str =
