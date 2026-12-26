@@ -66,3 +66,6 @@ mod zero_seam_gap_loop_clip;
 
 #[path = "sweep_parity/zero_seam_gap_thick_polyline_clip.rs"]
 mod zero_seam_gap_thick_polyline_clip;
+
+#[path = "sweep_parity/delta_exclude_object_scientific_float.rs"]
+mod delta_exclude_object_scientific_float;
