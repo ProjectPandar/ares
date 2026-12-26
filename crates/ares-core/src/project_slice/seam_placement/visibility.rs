@@ -5,7 +5,7 @@ use crate::{CancelToken, SliceError};
 use super::{
     mesh::{TriangleMesh, Vec3},
     sampling::{TriangleSamples, sample_uniform},
-    spatial::{Hit, PointKdTree, TriangleBvh},
+    spatial::{FirstHitScratch, Hit, PointKdTree, TriangleBvh},
 };
 
 const RAYS_PER_AXIS: usize = 5;
@@ -136,18 +136,35 @@ impl VisibilityChunk<'_> {
                 );
             }
         } else {
+            let mut scratch = FirstHitScratch::new();
             for (local_index, value) in values.iter_mut().enumerate() {
                 self.cancel.check()?;
                 let sample_index = offset + local_index;
                 let center = self.samples.positions[sample_index];
                 let normal = self.samples.normals[sample_index];
                 let front_bias = front_adjustment(normal, self.front_bias);
-                let visibility =
-                    sample_visibility(self.mesh, self.tree, center, normal, self.directions);
+                let visibility = self.sample_visibility(center, normal, &mut scratch);
                 *value = adjust_visibility(visibility, front_bias, self.front_bias);
             }
         }
         Ok(())
+    }
+
+    fn sample_visibility(&self, center: Vec3, normal: Vec3, scratch: &mut FirstHitScratch) -> f32 {
+        let ([x, y, z], decrement) = visibility_frame(normal, self.directions.len());
+        let origin = center + normal * 0.01;
+        let mut visibility = 1.0;
+        for &local in self.directions {
+            let direction = x * local.x + y * local.y + z * local.z;
+            if let Some(index) = self
+                .tree
+                .first_hit_with_scratch(self.mesh, origin, direction, scratch)
+                && self.mesh.normals[index].dot(direction) <= 0.0
+            {
+                visibility -= decrement;
+            }
+        }
+        visibility
     }
 }
 
@@ -241,25 +258,4 @@ impl NegativeRaycaster<'_> {
         }
         visibility
     }
-}
-
-fn sample_visibility(
-    mesh: &TriangleMesh,
-    tree: &TriangleBvh,
-    center: Vec3,
-    normal: Vec3,
-    directions: &[Vec3],
-) -> f32 {
-    let ([x, y, z], decrement) = visibility_frame(normal, directions.len());
-    let origin = center + normal * 0.01;
-    let mut visibility = 1.0;
-    for &local in directions {
-        let direction = x * local.x + y * local.y + z * local.z;
-        if let Some(index) = tree.first_hit(mesh, origin, direction)
-            && mesh.normals[index].dot(direction) <= 0.0
-        {
-            visibility -= decrement;
-        }
-    }
-    visibility
 }
