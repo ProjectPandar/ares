@@ -3,6 +3,8 @@ use std::{fs, path::Path};
 use super::{comparator::Member, invoke, read_members};
 use crate::{OrcaRunner, native_wall_clock::result_comparison_bytes, runner::repo_root};
 
+#[path = "slice_info_filament_switcher.rs"]
+mod slice_info_filament_switcher;
 #[path = "stl_plate_json_metadata.rs"]
 mod stl_plate_json_metadata;
 
