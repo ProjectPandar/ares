@@ -121,6 +121,97 @@ fn short_nozzle_volume_list_is_rejected_before_slicing() {
     assert!(!root.join("ares/plate_1.gcode").exists(), "{root:?}");
 }
 
+#[test]
+fn empty_equals_nozzle_volume_type_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    for (label, action) in [
+        ("slice", &["--slice", "1", "--outputdir", "out"][..]),
+        ("export-settings", &["--export-settings", "out/s.json"][..]),
+    ] {
+        let root = project_folder(MIXED_FLOW);
+        let ares_bin = stage_installed_cli(&root);
+        let mut results = Vec::new();
+        for (engine, bin) in [
+            ("native", runner.bin().as_path()),
+            ("ares", ares_bin.as_path()),
+        ] {
+            let cwd = root.join(engine);
+            fs::create_dir_all(cwd.join("out")).unwrap();
+            fs::write(cwd.join("input.3mf"), MIXED_FLOW).unwrap();
+            let output = Command::new(bin)
+                .current_dir(&cwd)
+                .args(action)
+                .args(["--nozzle-volume-type=", "input.3mf"])
+                .output()
+                .unwrap();
+            results.push((engine, output));
+        }
+        let native = &results[0].1;
+        let ares = &results[1].1;
+        assert_eq!(
+            native.status.code(),
+            Some(254),
+            "{label}: Native rc; {root:?}"
+        );
+        assert_eq!(
+            ares.status.code(),
+            native.status.code(),
+            "{label}: Ares rc; stderr={}; {root:?}",
+            String::from_utf8_lossy(&ares.stderr)
+        );
+        for (engine, output) in &results {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(
+                stderr.contains("Invalid value for option --nozzle-volume-type")
+                    && stderr.contains("setup params error"),
+                "{label} {engine}: unexpected stderr `{stderr}`; {root:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn empty_saved_nozzle_volume_type_export_settings_does_not_panic() {
+    let mut reader = zip::ZipArchive::new(std::io::Cursor::new(MIXED_FLOW)).unwrap();
+    let mut patched = Vec::new();
+    {
+        let mut writer = zip::ZipWriter::new(std::io::Cursor::new(&mut patched));
+        for index in 0..reader.len() {
+            let mut entry = reader.by_index(index).unwrap();
+            let mut bytes = Vec::new();
+            std::io::Read::read_to_end(&mut entry, &mut bytes).unwrap();
+            if entry.name() == "Metadata/project_settings.config" {
+                let mut config: serde_json::Map<String, serde_json::Value> =
+                    serde_json::from_slice(&bytes).unwrap();
+                config.insert("nozzle_volume_type".to_owned(), serde_json::json!([]));
+                config.remove("flush_volumes_matrix");
+                bytes = serde_json::to_vec(&config).unwrap();
+            }
+            writer
+                .start_file(entry.name(), zip::write::SimpleFileOptions::default())
+                .unwrap();
+            std::io::Write::write_all(&mut writer, &bytes).unwrap();
+        }
+        writer.finish().unwrap();
+    }
+    let root = project_folder(&patched);
+    fs::create_dir(root.join("out")).unwrap();
+    let result = Command::new(stage_installed_cli(&root))
+        .current_dir(&root)
+        .args(["--export-settings", "out/s.json", "input.3mf"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        result.status.code(),
+        Some(0),
+        "stderr={}; {root:?}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(root.join("out/s.json").exists(), "{root:?}");
+}
+
 fn project_folder(project: &[u8]) -> std::path::PathBuf {
     let root = tempfile::Builder::new()
         .prefix("h2c-nozzle-volume-type-")
