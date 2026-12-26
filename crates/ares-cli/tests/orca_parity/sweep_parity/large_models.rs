@@ -18,6 +18,8 @@ mod arachne_zero_min_length_factor;
 mod auto_lift_plate_frame_overhang_clip;
 #[path = "large_models/classic_one_wall_first_layer_zero_loops.rs"]
 mod classic_one_wall_first_layer_zero_loops;
+#[path = "large_models/concentric_no_overlap_subject_bbox_clip.rs"]
+mod concentric_no_overlap_subject_bbox_clip;
 #[path = "large_models/gap_fill_loop_start.rs"]
 mod gap_fill_loop_start;
 #[path = "large_models/inward_wipe_direction.rs"]
