@@ -327,7 +327,7 @@ pub(super) async fn run(
                         .align_to_y_axis
                         .filter(|_| multiple && has_complete_presets),
                 );
-            let system_catalog = plates::saved_catalog(args, &models, has_loaded_presets)?;
+            let system_catalog = plates::saved_catalog(args, &models)?;
             let arranged = plates::slice_arranged(
                 (&args.inputs[0], &output),
                 (
