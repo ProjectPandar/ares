@@ -5,6 +5,7 @@
 use super::super::super::{retraction, travel_emit};
 use super::dispatch;
 use super::travel_will_move_z;
+use super::waypoints::final_travel_feedrate;
 use crate::project_slice::gcode_emit::motion::{EmitState, PendingLift, travel};
 
 pub(super) struct MoveContext<'a> {
@@ -149,18 +150,13 @@ pub(super) fn emit_approach_move(
                 y: travel_y,
                 z: leg_z,
             },
-            state.travel_feedrate,
+            final_travel_feedrate(state, [travel_x, travel_y, leg_z]),
             first_travel_comment,
         );
         travel_set_layer_z = true;
     } else if cancelled_lift && (state.positioned || state.belt.is_some()) {
         // GCodeWriter.cpp:997,1115–1139 uses regular travel speed here
         // unless a pointwise first-layer test is active for a belt.
-        let feedrate = if state.belt.is_some() {
-            state.pointwise_travel_feedrate([travel_x, travel_y, leg_z])
-        } else {
-            state.options.travel_feedrate
-        };
         travel_emit::xyz_with_comment(
             output,
             state,
@@ -169,7 +165,7 @@ pub(super) fn emit_approach_move(
                 y: travel_y,
                 z: leg_z,
             },
-            feedrate,
+            final_travel_feedrate(state, [travel_x, travel_y, leg_z]),
             first_travel_comment,
         );
         travel_set_layer_z = !first_position;
@@ -303,7 +299,7 @@ pub(super) fn emit_approach_move(
                 output,
                 state,
                 (travel_x, travel_y),
-                state.travel_feedrate,
+                final_travel_feedrate(state, [travel_x, travel_y, leg_z]),
                 (first_travel_comment, z_travel_precision.clone()),
             );
             let z_feedrate = travel::lift_z_feedrate(state);
@@ -326,7 +322,7 @@ pub(super) fn emit_approach_move(
                     y: travel_y,
                     z: leg_z,
                 },
-                state.travel_feedrate,
+                final_travel_feedrate(state, [travel_x, travel_y, leg_z]),
                 first_travel_comment,
             );
         }
