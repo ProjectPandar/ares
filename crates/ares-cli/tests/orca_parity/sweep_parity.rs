@@ -192,6 +192,9 @@ mod seam_query_unscaled_float;
 #[path = "sweep_parity/multi_region_efc_closing_radius.rs"]
 mod multi_region_efc_closing_radius;
 
+#[path = "sweep_parity/precise_z_height_saturation.rs"]
+mod precise_z_height_saturation;
+
 #[path = "sweep_parity/scarf_z_contoured_length.rs"]
 mod scarf_z_contoured_length;
 
