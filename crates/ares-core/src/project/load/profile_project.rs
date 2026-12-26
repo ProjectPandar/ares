@@ -98,12 +98,6 @@ impl LoadedProfileProject {
         }
     }
 
-    /// `OrcaSlicer.cpp:1895,3213,3344-3381`: an unmarked project under
-    /// `--uptodate` writes the empty captured compatibility list.
-    pub(crate) fn clear_print_compatible_printers(&mut self) -> Result<(), SliceError> {
-        self.apply_unmarked_uptodate_fields(true, false)
-    }
-
     /// `OrcaSlicer.cpp:1895,3213,3344-3381,3511-3545,3836-3846,4255`: unmarked
     /// `--uptodate` clears `print_compatible_printers` when no settings file is
     /// loaded and resets `filament_self_index` / variant layout when no
@@ -125,9 +119,7 @@ impl LoadedProfileProject {
                 target.insert_strings("print_compatible_printers", &[]);
             }
             if reset_filament_variants {
-                let count = target.decoded_vector_len("filament_extruder_variant");
-                let indices = vec!["1".to_owned(); count];
-                target.insert_strings("filament_self_index", &indices);
+                target.resize_refreshed_self_index(0);
                 target.normalize_filament_values_to_variants();
             }
         }

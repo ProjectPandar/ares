@@ -207,6 +207,7 @@ pub(super) fn saved_settings(
         overrides,
         count,
     )?;
+    raw.complete_filament_variant_defaults(false)?;
     normalize_export_settings(&mut raw);
     complete_preset_groups(&mut raw, count);
     complete_print_compatible_printers(&mut raw, project.settings());
