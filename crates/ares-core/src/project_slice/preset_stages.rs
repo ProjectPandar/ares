@@ -1,10 +1,7 @@
 //! `OrcaSlicer.cpp:2922-3003,3925-3934`: loaded preset compatibility and
 //! flush-preparation checks shared by the CLI routes after composition.
 
-use crate::{
-    ConfigOverrides, Project, SliceError, options::flush_matrix,
-    project::raw_settings::ProjectSettingsRaw,
-};
+use crate::{ConfigOverrides, Project, SliceError, options::flush_matrix};
 
 use super::{compatibility, source::ProfileInput};
 
@@ -20,13 +17,13 @@ pub(crate) fn run(
             names,
             profile.raw,
             false,
+            &[],
         )?;
     }
     let raw = &project.documents().project_settings_raw;
     let mut settings = project.settings().clone();
     if let Some(grown) = flush_matrix::prepare_palette(&mut settings, raw)? {
-        let mut context =
-            flush_matrix::PreparationContext::capture(&ProjectSettingsRaw::default(), overrides)?;
+        let mut context = flush_matrix::PreparationContext::without_saved_project(overrides);
         context.sparse_filament_slots = true;
         flush_matrix::rebuild_matrix(&mut settings, raw, &context, overrides, grown)?;
     }

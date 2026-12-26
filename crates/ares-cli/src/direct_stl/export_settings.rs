@@ -89,17 +89,23 @@ pub(super) fn early_route(
         return Ok(false);
     };
     reject_stdout_conflicts(&destination, args, output)?;
-    let saved_input = (args.inputs.len() == 1).then(|| args.inputs[0].clone());
-    if let Some(input) = saved_input.as_deref()
-        && args.selection.is_none()
-        && input
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
-    {
+    let first_is_3mf = args
+        .inputs
+        .first()
+        .and_then(|input| crate::input_extension(input))
+        .as_deref()
+        == Some("3mf");
+    if first_is_3mf && args.selection.is_none() {
+        let input = args.inputs[0].clone();
         args.diagnostics.startup_version();
         let overrides = crate::preset_sources::take_cli_config_overrides(args)?;
-        crate::settings_export::run((input, &destination), args, &overrides, warnings, admission)?;
+        crate::settings_export::run(
+            (&input, &destination),
+            args,
+            &overrides,
+            warnings,
+            admission,
+        )?;
         return Ok(true);
     }
     Ok(false)

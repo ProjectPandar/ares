@@ -35,10 +35,12 @@ pub(crate) mod raw_settings;
 pub(crate) mod region_graph;
 mod relationships;
 mod settings_export;
+pub use settings_export::{
+    SettingsArrange, export_project_settings, export_project_settings_with_catalog,
+};
 pub(crate) use settings_export::{
     export_loaded_project_settings, export_loaded_settings, export_prepared_settings, write_flush,
 };
-pub use settings_export::{export_project_settings, export_project_settings_with_catalog};
 mod slice_info;
 mod transform;
 mod upward_machine;

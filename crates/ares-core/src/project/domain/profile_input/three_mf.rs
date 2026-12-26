@@ -30,13 +30,12 @@ impl Project {
             }
             None => (crate::project::load_project_for_profiles(input)?, None),
         };
-        let cli_bbl_3mf = project.0.documents.bbl_family_3mf;
         Self::with_3mf_profiles(
             project,
             profile,
             overrides,
             (plate, edits),
-            (upward_report, original, cli_bbl_3mf),
+            (upward_report, original),
         )
     }
 
@@ -45,11 +44,7 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
         (plate, edits): (Option<u32>, &crate::plater::PlaterEdits),
-        (upward_report, original, cli_bbl_3mf): (
-            Option<&mut Vec<String>>,
-            Option<Vec<String>>,
-            bool,
-        ),
+        (upward_report, original): (Option<&mut Vec<String>>, Option<Vec<String>>),
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
         let SelectedProfile {
             settings,
@@ -59,6 +54,7 @@ impl Project {
             full_fff_config,
             ..
         } = profile;
+        let cli_bbl_3mf = project.documents.cli_bbl_3mf;
         project.apply_plater_edits(edits);
         let mut preparation = preparation.for_overrides(overrides);
         let embedded_raw = project.documents.project_settings_raw.clone();
@@ -68,12 +64,22 @@ impl Project {
             crate::project_slice::validate_post_process(&project)?;
         }
 
+        let upward_printers = if project.documents.bbl_family_3mf && load_names.is_some() {
+            match original {
+                Some(values) => values,
+                None => crate::UpwardMachineSource::from_raw_settings(&embedded_raw)?
+                    .select(crate::UpwardMachineInput::Embedded)?,
+            }
+        } else {
+            Vec::new()
+        };
         if let Some(names) = load_names {
             crate::project_slice::compatibility::reject_incompatible_load_settings(
                 &embedded_raw,
                 names,
                 profile_raw,
                 project.documents.bbl_family_3mf,
+                &upward_printers,
             )?;
         }
         // OrcaSlicer.cpp:3005 captures the original list even when every
@@ -82,11 +88,7 @@ impl Project {
             && load_names.is_some()
             && let Some(report) = upward_report
         {
-            *report = match original {
-                Some(values) => values,
-                None => crate::UpwardMachineSource::from_raw_settings(&embedded_raw)?
-                    .select(crate::UpwardMachineInput::Embedded)?,
-            };
+            *report = upward_printers;
         }
 
         let selected = settings.project.preset.filament_settings_id.0.len();
@@ -111,6 +113,11 @@ impl Project {
         } else {
             embedded_count
         };
+        // OrcaSlicer.cpp:4228-4242: reject orphan mixed slots after compatibility
+        // and upward_machines capture (`:3005`), before Ares's filament-count guard.
+        if full_fff_config.is_none() {
+            crate::project::check_mixed_load_raw(&embedded_raw, filament_count)?;
+        }
         // OrcaSlicer.cpp:2528-2529: with no presets and no filaments loaded the
         // count stays zero and the CLI run continues.
         if selected > filament_count {
@@ -166,6 +173,7 @@ impl Project {
                 },
                 embedded_count: filament_count,
                 machine_switch: switch,
+                cli_bbl_3mf,
             },
         )?;
         if let Some(refresh) = retained_refresh {
@@ -288,11 +296,18 @@ impl Project {
         project.documents.project_settings_raw = merged;
         project.apply_legacy_bbl_wrapping_disable();
         project.documents.project_presets = project_presets;
-        if project.merged_saved_first {
+        if project.merged_saved_first || (project.has_plate_records && !cli_bbl_3mf) {
             project = crate::plater::reload_slice_plate_membership(project);
         }
         if full_fff_config.is_none() && cli_bbl_3mf {
             project = project.recenter_cli_once(plate, profile.enable_timelapse)?;
+        }
+        // OrcaSlicer.cpp:4228-4242: check merged mixed slots after presets and overrides.
+        if full_fff_config.is_none() {
+            crate::project::check_mixed_load_raw(
+                &project.documents.project_settings_raw,
+                filament_count,
+            )?;
         }
         project.initialize_cli_loaded_project_config(filament_count);
         Ok((project, preparation))

@@ -104,27 +104,23 @@ impl<'a> ProjectPresetRefresh<'a> {
         }
     }
 
-    /// Plain saved-route complement fill from an installed catalog.
-    pub(crate) fn catalog_retained_handle(catalog: &'a crate::PresetCatalogHandle) -> Self {
+    /// Plain saved-route complement fill from an installed catalog. The filament refresh needs
+    /// the run's `is_bbl_3mf` (`OrcaSlicer.cpp:2793`); the machine and process fill does not
+    /// (`:3196-3199`).
+    pub(crate) fn saved_catalog(
+        catalog: &'a crate::PresetCatalogHandle,
+        cli_bbl_3mf: bool,
+    ) -> Self {
         Self {
             source: RefreshSource::Direct {
                 catalog,
                 skip_modified_gcodes: false,
-                filaments: true,
+                filaments: cli_bbl_3mf,
             },
             policy: ProjectPresetPolicy::Cli { uptodate: false },
             placement: Placement::None,
             opened: None,
         }
-    }
-
-    /// A trailing fresh model clears Native's `is_bbl_3mf`, skipping filament refresh.
-    pub(crate) fn catalog_retained_merged_handle(catalog: &'a crate::PresetCatalogHandle) -> Self {
-        let mut refresh = Self::catalog_retained_handle(catalog);
-        if let RefreshSource::Direct { filaments, .. } = &mut refresh.source {
-            *filaments = false;
-        }
-        refresh
     }
 
     pub(crate) fn with_skip_modified_gcodes(mut self, enabled: bool) -> Self {

@@ -112,6 +112,7 @@ pub(super) fn slice_failure(
     }
     diagnostics.project_slice_error(directory, plate, &error);
     let failure = match error {
+        SliceError::EmptySelectedPlate => CliFailure::empty_selected_import(input, output, error),
         SliceError::ModelRead(_) => CliFailure::invalid_model_input(
             input,
             #[cfg(target_os = "linux")]

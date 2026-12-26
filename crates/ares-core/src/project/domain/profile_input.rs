@@ -111,6 +111,11 @@ impl Project {
         // CLI::run:1893,2528-2529: neither import nor preset loading sets filament_count.
         resize_cli_preset_groups(&mut self.documents.project_settings_raw, 2);
     }
+
+    pub fn validate_loaded_config(&self) -> Result<(), SliceError> {
+        self.settings
+            .validate_loaded_config(&self.documents.project_settings_raw, true)
+    }
 }
 
 // CLI::run:3202-3205 creates both groups and grows with empty strings or truncates longer groups.

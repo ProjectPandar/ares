@@ -146,6 +146,7 @@ pub(crate) fn slice_error_to_failure_staged(
             "post_process is not supported under CLI.",
             String::new(),
         ),
+        SliceError::NewMachineNotSupported { .. } => family::new_machine_not_supported(output),
         SliceError::ProcessNotCompatible => family(
             -17,
             #[cfg(target_os = "linux")]

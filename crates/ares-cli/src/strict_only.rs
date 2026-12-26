@@ -10,6 +10,8 @@ pub(super) fn run(
     let report = output.join("result.json");
     #[cfg(not(target_os = "linux"))]
     let _ = &report;
+    #[cfg(target_os = "linux")]
+    let upward = crate::compatible_machine::admitted_upward(admission)?;
     if !args.inputs.is_empty() {
         let _ = crate::inspect_load::load(args, &output, admission)?;
     }
@@ -19,7 +21,7 @@ pub(super) fn run(
         &report,
         (0, "Success."),
         (0, args.strict_enabled()),
-        &[],
+        &upward,
         &[],
     );
     Ok(())

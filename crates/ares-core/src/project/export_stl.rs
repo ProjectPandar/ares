@@ -110,14 +110,18 @@ pub fn export_saved_stl_project(
     finish_saved_meshes(geometry::saved_export(input, presets, input_path, options)?)
 }
 
-/// Export an already-opened saved project without reparsing the archive.
+/// Export an already-opened saved project, merged with the models of any later inputs,
+/// without reparsing the archive.
 pub fn export_saved_stl_project_from_project(
     project: Project,
+    later: Vec<crate::CliModel>,
     input_path: &str,
     options: SavedStlExportOptions,
 ) -> Result<Vec<StlExport>, SliceError> {
     finish_saved_meshes(geometry::saved_export_from_project(
-        project, input_path, options,
+        Project::merge_saved_project(project, later),
+        input_path,
+        options,
     )?)
 }
 

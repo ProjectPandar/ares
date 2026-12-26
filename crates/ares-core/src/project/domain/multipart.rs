@@ -160,6 +160,7 @@ impl Project {
                 plate_documents: Vec::new(),
                 has_painted_layer_height_profile: false,
                 bbl_family_3mf: false,
+                cli_bbl_3mf: false,
                 preset_file_version: None,
                 model_metadata: Default::default(),
                 preset_selection: None,
@@ -180,6 +181,7 @@ impl Project {
         project
             .cli_used_filaments
             .clone_from(&self.cli_used_filaments);
+        project.has_plate_records = self.has_plate_records;
         project
     }
 

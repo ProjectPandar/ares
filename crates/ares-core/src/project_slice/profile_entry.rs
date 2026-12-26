@@ -76,10 +76,10 @@ pub(super) fn load_with_profile_preparation(
             selected,
             project.overrides,
             (project.plate, project.edits),
-            (upward_report, None, model.documents().bbl_family_3mf),
+            (upward_report, None),
         ),
-        super::ProjectInput::SavedModel(model, cli_bbl_3mf) => {
-            load_helpers::saved_model(model, selected, project, upward_report, cli_bbl_3mf)
+        super::ProjectInput::SavedModel(model) => {
+            load_helpers::saved_model(model, selected, project, upward_report)
         }
         super::ProjectInput::Model(model) => model
             .with_stl_profiles(selected, project.overrides)
@@ -264,6 +264,7 @@ pub(super) fn load_profile_slice(
             names,
             profile.raw,
             false,
+            &[],
         )?;
     }
     if let Some(upward) = project.upward.take() {

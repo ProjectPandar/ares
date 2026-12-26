@@ -16,7 +16,7 @@ use crate::project::{model_xml::ModelMetadata, preset_version};
 
 mod split_plate;
 use crate::{ConfigSubstitution, LoadStrategy, ProfileSliceRequest, SliceError, profiles};
-pub(super) use split_plate::add_split_plate_instances;
+pub(super) use split_plate::{add_split_plate_instances, split_loaded_copies};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(in crate::project) fn import_archive(
@@ -240,6 +240,7 @@ fn read_archive(
             SliceError::InvalidInput(format!("imported project settings are invalid: {error}"))
         })?
         .resolve();
+    let bbl_family_3mf = matches!(identity.origin, ThreeMfOrigin::Bambu | ThreeMfOrigin::Orca);
     let documents = ProjectDocuments {
         model_settings,
         project_settings_raw: raw,
@@ -266,7 +267,8 @@ fn read_archive(
             path.as_str()
                 .eq_ignore_ascii_case(super::LAYER_HEIGHT_PROFILE_PATH)
         }),
-        bbl_family_3mf: matches!(identity.origin, ThreeMfOrigin::Bambu | ThreeMfOrigin::Orca),
+        bbl_family_3mf,
+        cli_bbl_3mf: bbl_family_3mf,
         preset_file_version: None,
         model_metadata: match info.effective_strategy {
             ThreeMfImportDecision::Project => graph.model_info(&relationships),
@@ -277,6 +279,7 @@ fn read_archive(
         project_presets,
     };
     let mut model = Project::new(models, objects, metadata.plates, settings, documents);
+    model.has_plate_records = !model.plates().is_empty();
     model.unsupported_cut_information = unsupported_cut_information;
     model.plates_custom_gcodes = crate::project::plate_custom_gcodes::load(&mut archive, &paths)?;
     Ok(ThreeMfImport { model, info })
@@ -344,37 +347,6 @@ fn global_config(
 
 fn model_failure() -> SliceError {
     SliceError::InvalidInput("Loading of a model file failed.".to_owned())
-}
-
-pub(super) fn split_loaded_copies(
-    graph: &graph::ModelGraph,
-    models: &mut [crate::project::domain::ProjectModel],
-    objects: &mut Vec<crate::project::domain::ProjectObject>,
-    filename: &str,
-    root_is_bbl_family: bool,
-) -> Vec<(u32, u32, u32)> {
-    if filename.is_empty() {
-        return Vec::new();
-    }
-    let root_metadata = &graph.root().document.metadata;
-    if root_is_bbl_family || is_published_3mf_metadata(root_metadata) {
-        return Vec::new();
-    }
-    let xml_names: BTreeMap<u32, String> = graph
-        .root()
-        .document
-        .resources
-        .objects
-        .iter()
-        .map(|object| (object.id, object.name.clone()))
-        .collect();
-    let stem = filename
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(filename)
-        .strip_suffix(".3mf")
-        .unwrap_or(filename);
-    crate::project::domain::split_third_party_copies(models, objects, stem, &xml_names)
 }
 
 pub(crate) fn is_published_3mf_metadata(entries: &[ModelMetadata]) -> bool {

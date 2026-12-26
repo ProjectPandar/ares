@@ -3,24 +3,24 @@ use std::{
     sync::Arc,
 };
 
-use ares_core::ImportedStl;
+use ares_core::CliModel;
 
 use super::validate::stl_failure;
 use crate::{CliFailure, failure::StlExportFailure, first_3mf::Admission};
 
 pub(super) struct ReadInputs<'a> {
     pub(super) files: Vec<(Arc<Vec<u8>>, &'a str)>,
-    pub(super) stl_models: Vec<Option<ImportedStl>>,
+    pub(super) models: Vec<Option<CliModel>>,
 }
 
-/// The admitted positional inputs, each loaded STL beside its bytes for arranged export.
+/// The admitted positional inputs, each loaded model beside its bytes for arranged export.
 pub(super) fn take_inputs<'a>(
     inputs: &'a [PathBuf],
     report_path: &Path,
     admission: &mut Admission,
 ) -> Result<ReadInputs<'a>, CliFailure> {
     let mut files = Vec::with_capacity(inputs.len());
-    let mut stl_models = Vec::with_capacity(inputs.len());
+    let mut models = Vec::with_capacity(inputs.len());
     for (path, input) in inputs.iter().zip(admission.take_inputs()) {
         let filename = path
             .file_name()
@@ -32,17 +32,14 @@ pub(super) fn take_inputs<'a>(
                     "invalid source filename".to_owned(),
                 )
             })?;
-        stl_models.push(match input.model {
-            Some(ares_core::CliModel::Stl(stl)) => Some(*stl),
-            _ => None,
-        });
+        models.push(input.model);
         files.push((input.bytes, filename));
     }
-    Ok(ReadInputs { files, stl_models })
+    Ok(ReadInputs { files, models })
 }
 
 pub(super) fn export_loaded_stls(
-    stl_models: Vec<Option<ImportedStl>>,
+    models: Vec<Option<CliModel>>,
     files: &[(Arc<Vec<u8>>, &str)],
     source_paths: &[String],
     presets: ares_core::LoadSettingsRequest<'_>,
@@ -54,10 +51,13 @@ pub(super) fn export_loaded_stls(
         (bool, Option<bool>),
     ),
 ) -> Result<Vec<ares_core::StlExport>, ares_core::SliceError> {
-    let models = stl_models
+    let models = models
         .into_iter()
         .zip(files.iter())
-        .map(|(model, (_, filename))| (model.expect("checked above"), (*filename).to_owned()))
+        .map(|(model, (_, filename))| match model {
+            Some(CliModel::Stl(stl)) => (*stl, (*filename).to_owned()),
+            _ => unreachable!("checked above"),
+        })
         .collect::<Vec<_>>();
     ares_core::export_stls_arranged_from_imported(
         models,
