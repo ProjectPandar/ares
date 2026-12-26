@@ -17,6 +17,8 @@ use crate::{
 
 #[path = "amf_import/fixture.rs"]
 mod fixture;
+#[path = "amf_import/label_ids.rs"]
+mod label_ids;
 
 fn case_root(case: &str) -> (OrcaRunner, PathBuf, String, String) {
     let runner = OrcaRunner::from_env().unwrap().expect("ARES_ORCA_BIN");
