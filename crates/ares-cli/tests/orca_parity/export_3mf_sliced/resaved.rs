@@ -9,6 +9,8 @@ mod dynamic_nozzle_map_metadata;
 mod flush_volume_luminance_threshold;
 #[path = "slice_info_filament_switcher.rs"]
 mod slice_info_filament_switcher;
+#[path = "slice_info_nozzle_hrc.rs"]
+mod slice_info_nozzle_hrc;
 #[path = "stl_plate_json_metadata.rs"]
 mod stl_plate_json_metadata;
 
