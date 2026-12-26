@@ -98,16 +98,31 @@ impl LoadedProfileProject {
         }
     }
 
-    /// `OrcaSlicer.cpp:1895,3213,3344-3381`: an unmarked project under
-    /// `--uptodate` writes the empty captured compatibility list.
-    pub(crate) fn clear_print_compatible_printers(&mut self) -> Result<(), SliceError> {
+    /// `OrcaSlicer.cpp:1895,3344-3367,3510-3548,3836-3846`: an unmarked project
+    /// under `--uptodate` clears `print_compatible_printers` when no process
+    /// preset is loaded and refreshes `filament_self_index` at `filament_count = 0`
+    /// when no filament preset is loaded.
+    pub(crate) fn apply_unmarked_uptodate(
+        &mut self,
+        clear_compatible: bool,
+        refresh_self_index: bool,
+    ) -> Result<(), SliceError> {
+        if !clear_compatible && !refresh_self_index {
+            return Ok(());
+        }
         let mut raw = match self.embedded_raw.clone() {
             Some(raw) => raw,
             None => self.project.documents().project_settings_raw.clone(),
         };
-        raw.insert_strings("print_compatible_printers", &[]);
-        self.sparse_settings
-            .insert_strings("print_compatible_printers", &[]);
+        if clear_compatible {
+            raw.insert_strings("print_compatible_printers", &[]);
+            self.sparse_settings
+                .insert_strings("print_compatible_printers", &[]);
+        }
+        if refresh_self_index {
+            raw.resize_refreshed_self_index(0);
+            self.sparse_settings.resize_refreshed_self_index(0);
+        }
         let (resolved, settings) = settings::resolve(
             raw.clone(),
             &crate::ConfigOverrides::empty(),

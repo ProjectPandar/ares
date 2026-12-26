@@ -240,21 +240,18 @@ impl CliPresetProject {
             .is_some_and(LoadedProfileProject::is_bbl_family_3mf)
     }
 
-    pub fn clear_print_compatible_printers(&mut self) -> Result<(), SliceError> {
-        if let Some(loaded) = self.loaded.as_deref_mut() {
-            loaded.clear_print_compatible_printers()?;
-        }
-        Ok(())
-    }
-
-    /// `OrcaSlicer.cpp:1895,3213,3344-3381`: unmarked `--uptodate` clears the
-    /// captured compatibility list when no machine/process file is supplied.
-    pub fn apply_uptodate_compatible_printers(
+    /// `OrcaSlicer.cpp:1895,3344-3367,3510-3548,3836-3846`: unmarked `--uptodate`
+    /// clears `print_compatible_printers` when no settings file is supplied and
+    /// refreshes `filament_self_index` when no filament file is supplied.
+    pub fn apply_uptodate_unmarked(
         &mut self,
-        (uptodate, load_settings_supplied): (bool, bool),
+        (uptodate, load_settings_supplied, load_filaments_supplied): (bool, bool, bool),
     ) -> Result<(), SliceError> {
-        if uptodate && !load_settings_supplied && !self.is_bbl_family_3mf() {
-            self.clear_print_compatible_printers()?;
+        if uptodate
+            && !self.is_bbl_family_3mf()
+            && let Some(loaded) = self.loaded.as_deref_mut()
+        {
+            loaded.apply_unmarked_uptodate(!load_settings_supplied, !load_filaments_supplied)?;
         }
         Ok(())
     }

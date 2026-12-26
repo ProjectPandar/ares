@@ -231,7 +231,8 @@ fn export_json(
             })?
         }
     };
-    let explicit = request.load_settings.is_some() || request.load_filaments.is_some();
+    let has_s = request.load_settings.is_some();
+    let has_f = request.load_filaments.is_some();
     let context = request
         .actions
         .context(ares_core::SlicerContext::new(0))
@@ -244,15 +245,15 @@ fn export_json(
     {
         warnings.record(request.input, request.report, opened.substitutions());
     }
-    if explicit {
+    if has_s || has_f {
         post_process?;
     }
     opened
-        .apply_uptodate_compatible_printers((request.uptodate, request.load_settings.is_some()))
+        .apply_uptodate_unmarked((request.uptodate, has_s, has_f))
         .map_err(io::Error::other)?;
     let source = opened.upward_source().map_err(io::Error::other)?;
     let mut upward_report = Vec::new();
-    let json = if explicit {
+    let json = if has_s || has_f {
         if upward {
             upward_report = crate::compatible_machine::export_upward(source, None)?;
         }

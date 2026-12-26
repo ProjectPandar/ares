@@ -159,8 +159,11 @@ impl<'a> CliUnsliced3mf<'a> {
                 .iter()
                 .filter(|file| !file.json.is_empty())
                 .count();
-            if uptodate && presets.settings.is_empty() && !loaded.is_bbl_family_3mf() {
-                loaded.clear_print_compatible_printers()?;
+            if uptodate && !loaded.is_bbl_family_3mf() {
+                loaded.apply_unmarked_uptodate(
+                    presets.settings.is_empty(),
+                    presets.filaments.is_empty(),
+                )?;
             }
             let recoloured = flush_matrix::recoloured(loaded.project(), overrides)?;
             let regenerate_thumbnails = loaded.project().is_pre_1_5_9_project();

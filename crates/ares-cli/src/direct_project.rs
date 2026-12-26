@@ -145,7 +145,11 @@ pub(super) async fn run(
     }
     crate::failure::reject_technology_mismatch(&project, &overrides, input, &output)?;
     project
-        .apply_uptodate_compatible_printers((args.uptodate, args.load_settings.is_some()))
+        .apply_uptodate_unmarked((
+            args.uptodate,
+            args.load_settings.is_some(),
+            args.load_filaments.is_some(),
+        ))
         .map_err(map_err)?;
     warnings.record(input, &output, project.substitutions());
     // OrcaSlicer.cpp:4904 emits "Loading files finished" before the plate

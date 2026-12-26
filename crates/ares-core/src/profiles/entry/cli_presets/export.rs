@@ -19,8 +19,11 @@ impl CliPresetProject {
         let mut loaded = self
             .loaded
             .ok_or_else(|| SliceError::InvalidInput("expected a saved 3MF".to_owned()))?;
-        if uptodate && request.settings.is_empty() && !loaded.is_bbl_family_3mf() {
-            loaded.clear_print_compatible_printers()?;
+        if uptodate && !loaded.is_bbl_family_3mf() {
+            loaded.apply_unmarked_uptodate(
+                request.settings.is_empty(),
+                request.filaments.is_empty(),
+            )?;
         }
         let retained = refresh.map(|presets| {
             crate::profiles::ProjectPresetRefresh::native(presets, false)
