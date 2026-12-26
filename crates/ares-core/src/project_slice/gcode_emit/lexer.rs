@@ -274,6 +274,7 @@ fn read_string(rest: &mut &str) -> Result<String, String> {
                 return Ok(output);
             }
             '\\' => {
+                output.push('\\');
                 let escaped = chars.next().ok_or("unterminated string")?;
                 output.push(escaped);
             }

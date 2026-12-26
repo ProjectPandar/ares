@@ -7,6 +7,7 @@ use super::functions::is_function_keyword;
 use super::type_check::{self, Failure};
 
 mod call;
+mod string_escape;
 mod variable;
 
 pub(super) struct Parser<'a> {
@@ -244,7 +245,11 @@ impl Parser<'_> {
             Token::Integer(value) => Value::Integer(value),
             Token::Number(value) => Value::Number(value),
             Token::Bool(value) => Value::Bool(value),
-            Token::String(value) | Token::Regex(value) => Value::String(value),
+            Token::Regex(value) => Value::String(value),
+            Token::String(raw) if self.suppressed > 0 => Value::String(raw),
+            Token::String(raw) => Value::String(
+                string_escape::unescape(&raw, start).map_err(|failure| self.fail(failure))?,
+            ),
             Token::Ident(name, offset) => {
                 return if is_function_keyword(&name) && self.take(Token::Left) {
                     self.call(&name, start)
