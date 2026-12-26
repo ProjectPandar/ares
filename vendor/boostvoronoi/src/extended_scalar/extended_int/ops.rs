@@ -6,10 +6,7 @@ use std::{fmt, ops};
 impl Default for ExtendedInt {
     #[inline]
     fn default() -> Self {
-        Self {
-            chunks_: Default::default(),
-            count_: 0,
-        }
+        <Self as num_traits::Zero>::zero()
     }
 }
 
@@ -218,8 +215,7 @@ impl ops::Mul<i32> for ExtendedInt {
     #[inline]
     fn mul(self, that: i32) -> ExtendedInt {
         let mut rv = ExtendedInt::default();
-        let that = ExtendedInt::from(that);
-        rv.mul_other(&self, &that);
+        rv.mul_u64(&self, u64::from(that.unsigned_abs()), that < 0);
         rv
     }
 }
