@@ -35,6 +35,7 @@ pub(crate) fn run_direct_with_report(
     warnings: &mut crate::PositionalWarnings,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
+    args.diagnostics.startup_version();
     let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
     let raw = args.arrange.disabled(); // OrcaSlicer.cpp:5051-5066: `--arrange 0` keeps raw placement.
     reject_unloadable_inputs(&args.inputs, outputdir)?;

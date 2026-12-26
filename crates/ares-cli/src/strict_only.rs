@@ -6,6 +6,7 @@ pub(super) fn run(
     args: &mut args::DirectSliceArgs,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
+    args.diagnostics.startup_version();
     let output = args.outputdir.clone().unwrap_or_default();
     let report = output.join("result.json");
     #[cfg(not(target_os = "linux"))]
