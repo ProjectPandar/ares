@@ -88,7 +88,7 @@ pub(crate) mod export_3mf_model_settings;
 #[path = "export_3mf_saved_presets.rs"]
 mod export_3mf_saved_presets;
 #[path = "export_3mf_sliced.rs"]
-mod export_3mf_sliced;
+pub(crate) mod export_3mf_sliced;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf_stl.rs"]
 mod export_3mf_stl;
