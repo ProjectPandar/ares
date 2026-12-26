@@ -52,12 +52,21 @@ pub(crate) fn transformed_mesh_bbox(
     transform: Transform3d,
     offset: f32,
 ) -> BoundingBox3f {
-    let first = mesh.vertices()[mesh.triangles()[0][0] as usize];
-    let mut bbox = BoundingBox3f::point(transform.transform_point_f32(first));
+    let vertices = mesh.vertices();
+    let first_idx = mesh.triangles()[0][0] as usize;
+    let mut bbox = BoundingBox3f::point(transform.transform_point_f32(vertices[first_idx]));
+    let mut seen = vec![0_u64; vertices.len().div_ceil(64)];
+    seen[first_idx >> 6] |= 1_u64 << (first_idx & 63);
     for &index in mesh.triangles().iter().flatten() {
-        bbox.extend(BoundingBox3f::point(
-            transform.transform_point_f32(mesh.vertices()[index as usize]),
-        ));
+        let idx = index as usize;
+        let word = &mut seen[idx >> 6];
+        let mask = 1_u64 << (idx & 63);
+        if (*word & mask) == 0 {
+            *word |= mask;
+            bbox.extend(BoundingBox3f::point(
+                transform.transform_point_f32(vertices[idx]),
+            ));
+        }
     }
     bbox.inflate(offset);
     bbox

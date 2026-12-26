@@ -6,17 +6,25 @@ pub(crate) struct MeshTopology {
     edge_count: u64,
 }
 
+const CONSUMED_EDGE_USE: u32 = u32::MAX;
+const EMPTY_FIRST_USE: u32 = u32::MAX;
+const MAX_PACKED_FACES: usize = (1 << 29) - 1;
+
 impl MeshTopology {
     pub(crate) fn build_face_neighbors(&self) -> Vec<[Option<usize>; 3]> {
         let mut neighbors = vec![[None; 3]; self.face_edge_ids.len()];
-        let mut first_use: Vec<Option<(usize, usize)>> = vec![None; self.edge_count as usize];
+        let mut first_use = vec![EMPTY_FIRST_USE; self.edge_count as usize];
         for (slot, &edge) in self.face_edge_ids.iter().flatten().enumerate() {
             let (face, local) = (slot / 3, slot % 3);
-            if let Some((other_face, other_local)) = first_use[edge as usize] {
+            let entry = &mut first_use[edge as usize];
+            let prev = *entry;
+            if prev != EMPTY_FIRST_USE {
+                let other_face = (prev >> 2) as usize;
+                let other_local = (prev & 3) as usize;
                 neighbors[face][local] = Some(other_face);
                 neighbors[other_face][other_local] = Some(face);
             } else {
-                first_use[edge as usize] = Some((face, local));
+                *entry = ((face as u32) << 2) | (local as u32);
             }
         }
         neighbors
@@ -31,21 +39,53 @@ impl MeshTopology {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct EdgeUse {
-    pub(super) low: u32,
-    pub(super) high: u32,
-    pub(super) face: usize,
-    pub(super) local_edge: usize,
-    pub(super) reversed: bool,
+struct EdgeUse {
+    low: u32,
+    high: u32,
+    /// `(face << 3) | (local_edge << 1) | reversed`, or `CONSUMED_EDGE_USE`.
+    packed: u32,
 }
 
 impl EdgeUse {
-    const fn key(self) -> (u32, u32) {
-        (self.low, self.high)
+    #[inline(always)]
+    const fn new(low: u32, high: u32, face: usize, local_edge: usize, reversed: bool) -> Self {
+        Self {
+            low,
+            high,
+            packed: ((face as u32) << 3) | ((local_edge as u32) << 1) | (reversed as u32),
+        }
+    }
+
+    #[inline(always)]
+    const fn key_u64(self) -> u64 {
+        ((self.low as u64) << 32) | (self.high as u64)
+    }
+
+    #[inline(always)]
+    const fn is_consumed(self) -> bool {
+        self.packed == CONSUMED_EDGE_USE
+    }
+
+    #[inline(always)]
+    const fn face(self) -> usize {
+        (self.packed >> 3) as usize
+    }
+
+    #[inline(always)]
+    const fn local_edge(self) -> usize {
+        ((self.packed >> 1) & 3) as usize
+    }
+
+    #[inline(always)]
+    const fn reversed(self) -> bool {
+        (self.packed & 1) != 0
     }
 }
 
 pub(crate) fn index_mesh_edges(triangles: &[[u32; 3]]) -> Result<MeshTopology, SliceError> {
+    if triangles.len() >= MAX_PACKED_FACES {
+        return Err(edge_range_error());
+    }
     let mut uses = sorted_edge_uses(triangles);
 
     let mut face_edge_ids = vec![[0; 3]; triangles.len()];
@@ -57,19 +97,19 @@ pub(crate) fn index_mesh_edges(triangles: &[[u32; 3]]) -> Result<MeshTopology, S
         // TriangleMesh.cpp:565-613: pair opposite first, then same direction.
         for i in 0..group.len() {
             let first = group[i];
-            if first.face == usize::MAX {
+            if first.is_consumed() {
                 continue;
             }
             let remaining = &group[i + 1..];
             let partner = remaining
                 .iter()
                 .position(|candidate| {
-                    candidate.face != usize::MAX && candidate.reversed != first.reversed
+                    !candidate.is_consumed() && candidate.reversed() != first.reversed()
                 })
                 .or_else(|| {
                     remaining
                         .iter()
-                        .position(|candidate| candidate.face != usize::MAX)
+                        .position(|candidate| !candidate.is_consumed())
                 });
             let edge_id = checked_edge_id(edge_count)?;
             assign_edge_id(&mut face_edge_ids, first, edge_id);
@@ -77,7 +117,7 @@ pub(crate) fn index_mesh_edges(triangles: &[[u32; 3]]) -> Result<MeshTopology, S
                 let partner = i + 1 + partner;
                 assign_edge_id(&mut face_edge_ids, group[partner], edge_id);
                 // The upstream consumed-face sentinel is -1.
-                group[partner].face = usize::MAX;
+                group[partner].packed = CONSUMED_EDGE_USE;
             }
             edge_count = edge_count.checked_add(1).ok_or_else(edge_range_error)?;
         }
@@ -127,7 +167,7 @@ pub(crate) fn has_second_patch<T: Copy + Eq + Ord + std::hash::Hash>(triangles: 
     visited.contains(&false)
 }
 
-pub(super) fn sorted_edge_uses(triangles: &[[u32; 3]]) -> Vec<EdgeUse> {
+fn sorted_edge_uses(triangles: &[[u32; 3]]) -> Vec<EdgeUse> {
     let mut uses = Vec::with_capacity(triangles.len() * 3);
     for (face, triangle) in triangles.iter().enumerate() {
         for local_edge in 0..3 {
@@ -138,17 +178,11 @@ pub(super) fn sorted_edge_uses(triangles: &[[u32; 3]]) -> Vec<EdgeUse> {
             } else {
                 (end, start, true)
             };
-            uses.push(EdgeUse {
-                low,
-                high,
-                face,
-                local_edge,
-                reversed,
-            });
+            uses.push(EdgeUse::new(low, high, face, local_edge, reversed));
         }
     }
     // TriangleMesh.cpp:531/558: compare endpoints only with the reference sort.
-    fixed_gcc_sort_by(&mut uses, |left, right| left.key() < right.key());
+    fixed_gcc_sort_by(&mut uses, |left, right| left.key_u64() < right.key_u64());
     uses
 }
 
@@ -157,16 +191,16 @@ pub(super) fn checked_edge_id(edge_index: u64) -> Result<u32, SliceError> {
 }
 
 fn equal_key_group_end(uses: &[EdgeUse], group_start: usize) -> usize {
-    let key = uses[group_start].key();
+    let key = uses[group_start].key_u64();
     let mut group_end = group_start + 1;
-    while group_end < uses.len() && uses[group_end].key() == key {
+    while group_end < uses.len() && uses[group_end].key_u64() == key {
         group_end += 1;
     }
     group_end
 }
 
 fn assign_edge_id(face_edge_ids: &mut [[u32; 3]], edge_use: EdgeUse, edge_id: u32) {
-    face_edge_ids[edge_use.face][edge_use.local_edge] = edge_id;
+    face_edge_ids[edge_use.face()][edge_use.local_edge()] = edge_id;
 }
 
 fn edge_range_error() -> SliceError {
