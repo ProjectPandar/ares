@@ -1,3 +1,5 @@
+use std::sync::LazyLock;
+
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -7,33 +9,75 @@ use crate::{
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 
+static VARIANT_KEYS: LazyLock<Box<[&'static str]>> = LazyLock::new(|| {
+    let mut keys: Vec<&'static str> = registry::print_options_with_variant()
+        .iter()
+        .chain(registry::filament_options_with_variant())
+        .chain(registry::printer_options_with_variant_1())
+        .chain(registry::printer_options_with_variant_2())
+        .copied()
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    keys.into_boxed_slice()
+});
+
+static EXTEND_KEYS: LazyLock<Box<[&'static str]>> = LazyLock::new(|| {
+    let mut keys: Vec<&'static str> = VARIANT_KEYS
+        .iter()
+        .chain(&[
+            "print_extruder_variant",
+            "filament_extruder_variant",
+            "printer_extruder_variant",
+            "nozzle_diameter",
+        ])
+        .copied()
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    keys.into_boxed_slice()
+});
+
+fn is_variant_key(key: &str) -> bool {
+    VARIANT_KEYS.binary_search(&key).is_ok()
+}
+
+fn is_extend_key(key: &str) -> bool {
+    EXTEND_KEYS.binary_search(&key).is_ok()
+}
+
 // Preset.cpp:338-350: replace a whole nil vector against the unchanged parent/default
 // before overlay; extend_default_config_length then resizes the completed layer.
 pub(super) fn replace_nil_from_defaults(
     authored: &mut ProjectSettingsRaw,
     defaults: &ProjectSettingsRaw,
 ) -> Result<(), SliceError> {
+    let mut candidates = ProjectSettingsRaw::default();
+    candidates.extend(
+        authored
+            .entries()
+            .filter(|(key, _)| {
+                is_variant_key(key)
+                    && registry::option_metadata(key).is_some_and(|metadata| metadata.nullable)
+                    && !super::project_refresh::keys::is_filament_extruder_override_key(key)
+                    && defaults.get(key).is_some()
+            })
+            .map(|(key, value)| (key.clone(), value.clone())),
+    );
+    if candidates.as_map().is_empty() {
+        return Ok(());
+    }
     let options =
-        json_deserialize::deserialize_preset_config::<SliceOptions>(authored.clone().into_object())
+        json_deserialize::deserialize_preset_config::<SliceOptions>(candidates.into_object())
             .map_err(SliceError::InvalidInput)?;
     let mut replacements = Vec::new();
-    for (key, _) in authored.entries() {
-        if !registry::option_metadata(key).is_some_and(|metadata| metadata.nullable)
-            || super::project_refresh::keys::is_filament_extruder_override_key(key)
-            || !(registry::print_options_with_variant().contains(&key.as_str())
-                || registry::filament_options_with_variant().contains(&key.as_str())
-                || registry::printer_options_with_variant_1().contains(&key.as_str())
-                || registry::printer_options_with_variant_2().contains(&key.as_str()))
-        {
-            continue;
-        }
-        let Some(default) = defaults.get(key) else {
-            continue;
-        };
-        let Value::Array(values) = &options.values()[key] else {
+    for (key, value) in options.values() {
+        let Value::Array(values) = value else {
             unreachable!("nullable preset variant options are vectors")
         };
-        if values.iter().all(|value| value == "nil") {
+        if values.iter().all(|value| value == "nil")
+            && let Some(default) = defaults.get(key)
+        {
             replacements.push((key.clone(), default.clone()));
         }
     }
@@ -41,9 +85,19 @@ pub(super) fn replace_nil_from_defaults(
     Ok(())
 }
 
+// Preset.cpp:301-357: extended_preset_variants only reads variant and length keys.
 pub(super) fn extend_default_config_length(raw: &mut ProjectSettingsRaw) -> Result<(), SliceError> {
+    let mut variants = ProjectSettingsRaw::default();
+    variants.extend(
+        raw.entries()
+            .filter(|(key, _)| is_extend_key(key))
+            .map(|(key, value)| (key.clone(), value.clone())),
+    );
+    if variants.as_map().is_empty() {
+        return Ok(());
+    }
     let options =
-        json_deserialize::deserialize_preset_config::<SliceOptions>(raw.clone().into_object())
+        json_deserialize::deserialize_preset_config::<SliceOptions>(variants.into_object())
             .map_err(SliceError::InvalidInput)?;
     for (key, value) in options.extended_preset_variants()? {
         raw.insert(key, serde_json::from_value(value).unwrap());
