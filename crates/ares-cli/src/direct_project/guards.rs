@@ -61,7 +61,7 @@ pub(super) fn saved_project_info(
     let transforms = args.saved_transform.ordered();
     let owned = if !transforms.is_empty() || project.is_none() {
         let mut model =
-            CliPresetProject::open_3mf_named(Arc::clone(bytes), args.allow_newer_file, filename)
+            CliPresetProject::open_3mf(Arc::clone(bytes), args.allow_newer_file, filename)
                 .and_then(CliPresetProject::into_project)
                 .map_err(|error| {
                     crate::failure::slice_error_to_failure(

@@ -13,9 +13,14 @@ use clap::{
 use super::{Cli, points_groups, preset_lists, strings};
 use legacy_scalar::{LegacyScalarParser, ScalarOperand};
 use operands::*;
+use routes::{
+    missing_input_route, stl_export_settings_route, stl_metadata_route, stl_model_export_route,
+    stl_slice_route, stl_sliced_export_3mf_route, stl_technology_route,
+};
 
 mod legacy_scalar;
 mod operands;
+mod routes;
 
 const ID_PREFIX: &str = "print-option:";
 
@@ -195,109 +200,6 @@ fn saved_project_route(args: &super::DirectSliceArgs) -> bool {
         || (first_is_3mf && args.inputs.len() > 1 && args.export_settings.is_some())
 }
 
-/// `OrcaSlicer.cpp:1355,4246-4262`: with STL input `--printer-technology` only seeds the
-/// technology state. `FFF` changes nothing; `SLA` exits at the late check, which loaded-preset
-/// routes run after the filament, compatibility and palette stages, and which the no-preset
-/// routes below run once their models load.
-fn stl_technology_route(args: &super::DirectSliceArgs, technology: &[String]) -> bool {
-    let stl = !args.inputs.is_empty()
-        && args
-            .inputs
-            .iter()
-            .all(|input| crate::input_extension(input).as_deref() == Some("stl"));
-    let presets = args.load_settings.is_some() || args.load_filaments.is_some();
-    let loaded = presets
-        && args.inspect_mesh.is_none()
-        && args.inspect_paint.is_none()
-        && (args.selection.is_some()
-            || args.info
-            || args.export_3mf.is_some()
-            || args.export_settings.is_some()
-            || args.export_stl
-            || args.export_stls.is_some());
-    let bare_action = !presets
-        && args.inspect_mesh.is_none()
-        && args.inspect_paint.is_none()
-        && args.export_settings.is_none()
-        && (args.selection.is_some() || args.info || args.export_3mf.is_some() || args.export_stl);
-    stl && match technology.last().map(String::as_str) {
-        Some("FFF") => true,
-        Some("SLA") => loaded || bare_action,
-        _ => false,
-    }
-}
-
-fn all_stl_inputs(args: &super::DirectSliceArgs) -> bool {
-    !args.inputs.is_empty()
-        && args
-            .inputs
-            .iter()
-            .all(|input| crate::input_extension(input).as_deref() == Some("stl"))
-}
-
-fn stl_slice_route(args: &super::DirectSliceArgs) -> bool {
-    all_stl_inputs(args)
-        && args.selection.is_some()
-        && args.inspect_mesh.is_none()
-        && args.inspect_paint.is_none()
-        && args.export_3mf.is_none()
-        && args.export_settings.is_none()
-        && !args.export_stl
-        && args.export_stls.is_none()
-}
-
-fn stl_metadata_route(args: &super::DirectSliceArgs) -> bool {
-    let actions = usize::from(args.info)
-        + usize::from(args.inspect_mesh.is_some())
-        + usize::from(args.inspect_paint.is_some());
-    all_stl_inputs(args)
-        && args.selection.is_none()
-        && args.export_3mf.is_none()
-        && args.export_settings.is_none()
-        && !args.export_stl
-        && args.export_stls.is_none()
-        && actions == 1
-}
-
-fn stl_model_export_route(args: &super::DirectSliceArgs) -> bool {
-    let actions = usize::from(args.export_stl)
-        + usize::from(args.export_stls.is_some())
-        + usize::from(args.export_3mf.is_some());
-    all_stl_inputs(args)
-        && args.selection.is_none()
-        && args.export_settings.is_none()
-        && !args.info
-        && args.inspect_mesh.is_none()
-        && args.inspect_paint.is_none()
-        && actions == 1
-}
-
-fn stl_export_settings_route(args: &super::DirectSliceArgs) -> bool {
-    all_stl_inputs(args)
-        && args.export_settings.is_some()
-        && !args.info
-        && args.inspect_mesh.is_none()
-        && args.inspect_paint.is_none()
-        && args.export_3mf.is_none()
-        && !args.export_stl
-        && args.export_stls.is_none()
-}
-
-fn stl_sliced_export_3mf_route(args: &super::DirectSliceArgs) -> bool {
-    all_stl_inputs(args)
-        && args.export_3mf.is_some()
-        && args.export_settings.is_none()
-        && !args.export_stl
-        && args.export_stls.is_none()
-        && !args.info
-        && args.inspect_mesh.is_none()
-        && args.inspect_paint.is_none()
-        && match args.inputs.len() {
-            1 => matches!(args.selection, Some(0 | 1)),
-            _ => args.selection == Some(0) && args.arrange.forced(),
-        }
-}
-
 pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
     let args = &cli.direct;
     let direct_print = cli.command.is_none()
@@ -307,7 +209,8 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
             || stl_metadata_route(args)
             || stl_model_export_route(args)
             || stl_export_settings_route(args)
-            || stl_sliced_export_3mf_route(args));
+            || stl_sliced_export_3mf_route(args)
+            || missing_input_route(args));
     let admitted = direct_print || (cli.command.is_none() && saved_project_route(args));
     // Config.cpp:1864–1916: accumulate each vector in argv order, replacing
     // the base vector once. For a scalar, only the last operand is applied.

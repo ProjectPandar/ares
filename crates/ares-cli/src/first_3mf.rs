@@ -331,7 +331,7 @@ fn admit_first(
     };
     let bytes = Arc::new(bytes);
     let mut project =
-        match CliPresetProject::open_3mf_named(Arc::clone(&bytes), allow_newer_file, filename) {
+        match CliPresetProject::open_3mf(Arc::clone(&bytes), allow_newer_file, filename) {
             Ok(project)
                 if project
                     .project()

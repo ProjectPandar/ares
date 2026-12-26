@@ -21,7 +21,7 @@ pub(super) fn export(
 ) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
     let mut project = match preloaded {
         Some(project) => project,
-        None => match CliPresetProject::open(bytes, args.allow_newer_file) {
+        None => match CliPresetProject::open(bytes, args.allow_newer_file, filename) {
             Ok(project) => project,
             Err(error) => return Ok(Err(error)),
         },
@@ -89,7 +89,8 @@ pub(super) fn export(
         .with_cli_ensure_on_bed(args.ensure_on_bed == Some(true))
         .with_cli_saved_transforms(args.saved_transform.ordered())
         .with_enable_timelapse(args.enable_timelapse)
-        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
+        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
+        .with_orientation_diagnostic(&crate::orientation::print);
     let context = match custom_gcodes {
         Some(info) => context.with_custom_gcodes(0, info),
         None => context,
@@ -150,7 +151,7 @@ pub(super) fn export(
         ares_core::CliArrangeMode::Force => true,
         ares_core::CliArrangeMode::Auto => !is_bbl_family,
     };
-    let first_object_id = ares_core::print_object_id(count, count, false, arranged);
+    let first_object_id = ares_core::print_object_id(count, count, arranged);
     Ok(ares_core::export_sliced_3mf(
         &[],
         filename,

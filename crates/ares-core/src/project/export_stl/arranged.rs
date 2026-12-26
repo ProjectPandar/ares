@@ -6,10 +6,10 @@ use crate::{
 use super::helpers::{leaf_name, unsupported, write_binary};
 use super::{StlExport, geometry, repair_meshes};
 
-pub(super) struct ArrangedExportOptions {
+pub(super) struct ArrangedExportOptions<'a> {
     pub(super) convert_unit: bool,
     pub(super) arrange: crate::CliArrangeMode,
-    pub(super) orient: bool,
+    pub(super) orient: Option<crate::OrientationDiagnostic<'a>>,
     pub(super) arrange_options: (bool, Option<bool>),
     pub(super) repair: bool,
 }
@@ -38,7 +38,7 @@ pub(super) fn export_stls_arranged_inner<'a>(
     inputs: impl IntoIterator<Item = ArrangedInput<'a>>,
     input_paths: &[String],
     presets: LoadSettingsRequest<'a>,
-    options: ArrangedExportOptions,
+    options: ArrangedExportOptions<'_>,
 ) -> Result<Vec<StlExport>, SliceError> {
     let ArrangedExportOptions {
         convert_unit,
@@ -167,11 +167,15 @@ pub(super) fn export_stls_arranged_inner<'a>(
         } else {
             Placement::None
         },
-        orient,
+        orient: orient.is_some(),
         sliced_plate: &mut sliced_plate,
     };
-    let placements =
-        crate::project_slice::arranged_instance_placements(models, request, arrange_options)?;
+    let placements = crate::project_slice::arranged_instance_placements(
+        models,
+        request,
+        arrange_options,
+        orient,
+    )?;
     if placements.len() != objects.len() {
         return Err(unsupported("arranged STL export placement"));
     }
@@ -194,7 +198,7 @@ pub(super) fn export_stls_arranged_inner<'a>(
         let mut vertices = Vec::new();
         let mut faces = Vec::new();
         for placed in &placement.instances {
-            let part = if orient
+            let part = if orient.is_some()
                 || mesh.unit_converted
                 || !mesh.plain_instances.is_empty()
                 || mesh.format.is_some()

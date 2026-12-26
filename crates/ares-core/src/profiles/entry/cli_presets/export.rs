@@ -194,7 +194,7 @@ impl CliPresetProject {
             full_fff_config: None,
         };
         let (project, preparation) = Project::from_3mf_with_profiles(
-            (input.as_slice(), loaded),
+            (input.as_slice(), "", loaded),
             profile,
             overrides,
             (None, &crate::plater::NO_EDITS),

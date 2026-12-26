@@ -12,6 +12,22 @@ pub(super) struct MeshPreparation {
     pub(super) key: i32,
 }
 
+pub(crate) fn center_vertices(vertices: &mut [[f32; 3]], shift: [f32; 3]) -> Option<Vec<[f32; 3]>> {
+    let needs_raw = shift != [0.0; 3]
+        && vertices.iter().any(|vertex| {
+            [0, 1, 2]
+                .iter()
+                .any(|&axis| (vertex[axis] - shift[axis]) + shift[axis] != vertex[axis])
+        });
+    let raw = needs_raw.then(|| vertices.to_vec());
+    for vertex in vertices {
+        vertex[0] -= shift[0];
+        vertex[1] -= shift[1];
+        vertex[2] -= shift[2];
+    }
+    raw
+}
+
 impl MeshPreparation {
     pub(super) fn new(mesh: &ProjectMesh, component: Transform3d, key: i32) -> Self {
         Self {
@@ -34,18 +50,26 @@ impl ProjectVolume {
         [x, y, z]
     }
 
+    pub(crate) fn init_mesh_center_shift(&self) -> [f64; 3] {
+        let Point3d { x, y, z } = self.mesh_preparation.init_shift;
+        [x, y, z]
+    }
+
     pub(in crate::project) fn mesh_sharing_key(&self) -> u32 {
         self.mesh_preparation.key as u32
     }
 }
 
 pub(crate) fn materialize_meshes(objects: &mut [ProjectObject]) {
-    // Importer m_objects is an ordered map; output/build order is independent.
+    // Split copies are generated first (bbs_3mf.cpp:2177), then the ordered
+    // map m_objects; output/build order is independent.
     let mut order = (0..objects.len()).collect::<Vec<_>>();
-    order.sort_by(|&a, &b| {
-        (objects[a].source_model_path(), objects[a].id())
-            .cmp(&(objects[b].source_model_path(), objects[b].id()))
-    });
+    // `None` keeps the copies first, in their creation order.
+    let key = |index: usize| {
+        let object = &objects[index];
+        (!object.is_split_copy()).then(|| (object.source_model_path(), object.id()))
+    };
+    order.sort_by(|&a, &b| key(a).cmp(&key(b)));
     let mut owners = BTreeMap::new();
     for index in order {
         for volume in &mut objects[index].volumes {

@@ -153,7 +153,9 @@ pub use project_slice::{
 };
 
 pub use options::{LexicalError, cli_int_vector_element, nil_sentinel_serialization_error};
-pub use plater::{GroundFace, GroundFaceOutcome};
+pub use plater::{
+    GroundFace, GroundFaceOutcome, OrientationCost, OrientationDiagnostic, OrientationReport,
+};
 pub use profiles::Placement;
 pub use profiles::{
     AmsNoticeCode, AmsSyncMode, AmsSyncProject, AmsSyncRequest, AmsSyncResult, AmsSyncState,

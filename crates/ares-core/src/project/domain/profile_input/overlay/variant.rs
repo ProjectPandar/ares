@@ -62,8 +62,16 @@ impl<'a> SparseVariants<'a> {
         }
         let mut values = if key == "filament_extruder_variant" {
             variants.clone()
+        } else if let Some(value) = embedded.get(key) {
+            Self::raw_values(Some(value))
+        } else if self
+            .slots
+            .iter()
+            .any(|slot| slot.loaded.is_some_and(|loaded| loaded.contains_key(key)))
+        {
+            vec![Self::default_value(key); Self::missing_default_len(embedded)]
         } else {
-            Self::raw_values(embedded.get(key))
+            Vec::new()
         };
         let mut shift = 0isize;
         for slot in &self.slots {
@@ -91,6 +99,40 @@ impl<'a> SparseVariants<'a> {
                     .collect()
             })
             .unwrap_or_default()
+    }
+
+    fn missing_default_len(embedded: &ProjectSettingsRaw) -> usize {
+        let Some(value) = embedded.get("filament_self_index") else {
+            return 1;
+        };
+        let Some(ids) = (0..value.len())
+            .map(|index| value.element(index)?.token()?.parse::<i64>().ok())
+            .collect::<Option<Vec<_>>>()
+        else {
+            return 1;
+        };
+        let Some(maximum) = ids.iter().copied().max() else {
+            return 1;
+        };
+        if maximum > 0 && maximum < ids.len() as i64 {
+            ids.len()
+        } else {
+            1
+        }
+    }
+
+    fn default_value(key: &str) -> RawConfigValue {
+        let definition = crate::options::registry::option_definition(key)
+            .expect("per-variant options have definitions");
+        let decoded = crate::options::json_deserialize::decode(
+            definition.kind,
+            definition.default_wire_value,
+        )
+        .expect("per-variant option defaults decode");
+        match decoded {
+            RawConfigValue::List(mut values) => values.remove(0),
+            value => value,
+        }
     }
 
     fn apply_loaded_slot(

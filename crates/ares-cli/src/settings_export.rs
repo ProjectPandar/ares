@@ -1,12 +1,14 @@
 use std::{
     fs, io,
-    io::Write,
     path::{Path, PathBuf},
 };
 
 use ares_core::{
     CliPresetProject, ConfigOverrides, LoadSettingsRequest, SettingsArrange, SliceError,
 };
+
+mod write;
+pub(super) use write::write;
 
 use crate::{
     args::{Action, DirectSliceArgs},
@@ -33,7 +35,7 @@ pub(super) fn prepare(
     let request = saved_export(args, report, overrides);
     let document = export_json(&request, None, None, false, (None, None)).map(|(json, _)| json);
     if args.actions.before_slice(Action::ExportSettings) {
-        write(destination, &document?)?;
+        write(destination, &document?, Some(&args.diagnostics))?;
         Ok(None)
     } else {
         Ok(Some((destination.to_owned(), document)))
@@ -48,19 +50,21 @@ pub(super) fn prepare_plates(
     let Some(destination) = args.export_settings else {
         return Ok(None);
     };
-    let request = saved_export_from_plates(args, report, overrides);
-    let document = export_json(&request, None, None, false, (None, None)).map(|(json, _)| json);
+    let document = {
+        let request = saved_export_from_plates(args, report, overrides);
+        export_json(&request, None, None, false, (None, None)).map(|(json, _)| json)
+    };
     if args.export_before_slice {
-        write(destination, &document?)?;
+        write(destination, &document?, args.diagnostics.as_deref())?;
         Ok(None)
     } else {
         Ok(Some((destination.to_owned(), document)))
     }
 }
 
-pub(super) fn finish(pending: Pending) -> Result<(), CliFailure> {
+pub(super) fn finish(pending: Pending, log: Option<&DiagnosticLog>) -> Result<(), CliFailure> {
     if let Some((destination, document)) = pending {
-        write(&destination, &document?)?;
+        write(&destination, &document?, log)?;
     }
     Ok(())
 }
@@ -128,7 +132,7 @@ pub(super) fn run(
     pipe.loading_finished();
     crate::direct_stl::repetitions::admit(args, &report)
         .map_err(|failure| failure.with_upward_report(upward.clone()))?;
-    write(destination, &json)?;
+    crate::direct_stl::export_settings::write_oriented(args, destination, &json)?;
     #[cfg(target_os = "linux")]
     crate::result_json::write_action_result(
         &report,
@@ -155,7 +159,12 @@ fn export_json(
         Some(project) => project,
         None => {
             let project = fs::read(request.input)?;
-            CliPresetProject::open_3mf(project, request.allow_newer_file).map_err(|error| {
+            CliPresetProject::open_3mf(
+                project,
+                request.allow_newer_file,
+                &request.input.to_string_lossy(),
+            )
+            .map_err(|error| {
                 if matches!(
                     error,
                     SliceError::FileVersionNotSupported | SliceError::ModelRead(_)
@@ -183,7 +192,8 @@ fn export_json(
     let context = request
         .actions
         .context(ares_core::SlicerContext::new(0))
-        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
+        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
+        .with_orientation_diagnostic(&crate::orientation::print);
     let post_process = opened
         .check_post_process(&context)
         .map_err(io::Error::other);
@@ -313,20 +323,18 @@ fn export_explicit(
     mut log: Option<&mut DiagnosticLog>,
     warnings: Option<&mut crate::PositionalWarnings>,
 ) -> Result<Vec<u8>, CliFailure> {
-    let files = {
-        let mut ctx = crate::preset_sources::PresetReadContext::new(
-            request.datadir,
-            request.report,
-            log.as_deref_mut(),
-            warnings,
-        );
-        ExportPresets::load(
-            request.datadir,
-            request.load_settings.as_deref().unwrap_or_default(),
-            request.load_filaments.as_deref().unwrap_or_default(),
-            &mut ctx,
-        )?
-    };
+    let mut ctx = crate::preset_sources::PresetReadContext::new(
+        request.datadir,
+        request.report,
+        log.as_deref_mut(),
+        warnings,
+    );
+    let files = ExportPresets::load(
+        request.datadir,
+        request.load_settings.as_deref().unwrap_or_default(),
+        request.load_filaments.as_deref().unwrap_or_default(),
+        &mut ctx,
+    )?;
     let settings = as_load_settings_files(&files.settings);
     let filaments = as_load_settings_files(&files.filaments);
     let load_request = files.request(&settings, &filaments, request.overrides);
@@ -365,20 +373,4 @@ fn export_explicit(
         log.bed_reduction(old, new);
     }
     Ok(json)
-}
-
-pub(super) fn write(destination: &Path, json: &[u8]) -> Result<(), CliFailure> {
-    if destination == Path::new("-") {
-        io::stdout().lock().write_all(json)?;
-    } else {
-        // ConfigBase::save_to_json serializes before replacing the destination.
-        let parent = destination
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-            .unwrap_or_else(|| Path::new("."));
-        let mut file = tempfile::NamedTempFile::new_in(parent)?;
-        file.write_all(json)?;
-        file.persist(destination).map_err(|error| error.error)?;
-    }
-    Ok(())
 }

@@ -24,7 +24,8 @@ pub(super) fn run(
     let report = output.join("result.json");
     #[cfg(target_os = "linux")]
     let upward = crate::compatible_machine::admitted_upward(admission)?;
-    let (project, sources) = crate::inspect_load::load(&mut args, output, admission)?;
+    let orient = crate::orientation::diagnostic(args.orient == Some(1));
+    let (project, sources) = crate::inspect_load::load(&mut args, output, admission, orient)?;
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
     crate::direct_stl::repetitions::admit(&mut args, &output.join("result.json"))?;

@@ -54,7 +54,7 @@ pub(crate) fn saved_export(
     input: &[u8],
     presets: Option<&crate::LoadSettingsRequest<'_>>,
     input_path: &str,
-    options: SavedStlExportOptions,
+    options: SavedStlExportOptions<'_>,
 ) -> Result<Vec<Mesh>, SliceError> {
     let project = load_project(input, presets, input_path)?;
     saved_export_from_project(project, input_path, options)
@@ -63,11 +63,15 @@ pub(crate) fn saved_export(
 pub(crate) fn saved_export_from_project(
     mut project: crate::Project,
     input_path: &str,
-    options: SavedStlExportOptions,
+    options: SavedStlExportOptions<'_>,
 ) -> Result<Vec<Mesh>, SliceError> {
     project = project.recenter_cli_once(None, false)?;
     if project.objects().is_empty() {
         return Err(invalid(EMPTY_MESSAGE));
+    }
+    // OrcaSlicer.cpp:1967-1979 grounds the objects of a third-party file at load.
+    if !project.documents().bbl_family_3mf {
+        project.ensure_import_objects_on_bed();
     }
     // OrcaSlicer.cpp:4276–4284 validates before export transforms.
     project
@@ -81,8 +85,8 @@ pub(crate) fn saved_export_from_project(
     if options.repair {
         project.repair_volumes()?;
     }
-    if options.orient {
-        crate::plater::apply_cli_orientation(&mut project, None)?;
+    if options.orient.is_some() {
+        crate::plater::apply_cli_orientation(&mut project, None, options.orient)?;
     }
     if options.arrange {
         let overrides = crate::ConfigOverrides::default();
@@ -122,7 +126,12 @@ fn load_project(
         )
         .map(|(project, _)| project)
     } else {
-        crate::project::load_project_named(input, filename)
+        crate::project::load_project_with_preparation(
+            input,
+            &crate::ConfigOverrides::default(),
+            filename,
+        )
+        .map(|(project, _)| project)
     }
 }
 

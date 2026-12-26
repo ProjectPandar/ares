@@ -90,7 +90,7 @@ impl DirectSliceArgs {
             return false;
         }
         let selected_project = plate >= 0
-            && matches!(self.inputs.as_slice(), [input] if input.extension().is_some_and(|ext| ext == "3mf"));
+            && matches!(self.inputs.as_slice(), [input] if crate::input_extension(input).as_deref() == Some("3mf"));
         !selected_project || self.convert_unit || self.mtcpp.is_some() || self.arrange.requested()
     }
 }
@@ -170,6 +170,7 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
     if cli.command.is_none()
         && args.export_3mf.is_none()
         && !args.export_stl
+        && !args.info
         && args.orient.is_some()
         && args.selection.is_none()
         && !(matches!(args.orient, Some(0 | 1)) && saved_project_slice)
@@ -373,7 +374,7 @@ fn supports_stl_transforms(args: &DirectSliceArgs) -> bool {
 
 pub(crate) fn supports_saved_slice(args: &DirectSliceArgs) -> bool {
     args.selection.is_some_and(|plate| plate >= 0)
-        && matches!(args.inputs.as_slice(), [input] if input.extension().is_some_and(|ext| ext == "3mf"))
+        && matches!(args.inputs.as_slice(), [input] if crate::input_extension(input).as_deref() == Some("3mf"))
         && args.outputdir.is_some()
         && args.export_3mf.is_none()
         && args.export_settings.is_none()

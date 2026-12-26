@@ -43,6 +43,15 @@ impl CliFailure {
             );
         }
         if matches!(error, ares_core::SliceError::ModelRead(_))
+            && let Some(input) = crate::project_checks::unreadable_stl(inputs)
+        {
+            return Self::invalid_model_input(
+                input,
+                #[cfg(target_os = "linux")]
+                report,
+            );
+        }
+        if matches!(error, ares_core::SliceError::ModelRead(_))
             && let [input] = inputs
             && matches!(
                 crate::input_extension(input).as_deref(),

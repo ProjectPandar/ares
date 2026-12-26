@@ -44,7 +44,7 @@ pub(super) fn load_with_profile_preparation(
         super::ProjectInput::Assembly(assembly) => match &assembly.source {
             crate::project::assembly::AssemblySource::Archive(file) => {
                 let (mut loaded, preparation) = Project::from_3mf_with_profiles(
-                    (file.bytes, None),
+                    (file.bytes, file.path, None),
                     selected,
                     project.overrides,
                     (None, project.edits),
@@ -104,7 +104,7 @@ pub(super) fn load_with_profile_preparation(
             if crate::InputFormat::detect(bytes) == crate::InputFormat::ThreeMf =>
         {
             Project::from_3mf_with_profiles(
-                (bytes, loaded),
+                (bytes, project.filename, loaded),
                 selected,
                 project.overrides,
                 (project.plate, project.edits),
@@ -285,7 +285,11 @@ pub(super) fn load_profile_slice(
         loaded.remove_custom_plate_gcodes();
     }
     if project.orient && !orient_in_load {
-        crate::plater::apply_cli_orientation(&mut loaded, project.plate)?;
+        crate::plater::apply_cli_orientation(
+            &mut loaded,
+            project.plate,
+            project.orientation_diagnostic,
+        )?;
     }
     let (mut loaded, arranged_without_rotations) = load_helpers::arrange_profile_loaded(
         loaded,
