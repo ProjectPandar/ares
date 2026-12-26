@@ -124,7 +124,10 @@ fn export_json(
             .map_err(|error| {
                 if matches!(
                     error,
-                    SliceError::FileVersionNotSupported | SliceError::ModelRead(_)
+                    SliceError::FileVersionNotSupported
+                        | SliceError::ModelRead(_)
+                        | SliceError::ModelConfigParse(_)
+                        | SliceError::EmbeddedPresetIni(_)
                 ) {
                     CliFailure::positional_project_load_error(
                         error,

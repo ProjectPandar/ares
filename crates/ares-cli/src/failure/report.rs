@@ -169,8 +169,11 @@ impl CliFailure {
         }))
     }
 
-    pub(crate) fn custom_gcode_xml_detail(error: &ares_core::SliceError) -> Option<&str> {
+    pub(crate) fn model_import_detail(error: &ares_core::SliceError) -> Option<&str> {
         match error {
+            ares_core::SliceError::EmbeddedPresetIni(detail)
+            | ares_core::SliceError::ModelConfigParse(detail) => Some(detail.as_str()),
+            ares_core::SliceError::ModelRead(inner) => Self::model_import_detail(inner),
             ares_core::SliceError::InvalidInput(message) => {
                 message.strip_prefix("invalid project custom G-codes per layer XML: ")
             }
@@ -184,7 +187,7 @@ impl CliFailure {
         output: &Path,
         #[cfg(target_os = "linux")] plate: u32,
     ) -> Self {
-        if let Some(detail) = Self::custom_gcode_xml_detail(&error) {
+        if let Some(detail) = Self::model_import_detail(&error) {
             return Self::invalid_model_input_detail(
                 input,
                 #[cfg(target_os = "linux")]
