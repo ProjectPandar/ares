@@ -21,16 +21,6 @@ pub(super) fn slice_selection(
     output: &Path,
 ) -> Result<u32, (CliFailure, Option<i32>)> {
     if args.selection.is_some() && args.datadir.is_some() {
-        if args.selection != Some(0) || !selects_single_stl(args) {
-            return Err((
-                io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    "--datadir requires a saved 3MF project or a single STL with --slice 0 and explicit presets",
-                )
-                .into(),
-                None,
-            ));
-        }
         crate::data_dir::ensure(args.datadir.as_deref());
     }
     #[cfg(not(target_os = "linux"))]
