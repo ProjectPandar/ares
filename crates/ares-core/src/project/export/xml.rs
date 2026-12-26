@@ -248,6 +248,9 @@ pub(super) fn filament_sequence(members: &[SlicedMembers], count: usize) -> Vec<
 }
 
 pub(super) fn slice_info_many(members: &[SlicedMembers]) -> String {
+    if members.is_empty() {
+        return slice_info_header();
+    }
     if members.len() == 1 {
         return String::from_utf8(members[0].slice_info.clone()).unwrap();
     }

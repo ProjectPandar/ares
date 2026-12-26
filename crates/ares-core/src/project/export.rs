@@ -272,10 +272,13 @@ fn write_package(
             paths.push(path.clone());
             entries.push((path, member.gcode));
         }
-        entries.push((
-            "Metadata/_rels/model_settings.config.rels".to_owned(),
-            xml::gcode_relationship(paths.iter().map(String::as_str)).into_bytes(),
-        ));
+        // bbs_3mf.cpp:7121-7123: _add_relationships_file_to_archive skips the rels file when targets is empty.
+        if !paths.is_empty() {
+            entries.push((
+                "Metadata/_rels/model_settings.config.rels".to_owned(),
+                xml::gcode_relationship(paths.iter().map(String::as_str)).into_bytes(),
+            ));
+        }
         (slice_info, filament_sequence)
     } else if let Some(scene) = scene {
         (
