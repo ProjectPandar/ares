@@ -20,14 +20,14 @@ All line references are to OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f0
 ## Ares destination boundary
 
 - `crates/ares-core/src/options/flush_matrix/context.rs`:
-  `PreparationContext::capture_for_project(raw, bbl_family_3mf, overrides)`
-  reads `nozzle_diameter` and `nozzle_volume_type` from `raw` only when
+  `PreparationContext::capture(raw, overrides, bbl_family_3mf)` reads
+  `nozzle_diameter` and `nozzle_volume_type` from `raw` only when
   `bbl_family_3mf` is true, and otherwise initializes `current_nozzle_count = 1`
-  and `current_volume_types = [Standard]`. Saved-project loaders (`project/load.rs`,
-  `project/domain/import_slice.rs`, `project_slice/source/load.rs`,
-  `project_slice/profile_entry/load_helpers.rs`, `project_slice/inspect_project.rs`,
-  `project/export/geometry/load/build.rs`, `project/export_stl/geometry/saved.rs`)
-  route through `capture_for_project`.
+  and `current_volume_types = [Standard]` via `without_saved_project`.
+  Saved-project loaders (`project/load.rs`, `project/domain/import_slice.rs`,
+  `project_slice/source/load.rs`, `project_slice/profile_entry/load_helpers.rs`,
+  `project_slice/inspect_project.rs`, `project/export/geometry/load/build.rs`,
+  `project/export_stl/geometry/saved.rs`) pass `bbl_family_3mf`.
 - `crates/ares-core/src/options/flush_matrix/preparation.rs`: adds
   `context.current_nozzle_count == new_nozzle_count` to the malformed-matrix
   decline guard (`requires_dataset && malformed_supplied && has_variant_without_type && context.current_nozzle_count == new_nozzle_count`),
