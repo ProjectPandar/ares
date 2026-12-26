@@ -34,7 +34,7 @@ pub(super) fn has_top_level_then(condition: &str) -> bool {
 pub(super) fn evaluate_block(
     body: &str,
     config: &mut Config,
-    filament: usize,
+    filament: &mut usize,
 ) -> Result<String, PathError> {
     let (statements, rest) = parse_statements(body, &[]).map_err(PathError::Other)?;
     if !rest.trim_start().is_empty() {

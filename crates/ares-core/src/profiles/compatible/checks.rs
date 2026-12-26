@@ -192,7 +192,7 @@ pub(super) fn compatible_with_printer(
         .unwrap_or_default();
     if !has_list && !condition.is_empty() {
         // Preset.cpp:830-836: a parse/eval error keeps the preset compatible.
-        return match evaluate(condition, &printer.config, 0) {
+        return match evaluate(condition, &printer.config, &mut 0) {
             Ok(value) => value.as_bool(),
             Err(message) => {
                 diagnostics.push(CompatibilityDiagnostic {
@@ -237,7 +237,7 @@ pub(super) fn compatible_with_print(
         .as_deref()
         .unwrap_or_default();
     if !has_list && !condition.is_empty() {
-        return match evaluate(condition, &process.config, 0) {
+        return match evaluate(condition, &process.config, &mut 0) {
             Ok(value) => value.as_bool(),
             Err(message) => {
                 diagnostics.push(CompatibilityDiagnostic {

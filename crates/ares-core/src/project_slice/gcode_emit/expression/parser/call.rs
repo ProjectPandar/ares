@@ -23,6 +23,11 @@ impl Parser<'_> {
         if name == "one_of" {
             return Ok(Operand::plain(Value::Bool(self.one_of()?), start));
         }
+        // PlaceholderParser.cpp:1871-1879,2484: `filament_change(expr)` updates
+        // the current filament index for this template invocation and emits "".
+        if name == "filament_change" {
+            return self.filament_change(start);
+        }
         // PlaceholderParser.cpp:1687,2333: size takes an unindexed
         // vector variable, not a scalar or an arbitrary expression.
         if name == "size" {
@@ -62,6 +67,23 @@ impl Parser<'_> {
             }
         };
         Ok(Operand::plain(value, start))
+    }
+
+    fn filament_change(&mut self, start: usize) -> Result<Operand, String> {
+        let param = self.parse_or()?;
+        if !self.take(Token::Right) {
+            return Err("expected closing parenthesis".to_owned());
+        }
+        if self.suppressed == 0 {
+            self.reject_deferred(&[&param])?;
+            let id = match param.value.scalar() {
+                Value::Integer(value) => *value as usize,
+                Value::Number(value) => (*value as i32) as usize,
+                _ => return Err(self.fail((param.start, "Not a numeric type."))),
+            };
+            *self.filament = id;
+        }
+        Ok(Operand::plain(Value::String(String::new()), start))
     }
 
     fn empty(&mut self) -> Result<Value, String> {
