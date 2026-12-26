@@ -41,5 +41,17 @@ pub(super) fn filament_slot(
         .get(key)
         .and_then(|value| value.element(index).or_else(|| value.element(0)))
         .cloned()
+        .or_else(|| {
+            // `OrcaSlicer.cpp:3293-3301`: `CLI::run` overlays `--load-filaments`
+            // onto `FullPrintConfig::defaults()`, so omitted slots retain the
+            // registered option's default element rather than `null`.
+            let definition = crate::options::registry::option_definition(key)?;
+            let decoded = crate::options::json_deserialize::decode(
+                definition.kind,
+                definition.default_wire_value,
+            )
+            .ok()?;
+            decoded.element(0).cloned()
+        })
         .unwrap_or(RawConfigValue::Null))
 }
