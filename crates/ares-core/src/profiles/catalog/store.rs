@@ -236,7 +236,7 @@ impl Catalog {
                 document.name
             )));
         };
-        if document.instantiation.as_deref() != Some("false") {
+        if self.direct_imports || document.instantiation.as_deref() != Some("false") {
             let Entry::Vacant(selectable) = self.selectable.entry((kind, identity)) else {
                 return Err(invalid(format!(
                     "ambiguous selectable profile {}",

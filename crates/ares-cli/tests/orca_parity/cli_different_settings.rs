@@ -287,3 +287,6 @@ fn export_settings_keeps_user_printer_connection_keys() {
     let (settings, filaments) = case.files(true);
     case.export_settings(&settings, &filaments, SAVED);
 }
+
+#[path = "cli_different_settings/normalized_fdm.rs"]
+mod normalized_fdm;

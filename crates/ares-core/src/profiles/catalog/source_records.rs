@@ -57,6 +57,12 @@ impl LoadedPresetSources {
         self.catalog.mark_source_manifest(identity);
     }
 
+    /// `OrcaSlicer.cpp:2084-2135`: absorb resolved user records from an isolated
+    /// `--datadir` bundle without merging its vendor catalog into the system resolver.
+    pub fn extend_loaded(&mut self, other: Self) {
+        self.loaded.extend(other.loaded);
+    }
+
     /// `Preset.cpp:2032–2115`: resolve one directory against previously loaded collections.
     pub fn add_user_collection(
         &mut self,

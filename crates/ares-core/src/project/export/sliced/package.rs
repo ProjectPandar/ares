@@ -23,10 +23,11 @@ pub(super) fn write_sliced_3mf_package(
         plate_settings,
         custom_gcodes,
         plate_count,
+        clear_unarranged_plate_instances,
     }: PackageOptions<'_>,
     extras: SavedArchiveExtras,
 ) -> Result<Vec<u8>, SliceError> {
-    let archive = processed
+    let mut archive = processed
         .archive
         .take()
         .ok_or_else(|| invalid("sliced export requires captured plate data"))?;
@@ -52,6 +53,9 @@ pub(super) fn write_sliced_3mf_package(
         }
     }
     let arranged = placement == CliPlatePlacement::Arranged;
+    if clear_unarranged_plate_instances && !arranged {
+        archive.plate_instances.clear();
+    }
     let previews = PlateImages::keep(
         extras.previews,
         1,
