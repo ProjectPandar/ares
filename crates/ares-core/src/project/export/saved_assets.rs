@@ -14,7 +14,7 @@ use crate::{Project, SliceError};
 mod images;
 mod preview;
 mod unsliced;
-pub(super) use images::{ImageChanges, PlateImages, PlatePreviews};
+pub(super) use images::{ImageChanges, PlateImages, PlatePreviews, PreviewSlot};
 pub(super) use unsliced::{drop_unreachable_splits, unsliced_admitted};
 
 pub(super) const AUXILIARY_COVER: &str = "Auxiliaries/.thumbnails/thumbnail_3mf.png";
@@ -103,37 +103,24 @@ pub(super) fn load(
     mut additional: Vec<PackagePath>,
 ) -> Result<SavedArchiveExtras, SliceError> {
     let unsupported = || deferred("additional saved archive members");
-    let partial_previews = || deferred("incomplete saved plate previews");
-    // The plates with images. A plate may point to files numbered for a different plate
-    // (bbs_3mf.cpp:2452–2458).
+    // The plates with images. Each of the four preview keys is read independently and may
+    // point to any archive path or be absent (`bbs_3mf.cpp:2452-2462,4714-4729`).
     let mut owners = Vec::new();
     let records = &project.documents().model_settings.plates;
     for record in records {
         let Some(plate) = super::package::plate_id(record) else {
             continue;
         };
-        let mut referenced = [None; 4];
+        let mut paths = [None; 4];
         for field in &record.metadata {
-            if let Some(index) = PREVIEW_KEYS.iter().position(|key| *key == field.key)
-                && referenced[index].replace(field.value.as_str()).is_some()
-            {
-                return Err(partial_previews());
+            if let Some(index) = PREVIEW_KEYS.iter().position(|key| *key == field.key) {
+                paths[index] = (!field.value.is_empty()).then_some(field.value.as_str());
             }
         }
-        if referenced.iter().flatten().all(|path| path.is_empty()) {
+        if paths.iter().all(Option::is_none) {
             continue;
         }
-        let source = referenced[0]
-            .and_then(preview_index)
-            .ok_or_else(partial_previews)?;
-        if !referenced
-            .into_iter()
-            .zip(preview_paths(source))
-            .all(|(input, expected)| input == Some(expected.as_str()))
-        {
-            return Err(partial_previews());
-        }
-        owners.push((plate, source));
+        owners.push((plate, paths));
     }
     additional.sort_unstable_by_key(|path| archive.entry_index(path));
     let mut images = BTreeMap::new();
@@ -143,7 +130,7 @@ pub(super) fn load(
         let name = archive.entry_name(&path)?;
         if owners
             .iter()
-            .any(|&(_, source)| preview_paths(source).contains(&name))
+            .any(|(_, paths)| paths.iter().flatten().any(|expected| *expected == name))
         {
             images.insert(name, read_nonempty(archive, &path)?);
         } else if preview_index(&name.replace("_small.png", ".png")).is_some() {
@@ -176,19 +163,15 @@ pub(super) fn load(
     let previews = owners
         .into_iter()
         // Arranging can leave fewer plates than the file has.
-        .filter(|&(id, _)| project.plates().iter().any(|plate| plate.id() == id))
-        .map(|(plate, source)| {
-            let [Some(primary), Some(no_light), Some(top), Some(pick)] =
-                preview_paths(source).map(|path| images.get(&path).cloned())
-            else {
-                return Err(partial_previews());
-            };
-            Ok(PlatePreviews {
-                plate,
-                files: [primary, no_light, top, pick],
-            })
+        .filter(|(id, _)| project.plates().iter().any(|plate| plate.id() == *id))
+        .map(|(plate, paths)| PlatePreviews {
+            plate,
+            files: paths.map(|path| PreviewSlot {
+                recorded: path.is_some(),
+                bytes: path.and_then(|path| images.get(path).cloned()),
+            }),
         })
-        .collect::<Result<_, SliceError>>()?;
+        .collect();
     Ok(SavedArchiveExtras {
         previews,
         auxiliary: auxiliary.into_iter().map(|(_, member)| member).collect(),

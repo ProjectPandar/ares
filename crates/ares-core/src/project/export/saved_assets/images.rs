@@ -1,10 +1,24 @@
 use super::{PREVIEW_KEYS, preview, preview_paths, small_preview};
 use crate::SliceError;
 
+/// One preview slot on a plate (`bbs_3mf.cpp:2452-2456,6583-6626,8542-8564`).
+/// Archive writes require existing bytes; `no_light`/`top`/`pick` XML keys are emitted
+/// whenever the plate record named a non-empty path (`recorded`).
+pub(in crate::project::export) struct PreviewSlot {
+    pub(super) recorded: bool,
+    pub(super) bytes: Option<Vec<u8>>,
+}
+
 /// The stored images of one plate: primary, no light, top and pick.
 pub(in crate::project::export) struct PlatePreviews {
     pub(super) plate: u32,
-    pub(super) files: [Vec<u8>; 4],
+    pub(super) files: [PreviewSlot; 4],
+}
+
+impl PlatePreviews {
+    fn is_complete(&self) -> bool {
+        self.files.iter().all(|slot| slot.bytes.is_some())
+    }
 }
 
 /// What decides which images Native keeps (`OrcaSlicer.cpp:1786-1788,3917,5268-5343,7429-7503`).
@@ -47,9 +61,11 @@ impl PlateImages {
         let dropped = changes.arranged || changes.recoloured;
         let encoded = primary
             && !dropped
-            && (1..=plate_count as u32)
-                .filter(|&id| sliced(id))
-                .all(|id| plates.iter().any(|images| images.plate == id));
+            && (1..=plate_count as u32).filter(|&id| sliced(id)).all(|id| {
+                plates
+                    .iter()
+                    .any(|images| images.plate == id && images.is_complete())
+            });
         plates.retain(|images| {
             if sliced(images.plate) {
                 !dropped
@@ -68,32 +84,47 @@ impl PlateImages {
     /// The plate whose primary image is the package cover, and whether it has a small copy.
     pub fn cover(&self) -> Option<(u32, bool)> {
         let cover = self.selected.unwrap_or(1);
-        (self.primary && self.plates.iter().any(|images| images.plate == cover))
-            .then_some((cover, self.encoded))
+        let has_primary = self
+            .plates
+            .iter()
+            .any(|images| images.plate == cover && images.files[0].bytes.is_some());
+        (self.primary && has_primary).then_some((cover, self.encoded))
     }
 
     pub fn is_one_plate(&self) -> bool {
         self.selected.is_some()
     }
 
-    /// The image keys and paths in the record of a plate.
+    /// The image keys and paths in the record of a plate (`bbs_3mf.cpp:8542-8564`).
     pub fn records(&self, plate: u32) -> impl Iterator<Item = (&'static str, String)> {
-        let stored = self.plates.iter().any(|images| images.plate == plate);
+        let stored = self.plates.iter().find(|images| images.plate == plate);
         PREVIEW_KEYS
             .into_iter()
             .zip(preview_paths(plate))
-            .skip(usize::from(!self.primary))
-            .filter(move |_| stored)
+            .enumerate()
+            .filter_map(move |(slot, (key, path))| {
+                let entry = &stored?.files[slot];
+                let emit = if slot == 0 {
+                    self.primary && entry.bytes.is_some()
+                } else {
+                    entry.recorded
+                };
+                emit.then_some((key, path))
+            })
     }
 
     /// `bbs_3mf.cpp:6530-6634`: the encoded images of all plates come before the copied files.
     pub fn write(self, entries: &mut Vec<(String, Vec<u8>)>) -> Result<(), SliceError> {
         if self.encoded {
-            for images in &self.plates {
-                let [primary, ..] = preview_paths(images.plate);
-                let (image, small) = preview::regenerate(&images.files[0])?;
+            for (plate, primary_bytes) in self
+                .plates
+                .iter()
+                .filter_map(|images| Some((images.plate, images.files[0].bytes.as_deref()?)))
+            {
+                let [primary, ..] = preview_paths(plate);
+                let (image, small) = preview::regenerate(primary_bytes)?;
                 entries.push((primary, image));
-                entries.push((small_preview(images.plate), small));
+                entries.push((small_preview(plate), small));
             }
         }
         let copied = usize::from(self.encoded || !self.primary);
@@ -102,7 +133,8 @@ impl PlateImages {
                 preview_paths(images.plate)
                     .into_iter()
                     .zip(images.files)
-                    .skip(copied),
+                    .skip(copied)
+                    .filter_map(|(path, slot)| Some((path, slot.bytes?))),
             );
         }
         Ok(())
