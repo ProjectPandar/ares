@@ -5,7 +5,8 @@ use ares_core::{
     },
 };
 use ares_vgcode::{
-    DUMMY_COLOR, GCodeExtrusionRole, GCodeInputData, MoveType, OptionType, PathVertex, ViewerImpl,
+    DUMMY_COLOR_WITH_ALPHA, GCodeExtrusionRole, GCodeInputData, MoveType, OptionType, PathVertex,
+    ViewerImpl,
     convert::{ProcessorConversion, from_processor_result, move_type_counts},
 };
 
@@ -83,10 +84,11 @@ fn path_starts_use_previous_position_and_zero_time() {
         assert_eq!(data.vertices[index].times, [0.0; 2]);
     }
     assert_eq!(data.vertices[9].move_type, MoveType::Retract);
+    // LibVGCodeWrapper.cpp:259-277 renumbers distinct layer_ids consecutively from 0.
     let v = &data.vertices[1];
     assert_eq!(
         (v.gcode_id, v.layer_id, v.extruder_id, v.color_id),
-        (16777217, 2, 1, 3)
+        (16777217, 0, 1, 3)
     );
     assert_eq!(
         (v.width, v.height, v.feedrate, v.fan_speed, v.temperature),
@@ -113,7 +115,11 @@ fn palettes_follow_color_decode_and_minimum_brightness() {
     let data = from_processor_result(&result);
     assert_eq!(
         data.tools_colors,
-        vec![[48; 3], [255, 128, 64], DUMMY_COLOR]
+        vec![
+            [51, 51, 51, 255],
+            [255, 128, 64, 255],
+            DUMMY_COLOR_WITH_ALPHA
+        ]
     );
     assert_eq!(data.color_print_colors, data.tools_colors);
     // Plater.cpp:16927-16946 + GUI_Preview.cpp:680-688: append event colors
@@ -129,13 +135,24 @@ fn palettes_follow_color_decode_and_minimum_brightness() {
     let data = from_processor_result(&result);
     assert_eq!(
         data.color_print_colors,
-        vec![[48; 3], [255, 128, 64], DUMMY_COLOR, [48, 48, 51], [128; 3],]
+        vec![
+            [51, 51, 51, 255],
+            [255, 128, 64, 255],
+            DUMMY_COLOR_WITH_ALPHA,
+            [48, 48, 51, 255],
+            [128, 128, 128, 255],
+        ]
     );
     result.custom_gcode_per_print_z[0].kind = CustomGCodeType::PausePrint;
     let data = from_processor_result(&result);
     assert_eq!(
         data.color_print_colors,
-        vec![[48; 3], [255, 128, 64], DUMMY_COLOR, [128; 3],]
+        vec![
+            [51, 51, 51, 255],
+            [255, 128, 64, 255],
+            DUMMY_COLOR_WITH_ALPHA,
+            [128, 128, 128, 255],
+        ]
     );
     result.custom_gcode_per_print_z.clear();
     let data = from_processor_result(&result);

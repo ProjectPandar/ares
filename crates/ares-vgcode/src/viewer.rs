@@ -4,8 +4,9 @@ use std::collections::BTreeMap;
 
 use crate::extrusion_roles::add_times;
 use crate::{
-    Color, ColorPrint, DUMMY_COLOR, ExtrusionRoles, GCodeExtrusionRole, GCodeInputData, Interval,
-    Layers, MoveType, OptionType, Palette, PathVertex, TimeMode, ViewRange, settings::Settings,
+    ColorPrint, ColorWithAlpha, DUMMY_COLOR_WITH_ALPHA, ExtrusionRoles, GCodeExtrusionRole,
+    GCodeInputData, Interval, Layers, MoveType, OptionType, PaletteWithAlpha, PathVertex, TimeMode,
+    ViewRange, move_type_to_option, settings::Settings,
 };
 
 mod color_print;
@@ -22,8 +23,13 @@ pub use custom_gcode_overview::CustomGCodeOverviewRow;
 pub use custom_gcode_overview::custom_gcode_overview;
 mod enabled;
 mod heights_widths;
+mod layer_colors;
+mod palettes;
+mod queries;
 mod view_range;
 pub use colors::{DEFAULT_EXTRUSION_ROLES_COLORS, DEFAULT_OPTIONS_COLORS};
+pub use layer_colors::LayerColorsState;
+pub use queries::{DEFAULT_BOUNDING_BOX_MOVE_TYPES, DEFAULT_EXTRUSION_BOUNDING_BOX_ROLES};
 
 /// `ViewerImpl` state behind the layer and view ranges: vertices, layers,
 /// visibility settings, the full / enabled / visible `ViewRange`, enabled
@@ -46,11 +52,15 @@ pub struct ViewerImpl {
     monotonic_layers: bool,
     travels_time: [f32; TimeMode::COUNT],
     extrusion_roles: ExtrusionRoles,
-    tool_colors: Palette,
-    color_print_colors: Palette,
+    options: Vec<OptionType>,
+    tool_colors: PaletteWithAlpha,
+    color_print_colors: PaletteWithAlpha,
+    palettes: palettes::ViewerPalettes,
     /// `m_used_extruders`: ordered per-extruder ColorPrint transitions.
     used_extruders: BTreeMap<u8, Vec<ColorPrint>>,
-    vertices_colors: Vec<Color>,
+    vertices_colors: Vec<ColorWithAlpha>,
+    has_translucent_colors: bool,
+    enabled_translucent_segments_count: usize,
     settings_used_for_ranges: Option<Settings>,
     ranges: colors::ColorRanges,
     valid_lines: Vec<bool>,
@@ -60,29 +70,18 @@ pub struct ViewerImpl {
 }
 
 impl ViewerImpl {
-    /// `load` (ViewerImpl.cpp:985-1125): the vertex, layer and view range part.
-    /// Per-vertex `layer_duration` is not populated.
+    /// `load` (ViewerImpl.cpp:985-1230): vertices, layers, per-vertex
+    /// `layer_duration`, and view ranges.
     pub fn load(&mut self, data: GCodeInputData) {
         if data.vertices.is_empty() {
             return;
         }
-        self.layers.reset();
-        self.view_range.reset();
+        self.reset();
         self.vertices = data.vertices;
         self.tool_colors = data.tools_colors;
         self.color_print_colors = data.color_print_colors;
-        self.vertices_colors.clear();
-        self.settings_used_for_ranges = None;
         self.settings.spiral_vase_mode = data.spiral_vase_mode;
-        self.used_extruders.clear();
-        self.total_time = [0.0; TimeMode::COUNT];
-        self.layer_first_vertex.clear();
-        self.layer_start_times.clear();
-        self.monotonic_layers = false;
-        self.travels_time = [0.0; TimeMode::COUNT];
-        self.extrusion_roles.reset();
         let vertices_len = self.vertices.len();
-        self.valid_lines.clear();
         self.valid_lines.reserve(vertices_len);
         let mut total_time = [0.0; TimeMode::COUNT];
         let mut monotonic_layers = true;
@@ -122,6 +121,10 @@ impl ViewerImpl {
             if v.move_type == MoveType::Travel {
                 add_times(&mut self.travels_time, v.times);
             }
+            // ViewerImpl.cpp:1150-1152: record detected options.
+            if let Some(option) = move_type_to_option(v.move_type) {
+                self.options.push(option);
+            }
             if v.move_type != MoveType::Extrude {
                 continue;
             }
@@ -136,13 +139,27 @@ impl ViewerImpl {
                 });
             }
         }
-        // `update_colors` (ViewerImpl.cpp:1265-1273): a tool color up to the
+        // ViewerImpl.cpp:1219-1221: sort and deduplicate detected options.
+        self.options.sort_unstable_by_key(|option| option.index());
+        self.options.dedup();
+        // `update_colors` (ViewerImpl.cpp:1465-1474): a tool color up to the
         // max used extruder id.
         if let Some((&max, _)) = self.used_extruders.last_key_value() {
             let len = self.tool_colors.len().max(usize::from(max) + 1);
-            self.tool_colors.resize(len, DUMMY_COLOR);
+            self.tool_colors.resize(len, DUMMY_COLOR_WITH_ALPHA);
         }
         self.total_time = total_time;
+        // ViewerImpl.cpp:1227-1228: fall back to Normal when active mode has no time.
+        if self.settings.time_mode != TimeMode::Normal
+            && self.total_time[self.settings.time_mode.index()] == 0.0
+        {
+            self.settings.time_mode = TimeMode::Normal;
+        }
+        // ViewerImpl.cpp:1182-1185: populate layer_duration from accumulated layer times.
+        let time_mode = self.settings.time_mode;
+        for v in &mut self.vertices {
+            v.layer_duration = self.layers.get_layer_time(time_mode, v.layer_id as usize);
+        }
         self.finalize_layer_time_caches(vertices_len as u32, total_time);
         self.monotonic_layers = monotonic_layers
             && !self.layers.empty()
@@ -253,10 +270,6 @@ impl ViewerImpl {
         self.used_extruders
             .get(&extruder_id)
             .map_or(&[], Vec::as_slice)
-    }
-
-    pub fn get_tool_colors(&self) -> &Palette {
-        &self.tool_colors
     }
 
     pub fn is_option_visible(&self, option: OptionType) -> bool {

@@ -5,25 +5,8 @@ use ares_vgcode::{
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
-/// View types exposed in `EViewType` order; the tool view is not ported yet.
-const VIEW_TYPES: [ViewType; 16] = [
-    ViewType::Summary,
-    ViewType::FeatureType,
-    ViewType::ColorPrint,
-    ViewType::Speed,
-    ViewType::ActualSpeed,
-    ViewType::Height,
-    ViewType::Width,
-    ViewType::VolumetricFlowRate,
-    ViewType::ActualVolumetricFlowRate,
-    ViewType::LayerTimeLinear,
-    ViewType::LayerTimeLogarithmic,
-    ViewType::FanSpeed,
-    ViewType::Temperature,
-    ViewType::PressureAdvance,
-    ViewType::Acceleration,
-    ViewType::Jerk,
-];
+/// All 17 libvgcode `EViewType` variants in index order (`Types.hpp:78-100`).
+const VIEW_TYPES: [ViewType; ViewType::COUNT] = ViewType::ALL;
 
 fn view_type(name: &str) -> Result<ViewType, JsError> {
     VIEW_TYPES

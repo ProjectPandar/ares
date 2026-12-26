@@ -15,8 +15,14 @@ impl SliceOutput {
         let move_type_counts = counts.to_vec();
         let palettes = (
             data.spiral_vase_mode,
-            data.tools_colors.as_flattened().to_vec(),
-            data.color_print_colors.as_flattened().to_vec(),
+            data.tools_colors
+                .iter()
+                .flat_map(|c| [c[0], c[1], c[2]])
+                .collect(),
+            data.color_print_colors
+                .iter()
+                .flat_map(|c| [c[0], c[1], c[2]])
+                .collect(),
         );
         let mut viewer = ViewerImpl::default();
         viewer.load(data);

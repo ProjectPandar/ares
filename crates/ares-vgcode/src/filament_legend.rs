@@ -73,13 +73,16 @@ pub fn filament_legend(viewer: &ViewerImpl, result: &GCodeProcessorResult) -> Fi
     }
     let rows = used
         .into_iter()
-        .map(|id| FilamentRow {
-            extruder_id: id,
-            color: viewer.get_tool_colors()[usize::from(id)],
-            volumes: shown
-                .iter()
-                .map(|(_, volumes)| volumes.get(usize::from(id)).copied().unwrap_or_default())
-                .collect(),
+        .map(|id| {
+            let color = viewer.get_tool_colors()[usize::from(id)];
+            FilamentRow {
+                extruder_id: id,
+                color: [color[0], color[1], color[2]],
+                volumes: shown
+                    .iter()
+                    .map(|(_, volumes)| volumes.get(usize::from(id)).copied().unwrap_or_default())
+                    .collect(),
+            }
         })
         .collect();
     FilamentLegend {

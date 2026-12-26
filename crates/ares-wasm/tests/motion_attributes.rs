@@ -35,6 +35,7 @@ fn motion_view_types_expose_processor_values_and_ranges() {
             "PressureAdvance",
             "Acceleration",
             "Jerk",
+            "Tool",
         ]
     );
     let at = |move_type, x, pressure_advance, acceleration, jerk| MoveVertex {
