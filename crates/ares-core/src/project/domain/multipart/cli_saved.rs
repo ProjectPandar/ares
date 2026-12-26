@@ -35,15 +35,19 @@ impl Project {
             .collect();
         let mut objects = std::mem::take(&mut project.objects);
         let mut clones = 0;
+        let mut import_extra_ids = 0u32;
         for model in models {
             clones += model.cli_clones();
+            import_extra_ids += model.import_extra_ids();
             model.append(&mut objects);
         }
         // The saved project is the first positional archive (`OrcaSlicer.cpp:1724-1768`);
         // its loaded objects keep their archive roles while appended fresh models
         // receive merged model identifiers.
         let mut labels = ObjectIdCounter::cli_merge(count, &objects, clones, Some(0));
-        labels.add_import_skips(project.import_skipped_ids.last().copied().unwrap_or(0));
+        labels.add_import_skips(
+            project.import_skipped_ids.last().copied().unwrap_or(0) + import_extra_ids,
+        );
         let mut new_identities = Vec::with_capacity(objects.len());
         let mut volume_id = 0;
         for (index, object) in objects.iter_mut().enumerate() {

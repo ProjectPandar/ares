@@ -40,7 +40,7 @@ impl CliModel {
         match self {
             Self::Stl(stl) => stl.repair_volume(),
             Self::Obj(volume, _) | Self::Drc(volume, _) => volume.repair_mesh(&mut HashMap::new()),
-            Self::Amf(objects, _) => repair_objects(objects),
+            Self::Amf(objects, _, _) => repair_objects(objects),
             Self::Plain(project, _) | Self::Saved(project) => project.repair_volumes(),
             Self::Prepared(prepared) => repair_objects(&mut prepared.objects),
         }

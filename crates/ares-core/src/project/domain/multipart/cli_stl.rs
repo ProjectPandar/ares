@@ -10,6 +10,7 @@ mod objects;
 pub struct Prepared {
     pub(in crate::project::domain) objects: Vec<ProjectObject>,
     clones: u32,
+    import_extra_ids: u32,
     slot: Option<OrcaInt>,
     /// Plate presence and count of the plain 3MF these objects come from.
     plates: Option<(bool, usize)>,
@@ -20,7 +21,7 @@ pub struct Prepared {
 pub enum CliModel {
     Stl(Box<ImportedStl>),
     Obj(Box<ProjectVolume>, Option<OrcaInt>),
-    Amf(Vec<ProjectObject>, Option<OrcaInt>),
+    Amf(Vec<ProjectObject>, u32, Option<OrcaInt>),
     Drc(Box<ProjectVolume>, Option<OrcaInt>),
     Plain(Box<Project>, Option<OrcaInt>),
     Saved(Box<Project>),
@@ -57,8 +58,11 @@ impl CliModel {
     }
 
     pub fn amf_with_diagnostic(input: &[u8], name: &str) -> Result<(Self, bool), AmfLoadError> {
-        let (objects, use_inches) = crate::project::amf::read(input, name)?;
-        Ok((Self::Amf(objects, None), use_inches))
+        let loaded = crate::project::amf::read(input, name)?;
+        Ok((
+            Self::Amf(loaded.objects, loaded.import_extra_ids, None),
+            loaded.use_inches,
+        ))
     }
 
     pub fn drc(input: &[u8], name: &str) -> Result<Self, SliceError> {
@@ -132,7 +136,7 @@ impl CliModel {
                 Self::Stl(Box::new(model.with_cli_filament_slot(slot.map(|s| s.0))))
             }
             Self::Obj(volume, _) => Self::Obj(volume, slot),
-            Self::Amf(objects, _) => Self::Amf(objects, slot),
+            Self::Amf(objects, extra_ids, _) => Self::Amf(objects, extra_ids, slot),
             Self::Drc(volume, _) => Self::Drc(volume, slot),
             Self::Plain(project, _) => Self::Plain(project, slot),
             Self::Prepared(prepared) => Self::Prepared(Prepared { slot, ..prepared }),
@@ -144,7 +148,7 @@ impl CliModel {
         match self {
             Self::Stl(stl) => stl.cli_filament_slot.map(|slot| slot.0),
             Self::Obj(_, slot)
-            | Self::Amf(_, slot)
+            | Self::Amf(_, _, slot)
             | Self::Drc(_, slot)
             | Self::Plain(_, slot)
             | Self::Prepared(Prepared { slot, .. }) => slot.map(|slot| slot.0),
@@ -161,10 +165,22 @@ impl CliModel {
         }
     }
 
+    /// Extra `ObjectID`s allocated during AMF import beyond object/volume/instance counts.
+    pub(super) fn import_extra_ids(&self) -> u32 {
+        match self {
+            Self::Amf(_, extra_ids, _)
+            | Self::Prepared(Prepared {
+                import_extra_ids: extra_ids,
+                ..
+            }) => *extra_ids,
+            _ => 0,
+        }
+    }
+
     pub(super) fn append(self, objects: &mut Vec<ProjectObject>) {
         match self {
             Self::Stl(model) => append_stl(*model, objects),
-            Self::Amf(mut model, slot) => {
+            Self::Amf(mut model, _, slot) => {
                 set_cli_filament_slot(&mut model, slot);
                 for object in &mut model {
                     object.ensure_on_bed();
@@ -301,11 +317,14 @@ impl Project {
             }
         }
         let count = models.len() as u32;
+        let single_amf = count == 1 && matches!(models.first(), Some(CliModel::Amf(..)));
         let mut objects = Vec::with_capacity(models.len());
         let mut first_archive = None;
         let mut clones = 0;
+        let mut import_extra_ids = 0u32;
         for (index, model) in models.into_iter().enumerate() {
             clones += model.cli_clones();
+            import_extra_ids += model.import_extra_ids();
             if model.plain_plates().is_some() {
                 first_archive.get_or_insert(index as u32);
             }
@@ -317,13 +336,14 @@ impl Project {
         let single = count == 1 && clones == 0;
         let mut labels = if count == 1 {
             let mut labels = ObjectIdCounter::model_read();
+            labels.add_import_skips(import_extra_ids);
             objects[..if single { objects.len() } else { 1 }]
                 .iter()
                 .for_each(|object| labels.add_object_volumes(object.volumes.len()));
             labels
         } else {
             let mut labels = ObjectIdCounter::cli_merge(count, &objects, clones, first_archive);
-            labels.add_import_skips(split_copies.saturating_mul(4));
+            labels.add_import_skips(split_copies.saturating_mul(4) + import_extra_ids);
             labels
         };
         let mut instances = Vec::with_capacity(objects.len());
@@ -341,7 +361,7 @@ impl Project {
             }
             for (i, instance) in object.instances.iter_mut().enumerate() {
                 let first = read_first && i == 0;
-                let label = labels.instance_label(instance, first);
+                let label = labels.instance_label(instance, single && single_amf, first);
                 let identity = [object.id, i as u32, label];
                 *instance = ProjectInstance::new(
                     identity,

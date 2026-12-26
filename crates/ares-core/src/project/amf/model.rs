@@ -1,7 +1,10 @@
 use std::collections::BTreeMap;
 
-use super::instance::Instance;
-use crate::{ProjectInstance, ProjectObject, ProjectVolume, Transform3d};
+use super::{AmfRead, instance::Instance};
+use crate::{
+    ProjectInstance, ProjectObject, ProjectVolume, Transform3d,
+    project::domain::object_id::ObjectIdCounter,
+};
 
 pub(super) struct Volume {
     pub(super) name: String,
@@ -29,18 +32,24 @@ impl Default for InstanceEntry {
 
 pub(super) struct Document {
     pub(super) objects: Vec<Object>,
+    pub(super) materials: usize,
     pub(super) instances: BTreeMap<String, InstanceEntry>,
     pub(super) use_inches: bool,
 }
 
 impl Document {
-    /// `AMFParserContext::endDocument` and `Model::add_default_instances`.
-    pub(super) fn into_objects(self, filename: &str) -> (Vec<ProjectObject>, bool) {
+    /// `AMFParserContext::endDocument` (`Format/AMF.cpp:861-889`) and
+    /// `Model::add_default_instances` (`Model.cpp:805-812`), mirroring the
+    /// exact `ObjectBase::s_last_id` progression.
+    pub(super) fn into_objects(self, filename: &str) -> AmfRead {
+        let mut ids = ObjectIdCounter::model_read();
+        ids.add_materials(self.materials);
         let mut objects: Vec<ProjectObject> = self
             .objects
             .into_iter()
             .enumerate()
             .map(|(index, object)| {
+                ids.add_object_volumes(object.volumes.len());
                 ProjectObject::new(
                     filename.to_owned(),
                     index as u32 + 1,
@@ -55,49 +64,69 @@ impl Document {
                 )
             })
             .collect();
+        let mut clone_extra_ids = 0u32;
         for (_, entry) in self.instances {
-            apply_entry(&mut objects, entry);
+            clone_extra_ids += apply_entry(&mut objects, entry, &mut ids);
         }
         for object in &mut objects {
             if object.instances().is_empty() {
                 let id = object.id();
-                object.add_instance(ProjectInstance::new(
-                    [id, 0, 0],
+                let label = ids.add_instance();
+                object.add_instance(ProjectInstance::unassigned(
+                    [id, 0, label],
                     true,
                     true,
                     Transform3d::IDENTITY,
+                    None,
                 ));
             }
         }
-        (objects, self.use_inches)
+        AmfRead {
+            objects,
+            use_inches: self.use_inches,
+            import_extra_ids: self.materials as u32 * 2 + clone_extra_ids,
+        }
     }
 }
 
-fn apply_entry(objects: &mut Vec<ProjectObject>, entry: InstanceEntry) {
+fn apply_entry(
+    objects: &mut Vec<ProjectObject>,
+    entry: InstanceEntry,
+    ids: &mut ObjectIdCounter,
+) -> u32 {
     if entry.idx < 0 {
-        return;
+        return 0;
     }
     let source = entry.idx as usize;
     if source >= objects.len() {
-        return;
+        return 0;
     }
     let mut target = source;
+    let mut extra_ids = 0u32;
     for (position, instance) in entry.instances.into_iter().enumerate() {
         if position > 0 {
+            let source_instances = objects[source].instances().len();
+            ids.copy_object(objects[source].volumes().len(), source_instances);
+            // `cli_merge` already counts the pushed clone's object/volume IDs; only the
+            // immediately-cleared copied instances and layer-height profile remain uncounted.
+            extra_ids += source_instances as u32 + 1;
             let clone = objects[source].clone_without_instances();
             objects.push(clone);
             target = objects.len() - 1;
         }
         if instance.anything_set() {
             let id = objects[target].id();
-            objects[target].add_instance(ProjectInstance::new(
-                [id, 0, 0],
+            let label = ids.add_instance();
+            objects[target].add_instance(ProjectInstance::unassigned(
+                [id, 0, label],
                 instance.printable,
                 true,
                 instance.transform(),
+                None,
             ));
         }
     }
+    extra_ids
 }
 
 /// `its_compactify_vertices` (`TriangleMesh.cpp:773`): keep referenced

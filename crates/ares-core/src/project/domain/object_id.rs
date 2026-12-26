@@ -92,7 +92,15 @@ impl ObjectIdCounter {
         Self(ids.0 + copied + 2 * u32::from(backup) + 2)
     }
 
-    pub(super) fn instance_label(&mut self, instance: &super::ProjectInstance, first: bool) -> u32 {
+    pub(super) fn instance_label(
+        &mut self,
+        instance: &super::ProjectInstance,
+        preserve_amf: bool,
+        first: bool,
+    ) -> u32 {
+        if preserve_amf {
+            return instance.labeled_id();
+        }
         if first {
             return self.add_instance();
         }
@@ -102,7 +110,12 @@ impl ObjectIdCounter {
             .unwrap_or_else(|| self.add_instance())
     }
 
-    pub(super) fn add_object_volumes(&mut self, count: usize) {
+    pub(crate) fn add_materials(&mut self, count: usize) {
+        // `Model::add_material` (`Model.cpp:783-790`): ModelMaterial + ModelConfigObject.
+        self.0 += count as u32 * 2;
+    }
+
+    pub(crate) fn add_object_volumes(&mut self, count: usize) {
         self.add_object();
         for _ in 0..count {
             self.add_volume();
@@ -128,7 +141,7 @@ impl ObjectIdCounter {
     /// `Model::add_object(const ModelObject&)` (`Model.cpp:649-670,1267-1354`): the copy
     /// assigns the ids of its members and, after the instances, another layer height
     /// profile. Returns the id of the first instance.
-    pub(super) fn copy_object(&mut self, volumes: usize, instances: usize) -> u32 {
+    pub(crate) fn copy_object(&mut self, volumes: usize, instances: usize) -> u32 {
         self.add_object_volumes(volumes);
         let first_instance = self.0 + 1;
         self.0 += instances as u32;
@@ -136,7 +149,7 @@ impl ObjectIdCounter {
         first_instance
     }
 
-    pub(super) fn add_import_skips(&mut self, ids: u32) {
+    pub(crate) fn add_import_skips(&mut self, ids: u32) {
         self.0 += ids;
     }
 }

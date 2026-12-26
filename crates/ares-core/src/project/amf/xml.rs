@@ -4,13 +4,9 @@ use quick_xml::{
     events::{BytesRef, BytesStart, Event},
 };
 
-use super::{AmfLoadError, context::Context, parse_error};
-use crate::ProjectObject;
+use super::{AmfLoadError, AmfRead, context::Context, parse_error};
 
-pub(super) fn parse_xml(
-    input: &[u8],
-    filename: &str,
-) -> Result<(Vec<ProjectObject>, bool), AmfLoadError> {
+pub(super) fn parse_xml(input: &[u8], filename: &str) -> Result<AmfRead, AmfLoadError> {
     let input = input.strip_prefix(b"\xef\xbb\xbf").unwrap_or(input);
     let mut reader = Reader::from_reader(input);
     let mut buffer = Vec::new();

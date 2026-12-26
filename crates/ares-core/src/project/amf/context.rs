@@ -1,13 +1,13 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
-    AmfLoadError,
+    AmfLoadError, AmfRead,
     instance::{Field, Instance},
     model::{Document, InstanceEntry, Object, Volume, compactify},
     parse_error,
     xml::{attr, c_atof, c_atoi},
 };
-use crate::{ProjectObject, ProjectVolume};
+use crate::ProjectVolume;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Node {
@@ -38,6 +38,7 @@ pub(super) struct Context<'a> {
     vertices: Vec<[f32; 3]>,
     volume: Option<Volume>,
     objects: Vec<Object>,
+    materials: BTreeSet<String>,
     instances: BTreeMap<String, InstanceEntry>,
     current_object: Option<usize>,
     current_instance: Option<(String, usize)>,
@@ -54,6 +55,7 @@ impl<'a> Context<'a> {
             vertices: Vec::new(),
             volume: None,
             objects: Vec::new(),
+            materials: BTreeSet::new(),
             instances: BTreeMap::new(),
             current_object: None,
             current_instance: None,
@@ -70,9 +72,10 @@ impl<'a> Context<'a> {
         parse_error(self.line, "Parse AMF file failed")
     }
 
-    pub(super) fn finish(self) -> (Vec<ProjectObject>, bool) {
+    pub(super) fn finish(self) -> AmfRead {
         Document {
             objects: self.objects,
+            materials: self.materials.len(),
             instances: self.instances,
             use_inches: self.use_inches,
         }
@@ -100,7 +103,13 @@ impl<'a> Context<'a> {
                     }
                     None => Node::Unknown,
                 },
-                b"material" => Node::Material,
+                b"material" => {
+                    // `Format/AMF.cpp:296`, `Model.cpp:783-790`: unique material IDs allocate a
+                    // `ModelMaterial` (missing `id` defaults to `"_"`).
+                    self.materials
+                        .insert(attr(attrs, b"id").unwrap_or("_").to_owned());
+                    Node::Material
+                }
                 b"object" => {
                     let id = attr(attrs, b"id").ok_or_else(|| self.fail())?;
                     if self.current_object.is_some() {

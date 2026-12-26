@@ -21,9 +21,11 @@ pub(super) fn load_amf(
     filename: &str,
     unit: Option<StlUnit>,
 ) -> Result<Vec<Mesh>, SliceError> {
-    let (objects, _) = crate::project::amf::read(input, filename).map_err(|error| {
-        SliceError::model_read(SliceError::InvalidInput(error.stderr_message().to_owned()))
-    })?;
+    let objects = crate::project::amf::read(input, filename)
+        .map_err(|error| {
+            SliceError::model_read(SliceError::InvalidInput(error.stderr_message().to_owned()))
+        })?
+        .objects;
     Ok(objects
         .iter()
         .map(|object| {
@@ -70,9 +72,11 @@ pub(super) fn solid_volumes(input: &[u8], filename: &str) -> Result<Vec<f32>, Sl
             Some(Transform3d::IDENTITY),
         )]);
     }
-    let (objects, _) = crate::project::amf::read(input, filename).map_err(|error| {
-        SliceError::model_read(SliceError::InvalidInput(error.stderr_message().to_owned()))
-    })?;
+    let objects = crate::project::amf::read(input, filename)
+        .map_err(|error| {
+            SliceError::model_read(SliceError::InvalidInput(error.stderr_message().to_owned()))
+        })?
+        .objects;
     Ok(objects
         .iter()
         .map(|object| {
