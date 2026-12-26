@@ -21,7 +21,8 @@ fn scaled_f32(params: &ArrangeParams, value: f32) -> Coord {
 }
 
 fn bed_bounds(config: &ArrangeConfig) -> BoundingBox {
-    BoundingBox::from_polygon(&Polygon::new(config.bed_shape.clone())).expect("a bed shape")
+    BoundingBox::from_polygon(&Polygon::new(config.bed_shape.clone()))
+        .unwrap_or_else(|| BoundingBox::new(Point::new(0, 0), Point::new(0, 0)))
 }
 
 /// `update_arrange_params` (`Arrange.cpp:150-158`): the bed keeps the skirt's room.

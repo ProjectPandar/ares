@@ -4,8 +4,12 @@ use crate::Point3d;
 
 use super::SCENE_EPSILON;
 
-/// `BuildVolume.cpp:30-32`: printable-area xy extents.
+/// `BuildVolume.cpp:38` / `BoundingBox.hpp:24`: printable-area xy extents,
+/// defaulting to `(0, 0)..(0, 0)` when `area` is empty.
 pub(super) fn extents(area: &[crate::Point2d]) -> ([f64; 2], [f64; 2]) {
+    if area.is_empty() {
+        return ([0.0, 0.0], [0.0, 0.0]);
+    }
     let min = [
         area.iter().map(|p| p.x).fold(f64::INFINITY, f64::min),
         area.iter().map(|p| p.y).fold(f64::INFINITY, f64::min),
