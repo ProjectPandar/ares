@@ -17,6 +17,7 @@ use crate::{
 };
 
 mod request;
+pub(super) use request::reject_export_stdout_conflicts;
 use request::saved_export_from_plates;
 pub(crate) use request::{SavedExport, saved_export};
 
@@ -62,26 +63,6 @@ pub(super) fn finish(pending: Pending) -> Result<(), CliFailure> {
         write(&destination, &document?)?;
     }
     Ok(())
-}
-
-pub(super) fn reject_export_stdout_conflicts(
-    args: &DirectSliceArgs,
-    _output: &Path,
-) -> Result<(), CliFailure> {
-    if args.export_settings.as_deref() != Some(Path::new("-")) {
-        return Ok(());
-    }
-    // OrcaSlicer.cpp:1453–1467 checks actions in argv order before transforms.
-    let flag = if args.selection.is_some() && !args.actions.before_slice(Action::Export3mf) {
-        "slice"
-    } else {
-        "export-3mf"
-    };
-    Err(CliFailure::invalid_parameters(
-        #[cfg(target_os = "linux")]
-        _output,
-        format!("--export-settings - cannot be combined with --{flag}\n"),
-    ))
 }
 
 pub(super) fn run(
@@ -255,14 +236,22 @@ fn export_json(
                 None,
             );
         }
-        opened
+        let (json, bed_reduction) = opened
             .export_settings_with_refresh(
                 (&presets, request.overrides),
                 refresh.as_ref(),
                 catalog.as_ref(),
                 (request.uptodate, request.actions.skip_modified_gcodes),
             )
-            .map_err(|error| settings_export_failure(error, request, diagnostics, mixed_upward))?
+            .map_err(|error| {
+                settings_export_failure(error, request, diagnostics.as_deref_mut(), mixed_upward)
+            })?;
+        if let Some((old, new)) = bed_reduction
+            && let Some(log) = diagnostics
+        {
+            log.bed_reduction(old, new);
+        }
+        json
     };
     Ok((json, upward_report))
 }
@@ -355,7 +344,7 @@ fn export_explicit(
         )?;
     }
     let upward = crate::compatible_machine::project_upward(&project, refresh.as_ref())?;
-    project
+    let (json, bed_reduction) = project
         .export_settings_with_load_settings(
             (&load_request, request.overrides),
             request.enable_timelapse,
@@ -364,8 +353,14 @@ fn export_explicit(
         )
         .map_err(|error| {
             crate::preset_sources::log_preset_option_failure(&error, log.as_deref_mut());
-            settings_export_failure(error, request, log, upward)
-        })
+            settings_export_failure(error, request, log.as_deref_mut(), upward)
+        })?;
+    if let Some((old, new)) = bed_reduction
+        && let Some(log) = log
+    {
+        log.bed_reduction(old, new);
+    }
+    Ok(json)
 }
 
 pub(super) fn write(destination: &Path, json: &[u8]) -> Result<(), CliFailure> {

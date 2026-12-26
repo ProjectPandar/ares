@@ -64,6 +64,37 @@ pub fn export_stl_settings(
     )
 }
 
+/// Export the effective Orca CLI settings of loaded non-project CLI models
+/// (`OrcaSlicer.cpp:2280-3004,6326-6334`), without slicing.
+pub fn export_cli_models_settings(
+    models: &[crate::CliModel],
+    filename: &str,
+    presets: LoadSettingsRequest<'_>,
+) -> Result<Vec<u8>, SliceError> {
+    let project = crate::Project::from_cli_models(models.to_vec());
+    let has_presets = !presets.settings.is_empty() || !presets.filaments.is_empty();
+    let request = LoadSettingsSliceRequest {
+        filename,
+        catalog_json: None,
+        loaded_sources: presets.loaded_sources,
+        uptodate: false,
+        settings: presets.settings,
+        filaments: presets.filaments,
+        plate: None,
+        overrides: presets.overrides,
+        placement: Placement::None,
+        orient: false,
+        sliced_plate: &mut Default::default(),
+    };
+    with_load_settings_source(
+        (ProjectInput::Model(&project), &[], None),
+        request,
+        None,
+        false,
+        |source| compose::export_stl_settings_project(&source, has_presets),
+    )
+}
+
 /// Slices through the project Print lifecycle with the loaded preset
 /// files composed by the same single merge as the profile entry
 /// (`OrcaSlicer.cpp:1953-3495`).

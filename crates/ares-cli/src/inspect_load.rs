@@ -129,7 +129,7 @@ pub(super) fn load_models_with(
         repair: args.repair == Some(true),
         preloaded: None,
     };
-    let project = ares_core::load_cli_inspect_project_from_models(
+    let mut project = ares_core::load_cli_inspect_project_from_models(
         models,
         &filenames,
         (
@@ -146,6 +146,9 @@ pub(super) fn load_models_with(
         ares_core::SliceError::FileListInvalidOrder => CliFailure::invalid_file_list_order(report),
         error => preset_stage_failure(error, &mut args.diagnostics, report),
     })?;
+    if let Some((old, new)) = project.take_pending_bed_reduction() {
+        args.diagnostics.bed_reduction(old, new);
+    }
     Ok((project, sources))
 }
 

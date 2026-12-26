@@ -38,4 +38,15 @@ impl DiagnosticLog {
             "uptodate_filaments size {actual} not equal to filament_count {expected} "
         ));
     }
+
+    pub(crate) fn bed_reduction(&mut self, [x, y, z]: [i32; 3], [w, d, h]: [i32; 3]) {
+        // OrcaSlicer.cpp:4420–4424 logs the reduction once and continues loading.
+        if self.bed_reduction_logged {
+            return;
+        }
+        self.bed_reduction_logged = true;
+        self.error(format_args!(
+            "old printable size {{{x}, {y}, {z}}} is larger than new printable size {{{w}, {d}, {h}}}, the object size should be limited"
+        ));
+    }
 }
