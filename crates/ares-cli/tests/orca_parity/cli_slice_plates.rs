@@ -14,6 +14,8 @@ use crate::{
 
 #[path = "cli_slice_plates/bed_overrides.rs"]
 mod bed_overrides;
+#[path = "cli_slice_plates/concave_bed_arrange.rs"]
+mod concave_bed_arrange;
 #[path = "cli_slice_plates/custom_bed_volume.rs"]
 mod custom_bed_volume;
 #[path = "cli_slice_plates/direct.rs"]
