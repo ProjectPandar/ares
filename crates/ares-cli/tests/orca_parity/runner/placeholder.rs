@@ -49,3 +49,6 @@ mod placeholder_vector_copies;
 #[cfg(target_os = "linux")]
 #[path = "placeholder_vector_variables.rs"]
 mod placeholder_vector_variables;
+#[cfg(target_os = "linux")]
+#[path = "sweep_placeholder_builtins.rs"]
+mod sweep_placeholder_builtins;
