@@ -231,3 +231,6 @@ mod by_object_restart_temperature;
 
 #[path = "auto_lift_plate_local_shifts.rs"]
 mod auto_lift_plate_local_shifts;
+
+#[path = "bbs_3mf_plate_index.rs"]
+mod bbs_3mf_plate_index;
