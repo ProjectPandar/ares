@@ -40,16 +40,31 @@ pub(in crate::project_slice::gcode_emit) struct Estimate {
 }
 
 impl Estimate {
-    pub(super) fn bed_temperature_too_high(&self, settings: &crate::ProjectSettings) -> bool {
-        commands::bed_temperature_too_high(
+    pub(super) fn apply_to_result(
+        self,
+        config: &ProcessorConfig<'_>,
+        result: &mut crate::GCodeProcessorResult,
+    ) {
+        self.exclusion.apply_to_result(result);
+        if config.record_moves {
+            result.apply_filament_config(&config.settings.filament.gcode);
+        }
+        result.bed_temperature_too_high = commands::bed_temperature_too_high(
             self.highest_bed_temperature,
             &self.print_statistics.total_volumes_per_extruder,
-            settings,
-        )
-    }
-
-    pub(super) fn timelapse_warning_code(&self, settings: &crate::ProjectSettings) -> u8 {
-        commands::timelapse_warning_code(settings)
+            config.settings,
+        );
+        result.nozzle_hrc_too_low = commands::nozzle_hrc_too_low(
+            &self.print_statistics.total_volumes_per_extruder,
+            config.settings,
+        );
+        result.timelapse_warning_code = commands::timelapse_warning_code(config.settings);
+        let mut statistics = self.print_statistics;
+        statistics.volumes_per_color_change =
+            std::mem::take(&mut result.print_statistics.volumes_per_color_change);
+        result.print_statistics = statistics;
+        result.initial_layer_time = self.initial_layer_time;
+        result.custom_gcode_times = self.custom_gcode_times;
     }
 
     /// Runs the time estimate and feeds `recorder` in the same pass.

@@ -24,6 +24,66 @@ pub(super) fn bed_temperature_too_high(
             })
 }
 
+/// `Print::get_hrc_by_nozzle_type` (`Print.cpp:4575-4606`, `resources/info/nozzle_info.json`).
+fn nozzle_type_hrc(nozzle_type: &crate::Nullable<crate::NozzleType>) -> i32 {
+    match nozzle_type {
+        crate::Nullable::Value(crate::NozzleType::HardenedSteel) => 55,
+        crate::Nullable::Value(crate::NozzleType::StainlessSteel) => 20,
+        crate::Nullable::Value(crate::NozzleType::TungstenCarbide) => 85,
+        crate::Nullable::Value(crate::NozzleType::Brass) => 2,
+        crate::Nullable::Value(crate::NozzleType::Undefine) | crate::Nullable::Nil => 0,
+    }
+}
+
+/// `GCodeProcessor::update_slice_warnings` (`GCodeProcessor.cpp:8273-8305`).
+pub(super) fn nozzle_hrc_too_low(
+    total_volumes_per_extruder: &[f64],
+    settings: &crate::ProjectSettings,
+) -> bool {
+    let override_hrc = settings.printer.gcode.nozzle_hrc.0;
+    let nozzle_hrcs: Vec<i32> = settings
+        .printer
+        .gcode
+        .nozzle_type
+        .0
+        .iter()
+        .map(|nozzle_type| {
+            if override_hrc > 0 {
+                override_hrc
+            } else {
+                nozzle_type_hrc(nozzle_type)
+            }
+        })
+        .collect();
+    let required = &settings.filament.gcode.required_nozzle_hrc.0;
+    let filament_count = settings.filament.gcode.filament_diameter.0.len();
+    let filament_map = &settings.project.gcode.filament_map.0;
+    total_volumes_per_extruder
+        .iter()
+        .enumerate()
+        .any(|(id, volume)| {
+            if *volume == 0.0 {
+                return false;
+            }
+            // GCodeProcessor.cpp:3179,3208,8288-8289: get_at(id) within filament_count.
+            let filament_hrc = if id < filament_count {
+                required
+                    .get(id)
+                    .or_else(|| required.first())
+                    .map_or(0, |value| value.0)
+            } else {
+                0
+            };
+            // GCodeProcessor.cpp:3268-3272,8291-8292: 1-based filament_map to 0-based extruder.
+            let extruder_id = filament_map.get(id).map_or(-1, |value| value.0 - 1);
+            let extruder_hrc = usize::try_from(extruder_id)
+                .ok()
+                .and_then(|idx| nozzle_hrcs.get(idx).copied())
+                .unwrap_or(0);
+            extruder_hrc != 0 && extruder_hrc < filament_hrc
+        })
+}
+
 /// `GCode.cpp:2987-2997`: timelapse warning bits over the effective settings.
 pub(super) fn timelapse_warning_code(settings: &crate::ProjectSettings) -> u8 {
     let i3 = settings.printer.gcode.printer_structure == crate::PrinterStructure::I3;

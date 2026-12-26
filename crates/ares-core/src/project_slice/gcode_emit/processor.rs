@@ -331,19 +331,7 @@ fn complete_result(
     bytes_written: usize,
     print_statistics: crate::PrintStatistics,
 ) -> crate::StreamedGCode {
-    estimate.exclusion.apply_to_result(&mut processor_result);
-    if config.record_moves {
-        processor_result.apply_filament_config(&config.settings.filament.gcode);
-    }
-    processor_result.bed_temperature_too_high = estimate.bed_temperature_too_high(config.settings);
-    processor_result.timelapse_warning_code = estimate.timelapse_warning_code(config.settings);
-    let mut statistics = estimate.print_statistics;
-    statistics.volumes_per_color_change =
-        std::mem::take(&mut processor_result.print_statistics.volumes_per_color_change);
-    processor_result.print_statistics = statistics;
-    processor_result.initial_layer_time = estimate.initial_layer_time;
-
-    processor_result.custom_gcode_times = estimate.custom_gcode_times;
+    estimate.apply_to_result(config, &mut processor_result);
     crate::StreamedGCode {
         bytes_written,
         warnings: Vec::new(),
