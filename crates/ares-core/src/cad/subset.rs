@@ -69,6 +69,25 @@ pub(super) fn tessellate_subset_surface<'ir>(
                 add(add(o, radial), scale(ax, v))
             });
         }
+        SolvedSurfaceGeometry::Cone(cone) => {
+            let o: [f64; 3] = cone.origin().get().into();
+            let ax = unit_vec(cone.frame().axis());
+            let rx = unit_vec(cone.frame().reference());
+            let ry = unit_vec(&cone.frame().binormal());
+            let r0 = cone.radius().get();
+            let ratio = cone.ratio().get();
+            let slope = cone.half_angle().get().tan();
+            let max_r = (r0 + v0 * slope).abs().max((r0 + v1 * slope).abs()) * ratio.max(1.0);
+            let nu = angular_steps((u1 - u0).abs(), max_r, options);
+            emit_grid(nu, 1, [u0, u1], [v0, v1], transform, flip, out, |u, v| {
+                let local_r = r0 + v * slope;
+                let radial = add(
+                    scale(rx, local_r * u.cos()),
+                    scale(ry, local_r * ratio * u.sin()),
+                );
+                add(add(o, radial), scale(ax, v))
+            });
+        }
         SolvedSurfaceGeometry::Sphere(sph) => {
             let r = sph.radius().get().abs();
             let nu = angular_steps((u1 - u0).abs(), r, options);
@@ -82,6 +101,23 @@ pub(super) fn tessellate_subset_surface<'ir>(
                 add(
                     add(c, scale(rx, r * cv * u.cos())),
                     add(scale(ry, r * cv * u.sin()), scale(ax, r * v.sin())),
+                )
+            });
+        }
+        SolvedSurfaceGeometry::Torus(torus) => {
+            let c: [f64; 3] = torus.center().get().into();
+            let ax = unit_vec(torus.frame().axis());
+            let rx = unit_vec(torus.frame().reference());
+            let ry = unit_vec(&torus.frame().binormal());
+            let major = torus.major_radius().get();
+            let minor = torus.minor_radius().get();
+            let nu = angular_steps((u1 - u0).abs(), major + minor.abs(), options);
+            let nv = angular_steps((v1 - v0).abs(), minor.abs(), options);
+            emit_grid(nu, nv, [u0, u1], [v0, v1], transform, flip, out, |u, v| {
+                let ring = major + minor * v.cos();
+                add(
+                    add(c, scale(rx, ring * u.cos())),
+                    add(scale(ry, ring * u.sin()), scale(ax, minor * v.sin())),
                 )
             });
         }

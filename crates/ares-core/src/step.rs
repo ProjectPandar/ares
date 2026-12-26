@@ -42,8 +42,9 @@ pub fn load_step_model(input: &[u8], options: CadImportOptions) -> Result<Model,
 /// Facet-count preview matching `Step::get_triangle_num` (`STEP.cpp:884-912`).
 pub fn step_triangle_count(input: &[u8], options: CadImportOptions) -> Result<usize, SliceError> {
     options.validate()?;
+    let input_is_utf8 = std::str::from_utf8(strip_utf8_bom(input)).is_ok();
     let ir = decode_step_ir(input)?;
-    cad::count_ir_triangles(&ir, options, normalize_step_name)
+    cad::count_ir_triangles(&ir, options, |raw| normalize_step_name(raw, input_is_utf8))
 }
 
 pub(crate) fn load_step_meshes(
@@ -58,8 +59,9 @@ fn decode_and_tessellate(
     options: CadImportOptions,
 ) -> Result<Vec<NamedMesh>, SliceError> {
     options.validate()?;
+    let input_is_utf8 = std::str::from_utf8(strip_utf8_bom(input)).is_ok();
     let ir = decode_step_ir(input)?;
-    cad::ir_to_named_meshes(&ir, options, normalize_step_name)
+    cad::ir_to_named_meshes(&ir, options, |raw| normalize_step_name(raw, input_is_utf8))
 }
 
 fn decode_step_ir(input: &[u8]) -> Result<CadIr, SliceError> {
@@ -88,9 +90,11 @@ fn strip_utf8_bom(bytes: &[u8]) -> &[u8] {
 }
 
 /// Recovers raw UTF-8 bytes that strict ISO-10303-21 decoded as ISO-8859-1
-/// (`OrcaSlicer/tests/libslic3r/test_step.cpp:42-55`), and rejects non-UTF-8
-/// byte sequences so `STEP.cpp:368-370` falls back to sequential `"1"`, `"2"`, ...
-fn normalize_step_name(raw: &str) -> Option<String> {
+/// (`OrcaSlicer/tests/libslic3r/test_step.cpp:42-55`), preserves decoded
+/// ISO-10303-21 Latin-1 escapes (`\X\`, `\X2\`) on valid UTF-8 STEP inputs
+/// (`STEP.cpp:218,490`), and rejects raw non-UTF-8 byte sequences so callers
+/// fall back to sequential `"1"`, `"2"`, ...
+fn normalize_step_name(raw: &str, input_is_utf8: bool) -> Option<String> {
     if raw.is_empty() {
         return None;
     }
@@ -103,5 +107,8 @@ fn normalize_step_name(raw: &str) -> Option<String> {
         return Some(raw.to_owned());
     }
     let bytes: Vec<u8> = raw.chars().map(|c| c as u8).collect();
-    std::str::from_utf8(&bytes).ok().map(str::to_owned)
+    if let Ok(recovered) = std::str::from_utf8(&bytes) {
+        return Some(recovered.to_owned());
+    }
+    input_is_utf8.then(|| raw.to_owned())
 }
