@@ -206,7 +206,7 @@ pub(crate) fn selected_failure(
 }
 
 #[cfg(target_os = "linux")]
-pub(super) fn raw_validation_detail(error: &SliceError, no_check: bool) -> Option<String> {
+pub(crate) fn raw_validation_detail(error: &SliceError, no_check: bool) -> Option<String> {
     if !no_check {
         return None;
     }

@@ -40,7 +40,7 @@ pub(super) fn slice_arranged(
                    completed: &mut Vec<(u32, SlicedPlate)>| {
         slice_failure(
             (input, output),
-            diagnostics,
+            (diagnostics, no_check),
             *failure.error,
             (failure.plate, failure.report.as_deref()),
             None,
@@ -88,7 +88,7 @@ pub(super) fn slice_arranged(
 
 pub(super) fn slice_failure(
     (input, output): (&Path, &Path),
-    diagnostics: &mut DiagnosticLog,
+    (diagnostics, no_check): (&mut DiagnosticLog, bool),
     mut error: SliceError,
     (plate, report): (u32, Option<&SlicedPlate>),
     filename: Option<&Result<String, String>>,
@@ -121,6 +121,10 @@ pub(super) fn slice_failure(
         error = write_error;
     }
     diagnostics.project_slice_error(directory, plate, &error);
+    #[cfg(target_os = "linux")]
+    let detail = slicing::raw_validation_detail(&error, no_check);
+    #[cfg(not(target_os = "linux"))]
+    let _ = no_check;
     let failure = match error {
         SliceError::EmptySelectedPlate => CliFailure::empty_selected_import(input, output, error),
         SliceError::ModelRead(_) => CliFailure::invalid_model_input(
@@ -135,6 +139,8 @@ pub(super) fn slice_failure(
             plate,
         ),
     };
+    #[cfg(target_os = "linux")]
+    let failure = failure.with_validation_detail(detail);
     if upward.is_empty() {
         failure
     } else {
@@ -171,7 +177,7 @@ pub(super) fn publish(
             let error = crate::gcode_file_sink::export_error(error, id, &report);
             return Err(slice_failure(
                 (input, output),
-                diagnostics,
+                (diagnostics, no_check),
                 error,
                 (id, Some(&report)),
                 None,

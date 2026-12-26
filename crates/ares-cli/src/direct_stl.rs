@@ -199,7 +199,7 @@ pub(super) async fn run(
             let processed = processed.map_err(|error| {
                 plates::slice_failure(
                     (&args.inputs[0], &output),
-                    &mut args.diagnostics,
+                    (&mut args.diagnostics, no_check),
                     error,
                     (1, Some(&sliced_plate)),
                     output_name.borrow().as_ref(),
@@ -319,7 +319,7 @@ pub(super) async fn run(
             let processed = processed.map_err(|error| {
                 plates::slice_failure(
                     (&args.inputs[0], &output),
-                    &mut args.diagnostics,
+                    (&mut args.diagnostics, no_check),
                     error,
                     (1, Some(&sliced_plate)),
                     output_name.borrow().as_ref(),
