@@ -228,3 +228,6 @@ mod inch_mode_limits_and_arcs;
 
 #[path = "by_object_restart_temperature.rs"]
 mod by_object_restart_temperature;
+
+#[path = "writer_extruder_machine_limits.rs"]
+mod writer_extruder_machine_limits;
