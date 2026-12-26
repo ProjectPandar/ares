@@ -23,6 +23,9 @@ impl Default for Radii {
 impl ViewerImpl {
     /// `set_travels_radius` (ViewerImpl.cpp:1648-1652).
     pub fn set_travels_radius(&mut self, radius: f32) {
+        if radius.is_nan() {
+            return;
+        }
         self.radii.travels = radius.clamp(MIN_TRAVELS_RADIUS_MM, MAX_TRAVELS_RADIUS_MM);
     }
 
@@ -33,6 +36,9 @@ impl ViewerImpl {
 
     /// `set_wipes_radius` (ViewerImpl.cpp:1654-1658).
     pub fn set_wipes_radius(&mut self, radius: f32) {
+        if radius.is_nan() {
+            return;
+        }
         self.radii.wipes = radius.clamp(MIN_WIPES_RADIUS_MM, MAX_WIPES_RADIUS_MM);
     }
 

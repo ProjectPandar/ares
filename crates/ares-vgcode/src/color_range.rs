@@ -97,6 +97,9 @@ impl ColorRange {
     /// `get_values` (`ColorRange.cpp:87-115`): one or two detected values, else one per palette color.
     pub fn get_values(&self) -> Vec<f32> {
         let [min, max] = self.range;
+        if self.count == 0 || !min.is_finite() || !max.is_finite() || min > max {
+            return Vec::new();
+        }
         match self.count {
             1 => vec![min],
             2 => vec![min, max],
@@ -117,6 +120,9 @@ impl ColorRange {
 
     /// `update` (`ColorRange.cpp:123-130`).
     pub(crate) fn update(&mut self, value: f32) {
+        if !value.is_finite() {
+            return;
+        }
         if value != self.range[0] && value != self.range[1] {
             self.count += 1;
         }
@@ -131,6 +137,9 @@ impl ColorRange {
 
 /// `round_to_bin` (`ViewerImpl.cpp:47-63`): at least two significant digits.
 pub(crate) fn round_to_bin(value: f32) -> f32 {
+    if !value.is_finite() {
+        return value;
+    }
     const SCALE: [f32; 5] = [100.0, 1000.0, 10000.0, 100000.0, 1000000.0];
     const INVSCALE: [f32; 5] = [0.01, 0.001, 0.0001, 0.00001, 0.000001];
     const THRESHOLD: [f32; 5] = [0.095, 0.0095, 0.00095, 0.000095, 0.0000095];
@@ -139,6 +148,9 @@ pub(crate) fn round_to_bin(value: f32) -> f32 {
         i += 1;
     }
     let a = f64::from(value * SCALE[i]);
+    if !a.is_finite() || a.abs() >= i64::MAX as f64 {
+        return value;
+    }
     // `fast_round_up` (`ViewerImpl.cpp:37-43`).
     let rounded = if a == 0.499_999_999_999_999_94 {
         0
