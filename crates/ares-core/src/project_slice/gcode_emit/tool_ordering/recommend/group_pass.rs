@@ -227,6 +227,7 @@ fn publish_maps(
         group.write_back(
             &mut traversal.resolved.filament_variant_checkpoint,
             &traversal.resolved.views.full,
+            &traversal.project.documents().project_settings_raw,
             &result.used,
         )?
     } else if automatic {

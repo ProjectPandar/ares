@@ -67,7 +67,10 @@ pub(crate) fn refresh_dynamic_filament_variants(
     let nozzle_volumes = &checkpoint.project.gcode.nozzle_volume_type.0;
     let variants = &checkpoint.filament.gcode.filament_extruder_variant.0;
     if filament_count == 0 || extruder_types.is_empty() || nozzle_volumes.is_empty() {
-        return crate::options::project_config_views::resolve_project_config_views(current.clone());
+        return crate::options::project_config_views::resolve_project_config_views(
+            current.clone(),
+            raw,
+        );
     }
 
     let inventory = NozzleInventory::read(raw);
@@ -135,6 +138,7 @@ pub(crate) fn refresh_dynamic_filament_variants(
     remap_filament_self_index(&mut refreshed, checkpoint, &slot_param_indices);
     crate::options::project_config_views::resolve_project_config_views_with_slots(
         refreshed,
+        raw,
         &slot_machine_indices,
     )
 }

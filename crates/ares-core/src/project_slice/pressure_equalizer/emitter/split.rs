@@ -25,7 +25,7 @@ pub(super) fn emit_accel_then_decel(
         use_relative_e_distances,
         high_precision,
         original_feedrate,
-        comment,
+        mut comment,
     } = parameters;
     // total extrusion amount of the original line
     let original_extrusion = f64::from(length) * f64::from(line.volumetric_extrusion_rate)
@@ -99,6 +99,7 @@ pub(super) fn emit_accel_then_decel(
             feedrate,
             comment,
         );
+        comment = None;
         line.pos_start = line.pos_end;
     }
 

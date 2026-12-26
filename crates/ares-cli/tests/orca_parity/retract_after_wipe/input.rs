@@ -3,6 +3,8 @@ use std::io::{Cursor, Read, Write};
 
 const BASE: &[u8] =
     include_bytes!("../../../../../tests/parity/wipe-before-override/control-before50.3mf");
+const TWO_REGION: &[u8] =
+    include_bytes!("../../../../../tests/parity/interface-shells/two-region-prism.3mf");
 
 pub(super) fn project(after: &str, override_after: &str, wipe: &str) -> Vec<u8> {
     assert_eq!(
@@ -60,4 +62,50 @@ pub(super) fn project(after: &str, override_after: &str, wipe: &str) -> Vec<u8> 
         }
     }
     bytes
+}
+
+pub(super) fn two_region_project(
+    remove_before_override: bool,
+    explicit_after_override: Option<&[&str]>,
+) -> Vec<u8> {
+    assert_eq!(
+        crate::runner::native_api_cli::sha(TWO_REGION),
+        "c7bb54e7ee9d907648a96a8c71f3ec025e872878bf60f2ff635a9c8ec4c14887"
+    );
+    let mut reader = zip::ZipArchive::new(Cursor::new(TWO_REGION)).unwrap();
+    let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..reader.len() {
+        let mut file = reader.by_index(index).unwrap();
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes).unwrap();
+        if file.name() == "Metadata/project_settings.config" {
+            let mut settings: Value = serde_json::from_slice(&bytes).unwrap();
+            let map = settings.as_object_mut().unwrap();
+            assert!(map.contains_key("filament_retract_before_wipe"));
+            assert!(!map.contains_key("filament_retract_after_wipe"));
+            map.insert("enable_prime_tower".into(), json!("0"));
+            map.insert("use_relative_e_distances".into(), json!("0"));
+            map.insert("before_layer_change_gcode".into(), json!(""));
+            map.insert("layer_change_gcode".into(), json!(""));
+            map.insert("change_filament_gcode".into(), json!(""));
+            map.insert("wipe".into(), json!(["1", "1"]));
+            map.insert("retract_before_wipe".into(), json!(["40%", "60%"]));
+            map.insert("retract_after_wipe".into(), json!(["20%", "30%"]));
+            if remove_before_override {
+                map.remove("filament_retract_before_wipe");
+            }
+            if let Some(values) = explicit_after_override {
+                map.insert("filament_retract_after_wipe".into(), json!(values));
+            }
+            bytes = serde_json::to_vec_pretty(&settings).unwrap();
+        }
+        writer
+            .start_file(
+                file.name(),
+                zip::write::SimpleFileOptions::default().compression_method(file.compression()),
+            )
+            .unwrap();
+        writer.write_all(&bytes).unwrap();
+    }
+    writer.finish().unwrap().into_inner()
 }
