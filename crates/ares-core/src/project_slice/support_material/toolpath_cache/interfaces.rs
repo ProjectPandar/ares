@@ -60,7 +60,7 @@ impl LayerCache<SupportExtrusionEntity> {
         input: &SupportFillInput<'_>,
     ) -> Result<(), SliceError> {
         let top_interfaces = input.counts.top > 0;
-        let bottom_interfaces = top_interfaces && input.counts.bottom > 0;
+        let bottom_interfaces = input.counts.bottom > 0;
         let top_type = if input.raft_contact {
             InterfaceLayerType::RaftContact
         } else if top_interfaces {
@@ -81,7 +81,19 @@ impl LayerCache<SupportExtrusionEntity> {
         {
             extrude_interface(&mut self.bottom, geometry, bottom_type, input)?;
         }
-        let interface_type = if top_interfaces {
+        let interface_enabled = self.interface.as_ref().is_some_and(|layer| {
+            !layer.empty(geometry)
+                && match layer.source {
+                    SourceLayer::Interface(index)
+                        if geometry.interfaces[index].layer_type
+                            == SupportLayerType::BottomInterface =>
+                    {
+                        bottom_interfaces
+                    }
+                    _ => top_interfaces,
+                }
+        });
+        let interface_type = if interface_enabled {
             InterfaceLayerType::Interface
         } else {
             InterfaceLayerType::InterfaceAsBase

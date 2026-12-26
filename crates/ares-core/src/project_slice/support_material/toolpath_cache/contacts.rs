@@ -52,14 +52,13 @@ impl LayerCache<SupportExtrusionEntity> {
             && top_index.is_some_and(|index| {
                 (geometry.tops[index].print_z - input.slicing.raft_contact_top_z).abs() < 1e-4
             });
-        let top_zero = input.object.support_interface_top_layers.0 == 0;
         let organic = crate::project_slice::support_material::style::resolve(
             input.object.support_type,
             input.object.support_style,
         ) == ProcessSupportStyle::Organic;
-        let bottom_zero = input.object.support_interface_bottom_layers.0 == 0;
+        let top_interfaces = input.counts.top > 0;
         let mut ironing = None;
-        if top_zero {
+        if !top_interfaces {
             if input.parameters.can_merge_support_regions
                 && !raft_contact
                 && !merge_if_compatible(&mut self.base, &mut self.top, geometry)?
@@ -92,23 +91,10 @@ impl LayerCache<SupportExtrusionEntity> {
                 merge_if_compatible(&mut self.top, &mut self.interface, geometry)?;
             }
         }
-        if (top_zero || bottom_zero) && input.parameters.can_merge_support_regions {
-            if !merge_if_compatible(&mut self.base, &mut self.bottom, geometry)?
-                && empty(&self.base, geometry)
-                && self.bottom.as_ref().is_some_and(|bottom| {
-                    !bottom.empty(geometry) && !bottom.source.height_and_bridging(geometry).1
-                })
-            {
-                self.base = self.bottom.take();
-            }
-        } else if !organic
-            && (raft_contact || !merge_if_compatible(&mut self.top, &mut self.bottom, geometry)?)
-            && let (Some(bottom), Some(interface)) = (&mut self.bottom, &mut self.interface)
-            && bottom.could_merge(interface, geometry)
-        {
-            resolve_bottom_interface_overlap(bottom, interface, geometry, input.counts.bottom > 0)?;
-        } else if organic && !raft_contact {
-            merge_if_compatible(&mut self.top, &mut self.bottom, geometry)?;
+        // SupportCommon.cpp:1787-1814: organic bottom contacts are projection
+        // seeds only and must not merge into same-layer support regions.
+        if !organic {
+            self.prepare_non_organic_bottom(geometry, &input, raft_contact)?;
         }
         if organic
             && input.slicing.zero_gap_interface_top
@@ -121,6 +107,36 @@ impl LayerCache<SupportExtrusionEntity> {
             raft_contact,
             ironing,
         })
+    }
+
+    fn prepare_non_organic_bottom(
+        &mut self,
+        geometry: &mut GeneratedSupportGeometry,
+        input: &ContactCacheInput<'_>,
+        raft_contact: bool,
+    ) -> Result<(), SliceError> {
+        let top_interfaces = input.counts.top > 0;
+        let bottom_interfaces = input.counts.bottom > 0;
+        if !bottom_interfaces && input.parameters.can_merge_support_regions {
+            if !merge_if_compatible(&mut self.base, &mut self.bottom, geometry)?
+                && empty(&self.base, geometry)
+                && self.bottom.as_ref().is_some_and(|bottom| {
+                    !bottom.empty(geometry) && !bottom.source.height_and_bridging(geometry).1
+                })
+            {
+                self.base = self.bottom.take();
+            }
+        } else if !raft_contact
+            && let (Some(bottom), Some(top)) = (&mut self.bottom, &mut self.top)
+            && bottom.could_merge(top, geometry)
+        {
+            resolve_bottom_top_overlap(bottom, top, geometry, top_interfaces, bottom_interfaces)?;
+        } else if let (Some(bottom), Some(interface)) = (&mut self.bottom, &mut self.interface)
+            && bottom.could_merge(interface, geometry)
+        {
+            resolve_bottom_interface_overlap(bottom, interface, geometry, bottom_interfaces)?;
+        }
+        Ok(())
     }
 
     fn trim_organic_interfaces(
@@ -162,6 +178,40 @@ impl LayerCache<SupportExtrusionEntity> {
         }
         Ok(())
     }
+}
+
+fn resolve_bottom_top_overlap<E>(
+    bottom: &mut ExtrudedLayer<E>,
+    top: &mut ExtrudedLayer<E>,
+    geometry: &mut GeneratedSupportGeometry,
+    top_interfaces: bool,
+    bottom_interfaces: bool,
+) -> Result<(), SliceError> {
+    if top_interfaces && bottom_interfaces {
+        return top.merge(bottom, geometry).map_err(|error| {
+            SliceError::InvalidInput(format!("support contact merge error: {error:?}"))
+        });
+    }
+    if bottom_interfaces {
+        let remaining = difference_polygons_paths(
+            top.polygons_to_extrude(geometry),
+            bottom.polygons_to_extrude(geometry),
+        )
+        .map_err(|error| {
+            SliceError::InvalidInput(format!("support contact difference error: {error:?}"))
+        })?;
+        top.set_polygons_to_extrude(remaining);
+    } else {
+        let remaining = difference_polygons_paths(
+            bottom.polygons_to_extrude(geometry),
+            top.polygons_to_extrude(geometry),
+        )
+        .map_err(|error| {
+            SliceError::InvalidInput(format!("support contact difference error: {error:?}"))
+        })?;
+        bottom.set_polygons_to_extrude(remaining);
+    }
+    Ok(())
 }
 
 fn resolve_bottom_interface_overlap<E>(
