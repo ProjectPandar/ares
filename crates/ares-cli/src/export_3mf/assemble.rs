@@ -74,10 +74,38 @@ pub(super) async fn run_direct(
     if let Some(source) = upward_source {
         upward_report = crate::compatible_machine::export_upward(Some(source), None)?;
     }
-    let catalog = if sliced || upward_source.is_some() {
-        let resources = crate::installed_resources::resolve(None)?;
+    let resources = (sliced || upward_source.is_some() || args.uptodate)
+        .then(|| crate::installed_resources::resolve(None))
+        .transpose()?;
+    let mut refresh_log = std::mem::replace(
+        &mut args.diagnostics,
+        crate::diagnostics::DiagnosticLog::silent(),
+    );
+    let refresh = upward_source
+        .as_ref()
+        .filter(|_| args.uptodate && files.settings.is_empty() && files.filaments.is_empty())
+        .map(|source| {
+            crate::native_refresh::load_for_project(
+                crate::native_refresh::RefreshInputs {
+                    datadir: args.datadir.as_deref(),
+                    resources_dir: resources.as_deref(),
+                    settings: args.uptodate_settings.as_deref(),
+                    filaments: args.uptodate_filaments.as_deref(),
+                    #[cfg(target_os = "linux")]
+                    output: &version_report,
+                },
+                source,
+                Some(&mut refresh_log),
+            )
+        })
+        .transpose()?;
+    args.diagnostics = refresh_log;
+    let catalog = if refresh.is_none() && (sliced || upward_source.is_some()) {
+        let resources = resources
+            .as_deref()
+            .expect("resources resolved for sliced or saved assemble export");
         crate::project_presets::sliced_export_catalog(
-            &resources,
+            resources,
             args.datadir.as_deref(),
             upward_source,
         )?
@@ -100,6 +128,7 @@ pub(super) async fn run_direct(
             preset_settings: &settings,
             preset_filaments: &filaments,
             catalog: catalog.as_ref(),
+            refresh: refresh.as_ref(),
             overrides: &overrides,
             transforms: args.saved_transform.ordered(),
             arrange: args.arrange.core_mode(),

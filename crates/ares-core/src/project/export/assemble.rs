@@ -43,6 +43,7 @@ pub struct CliAssembleExportRequest<'a> {
     pub preset_settings: &'a [LoadSettingsFile<'a>],
     pub preset_filaments: &'a [LoadSettingsFile<'a>],
     pub catalog: Option<&'a PresetCatalogHandle>,
+    pub refresh: Option<&'a crate::NativeRefreshPresets>,
     pub overrides: &'a ConfigOverrides,
     pub transforms: &'a [CliSavedProjectTransform],
     pub arrange: CliArrangeMode,
@@ -101,19 +102,32 @@ pub fn export_cli_assemble_3mf(
     let mixed_saved_bbl = saved_first && !single_input && !has_presets;
     let (mut project, preparation) = if saved_first && !has_presets {
         let mut project = merged;
-        if let Some(catalog) = req.catalog {
-            let (raw, retained_thumbnails) = catalog.refresh_direct(
-                &project.documents().project_settings_raw,
-                (false, single_saved_bbl),
-            )?;
-            project.apply_project_preset_refresh(raw, req.overrides, retained_thumbnails)?;
-        }
         let preparation = crate::options::flush_matrix::PreparationContext::capture(
             &project.documents().project_settings_raw,
             req.overrides,
             project.documents().bbl_family_3mf,
         )?;
-        (project, preparation)
+        if let Some(refresh) = req.refresh {
+            crate::profiles::ProjectPresetRefresh::native(refresh, false).apply_to_project(
+                project,
+                preparation,
+                req.overrides,
+                (
+                    false,
+                    crate::profiles::RetainedConnectionFields::Preserve,
+                    req.inputs[0].1,
+                ),
+            )?
+        } else {
+            if let Some(catalog) = req.catalog {
+                let (raw, retained_thumbnails) = catalog.refresh_direct(
+                    &project.documents().project_settings_raw,
+                    (false, single_saved_bbl),
+                )?;
+                project.apply_project_preset_refresh(raw, req.overrides, retained_thumbnails)?;
+            }
+            (project, preparation)
+        }
     } else {
         let unarranged = if saved_first {
             merged
