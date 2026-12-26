@@ -335,6 +335,7 @@ pub(super) fn sliced_archive(
             write_project_settings_raw(&raw)?
         },
         stl_model: facts.stl_model,
+        arranged_layout: None,
         custom_gcodes: facts.custom_gcodes,
     })
 }

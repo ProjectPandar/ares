@@ -16,6 +16,7 @@ mod xml;
 mod zip_records;
 
 pub use arranged::export_arranged_sliced_3mf;
+pub(crate) use arranged::{ArrangedExportLayout, arranged_plate_instances};
 pub use assemble::{
     AssembleExportRequest, CliAssembleExportRequest, export_assembled_project_3mf,
     export_cli_assemble_3mf,

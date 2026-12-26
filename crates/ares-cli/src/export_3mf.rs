@@ -180,7 +180,9 @@ pub(super) async fn run_direct(
             &version_report,
         )?
     } else if stl {
-        let catalog = if sliced && !stl_selected {
+        let catalog = if sliced
+            && (!stl_selected || (multi && args.selection.is_some_and(|plate| plate > 1)))
+        {
             let resources = crate::installed_resources::resolve(None)?;
             crate::project_presets::sliced_export_catalog(&resources, None, None)?
         } else {

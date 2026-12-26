@@ -353,6 +353,7 @@ pub struct SlicedArchive {
     pub project_settings: Vec<u8>,
     pub(crate) print_sequence_by_object: bool,
     pub(crate) stl_model: Option<crate::project::export::SavedModel>,
+    pub(crate) arranged_layout: Option<crate::project::export::ArrangedExportLayout>,
     pub(crate) cli_plate_placement: crate::project::CliPlatePlacement,
     pub(crate) project_presets: Vec<crate::project::ProjectPreset>,
     pub(crate) label_object_enabled: bool,

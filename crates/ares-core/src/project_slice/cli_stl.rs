@@ -140,7 +140,7 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
     let retained = system_catalog.filter(|_| bbl_family_3mf).map(|catalog| {
         ProjectPresetRefresh::saved_catalog(catalog, cli_bbl_3mf).with_cli_uptodate(uptodate)
     });
-    let (prechecked, upward) = with_load_settings_source(
+    let (prechecked, upward, mut arranged_layout) = with_load_settings_source(
         (input, &[], embedded_raw),
         request,
         retained,
@@ -151,7 +151,13 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
                     orientation_diagnostic: context.orientation_diagnostic,
                     ..source
                 },
-                (selection, single_input, ensure_on_bed, skip_fresh_stl),
+                (
+                    selection,
+                    single_input,
+                    ensure_on_bed,
+                    skip_fresh_stl,
+                    capture_archive && all_stl,
+                ),
                 &mut context,
                 (&mut plate, &mut print_settings),
             )
@@ -188,11 +194,18 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
             );
             *failed = result.is_err();
             Some(match result {
-                Ok(processed) => Ok(SlicedStlPlate {
-                    id: plate,
-                    processed,
-                    report,
-                }),
+                Ok(mut processed) => {
+                    if let (Some(archive), Some(layout)) =
+                        (processed.archive.as_mut(), arranged_layout.take())
+                    {
+                        archive.arranged_layout = Some(layout);
+                    }
+                    Ok(SlicedStlPlate {
+                        id: plate,
+                        processed,
+                        report,
+                    })
+                }
                 Err(error) => Err(StlPlateFailure {
                     error: Box::new(error),
                     plate,
@@ -203,11 +216,21 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
         }))
 }
 
-type PrecheckResult = (Vec<(u32, state::AppliedPlate)>, Vec<String>);
+type PrecheckResult = (
+    Vec<(u32, state::AppliedPlate)>,
+    Vec<String>,
+    Option<crate::project::export::ArrangedExportLayout>,
+);
 
 fn precheck(
     mut source: ProjectSource<'_>,
-    (selection, single_input, ensure_on_bed, skip_fresh_stl): (u32, bool, bool, bool),
+    (selection, single_input, ensure_on_bed, skip_fresh_stl, capture_layout): (
+        u32,
+        bool,
+        bool,
+        bool,
+        bool,
+    ),
     context: &mut SlicerContext<'_>,
     (current, print_settings): (&mut u32, &mut Option<(f64, i32, f64)>),
 ) -> Result<PrecheckResult, SliceError> {
@@ -243,7 +266,7 @@ fn precheck(
         .filter(|&id| selection == 0 || selection == id)
         .collect::<Vec<_>>();
     if plates.is_empty() {
-        return Ok((Vec::new(), upward));
+        return Ok((Vec::new(), upward, None));
     }
     // OrcaSlicer.cpp:2042–2074: STL events are keyed to index 0.
     if let Some(custom_gcodes) = context.custom_gcodes.take() {
@@ -259,6 +282,14 @@ fn precheck(
             )?;
         }
     }
+    let arranged_layout = if capture_layout && selection > 0 && project.plates().len() > 1 {
+        Some(crate::project::export::ArrangedExportLayout {
+            model: crate::project::export::placed_stl_model(&project, None, true)?,
+            plates: crate::project::export::arranged_plate_instances(&project),
+        })
+    } else {
+        None
+    };
     let states = plates
         .into_iter()
         .map(|id| {
@@ -295,7 +326,7 @@ fn precheck(
             Ok((id, state))
         })
         .collect::<Result<_, _>>()?;
-    Ok((states, upward))
+    Ok((states, upward, arranged_layout))
 }
 
 mod arranged;

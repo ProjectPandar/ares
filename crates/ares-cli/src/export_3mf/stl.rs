@@ -141,23 +141,31 @@ pub(super) async fn export_stl(
     }
     let inputs = models.len();
     let several = inputs > 1 || models.iter().any(|model| model.cli_clone_count() > 1);
-    if selection.is_none_or(|plate| plate > 1) && several {
-        return Ok(
-            ares_core::export_imported_stl_models_3mf_with_custom_gcodes(
-                &models,
-                (presets, overrides),
-                (placement, crate::orientation::diagnostic(orient), uptodate),
-                (
-                    arrange.allow_rotations,
-                    arrange.align_to_y_axis,
-                    arrange.avoid_extrusion_cali_region,
-                    arrange.allow_multicolor_oneplate,
-                ),
-                (min_save, model_metadata, custom_gcodes.as_ref()),
+    let unsliced = |models: &[ares_core::ImportedStl], presets, with_meta, custom| {
+        ares_core::export_imported_stl_models_3mf_with_custom_gcodes(
+            models,
+            (presets, overrides),
+            (placement, crate::orientation::diagnostic(orient), uptodate),
+            (
+                arrange.allow_rotations,
+                arrange.align_to_y_axis,
+                arrange.avoid_extrusion_cali_region,
+                arrange.allow_multicolor_oneplate,
             ),
-        );
+            (
+                min_save,
+                if with_meta { model_metadata } else { &[] },
+                custom,
+            ),
+        )
+    };
+    if selection.is_none() && several {
+        return Ok(unsliced(&models, presets, true, custom_gcodes.as_ref()));
     }
     let ([model], false) = (models.as_slice(), several) else {
+        let fallback = selection
+            .is_some_and(|plate| plate > 1)
+            .then(|| (models.clone(), custom_gcodes.clone()));
         let log = std::cell::RefCell::new(log);
         let fallbacks = std::cell::RefCell::new(Vec::new());
         let log_slicedata = |event| fallbacks.borrow_mut().push(event);
@@ -178,7 +186,7 @@ pub(super) async fn export_stl(
             models,
             stl_slice_request(
                 filename,
-                presets,
+                &presets,
                 (placement, orient),
                 &mut SlicedPlate::default(),
                 overrides,
@@ -243,6 +251,11 @@ pub(super) async fn export_stl(
             std::mem::take(&mut *fallbacks.borrow_mut()),
             *log.borrow_mut(),
         );
+        if plates.is_empty()
+            && let Some((models, custom)) = fallback
+        {
+            return Ok(unsliced(&models, presets, true, custom.as_ref()));
+        }
         if let Some(plate) = plates.first() {
             *sliced_plate = plate.report.clone();
         }
@@ -254,20 +267,12 @@ pub(super) async fn export_stl(
         ));
     };
     if selection.is_none_or(|plate| plate > 1) {
-        return Ok(
-            ares_core::export_imported_stl_models_3mf_with_custom_gcodes(
-                std::slice::from_ref(model),
-                (presets, overrides),
-                (placement, crate::orientation::diagnostic(orient), uptodate),
-                (
-                    arrange.allow_rotations,
-                    arrange.align_to_y_axis,
-                    arrange.avoid_extrusion_cali_region,
-                    arrange.allow_multicolor_oneplate,
-                ),
-                (min_save, &[], custom_gcodes.as_ref()),
-            ),
-        );
+        return Ok(unsliced(
+            std::slice::from_ref(model),
+            presets,
+            false,
+            custom_gcodes.as_ref(),
+        ));
     }
     let fallbacks = std::cell::RefCell::new(Vec::new());
     let log_slicedata = |event| fallbacks.borrow_mut().push(event);
@@ -287,7 +292,7 @@ pub(super) async fn export_stl(
         model,
         stl_slice_request(
             filename,
-            presets,
+            &presets,
             (placement, orient),
             sliced_plate,
             overrides,
@@ -369,7 +374,7 @@ fn flush_fallbacks(
 
 fn stl_slice_request<'a>(
     filename: &'a str,
-    presets: LoadSettingsRequest<'a>,
+    presets: &LoadSettingsRequest<'a>,
     (placement, orient): (ares_core::Placement, bool),
     sliced_plate: &'a mut SlicedPlate,
     overrides: &'a ConfigOverrides,
