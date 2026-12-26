@@ -350,15 +350,20 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
         })
         .collect();
     if direct_print {
-        // Clap has already appended the comma-delimited elements of owned vectors.
         entries.extend(
             matches
                 .ids()
                 .map(clap::Id::as_str)
                 .filter(|key| is_int_vector(key))
                 .filter_map(|key| {
-                    let values = matches.get_many::<i32>(key)?;
-                    Some((key.to_owned(), values.map(i32::to_string).collect()))
+                    let values =
+                        if let Ok(Some(maps)) = matches.try_get_many::<super::CliIntMap>(key) {
+                            maps.flat_map(|map| map.values.iter().map(i32::to_string))
+                                .collect()
+                        } else {
+                            matches.get_many::<i32>(key)?.map(i32::to_string).collect()
+                        };
+                    Some((key.to_owned(), values))
                 }),
         );
     }
