@@ -9,6 +9,7 @@ use super::{
     contact_layer::TopContactLayer,
     contact_placement::ContactPlacement,
     detect_contacts::buildplate_covered,
+    exclusion_volumes::SupportExclusionContext,
     install_layers::{InstalledSupportLayer, generate_support_layers},
     interface_counts::InterfaceCounts,
     interface_grid::{GridInterfacesInput, generate_grid_interface_layers},
@@ -50,6 +51,7 @@ pub(super) struct GridSupportInput<'a> {
     pub(super) first_layer_flow_width_scaled: i64,
     pub(super) has_brim: bool,
     pub(super) grid: SupportGridParams,
+    pub(super) exclusion: Option<SupportExclusionContext>,
     pub(super) scale: CoordinateScale,
 }
 
@@ -262,6 +264,9 @@ pub(super) fn generate_grid_support_geometry(
         &mut output.bases,
     )
     .map_err(grid_error)?;
+    if let Some(exclusion) = &input.exclusion {
+        exclusion.trim_geometry(object, &mut output)?;
+    }
     output.support_layers = generate_support_layers(&mut output);
     Ok(output)
 }
