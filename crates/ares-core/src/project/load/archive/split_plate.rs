@@ -21,6 +21,15 @@ pub(crate) fn add_split_plate_instances(
     }
 }
 
+/// `bbs_3mf.cpp:1851`: `boost::filesystem::path(filename).stem().string()`.
+pub(super) fn file_stem(filename: &str) -> &str {
+    let base = filename.rsplit(['/', '\\']).next().unwrap_or(filename);
+    match base.rsplit_once('.') {
+        Some((stem, _)) if !stem.is_empty() => stem,
+        _ => base,
+    }
+}
+
 pub(in crate::project::load) fn split_loaded_copies(
     graph: &graph::ModelGraph,
     models: &mut [crate::project::domain::ProjectModel],
@@ -43,11 +52,6 @@ pub(in crate::project::load) fn split_loaded_copies(
         .iter()
         .map(|object| (object.id, object.name.clone()))
         .collect();
-    let stem = filename
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(filename)
-        .strip_suffix(".3mf")
-        .unwrap_or(filename);
+    let stem = file_stem(filename);
     crate::project::domain::split_third_party_copies(models, objects, stem, &xml_names)
 }
