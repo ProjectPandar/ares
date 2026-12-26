@@ -135,6 +135,11 @@ impl PlaterSession {
                 );
             }
         }
+        // `GLCanvas3D::do_move` (`GLCanvas3D.cpp:5745-5757`) notifies the plate list for every
+        // moved instance before running the Auto-Drop pass.
+        for &(object, instance) in instances {
+            self.notify_instance_update((object, instance), false);
+        }
         self.drop_after_alignment();
         Ok(())
     }

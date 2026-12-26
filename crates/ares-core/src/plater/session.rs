@@ -76,6 +76,8 @@ pub struct PlaterPlate {
     pub sequences: Option<super::PlateSequences>,
     /// The plate's own `spiral_mode` key: `Some` owns the key, `None` inherits.
     pub spiral_mode: Option<bool>,
+    /// `PartPlate::is_locked` (`bbs_3mf.cpp:8445`).
+    pub locked: bool,
 }
 
 pub(super) struct Model<'a>(pub(super) &'a mut Project);
