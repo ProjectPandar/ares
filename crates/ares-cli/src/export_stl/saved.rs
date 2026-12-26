@@ -82,15 +82,16 @@ pub(super) fn export(
     } else {
         None
     };
-    let project = match project.into_refreshed_project(&request, refresh.as_ref(), catalog.as_ref())
-    {
-        Ok(project) => project,
-        Err(error @ SliceError::MixedFilamentInvalid { .. }) => {
-            return Err(mixed_filament_load_failure(error, report, upward));
-        }
-        Err(error) if loaded.is_some() => return Ok(Err(error)),
-        Err(error) => return Err(failed(error)),
-    };
+    let mut project =
+        match project.into_refreshed_project(&request, refresh.as_ref(), catalog.as_ref()) {
+            Ok(project) => project,
+            Err(error @ SliceError::MixedFilamentInvalid { .. }) => {
+                return Err(mixed_filament_load_failure(error, report, upward));
+            }
+            Err(error) if loaded.is_some() => return Ok(Err(error)),
+            Err(error) => return Err(failed(error)),
+        };
+    let bed_reduction = project.take_pending_bed_reduction();
     let mut later = Vec::with_capacity(files.len() - 1);
     for ((path, (bytes, _)), model) in args.inputs.iter().zip(files).zip(models).skip(1) {
         later.push(match model {
@@ -106,9 +107,14 @@ pub(super) fn export(
             }
         });
     }
-    Ok(ares_core::export_saved_stl_project_from_project(
-        project, later, input_path, options,
-    ))
+    let exported =
+        ares_core::export_saved_stl_project_from_project(project, later, input_path, options);
+    if exported.is_ok()
+        && let Some((old, new)) = bed_reduction
+    {
+        args.diagnostics.bed_reduction(old, new);
+    }
+    Ok(exported)
 }
 
 fn load_refresh(

@@ -7,6 +7,8 @@ use super::{
 };
 use crate::options::flush_matrix::PreparationContext;
 
+type BedReduction = ([i32; 3], [i32; 3]);
+
 impl CliPresetProject {
     /// Compose the already-loaded project with the installed system presets
     /// before an export that does not replace presets (`OrcaSlicer.cpp:3197-3200`).
@@ -85,7 +87,7 @@ impl CliPresetProject {
         refresh: Option<&NativeRefreshPresets>,
         catalog: Option<&PresetCatalogHandle>,
         (uptodate, skip_modified_gcodes): (bool, bool),
-    ) -> Result<Vec<u8>, SliceError> {
+    ) -> Result<(Vec<u8>, Option<BedReduction>), SliceError> {
         let Self {
             input,
             loaded,
@@ -97,7 +99,7 @@ impl CliPresetProject {
             crate::profiles::ProjectPresetRefresh::native(presets, skip_modified_gcodes)
                 .with_cli_uptodate(uptodate)
         });
-        let (project, preparation) = crate::profiles::project_for_3mf_export(
+        let (mut project, preparation) = crate::profiles::project_for_3mf_export(
             (input.as_slice(), request, overrides),
             loaded,
             retained,
@@ -107,13 +109,14 @@ impl CliPresetProject {
         if let Some(arrange) = arrange {
             arrange.store_towers(project.clone(), &mut raw, (&preparation, overrides))?;
         }
-        export_prepared_settings(
+        let json = export_prepared_settings(
             &project,
             raw,
             &preparation,
             overrides,
             project.cli_filament_count(),
-        )
+        )?;
+        Ok((json, project.take_pending_bed_reduction()))
     }
 
     /// Recompose and validate a loaded 3MF with the CLI preset request.
@@ -207,8 +210,8 @@ impl CliPresetProject {
         enable_timelapse: bool,
         retained: (Option<&NativeRefreshPresets>, Option<&PresetCatalogHandle>),
         flags: (bool, bool),
-    ) -> Result<Vec<u8>, SliceError> {
-        let (project, preparation, arrange) = self.project_and_preparation_with_load_settings(
+    ) -> Result<(Vec<u8>, Option<BedReduction>), SliceError> {
+        let (mut project, preparation, arrange) = self.project_and_preparation_with_load_settings(
             (request, overrides),
             enable_timelapse,
             retained,
@@ -222,13 +225,14 @@ impl CliPresetProject {
         if let Some(arrange) = arrange {
             arrange.store_towers(project.clone(), &mut raw, (&preparation, overrides))?;
         }
-        export_prepared_settings(
+        let json = export_prepared_settings(
             &project,
             raw,
             &preparation,
             overrides,
             project.cli_filament_count(),
-        )
+        )?;
+        Ok((json, project.take_pending_bed_reduction()))
     }
 
     /// Capture the placed model and the same print as the loose G-code

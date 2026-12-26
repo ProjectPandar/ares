@@ -173,9 +173,14 @@ pub(super) fn arranged_text(
     args: &mut DirectSliceArgs,
     output: &Path,
     presets: Option<&ExportPresets>,
-    (models, infos): (Vec<CliModel>, Vec<String>),
+    (mut models, infos): (Vec<CliModel>, Vec<String>),
 ) -> Result<String, CliFailure> {
     if infos.len() < 2 && presets.is_none() {
+        if let Some(CliModel::Saved(project)) = models.first_mut()
+            && let Some((old, new)) = project.take_pending_bed_reduction()
+        {
+            args.diagnostics.bed_reduction(old, new);
+        }
         return Ok(infos.concat());
     }
     // A single saved project keeps its object ids; merged objects are numbered from 1.

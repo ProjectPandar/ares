@@ -19,6 +19,8 @@ pub(crate) struct DiagnosticLog {
     logfile: Option<OsString>,
     #[arg(skip)]
     file: Option<fs::File>,
+    #[arg(skip)]
+    bed_reduction_logged: bool,
 }
 
 impl DiagnosticLog {
@@ -27,6 +29,7 @@ impl DiagnosticLog {
             debug: 0,
             logfile: None,
             file: None,
+            bed_reduction_logged: false,
         }
     }
 
@@ -35,6 +38,7 @@ impl DiagnosticLog {
             debug: 1,
             logfile: None,
             file: None,
+            bed_reduction_logged: false,
         }
     }
 
@@ -66,13 +70,6 @@ impl DiagnosticLog {
                 ));
             }
         }
-    }
-
-    pub(crate) fn bed_reduction(&mut self, [x, y, z]: [i32; 3], [w, d, h]: [i32; 3]) {
-        // OrcaSlicer.cpp:4420–4424 logs the reduction and continues loading.
-        self.error(format_args!(
-            "old printable size {{{x}, {y}, {z}}} is larger than new printable size {{{w}, {d}, {h}}}, the object size should be limited"
-        ));
     }
 
     fn hybrid_nozzle(&mut self) {
