@@ -6,6 +6,8 @@ mod active_purge;
 mod admission_parity;
 #[path = "belt_print/admission_remainder.rs"]
 mod admission_remainder;
+#[path = "belt_print/arc_clip_wipe.rs"]
+mod arc_clip_wipe;
 #[path = "belt_print/arrangement.rs"]
 mod arrangement;
 #[path = "belt_print/blocked_seam.rs"]
