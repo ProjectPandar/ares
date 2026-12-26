@@ -271,7 +271,7 @@ pub(super) async fn export_stl(
     }
     let fallbacks = std::cell::RefCell::new(Vec::new());
     let log_slicedata = |event| fallbacks.borrow_mut().push(event);
-    let mut progress = slice_options.pipe.prepare_slice();
+    let mut progress = slice_options.pipe.begin_slice();
     let mut log_warning = |warning: &ares_core::ValidationWarning| {
         log.warning(format_args!("got warnings: {}", warning.message));
     };
