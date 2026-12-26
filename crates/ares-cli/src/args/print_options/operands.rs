@@ -157,6 +157,11 @@ pub(super) fn parse_enum_operand(
 }
 
 pub(in crate::args) fn parse_nozzle_volume_type(operand: &str) -> Result<String, String> {
+    // Config.cpp:1814-1821,1849-1854: an empty attached operand (`--nozzle-volume-type=`)
+    // consumes the next token and fails enum deserialization with exit 254.
+    if operand.is_empty() {
+        return Err("expected a comma-separated list of enum keys".to_owned());
+    }
     let keys = ares_core::option_definition("nozzle_volume_type")
         .and_then(|definition| definition.enum_type_keys)
         .unwrap_or_default();

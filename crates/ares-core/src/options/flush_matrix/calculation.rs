@@ -61,8 +61,8 @@ pub(crate) fn initialize_slot(
     }
 }
 
-fn at<T>(values: &[T], index: usize) -> &T {
-    values.get(index).unwrap_or(&values[0])
+fn at<T>(values: &[T], index: usize) -> Option<&T> {
+    values.get(index).or_else(|| values.first())
 }
 
 pub(super) fn dataset(settings: &ProjectSettings, raw: &ProjectSettingsRaw, nozzle: usize) -> i32 {
@@ -78,12 +78,18 @@ pub(super) fn dataset(settings: &ProjectSettings, raw: &ProjectSettingsRaw, nozz
         Nullable::Value(crate::OrcaInt(0)),
     );
     let index = if has_variants && raw.contains_key("printer_extruder_id") {
-        let extruder = match at(&printer.extruder_type.0, nozzle) {
+        let extruder = match at(&printer.extruder_type.0, nozzle)
+            .copied()
+            .unwrap_or_default()
+        {
             ExtruderType::DirectDrive => "Direct Drive",
             ExtruderType::Bowden => "Bowden",
         };
         // PrintConfig.cpp:10889-10892: Hybrid uses Standard for preset lookup.
-        let volume = match at(&settings.project.gcode.nozzle_volume_type.0, nozzle) {
+        let volume = match at(&settings.project.gcode.nozzle_volume_type.0, nozzle)
+            .copied()
+            .unwrap_or_default()
+        {
             NozzleVolumeType::Standard | NozzleVolumeType::Hybrid => "Standard",
             NozzleVolumeType::HighFlow => "High Flow",
             NozzleVolumeType::TpuHighFlow => "TPU High Flow",
@@ -130,21 +136,22 @@ pub(super) fn minimum_volumes(
     nozzle: usize,
 ) -> Vec<i32> {
     let printer = &settings.printer.gcode;
-    let nozzle_volume = match *at(&settings.printer.remaining.nozzle_volume.0, nozzle) {
-        Nullable::Value(value) => value.0 as i32,
-        Nullable::Nil => 0,
+    let nozzle_volume = match at(&settings.printer.remaining.nozzle_volume.0, nozzle) {
+        Some(Nullable::Value(value)) => value.0 as i32,
+        Some(Nullable::Nil) | None => 0,
     };
     let level = printer.enable_long_retraction_when_cut.0;
-    let distance = at(&printer.retraction_distances_when_cut.0, nozzle).0 as i32;
-    let active = at(&printer.long_retractions_when_cut.0, nozzle).0;
+    let distance = at(&printer.retraction_distances_when_cut.0, nozzle).map_or(0, |v| v.0 as i32);
+    let active = at(&printer.long_retractions_when_cut.0, nozzle).is_some_and(|v| v.0);
     let overrides = &settings.filament.retract_overrides;
     (0..settings.filament.gcode.filament_diameter.0.len())
         .map(|i| {
             let mut retract = if level != 0 && active { distance } else { 0 };
             let filament_active = if raw.contains_key("filament_long_retractions_when_cut") {
                 match at(&overrides.filament_long_retractions_when_cut, i) {
-                    Nullable::Value(value) => u8::from(value.0),
-                    Nullable::Nil => u8::MAX,
+                    Some(Nullable::Value(value)) => u8::from(value.0),
+                    Some(Nullable::Nil) => u8::MAX,
+                    None => 0,
                 }
             } else {
                 0
@@ -153,8 +160,8 @@ pub(super) fn minimum_volumes(
                 retract = 0;
             } else if filament_active == 1 && level == 2 {
                 retract = match at(&overrides.filament_retraction_distances_when_cut, i) {
-                    Nullable::Value(value) => value.0 as i32,
-                    Nullable::Nil => distance,
+                    Some(Nullable::Value(value)) => value.0 as i32,
+                    Some(Nullable::Nil) | None => distance,
                 };
             }
             (f64::from(nozzle_volume)
