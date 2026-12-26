@@ -77,11 +77,11 @@ pub(super) fn admits_independent_heads(
     for object in objects {
         let source = &project.objects()[object.source_object_index];
         let options = &object.object;
+        // PrintObject.cpp:5088–5146 and BeltBrim.cpp:403–448 handle support and
+        // brim independently of independent dual-head tool ordering.
         if object.print_objects.len() != 1
-            || options.enable_support.0
             || options.enforce_support_layers.0 != 0
             || options.raft_layers.0 != 0
-            || super::brim::has_belt_brim(settings, options)
             || !source.layer_config_ranges().is_empty()
             || !source.layer_height_profile().is_empty()
             || source.volumes().iter().any(|part| {
