@@ -79,15 +79,6 @@ pub(in crate::project_slice) fn apply_project_compensation(
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    let closing_epsilon = objects
-        .iter()
-        .zip(&prepared)
-        .find(|(object, prep)| {
-            object.regions.len() > 1
-                && (prep.xy_contour.min(prep.xy_hole) < 0.0
-                    || prep.layers.iter().any(Option::is_some))
-        })
-        .map(|(_, prep)| (scale.scaled_delta(prep.closing_radius_mm) * 1.5) as f32);
     objects
         .into_iter()
         .zip(prepared)
@@ -100,7 +91,6 @@ pub(in crate::project_slice) fn apply_project_compensation(
                     object_index,
                     nozzle_diameters.by_extruder,
                     scale,
-                    closing_epsilon,
                     resolution_mm,
                     context,
                 ),

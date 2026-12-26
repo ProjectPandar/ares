@@ -15,19 +15,18 @@ use super::{
     PreparedObjectCompensation, geometry_error, xy,
 };
 
-// PrintObjectSlice.cpp:1314-1365: compensate the merged outline, then split it.
+// PrintObjectSlice.cpp:1503-1556: compensate the merged outline, then split it.
 pub(super) fn apply(
     regions: &mut [PostRegion],
     prepared: &PreparedObjectCompensation,
     scale: CoordinateScale,
-    closing_epsilon: Option<f32>,
     cancel: &CancelToken,
 ) -> Result<Vec<Vec<ExPolygon>>, SliceError> {
     let max_growth = prepared.xy_contour.max(prepared.xy_hole);
     let min_growth = prepared.xy_contour.min(prepared.xy_hole);
     let scaled_epsilon = scale.scaled_delta(0.0001) as f32;
-    let eps = closing_epsilon
-        .unwrap_or_else(|| (scale.scaled_delta(prepared.closing_radius_mm) * 1.5) as f32);
+    // PrintObjectSlice.cpp:1535 computes `eps` per PrintObject from its own `slice_closing_radius`.
+    let eps = (scale.scaled_delta(prepared.closing_radius_mm) * 1.5) as f32;
     let active_regions: Vec<bool> = regions
         .iter()
         .map(|region| {
