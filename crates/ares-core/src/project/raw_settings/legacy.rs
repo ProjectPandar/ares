@@ -29,7 +29,17 @@ fn normalize_legacy_array(mut key: String, values: Vec<RawConfigValue>) -> Optio
             | crate::options::registry::OptionValueKind::Enums
             | crate::options::registry::OptionValueKind::EnumsNullable
     ) {
-        RawConfigValue::List(values)
+        if wire == array_wire {
+            RawConfigValue::List(values)
+        } else if wire.is_empty() {
+            RawConfigValue::List(Vec::new())
+        } else {
+            RawConfigValue::List(
+                wire.split(',')
+                    .map(|item| RawConfigValue::Text(item.to_owned()))
+                    .collect(),
+            )
+        }
     } else if crate::options::json_deserialize::is_vector(definition.kind) {
         crate::options::json_deserialize::decode(definition.kind, &wire)
             .unwrap_or(RawConfigValue::Text(wire))
