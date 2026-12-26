@@ -198,6 +198,9 @@ mod precise_z_height_saturation;
 #[path = "sweep_parity/floating_layer_config_ranges.rs"]
 mod floating_layer_config_ranges;
 
+#[path = "sweep_parity/model_settings_element_order.rs"]
+mod model_settings_element_order;
+
 #[path = "sweep_parity/scarf_z_contoured_length.rs"]
 mod scarf_z_contoured_length;
 
