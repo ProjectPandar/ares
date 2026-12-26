@@ -242,7 +242,10 @@ fn insert_runtime_placeholders(
     );
     config.insert("has_wipe_tower", Value::option_bool(false));
     super::wipe_tower::insert_wait_position(config, None);
-    config.insert("plate_name", Value::String(String::new()));
+    config.insert(
+        "plate_name",
+        Value::String(traversal.project.current_plate_name().to_owned()),
+    );
     // `Print.cpp:5693-5699`: sliced plate index plus one, zero-padded
     // to width two (`get_plate_index` is `Model::curr_plate_index`).
     config.insert(
