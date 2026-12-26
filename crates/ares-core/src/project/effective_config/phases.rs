@@ -262,7 +262,7 @@ fn resolve_with_observer(
         };
     }
     observer.resolve_views(&first);
-    let views = resolve_project_config_views(first)?;
+    let views = resolve_project_config_views(first, &project.documents().project_settings_raw)?;
     Ok(BoundedResolvedProjectConfig {
         is_bbl: project_is_bbl(&views.full, &project.documents().project_settings_raw, None)?,
         views,

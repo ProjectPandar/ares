@@ -125,6 +125,7 @@ impl Grouping {
         &self,
         checkpoint: &mut ProjectSettings,
         current: &ProjectSettings,
+        raw: &ProjectSettingsRaw,
         used: &[usize],
     ) -> Result<Option<ProjectConfigViews>, SliceError> {
         if self.groups.is_empty() {
@@ -160,6 +161,7 @@ impl Grouping {
             checkpoint,
             &refreshed.project.gcode.filament_map,
             &refreshed,
+            raw,
             &self.inventory,
         )
         .map(Some)

@@ -151,6 +151,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
             group.write_back(
                 &mut traversal.resolved.filament_variant_checkpoint,
                 &traversal.resolved.views.full,
+                &traversal.project.documents().project_settings_raw,
                 &used,
             )?
         } else if automatic {
