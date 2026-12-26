@@ -182,7 +182,7 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
     let nozzle = options.nozzle_diameter;
     super::super::region::apply(
         &mut options,
-        &prelude.full.process.region,
+        prelude.full,
         None,
         prelude.wipe_travel_speed,
         nozzle,

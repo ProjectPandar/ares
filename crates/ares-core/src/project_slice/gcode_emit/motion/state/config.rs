@@ -48,12 +48,8 @@ impl EmitState {
             .runtime_gcode
             .travel_speed
             .get_at(self.options.nozzle_config_index);
-        self.options.apply_region(
-            &full.process.region,
-            None,
-            wipe_travel_speed,
-            self.options.nozzle_diameter,
-        );
+        self.options
+            .apply_region(full, None, wipe_travel_speed, self.options.nozzle_diameter);
         self.current_seam_gap = full.process.region.seam_gap;
         self.active_region = None;
     }
@@ -74,7 +70,7 @@ impl EmitState {
             .travel_speed
             .get_at(self.options.nozzle_config_index);
         self.options.apply_region(
-            &full.process.region,
+            full,
             Some(region),
             wipe_travel_speed,
             self.options.nozzle_diameter,

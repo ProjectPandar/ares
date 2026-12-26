@@ -98,7 +98,7 @@ pub(in crate::project_slice::gcode_emit) fn filament_config_index(
     layer_id: usize,
 ) -> usize {
     let Some(group) = group else {
-        return filament;
+        return traversal.resolved.filament_config_index(filament);
     };
     let layer_id = i32::try_from(layer_id).unwrap_or(i32::MAX);
     group
