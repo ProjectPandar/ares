@@ -14,7 +14,7 @@ pub(super) async fn slice(
     admitted: ares_core::CliPresetProject,
     overrides: &ares_core::ConfigOverrides,
     (load_settings, load_filaments): (&[&str], &[&str]),
-    (context, _warnings, log): (
+    (context, warnings, log): (
         ares_core::SlicerContext<'_>,
         &mut crate::PositionalWarnings,
         &mut DiagnosticLog,
@@ -30,8 +30,10 @@ pub(super) async fn slice(
         .as_ref()
         .map(fs::read_to_string)
         .transpose()?;
-    let settings_files = read_preset_files(load_settings)?;
-    let filament_files = read_preset_files(load_filaments)?;
+    let mut settings_files = read_preset_files(load_settings)?;
+    let mut filament_files = read_preset_files(load_filaments)?;
+    sanitize_presets(&mut settings_files, args.output(), warnings);
+    sanitize_presets(&mut filament_files, args.output(), warnings);
     let settings = as_load_settings_files(&settings_files);
     let filaments = as_load_settings_files(&filament_files);
     let loaded_sources = crate::preset_sources::load(
@@ -118,6 +120,26 @@ pub(super) async fn slice(
         downward_machines: &[],
         sliced_plate,
     }
-    .write(_warnings.take());
+    .write(warnings.take());
     Ok(())
+}
+
+fn sanitize_presets(
+    files: &mut [crate::preset_sources::ReadPresetFile],
+    report: &std::path::Path,
+    warnings: &mut crate::PositionalWarnings,
+) {
+    for file in files {
+        if file.label.is_empty() {
+            continue;
+        }
+        let json = file.json.strip_prefix('\u{feff}').unwrap_or(&file.json);
+        let Ok(sanitized) = ares_core::sanitize_preset_document(json) else {
+            continue;
+        };
+        if !sanitized.substitutions.is_empty() {
+            warnings.record_preset(&file.label, report, &sanitized.substitutions);
+            file.json = sanitized.json;
+        }
+    }
 }

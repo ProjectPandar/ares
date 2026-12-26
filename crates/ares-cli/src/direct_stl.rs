@@ -239,7 +239,7 @@ pub(super) async fn run(
                 crate::result_json::write_plate_batch(
                     &output,
                     (0, strict_mode),
-                    Vec::new(),
+                    warnings.take(),
                     (&[], &[]),
                     &[],
                 );
@@ -374,6 +374,12 @@ pub(super) async fn run(
     #[cfg(target_os = "linux")]
     pipe.finish();
     #[cfg(target_os = "linux")]
-    plates::write_result(&output, (selection, strict_mode), &sliced_plate, &completed);
+    plates::write_result(
+        &output,
+        (selection, strict_mode),
+        warnings.take(),
+        &sliced_plate,
+        &completed,
+    );
     Ok(())
 }

@@ -18,24 +18,32 @@ mod direct_stl_compatibility;
 mod first_layer_center;
 #[path = "load_settings_cli/float_or_percent_vector.rs"]
 mod float_or_percent_vector;
+#[path = "load_settings_cli/flush_rebuild_triggers.rs"]
+mod flush_rebuild_triggers;
 #[path = "load_settings_cli/inherited_bookkeeping.rs"]
 mod inherited_bookkeeping;
 #[path = "load_settings_cli/inherited_metadata_key_case.rs"]
 mod inherited_metadata_key_case;
 #[path = "load_settings_cli/integer_vectors.rs"]
 mod integer_vectors;
+#[path = "load_settings_cli/loaded_filament_span.rs"]
+mod loaded_filament_span;
 #[path = "load_settings_cli/machine_only.rs"]
 mod machine_only;
 #[path = "load_settings_cli/metadata_collision.rs"]
 mod metadata_collision;
 #[path = "load_settings_cli/metadata_key_case.rs"]
 mod metadata_key_case;
+#[path = "load_settings_cli/mixed_slot_flush.rs"]
+mod mixed_slot_flush;
 #[path = "load_settings_cli/nullable_metadata.rs"]
 mod nullable_metadata;
 #[path = "load_settings_cli/numeric_prefix_c_locale.rs"]
 mod numeric_prefix_c_locale;
 #[path = "load_settings_cli/point_vector_wire_whitespace.rs"]
 mod point_vector_wire_whitespace;
+#[path = "load_settings_cli/preset_substitution_warnings.rs"]
+mod preset_substitution_warnings;
 #[path = "load_settings_cli/project_preset_support.rs"]
 pub(crate) mod project_preset_support;
 #[path = "load_settings_cli/project_presets_saved_export.rs"]
@@ -60,6 +68,8 @@ mod spiral_smooth_flow;
 mod spiral_witness;
 #[path = "load_settings_cli/support_path_extrusion.rs"]
 mod support_path_extrusion;
+#[path = "load_settings_cli/unmatched_variant_flush.rs"]
+mod unmatched_variant_flush;
 #[path = "load_settings_cli/vendor_duplicate_keys.rs"]
 mod vendor_duplicate_keys;
 #[path = "load_settings_cli/vendor_filament_id_admission.rs"]

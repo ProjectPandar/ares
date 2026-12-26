@@ -74,10 +74,16 @@ impl Project {
     /// `OrcaSlicer.cpp:1768`) — the load-settings overlay never
     /// recomputes it (`:2272-2273` only fills a zero count).
     pub(crate) fn cli_filament_count(&self) -> usize {
-        self.documents
-            .project_settings_raw
-            .get("filament_settings_id")
-            .map_or(0, crate::project::raw_settings::RawConfigValue::len)
+        self.cli_filament_count.unwrap_or_else(|| {
+            self.documents
+                .project_settings_raw
+                .get("filament_settings_id")
+                .map_or(0, crate::project::raw_settings::RawConfigValue::len)
+        })
+    }
+
+    pub(crate) fn bind_cli_filament_count(&mut self, count: usize) {
+        self.cli_filament_count = Some(count);
     }
 
     /// `OrcaSlicer.cpp:4243-4244`: resize the mixed-filament metadata for the

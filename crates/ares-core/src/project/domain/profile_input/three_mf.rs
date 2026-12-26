@@ -311,6 +311,8 @@ impl Project {
             )?;
         }
         project.initialize_cli_loaded_project_config(filament_count);
+        project.bind_cli_filament_count(filament_count);
+        preparation.bind_filament_count(filament_count);
         Ok((project, preparation))
     }
 }
