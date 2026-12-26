@@ -17,6 +17,7 @@ export function handleProjectSession(request: ProjectSessionRequest): [unknown, 
   const { sessionId } = request;
   if (request.kind === "projectSessionOpen") {
     const project = new ResidentProject(request.input, request.plate, request.catalogJson);
+    sessions.get(sessionId)?.project.free();
     sessions.set(sessionId, { project, revision: null });
     return [undefined, []];
   }

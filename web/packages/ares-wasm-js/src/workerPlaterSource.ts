@@ -8,8 +8,18 @@ import {
   createPlaterSessionFromStlFilesWithProfiles,
 } from "./wasm/ares_wasm.js";
 import type { WorkerRequest } from "./protocol.js";
-import { sessionFor } from "./platerEdit.js";
+import { freeSnapshots, sessionFor } from "./platerEdit.js";
 import { catalogHandleFor } from "./workerCatalog.js";
+import { dropPlateViewers } from "./workerViewer.js";
+
+function replaceSession(sessions: Map<number, PlaterSession>, sessionId: number, next: PlaterSession) {
+  if (sessions.has(sessionId)) {
+    dropPlateViewers(sessionId);
+    freeSnapshots(sessionId);
+    sessions.get(sessionId)?.free();
+  }
+  sessions.set(sessionId, next);
+}
 
 type Request = Extract<
   WorkerRequest,
@@ -32,22 +42,24 @@ export function handlePlaterSource(
 ): unknown {
   switch (request.kind) {
     case "platerCreate":
-      sessions.set(request.sessionId, new PlaterSession(request.input, request.filename));
+      replaceSession(sessions, request.sessionId, new PlaterSession(request.input, request.filename));
       return;
     case "platerCreateWithProfiles": {
       const { sessionId, input, filename, catalog, selection, options } = request;
-      sessions.set(
+      replaceSession(
+        sessions,
         sessionId,
         createPlaterSessionWithProfiles(input, filename, catalogHandleFor(catalog, catalogs), selection, options),
       );
       return;
     }
     case "platerCreateFromStlFiles":
-      sessions.set(request.sessionId, createPlaterSessionFromStlFiles(request.inputs, request.batch));
+      replaceSession(sessions, request.sessionId, createPlaterSessionFromStlFiles(request.inputs, request.batch));
       return;
     case "platerCreateFromStlFilesWithProfiles": {
       const { sessionId, inputs, batch, catalog, selection, options } = request;
-      sessions.set(
+      replaceSession(
+        sessions,
         sessionId,
         createPlaterSessionFromStlFilesWithProfiles(
           inputs,
@@ -60,11 +72,12 @@ export function handlePlaterSource(
       return;
     }
     case "platerCreateFromStep":
-      sessions.set(request.sessionId, createPlaterSessionFromStep(request.input, request.stepImport));
+      replaceSession(sessions, request.sessionId, createPlaterSessionFromStep(request.input, request.stepImport));
       return;
     case "platerCreateFromStepWithProfiles": {
       const { sessionId, input, stepImport, catalog, selection, options } = request;
-      sessions.set(
+      replaceSession(
+        sessions,
         sessionId,
         createPlaterSessionFromStepWithProfiles(
           input,

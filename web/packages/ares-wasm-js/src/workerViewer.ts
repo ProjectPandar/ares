@@ -84,15 +84,24 @@ export function activatePlateViewer(sessionId: number, plate: number): boolean {
 }
 
 export function processedResult(output: SliceOutput): [SliceResult, Transferable[]] {
-  const gcode = owned(output.takeGcode());
-  const vertices = output.takeVertices();
-  const estimation = JSON.parse(output.estimation);
-  const conflictJson = output.pathConflict;
-  const warnings = JSON.parse(output.warnings) as SlicingWarning[];
-  const customGcodeOverview = JSON.parse(output.customGcodeOverview());
-  output.free();
+  let vertices: VertexBuffers | undefined;
   let retained = false;
   try {
+    let gcode: Uint8Array<ArrayBuffer>;
+    let estimation: Toolpaths["estimation"];
+    let conflictJson: string | undefined;
+    let warnings: SlicingWarning[];
+    let customGcodeOverview: Toolpaths["customGcodeOverview"];
+    try {
+      gcode = owned(output.takeGcode());
+      vertices = output.takeVertices();
+      estimation = JSON.parse(output.estimation);
+      conflictJson = output.pathConflict;
+      warnings = JSON.parse(output.warnings) as SlicingWarning[];
+      customGcodeOverview = JSON.parse(output.customGcodeOverview());
+    } finally {
+      output.free();
+    }
     const pathConflict = conflictJson === undefined ? undefined : (JSON.parse(conflictJson) as PathConflict);
     const arrays = readVertexArrays(vertices, rawSegmentArraysRequested());
     const toolpaths: Toolpaths = {
@@ -165,7 +174,7 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
     retained = true;
     return result;
   } finally {
-    if (!retained) vertices.free();
+    if (!retained) vertices?.free();
   }
 }
 
