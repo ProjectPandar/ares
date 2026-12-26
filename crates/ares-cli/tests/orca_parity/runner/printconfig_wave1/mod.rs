@@ -3,6 +3,7 @@
 mod negative_region_overrides;
 mod nonnullable_enum_nil;
 mod scalar_int_max_validation;
+mod typed_legacy_imex_obsolete;
 
 use std::{
     fs,
