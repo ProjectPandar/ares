@@ -143,7 +143,9 @@ pub(super) fn admits_support(
             .volumes()
             .iter()
             .all(|volume| volume.mesh().supported_facets.mapping.is_empty())
-        && (annotation.is_none() || !brim::has_belt_brim(settings, object))
+        // BeltBrim.cpp:403-448 clips belt brim against installed enforcer support fills.
+        && (annotation != Some(ProjectVolumeType::SupportBlocker)
+            || !brim::has_belt_brim(settings, object))
 }
 
 pub(super) fn admits_support_style(
