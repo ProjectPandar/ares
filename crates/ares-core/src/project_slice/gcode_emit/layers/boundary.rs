@@ -318,15 +318,7 @@ pub(super) fn append<'a>(
         let command = crate::gcode_junction_deviation::junction_deviation_command(
             state.options.gcode_flavor,
             state.options.default_junction_deviation,
-            traversal
-                .resolved
-                .views
-                .full
-                .printer
-                .machine
-                .machine_max_junction_deviation
-                .0[0]
-                .0,
+            state.options.max_junction_deviation,
             state.options.gcode_comments,
         );
         output.extend_from_slice(command.as_bytes());

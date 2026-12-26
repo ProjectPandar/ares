@@ -118,6 +118,7 @@ pub(in crate::project_slice::gcode_emit) struct MotionOptions {
     pub(in crate::project_slice::gcode_emit) initial_layer_travel_jerk: f64,
     pub(in crate::project_slice::gcode_emit) travel_jerk: f64,
     pub(in crate::project_slice::gcode_emit) default_junction_deviation: f64,
+    pub(in crate::project_slice::gcode_emit) max_junction_deviation: f64,
     pub(in crate::project_slice::gcode_emit) max_jerk_x: f64,
     pub(in crate::project_slice::gcode_emit) max_jerk_y: f64,
     pub(in crate::project_slice::gcode_emit) max_jerk_z: f64,

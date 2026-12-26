@@ -11,22 +11,29 @@ pub(super) fn use_mach_limits(flavor: crate::GCodeFlavor) -> bool {
     )
 }
 
-/// `GCodeWriter::apply_print_config` caps print acceleration by the machine
-/// extruding limit; Klipper also clamps against the X/Y axis limits.
-pub(super) fn machine_acceleration_limit(full: &crate::options::ProjectSettings) -> u32 {
+/// `GCodeWriter::apply_print_config` (`GCodeWriter.cpp:113-158,423-425`) caps
+/// print acceleration by the active physical extruder's normal-mode limit;
+/// Klipper also clamps each extruder slot against its X/Y axis limits.
+pub(super) fn machine_acceleration_limit(
+    full: &crate::options::ProjectSettings,
+    extruder_id: usize,
+) -> u32 {
     let flavor = full.printer.gcode.gcode_flavor;
     if !use_mach_limits(flavor) {
         return 0;
     }
-    let mut limit =
-        first_float(&full.printer.machine.machine_max_acceleration_extruding).round() as u32;
+    let mut limit = extruder_limit_float(
+        &full.printer.machine.machine_max_acceleration_extruding,
+        extruder_id,
+    )
+    .round() as u32;
     if flavor == crate::GCodeFlavor::Klipper {
         let axis_limit = [
             &full.printer.machine.machine_max_acceleration_x,
             &full.printer.machine.machine_max_acceleration_y,
         ]
         .into_iter()
-        .map(|axis| first_float(axis).round() as u32)
+        .map(|axis| extruder_limit_float(axis, extruder_id).round() as u32)
         .filter(|limit| *limit > 0)
         .min()
         .unwrap_or(u32::MAX);
@@ -55,8 +62,11 @@ pub(in crate::project_slice::gcode_emit::motion) fn rounded_acceleration(value: 
     (value + 0.5).floor() as u32
 }
 
-pub(super) fn first_float(values: &crate::OrcaFloats) -> f64 {
-    values.0.first().map_or(0.0, |value| value.0)
+/// `GCodeWriter.cpp:113-128,423-425`: `printer_options_with_variant_2` normal
+/// entry at `extruder_id * 2`, returning `0.0` when `extruder_id` exceeds the
+/// available slots.
+pub(super) fn extruder_limit_float(values: &crate::OrcaFloats, extruder_id: usize) -> f64 {
+    values.0.get(extruder_id * 2).map_or(0.0, |value| value.0)
 }
 
 pub(in crate::project_slice::gcode_emit) fn nullable_float_at(

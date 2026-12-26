@@ -2,7 +2,7 @@
 
 use super::super::super::MotionOptions;
 use super::super::super::helpers::{
-    absolute, first_float, machine_acceleration_limit, rounded_acceleration, use_mach_limits,
+    absolute, extruder_limit_float, machine_acceleration_limit, use_mach_limits,
 };
 use super::super::super::nullable_float_at;
 use super::super::context::Prelude;
@@ -126,25 +126,33 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
             .get(fi)
             .or_else(|| full.filament.print.ironing_fan_speed.0.first())
             .and_then(|value| (value.0 >= 0).then_some(value.0 as u8)),
+        max_junction_deviation: if use_mach_limits {
+            extruder_limit_float(
+                &full.printer.machine.machine_max_junction_deviation,
+                heads.live,
+            )
+        } else {
+            0.0
+        },
         max_jerk_x: if use_mach_limits {
-            first_float(&full.printer.machine.machine_max_jerk_x).round()
+            extruder_limit_float(&full.printer.machine.machine_max_jerk_x, heads.live).round()
         } else {
             0.0
         },
         max_jerk_y: if use_mach_limits {
-            first_float(&full.printer.machine.machine_max_jerk_y).round()
+            extruder_limit_float(&full.printer.machine.machine_max_jerk_y, heads.live).round()
         } else {
             0.0
         },
-        max_jerk_z: first_float(&full.printer.machine.machine_max_jerk_z),
-        max_jerk_e: first_float(&full.printer.machine.machine_max_jerk_e),
+        max_jerk_z: extruder_limit_float(&full.printer.machine.machine_max_jerk_z, heads.live),
+        max_jerk_e: extruder_limit_float(&full.printer.machine.machine_max_jerk_e, heads.live),
         gcode_flavor: full.printer.gcode.gcode_flavor,
         gcode_comments: full.process.print.gcode_comments.0,
         belt_printer: full.printer.remaining.belt_printer.0,
         extrusion_role_markers: full.process.gcode.max_volumetric_extrusion_rate_slope.0 > 0.0,
         use_relative_e_distances: gcode.use_relative_e_distances.0,
         single_extruder_multi_material: gcode.single_extruder_multi_material.0,
-        max_acceleration: machine_acceleration_limit(full),
+        max_acceleration: machine_acceleration_limit(full, heads.live),
         max_travel_acceleration: if use_mach_limits
             && matches!(
                 full.printer.gcode.gcode_flavor,
@@ -152,9 +160,11 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
                     | crate::GCodeFlavor::MarlinFirmware
                     | crate::GCodeFlavor::RepRapFirmware
             ) {
-            rounded_acceleration(first_float(
+            extruder_limit_float(
                 &full.printer.machine.machine_max_acceleration_travel,
-            ))
+                heads.live,
+            )
+            .round() as u32
         } else {
             0
         },
