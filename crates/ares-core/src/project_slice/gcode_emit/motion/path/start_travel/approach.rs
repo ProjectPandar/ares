@@ -218,8 +218,8 @@ pub(super) fn emit_needs_travel(
         exclusion_rerouted = second_rerouted
             || (!retracted_moved && current_cursor == cursor_before_retract && exclusion_rerouted);
     }
-    if !had_pending_lift && state.pending_lift.is_some() {
-        state.pending_lift = Some(lift_mode);
+    if !had_pending_lift && let Some(pending) = &mut state.pending_lift {
+        pending.mode = lift_mode;
     }
     let explicit_zs = waypoints::explicit_route_z(
         if exclusion_rerouted {
@@ -249,8 +249,9 @@ pub(super) fn emit_needs_travel(
     // flat in XY and the unlift descends at the destination.
     // The consumption gate is stricter than lazy_lift's positive scheduling
     // gate (`GCodeWriter.cpp:637,700`; `libslic3r.h:52`).
-    let lifted_for_travel =
-        state.pending_lift.is_some() && state.options.z_hop.abs() > travel::EPSILON;
+    let lifted_for_travel = state
+        .pending_lift
+        .is_some_and(|lift| lift.amount.abs() > travel::EPSILON);
     let mut pending_target: Option<f64> = None;
     // The print's first travel has no known source position, so Orca
     // cannot slope/spiral from it (`GCodeWriter.cpp:travel_to_xyz`
@@ -296,11 +297,14 @@ pub(super) fn emit_needs_travel(
             )
             && state.lifted_amount <= 0.0
         {
-            state.pending_lift = Some(lift_mode);
+            state.pending_lift = Some(crate::project_slice::gcode_emit::motion::PendingLift {
+                mode: lift_mode,
+                amount: state.options.z_hop,
+            });
         }
         state
             .pending_lift
-            .take_if(|_| state.options.z_hop.abs() > travel::EPSILON)
+            .take_if(|lift| lift.amount.abs() > travel::EPSILON)
     } else {
         pending_target = travel::emit_pending_lift(
             output,

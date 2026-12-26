@@ -110,12 +110,14 @@ pub(in crate::project_slice::gcode_emit) fn travel_to_same_tool_origin(
     tower::writer_z(output, state, max_layer_z + state.options.z_hop, "", false);
     begin_path_travel(output, state, "", f64::INFINITY);
     // The vase retract materializes its scheduled lift before the label flush.
-    if state.spiral_vase && state.pending_lift.take().is_some() {
-        let lift = state.options.z_hop;
+    if state.spiral_vase
+        && let Some(pending) = state.pending_lift.take()
+    {
+        let lift = pending.amount;
         let raised = state.writer_z.unwrap_or(state.layer_z) + lift;
         tower::writer_z(output, state, raised, "lift Z", true);
         state.lifted_amount = lift;
-        state.lifted = true;
+        state.lifted = lift > 0.0;
     }
     travel_to_origin(output, state)
 }
@@ -285,12 +287,13 @@ fn emit_origin_leg(
     let (comment, nominal_z) = context;
     let live_z = state.writer_z.unwrap_or(nominal_z);
     let destination_z = if !state.positioned
-        && matches!(state.pending_lift, Some(LiftMode::Slope | LiftMode::Spiral))
-        && state.options.z_hop > travel::EPSILON
+        && let Some(pending) = state.pending_lift
+        && matches!(pending.mode, LiftMode::Slope | LiftMode::Spiral)
+        && pending.amount > travel::EPSILON
     {
         // GCodeWriter.cpp:1013–1066: slope and spiral need a clear XY source.
         state.pending_lift = None;
-        let raised = nominal_z.max(live_z + state.options.z_hop);
+        let raised = nominal_z.max(live_z + pending.amount);
         state.lifted_amount = raised - nominal_z;
         state.lifted = state.lifted_amount > 0.0;
         Some(raised)

@@ -19,6 +19,15 @@ pub(in crate::project_slice::gcode_emit) enum LiftMode {
     Spiral,
 }
 
+/// Deferred lazy lift (`GCodeWriter::m_to_lift_type` and `m_to_lift`,
+/// `GCodeWriter.cpp:927-928`), capturing the scheduled distance from the
+/// outgoing extruder before any subsequent toolchange updates `options.z_hop`.
+#[derive(Clone, Copy, Debug)]
+pub(in crate::project_slice::gcode_emit) struct PendingLift {
+    pub(in crate::project_slice::gcode_emit) mode: LiftMode,
+    pub(in crate::project_slice::gcode_emit) amount: f64,
+}
+
 use super::shared_reversals::SharedEntityReversals;
 
 #[derive(Default)]
@@ -248,7 +257,7 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     /// above cannot represent partial reduction.
     pub(in crate::project_slice::gcode_emit) lifted_amount: f64,
     pub(in crate::project_slice::gcode_emit) template_lifted: bool,
-    pub(in crate::project_slice::gcode_emit) pending_lift: Option<LiftMode>,
+    pub(in crate::project_slice::gcode_emit) pending_lift: Option<PendingLift>,
     pub(in crate::project_slice::gcode_emit) part_fan_speed: u8,
     pub(in crate::project_slice::gcode_emit) physical_fan_speed: u8,
     pub(in crate::project_slice::gcode_emit) overhang_fan_active: bool,

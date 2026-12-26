@@ -233,6 +233,12 @@ mod plate_name_placeholder;
 #[path = "sweep_parity/external_avoid_crossing_world_frame.rs"]
 mod external_avoid_crossing_world_frame;
 
+#[path = "sweep_parity/object_start_no_reset_e.rs"]
+mod object_start_no_reset_e;
+
+#[path = "sweep_parity/pending_lift_toolchange_amount.rs"]
+mod pending_lift_toolchange_amount;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
