@@ -329,7 +329,7 @@ fn measure_movement(
     let distance_squared = xy_squared + dz * dz;
     if distance_squared > 0.0 {
         line.length = distance_squared.sqrt();
-    } else {
+    } else if (new_position[3] - current_position[3]).abs() > 0.0 {
         line.length = (new_position[3] - current_position[3]).abs();
     }
 

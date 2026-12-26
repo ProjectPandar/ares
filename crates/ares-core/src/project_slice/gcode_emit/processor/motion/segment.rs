@@ -9,6 +9,18 @@ impl MotionState {
         &self,
         delta: [f64; 4],
     ) -> Option<MotionBlock> {
+        // `GCodeProcessor.cpp:5287-5295`: `std::max<float>(0.0f, |delta|)` ignores
+        // NaN components, returning early when no axis has a non-zero finite delta.
+        let mut max_abs_delta = 0.0_f32;
+        for component in delta {
+            let abs = (component as f32).abs();
+            if abs > max_abs_delta {
+                max_abs_delta = abs;
+            }
+        }
+        if max_abs_delta == 0.0 {
+            return None;
+        }
         // `move_length` (`GCodeProcessor.cpp:3965-3968`): the squared sum
         // accumulates in double, stores once into `float sq_xyz_length`,
         // and the square root is the float sqrt of the stored sum; an
@@ -20,7 +32,7 @@ impl MotionState {
         } else {
             f64::from(sq_xyz.sqrt())
         };
-        if distance <= f64::EPSILON {
+        if distance.is_nan() || distance <= f64::EPSILON {
             return None;
         }
         let has_xy = delta[0] != 0.0 || delta[1] != 0.0;

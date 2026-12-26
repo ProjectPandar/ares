@@ -161,6 +161,16 @@ fn plan(blocks: &mut [PlannedBlock]) {
     blocks[last].recalculate = false;
 }
 
+fn axis_jerk_with_jd(jd: f32, base_acc: f32, axis_acc: f32) -> f32 {
+    let effective = match (base_acc > 0.0, axis_acc > 0.0) {
+        (true, true) => base_acc.min(axis_acc),
+        (true, false) => base_acc,
+        (false, true) => axis_acc,
+        (false, false) => return 0.0,
+    };
+    (jd * effective * 2.5).sqrt()
+}
+
 fn prepare(
     block: &MotionBlock,
     previous: Option<PlannedBlock>,
@@ -196,7 +206,17 @@ fn prepare(
     } else {
         [0.0; 4]
     };
-    let jerk = block.jerk.map(|component| component as f32);
+    // `GCodeProcessor.cpp:7811-7835,7948-7955`: when Marlin 2 JD is positive,
+    // `get_axis_max_jerk` derives axis jerk from `jd * effective_acc * 2.5`.
+    let jd = block.junction_deviation as f32;
+    let jerk = if jd > 0.0 {
+        let base_acc = block.centripetal_acceleration as f32;
+        std::array::from_fn(|axis| {
+            axis_jerk_with_jd(jd, base_acc, block.max_acceleration[axis] as f32)
+        })
+    } else {
+        block.jerk.map(|component| component as f32)
+    };
     let mut feedrate = block.speed as f32;
     // Enter direction (`GCodeProcessor.cpp:4000-4007`): the f32 delta
     // vector normalized by Eigen's f32 `norm()` unless the move is
