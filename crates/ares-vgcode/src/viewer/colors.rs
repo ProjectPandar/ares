@@ -5,8 +5,8 @@
 
 use super::ViewerImpl;
 use crate::{
-    Color, ColorRange, ColorRangeType, DUMMY_COLOR, GCodeExtrusionRole, MoveType, OptionType,
-    PathVertex, ViewType, color_range::round_to_bin, move_type_to_option,
+    Color, ColorRange, ColorRangeType, ColorWithAlpha, DUMMY_COLOR, GCodeExtrusionRole, MoveType,
+    OptionType, PathVertex, ViewType, color_range::round_to_bin, move_type_to_option,
 };
 
 /// `DEFAULT_EXTRUSION_ROLES_COLORS` (`ViewerImpl.cpp:283-305`).
@@ -139,69 +139,64 @@ impl ViewerImpl {
         self.settings.update_colors = true;
     }
 
-    /// Per-vertex colors for the current view, recomputed as `render` does
-    /// when `update_colors` is set (`ViewerImpl.cpp:1297-1298`); `load` fills them
-    /// eagerly (`ViewerImpl.cpp:1127`), here on first use.
-    pub fn colors(&mut self) -> &[Color] {
+    /// Per-vertex RGBA colors for the current view, recomputed as `render` does
+    /// when `update_colors` is set (`ViewerImpl.cpp:1462-1514`).
+    pub fn colors(&mut self) -> &[ColorWithAlpha] {
         if self.settings.update_colors {
             self.update_colors();
         }
         &self.vertices_colors
     }
 
-    /// `update_colors_texture` (`ViewerImpl.cpp:1227-1245`): `colors`, dark grey
-    /// below the top layer of a top-layer-only view while the visible range ends
-    /// before the full range.
-    pub fn texture_colors(&mut self) -> Vec<Color> {
-        self.texture_colors_range(0..self.vertices.len())
-    }
-
-    /// Whether `texture_colors_range` grays out vertices below the top layer
-    /// (`ViewerImpl::update_colors_texture`, `ViewerImpl.cpp:1227-1245`).
-    pub fn colors_top_layer_only(&self) -> bool {
-        self.settings.top_layer_only_view_range
-            && self.layers.get_view_range()[1] > 0
-            && self.view_range.get_full()[1] != self.view_range.get_visible()[1]
-    }
-
-    pub fn texture_colors_range(&mut self, range: std::ops::Range<usize>) -> Vec<Color> {
-        if self.settings.update_colors {
-            self.update_colors();
-        }
-        if !self.colors_top_layer_only() {
-            return self.vertices_colors[range].to_vec();
-        }
-        let top_layer_id = self.layers.get_view_range()[1];
-        let enabled_first = self.view_range.get_enabled()[0];
-        let spiral_vase_mode = self.settings.spiral_vase_mode;
-        range
-            .clone()
-            .zip(
-                self.vertices[range.clone()]
-                    .iter()
-                    .zip(&self.vertices_colors[range]),
-            )
-            .map(|(i, (v, &color))| {
-                if (v.layer_id as usize) < top_layer_id && (!spiral_vase_mode || i != enabled_first)
-                {
-                    DUMMY_COLOR
-                } else {
-                    color
-                }
-            })
-            .collect()
-    }
-
-    /// `update_colors` (`ViewerImpl.cpp:1261-1287`); tool colors past the
-    /// palette read as `DUMMY_COLOR` instead of padding it.
-    fn update_colors(&mut self) {
+    /// `update_colors` (`ViewerImpl.cpp:1462-1501`).
+    pub(super) fn update_colors(&mut self) {
         self.update_color_ranges();
+        let had_translucent = self.has_translucent_colors;
+        self.has_translucent_colors = false;
         let mut colors = std::mem::take(&mut self.vertices_colors);
         colors.clear();
         colors.reserve(self.vertices.len());
-        colors.extend(self.vertices.iter().map(|v| self.get_vertex_color(v)));
+        let mut has_translucent = false;
+        for v in &self.vertices {
+            let color = self.get_vertex_color(v);
+            let alpha = self.get_vertex_alpha(v);
+            has_translucent |= alpha < 255;
+            colors.push([color[0], color[1], color[2], alpha]);
+        }
         self.vertices_colors = colors;
+        self.has_translucent_colors = has_translucent;
         self.settings.update_colors = false;
+        // ORCA: the enabled segments are sorted by opacity (`ViewerImpl.cpp:1498-1500`).
+        if had_translucent || self.has_translucent_colors {
+            self.settings.update_enabled_entities = true;
+        }
+    }
+
+    /// `get_vertex_alpha` (`ViewerImpl.cpp:1826-1843`): only extrusions colored
+    /// by filament can be translucent.
+    pub fn get_vertex_alpha(&self, v: &PathVertex) -> u8 {
+        if !self.settings.translucent_filaments || !v.is_extrusion() {
+            return 255;
+        }
+        match self.settings.view_type {
+            ViewType::Tool => self
+                .tool_colors
+                .get(usize::from(v.extruder_id))
+                .map_or(255, |c| c[3]),
+            ViewType::Summary | ViewType::ColorPrint => {
+                if self
+                    .layers
+                    .layer_contains_colorprint_options(v.layer_id as usize)
+                    || self.color_print_colors.is_empty()
+                {
+                    255
+                } else {
+                    self.color_print_colors[usize::from(v.color_id) % self.color_print_colors.len()]
+                        [3]
+                }
+            }
+            _ => 255,
+        }
     }
 
     /// `get_vertex_color` (`ViewerImpl.cpp:1467-1553`).
@@ -250,8 +245,7 @@ impl ViewerImpl {
             ViewType::Tool => self
                 .tool_colors
                 .get(usize::from(v.extruder_id))
-                .copied()
-                .unwrap_or(DUMMY_COLOR),
+                .map_or(DUMMY_COLOR, |c| [c[0], c[1], c[2]]),
             ViewType::Summary | ViewType::ColorPrint => {
                 // An empty palette (no colors passed to the slice) has no color to pick.
                 if self
@@ -261,7 +255,9 @@ impl ViewerImpl {
                 {
                     DUMMY_COLOR
                 } else {
-                    self.color_print_colors[usize::from(v.color_id) % self.color_print_colors.len()]
+                    let c = self.color_print_colors
+                        [usize::from(v.color_id) % self.color_print_colors.len()];
+                    [c[0], c[1], c[2]]
                 }
             }
         }

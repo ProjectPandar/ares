@@ -112,8 +112,9 @@ pub fn color_print_legend(viewer: &ViewerImpl, result: &GCodeProcessorResult) ->
                         color: if viewer.color_print_colors.is_empty() {
                             DUMMY_COLOR
                         } else {
-                            viewer.color_print_colors
-                                [usize::from(segment.color_id) % viewer.color_print_colors.len()]
+                            let c = viewer.color_print_colors
+                                [usize::from(segment.color_id) % viewer.color_print_colors.len()];
+                            [c[0], c[1], c[2]]
                         },
                     })
                     .collect(),
@@ -144,7 +145,11 @@ fn partial_times(
         .custom_gcode_per_print_z
         .iter()
         .filter(|item| item.kind == CustomGCodeType::PausePrint);
-    let mut last_colors = viewer.get_tool_colors().to_vec();
+    let mut last_colors: Vec<Color> = viewer
+        .get_tool_colors()
+        .iter()
+        .map(|c| [c[0], c[1], c[2]])
+        .collect();
     let mut last_extruder = 1;
     let mut volume_index = 0;
     let mut rows = Vec::new();

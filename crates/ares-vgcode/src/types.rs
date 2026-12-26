@@ -4,6 +4,8 @@ pub type Vec3 = [f32; 3];
 pub type Mat4x4 = [f32; 16];
 pub type Color = [u8; 3];
 pub type Palette = Vec<Color>;
+pub type ColorWithAlpha = [u8; 4];
+pub type PaletteWithAlpha = Vec<ColorWithAlpha>;
 pub type AABox = [Vec3; 2];
 pub type Interval = [usize; 2];
 
@@ -14,6 +16,7 @@ pub const DEFAULT_WIPES_RADIUS_MM: f32 = 0.1;
 pub const MIN_WIPES_RADIUS_MM: f32 = 0.05;
 pub const MAX_WIPES_RADIUS_MM: f32 = 1.0;
 pub const DUMMY_COLOR: Color = [64, 64, 64];
+pub const DUMMY_COLOR_WITH_ALPHA: ColorWithAlpha = [64, 64, 64, 255];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
