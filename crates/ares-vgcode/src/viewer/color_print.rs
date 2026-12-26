@@ -179,10 +179,19 @@ fn partial_times(
         } else {
             None
         };
+        let color_slot = |extruder: i32| {
+            usize::try_from(extruder)
+                .ok()
+                .and_then(|id| id.checked_sub(1))
+        };
+        let color1 = color_slot(extruder_id)
+            .and_then(|idx| last_colors.get(idx))
+            .copied()
+            .unwrap_or(DUMMY_COLOR);
         let print = PartialTime {
             kind: PartialTimeKind::Print,
             extruder_id,
-            color1: last_colors[extruder_id as usize - 1],
+            color1,
             color2: [0; 3],
             duration: time.duration,
             remaining: time.remaining,
@@ -208,7 +217,9 @@ fn partial_times(
             volume: None,
             ..print
         });
-        last_colors[extruder_id as usize - 1] = color;
+        if let Some(slot) = color_slot(extruder_id).and_then(|idx| last_colors.get_mut(idx)) {
+            *slot = color;
+        }
         last_extruder = extruder_id;
     }
     Ok(rows)

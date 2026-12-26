@@ -68,8 +68,8 @@ impl ViewerImpl {
         if self.settings.spiral_vase_mode {
             // when spiral vase mode is enabled and only one layer is shown, extend the range by one step
             let layers_range = self.layers.get_view_range();
-            if layers_range[0] > 0 && layers_range[0] == layers_range[1] {
-                range[0] -= 1;
+            if layers_range[0] > 0 && layers_range[0] == layers_range[1] && range[0] < range[1] {
+                range[0] = range[0].saturating_sub(1);
             }
         }
         for i in range[0]..range[1] {

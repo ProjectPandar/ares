@@ -6,6 +6,7 @@ mod direct_project;
 mod estimation;
 mod filament_legend;
 mod heights_widths;
+mod layer_colors;
 mod moves;
 mod panic_hook;
 #[cfg(feature = "panic-probe")]

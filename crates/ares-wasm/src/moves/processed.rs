@@ -13,22 +13,12 @@ impl SliceOutput {
         }
         let (data, counts) = conversion.finish_with_counts();
         let move_type_counts = counts.to_vec();
-        let palettes = (
-            data.spiral_vase_mode,
-            data.tools_colors
-                .iter()
-                .flat_map(|c| [c[0], c[1], c[2]])
-                .collect(),
-            data.color_print_colors
-                .iter()
-                .flat_map(|c| [c[0], c[1], c[2]])
-                .collect(),
-        );
+        let spiral_vase_mode = data.spiral_vase_mode;
         let mut viewer = ViewerImpl::default();
         viewer.load(data);
         let filament_legend = filament_legend(&viewer, result);
         let estimation = crate::estimation::Estimation::from(&output);
-        let mut vertices = VertexBuffers::from_viewer(viewer, palettes);
+        let mut vertices = VertexBuffers::from_viewer(viewer, spiral_vase_mode);
         vertices.move_type_counts = move_type_counts;
         vertices.filament_legend = filament_legend;
         let warnings = crate::warnings::json(&output.warnings, &output.validation_warnings);
