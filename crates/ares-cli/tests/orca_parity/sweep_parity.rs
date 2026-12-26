@@ -242,6 +242,9 @@ mod pending_lift_toolchange_amount;
 #[path = "sweep_parity/outer_wall_volumetric_speed_f32.rs"]
 mod outer_wall_volumetric_speed_f32;
 
+#[path = "sweep_parity/base_support_caps_clip_end.rs"]
+mod base_support_caps_clip_end;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
