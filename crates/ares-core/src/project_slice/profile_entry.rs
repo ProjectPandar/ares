@@ -276,6 +276,9 @@ pub(super) fn load_profile_slice(
         report(old, new);
     }
     if project.validate_config {
+        if profile.load_names.is_some() && !project.input.has_embedded_3mf() {
+            super::preset_stages::check_flush_support_count(&loaded, project.overrides)?;
+        }
         loaded.settings().validate_loaded_config(
             &loaded.documents().project_settings_raw,
             project.validate_loaded_config,

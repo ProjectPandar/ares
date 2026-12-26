@@ -20,6 +20,19 @@ pub(crate) fn run(
             &[],
         )?;
     }
+    check_flush_support_count(project, overrides)?;
+    if project.settings().printer.remaining.printer_technology != crate::PrinterTechnology::Fff {
+        return Err(SliceError::InvalidPrinterTechnology);
+    }
+    Ok(())
+}
+
+/// `OrcaSlicer.cpp:3925-3934`: verify `filament_is_support` count matches the
+/// filament palette before `FullPrintConfig::validate(true)` (`:4277-4284`).
+pub(super) fn check_flush_support_count(
+    project: &Project,
+    overrides: &ConfigOverrides,
+) -> Result<(), SliceError> {
     let raw = &project.documents().project_settings_raw;
     let mut settings = project.settings().clone();
     if let Some(grown) =
@@ -28,9 +41,6 @@ pub(crate) fn run(
         let mut context = flush_matrix::PreparationContext::without_saved_project(overrides);
         context.sparse_filament_slots = true;
         flush_matrix::rebuild_matrix(&mut settings, raw, &context, overrides, grown)?;
-    }
-    if project.settings().printer.remaining.printer_technology != crate::PrinterTechnology::Fff {
-        return Err(SliceError::InvalidPrinterTechnology);
     }
     Ok(())
 }
