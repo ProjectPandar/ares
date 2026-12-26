@@ -135,16 +135,16 @@ impl ProjectObject {
         !self.brim_points.is_empty()
     }
 
-    /// `Brim.cpp:411–428`: map the full model-space point through the first
-    /// instance's linear transform into the first layer's mesh-centered space. The
-    /// emit-stage instance translation already carries the load-time
-    /// centering compensation (`mesh_prepare.rs center_shift`), so no
-    /// extra `-center_offset` shift applies. The world-space `z>0`
+    /// `Brim.cpp:411-428`: map the full model-space point through the first
+    /// instance's linear transform pretranslated by `-PrintObject::center_offset()`
+    /// into the first layer's mesh-centered space. The world-space `z > 0`
     /// filter evaluates through the full instance transform.
-    pub(crate) fn brim_ear_centers(&self) -> Vec<([f32; 2], f32)> {
+    pub(crate) fn brim_ear_centers(&self, center_offset: [f64; 2]) -> Vec<([f32; 2], f32)> {
         let instance = &self.instances()[0];
         let mut linear = instance.transform();
         linear.clear_translation_xy();
+        let model_trsf =
+            linear.pretranslated(Point3d::new(-center_offset[0], -center_offset[1], 0.0));
         self.brim_points
             .iter()
             .filter(|point| {
@@ -156,7 +156,7 @@ impl ProjectObject {
                 world[2] <= 0.0
             })
             .map(|point| {
-                let center = linear.transform_point_f32(Point3d::new(
+                let center = model_trsf.transform_point_f32(Point3d::new(
                     f64::from(point.position[0]),
                     f64::from(point.position[1]),
                     f64::from(point.position[2]),
