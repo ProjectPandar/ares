@@ -26,6 +26,8 @@ mod curled_curvature_f32_walk;
 mod gap_fill_loop_start;
 #[path = "large_models/inward_wipe_direction.rs"]
 mod inward_wipe_direction;
+#[path = "large_models/mirrored_slice_volume_winding.rs"]
+mod mirrored_slice_volume_winding;
 #[path = "large_models/rectilinear_vertical_line_validation.rs"]
 mod rectilinear_vertical_line_validation;
 #[path = "large_models/region_expansion_wave_seeds_recovery.rs"]
