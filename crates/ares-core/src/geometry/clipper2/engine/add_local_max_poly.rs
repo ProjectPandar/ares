@@ -193,7 +193,29 @@ impl ClipperBase {
     }
 
     /// `clipper.engine.cpp:2139–2153`: copy AEL links and update current X.
-    pub(crate) fn adjust_curr_x_and_copy_to_sel(&mut self, top_y: i64) {
+    /// Advance `curr_x` to `top_y` along the AEL and report whether any
+    /// adjacent pair inverted (`curr_x < prev_x`). When monotonically
+    /// non-decreasing, `merge_sel_pass` finds zero intersections.
+    /// Direct port from clipper.engine.cpp AdjustCurrXAndCopyToSEL (line 2416)
+    pub(crate) fn adjust_curr_x(&mut self, top_y: i64) -> bool {
+        let mut e_opt = self.actives;
+        let mut prev_x = i64::MIN;
+        let mut has_inversion = false;
+        while let Some(e_idx) = e_opt.get() {
+            let e = &mut self.active_arena[e_idx];
+            let x = top_x(e, top_y);
+            e.curr_x = x;
+            if x < prev_x {
+                has_inversion = true;
+            }
+            prev_x = x;
+            e_opt = e.next_in_ael;
+        }
+        has_inversion
+    }
+
+    /// Populate SEL links from the AEL before running `merge_sel_pass`.
+    pub(crate) fn copy_ael_to_sel(&mut self) {
         let mut e_opt = self.actives;
         self.sel = e_opt;
         while let Some(e_idx) = e_opt.get() {
@@ -201,7 +223,6 @@ impl ClipperBase {
             e.prev_in_sel = e.prev_in_ael;
             e.next_in_sel = e.next_in_ael;
             e.jump = e.next_in_sel;
-            e.curr_x = top_x(e, top_y);
             e_opt = e.next_in_ael;
         }
     }

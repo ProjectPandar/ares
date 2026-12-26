@@ -48,8 +48,8 @@ impl ClipperBase {
                 None => break,
             }
 
-            self.do_intersections(y);
-            self.do_top_of_scanbeam(y);
+            let curr_x_valid = self.do_intersections(y);
+            self.do_top_of_scanbeam(y, curr_x_valid);
 
             while let Some(e) = self.pop_horz() {
                 self.do_horizontal(e);
