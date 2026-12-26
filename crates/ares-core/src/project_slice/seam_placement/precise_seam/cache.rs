@@ -77,13 +77,12 @@ fn slice_volume_layers(
     let max_gap_scaled = scale
         .checked_scale(2.0)
         .expect("2 mm loop-repair radius must fit the selected coordinate scale");
-    let slicing_transform = object_transform
-        .then(volume.transform())
-        .prescaled_xy(scale.factor());
+    let plane_transform = object_transform.then(volume.transform());
+    let slicing_transform = plane_transform.prescaled_xy(scale.factor());
     let vertices = transformed_vertices(mesh.vertices(), slicing_transform)?;
-    // A left-handed slicing transform flips triangle winding before
-    // slicing (`PrintObjectSlice.cpp:84-92`, as in `raw_intersections`).
-    let triangles = if slicing_transform.linear_determinant() < 0.0 {
+    // PrintObjectSlice.cpp:118-123 via `slice_single_volume_regions`:
+    // `params2.trafo.rotation().determinant() < 0.` tests Eigen's rotation factor.
+    let triangles = if plane_transform.rotation_determinant() < 0.0 {
         Cow::Owned(
             mesh.triangles()
                 .iter()
@@ -94,7 +93,6 @@ fn slice_volume_layers(
         Cow::Borrowed(mesh.triangles())
     };
     let topology = index_mesh_edges(&triangles)?;
-    let plane_transform = object_transform.then(volume.transform());
     let plane_vertices = mesh
         .vertices()
         .iter()
