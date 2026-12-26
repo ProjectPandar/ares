@@ -23,6 +23,8 @@ mod printconfig_wave2;
 mod type2_tower_template_serialization;
 #[path = "runner/unmarked_uptodate_variants.rs"]
 mod unmarked_uptodate_variants;
+#[path = "runner/validation_edges/mod.rs"]
+mod validation_edges;
 pub(crate) use native_stream_registry::native_stream_case;
 #[path = "runner/import_production_materials.rs"]
 mod import_production_materials;
@@ -353,6 +355,3 @@ mod old_plate_grid;
 pub(super) mod safc_reference;
 #[path = "runner/spiral_transition_e_precision.rs"]
 mod spiral_transition_e_precision;
-
-#[path = "runner/validation_edges/mod.rs"]
-mod validation_edges;
