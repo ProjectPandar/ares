@@ -185,14 +185,27 @@ pub(super) fn run(
         .with_validation_warning(&mut log_validation_warning);
     let mut progress = pipe.prepare_slice();
     let context = crate::progress_pipe::with_callback(context, &mut progress);
+    let input_file = args
+        .input
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default();
+    let context = if has_plate_dir(directory) {
+        context.with_gcode_filename(input_file, output_name)
+    } else {
+        context
+    };
     let sink_error: Rc<RefCell<Option<io::Error>>> = Rc::new(RefCell::new(None));
-    let open_plate = |path: &mut _| {
+    let open_plate = |path: &mut std::path::PathBuf| {
         let mut silent = crate::diagnostics::DiagnosticLog::silent();
         let mut log = diagnostics.borrow_mut();
         let log = log.as_deref_mut().unwrap_or(&mut silent);
-        crate::gcode_file_sink::open_plate(path, None, log)
+        let name = output_name.borrow();
+        let filename = name.as_ref().filter(|_| path.is_dir());
+        crate::gcode_file_sink::open_plate(path, filename, log)
     };
     let make_sink = |plate, _count, _report: &ares_core::SlicedPlate| {
+        output_name.borrow_mut().take();
         pipe.select_saved_plate(plate, _count);
         Ok(match directory {
             Some(directory) => crate::gcode_file_sink::PlateSink::File(
@@ -280,12 +293,8 @@ pub(super) fn run(
         if publish_failure.is_none()
             && let Some(io_error) = sink_error.borrow_mut().take()
         {
-            publish_failure = Some(CliFailure::slice_export_error(
-                #[cfg(target_os = "linux")]
-                &result_path,
-                #[cfg(target_os = "linux")]
-                error.plate,
-                io_error,
+            error.kind = CliPlateFailureKind::Slice(Box::new(
+                crate::gcode_file_sink::export_error(io_error, error.plate, &error.report),
             ));
         }
         let mut silent = crate::diagnostics::DiagnosticLog::silent();
@@ -324,4 +333,19 @@ pub(super) fn run(
         warnings,
         (&upward_report, &downward_report, completed),
     ))
+}
+
+fn has_plate_dir(directory: Option<&Path>) -> bool {
+    let Some(dir) = directory else {
+        return false;
+    };
+    fs::read_dir(dir).ok().is_some_and(|entries| {
+        entries.flatten().any(|entry| {
+            entry.path().is_dir()
+                && entry
+                    .file_name()
+                    .to_str()
+                    .is_some_and(|name| name.starts_with("plate_") && name.ends_with(".gcode"))
+        })
+    })
 }

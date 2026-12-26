@@ -224,14 +224,16 @@ pub(crate) fn open_plate(
         let name = result
             .as_ref()
             .map_err(|message| io::Error::other(message.clone()))?;
-        if Path::new(name).file_name() != Some(std::ffi::OsStr::new(name)) {
-            return Err(io::Error::other("Expected a single G-code filename"));
+        // PrintBase.cpp:94–119 resolves `target / output_filename(...)` and appends
+        // `.gcode` whenever the rendered path has an empty extension (including
+        // trailing directory separators such as `sub/` -> `sub/.gcode`).
+        let mut rendered = PathBuf::from(name);
+        if name.ends_with('/') || name.ends_with('\\') {
+            rendered = PathBuf::from(format!("{name}.gcode"));
+        } else if rendered.extension().is_none() {
+            rendered.set_extension("gcode");
         }
-        target.push(name);
-        // PrintBase.cpp:94–100 appends the default extension after rendering.
-        if target.extension().is_none() {
-            target.set_extension("gcode");
-        }
+        target.push(rendered);
     }
     let path = target.as_path();
     let parent = path.parent().unwrap();
