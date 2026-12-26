@@ -299,3 +299,98 @@ fn fused_conversion_layer_jumps_and_batched_visibility_preserve_ranges_and_times
     fresh_viewer.set_layers_view_range(0, 1);
     assert_eq!(fresh_viewer.get_view_full_range(), [0, 2]);
 }
+
+#[test]
+fn belt_xform_transforms_phantom_and_move_positions_preserving_machine_metrics() {
+    let result = GCodeProcessorResult {
+        moves: vec![
+            MoveVertex {
+                position: [1.0, 2.0, 3.0],
+                ..MoveVertex::default()
+            },
+            MoveVertex {
+                position: [4.0, 6.0, 8.0],
+                height: 0.2,
+                width: 0.45,
+                feedrate: 60.0,
+                actual_feedrate: 55.0,
+                mm3_per_mm: 0.08,
+                move_type: EMoveType::Extrude,
+                extrusion_role: ExtrusionRole::ExternalPerimeter,
+                layer_id: 2,
+                time: 1.25,
+                ..MoveVertex::default()
+            },
+            MoveVertex {
+                position: [10.0, 12.0, 14.0],
+                height: 0.2,
+                width: 0.45,
+                feedrate: 60.0,
+                actual_feedrate: 58.0,
+                mm3_per_mm: 0.08,
+                move_type: EMoveType::Extrude,
+                extrusion_role: ExtrusionRole::ExternalPerimeter,
+                layer_id: 5,
+                time: 2.5,
+                ..MoveVertex::default()
+            },
+        ]
+        .into(),
+        extruder_colors: vec!["#FF8040".into()],
+        belt_tilt_angle: 45.0,
+        ..Default::default()
+    };
+
+    // `None` matches `from_processor_result` bit-for-bit.
+    let plain = from_processor_result(&result);
+    let none_xform = ares_vgcode::convert::from_processor_result_with_belt_xform(&result, None);
+    assert_eq!(plain, none_xform);
+
+    // General 45-degree X-axis belt back-transform with non-zero anchor translation.
+    let (sin, cos) = (std::f64::consts::FRAC_PI_4).sin_cos();
+    let belt_xform = [
+        [1.0, 0.0, 0.0, 10.0],
+        [0.0, cos, sin, -5.0],
+        [0.0, -sin, cos, 2.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    let expected_pos = |p: [f32; 3]| -> [f32; 3] {
+        let [x, y, z] = p.map(f64::from);
+        std::array::from_fn(|r| {
+            let row = belt_xform[r];
+            (row[0] * x + row[1] * y + row[2] * z + row[3]) as f32
+        })
+    };
+
+    let transformed =
+        ares_vgcode::convert::from_processor_result_with_belt_xform(&result, Some(belt_xform));
+    let mut chunked =
+        ares_vgcode::convert::ProcessorConversion::with_belt_xform(&result, Some(belt_xform));
+    for chunk in result.moves.chunks() {
+        chunked.extend(chunk);
+    }
+    assert_eq!(transformed, chunked.finish());
+
+    assert_eq!(transformed.vertices.len(), 3);
+    // Phantom start vertex (from move 0) and move vertices 1, 2 all transform display position.
+    let raw_positions = [[1.0, 2.0, 3.0], [4.0, 6.0, 8.0], [10.0, 12.0, 14.0]];
+    for (v, raw) in transformed.vertices.iter().zip(raw_positions) {
+        assert_eq!(
+            v.position.map(f32::to_bits),
+            expected_pos(raw).map(f32::to_bits)
+        );
+    }
+    // Machine-space metrics (layer_id, times, flow, height, width, feedrate) stay untouched.
+    for (actual, base) in transformed.vertices.iter().zip(&plain.vertices) {
+        assert_eq!(actual.layer_id, base.layer_id);
+        assert_eq!(actual.times, base.times);
+        assert_eq!(actual.mm3_per_mm.to_bits(), base.mm3_per_mm.to_bits());
+        assert_eq!(actual.height.to_bits(), base.height.to_bits());
+        assert_eq!(actual.width.to_bits(), base.width.to_bits());
+        assert_eq!(actual.feedrate.to_bits(), base.feedrate.to_bits());
+        assert_eq!(
+            actual.actual_feedrate.to_bits(),
+            base.actual_feedrate.to_bits()
+        );
+    }
+}
