@@ -28,6 +28,8 @@ mod inward_wipe_direction;
 mod rectilinear_vertical_line_validation;
 #[path = "large_models/region_expansion_wave_seeds_recovery.rs"]
 mod region_expansion_wave_seeds_recovery;
+#[path = "large_models/retract_crossing_internal_bbox_clip.rs"]
+mod retract_crossing_internal_bbox_clip;
 #[path = "large_models/seam_bvh_centroid.rs"]
 mod seam_bvh_centroid;
 #[path = "large_models/seam_bvh_centroid_rounding.rs"]
