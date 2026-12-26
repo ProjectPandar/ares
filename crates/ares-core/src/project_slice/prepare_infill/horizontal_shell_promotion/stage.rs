@@ -76,19 +76,7 @@ fn stage_decisions(
 }
 
 fn validate_alignment(prepared: &PreparedPostVerticalShellAssignment) {
-    assert_eq!(
-        prepared.predecessor.scale,
-        CoordinateScale::from_printable_area(
-            &prepared
-                .predecessor
-                .resolved
-                .views
-                .full
-                .printer
-                .remaining
-                .printable_area,
-        )
-    );
+    assert_eq!(prepared.predecessor.scale, CoordinateScale::Normal);
     let object_count = prepared.objects.len();
     assert_eq!(prepared.predecessor.objects.len(), object_count);
 

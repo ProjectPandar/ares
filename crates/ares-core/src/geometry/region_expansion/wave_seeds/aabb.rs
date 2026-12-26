@@ -65,16 +65,9 @@ pub(super) struct BoundaryAabb<'a> {
     nodes: Vec<Option<Node>>,
 }
 
-fn scaled_epsilon(scale: CoordinateScale) -> i64 {
-    match scale {
-        CoordinateScale::Normal => 100,
-        CoordinateScale::LargeBed => 10,
-    }
-}
-
 impl<'a> BoundaryAabb<'a> {
-    pub(super) fn build(boundaries: &'a [ExPolygon], scale: CoordinateScale) -> Self {
-        let epsilon = scaled_epsilon(scale);
+    pub(super) fn build(boundaries: &'a [ExPolygon], _scale: CoordinateScale) -> Self {
+        let epsilon = 100;
         let mut items = boundaries
             .iter()
             .enumerate()

@@ -63,19 +63,7 @@ fn stage_assignments(
 }
 
 fn validate_alignment(prepared: &PreparedPostVerticalShellFiltering) {
-    assert_eq!(
-        prepared.predecessor.scale,
-        CoordinateScale::from_printable_area(
-            &prepared
-                .predecessor
-                .resolved
-                .views
-                .full
-                .printer
-                .remaining
-                .printable_area,
-        )
-    );
+    assert_eq!(prepared.predecessor.scale, CoordinateScale::Normal);
     assert_eq!(prepared.objects.len(), prepared.filters.len());
     assert_eq!(prepared.objects.len(), prepared.predecessor.objects.len());
     for ((object, filter), traversal) in prepared

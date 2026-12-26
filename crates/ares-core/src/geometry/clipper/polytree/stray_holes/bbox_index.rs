@@ -39,15 +39,12 @@ pub(super) struct Index {
     root: Option<usize>,
 }
 impl Index {
-    pub(super) fn new(bounds: &[c2::Rect64], scale: CoordinateScale) -> Self {
+    pub(super) fn new(bounds: &[c2::Rect64], _scale: CoordinateScale) -> Self {
         let mut tree = Self {
             nodes: Vec::with_capacity(bounds.len() * 2),
             root: None,
         };
-        let epsilon = match scale {
-            CoordinateScale::Normal => 100,
-            CoordinateScale::LargeBed => 10,
-        };
+        let epsilon = 100;
         let mut items: Vec<_> = bounds
             .iter()
             .copied()

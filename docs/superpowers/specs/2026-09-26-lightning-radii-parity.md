@@ -50,7 +50,7 @@ Also verify the resulting contour anchor, not only the output bound.
 ## Scoped verification and residual
 
 10 focused tests pass, including constructor radii, fractional
-heights/large-bed scale, and real append clipping/anchor. No extra source
+heights/single 1e-6 coordinate scale (ARD-0130), and real append clipping/anchor. No extra source
 instrumentation remains in core.
 
 The live comparison is still DIVERGENT after three strict attempts. The
