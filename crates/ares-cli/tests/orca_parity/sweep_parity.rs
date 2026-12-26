@@ -213,6 +213,9 @@ mod adaptive_octree_overhangs;
 #[path = "sweep_parity/adaptive_hooks_boundary_collision.rs"]
 mod adaptive_hooks_boundary_collision;
 
+#[path = "sweep_parity/adaptive_hooks_zero_anchor.rs"]
+mod adaptive_hooks_zero_anchor;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
