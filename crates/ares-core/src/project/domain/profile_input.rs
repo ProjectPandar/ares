@@ -104,6 +104,10 @@ impl Project {
             };
             resize_mixed_filament_metadata(raw, keep, keep);
         }
+        // OrcaSlicer.cpp:3344 unconditionally creates print_compatible_printers on CLI::run.
+        if !raw.contains_key("print_compatible_printers") {
+            raw.insert_strings("print_compatible_printers", &[]);
+        }
         resize_cli_preset_groups(raw, filament_count + 2);
     }
 
