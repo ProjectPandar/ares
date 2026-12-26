@@ -63,12 +63,16 @@ pub(super) fn collision_segments(
     (segments, segment_ids)
 }
 
-fn float_line(line: Line) -> Line {
+pub(super) fn float_line(line: Line) -> Line {
     let point = |p: Point| Point::new(p.x() as f32 as i64, p.y() as f32 as i64);
     Line::new(point(line.a), point(line.b))
 }
 
 pub(super) fn add_hook(joint: &mut Joint, working: &mut [Vec<Point>], params: &HookParams<'_>) {
+    // FillAdaptive.cpp:649: ignore open hooks when hook_length < SCALED_EPSILON.
+    if params.length < params.epsilon {
+        return;
+    }
     let crossing = params.source[joint.closest_line];
     let (dx, dy) = normalize(
         crossing.b.x() - crossing.a.x(),
