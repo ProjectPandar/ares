@@ -150,12 +150,11 @@ fn route_origin(
             SliceError::InvalidInput("avoid-crossing endpoint out of range".into())
         })?,
     );
-    let frame_shift = Point::new(-origin_scaled.x(), -origin_scaled.y());
     let path = super::route_origin_external(
         start,
         end,
         boundary,
-        frame_shift,
+        origin_scaled,
         state.options.max_travel_detour_distance,
     )?;
     Ok(Some(path))
