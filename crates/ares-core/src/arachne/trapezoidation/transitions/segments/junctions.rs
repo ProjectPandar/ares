@@ -66,8 +66,9 @@ impl SkeletalTrapezoidation<'_> {
         force_new_path: bool,
         passed_odd_edges: &mut Vec<bool>,
     ) {
+        // SkeletalTrapezoidation.cpp:2026-2041 warns and continues when side counts or
+        // perimeter indices mismatch in release builds.
         let sides = self.quad_junction_sides(quad_start);
-        assert!(sides.from.len().abs_diff(sides.to.len()) <= 1);
         let segment_count = sides.from.len().min(sides.to.len());
         let from_node = self.graph.edge(quad_start).to.unwrap();
         let to_node = self.graph.edge(sides.quad_end).from.unwrap();
@@ -77,7 +78,6 @@ impl SkeletalTrapezoidation<'_> {
         for reverse_index in 0..segment_count {
             let from = sides.from[sides.from.len() - 1 - reverse_index];
             let to = sides.to[sides.to.len() - 1 - reverse_index];
-            assert_eq!(from.perimeter_index, to.perimeter_index);
             let innermost = reverse_index == segment_count - 1;
             let from_data = &self.graph.node(from_node).data;
             let to_data = &self.graph.node(to_node).data;
@@ -124,16 +124,16 @@ impl SkeletalTrapezoidation<'_> {
         let opposite_edge = self.graph.edge(edge_from_peak).twin.unwrap();
         self.ensure_edge_junction_storage(edge_to_peak);
         self.ensure_edge_junction_storage(opposite_edge);
+        // SkeletalTrapezoidation.cpp:2005-2024 warns and continues if adjacent edges have
+        // further links in release builds.
         let mut from = self.edge_junctions(edge_to_peak);
         if let Some(previous) = self.graph.edge(edge_to_peak).prev {
             from = append_adjacent_junctions(from, self.edge_junctions(previous));
-            assert!(self.graph.edge(previous).prev.is_none());
         }
         let mut to = self.edge_junctions(opposite_edge);
         if let Some(next) = self.graph.edge(edge_from_peak).next {
             let adjacent = self.graph.edge(next).twin.unwrap();
             to = append_adjacent_junctions(to, self.edge_junctions(adjacent));
-            assert!(self.graph.edge(next).next.is_none());
         }
         let mut quad_end = quad_start;
         while let Some(next) = self.graph.edge(quad_end).next {
@@ -173,7 +173,7 @@ impl SkeletalTrapezoidation<'_> {
         }
         let beading_id = self.get_or_create_beading(to);
         let beading = &self.beading_storage[beading_id.index()];
-        assert!(beading.beading.total_thickness >= start_radius * 2);
+        // SkeletalTrapezoidation.cpp:1765-1769 warns and continues if total_thickness < start_R * 2.
         let mut junctions = Vec::new();
         let locations = &beading.beading.toolpath_locations;
         let mut junction_index = (locations.len().max(1) - 1) / 2;

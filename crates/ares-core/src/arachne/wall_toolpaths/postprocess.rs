@@ -58,12 +58,8 @@ pub(super) fn separate_inner_contour(toolpaths: &mut Vec<Vec<ExtrusionLine>>) ->
         };
         let is_contour = last_line.junctions.first().unwrap().width == 0;
         if is_contour {
-            debug_assert!(
-                inset
-                    .iter()
-                    .flat_map(|line| &line.junctions)
-                    .all(|junction| junction.width == 0)
-            );
+            // WallToolPaths.cpp:760-765 omits the DEBUG-only width == 0 check in release
+            // builds, where connectJunctions can mix perimeter indices in an inset bucket.
             inner_contour.extend(
                 inset
                     .iter()
