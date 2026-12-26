@@ -70,15 +70,29 @@ async fn empty_caller_images_preserve_complete_stream_without_new_validation() {
 
 #[tokio::test]
 async fn bbl_supplied_images_preserve_complete_stream_and_original_load_errors() {
-    for definitions in ["32x24/PNG", "32x24/BTT_TFT"] {
-        support::unchanged(
-            project::BBL,
-            definitions,
-            vec![samples::asymmetric()],
-            Control::CompleteStream,
-        )
-        .await;
-    }
+    support::unchanged(
+        project::BBL,
+        "32x24/PNG",
+        vec![samples::asymmetric()],
+        Control::CompleteStream,
+    )
+    .await;
+    // GCode.cpp:4237-4268,6533: multi-object BBL + BTT_TFT fails with Unknown label object id!;
+    // single-object BBL + BTT_TFT succeeds with no header/M624.
+    support::unchanged(
+        project::BBL,
+        "32x24/BTT_TFT",
+        vec![samples::asymmetric()],
+        Control::ExistingLoadError,
+    )
+    .await;
+    support::unchanged(
+        project::BBL_SINGLE,
+        "32x24/BTT_TFT",
+        vec![samples::asymmetric()],
+        Control::CompleteStream,
+    )
+    .await;
     support::unchanged(
         project::BBL,
         "bad, 1000x24/UNKNOWN",

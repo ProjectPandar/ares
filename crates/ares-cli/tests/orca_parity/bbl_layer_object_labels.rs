@@ -1,6 +1,18 @@
 //! GCode.cpp:2585-2601,5139-5203: global inventory and live layer skip sets.
 
-use crate::runner::{native_api_cli::NativeCase, native_stream_case};
+use std::{
+    fs,
+    io::{Cursor, Read, Write},
+};
+
+use ares_core::GenerationMetadata;
+use serde_json::{Value, json};
+
+use crate::{
+    OrcaRunner,
+    native_wall_clock::result_comparison_bytes,
+    runner::{application, native_api_cli::NativeCase, native_stream_case},
+};
 
 #[test]
 fn two_object_inventory_and_layer_envelopes() {
@@ -160,4 +172,122 @@ fn decode_mask(text: &str) -> u64 {
         }
     }
     u64::from_le_bytes(bytes.try_into().unwrap())
+}
+
+fn with_project_settings(fixture: &[u8], edits: &[(&str, &str)]) -> Vec<u8> {
+    let mut input = zip::ZipArchive::new(Cursor::new(fixture)).unwrap();
+    let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..input.len() {
+        let mut file = input.by_index(index).unwrap();
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes).unwrap();
+        if file.name() == "Metadata/project_settings.config" {
+            let mut settings: Value = serde_json::from_slice(&bytes).unwrap();
+            for (key, value) in edits {
+                settings[*key] = json!(value);
+            }
+            bytes = serde_json::to_vec(&settings).unwrap();
+        }
+        output
+            .start_file(file.name(), zip::write::SimpleFileOptions::DEFAULT)
+            .unwrap();
+        output.write_all(&bytes).unwrap();
+    }
+    output.finish().unwrap().into_inner()
+}
+
+#[test]
+fn bbl_btt_thumbnail_gates_exclude_object_and_label_inventory() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let one = include_bytes!("../../../../tests/parity/bbl-layer-object-labels/one-object.3mf");
+    let two = include_bytes!("../../../../tests/parity/bbl-layer-object-labels/two-object.3mf");
+
+    // `GCode.cpp:4237-4268,8240`: `has_BTT_thumbnail` skips the header block where BBL
+    // sets `m_enable_exclude_object = true` and populates `m_label_objects_ids`.
+    let single_off = with_project_settings(
+        one,
+        &[("thumbnails", "32x32/BTT_TFT"), ("exclude_object", "0")],
+    );
+    let case = NativeCase::slice_live(&runner, &single_off, "bbl-btt-single-excl0-");
+    assert!(!case.native.contains("; HEADER_BLOCK_START"));
+    assert!(!case.native.lines().any(|line| line.starts_with("M624 ")));
+    assert!(!case.native.lines().any(|line| line == "M625"));
+    let api_gcode = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(application::slice_project_plate_validated(
+            &single_off,
+            GenerationMetadata::default(),
+            None,
+            &ares_core::ConfigOverrides::default(),
+            ares_core::SlicerContext::new(0),
+        ))
+        .unwrap();
+    let api_text = std::str::from_utf8(&api_gcode).unwrap();
+    assert!(!api_text.lines().any(|line| line.starts_with("M624 ")));
+    assert!(!api_text.lines().any(|line| line == "M625"));
+    assert!(
+        api_gcode == case.native.as_bytes(),
+        "API BTT G-code differed from Native at {:?}",
+        case.root
+    );
+    let cli_out = case.root.join("ares.cli.gcode");
+    let cli = application::cli_command()
+        .args(["slice", "-o"])
+        .arg(&cli_out)
+        .arg(case.root.join("input.3mf"))
+        .output()
+        .unwrap();
+    assert!(cli.status.success(), "CLI failed at {:?}", case.root);
+    assert!(
+        fs::read(&cli_out).unwrap() == case.native.as_bytes(),
+        "CLI BTT G-code differed from Native at {:?}",
+        case.root
+    );
+
+    for (tag, fixture, exclude) in [
+        ("single-excl1", one.as_slice(), "1"),
+        ("two-obj-excl0", two.as_slice(), "0"),
+    ] {
+        let dir = tempfile::Builder::new()
+            .prefix(&format!("bbl-btt-{tag}-"))
+            .tempdir()
+            .unwrap();
+        let input = dir.path().join("input.3mf");
+        fs::write(
+            &input,
+            with_project_settings(
+                fixture,
+                &[("thumbnails", "32x32/BTT_TFT"), ("exclude_object", exclude)],
+            ),
+        )
+        .unwrap();
+        let native = runner.custom_gcode_reference(&input).unwrap();
+        assert!(
+            String::from_utf8_lossy(&native.stderr).contains("Unknown label object id!"),
+            "{tag}: Native stderr was {:?}",
+            String::from_utf8_lossy(&native.stderr)
+        );
+        let output = application::cli_command()
+            .args(["slice", "-o"])
+            .arg(dir.path().join("plate_1.gcode"))
+            .arg(&input)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(156), "{tag}: exit code differs");
+        assert_eq!(output.stdout, native.stdout, "{tag}: stdout differs");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stderr),
+            String::from_utf8_lossy(&native.stderr),
+            "{tag}: stderr differs"
+        );
+        assert_eq!(
+            result_comparison_bytes(&fs::read(dir.path().join("result.json")).unwrap()),
+            result_comparison_bytes(&native.result_json),
+            "{tag}: result.json differs"
+        );
+    }
 }
