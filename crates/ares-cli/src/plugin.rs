@@ -8,7 +8,7 @@ use std::{
 use ares_core::plugin::PluginSliceSession;
 use ares_plugin_host::{
     JS_RUNNER_FILE, MAX_DECLARATION_BYTES, MAX_JS_SOURCE_BYTES, MAX_MODULE_BYTES, MAX_RUNNER_BYTES,
-    PluginDeclaration, load_gcode_plugin, load_js_plugin,
+    PluginDeclaration, load_gcode_plugin, load_js_plugin, validate_js_declaration,
 };
 
 #[derive(clap::Args, Default)]
@@ -56,6 +56,8 @@ impl PluginArgs {
             load_gcode_plugin(&wasm, config)
                 .map_err(|error| file_error(module, io::ErrorKind::InvalidData, error))?
         } else {
+            validate_js_declaration(&config)
+                .map_err(|error| file_error(declaration, io::ErrorKind::InvalidData, error))?;
             let path = self.js_plugin.as_deref().unwrap();
             let bytes = read_bounded(path, MAX_JS_SOURCE_BYTES)?;
             let source = std::str::from_utf8(&bytes)

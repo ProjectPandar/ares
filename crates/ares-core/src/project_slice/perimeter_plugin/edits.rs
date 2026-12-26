@@ -159,6 +159,11 @@ fn edit_path(
     scale: CoordinateScale,
 ) -> Result<(), PluginError> {
     if let Some(z) = z {
+        if !z.is_finite() || z <= 0.0 {
+            return Err(PluginError::InvalidEdit(
+                "perimeter z must be positive and finite",
+            ));
+        }
         let offset = scale
             .checked_scale_rounded(z - nominal_z)
             .ok_or(PluginError::InvalidEdit(

@@ -18,6 +18,7 @@ mod runtime;
 pub use declaration::MAX_DECLARATION_BYTES;
 pub use javascript::{
     JS_RUNNER_FILE, MAX_JS_SOURCE_BYTES, MAX_RUNNER_BYTES, load_js_gcode_plugin, load_js_plugin,
+    validate_js_declaration,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use native_attachment::{AcceptedGCodeRevision, WatchedGCodeAttachment};
@@ -132,6 +133,7 @@ fn load(
     arguments: Vec<u8>,
     entry: Entry,
 ) -> Result<PluginCapability, LoadError> {
+    declaration.validate()?;
     let wasm = metering::instrument(wasm, profile, entry)?;
     let module = GuestModule::compile(&wasm)?;
     let keys = OptionKeys::from_declarations(&declaration.options);

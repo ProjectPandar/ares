@@ -1,9 +1,14 @@
+use std::collections::BTreeSet;
+
 use crate::{
     SliceError, SlicerContext,
     geometry::{CoordinateScale, ExPolygon},
-    plugin::{HookEdit, HookInput, SliceEdit, SliceInput, SliceRegion, SlicingPipelineStep},
+    plugin::{
+        HookEdit, HookInput, PluginError, SliceEdit, SliceInput, SliceRegion, SlicingPipelineStep,
+    },
 };
 
+use super::super::prepare_infill::plugin::validate_polygon;
 use super::super::slice_ordering::make_slices;
 use super::{PostRegionPrintObject, RegionSurface};
 
@@ -33,8 +38,8 @@ pub(super) fn run_slice_hook(
             HookEdit::ReplaceSlices(edits) => apply_slice_edits(object, lslices, edits),
             HookEdit::ReplacePreparedFill(_)
             | HookEdit::ReplacePerimeters(_)
-            | HookEdit::ReplaceGCode(_) => Err(crate::plugin::PluginError::InvalidEdit(
-                "prepared fill edit is invalid at the slice step",
+            | HookEdit::ReplaceGCode(_) => Err(PluginError::InvalidEdit(
+                "slice hook requires a slice replacement",
             )),
         }
     })
@@ -69,24 +74,46 @@ fn apply_slice_edits(
     object: &mut PostRegionPrintObject,
     lslices: &mut Vec<Vec<ExPolygon>>,
     edits: Vec<SliceEdit>,
-) -> Result<(), crate::plugin::PluginError> {
-    let invalid_slot =
-        crate::plugin::PluginError::InvalidEdit("no slice for that layer and region");
+) -> Result<(), PluginError> {
+    let invalid_slot = PluginError::InvalidEdit("no slice for that layer and region");
+    let mut seen = BTreeSet::new();
+    let mut staged = Vec::with_capacity(edits.len());
     for edit in edits {
-        let Some(region) = object.regions.get_mut(edit.region) else {
+        let Some(region) = object.regions.get(edit.region) else {
             return Err(invalid_slot);
         };
-        let Some(layer) = region.layers.get_mut(edit.layer) else {
+        if edit.layer >= region.layers.len() {
             return Err(invalid_slot);
-        };
-        layer.surfaces = edit
-            .polygons
-            .into_iter()
-            .map(RegionSurface::internal)
-            .collect();
+        }
+        if !seen.insert((edit.region, edit.layer)) {
+            return Err(PluginError::InvalidEdit(
+                "slice slot is edited more than once",
+            ));
+        }
+        let mut surfaces = Vec::with_capacity(edit.polygons.len());
+        for polygon in edit.polygons {
+            validate_polygon(&polygon, "invalid slice polygon")?;
+            surfaces.push(RegionSurface::internal(polygon));
+        }
+        staged.push((edit.region, edit.layer, surfaces));
     }
-    *lslices = make_slices(object).map_err(|_| {
-        crate::plugin::PluginError::InvalidEdit("slice edit produced invalid geometry")
-    })?;
-    Ok(())
+    let mut previous = Vec::with_capacity(staged.len());
+    for (region, layer, surfaces) in staged {
+        let prior = std::mem::replace(&mut object.regions[region].layers[layer].surfaces, surfaces);
+        previous.push((region, layer, prior));
+    }
+    match make_slices(object) {
+        Ok(updated) => {
+            *lslices = updated;
+            Ok(())
+        }
+        Err(_) => {
+            for (region, layer, prior) in previous {
+                object.regions[region].layers[layer].surfaces = prior;
+            }
+            Err(PluginError::InvalidEdit(
+                "slice edit produced invalid geometry",
+            ))
+        }
+    }
 }
