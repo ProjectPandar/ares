@@ -55,3 +55,7 @@ mod z_travel_writer_first_layer;
 #[cfg(test)]
 #[path = "type1_nozzle_change_ramming_position.rs"]
 mod type1_nozzle_change_ramming_position;
+
+#[cfg(test)]
+#[path = "spiral_vase_loop_orientation.rs"]
+mod spiral_vase_loop_orientation;
