@@ -1,4 +1,4 @@
-use super::super::{EmitState, LiftMode, arc};
+use super::super::{EmitState, LiftMode, PendingLift, arc};
 
 mod eager;
 mod printable_area;
@@ -43,7 +43,10 @@ pub(super) fn schedule_at(state: &mut EmitState, layer_change: bool, writer_z: f
     if state.lifted_amount > 0.0 || state.pending_lift.is_some() {
         return;
     }
-    state.pending_lift = Some(mode_for(state, layer_change));
+    state.pending_lift = Some(PendingLift {
+        mode: mode_for(state, layer_change),
+        amount: state.options.z_hop,
+    });
 }
 
 /// The `GCode::_retract` lazy-lift tail (`GCode.cpp:7678-7681`):
@@ -115,7 +118,10 @@ fn schedule_lazy(state: &mut EmitState, toolchange: bool, mode: LiftMode) {
     if state.lifted_amount > 0.0 || state.pending_lift.is_some() {
         return;
     }
-    state.pending_lift = Some(mode);
+    state.pending_lift = Some(PendingLift {
+        mode,
+        amount: state.options.z_hop,
+    });
 }
 
 /// The `LiftMode` a retract at this state schedules; shared with the
@@ -190,9 +196,9 @@ pub(in crate::project_slice::gcode_emit::motion) fn emit_pending(
 ) -> Option<f64> {
     // `GCodeWriter.cpp:700-710`: only consume abs(m_to_lift) > EPSILON
     // (`libslic3r.h:52`); a smaller scheduled lift stays pending.
-    let mode = state
+    let pending = state
         .pending_lift
-        .take_if(|_| state.options.z_hop.abs() > EPSILON)?;
+        .take_if(|lift| lift.amount.abs() > EPSILON)?;
     // `GCodeWriter.cpp:701-709`: the deferred lift raises from the LIVE
     // writer z (`dest_point(2) = m_to_lift + m_pos(2)`), not the nominal
     // layer z — but only while that raised target actually exceeds the
@@ -206,8 +212,8 @@ pub(in crate::project_slice::gcode_emit::motion) fn emit_pending(
     if state.positioned && (state.x, state.y, live_z) == (target.x, target.y, dest_z) {
         return Some(dest_z);
     }
-    let raised_z = if live_z + state.options.z_hop > dest_z {
-        live_z + state.options.z_hop
+    let raised_z = if live_z + pending.amount > dest_z {
+        live_z + pending.amount
     } else {
         dest_z
     };
@@ -228,7 +234,7 @@ pub(in crate::project_slice::gcode_emit::motion) fn emit_pending(
     // kinematics suppress the separate lift when the position is unknown;
     // the final XYZ travel carries the raised Z instead.
     let skip_unknown_belt_lift = state.belt.is_some() && !state.positioned;
-    let emitted = match mode {
+    let emitted = match pending.mode {
         LiftMode::Normal => {
             if skip_unknown_belt_lift {
                 false

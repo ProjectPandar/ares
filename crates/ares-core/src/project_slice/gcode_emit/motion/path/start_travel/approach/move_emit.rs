@@ -5,7 +5,7 @@
 use super::super::super::{retraction, travel_emit};
 use super::dispatch;
 use super::travel_will_move_z;
-use crate::project_slice::gcode_emit::motion::{EmitState, LiftMode, travel};
+use crate::project_slice::gcode_emit::motion::{EmitState, PendingLift, travel};
 
 pub(super) struct MoveContext<'a> {
     pub travel_x: f64,
@@ -18,7 +18,7 @@ pub(super) struct MoveContext<'a> {
     pub lifted_for_travel: bool,
     /// `emit_pending`'s raised destination (when a pending lift ran).
     pub pending_target: Option<f64>,
-    pub first_travel_lift: Option<LiftMode>,
+    pub first_travel_lift: Option<PendingLift>,
     pub slope_start_z: Option<f64>,
     pub leg_z: f64,
 }
@@ -174,13 +174,15 @@ pub(super) fn emit_approach_move(
         );
         travel_set_layer_z = !first_position;
     } else if first_position
-        && state.options.z_hop.abs() > travel::EPSILON
-        && (first_travel_lift.is_some() || state.pending_lift.is_some())
+        && let Some(lift) = first_travel_lift.or_else(|| {
+            state
+                .pending_lift
+                .take_if(|l| l.amount.abs() > travel::EPSILON)
+        })
     {
         // `GCodeWriter.cpp:700-710`: only a deferred hop above EPSILON is
         // consumed, independently of the retracted flag. A subthreshold
         // pending lift takes the ordinary travel branch and remains set.
-        let lift = first_travel_lift.or_else(|| state.pending_lift.take());
         dispatch::emit_retracted_first_travel(
             output,
             state,
@@ -209,7 +211,9 @@ pub(super) fn emit_approach_move(
         // `m_to_lift` block; with no lift the plain combined XYZ path
         // emits the destination directly).
         let has_lift = state.lifted_amount > 0.0
-            || (state.pending_lift.is_some() && state.options.z_hop.abs() > travel::EPSILON);
+            || state
+                .pending_lift
+                .is_some_and(|lift| lift.amount.abs() > travel::EPSILON);
         if has_lift
             && state.options.z_hop > 0.0
             && retraction::uses_sloped_lift(state.options.z_hop_type)
