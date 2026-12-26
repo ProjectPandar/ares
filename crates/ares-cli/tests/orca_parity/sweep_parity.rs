@@ -198,6 +198,9 @@ mod type2_priming_fan_mover;
 #[path = "sweep_parity/layer_config_ranges_duplicate_ordinal.rs"]
 mod layer_config_ranges_duplicate_ordinal;
 
+#[path = "sweep_parity/plate_name_placeholder.rs"]
+mod plate_name_placeholder;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
