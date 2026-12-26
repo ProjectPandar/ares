@@ -214,6 +214,9 @@ mod filament_support_count;
 #[cfg(target_os = "linux")]
 #[path = "runner/manual_plate_maps.rs"]
 mod manual_plate_maps;
+#[cfg(target_os = "linux")]
+#[path = "runner/saved_variant_defaults.rs"]
+mod saved_variant_defaults;
 #[path = "runner/two_loaded_filament_arrange.rs"]
 mod two_loaded_filament_arrange;
 
