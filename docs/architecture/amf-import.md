@@ -47,6 +47,27 @@ Included:
   (`Geometry.cpp:365`); scale is a diagonal composed to the right of the
   rotation (`Geometry.cpp:377–388`); mirror signs are normalized to `±1`
   and multiply the diagonal scale columns.
+- `ObjectID` allocation order for BBL `model label id` headers and object
+  labels (`Format/AMF.cpp:296,861-889`, `Model.cpp:649-670,783-812,1267-1354`,
+  `ObjectID.hpp:76-87`):
+  - Unique `<material>` elements call `Model::add_material` (`Model.cpp:783-790`,
+    missing `id` defaults to `"_"`), allocating 2 `ObjectID`s per distinct
+    material ID (`ModelMaterial` + its `ModelConfigObject`); duplicate IDs
+    reuse the existing material without allocating.
+  - All parsed `<object>`s and `<volume>`s allocate before
+    `AMFParserContext::endDocument()` (`Format/AMF.cpp:861-889`). In
+    `endDocument()`, referenced objects are visited in sorted key order: the
+    first `<instance>` populates the original object, while each subsequent
+    `<instance>` clones the source object via `Model::add_object(*model_object)`
+    (`+3` object + `14 * volumes` + existing source instances + `1`
+    `layer_height_profile`), clears the copied instances, and then allocates a
+    new instance ID if `anything_set()`. Finally `Model::add_default_instances`
+    (`Model.cpp:805-812`) allocates a default instance for any object still
+    without one.
+  - Ares destination: `crates/ares-core/src/project/amf/{context.rs,model.rs}`
+    track unique material IDs and exact `endDocument` / default-instance
+    `ObjectIdCounter` allocations (plus pre-merge extra IDs for multi-input
+    `cli_merge` in `crates/ares-core/src/project/domain/{object_id.rs,multipart/cli_stl.rs,multipart/cli_saved.rs}`).
 - Invalid XML, wrong root elements, malformed structure, empty triangle
   sets and invalid indices fail the read. Native logs
   `AMF parser: Parse error at line <line>: <message>` to `00000.log`
@@ -63,20 +84,21 @@ Included:
 
 Deferred:
 
-- `unit="inch"`: Native sets the `use_inches` out-parameter and, in its
-  CLI, reuses the same flag as the `is_bbl_3mf` side effect
-  (`OrcaSlicer.cpp:1723–1758`), which changes exactly two emitted config
-  comments relative to Ares: Native emits
-  `; different_settings_to_system = enable_prime_tower;;` where Ares emits
-  `; different_settings_to_system = ;;`, and Native adds
-  `; upward_compatible_machine = ` which Ares omits. The parity test normalizes
-  only those two documented lines (replacing the first with Ares's line and
-  removing the second) and compares every other normalized header, comment
-  and motion byte plus the complete normalized result report. Ares
-  deliberately does not import that accidental BBL profile-family
-  classification; geometry is identical (Native never rescales AMF
-  coordinates itself). AMF `use_inches` is parsed and exposed to the caller,
-  but no config-header side effect is applied.
+- `unit="inch"` out-parameter aliasing onto `is_bbl_3mf`: `Model.cpp:462-463`
+  forwards the caller's `bool *is_xxx` pointer (which `OrcaSlicer.cpp:1758`
+  binds to `&is_bbl_3mf`) into `load_amf(..., use_inches)` (`Format/AMF.cpp:941-942,1026`),
+  which writes `ctx.m_use_inches` into `*is_xxx`. When an AMF declares
+  `unit="inch"` (raw XML or ZIP-wrapped), Native unintentionally enters the
+  `if (is_bbl_3mf)` branch (`OrcaSlicer.cpp:1759-1768`), rejecting a 2nd
+  positional inch AMF with `CLI_FILELIST_INVALID_ORDER` (exit `252`),
+  disabling auto-arrange (`need_arrange = false`) when 1st positional input,
+  and triggering `disable_wipe_tower_after_mapping` (`OrcaSlicer.cpp:4323-4345`,
+  emitting `; different_settings_to_system = enable_prime_tower;;` and
+  `; upward_compatible_machine = `). Ares deliberately defers this accidental
+  C++ out-parameter reuse bug rather than replicating `rc=252` or broken
+  arrange/wipe-tower behavior on valid inch AMFs; geometry is identical (Native
+  never rescales AMF coordinates itself), and the existing inch parity test
+  normalizes only those two documented comment lines.
 - `.amf.xml` is not accepted by Native either: `Model.cpp:486` rejects it
   with `Unknown file format: input file must have .stl, .obj, or .amf(.xml)
   extension.` (`return -6` → exit 250); Ares emits the same stderr line,

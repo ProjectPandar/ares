@@ -12,9 +12,11 @@ pub(super) fn load_obj(input: &[u8], filename: &str) -> Result<Vec<Mesh>, SliceE
 }
 
 pub(super) fn load_amf(input: &[u8], filename: &str) -> Result<Vec<Mesh>, SliceError> {
-    let (objects, _) = crate::project::amf::read(input, filename).map_err(|error| {
-        SliceError::model_read(SliceError::InvalidInput(error.stderr_message().to_owned()))
-    })?;
+    let objects = crate::project::amf::read(input, filename)
+        .map_err(|error| {
+            SliceError::model_read(SliceError::InvalidInput(error.stderr_message().to_owned()))
+        })?
+        .objects;
     Ok(objects
         .iter()
         .map(|object| {

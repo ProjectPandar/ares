@@ -83,27 +83,30 @@ pub(super) fn parse_error(line: usize, detail: &str) -> AmfLoadError {
     AmfLoadError::parse(line, detail)
 }
 
+pub(crate) struct AmfRead {
+    pub(crate) objects: Vec<ProjectObject>,
+    pub(crate) use_inches: bool,
+    pub(crate) import_extra_ids: u32,
+}
+
 /// `load_amf`: `.amf` input selects ZIP extraction when the file starts with
 /// `PK`, otherwise parses XML. `Model::read_from_file` rejects an empty model.
-pub(crate) fn read(
-    input: &[u8],
-    filename: &str,
-) -> Result<(Vec<ProjectObject>, bool), AmfLoadError> {
-    let (objects, use_inches) = if input.starts_with(b"PK") {
+pub(crate) fn read(input: &[u8], filename: &str) -> Result<AmfRead, AmfLoadError> {
+    let loaded = if input.starts_with(b"PK") {
         read_archive(input, filename)?
     } else {
         xml::parse_xml(input, filename)?
     };
-    if objects.is_empty() {
+    if loaded.objects.is_empty() {
         return Err(empty_error());
     }
-    Ok((objects, use_inches))
+    Ok(loaded)
 }
 
 /// `load_amf_archive` / `extract_model_from_archive`: the first entry whose
 /// name ends with `.amf` (case-insensitive) is parsed; missing entries leave
 /// an empty model, which `read` reports as empty.
-fn read_archive(input: &[u8], filename: &str) -> Result<(Vec<ProjectObject>, bool), AmfLoadError> {
+fn read_archive(input: &[u8], filename: &str) -> Result<AmfRead, AmfLoadError> {
     let mut archive = zip::ZipArchive::new(Cursor::new(input))
         .map_err(|_| AmfLoadError::logged("Unable to init zip reader"))?;
     for index in 0..archive.len() {
@@ -118,5 +121,9 @@ fn read_archive(input: &[u8], filename: &str) -> Result<(Vec<ProjectObject>, boo
         file.read_to_end(&mut bytes).map_err(|_| load_error())?;
         return xml::parse_xml(&bytes, filename);
     }
-    Ok((Vec::new(), false))
+    Ok(AmfRead {
+        objects: Vec::new(),
+        use_inches: false,
+        import_extra_ids: 0,
+    })
 }
