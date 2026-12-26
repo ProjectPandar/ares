@@ -60,7 +60,7 @@ pub(super) fn load(
     let mut points = BTreeMap::new();
     for path in matching {
         let bytes = archive.read(path)?;
-        import_text(&String::from_utf8_lossy(&bytes), &mut points);
+        import_text(&String::from_utf8_lossy(&bytes), &mut points)?;
     }
     // bbs_3mf.cpp:2097-2100: one-based ModelObject ordinal, before plate
     // selection.
@@ -72,15 +72,15 @@ pub(super) fn load(
     Ok(())
 }
 
-fn import_text(text: &str, points: &mut BTreeMap<i32, Vec<BrimPoint>>) {
+fn import_text(text: &str, points: &mut BTreeMap<i32, Vec<BrimPoint>>) -> Result<(), SliceError> {
     let text = text.strip_suffix('\n').unwrap_or(text);
     let mut records = text.split('\n');
-    // bbs_3mf.cpp:2962-2970: optional version header; only version 0
-    // tuples parse, any other version yields no points.
+    // bbs_3mf.cpp:3129-3134: optional version header parsed via std::stoi;
+    // non-numeric or out-of-range version values fail 3MF import.
     let mut version = 0;
     if let Some(header) = records.next() {
         if let Some(value) = header.strip_prefix("brim_points_format_version=") {
-            version = atoi(value);
+            version = parse_stoi(value)?;
         } else {
             import_record(header, version, points);
         }
@@ -88,14 +88,39 @@ fn import_text(text: &str, points: &mut BTreeMap<i32, Vec<BrimPoint>>) {
     for record in records {
         import_record(record, version, points);
     }
+    Ok(())
+}
+
+/// C++ `std::stoi` prefix integer parser (`bbs_3mf.cpp:3132`): skips leading
+/// ASCII whitespace, parses optional sign and contiguous decimal digits, and
+/// rejects missing digits or `i32` overflow.
+fn parse_stoi(value: &str) -> Result<i32, SliceError> {
+    let trimmed = value.trim_start_matches(|ch: char| ch.is_ascii_whitespace());
+    let (sign_len, rest) = if let Some(rest) = trimmed.strip_prefix(['+', '-']) {
+        (1, rest)
+    } else {
+        (0, trimmed)
+    };
+    let digit_len = rest.bytes().take_while(u8::is_ascii_digit).count();
+    if digit_len == 0 {
+        return Err(SliceError::InvalidInput(
+            "invalid brim_points_format_version".to_owned(),
+        ));
+    }
+    trimmed[..sign_len + digit_len]
+        .parse::<i32>()
+        .map_err(|_| SliceError::InvalidInput("brim_points_format_version out of range".to_owned()))
 }
 
 fn import_record(record: &str, version: i32, points: &mut BTreeMap<i32, Vec<BrimPoint>>) {
-    // bbs_3mf.cpp:2979-2995: malformed records are nonfatal.
-    let Some((header, values)) = record.split_once('|') else {
+    // bbs_3mf.cpp:3148-3158: malformed records (anything other than two `|`
+    // fields and two `=` id fields) are nonfatal and skipped.
+    let mut parts = record.split('|');
+    let (Some(header), Some(values), None) = (parts.next(), parts.next(), parts.next()) else {
         return;
     };
-    let Some((_, ordinal)) = header.split_once('=') else {
+    let mut id_parts = header.split('=');
+    let (Some(_), Some(ordinal), None) = (id_parts.next(), id_parts.next(), id_parts.next()) else {
         return;
     };
     let ordinal = atoi(ordinal);

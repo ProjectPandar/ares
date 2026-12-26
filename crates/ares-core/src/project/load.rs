@@ -284,7 +284,7 @@ fn load_project_from_archive(
     super::layer_config_ranges::load(archive, &archive_paths, &mut objects, &mut substitutions)?;
     ConfigSubstitution::sort_remove_duplicates(&mut substitutions);
     super::layer_height_profiles::load(archive, &archive_paths, &mut objects)?;
-    super::brim_ear_points::load(archive, &archive_paths, &mut objects)?;
+    super::brim_ear_points::load(archive, &archive_paths, &mut objects).map_err(model_read)?;
     let plates_custom_gcodes = super::plate_custom_gcodes::load(archive, &archive_paths)?;
     // bbs_3mf.cpp:1539-1551: OrcaSlicer metadata takes precedence over Application.
     let preset_file_version = graph
