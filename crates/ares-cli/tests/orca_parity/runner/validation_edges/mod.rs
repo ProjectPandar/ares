@@ -20,6 +20,7 @@ mod empty_bed_arrange;
 mod flow_spacing;
 mod legacy_array;
 mod load_settings_order;
+mod spiral_config_block;
 
 pub(super) const SAVED_PROJECT: &str =
     "tests/parity/validation/load-settings-3mf/compatible-input.3mf";
