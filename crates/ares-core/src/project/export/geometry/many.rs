@@ -20,8 +20,11 @@ pub(crate) fn load_many_with_presets(
             && !lower.ends_with(".stl")
             && !lower.ends_with(".obj")
             && !lower.ends_with(".amf")
+            && !lower.ends_with(".drc")
         {
-            return Err(super::super::deferred("expected an STL, OBJ, AMF, or 3MF"));
+            return Err(super::super::deferred(
+                "expected an STL, OBJ, AMF, DRC, or 3MF",
+            ));
         }
     }
     let mut origins: Vec<(String, i32)> = Vec::new();
@@ -64,6 +67,15 @@ pub(crate) fn load_many_with_presets(
             spans.push(count);
             input_keys.push(object_sharing_keys(amf_objects));
             origins.extend((0..count).map(|offset| (filename.to_owned(), offset as i32)));
+            models.push(model);
+            continue;
+        }
+        if lower.ends_with(".drc") {
+            let model = crate::CliModel::drc(input, filename)?;
+            last_bbl_family = false;
+            spans.push(1);
+            input_keys.push(vec![vec![0]]);
+            origins.push((filename.to_owned(), 0));
             models.push(model);
             continue;
         }

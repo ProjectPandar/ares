@@ -23,7 +23,7 @@ pub(super) struct Route {
 impl Route {
     pub(super) fn new(args: &DirectSliceArgs) -> Self {
         let (all_stl, obj_input) = preflight::input_extensions(&args.inputs);
-        let amf_input = preflight::single_amf(&args.inputs);
+        let amf_input = preflight::single_amf_or_drc(&args.inputs);
         let amf_sliced = amf_input && matches!(args.selection, Some(0 | 1));
         // OrcaSlicer.cpp:1940-1967 adds the clones of one input as further objects.
         let clones = crate::direct_stl::clone_objects::active(args);
@@ -49,6 +49,7 @@ impl Route {
                             || ext.eq_ignore_ascii_case("stl")
                             || ext.eq_ignore_ascii_case("obj")
                             || ext.eq_ignore_ascii_case("amf")
+                            || ext.eq_ignore_ascii_case("drc")
                     })
             });
         let plain_multi_unsliced = plain_multi && args.selection.is_none_or(|plate| plate > 1);

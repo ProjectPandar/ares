@@ -21,12 +21,12 @@ pub(super) fn input_extensions(inputs: &[PathBuf]) -> (bool, bool) {
     (all_stl, obj)
 }
 
-pub(super) fn single_amf(inputs: &[PathBuf]) -> bool {
+pub(super) fn single_amf_or_drc(inputs: &[PathBuf]) -> bool {
     inputs.len() == 1
         && inputs[0]
             .extension()
             .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("amf"))
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("amf") || ext.eq_ignore_ascii_case("drc"))
 }
 
 type NamedInput<'a> = (Arc<Vec<u8>>, &'a str);

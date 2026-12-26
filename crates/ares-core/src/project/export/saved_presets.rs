@@ -18,6 +18,8 @@ mod orient;
 mod plates;
 #[path = "saved_presets/saved_export.rs"]
 mod saved_export;
+#[path = "saved_presets/settings.rs"]
+mod settings;
 pub(crate) use plates::sliced_plate_instances;
 pub(super) use plates::{assign_geometric, plate_maps};
 
@@ -92,8 +94,9 @@ impl<'a> CliUnsliced3mf<'a> {
                 && !lower.ends_with(".stl")
                 && !lower.ends_with(".obj")
                 && !lower.ends_with(".amf")
+                && !lower.ends_with(".drc")
             {
-                return Err(deferred("expected an STL, OBJ, AMF, or 3MF"));
+                return Err(deferred("expected an STL, OBJ, AMF, DRC, or 3MF"));
             }
         }
         // OrcaSlicer.cpp:1767-1896 captures the first 3MF's embedded config and
@@ -272,7 +275,7 @@ impl<'a> CliUnsliced3mf<'a> {
             && has_3mf;
         let (settings, mut loaded_metadata) = match saved_settings {
             Some(settings) => (settings, BTreeMap::new()),
-            None => resolve_plain_settings(
+            None => settings::resolve_plain_settings(
                 embedded,
                 defaults,
                 (&presets, overrides),
@@ -352,49 +355,4 @@ impl<'a> CliUnsliced3mf<'a> {
             },
         )
     }
-}
-
-fn resolve_plain_settings(
-    embedded: Option<geometry::load::PlainEmbedded>,
-    defaults: bool,
-    (presets, overrides): (&LoadSettingsRequest<'_>, &ConfigOverrides),
-    (loaded_filament_count, uptodate): (usize, bool),
-) -> Result<(Vec<u8>, BTreeMap<String, String>), SliceError> {
-    let Some(embedded) = embedded else {
-        let settings = if defaults {
-            project_settings::write_embedded(
-                crate::project::raw_settings::ProjectSettingsRaw::default(),
-                false,
-                overrides,
-                0,
-                uptodate,
-            )?
-        } else {
-            project_settings::write(presets)?
-        };
-        return Ok((settings, BTreeMap::new()));
-    };
-    let settings = match embedded.settings {
-        Some(settings) => project_settings::write_embedded(
-            settings,
-            embedded.bbl_family,
-            overrides,
-            loaded_filament_count,
-            uptodate,
-        )?,
-        // No settings member was loaded (bbs_3mf.cpp:2042 branch skipped):
-        // the empty config is completed from defaults (OrcaSlicer.cpp:4255-4256)
-        // unless preset files were supplied, which keep the CLI-preset path.
-        None if presets.settings.is_empty() && presets.filaments.is_empty() => {
-            project_settings::write_embedded(
-                crate::project::raw_settings::ProjectSettingsRaw::default(),
-                embedded.bbl_family,
-                overrides,
-                0,
-                uptodate,
-            )?
-        }
-        None => project_settings::write(presets)?,
-    };
-    Ok((settings, embedded.metadata))
 }

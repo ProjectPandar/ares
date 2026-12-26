@@ -103,7 +103,7 @@ pub(super) async fn run_direct(
     if sliced && !stl && !amf_sliced && !saved_input && !plain_3mf && !plain_multi && !obj_unsliced
     {
         return Err(failed(
-            "--slice with --export-3mf supports 3MF, STL, OBJ, and AMF inputs".to_owned(),
+            "--slice with --export-3mf supports 3MF, STL, OBJ, AMF, and DRC inputs".to_owned(),
         ));
     }
     let plain_range_unsliced = plain_3mf && args.selection.is_some_and(|plate| plate > 1);

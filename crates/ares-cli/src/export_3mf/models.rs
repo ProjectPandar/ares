@@ -42,9 +42,16 @@ pub(super) fn run_single_amf_sliced(
         args.diagnostics
             .variant_misses(None, (presets.settings, presets.loaded_sources));
     }
-    let model = match ares_core::CliModel::amf(bytes, filename) {
-        Ok((model, _)) => model,
-        Err(error) => return Ok(Err(error)),
+    let model = if filename.to_ascii_lowercase().ends_with(".drc") {
+        match ares_core::CliModel::drc(bytes, filename) {
+            Ok(model) => model,
+            Err(error) => return Ok(Err(error)),
+        }
+    } else {
+        match ares_core::CliModel::amf(bytes, filename) {
+            Ok((model, _)) => model,
+            Err(error) => return Ok(Err(error)),
+        }
     };
     export_sliced_models(
         (filename, vec![model], 1),
@@ -161,6 +168,11 @@ pub(super) fn run_mixed_sliced(
         } else if lower.ends_with(".amf") {
             match CliModel::amf(bytes, filename) {
                 Ok((model, _)) => model.with_cli_objects(slot, clones),
+                Err(error) => return Ok(Err(error)),
+            }
+        } else if lower.ends_with(".drc") {
+            match CliModel::drc(bytes, filename) {
+                Ok(model) => model.with_cli_objects(slot, clones),
                 Err(error) => return Ok(Err(error)),
             }
         } else {
