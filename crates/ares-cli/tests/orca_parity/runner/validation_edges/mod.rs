@@ -14,10 +14,12 @@ use crate::{
     runner::OrcaRunner,
 };
 
+mod empty_bed_arrange;
 mod flow_spacing;
 
 pub(super) const SAVED_PROJECT: &str =
     "tests/parity/validation/load-settings-3mf/compatible-input.3mf";
+pub(super) const STL_DIR: &str = "tests/parity/direct-stl-process-compatibility";
 pub(super) const PROJECT_SETTINGS: &str = "Metadata/project_settings.config";
 
 pub(super) struct RunOutcome {
