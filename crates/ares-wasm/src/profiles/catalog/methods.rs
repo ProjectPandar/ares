@@ -34,7 +34,10 @@ impl CatalogJson {
         }
     }
 
-    fn from_raw(buf: String) -> Self {
+    fn from_raw(mut buf: String) -> Self {
+        if buf.starts_with('\u{feff}') {
+            buf.drain(..'\u{feff}'.len_utf8());
+        }
         Self {
             buf,
             vendors_end: None,
