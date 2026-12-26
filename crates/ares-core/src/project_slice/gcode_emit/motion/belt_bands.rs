@@ -53,7 +53,9 @@ impl BeltBands {
 impl EmitState {
     pub(super) fn path_on_first_layer(&self) -> bool {
         self.belt_piece
-            .map_or(self.on_first_layer, |(first, _)| first)
+            .map_or(self.on_first_layer || self.belt_brim_emit, |(first, _)| {
+                first
+            })
     }
 
     pub(super) fn mark_belt_line(

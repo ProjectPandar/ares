@@ -113,13 +113,16 @@ pub(in crate::project_slice::gcode_emit) fn emit_brim_loop(
 }
 
 /// `GCode.cpp::extrude_path`: belt brim is open and always on the belt plane.
+/// Leave `state.on_first_layer` untouched so `travel_to` (`GCode.cpp:10522`)
+/// observes the no-arg `on_first_layer()` state (`false` when `m_layer` is
+/// null on the apron, `GCode.cpp:6197`), while `path_on_first_layer()` keeps
+/// pointwise belt-plane classification (`GCode.hpp:998-1003`).
 pub(in crate::project_slice::gcode_emit) fn emit_belt_brim(
     output: &mut Vec<u8>,
     paths: &[crate::project_slice::belt::brim::BandPath],
     geometry: LayerGeometry<'_>,
     state: &mut EmitState,
 ) -> Result<(), crate::SliceError> {
-    let on_first_layer = std::mem::replace(&mut state.on_first_layer, true);
     state.belt_brim_emit = true;
     let travel_speed = std::mem::replace(
         &mut state.travel_feedrate,
@@ -155,7 +158,6 @@ pub(in crate::project_slice::gcode_emit) fn emit_belt_brim(
     state.use_external_mp = false;
     state.avoid_crossing_disabled_once = true;
     state.travel_feedrate = travel_speed;
-    state.on_first_layer = on_first_layer;
     state.belt_brim_emit = false;
     result
 }
