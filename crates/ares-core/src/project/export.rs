@@ -4,6 +4,7 @@ pub(crate) mod geometry;
 mod members;
 mod mesh_resources;
 mod package;
+pub(crate) use package::json_bed_type;
 use package::{EffectivePlate, SavedPlate};
 mod project_settings;
 mod saved_assets;
