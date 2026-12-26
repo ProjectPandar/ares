@@ -6,7 +6,7 @@ use crate::{
     ExtrusionRole, ObjectOptions, ProcessInfillPattern, ProcessRegionSourceOptions, RegionOptions,
     SliceError,
     fill::rectilinear::{MonotonicFillParams, fill_monotonic_surface},
-    geometry::{CoordinateScale, ExPolygon, JoinType, Point, offset_expolygon},
+    geometry::{BoundingBox, CoordinateScale, ExPolygon, JoinType, Point, offset_expolygon},
     print::nozzle_diameters::NozzleDiameters,
     project_slice::{
         layers::PlannedLayer,
@@ -33,6 +33,7 @@ pub(super) struct Input<'a> {
     pub(super) region: &'a RegionOptions,
     pub(super) dont_alternate_fill_direction: bool,
     pub(super) object: &'a ObjectOptions,
+    pub(super) object_bounding_box: BoundingBox,
     pub(super) nozzles: NozzleDiameters<'a>,
     pub(super) layer: &'a PlannedLayer,
     pub(super) last_layer: bool,
@@ -206,14 +207,16 @@ pub(super) fn append_areas(
                         dont_adjust: true,
                         anchor_length_max: 1000.0,
                         link_max_length: 3.0 * spacing,
-                        // Ironing bypasses the consistent-pattern traversal
-                        // (FillRectilinear.cpp:2874).
-                        consistent_pattern: false,
+                        // Fill.cpp:1792,1805 + FillRectilinear.cpp:2788-2793:
+                        // Zag ironing sets `has_consistent_pattern()` so the grid
+                        // uses `extended_object_bounding_box()` from `object->bounding_box()`.
+                        consistent_pattern: input.region.ironing_pattern.has_consistent_pattern(),
                         horiz_move: 0.0,
                         extended_object_min_x: None,
                         extended_object_max_x: None,
                         locked_zag: false,
-                    },
+                    }
+                    .with_bounding_box(input.object_bounding_box),
                     input.scale,
                 )
                 .map_err(geometry_error)?
