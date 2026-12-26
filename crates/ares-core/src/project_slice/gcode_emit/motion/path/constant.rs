@@ -112,7 +112,16 @@ pub(super) fn emit(emission: Emission<'_, '_>) -> Result<(), crate::SliceError> 
     });
     for (&segment, endpoint) in segments.iter().zip(endpoints) {
         match segment {
-            arc::Segment::Line { end, length } if length >= SOURCE_EPSILON_MM => {
+            arc::Segment::Line { end, .. } => {
+                // `GCode.cpp:10131-10132`: `Line::length() * SCALING_FACTOR` on scaled points.
+                let length = scaled_segment_length(
+                    scaled_points[endpoint - 1],
+                    scaled_points[endpoint],
+                    scale,
+                );
+                if length < SOURCE_EPSILON_MM {
+                    continue;
+                }
                 if force_no_extrusion {
                     extrusion::force_no_extrusion_segment(output, end, state);
                 } else {
@@ -139,17 +148,18 @@ pub(super) fn emit(emission: Emission<'_, '_>) -> Result<(), crate::SliceError> 
                     timelapse_context,
                 )?;
             }
-            arc::Segment::Line { .. } => {}
             arc::Segment::Arc(arc_segment) if arc_segment.length >= SOURCE_EPSILON_MM => {
-                let extrusion = extrusion::for_length(
+                let raw_e = extrusion::for_length(
                     arc_segment.length,
                     extrusion::effective_flow_at_emission(properties, state),
                     state.options.filament_flow_ratio,
                     state.options.filament_area,
-                ) * extrusion::small_area_multiplier(
+                );
+                let (extrusion, safc_comment) = extrusion::apply_small_area_flow(
                     state,
                     properties.feature,
-                    arc_segment.length,
+                    (arc_segment.length, arc_segment.length),
+                    raw_e,
                 );
                 let extrusion = extrusion::coordinate(state, extrusion);
                 output.extend_from_slice(if arc_segment.clockwise {
@@ -166,10 +176,11 @@ pub(super) fn emit(emission: Emission<'_, '_>) -> Result<(), crate::SliceError> 
                 output.extend_from_slice(b" J");
                 precision.push_axis(output, arc_segment.center.y - arc_segment.start.y);
                 extrusion::push_e(output, state, extrusion);
-                extrusion::push_feature_comment(
+                extrusion::push_flow_comment(
                     output,
                     state.options.gcode_comments,
                     properties.description_feature(),
+                    safc_comment,
                 );
                 output.push(b'\n');
                 state.x = arc_segment.end.x;
