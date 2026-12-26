@@ -3,11 +3,14 @@
 use super::IndexedMesh;
 use crate::project_slice::seam_placement::mesh::Vec3;
 
+#[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+const PARALLEL_FACE_THRESHOLD: usize = 16_384;
+
 /// `create_face_neighbors_index` sequential semantics
 /// (MeshSplitImpl.hpp:224-295): for each unassigned edge, the first later
 /// face sharing the oppositely-oriented edge wins.
-pub(super) fn face_neighbors(mesh: &IndexedMesh) -> Vec<[i64; 3]> {
-    let no_value: i64 = -1;
+pub(super) fn face_neighbors(mesh: &IndexedMesh) -> Vec<[i32; 3]> {
+    let no_value: i32 = -1;
     let vertex_count = mesh.vertices.len();
     let mut offsets = vec![0_u32; vertex_count + 1];
     for face in &mesh.indices {
@@ -52,12 +55,12 @@ struct EdgeNeighborSearch<'a> {
     mesh: &'a IndexedMesh,
     offsets: &'a [u32],
     flat_faces: &'a [u32],
-    neighbors: &'a mut Vec<[i64; 3]>,
+    neighbors: &'a mut Vec<[i32; 3]>,
 }
 
 impl EdgeNeighborSearch<'_> {
     fn assign(&mut self, face_idx: usize, triangle_indices: [u32; 3], edge_index: usize) {
-        let no_value: i64 = -1;
+        let no_value: i32 = -1;
         if self.neighbors[face_idx][edge_index] != no_value {
             // This edge already has a neighbor assigned
             // (MeshSplitImpl.hpp:244-247).
@@ -81,14 +84,15 @@ impl EdgeNeighborSearch<'_> {
             if self.neighbors[other_face as usize][vertex_index] != no_value {
                 continue;
             }
-            self.neighbors[face_idx][edge_index] = other_face as i64;
-            self.neighbors[other_face as usize][vertex_index] = face_idx as i64;
+            self.neighbors[face_idx][edge_index] = other_face as i32;
+            self.neighbors[other_face as usize][vertex_index] = face_idx as i32;
             break;
         }
     }
 }
 
 /// `its_triangle_vertex_index` (TriangleMesh.hpp:247-252).
+#[inline]
 fn its_triangle_vertex_index(face: [u32; 3], vertex_idx: u32) -> Option<usize> {
     if face[0] == vertex_idx {
         Some(0)
@@ -101,24 +105,49 @@ fn its_triangle_vertex_index(face: [u32; 3], vertex_idx: u32) -> Option<usize> {
     }
 }
 
+#[inline]
+fn nelson_face_term(vertices: &[Vec3], face: [u32; 3]) -> (Vec3, [f32; 3]) {
+    let [a, b, c] = [
+        vertices[face[0] as usize],
+        vertices[face[1] as usize],
+        vertices[face[2] as usize],
+    ];
+    let normal = (b - a).cross(c - a).normalized();
+    let e0 = (a - b).norm();
+    let e1 = (b - c).norm();
+    let e2 = (c - a).norm();
+    (normal, [e0 * e2, e0 * e1, e1 * e2])
+}
+
 /// `NormalUtils::create_normals_nelson_weighted` (NormalUtils.cpp:96-127;
 /// the default `VertexNormalType` at NormalUtils.hpp:51).
 pub(super) fn nelson_max_normals(mesh: &IndexedMesh) -> Vec<Vec3> {
     let mut normals = vec![Vec3::new(0.0, 0.0, 0.0); mesh.vertices.len()];
     let mut count = vec![0.0_f32; mesh.vertices.len()];
-    for face in mesh.indices.iter() {
-        let [a, b, c] = [
-            mesh.vertices[face[0] as usize],
-            mesh.vertices[face[1] as usize],
-            mesh.vertices[face[2] as usize],
-        ];
-        let normal = (b - a).cross(c - a).normalized();
-        let e0 = (a - b).norm();
-        let e1 = (b - c).norm();
-        let e2 = (c - a).norm();
-        let coefficients = [e0 * e2, e0 * e1, e1 * e2];
-        for (corner, weight) in face.iter().zip(coefficients) {
-            let corner = *corner as usize;
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    if mesh.indices.len() >= PARALLEL_FACE_THRESHOLD && rayon::current_num_threads() > 1 {
+        use rayon::prelude::*;
+        let face_terms: Vec<(Vec3, [f32; 3])> = mesh
+            .indices
+            .par_iter()
+            .map(|&face| nelson_face_term(&mesh.vertices, face))
+            .collect();
+        for (face, (normal, coefficients)) in mesh.indices.iter().zip(face_terms) {
+            for (&corner, weight) in face.iter().zip(coefficients) {
+                let corner = corner as usize;
+                normals[corner] += normal * weight;
+                count[corner] += weight;
+            }
+        }
+        for (normal, weight) in normals.iter_mut().zip(count) {
+            *normal = *normal / weight;
+        }
+        return normals;
+    }
+    for &face in &mesh.indices {
+        let (normal, coefficients) = nelson_face_term(&mesh.vertices, face);
+        for (&corner, weight) in face.iter().zip(coefficients) {
+            let corner = corner as usize;
             normals[corner] += normal * weight;
             count[corner] += weight;
         }
