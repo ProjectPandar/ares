@@ -225,6 +225,52 @@ pub(crate) fn validate_model_config_value(
     Ok(ModelConfigValueDestination::RegistryOnly)
 }
 
+/// Validates an already-decoded CLI/programmatic override value without
+/// re-parsing wire delimiters or C-style string escapes (`Config.cpp:1873-1918`).
+pub(crate) fn validate_decoded_model_config_value(
+    key: &str,
+    decoded: &WireValue,
+) -> Result<ModelConfigValueDestination, SliceError> {
+    let definition = option_definition(key).ok_or_else(|| {
+        SliceError::InvalidInput(format!("unknown model config option {}", bounded(key, 96)))
+    })?;
+    let display = || match decoded {
+        WireValue::Scalar(value) => value.clone(),
+        WireValue::Sequence(values) => {
+            let sep = match definition.kind {
+                OptionValueKind::Strings => ";",
+                OptionValueKind::PointsGroups => "#",
+                _ => ",",
+            };
+            values.join(sep)
+        }
+    };
+    let handled = match decoded {
+        WireValue::Scalar(value) => ProjectSettingsBuilder::validate_known_value(
+            key,
+            StrDeserializer::<ValueError>::new(value),
+        ),
+        WireValue::Sequence(values) => ProjectSettingsBuilder::validate_known_value(
+            key,
+            SeqDeserializer::new(values.iter().map(String::as_str)),
+        ),
+    }
+    .map_err(|error| invalid_value(key, &display(), &error.to_string()))?;
+    if handled {
+        return Ok(ModelConfigValueDestination::ProjectSettings);
+    }
+
+    if !matches!(
+        definition.kind,
+        OptionValueKind::String | OptionValueKind::Strings
+    ) {
+        let wire = display();
+        validate_registry_only(key, definition.kind, &wire)
+            .map_err(|reason| invalid_value(key, &wire, &reason))?;
+    }
+    Ok(ModelConfigValueDestination::RegistryOnly)
+}
+
 pub(crate) fn decode_wire(kind: OptionValueKind, value: &str) -> Result<WireValue, String> {
     wire::decode(kind, value).map_err(|error| error.to_string())
 }
