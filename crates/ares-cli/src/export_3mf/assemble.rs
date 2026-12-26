@@ -90,7 +90,8 @@ pub(super) async fn run_direct(
     let context = SlicerContext::new(0)
         .with_no_check(no_check)
         .with_allow_mix_temp(args.allow_mix_temp)
-        .with_max_triangle_count(args.mtcpp.unwrap_or_default());
+        .with_max_triangle_count(args.mtcpp.unwrap_or_default())
+        .with_orientation_diagnostic(&crate::orientation::print);
     let archive = export_cli_assemble_3mf(
         CliAssembleExportRequest {
             inputs: &inputs,

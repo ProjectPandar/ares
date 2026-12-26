@@ -159,7 +159,7 @@ pub fn export_cli_assemble_3mf(
         project.repair_volumes()?;
     }
     if req.orient {
-        crate::plater::apply_cli_orientation(&mut project, None, None)?;
+        crate::plater::apply_cli_orientation(&mut project, None, context.orientation_diagnostic)?;
     }
     if will_arrange {
         project = arrange_project(project, &req, saved_first, selected_plate, &preparation)?;
