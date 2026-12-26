@@ -6,6 +6,8 @@ use super::first_3mf_open_errors;
 mod bb1_defaults;
 #[path = "several_inputs/cli_ops.rs"]
 mod cli_ops;
+#[path = "several_inputs/export_stats.rs"]
+mod export_stats;
 #[path = "several_inputs/file_options.rs"]
 mod file_options;
 #[path = "several_inputs/flag.rs"]
