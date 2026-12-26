@@ -162,15 +162,29 @@ fn slice_validated_profile_source(
     context: SlicerContext<'_>,
 ) -> Result<crate::gcode_processor::ProcessedGCode, SliceError> {
     request.overrides.validate_cli_config()?;
+    let saved_input = context.cli_placement().map(|placement| {
+        crate::project_slice::ProjectInput::saved_cli_bytes(
+            input,
+            &context,
+            Some(placement),
+            context.cli_arrange,
+        )
+    });
     with_profile_source(input, request, composition, |source| {
+        let input = if source.refresh.is_some() {
+            saved_input.unwrap_or(source.input)
+        } else {
+            source.input
+        };
         let source = ProjectSource {
             loaded,
+            input,
             max_triangle_count: 0,
             orient,
             sliced_plate,
             upward,
             validate_print: true,
-            validate_post_process: source.input.has_embedded_3mf(),
+            validate_post_process: input.has_embedded_3mf(),
             validate_loaded_config: true,
             refresh: source
                 .refresh
