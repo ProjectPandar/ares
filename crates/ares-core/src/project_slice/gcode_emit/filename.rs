@@ -28,14 +28,10 @@ pub(super) fn render(
     let project = &traversal.project;
     let docs = project.documents();
     let plate = project.current_plate_index();
-    let plate_name = docs
-        .model_settings
-        .plates
-        .get(plate)
-        .and_then(|plate| plate.metadata.iter().find(|item| item.key == "plater_name"))
-        .map(|item| item.value.clone())
-        .unwrap_or_default();
-    config.insert("plate_name", Value::String(plate_name));
+    config.insert(
+        "plate_name",
+        Value::String(project.current_plate_name().to_owned()),
+    );
     config.insert("plate_number", Value::String(format!("{:02}", plate + 1)));
     config.insert(
         "model_name",

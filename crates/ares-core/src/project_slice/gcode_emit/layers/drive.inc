@@ -102,7 +102,8 @@
         if first_group {
             preamble::emit(&mut startup, state, traversal, metadata, first_layer_bounds)?;
             sink.send(Stage1Msg::Direct { bytes: std::mem::take(&mut startup), filter_fan: false });
-            sink.send(Stage1Msg::BeginFanWindow);
+            // `GCode.cpp:4753-4780,4806,5220-5238`: initial tower Z travel and Type 2
+            // priming write directly before `process_layers`, outside `FanMover`.
             let mut tower_init = Vec::new();
             tower::emit(
                 &mut tower_init,
@@ -130,8 +131,9 @@
                 },
             )?;
             if !tower_init.is_empty() {
-                sink.send(Stage1Msg::Direct { bytes: tower_init, filter_fan: true });
+                sink.send(Stage1Msg::Direct { bytes: tower_init, filter_fan: false });
             }
+            sink.send(Stage1Msg::BeginFanWindow);
             first_group = false; motion::tool_selection::enter_config_layer(state, traversal, cooling_layer_index);
         }
         // The cooling rewrite window opens after the preamble (the start
