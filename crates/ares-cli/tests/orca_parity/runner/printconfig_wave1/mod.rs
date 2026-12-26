@@ -1,6 +1,7 @@
 #![cfg(target_os = "linux")]
 
 mod negative_region_overrides;
+mod nonnullable_enum_nil;
 mod scalar_int_max_validation;
 
 use std::{
