@@ -228,3 +228,6 @@ mod inch_mode_limits_and_arcs;
 
 #[path = "by_object_restart_temperature.rs"]
 mod by_object_restart_temperature;
+
+#[path = "cli_no_suitable_objects_summary.rs"]
+mod cli_no_suitable_objects_summary;
