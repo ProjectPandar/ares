@@ -1,8 +1,8 @@
 import type { CadImportOptions, PlaterSession } from "@ares-slicer/wasm";
 import { loadArrangeSettings } from "./arrange";
+import { beginSessionImport, handOffPreviousSession } from "./importSession";
 import { saveConfig, storedConfig } from "./persistence";
 import { filamentPicksCommitted, installVendors, sessionRestored, updateCompatible } from "./presets";
-import { keepNozzleCount } from "./nozzleCount";
 import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
 import { useApp } from "./store";
@@ -47,15 +47,19 @@ export function saveStepImportDefaults(options: CadImportOptions) {
 
 /** Replace the loaded project only after the STEP model loads into a plater session with `options`. */
 export async function importStepFile(file: { name: string; bytes: Uint8Array }, options: CadImportOptions) {
+  const isCurrent = beginSessionImport();
   useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
   let candidate: PlaterSession | undefined;
   try {
     await sessionRestored;
     // A pending filament pick commits before the load reads the selection, as its event ends before this one.
     await filamentPicksCommitted();
+    if (!isCurrent()) return;
     candidate = await slicer.createPlaterSessionFromStep(file.bytes, file.name, options);
+    if (!isCurrent()) return;
     await installVendors(candidate);
     const scene = await candidate.scene();
+    if (!isCurrent()) return;
     const previous = useApp.getState().plater;
     const plater = candidate;
     useApp.setState({
@@ -78,15 +82,16 @@ export async function importStepFile(file: { name: string; bytes: Uint8Array }, 
     });
     candidate = undefined;
     // A model load keeps the edited printer's nozzle stats.
-    await keepNozzleCount(plater, previous);
-    void previous?.free();
+    await handOffPreviousSession(plater, previous, true);
+    if (!isCurrent()) return;
     await loadArrangeSettings(plater);
+    if (!isCurrent()) return;
     if (useApp.getState().presetSelection) await updateCompatible();
     else await updatePrinterPanel();
   } catch (error) {
-    useApp.setState({ loadError: (error as Error).message });
+    if (isCurrent()) useApp.setState({ loadError: (error as Error).message });
   } finally {
     void candidate?.free();
-    useApp.setState({ loadingFile: false });
+    if (isCurrent()) useApp.setState({ loadingFile: false });
   }
 }

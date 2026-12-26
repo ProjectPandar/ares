@@ -34,6 +34,7 @@ export async function splitToObjects(object: number) {
     if (source?.instances.every(({ auto_drop }) => auto_drop)) {
       if (await plater.wouldSplitLeaveFloatingParts(object)) keepZ = await askSplitAutoDrop();
     }
+    if (useApp.getState().plater !== plater) return;
     takeSnapshot("Split to Objects");
     snapshot = true;
     const layout = await plater.splitToObjects(object, keepZ);
@@ -48,7 +49,8 @@ export async function splitToObjects(object: number) {
     });
   } catch (error) {
     if (snapshot) await discardSnapshot();
-    useApp.setState({ splitMessage: error instanceof Error ? error.message : String(error) });
+    if (useApp.getState().plater === plater)
+      useApp.setState({ splitMessage: error instanceof Error ? error.message : String(error) });
   }
 }
 
@@ -63,6 +65,7 @@ export async function splitToParts(object: number, volume: number) {
     useApp.setState({ selectedInstance: null, filamentSelection: [] });
   } catch (error) {
     await discardSnapshot();
-    useApp.setState({ splitMessage: error instanceof Error ? error.message : String(error) });
+    if (useApp.getState().plater === plater)
+      useApp.setState({ splitMessage: error instanceof Error ? error.message : String(error) });
   }
 }
