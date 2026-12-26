@@ -3,7 +3,9 @@
 mod belt_purge;
 mod collect;
 mod custom_gcodes;
+mod finish;
 mod first_layer;
+use finish::{apply_reorder, finalize_ordering, finish_layers};
 mod initialize;
 use initialize::{initialize_layers, initialize_layers_scoped, layer_index};
 pub(in crate::project_slice::gcode_emit) mod layered_group;
@@ -331,51 +333,5 @@ fn collect_layers(
         object_bottom_z,
         max_object_layer_height,
         used_mixed_filaments,
-    })
-}
-
-fn finish_layers(
-    traversal: &PreparedPostClassicTraversal,
-    collected: CollectedLayers,
-    (scoped, seeded): (bool, bool),
-    dynamic: Option<&[Vec<usize>]>,
-) -> Result<ToolOrdering, crate::SliceError> {
-    let mut layers = collected.layers;
-    let object_bottom_z = collected.object_bottom_z;
-    if let Some(sequences) = dynamic {
-        for (layer, sequence) in layers.iter_mut().zip(sequences) {
-            layer.extruders.clone_from(sequence);
-        }
-    } else {
-        reorder::apply(&mut layers, traversal, scoped, seeded)?;
-    }
-    let settings = &traversal.resolved.views.full;
-    let max_height = max_layer_height(settings, collected.max_object_layer_height);
-    partitions::fill(&mut layers, settings, object_bottom_z, max_height);
-    if partitions::insert_extruder(&mut layers, settings) {
-        if dynamic.is_none() {
-            reorder::apply(&mut layers, traversal, scoped, seeded)?;
-        }
-        partitions::fill(&mut layers, settings, object_bottom_z, max_height);
-    }
-    let requested =
-        super::wipe_tower::requested(settings, super::tags::Tags::of(traversal).is_bbl());
-    let prime = requested == Some(crate::WipeTowerType::Type2);
-    let (all_extruders, first_extruder) = statistics::collect(&layers, prime);
-    let last_layer_per_extruder =
-        statistics::collect_last_layer_per_extruder(&layers, &all_extruders);
-    let tower_type = requested.filter(|_| {
-        first_extruder.is_some() && layers.first().is_some_and(|layer| layer.has_wipe_tower)
-    });
-    Ok(ToolOrdering {
-        layers,
-        nozzle_groups: nozzle_group::static_groups(settings),
-        grouped_filaments: Vec::new(),
-        used_mixed_filaments: collected.used_mixed_filaments,
-        all_extruders,
-        last_layer_per_extruder,
-        first_extruder,
-        tower_type,
-        layered_group: None,
     })
 }
