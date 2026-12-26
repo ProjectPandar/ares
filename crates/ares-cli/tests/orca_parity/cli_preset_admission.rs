@@ -206,3 +206,5 @@ fn broken_vendor_manifest_beside_a_system_file_reports_the_type_probe() {
 
 #[path = "cli_preset_admission/mixed_bundles.rs"]
 mod mixed_bundles;
+#[path = "cli_preset_admission/user_instantiation_false.rs"]
+mod user_instantiation_false;
