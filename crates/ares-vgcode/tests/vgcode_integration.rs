@@ -15,5 +15,7 @@ mod joints_bias_and_palettes;
 mod layer_lookup_and_duration;
 #[path = "translucent_and_dim_layers.rs"]
 mod translucent_and_dim_layers;
+#[path = "viewer_lifecycle_and_queries.rs"]
+mod viewer_lifecycle_and_queries;
 #[path = "visibility_equivalence.rs"]
 mod visibility_equivalence;
