@@ -51,6 +51,7 @@ impl PlaterSession {
                 grouping: plate.grouping.clone(),
                 sequences: plate.sequences.clone(),
                 spiral_mode: plate.spiral_mode,
+                locked: plate.locked,
             })
             .collect()
     }

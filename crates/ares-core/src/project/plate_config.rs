@@ -248,6 +248,15 @@ pub(super) fn own_locked(metadata: &[Metadata]) -> bool {
         .is_some_and(|item| item.value.trim_ascii_start().starts_with("true"))
 }
 
+/// Writes a plate's live `locked` metadata (`bbs_3mf.cpp:8445`).
+pub(crate) fn write_plate_locked(metadata: &mut Vec<Metadata>, locked: bool) {
+    metadata.retain(|item| item.key != "locked");
+    metadata.push(Metadata {
+        key: "locked".to_owned(),
+        value: if locked { "true" } else { "false" }.to_owned(),
+    });
+}
+
 /// The plate's `filament_map_mode` as the archive writer emits it
 /// (`bbs_3mf.cpp:8507-8510`): the `PartPlate::init` default
 /// (`PartPlate.cpp:264`), replaced by each stored value except legacy

@@ -295,5 +295,6 @@ fn edited_metadata<'a>(source: &'a [Metadata], plate: &crate::PlaterPlate) -> Co
         sequences.apply(&mut owned);
     }
     crate::project::plate_config::write_plate_spiral_mode(&mut owned, plate.spiral_mode);
+    crate::project::plate_config::write_plate_locked(&mut owned, plate.locked);
     Cow::Owned(owned)
 }

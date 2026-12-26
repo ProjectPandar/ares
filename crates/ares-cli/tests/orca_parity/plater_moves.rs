@@ -67,3 +67,16 @@ fn plater_delete_plate_keeps_custom_gcodes_by_index_like_native() {
     assert_eq!(offset(&session, 1), [110.0, 110.0, 5.0]);
     assert_plate_like_native("custom-gcodes-by-index", &session, 1);
 }
+
+#[test]
+fn plater_center_across_plates_slices_like_native() {
+    let mut session = load(TWO_PLATES);
+    // Move object 1 away from plate 1's center so centering object 0 onto plate 1 doesn't
+    // overlap it, then verify plate membership and Native 2.5.0 slice parity on plate 2.
+    session.translate_instance(1, 0, [40.0, 0.0, 0.0]).unwrap();
+    session.select_plate(1).unwrap();
+    session.center_objects(&[0]).unwrap();
+    assert!(session.plates()[0].instances.is_empty());
+    assert_eq!(session.plates()[1].instances, vec![(0, 0), (1, 0)]);
+    assert_plate_like_native("center-across-plates", &session, 2);
+}
