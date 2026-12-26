@@ -31,5 +31,7 @@ mod inspect_mesh_planes;
 mod mstpp_routes;
 #[path = "raft_skirt_over_raft_speed.rs"]
 mod raft_skirt_over_raft_speed;
+#[path = "spiral_vase_infill_loop_orientation.rs"]
+mod spiral_vase_infill_loop_orientation;
 #[path = "uptodate_saved_matrix.rs"]
 mod uptodate_saved_matrix;
