@@ -41,14 +41,15 @@ impl ClipperBase {
         let mut previous: Option<usize> = None;
         let mut count = 0;
         for point in points {
+            let next_idx = idx_u32(self.vertex_arena.len());
             match previous {
-                Some(previous) if self.vertex_arena[previous].pt == point => continue,
-                Some(previous) => self.vertex_arena[previous].next = self.vertex_arena.len(),
+                Some(prev) if self.vertex_arena[prev].pt == point => continue,
+                Some(prev) => self.vertex_arena[prev].next = next_idx,
                 None => {}
             }
             let mut vertex = Vertex::new(point);
-            vertex.prev = previous.unwrap_or(NONE);
-            previous = Some(self.vertex_arena.len());
+            vertex.prev = previous.map_or(NONE, idx_u32);
+            previous = Some(next_idx as usize);
             self.vertex_arena.push(vertex);
             count += 1;
         }
@@ -60,10 +61,10 @@ impl ClipperBase {
             return;
         }
         if !is_open && self.vertex_arena[previous].pt == self.vertex_arena[start].pt {
-            previous = self.vertex_arena[previous].prev;
+            previous = self.vertex_arena[previous].prev as usize;
         }
-        self.vertex_arena[previous].next = start;
-        self.vertex_arena[start].prev = previous;
+        self.vertex_arena[previous].next = idx_u32(start);
+        self.vertex_arena[start].prev = idx_u32(previous);
         if count < 2 || (count == 2 && !is_open) {
             return;
         }
@@ -81,11 +82,11 @@ impl ClipperBase {
         is_open: bool,
     ) -> Option<bool> {
         if is_open {
-            let mut current = self.vertex_arena[start].next;
+            let mut current = self.vertex_arena[start].next as usize;
             while current != start
                 && self.vertex_arena[current].pt.y == self.vertex_arena[start].pt.y
             {
-                current = self.vertex_arena[current].next;
+                current = self.vertex_arena[current].next as usize;
             }
             let going_up = self.vertex_arena[current].pt.y <= self.vertex_arena[start].pt.y;
             if going_up {
@@ -96,10 +97,10 @@ impl ClipperBase {
             }
             return Some(going_up);
         }
-        let mut previous = self.vertex_arena[start].prev;
+        let mut previous = self.vertex_arena[start].prev as usize;
         while previous != start && self.vertex_arena[previous].pt.y == self.vertex_arena[start].pt.y
         {
-            previous = self.vertex_arena[previous].prev;
+            previous = self.vertex_arena[previous].prev as usize;
         }
         if previous == start {
             return None;
@@ -117,7 +118,7 @@ impl ClipperBase {
     ) {
         let original_direction = going_up;
         let mut previous = start;
-        let mut current = self.vertex_arena[start].next;
+        let mut current = self.vertex_arena[start].next as usize;
         while current != start {
             if self.vertex_arena[current].pt.y > self.vertex_arena[previous].pt.y && going_up {
                 self.vertex_arena[previous].flags |= VertexFlags::LOCAL_MAX;
@@ -129,7 +130,7 @@ impl ClipperBase {
                 self.add_loc_min(previous, polytype, is_open);
             }
             previous = current;
-            current = self.vertex_arena[current].next;
+            current = self.vertex_arena[current].next as usize;
         }
         if is_open {
             self.vertex_arena[previous].flags |= VertexFlags::OPEN_END;
@@ -154,8 +155,8 @@ impl ClipperBase {
         }
         let vertices = &self.vertex_arena;
         self.minima_list.sort_by(|a, b| {
-            let a = vertices[a.vertex].pt;
-            let b = vertices[b.vertex].pt;
+            let a = vertices[a.vertex as usize].pt;
+            let b = vertices[b.vertex as usize].pt;
             if a.y != b.y {
                 b.y.cmp(&a.y)
             } else {

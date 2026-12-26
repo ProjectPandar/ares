@@ -19,13 +19,6 @@ pub fn is_hot_edge(e: &Active) -> bool {
     e.outrec.is_some()
 }
 
-/// Check if an active edge is part of an open path
-/// Direct port from clipper.engine.cpp line 73
-#[inline]
-pub fn is_open_active(e: &Active, minima_list: &[LocalMinima]) -> bool {
-    minima_list[e.local_min].is_open
-}
-
 /// Check if a vertex is an open end
 /// Direct port from clipper.engine.cpp line 79
 #[inline]
@@ -87,10 +80,11 @@ pub fn set_dx(e: &mut Active) {
 /// Direct port from clipper.engine.cpp line 177
 #[inline]
 pub fn next_vertex(e: &Active, vertex_arena: &[Vertex]) -> usize {
+    let v = &vertex_arena[e.vertex_top as usize];
     if e.wind_dx > 0 {
-        vertex_arena[e.vertex_top].next
+        v.next as usize
     } else {
-        vertex_arena[e.vertex_top].prev
+        v.prev as usize
     }
 }
 
@@ -99,11 +93,11 @@ pub fn next_vertex(e: &Active, vertex_arena: &[Vertex]) -> usize {
 #[inline]
 pub fn prev_prev_vertex(ae: &Active, vertex_arena: &[Vertex]) -> usize {
     if ae.wind_dx > 0 {
-        let prev = vertex_arena[ae.vertex_top].prev;
-        vertex_arena[prev].prev
+        let prev = vertex_arena[ae.vertex_top as usize].prev as usize;
+        vertex_arena[prev].prev as usize
     } else {
-        let next = vertex_arena[ae.vertex_top].next;
-        vertex_arena[next].next
+        let next = vertex_arena[ae.vertex_top as usize].next as usize;
+        vertex_arena[next].next as usize
     }
 }
 
@@ -118,7 +112,7 @@ pub fn is_maxima_vertex(v: &Vertex) -> bool {
 /// Direct port from clipper.engine.cpp line 221
 #[inline]
 pub fn is_maxima_active(e: &Active, vertex_arena: &[Vertex]) -> bool {
-    is_maxima_vertex(&vertex_arena[e.vertex_top])
+    is_maxima_vertex(&vertex_arena[e.vertex_top as usize])
 }
 
 /// Calculate area of an OutPt circular list
@@ -127,10 +121,10 @@ pub fn area_outpt(op_start: usize, outpt_arena: &[OutPt]) -> f64 {
     let mut result = 0.0;
     let mut op2 = op_start;
     loop {
-        let prev_idx = outpt_arena[op2].prev;
+        let prev_idx = outpt_arena[op2].prev as usize;
         result += (outpt_arena[prev_idx].pt.y + outpt_arena[op2].pt.y) as f64
             * (outpt_arena[prev_idx].pt.x - outpt_arena[op2].pt.x) as f64;
-        op2 = outpt_arena[op2].next;
+        op2 = outpt_arena[op2].next as usize;
         if op2 == op_start {
             break;
         }
@@ -161,7 +155,7 @@ pub fn intersect_list_sort(a: &IntersectNode, b: &IntersectNode) -> std::cmp::Or
 /// Direct port from clipper.engine.cpp line 254
 pub fn get_maxima_pair(e: &Active, active_arena: &[Active]) -> Option<usize> {
     let mut e2_idx = e.next_in_ael;
-    while let Some(idx) = e2_idx {
+    while let Some(idx) = e2_idx.get() {
         if active_arena[idx].vertex_top == e.vertex_top {
             return Some(idx);
         }
@@ -173,20 +167,20 @@ pub fn get_maxima_pair(e: &Active, active_arena: &[Active]) -> Option<usize> {
 /// Get current Y maxima vertex for open paths
 /// Direct port from clipper.engine.cpp line 226
 pub fn get_curr_y_maxima_vertex_open(e: &Active, vertex_arena: &[Vertex]) -> Option<usize> {
-    let mut result = e.vertex_top;
+    let mut result = e.vertex_top as usize;
     if e.wind_dx > 0 {
-        while vertex_arena[vertex_arena[result].next].pt.y == vertex_arena[result].pt.y
+        while vertex_arena[vertex_arena[result].next as usize].pt.y == vertex_arena[result].pt.y
             && (vertex_arena[result].flags & (VertexFlags::OPEN_END | VertexFlags::LOCAL_MAX))
                 == VertexFlags::EMPTY
         {
-            result = vertex_arena[result].next;
+            result = vertex_arena[result].next as usize;
         }
     } else {
-        while vertex_arena[vertex_arena[result].prev].pt.y == vertex_arena[result].pt.y
+        while vertex_arena[vertex_arena[result].prev as usize].pt.y == vertex_arena[result].pt.y
             && (vertex_arena[result].flags & (VertexFlags::OPEN_END | VertexFlags::LOCAL_MAX))
                 == VertexFlags::EMPTY
         {
-            result = vertex_arena[result].prev;
+            result = vertex_arena[result].prev as usize;
         }
     }
     if is_maxima_vertex(&vertex_arena[result]) {
@@ -199,14 +193,14 @@ pub fn get_curr_y_maxima_vertex_open(e: &Active, vertex_arena: &[Vertex]) -> Opt
 /// Get current Y maxima vertex for closed paths
 /// Direct port from clipper.engine.cpp line 243
 pub fn get_curr_y_maxima_vertex(e: &Active, vertex_arena: &[Vertex]) -> Option<usize> {
-    let mut result = e.vertex_top;
+    let mut result = e.vertex_top as usize;
     if e.wind_dx > 0 {
-        while vertex_arena[vertex_arena[result].next].pt.y == vertex_arena[result].pt.y {
-            result = vertex_arena[result].next;
+        while vertex_arena[vertex_arena[result].next as usize].pt.y == vertex_arena[result].pt.y {
+            result = vertex_arena[result].next as usize;
         }
     } else {
-        while vertex_arena[vertex_arena[result].prev].pt.y == vertex_arena[result].pt.y {
-            result = vertex_arena[result].prev;
+        while vertex_arena[vertex_arena[result].prev as usize].pt.y == vertex_arena[result].pt.y {
+            result = vertex_arena[result].prev as usize;
         }
     }
     if is_maxima_vertex(&vertex_arena[result]) {

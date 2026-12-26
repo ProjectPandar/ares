@@ -17,12 +17,10 @@ pub fn is_valid_ael_order(
         return newcomer.curr_x > resident.curr_x;
     }
 
+    let r_top = resident.vertex_top as usize;
+    let n_top = newcomer.vertex_top as usize;
     // get the turning direction: resident.top, newcomer.bot, newcomer.top
-    let i = cross_product_sign(
-        vertex_arena[resident.vertex_top].pt,
-        newcomer.bot,
-        vertex_arena[newcomer.vertex_top].pt,
-    );
+    let i = cross_product_sign(vertex_arena[r_top].pt, newcomer.bot, vertex_arena[n_top].pt);
     if i != 0 {
         return i < 0;
     }
@@ -31,36 +29,33 @@ pub fn is_valid_ael_order(
     // for starting open paths, place them according to
     // the direction they're about to turn
     if !is_maxima_active(resident, vertex_arena)
-        && vertex_arena[resident.vertex_top].pt.y > vertex_arena[newcomer.vertex_top].pt.y
+        && vertex_arena[r_top].pt.y > vertex_arena[n_top].pt.y
     {
         let nv = next_vertex(resident, vertex_arena);
-        return cross_product_sign(
-            newcomer.bot,
-            vertex_arena[resident.vertex_top].pt,
-            vertex_arena[nv].pt,
-        ) <= 0;
+        return cross_product_sign(newcomer.bot, vertex_arena[r_top].pt, vertex_arena[nv].pt) <= 0;
     } else if !is_maxima_active(newcomer, vertex_arena)
-        && vertex_arena[newcomer.vertex_top].pt.y > vertex_arena[resident.vertex_top].pt.y
+        && vertex_arena[n_top].pt.y > vertex_arena[r_top].pt.y
     {
         let nv = next_vertex(newcomer, vertex_arena);
-        return cross_product_sign(
-            newcomer.bot,
-            vertex_arena[newcomer.vertex_top].pt,
-            vertex_arena[nv].pt,
-        ) >= 0;
+        return cross_product_sign(newcomer.bot, vertex_arena[n_top].pt, vertex_arena[nv].pt) >= 0;
     }
 
     let y = newcomer.bot.y;
     let newcomer_is_left = newcomer.is_left_bound;
 
-    if resident.bot.y != y || vertex_arena[minima_list[resident.local_min].vertex].pt.y != y {
+    if resident.bot.y != y
+        || vertex_arena[minima_list[resident.local_min as usize].vertex as usize]
+            .pt
+            .y
+            != y
+    {
         newcomer.is_left_bound
     } else if resident.is_left_bound != newcomer_is_left {
         newcomer_is_left
     } else if is_collinear(
         vertex_arena[prev_prev_vertex(resident, vertex_arena)].pt,
         resident.bot,
-        vertex_arena[resident.vertex_top].pt,
+        vertex_arena[r_top].pt,
     ) {
         true
     } else {
@@ -78,8 +73,8 @@ pub fn get_clean_path(op_start: usize, outpt_arena: &[OutPt]) -> Path64 {
     let mut result = Path64::new();
     let mut op = op_start;
     loop {
-        let prev = outpt_arena[op].prev;
-        let next = outpt_arena[op].next;
+        let prev = outpt_arena[op].prev as usize;
+        let next = outpt_arena[op].next as usize;
         if outpt_arena[op].pt == outpt_arena[prev].pt
             || is_collinear(
                 outpt_arena[prev].pt,
@@ -105,8 +100,8 @@ pub fn get_clean_path(op_start: usize, outpt_arena: &[OutPt]) -> Path64 {
 /// Get the real (non-disposed) OutRec by following owner chain
 /// Direct port from clipper.engine.cpp GetRealOutRec (line 412)
 pub fn get_real_outrec(outrec_list: &[OutRec], idx: usize) -> Option<usize> {
-    let mut i = Some(idx);
-    while let Some(cur) = i {
+    let mut i = OptIdx::some(idx);
+    while let Some(cur) = i.get() {
         if outrec_list[cur].pts.is_some() {
             return Some(cur);
         }
@@ -118,8 +113,8 @@ pub fn get_real_outrec(outrec_list: &[OutRec], idx: usize) -> Option<usize> {
 /// Check if an owner is valid (not circular)
 /// Direct port from clipper.engine.cpp IsValidOwner (line 418)
 pub fn is_valid_owner(outrec_list: &[OutRec], outrec_idx: usize, test_owner_idx: usize) -> bool {
-    let mut tmp = Some(test_owner_idx);
-    while let Some(idx) = tmp {
+    let mut tmp = OptIdx::some(test_owner_idx);
+    while let Some(idx) = tmp.get() {
         if idx == outrec_idx {
             return false;
         }
@@ -138,9 +133,9 @@ pub fn pts_really_close(pt1: Point64, pt2: Point64) -> bool {
 /// Check if an OutPt triangle is very small
 /// Direct port from clipper.engine.cpp IsVerySmallTriangle (line 441)
 pub fn is_very_small_triangle(op_idx: usize, outpt_arena: &[OutPt]) -> bool {
-    let next = outpt_arena[op_idx].next;
-    let prev = outpt_arena[op_idx].prev;
-    if outpt_arena[next].next != prev {
+    let next = outpt_arena[op_idx].next as usize;
+    let prev = outpt_arena[op_idx].prev as usize;
+    if outpt_arena[next].next as usize != prev {
         return false;
     }
     pts_really_close(outpt_arena[prev].pt, outpt_arena[next].pt)
@@ -154,11 +149,11 @@ pub fn is_valid_closed_path(op: Option<usize>, outpt_arena: &[OutPt]) -> bool {
     match op {
         None => false,
         Some(idx) => {
-            let next = outpt_arena[idx].next;
+            let next = outpt_arena[idx].next as usize;
             if next == idx {
                 return false;
             }
-            let prev = outpt_arena[idx].prev;
+            let prev = outpt_arena[idx].prev as usize;
             if next == prev {
                 return false;
             }
@@ -175,8 +170,8 @@ pub fn outrec_is_ascending(
     outrec_list: &[OutRec],
     active_arena: &[Active],
 ) -> bool {
-    if let Some(or_idx) = active_arena[hot_edge_idx].outrec {
-        outrec_list[or_idx].front_edge == Some(hot_edge_idx)
+    if let Some(or_idx) = active_arena[hot_edge_idx].outrec.get() {
+        outrec_list[or_idx].front_edge.eq_idx(hot_edge_idx)
     } else {
         false
     }
@@ -189,8 +184,8 @@ pub fn swap_front_back_sides(outrec_idx: usize, outrec_list: &mut [OutRec], outp
         &mut outrec_list[outrec_idx].front_edge,
         &mut outrec_list[outrec_idx].back_edge,
     );
-    if let Some(pts) = outrec_list[outrec_idx].pts {
-        outrec_list[outrec_idx].pts = Some(outpt_arena[pts].next);
+    if let Some(pts) = outrec_list[outrec_idx].pts.get() {
+        outrec_list[outrec_idx].pts = OptIdx::some(outpt_arena[pts].next as usize);
     }
 }
 
@@ -198,8 +193,9 @@ pub fn swap_front_back_sides(outrec_idx: usize, outrec_list: &mut [OutRec], outp
 /// Direct port from clipper.engine.cpp EdgesAdjacentInAEL (line 468)
 #[inline]
 pub fn edges_adjacent_in_ael(inode: &IntersectNode, active_arena: &[Active]) -> bool {
-    active_arena[inode.edge1].next_in_ael == Some(inode.edge2)
-        || active_arena[inode.edge1].prev_in_ael == Some(inode.edge2)
+    let e1 = &active_arena[inode.edge1 as usize];
+    let e2 = inode.edge2 as usize;
+    e1.next_in_ael.eq_idx(e2) || e1.prev_in_ael.eq_idx(e2)
 }
 
 /// Check if an edge is joined
@@ -212,22 +208,19 @@ pub fn is_joined(e: &Active) -> bool {
 /// Set the owner of an OutRec
 /// Direct port from clipper.engine.cpp SetOwner (line 478)
 pub fn set_owner(outrec_list: &mut [OutRec], outrec_idx: usize, new_owner_idx: usize) {
-    // precondition: new_owner_idx is valid
-    // Direct port from C++: new_owner->owner = GetRealOutRec(new_owner->owner);
-    // When owner is None, GetRealOutRec returns None (C++ handles nullptr correctly)
-    outrec_list[new_owner_idx].owner = match outrec_list[new_owner_idx].owner {
-        Some(owner_idx) => get_real_outrec(outrec_list, owner_idx),
-        None => None,
+    outrec_list[new_owner_idx].owner = match outrec_list[new_owner_idx].owner.get() {
+        Some(owner_idx) => OptIdx::from_opt(get_real_outrec(outrec_list, owner_idx)),
+        None => OptIdx::NONE,
     };
-    let mut tmp = Some(new_owner_idx);
-    while let Some(t) = tmp {
+    let mut tmp = OptIdx::some(new_owner_idx);
+    while let Some(t) = tmp.get() {
         if t == outrec_idx {
             outrec_list[new_owner_idx].owner = outrec_list[outrec_idx].owner;
             break;
         }
         tmp = outrec_list[t].owner;
     }
-    outrec_list[outrec_idx].owner = Some(new_owner_idx);
+    outrec_list[outrec_idx].owner = OptIdx::some(new_owner_idx);
 }
 
 /// Point in polygon test for OutPt-based polygons
@@ -237,8 +230,8 @@ pub fn point_in_op_polygon(
     op_start: usize,
     outpt_arena: &[OutPt],
 ) -> PointInPolygonResult {
-    let next = outpt_arena[op_start].next;
-    if next == op_start || outpt_arena[op_start].prev == next {
+    let next = outpt_arena[op_start].next as usize;
+    if next == op_start || outpt_arena[op_start].prev as usize == next {
         return PointInPolygonResult::Outside;
     }
 
@@ -247,7 +240,7 @@ pub fn point_in_op_polygon(
         if outpt_arena[op].pt.y != pt.y {
             break;
         }
-        op = outpt_arena[op].next;
+        op = outpt_arena[op].next as usize;
         if op == op_start {
             break;
         }
@@ -259,16 +252,16 @@ pub fn point_in_op_polygon(
     let mut is_above = outpt_arena[op].pt.y < pt.y;
     let starting_above = is_above;
     let mut val = 0;
-    let mut op2 = outpt_arena[op].next;
+    let mut op2 = outpt_arena[op].next as usize;
 
     while op2 != op {
         if is_above {
             while op2 != op && outpt_arena[op2].pt.y < pt.y {
-                op2 = outpt_arena[op2].next;
+                op2 = outpt_arena[op2].next as usize;
             }
         } else {
             while op2 != op && outpt_arena[op2].pt.y > pt.y {
-                op2 = outpt_arena[op2].next;
+                op2 = outpt_arena[op2].next as usize;
             }
         }
         if op2 == op {
@@ -276,21 +269,21 @@ pub fn point_in_op_polygon(
         }
 
         if outpt_arena[op2].pt.y == pt.y {
-            let prev = outpt_arena[op2].prev;
+            let prev = outpt_arena[op2].prev as usize;
             if outpt_arena[op2].pt.x == pt.x
                 || (outpt_arena[op2].pt.y == outpt_arena[prev].pt.y
                     && (pt.x < outpt_arena[prev].pt.x) != (pt.x < outpt_arena[op2].pt.x))
             {
                 return PointInPolygonResult::On;
             }
-            op2 = outpt_arena[op2].next;
+            op2 = outpt_arena[op2].next as usize;
             if op2 == op {
                 break;
             }
             continue;
         }
 
-        let prev = outpt_arena[op2].prev;
+        let prev = outpt_arena[op2].prev as usize;
         if pt.x < outpt_arena[op2].pt.x && pt.x < outpt_arena[prev].pt.x {
             // do nothing
         } else if pt.x > outpt_arena[prev].pt.x && pt.x > outpt_arena[op2].pt.x {
@@ -305,11 +298,11 @@ pub fn point_in_op_polygon(
             }
         }
         is_above = !is_above;
-        op2 = outpt_arena[op2].next;
+        op2 = outpt_arena[op2].next as usize;
     }
 
     if is_above != starting_above {
-        let prev = outpt_arena[op2].prev;
+        let prev = outpt_arena[op2].prev as usize;
         let i = cross_product_sign(outpt_arena[prev].pt, outpt_arena[op2].pt, pt);
         if i == 0 {
             return PointInPolygonResult::On;

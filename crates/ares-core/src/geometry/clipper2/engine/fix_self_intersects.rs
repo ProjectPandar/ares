@@ -15,7 +15,8 @@ enum SelfIntersectionStep {
 impl ClipperBase {
     pub(crate) fn fix_self_intersects(&mut self, record: usize) {
         let mut current = self.outrec_list[record].pts.unwrap();
-        if self.outpt_arena[current].prev == self.outpt_arena[self.outpt_arena[current].next].next {
+        let next = self.outpt_arena[current].next as usize;
+        if self.outpt_arena[current].prev == self.outpt_arena[next].next {
             return;
         }
         loop {
@@ -27,15 +28,16 @@ impl ClipperBase {
                 }
                 SelfIntersectionStep::Finish => break,
             }
-            if Some(current) == self.outrec_list[record].pts {
+            if self.outrec_list[record].pts.eq_idx(current) {
                 break;
             }
         }
     }
+
     fn self_intersection_step(&mut self, record: usize, current: usize) -> SelfIntersectionStep {
-        let previous = self.outpt_arena[current].prev;
-        let next = self.outpt_arena[current].next;
-        let next_next = self.outpt_arena[next].next;
+        let previous = self.outpt_arena[current].prev as usize;
+        let next = self.outpt_arena[current].next as usize;
+        let next_next = self.outpt_arena[next].next as usize;
         if !segments_intersect(
             self.outpt_arena[previous].pt,
             self.outpt_arena[current].pt,
@@ -45,7 +47,7 @@ impl ClipperBase {
         ) {
             return SelfIntersectionStep::Next(next);
         }
-        let third = self.outpt_arena[next_next].next;
+        let third = self.outpt_arena[next_next].next as usize;
         if segments_intersect(
             self.outpt_arena[previous].pt,
             self.outpt_arena[current].pt,
@@ -54,36 +56,36 @@ impl ClipperBase {
             false,
         ) {
             let duplicate = self.duplicate_op(current, false);
-            let next_next = self.outpt_arena[self.outpt_arena[duplicate].next].next;
-            let third = self.outpt_arena[next_next].next;
+            let dup_next = self.outpt_arena[duplicate].next as usize;
+            let next_next = self.outpt_arena[dup_next].next as usize;
+            let third = self.outpt_arena[next_next].next as usize;
             self.outpt_arena[duplicate].pt = self.outpt_arena[third].pt;
-            return SelfIntersectionStep::Next(self.outpt_arena[duplicate].next);
+            return SelfIntersectionStep::Next(dup_next);
         }
-        if Some(current) == self.outrec_list[record].pts
-            || Some(next) == self.outrec_list[record].pts
+        if self.outrec_list[record].pts.eq_idx(current) || self.outrec_list[record].pts.eq_idx(next)
         {
             let start = self.outrec_list[record].pts.unwrap();
-            self.outrec_list[record].pts = Some(self.outpt_arena[start].prev);
+            let prev = self.outpt_arena[start].prev as usize;
+            self.outrec_list[record].pts = OptIdx::some(prev);
         }
         self.do_split_op(record, current);
-        let Some(restart) = self.outrec_list[record].pts else {
+        let Some(restart) = self.outrec_list[record].pts.get() else {
             return SelfIntersectionStep::Finish;
         };
-        if self.outpt_arena[restart].prev == self.outpt_arena[self.outpt_arena[restart].next].next {
+        let restart_next = self.outpt_arena[restart].next as usize;
+        if self.outpt_arena[restart].prev == self.outpt_arena[restart_next].next {
             return SelfIntersectionStep::Finish;
         }
         SelfIntersectionStep::Restart(restart)
     }
-}
 
-impl ClipperBase {
     /// Do split operation on self-intersecting polygon
     /// Direct port from clipper.engine.cpp DoSplitOp (line 1562)
     pub(crate) fn do_split_op(&mut self, outrec_idx: usize, split_op: usize) {
-        let prev_op = self.outpt_arena[split_op].prev;
-        let next_op = self.outpt_arena[split_op].next;
-        let next_next_op = self.outpt_arena[next_op].next;
-        self.outrec_list[outrec_idx].pts = Some(prev_op);
+        let prev_op = self.outpt_arena[split_op].prev as usize;
+        let next_op = self.outpt_arena[split_op].next as usize;
+        let next_next_op = self.outpt_arena[next_op].next as usize;
+        self.outrec_list[outrec_idx].pts = OptIdx::some(prev_op);
 
         let mut ip = self.outpt_arena[prev_op].pt;
         get_line_intersect_pt(
@@ -96,10 +98,11 @@ impl ClipperBase {
 
         if let Some(z_cb) = &mut self.z_callback {
             let oa = &self.outpt_arena;
+            let split_next = oa[split_op].next as usize;
             z_cb(
                 &oa[prev_op].pt,
                 &oa[split_op].pt,
-                &oa[oa[split_op].next].pt,
+                &oa[split_next].pt,
                 &oa[next_next_op].pt,
                 &mut ip,
             );
@@ -121,39 +124,39 @@ impl ClipperBase {
 
         // De-link split_op and next_op, inserting intersection point
         if ip == self.outpt_arena[prev_op].pt || ip == self.outpt_arena[next_next_op].pt {
-            self.outpt_arena[next_next_op].prev = prev_op;
-            self.outpt_arena[prev_op].next = next_next_op;
+            self.outpt_arena[next_next_op].prev = idx_u32(prev_op);
+            self.outpt_arena[prev_op].next = idx_u32(next_next_op);
         } else {
-            let new_op2 = self.new_out_pt(ip, self.outpt_arena[prev_op].outrec);
-            self.outpt_arena[new_op2].prev = prev_op;
-            self.outpt_arena[new_op2].next = next_next_op;
-            self.outpt_arena[next_next_op].prev = new_op2;
-            self.outpt_arena[prev_op].next = new_op2;
+            let new_op2 = self.new_out_pt(ip, self.outpt_arena[prev_op].outrec as usize);
+            let new_op2_u32 = idx_u32(new_op2);
+            self.outpt_arena[new_op2].prev = idx_u32(prev_op);
+            self.outpt_arena[new_op2].next = idx_u32(next_next_op);
+            self.outpt_arena[next_next_op].prev = new_op2_u32;
+            self.outpt_arena[prev_op].next = new_op2_u32;
         }
 
         if abs_area2 >= 1.0 && (abs_area2 > abs_area1 || (area2 > 0.0) == (area1 > 0.0)) {
             let new_or = self.new_out_rec();
+            let new_or_u32 = idx_u32(new_or);
             self.outrec_list[new_or].owner = self.outrec_list[outrec_idx].owner;
 
-            self.outpt_arena[split_op].outrec = new_or;
-            self.outpt_arena[next_op].outrec = new_or;
+            self.outpt_arena[split_op].outrec = new_or_u32;
+            self.outpt_arena[next_op].outrec = new_or_u32;
 
             let new_op = self.new_out_pt(ip, new_or);
-            self.outpt_arena[new_op].prev = next_op;
-            self.outpt_arena[new_op].next = split_op;
-            self.outrec_list[new_or].pts = Some(new_op);
-            self.outpt_arena[split_op].prev = new_op;
-            self.outpt_arena[next_op].next = new_op;
+            let new_op_u32 = idx_u32(new_op);
+            self.outpt_arena[new_op].prev = idx_u32(next_op);
+            self.outpt_arena[new_op].next = idx_u32(split_op);
+            self.outrec_list[new_or].pts = OptIdx::some(new_op);
+            self.outpt_arena[split_op].prev = new_op_u32;
+            self.outpt_arena[next_op].next = new_op_u32;
 
             if self.using_polytree {
                 self.register_split_owner(outrec_idx, new_or, prev_op, new_op);
             }
         }
-        // Otherwise the split triangle is too small, just discard split_op and next_op
     }
-}
 
-impl ClipperBase {
     /// Check bounds of an outrec
     /// Direct port from clipper.engine.cpp CheckBounds (line 2929)
     pub fn check_bounds(&mut self, outrec_idx: usize) -> bool {
@@ -183,9 +186,7 @@ impl ClipperBase {
             }
         }
     }
-}
 
-impl ClipperBase {
     /// `clipper.engine.cpp:2967–2994`: inspect the live split vector by index.
     pub(crate) fn check_split_owner(&mut self, outrec_idx: usize, splits_owner: usize) -> bool {
         let mut index = 0;
@@ -196,7 +197,7 @@ impl ClipperBase {
                 .unwrap()
                 .len()
         {
-            let split_idx = self.outrec_list[splits_owner].splits.as_ref().unwrap()[index];
+            let split_idx = self.outrec_list[splits_owner].splits.as_ref().unwrap()[index] as usize;
             index += 1;
             if self.outrec_list[split_idx].pts.is_none()
                 && self.outrec_list[split_idx].splits.is_some()
@@ -210,10 +211,10 @@ impl ClipperBase {
                 _ => continue,
             };
 
-            if self.outrec_list[split].recursive_split == Some(outrec_idx) {
+            if self.outrec_list[split].recursive_split.eq_idx(outrec_idx) {
                 continue;
             }
-            self.outrec_list[split].recursive_split = Some(outrec_idx);
+            self.outrec_list[split].recursive_split = OptIdx::some(outrec_idx);
 
             if self.outrec_list[split].splits.is_some() && self.check_split_owner(outrec_idx, split)
             {
@@ -238,14 +239,12 @@ impl ClipperBase {
                 self.outrec_list[split].owner = self.outrec_list[outrec_idx].owner;
             }
 
-            self.outrec_list[outrec_idx].owner = Some(split);
+            self.outrec_list[outrec_idx].owner = OptIdx::some(split);
             return true;
         }
         false
     }
-}
 
-impl ClipperBase {
     /// Recursively check and set owners for polytree building
     /// Direct port from clipper.engine.cpp RecursiveCheckOwners (line 2967)
     pub fn recursive_check_owners(&mut self, outrec_idx: usize, polytree: &mut PolyTree64) {
@@ -255,7 +254,7 @@ impl ClipperBase {
             return;
         }
 
-        while let Some(owner) = self.outrec_list[outrec_idx].owner {
+        while let Some(owner) = self.outrec_list[outrec_idx].owner.get() {
             if self.outrec_list[owner].splits.is_some() && self.check_split_owner(outrec_idx, owner)
             {
                 break;
@@ -276,7 +275,7 @@ impl ClipperBase {
             self.outrec_list[outrec_idx].owner = self.outrec_list[owner].owner;
         }
 
-        let parent = if let Some(owner) = self.outrec_list[outrec_idx].owner {
+        let parent = if let Some(owner) = self.outrec_list[outrec_idx].owner.get() {
             if self.outrec_list[owner].polypath.is_none() {
                 self.recursive_check_owners(owner, polytree);
             }
@@ -287,11 +286,9 @@ impl ClipperBase {
         };
         let path = std::mem::take(&mut self.outrec_list[outrec_idx].path);
         let child = polytree.add_child(parent, path);
-        self.outrec_list[outrec_idx].polypath = Some(child);
+        self.outrec_list[outrec_idx].polypath = OptIdx::some(child);
     }
-}
 
-impl ClipperBase {
     // clipper.engine.cpp:DoSplitOp, polytree split registration. Preserve an
     // allocated-but-cleared list; do not clone its live membership.
     fn register_split_owner(
@@ -302,12 +299,12 @@ impl ClipperBase {
         split_point: usize,
     ) {
         if path2_contains_path1_outpt(previous_point, split_point, &self.outpt_arena) {
-            self.outrec_list[split].splits = Some(vec![record]);
+            self.outrec_list[split].splits = Some(vec![idx_u32(record)]);
         } else {
             self.outrec_list[record]
                 .splits
                 .get_or_insert_with(Vec::new)
-                .push(split);
+                .push(idx_u32(split));
         }
     }
 }

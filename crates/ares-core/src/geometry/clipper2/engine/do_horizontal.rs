@@ -62,8 +62,8 @@ impl ClipperBase {
         } else {
             self.active_arena[horizontal].prev_in_ael
         };
-        while let Some(edge) = current {
-            if Some(self.active_arena[edge].vertex_top) == maximum {
+        while let Some(edge) = current.get() {
+            if Some(self.active_arena[edge].vertex_top as usize) == maximum {
                 self.finish_horizontal_maximum(horizontal, edge, (maximum, direction.2));
                 return true;
             }
@@ -74,6 +74,7 @@ impl ClipperBase {
         }
         false
     }
+
     fn horizontal_reaches_end(
         &self,
         horizontal: usize,
@@ -81,7 +82,7 @@ impl ClipperBase {
         maximum: Option<usize>,
         (left, right, forward): (i64, i64, bool),
     ) -> bool {
-        if maximum == Some(self.active_arena[horizontal].vertex_top)
+        if maximum == Some(self.active_arena[horizontal].vertex_top as usize)
             && !self.is_open_end_idx(horizontal)
         {
             return false;
@@ -115,12 +116,13 @@ impl ClipperBase {
             top_x(&self.active_arena[edge], point.y) <= point.x
         }
     }
+
     fn cross_horizontal_neighbor(
         &mut self,
         horizontal: usize,
         edge: usize,
         forward: bool,
-    ) -> Option<usize> {
+    ) -> OptIdx {
         let point = Point64::new(
             self.active_arena[edge].curr_x,
             self.active_arena[horizontal].bot.y,
@@ -150,6 +152,7 @@ impl ClipperBase {
         }
         next
     }
+
     fn finish_horizontal_maximum(
         &mut self,
         horizontal: usize,
@@ -160,7 +163,7 @@ impl ClipperBase {
             self.split(edge, self.active_arena[edge].top);
         }
         if is_hot_edge(&self.active_arena[horizontal]) {
-            while Some(self.active_arena[horizontal].vertex_top) != maximum {
+            while Some(self.active_arena[horizontal].vertex_top as usize) != maximum {
                 self.add_out_pt(horizontal, self.active_arena[horizontal].top);
                 self.update_edge_into_ael(horizontal);
             }
@@ -174,16 +177,17 @@ impl ClipperBase {
         self.delete_from_ael(edge);
         self.delete_from_ael(horizontal);
     }
+
     fn finish_open_horizontal(&mut self, horizontal: usize) {
         if is_hot_edge(&self.active_arena[horizontal]) {
             self.add_out_pt(horizontal, self.active_arena[horizontal].top);
             let record = self.active_arena[horizontal].outrec.unwrap();
             if self.is_front(horizontal) {
-                self.outrec_list[record].front_edge = None;
+                self.outrec_list[record].front_edge = OptIdx::NONE;
             } else {
-                self.outrec_list[record].back_edge = None;
+                self.outrec_list[record].back_edge = OptIdx::NONE;
             }
-            self.active_arena[horizontal].outrec = None;
+            self.active_arena[horizontal].outrec = OptIdx::NONE;
         }
         self.delete_from_ael(horizontal);
     }

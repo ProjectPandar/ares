@@ -9,10 +9,8 @@ impl ClipperBase {
     /// Check join left
     /// Direct port from clipper.engine.cpp CheckJoinLeft (line 2812)
     pub(crate) fn check_join_left(&mut self, e_idx: usize, pt: Point64, check_curr_x: bool) {
-        let prev = self.active_arena[e_idx].prev_in_ael;
-        let prev_idx = match prev {
-            Some(p) => p,
-            None => return,
+        let Some(prev_idx) = self.active_arena[e_idx].prev_in_ael.get() else {
+            return;
         };
 
         if !is_hot_edge(&self.active_arena[e_idx])
@@ -63,16 +61,12 @@ impl ClipperBase {
         self.active_arena[prev_idx].join_with = JoinWith::Right;
         self.active_arena[e_idx].join_with = JoinWith::Left;
     }
-}
 
-impl ClipperBase {
     /// Check join right
     /// Direct port from clipper.engine.cpp CheckJoinRight (line 2840)
     pub(crate) fn check_join_right(&mut self, e_idx: usize, pt: Point64, check_curr_x: bool) {
-        let next = self.active_arena[e_idx].next_in_ael;
-        let next_idx = match next {
-            Some(n) => n,
-            None => return,
+        let Some(next_idx) = self.active_arena[e_idx].next_in_ael.get() else {
+            return;
         };
 
         if !is_hot_edge(&self.active_arena[e_idx])

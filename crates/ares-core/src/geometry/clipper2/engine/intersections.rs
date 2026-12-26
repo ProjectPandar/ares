@@ -19,14 +19,14 @@ impl ClipperBase {
 
     // clipper.engine.cpp:2416–2472, stable merge of the live SEL.
     pub(crate) fn build_intersect_list(&mut self, top_y: i64) -> bool {
-        let Some(first) = self.actives else {
+        let Some(first) = self.actives.get() else {
             return false;
         };
         if self.active_arena[first].next_in_ael.is_none() {
             return false;
         }
         self.adjust_curr_x_and_copy_to_sel(top_y);
-        while let Some(left) = self.sel {
+        while let Some(left) = self.sel.get() {
             if self.active_arena[left].jump.is_none() {
                 break;
             }
@@ -34,31 +34,33 @@ impl ClipperBase {
         }
         !self.intersect_nodes.is_empty()
     }
+
     fn merge_sel_pass(&mut self, top_y: i64) {
         let mut left = self.sel;
-        let mut previous_base = None;
-        while let Some(index) = left {
+        let mut previous_base = OptIdx::NONE;
+        while let Some(index) = left.get() {
             if self.active_arena[index].jump.is_none() {
                 break;
             }
             let (base, next) = self.merge_sel_runs(index, previous_base, top_y);
-            previous_base = Some(base);
+            previous_base = OptIdx::some(base);
             left = next;
         }
     }
+
     fn merge_sel_runs(
         &mut self,
         mut left: usize,
-        previous_base: Option<usize>,
+        previous_base: OptIdx,
         top_y: i64,
-    ) -> (usize, Option<usize>) {
+    ) -> (usize, OptIdx) {
         let mut base = left;
         let right = self.active_arena[left].jump.unwrap();
-        let mut left_end = Some(right);
+        let mut left_end = OptIdx::some(right);
         let right_end = self.active_arena[right].jump;
         self.active_arena[left].jump = right_end;
-        let mut right = Some(right);
-        while Some(left) != left_end && right != right_end {
+        let mut right = OptIdx::some(right);
+        while !left_end.eq_idx(left) && right != right_end {
             let right_index = right.unwrap();
             if self.active_arena[right_index].curr_x < self.active_arena[left].curr_x {
                 self.add_sel_crossings(left, right_index, top_y);
@@ -72,6 +74,7 @@ impl ClipperBase {
         }
         (base, right_end)
     }
+
     fn add_sel_crossings(&mut self, left: usize, right: usize, top_y: i64) {
         let mut previous = self.active_arena[right].prev_in_sel.unwrap();
         loop {
@@ -82,21 +85,22 @@ impl ClipperBase {
             previous = self.active_arena[previous].prev_in_sel.unwrap();
         }
     }
+
     fn update_sel_run_base(
         &mut self,
         left: usize,
         base: &mut usize,
-        previous_base: Option<usize>,
-        (inserted, right_end): (usize, Option<usize>),
+        previous_base: OptIdx,
+        (inserted, right_end): (usize, OptIdx),
     ) {
         if left != *base {
             return;
         }
         *base = inserted;
         self.active_arena[inserted].jump = right_end;
-        match previous_base {
-            Some(previous) => self.active_arena[previous].jump = Some(inserted),
-            None => self.sel = Some(inserted),
+        match previous_base.get() {
+            Some(previous) => self.active_arena[previous].jump = OptIdx::some(inserted),
+            None => self.sel = OptIdx::some(inserted),
         }
     }
 }

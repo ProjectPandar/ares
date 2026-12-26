@@ -21,8 +21,8 @@ impl ClipperBase {
         let len = self.intersect_nodes.len();
         for i in 0..len {
             self.make_intersection_adjacent(i);
-            let e1 = self.intersect_nodes[i].edge1;
-            let e2 = self.intersect_nodes[i].edge2;
+            let e1 = self.intersect_nodes[i].edge1 as usize;
+            let e2 = self.intersect_nodes[i].edge2 as usize;
             let point = self.intersect_nodes[i].pt;
             self.intersect_edges(e1, e2, point);
             self.swap_positions_in_ael(e1, e2);
@@ -32,6 +32,7 @@ impl ClipperBase {
             self.check_join_right(e1, point, true);
         }
     }
+
     fn make_intersection_adjacent(&mut self, index: usize) {
         if edges_adjacent_in_ael(&self.intersect_nodes[index], &self.active_arena) {
             return;
@@ -45,13 +46,14 @@ impl ClipperBase {
 
     /// `clipper.engine.cpp:2734–2768`: keep the live next edge after each update.
     pub(crate) fn do_top_of_scanbeam(&mut self, y: i64) {
-        self.sel = None;
+        self.sel = OptIdx::NONE;
         let mut current = self.actives;
-        while let Some(edge) = current {
+        while let Some(edge) = current.get() {
             current = self.advance_scanbeam_edge(edge, y);
         }
     }
-    fn advance_scanbeam_edge(&mut self, edge: usize, y: i64) -> Option<usize> {
+
+    fn advance_scanbeam_edge(&mut self, edge: usize, y: i64) -> OptIdx {
         if self.active_arena[edge].top.y != y {
             self.active_arena[edge].curr_x = top_x(&self.active_arena[edge], y);
             return self.active_arena[edge].next_in_ael;
@@ -72,7 +74,7 @@ impl ClipperBase {
 
     // clipper.engine.cpp:DoMaxima. Preserve the different open/closed pair
     // deletion order; do not silently terminate the intervening-edge walk.
-    pub(crate) fn do_maxima(&mut self, edge: usize) -> Option<usize> {
+    pub(crate) fn do_maxima(&mut self, edge: usize) -> OptIdx {
         let previous = self.active_arena[edge].prev_in_ael;
         let mut next = self.active_arena[edge].next_in_ael;
         if self.is_open_end_idx(edge) {
@@ -93,7 +95,7 @@ impl ClipperBase {
         if is_joined(&self.active_arena[pair]) {
             self.split(pair, self.active_arena[pair].top);
         }
-        while next != Some(pair) {
+        while !next.eq_idx(pair) {
             let next_edge = next.unwrap();
             self.intersect_edges(edge, next_edge, self.active_arena[edge].top);
             self.swap_positions_in_ael(edge, next_edge);
@@ -105,7 +107,7 @@ impl ClipperBase {
             }
             self.delete_from_ael(pair);
             self.delete_from_ael(edge);
-            return if let Some(previous) = previous {
+            return if let Some(previous) = previous.get() {
                 self.active_arena[previous].next_in_ael
             } else {
                 self.actives
@@ -116,21 +118,22 @@ impl ClipperBase {
         }
         self.delete_from_ael(edge);
         self.delete_from_ael(pair);
-        if let Some(previous) = previous {
+        if let Some(previous) = previous.get() {
             self.active_arena[previous].next_in_ael
         } else {
             self.actives
         }
     }
+
     fn finish_open_maximum(&mut self, edge: usize) {
         if is_hot_edge(&self.active_arena[edge]) {
             let record = self.active_arena[edge].outrec.unwrap();
             if self.is_front(edge) {
-                self.outrec_list[record].front_edge = None;
+                self.outrec_list[record].front_edge = OptIdx::NONE;
             } else {
-                self.outrec_list[record].back_edge = None;
+                self.outrec_list[record].back_edge = OptIdx::NONE;
             }
-            self.active_arena[edge].outrec = None;
+            self.active_arena[edge].outrec = OptIdx::NONE;
         }
         self.delete_from_ael(edge);
     }

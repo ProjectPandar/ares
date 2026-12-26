@@ -42,11 +42,11 @@ impl ClipperBase {
             let point_index = self.add_out_pt(open, point);
             let record = self.active_arena[open].outrec.unwrap();
             if self.is_front(open) {
-                self.outrec_list[record].front_edge = None;
+                self.outrec_list[record].front_edge = OptIdx::NONE;
             } else {
-                self.outrec_list[record].back_edge = None;
+                self.outrec_list[record].back_edge = OptIdx::NONE;
             }
-            self.active_arena[open].outrec = None;
+            self.active_arena[open].outrec = OptIdx::NONE;
             point_index
         } else {
             if self.try_join_open_minimum(open, point) {
@@ -62,7 +62,7 @@ impl ClipperBase {
     // IntersectEdges:1867–1885. The pinned predicate uses the local-minimum
     // vertex, without the seed-only requirement that it also equal edge.bot.
     fn try_join_open_minimum(&mut self, edge: usize, point: Point64) -> bool {
-        let vertex = self.minima_list[self.active_arena[edge].local_min].vertex;
+        let vertex = self.minima_list[self.active_arena[edge].local_min as usize].vertex as usize;
         if point != self.vertex_arena[vertex].pt || is_open_end_vertex(&self.vertex_arena[vertex]) {
             return false;
         }
@@ -73,7 +73,7 @@ impl ClipperBase {
             return false;
         }
         let record = self.active_arena[other].outrec.unwrap();
-        self.active_arena[edge].outrec = Some(record);
+        self.active_arena[edge].outrec = OptIdx::some(record);
         if self.active_arena[edge].wind_dx > 0 {
             self.set_sides(record, edge, other);
         } else {

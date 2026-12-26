@@ -147,7 +147,7 @@ impl Clipper64 {
 impl Clipper64 {
     // clipper.engine.cpp:BuildPaths64/BuildTree64, BuildPath64 admission only.
     fn append_built_path(&self, record: usize, is_open: bool, output: &mut Paths64) {
-        let Some(point) = self.base.outrec_list[record].pts else {
+        let Some(point) = self.base.outrec_list[record].pts.get() else {
             return;
         };
         if let Some(path) = build_path64_from_outpt(
