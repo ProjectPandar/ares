@@ -19,6 +19,7 @@ mod contact_layer;
 mod contact_placement;
 mod contact_polygons;
 mod detect_contacts;
+mod exclusion_volumes;
 mod extruded_layer;
 mod extrusion_path;
 mod facet_projection;

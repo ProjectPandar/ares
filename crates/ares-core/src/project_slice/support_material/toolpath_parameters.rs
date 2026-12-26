@@ -1,4 +1,4 @@
-//! Toolpath parameter slice of `SupportParameters.hpp:64-144`.
+//! Toolpath parameter slice of `SupportParameters.hpp:47-165`.
 
 use crate::project_slice::{
     parameters::SlicingParameters,
@@ -54,7 +54,13 @@ impl ToolpathParameters {
         } else {
             RaftFillPattern::SupportBase
         };
-        let interface_flow = if object.support_interface_top_layers.0 == 0 {
+        let num_top_interface_layers = object.support_interface_top_layers.0.max(0);
+        let num_bottom_interface_layers = if object.support_interface_bottom_layers.0 < 0 {
+            num_top_interface_layers
+        } else {
+            object.support_interface_bottom_layers.0.max(0)
+        };
+        let interface_flow = if num_top_interface_layers == 0 && num_bottom_interface_layers == 0 {
             base_flow
         } else {
             interface_flow
@@ -103,7 +109,7 @@ impl ToolpathParameters {
         let support_density = (f64::from(base_flow.spacing)
             / (object.support_base_pattern_spacing.0 + f64::from(base_flow.spacing)))
         .min(1.0);
-        if object.support_interface_top_layers.0 == 0 {
+        if num_top_interface_layers == 0 {
             top_interface_density = support_density;
         }
         let with_sheath = object.tree_support_wall_count.0 > 0;
@@ -120,16 +126,30 @@ impl ToolpathParameters {
         } else {
             RaftFillPattern::SupportBase
         };
+        let contact_interface_density = if num_top_interface_layers > 0 {
+            top_interface_density
+        } else {
+            bottom_interface_density
+        };
+        let zero_gap_contact_interface = if num_top_interface_layers > 0 {
+            slicing.zero_gap_interface_top
+        } else {
+            slicing.zero_gap_interface_bottom
+        };
         let contact_fill_pattern = match object.support_interface_pattern {
             ProcessSupportInterfacePattern::Grid => RaftFillPattern::Grid,
             ProcessSupportInterfacePattern::RectilinearInterlaced => RaftFillPattern::Rectilinear,
             ProcessSupportInterfacePattern::Concentric => RaftFillPattern::Concentric,
             ProcessSupportInterfacePattern::SpiralInset => RaftFillPattern::SpiralInset,
-            ProcessSupportInterfacePattern::Auto if slicing.zero_gap_interface_top => {
+            ProcessSupportInterfacePattern::Auto if zero_gap_contact_interface => {
                 RaftFillPattern::Concentric
             }
             ProcessSupportInterfacePattern::Auto | ProcessSupportInterfacePattern::Rectilinear => {
-                interface_fill_pattern
+                if contact_interface_density > 0.95 {
+                    RaftFillPattern::Rectilinear
+                } else {
+                    RaftFillPattern::SupportBase
+                }
             }
         };
         Ok(Self {
