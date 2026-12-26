@@ -33,13 +33,12 @@ use super::{
     domain::{Project, ProjectDocuments},
     filament_sequence::FilamentSequences,
     model_settings::ModelSettings,
-    plate::PlateJson,
     raw_settings::ProjectSettingsRaw,
     relationships::{MODEL_RELATIONSHIP_TYPE, Relationships},
     slice_info::SliceInfo,
-    xml::{JsonRole, XmlRole, deserialize_xml},
+    xml::{XmlRole, deserialize_xml},
 };
-use io::{read, read_json, read_xml};
+use io::{read, read_xml};
 
 const ROOT_RELATIONSHIPS_PATH: &str = "_rels/.rels";
 const MODEL_SETTINGS_PATH: &str = "Metadata/model_settings.config";
@@ -189,17 +188,6 @@ fn load_project_from_archive(
         .transpose()?
         .unwrap_or_default();
 
-    let mut plate_documents = Vec::with_capacity(metadata.plates.len());
-    for plate in &metadata.plates {
-        let path = format!("Metadata/plate_{}.json", plate.id());
-        // OrcaSlicer only writes plate documents when saving a sliced plate;
-        // CLI exports of unsliced projects omit them.
-        if archive_paths.contains(&PackagePath::root().resolve(&path)?) {
-            let document: PlateJson = read_json(archive, &path, JsonRole::Plate)?;
-            metadata::validate_plate_document(&document)?;
-            plate_documents.push(document);
-        }
-    }
     // bbs_3mf.cpp:4160-4187: a parsed root OrcaSlicer tag sets the same bit as
     // a BBL Application prefix, independently of version admission.
     let root_is_bbl_family = is_bbl_family_metadata(&graph.root().document.metadata);
@@ -323,7 +311,6 @@ fn load_project_from_archive(
             model_settings,
             slice_info,
             filament_sequences,
-            plate_documents,
             has_painted_layer_height_profile,
             bbl_family_3mf,
             cli_bbl_3mf: bbl_family_3mf,

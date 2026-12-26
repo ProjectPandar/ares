@@ -172,7 +172,6 @@ impl Project {
                 filament_sequences: crate::project::filament_sequence::FilamentSequences(
                     Default::default(),
                 ),
-                plate_documents: Vec::new(),
                 has_painted_layer_height_profile: false,
                 bbl_family_3mf: false,
                 cli_bbl_3mf: false,

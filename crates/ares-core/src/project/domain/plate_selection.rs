@@ -269,11 +269,7 @@ impl Project {
         if objects.is_empty() && (selected_import || self.objects.is_empty()) {
             return Err(empty_import_error());
         }
-        let mut documents = self.documents.clone_shallow();
-        documents.plate_documents = vec![self.documents.plate_documents.get(index).cloned()]
-            .into_iter()
-            .flatten()
-            .collect();
+        let documents = self.documents.clone_shallow();
         // The plate's own config entries (stored as `model_settings.config`
         // plate metadata) are applied over the project settings
         // (`OrcaSlicer.cpp:5979` `new_print_config.apply(*part_plate->config())`;

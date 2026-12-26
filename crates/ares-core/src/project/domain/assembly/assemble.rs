@@ -91,7 +91,6 @@ impl Project {
             .collect();
         self.replace_plates(plates);
         self.documents.model_settings.plates.clear();
-        self.documents.plate_documents.clear();
         self.documents.has_painted_layer_height_profile = false;
         self.plates_custom_gcodes.clear();
         Ok(())
