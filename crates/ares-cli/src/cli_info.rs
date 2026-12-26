@@ -64,6 +64,7 @@ fn info_text(
     admission: &mut crate::first_3mf::Admission,
     orient: ares_core::OrientationDiagnostic<'_>,
 ) -> Result<(String, Vec<String>), CliFailure> {
+    args.diagnostics.startup_version();
     let output = args.outputdir.clone().unwrap_or_default();
     let report = output.join("result.json");
     admission.record_warnings(&report, warnings);

@@ -51,6 +51,7 @@ pub(crate) fn run_direct_with_report(
     warnings: &mut crate::PositionalWarnings,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
+    args.diagnostics.startup_version();
     let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
     let clone_objects = args.clone_objects.clone();
     let load_filament_ids = args.load_filament_ids.clone();
@@ -65,6 +66,11 @@ pub(crate) fn run_direct_with_report(
             .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("oltp"))
     });
     let report = outputdir.join("result.stl");
+    crate::preset_sources::apply_default_filament(
+        &mut args.load_filaments,
+        args.load_defaultfila,
+        &report,
+    )?;
     let technology = crate::failure::technology_without_presets(args, &report);
     if args.selection.is_none() {
         crate::direct_stl::repetitions::admit(args, &report)?;

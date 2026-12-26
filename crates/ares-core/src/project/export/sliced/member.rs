@@ -78,6 +78,7 @@ pub(in crate::project::export) fn sliced_member(
         filament_sequence: archive.filament_sequence,
         enable_filament_dynamic_map: archive.enable_filament_dynamic_map,
         gcode: processed.gcode,
+        statistics: archive.statistics,
     };
     (archive.project_settings, sliced)
 }

@@ -15,6 +15,7 @@ pub(super) fn run(
     mut args: DirectSliceArgs,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
+    args.diagnostics.startup_version();
     let output = args.outputdir.clone().unwrap_or_default();
     let output = output.as_path();
     #[cfg(target_os = "linux")]

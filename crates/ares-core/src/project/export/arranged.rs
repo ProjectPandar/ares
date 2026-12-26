@@ -112,6 +112,7 @@ pub fn export_arranged_sliced_3mf(
             enable_filament_dynamic_map: archive.enable_filament_dynamic_map,
             plate_maps: super::PlateMaps::default(),
             gcode: source.processed.gcode.clone(),
+            statistics: archive.statistics.clone(),
         })
         .collect();
     let loaded_metadata = &model.metadata;
