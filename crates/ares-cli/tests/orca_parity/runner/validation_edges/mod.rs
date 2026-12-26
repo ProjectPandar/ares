@@ -16,6 +16,7 @@ use crate::{
 };
 
 mod absent_self_index;
+mod empty_bed_arrange;
 mod flow_spacing;
 mod preset_array_export;
 mod preset_bed_variant_edges;
