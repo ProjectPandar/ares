@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     ffi::OsString,
     fs,
     io::{Cursor, Read, Write},
@@ -14,6 +15,7 @@ use crate::{
     runner::OrcaRunner,
 };
 
+mod cli_costrings;
 mod empty_bed_arrange;
 mod flow_spacing;
 
@@ -26,6 +28,7 @@ pub(super) struct RunOutcome {
     pub code: Option<i32>,
     pub stderr: String,
     pub result_json: Option<String>,
+    pub cwd: PathBuf,
 }
 
 pub(super) fn work_root(prefix: &str) -> PathBuf {
@@ -125,5 +128,10 @@ fn run_one(
         code: output.status.code(),
         stderr,
         result_json,
+        cwd: saved_cwd,
     }
+}
+
+pub(super) fn read_json_map(path: &Path) -> BTreeMap<String, Value> {
+    serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
 }

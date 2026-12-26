@@ -95,3 +95,6 @@ pub(super) fn collect_cli_mixed_errors(
         errors.entry(key).or_insert(message);
     }
 }
+
+#[cfg(test)]
+mod tests;
