@@ -68,16 +68,21 @@ pub fn export_arranged_sliced_3mf(
     // Only several inputs are merged into another model (+2 IDs, OrcaSlicer.cpp:4040-4055),
     // and OrcaSlicer.cpp:5619-5627 skips `Model original_model` (-2 IDs) when
     // arrange does not run.
-    let first_print_object_id = identify_ids
-        .iter()
-        .flatten()
-        .flat_map(|ids| ids.iter())
-        .max()
-        .copied()
-        .expect("arranged archive has model instances")
-        + if inputs > 1 { 11 } else { 9 }
-        + 4 * plates.len() as u32
-        - if arranged { 0 } else { 2 };
+    let first_print_object_id = if inputs > 1 && model.cli_loaded_object_id > 0 {
+        model.cli_loaded_object_id + 7 + 4 * (plates.len() as u32 + model.saved_plate_count)
+            - if arranged { 0 } else { 2 }
+    } else {
+        identify_ids
+            .iter()
+            .flatten()
+            .flat_map(|ids| ids.iter())
+            .max()
+            .copied()
+            .expect("arranged archive has model instances")
+            + if inputs > 1 { 11 } else { 9 }
+            + 4 * plates.len() as u32
+            - if arranged { 0 } else { 2 }
+    };
     let sliced = archives
         .iter()
         .zip(&plates)

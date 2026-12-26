@@ -259,6 +259,8 @@ pub(in crate::project::export) fn from_saved_selection(
             metadata: documents.model_metadata.clone(),
             thumbnails,
             cut_information: crate::project::cut_information::write(project.objects())?,
+            cli_loaded_object_id: project.cli_loaded_object_id,
+            saved_plate_count: documents.model_settings.plates.len() as u32,
         },
         extras,
     ))

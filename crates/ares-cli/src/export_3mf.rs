@@ -46,6 +46,7 @@ pub(super) async fn run_direct(
         arranged_stl,
         plain_multi,
         plain_multi_unsliced,
+        plain_multi_sliced,
         placement,
         orient_stl,
         multi,
@@ -151,7 +152,13 @@ pub(super) async fn run_direct(
     } else {
         None
     };
-    let files = if stl || amf_sliced {
+    let first_saved_multi = plain_multi_sliced
+        && !models.is_empty()
+        && Path::new(models[0].1)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
+        && ares_core::is_saved_project_input(&models[0].0, models[0].1);
+    let files = if stl || amf_sliced || (plain_multi_sliced && !first_saved_multi) {
         ExportPresets::load_stl(args, &version_report, Some(&mut *warnings))?
     } else {
         let mut ctx = crate::preset_sources::PresetReadContext::new(
@@ -182,6 +189,23 @@ pub(super) async fn run_direct(
             presets,
             (&overrides, &mut sliced_plate, pipe),
             &version_report,
+        )?
+    } else if plain_multi_sliced {
+        models::run_mixed_sliced(
+            args,
+            models::MixedInputs {
+                inputs: &models,
+                admission,
+            },
+            (presets, &overrides),
+            (placement, orient_stl, technology, first_saved_multi),
+            models::SliceOutputs {
+                sliced_plate: &mut sliced_plate,
+                completed: &mut completed,
+                upward_report: &mut upward_report,
+                pipe,
+                version_report: &version_report,
+            },
         )?
     } else if amf_sliced {
         models::run_single_amf_sliced(

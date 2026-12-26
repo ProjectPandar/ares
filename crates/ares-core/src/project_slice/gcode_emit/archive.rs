@@ -87,7 +87,8 @@ pub(super) fn facts(
             .collect()
     });
     // bbs_3mf.cpp:8802–8806 uses the export config when the final plate map is empty.
-    let saved_filament_maps = matches!(source, ArchiveSource::Saved { .. })
+    let saved_filament_maps = (matches!(source, ArchiveSource::Saved { .. })
+        || traversal.project.documents().bbl_family_3mf)
         .then(|| {
             let value = raw.get("filament_map")?;
             (0..value.len())

@@ -1,5 +1,5 @@
 use super::{CliModel, Prepared, mesh_object};
-use crate::{SliceError, project::domain::ProjectObject};
+use crate::{OrcaInt, SliceError, project::domain::ProjectObject};
 
 impl CliModel {
     /// `OrcaSlicer.cpp:1969-1978`: positional models are grounded at load,
@@ -124,4 +124,33 @@ fn named_clones(object: &ProjectObject, count: u16) -> impl Iterator<Item = Proj
         clone.name = format!("{}_{copy}", object.name);
         clone
     })
+}
+
+/// Populate `source_provenance` on plain 3MF volumes loaded as the first
+/// positional input (`bbs_3mf.cpp:2362-2374`).
+pub(super) fn seed_plain_source_provenance(project: &mut super::Project, filename: &str) {
+    for (object_index, object) in project.objects.iter_mut().enumerate() {
+        for (volume_index, volume) in object.volumes.iter_mut().enumerate() {
+            if !volume.source_provenance.input_file.is_empty() {
+                continue;
+            }
+            volume.source_provenance.input_file = filename.to_owned();
+            if volume.source_provenance.object_index < 0 {
+                volume.source_provenance.object_index = object_index as i32;
+            }
+            if volume.source_provenance.volume_index < 0 {
+                volume.source_provenance.volume_index = volume_index as i32;
+            }
+            if volume.source_provenance.offset == [None, None, None] {
+                let shift = volume.local_mesh_center_shift();
+                volume.source_provenance.offset = [Some(shift[0]), Some(shift[1]), Some(shift[2])];
+            }
+        }
+    }
+}
+
+pub(super) fn seed_merged_amf_extruder(objects: &mut [ProjectObject]) {
+    for object in objects {
+        object.region_overrides.extruder.get_or_insert(OrcaInt(1));
+    }
 }

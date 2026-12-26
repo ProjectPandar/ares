@@ -14,6 +14,7 @@ pub(super) struct Route {
     pub(super) arranged_stl: bool,
     pub(super) plain_multi: bool,
     pub(super) plain_multi_unsliced: bool,
+    pub(super) plain_multi_sliced: bool,
     pub(super) placement: ares_core::Placement,
     pub(super) orient_stl: bool,
     pub(super) multi: bool,
@@ -51,13 +52,18 @@ impl Route {
                     })
             });
         let plain_multi_unsliced = plain_multi && args.selection.is_none_or(|plate| plate > 1);
+        let plain_multi_sliced = plain_multi && matches!(args.selection, Some(0 | 1));
         let placement = if args.arrange.disabled() {
             ares_core::Placement::None
         } else {
             ares_core::Placement::Arrange
         };
-        let orient_stl = args.orient == Some(1) && (stl || amf_sliced);
-        let multi = arranged_stl || stl_multi_unsliced || stl_multi_slice || plain_multi_unsliced;
+        let orient_stl = args.orient == Some(1) && (stl || amf_sliced || plain_multi_sliced);
+        let multi = arranged_stl
+            || stl_multi_unsliced
+            || stl_multi_slice
+            || plain_multi_unsliced
+            || plain_multi_sliced;
         Self {
             obj_input,
             amf_input,
@@ -69,6 +75,7 @@ impl Route {
             arranged_stl,
             plain_multi,
             plain_multi_unsliced,
+            plain_multi_sliced,
             placement,
             orient_stl,
             multi,

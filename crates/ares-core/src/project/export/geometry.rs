@@ -69,6 +69,8 @@ pub(crate) struct SavedModel {
     pub metadata: std::collections::BTreeMap<String, String>,
     pub thumbnails: Vec<Metadata>,
     pub(super) cut_information: Option<(String, Vec<u8>)>,
+    pub(super) cli_loaded_object_id: u32,
+    pub(super) saved_plate_count: u32,
 }
 
 pub(super) fn cut_mesh_center_shift(object: &crate::ProjectObject) -> Option<f64> {

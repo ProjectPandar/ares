@@ -106,6 +106,7 @@ impl CliModel {
             let (mut project, _) = crate::project::load_project_for_profiles(input, name)
                 .map_err(SliceError::model_read)?;
             project.ensure_import_objects_on_bed();
+            objects::seed_plain_source_provenance(&mut project, name);
             if let Some(plate) = selection.filter(|&plate| plate > 0) {
                 project.prepare_import_scope(Some(plate));
             }
@@ -326,9 +327,7 @@ impl Project {
             // OrcaSlicer.cpp:4045 merges `m_models` via `Model::add_object(*o)`
             // (`Model.cpp:654`), which sets default `extruder = 1` on merged objects.
             if count > 1 && is_amf {
-                for object in &mut objects[start..] {
-                    object.region_overrides.extruder.get_or_insert(OrcaInt(1));
-                }
+                objects::seed_merged_amf_extruder(&mut objects[start..]);
             }
         }
         // OrcaSlicer.cpp:1940–1967,4039–4056 clones within each input first.
