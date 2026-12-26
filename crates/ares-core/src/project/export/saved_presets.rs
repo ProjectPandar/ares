@@ -314,6 +314,11 @@ impl<'a> CliUnsliced3mf<'a> {
                 .model_metadata
                 .extend(self.model_metadata.iter().cloned());
         }
+        // OrcaSlicer.cpp:4701 loads plates before transforms/orient/ensure_on_bed (:5067-5283).
+        let saved_plates = (!arrange.0
+            && (!self.transforms.is_empty() || orient.is_some() || self.ensure_on_bed))
+            .then(|| plates::saved_plates(&project))
+            .flatten();
         project.apply_cli_saved_transforms(None, &self.transforms)?;
         let image_changes = ImageChanges {
             selected: None,
@@ -322,8 +327,7 @@ impl<'a> CliUnsliced3mf<'a> {
             recoloured,
             regenerate_thumbnails,
         };
-        let (mut project, saved_plates) =
-            orient::apply(project, orient, arrange, (preparation, overrides))?;
+        let mut project = orient::apply(project, orient, arrange, (preparation, overrides))?;
         if self.ensure_on_bed {
             project.ensure_import_objects_on_bed();
         }
