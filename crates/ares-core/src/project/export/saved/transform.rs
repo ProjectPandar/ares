@@ -11,21 +11,10 @@ pub(super) fn supports_build_transform(
     object: &crate::ProjectObject,
     settings: &ObjectSettings,
     transform: Transform3d,
-    sliced_route: bool,
 ) -> bool {
     let (volumes, parts) = (object.volumes(), settings.parts.as_slice());
     if volumes.is_empty() || volumes.len() != parts.len() {
         return false;
-    }
-    // A source translation is written back with the part independently of
-    // component and build placement (bbs_3mf.cpp:5360-5368,8362-8372).
-    if sliced_route {
-        let [volume] = volumes else {
-            return false;
-        };
-        if volume.source_transform().without_translation() != Transform3d::IDENTITY {
-            return false;
-        }
     }
     settings
         .auto_drop
