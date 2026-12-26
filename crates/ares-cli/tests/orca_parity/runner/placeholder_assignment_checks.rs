@@ -295,3 +295,53 @@ fn a_string_variable_takes_a_double_as_text() {
         "{local s = \"a\"}{s = 0.1 + 0.2}; S={s}",
     );
 }
+
+#[test]
+fn statement_starting_with_variable_equality_or_regex_fails_like_native() {
+    for (label, line, reason) in [
+        (
+            "assignment-checks/var-eq",
+            "; {layer_height == 0.14}",
+            "Expecting tag alternative",
+        ),
+        (
+            "assignment-checks/var-eq-ternary",
+            "; {layer_height == 0.14 ? 1 : 2}",
+            "Expecting tag alternative",
+        ),
+        (
+            "assignment-checks/indexed-expr-eq",
+            "; {nozzle_temperature[0 + 0] == 220}",
+            "Expecting tag alternative",
+        ),
+        (
+            "assignment-checks/local-eq",
+            "{local x = 1; x == 1}",
+            "Expecting tag alternative",
+        ),
+        (
+            "assignment-checks/var-regex-match",
+            "; {curr_bed_type =~ /Plate/}",
+            "Expecting tag alternative",
+        ),
+        (
+            "assignment-checks/unknown-var-eq",
+            "; {zzz == 1}",
+            "Not a variable name",
+        ),
+    ] {
+        assert_rejection_matches_native(label, line, reason);
+    }
+}
+
+#[test]
+fn statement_keyword_and_parenthesized_comparisons_match_native() {
+    assert_output_matches_native(
+        "assignment-checks/non-commit-comparisons",
+        "; T={true == true} F={false == false} P={(layer_height == 0.14) ? 1 : 2} L={0.14 == layer_height} N={layer_height != 0}",
+    );
+    assert_output_matches_native(
+        "assignment-checks/expr-index-assign",
+        "{local a = (1, 2); a[0 + 1] = 9}; A={a[1]}",
+    );
+}
