@@ -77,6 +77,15 @@ pub(super) fn emit(
     geometry: LayerGeometry<'_>,
     (bands, state): (BeltBands, &mut EmitState),
 ) -> Result<(), crate::SliceError> {
+    // `Polyline3::clip_end` (`Polyline.cpp:692-735`) projects the clipped tail
+    // onto the fitted arc before `GCode::belt_cut_at_band_edges` (`GCode.cpp:9226`).
+    if properties.end_clip > 0.0 && !properties.fitting.is_empty() {
+        project_clipped_arc_end(&mut points, properties.fitting, geometry.scale);
+    }
+    let properties = PathProperties {
+        end_clip: 0.,
+        ..properties
+    };
     let pieces = split(
         &points,
         bands,
@@ -97,10 +106,6 @@ pub(super) fn emit(
         state.path_scratch.scaled_points = points;
         return result;
     }
-    let properties = PathProperties {
-        end_clip: 0.,
-        ..properties
-    };
     for Piece {
         points: piece_points,
         uncut_lengths,
@@ -158,6 +163,29 @@ pub(super) fn emit(
     points.clear();
     state.path_scratch.scaled_points = points;
     Ok(())
+}
+
+fn project_clipped_arc_end(
+    points: &mut [Point],
+    fitting: &[crate::project_slice::perimeters::classic::materialize::FittedMove],
+    scale: CoordinateScale,
+) {
+    let mut local_points = points
+        .iter()
+        .map(|&(x, y)| (scale.unscale(x), scale.unscale(y)))
+        .collect::<Vec<_>>();
+    let pre_projected = local_points.last().copied();
+    let mut fitting = fitting.to_vec();
+    arc::clip_fitting_end(&mut local_points, &mut fitting, scale);
+    if let Some(&projected) = local_points.last()
+        && Some(projected) != pre_projected
+        && let Some(last) = points.last_mut()
+    {
+        *last = (
+            (projected.0 / scale.factor()).round() as i64,
+            (projected.1 / scale.factor()).round() as i64,
+        );
+    }
 }
 
 fn classify(
