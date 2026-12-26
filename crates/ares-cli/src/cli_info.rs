@@ -189,7 +189,7 @@ fn info_text(
             && args.inputs.iter().all(|path| {
                 matches!(
                     crate::input_extension(path).as_deref(),
-                    Some("stl" | "3mf" | "obj")
+                    Some("stl" | "3mf" | "obj" | "amf")
                 )
             }));
     if merge_inspect {
