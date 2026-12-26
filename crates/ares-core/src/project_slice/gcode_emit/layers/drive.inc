@@ -325,8 +325,20 @@
             for (pass, entry_position) in [tool_buckets::Pass::Wiping, tool_buckets::Pass::Normal]
                 .into_iter()
                 .filter(|pass| *pass == tool_buckets::Pass::Normal || wiping.has_overrides())
-                .flat_map(|pass| (0..entry_count).map(move |position| (pass, position)))
+                .flat_map(|pass| {
+                    // GCode.cpp:7598–7600: emit `; PURGING FINISHED` at the start
+                    // of the normal pass even when this tool has zero instance visits.
+                    let marker = (pass == tool_buckets::Pass::Normal && wiping.has_overrides())
+                        .then_some((pass, None));
+                    marker
+                        .into_iter()
+                        .chain((0..entry_count).map(move |position| (pass, Some(position))))
+                })
             {
+                let Some(entry_position) = entry_position else {
+                    output.extend_from_slice(b"; PURGING FINISHED\n");
+                    continue;
+                };
                 let visit = &tool_entries.visits[entry_position];
                 final_entry = tool_entries.instances[visit.instance_idx].source;
                 let belt_band = brims.take_coincident(
@@ -342,9 +354,6 @@
                         visit,
                         traversal,
                         pass,
-                        purging_finished: pass == tool_buckets::Pass::Normal
-                            && entry_position == 0
-                            && wiping.has_overrides(),
                         support_layers,
                         raft: &raft,
                         labels: &labels,
