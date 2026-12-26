@@ -18,6 +18,7 @@ use crate::{
 mod cli_costrings;
 mod empty_bed_arrange;
 mod flow_spacing;
+mod load_settings_order;
 
 pub(super) const SAVED_PROJECT: &str =
     "tests/parity/validation/load-settings-3mf/compatible-input.3mf";
