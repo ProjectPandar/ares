@@ -18,6 +18,9 @@ const STAGGERED: &[u8] = include_bytes!("../../../../../tests/parity/belt-placem
 const DISTINCT_TWO_SLOTS: &[u8] = include_bytes!(
     "../../../../../tests/parity/belt-placement/ir3-v2-distinct-objects-two-slots.3mf"
 );
+const TWO_SLOTS_SEPARATE_PARTS: &[u8] = include_bytes!(
+    "../../../../../tests/parity/belt-placement/ir3-v2-two-slots-separate-parts.3mf"
+);
 const SETTINGS: &str = "Metadata/project_settings.config";
 
 fn with_settings(fixture: &[u8], edits: &[(&str, Value)]) -> Vec<u8> {
@@ -202,6 +205,70 @@ fn slices_belt_two_slot_distinct_objects_with_outer_and_inner_brim() {
                 .lines()
                 .any(|line| line == "; brim_type = outer_and_inner")
         );
+        assert!(native.contains(";TYPE:Brim"));
+    });
+}
+
+#[test]
+fn slices_belt_two_slot_separate_parts_by_object_brim_and_support() {
+    let by_object = [
+        ("wall_generator", json!("classic")),
+        ("print_sequence", json!("by object")),
+        ("brim_type", json!("no_brim")),
+    ];
+    let outer_brim = [
+        ("wall_generator", json!("classic")),
+        ("brim_type", json!("outer_only")),
+        ("brim_width", json!("4")),
+    ];
+    let normal_support = [
+        ("wall_generator", json!("classic")),
+        ("enable_support", json!("1")),
+        ("support_type", json!("normal(auto)")),
+        ("support_style", json!("grid")),
+    ];
+    compare_project_with_native(
+        "belt-two-slot-parts-by-object",
+        with_settings(TWO_SLOTS_SEPARATE_PARTS, &by_object),
+        |native| {
+            assert!(
+                native
+                    .lines()
+                    .any(|line| line == "; print_sequence = by object")
+            );
+            assert!(native.lines().any(|line| line.starts_with("T1")));
+        },
+    );
+    compare_project_with_native(
+        "belt-two-slot-parts-brim",
+        with_settings(TWO_SLOTS_SEPARATE_PARTS, &outer_brim),
+        |native| {
+            assert!(native.contains(";TYPE:Brim"));
+            assert!(native.lines().any(|line| line.starts_with("T1")));
+        },
+    );
+    compare_project_with_native(
+        "belt-two-slot-parts-support",
+        with_settings(TWO_SLOTS_SEPARATE_PARTS, &normal_support),
+        |native| {
+            assert!(native.lines().any(|line| line.starts_with(";TYPE:Support")));
+            assert!(native.lines().any(|line| line.starts_with("T1")));
+        },
+    );
+}
+
+#[test]
+fn slices_belt_support_enforcer_with_outer_brim() {
+    let input = with_settings(
+        ENFORCER_TWO_SLOTS,
+        &[
+            ("wall_generator", json!("classic")),
+            ("brim_type", json!("outer_only")),
+            ("brim_width", json!("4")),
+        ],
+    );
+    compare_project_with_native("belt-enforcer-outer-brim", input, |native| {
+        assert!(native.lines().any(|line| line.starts_with(";TYPE:Support")));
         assert!(native.contains(";TYPE:Brim"));
     });
 }
