@@ -167,7 +167,7 @@ pub(super) fn load_with_profile_preparation(
 pub(super) fn prepare_profile_slice(
     project: &mut ProjectSource<'_>,
     profile: ProfileInput<'_>,
-    upward_report: Option<&mut Vec<String>>,
+    mut report: Option<&mut crate::SlicedPlate>,
     cli_manual_filament_check: bool,
     context: &mut crate::SlicerContext<'_>,
 ) -> Result<ProjectSliceState, SliceError> {
@@ -182,7 +182,7 @@ pub(super) fn prepare_profile_slice(
     } = load_profile_slice(
         project,
         profile,
-        upward_report,
+        report.as_deref_mut().map(|r| &mut r.upward_machines),
         (false, None, false),
         context.cli_bed_reduction(),
     )?;
@@ -221,6 +221,7 @@ pub(super) fn prepare_profile_slice(
                 load: context.slicedata_load.as_mut(),
                 fallback: context.cli_slicedata_fallback,
             },
+            report,
         ),
     )
 }

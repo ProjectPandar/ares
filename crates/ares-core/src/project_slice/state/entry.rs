@@ -9,7 +9,10 @@ pub(in crate::project_slice) fn prepare_project_source(
     source: super::super::ProjectSource<'_>,
     (cli_manual_filament_check, reuse_shared): (bool, bool),
     cancel: &crate::CancelToken,
-    slicedata_load: super::super::slicedata::load::SliceDataAccess<'_>,
+    (slicedata_load, report): (
+        super::super::slicedata::load::SliceDataAccess<'_>,
+        Option<&mut crate::SlicedPlate>,
+    ),
     bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
@@ -35,6 +38,6 @@ pub(in crate::project_slice) fn prepare_project_source(
         (loaded.plate, None),
         validation,
         Some((&loaded.preparation, overrides)),
-        (cancel, reuse_shared, slicedata_load),
+        (cancel, reuse_shared, slicedata_load, report),
     )
 }

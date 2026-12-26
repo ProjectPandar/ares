@@ -7,10 +7,11 @@ pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
     (plate, selected_printer): (Option<u32>, Option<&str>),
     validation: PlateValidation,
     preparation: Option<(&Preparation, &crate::ConfigOverrides)>,
-    (cancel, reuse_shared, slicedata_load): (
+    (cancel, reuse_shared, slicedata_load, report): (
         &crate::CancelToken,
         bool,
         super::super::slicedata::load::SliceDataAccess<'_>,
+        Option<&mut crate::SlicedPlate>,
     ),
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
@@ -37,7 +38,18 @@ pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
         (selected_printer, slicedata_load),
         validation,
         preparation,
-        |_| {},
+        |plate_project| {
+            // `OrcaSlicer.cpp:6925-6932`: populate `sliced_info` print summary fields
+            // from `m_print_config` after volume/triangle checks, before `Print::apply`
+            // and `Print::empty()` (`:7047-7055`).
+            if let Some(report) = report {
+                let process = &plate_project.settings().process;
+                report.layer_height = f64::from(process.object.layer_height.0 as f32);
+                report.wall_loops = process.region.wall_loops.0;
+                report.sparse_infill_density =
+                    f64::from(process.region.sparse_infill_density.0 as f32);
+            }
+        },
     )?
     .prepare(cancel, reuse_shared)
 }
