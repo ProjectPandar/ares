@@ -75,7 +75,8 @@ mod validated;
 pub(crate) use profile_entry::validate_profile_source;
 pub(crate) use profile_entry::{
     bed_center, center_profile_project, load_and_place, load_and_place_export_models,
-    load_and_place_with_arrange_options,
+    load_and_place_with_arrange_options, load_and_place_with_preparation,
+    load_assembly_project_for_export,
 };
 pub use resident::{ResidentProjectOutput, ResidentProjectSlice};
 

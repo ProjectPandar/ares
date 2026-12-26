@@ -52,6 +52,9 @@ impl Project {
             wrapping_removed: self.wrapping_removed,
             merged_saved_first: self.merged_saved_first,
             merged_saved_plate_size: self.merged_saved_plate_size,
+            cli_loaded_object_id: self.cli_loaded_object_id,
+            cli_saved_plate_count: self.cli_saved_plate_count,
+            cli_assembled_plate_entries: self.cli_assembled_plate_entries.clone(),
             import_skipped_ids: self.import_skipped_ids.clone(),
             plate_origin: self.plate_origin,
             plates_custom_gcodes: self.plates_custom_gcodes.clone(),
@@ -60,6 +63,7 @@ impl Project {
             next_volume_id: self.next_volume_id,
             cli_used_filaments: self.cli_used_filaments.clone(),
             cli_filament_count: self.cli_filament_count,
+            cli_plate_replaced: self.cli_plate_replaced.clone(),
         }
     }
 

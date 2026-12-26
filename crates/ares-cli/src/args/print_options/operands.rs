@@ -156,6 +156,23 @@ pub(super) fn parse_enum_operand(
     })
 }
 
+pub(in crate::args) fn parse_nozzle_volume_type(operand: &str) -> Result<String, String> {
+    let keys = ares_core::option_definition("nozzle_volume_type")
+        .and_then(|definition| definition.enum_type_keys)
+        .unwrap_or_default();
+    parse_enum_operand(operand, keys)
+}
+
+pub(super) fn flatten_enum_operands<'a>(
+    operands: impl IntoIterator<Item = &'a String>,
+) -> Vec<String> {
+    operands
+        .into_iter()
+        .flat_map(|operand| operand.split_terminator(',').map(str::trim))
+        .map(str::to_owned)
+        .collect()
+}
+
 pub(super) fn parse_nullable_vector_operand(
     operand: &str,
     nullable: bool,

@@ -120,8 +120,19 @@ pub(super) fn model_settings(
 ) -> String {
     let mut out = format!("{DECL}<config>\n");
     // bbs_3mf.cpp:8305,8575,8617: SkipModel writes no objects, plate instances or assemble block.
-    let model_objects = if skip_model { &[][..] } else { objects };
-    for object in model_objects {
+    let mut ordered: Vec<&ObjectEntry<'_>> = if skip_model {
+        Vec::new()
+    } else {
+        objects.iter().collect()
+    };
+    ordered.sort_by_key(|entry| {
+        if entry.object.creation_order == 0 {
+            u32::MAX
+        } else {
+            entry.object.creation_order
+        }
+    });
+    for object in &ordered {
         let id = object.id;
         let auto_drop = u8::from(object.object.auto_drop);
         writeln!(out, "  <object id=\"{id}\" auto_drop=\"{auto_drop}\">").unwrap();
@@ -176,13 +187,13 @@ pub(super) fn model_settings(
         plates::write_package_plates(&mut out, objects, sliced, saved, skip_model);
     }
     if !skip_model {
-        write_assemble(&mut out, model_objects);
+        write_assemble(&mut out, &ordered);
     }
     out.push_str("</config>\n");
     out
 }
 
-fn write_assemble(out: &mut String, objects: &[ObjectEntry<'_>]) {
+fn write_assemble(out: &mut String, objects: &[&ObjectEntry<'_>]) {
     out.push_str("  <assemble>\n");
     for object in objects {
         let id = object.id;

@@ -1,8 +1,6 @@
-use std::path::Path;
-
 use ares_core::SlicerContext;
 
-use crate::{args::DirectSliceArgs, failure::CliFailure};
+use crate::args::DirectSliceArgs;
 
 pub(super) struct ValidationWarnings {
     warnings: std::cell::RefCell<Vec<String>>,
@@ -68,12 +66,4 @@ pub(super) fn base<'a>(args: &DirectSliceArgs) -> SlicerContext<'a> {
         return context.with_orientation_diagnostic(&|_| {});
     }
     context
-}
-
-pub(super) fn slicedata_load_only(output: &Path, strict_mode: bool) -> Result<(), CliFailure> {
-    #[cfg(target_os = "linux")]
-    crate::result_json::write_action_result(output, (0, "Success."), (0, strict_mode), &[], &[]);
-    #[cfg(not(target_os = "linux"))]
-    let _ = (output, strict_mode);
-    Ok(())
 }

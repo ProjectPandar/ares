@@ -17,19 +17,31 @@ impl CliPresetProject {
         request: &LoadSettingsRequest<'_>,
         refresh: Option<&NativeRefreshPresets>,
         catalog: Option<&PresetCatalogHandle>,
+        (uptodate, enable_timelapse): (bool, bool),
     ) -> Result<Project, SliceError> {
-        let loaded = self
+        let mut loaded = self
             .loaded
             .ok_or_else(|| SliceError::InvalidInput("expected a saved 3MF".to_owned()))?;
-        let retained =
-            refresh.map(|presets| crate::profiles::ProjectPresetRefresh::native(presets, false));
-        crate::profiles::project_for_3mf_export(
+        if uptodate && !loaded.is_bbl_family_3mf() {
+            loaded.apply_unmarked_uptodate_fields(
+                request.settings.is_empty(),
+                request.filaments.is_empty(),
+            )?;
+        }
+        let retained = refresh.map(|presets| {
+            crate::profiles::ProjectPresetRefresh::native(presets, false)
+                .with_cli_uptodate(uptodate)
+        });
+        let (project, _) = crate::profiles::project_for_3mf_export(
             (self.input.as_slice(), request, request.overrides),
             loaded,
             retained,
-            (catalog, false),
-        )
-        .map(|(project, _)| project)
+            (catalog, uptodate, enable_timelapse),
+        )?;
+        project
+            .settings()
+            .validate_loaded_config(&project.documents().project_settings_raw, true)?;
+        Ok(project)
     }
 
     /// Export saved project settings using the already-loaded 3MF and an
@@ -72,7 +84,7 @@ impl CliPresetProject {
             (input.as_slice(), request, overrides),
             loaded,
             retained,
-            (catalog, uptodate),
+            (catalog, uptodate, false),
         )?;
         project
             .settings()
@@ -103,7 +115,7 @@ impl CliPresetProject {
             (input.as_slice(), request, overrides),
             loaded,
             retained,
-            (catalog, uptodate),
+            (catalog, uptodate, false),
         )?;
         let mut raw = project.documents().project_settings_raw.clone();
         if let Some(arrange) = arrange {
@@ -251,9 +263,9 @@ impl CliPresetProject {
             bytes,
             arrange: context.cli_arrange,
             allow_rotations: context.cli_arrange_rotations,
+            allow_multicolor_oneplate: context.cli_allow_multicolor_oneplate,
             align_to_y_axis: context.cli_align_to_y_axis,
             plain_load: true,
-            transforms: context.cli_saved_transforms(),
             ensure_on_bed: context.cli_ensure_on_bed,
             skip_objects: context.cli_skip_objects,
             repetitions: context.cli_repetitions,
@@ -273,7 +285,11 @@ impl CliPresetProject {
             false,
             |source| {
                 slice_source_with_archive(
-                    ProjectSource { loaded, ..source },
+                    ProjectSource {
+                        loaded,
+                        transforms: context.cli_saved_transforms().to_vec(),
+                        ..source
+                    },
                     GenerationMetadata::default(),
                     false,
                     context,

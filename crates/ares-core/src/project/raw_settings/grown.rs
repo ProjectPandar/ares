@@ -25,6 +25,7 @@ impl<'de> Deserialize<'de> for ProjectSettingsRaw {
             false,
             None,
             None,
+            Vec::new(),
         ))
     }
 }

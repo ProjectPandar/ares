@@ -17,16 +17,24 @@ use nested::{
     normalize_valid_vector, valid_str_array,
 };
 
+pub(crate) struct EmbeddedLoad {
+    pub(crate) substitutions: Vec<ConfigSubstitution>,
+    pub(crate) interrupted_at: Option<&'static str>,
+    /// `Config.cpp:1055,1065`: what Native logs about a value of a wrong JSON type.
+    pub(crate) type_errors: Vec<String>,
+}
+
 /// Config.cpp:875–1171 reads in key order. Only mixed arrays and broken
 /// string vectors use the per-option recovery in ard-project-settings-malformed-reset.
 pub(crate) fn load_embedded_values(
     values: &mut BTreeMap<String, RawConfigValue>,
     reset_mixed: bool,
-) -> Result<(Vec<ConfigSubstitution>, Option<&'static str>), EmbeddedLoadError> {
+) -> Result<EmbeddedLoad, EmbeddedLoadError> {
     let mut substitutions = Vec::new();
     let mut interrupted_at = None;
     let mut invalid_array_at: Option<String> = None;
     let mut remove_keys: Vec<String> = Vec::new();
+    let mut type_errors = Vec::new();
     for (key, value) in values.iter_mut() {
         let Some(definition) = option_definition(key) else {
             continue;
@@ -35,6 +43,7 @@ pub(crate) fn load_embedded_values(
             RawConfigValue::Text(_) => {}
             RawConfigValue::List(items) if reset_mixed && has_mixed_element_types(items) => {}
             RawConfigValue::List(items) if !valid_str_array(items) => {
+                type_errors.push(format!("invalid json array for {key}"));
                 invalid_array_at = Some(key.clone());
                 break;
             }
@@ -56,6 +65,7 @@ pub(crate) fn load_embedded_values(
             }
             RawConfigValue::List(_) => {}
             _ => {
+                type_errors.push(format!("invalid json type for {key}"));
                 remove_keys.push(key.clone());
                 continue;
             }
@@ -123,7 +133,11 @@ pub(crate) fn load_embedded_values(
     crate::options::json_deserialize::normalize_empty_vector_strings(values);
     crate::options::json_deserialize::normalize_scalar_arrays(values)
         .map_err(EmbeddedLoadError::Parse)?;
-    Ok((substitutions, interrupted_at))
+    Ok(EmbeddedLoad {
+        substitutions,
+        interrupted_at,
+        type_errors,
+    })
 }
 
 fn interrupted_floats_or_percents_value(

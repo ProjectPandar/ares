@@ -80,10 +80,15 @@ pub(super) struct ExportRequest<'a> {
     pub(super) repair: bool,
     pub(super) convert_unit: bool,
     pub(super) orient: Option<ares_core::OrientationDiagnostic<'static>>,
+    pub(super) ensure_on_bed: bool,
     pub(super) arrange: ares_core::CliArrangeMode,
     pub(super) arrange_options: (bool, Option<bool>),
     pub(super) allow_multicolor_oneplate: Option<bool>,
+    pub(super) clone_objects: Vec<i32>,
+    pub(super) load_filament_ids: Vec<i32>,
     pub(super) allow_newer_file: bool,
+    pub(super) enable_timelapse: bool,
+    pub(super) skip_modified_gcodes: bool,
     pub(super) load_settings: Vec<&'a str>,
     pub(super) load_filaments: Vec<&'a str>,
     pub(super) uptodate: bool,
@@ -93,6 +98,7 @@ pub(super) struct ExportRequest<'a> {
     pub(super) technology: Result<(), CliFailure>,
     pub(super) overrides: ConfigOverrides,
     pub(super) adopt_stl: bool,
+    pub(super) transforms: Vec<ares_core::CliSavedProjectTransform>,
     pub(super) write_report: bool,
     pub(super) strict_mode: bool,
 }
@@ -119,7 +125,7 @@ impl ExportPresets {
                 &as_load_settings_files(&self.filaments),
                 Some(&self.sources),
             ),
-            (None, None),
+            (None, None, false),
             Some(&resources),
         );
         if followed {

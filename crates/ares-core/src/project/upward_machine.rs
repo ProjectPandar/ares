@@ -13,6 +13,7 @@ pub struct UpwardMachineSource {
     pub(crate) printer_id: String,
     pub(crate) printer_variant_counts: (usize, usize),
     pub(crate) process_compatible: bool,
+    pub(crate) settings: Box<ProjectSettingsRaw>,
     system_printer: String,
     system_process: String,
     system_filaments: Vec<String>,
@@ -103,6 +104,7 @@ impl UpwardMachineSource {
                 raw,
             )
             .is_ok(),
+            settings: Box::new(raw.clone()),
             printer_id: fields.printer_settings_id,
             printer_variant_counts: raw.printer_variant_counts(),
             system_printer,
@@ -111,6 +113,10 @@ impl UpwardMachineSource {
             embedded: fields.upward_compatible_machine,
             hybrid_heads: hybrid_heads(raw),
         })
+    }
+
+    pub fn settings_type_errors(&self) -> &[String] {
+        self.settings.embedded_type_errors()
     }
 
     pub fn hybrid_head_count(&self) -> usize {

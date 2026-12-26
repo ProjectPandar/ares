@@ -31,6 +31,7 @@ pub enum CliSavedProjectTransform {
     RotateZ(f64),
     Ground(GroundFace),
     ConvertUnit,
+    Assemble,
 }
 
 /// Errors encountered while generating and processing saved project G-code.
