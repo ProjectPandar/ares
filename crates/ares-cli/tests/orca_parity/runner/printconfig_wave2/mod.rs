@@ -18,6 +18,7 @@ use crate::{
 };
 
 mod layer_config_range_options;
+mod model_range_parse_errors;
 mod single_pass_legacy_substitutions;
 
 pub(super) const SAVED_PROJECT: &str =
