@@ -291,6 +291,14 @@ impl Project {
         }
         let cli_used_filaments = cli_used_filaments(&models);
         let last_plates = super::cli_saved::last_plain_plates(&models);
+        // `OrcaSlicer.cpp:1742-1758,1995-1996`: a plain/foreign 3MF in position 0
+        // loads its `Metadata/project_settings.config` into `m_print_config`.
+        let first_plain_docs = match models.first() {
+            Some(CliModel::Plain(first, _)) if !first.documents.project_settings_raw.is_empty() => {
+                Some(first.documents.clone_shallow())
+            }
+            _ => None,
+        };
         if models.len() == 1 {
             match models.pop().unwrap() {
                 CliModel::Stl(model)
@@ -360,6 +368,9 @@ impl Project {
         }
         let name = objects[0].source_model_path.clone();
         let mut project = Self::from_stl_objects(&name, objects);
+        if let Some(documents) = first_plain_docs {
+            project.documents = documents;
+        }
         if let Some(last) = last_plates {
             super::cli_saved::apply_last_plates(&mut project, last, instances);
         } else {

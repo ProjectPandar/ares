@@ -59,6 +59,10 @@ impl ProjectSettingsRaw {
         self.2 = source.2;
     }
 
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     pub(crate) fn contains_key(&self, key: &str) -> bool {
         self.0.contains_key(key)
     }

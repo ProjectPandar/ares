@@ -57,6 +57,21 @@ impl super::Project {
     ) {
         self.documents.model_settings.plates = plates;
     }
+
+    pub(in crate::project) fn set_cli_embedded_config(
+        &mut self,
+        raw: ProjectSettingsRaw,
+        presets: Vec<ProjectPreset>,
+        substitutions: Vec<crate::ConfigSubstitution>,
+    ) {
+        self.documents.embedded_post_process_nonempty =
+            crate::project_slice::embedded_post_process_nonempty(&raw);
+        self.documents.embedded_process_compatible =
+            crate::project_slice::compatibility::reject_incompatible_process(&raw).is_ok();
+        self.documents.project_settings_raw = raw;
+        self.documents.project_presets = presets;
+        self.documents.config_substitutions = substitutions;
+    }
 }
 
 #[derive(Clone, Debug)]
