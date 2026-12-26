@@ -28,7 +28,9 @@ impl Bin {
     pub(crate) fn area(&self) -> f64 {
         match self {
             Bin::Box(bin) => bin.area(),
-            Bin::Circle { radius, .. } => std::f64::consts::PI * radius * radius,
+            // libnest2d `_Circle::area()` (`geometry_traits.hpp:247`, `common.hpp:100`) uses
+            // `Pi_2 * r * r` where `Pi_2 = 2 * Pi`.
+            Bin::Circle { radius, .. } => std::f64::consts::TAU * radius * radius,
             Bin::Polygon(polygon) => super::geometry::area(polygon),
         }
     }
