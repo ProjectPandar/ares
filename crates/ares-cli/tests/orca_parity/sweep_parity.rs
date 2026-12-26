@@ -195,6 +195,9 @@ mod scarf_z_contoured_length;
 #[path = "sweep_parity/counterbore_partial_empty_mask.rs"]
 mod counterbore_partial_empty_mask;
 
+#[path = "sweep_parity/hilbert_change_layer_retract.rs"]
+mod hilbert_change_layer_retract;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
