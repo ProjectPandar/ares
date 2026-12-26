@@ -17,6 +17,8 @@ mod loaded_system_inherits_group;
 mod modifier_feature_filament;
 #[path = "runner/native_stream_registry.rs"]
 mod native_stream_registry;
+#[path = "runner/printconfig_wave2/mod.rs"]
+mod printconfig_wave2;
 #[path = "runner/type2_tower_template_serialization.rs"]
 mod type2_tower_template_serialization;
 #[path = "runner/unmarked_uptodate_variants.rs"]
