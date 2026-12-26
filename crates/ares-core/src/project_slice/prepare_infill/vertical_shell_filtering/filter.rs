@@ -1,8 +1,9 @@
 use crate::{
     SliceError,
     geometry::{
-        CoordinateScale, ExPolygon, JoinType, Polygon, difference_polygons_paths,
-        intersection_polygons_paths, offset_paths,
+        BoundingBox, CoordinateScale, ExPolygon, JoinType, Polygon,
+        clip_clipper_polygons_with_subject_bbox, difference_polygons_paths,
+        intersection_ex_polygons, offset_paths,
     },
     project_slice::prepare_infill::{
         surface_type_detection::types::PreparedSurfaceTypeRecord,
@@ -78,8 +79,11 @@ pub(super) fn filter_record(
 
     let limits = thresholds(solid_infill_spacing, scale);
     let epsilon = limits.epsilon_quotient as f32;
+    let scaled_epsilon = scale
+        .checked_scale(EPSILON_MM)
+        .expect("source epsilon constant fits every supported coordinate scale");
     let mut object_volume: Option<Vec<Polygon>> = None;
-    let mut internal_volume: Option<Vec<Polygon>> = None;
+    let mut internal_volume: Option<InternalVolume> = None;
 
     let mut filtered_shell = Vec::with_capacity(regularization.regularized_shell.len());
     for candidate in &regularization.regularized_shell {
@@ -88,7 +92,13 @@ pub(super) fn filter_record(
             true
         } else if area < f64::from(limits.large) {
             let volume = ensure_object_volume(&mut object_volume, previous_lslices, next_lslices)?;
-            difference_polygons_paths(&flatten_expolygon(candidate), volume)
+            // PrintObject.cpp:2982-2984 clips object_volume to the candidate's padded bbox.
+            let clipped_volume = BoundingBox::from_expolygon(candidate)
+                .map(|bbox| {
+                    clip_clipper_polygons_with_subject_bbox(volume, bbox.inflated(scaled_epsilon))
+                })
+                .unwrap_or_default();
+            difference_polygons_paths(&flatten_expolygon(candidate), &clipped_volume)
                 .map_err(|_| range_error())?
                 .is_empty()
         } else {
@@ -108,6 +118,11 @@ pub(super) fn filter_record(
     Ok(VerticalShellTinyFilter { filtered_shell })
 }
 
+struct InternalVolume {
+    polygons: Vec<Polygon>,
+    bboxes: Vec<Option<BoundingBox>>,
+}
+
 fn ensure_object_volume<'a>(
     slot: &'a mut Option<Vec<Polygon>>,
     previous_lslices: Option<&[ExPolygon]>,
@@ -119,8 +134,11 @@ fn ensure_object_volume<'a>(
         let computed = if prev.is_empty() || next.is_empty() {
             Vec::new()
         } else {
-            intersection_polygons_paths(&flatten_expolygons(prev), &flatten_expolygons(next))
-                .map_err(|_| range_error())?
+            // PrintObject.cpp:2959 builds object_volume via to_polygons(intersection_ex_by_piece(...)).
+            flatten_expolygons(
+                &intersection_ex_polygons(prev, &flatten_expolygons(next))
+                    .map_err(|_| range_error())?,
+            )
         };
         *slot = Some(computed);
     }
@@ -128,13 +146,13 @@ fn ensure_object_volume<'a>(
 }
 
 fn ensure_internal_volume<'a>(
-    slot: &'a mut Option<Vec<Polygon>>,
+    slot: &'a mut Option<InternalVolume>,
     current: &PreparedSurfaceTypeRecord,
     epsilon: f32,
-) -> Result<&'a [Polygon], SliceError> {
+) -> Result<&'a InternalVolume, SliceError> {
     if slot.is_none() {
         let internal = vertical_shell_trimming::trim::polygons_internal(current);
-        let computed = if internal.is_empty() {
+        let polygons = if internal.is_empty() {
             Vec::new()
         } else {
             let grown = offset_paths(&internal, epsilon, JoinType::Miter, DEFAULT_MITER_LIMIT)
@@ -142,17 +160,18 @@ fn ensure_internal_volume<'a>(
             offset_paths(&grown, -epsilon, JoinType::Miter, DEFAULT_MITER_LIMIT)
                 .map_err(|_| range_error())?
         };
-        *slot = Some(computed);
+        let bboxes = polygons.iter().map(BoundingBox::from_polygon).collect();
+        *slot = Some(InternalVolume { polygons, bboxes });
     }
-    Ok(slot.as_deref().unwrap())
+    Ok(slot.as_ref().unwrap())
 }
 
 fn should_remove_tiny_candidate(
     candidate: &ExPolygon,
-    internal_vol: &[Polygon],
+    internal_vol: &InternalVolume,
     minimum: f32,
 ) -> Result<bool, SliceError> {
-    if internal_vol.is_empty() {
+    if internal_vol.polygons.is_empty() {
         return Ok(true);
     }
     let expanded = offset_paths(
@@ -162,10 +181,26 @@ fn should_remove_tiny_candidate(
         DEFAULT_MITER_LIMIT,
     )
     .map_err(|_| range_error())?;
-    Ok(difference_polygons_paths(internal_vol, &expanded)
+    let Some(bbox) = BoundingBox::from_polygons(&expanded) else {
+        return Ok(true);
+    };
+    // PrintObject.cpp:2989-2995 compares diff(nearby, expanded).size() >= nearby.size().
+    let nearby: Vec<Polygon> = internal_vol
+        .polygons
+        .iter()
+        .zip(&internal_vol.bboxes)
+        .filter(|(_, poly_bbox)| {
+            poly_bbox.is_some_and(|candidate_bbox| candidate_bbox.overlap(bbox))
+        })
+        .map(|(polygon, _)| polygon.clone())
+        .collect();
+    if nearby.is_empty() {
+        return Ok(true);
+    }
+    Ok(difference_polygons_paths(&nearby, &expanded)
         .map_err(|_| range_error())?
         .len()
-        >= internal_vol.len())
+        >= nearby.len())
 }
 
 pub(super) fn flatten_expolygons(expolygons: &[ExPolygon]) -> Vec<Polygon> {
