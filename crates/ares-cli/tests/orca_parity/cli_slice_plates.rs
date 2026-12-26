@@ -58,6 +58,8 @@ mod saved_transforms;
 mod selected_triangle_limit;
 #[path = "cli_slice_plates/sequential_arrange.rs"]
 mod sequential_arrange;
+#[path = "cli_slice_plates/skip_objects_result.rs"]
+mod skip_objects_result;
 #[path = "cli_slice_plates/stock_presets.rs"]
 mod stock_presets;
 #[path = "cli_slice_plates/stock_presets_ordered.rs"]
