@@ -145,7 +145,8 @@ pub(super) fn export(
         (source.as_ref(), upward_input()),
     )?;
     if selection == 0 {
-        repetitions::admit(args, version_report)?;
+        repetitions::admit(args, version_report)
+            .map_err(|failure| failure.with_upward_report(std::mem::take(upward_report)))?;
     }
     if let Err(error) = project.validate_plate_selection(selection) {
         *downward_report = project.check_downward(selection, &targets);
@@ -299,7 +300,15 @@ pub(super) fn export(
     ) {
         return Ok(Err(*error));
     }
-    Err(crate::failure::plate::plate_failure(
+    // OrcaSlicer.cpp:2988,3000-3005: printer/process compatibility exits
+    // before `sliced_info.upward_machines` is populated at `:3005`.
+    let before_upward = matches!(
+        *error,
+        SliceError::ProcessNotCompatible
+            | SliceError::NewMachineNotSupported { .. }
+            | SliceError::InvalidPrinterTechnology
+    );
+    let failure = crate::failure::plate::plate_failure(
         *error,
         version_report,
         (plate, *report, std::mem::take(completed)),
@@ -309,7 +318,11 @@ pub(super) fn export(
             output_name.borrow().as_ref(),
         ),
         (no_check, strict_mode),
-    )
-    .with_upward_report(std::mem::take(upward_report))
-    .with_downward_report(std::mem::take(downward_report)))
+    );
+    if before_upward {
+        return Err(failure);
+    }
+    Err(failure
+        .with_upward_report(std::mem::take(upward_report))
+        .with_downward_report(std::mem::take(downward_report)))
 }

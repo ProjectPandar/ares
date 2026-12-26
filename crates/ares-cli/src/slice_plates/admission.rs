@@ -50,9 +50,10 @@ pub(super) fn plate_vendors(
         &ares_core::CliPlatesSettings<'_>,
         i32,
     ),
-    (source, admitted, output): (
+    (source, admitted, upward_input, output): (
         Option<&ares_core::UpwardMachineSource>,
         &CliPresetProject,
+        ares_core::UpwardMachineInput<'_>,
         &Path,
     ),
 ) -> Result<(), CliFailure> {
@@ -72,11 +73,17 @@ pub(super) fn plate_vendors(
         }
     }
     if repetitions > 1 {
+        // OrcaSlicer.cpp:3005 populates `sliced_info.upward_machines` before
+        // `:4945-4948` rejects `--repetitions > 1` on `--slice 0`.
+        let upward = original
+            .and_then(|source| source.select(upward_input).ok())
+            .unwrap_or_default();
         return Err(CliFailure::invalid_parameters(
             #[cfg(target_os = "linux")]
             output,
             String::new(),
-        ));
+        )
+        .with_upward_report(upward));
     }
     Ok(())
 }

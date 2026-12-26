@@ -129,15 +129,15 @@ pub(super) fn run(
             )
         }
     };
-    admission::plate_vendors(
-        (&mut args, &settings, context.cli_repetitions()),
-        (source.as_ref(), &admitted, &result_path),
-    )?;
     let upward_input = match &settings {
         CliPlatesSettings::RetainedRefresh(refresh) => UpwardMachineInput::RetainedRefresh(refresh),
         _ if catalog.is_some() => UpwardMachineInput::Embedded,
         _ => UpwardMachineInput::FetchOriginal(machine_full.as_deref()),
     };
+    admission::plate_vendors(
+        (&mut args, &settings, context.cli_repetitions()),
+        (source.as_ref(), &admitted, upward_input, &result_path),
+    )?;
     let mut upward_report = Vec::new();
     let mut downward_report = Vec::new();
     let context = crate::custom_gcodes::load(

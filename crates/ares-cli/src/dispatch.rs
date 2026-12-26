@@ -344,11 +344,16 @@ pub(super) async fn run(
     preflight::loading(&mut direct, &report, warnings)?;
     warnings.seal();
     pipe.loading_finished();
-    if !matches!(direct.selection, Some(plate) if plate > 0)
-        || direct
-            .inputs
-            .iter()
-            .all(|input| crate::input_extension(input).as_deref() != Some("3mf"))
+    let saved_slice_all = direct.selection == Some(0)
+        && admission
+            .project()
+            .is_some_and(|project| !project.is_plain_3mf());
+    if !saved_slice_all
+        && (!matches!(direct.selection, Some(plate) if plate > 0)
+            || direct
+                .inputs
+                .iter()
+                .all(|input| crate::input_extension(input).as_deref() != Some("3mf")))
     {
         crate::direct_stl::repetitions::admit(&mut direct, &report)?;
     }
