@@ -132,18 +132,21 @@ pub(crate) struct Cli {
 
 impl Cli {
     pub(crate) fn filament_map_refusal(&self) -> Option<String> {
-        let maps = [
-            self.direct.filament_map.as_ref(),
-            self.direct.filament_nozzle_map.as_ref(),
-            self.direct.filament_volume_map.as_ref(),
+        let pairs = [
+            ("filament_map", self.direct.filament_map.as_deref()),
+            (
+                "filament_nozzle_map",
+                self.direct.filament_nozzle_map.as_deref(),
+            ),
+            (
+                "filament_volume_map",
+                self.direct.filament_volume_map.as_deref(),
+            ),
         ];
-        for (key, map) in ["filament_map", "filament_nozzle_map", "filament_volume_map"]
+        for (key, map) in pairs
             .into_iter()
-            .zip(maps)
+            .flat_map(|(key, maps)| maps.into_iter().flatten().map(move |map| (key, map)))
         {
-            let Some(map) = map else {
-                continue;
-            };
             if map.empty_element {
                 return Some(format!(
                     "option {key} has an empty numeric element; Native reads an uninitialized value (undefined behaviour)"
@@ -318,14 +321,14 @@ pub(crate) struct DirectSliceArgs {
         conflicts_with_all = ["export_3mf", "export_settings"])]
     pub(crate) load_filament_ids: Vec<i32>,
     /// One-based extruder assignments in filament order.
-    #[arg(long, allow_hyphen_values = true)]
-    pub(crate) filament_map: Option<CliIntMap>,
+    #[arg(long, action = clap::ArgAction::Append, allow_hyphen_values = true)]
+    pub(crate) filament_map: Option<Vec<CliIntMap>>,
     /// Nozzle group labels in filament order.
-    #[arg(long, allow_hyphen_values = true)]
-    pub(crate) filament_nozzle_map: Option<CliIntMap>,
+    #[arg(long, action = clap::ArgAction::Append, allow_hyphen_values = true)]
+    pub(crate) filament_nozzle_map: Option<Vec<CliIntMap>>,
     /// Nozzle volume types in filament order.
-    #[arg(long, allow_hyphen_values = true)]
-    pub(crate) filament_volume_map: Option<CliIntMap>,
+    #[arg(long, action = clap::ArgAction::Append, allow_hyphen_values = true)]
+    pub(crate) filament_volume_map: Option<Vec<CliIntMap>>,
     /// Comma-separated nozzle volume types in physical head order for project slicing.
     #[arg(long, allow_hyphen_values = true)]
     pub(crate) nozzle_volume_type: Option<String>,
