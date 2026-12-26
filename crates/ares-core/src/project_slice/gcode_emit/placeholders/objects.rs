@@ -1,0 +1,59 @@
+use crate::project_slice::gcode_emit::{motion::format::ostream_with_precision, value};
+
+/// `PrintBase::update_object_placeholders` (`PrintBase.cpp:37-76`), invoked by
+/// `GCode::do_export` (`GCode.cpp:3588`) and `PrintBase::output_filename` (`:88`).
+pub(in crate::project_slice::gcode_emit) fn insert(
+    config: &mut value::Config,
+    project: &crate::project::Project,
+    fallback_input_file: Option<&str>,
+) -> String {
+    let mut first_name = None;
+    let mut input_file = None;
+    let mut instances = 0_i64;
+    let mut scales = Vec::new();
+    for object in project.objects() {
+        let mut printable = None;
+        for instance in object
+            .instances()
+            .iter()
+            .filter(|instance| instance.is_printable())
+        {
+            instances += 1;
+            printable = Some(instance);
+        }
+        let Some(instance) = printable else { continue };
+        first_name.get_or_insert(object.name());
+        if input_file.is_none() {
+            let candidate = if object.name().is_empty() {
+                object.source_model_path()
+            } else {
+                object.name()
+            };
+            if !candidate.is_empty() {
+                input_file = Some(candidate);
+            }
+        }
+        let [x, y, z] = crate::plater::transformation::scaling_factor(instance.transform())
+            .map(|n| ostream_with_precision(n * 100.0, 17));
+        scales.push(value::Value::String(format!("x:{x}% y:{y}% z:{z}%")));
+    }
+    config.insert("num_objects", value::Value::Integer(scales.len() as i64));
+    config.insert("num_instances", value::Value::Integer(instances));
+    config.insert("scale", value::Value::List(scales));
+    config.insert(
+        "first_object_name",
+        value::Value::String(first_name.unwrap_or_default().to_owned()),
+    );
+    let name = input_file.or(fallback_input_file).unwrap_or_default();
+    if !name.is_empty() || fallback_input_file.is_some() {
+        let file = name.rsplit('/').next().unwrap_or_default();
+        let base = file.rsplit_once('.').map_or(file, |(base, _)| base);
+        config.insert(
+            "input_filename",
+            value::Value::String(format!("{base}.gcode")),
+        );
+        config.insert("input_filename_base", value::Value::String(base.to_owned()));
+        return base.to_owned();
+    }
+    String::new()
+}

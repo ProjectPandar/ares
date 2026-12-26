@@ -2,6 +2,7 @@ mod bounds;
 mod cut_retraction;
 mod flush;
 mod manual_nozzle;
+mod objects;
 mod retraction;
 mod timestamp;
 mod variant_params;
@@ -9,6 +10,7 @@ mod volumetric;
 
 pub(super) use bounds::head_wrap_detect_zone;
 pub(super) use cut_retraction::insert_aliases as refresh_filament_aliases;
+pub(super) use objects::insert as insert_object_placeholders;
 pub(super) use variant_params::VariantPlaceholders;
 pub(super) use volumetric::outer_wall_volumetric_speed;
 
@@ -257,11 +259,16 @@ fn insert_runtime_placeholders(
     );
     config.insert("input_filename_base", Value::String(String::new()));
     insert_object_placeholders(config, &traversal.project, None);
-    let model_name = config
-        .get("first_object_name")
-        .cloned()
-        .unwrap_or_else(|| Value::String(String::new()));
-    config.insert("model_name", model_name);
+    // `GCode.cpp:4041`, `Print.cpp:5683-5691`; `PlaceholderParser.cpp:114`.
+    let title = traversal.project.documents().model_metadata.get("Title");
+    config.insert(
+        "model_name",
+        Value::String(title.cloned().unwrap_or_default()),
+    );
+    config.insert(
+        "version",
+        Value::String(crate::ORCA_SLICER_COMPATIBILITY_VERSION.into()),
+    );
     config.insert("zhop", Value::number(0.0));
     cut_retraction::insert(config, &traversal.resolved.views.runtime_gcode);
     refresh_filament_aliases(config, 0, 0);
@@ -342,59 +349,4 @@ fn bed_type_temperature_key(config: &value::Config) -> Option<&'static str> {
         .get("curr_bed_type")
         .map_or_else(|| "Cool Plate".to_owned(), Value::as_string);
     crate::options::first_layer_bed_temperature_key_for(&bed_type)?.strip_suffix("_initial_layer")
-}
-
-/// `PrintBase::update_object_placeholders` (`PrintBase.cpp:37-76`), invoked by
-/// `GCode::do_export` (`GCode.cpp:3588`) and `PrintBase::output_filename` (`:88`).
-pub(super) fn insert_object_placeholders(
-    config: &mut value::Config,
-    project: &crate::project::Project,
-    fallback_input_file: Option<&str>,
-) -> String {
-    let mut first_name = None;
-    let mut input_file = None;
-    let mut instances = 0_i64;
-    let mut scales = Vec::new();
-    for object in project.objects() {
-        let mut printable = None;
-        for instance in object
-            .instances()
-            .iter()
-            .filter(|instance| instance.is_printable())
-        {
-            instances += 1;
-            printable = Some(instance);
-        }
-        let Some(instance) = printable else { continue };
-        first_name.get_or_insert(object.name());
-        if input_file.is_none() {
-            let candidate = if object.name().is_empty() {
-                object.source_model_path()
-            } else {
-                object.name()
-            };
-            if !candidate.is_empty() {
-                input_file = Some(candidate);
-            }
-        }
-        let [x, y, z] = crate::plater::transformation::scaling_factor(instance.transform())
-            .map(|n| super::motion::format::ostream_with_precision(n * 100.0, 17));
-        scales.push(Value::String(format!("x:{x}% y:{y}% z:{z}%")));
-    }
-    config.insert("num_objects", Value::Integer(scales.len() as i64));
-    config.insert("num_instances", Value::Integer(instances));
-    config.insert("scale", Value::List(scales));
-    config.insert(
-        "first_object_name",
-        Value::String(first_name.unwrap_or_default().to_owned()),
-    );
-    let name = input_file.or(fallback_input_file).unwrap_or_default();
-    if !name.is_empty() || fallback_input_file.is_some() {
-        let file = name.rsplit('/').next().unwrap_or_default();
-        let base = file.rsplit_once('.').map_or(file, |(base, _)| base);
-        config.insert("input_filename", Value::String(format!("{base}.gcode")));
-        config.insert("input_filename_base", Value::String(base.to_owned()));
-        return base.to_owned();
-    }
-    String::new()
 }
