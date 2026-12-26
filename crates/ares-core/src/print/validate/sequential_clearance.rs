@@ -1,10 +1,8 @@
 //! `Print::sequential_print_clearance_valid` (`Print.cpp:895–1213`).
 
 use crate::{
-    BedExcludeVolumeMode, DynamicPrintConfig, ObjectRef, PrintValidationKind, ProcessPrintSequence,
-    ProcessTimelapseType, Project, ProjectObject, ProjectSettings, ProjectVolumeType, SliceError,
-    Transform3d, WarningLink,
-    bed_exclusion::{BedExcludeRegion, get_bed_excluded_regions, model_part_intersects_region},
+    ObjectRef, PrintValidationKind, ProcessPrintSequence, ProcessTimelapseType, Project,
+    ProjectObject, ProjectVolumeType, SliceError, WarningLink,
     geometry::{
         BoundingBox, CoordinateScale, JoinType, Point, Polygon, convex_hull,
         intersection_polygons_paths, offset_paths,
@@ -13,39 +11,17 @@ use crate::{
         nozzle_diameters::NozzleDiameters,
         object_skirt::{FirstObject, object_skirt_offset},
     },
-    project::effective_config::types::BoundedResolvedProjectConfig,
+    project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
 };
 
 struct Instance<'a> {
     object: &'a ProjectObject,
+    resolved_object: Option<&'a ResolvedProjectObject>,
+    instance_index: usize,
     object_ref: ObjectRef,
-    transform: Transform3d,
     hull: Polygon,
     max_z: f64,
     height: f64,
-}
-
-impl Instance<'_> {
-    fn intersects_collision_volume(&self, regions: &[BedExcludeRegion]) -> bool {
-        !regions.is_empty()
-            && self
-                .object
-                .volumes()
-                .iter()
-                .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
-                .any(|volume| {
-                    let mesh = volume.mesh();
-                    let matrix = self.transform.then(volume.transform());
-                    regions.iter().any(|region| {
-                        model_part_intersects_region(
-                            mesh.vertices(),
-                            mesh.triangles(),
-                            matrix,
-                            region,
-                        )
-                    })
-                })
-    }
 }
 
 pub(super) fn validate(
@@ -99,7 +75,7 @@ pub(super) fn validate(
         });
     }
     let scale = CoordinateScale::Normal;
-    let instances = instances(project, scale)?;
+    let instances = instances(project, resolved, scale)?;
     let short = instances
         .iter()
         .all(|i| i.height < settings.printer.remaining.nozzle_height.0);
@@ -120,18 +96,7 @@ pub(super) fn validate(
     } else {
         0.5 * radius + f64::from(skirt) - 0.1
     };
-    let (ox, oy) = project.plate_origin();
-    let excluded = Polygon::new(
-        settings
-            .printer
-            .remaining
-            .bed_exclude_area
-            .0
-            .iter()
-            .map(|p| point(scale, p.x + ox, p.y + oy))
-            .collect::<Result<Vec<_>, _>>()?,
-    );
-    let collision_volumes = shared_collision_volumes(settings, (ox, oy))?;
+    let exclusion = super::layered_exclusion::prepare(project, resolved, is_bbl)?;
     let mut inflated = Vec::with_capacity(instances.len());
     let mut messages = Vec::new();
     let mut link: Option<WarningLink> = None;
@@ -147,24 +112,20 @@ pub(super) fn validate(
         .into_iter()
         .next()
         .unwrap_or_else(|| Polygon::new(Vec::new()));
-        if intersects(&excluded, &instance.hull)? {
+        if let (Some(exclusion), Some(resolved_object)) = (&exclusion, instance.resolved_object)
+            && let Some(message) = exclusion.collision_message(
+                project,
+                resolved,
+                resolved_object,
+                instance.instance_index,
+            )
+        {
             link = if messages.is_empty() {
                 Some(WarningLink::object(instance.object_ref.clone()))
             } else {
                 None
             };
-            messages.push(format!(
-                "{name} is too close to exclusion area. There may be collisions when printing."
-            ));
-        } else if instance.intersects_collision_volume(&collision_volumes) {
-            link = if messages.is_empty() {
-                Some(WarningLink::object(instance.object_ref.clone()))
-            } else {
-                None
-            };
-            messages.push(format!(
-                "{name} intersects a collision volume for extruder 1."
-            ));
+            messages.push(message);
         }
         for other in &inflated {
             if intersects(other, &hull)? {
@@ -227,43 +188,24 @@ pub(super) fn validate(
     })
 }
 
-fn shared_collision_volumes(
-    settings: &ProjectSettings,
-    (ox, oy): (f64, f64),
-) -> Result<Vec<BedExcludeRegion>, SliceError> {
-    let printer = &settings.printer.remaining;
-    if printer.bed_exclude_volume_mode != BedExcludeVolumeMode::Shared
-        || settings.project.print.nozzle_diameter.0.len() != 1
-        || printer.bed_exclude_volumes.0.trim().is_empty()
-    {
-        return Ok(Vec::new());
-    }
-
-    let config = DynamicPrintConfig::new(settings)?;
-    let origin = point(CoordinateScale::Normal, ox, oy)?;
-    let mut volumes = get_bed_excluded_regions(&config);
-    volumes.retain(BedExcludeRegion::is_collision_volume);
-    for region in &mut volumes {
-        region.polygon = Polygon::new(
-            region
-                .polygon
-                .points()
-                .iter()
-                .map(|p| Point::new(p.x() + origin.x(), p.y() + origin.y()))
-                .collect(),
-        );
-    }
-    Ok(volumes)
-}
-
-fn instances(project: &Project, scale: CoordinateScale) -> Result<Vec<Instance<'_>>, SliceError> {
+fn instances<'a>(
+    project: &'a Project,
+    resolved: &'a BoundedResolvedProjectConfig,
+    scale: CoordinateScale,
+) -> Result<Vec<Instance<'a>>, SliceError> {
     let mut output = Vec::new();
-    for (object, instance) in project.objects().iter().flat_map(|object| {
-        object
-            .instances()
-            .iter()
-            .map(move |instance| (object, instance))
-    }) {
+    for (object, resolved_object, instance_index, instance) in
+        project.objects().iter().enumerate().flat_map(|(oi, obj)| {
+            let resolved_object = resolved
+                .objects
+                .iter()
+                .find(|candidate| candidate.source_object_index == oi);
+            obj.instances()
+                .iter()
+                .enumerate()
+                .map(move |(ii, inst)| (obj, resolved_object, ii, inst))
+        })
+    {
         if !instance.is_printable() {
             continue;
         }
@@ -286,8 +228,9 @@ fn instances(project: &Project, scale: CoordinateScale) -> Result<Vec<Instance<'
         }
         output.push(Instance {
             object,
+            resolved_object,
+            instance_index,
             object_ref: ObjectRef::from_instance(object, instance),
-            transform,
             hull: Polygon::new(convex_hull(&points)),
             max_z,
             height: max_z - min_z,

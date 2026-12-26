@@ -64,29 +64,24 @@ pub(super) fn prepare(
 }
 
 impl Exclusion {
-    pub(super) fn check(
+    /// `colliding_bed_exclusion` (`Print.cpp:170-216`), formatted without a
+    /// trailing newline so callers (`Print.cpp:954-960` and `:1632`) match
+    /// upstream line-ending conventions.
+    pub(super) fn collision_message(
         &self,
-        context: &super::layered_clearance::Context<'_>,
+        project: &Project,
+        resolved: &BoundedResolvedProjectConfig,
         object: &ResolvedProjectObject,
         instance_index: usize,
-    ) -> Result<(), SliceError> {
-        let project = context.project;
-        let resolved = context.resolved;
-        let plate_index = context.plate_number;
+    ) -> Option<String> {
         let settings = &resolved.views.full;
         let source = &project.objects()[object.source_object_index];
         let instance = &source.instances()[instance_index];
-        let link = WarningLink::object(ObjectRef::from_instance(source, instance));
         if self.automatic && self.is_bbl {
             if intersects_any(source, instance.transform(), &self.groups[0], false) {
-                return Err(super::layered_clearance::collision(
-                    settings,
-                    plate_index,
-                    &format!(
-                        "{} is too close to exclusion area. There may be collisions when printing.\n",
-                        source.name()
-                    ),
-                    Some(link.clone()),
+                return Some(format!(
+                    "{} is too close to exclusion area. There may be collisions when printing.",
+                    source.name()
                 ));
             }
             if self
@@ -94,17 +89,12 @@ impl Exclusion {
                 .iter()
                 .all(|group| intersects_any(source, instance.transform(), group, true))
             {
-                return Err(super::layered_clearance::collision(
-                    settings,
-                    plate_index,
-                    &format!(
-                        "{} intersects collision volumes for every available extruder.\n",
-                        source.name()
-                    ),
-                    Some(link.clone()),
+                return Some(format!(
+                    "{} intersects collision volumes for every available extruder.",
+                    source.name()
                 ));
             }
-            return Ok(());
+            return None;
         }
         let configured: Vec<i32> = resolved
             .applied_filament_map
@@ -135,31 +125,42 @@ impl Exclusion {
             .map(|filament| filament as usize)
             .collect();
         if intersects_any(source, instance.transform(), &self.groups[0], false) {
-            return Err(super::layered_clearance::collision(
-                settings,
-                plate_index,
-                &format!(
-                    "{} is too close to exclusion area. There may be collisions when printing.\n",
-                    source.name()
-                ),
-                Some(link),
+            return Some(format!(
+                "{} is too close to exclusion area. There may be collisions when printing.",
+                source.name()
             ));
         }
-        if let Some(extruder) =
-            collision_extruder(source, instance.transform(), &filaments, &map, &self.groups)
-        {
-            return Err(super::layered_clearance::collision(
-                settings,
-                plate_index,
-                &format!(
-                    "{} intersects a collision volume for extruder {}.\n",
+        collision_extruder(source, instance.transform(), &filaments, &map, &self.groups).map(
+            |extruder| {
+                format!(
+                    "{} intersects a collision volume for extruder {}.",
                     source.name(),
                     extruder
-                ),
-                Some(link),
-            ));
-        }
-        Ok(())
+                )
+            },
+        )
+    }
+
+    pub(super) fn check(
+        &self,
+        context: &super::layered_clearance::Context<'_>,
+        object: &ResolvedProjectObject,
+        instance_index: usize,
+    ) -> Result<(), SliceError> {
+        let Some(message) =
+            self.collision_message(context.project, context.resolved, object, instance_index)
+        else {
+            return Ok(());
+        };
+        let source = &context.project.objects()[object.source_object_index];
+        let instance = &source.instances()[instance_index];
+        let link = WarningLink::object(ObjectRef::from_instance(source, instance));
+        Err(super::layered_clearance::collision(
+            &context.resolved.views.full,
+            context.plate_number,
+            &format!("{message}\n"),
+            Some(link),
+        ))
     }
 }
 
