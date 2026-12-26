@@ -239,6 +239,30 @@ mod object_start_no_reset_e;
 #[path = "sweep_parity/pending_lift_toolchange_amount.rs"]
 mod pending_lift_toolchange_amount;
 
+#[path = "sweep_parity/counterbore_partial_empty_mask.rs"]
+mod counterbore_partial_empty_mask;
+
+#[path = "sweep_parity/hilbert_change_layer_retract.rs"]
+mod hilbert_change_layer_retract;
+
+#[path = "sweep_parity/archimedean_arc_fitting.rs"]
+mod archimedean_arc_fitting;
+
+#[path = "sweep_parity/internal_bridge_nofilter.rs"]
+mod internal_bridge_nofilter;
+
+#[path = "sweep_parity/adaptive_dome_fixture.rs"]
+mod adaptive_dome_fixture;
+
+#[path = "sweep_parity/adaptive_octree_overhangs.rs"]
+mod adaptive_octree_overhangs;
+
+#[path = "sweep_parity/adaptive_hooks_boundary_collision.rs"]
+mod adaptive_hooks_boundary_collision;
+
+#[path = "sweep_parity/adaptive_hooks_zero_anchor.rs"]
+mod adaptive_hooks_zero_anchor;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",

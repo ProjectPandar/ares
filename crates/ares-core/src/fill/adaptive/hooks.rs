@@ -15,7 +15,7 @@ use geometry::{
     Thresholds, candidate_dir, distance_point_to_segment_squared, dot, left_of, line_dir,
     projects_interior,
 };
-use hook::{HookParams, add_hook, collision_segments};
+use hook::{HookParams, add_hook, collision_segments, float_line};
 use pair::{connect_pair, nearest_fresh, resolve_merged, split_at};
 use trim::trim_endpoint;
 
@@ -93,7 +93,7 @@ pub(crate) fn connect_lines_using_hooks(
     (hook_length, hook_length_max): (f64, f64),
     units_per_mm: f64,
 ) -> Vec<Polyline> {
-    if lines.len() <= 1 || hook_length <= 0.0 {
+    if lines.len() <= 1 {
         return lines;
     }
     // `:809-811`: 19% overlap; 25% trim. `SCALED_EPSILON` =
@@ -103,7 +103,7 @@ pub(crate) fn connect_lines_using_hooks(
     let scaled_epsilon = 1e-4 * units_per_mm;
 
     let mut working: Vec<Vec<Point>> = lines.into_iter().map(Polyline::into_points).collect();
-    let touching_pairs = touching::collect(&mut working);
+    let (touching_pairs, live_in_rtree) = touching::collect(&mut working);
     // `:874-878`: keep cleared collinear slots in the source-line index domain.
     let source: Vec<Line> = working
         .iter()
@@ -132,8 +132,18 @@ pub(crate) fn connect_lines_using_hooks(
                     .is_err()
             })
         };
-        let tjoint_front = filter_touching(nearest_tjoint(&source, &working, index, line.a));
-        let tjoint_back = filter_touching(nearest_tjoint(&source, &working, index, line.b));
+        let tjoint_front = filter_touching(nearest_tjoint(
+            (&source, &live_in_rtree, &working),
+            index,
+            line.a,
+            scaled_epsilon,
+        ));
+        let tjoint_back = filter_touching(nearest_tjoint(
+            (&source, &live_in_rtree, &working),
+            index,
+            line.b,
+            scaled_epsilon,
+        ));
         let num_tjoints = usize::from(tjoint_front.is_some()) + usize::from(tjoint_back.is_some());
         if num_tjoints == 0 {
             continue;
@@ -201,10 +211,11 @@ pub(crate) fn connect_lines_using_hooks(
     // merged into a lower slot (`:1042-1049`).
     let mut merged_with: Vec<usize> = (0..working.len()).collect();
     touching::merge(&mut working, &touching_pairs, &mut merged_with);
-    let segments = collision_segments(&source, boundary);
+    let (segments, segment_ids) = collision_segments(&source, &live_in_rtree, boundary);
     let hook_params = HookParams {
         source: &source,
         segments: &segments,
+        segment_ids: &segment_ids,
         index: LineDistanceTree::new(&segments),
         offset: scaled_offset,
         length: hook_length,
@@ -288,25 +299,32 @@ pub(crate) fn connect_lines_using_hooks(
         .collect()
 }
 
-/// `has_tjoint` (`:899-925`): the nearest non-dropped line whose interior
-/// projects the point, within the 1000-unit T-joint radius.
+/// `has_tjoint` (`:899-925`): the single nearest `rtree` line whose interior
+/// projects the point, returning `None` if dropped or outside the 1000-unit radius.
 fn nearest_tjoint(
-    source: &[Line],
-    working: &[Vec<Point>],
+    (source, live, working): (&[Line], &[bool], &[Vec<Point>]),
     index: usize,
     point: Point,
+    scaled_epsilon: f64,
 ) -> Option<usize> {
+    let query = Point::new(point.x() as f32 as i64, point.y() as f32 as i64);
     let mut best: Option<usize> = None;
     let mut best_d2 = f64::INFINITY;
     for (other, candidate) in source.iter().enumerate() {
-        if other == index || working[other].is_empty() {
+        if other == index || !live[other] || !projects_interior(point, candidate, scaled_epsilon) {
             continue;
         }
-        let d2 = distance_point_to_segment_squared(point, candidate);
-        if d2 <= 1000.0 * 1000.0 && d2 < best_d2 && projects_interior(point, candidate) {
+        let d2 = distance_point_to_segment_squared(query, &float_line(*candidate));
+        if d2 < best_d2 {
             best = Some(other);
             best_d2 = d2;
         }
     }
-    best
+    let other = best?;
+    let points = &working[other];
+    if points.len() < 2 {
+        return None;
+    }
+    let current = Line::new(points[0], *points.last().unwrap());
+    (distance_point_to_segment_squared(point, &current) <= 1000.0 * 1000.0).then_some(other)
 }
