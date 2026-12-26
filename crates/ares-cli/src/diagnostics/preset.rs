@@ -63,4 +63,17 @@ impl DiagnosticLog {
             "run: unknown config type {kind} of file {file} in load-filaments"
         ));
     }
+
+    pub(crate) fn convex_hull_failed(&mut self) {
+        // TriangleMesh.cpp:1382 logs when `its_convex_hull` cannot build a 3D hull.
+        self.error(format_args!(
+            "its_convex_hull: Unable to create convex hull"
+        ));
+    }
+
+    pub(crate) fn cannot_open_file(&mut self, path: &std::path::Path) {
+        // bbs_3mf.cpp:1843 logs without a space before the resolved path.
+        let path = crate::positional_warnings::resolve_input(path);
+        self.error(format_args!("Unable to open the file{}", path.display()));
+    }
 }

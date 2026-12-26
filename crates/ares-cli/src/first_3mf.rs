@@ -13,7 +13,7 @@ use crate::{
 
 mod models;
 pub(super) use models::{LoadedInput, load_input_model};
-use models::{input_name, read_input};
+use models::{input_name, is_unopenable_3mf, log_loaded_diagnostics, read_input, report_failure};
 
 /// The saved first 3MF and all positional inputs loaded once by the shared
 /// CLI admission step (`OrcaSlicer.cpp:1724-2002`).
@@ -212,11 +212,15 @@ pub(super) fn admit_direct(args: &mut DirectSliceArgs) -> Result<Admission, CliF
         if args.inputs[0].exists() {
             crate::direct_stl::clone_objects::reject_first_3mf(args, &report)?;
         }
-        admit(
+        admit_first(
             &args.inputs,
-            args.allow_newer_file,
-            args.project_actions.normative_check,
+            (
+                args.allow_newer_file,
+                args.project_actions.normative_check,
+                false,
+            ),
             Some(&report),
+            Some(&mut args.diagnostics),
         )?
     } else {
         Admission::none()
@@ -267,6 +271,7 @@ pub(super) fn admit_slice(args: &crate::SliceArgs) -> Result<Admission, CliFailu
             legacy_model_read,
         ),
         Some(report),
+        None,
     )?;
     if exports || args.inputs.len() > 1 {
         let selection = args.selection.and_then(|plate| u32::try_from(plate).ok());
@@ -291,13 +296,19 @@ pub(super) fn admit(
     normative_check: bool,
     report: Option<&Path>,
 ) -> Result<Admission, CliFailure> {
-    admit_first(inputs, (allow_newer_file, normative_check, false), report)
+    admit_first(
+        inputs,
+        (allow_newer_file, normative_check, false),
+        report,
+        None,
+    )
 }
 
 fn admit_first(
     inputs: &[PathBuf],
     (allow_newer_file, normative_check, legacy_model_read): (bool, bool, bool),
     report: Option<&Path>,
+    diagnostics: Option<&mut crate::diagnostics::DiagnosticLog>,
 ) -> Result<Admission, CliFailure> {
     let Some(first) = inputs.first() else {
         return Ok(Admission::none());
@@ -342,6 +353,11 @@ fn admit_first(
             }
             Ok(project) => project,
             Err(error) => {
+                if let Some(diagnostics) = diagnostics
+                    && is_unopenable_3mf(&error)
+                {
+                    diagnostics.cannot_open_file(first);
+                }
                 let path = report.unwrap_or_else(|| Path::new("result.json"));
                 let failure = models::open_3mf_failure(
                     error,
@@ -355,6 +371,11 @@ fn admit_first(
         project.followed_by_input();
     }
     let context = SlicerContext::new(0).with_normative_check(normative_check);
+    if let Some(diagnostics) = diagnostics
+        && let Some(loaded) = project.project()
+    {
+        log_loaded_diagnostics(diagnostics, loaded);
+    }
     if let Err(error) = project.check_post_process(&context) {
         let path = report.unwrap_or_else(|| Path::new("result.json"));
         let failure = slice_error_to_failure(
@@ -370,11 +391,4 @@ fn admit_first(
         project: Some(project),
         inputs: Vec::new(),
     })
-}
-
-fn report_failure(failure: CliFailure, report: Option<&Path>) -> Result<Admission, CliFailure> {
-    match report {
-        Some(_) => Err(failure),
-        None => failure.report_without_result(),
-    }
 }
