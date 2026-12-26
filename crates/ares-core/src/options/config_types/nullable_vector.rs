@@ -3,7 +3,7 @@ use serde::{
     de::{DeserializeOwned, Error, SeqAccess, Visitor, value::SeqAccessDeserializer},
 };
 
-use super::{Nullable, OrcaBool, OrcaFloat};
+use super::{Nullable, OrcaBool, OrcaFloat, Percent};
 use crate::options::{json_deserialize, registry::OptionValueKind};
 use crate::project::raw_settings::RawConfigValue;
 
@@ -17,6 +17,12 @@ pub(super) fn floats<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Vec<Nullable<OrcaFloat>>, D::Error> {
     deserialize(deserializer, OptionValueKind::FloatsNullable)
+}
+
+pub(super) fn percents<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<Nullable<Percent>>, D::Error> {
+    deserialize(deserializer, OptionValueKind::PercentsNullable)
 }
 
 pub(super) fn floats_or_percents<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
@@ -48,7 +54,9 @@ fn deserialize<'de, D: Deserializer<'de>, T: DeserializeOwned>(
         fn visit_seq<A: SeqAccess<'de>>(self, sequence: A) -> Result<Self::Value, A::Error> {
             if !matches!(
                 self.kind,
-                OptionValueKind::FloatsNullable | OptionValueKind::FloatsOrPercents
+                OptionValueKind::FloatsNullable
+                    | OptionValueKind::PercentsNullable
+                    | OptionValueKind::FloatsOrPercents
             ) {
                 return Vec::deserialize(SeqAccessDeserializer::new(sequence));
             }

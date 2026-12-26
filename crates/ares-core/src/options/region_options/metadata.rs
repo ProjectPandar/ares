@@ -1,6 +1,6 @@
 #![cfg_attr(not(test), allow(dead_code))]
 
-use crate::options::OrcaFloatOrPercentsNullable;
+use crate::options::{OrcaFloatOrPercentsNullable, OrcaPercentsNullable};
 
 use serde::{
     Deserialize,
@@ -68,7 +68,12 @@ macro_rules! nullable_vector_codecs {
         })*
     };
 }
-nullable_vector_codecs!(OrcaBoolsNullable => BoolsNullable, OrcaFloatsNullable => FloatsNullable, OrcaFloatOrPercentsNullable => FloatsOrPercents);
+nullable_vector_codecs!(
+    OrcaBoolsNullable => BoolsNullable,
+    OrcaFloatsNullable => FloatsNullable,
+    OrcaPercentsNullable => PercentsNullable,
+    OrcaFloatOrPercentsNullable => FloatsOrPercents,
+);
 
 impl RegionMetadataCodec for OrcaInts {
     fn deserialize_metadata(value: &str) -> Result<Self, String> {
