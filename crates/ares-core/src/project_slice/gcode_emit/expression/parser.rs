@@ -15,7 +15,7 @@ pub(super) struct Parser<'a> {
     offsets: Vec<usize>,
     pub(super) index: usize,
     config: &'a Config,
-    filament: usize,
+    filament: &'a mut usize,
     /// Byte offset of the identifier whose resolution failed, captured at
     /// the unknown-variable throw site for the caret report.
     pub(super) unknown_offset: Option<usize>,
@@ -321,7 +321,7 @@ impl<'a> Parser<'a> {
         tokens: Vec<Token>,
         offsets: Vec<usize>,
         config: &'a Config,
-        filament: usize,
+        filament: &'a mut usize,
     ) -> Self {
         Self {
             tokens,

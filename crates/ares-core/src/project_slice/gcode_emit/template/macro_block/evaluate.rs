@@ -21,7 +21,7 @@ fn assignment_index(
     name: &str,
     index: Option<&str>,
     config: &Config,
-    filament: usize,
+    filament: &mut usize,
 ) -> Result<Option<usize>, String> {
     let Some(index) = index else {
         return Ok(None);
@@ -37,7 +37,7 @@ fn assignment_index(
 pub(super) struct Block<'a> {
     pub(super) body: &'a str,
     pub(super) config: &'a mut Config,
-    pub(super) filament: usize,
+    pub(super) filament: &'a mut usize,
 }
 
 impl Block<'_> {
@@ -89,7 +89,10 @@ impl Block<'_> {
         rhs: &str,
     ) -> Result<(), PathError> {
         let value = match self.config.resolve(name) {
-            Some(variable) if self.scope(name).is_some() => self.assigned(rhs, variable)?,
+            Some(variable) if self.scope(name).is_some() => {
+                evaluate_assigned(rhs, self.config, self.filament, variable)
+                    .map_err(|error| self.located(error, rhs))?
+            }
             _ => {
                 let value = self.value(rhs)?;
                 self.writable(name)?;
@@ -172,7 +175,8 @@ impl Block<'_> {
             },
             (Rhs::Expression, None) => {
                 let value = match self.config.resolve(name) {
-                    Some(variable) => self.assigned(rhs, variable)?,
+                    Some(variable) => evaluate_assigned(rhs, self.config, self.filament, variable)
+                        .map_err(|error| self.located(error, rhs))?,
                     None => self.value(rhs)?,
                 };
                 self.config.assign(name, None, value);
@@ -193,11 +197,6 @@ impl Block<'_> {
         ))
     }
 
-    fn assigned(&self, rhs: &str, variable: &Value) -> Result<Value, PathError> {
-        evaluate_assigned(rhs, self.config, self.filament, variable)
-            .map_err(|error| self.located(error, rhs))
-    }
-
     /// `if_else_output` (`:2341-2349`): every condition is evaluated in order, also after an
     /// arm was taken (`:2345`), and the first true arm runs when its condition is reached.
     fn branch(&mut self, arms: &[Arm<'_>], output: &mut String) -> Result<(), PathError> {
@@ -215,12 +214,12 @@ impl Block<'_> {
         Ok(())
     }
 
-    fn condition(&self, condition: &str) -> Result<bool, PathError> {
+    fn condition(&mut self, condition: &str) -> Result<bool, PathError> {
         evaluate_condition(condition, self.config, self.filament)
             .map_err(|error| self.located(error, condition))
     }
 
-    fn value(&self, expression: &str) -> Result<Value, PathError> {
+    fn value(&mut self, expression: &str) -> Result<Value, PathError> {
         evaluate_value(expression, self.config, self.filament)
             .map_err(|error| self.located(error, expression))
     }

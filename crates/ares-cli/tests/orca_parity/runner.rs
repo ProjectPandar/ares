@@ -188,6 +188,9 @@ mod sweep_cli_support;
 #[path = "runner/sweep_spiral_vase_narrow.rs"]
 mod sweep_spiral_vase_narrow;
 
+#[path = "runner/sweep_spiral_infinite_skirt.rs"]
+mod sweep_spiral_infinite_skirt;
+
 #[path = "runner/sweep_tool_filament.rs"]
 mod sweep_tool_filament;
 
