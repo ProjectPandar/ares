@@ -35,15 +35,54 @@ fn is_part_structural_metadata(key: &str) -> bool {
     )
 }
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
-#[serde(rename = "config")]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct ModelSettings {
-    #[serde(rename = "object", default)]
     pub objects: Vec<ObjectSettings>,
-    #[serde(rename = "plate", default)]
     pub plates: Vec<PlateSettings>,
-    #[serde(rename = "assemble")]
     pub assemble: Option<AssembleSettings>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename = "config")]
+struct ModelSettingsWire {
+    #[serde(rename = "$value", default)]
+    children: Vec<ConfigChild>,
+}
+
+#[derive(Deserialize)]
+enum ConfigChild {
+    #[serde(rename = "object")]
+    Object(Box<ObjectSettings>),
+    #[serde(rename = "plate")]
+    Plate(Box<PlateSettings>),
+    #[serde(rename = "assemble")]
+    Assemble(AssembleSettings),
+    #[serde(other)]
+    Other,
+}
+
+// `bbs_3mf.cpp:4488-5040` parses `<object>`, `<plate>`, and `<assemble>`
+// children of `<config>` in arbitrary order and merges `<assemble_item>`s.
+impl<'de> Deserialize<'de> for ModelSettings {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let wire = ModelSettingsWire::deserialize(deserializer)?;
+        let mut settings = Self::default();
+        for child in wire.children {
+            match child {
+                ConfigChild::Object(object) => settings.objects.push(*object),
+                ConfigChild::Plate(plate) => settings.plates.push(*plate),
+                ConfigChild::Assemble(assemble) => match &mut settings.assemble {
+                    Some(existing) => existing.items.extend(assemble.items),
+                    None => settings.assemble = Some(assemble),
+                },
+                ConfigChild::Other => {}
+            }
+        }
+        Ok(settings)
+    }
 }
 
 impl ModelSettings {
