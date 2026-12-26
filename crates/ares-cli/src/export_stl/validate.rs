@@ -72,6 +72,7 @@ use crate::{
 
 pub(super) struct ExportRequest<'a> {
     pub(super) diagnostics: &'a mut DiagnosticLog,
+    pub(super) warnings: &'a mut crate::PositionalWarnings,
     pub(super) inputs: &'a [PathBuf],
     pub(super) outputdir: &'a Path,
     pub(super) datadir: Option<&'a Path>,
@@ -129,9 +130,9 @@ pub(super) fn load_presets(
     (settings, filaments): (&[&str], &[&str]),
     (overrides, adopt_stl): (&mut ConfigOverrides, bool),
     report: &Path,
-    diagnostics: &mut DiagnosticLog,
+    (diagnostics, warnings): (&mut DiagnosticLog, &mut crate::PositionalWarnings),
 ) -> Result<ExportPresets, CliFailure> {
-    let mut ctx = PresetReadContext::new(report, Some(diagnostics), None);
+    let mut ctx = PresetReadContext::new(datadir, report, Some(diagnostics), Some(warnings));
     let presets = if adopt_stl {
         ExportPresets::load_stl_files(datadir, settings, filaments, overrides, &mut ctx)?
     } else {
@@ -142,7 +143,12 @@ pub(super) fn load_presets(
 }
 
 #[cfg(target_os = "linux")]
-pub(super) fn write_success(report_path: &Path, upward_machines: &[String], strict_mode: bool) {
+pub(super) fn write_success(
+    report_path: &Path,
+    upward_machines: &[String],
+    strict_mode: bool,
+    warnings: &[crate::result_json::CliWarning],
+) {
     let _ = crate::result_json::ResultJson {
         strict_mode,
         return_code: 0,
@@ -155,7 +161,7 @@ pub(super) fn write_success(report_path: &Path, upward_machines: &[String], stri
         downward_machines: &[],
         sliced_count: None,
         sliced_plates: &[],
-        warnings: &[],
+        warnings,
     }
     .write(report_path);
 }
@@ -165,12 +171,14 @@ pub(super) fn write_report(
     upward_machines: &[String],
     enabled: bool,
     strict_mode: bool,
+    warnings: &mut crate::PositionalWarnings,
 ) {
     #[cfg(not(target_os = "linux"))]
-    let _ = (report_path, upward_machines, enabled, strict_mode);
+    let _ = (report_path, upward_machines, enabled, strict_mode, warnings);
     #[cfg(target_os = "linux")]
     if enabled {
-        write_success(report_path, upward_machines, strict_mode);
+        let records = warnings.take();
+        write_success(report_path, upward_machines, strict_mode, &records);
     }
 }
 

@@ -1,14 +1,9 @@
 //! Host half of PresetBundle.cpp:614–650, 654–688 source-manifest loading.
-use crate::{args::DirectSliceArgs, diagnostics::DiagnosticLog, failure::CliFailure};
+use crate::{args::DirectSliceArgs, failure::CliFailure};
 use ares_core::{
-    CliFilamentMaps, ConfigOverrides, LoadSettingsFile, LoadedPresetSources,
-    PresetInheritanceSource, SliceError, SourceIdentity, VendorManifest, preset_inheritance_source,
+    CliFilamentMaps, ConfigOverrides, LoadSettingsFile, SourceIdentity, VendorManifest,
 };
-use std::{
-    collections::BTreeSet,
-    fs, io,
-    path::{Path, PathBuf},
-};
+use std::{fs, io, path::Path};
 
 mod app_config;
 mod log;
@@ -16,6 +11,7 @@ pub(crate) use log::log_preset_option_failure;
 mod bundles;
 mod export;
 mod mtl;
+mod resolve;
 mod user;
 mod vendor;
 pub(super) use export::{
@@ -23,6 +19,7 @@ pub(super) use export::{
     read_stl_preset_files,
 };
 pub(crate) use mtl::resolve_obj_mtl;
+pub(super) use resolve::{load, sources_for_slice};
 
 pub(crate) struct ReadPresetFile {
     pub label: String,
@@ -201,148 +198,4 @@ pub(super) fn read_preset_files(
             })
         })
         .collect()
-}
-
-pub(super) fn load<'a>(
-    datadir: Option<&Path>,
-    files: impl Iterator<Item = LoadSettingsFile<'a>>,
-) -> Result<LoadedPresetSources, Box<dyn std::error::Error>> {
-    let mut sources = LoadedPresetSources::new();
-    let mut users_loaded = false;
-    let mut loaded = BTreeSet::new();
-    for file in files {
-        if file.json.is_empty() {
-            continue;
-        }
-        let Ok(source) = preset_inheritance_source(file.json) else {
-            continue;
-        };
-        match source {
-            None => continue,
-            Some(PresetInheritanceSource::User) => {
-                if !users_loaded {
-                    user::load_user_presets(
-                        datadir.unwrap_or(Path::new("")),
-                        file.label,
-                        &mut sources,
-                    )?;
-                    users_loaded = true;
-                }
-                continue;
-            }
-            Some(PresetInheritanceSource::System) => {}
-        }
-        let mut source = PathBuf::new();
-        for component in std::path::absolute(file.label)?.components() {
-            match component {
-                std::path::Component::CurDir => {}
-                std::path::Component::ParentDir => {
-                    source.pop();
-                }
-                component => source.push(component),
-            }
-        }
-        for vendor_dir in source.parent().into_iter().flat_map(Path::ancestors) {
-            let Some(id) = vendor_dir.file_name().and_then(|id| id.to_str()) else {
-                continue;
-            };
-            let Some(root) = vendor_dir.parent() else {
-                continue;
-            };
-            if !vendor::exists(root, id) {
-                continue;
-            }
-            let library = "OrcaFilamentLibrary";
-            let typed_inherits = vendor::has_type_and_inherits(file.json);
-            if id != library && vendor::exists(root, library) {
-                load_system_vendor(
-                    &mut sources,
-                    &mut loaded,
-                    root,
-                    library,
-                    (
-                        typed_inherits,
-                        file.label,
-                        "OrcaFilamentLibrary contains invalid presets",
-                    ),
-                )?;
-            }
-            load_system_vendor(
-                &mut sources,
-                &mut loaded,
-                root,
-                id,
-                (
-                    typed_inherits,
-                    file.label,
-                    "Vendor bundle contains invalid presets",
-                ),
-            )?;
-            if let Some(identity) = file.source_identity {
-                sources.mark_source_manifest(identity);
-            }
-            break;
-        }
-    }
-    Ok(sources)
-}
-
-fn load_system_vendor(
-    sources: &mut LoadedPresetSources,
-    loaded: &mut BTreeSet<PathBuf>,
-    root: &Path,
-    id: &str,
-    (typed_inherits, label, invalid_message): (bool, &str, &str),
-) -> Result<(), Box<dyn std::error::Error>> {
-    match vendor::add_vendor(sources, loaded, root, id) {
-        Ok(errors) if errors != 0 && typed_inherits => {
-            Err(Box::new(vendor::system_message(invalid_message, label)))
-        }
-        Err(error) if typed_inherits => Err(Box::new(vendor::system_failure(error, label))),
-        _ => Ok(()),
-    }
-}
-
-/// Loads the collections, then checks the types in the order of the upstream file loops
-/// (`OrcaSlicer.cpp:2233-2241,2430-2434`).
-pub(super) fn sources_for_slice(
-    datadir: Option<&Path>,
-    (settings, filaments): (&[LoadSettingsFile<'_>], &[LoadSettingsFile<'_>]),
-    log: Option<&mut DiagnosticLog>,
-    output: &Path,
-    #[cfg(target_os = "linux")] plate: u32,
-) -> Result<LoadedPresetSources, CliFailure> {
-    let slice_failure = |error| {
-        crate::failure::slice_error_to_failure(
-            error,
-            output,
-            #[cfg(target_os = "linux")]
-            plate,
-        )
-    };
-    let files = settings.iter().chain(filaments).copied();
-    let sources = load(datadir, files.clone()).map_err(|error| match error.downcast() {
-        Ok(error) => slice_failure(*error),
-        Err(error) => CliFailure::config_file_error(
-            #[cfg(target_os = "linux")]
-            output,
-            format!("{error}\n"),
-        ),
-    })?;
-    for (index, file) in files.enumerate() {
-        match file.config_type(&sources) {
-            Err(
-                error @ (SliceError::PresetAdmission(_)
-                | SliceError::UnsupportedPresetSource { .. }),
-            ) => return Err(slice_failure(error)),
-            Ok(kind) if index >= settings.len() && kind != "filament" => {
-                if let Some(log) = log {
-                    log.unknown_config_type_in_filaments(&kind, file.label);
-                }
-                return Err(CliFailure::invalid_preset_file(output));
-            }
-            _ => {}
-        }
-    }
-    Ok(sources)
 }

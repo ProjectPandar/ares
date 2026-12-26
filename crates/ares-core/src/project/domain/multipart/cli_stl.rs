@@ -137,6 +137,13 @@ impl CliModel {
         Ok(Self::Plain(Box::new(model), None))
     }
 
+    pub fn substitutions(&self) -> &[crate::ConfigSubstitution] {
+        match self {
+            Self::Plain(project, _) | Self::Saved(project) => project.config_substitutions(),
+            _ => &[],
+        }
+    }
+
     pub fn with_cli_filament_slot(self, slot: Option<i32>) -> Self {
         let slot = slot.filter(|&id| id > 0).map(OrcaInt);
         match self {

@@ -10,11 +10,7 @@ mod downward;
 mod options;
 mod publication;
 mod time_limit;
-use crate::{
-    failure::CliFailure,
-    native_refresh,
-    preset_sources::{as_load_settings_files, sources_for_slice},
-};
+use crate::{failure::CliFailure, native_refresh, preset_sources::as_load_settings_files};
 
 pub(super) use options::{PlateOptions, output_directory};
 
@@ -42,24 +38,16 @@ pub(super) fn run(
         .map(fs::read_to_string)
         .transpose()?;
     let technology = admitted.printer_technology(overrides);
-    let (settings_files, filament_files) = args.read(&result_path, technology, Some(warnings))?;
+    let (settings_files, filament_files, loaded_sources) =
+        args.read(&result_path, technology, Some(warnings))?;
     #[cfg(target_os = "linux")]
     let pipe = std::mem::take(&mut args.pipe);
     let settings = as_load_settings_files(&settings_files);
     let filaments = as_load_settings_files(&filament_files);
-    let loaded_sources;
     let system_catalog;
     let refresh;
     let replacement_refresh;
     let (settings, source, machine_full) = if loaded_files {
-        loaded_sources = sources_for_slice(
-            args.datadir,
-            (&settings, &filaments),
-            args.diagnostics.as_deref_mut(),
-            &result_path,
-            #[cfg(target_os = "linux")]
-            args.report_plate,
-        )?;
         let refresh_settings = args.replacement_refresh_settings.or_else(|| {
             args.uptodate
                 .then_some(args.uptodate_settings.unwrap_or_default())
