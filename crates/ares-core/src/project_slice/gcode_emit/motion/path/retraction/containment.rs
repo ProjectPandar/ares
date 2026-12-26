@@ -11,7 +11,10 @@ use build::{
     point_seg_dist_sq, push_poly_edges, segments_within_sq,
 };
 
-use crate::geometry::{ExPolygon, Point, Polyline, open_polyline_inside_expolygon};
+use crate::geometry::{
+    BoundingBox, ExPolygon, Point, Polyline, clip_clipper_expolygons_with_subject_bbox,
+    difference_open_polylines, open_polyline_inside_expolygon,
+};
 use crate::project_slice::region_slices::{RegionSurface, RegionSurfaceKind};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -88,7 +91,12 @@ impl ExPolyContainmentIndex {
     }
 
     #[inline]
-    fn contains_open_polyline(&self, travel: &Polyline, clip: &ExPolygon) -> bool {
+    fn contains_open_polyline(
+        &self,
+        travel: &Polyline,
+        clip: &ExPolygon,
+        subject_bbox_padding: Option<i64>,
+    ) -> bool {
         let pts = travel.points();
         let Some(&first) = pts.first() else {
             return true;
@@ -104,11 +112,18 @@ impl ExPolyContainmentIndex {
         if s_min_x == s_max_x && s_min_y == s_max_y {
             return true;
         }
+        let travel_bounds =
+            BoundingBox::new(Point::new(s_min_x, s_min_y), Point::new(s_max_x, s_max_y));
         if self.empty_contour {
             if clip.holes().is_empty() {
                 return false;
             }
-            return open_polyline_inside_expolygon(travel, clip).unwrap();
+            return clipper_contains_open_polyline(
+                travel,
+                clip,
+                travel_bounds,
+                subject_bbox_padding,
+            );
         }
         if s_min_x < self.contour_bbox[0]
             || s_max_x > self.contour_bbox[2]
@@ -123,7 +138,7 @@ impl ExPolyContainmentIndex {
         {
             return decided;
         }
-        open_polyline_inside_expolygon(travel, clip).unwrap()
+        clipper_contains_open_polyline(travel, clip, travel_bounds, subject_bbox_padding)
     }
 
     #[inline]
@@ -287,6 +302,7 @@ impl ContainmentCache {
         &mut self,
         surfaces: &[&RegionSurface],
         travel: &Polyline,
+        scaled_epsilon: i64,
     ) -> bool {
         let key = (
             surfaces
@@ -300,7 +316,7 @@ impl ContainmentCache {
         }
         self.internal_entries.iter().any(|(i, index)| {
             let (_, region, ..) = surfaces[*i].as_parts();
-            index.contains_open_polyline(travel, region)
+            index.contains_open_polyline(travel, region, Some(scaled_epsilon))
         })
     }
 
@@ -347,6 +363,30 @@ impl ContainmentCache {
             .iter()
             .chain(tb.iter())
             .zip(&self.support_entries)
-            .any(|(poly, index)| index.contains_open_polyline(travel, poly))
+            .any(|(poly, index)| index.contains_open_polyline(travel, poly, None))
     }
+}
+
+/// `RetractWhenCrossingPerimeters.cpp:41-59` pre-clips internal surfaces against
+/// `bbox_travel.offset(SCALED_EPSILON)` before `diff_pl`; `ExPolygon::contains`
+/// (`ExPolygon.cpp:87-96`, support islands) skips that pre-clip.
+fn clipper_contains_open_polyline(
+    travel: &Polyline,
+    clip: &ExPolygon,
+    travel_bounds: BoundingBox,
+    subject_bbox_padding: Option<i64>,
+) -> bool {
+    let Some(padding) = subject_bbox_padding else {
+        return open_polyline_inside_expolygon(travel, clip).unwrap();
+    };
+    let clipped = clip_clipper_expolygons_with_subject_bbox(
+        std::slice::from_ref(clip),
+        travel_bounds.inflated(padding),
+    );
+    if clipped.is_empty() {
+        return false;
+    }
+    difference_open_polylines(std::slice::from_ref(travel), &clipped)
+        .unwrap()
+        .is_empty()
 }

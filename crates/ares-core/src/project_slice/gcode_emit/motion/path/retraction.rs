@@ -31,10 +31,18 @@ pub(super) fn should_skip_retraction(
                 (geometry.scale, state.offset),
             );
             let travel_polyline = crate::geometry::Polyline::new(pts);
+            let scaled_epsilon = geometry
+                .scale
+                .checked_scale(1.0e-4)
+                .expect("SCALED_EPSILON fits in coord_t");
             let inside = state
                 .path_scratch
                 .containment_cache
-                .inside_internal_surfaces(geometry.internal_surfaces, &travel_polyline);
+                .inside_internal_surfaces(
+                    geometry.internal_surfaces,
+                    &travel_polyline,
+                    scaled_epsilon,
+                );
             let mut pts = travel_polyline.into_points();
             pts.clear();
             state.path_scratch.travel_points = pts;
