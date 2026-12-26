@@ -30,17 +30,6 @@ pub(super) fn self_start_config(
             state.initial_filaments.non_support(),
         ),
     )?;
-    config.insert("next_extruder", value::Value::Integer(0));
-    config.insert("next_hotend", value::Value::Integer(-1));
-    let max_z = traversal
-        .objects
-        .first()
-        .into_iter()
-        .flat_map(|object| object.records.iter())
-        .filter_map(|record| record.as_ref())
-        .map(|record| record.layer_height)
-        .sum::<f64>();
-    config.insert("max_layer_z", value::Value::number(max_z));
     super::super::motion::refresh_writer_state(&mut config, state);
     state.initial_filaments.insert(&mut config);
     Ok(config)
