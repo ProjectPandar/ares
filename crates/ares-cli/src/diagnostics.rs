@@ -199,6 +199,16 @@ impl DiagnosticLog {
                     "found slicing or export error for partplate {plate}"
                 ));
             }
+            SliceError::FilamentCanNotMap {
+                plate_index,
+                auto_mode,
+            } => {
+                // OrcaSlicer.cpp:6763,6885 logs the mapping mode before CLI_FILAMENT_CAN_NOT_MAP.
+                let mode = if *auto_mode { "auto" } else { "manual" };
+                self.error(format_args!(
+                    "plate {plate_index} : some filaments can not be mapped under {mode} mode for multi extruder printer "
+                ));
+            }
             _ => self.volume_error(plate, error),
         }
     }
@@ -317,6 +327,9 @@ impl DiagnosticLog {
             )),
             SliceError::EmptyVolumeBeforeApply | SliceError::EmptyVolumeAfterUnrotatedArrange { .. } => self.error(format_args!(
                 "plate {plate}: Nothing to be sliced, Either the print is empty or no object is fully inside the print volume before apply."
+            )),
+            SliceError::NoSuitableObjects(reason) if reason == SliceError::EMPTY_PLATE_REASON => self.error(format_args!(
+                "plate {plate}: Nothing to be sliced, Either the print is empty or no object is fully inside the print volume after apply."
             )),
             _ => {}
         }

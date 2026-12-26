@@ -34,7 +34,10 @@ pub(super) fn check(project: &Project, new_extruder_count: usize) -> Result<(), 
             }
         }
         if all_restrict && !conflict.is_empty() {
-            return Err(SliceError::FilamentCanNotMap { plate_index });
+            return Err(SliceError::FilamentCanNotMap {
+                plate_index,
+                auto_mode: true,
+            });
         }
         return Ok(());
     }
@@ -48,6 +51,7 @@ pub(super) fn check(project: &Project, new_extruder_count: usize) -> Result<(), 
             // the filament number (`index + 1`) as plate_index here.
             return Err(SliceError::FilamentCanNotMap {
                 plate_index: slot as u32 + 1,
+                auto_mode: false,
             });
         }
     }
