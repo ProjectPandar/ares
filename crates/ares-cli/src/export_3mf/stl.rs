@@ -25,7 +25,7 @@ pub(super) struct PlateGate<'a> {
 }
 
 impl PlateGate<'_> {
-    fn fail(
+    pub(super) fn fail(
         &self,
         error: SliceError,
         (plate, report, completed): (u32, SlicedPlate, &mut Vec<(u32, SlicedPlate)>),
@@ -330,7 +330,7 @@ pub(super) async fn export_stl(
     ))
 }
 
-fn stl_context<'a>(
+pub(super) fn stl_context<'a>(
     arrange: &DirectArrangeArgs,
     slice_options: ExportSliceOptions<'_>,
     gate: &PlateGate<'_>,
@@ -358,7 +358,7 @@ fn stl_context<'a>(
     }
 }
 
-fn flush_fallbacks(
+pub(super) fn flush_fallbacks(
     fallbacks: Vec<ares_core::SliceDataFallback>,
     log: &mut crate::diagnostics::DiagnosticLog,
 ) {
@@ -367,7 +367,7 @@ fn flush_fallbacks(
     }
 }
 
-fn stl_slice_request<'a>(
+pub(super) fn stl_slice_request<'a>(
     filename: &'a str,
     presets: LoadSettingsRequest<'a>,
     (placement, orient): (ares_core::Placement, bool),

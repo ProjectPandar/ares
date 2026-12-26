@@ -93,14 +93,21 @@ impl Object {
     ) -> Result<Self, SliceError> {
         let mut options = object.object_overrides().serialized_options()?;
         options.extend(object.region_overrides().serialized_options()?);
-        options.insert(
-            "extruder".into(),
-            object
-                .region_overrides()
-                .extruder
-                .map_or(1, |selector| selector.0)
-                .to_string(),
-        );
+        let single_amf = object.region_overrides().extruder.is_none()
+            && object
+                .source_model_path()
+                .to_ascii_lowercase()
+                .ends_with(".amf");
+        if !single_amf {
+            options.insert(
+                "extruder".into(),
+                object
+                    .region_overrides()
+                    .extruder
+                    .map_or(1, |selector| selector.0)
+                    .to_string(),
+            );
+        }
         let parts = object
             .volumes()
             .iter()
@@ -114,8 +121,8 @@ impl Object {
                     part.mesh.source_offset = source_offset
                         .unwrap_or_else(|| volume.stl_source_offset())
                         .map(f64::from);
-                    part.mesh.loaded = Some(volume.mesh().clone());
                 }
+                part.mesh.loaded = Some(volume.mesh().clone());
                 Ok(part)
             })
             .collect::<Result<Vec<_>, SliceError>>()?;

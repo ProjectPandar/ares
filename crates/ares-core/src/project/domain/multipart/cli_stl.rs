@@ -320,7 +320,16 @@ impl Project {
             if model.plain_plates().is_some() {
                 first_archive.get_or_insert(index as u32);
             }
+            let start = objects.len();
+            let is_amf = matches!(model, CliModel::Amf(..));
             model.append(&mut objects);
+            // OrcaSlicer.cpp:4045 merges `m_models` via `Model::add_object(*o)`
+            // (`Model.cpp:654`), which sets default `extruder = 1` on merged objects.
+            if count > 1 && is_amf {
+                for object in &mut objects[start..] {
+                    object.region_overrides.extruder.get_or_insert(OrcaInt(1));
+                }
+            }
         }
         // OrcaSlicer.cpp:1940–1967,4039–4056 clones within each input first.
         // Single inputs allocate every object and volume before default instances

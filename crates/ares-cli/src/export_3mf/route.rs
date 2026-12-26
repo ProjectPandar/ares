@@ -5,6 +5,8 @@ use super::preflight;
 /// Input and option route flags for the direct `--export-3mf` action.
 pub(super) struct Route {
     pub(super) obj_input: bool,
+    pub(super) amf_input: bool,
+    pub(super) amf_sliced: bool,
     pub(super) stl: bool,
     pub(super) sliced: bool,
     pub(super) stl_unsliced: bool,
@@ -20,6 +22,8 @@ pub(super) struct Route {
 impl Route {
     pub(super) fn new(args: &DirectSliceArgs) -> Self {
         let (all_stl, obj_input) = preflight::input_extensions(&args.inputs);
+        let amf_input = preflight::single_amf(&args.inputs);
+        let amf_sliced = amf_input && matches!(args.selection, Some(0 | 1));
         // OrcaSlicer.cpp:1940-1967 adds the clones of one input as further objects.
         let clones = crate::direct_stl::clone_objects::active(args);
         let stl = all_stl || (obj_input && (clones || matches!(args.selection, Some(0 | 1))));
@@ -40,7 +44,10 @@ impl Route {
                 path.extension()
                     .and_then(|ext| ext.to_str())
                     .is_some_and(|ext| {
-                        ext.eq_ignore_ascii_case("3mf") || ext.eq_ignore_ascii_case("stl")
+                        ext.eq_ignore_ascii_case("3mf")
+                            || ext.eq_ignore_ascii_case("stl")
+                            || ext.eq_ignore_ascii_case("obj")
+                            || ext.eq_ignore_ascii_case("amf")
                     })
             });
         let plain_multi_unsliced = plain_multi && args.selection.is_none_or(|plate| plate > 1);
@@ -49,10 +56,12 @@ impl Route {
         } else {
             ares_core::Placement::Arrange
         };
-        let orient_stl = args.orient == Some(1) && stl;
+        let orient_stl = args.orient == Some(1) && (stl || amf_sliced);
         let multi = arranged_stl || stl_multi_unsliced || stl_multi_slice || plain_multi_unsliced;
         Self {
             obj_input,
+            amf_input,
+            amf_sliced,
             stl,
             sliced,
             stl_unsliced,

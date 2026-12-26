@@ -332,15 +332,20 @@ impl<'a> Context<'a> {
             index as usize
         });
         let object_index = self.current_object.ok_or_else(|| self.fail())?;
-        let built = ProjectVolume::indexed_model_part_named(
+        let mut built = ProjectVolume::indexed_model_part_named(
             vertices,
             triangles,
             self.filename,
             &volume.name,
             0,
         );
+        let matrix = built.transform().to_column_major();
+        built.source_provenance.offset = [Some(matrix[12]), Some(matrix[13]), Some(matrix[14])];
         let fail = self.fail();
         let object = self.objects.get_mut(object_index).ok_or(fail)?;
+        built.source_provenance.input_file = self.filename.to_owned();
+        built.source_provenance.object_index = object_index as i32;
+        built.source_provenance.volume_index = object.volumes.len() as i32;
         object.volumes.push(built);
         Ok(())
     }

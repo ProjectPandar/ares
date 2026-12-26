@@ -11,6 +11,7 @@ mod archive;
 mod assemble;
 mod errors;
 mod model;
+mod models;
 mod options;
 mod plain;
 mod preflight;
@@ -36,6 +37,8 @@ pub(super) async fn run_direct(
     crate::settings_export::reject_export_stdout_conflicts(args, &output)?;
     let route::Route {
         obj_input,
+        amf_input,
+        amf_sliced,
         stl,
         sliced,
         stl_unsliced,
@@ -95,10 +98,11 @@ pub(super) async fn run_direct(
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
         && !saved_input;
-    let obj_unsliced = obj_input && args.selection.is_none_or(|plate| plate > 1);
-    if sliced && !stl && !saved_input && !plain_3mf && !plain_multi && !obj_unsliced {
+    let obj_unsliced = (obj_input || amf_input) && args.selection.is_none_or(|plate| plate > 1);
+    if sliced && !stl && !amf_sliced && !saved_input && !plain_3mf && !plain_multi && !obj_unsliced
+    {
         return Err(failed(
-            "--slice with --export-3mf supports 3MF and STL inputs, not OBJ".to_owned(),
+            "--slice with --export-3mf supports 3MF, STL, OBJ, and AMF inputs".to_owned(),
         ));
     }
     let plain_range_unsliced = plain_3mf && args.selection.is_some_and(|plate| plate > 1);
@@ -147,7 +151,7 @@ pub(super) async fn run_direct(
     } else {
         None
     };
-    let files = if stl {
+    let files = if stl || amf_sliced {
         ExportPresets::load_stl(args, &version_report, Some(&mut *warnings))?
     } else {
         let mut ctx = crate::preset_sources::PresetReadContext::new(
@@ -178,6 +182,14 @@ pub(super) async fn run_direct(
             presets,
             (&overrides, &mut sliced_plate, pipe),
             &version_report,
+        )?
+    } else if amf_sliced {
+        models::run_single_amf_sliced(
+            args,
+            (&models[0].0, models[0].1),
+            (presets, &overrides),
+            (placement, orient_stl, technology),
+            (&mut sliced_plate, &mut completed, pipe, &version_report),
         )?
     } else if stl {
         let catalog = if sliced && !stl_selected {

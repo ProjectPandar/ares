@@ -143,13 +143,22 @@ pub(crate) fn build_plain_load(
                 assemble: None,
             })
             .collect();
+        let single_amf = loaded_object.region_overrides().extruder.is_none()
+            && loaded_object
+                .source_model_path()
+                .to_ascii_lowercase()
+                .ends_with(".amf");
         let mut object = Object {
             name: loaded_object.name().to_owned(),
             backup_id: None,
             creation_order: loaded_object.id(),
             instances,
             parts,
-            metadata: cli_object_metadata(),
+            metadata: if single_amf {
+                Vec::new()
+            } else {
+                cli_object_metadata()
+            },
             auto_drop: true,
         };
         if let Some(extruder) = loaded_object.region_overrides().extruder {

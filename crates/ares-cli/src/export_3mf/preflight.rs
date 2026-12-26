@@ -21,6 +21,14 @@ pub(super) fn input_extensions(inputs: &[PathBuf]) -> (bool, bool) {
     (all_stl, obj)
 }
 
+pub(super) fn single_amf(inputs: &[PathBuf]) -> bool {
+    inputs.len() == 1
+        && inputs[0]
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("amf"))
+}
+
 type NamedInput<'a> = (Arc<Vec<u8>>, &'a str);
 
 /// `--clone-objects` needs one count for each input and no 3MF as the first one

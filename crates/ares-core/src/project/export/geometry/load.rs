@@ -31,8 +31,11 @@ pub(crate) fn load_with_presets(
     if filename.to_ascii_lowercase().ends_with(".obj") {
         return obj(input, filename, options, presets, overrides);
     }
+    if filename.to_ascii_lowercase().ends_with(".amf") {
+        return amf(input, filename, options, presets, overrides);
+    }
     if !filename.to_ascii_lowercase().ends_with(".3mf") {
-        return Err(deferred("expected an STL or a plain 3MF"));
+        return Err(deferred("expected an STL, OBJ, AMF, or plain 3MF"));
     }
     plain(input, filename, options, presets, overrides)
 }
@@ -245,6 +248,31 @@ fn obj(
     overrides: &crate::ConfigOverrides,
 ) -> Result<PlainLoad, SliceError> {
     let model = crate::CliModel::obj(input, filename)?;
+    let project = crate::Project::from_cli_models(vec![model]);
+    finish_plain_load(FinishPlainLoad {
+        project,
+        filename,
+        options,
+        presets,
+        overrides,
+        embedded: None,
+        ground: true,
+        published: false,
+        fresh: None,
+        obj_offsets: true,
+        source_origins: None,
+        saved_count: 0,
+    })
+}
+
+fn amf(
+    input: &[u8],
+    filename: &str,
+    options: PlainLoadOptions<'_>,
+    presets: &crate::LoadSettingsRequest<'_>,
+    overrides: &crate::ConfigOverrides,
+) -> Result<PlainLoad, SliceError> {
+    let (model, _) = crate::CliModel::amf(input, filename)?;
     let project = crate::Project::from_cli_models(vec![model]);
     finish_plain_load(FinishPlainLoad {
         project,

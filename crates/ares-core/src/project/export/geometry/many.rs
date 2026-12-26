@@ -16,8 +16,12 @@ pub(crate) fn load_many_with_presets(
     }
     for (_, filename) in inputs {
         let lower = filename.to_ascii_lowercase();
-        if !lower.ends_with(".3mf") && !lower.ends_with(".stl") {
-            return Err(super::super::deferred("expected an STL or a plain 3MF"));
+        if !lower.ends_with(".3mf")
+            && !lower.ends_with(".stl")
+            && !lower.ends_with(".obj")
+            && !lower.ends_with(".amf")
+        {
+            return Err(super::super::deferred("expected an STL, OBJ, AMF, or 3MF"));
         }
     }
     let mut origins: Vec<(String, i32)> = Vec::new();
@@ -29,7 +33,8 @@ pub(crate) fn load_many_with_presets(
     let mut last_bbl_family = false;
 
     for (index, &(input, filename)) in inputs.iter().enumerate() {
-        if filename.to_ascii_lowercase().ends_with(".stl") {
+        let lower = filename.to_ascii_lowercase();
+        if lower.ends_with(".stl") {
             let stl = ImportedStl::read(input, filename).map_err(SliceError::model_read)?;
             let offset = stl.source_offset();
             let stl = stl.with_cli_source_offset(offset);
@@ -38,6 +43,28 @@ pub(crate) fn load_many_with_presets(
             input_keys.push(vec![vec![0]]);
             origins.push((filename.to_owned(), 0));
             models.push(crate::CliModel::Stl(Box::new(stl)));
+            continue;
+        }
+        if lower.ends_with(".obj") {
+            let model = crate::CliModel::obj(input, filename)?;
+            last_bbl_family = false;
+            spans.push(1);
+            input_keys.push(vec![vec![0]]);
+            origins.push((filename.to_owned(), 0));
+            models.push(model);
+            continue;
+        }
+        if lower.ends_with(".amf") {
+            let (model, _) = crate::CliModel::amf(input, filename)?;
+            let crate::CliModel::Amf(ref amf_objects, _) = model else {
+                unreachable!();
+            };
+            let count = amf_objects.len();
+            last_bbl_family = false;
+            spans.push(count);
+            input_keys.push(object_sharing_keys(amf_objects));
+            origins.extend((0..count).map(|offset| (filename.to_owned(), offset as i32)));
+            models.push(model);
             continue;
         }
         let PreparedPlain {
