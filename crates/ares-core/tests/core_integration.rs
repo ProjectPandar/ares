@@ -119,6 +119,8 @@ mod plater_selection_flush_recalculation;
 mod plugin_contouring;
 #[path = "plugin_curl_estimation.rs"]
 mod plugin_curl_estimation;
+#[path = "plugin_edit_boundaries.rs"]
+mod plugin_edit_boundaries;
 #[path = "plugin_gcode_post_process.rs"]
 mod plugin_gcode_post_process;
 #[path = "plugin_infill.rs"]
