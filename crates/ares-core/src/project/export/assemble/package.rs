@@ -35,15 +35,15 @@ pub(super) fn load_cli_models(
                 }
             }
             Some(ext) if ext.eq_ignore_ascii_case("obj") => CliModel::obj(input, filename)?,
-            _ => {
-                let mut stl = crate::ImportedStl::read(input, filename)?;
-                if let Some(&slot) = load_filament_ids.get(index).filter(|&&id| id > 0) {
-                    stl = stl.with_cli_filament_slot(Some(slot));
-                }
-                stl.into()
-            }
+            Some(ext) if ext.eq_ignore_ascii_case("amf") => CliModel::amf(input, filename)?.0,
+            _ => crate::ImportedStl::read(input, filename)?.into(),
         };
-        models.push(model);
+        let slot = load_filament_ids.get(index).copied().filter(|&id| id > 0);
+        models.push(if slot.is_some() {
+            model.with_cli_filament_slot(slot)
+        } else {
+            model
+        });
     }
     Ok(models)
 }
@@ -118,10 +118,12 @@ fn build_part(volume: &ProjectVolume, fallback_name: &str) -> Result<geometry::P
     part.apply_loaded_source(&volume.source_provenance);
     part.strip_source_directory();
     if part.source_file.is_empty() && volume.volume_type() == crate::ProjectVolumeType::ModelPart {
-        let raw = if volume.name().is_empty() {
-            fallback_name
-        } else {
+        let raw = if !volume.source_model_path().is_empty() {
+            volume.source_model_path()
+        } else if !volume.name().is_empty() {
             volume.name()
+        } else {
+            fallback_name
         };
         part.source_file = Path::new(raw)
             .file_name()
