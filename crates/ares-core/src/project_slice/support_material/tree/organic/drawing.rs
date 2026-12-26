@@ -133,13 +133,7 @@ pub(super) fn draw_branch_slices(
         }
         sliced_trees.push(tree);
     }
-    if sliced_trees.len() > 1 {
-        crate::parallel::par_for_each_mut_try(&mut sliced_trees, cancel, |_, tree| {
-            tree.union_branches_serial(cancel)
-        })?;
-    } else if let [tree] = sliced_trees.as_mut_slice() {
-        tree.union_branches(cancel)?;
-    }
+    aggregation::union_trees(&mut sliced_trees, cancel)?;
     Ok(aggregation::combine_trees(sliced_trees))
 }
 

@@ -63,3 +63,132 @@ pub(crate) fn build(lines: &[Line]) -> Result<Diagram, BvError> {
     output.state = State::Unsuccessful;
     Ok(output)
 }
+
+#[cfg(test)]
+mod tests {
+    use boostvoronoi::extended_scalar::extended_int::ExtendedInt;
+
+    fn add_u32(a: &[u32], b: &[u32]) -> Vec<u32> {
+        let n = a.len().max(b.len());
+        let mut out = Vec::with_capacity(n + 1);
+        let mut carry = 0_u64;
+        for i in 0..n {
+            let sum =
+                u64::from(*a.get(i).unwrap_or(&0)) + u64::from(*b.get(i).unwrap_or(&0)) + carry;
+            out.push(sum as u32);
+            carry = sum >> 32;
+        }
+        if carry != 0 {
+            out.push(carry as u32);
+        }
+        out
+    }
+
+    fn sub_u32(a: &[u32], b: &[u32]) -> Vec<u32> {
+        let mut out = Vec::with_capacity(a.len());
+        let mut borrow = 0_i64;
+        for (i, &ai) in a.iter().enumerate() {
+            let diff = i64::from(ai) - i64::from(*b.get(i).unwrap_or(&0)) - borrow;
+            if diff < 0 {
+                out.push((diff + (1_i64 << 32)) as u32);
+                borrow = 1;
+            } else {
+                out.push(diff as u32);
+                borrow = 0;
+            }
+        }
+        while out.last() == Some(&0) {
+            out.pop();
+        }
+        out
+    }
+
+    fn mul_u32(a: &[u32], b: &[u32]) -> Vec<u32> {
+        if a.is_empty() || b.is_empty() {
+            return Vec::new();
+        }
+        let mut out = vec![0_u32; a.len() + b.len()];
+        for (i, &ai) in a.iter().enumerate() {
+            let mut carry = 0_u64;
+            for (j, &bj) in b.iter().enumerate() {
+                let sum = u64::from(ai) * u64::from(bj) + u64::from(out[i + j]) + carry;
+                out[i + j] = sum as u32;
+                carry = sum >> 32;
+            }
+            out[i + b.len()] = carry as u32;
+        }
+        while out.last() == Some(&0) {
+            out.pop();
+        }
+        out
+    }
+
+    fn ref_p_u32(limbs: &[u32], neg: bool) -> (f64, i32) {
+        let sep = 0x1_0000_0000_u64 as f64;
+        let mut rv = (0.0_f64, 0_i32);
+        match limbs.len() {
+            0 => return rv,
+            1 => rv.0 = f64::from(limbs[0]),
+            2 => rv.0 = f64::from(limbs[1]) * sep + f64::from(limbs[0]),
+            len => {
+                for &v in limbs.iter().rev().take(3) {
+                    rv.0 *= sep;
+                    rv.0 += f64::from(v);
+                }
+                rv.1 = ((len - 3) << 5) as i32;
+            }
+        }
+        if neg {
+            rv.0 = -rv.0;
+        }
+        rv
+    }
+
+    #[test]
+    fn extended_int_matches_32bit_reference_and_spills_past_2048_bits() {
+        let zero = ExtendedInt::default();
+        assert!(zero.is_zero());
+        assert_eq!(zero.p(), (0.0, 0));
+
+        let min_i64 = ExtendedInt::from(i64::MIN);
+        assert!(min_i64.is_neg());
+        assert_eq!(min_i64.p(), ref_p_u32(&[0, 0x8000_0000], true));
+        let cancel = &min_i64 + &ExtendedInt::from(i64::MAX) + ExtendedInt::from(1_i32);
+        assert!(cancel.is_zero());
+        assert_eq!(cancel.p(), (0.0, 0));
+
+        let base_val = 0x5A5A_1234_9876_FEDC_i64;
+        let base_limbs = [base_val as u32, (base_val as u64 >> 32) as u32];
+        let base = ExtendedInt::from(base_val);
+        let mut acc = ExtendedInt::from(1_i32);
+        let mut ref_acc = vec![1_u32];
+
+        for step in 0..40 {
+            acc = &acc * &base;
+            ref_acc = mul_u32(&ref_acc, &base_limbs);
+            if step % 3 == 0 {
+                acc = &acc + &ExtendedInt::from(0x7FFF_FFFF_i32);
+                ref_acc = add_u32(&ref_acc, &[0x7FFF_FFFF]);
+            } else if step % 3 == 1 {
+                acc = &acc - &ExtendedInt::from(0x1234_5678_i32);
+                ref_acc = sub_u32(&ref_acc, &[0x1234_5678]);
+            }
+            let expected = ref_p_u32(&ref_acc, false);
+            assert_eq!(acc.p().0.to_bits(), expected.0.to_bits());
+            assert_eq!(acc.p().1, expected.1);
+
+            let neg = -acc.clone();
+            let expected_neg = ref_p_u32(&ref_acc, true);
+            assert_eq!(neg.p().0.to_bits(), expected_neg.0.to_bits());
+            assert_eq!(neg.p().1, expected_neg.1);
+
+            let scaled = acc.clone() * (-17_i32);
+            let ref_scaled = mul_u32(&ref_acc, &[17]);
+            let expected_scaled = ref_p_u32(&ref_scaled, true);
+            assert_eq!(scaled.p().0.to_bits(), expected_scaled.0.to_bits());
+            assert_eq!(scaled.p().1, expected_scaled.1);
+        }
+        assert!(acc.size() > 32);
+        assert!((&acc - &acc).is_zero());
+    }
+}

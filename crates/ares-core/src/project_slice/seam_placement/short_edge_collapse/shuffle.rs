@@ -67,7 +67,7 @@ impl ShuffleRng {
     /// `std::shuffle` for a generator whose range covers the count squared
     /// (always true for mt19937_64 below 2^32 elements) plus the general
     /// fallback.
-    pub(super) fn shuffle(&mut self, items: &mut [usize]) {
+    pub(super) fn shuffle<T>(&mut self, items: &mut [T]) {
         let count = items.len();
         if count < 2 {
             return;

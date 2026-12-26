@@ -43,26 +43,21 @@ impl TreeSlices {
         }
         self.first = Some(begin);
     }
+}
 
-    pub(super) fn union_branches(
-        &mut self,
-        cancel: &crate::CancelToken,
-    ) -> Result<(), crate::SliceError> {
-        crate::parallel::par_for_each_mut_try(&mut self.slices, cancel, |_, slice| {
-            union_slice(slice)
-        })
-    }
-
-    pub(super) fn union_branches_serial(
-        &mut self,
-        cancel: &crate::CancelToken,
-    ) -> Result<(), crate::SliceError> {
-        for slice in &mut self.slices {
-            cancel.check()?;
-            union_slice(slice)?;
-        }
-        Ok(())
-    }
+/// Work-steal per-slice branch unions across all trees
+/// (`TreeSupport3D.cpp::organic_draw_branches`), preserving per-tree slice
+/// order on both native rayon and `wasm32`.
+pub(super) fn union_trees(
+    trees: &mut [TreeSlices],
+    cancel: &crate::CancelToken,
+) -> Result<(), crate::SliceError> {
+    let mut work: Vec<&mut Slice> = trees
+        .iter_mut()
+        .flat_map(|tree| tree.slices.iter_mut())
+        .filter(|slice| slice.num_branches > 1)
+        .collect();
+    crate::parallel::par_for_each_mut_try(&mut work, cancel, |_, slice| union_slice(slice))
 }
 
 fn union_slice(slice: &mut Slice) -> Result<(), crate::SliceError> {
