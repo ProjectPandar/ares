@@ -262,3 +262,55 @@ fn find_keyword(input: &str, keyword: &str) -> Option<usize> {
     }
     None
 }
+
+/// Reserved keywords excluded from `identifier` (`PlaceholderParser.cpp:2371,2551-2585`).
+pub(super) fn is_keyword(name: &str) -> bool {
+    matches!(
+        name,
+        "and"
+            | "ceil"
+            | "digits"
+            | "else"
+            | "elsif"
+            | "empty"
+            | "endif"
+            | "false"
+            | "floor"
+            | "global"
+            | "if"
+            | "int"
+            | "interpolate_table"
+            | "is_nil"
+            | "local"
+            | "max"
+            | "min"
+            | "not"
+            | "one_of"
+            | "or"
+            | "regex_replace"
+            | "repeat"
+            | "round"
+            | "size"
+            | "then"
+            | "true"
+            | "zdigits"
+    )
+}
+
+/// Whether `tail` (after the opening `[` of an indexed reference) closes that `[` at its end.
+pub(super) fn has_matching_outer_bracket(tail: &str) -> bool {
+    let mut depth = 1_i32;
+    for (offset, byte) in tail.bytes().enumerate() {
+        match byte {
+            b'[' => depth += 1,
+            b']' => {
+                depth -= 1;
+                if depth == 0 {
+                    return offset + 1 == tail.len();
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}

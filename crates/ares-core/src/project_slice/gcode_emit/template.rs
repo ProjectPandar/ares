@@ -327,8 +327,9 @@ fn offset_in(whole: &str, part: &str) -> usize {
     part.as_ptr().addr() - whole.as_ptr().addr()
 }
 
-/// Splits `name[index] = rhs` assignment statements; returns the variable
-/// name, the optional index expression and the right-hand side.
+/// Splits `variable_reference = rhs` assignment statements (`PlaceholderParser.cpp:2425-2440`).
+/// Upstream's `(variable_reference >> '=') > (...)` also consumes the first `=` of `==` and `=~`,
+/// committing to assignment before `conditional_expression` runs.
 fn assignment_parts(expression: &str) -> Option<(&str, Option<&str>, &str)> {
     let bytes = expression.as_bytes();
     let mut depth = 0_i32;
@@ -342,29 +343,25 @@ fn assignment_parts(expression: &str) -> Option<(&str, Option<&str>, &str)> {
                 } else {
                     b' '
                 };
-                let next = bytes.get(position + 1).copied().unwrap_or(b' ');
-                if matches!(previous, b'=' | b'<' | b'>' | b'!' | b'~') || next == b'=' {
+                if matches!(previous, b'=' | b'<' | b'>' | b'!' | b'~') {
                     return None;
                 }
                 let lhs = expression[..position].trim();
                 let rhs = expression[position + 1..].trim();
                 let (name, index) = match lhs.split_once('[') {
-                    Some((name, index)) if index.ends_with(']') => {
-                        (name.trim(), Some(index[..index.len() - 1].trim()))
+                    Some((name, tail)) if macro_block::has_matching_outer_bracket(tail) => {
+                        (name.trim(), Some(tail[..tail.len() - 1].trim()))
                     }
                     _ => (lhs, None),
                 };
-                let valid_name = !name.is_empty()
-                    && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
-                let valid_index = index.is_none_or(|index| {
-                    !index.is_empty()
-                        && index
-                            .bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
-                });
-                if valid_name && valid_index {
-                    return Some((name, index, rhs));
-                }
+                let valid_name = name
+                    .as_bytes()
+                    .first()
+                    .is_some_and(|first| first.is_ascii_alphabetic() || *first == b'_')
+                    && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                    && !macro_block::is_keyword(name);
+                let valid_index = index.is_none_or(|index| !index.is_empty());
+                return (valid_name && valid_index).then_some((name, index, rhs));
             }
             _ => {}
         }
