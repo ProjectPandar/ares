@@ -34,6 +34,8 @@ mod gap_fill_threshold;
 mod h2d_shared_recenter;
 #[path = "cli_slice_plates/invalid_plate.rs"]
 mod invalid_plate;
+#[path = "cli_slice_plates/legacy_string_placeholder.rs"]
+mod legacy_string_placeholder;
 #[path = "cli_slice_plates/mixed_filament_collision.rs"]
 mod mixed_filament_collision;
 #[path = "cli_slice_plates/mixed_gradient_curve.rs"]
