@@ -75,3 +75,6 @@ mod wipe_before_external_clipped_loop;
 
 #[path = "sweep_parity/support_concentric_zero_offset.rs"]
 mod support_concentric_zero_offset;
+
+#[path = "sweep_parity/avoid_crossing_f32_boundary_distances.rs"]
+mod avoid_crossing_f32_boundary_distances;
