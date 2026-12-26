@@ -137,12 +137,14 @@ pub(in crate::project_slice) fn prepare_octrees(
 ) -> Result<(), crate::SliceError> {
     super::body_trees::prepare(&context)?;
     if context.spacing.body_trees.get().is_none() {
-        prepare_support(context)?;
+        prepare_single_body(context)?;
     }
     Ok(())
 }
 
-fn prepare_support(context: SupportPreparation<'_>) -> Result<(), crate::SliceError> {
+// PrintObject.cpp:1178-1257: single-body objects pass the same triangulated
+// internal-bridge overhangs to both AdaptiveCubic and SupportCubic octrees.
+fn prepare_single_body(context: SupportPreparation<'_>) -> Result<(), crate::SliceError> {
     let SupportPreparation {
         traversal,
         object_index,
@@ -152,14 +154,11 @@ fn prepare_support(context: SupportPreparation<'_>) -> Result<(), crate::SliceEr
         spacing,
     } = context;
     let (plan, _, _) = prelude.as_parts().0.as_parts().0.as_parts();
-    let spacings = spacing
-        .support
-        .iter()
-        .copied()
-        .filter(|&spacing| spacing > 0.0)
-        .map(f64::to_bits)
+    let sets = spacing
+        .active_sets()
+        .map(|(_, key)| key)
         .collect::<std::collections::BTreeSet<_>>();
-    if spacings.is_empty() {
+    if sets.is_empty() {
         return Ok(());
     }
     let mut triangles = Vec::new();
@@ -185,19 +184,23 @@ fn prepare_support(context: SupportPreparation<'_>) -> Result<(), crate::SliceEr
             traversal.scale,
         ));
     }
-    for bits in spacings {
-        traversal.adaptive_octrees.get_or_try_build(
-            (object_index, bits, OctreeKind::Support),
-            || {
+    for (bits, support) in sets {
+        let kind = if support {
+            OctreeKind::Support
+        } else {
+            OctreeKind::Adaptive
+        };
+        traversal
+            .adaptive_octrees
+            .get_or_try_build((object_index, bits, kind), || {
                 super::build_object_octree(
                     traversal,
                     object_index,
                     f64::from_bits(bits),
-                    OctreeKind::Support,
+                    kind,
                     &triangles,
                 )
-            },
-        )?;
+            })?;
     }
     Ok(())
 }

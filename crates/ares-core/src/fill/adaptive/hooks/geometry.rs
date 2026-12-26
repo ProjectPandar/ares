@@ -39,7 +39,7 @@ impl Thresholds {
     }
 }
 
-pub(super) fn projects_interior(point: Point, line: &Line) -> bool {
+pub(super) fn projects_interior(point: Point, line: &Line, scaled_epsilon: f64) -> bool {
     let vx = (line.b.x() - line.a.x()) as f64;
     let vy = (line.b.y() - line.a.y()) as f64;
     let l2 = vx * vx + vy * vy;
@@ -47,7 +47,7 @@ pub(super) fn projects_interior(point: Point, line: &Line) -> bool {
         return false;
     }
     let t = (point.x() - line.a.x()) as f64 * vx + (point.y() - line.a.y()) as f64 * vy;
-    t > 0.0 && t < l2
+    t > scaled_epsilon && t < l2 - scaled_epsilon
 }
 
 pub(super) fn left_of(closest_dir: (f64, f64), intersect_dir: (f64, f64)) -> bool {

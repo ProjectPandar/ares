@@ -6,7 +6,7 @@ use super::{
 };
 use crate::geometry::{Line, Point};
 
-pub(super) fn collect(working: &mut [Vec<Point>]) -> Vec<(usize, usize)> {
+pub(super) fn collect(working: &mut [Vec<Point>]) -> (Vec<(usize, usize)>, Vec<bool>) {
     let mut indexed = Vec::with_capacity(working.len());
     let mut touching = Vec::new();
     for current in 0..working.len() {
@@ -35,7 +35,8 @@ pub(super) fn collect(working: &mut [Vec<Point>]) -> Vec<(usize, usize)> {
     }
     touching.sort_unstable();
     touching.dedup();
-    touching
+    let live = indexed.into_iter().map(|entry| entry.is_some()).collect();
+    (touching, live)
 }
 
 fn far_endpoint(points: &[Point], near_front: bool) -> Point {

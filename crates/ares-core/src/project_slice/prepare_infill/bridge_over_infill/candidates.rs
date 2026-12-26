@@ -11,10 +11,7 @@ use crate::{
 use super::types::{BridgeCandidateObject, CandidateSource, CandidateSurface};
 
 mod aabb;
-use aabb::{
-    Aabb, ZoneSet, aabb_overlaps, append_clipped_expolygon, collect_local_unsupported,
-    collect_zone_sets, inflate_aabb, polygon_aabb, select_clip_zones, union_aabb,
-};
+use aabb::{Aabb, collect_local_unsupported, polygon_aabb, union_aabb};
 
 const MITER_LIMIT: f64 = 3.0;
 const UNSCALED_EPSILON: f64 = 1.0e-4;
@@ -75,67 +72,35 @@ fn gather_layer(
     filter: ProcessInternalBridgeFilter,
     scale: CoordinateScale,
 ) -> Result<Vec<CandidateSurface>, ClipperError> {
-    let mut solid_boxes = Vec::new();
-    for region in &current.regions {
-        for surface in region.fill_surfaces {
-            let (kind, expolygon, ..) = surface.as_parts();
-            if kind == RegionSurfaceKind::InternalSolid
-                && let Some(bounds) = polygon_aabb(expolygon.contour())
-            {
-                solid_boxes.push(bounds);
-            }
-        }
-    }
-    if solid_boxes.is_empty() {
+    let has_internal_solids = current.regions.iter().any(|region| {
+        region
+            .fill_surfaces
+            .iter()
+            .any(|surface| surface.as_parts().0 == RegionSurfaceKind::InternalSolid)
+    });
+    if !has_internal_solids {
         return Ok(Vec::new());
     }
 
     let spacing = current.solid_infill_spacing as f64;
-    let scaled_epsilon_f64 = scale.scaled_delta(UNSCALED_EPSILON);
-    let scaled_epsilon = scaled_epsilon_f64 as f32;
+    let scaled_epsilon = scale.scaled_delta(UNSCALED_EPSILON) as f32;
     let multiplier = match filter {
         ProcessInternalBridgeFilter::Disabled => 3.0,
         ProcessInternalBridgeFilter::Limited | ProcessInternalBridgeFilter::NoFilter => 1.0,
     };
-    let margin = ((3.5 * (1.0 + multiplier) + 2.0) * spacing).ceil() as i64
-        + (scaled_epsilon_f64.ceil() as i64).saturating_mul(4)
-        + 32;
-    let padded_boxes: Vec<Aabb> = solid_boxes
+    let unsupported = compute_unsupported(lower, scaled_epsilon, spacing, multiplier)?;
+    if unsupported.is_empty() {
+        return Ok(empty_unsupported_candidates(layer_index, current, filter));
+    }
+    let unsupported_boxes: Vec<Aabb> = unsupported
         .iter()
-        .map(|&bounds| inflate_aabb(bounds, margin))
+        .map(|polygon| polygon_aabb(polygon).unwrap_or([0, 0, -1, -1]))
         .collect();
-    let overall_padded = padded_boxes
+    let unsupported_overall = unsupported_boxes
         .iter()
         .copied()
         .reduce(union_aabb)
-        .expect("solid_boxes is nonempty");
-    let zones = select_clip_zones(padded_boxes, overall_padded);
-    let build_zone = |zone: Aabb| -> Result<Option<ZoneSet>, ClipperError> {
-        let unsupported =
-            compute_zone_unsupported(lower, zone, scaled_epsilon, spacing, multiplier)?;
-        if unsupported.is_empty() {
-            return Ok(None);
-        }
-        let boxes: Vec<Aabb> = unsupported
-            .iter()
-            .map(|polygon| polygon_aabb(polygon).unwrap_or([0, 0, -1, -1]))
-            .collect();
-        let overall = boxes
-            .iter()
-            .copied()
-            .reduce(union_aabb)
-            .expect("unsupported is nonempty");
-        Ok(Some(ZoneSet {
-            zone,
-            unsupported,
-            boxes,
-            overall,
-        }))
-    };
-    let zone_sets = collect_zone_sets(zones, build_zone)?;
-    if zone_sets.is_empty() {
-        return Ok(empty_unsupported_candidates(layer_index, current, filter));
-    }
+        .expect("unsupported is nonempty");
 
     let mut candidates = Vec::new();
     let mut local_unsupported = Vec::new();
@@ -153,19 +118,13 @@ fn gather_layer(
         let Some(src_box) = polygon_aabb(expolygon.contour()) else {
             continue;
         };
-        local_unsupported.clear();
-        if let Some(set) = zone_sets
-            .iter()
-            .find(|set| aabb_overlaps(src_box, set.zone))
-        {
-            collect_local_unsupported(
-                &mut local_unsupported,
-                src_box,
-                set.overall,
-                &set.unsupported,
-                &set.boxes,
-            );
-        }
+        collect_local_unsupported(
+            &mut local_unsupported,
+            src_box,
+            unsupported_overall,
+            &unsupported,
+            &unsupported_boxes,
+        );
         if local_unsupported.is_empty() {
             if filter == ProcessInternalBridgeFilter::NoFilter {
                 candidates.push(CandidateSurface {
@@ -220,9 +179,9 @@ fn gather_layer(
     Ok(candidates)
 }
 
-fn compute_zone_unsupported(
+// PrintObject.cpp:3134-3170: evaluate full lower-layer geometry without AABB pre-clipping.
+fn compute_unsupported(
     lower: Option<&CandidateLayer<'_>>,
-    zone: Aabb,
     scaled_epsilon: f32,
     spacing: f64,
     multiplier: f64,
@@ -234,7 +193,8 @@ fn compute_zone_unsupported(
         .flat_map(|lower| &lower.regions)
         .flat_map(|region| region.fill_expolygons)
     {
-        append_clipped_expolygon(&mut unsupported_raw, expolygon, zone);
+        unsupported_raw.push(expolygon.contour().clone());
+        unsupported_raw.extend(expolygon.holes().iter().cloned());
     }
     if unsupported_raw.is_empty() {
         return Ok(Vec::new());
@@ -251,7 +211,9 @@ fn compute_zone_unsupported(
                 .filter(move |s| dense_sparse || s.as_parts().0 != RegionSurfaceKind::Internal)
         })
     {
-        append_clipped_expolygon(&mut lower_solids_raw, surface.as_parts().1, zone);
+        let expolygon = surface.as_parts().1;
+        lower_solids_raw.push(expolygon.contour().clone());
+        lower_solids_raw.extend(expolygon.holes().iter().cloned());
     }
     let build_unsupported = || -> Result<Vec<Polygon>, ClipperError> {
         let closed = close_paths(&unsupported_raw, scaled_epsilon)?;

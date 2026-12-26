@@ -163,13 +163,9 @@ fn octree_for(
         ));
     }
     let key = (object_index, line_spacing.to_bits(), kind);
-    match kind {
-        OctreeKind::Adaptive => traversal.adaptive_octrees.get_or_try_build(key, || {
-            build_object_octree(traversal, object_index, line_spacing, kind, &[])
-        }),
-        // PrintObject.cpp:2735 builds the Support tree before anchoring/rewrite.
-        OctreeKind::Support => Ok(traversal.adaptive_octrees.get(key)),
-    }
+    // PrintObject.cpp:1169-1257 prepares both AdaptiveCubic and SupportCubic
+    // single-body octrees with overhang triangles before anchoring and fill.
+    Ok(traversal.adaptive_octrees.get(key))
 }
 
 fn centered_transform(
