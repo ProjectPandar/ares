@@ -295,6 +295,12 @@ pub(super) fn sliced_archive(
         .get("print_sequence")
         .and_then(|value| value.token())
         .is_some_and(|token| token == "by object");
+    // bbs_3mf.cpp:8797-8800 reads the plate export config's switcher flag.
+    let has_filament_switcher = facts
+        .project_settings
+        .get("has_filament_switcher")
+        .and_then(|value| value.token())
+        .is_some_and(|token| matches!(token.as_str(), "1" | "true"));
     Ok(crate::SlicedArchive {
         objects: facts.objects,
         model_order: facts.model_order,
@@ -327,6 +333,7 @@ pub(super) fn sliced_archive(
         slice_filaments_info: slice_filaments_info(statistics, settings, facts.filament_nozzles),
         mixed_filaments_info: facts.mixed_filaments_info,
         print_sequence_by_object,
+        has_filament_switcher,
         project_settings: {
             let mut raw = facts.project_settings;
             normalize_export_settings(&mut raw);
