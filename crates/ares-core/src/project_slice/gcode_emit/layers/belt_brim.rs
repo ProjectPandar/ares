@@ -175,14 +175,84 @@ pub(super) fn emit_coincident(
     band: &Band,
     (shift, index, geometry): (Point, [usize; 2], &EntryGeometry<'_>),
 ) -> Result<(), SliceError> {
-    state.apply_object_config(context.traversal, index[0]);
-    emit(
+    emit_coincident_with_layer(
+        output,
+        state,
+        context,
+        band,
+        (shift, index[0], Some((index, geometry))),
+    )
+}
+
+type ActiveLayer<'a> = Option<([usize; 2], &'a EntryGeometry<'a>)>;
+
+struct EmitTarget<'a> {
+    shift: Point,
+    layer: ActiveLayer<'a>,
+    object: usize,
+    is_apron: bool,
+}
+
+pub(super) fn emit_coincident_with_layer(
+    output: &mut Vec<u8>,
+    state: &mut motion::EmitState,
+    context: Context<'_>,
+    band: &Band,
+    (shift, object, active_layer): (Point, usize, ActiveLayer<'_>),
+) -> Result<(), SliceError> {
+    state.apply_object_config(context.traversal, object);
+    emit_with_layer(
         output,
         state,
         band,
         context,
-        (shift, Some((index, geometry)), index[0]),
+        EmitTarget {
+            shift,
+            layer: active_layer,
+            object,
+            is_apron: false,
+        },
     )
+}
+
+impl<'a> Chunk<'a> {
+    pub(super) fn emit_layer_aprons(
+        &self,
+        output: &mut Vec<u8>,
+        state: &mut motion::EmitState,
+        (tool, context): (usize, Context<'_>),
+        (instances, active_layer, builder, spacing): (
+            &[Vec<Instance>],
+            Option<[usize; 2]>,
+            &mut EntryBuilder<'_>,
+            f64,
+        ),
+    ) -> Result<(), SliceError> {
+        let origin = state.origin;
+        let active =
+            active_layer.map(|index| (index, builder.geometry(index[0], index[1], spacing)));
+        for &(object, filament, band) in &self.aprons {
+            if tool == filament {
+                state.apply_object_config(context.traversal, object);
+                emit_with_layer(
+                    output,
+                    state,
+                    band,
+                    context,
+                    EmitTarget {
+                        shift: instances[object][0].shift,
+                        layer: active.as_ref().map(|(index, geometry)| (*index, geometry)),
+                        object,
+                        is_apron: self.pure_apron,
+                    },
+                )?;
+            }
+        }
+        if !self.pure_apron && !self.aprons.is_empty() {
+            motion::set_projected_origin(state, origin);
+        }
+        Ok(())
+    }
 }
 
 fn emit(
@@ -190,7 +260,33 @@ fn emit(
     state: &mut motion::EmitState,
     band: &Band,
     timelapse_context: Context<'_>,
-    (shift, layer, object): (Point, Option<([usize; 2], &EntryGeometry<'_>)>, usize),
+    (shift, layer, object): (Point, ActiveLayer<'_>, usize),
+) -> Result<(), SliceError> {
+    emit_with_layer(
+        output,
+        state,
+        band,
+        timelapse_context,
+        EmitTarget {
+            shift,
+            layer,
+            object,
+            is_apron: layer.is_none(),
+        },
+    )
+}
+
+fn emit_with_layer(
+    output: &mut Vec<u8>,
+    state: &mut motion::EmitState,
+    band: &Band,
+    timelapse_context: Context<'_>,
+    EmitTarget {
+        shift,
+        layer,
+        object,
+        is_apron,
+    }: EmitTarget<'_>,
 ) -> Result<(), SliceError> {
     let scale = timelapse_context.traversal.scale;
     // `process_layer` installs its representative layer before the brim visit;
@@ -217,7 +313,7 @@ fn emit(
         |([object, index], geometry)| geometry.view(timelapse_context, object, index, false),
     );
     motion::set_origin(state, (scale.unscale(shift.x()), scale.unscale(shift.y())));
-    let apron = std::mem::replace(&mut state.belt_apron, layer.is_none());
+    let apron = std::mem::replace(&mut state.belt_apron, is_apron);
     let bands = std::mem::replace(
         &mut state.belt_bands,
         super::boundary::belt::bands(timelapse_context.traversal, object, band.print_z),

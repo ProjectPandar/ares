@@ -268,6 +268,7 @@
         }
         let last_tool = by_tool.last().map(|(tool, _)| *tool);
         let mut final_entry = entries[0];
+        let mut active_layer = entries[0].object_layer.map(|l| [entries[0].object_index, l]);
         let mut wrapping_inserted = false;
         let mut extrusion_tools = Vec::new();
         for (tool, tool_entries) in &mut by_tool {
@@ -320,7 +321,7 @@
                 state.last_feature = Some("Prime tower");
             }
             let entry_count = tool_entries.visits.len();
-            brims.emit_aprons(output, state, (*tool, timelapse_context), &instances)?;
+            brims.emit_layer_aprons(output, state, (*tool, timelapse_context), (&instances, active_layer, &mut entry_builder, chunk_perimeter_spacing))?;
             // GCode.cpp:7598–7600: emit `; PURGING FINISHED` even on zero visits.
             if entry_count == 0 && wiping.has_overrides() {
                 output.extend_from_slice(b"; PURGING FINISHED\n");
@@ -365,6 +366,7 @@
                         chunk_perimeter_spacing,
                         brim,
                         belt_band,
+                        active_layer: &mut active_layer,
                         skirt,
                         object_skirt_done: &mut object_skirt_done,
                         spiral: &mut spiral,
