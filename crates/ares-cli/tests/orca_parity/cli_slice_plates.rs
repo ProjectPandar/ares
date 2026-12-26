@@ -32,6 +32,8 @@ mod filament_slots;
 mod gap_fill_threshold;
 #[path = "cli_slice_plates/h2d_shared_recenter.rs"]
 mod h2d_shared_recenter;
+#[path = "cli_slice_plates/ignored_plate_json.rs"]
+mod ignored_plate_json;
 #[path = "cli_slice_plates/invalid_plate.rs"]
 mod invalid_plate;
 #[path = "cli_slice_plates/legacy_string_placeholder.rs"]
