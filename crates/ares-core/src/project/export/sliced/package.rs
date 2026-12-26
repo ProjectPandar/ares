@@ -32,7 +32,7 @@ pub(super) fn write_sliced_3mf_package(
         .ok_or_else(|| invalid("sliced export requires captured plate data"))?;
     let project_presets = archive.project_presets.clone();
     let loaded_metadata = &model.metadata;
-    records::check_instances(&archive, &model)?;
+    records::check_instances(&archive, &model, full_saved_cli_slice)?;
     let placement = if image_changes.arranged {
         CliPlatePlacement::Arranged
     } else if full_saved_cli_slice {
