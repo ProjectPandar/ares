@@ -118,6 +118,8 @@ pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, S
         serde_json::from_str(json).map_err(|error| error.to_string())?;
     let mut invalid_json_types = Vec::new();
     let mut invalid_json_array = None;
+    let mut derived_support_style = false;
+    let mut derived_is_infill_first = false;
     let mut fields = std::collections::BTreeMap::new();
     // Config.cpp:939-1058 walks keys in BTreeMap order, skipping invalid scalar
     // JSON types and breaking out of the loop on the first invalid JSON array.
@@ -146,8 +148,13 @@ pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, S
                 }
                 fields.insert(target_key, RawConfigValue::List(items));
             }
-            RawConfigValue::Text(_) => {
-                if let Some((key, value)) = legacy_preset_field((key, value)) {
+            RawConfigValue::Text(text) => {
+                if key == "support_type" && text == "hybrid(auto)" {
+                    derived_support_style = true;
+                } else if crate::options::legacy::handle_legacy_derived(&key, &text).is_some() {
+                    derived_is_infill_first = true;
+                }
+                if let Some((key, value)) = legacy_preset_field((key, RawConfigValue::Text(text))) {
                     fields.insert(key, value);
                 }
             }
@@ -173,6 +180,20 @@ pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, S
     }
     let substitutions =
         crate::options::json_deserialize::normalize_unknown_wire_substitutions(&mut fields);
+    // Config.cpp:990-1005,1066-1076: post-loop legacy derivations override any
+    // explicit `support_style` / `is_infill_first` in the same JSON document.
+    if derived_support_style {
+        fields.insert(
+            "support_style".to_owned(),
+            RawConfigValue::Text("tree_hybrid".to_owned()),
+        );
+    }
+    if derived_is_infill_first {
+        fields.insert(
+            "is_infill_first".to_owned(),
+            RawConfigValue::Text("1".to_owned()),
+        );
+    }
     if let Some(reason) = thumbnail_error(&fields) {
         return Err(reason);
     }
