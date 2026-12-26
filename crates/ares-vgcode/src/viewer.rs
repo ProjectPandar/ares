@@ -170,7 +170,9 @@ impl ViewerImpl {
         self.update_view_full_range();
         self.view_range
             .set_visible_interval(self.view_range.get_enabled());
-        self.settings.update_enabled_entities = true;
+        // ViewerImpl.cpp:1289-1295: populate ranges, colors, and enabled entities on load.
+        self.update_colors();
+        self.update_enabled_entities();
     }
 
     /// `load` (ViewerImpl.cpp:1189-1213): fills any layer with no vertex of its
