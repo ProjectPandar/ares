@@ -69,3 +69,66 @@ fn compare_statistics(cost: &str) {
     let outcome = parity::compare_case(&sliced);
     assert_eq!(outcome.status, "PASS", "{}", outcome.detail);
 }
+
+#[test]
+fn short_filament_diameter_preserves_authored_filament_slot_count() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let base = include_bytes!("../../../../../tests/parity/bbl-layer-object-labels/two-object.3mf");
+    for (tag, drop_self_index) in [
+        ("short-diameter", false),
+        ("short-diameter-no-self-index", true),
+    ] {
+        let mutated = rewrite_two_object_settings(base, |settings| {
+            let map = settings.as_object_mut().unwrap();
+            map.insert("filament_cost".into(), serde_json::json!(["33.3"]));
+            map.insert("filament_density".into(), serde_json::json!(["1.25"]));
+            map.insert("filament_diameter".into(), serde_json::json!(["1.75"]));
+            if drop_self_index {
+                map.remove("filament_self_index");
+            }
+        });
+        let case = crate::runner::native_api_cli::NativeCase::slice_live(
+            &runner,
+            &mutated,
+            &format!("short-diam-{tag}-"),
+        );
+        for expected_line in [
+            "; filament_diameter = 1.75",
+            "; filament_is_mixed = 0,0",
+            "; filament_mixed_components = ;",
+            "; different_settings_to_system = ;;;",
+            "; inherits_group = ;;;",
+            "; filament_self_index = 1,2",
+        ] {
+            assert!(
+                case.native.lines().any(|line| line == expected_line),
+                "{tag}: Native missing expected line `{expected_line}` at {:?}",
+                case.root
+            );
+        }
+        case.compare(ares_core::GenerationMetadata::default());
+    }
+}
+
+fn rewrite_two_object_settings(bytes: &[u8], mutate: impl Fn(&mut Value)) -> Vec<u8> {
+    use std::io::{Cursor, Read, Write};
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).unwrap();
+        let mut content = Vec::new();
+        entry.read_to_end(&mut content).unwrap();
+        if entry.name() == "Metadata/project_settings.config" {
+            let mut settings: Value = serde_json::from_slice(&content).unwrap();
+            mutate(&mut settings);
+            content = serde_json::to_vec_pretty(&settings).unwrap();
+        }
+        output
+            .start_file(entry.name(), zip::write::SimpleFileOptions::DEFAULT)
+            .unwrap();
+        output.write_all(&content).unwrap();
+    }
+    output.finish().unwrap().into_inner()
+}
