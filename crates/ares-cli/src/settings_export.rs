@@ -215,7 +215,11 @@ fn export_json(
         post_process?;
     }
     opened
-        .apply_uptodate_compatible_printers((request.uptodate, request.load_settings.is_some()))
+        .apply_uptodate_unmarked((
+            request.uptodate,
+            request.load_settings.is_some(),
+            request.load_filaments.is_some(),
+        ))
         .map_err(io::Error::other)?;
     let source = opened.upward_source().map_err(io::Error::other)?;
     let mut upward_report = Vec::new();
