@@ -215,6 +215,9 @@ impl Object {
     ) -> bool {
         let first = self.layers.partition_point(|layer| layer.print_z < lower);
         let last = self.layers.partition_point(|layer| layer.print_z <= upper);
+        if first >= last {
+            return false;
+        }
         let layers = &self.layers[first..last];
         let Some(mut object_bounds) =
             layers
