@@ -35,7 +35,8 @@ export const css = ([r, g, b]: Iterable<number>) => `rgb(${r} ${g} ${b})`;
  */
 export function RangeRows({ range, decimals }: { range: ColorRange; decimals: number }) {
   const { values, palette } = range;
-  const rows: [number, number][] =
+  if (values.length === 0 || palette.length === 0) return null;
+  const rows: [number, number][] = (
     values.length === 1
       ? [[0, values[0]]]
       : values.length === 2
@@ -43,7 +44,9 @@ export function RangeRows({ range, decimals }: { range: ColorRange; decimals: nu
             [palette.length - 1, values[1]],
             [0, values[0]],
           ]
-        : palette.map((_, i) => [i, values[i]] as [number, number]).reverse();
+        : palette.map((_, i) => [i, values[i]] as [number, number]).reverse()
+  ).filter((row): row is [number, number] => Number.isFinite(row[1]));
+  if (rows.length === 0) return null;
   return (
     <ul className="legend-list legend-range">
       {rows.map(([color, value], index) => (

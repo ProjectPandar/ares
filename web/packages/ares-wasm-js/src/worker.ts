@@ -27,10 +27,10 @@ import init, {
 } from "./wasm/ares_wasm.js";
 import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
-import { freeSnapshots, handlePlaterEdit, handlePlaterSnapshots } from "./platerEdit.js";
+import { freeSnapshots, handlePlaterEdit, handlePlaterSnapshots, sessionFor } from "./platerEdit.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
 import type { SliceResult } from "./toolpaths.js";
-import { catalogHandleFor, handleCatalog } from "./workerCatalog.js";
+import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
 import { errorMessage, failureOf } from "./workerErrors.js";
 import { loadJsRunner } from "./workerJsRunner.js";
@@ -55,6 +55,7 @@ declare const self: DedicatedWorkerGlobalScope;
 
 const catalogs = new Map<number, PresetCatalog>();
 const sessions = new Map<number, PlaterSession>();
+const session = (id: number) => sessionFor(id, sessions);
 let clipboard: PlaterClipboard | undefined;
 const platerClipboard = () => (clipboard ??= new PlaterClipboard());
 let jsRunnerUrl: string | undefined;
@@ -134,7 +135,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     }
     case "recalculateFlushingVolumes": {
       const { catalogId, selection, options, slot } = request;
-      return [JSON.parse(recalculateFlushingVolumes(catalogs.get(catalogId)!, selection, options, slot)), []];
+      return [JSON.parse(recalculateFlushingVolumes(catalogFor(catalogId, catalogs), selection, options, slot)), []];
     }
     case "sliceStl": {
       replaceViewer();
@@ -198,13 +199,13 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "platerProfileSettings":
       return [handlePlaterSource(request, sessions, catalogs), []];
     case "platerScene":
-      return sceneResult(sessions.get(request.sessionId)!.scene());
+      return sceneResult(session(request.sessionId).scene());
     case "platerLayOnFacePlanes":
-      return [JSON.parse(sessions.get(request.sessionId)!.layOnFacePlanes(request.object, request.instance)), []];
+      return [JSON.parse(session(request.sessionId).layOnFacePlanes(request.object, request.instance)), []];
     case "platerInvalidValues":
-      return [JSON.parse(sessions.get(request.sessionId)!.invalidValues()), []];
+      return [JSON.parse(session(request.sessionId).invalidValues()), []];
     case "platerPlateTicks":
-      return [JSON.parse(sessions.get(request.sessionId)!.plateTicks(request.plate)), []];
+      return [JSON.parse(session(request.sessionId).plateTicks(request.plate)), []];
     case "platerEdit":
       return handlePlaterEdit(request, sessions, platerClipboard);
     case "platerTakeSnapshot":
@@ -212,41 +213,35 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "platerDropSnapshots":
       return handlePlaterSnapshots(request, sessions);
     case "platerArrangeSettings": {
-      const session = sessions.get(request.sessionId)!;
+      const active = session(request.sessionId);
       const settings = {
-        defaults: JSON.parse(session.defaultArrangeSettings()),
-        key: session.arrangeSettingsKey(),
-        showsCalibrationRegion: session.showsCalibrationRegion(),
+        defaults: JSON.parse(active.defaultArrangeSettings()),
+        key: active.arrangeSettingsKey(),
+        showsCalibrationRegion: active.showsCalibrationRegion(),
       };
       return [settings, []];
     }
     case "platerShownArrangeSettings":
-      return [JSON.parse(sessions.get(request.sessionId)!.shownArrangeSettings(JSON.stringify(request.settings))), []];
+      return [JSON.parse(session(request.sessionId).shownArrangeSettings(JSON.stringify(request.settings))), []];
     case "platerSetInstalledVendors":
-      sessions.get(request.sessionId)!.setInstalledVendors(catalogs.get(request.catalogId)!);
+      session(request.sessionId).setInstalledVendors(catalogFor(request.catalogId, catalogs));
       return [undefined, []];
     case "platerBoundingSphere":
-      return [[...sessions.get(request.sessionId)!.boundingSphere(request.object, request.instance)], []];
+      return [[...session(request.sessionId).boundingSphere(request.object, request.instance)], []];
     case "platerAbsoluteRotation":
-      return [[...sessions.get(request.sessionId)!.absoluteRotation(request.object, request.instance)], []];
+      return [[...session(request.sessionId).absoluteRotation(request.object, request.instance)], []];
     case "platerInstanceFrame":
       return [
-        JSON.parse(
-          sessions.get(request.sessionId)!.instanceFrame(request.object, request.instance, request.coordinates),
-        ),
+        JSON.parse(session(request.sessionId).instanceFrame(request.object, request.instance, request.coordinates)),
         [],
       ];
     case "platerScaleAndSize": {
-      const values = sessions
-        .get(request.sessionId)!
-        .scaleAndSize(request.object, request.instance, request.coordinates);
+      const values = session(request.sessionId).scaleAndSize(request.object, request.instance, request.coordinates);
       return [{ scale: [...values.subarray(0, 3)], size: [...values.subarray(3)] }, []];
     }
     case "platerSlice": {
       const result = processedResult(
-        await sessions
-          .get(request.sessionId)!
-          .sliceProcessed(request.plate, request.overrides, reportStatus(request.id)),
+        await session(request.sessionId).sliceProcessed(request.plate, request.overrides, reportStatus(request.id)),
       );
       keepPlateViewer(request.sessionId, request.plate);
       return result;
@@ -254,26 +249,24 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "platerSliceWithProfiles": {
       const { sessionId, plate, catalog, selection, options } = request;
       const result = processedResult(
-        await sessions
-          .get(sessionId)!
-          .sliceWithProfilesProcessed(
-            catalogHandleFor(catalog, catalogs),
-            selection,
-            options,
-            reportStatus(request.id),
-          ),
+        await session(sessionId).sliceWithProfilesProcessed(
+          catalogHandleFor(catalog, catalogs),
+          selection,
+          options,
+          reportStatus(request.id),
+        ),
       );
       keepPlateViewer(sessionId, plate);
       return result;
     }
     case "platerLayerHeightProfile": {
       const { sessionId, object, edit, settings } = request;
-      const session = sessions.get(sessionId)!;
+      const active = session(sessionId);
       const json = JSON.stringify(edit);
       const profile =
         "overrides" in settings
-          ? session.editLayerHeightProfile(object, json, settings.overrides)
-          : session.editLayerHeightProfileWithProfiles(
+          ? active.editLayerHeightProfile(object, json, settings.overrides)
+          : active.editLayerHeightProfileWithProfiles(
               object,
               json,
               catalogHandleFor(settings.catalog, catalogs),
@@ -284,13 +277,13 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [profile, [profile.buffer]];
     }
     case "platerLayerHeightTexture": {
-      const texture = sessions.get(request.sessionId)!.layerHeightBrushTexture(request.object);
+      const texture = session(request.sessionId).layerHeightBrushTexture(request.object);
       return [texture, [texture.buffer]];
     }
     case "platerPaintedFacets":
-      return paintedFacets(sessions.get(request.sessionId)!, request.object, request.volume);
+      return paintedFacets(session(request.sessionId), request.object, request.volume);
     case "platerSaveProject": {
-      const project = sessions.get(request.sessionId)!.saveProject(request.overrides);
+      const project = session(request.sessionId).saveProject(request.overrides);
       return [project, [project.buffer]];
     }
     case "processExtruderSwitch":
@@ -304,34 +297,36 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [handleProjectOption(request, sessions, catalogs), []];
     case "platerSaveProjectWithProfiles": {
       const { sessionId, catalog, selection, options } = request;
-      const project = sessions
-        .get(sessionId)!
-        .saveProjectWithProfiles(catalogHandleFor(catalog, catalogs), selection, options);
+      const project = session(sessionId).saveProjectWithProfiles(
+        catalogHandleFor(catalog, catalogs),
+        selection,
+        options,
+      );
       return [project, [project.buffer]];
     }
     case "platerPreview":
       return [activatePlateViewer(request.sessionId, request.plate), []];
     case "platerPlateFilamentGrouping":
-      return [JSON.parse(sessions.get(request.sessionId)!.plateFilamentGrouping(request.index)), []];
+      return [JSON.parse(session(request.sessionId).plateFilamentGrouping(request.index)), []];
     case "platerShowsFlushOptions":
-      return [sessions.get(request.sessionId)!.showsFlushOptions(request.object), []];
+      return [session(request.sessionId).showsFlushOptions(request.object), []];
     case "platerWouldSplitLeaveFloatingParts":
-      return [sessions.get(request.sessionId)!.wouldSplitLeaveFloatingParts(request.object), []];
+      return [session(request.sessionId).wouldSplitLeaveFloatingParts(request.object), []];
     case "platerCanDropObjects":
-      return [sessions.get(request.sessionId)!.canDropObjects(Uint32Array.from(request.selection.flat())), []];
+      return [session(request.sessionId).canDropObjects(Uint32Array.from(request.selection.flat())), []];
     case "platerCanDropParts":
-      return [sessions.get(request.sessionId)!.canDropParts(Uint32Array.from(request.parts.flat())), []];
+      return [session(request.sessionId).canDropParts(Uint32Array.from(request.parts.flat())), []];
     case "platerSetPlateFilamentGrouping": {
       const { sessionId, index, mode, maps } = request;
-      const changed = sessions.get(sessionId)!.setPlateFilamentGrouping(index, mode, maps && Int32Array.from(maps));
+      const changed = session(sessionId).setPlateFilamentGrouping(index, mode, maps && Int32Array.from(maps));
       if (changed) dropPlateViewer(sessionId, index + 1);
       return [changed, []];
     }
     case "platerPlateFilamentSequences":
-      return [JSON.parse(sessions.get(request.sessionId)!.plateFilamentSequences(request.index)), []];
+      return [JSON.parse(session(request.sessionId).plateFilamentSequences(request.index)), []];
     case "platerSetPlateFilamentSequences": {
       const { sessionId, index, sequences } = request;
-      const changed = sessions.get(sessionId)!.setPlateFilamentSequences(index, sequences);
+      const changed = session(sessionId).setPlateFilamentSequences(index, sequences);
       if (changed) dropPlateViewer(sessionId, index + 1);
       return [changed, []];
     }
@@ -341,7 +336,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "platerFree":
       dropPlateViewers(request.sessionId);
       freeSnapshots(request.sessionId);
-      sessions.get(request.sessionId)!.free();
+      sessions.get(request.sessionId)?.free();
       sessions.delete(request.sessionId);
       return [undefined, []];
     case "decodeConfigValues":
@@ -369,7 +364,9 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
   }
 }
 
-self.onmessage = async ({ data: request }: MessageEvent<WorkerRequest>) => {
+let messageQueue = Promise.resolve();
+
+async function processMessage(request: WorkerRequest): Promise<void> {
   if (crash !== undefined) {
     self.postMessage({ id: request.id, ok: false, error: crash } satisfies WorkerResponse);
     return;
@@ -391,4 +388,8 @@ self.onmessage = async ({ data: request }: MessageEvent<WorkerRequest>) => {
     };
   }
   self.postMessage(response, transfer);
+}
+
+self.onmessage = ({ data: request }: MessageEvent<WorkerRequest>) => {
+  messageQueue = messageQueue.then(() => processMessage(request));
 };

@@ -1,3 +1,4 @@
+import { sessionFor } from "./platerEdit.js";
 import type { PlaterProjectOptionRequest, PurgeModeState } from "./purgeMode.js";
 import { type PlaterSession, printerPurgeMode } from "./wasm/ares_wasm.js";
 import { dropPlateViewers } from "./workerViewer.js";
@@ -8,7 +9,7 @@ export function handlePurgeMode(
 ) {
   if (request.kind === "printerPurgeMode") return JSON.parse(printerPurgeMode(request.printer)) as PurgeModeState;
   const { sessionId, operation } = request;
-  const session = sessions.get(sessionId)!;
+  const session = sessionFor(sessionId, sessions);
   switch (operation.op) {
     case "read":
       return session.purgeMode();
@@ -24,8 +25,10 @@ export function handlePurgeMode(
       return state;
     }
     case "inherit": {
+      if (operation.previous === sessionId) return undefined;
       const previous = sessions.get(operation.previous);
       if (previous) session.inheritPurgeMode(previous);
+      return undefined;
     }
   }
 }

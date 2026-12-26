@@ -4,9 +4,16 @@ import type { WorkerRequest } from "./protocol.js";
 /** Cached handle for the most recent raw `catalogJson` string caller (reused across repeated calls). */
 let cachedJsonCatalog: { json: string; handle: PresetCatalog } | undefined;
 
+/** Returns the worker's open WASM `PresetCatalog` handle for `catalogId`. */
+export function catalogFor(catalogId: number, catalogs: Map<number, PresetCatalog>): PresetCatalog {
+  const catalog = catalogs.get(catalogId);
+  if (!catalog) throw new Error("Preset catalog is closed");
+  return catalog;
+}
+
 /** Returns the worker's WASM `PresetCatalog` handle for a `catalogId` or a cached `catalogJson` string. */
 export function catalogHandleFor(source: string | number, catalogs: Map<number, PresetCatalog>): PresetCatalog {
-  if (typeof source === "number") return catalogs.get(source)!;
+  if (typeof source === "number") return catalogFor(source, catalogs);
   if (cachedJsonCatalog?.json === source) return cachedJsonCatalog.handle;
   const handle = PresetCatalog.fromJson(source);
   cachedJsonCatalog?.handle.free();
@@ -48,94 +55,78 @@ export function handleCatalog(
   request: CatalogRequest,
   catalogs: Map<number, PresetCatalog>,
 ): [unknown, Transferable[]] {
+  if (request.kind === "catalogCreate") {
+    catalogs.get(request.catalogId)?.free();
+    catalogs.set(request.catalogId, new PresetCatalog());
+    return [undefined, []];
+  }
+  if (request.kind === "catalogFree") {
+    catalogs.get(request.catalogId)?.free();
+    catalogs.delete(request.catalogId);
+    return [undefined, []];
+  }
+  const catalog = catalogFor(request.catalogId, catalogs);
   switch (request.kind) {
-    case "catalogCreate":
-      catalogs.set(request.catalogId, new PresetCatalog());
-      return [undefined, []];
     case "catalogAddVendor":
-      catalogs.get(request.catalogId)!.addVendor(request.input);
+      catalog.addVendor(request.input);
       return [undefined, []];
     case "catalogAddImport":
-      catalogs.get(request.catalogId)!.addImport(request.input, request.filename);
+      catalog.addImport(request.input, request.filename);
       return [undefined, []];
     case "catalogFilter":
-      return [JSON.parse(catalogs.get(request.catalogId)!.filterCompatible(request.printer, request.process)), []];
+      return [JSON.parse(catalog.filterCompatible(request.printer, request.process)), []];
     case "catalogPrinters":
-      return [JSON.parse(catalogs.get(request.catalogId)!.printers()), []];
+      return [JSON.parse(catalog.printers()), []];
     case "catalogPrinterModels":
-      return [JSON.parse(catalogs.get(request.catalogId)!.printerModels()), []];
+      return [JSON.parse(catalog.printerModels()), []];
     case "catalogSimilarPrinter": {
-      const { catalogId, model, variant, current } = request;
-      return [
-        JSON.parse(
-          catalogs.get(catalogId)!.similarPrinterPreset(model, variant, current.name, current.printer_variant),
-        ),
-        [],
-      ];
+      const { model, variant, current } = request;
+      return [JSON.parse(catalog.similarPrinterPreset(model, variant, current.name, current.printer_variant)), []];
     }
     case "catalogPresetValues": {
-      const { catalogId, presetKind, names, keys } = request;
-      return [
-        JSON.parse(catalogs.get(catalogId)!.presetValues(presetKind, JSON.stringify(names), JSON.stringify(keys))),
-        [],
-      ];
+      const { presetKind, names, keys } = request;
+      return [JSON.parse(catalog.presetValues(presetKind, JSON.stringify(names), JSON.stringify(keys))), []];
     }
     case "catalogProcessConfig":
-      return [JSON.parse(catalogs.get(request.catalogId)!.processConfig(request.name)), []];
+      return [JSON.parse(catalog.processConfig(request.name)), []];
     case "catalogProcessNameTaken":
-      return [catalogs.get(request.catalogId)!.processNameTaken(request.name), []];
+      return [catalog.processNameTaken(request.name), []];
     case "catalogProcessDirtyOptions":
-      return [JSON.parse(catalogs.get(request.catalogId)!.processDirtyOptions(request.name, request.edits)), []];
+      return [JSON.parse(catalog.processDirtyOptions(request.name, request.edits)), []];
     case "catalogProcessSaveAs": {
-      const bytes = catalogs.get(request.catalogId)!.processSaveAs(request.source, request.name, request.edits);
+      const bytes = catalog.processSaveAs(request.source, request.name, request.edits);
       return [bytes, [bytes.buffer]];
     }
     case "catalogPrinterModelInfo":
-      return [JSON.parse(catalogs.get(request.catalogId)!.printerModelInfo(request.model)), []];
+      return [JSON.parse(catalog.printerModelInfo(request.model)), []];
     case "catalogInstalledFilaments":
-      return [JSON.parse(catalogs.get(request.catalogId)!.installedFilaments(JSON.stringify(request.installed))), []];
+      return [JSON.parse(catalog.installedFilaments(JSON.stringify(request.installed))), []];
     case "catalogSelectCompatibleFilaments":
       return [
         JSON.parse(
-          catalogs
-            .get(request.catalogId)!
-            .selectCompatibleFilaments(
-              request.printer,
-              request.process,
-              JSON.stringify(request.filaments),
-              JSON.stringify(request.installed),
-            ),
+          catalog.selectCompatibleFilaments(
+            request.printer,
+            request.process,
+            JSON.stringify(request.filaments),
+            JSON.stringify(request.installed),
+          ),
         ),
         [],
       ];
     case "catalogNormalizeFilamentSlots":
-      return [
-        JSON.parse(
-          catalogs.get(request.catalogId)!.normalizeFilamentSlots(request.printer, JSON.stringify(request.state)),
-        ),
-        [],
-      ];
+      return [JSON.parse(catalog.normalizeFilamentSlots(request.printer, JSON.stringify(request.state))), []];
     case "catalogSyncAmsList":
-      return [JSON.parse(catalogs.get(request.catalogId)!.syncAmsList(JSON.stringify(request.request))), []];
+      return [JSON.parse(catalog.syncAmsList(JSON.stringify(request.request))), []];
     case "catalogSyncHubAmsList":
-      return [
-        JSON.parse(
-          catalogs.get(request.catalogId)!.syncHubAmsList(request.printerJson, JSON.stringify(request.project)),
-        ),
-        [],
-      ];
+      return [JSON.parse(catalog.syncHubAmsList(request.printerJson, JSON.stringify(request.project))), []];
     case "catalogSetInstalledPrinters":
-      catalogs.get(request.catalogId)!.setInstalledPrinters(JSON.stringify(request.installed));
+      catalog.setInstalledPrinters(JSON.stringify(request.installed));
       return [undefined, []];
     case "catalogSystemPrinter":
-      return [JSON.parse(catalogs.get(request.catalogId)!.systemPrinter(request.model, request.variant)), []];
+      return [JSON.parse(catalog.systemPrinter(request.model, request.variant)), []];
     case "catalogCompatiblePrint":
-      return [JSON.parse(catalogs.get(request.catalogId)!.compatiblePrint(request.printer, request.current)), []];
+      return [JSON.parse(catalog.compatiblePrint(request.printer, request.current)), []];
     case "catalogGuideFilaments":
-      return [JSON.parse(catalogs.get(request.catalogId)!.guideFilaments()), []];
-    case "catalogFree":
-      catalogs.get(request.catalogId)!.free();
-      catalogs.delete(request.catalogId);
-      return [undefined, []];
+      return [JSON.parse(catalog.guideFilaments()), []];
   }
 }
