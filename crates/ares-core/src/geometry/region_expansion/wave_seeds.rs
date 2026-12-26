@@ -117,26 +117,8 @@ fn recover_path<'a>(
     output: &mut Vec<WaveSeed>,
 ) {
     debug_assert!(path.len() >= 2);
-    let front = path[0];
-    let back = *path.last().unwrap();
-    assert_source_topology(front, back, context.boundary_end, context.src_end);
-    recover_path_after_topology(path, context, tree, output, (front, back));
-}
-
-fn assert_source_topology(front: KernelPoint, back: KernelPoint, boundary_end: i64, src_end: i64) {
-    debug_assert!(
-        (front == back && (boundary_end..src_end).contains(&front.z)) || front.z < 0 || back.z < 0
-    );
-}
-
-fn recover_path_after_topology<'a>(
-    path: ZPath,
-    context: RecoveryContext<'a>,
-    tree: &mut Option<BoundaryAabb<'a>>,
-    output: &mut Vec<WaveSeed>,
-    endpoints: (KernelPoint, KernelPoint),
-) {
-    let (mut front, mut back) = endpoints;
+    let mut front = path[0];
+    let mut back = *path.last().unwrap();
     let RecoveryContext {
         boundary_begin,
         boundary_end,
@@ -144,6 +126,10 @@ fn recover_path_after_topology<'a>(
         ..
     } = context;
 
+    // RegionExpansion.cpp:275-322: complex geometry can land both endpoints on
+    // existing polygon vertices (`z >= 0`) or start a closed seed on a boundary
+    // vertex (`front.z < boundary_end`); recover src/boundary IDs before
+    // checking newly created intersection vertices (`z < 0`).
     if front != back && front.z >= 0 && back.z >= 0 {
         let mut source = None;
         let mut boundary = None;
@@ -184,14 +170,12 @@ fn recover_path_after_topology<'a>(
     let mut pair = None;
     if front.z < 0 {
         let candidate = context.intersections[(-front.z - 1) as usize];
-        debug_assert!(valid(candidate));
         if valid(candidate) {
             pair = Some(candidate);
         }
     }
     if pair.is_none() && back.z < 0 {
         let candidate = context.intersections[(-back.z - 1) as usize];
-        debug_assert!(valid(candidate));
         if valid(candidate) {
             pair = Some(candidate);
         }
@@ -205,11 +189,9 @@ fn recover_path_after_topology<'a>(
         return;
     }
 
-    debug_assert!(front == back);
-    debug_assert!((boundary_end..src_end).contains(&front.z));
-    let boundary = sample_boundary(tree, context.boundaries, front.xy, context.scale);
-    debug_assert!(boundary.is_some());
-    if let Some(boundary) = boundary {
+    if (boundary_end..src_end).contains(&front.z)
+        && let Some(boundary) = sample_boundary(tree, context.boundaries, front.xy, context.scale)
+    {
         output.push(seed(path, (front.z - boundary_end) as u32, boundary as u32));
     }
 }
