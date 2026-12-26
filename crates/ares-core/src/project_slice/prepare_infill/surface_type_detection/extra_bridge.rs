@@ -2,8 +2,7 @@ use crate::{
     CancelToken, ProcessExtraBridgeLayer, SliceError,
     geometry::{
         CoordinateScale, ExPolygon, JoinType, difference_ex_with_safety_offset,
-        intersection_ex_with_safety_offset, offset_expolygons, opening_ex,
-        union_safety_offset_expolygons,
+        intersection_ex_with_safety_offset, offset_expolygons, union_safety_offset_expolygons,
     },
     parallel::{par_for_each_mut_try, par_range_map_ordered_try},
     project_slice::{
@@ -82,12 +81,8 @@ fn collect(
                     return Ok(None);
                 }
                 let internal_walls = input_object.region_options(input).wall_loops.0.max(1) - 1;
-                let external = scale
-                    .checked_scale(f64::from(input.ext_perimeter_flow.width))
-                    .expect("validated external flow width is in range");
-                let internal = scale
-                    .checked_scale(f64::from(input.perimeter_flow.width))
-                    .expect("validated perimeter flow width is in range");
+                let external = input.ext_perimeter_flow.scaled_width(scale);
+                let internal = input.perimeter_flow.scaled_width(scale);
                 let offset = (external + internal * i64::from(internal_walls)) as f32;
                 Ok(Some(Cache { polygons, offset }))
             }
@@ -117,7 +112,10 @@ fn rewrite(surfaces: Vec<RegionSurface>, cache: &Cache) -> Result<Vec<RegionSurf
         }
         let mut overlap =
             intersection_ex_with_safety_offset(std::slice::from_ref(expolygon), &cache.polygons)
-                .and_then(|overlap| opening_ex(&overlap, cache.offset, JoinType::Miter, 3.0))
+                .and_then(|overlap| {
+                    let shrunk = offset_expolygons(&overlap, -cache.offset, JoinType::Miter, 3.0)?;
+                    offset_expolygons(&shrunk, cache.offset, JoinType::Miter, 3.0)
+                })
                 .map_err(geometry_error)?;
         if !top.is_empty() && !overlap.is_empty() {
             overlap = difference_ex_with_safety_offset(&overlap, &top).map_err(geometry_error)?;
