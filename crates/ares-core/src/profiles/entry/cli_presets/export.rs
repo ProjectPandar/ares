@@ -24,7 +24,7 @@ impl CliPresetProject {
         let retained =
             refresh.map(|presets| crate::profiles::ProjectPresetRefresh::native(presets, false));
         crate::profiles::project_for_3mf_export(
-            (self.input.as_slice(), request, &ConfigOverrides::default()),
+            (self.input.as_slice(), request, request.overrides),
             loaded,
             retained,
             (catalog, false),

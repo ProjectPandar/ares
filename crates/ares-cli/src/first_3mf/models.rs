@@ -38,6 +38,30 @@ pub(super) fn take_first_project(
                 .into_refreshed_project(&request, refresh.as_ref(), None)
                 .map(Some)
         }
+        None if !plain && project.is_bbl_family_3mf() => {
+            let catalog = if refresh.is_none() {
+                let source = project
+                    .upward_source()
+                    .map_err(|error| preset_stage_failure(error, &mut args.diagnostics, report))?;
+                let resources = crate::installed_resources::resolve(None)?;
+                Some(crate::project_presets::load_system_catalog(
+                    &resources,
+                    args.datadir.as_deref(),
+                    source,
+                )?)
+            } else {
+                None
+            };
+            let request = ares_core::LoadSettingsRequest {
+                settings: &[],
+                filaments: &[],
+                loaded_sources: None,
+                overrides: &args.print_overrides,
+            };
+            project
+                .into_refreshed_project(&request, refresh.as_ref(), catalog.as_ref())
+                .map(Some)
+        }
         None => {
             if let Err(error) = project.check_mixed_filament_load() {
                 return Err(mixed_filament_load_failure(error, report, upward));
