@@ -45,7 +45,9 @@ impl IroningSurface {
                 crate::SliceError::InvalidInput(format!("support ironing upper trim: {error:?}"))
             })?;
         }
-        let spacing = f64::from(input.object.support_ironing_spacing.0 as f32);
+        // `SupportParameters.hpp:78,336` + `PrintConfig.hpp:213`: clamp to
+        // `IRONING_SPACING_MIN` (0.05 mm) before narrowing to `float`.
+        let spacing = f64::from(input.object.support_ironing_spacing.0.max(0.05) as f32);
         let height = (f64::from(input.parameters.raft_interface_flow.height)
             * 0.01
             * input.object.support_ironing_flow.0) as f32;
