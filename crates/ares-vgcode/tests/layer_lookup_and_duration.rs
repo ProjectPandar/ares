@@ -11,7 +11,10 @@ use ares_core::{
 };
 #[cfg(feature = "ares-core-convert")]
 use ares_vgcode::convert::{ProcessorConversion, from_processor_result};
-use ares_vgcode::{GCodeExtrusionRole, GCodeInputData, Layers, MoveType, PathVertex, ViewerImpl};
+use ares_vgcode::{
+    GCodeExtrusionRole, GCodeInputData, Layers, MoveType, PathVertex, TimeMode, ViewType,
+    ViewerImpl,
+};
 
 #[test]
 fn layer_id_at_matches_upstream_upper_bound_on_ascending_z() {
@@ -75,6 +78,31 @@ fn load_populates_per_vertex_layer_duration_from_accumulated_layer_times() {
 
     let durations: Vec<f32> = viewer.vertices().iter().map(|v| v.layer_duration).collect();
     assert_eq!(durations, vec![5.0, 5.0, 6.0]);
+    assert_eq!(viewer.get_time_mode(), TimeMode::Normal);
+
+    viewer.set_view_type(ViewType::LayerTimeLinear);
+    viewer.colors();
+    assert_eq!(
+        viewer
+            .get_color_range(ViewType::LayerTimeLinear)
+            .unwrap()
+            .get_range(),
+        [5.0, 6.0]
+    );
+
+    // ViewerImpl.cpp:1556-1564: set_time_mode refreshes layer_duration and invalidates colors.
+    viewer.set_time_mode(TimeMode::Stealth);
+    assert_eq!(viewer.get_time_mode(), TimeMode::Stealth);
+    let stealth_durations: Vec<f32> = viewer.vertices().iter().map(|v| v.layer_duration).collect();
+    assert_eq!(stealth_durations, vec![7.0, 7.0, 9.0]);
+    viewer.colors();
+    assert_eq!(
+        viewer
+            .get_color_range(ViewType::LayerTimeLinear)
+            .unwrap()
+            .get_range(),
+        [7.0, 9.0]
+    );
 }
 
 #[cfg(feature = "ares-core-convert")]
