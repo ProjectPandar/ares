@@ -19,6 +19,7 @@ use crate::{
 mod allow_mix_temp_all_plates;
 mod collision_volume_config;
 mod sequential_volumes;
+mod stl_no_check;
 
 pub(super) fn patch_project_settings(
     fixture: &str,
