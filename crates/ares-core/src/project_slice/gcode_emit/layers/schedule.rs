@@ -364,7 +364,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
             traversal,
             objects,
             support,
-            (raft.as_ref(), &belt_brim),
+            (raft.as_ref(), &belt_brim, &instances),
         )?
     } else {
         scoped_orderings
