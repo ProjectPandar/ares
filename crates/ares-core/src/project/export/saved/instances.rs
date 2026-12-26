@@ -5,14 +5,13 @@ use crate::SliceError;
 
 pub(super) fn saved_instance(
     instance: &crate::ProjectInstance,
-    (object, settings, sliced_route): (&crate::ProjectObject, &ObjectSettings, bool),
+    (object, settings): (&crate::ProjectObject, &ObjectSettings),
 ) -> Result<Instance, SliceError> {
     let transform = instance.transform();
     let translation_only = transform.without_translation() == Transform3d::IDENTITY;
     if !safe_name(object.name())
         || (!translation_only
-            && (!instance.auto_drop()
-                || !supports_build_transform(object, settings, transform, sliced_route)))
+            && (!instance.auto_drop() || !supports_build_transform(object, settings, transform)))
     {
         return Err(deferred("saved model metadata or transforms"));
     }
