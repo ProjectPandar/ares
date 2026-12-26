@@ -9,6 +9,7 @@ mod tree_input;
 
 use super::{
     contact_placement::ContactPlacement,
+    exclusion_volumes::SupportExclusionContext,
     grid_generation::{GridSupportInput, generate_grid_support_geometry},
     install_layers::InstalledSupportLayer,
     interface_counts::InterfaceCounts,
@@ -211,6 +212,7 @@ pub(in crate::project_slice) fn generate(
             InterfaceCounts::new(object, slicing, &settings.filament.gcode.filament_soluble);
         let has_brim = has_brim(object, source_object.has_brim_points());
         let frame = frame::SupportFrame::new(plan, &settings.printer.remaining);
+        let exclusion = SupportExclusionContext::new(traversal, index, frame.offset())?;
         if tree {
             let bottom_bridges = data
                 .iter()
@@ -281,6 +283,7 @@ pub(in crate::project_slice) fn generate(
                     scale,
                 )?,
                 has_brim,
+                exclusion,
                 scale,
             };
             if !organic {
@@ -370,11 +373,7 @@ pub(in crate::project_slice) fn generate(
                         1.0 / scale.factor(),
                     )
                 },
-                exclusion: super::exclusion_volumes::SupportExclusionContext::new(
-                    traversal,
-                    index,
-                    frame.offset(),
-                )?,
+                exclusion,
                 scale,
             },
             context.cancel_ref(),
