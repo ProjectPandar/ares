@@ -5,8 +5,9 @@
 
 use super::ViewerImpl;
 use crate::{
-    Color, ColorRange, ColorRangeType, ColorWithAlpha, DUMMY_COLOR, GCodeExtrusionRole, MoveType,
-    OptionType, PathVertex, ViewType, color_range::round_to_bin, move_type_to_option,
+    Color, ColorRange, ColorRangeType, ColorWithAlpha, DUMMY_COLOR, DUMMY_COLOR_WITH_ALPHA,
+    GCodeExtrusionRole, MoveType, OptionType, Palette, PathVertex, ViewType,
+    color_range::round_to_bin, move_type_to_option,
 };
 
 /// `DEFAULT_EXTRUSION_ROLES_COLORS` (`ViewerImpl.cpp:283-305`).
@@ -122,11 +123,29 @@ impl ColorRanges {
             self.pressure_advance.update(v.pressure_advance);
         }
     }
-}
 
-fn option_color(move_type: MoveType) -> Color {
-    move_type_to_option(move_type)
-        .map_or(DUMMY_COLOR, |option| DEFAULT_OPTIONS_COLORS[option.index()])
+    /// `ViewerImpl::set_color_range_palette` (`ViewerImpl.cpp:1911-1931`).
+    pub(super) fn set_palette(&mut self, view_type: ViewType, palette: Palette) {
+        let target = match view_type {
+            ViewType::Height => &mut self.height,
+            ViewType::Width => &mut self.width,
+            ViewType::Speed => &mut self.speed,
+            ViewType::ActualSpeed => &mut self.actual_speed,
+            ViewType::FanSpeed => &mut self.fan_speed,
+            ViewType::Temperature => &mut self.temperature,
+            ViewType::PressureAdvance => &mut self.pressure_advance,
+            ViewType::Acceleration => &mut self.acceleration,
+            ViewType::Jerk => &mut self.jerk,
+            ViewType::VolumetricFlowRate => &mut self.volumetric_rate,
+            ViewType::ActualVolumetricFlowRate => &mut self.actual_volumetric_rate,
+            ViewType::LayerTimeLinear => &mut self.layer_time[0],
+            ViewType::LayerTimeLogarithmic => &mut self.layer_time[1],
+            ViewType::Summary | ViewType::FeatureType | ViewType::ColorPrint | ViewType::Tool => {
+                return;
+            }
+        };
+        target.set_palette(palette);
+    }
 }
 
 impl ViewerImpl {
@@ -150,6 +169,11 @@ impl ViewerImpl {
 
     /// `update_colors` (`ViewerImpl.cpp:1462-1501`).
     pub(super) fn update_colors(&mut self) {
+        // ViewerImpl.cpp:1465-1474: ensure tool_colors covers max used extruder id.
+        if let Some((&max, _)) = self.used_extruders.last_key_value() {
+            let len = self.tool_colors.len().max(usize::from(max) + 1);
+            self.tool_colors.resize(len, DUMMY_COLOR_WITH_ALPHA);
+        }
         self.update_color_ranges();
         let had_translucent = self.has_translucent_colors;
         self.has_translucent_colors = false;
@@ -210,12 +234,12 @@ impl ViewerImpl {
             ViewType::Speed | ViewType::ActualSpeed | ViewType::Acceleration | ViewType::Jerk
         );
         if (v.is_wipe() && !speed_view) || v.is_option() {
-            return option_color(v.move_type);
+            return self.move_option_color(v.move_type);
         }
         let ranges = &self.ranges;
         let extrusion = |range: &ColorRange, value: f32| {
             if v.is_travel() {
-                option_color(v.move_type)
+                self.move_option_color(v.move_type)
             } else {
                 range.get_color_at(value)
             }
@@ -225,8 +249,8 @@ impl ViewerImpl {
                 .get_layer_time(self.settings.time_mode, v.layer_id as usize)
         };
         match view_type {
-            ViewType::FeatureType if v.is_travel() => option_color(v.move_type),
-            ViewType::FeatureType => DEFAULT_EXTRUSION_ROLES_COLORS[v.role.index()],
+            ViewType::FeatureType if v.is_travel() => self.move_option_color(v.move_type),
+            ViewType::FeatureType => self.palettes.extrusion_roles[v.role.index()],
             ViewType::Height => extrusion(&ranges.height, v.height),
             ViewType::Width => extrusion(&ranges.width, v.width),
             ViewType::Speed => ranges.speed.get_color_at(v.feedrate),
@@ -261,6 +285,11 @@ impl ViewerImpl {
                 }
             }
         }
+    }
+
+    fn move_option_color(&self, move_type: MoveType) -> Color {
+        move_type_to_option(move_type)
+            .map_or(DUMMY_COLOR, |option| self.palettes.options[option.index()])
     }
 
     /// `get_color_range` (`ViewerImpl.cpp:1599-1621`); `None` for the view

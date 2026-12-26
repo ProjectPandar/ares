@@ -33,7 +33,7 @@ pub use types::{
     AABox, Color, ColorRangeType, ColorWithAlpha, DEFAULT_TRAVELS_RADIUS_MM,
     DEFAULT_WIPES_RADIUS_MM, DUMMY_COLOR, DUMMY_COLOR_WITH_ALPHA, GCodeExtrusionRole, Interval,
     MAX_TRAVELS_RADIUS_MM, MAX_WIPES_RADIUS_MM, MIN_TRAVELS_RADIUS_MM, MIN_WIPES_RADIUS_MM, Mat4x4,
-    MoveType, OptionType, Palette, PaletteWithAlpha, TimeMode, Vec3, ViewType, lerp_color,
+    MoveType, OptionType, Palette, PaletteWithAlpha, TimeMode, Vec3, Vec4, ViewType, lerp_color,
     move_type_to_option,
 };
 pub use viewer::{

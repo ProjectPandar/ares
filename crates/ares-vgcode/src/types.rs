@@ -1,6 +1,7 @@
 // Ports rendering-neutral data from AGPL-licensed OrcaSlicer `src/libvgcode/include/Types.hpp` and `src/Types.cpp`.
 
 pub type Vec3 = [f32; 3];
+pub type Vec4 = [f32; 4];
 pub type Mat4x4 = [f32; 16];
 pub type Color = [u8; 3];
 pub type Palette = Vec<Color>;

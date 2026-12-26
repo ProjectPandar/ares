@@ -24,6 +24,7 @@ pub use custom_gcode_overview::custom_gcode_overview;
 mod enabled;
 mod heights_widths;
 mod layer_colors;
+mod palettes;
 mod view_range;
 pub use colors::{DEFAULT_EXTRUSION_ROLES_COLORS, DEFAULT_OPTIONS_COLORS};
 pub use layer_colors::LayerColorsState;
@@ -51,6 +52,7 @@ pub struct ViewerImpl {
     extrusion_roles: ExtrusionRoles,
     tool_colors: PaletteWithAlpha,
     color_print_colors: PaletteWithAlpha,
+    palettes: palettes::ViewerPalettes,
     /// `m_used_extruders`: ordered per-extruder ColorPrint transitions.
     used_extruders: BTreeMap<u8, Vec<ColorPrint>>,
     vertices_colors: Vec<ColorWithAlpha>,
@@ -266,10 +268,6 @@ impl ViewerImpl {
         self.used_extruders
             .get(&extruder_id)
             .map_or(&[], Vec::as_slice)
-    }
-
-    pub fn get_tool_colors(&self) -> &PaletteWithAlpha {
-        &self.tool_colors
     }
 
     pub fn is_option_visible(&self, option: OptionType) -> bool {
