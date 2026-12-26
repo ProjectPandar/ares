@@ -12,6 +12,7 @@ async function fillBed(kind: "copies" | "instances", object: number, instance: n
   if (!plater) return;
   const target = state.scene?.objects[object]?.instances[instance]?.id;
   const settings = state.arrange?.settings ?? (await plater.arrangeSettings()).defaults;
+  if (useApp.getState().plater !== plater) return;
   takeSnapshot("Arrange");
   try {
     const layout =
@@ -25,8 +26,10 @@ async function fillBed(kind: "copies" | "instances", object: number, instance: n
       : -1;
     applyLayout(layout, plate >= 0 ? plate : state.currentPlate, refreshed.objects, refreshed);
   } catch (error) {
-    await discardSnapshot();
-    useApp.setState({ arrangeError: (error as Error).message });
+    if (useApp.getState().plater === plater) {
+      await discardSnapshot();
+      useApp.setState({ arrangeError: (error as Error).message });
+    }
   }
 }
 

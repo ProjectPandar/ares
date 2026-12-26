@@ -2,7 +2,7 @@ import type { FilamentSlotEdit, FilamentSlots, FilamentTarget, ProjectSettings, 
 import { filamentNames, stringList } from "../sidebar/options";
 import { applyLayout } from "./plates";
 import { useApp, type PresetSelection } from "./store";
-import { takeSnapshot } from "./undoRedo";
+import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
 export type FilamentSelection = FilamentTarget & { instance?: number };
 
@@ -36,8 +36,13 @@ export async function remapFilaments(object: number, targets: readonly number[])
   const { plater, currentPlate } = useApp.getState();
   if (!plater) return;
   takeSnapshot("Remap filament assignments");
-  const layout = await plater.remapFilaments(object, targets);
-  if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
+  try {
+    const layout = await plater.remapFilaments(object, targets);
+    if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
+  } catch (error) {
+    if (useApp.getState().plater === plater) await discardSnapshot();
+    throw error;
+  }
 }
 
 export function sameTarget(a: FilamentSelection, b: FilamentSelection) {
@@ -67,8 +72,13 @@ export async function assignFilament(
   if (!plater) return;
   const count = activeFilamentNames(presetSelection, scene).length;
   takeSnapshot();
-  const layout = await ("cell" in choice
-    ? plater.setFilamentCell(choice.cell, slot, count)
-    : plater.setFilament(choice.targets, slot, count));
-  if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
+  try {
+    const layout = await ("cell" in choice
+      ? plater.setFilamentCell(choice.cell, slot, count)
+      : plater.setFilament(choice.targets, slot, count));
+    if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
+  } catch (error) {
+    if (useApp.getState().plater === plater) await discardSnapshot();
+    throw error;
+  }
 }

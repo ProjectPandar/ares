@@ -84,13 +84,15 @@ useApp.subscribe((state, previous) => {
  */
 export async function writePlateGrouping(input: GroupingInput, mode: string, maps: readonly number[]) {
   const { plater, plateGrouping } = useApp.getState();
+  if (!plater) return;
   const manual = mode === "Manual";
   const realMaps = manual ? [...maps] : extruderState().storedMap.map(Number);
   if (plateGrouping?.plate === input.plate) {
     const shown = { ...input, mode, realMaps, maps: input.maps.map((_, index) => realMaps[index] ?? 1) };
     useApp.setState({ plateGrouping: shown });
   }
-  await plater!.setPlateFilamentGrouping(input.plate, mode, manual ? [...maps] : undefined);
+  await plater.setPlateFilamentGrouping(input.plate, mode, manual ? [...maps] : undefined);
+  if (useApp.getState().plater !== plater) return;
   const sameMaps =
     input.realMaps.length === maps.length && input.realMaps.every((value, index) => value === maps[index]);
   if (input.mode === mode && sameMaps) return;

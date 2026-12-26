@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { applyLayout } from "../state/plates";
 import { type PresetSelection, useApp } from "../state/store";
 import { tabValues } from "../state/typedSettings";
-import { takeSnapshot } from "../state/undoRedo";
+import { discardSnapshot, takeSnapshot } from "../state/undoRedo";
 import { OptionField } from "./OptionField";
 import { usePresetValues } from "./ProcessSettings";
 
@@ -108,10 +108,12 @@ function SupportControl({ values, overrides }: { values: OptionMap | null; overr
     const index = scene!.objects.findIndex(({ id }) => id === object.id);
     if (!plater || index === -1) return;
     setPending(true);
+    takeSnapshot(snapshot);
     try {
-      takeSnapshot(snapshot);
       const layout = await change(index);
       if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
+    } catch {
+      if (useApp.getState().plater === plater) await discardSnapshot();
     } finally {
       setPending(false);
     }

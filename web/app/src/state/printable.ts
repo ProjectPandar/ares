@@ -1,12 +1,24 @@
+import type { PlaterLayout, PlaterSession } from "@ares-slicer/wasm";
 import { applyLayout } from "./plates";
 import { useApp } from "./store";
-import { takeSnapshot } from "./undoRedo";
+import { discardSnapshot, takeSnapshot } from "./undoRedo";
+
+async function runPrintableEdit(run: (plater: PlaterSession) => Promise<PlaterLayout>, snapshot?: string) {
+  const { plater, currentPlate } = useApp.getState();
+  if (!plater) return;
+  takeSnapshot(snapshot);
+  try {
+    const layout = await run(plater);
+    if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
+  } catch (error) {
+    if (useApp.getState().plater === plater) await discardSnapshot();
+    throw error;
+  }
+}
 
 /** The object menu's "Printable" toggle (`ObjectList::toggle_printable_state`, `GUI_ObjectList.cpp:7172-7227`). */
 export async function togglePrintable(target: { object: number; instance?: number }) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  applyLayout(await plater!.togglePrintable(target.object, target.instance), currentPlate);
+  await runPrintableEdit((plater) => plater.togglePrintable(target.object, target.instance));
 }
 
 /** The V shortcut's target (`GLCanvas3D.cpp:4231`): first filament-selection target, else the selected object/instance. */
@@ -25,21 +37,18 @@ export async function togglePrintableSelection() {
 
 /** The multi-selection menu's "Printable" setter (`Selection::set_printable`, `Selection.cpp:606-635`). */
 export async function setPrintable(objects: readonly number[], value: boolean) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  applyLayout(await plater!.setPrintable(objects, value), currentPlate);
+  await runPrintableEdit((plater) => plater.setPrintable(objects, value));
 }
 
 /** The object menu's "Auto Drop" toggle (`ObjectList::toggle_auto_drop`, `GUI_ObjectList.cpp:7229-7266`): enabling grounds. */
 export async function toggleAutoDrop(objects: readonly number[]) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  applyLayout(await plater!.toggleAutoDrop(objects), currentPlate);
+  await runPrintableEdit((plater) => plater.toggleAutoDrop(objects));
 }
 
 /** The multi-selection menu's "Auto Drop" setter (`Selection::set_auto_drop`, `Selection.cpp:658-685`): no grounding. */
 export async function setAutoDrop(objects: readonly number[], value: boolean) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot(value ? "Set Selection Auto-Drop Enabled" : "Set Selection Auto-Drop Disabled");
-  applyLayout(await plater!.setAutoDrop(objects, value), currentPlate);
+  await runPrintableEdit(
+    (plater) => plater.setAutoDrop(objects, value),
+    value ? "Set Selection Auto-Drop Enabled" : "Set Selection Auto-Drop Disabled",
+  );
 }

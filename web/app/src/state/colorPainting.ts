@@ -2,7 +2,7 @@ import { create } from "zustand";
 import type { PaintPressTarget } from "../viewport/paintedVolumes";
 import { applyLayout } from "./plates";
 import { useApp } from "./store";
-import { takeSnapshot } from "./undoRedo";
+import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
 export type PaintTool = "triangle" | "fill";
 
@@ -21,8 +21,13 @@ export async function paintPress({ object, volume, triangle, hit, erase }: Paint
   if (!plater) return;
   const { filament, tool } = useColorBrush.getState();
   takeSnapshot(erase ? "Remove painted color" : `Painted using: Filament ${filament - 1}`);
-  const layout = await plater.paintFacets(object, volume, { triangle, hit, tool, state: erase ? 0 : filament });
-  if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
+  try {
+    const layout = await plater.paintFacets(object, volume, { triangle, hit, tool, state: erase ? 0 : filament });
+    if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
+  } catch (error) {
+    if (useApp.getState().plater === plater) await discardSnapshot();
+    throw error;
+  }
 }
 
 /** "Erase all" (GLGizmoMmuSegmentation.cpp:666-683): every model part of `object` reset under one snapshot. */
@@ -30,6 +35,11 @@ export async function eraseAllPaint(object: number) {
   const { plater, currentPlate } = useApp.getState();
   if (!plater) return;
   takeSnapshot("Reset selection");
-  const layout = await plater.erasePaint(object);
-  if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
+  try {
+    const layout = await plater.erasePaint(object);
+    if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
+  } catch (error) {
+    if (useApp.getState().plater === plater) await discardSnapshot();
+    throw error;
+  }
 }

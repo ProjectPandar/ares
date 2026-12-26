@@ -1,4 +1,12 @@
-import type { CoordinateType, InstanceKey, PlaterLayout, ScaleEdit, Scene, SceneObject } from "@ares-slicer/wasm";
+import type {
+  CoordinateType,
+  InstanceKey,
+  PlaterLayout,
+  PlaterSession,
+  ScaleEdit,
+  Scene,
+  SceneObject,
+} from "@ares-slicer/wasm";
 import type { InstanceRef } from "../viewport/instanceDrag";
 import { setSliceResult } from "./actions";
 import { invalidatedSlices, useApp } from "./store";
@@ -13,12 +21,14 @@ export const MAX_PLATES = 36;
  */
 export async function selectPlate(index: number) {
   const { plater, plateSlices, slice } = useApp.getState();
-  if (slice.status === "slicing") return;
+  if (!plater || slice.status === "slicing") return;
   const sliced = plateSlices[index];
-  if (sliced?.toolpaths) await plater!.preview(index + 1);
+  if (sliced?.toolpaths) await plater.preview(index + 1);
+  if (useApp.getState().plater !== plater) return;
   useApp.setState({ currentPlate: index });
   // The worker runs requests in order, so an arrange after this reads the new current plate.
-  await plater!.selectPlate(index);
+  await plater.selectPlate(index);
+  if (useApp.getState().plater !== plater) return;
   if (sliced) setSliceResult(sliced, sliced.elapsedMs);
   else useApp.setState({ slice: useApp.getState().plateErrors[index] ?? { status: "idle" } });
 }
@@ -62,13 +72,53 @@ export function applyLayout(
   }));
 }
 
+async function runPlaterEdit(
+  run: (plater: PlaterSession) => Promise<PlaterLayout | null>,
+  options?: {
+    snapshot?: string;
+    nextPlate?: (layout: PlaterLayout, currentPlate: number) => number;
+    beforeApply?: (layout: PlaterLayout) => void;
+  },
+) {
+  const { plater, currentPlate } = useApp.getState();
+  if (!plater) return;
+  takeSnapshot(options?.snapshot);
+  try {
+    const layout = await run(plater);
+    if (useApp.getState().plater !== plater) return;
+    if (!layout) {
+      await discardSnapshot();
+      return;
+    }
+    options?.beforeApply?.(layout);
+    applyLayout(layout, options?.nextPlate ? options.nextPlate(layout, currentPlate) : currentPlate);
+  } catch (error) {
+    if (useApp.getState().plater === plater) await discardSnapshot();
+    throw error;
+  }
+}
+
+async function runSnapshottedEdit(run: (plater: PlaterSession) => Promise<PlaterLayout>) {
+  const { plater, currentPlate } = useApp.getState();
+  if (!plater) return;
+  try {
+    const layout = await run(plater);
+    if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
+  } catch (error) {
+    if (useApp.getState().plater === plater) await discardSnapshot();
+    throw error;
+  }
+}
+
 /** "Add plate" (Plater::priv::on_action_add_plate, Plater.cpp:10123-10136): appends a plate and selects it. */
 export async function addPlate() {
-  const { plater } = useApp.getState();
-  takeSnapshot();
-  const added = await plater!.addPlate();
-  const layout = await plater!.selectPlate(added.plates.length - 1);
-  applyLayout(layout, layout.plates.length - 1);
+  await runPlaterEdit(
+    async (plater) => {
+      const added = await plater.addPlate();
+      return plater.selectPlate(added.plates.length - 1);
+    },
+    { nextPlate: (layout) => layout.plates.length - 1 },
+  );
 }
 
 /**
@@ -76,26 +126,21 @@ export async function addPlate() {
  * current plate at or after the deleted one moves up with them (PartPlate.cpp:4619-4625).
  */
 export async function deletePlate(index: number) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  const layout = await plater!.deletePlate(index);
-  applyLayout(layout, currentPlate >= index && currentPlate > 0 ? currentPlate - 1 : currentPlate);
+  await runPlaterEdit((plater) => plater.deletePlate(index), {
+    nextPlate: (_, currentPlate) => (currentPlate >= index && currentPlate > 0 ? currentPlate - 1 : currentPlate),
+  });
 }
 
 /** The plate's lock icon (Plater.cpp:23414-23419): toggles the plate's lock. */
 export async function lockPlate(index: number, locked: boolean) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  const layout = await plater!.lockPlate(index, locked);
-  applyLayout(layout, currentPlate);
+  await runPlaterEdit((plater) => plater.lockPlate(index, locked));
 }
 
 type Vec3 = [number, number, number];
 
 /** A canvas drag or move gizmo drag's total (Selection::translate, then GLCanvas3D::do_move). */
 export async function moveInstance(target: InstanceRef, displacement: Vec3, coordinates: CoordinateType = "world") {
-  const { plater, currentPlate } = useApp.getState();
-  applyLayout(await plater!.translate(target.object, target.instance, displacement, coordinates), currentPlate);
+  await runSnapshottedEdit((plater) => plater.translate(target.object, target.instance, displacement, coordinates));
 }
 
 /** The instance's bounding sphere: the rotate gizmo's rings and the pivot of its drags (`Selection::get_bounding_sphere`). */
@@ -105,15 +150,12 @@ export function boundingSphere(target: InstanceRef) {
 
 /** A rotate gizmo drag's total or a relative rotation, about world axes in radians (Selection::rotate, then GLCanvas3D::do_rotate). */
 export async function rotateInstance(target: InstanceRef, radians: Vec3) {
-  const { plater, currentPlate } = useApp.getState();
-  applyLayout(await plater!.rotate(target.object, target.instance, radians), currentPlate);
+  await runSnapshottedEdit((plater) => plater.rotate(target.object, target.instance, radians));
 }
 
 /** A selected grouped face rotates down and the one instance is placed on the bed. */
 export async function layOnFaceInstance(target: InstanceRef, normal: Vec3) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  applyLayout(await plater!.layOnFace(target.object, target.instance, normal), currentPlate);
+  await runPlaterEdit((plater) => plater.layOnFace(target.object, target.instance, normal));
 }
 
 /** Auto-orients all objects, the selected object, or the current plate (`OrientJob`). */
@@ -144,8 +186,7 @@ export async function autoOrient(currentPlateOnly = false) {
 
 /** A scale gizmo drag's total, relative world factors (Selection::scale_and_translate, then GLCanvas3D::do_scale). */
 export async function scaleInstance(target: InstanceRef, factor: Vec3, coordinates: CoordinateType = "world") {
-  const { plater, currentPlate } = useApp.getState();
-  applyLayout(await plater!.scale(target.object, target.instance, factor, coordinates), currentPlate);
+  await runSnapshottedEdit((plater) => plater.scale(target.object, target.instance, factor, coordinates));
 }
 
 /** A Position field edit in the chosen coordinates (GizmoObjectManipulation::change_position_value). */
@@ -155,48 +196,36 @@ export async function setInstancePosition(
   value: number,
   coordinates: CoordinateType = "world",
 ) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  applyLayout(await plater!.setPosition(target.object, target.instance, axis, value, coordinates), currentPlate);
+  await runPlaterEdit((plater) => plater.setPosition(target.object, target.instance, axis, value, coordinates));
 }
 
 /** "Add instance" / "Remove instance" (Plater::increase_instances / decrease_instances, Plater.cpp:19289-19364). */
 export async function changeInstances(object: number, more: boolean) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  applyLayout(await (more ? plater!.increaseInstances(object) : plater!.decreaseInstances(object)), currentPlate);
+  await runPlaterEdit((plater) => (more ? plater.increaseInstances(object) : plater.decreaseInstances(object)));
 }
 
 /** "Delete" of one instance (Plater::remove_selected → ObjectList::del_subobject_from_object, GUI_ObjectList.cpp:2998-3073); the selection clears. */
 export async function deleteInstance(object: number, instance: number) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  const layout = await plater!.deleteInstance(object, instance);
-  useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] });
-  applyLayout(layout, currentPlate);
+  await runPlaterEdit((plater) => plater.deleteInstance(object, instance), {
+    beforeApply: () => useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] }),
+  });
 }
 
 /** The object menu's "Delete" (Plater::priv::delete_object_from_model, Plater.cpp:10750-10791); the selection clears. */
 export async function deleteObject(object: number) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  const layout = await plater!.deleteObject(object);
-  useApp.setState({ selectedObject: null });
-  applyLayout(layout, currentPlate);
+  await runPlaterEdit((plater) => plater.deleteObject(object), {
+    beforeApply: () => useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] }),
+  });
 }
 
 /** The object menu's "Center" (Plater::center_selection). */
 export async function centerObject(object: number) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  applyLayout(await plater!.centerObject(object), currentPlate);
+  await runPlaterEdit((plater) => plater.centerObject(object));
 }
 
 /** The multi-selection menu's "Center" (Plater::center_selection): one shared displacement over the selected objects. */
 export async function centerObjects(objects: readonly number[]) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  applyLayout(await plater!.centerObjects(objects), currentPlate);
+  await runPlaterEdit((plater) => plater.centerObjects(objects));
 }
 
 /** The multi-selection menu's "Align/Distribute" align items (`append_menu_item_align_distribute`): every selected instance shifts along the type's axis to the selection extremum (or, for the center types, the selection bbox center) of the align type. The Move gizmo panel's plate mode passes "plate": every selected instance shifts by the one shared displacement to the holding plate's box (`align_parent`, `GLGizmoAlignment.cpp:664-691`). */
@@ -205,9 +234,7 @@ async function alignObjects(
   objects: readonly number[],
   parent: "selection" | "plate" = "selection",
 ) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  applyLayout(await plater!.align(alignType, objects, parent), currentPlate);
+  await runPlaterEdit((plater) => plater.align(alignType, objects, parent));
 }
 
 /** The menu's "Align left" (-X): the smallest left over the selection. */
@@ -257,9 +284,7 @@ export async function alignTop(objects: readonly number[]) {
 
 /** The multi-selection menu's "Align/Distribute" distribute items (`append_menu_item_align_distribute`): the interior selected instances shift to equally spaced bbox centers on the type's axis; the endpoints never move. */
 async function distributeObjects(distributeType: "x" | "y" | "z", objects: readonly number[]) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  applyLayout(await plater!.distribute(distributeType, objects), currentPlate);
+  await runPlaterEdit((plater) => plater.distribute(distributeType, objects));
 }
 
 /** The menu's "Distribute left-right" (X): equally spaced bbox centers on X, endpoints fixed. */
@@ -279,81 +304,71 @@ export async function distributeZ(objects: readonly number[]) {
 
 /** The object/instance/multi-selection menu's "Drop" over selected instances. */
 export async function dropObjects(selection: readonly InstanceKey[]) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot("Move object");
-  applyLayout(await plater!.dropObjects(selection), currentPlate);
+  await runPlaterEdit((plater) => plater.dropObjects(selection), { snapshot: "Move object" });
 }
 
 /** The Edit menu's "Delete All" (Plater::priv::delete_all_objects_from_model, Plater.cpp:10793-10822); the selection clears. */
 /** The plate menu's "Delete All" (Selection::remove_curr_plate, Selection.cpp:507-525) on plate `index`, made current first; the selection clears. */
 export async function deletePlateObjects(index: number) {
+  const initial = useApp.getState().plater;
+  if (!initial) return;
   await selectPlate(index);
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  const layout = await plater!.deletePlateObjects();
-  useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] });
-  applyLayout(layout, currentPlate);
+  if (useApp.getState().plater !== initial) return;
+  await runPlaterEdit((plater) => plater.deletePlateObjects(), {
+    beforeApply: () => useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] }),
+  });
 }
 
 export async function deleteAllObjects() {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  const layout = await plater!.deleteAllObjects();
-  useApp.setState({ selectedObject: null });
-  applyLayout(layout, currentPlate);
+  await runPlaterEdit((plater) => plater.deleteAllObjects(), {
+    beforeApply: () => useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] }),
+  });
 }
 
 /** "Set number of instances" (Plater::set_number_of_copies, Plater.cpp:19386-19406); 0 can remove the object. */
 export async function setNumberOfCopies(object: number, num: number) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  const layout = await plater!.setNumberOfCopies(object, num);
-  if (!layout.objects.some(({ id }) => id === useApp.getState().selectedObject))
-    useApp.setState({ selectedObject: null });
-  applyLayout(layout, currentPlate);
+  await runPlaterEdit((plater) => plater.setNumberOfCopies(object, num), {
+    beforeApply: (layout) => {
+      if (!layout.objects.some(({ id }) => id === useApp.getState().selectedObject))
+        useApp.setState({ selectedObject: null });
+    },
+  });
 }
 
 /** The object menu's "Mirror" along an axis (Plater::mirror). */
 export async function mirrorInstance(target: InstanceRef, axis: 0 | 1 | 2) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  applyLayout(await plater!.mirror(target.object, target.instance, axis), currentPlate);
+  await runPlaterEdit((plater) => plater.mirror(target.object, target.instance, axis));
 }
 
 /** The object menu's "Scale to build volume" (Plater::scale_selection_to_fit_print_volume). */
 export async function scaleToFit(target: InstanceRef) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  applyLayout(await plater!.scaleToFit(target.object, target.instance), currentPlate);
+  await runPlaterEdit((plater) => plater.scaleToFit(target.object, target.instance));
 }
 
 /** A Scale field edit in percent (GizmoObjectManipulation::change_scale_value). */
 export async function setInstanceScale(target: InstanceRef, edit: ScaleEdit, coordinates: CoordinateType = "world") {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  applyLayout(await plater!.setScale(target.object, target.instance, edit, coordinates), currentPlate);
+  await runPlaterEdit((plater) => plater.setScale(target.object, target.instance, edit, coordinates));
 }
 
 /** A Size field edit in millimetres (GizmoObjectManipulation::change_size_value). */
 export async function setInstanceSize(target: InstanceRef, edit: ScaleEdit, coordinates: CoordinateType = "world") {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  applyLayout(await plater!.setSize(target.object, target.instance, edit, coordinates), currentPlate);
+  await runPlaterEdit((plater) => plater.setSize(target.object, target.instance, edit, coordinates));
 }
 
 /** `reset_scale_value` (GizmoObjectManipulation.cpp:609-616): one snapshot, then the three Scale axes set to 100. */
 export async function resetInstanceScale(target: InstanceRef, uniform: boolean, coordinates: CoordinateType = "world") {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot("Reset scale");
-  let layout: PlaterLayout | null = null;
-  for (const axis of [0, 1, 2] as const)
-    layout = await plater!.setScale(target.object, target.instance, { axis, value: 100, uniform }, coordinates);
-  if (layout) applyLayout(layout, currentPlate);
+  await runPlaterEdit(
+    async (plater) => {
+      let layout: PlaterLayout | null = null;
+      for (const axis of [0, 1, 2] as const)
+        layout = await plater.setScale(target.object, target.instance, { axis, value: 100, uniform }, coordinates);
+      return layout;
+    },
+    { snapshot: "Reset scale" },
+  );
 }
 
 /** An absolute rotation field edit in degrees (GizmoObjectManipulation::change_absolute_rotation_value). */
 export async function setInstanceRotation(target: InstanceRef, axis: 0 | 1 | 2, degrees: number) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  applyLayout(await plater!.setAbsoluteRotation(target.object, target.instance, axis, degrees), currentPlate);
+  await runPlaterEdit((plater) => plater.setAbsoluteRotation(target.object, target.instance, axis, degrees));
 }
