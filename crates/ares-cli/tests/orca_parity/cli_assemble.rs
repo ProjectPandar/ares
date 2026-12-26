@@ -30,6 +30,8 @@ mod list_overflow;
 mod list_plate_params;
 #[path = "cli_assemble/mixed_info.rs"]
 mod mixed_info;
+#[path = "cli_assemble/multifilament_export.rs"]
+mod multifilament_export;
 #[path = "cli_assemble/ordinary_arrange_modifiers.rs"]
 mod ordinary_arrange_modifiers;
 #[path = "cli_assemble/out_of_range_export.rs"]
