@@ -9,6 +9,8 @@ mod convert;
 #[cfg(feature = "ares-core-convert")]
 #[path = "filament_legend.rs"]
 mod filament_legend;
+#[path = "joints_bias_and_palettes.rs"]
+mod joints_bias_and_palettes;
 #[path = "layer_lookup_and_duration.rs"]
 mod layer_lookup_and_duration;
 #[path = "translucent_and_dim_layers.rs"]
