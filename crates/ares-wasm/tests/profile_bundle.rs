@@ -121,3 +121,23 @@ fn preset_catalog_single_buffer_preserves_interleaved_vendors_and_imports() {
     assert!(from_raw.process_name_taken("Proc A"));
     from_raw.load_preset_bundle_json().unwrap();
 }
+
+#[test]
+fn preset_catalog_from_json_with_bom_supports_subsequent_mutations() {
+    let import_a =
+        br#"{"type":"process","name":"Proc BOM","print_settings_id":"Proc BOM","version":"1.0.0.0"}"#;
+    let vendor_a = br#"{"id":"VBom","index":{"name":"VBom"},"files":{}}"#;
+
+    let mut with_vendor =
+        ares_wasm::PresetCatalog::from_json_str("\u{feff}{\"vendors\":[],\"imports\":[]}".into())
+            .unwrap();
+    with_vendor.add_vendor_json(vendor_a).unwrap();
+    with_vendor.load_preset_bundle_json().unwrap();
+
+    let mut with_import =
+        ares_wasm::PresetCatalog::from_json_str("\u{feff}{\"vendors\":[],\"imports\":[]}".into())
+            .unwrap();
+    with_import.add_import_json(import_a, "bom.json").unwrap();
+    assert!(with_import.process_name_taken("Proc BOM"));
+    with_import.load_preset_bundle_json().unwrap();
+}
