@@ -1,5 +1,8 @@
 //! SeamPlacer candidate scoring and sharp-corner placement on a rotated object.
 
+#[path = "aligned_seam_rotated_object/enforcer.rs"]
+mod enforcer;
+
 use std::{fs, path::Path};
 
 #[tokio::test]
