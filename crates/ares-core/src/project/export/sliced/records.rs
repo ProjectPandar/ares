@@ -7,6 +7,7 @@ use crate::{SliceError, SlicedArchive};
 pub(super) fn check_instances(
     archive: &SlicedArchive,
     model: &SavedModel,
+    full_saved_cli_slice: bool,
 ) -> Result<(), SliceError> {
     let mismatch = || invalid("captured plate does not match model objects");
     let mut counts = vec![0; model.objects.len()];
@@ -15,6 +16,14 @@ pub(super) fn check_instances(
     }
     for instance in archive.plate_instances.iter().filter(|i| i.skipped) {
         *counts.get_mut(instance.model_index).ok_or_else(mismatch)? += 1;
+    }
+    if !full_saved_cli_slice && archive.plate_instances.is_empty() {
+        // Plain 3MF / direct STL with arrange disabled omits plate instances
+        // (OrcaSlicer.cpp:4699) so <model_instance> is not emitted.
+        if counts.contains(&0) {
+            return Err(mismatch());
+        }
+        return Ok(());
     }
     let mut expected = vec![0; model.objects.len()];
     let mut previous = None;
