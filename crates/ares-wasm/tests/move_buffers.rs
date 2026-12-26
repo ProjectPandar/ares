@@ -58,7 +58,9 @@ fn processed_buffers_preserve_ids_and_owned_data() {
     assert_eq!(&values[..3], &[0.0; 3]);
     assert_eq!(&values[16..19], &[1.0, 2.0, 3.0]);
     assert_eq!(values[10], 0.0);
+    assert_eq!(values[12], 7.0);
     assert_eq!(values[26], 7.0);
+    assert_eq!(values[28], 7.0);
     assert_eq!(vertices.take_tool_colors(), [255, 48, 48]);
     assert_eq!(vertices.take_color_print_colors(), [255, 48, 48]);
     let mut empty = output.take_moves();

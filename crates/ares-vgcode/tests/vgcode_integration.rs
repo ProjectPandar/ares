@@ -9,5 +9,7 @@ mod convert;
 #[cfg(feature = "ares-core-convert")]
 #[path = "filament_legend.rs"]
 mod filament_legend;
+#[path = "layer_lookup_and_duration.rs"]
+mod layer_lookup_and_duration;
 #[path = "visibility_equivalence.rs"]
 mod visibility_equivalence;

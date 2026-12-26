@@ -83,10 +83,11 @@ fn path_starts_use_previous_position_and_zero_time() {
         assert_eq!(data.vertices[index].times, [0.0; 2]);
     }
     assert_eq!(data.vertices[9].move_type, MoveType::Retract);
+    // LibVGCodeWrapper.cpp:259-277 renumbers distinct layer_ids consecutively from 0.
     let v = &data.vertices[1];
     assert_eq!(
         (v.gcode_id, v.layer_id, v.extruder_id, v.color_id),
-        (16777217, 2, 1, 3)
+        (16777217, 0, 1, 3)
     );
     assert_eq!(
         (v.width, v.height, v.feedrate, v.fan_speed, v.temperature),
