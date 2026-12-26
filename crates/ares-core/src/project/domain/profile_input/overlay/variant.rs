@@ -16,6 +16,7 @@ struct Slot<'a> {
 pub(super) struct SparseVariants<'a> {
     slots: Vec<Slot<'a>>,
     length: usize,
+    missing_default_len: usize,
 }
 
 struct SlotRange {
@@ -32,7 +33,15 @@ impl<'a> SparseVariants<'a> {
         slots: FilamentSlots<'_>,
     ) -> Self {
         let old_len = variant_strings(embedded.get("filament_extruder_variant")).len();
-        let (starts, counts, total) = variant_ranges(embedded, filament_count);
+        let ids = resolved_self_index(embedded, filament_count);
+        // OrcaSlicer.cpp:3516-3546 regenerates invalid filament_self_index to
+        // 1..=filament_count before PrintConfig.cpp:11402-11428 expands defaults.
+        let missing_default_len = if filament_count > 0 && ids.len() > filament_count {
+            ids.len()
+        } else {
+            1
+        };
+        let (starts, counts, total) = variant_ranges(&ids, filament_count);
         let mut entries = Vec::with_capacity(filament_count);
         let mut new_total = 0;
         for slot in 0..filament_count {
@@ -49,6 +58,7 @@ impl<'a> SparseVariants<'a> {
         Self {
             slots: entries,
             length,
+            missing_default_len,
         }
     }
 
@@ -69,7 +79,7 @@ impl<'a> SparseVariants<'a> {
             .iter()
             .any(|slot| slot.loaded.is_some_and(|loaded| loaded.contains_key(key)))
         {
-            vec![Self::default_value(key); Self::missing_default_len(embedded)]
+            vec![Self::default_value(key); self.missing_default_len]
         } else {
             Vec::new()
         };
@@ -99,26 +109,6 @@ impl<'a> SparseVariants<'a> {
                     .collect()
             })
             .unwrap_or_default()
-    }
-
-    fn missing_default_len(embedded: &ProjectSettingsRaw) -> usize {
-        let Some(value) = embedded.get("filament_self_index") else {
-            return 1;
-        };
-        let Some(ids) = (0..value.len())
-            .map(|index| value.element(index)?.token()?.parse::<i64>().ok())
-            .collect::<Option<Vec<_>>>()
-        else {
-            return 1;
-        };
-        let Some(maximum) = ids.iter().copied().max() else {
-            return 1;
-        };
-        if maximum > 0 && maximum < ids.len() as i64 {
-            ids.len()
-        } else {
-            1
-        }
     }
 
     fn default_value(key: &str) -> RawConfigValue {
@@ -248,11 +238,8 @@ impl<'a> SparseVariants<'a> {
     }
 }
 
-fn variant_ranges(
-    embedded: &ProjectSettingsRaw,
-    filament_count: usize,
-) -> (Vec<usize>, Vec<usize>, usize) {
-    let mut ids = embedded
+fn resolved_self_index(embedded: &ProjectSettingsRaw, filament_count: usize) -> Vec<i32> {
+    let ids = embedded
         .get("filament_self_index")
         .into_iter()
         .flat_map(|ids| (0..ids.len()).filter_map(|index| ids.element(index)))
@@ -260,10 +247,14 @@ fn variant_ranges(
         .collect::<Vec<_>>();
     let max = ids.iter().copied().max().unwrap_or(0);
     let min = ids.iter().copied().min().unwrap_or(1);
-    let valid = ids.len() >= filament_count && max == filament_count as i32 && min >= 1;
-    if !valid {
-        ids = (1..=filament_count as i32).collect();
+    if ids.len() >= filament_count && max == filament_count as i32 && min >= 1 {
+        ids
+    } else {
+        (1..=filament_count as i32).collect()
     }
+}
+
+fn variant_ranges(ids: &[i32], filament_count: usize) -> (Vec<usize>, Vec<usize>, usize) {
     let mut starts = vec![0usize; filament_count];
     let mut counts = vec![1usize; filament_count];
     let mut current = 0i32;
