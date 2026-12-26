@@ -77,11 +77,9 @@ pub(in crate::project_slice) fn postprocess_candidate_bridge(
             let total_fill_area = clip_clipper_polygons_with_subject_bbox(total_fill_area, bounds);
             bridging_area = intersection_polygons_paths(&bridging_area, &total_fill_area)?;
         }
-        if !bridging_area.is_empty() && !total_top_area.is_empty() {
+        if !bridging_area.is_empty() {
             let total_top_area = clip_clipper_polygons_with_subject_bbox(total_top_area, bounds);
-            if !total_top_area.is_empty() {
-                bridging_area = difference_polygons_paths(&bridging_area, &total_top_area)?;
-            }
+            bridging_area = difference_polygons_paths(&bridging_area, &total_top_area)?;
         }
         if bridging_area.is_empty() || expansion_area.is_empty() {
             expansion_area
