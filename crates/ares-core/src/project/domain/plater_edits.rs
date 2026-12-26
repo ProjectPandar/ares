@@ -218,6 +218,22 @@ impl Project {
                     metadata: Vec::new(),
                     model_instances: Vec::new(),
                 });
+            // PartPlate.cpp:6792,8434: renumber surviving plates' plater_id after compaction.
+            let id_text = id.to_string();
+            if let Some(entry) = settings
+                .metadata
+                .iter_mut()
+                .find(|item| item.key == "plater_id")
+            {
+                entry.value = id_text;
+            } else {
+                settings
+                    .metadata
+                    .push(crate::project::model_settings::Metadata {
+                        key: "plater_id".to_owned(),
+                        value: id_text,
+                    });
+            }
             if let Some(grouping) = &plate.grouping {
                 grouping.apply(&mut settings.metadata);
             }

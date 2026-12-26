@@ -177,7 +177,7 @@ pub(in crate::project_slice::gcode_emit) fn z_feedrate_at(state: &EmitState, z: 
     } else if state.on_first_layer {
         state.options.first_layer_travel_feedrate
     } else {
-        state.travel_feedrate
+        state.options.travel_feedrate
     }
 }
 

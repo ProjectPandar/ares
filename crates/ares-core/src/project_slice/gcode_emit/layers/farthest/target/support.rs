@@ -6,48 +6,26 @@ pub(super) fn tools(
     traversal: &PreparedPostClassicTraversal,
     object: usize,
     support: Option<&InstalledSupportLayer>,
-    raft: Option<&OrderedExtrusionLayer>,
     tools: &LayerTools,
 ) -> Vec<(usize, ExtrusionRole)> {
-    let options = super::super::super::super::tool_ordering::object_options(traversal, object);
-    if let Some(layer) = support {
-        return super::super::super::tool_buckets::support::selectors(
-            layer.support_fills.iter().map(|entity| entity.role()),
-            options,
-            traversal,
-            &tools.extruders,
-            [
-                tools.wiping.support_tool(object, false),
-                tools.wiping.support_tool(object, true),
-            ],
-        );
-    }
-    let Some(layer) = raft else {
+    let Some(layer) = support else {
         return Vec::new();
     };
-    let mut role = ExtrusionRole::None;
-    raft_paths(layer, &mut |_, next, _, _| {
-        role = if role == ExtrusionRole::None || role == next {
-            next
-        } else {
-            ExtrusionRole::Mixed
-        };
-    });
     super::super::super::tool_buckets::support::selectors(
-        std::iter::once(role),
-        options,
+        layer.support_fills.iter().map(|entity| entity.role()),
+        super::super::super::super::tool_ordering::object_options(traversal, object),
         traversal,
         &tools.extruders,
-        [None; 2],
+        [
+            tools.wiping.support_tool(object, false),
+            tools.wiping.support_tool(object, true),
+        ],
     )
 }
 
 pub(super) fn collect(
     maximum: &mut Maximum,
-    (support, raft): (
-        Option<&InstalledSupportLayer>,
-        Option<&OrderedExtrusionLayer>,
-    ),
+    support: Option<&InstalledSupportLayer>,
     tools: &[(usize, ExtrusionRole)],
     (object, copy, shift): Placement,
 ) {
@@ -81,29 +59,6 @@ pub(super) fn collect(
         for entity in &layer.support_fills {
             entity.for_each_path(&mut |path| {
                 collect(&path.polyline, path.role, 0, leaf);
-                leaf += 1;
-            });
-        }
-    }
-    if let Some(layer) = raft {
-        raft_paths(layer, &mut collect);
-    }
-}
-
-fn raft_paths(
-    layer: &OrderedExtrusionLayer,
-    visit: &mut impl FnMut(&Polyline3, ExtrusionRole, usize, usize),
-) {
-    for island in &layer.islands {
-        let mut previous = None;
-        let mut leaf = 0;
-        for (entity, &collection) in island.entities.iter().zip(&island.infill_collections) {
-            if previous != Some(collection) {
-                previous = Some(collection);
-                leaf = 0;
-            }
-            visit_fill(entity, &mut |polyline, role| {
-                visit(polyline, role, collection, leaf);
                 leaf += 1;
             });
         }

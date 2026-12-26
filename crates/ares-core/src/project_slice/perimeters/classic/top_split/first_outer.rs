@@ -1,8 +1,9 @@
 use crate::{
     SliceError,
     geometry::{
-        CoordinateScale, ExPolygon, JoinType, ThickPolyline, difference_ex_polygons, medial_axis,
-        offset_expolygon, offset_expolygons_paths, offset2_ex, opening_ex,
+        CoordinateScale, ExPolygon, JoinType, ThickPolyline, difference_ex_polygons,
+        keep_largest_contour_only, medial_axis, offset_expolygon, offset_expolygons_paths,
+        offset2_ex, opening_ex,
     },
 };
 
@@ -69,6 +70,14 @@ pub(super) fn apply(
         }
     }
 
+    if record.spiral_mode && (normal.len() > 1 || smaller.len() > 1) {
+        keep_largest_contour_only(&mut normal);
+        if normal.is_empty() {
+            keep_largest_contour_only(&mut smaller);
+        } else {
+            smaller.clear();
+        }
+    }
     Ok(FirstOuterOffset {
         normal,
         smaller,

@@ -156,12 +156,11 @@ impl ObjectTargets {
             let support_layer = entry
                 .support_layer
                 .map(|index| &views.support[object][index]);
-            let raft_layer = entry.raft_layer.map(|index| &views.raft[object][index]);
-            let support_tools = support::tools(traversal, object, support_layer, raft_layer, tools);
+            let support_tools = support::tools(traversal, object, support_layer, tools);
             for (copy, instance) in views.instances[object].iter().enumerate() {
                 support::collect(
                     &mut maxima.fallback,
-                    (support_layer, raft_layer),
+                    support_layer,
                     &support_tools,
                     (object, copy, instance.shift),
                 );

@@ -29,7 +29,7 @@ pub(super) fn prelude_record(
     let external_width = flow_coord(scale, record.ext_perimeter_flow.width)?;
     let external_spacing = flow_coord(scale, record.ext_perimeter_flow.spacing)?;
     Ok(ClassicPreludeRecord {
-        spiral_mode: false,
+        spiral_mode: record.spiral_mode,
         perimeter_width: flow_coord(scale, record.perimeter_flow.width)?,
         perimeter_spacing: spacing,
         external_width,

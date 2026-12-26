@@ -9,7 +9,6 @@ use crate::{
             entity_collections::ExtrusionEntity, gap_extrusion::GapFillEntity,
             materialize::Polyline3, traversal::PostClassicTraversalPrintObject,
         },
-        raft::RaftLayerPlan,
         support_material::InstalledSupportLayer,
     },
 };
@@ -35,18 +34,8 @@ pub(super) fn object(
     layers.iter().zip(physical).map(build_one).collect()
 }
 
-pub(super) fn support(
-    layers: &[InstalledSupportLayer],
-    raft: Option<(&[RaftLayerPlan], &[OrderedExtrusionLayer])>,
-) -> Vec<Layer> {
+pub(super) fn support(layers: &[InstalledSupportLayer]) -> Vec<Layer> {
     let mut output = Vec::new();
-    if let Some((plans, layers)) = raft {
-        for (plan, layer) in plans.iter().zip(layers) {
-            let mut target = Layer::new((plan.z.print_z - plan.height_mm) as f32);
-            ordered(&mut target, layer);
-            output.push(target);
-        }
-    }
     for layer in layers {
         let mut target = Layer::new((layer.print_z - layer.height) as f32);
         for entity in &layer.support_fills {

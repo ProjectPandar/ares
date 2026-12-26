@@ -82,7 +82,6 @@ fn last_prescan_ordering(
             traversal,
             &prepared.objects,
             &prepared.support_layers,
-            schedule.raft.as_ref(),
             OrderingScope::ObjectPrescan {
                 object,
                 seed_extruder,
