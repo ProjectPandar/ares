@@ -99,23 +99,7 @@ impl Parser<'_> {
         self.index += 1;
         let right = self.parse_add()?;
         let result = if matches!(comparison, Token::RegexMatch | Token::RegexNotMatch) {
-            // `regex_op` (`PlaceholderParser.cpp:754-759`) rejects a deferred subject.
-            self.reject_deferred(&[&left])?;
-            let matched =
-                match regex_is_match(&right.value.as_string(), left.value.as_string().as_bytes()) {
-                    Ok(matched) => matched,
-                    // Suppressed (inactive) branch: `regex_op` no-ops while
-                    // skipping (`PlaceholderParser.cpp:687-691`).
-                    Err(_) if self.suppressed > 0 => {
-                        return Ok(Operand::plain(Value::Bool(false), left.start));
-                    }
-                    Err(error) => return Err(format!("invalid regex: {error}")),
-                };
-            if comparison == Token::RegexMatch {
-                matched
-            } else {
-                !matched
-            }
+            self.regex_compare(&left, &right, comparison)?
         } else {
             // `compare_op` (`PlaceholderParser.cpp:628-629`) rejects deferred operands.
             self.reject_deferred(&[&left, &right])?;
@@ -130,6 +114,37 @@ impl Parser<'_> {
             }
         };
         Ok(Operand::plain(Value::Bool(result), left.start))
+    }
+
+    fn regex_compare(
+        &mut self,
+        left: &Operand,
+        right: &Operand,
+        comparison: Token,
+    ) -> Result<bool, String> {
+        // `regex_op` (`PlaceholderParser.cpp:754-782`) rejects a deferred or non-string subject.
+        self.reject_deferred(&[left])?;
+        let Value::String(subject) = &left.value else {
+            if self.suppressed > 0 {
+                return Ok(false);
+            }
+            return Err(self.fail((
+                left.start,
+                "Left hand side of a regex match must be a string.",
+            )));
+        };
+        let matched = match regex_is_match(&right.value.as_string(), subject.as_bytes()) {
+            Ok(matched) => matched,
+            // Suppressed (inactive) branch: `regex_op` no-ops while
+            // skipping (`PlaceholderParser.cpp:687-691`).
+            Err(_) if self.suppressed > 0 => return Ok(false),
+            Err(error) => return Err(format!("invalid regex: {error}")),
+        };
+        Ok(if comparison == Token::RegexMatch {
+            matched
+        } else {
+            !matched
+        })
     }
 
     fn parse_add(&mut self) -> Result<Operand, String> {
