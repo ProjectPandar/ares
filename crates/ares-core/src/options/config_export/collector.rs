@@ -36,7 +36,15 @@ fn collect_config_entries_mode(
     allow_int_sentinel: bool,
 ) -> Result<Vec<ConfigEntry>, ConfigValueError> {
     let mut entries = Vec::with_capacity(650);
-    let active_count = Some(settings.filament.gcode.filament_diameter.0.len());
+    let active_count = Some(
+        settings
+            .filament
+            .gcode
+            .filament_diameter
+            .0
+            .len()
+            .max(settings.project.preset.filament_settings_id.0.len()),
+    );
     append_group(&settings.printer, &mut entries, None, allow_int_sentinel)?;
     append_group(&settings.process, &mut entries, None, allow_int_sentinel)?;
     // OrcaSlicer.cpp:3715-3729 routes filament predicates into expression groups;
