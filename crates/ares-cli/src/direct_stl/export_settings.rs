@@ -53,7 +53,7 @@ pub(super) fn admit_export_input(args: &DirectSliceArgs) -> bool {
             .all(|input| crate::input_extension(input).as_deref() == Some("stl"))
 }
 
-pub(super) fn reject_stdout_conflicts(
+pub(crate) fn reject_stdout_conflicts(
     destination: &Path,
     args: &DirectSliceArgs,
     _output: &Path,
@@ -63,6 +63,7 @@ pub(super) fn reject_stdout_conflicts(
         && let Some((_, flag)) = [
             (args.selection.is_some(), "slice"),
             (args.strict_present(), "strict"),
+            (args.repetitions.is_some(), "repetitions"),
             (args.convert_unit, "convert-unit"),
             (args.arrange.requested(), "arrange"),
         ]
@@ -87,6 +88,7 @@ pub(super) fn early_route(
     let Some(destination) = args.export_settings.clone() else {
         return Ok(false);
     };
+    reject_stdout_conflicts(&destination, args, output)?;
     let saved_input = (args.inputs.len() == 1).then(|| args.inputs[0].clone());
     if let Some(input) = saved_input.as_deref()
         && args.selection.is_none()
@@ -100,6 +102,5 @@ pub(super) fn early_route(
         crate::settings_export::run((input, &destination), args, &overrides, warnings, admission)?;
         return Ok(true);
     }
-    reject_stdout_conflicts(&destination, args, output)?;
     Ok(false)
 }

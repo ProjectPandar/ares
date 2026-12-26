@@ -186,6 +186,8 @@ pub(super) fn run(
     )?;
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
+    crate::direct_stl::repetitions::admit(args, &report)
+        .map_err(|failure| failure.with_upward_report(upward.clone()))?;
     write(destination, &json)?;
     #[cfg(target_os = "linux")]
     crate::result_json::write_action_result(
