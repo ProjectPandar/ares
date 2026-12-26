@@ -8,6 +8,8 @@ use crate::{artifacts, load_settings_cli::preset_files, runner::OrcaRunner};
 
 #[path = "direct_stl_slice/amf_import.rs"]
 mod amf_import;
+#[path = "direct_stl_slice/cli_repair_non_stl.rs"]
+mod cli_repair_non_stl;
 #[path = "direct_stl_slice/drc_import.rs"]
 mod drc_import;
 #[path = "direct_stl_slice/empty_first_slice_raft.rs"]
