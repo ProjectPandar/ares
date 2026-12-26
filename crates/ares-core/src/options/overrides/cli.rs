@@ -99,6 +99,8 @@ impl ConfigOverrides {
                 cli_error: None,
             },
         );
+        self.cli_print_option_keys
+            .insert("filament_colour".to_owned());
         self
     }
 
