@@ -155,7 +155,7 @@ impl PlaterSession {
         size: (i32, i32),
         height: i32,
     ) -> Self {
-        let plates = project
+        let mut plates = project
             .plates()
             .iter()
             .map(|plate| {
@@ -166,6 +166,11 @@ impl PlaterSession {
                     .collect::<BTreeSet<_>>()
             })
             .collect::<Vec<_>>();
+        // `PartPlateList::init` (`PartPlate.cpp:5979-6007`) and `load_from_3mf_structure`
+        // (`PartPlate.cpp:8541-8545`): a 3MF without saved plates keeps the initial empty plate.
+        if plates.is_empty() {
+            plates.push(BTreeSet::new());
+        }
         let shape = crate::project::plate_bounds::shape(project.settings());
         let mut plates = PlateList::new(plates, size, height, shape);
         let loaded_instances = project

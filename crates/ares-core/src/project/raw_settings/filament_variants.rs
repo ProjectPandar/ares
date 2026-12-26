@@ -146,13 +146,20 @@ impl ProjectSettingsRaw {
             || min_self_index < 1
             || max_self_index < count_i64
             || length < count;
-        if !regenerated {
-            return;
+        if regenerated {
+            let indices = (1..=count)
+                .map(|index| index.to_string())
+                .collect::<Vec<_>>();
+            self.insert_strings("filament_self_index", &indices);
         }
-        let indices = (1..=count)
-            .map(|index| index.to_string())
-            .collect::<Vec<_>>();
-        self.insert_strings("filament_self_index", &indices);
+        // OrcaSlicer.cpp:3836-3846: when `filament_extruder_variant` is present
+        // and no filament slots exist (`filament_count == 0`), the trailing resize
+        // fills every variant entry with 1.
+        if count == 0 && self.get("filament_extruder_variant").is_some() {
+            let variant_count = self.decoded_vector_len("filament_extruder_variant");
+            let indices = vec!["1".to_owned(); variant_count];
+            self.insert_strings("filament_self_index", &indices);
+        }
     }
 
     /// `PresetBundle::load_config_file_config` (`PresetBundle.cpp:6230-6237`):
