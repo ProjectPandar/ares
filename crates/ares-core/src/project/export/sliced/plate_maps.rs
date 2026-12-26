@@ -9,7 +9,9 @@ pub(super) fn plate_maps(
 ) -> PlateMaps {
     use super::super::map_values;
     let mut maps = record.map(|p| p.maps.clone()).unwrap_or_default();
-    if preserve {
+    // Single-extruder exports keep the saved/fallback map; multi-extruder manual
+    // plates keep their stored `filament_maps` (`OrcaSlicer.cpp:6785-6867,7120-7130`).
+    if preserve && (archive.extruder_count <= 1 || maps.0.is_none()) {
         maps.0 = Some(filament_map.to_vec());
     }
     if archive.extruder_count > 1 {

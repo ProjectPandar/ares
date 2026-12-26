@@ -250,9 +250,10 @@ pub enum SliceError {
     MixedFilamentInvalid {
         plate_index: u32,
     },
-    /// `OrcaSlicer.cpp:6880-6888`: a filament cannot be mapped under manual mode.
+    /// `OrcaSlicer.cpp:6763,6885`: a filament cannot be mapped under auto or manual mode.
     FilamentCanNotMap {
         plate_index: u32,
+        auto_mode: bool,
     },
     /// `Slic3r::CanceledException` (`PrintBase.hpp:47-51`): cooperative cancellation
     /// requested through [`crate::CancelToken::cancel`].

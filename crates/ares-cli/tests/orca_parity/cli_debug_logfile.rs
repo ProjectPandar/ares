@@ -8,6 +8,10 @@ use crate::{artifacts, native_wall_clock::result_comparison_bytes, runner::OrcaR
 mod all_plates_template;
 #[path = "cli_debug_logfile/early_refusal.rs"]
 mod early_refusal;
+#[path = "cli_debug_logfile/export_failure_logs.rs"]
+mod export_failure_logs;
+#[path = "cli_debug_logfile/export_slicing_error.rs"]
+mod export_slicing_error;
 #[path = "cli_debug_logfile/hybrid.rs"]
 mod hybrid;
 #[path = "cli_debug_logfile/invalid_tool.rs"]

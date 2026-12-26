@@ -2,12 +2,7 @@ mod preset;
 mod refresh;
 mod vendor;
 
-use std::{
-    ffi::OsString,
-    fmt, fs,
-    io::Write,
-    path::{Path, PathBuf},
-};
+use std::{ffi::OsString, fmt, fs, io::Write, path::Path};
 
 #[derive(clap::Args)]
 pub(crate) struct DiagnosticLog {
@@ -120,9 +115,24 @@ impl DiagnosticLog {
             | SliceError::LayeredPrintCollision { message, .. } => {
                 self.error(format_args!("got error when validate: {message}"));
             }
-            SliceError::Slicing { .. }
-            | SliceError::CustomGCode { .. }
-            | SliceError::FilamentHeadGrouping { .. } => {
+            SliceError::CustomGCode { .. } => {
+                // Native has opened the temporary file before checking placeholders
+                // (GCode.cpp:2911–2916,2963–2968). Keep the existing export failure on I/O errors.
+                let _ = crate::gcode_file_sink::prepare_parent(directory, Some(self));
+                self.error(format_args!(
+                    "found slicing or export error for partplate {plate}"
+                ));
+            }
+            SliceError::Slicing { message, .. } => {
+                // GCode.cpp:2905–2910 creates the parent before GCode.cpp:8297 checks matrix size.
+                if message == "Flush volumes matrix do not match to the correct size!" {
+                    let _ = crate::gcode_file_sink::prepare_parent(directory, Some(self));
+                }
+                self.error(format_args!(
+                    "found slicing or export error for partplate {plate}"
+                ));
+            }
+            SliceError::FilamentHeadGrouping { .. } => {
                 // OrcaSlicer.cpp:7280–7285: caught slicing exceptions log the per-plate
                 // failure before ex.what() reaches stderr.
                 self.error(format_args!(
@@ -199,6 +209,16 @@ impl DiagnosticLog {
             SliceError::FlowSpacing(_) => {
                 self.error(format_args!(
                     "found slicing or export error for partplate {plate}"
+                ));
+            }
+            SliceError::FilamentCanNotMap {
+                plate_index,
+                auto_mode,
+            } => {
+                // OrcaSlicer.cpp:6763,6885 logs the mapping mode before CLI_FILAMENT_CAN_NOT_MAP.
+                let mode = if *auto_mode { "auto" } else { "manual" };
+                self.error(format_args!(
+                    "plate {plate_index} : some filaments can not be mapped under {mode} mode for multi extruder printer "
                 ));
             }
             _ => self.volume_error(plate, error),
@@ -317,6 +337,9 @@ impl DiagnosticLog {
             SliceError::EmptyVolumeBeforeApply | SliceError::EmptyVolumeAfterUnrotatedArrange { .. } => self.error(format_args!(
                 "plate {plate}: Nothing to be sliced, Either the print is empty or no object is fully inside the print volume before apply."
             )),
+            SliceError::NoSuitableObjects(reason) if reason == SliceError::EMPTY_PLATE_REASON => self.error(format_args!(
+                "plate {plate}: Nothing to be sliced, Either the print is empty or no object is fully inside the print volume after apply."
+            )),
             _ => {}
         }
     }
@@ -347,46 +370,8 @@ impl DiagnosticLog {
     }
 }
 
-fn settings_backup_path() -> PathBuf {
-    let mut path = std::env::temp_dir();
-    #[cfg(target_os = "linux")]
-    let uid = unsafe { libc::getuid() };
-    #[cfg(not(target_os = "linux"))]
-    let uid = 0;
-    path.push(format!("orcaslicer_{uid}"));
-    path.push("orcaslicer_model");
-    #[cfg(target_os = "linux")]
-    let (day, month, mday, hour, minute, second) = {
-        const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-        const MONTHS: [&str; 12] = [
-            "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-        ];
-        let now = unsafe { libc::time(std::ptr::null_mut()) };
-        let mut tm = unsafe { std::mem::zeroed::<libc::tm>() };
-        let ok = unsafe { !libc::localtime_r(&now, &mut tm).is_null() };
-        if ok {
-            (
-                DAYS.get(tm.tm_wday as usize).copied().unwrap_or("Sun"),
-                MONTHS.get(tm.tm_mon as usize).copied().unwrap_or("Jan"),
-                tm.tm_mday,
-                tm.tm_hour,
-                tm.tm_min,
-                tm.tm_sec,
-            )
-        } else {
-            ("Sun", "Jan", 1, 0, 0, 0)
-        }
-    };
-    #[cfg(not(target_os = "linux"))]
-    let (day, month, mday, hour, minute, second) = ("Sun", "Jan", 1, 0, 0, 0);
-    path.push(format!("{day}_{month}_{mday:02}"));
-    path.push(format!(
-        "{hour:02}_{minute:02}_{second:02}#{}#3",
-        std::process::id()
-    ));
-    path.push("_temp_3.config");
-    path
-}
+mod backup_path;
+use backup_path::settings_backup_path;
 
 /// Writes tree-support warnings to stdout in native emission order.
 pub(crate) fn tree_support_diagnostic(event: ares_core::TreeSupportDiagnostic) {
