@@ -52,6 +52,8 @@ mod partial_volume;
 mod plain_slice;
 #[path = "cli_slice_plates/plain_volume.rs"]
 mod plain_volume;
+#[path = "cli_slice_plates/plate_json_wipe_tower_id.rs"]
+mod plate_json_wipe_tower_id;
 #[path = "cli_slice_plates/process_replacement.rs"]
 mod process_replacement;
 #[path = "cli_slice_plates/saved_time_limit.rs"]
