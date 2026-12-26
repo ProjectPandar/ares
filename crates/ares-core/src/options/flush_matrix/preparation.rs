@@ -63,7 +63,7 @@ pub(crate) fn prepare(
             tokens.len()
         )));
     }
-    if let Some(grown) = prepare_palette(settings, raw)? {
+    if let Some(grown) = prepare_palette(settings, raw, context.filament_count)? {
         rebuild_matrix(settings, raw, context, overrides, grown)?;
     }
     Ok(())
@@ -72,13 +72,18 @@ pub(crate) fn prepare(
 pub(crate) fn prepare_palette(
     settings: &mut ProjectSettings,
     raw: &ProjectSettingsRaw,
+    project_filament_count: Option<usize>,
 ) -> Result<Option<bool>, SliceError> {
-    // CLI:1893,2528-2529: count selected presets, not diameter overrides.
-    let filament_count = if raw.contains_key("filament_settings_id") {
-        settings.project.preset.filament_settings_id.0.len()
-    } else {
-        0
-    };
+    // OrcaSlicer.cpp:1893,2528-2529: the project's filament count is the
+    // number of names in `filament_settings_id`, or the loaded count when
+    // the project embeds none (`three_mf` computes and hands it over).
+    let filament_count = project_filament_count.unwrap_or_else(|| {
+        if raw.contains_key("filament_settings_id") {
+            settings.project.preset.filament_settings_id.0.len()
+        } else {
+            0
+        }
+    });
     let has_palette = raw.contains_key("filament_colour");
     let mut palette_raw = ProjectSettingsRaw::default();
     // Config.cpp:323–341,1721–1741: option(key, true) clones the registered
@@ -121,7 +126,11 @@ pub(crate) fn recoloured(
         return Ok(false);
     };
     let mut settings = project.settings().clone();
-    prepare_palette(&mut settings, &project.documents().project_settings_raw)?;
+    prepare_palette(
+        &mut settings,
+        &project.documents().project_settings_raw,
+        Some(project.cli_filament_count()),
+    )?;
     let palette = &settings.filament.gcode.filament_colour.0;
     Ok(palette
         .iter()
@@ -162,9 +171,13 @@ pub(crate) fn rebuild_matrix(
             palette_count: colors.len(),
         });
     }
+    let mixed = mixed_slots(raw, overrides);
+    let is_mixed = |slot: usize| mixed.get(slot).copied().unwrap_or(false);
     let requires_dataset = support.first().is_some_and(|first| {
         (0..colors.len()).any(|from| {
-            (0..colors.len()).any(|to| from != to && !support.get(to).unwrap_or(first).0)
+            !is_mixed(from)
+                && (0..colors.len())
+                    .any(|to| from != to && !is_mixed(to) && !support.get(to).unwrap_or(first).0)
         })
     });
     // CLI `flush_multiplier` is already materialized into typed settings;
@@ -179,28 +192,33 @@ pub(crate) fn rebuild_matrix(
             .0
             .resize(new_nozzle_count, OrcaFloat(1.0));
     }
-    // A short stored type vector with a malformed supplied matrix is the
-    // scalar UB shape (`o8-x2d-scalar-flush-context`): decline reconstruction
-    // and let the downstream matrix-size authority reject the preserved
-    // matrix. A well-formed supplied matrix reconstructs with the clamped
-    // per-nozzle selector in `dataset`, matching the composed CLI context.
+    // Only a same-nozzle short stored type vector with a malformed supplied
+    // matrix is the scalar UB shape (`o8-x2d-scalar-flush-context`) when a
+    // head beyond the stored types has printer variants of its own: decline
+    // reconstruction and let the downstream matrix-size authority reject the
+    // preserved matrix. A nozzle-count change always rebuilds at
+    // `OrcaSlicer.cpp:3866`, as do printers whose extra heads have no matching
+    // variant (ARD-0129) and well-formed supplied matrices.
     let malformed_supplied = raw.contains_key("flush_volumes_matrix")
         && settings.project.print.flush_volumes_matrix.0.len()
             != new_nozzle_count * colors.len() * colors.len();
-    if requires_dataset && malformed_supplied && types.len() < new_nozzle_count {
+    let printer = &settings.printer.gcode;
+    let ids = &printer.printer_extruder_id.0;
+    let has_variant_without_type = types.len() < new_nozzle_count
+        && (ids.len() < printer.printer_extruder_variant.0.len()
+            || ids.iter().any(|id| id.0 > types.len() as i32));
+    if requires_dataset
+        && malformed_supplied
+        && has_variant_without_type
+        && context.current_nozzle_count == new_nozzle_count
+    {
         return Ok(());
     }
-    let datasets = if requires_dataset {
-        let Some(datasets) = (0..new_nozzle_count)
+    let datasets = requires_dataset.then(|| {
+        (0..new_nozzle_count)
             .map(|nozzle| dataset(settings, raw, nozzle))
-            .collect::<Option<Vec<_>>>()
-        else {
-            return Ok(());
-        };
-        Some(datasets)
-    } else {
-        None
-    };
+            .collect::<Vec<_>>()
+    });
     if support.len() != colors.len() {
         return Err(SliceError::FilamentSupportPaletteMismatch {
             support_count: support.len(),
@@ -222,23 +240,43 @@ pub(crate) fn rebuild_matrix(
     // CLI:3944–3949 resizes the applied matrix before computing its cells.
     matrix.resize(count * count * new_nozzle_count, 0.0);
     for (nozzle, segment) in matrix.chunks_exact_mut(count * count).enumerate() {
-        let Some(dataset) = datasets.as_ref().map(|datasets| datasets[nozzle]) else {
-            segment.fill(230.0);
-            segment
-                .iter_mut()
-                .step_by(count + 1)
-                .for_each(|value| *value = 0.0);
-            continue;
-        };
+        let dataset = datasets.as_ref().map_or(0, |datasets| datasets[nozzle]);
         for (index, value) in segment.iter_mut().enumerate() {
             let (from, to) = (index / count, index % count);
-            *value = f64::from(match (from == to, support[from].0, support[to].0) {
-                (true, _, _) => 0,
-                (_, _, true) => 230,
-                (_, true, _) => calculate(minima[from], dataset, colors[from], colors[to]).max(700),
-                (_, false, false) => calculate(minima[from], dataset, colors[from], colors[to]),
-            });
+            // OrcaSlicer.cpp:3999-4017: mixed-slot rows and columns stay zero
+            // before support-filament or calculator evaluation.
+            *value = f64::from(
+                match (
+                    from == to || is_mixed(from) || is_mixed(to),
+                    support[from].0,
+                    support[to].0,
+                ) {
+                    (true, _, _) => 0,
+                    (_, _, true) => 230,
+                    (_, true, _) => {
+                        calculate(minima[from], dataset, colors[from], colors[to]).max(700)
+                    }
+                    (_, false, false) => calculate(minima[from], dataset, colors[from], colors[to]),
+                },
+            );
         }
     }
     Ok(())
+}
+
+/// `OrcaSlicer.cpp:3982-3989`: CLI `m_extra_config` wins over `m_print_config`
+/// as a whole option; indices past the stored vector length are not mixed.
+fn mixed_slots(raw: &ProjectSettingsRaw, overrides: &crate::ConfigOverrides) -> Vec<bool> {
+    let flag = |token: &str| matches!(token.trim(), "1" | "true");
+    if let Some(tokens) = overrides.tokens("filament_is_mixed") {
+        return tokens.iter().map(|token| flag(token)).collect();
+    }
+    match raw.get("filament_is_mixed") {
+        Some(RawConfigValue::List(values)) => values
+            .iter()
+            .map(|value| value.token().is_some_and(|token| flag(&token)))
+            .collect(),
+        Some(RawConfigValue::Text(text)) => text.split(',').map(flag).collect(),
+        _ => Vec::new(),
+    }
 }
