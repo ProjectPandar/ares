@@ -5,7 +5,8 @@ use std::{collections::BTreeMap, path::Path};
 
 mod package;
 use package::{
-    build_objects, collect_plate_records, load_cli_models, target_plates, unsliced_settings,
+    build_objects, collect_plate_records, load_cli_models, saved_plates_for_unsliced,
+    target_plates, unsliced_settings,
 };
 
 use crate::{
@@ -16,7 +17,7 @@ use crate::{
 };
 
 use super::{
-    EffectivePlate, SavedPlate, Sliced, invalid, project_settings, sliced, write_package,
+    EffectivePlate, Sliced, invalid, project_settings, sliced, write_package,
     write_project_settings_raw,
 };
 
@@ -226,14 +227,7 @@ pub fn export_assembled_project_3mf(
         &empty_metadata
     };
     let Some(selection) = request.selection else {
-        let saved_plates = plate_records
-            .into_iter()
-            .map(|(name, instances)| SavedPlate {
-                instances,
-                name,
-                ..SavedPlate::plain(Vec::new())
-            })
-            .collect();
+        let saved_plates = saved_plates_for_unsliced(project, plate_records, request.overrides);
         let settings = unsliced_settings(project, &request)?;
         return write_package(
             &objects,

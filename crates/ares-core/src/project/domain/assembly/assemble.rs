@@ -17,6 +17,28 @@ impl Project {
         self.assemble_loaded_archive()
     }
 
+    /// Mirrors `bbs_3mf.cpp:2360-2374` for saved BBL 3MF inputs before `--assemble`:
+    /// fills empty `source_file`/`source_object_id`/`source_volume_id` only on `ModelPart`
+    /// volumes so modifier/negative volumes do not gain fabricated provenance.
+    pub(in crate::project) fn normalize_saved_3mf_for_assemble(&mut self, filename: &str) {
+        for (object_index, object) in self.objects.iter_mut().enumerate() {
+            for (volume_index, volume) in object.volumes.iter_mut().enumerate() {
+                if volume.volume_type() != crate::ProjectVolumeType::ModelPart {
+                    continue;
+                }
+                if volume.source_provenance.input_file.is_empty() {
+                    volume.source_provenance.input_file = filename.to_owned();
+                    if volume.source_provenance.object_index < 0 {
+                        volume.source_provenance.object_index = object_index as i32;
+                    }
+                    if volume.source_provenance.volume_index < 0 {
+                        volume.source_provenance.volume_index = volume_index as i32;
+                    }
+                }
+            }
+        }
+    }
+
     /// Mirrors `bbs_3mf.cpp:2337-2358` for non-BBL 3MF inputs before `--assemble`:
     /// sets `source_file`/`source_offset` and folds a sole volume's centering
     /// shift into the instance transform so `--assemble` inherits an identity
@@ -90,7 +112,11 @@ impl Project {
             })
             .collect();
         self.replace_plates(plates);
-        self.documents.model_settings.plates.clear();
+        // OrcaSlicer.cpp:4911-4935 keeps partplate_list metadata (such as bed_type)
+        // when collapsing m_models[0]; clear only stale pre-assemble instance links.
+        for plate in &mut self.documents.model_settings.plates {
+            plate.model_instances.clear();
+        }
         self.documents.plate_documents.clear();
         self.documents.has_painted_layer_height_profile = false;
         self.plates_custom_gcodes.clear();
