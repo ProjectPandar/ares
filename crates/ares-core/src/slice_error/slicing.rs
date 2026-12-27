@@ -30,6 +30,7 @@ impl SliceError {
         settings: &crate::ProjectSettings,
         plate_index: u32,
         message: impl Into<String>,
+        export_started: bool,
     ) -> Self {
         Self::Slicing {
             message: message.into(),
@@ -39,6 +40,7 @@ impl SliceError {
             sparse_infill_density: f64::from(
                 settings.process.region.sparse_infill_density.0 as f32,
             ),
+            export_started,
         }
     }
 }

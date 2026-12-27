@@ -20,7 +20,6 @@ impl<'a> EstimateSession<'a> {
         let is_vg1 = is_command(command, "VG1");
         if is_vg1 {
             self.g1_line_id += 1;
-            self.saw_motion_command = true;
         }
         let virtual_block = is_vg1.then(|| self.state.virtual_motion(code)).flatten();
         if is_vg1 && word(code, 'F').is_some() {
@@ -131,6 +130,5 @@ impl<'a> EstimateSession<'a> {
             self.seams.set_last_vertex_z(z);
         }
         self.g1_line_id = base_id + arc_internal.unwrap_or(0);
-        self.saw_motion_command |= axis_home || arc;
     }
 }

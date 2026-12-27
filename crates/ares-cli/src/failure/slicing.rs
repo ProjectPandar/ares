@@ -177,6 +177,7 @@ pub(crate) fn selected_failure(
     {
         error = write_error;
     }
+    diagnostics.prepare_slicing_output_parent(directory, &mut error);
     diagnostics.project_slice_error(directory, plate, &error);
     if let Some(failure) = path_conflict(
         &error,

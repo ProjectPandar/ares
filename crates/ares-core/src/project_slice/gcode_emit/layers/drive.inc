@@ -18,10 +18,8 @@
                     state.options.gcode_comments, state.power_loss_recovery,
                 ).into_bytes();
                 state.power_loss_recovery = Default::default();
-                let origin = instance_origin(
-                    &instances[phase.object][phase.copy.min(instances[phase.object].len().saturating_sub(1))..],
-                    traversal.scale.factor(),
-                );
+                let (origin, incoming_label_id) =
+                    phase_scope(&instances, phase.object, phase.copy, traversal.scale.factor());
                 let mut transition_buf = Vec::new();
                 transition::emit(
                     &mut transition_buf, state,
@@ -31,6 +29,8 @@
                         initial_extruder: phase.tool_ordering.first_extruder.unwrap_or(0),
                         layer_num: chunk_index as i64 - 1, max_layer_z, origin,
                         bed_cache: &mut bed_cache, previous_boundary: previous_boundary.clone(),
+                        label_inventory: &label_inventory,
+                        incoming_label_id,
                     },
                 )?;
                 cooling_result::send_transition(
@@ -381,7 +381,7 @@
                     },
                 )?;
             }
-            tool_entry::finish_mixed_tool(output, state, layer_tools, layer_z + state.options.z_offset);
+            tool_entry::finish_mixed_tool(output, state, layer_tools, layer_z);
         }
         brims.sweep(output, state, (timelapse_context, &instances), (&mut entry_builder, chunk_perimeter_spacing))?;
         layer_end::emit_if_missing(output, state, timelapse_gate.traditional_timelapse, timelapse_context)?;

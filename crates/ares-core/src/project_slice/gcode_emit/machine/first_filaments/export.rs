@@ -23,9 +23,7 @@ impl InitialFilaments {
         ] {
             config.insert(name, value::Value::Integer(id));
         }
-        if let Some(used) = &self.used_extruders {
-            config.insert("is_extruder_used", used.clone());
-        }
+        config.insert("is_extruder_used", self.used_extruders.clone());
         config.insert(
             "nozzle_diameter_at_nozzle_id",
             value::Value::List(

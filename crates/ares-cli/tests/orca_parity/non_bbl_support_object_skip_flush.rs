@@ -16,6 +16,8 @@ const K1: &[u8] = include_bytes!("../../../../tests/parity/support-object-skip-f
 const COREONE: &[u8] = include_bytes!(
     "../../../../tests/parity/pressure-equalizer-original-feedrate/coreone-plate.3mf"
 );
+const TWO_BOXES: &[u8] =
+    include_bytes!("../../../../tests/parity/sequential-incoming-tool-prime/two-boxes.3mf");
 
 const FAILURE_INVENTORY: &[&str] = &["00000.log", "out/", "out/result.json", "saved.3mf"];
 const ADMITTED_INVENTORY: &[&str] = &["out/", "out/plate_1.gcode", "out/result.json", "saved.3mf"];
@@ -50,6 +52,31 @@ fn coreone_support_object_skip_flush_matches_native_label_error() {
         "coreone",
         COREONE,
         &["--support-object-skip-flush=1"],
+    );
+}
+
+#[test]
+fn two_boxes_by_object_tool_change_support_object_skip_flush_matches_native_label_error() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    failure_row(
+        &runner,
+        "two-boxes-by-object",
+        TWO_BOXES,
+        &["--support-object-skip-flush=1"],
+    );
+    admitted_row(
+        &runner,
+        "two-boxes-skip-flush-off",
+        TWO_BOXES,
+        SKIP_FLUSH_OFF,
+    );
+    admitted_row(
+        &runner,
+        "two-boxes-exclude-object-off",
+        TWO_BOXES,
+        EXCLUDE_OBJECT_OFF,
     );
 }
 
