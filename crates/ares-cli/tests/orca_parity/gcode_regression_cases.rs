@@ -265,3 +265,6 @@ mod placeholder_regex_replace_boost;
 
 #[path = "placeholder_regex_replace_formatter.rs"]
 mod placeholder_regex_replace_formatter;
+
+#[path = "placeholder_regex_match_semantics.rs"]
+mod placeholder_regex_match_semantics;
