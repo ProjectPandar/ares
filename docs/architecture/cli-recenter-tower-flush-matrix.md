@@ -19,6 +19,9 @@ Upstream paths below are relative to `src/` unless noted.
 
 - `crates/ares-core/src/project_slice/state.rs` (`load_project_source`:
   CLI flush-matrix preparation before `recenter_cli_once`)
+- `crates/ares-core/src/project/domain/profile_input/three_mf.rs`
+  (`with_3mf_profiles`: CLI flush-matrix preparation before
+  `recenter_cli_once`, after preset overlays)
 - `crates/ares-core/src/project/domain/profile_input/recenter.rs` and
   `recenter/old_grid.rs` (`cli_shrink_tower_bounds` ->
   `crates/ares-core/src/plater/slice_tower_fit.rs`)
