@@ -2,7 +2,7 @@ mod formats;
 mod mesh;
 mod saved;
 
-use super::{Face, SliceError, Vertex, leaf_name, unsupported};
+use super::{Face, SliceError, Vertex, unsupported};
 use crate::its_volume::its_volume;
 use crate::project::PlainInstance;
 use crate::project::export::geometry::load::{PreparedPlain, plain_loaded_object, prepare_plain};
@@ -180,9 +180,6 @@ fn plain(input: &[u8], filename: &str) -> Result<Vec<Mesh>, SliceError> {
         .enumerate()
         .map(|(index, object)| {
             let loaded = plain_loaded_object(object, ground && !published)?;
-            if !object.name().is_empty() && !leaf_name(object.name()) {
-                return Err(unsupported("STL export requires safe named 3MF objects"));
-            }
             let (vertices, faces, instances, volume_transform) = if let [volume] = loaded.volumes {
                 let vertices = volume
                     .mesh()

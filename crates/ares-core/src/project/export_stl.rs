@@ -173,9 +173,6 @@ pub(super) fn export_models<'a>(
     let mut objects = Vec::new();
     let mut models = Vec::new();
     for (index, (input, filename)) in inputs.iter().enumerate() {
-        if !leaf_name(filename) {
-            return Err(unsupported("STL export requires a safe source filename"));
-        }
         let extension = filename.rsplit_once('.').map(|(_, ext)| ext);
         let is_stl = extension
             .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("oltp"));

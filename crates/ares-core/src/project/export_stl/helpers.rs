@@ -1,13 +1,5 @@
 use super::*;
 
-pub(super) fn leaf_name(name: &str) -> bool {
-    !name.is_empty()
-        && name != "."
-        && name != ".."
-        && !name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
-        && !name.chars().any(char::is_control)
-}
-
 pub(super) fn unsupported(reason: &str) -> SliceError {
     SliceError::UnsupportedProjectFeature(reason.to_owned())
 }

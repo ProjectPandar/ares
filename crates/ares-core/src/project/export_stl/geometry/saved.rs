@@ -1,7 +1,7 @@
 use crate::project::ProjectVolumeType;
 
 use super::super::{SavedStlExportOptions, invalid};
-use super::{Face, Mesh, SliceError, Vertex, leaf_name, unsupported};
+use super::{Face, Mesh, SliceError, Vertex};
 use crate::project::{ArchiveLimits, ProjectArchive};
 
 const MODEL_SETTINGS: &str = "Metadata/model_settings.config";
@@ -142,9 +142,6 @@ pub(crate) fn saved_meshes(
     let mut meshes = Vec::with_capacity(project.objects().len());
     for object in project.objects() {
         let name = object.name().to_owned();
-        if !name.is_empty() && !leaf_name(&name) {
-            return Err(unsupported("saved STL export requires a named object"));
-        }
         let mut vertices: Vec<Vertex> = Vec::new();
         let mut faces: Vec<Face> = Vec::new();
         for instance in object.instances() {
@@ -179,9 +176,6 @@ pub(crate) fn saved_arranged_meshes(
     let mut meshes = Vec::with_capacity(project.objects().len());
     for object in project.objects() {
         let name = object.name().to_owned();
-        if !name.is_empty() && !leaf_name(&name) {
-            return Err(unsupported("saved STL export requires a named object"));
-        }
         let volume = object
             .volumes()
             .iter()
