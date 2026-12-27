@@ -209,6 +209,7 @@ pub(super) fn finish_to_sink<'a>(
             post_process,
             config,
             (Some(traversal), precomputed, diagnostics),
+            context.gui_toolpath_outside_ok,
             &mut pristine,
         )?;
         let gcode = if let Some(text) = final_gcode_replacement(&pristine, context)? {
@@ -230,6 +231,7 @@ pub(super) fn finish_to_sink<'a>(
             post_process,
             config,
             (Some(traversal), precomputed, diagnostics),
+            context.gui_toolpath_outside_ok,
             sink,
         )?
     };

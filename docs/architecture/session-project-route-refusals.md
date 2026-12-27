@@ -12,11 +12,19 @@ plater:
   and can't be printed.` (shared `Print.cpp` empty-first-layer check); no Ares
   repair needed.
 - `cli-saved-unsliced-overrides/saved`: the original full plater config
-  refreshes `printable_area` to the Creality preset's `0x0..220x220` while the
-  stored tower position is `15,220`; Ares now refits the tower after the
-  profile overlay (`docs/architecture/web-project-prime-tower-reload.md`), so
-  the session route slices instead of reporting the post-slice unprintable
-  area error (`OrcaSlicer.cpp:7199-7205`).
+  refreshes `printable_area` to the Creality preset's `0x0..220x220`; the
+  object's skirt reaches x=-2.528/y=-2.56 (past the 2 mm plate tolerance),
+  while the stored tower position is `15,220`. `Print.cpp:1673-1699` gates the
+  tower hull with `has_wipe_tower`; a degenerate hull (`width=depth=0`) offsets
+  to an empty `offset()`, so every tower clearance check passes; Ares now
+  follows the same gated empty hull and empty offset without an early return
+  (`print/validate/estimated_tower.rs`). The GUI keeps the exported G-code
+  when only `GCodeProcessor::check_multi_extruder_gcode_valid` reports the
+  retained path outside the refreshed plate (`GLCanvas3D` warning); the
+  original CLI exits 154/-102 with the same retained `plate_1.gcode`, and Ares
+  now returns that retained result on the plater session route instead of
+  rejecting it. The original plater slice of the exported config and the Ares
+  session G-code agree.
 - `saved-many-plates/smaller-saved-bed`: the tower fit lets plate 1 slice; the
   original plater slice of plate 2 also exits 206 with `The plate has nothing
   to slice` because the saved `neck.stl` lies outside the refreshed Anycubic

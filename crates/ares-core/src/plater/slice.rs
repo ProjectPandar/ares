@@ -28,6 +28,7 @@ pub async fn slice_plater_plate(
     metadata: GenerationMetadata,
     context: SlicerContext<'_>,
 ) -> Result<ProcessedGCode, SliceError> {
+    let context = context.with_gui_toolpath_outside_ok(true);
     let edits = session.edits_with_reloaded_towers()?;
     let input = session.source();
     slice_source(
@@ -79,6 +80,7 @@ pub async fn slice_plater_with_profiles<'a>(
         placement: crate::Placement::None,
         ..request.request()
     };
+    let context = context.with_gui_toolpath_outside_ok(true);
     let edits = session.edits_with_reloaded_towers()?;
     let request = (request, composition);
     crate::profiles::with_edited_profile_source(session.source(), request, &edits, |mut source| {

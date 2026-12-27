@@ -177,6 +177,7 @@ pub fn process_gcode(
         ),
         &limits.with_settings(settings).recording_moves(true),
         (None, None, None),
+        false,
         &mut out,
     )
     .expect("in-memory Vec<u8> GCodeSink cannot fail");
@@ -192,6 +193,7 @@ pub(super) fn process_to_sink<'a>(
         Option<PrecomputedPass1<'a>>,
         Option<super::hybrid::ExportDiagnostics<'_>>,
     ),
+    allow_toolpath_outside: bool,
     sink: &mut dyn crate::GCodeSink,
 ) -> Result<crate::StreamedGCode, crate::SliceError> {
     let limits = config.limits;
@@ -257,7 +259,7 @@ pub(super) fn process_to_sink<'a>(
                 config.settings,
             );
             let error_code = u16::from(area_error) | (u16::from(mass_error) << 11);
-            if error_code != 0 {
+            if error_code != 0 && !allow_toolpath_outside {
                 let mut gcode = Vec::new();
                 run_pass_two(&pass, config, recorder, &mut gcode)?;
                 return Err(super::retained_output::outside_printable_area(
