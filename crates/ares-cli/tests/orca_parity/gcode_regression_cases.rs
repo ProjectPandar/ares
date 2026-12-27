@@ -232,5 +232,7 @@ mod by_object_restart_temperature;
 #[path = "layer_height_f32_subtraction.rs"]
 mod layer_height_f32_subtraction;
 
+#[path = "brim_filament_override.rs"]
+mod brim_filament_override;
 #[path = "tool_change_override_wiping.rs"]
 mod tool_change_override_wiping;
