@@ -120,17 +120,14 @@ pub(super) fn slice_projected_objects(
         for projected_volume in projected_volumes {
             cancel.check()?;
             let source_volume = &source.volumes()[projected_volume.source_volume_index];
-            let slicing_transform = centered_object_transform
-                .then(source_volume.transform())
-                .prescaled_xy(scale.factor());
+            let plane_transform = centered_object_transform.then(source_volume.transform());
+            let slicing_transform = plane_transform.prescaled_xy(scale.factor());
             let vertices =
                 transformed_vertices(source_volume.mesh().vertices(), slicing_transform)?;
-            // PrintObjectSlice.cpp:84-92: a left-handed slicing trafo
-            // (negative linear determinant) flips the triangle winding
-            // before slicing — `its_flip_triangles` swaps the last two
-            // indices (TriangleMesh.cpp:736-740). `prescaled_xy` applies a
-            // positive-uniform scale, so the sign test is invariant to it.
-            let triangles = if slicing_transform.linear_determinant() < 0.0 {
+            // PrintObjectSlice.cpp:118-123: `params2.trafo.rotation().determinant() < 0.`
+            // tests Eigen's proper-rotation factor (`computeRotationScaling`),
+            // not the full 3x3 linear determinant.
+            let triangles = if plane_transform.rotation_determinant() < 0.0 {
                 Cow::Owned(
                     source_volume
                         .mesh()
@@ -143,7 +140,6 @@ pub(super) fn slice_projected_objects(
                 Cow::Borrowed(source_volume.mesh().triangles())
             };
             let topology = crate::mesh_slicer::index_mesh_edges(&triangles)?;
-            let plane_transform = centered_object_transform.then(source_volume.transform());
             let plane_vertices = source_volume
                 .mesh()
                 .vertices()

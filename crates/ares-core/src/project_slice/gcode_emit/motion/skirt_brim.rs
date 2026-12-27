@@ -78,13 +78,15 @@ pub(in crate::project_slice::gcode_emit) fn emit_brim_loop(
         // the loop's paths FORWARD (no reverse) — the brim retract's wipe
         // walks the ring from the seam. `path::emit` stored the reversed
         // per-path list; overwrite with the pre-clip split in order.
-        state.wipe_path = split
-            .iter()
-            .map(|point| arc::Point {
-                x: geometry.scale.unscale(point.0 - offset.0),
-                y: geometry.scale.unscale(point.1 - offset.1),
-            })
-            .collect::<Vec<_>>();
+        if state.options.wipe {
+            state.wipe_path = split
+                .iter()
+                .map(|point| arc::Point {
+                    x: geometry.scale.unscale(point.0 - offset.0),
+                    y: geometry.scale.unscale(point.1 - offset.1),
+                })
+                .collect::<Vec<_>>();
+        }
         state.adaptive_pa_flow = None;
         state.adaptive_pa_emitted = false;
         return Ok(());
@@ -113,13 +115,16 @@ pub(in crate::project_slice::gcode_emit) fn emit_brim_loop(
 }
 
 /// `GCode.cpp::extrude_path`: belt brim is open and always on the belt plane.
+/// Leave `state.on_first_layer` untouched so `travel_to` (`GCode.cpp:10522`)
+/// observes the no-arg `on_first_layer()` state (`false` when `m_layer` is
+/// null on the apron, `GCode.cpp:6197`), while `path_on_first_layer()` keeps
+/// pointwise belt-plane classification (`GCode.hpp:998-1003`).
 pub(in crate::project_slice::gcode_emit) fn emit_belt_brim(
     output: &mut Vec<u8>,
     paths: &[crate::project_slice::belt::brim::BandPath],
     geometry: LayerGeometry<'_>,
     state: &mut EmitState,
 ) -> Result<(), crate::SliceError> {
-    let on_first_layer = std::mem::replace(&mut state.on_first_layer, true);
     state.belt_brim_emit = true;
     let travel_speed = std::mem::replace(
         &mut state.travel_feedrate,
@@ -155,7 +160,6 @@ pub(in crate::project_slice::gcode_emit) fn emit_belt_brim(
     state.use_external_mp = false;
     state.avoid_crossing_disabled_once = true;
     state.travel_feedrate = travel_speed;
-    state.on_first_layer = on_first_layer;
     state.belt_brim_emit = false;
     result
 }
@@ -216,6 +220,8 @@ pub(in crate::project_slice::gcode_emit) fn emit_skirt_loop(
     state.adaptive_pa_emitted = false;
     // `GCode.cpp:5979-5991` stores loop wipe paths forward so the wipe
     // wraps from the loop end back toward the path start.
-    state.wipe_path.reverse();
+    if state.options.wipe {
+        state.wipe_path.reverse();
+    }
     Ok(())
 }

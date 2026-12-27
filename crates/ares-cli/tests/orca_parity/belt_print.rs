@@ -6,19 +6,27 @@ mod active_purge;
 mod admission_parity;
 #[path = "belt_print/admission_remainder.rs"]
 mod admission_remainder;
+#[path = "belt_print/arc_clip_wipe.rs"]
+mod arc_clip_wipe;
 #[path = "belt_print/arrangement.rs"]
 mod arrangement;
+#[path = "belt_print/auto_lift_negative_z.rs"]
+mod auto_lift_negative_z;
 #[path = "belt_print/blocked_seam.rs"]
 mod blocked_seam;
 #[path = "belt_print/bounds.rs"]
 mod bounds;
 #[path = "belt_print/brim.rs"]
 mod brim;
+#[path = "belt_print/brim_active_layer.rs"]
+mod brim_active_layer;
 #[path = "belt_print/brim_enforced_support.rs"]
 mod brim_enforced_support;
 #[cfg(target_os = "linux")]
 #[path = "belt_print/brim_fallback_advisory.rs"]
 mod brim_fallback_advisory;
+#[path = "belt_print/brim_travel_accel.rs"]
+mod brim_travel_accel;
 #[path = "belt_print/by_object_purge.rs"]
 mod by_object_purge;
 #[path = "belt_print/contoured_toolpaths.rs"]
