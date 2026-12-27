@@ -30,18 +30,22 @@ fn inventory(dir: &Path) -> BTreeMap<String, Vec<u8>> {
     out
 }
 
-fn run(bin: &Path, cwd: &Path, args: &[String]) -> Output {
+fn run(bin: &Path, cwd: &Path, args: &[String], native_rerun: bool) -> Output {
     fs::create_dir_all(cwd.join("out/cache")).unwrap();
     fs::create_dir_all(cwd.join("tmp")).unwrap();
-    let result = Command::new(bin)
+    let mut command = Command::new(bin);
+    command
         .current_dir(cwd)
         .env("TMPDIR", cwd.join("tmp"))
         .env("LC_ALL", "C")
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
-        .args(args)
-        .output()
-        .unwrap();
+        .args(args);
+    let result = if native_rerun {
+        crate::runner::native_command::run(&mut command, &cwd.with_extension("capture"))
+    } else {
+        command.output().unwrap()
+    };
     (
         result.status.code(),
         result.stdout,
@@ -179,7 +183,7 @@ pub(crate) fn compare_case(
     root: &Path,
     args: &[String],
 ) -> Result<(), String> {
-    compare_case_with(runner, root, args, false)
+    compare_case_with(runner, root, args, (false, false))
 }
 
 pub(crate) fn compare_case_ignoring_orientation_stdout(
@@ -187,22 +191,32 @@ pub(crate) fn compare_case_ignoring_orientation_stdout(
     root: &Path,
     args: &[String],
 ) -> Result<(), String> {
-    compare_case_with(runner, root, args, true)
+    compare_case_with(runner, root, args, (true, false))
+}
+
+pub(crate) fn compare_case_ignoring_orientation_stdout_native_rerun(
+    runner: &crate::runner::OrcaRunner,
+    root: &Path,
+    args: &[String],
+) -> Result<(), String> {
+    compare_case_with(runner, root, args, (true, true))
 }
 
 fn compare_case_with(
     runner: &crate::runner::OrcaRunner,
     root: &Path,
     args: &[String],
-    ignore_orientation_stdout: bool,
+    (ignore_orientation_stdout, native_rerun): (bool, bool),
 ) -> Result<(), String> {
     let ares = Path::new(env!("CARGO_BIN_EXE_ares"));
-    let native_out = run(runner.bin(), &root.join("native"), args);
-    let ares_out = run(ares, &root.join("ares"), args);
+    let native_out = run(runner.bin(), &root.join("native"), args, native_rerun);
+    let ares_out = run(ares, &root.join("ares"), args, false);
     if native_out.0 != ares_out.0 {
         return Err(format!(
-            "exit native={:?} ares={:?}",
-            native_out.0, ares_out.0
+            "exit native={:?} ares={:?}; native stderr={:?}",
+            native_out.0,
+            ares_out.0,
+            String::from_utf8_lossy(&native_out.2)
         ));
     }
     let help_usage = |bytes: &[u8]| bytes.windows(5).any(|window| window == b"Usage");
