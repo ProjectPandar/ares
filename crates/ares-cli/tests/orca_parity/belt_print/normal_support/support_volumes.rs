@@ -175,46 +175,11 @@ fn disabled_blocker_preserves_both_belt_copies_without_support() {
     disabled(BLOCKER);
 }
 
+#[path = "support_volumes/admission_removed.rs"]
+mod admission_removed;
 #[cfg(target_os = "linux")]
 #[path = "support_volumes/unused_slot.rs"]
 mod unused_slot;
-
-#[test]
-fn support_volumes_reject_unwitnessed_active_modes() {
-    for (volume, edits) in [
-        (BLOCKER, MANUAL),
-        (BLOCKER, &[("support_type", "tree(auto)")]),
-        (
-            BLOCKER,
-            &[("enable_support", "0"), ("enforce_support_layers", "2")],
-        ),
-        (BLOCKER, &[("brim_type", "outer_only"), ("brim_width", "4")]),
-        (BLOCKER, &[("raft_layers", "2")]),
-    ] {
-        rejects_project(
-            Some("volumes"),
-            with_volumes(&fixture_on(ACROSS, Axis::X, "0", edits), &[volume]),
-        );
-    }
-}
-
-#[test]
-fn support_volumes_reject_mixed_annotations_and_printable_regions() {
-    let project = fixture_on(ACROSS, Axis::X, "0", DISABLED);
-    for other in [
-        ENFORCER,
-        Volume {
-            subtype: "modifier_part",
-            ..BLOCKER
-        },
-        Volume {
-            subtype: "normal_part",
-            ..BLOCKER
-        },
-    ] {
-        rejects_project(Some("volumes"), with_volumes(&project, &[BLOCKER, other]));
-    }
-}
 
 #[test]
 fn prints_a_negative_volume_with_enforcer_support_on_a_single_belt_placement() {

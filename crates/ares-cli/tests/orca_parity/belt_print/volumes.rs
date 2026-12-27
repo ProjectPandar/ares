@@ -5,6 +5,8 @@ use std::{
 
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
+#[path = "volumes/admission_removed.rs"]
+mod admission_removed;
 #[path = "volumes/copy_wall_slots.rs"]
 mod copy_wall_slots;
 #[cfg(target_os = "linux")]
@@ -270,7 +272,7 @@ fn placement_volumes_reject_support_enforcer() {
         config["enable_support"] = serde_json::json!("1");
         serde_json::to_vec(&config).unwrap()
     });
-    super::rejects_project(Some("volumes"), input);
+    super::compare_project_with_native("placement-support-enforcer", input, |_| {});
 }
 
 #[test]
