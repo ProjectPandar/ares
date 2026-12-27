@@ -139,6 +139,7 @@ fn compare(name: &str) {
         layer_height,
         wall_loops,
         sparse_infill_density,
+        export_started: _,
     } = api
     else {
         panic!("expected a slicing error at {root:?}, got {api:?}");
