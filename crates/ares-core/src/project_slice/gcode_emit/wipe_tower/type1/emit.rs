@@ -195,14 +195,25 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
             }
         }
     }
-    // GCode.cpp:1554–1574 adds 2 mm independently of the PETG approach distance.
+    // GCode.cpp:1563–1573: contact pre-extrusion uses filament_tower_interface_pre_extrusion_length;
+    // otherwise PETG with filament switcher adds 2 mm.
     let contact = result.contact && settings.process.print.enable_tower_interface_features.0;
-    let extra = if !contact
-        && crate::options::vector_at::str_def(
-            &settings.filament.gcode.filament_type.0,
+    let extra = if contact {
+        let length = crate::options::vector_at::float_def(
+            &settings
+                .filament
+                .gcode
+                .filament_tower_interface_pre_extrusion_length
+                .0,
             result.new_tool,
-            "filament_type",
-        ) == "PETG"
+            "filament_tower_interface_pre_extrusion_length",
+        ) as f32;
+        if length > 0.0 { f64::from(length) } else { 0.0 }
+    } else if crate::options::vector_at::str_def(
+        &settings.filament.gcode.filament_type.0,
+        result.new_tool,
+        "filament_type",
+    ) == "PETG"
         && super::has_filament_switcher(context.traversal)
     {
         2.0
