@@ -76,9 +76,8 @@ pub(in crate::project_slice) fn generate(
             object.support_type,
             ProcessSupportType::TreeAuto | ProcessSupportType::TreeManual
         );
-        let organic = tree
-            && super::style::resolve(object.support_type, object.support_style)
-                == ProcessSupportStyle::Organic;
+        let organic = super::style::is_organic(object.support_type, object.support_style);
+        let belt_shift = super::style::belt_shift(object.support_type, object.support_style);
         // PrintObject.cpp:998–1002 dispatches raft-only objects to their support generator.
         let raft_only = object.raft_layers.0 > 0 && !plan.layers.is_empty();
         if !object.enable_support.0 && object.enforce_support_layers.0 == 0 && !raft_only {
@@ -265,7 +264,7 @@ pub(in crate::project_slice) fn generate(
                 slices,
                 layers: &layers,
                 tilt_slope: frame.tilt_slope,
-                // PrintObject.cpp:5130–5144: only Organic needs its installed Z shifted.
+                // PrintObject.cpp:5130–5144: only raw Default/Organic are shifted.
                 planned: if organic { &frame.layers } else { &plan.layers },
                 floor: if organic {
                     frame.floor
@@ -321,7 +320,7 @@ pub(in crate::project_slice) fn generate(
                 },
                 context.cancel_ref(),
             )?;
-            frame.restore(&mut installed);
+            frame.restore_if(&mut installed, belt_shift);
             output.push(installed);
             continue;
         }

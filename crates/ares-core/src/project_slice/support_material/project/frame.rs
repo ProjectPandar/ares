@@ -45,6 +45,12 @@ impl<'a> SupportFrame<'a> {
         self.offset
     }
 
+    pub(super) fn restore_if(&self, layers: &mut [InstalledSupportLayer], shifted: bool) {
+        if shifted {
+            self.restore(layers);
+        }
+    }
+
     pub(super) fn restore(&self, layers: &mut [InstalledSupportLayer]) {
         if self.offset != 0.0 {
             for layer in layers {

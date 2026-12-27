@@ -1,9 +1,8 @@
 use super::brim;
-use super::{painted_support, volume_admission};
-use crate::project_slice::belt::support_admission::{admits_support_style, tree_support_layouts};
+use super::volume_admission;
 use crate::{
-    PrintValidationKind, ProcessDraftShield, ProcessSupportStyle, ProcessSupportType, Project,
-    ProjectVolumeType, SliceError, project::effective_config::types::BoundedResolvedProjectConfig,
+    PrintValidationKind, ProcessDraftShield, Project, SliceError,
+    project::effective_config::types::BoundedResolvedProjectConfig,
 };
 
 fn unsupported(feature: &str) -> SliceError {
@@ -68,67 +67,6 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
         return Err(validation_error(message));
     }
 
-    let support_brim = brim::admits_support_brim(resolved, objects.clone());
-    let tilted_belt = brim::has_tilted_belt(settings);
-    for object in objects.clone() {
-        let options = &object.object;
-        let source = &project.objects()[object.source_object_index];
-        // The volume checks above already validate the support mode of annotated objects.
-        let annotated = source.volumes().iter().any(|volume| {
-            matches!(
-                volume.volume_type(),
-                ProjectVolumeType::SupportEnforcer | ProjectVolumeType::SupportBlocker
-            )
-        });
-        let admits_placements = match (options.support_type, options.support_style) {
-            (
-                ProcessSupportType::TreeAuto,
-                ProcessSupportStyle::Default | ProcessSupportStyle::TreeStrong,
-            ) => true,
-            (
-                ProcessSupportType::NormalManual,
-                ProcessSupportStyle::Default
-                | ProcessSupportStyle::Grid
-                | ProcessSupportStyle::Snug,
-            ) => true,
-            (ProcessSupportType::NormalAuto, _) => true,
-            (ProcessSupportType::TreeAuto, ProcessSupportStyle::Organic) => {
-                slots == 1
-                    || (options.support_on_build_plate_only.0
-                        && resolved.usage.supported_used_filaments == [0])
-            }
-            (
-                ProcessSupportType::TreeAuto,
-                ProcessSupportStyle::TreeHybrid | ProcessSupportStyle::TreeSlim,
-            ) => slots == 1,
-            _ => false,
-        };
-        if placements > 1 && options.enable_support.0 && !annotated && !admits_placements {
-            return Err(unsupported("multi_placement_support"));
-        }
-        let (hybrid_landing_layout, organic_layout) =
-            tree_support_layouts(resolved, object, source, placements);
-        // PrintObjectSlice.cpp:170-175,482-513 slices model parts, modifiers, and
-        // cutters before PrintObject.cpp:5088-5146 generates normal or tree support.
-        if options.enable_support.0
-            && !annotated
-            && ((options.support_type != ProcessSupportType::NormalManual
-                && !admits_support_style(options, None, hybrid_landing_layout, organic_layout))
-                || !painted_support::admits(
-                    resolved,
-                    object,
-                    source,
-                    painted_support::Layout {
-                        placements,
-                        support_brim,
-                        organic_layout,
-                    },
-                )
-                || (tilted_belt && !support_brim && brim::has_belt_brim(settings, options)))
-        {
-            return Err(unsupported("support"));
-        }
-    }
     if print.draft_shield != ProcessDraftShield::Disabled {
         return Err(validation_error(
             "Draft shield is not compatible with belt printer mode.",

@@ -11,7 +11,6 @@ use crate::{
         BoundingBox, CoordinateScale, ExPolygon, Point, Polyline, intersection_ex_polygons,
         union_expolygons,
     },
-    project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
     project_slice::{
         belt::EPSILON,
         perimeters::{
@@ -81,30 +80,6 @@ pub(crate) fn has_belt_brim(settings: &ProjectSettings, options: &ObjectOptions)
         && !options.belt_purge_tower_object.0
         && wants_belt_brim(options)
         && options.raft_layers.0 <= 0
-}
-
-pub(super) fn admits_support_brim<'a>(
-    resolved: &BoundedResolvedProjectConfig,
-    mut owners: impl Iterator<Item = &'a ResolvedProjectObject>,
-) -> bool {
-    let settings = &resolved.views.full;
-    let printer = &settings.printer.remaining;
-    let Some(first) = owners.next() else {
-        return false;
-    };
-    let admits_owner = |owner: &ResolvedProjectObject| {
-        let options = &owner.object;
-        has_belt_brim(settings, options)
-            && options.brim_width.0 > 0.0
-            && options.enable_support.0
-            && options.enforce_support_layers.0 == 0
-    };
-    // BeltBrim.cpp:391–448 clips each object's brim against all objects' layers
-    // and its own installed support fills regardless of object or slot count.
-    has_tilted_belt(settings)
-        && !printer.enable_belt_purge_tower.0
-        && admits_owner(first)
-        && owners.all(admits_owner)
 }
 
 fn brim_filament(regions: &[RegionOptions]) -> usize {
