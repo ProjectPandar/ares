@@ -67,7 +67,9 @@ pub(super) fn export(
                 if let SliceError::InvalidPlateSelection { selection, total } = &error {
                     args.diagnostics.invalid_plate_selection(*selection, *total);
                 }
-                return Err(failed(error));
+                let upward =
+                    crate::compatible_machine::project_upward(&project, None).unwrap_or_default();
+                return Err(failed(error).with_upward_report(upward));
             }
         };
         if plate > 0 && project.is_bbl_family_3mf() {
@@ -146,6 +148,21 @@ pub(super) fn export(
     let exported = ares_core::export_saved_stl_project_from_project(
         project, later, input_path, options, transforms,
     );
+    if let Err(error) = &exported
+        && matches!(
+            error,
+            SliceError::AssemblyArrangeFailed
+                | SliceError::InvalidPlateSelection { .. }
+                | SliceError::MissingProjectPlate(_)
+                | SliceError::NoSuitableObjects(_)
+                | SliceError::NoPrintableObjectsAfterSkip { .. }
+                | SliceError::EmptyVolumeBeforeApply
+                | SliceError::PartlyOutside(_)
+                | SliceError::EmptyVolumeAfterUnrotatedArrange { .. }
+        )
+    {
+        return Err(failed(error.clone()).with_upward_report(upward));
+    }
     if exported.is_ok()
         && let Some((old, new)) = bed_reduction
     {

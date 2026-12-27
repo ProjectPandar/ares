@@ -7,7 +7,11 @@ use super::{
 
 pub(in crate::project_slice) fn prepare_project_source(
     source: super::super::ProjectSource<'_>,
-    (cli_manual_filament_check, reuse_shared): (bool, bool),
+    (report, cli_manual_filament_check, reuse_shared): (
+        Option<&mut crate::SlicedPlate>,
+        bool,
+        bool,
+    ),
     cancel: &crate::CancelToken,
     slicedata_load: super::super::slicedata::load::SliceDataAccess<'_>,
     bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
@@ -35,6 +39,6 @@ pub(in crate::project_slice) fn prepare_project_source(
         (loaded.plate, None),
         validation,
         Some((&loaded.preparation, overrides)),
-        (cancel, reuse_shared, slicedata_load),
+        (cancel, reuse_shared, slicedata_load, report),
     )
 }

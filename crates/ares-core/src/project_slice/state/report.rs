@@ -52,3 +52,13 @@ impl ReportConfig {
         report.sparse_infill_density = f64::from(self.sparse_infill_density);
     }
 }
+
+/// `OrcaSlicer.cpp:6928–6932`: copy the global print config into the CLI report
+/// immediately after the volume checks and before the remaining apply checks.
+pub(super) fn fill_report_config(project: &crate::Project, report: &mut crate::SlicedPlate) {
+    let settings = project.settings();
+    report.layer_height = f64::from(settings.process.object.layer_height.0 as f32);
+    report.wall_loops = settings.process.region.wall_loops.0;
+    report.sparse_infill_density =
+        f64::from(settings.process.region.sparse_infill_density.0 as f32);
+}

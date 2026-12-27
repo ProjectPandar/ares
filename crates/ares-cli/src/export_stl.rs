@@ -287,14 +287,24 @@ fn export(
                     &report_path,
                 )
             }
-            SliceError::PostProcessNotSupported | SliceError::InvalidValuesInProject(_) => {
-                crate::failure::slice_error_to_failure(
-                    err.clone(),
-                    &report_path,
-                    #[cfg(target_os = "linux")]
-                    0,
-                )
+            SliceError::EmptySelectedPlate => {
+                CliFailure::empty_selected_import(&args.inputs[0], &report_path, err)
             }
+            SliceError::AssemblyArrangeFailed
+            | SliceError::InvalidPlateSelection { .. }
+            | SliceError::MissingProjectPlate(_)
+            | SliceError::NoSuitableObjects(_)
+            | SliceError::NoPrintableObjectsAfterSkip { .. }
+            | SliceError::EmptyVolumeBeforeApply
+            | SliceError::PartlyOutside(_)
+            | SliceError::EmptyVolumeAfterUnrotatedArrange { .. }
+            | SliceError::PostProcessNotSupported
+            | SliceError::InvalidValuesInProject(_) => crate::failure::slice_error_to_failure(
+                err.clone(),
+                &report_path,
+                #[cfg(target_os = "linux")]
+                0,
+            ),
             SliceError::StlRepairOrderDependentHole => {
                 failure(StlExportFailure::Unsupported, err.to_string())
             }
