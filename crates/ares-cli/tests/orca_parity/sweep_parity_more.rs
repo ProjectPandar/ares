@@ -102,3 +102,6 @@ mod spiral_toolchange_layer_disable;
 
 #[path = "sweep_parity/spiral_first_layer_brim.rs"]
 mod spiral_first_layer_brim;
+
+#[path = "sweep_parity/spiral_layer_filter_feed.rs"]
+mod spiral_layer_filter_feed;

@@ -16,7 +16,22 @@ fn apply_edits(config: &mut Value, edits: &[(&str, Value)]) {
     }
 }
 
-fn rewrite_settings(source: &[u8], edits: &[(&str, Value)]) -> Vec<u8> {
+fn rewrite_spiral_metadata(xml: &mut String, spiral: &str) {
+    let (needle, replacement) = match spiral {
+        "plate" => (
+            "<plate>",
+            "<plate>\n    <metadata key=\"spiral_mode\" value=\"true\"/>",
+        ),
+        "object" => (
+            "</object>",
+            "<metadata key=\"spiral_mode\" value=\"1\"/>\n  </object>",
+        ),
+        _ => unreachable!("unknown spiral origin {spiral}"),
+    };
+    *xml = xml.replace(needle, replacement);
+}
+
+fn rewrite_settings(source: &[u8], edits: &[(&str, Value)], spiral: Option<&str>) -> Vec<u8> {
     let mut archive = zip::ZipArchive::new(Cursor::new(source)).unwrap();
     let mut out = Cursor::new(Vec::new());
     {
@@ -31,6 +46,13 @@ fn rewrite_settings(source: &[u8], edits: &[(&str, Value)]) -> Vec<u8> {
                 let mut config: Value = serde_json::from_slice(&data).unwrap();
                 apply_edits(&mut config, edits);
                 data = serde_json::to_vec_pretty(&config).unwrap();
+            }
+            if name == "Metadata/model_settings.config"
+                && let Some(spiral) = spiral
+            {
+                let mut xml = String::from_utf8(data).unwrap();
+                rewrite_spiral_metadata(&mut xml, spiral);
+                data = xml.into_bytes();
             }
             writer
                 .start_file(
@@ -51,9 +73,19 @@ pub(super) fn native_resave(
     source: &[u8],
     edits: &[(&str, Value)],
 ) -> Vec<u8> {
+    native_resave_with_spiral(runner, root, source, edits, None)
+}
+
+pub(super) fn native_resave_with_spiral(
+    runner: &OrcaRunner,
+    root: &std::path::Path,
+    source: &[u8],
+    edits: &[(&str, Value)],
+    spiral: Option<&str>,
+) -> Vec<u8> {
     let pre = root.join("pre.3mf");
     let saved = root.join("saved.3mf");
-    fs::write(&pre, rewrite_settings(source, edits)).unwrap();
+    fs::write(&pre, rewrite_settings(source, edits, spiral)).unwrap();
     stages::run(
         runner.bin(),
         [
