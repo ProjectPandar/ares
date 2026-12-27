@@ -19,6 +19,7 @@ pub(super) struct Normalizer<'a> {
     resources_depth: Option<usize>,
     entities: Entities,
     doctype_seen: bool,
+    seen_objects: std::collections::BTreeSet<u32>,
     direct_bytes: usize,
     expanded_bytes: usize,
 }
@@ -26,6 +27,14 @@ pub(super) struct Normalizer<'a> {
 struct Frame {
     keep: bool,
     name: Vec<u8>,
+    object_id: Option<u32>,
+}
+
+#[derive(Default)]
+struct ElementOrder {
+    object_id: Option<u32>,
+    item_object_id: Option<u32>,
+    item_has_path: bool,
 }
 
 impl<'a> Normalizer<'a> {
@@ -46,6 +55,7 @@ impl<'a> Normalizer<'a> {
             resources_depth: None,
             entities: Entities::default(),
             doctype_seen: false,
+            seen_objects: std::collections::BTreeSet::new(),
             direct_bytes,
             expanded_bytes: 0,
         }
@@ -60,7 +70,8 @@ impl<'a> Normalizer<'a> {
         self.open_depth(depth)?;
         validate_name(name.as_ref())?;
         let keep = depth == 0 || element::allows(self.role, name.as_ref());
-        let attrs = self.attributes(element, name.as_ref(), depth)?;
+        let (attrs, order) = self.attributes(element, name.as_ref(), depth)?;
+        self.validate_order(name.as_ref(), &order)?;
         if keep {
             self.write_tag(b'<', name.as_ref(), &attrs, false);
         }
@@ -70,6 +81,7 @@ impl<'a> Normalizer<'a> {
         self.stack.push(Frame {
             keep,
             name: name.as_ref().to_vec(),
+            object_id: order.object_id,
         });
         Ok(())
     }
@@ -92,7 +104,14 @@ impl<'a> Normalizer<'a> {
         }
         validate_name(name.as_ref())?;
         let keep = depth == 0 || element::allows(self.role, name.as_ref());
-        let attrs = self.attributes(element, name.as_ref(), depth)?;
+        let (attrs, order) = self.attributes(element, name.as_ref(), depth)?;
+        self.validate_order(name.as_ref(), &order)?;
+        if self.role == XmlRole::Model
+            && name.as_ref() == b"object"
+            && let Some(id) = order.object_id
+        {
+            self.seen_objects.insert(id);
+        }
         if keep {
             self.write_tag(b'<', name.as_ref(), &attrs, true);
         }
@@ -104,6 +123,12 @@ impl<'a> Normalizer<'a> {
         let depth = self.stack.len();
         if self.resources_depth == Some(depth) {
             self.resources_depth = None;
+        }
+        if self.role == XmlRole::Model
+            && frame.name == b"object"
+            && let Some(id) = frame.object_id
+        {
+            self.seen_objects.insert(id);
         }
         if frame.keep {
             self.output.extend_from_slice(b"</");
@@ -227,18 +252,30 @@ impl<'a> Normalizer<'a> {
         Ok(self.output)
     }
 
+    fn validate_order(&self, element_name: &[u8], order: &ElementOrder) -> Result<(), String> {
+        if self.role != XmlRole::Model || element_name != b"item" || order.item_has_path {
+            return Ok(());
+        }
+        let id = order.item_object_id.unwrap_or(0);
+        if !self.seen_objects.contains(&id) {
+            return Err(format!("can not find object id {id} to builditem"));
+        }
+        Ok(())
+    }
+
     fn attributes(
         &mut self,
         element: &quick_xml::events::BytesStart<'_>,
         element_name: &[u8],
         depth: usize,
-    ) -> Result<Vec<u8>, String> {
+    ) -> Result<(Vec<u8>, ElementOrder), String> {
         let capture = depth == 2
             && self.resources_depth.is_some()
             && element_name == b"object"
             && self.backup_ids.is_some();
         let mut object_backup = capture.then(ObjectBackup::default);
         let mut out = Vec::new();
+        let mut order = ElementOrder::default();
         let mut seen = std::collections::BTreeSet::new();
         let mut attributes = element.attributes();
         attributes.with_checks(false);
@@ -258,6 +295,29 @@ impl<'a> Normalizer<'a> {
                 &mut self.expanded_bytes,
                 self.direct_bytes,
             )?;
+            if self.role == XmlRole::Model {
+                match element_name {
+                    b"object" if name == b"id" => {
+                        order.object_id = std::str::from_utf8(&value)
+                            .ok()
+                            .and_then(|text| text.trim().parse::<u32>().ok());
+                    }
+                    b"item" => {
+                        if name == b"objectid" {
+                            order.item_object_id = Some(
+                                std::str::from_utf8(&value)
+                                    .ok()
+                                    .and_then(|text| text.trim().parse::<u32>().ok())
+                                    .unwrap_or(0),
+                            );
+                        }
+                        if name == b"xml:path" || name == b"p:path" {
+                            order.item_has_path = true;
+                        }
+                    }
+                    _ => {}
+                }
+            }
             if let Some(backup) = &mut object_backup {
                 backup.attribute(name, &String::from_utf8_lossy(&value));
             }
@@ -274,7 +334,7 @@ impl<'a> Normalizer<'a> {
         {
             ids.insert(id, backup_id);
         }
-        Ok(out)
+        Ok((out, order))
     }
 
     fn attribute_name<'b>(&self, element_name: &[u8], name: &'b [u8]) -> Option<&'b [u8]> {
@@ -290,7 +350,6 @@ impl<'a> Normalizer<'a> {
             None
         }
     }
-
     fn write_tag(&mut self, open: u8, name: &[u8], attrs: &[u8], self_closing: bool) {
         self.output.push(open);
         self.output.extend_from_slice(name);
@@ -299,7 +358,6 @@ impl<'a> Normalizer<'a> {
             .extend_from_slice(if self_closing { b"/>" } else { b">" });
     }
 }
-
 fn validate_name(name: &[u8]) -> Result<(), String> {
     let name = std::str::from_utf8(name).map_err(|error| error.to_string())?;
     if !attribute::is_xml_name(name) {

@@ -1,9 +1,6 @@
 //! bbs_3mf.cpp:3582-3593,4142-4160: metadata may surround structural children.
 
-use serde::{
-    Deserialize, Deserializer,
-    de::{Error as _, IgnoredAny},
-};
+use serde::{Deserialize, Deserializer, de::IgnoredAny};
 
 use super::{Build, BuildTransform, ModelDocument, ModelMetadata, ModelUnit, Resources};
 
@@ -19,6 +16,7 @@ struct DocumentWire<B> {
 }
 
 #[derive(Deserialize)]
+#[serde(bound(deserialize = "B: Deserialize<'de>"))]
 enum DocumentChild<B> {
     #[serde(rename = "metadata")]
     Metadata(ModelMetadata),
@@ -30,27 +28,57 @@ enum DocumentChild<B> {
     Other,
 }
 
-fn read_document<'de, D, B>(deserializer: D) -> Result<ModelDocument<Option<B>>, D::Error>
+trait MergeBuild {
+    fn merge(&mut self, other: Self);
+
+    fn collect_metadata(&self, _metadata: &mut Vec<ModelMetadata>) {}
+}
+
+impl<T: BuildTransform> MergeBuild for Build<T> {
+    fn merge(&mut self, other: Self) {
+        self.items.extend(other.items);
+    }
+
+    fn collect_metadata(&self, metadata: &mut Vec<ModelMetadata>) {
+        for item in &self.items {
+            for group in &item.metadata_groups {
+                metadata.extend(group.metadata.iter().cloned());
+            }
+        }
+    }
+}
+
+impl MergeBuild for Option<IgnoredAny> {
+    fn merge(&mut self, other: Self) {
+        if self.is_none() {
+            *self = other;
+        }
+    }
+}
+
+fn read_document<'de, D, B>(deserializer: D) -> Result<ModelDocument<B>, D::Error>
 where
     D: Deserializer<'de>,
-    B: Deserialize<'de>,
+    B: Deserialize<'de> + Default + MergeBuild,
 {
     let wire = DocumentWire::<B>::deserialize(deserializer)?;
     let mut metadata = Vec::new();
-    let mut resources = None;
-    let mut build = None;
+    let mut resources = Resources::default();
+    let mut build = B::default();
     for child in wire.children {
         match child {
             DocumentChild::Metadata(entry) => metadata.push(entry),
             DocumentChild::Resources(value) => {
-                if resources.replace(value).is_some() {
-                    return Err(D::Error::duplicate_field("resources"));
+                for object in &value.objects {
+                    for group in &object.metadata_groups {
+                        metadata.extend(group.metadata.iter().cloned());
+                    }
                 }
+                resources.merge(value);
             }
             DocumentChild::Build(value) => {
-                if build.replace(value).is_some() {
-                    return Err(D::Error::duplicate_field("build"));
-                }
+                value.collect_metadata(&mut metadata);
+                build.merge(value);
             }
             DocumentChild::Other => {}
         }
@@ -59,7 +87,7 @@ where
         unit: wire.unit,
         required_extensions: wire.required_extensions,
         metadata,
-        resources: resources.unwrap_or_default(),
+        resources,
         build,
     })
 }
@@ -69,13 +97,7 @@ impl<'de, T: BuildTransform> Deserialize<'de> for ModelDocument<Build<T>> {
     where
         D: Deserializer<'de>,
     {
-        read_document::<D, Build<T>>(deserializer).map(|document| Self {
-            unit: document.unit,
-            required_extensions: document.required_extensions,
-            metadata: document.metadata,
-            resources: document.resources,
-            build: document.build.unwrap_or_default(),
-        })
+        read_document::<D, Build<T>>(deserializer)
     }
 }
 
@@ -85,6 +107,6 @@ impl<'de> Deserialize<'de> for ModelDocument<Option<IgnoredAny>> {
         D: Deserializer<'de>,
     {
         // ObjectImporter ignores resource-document build/item payloads.
-        read_document::<D, IgnoredAny>(deserializer)
+        read_document::<D, Option<IgnoredAny>>(deserializer)
     }
 }

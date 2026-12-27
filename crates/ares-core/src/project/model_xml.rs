@@ -94,7 +94,7 @@ impl ModelUnit {
     }
 }
 
-#[derive(Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, PartialEq)]
 pub(crate) struct ModelMetadata {
     #[serde(rename = "@name", default)]
     pub name: String,
@@ -136,6 +136,19 @@ pub(crate) struct Resources {
     pub objects: Vec<ModelObject>,
 }
 
+impl Resources {
+    pub(super) fn merge(&mut self, other: Self) {
+        self.color_groups.extend(other.color_groups);
+        self.objects.extend(other.objects);
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub(crate) struct MetadataGroup {
+    #[serde(rename = "metadata", default)]
+    pub metadata: Vec<ModelMetadata>,
+}
+
 #[derive(Debug, Deserialize, PartialEq)]
 pub(crate) struct MaterialColorGroup {
     #[serde(rename = "@id", default, deserialize_with = "deserialize_i32")]
@@ -162,6 +175,8 @@ pub(crate) struct ModelObject {
     pub object_type: ModelObjectType,
     pub mesh: Option<Mesh>,
     pub components: Option<Components>,
+    #[serde(rename = "metadatagroup", default)]
+    pub metadata_groups: Vec<MetadataGroup>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq)]
@@ -318,6 +333,8 @@ pub(crate) struct BuildItem<T> {
         deserialize_with = "deserialize_bool"
     )]
     pub auto_drop: bool,
+    #[serde(rename = "metadatagroup", default)]
+    pub metadata_groups: Vec<MetadataGroup>,
 }
 
 fn default_true() -> bool {

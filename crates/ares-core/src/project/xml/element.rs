@@ -8,6 +8,7 @@ pub(super) fn allows(role: XmlRole, name: &[u8]) -> bool {
             name,
             b"model"
                 | b"metadata"
+                | b"metadatagroup"
                 | b"resources"
                 | b"object"
                 | b"colorgroup"
