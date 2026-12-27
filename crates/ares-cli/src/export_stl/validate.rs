@@ -87,6 +87,8 @@ pub(super) struct ExportRequest<'a> {
     pub(super) allow_multicolor_oneplate: Option<bool>,
     pub(super) clone_objects: Vec<i32>,
     pub(super) load_filament_ids: Vec<i32>,
+    pub(super) repetitions: i32,
+    pub(super) skip_objects: Vec<i32>,
     pub(super) allow_newer_file: bool,
     pub(super) enable_timelapse: bool,
     pub(super) skip_modified_gcodes: bool,

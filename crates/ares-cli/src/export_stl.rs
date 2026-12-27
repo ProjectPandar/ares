@@ -77,6 +77,8 @@ pub(super) fn run(
             allow_multicolor_oneplate: args.allow_multicolor_oneplate,
             clone_objects,
             load_filament_ids,
+            repetitions: 1,
+            skip_objects: Vec::new(),
             allow_newer_file: args.allow_newer_file,
             enable_timelapse: false,
             skip_modified_gcodes: args.project_actions.skip_modified_gcodes,

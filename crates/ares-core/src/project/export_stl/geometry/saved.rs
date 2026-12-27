@@ -81,22 +81,37 @@ pub(crate) fn saved_export_from_project(
     if options.orient.is_some() {
         crate::plater::apply_cli_orientation(&mut project, None, options.orient)?;
     }
-    if options.arrange {
+    let duplicate_count = options.repetitions.saturating_sub(1);
+    if options.arrange || duplicate_count > 0 {
         let overrides = crate::ConfigOverrides::default();
         let preparation = crate::options::flush_matrix::PreparationContext::capture(
             &project.documents().project_settings_raw,
             &overrides,
             project.documents().bbl_family_3mf,
         )?;
-        project = crate::plater::arrange_cli_saved_project(
-            project,
-            (
-                options.allow_rotations,
-                options.allow_multicolor_oneplate,
-                options.align_to_y_axis,
-            ),
-            Some((&preparation, &overrides)),
-        )?;
+        if let Some(plate) = options.plate.filter(|&plate| plate > 0) {
+            (project, _) = crate::plater::arrange_cli_project_plate(
+                project,
+                plate,
+                (
+                    options.allow_rotations,
+                    options.allow_multicolor_oneplate,
+                    options.align_to_y_axis,
+                ),
+                (duplicate_count, options.skip_objects),
+                (Some((&preparation, &overrides)), options.arrange_forced),
+            )?;
+        } else if options.arrange {
+            project = crate::plater::arrange_cli_saved_project(
+                project,
+                (
+                    options.allow_rotations,
+                    options.allow_multicolor_oneplate,
+                    options.align_to_y_axis,
+                ),
+                Some((&preparation, &overrides)),
+            )?;
+        }
     }
     if options.ensure_on_bed {
         project.ensure_import_objects_on_bed();

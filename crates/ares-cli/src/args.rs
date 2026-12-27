@@ -215,7 +215,7 @@ pub(crate) struct DirectSliceArgs {
         default_value = "false", default_missing_value = "true", value_parser = clap::builder::BoolishValueParser::new())]
     pub(crate) allow_mix_temp: bool,
     /// Export each loaded object as a binary STL under the given directory.
-    #[arg(long, allow_hyphen_values = true, value_name = "DIRECTORY")]
+    #[arg(long, allow_hyphen_values = true, value_name = "DIRECTORY", value_parser = OsStringValueParser::new().map(PathBuf::from))]
     pub(crate) export_stls: Option<PathBuf>,
     /// Load a saved 3MF whose producer version is newer than this CLI.
     #[arg(
@@ -254,7 +254,7 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, allow_hyphen_values = true)]
     pub(crate) mstpp: Vec<i32>,
     /// Directory for plate_<n>.gcode and the slice result.
-    #[arg(long, allow_hyphen_values = true)]
+    #[arg(long, allow_hyphen_values = true, value_parser = OsStringValueParser::new().map(PathBuf::from))]
     pub(crate) outputdir: Option<PathBuf>,
     /// Write slice progress as newline-delimited JSON to a Linux FIFO.
     #[arg(long, allow_hyphen_values = true)]

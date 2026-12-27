@@ -106,6 +106,8 @@ pub(crate) fn run_direct_with_report(
             transforms: args.saved_transform.ordered().to_vec(),
             clone_objects,
             load_filament_ids,
+            repetitions: args.repetitions.unwrap_or(1),
+            skip_objects: args.skip_objects.clone(),
             allow_newer_file: args.allow_newer_file,
             enable_timelapse: args.enable_timelapse,
             skip_modified_gcodes: args.project_actions.skip_modified_gcodes,
