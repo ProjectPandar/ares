@@ -16,6 +16,14 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
         context,
         geometry,
     } = input;
+    if let Some(tool) = new_tool
+        && tool != result.new_tool
+    {
+        return Err(super::super::super::slicing_error(
+            context.traversal,
+            "Error: WipeTowerIntegration::append_tcr was asked to do a toolchange it didn't expect.".to_owned(),
+        ));
+    }
     let position_before_toolchange = motion::capture_toolchange_position(state);
     let output_start = output.len();
     let metadata = result.type1.as_ref().expect("Type1 result metadata");

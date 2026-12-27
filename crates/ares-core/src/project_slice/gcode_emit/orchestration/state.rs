@@ -172,7 +172,7 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
                     wipe_tower::Integration::new(
                         data,
                         traversal,
-                        schedule.tool_ordering.all_extruders(),
+                        &schedule.slice_used_filaments,
                         overlap,
                     )
                 })

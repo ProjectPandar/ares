@@ -37,6 +37,8 @@ pub(in crate::project_slice::gcode_emit) struct InitialFilaments {
     nozzle_ids: Vec<i64>,
     unmapped_nozzle: i64,
     total_toolchanges: usize,
+    has_tpu_in_first_layer: bool,
+    is_all_bbl_filament: bool,
     used_extruders: Option<value::Value>,
 }
 
@@ -277,28 +279,7 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
         .iter()
         .map(|&filament| usize::try_from(filament).map_or(-1, hotend))
         .collect();
-    let belt = settings.printer.remaining.belt_printer.0;
-    let first_layer_tools = if belt && !scoped_orderings.is_empty() {
-        // Print.cpp:3679–3696 publishes the union of the physical first tool
-        // layers, before GCode.cpp:4714 drops the empty belt lead-in.
-        let mut tools = scoped_orderings
-            .iter()
-            .filter_map(|ordering| ordering.layers.first())
-            .flat_map(|layer| layer.extruders.iter().copied())
-            .collect::<Vec<_>>();
-        tools.sort_unstable();
-        tools.dedup();
-        tools
-    } else {
-        ordering.layers.first().map_or_else(Vec::new, |layer| {
-            // Print.cpp:3809–3813 queries the physical first layer.
-            if belt && layer.print_z - traversal.objects[0].physical_layers()[0].print_z > 1e-4 {
-                Vec::new()
-            } else {
-                layer.extruders.clone()
-            }
-        })
-    };
+    let first_layer_tools = schedule.slice_first_layer_filaments.clone();
     let volume_group_ids = if let Some(group) = &ordering.layered_group {
         ordering
             .grouped_filaments
@@ -326,6 +307,27 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
         0,
     );
     let initial_nozzle_temperature = super::initial_layer_nozzle_temperature(settings, initial_fi);
+    let filament_type = &settings.filament.gcode.filament_type.0;
+    let has_tpu_in_first_layer = schedule.slice_first_layer_filaments.iter().any(|&idx| {
+        filament_type
+            .get(idx)
+            .or_else(|| filament_type.first())
+            .is_some_and(|value| value == "TPU")
+    });
+    let filament_vendor = &settings.filament.gcode.filament_vendor.0;
+    let is_all_bbl_filament = schedule.slice_used_filaments.iter().all(|&idx| {
+        filament_vendor
+            .get(idx)
+            .or_else(|| filament_vendor.first())
+            .is_some_and(|value| value == "Bambu Lab")
+    });
+    let total_toolchanges = schedule.tower.as_ref().map_or_else(
+        || match settings.process.print.print_sequence {
+            ProcessPrintSequence::ByLayer => schedule.tool_ordering.total_toolchanges(),
+            ProcessPrintSequence::ByObject => 0,
+        },
+        |tower| tower.tool_changes(),
+    );
     Ok(InitialFilaments {
         initial,
         initial_bed_temperature,
@@ -352,19 +354,8 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
             volume_group_ids.into_iter(),
         ),
         used_extruders: used_mask::resolve(traversal, schedule)?,
-        // Sequential upstream leaves the global Print tool ordering empty.
-        total_toolchanges: match settings.process.print.print_sequence {
-            ProcessPrintSequence::ByLayer => schedule.tower.as_ref().map_or_else(
-                || ordering.total_toolchanges(),
-                |tower| tower.tool_changes(),
-            ),
-            ProcessPrintSequence::ByObject if schedule.has_wipe_tower => {
-                schedule.tower.as_ref().map_or_else(
-                    || schedule.export_ordering().total_toolchanges(),
-                    |tower| tower.tool_changes(),
-                )
-            }
-            ProcessPrintSequence::ByObject => 0,
-        },
+        has_tpu_in_first_layer,
+        is_all_bbl_filament,
+        total_toolchanges,
     })
 }

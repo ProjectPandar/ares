@@ -280,8 +280,16 @@
             // GCode.cpp:7507–7568: a tower with no output does not take
             // the pre-change inserts or call the tower writer.
             state.has_insert_timelapse_gcode |= state.farthest_point.inserted_this_layer;
-            let emits_tower = has_tower
-                && state.wipe_tower.as_ref().unwrap().has_gcode(needs_change, finish_layer);
+            let emits_tower = if has_tower {
+                state
+                    .wipe_tower
+                    .as_ref()
+                    .unwrap()
+                    .has_gcode(needs_change, finish_layer)
+                    .map_err(|message| super::slicing_error(traversal, message.to_owned()))?
+            } else {
+                false
+            };
             if emits_tower || (!has_tower && needs_change) {
                 super::tool_transition::before_change(output, state, timelapse_context, has_tower)?;
             }

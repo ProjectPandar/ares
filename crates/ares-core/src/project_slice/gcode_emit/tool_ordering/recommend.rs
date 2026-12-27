@@ -102,7 +102,16 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         );
     }
     let traversal = &mut horizontal.predecessor;
-    let mut ordering = finalize_ordering(traversal, layers, collected.used_mixed_filaments);
+    let prime_type2 = super::super::wipe_tower::requested(
+        &traversal.resolved.views.full,
+        super::super::tags::Tags::of(traversal).is_bbl(),
+    ) == Some(crate::WipeTowerType::Type2);
+    let mut ordering = finalize_ordering(
+        traversal,
+        layers,
+        collected.used_mixed_filaments,
+        prime_type2,
+    );
     let mut nozzle_groups = pass.nozzle_groups;
     let mut assignments_published = pass.assignments_published;
     if let Some(group) = pass.manual_group {

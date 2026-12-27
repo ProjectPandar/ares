@@ -28,6 +28,14 @@ pub(super) fn append(
         context,
         geometry,
     } = input;
+    if let Some(tool) = new_tool
+        && tool != result.new_tool
+    {
+        return Err(super::super::slicing_error(
+            context.traversal,
+            "Error: WipeTowerIntegration::append_tcr was asked to do a toolchange it didn't expect.".to_owned(),
+        ));
+    }
     let position_before_toolchange = motion::capture_toolchange_position(state);
     let output_start = output.len();
     let tower = state.wipe_tower.as_ref().expect("active tower integration");

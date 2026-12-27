@@ -14,7 +14,7 @@ mod partitions;
 mod prescan;
 mod print_sequence;
 mod recommend;
-pub(in crate::project_slice::gcode_emit) use prescan::last_object_prescan;
+pub(in crate::project_slice::gcode_emit) use prescan::{last_object_prescan, slice_filament_sets};
 pub(super) use recommend::build_recommended;
 pub(in crate::project_slice::gcode_emit) use recommend::filament_group::dynamic::NozzleStatusRecorder;
 mod reorder;

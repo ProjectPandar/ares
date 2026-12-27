@@ -149,26 +149,25 @@ impl Integration {
         &self,
         needs_change: bool,
         finish_layer: bool,
-    ) -> bool {
+    ) -> Result<bool, &'static str> {
         let layer = self.layer.expect("tower dispatch follows next_layer");
         let Some(changes) = self.data.changes.get(layer) else {
-            return false;
+            return Ok(false);
         };
         if self.extra_wall && self.first_print {
-            return true;
+            return Ok(true);
         }
         if !needs_change && !finish_layer {
-            return false;
+            return Ok(false);
         }
-        assert!(
-            self.change < changes.len(),
-            "tower result missing for scheduled pass"
-        );
-        if self.no_sparse {
+        if self.change >= changes.len() {
+            return Err("Error: Wipe tower generation failed, possibly due to empty first layer.");
+        }
+        Ok(if self.no_sparse {
             !layer_is_sparse(changes)
         } else {
             !layer_combined_away(changes)
-        }
+        })
     }
 
     pub(super) fn first_wall(&mut self) -> Option<(usize, Option<f64>)> {

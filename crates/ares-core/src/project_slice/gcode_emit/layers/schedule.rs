@@ -26,6 +26,8 @@ pub(in crate::project_slice::gcode_emit) struct Schedule {
         Option<super::super::tool_ordering::ToolOrdering>,
     pub(in crate::project_slice::gcode_emit) has_wipe_tower: bool,
     pub(in crate::project_slice::gcode_emit) by_object_sequential: bool,
+    pub(in crate::project_slice::gcode_emit) slice_used_filaments: Vec<usize>,
+    pub(in crate::project_slice::gcode_emit) slice_first_layer_filaments: Vec<usize>,
     pub(in crate::project_slice::gcode_emit) scoped_orderings:
         Vec<super::super::tool_ordering::ToolOrdering>,
     pub(in crate::project_slice::gcode_emit) merged: Vec<(f64, LayerToPrint)>,
@@ -267,42 +269,19 @@ pub(in crate::project_slice::gcode_emit) fn build(
     let skirt_schedule = super::skirt_schedule::SkirtSchedule::new(skirt_layers, max_layer_height);
     let by_object_sequence =
         settings.process.print.print_sequence == crate::ProcessPrintSequence::ByObject;
-    let mut last_object_ordering = if by_object_sequence {
+    let last_object_ordering = if by_object_sequence {
         Some(super::super::tool_ordering::last_object_prescan(
             traversal, objects, support, &instances,
         )?)
     } else {
         None
     };
-    if let Some(ordering) = last_object_ordering.as_mut() {
-        ordering.install_tower_support_layers(support);
-    }
     let last_has_tower = last_object_ordering
         .as_ref()
         .is_some_and(|ordering| ordering.tower_type.is_some());
-    let planned_tower = if last_has_tower {
-        let ordering = last_object_ordering.as_mut().expect("last ordering");
-        super::super::wipe_tower::prepare(traversal, original, support, ordering).map(|planned| {
-            planned.generate(
-                settings,
-                traversal.scale,
-                (
-                    ordering.all_extruders(),
-                    ordering
-                        .layers
-                        .last()
-                        .expect("active tower retains its last layer"),
-                ),
-                (
-                    // Print.cpp owns final purge height in Print::objects().front().
-                    super::super::tool_ordering::object_options(traversal, 0)
-                        .layer_height
-                        .0,
-                    super::super::wipe_tower::plate_position(traversal).map(|axis| axis as f32),
-                ),
-            )
-        })
-    } else {
+    // Print.cpp:5241-5253 plans the tower from the print-wide ordering;
+    // only the export uses the last copy's ordering (GCode.cpp:3611-3650).
+    let planned_tower =
         super::super::wipe_tower::prepare(traversal, original, support, &mut tool_ordering).map(
             |planned| {
                 planned.generate(
@@ -324,8 +303,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
                     ),
                 )
             },
-        )
-    };
+        );
     let tower = planned_tower.transpose().map_err(|error| {
         crate::SliceError::InvalidInput(format!("wipe tower geometry: {error:?}"))
     })?;
@@ -333,20 +311,22 @@ pub(in crate::project_slice::gcode_emit) fn build(
         tower.validate_printable_bottom(traversal)?;
         tower.validate_compacted_clearance(traversal)?;
     }
-    let has_wipe_tower = if by_object_sequence {
-        last_has_tower && tower.is_some()
-    } else {
-        tower.is_some()
-    };
-    if by_object_sequence && has_wipe_tower {
-        tool_ordering = last_object_ordering
-            .take()
-            .expect("by-object wipe tower ordering");
-    }
+    let has_wipe_tower = tower.is_some() && (!by_object_sequence || last_has_tower);
     let by_object_sequential = by_object_sequence && !has_wipe_tower;
     if !by_object_sequence {
         tool_ordering.assign_custom_gcodes(traversal);
     }
+    let (slice_used_filaments, slice_first_layer_filaments) = if by_object_sequence {
+        super::super::tool_ordering::slice_filament_sets(traversal, objects, support, &instances)?
+    } else {
+        (
+            tool_ordering.all_extruders().to_vec(),
+            tool_ordering
+                .layers
+                .first()
+                .map_or_else(Vec::new, |layer| layer.extruders.clone()),
+        )
+    };
     // The prepared tower moves into emission state before the by-object layer pass.
     let scoped_orderings = if scoped_orderings.is_empty() && by_object_sequence {
         super::super::tool_ordering::build_sequential(
@@ -365,6 +345,8 @@ pub(in crate::project_slice::gcode_emit) fn build(
         last_object_ordering,
         has_wipe_tower,
         by_object_sequential,
+        slice_used_filaments,
+        slice_first_layer_filaments,
         scoped_orderings,
         merged,
         print_position,
