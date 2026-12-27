@@ -236,19 +236,22 @@ pub(super) fn emit_detour_waypoints(
                 state.lifted_amount = 0.0;
                 state.template_lifted = false;
             }
+            state.current_feedrate = feedrate;
         } else {
+            let feedrate = state.pointwise_travel_feedrate([
+                point.x,
+                point.y,
+                state.writer_z.unwrap_or(state.layer_z),
+            ]);
             output.extend_from_slice(
                 format!(
                     "G1 {} F{}{route_comment}\n",
                     state.xy_words((point.x, point.y), None, state.precision()),
-                    state.feedrate.format(state.pointwise_travel_feedrate([
-                        point.x,
-                        point.y,
-                        state.writer_z.unwrap_or(state.layer_z),
-                    ]))
+                    state.feedrate.format(feedrate)
                 )
                 .as_bytes(),
             );
+            state.current_feedrate = feedrate;
         }
         state.x = point.x;
         state.y = point.y;
