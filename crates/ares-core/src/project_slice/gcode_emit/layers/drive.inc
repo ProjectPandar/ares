@@ -371,7 +371,7 @@
                     },
                 )?;
             }
-            tool_entry::finish_mixed_tool(output, state, layer_tools, layer_z + state.options.z_offset);
+            tool_entry::finish_mixed_tool(output, state, layer_tools, layer_z);
         }
         brims.sweep(output, state, (timelapse_context, &instances), (&mut entry_builder, chunk_perimeter_spacing))?;
         layer_end::emit_if_missing(output, state, timelapse_gate.traditional_timelapse, timelapse_context)?;
