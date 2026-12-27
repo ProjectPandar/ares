@@ -24,10 +24,14 @@ export function useColorPainting(viewport: Viewport | null, scene: Scene | null)
           viewport.painted.set(object.id, volume.id, null);
           continue;
         }
-        void plater.paintedFacets(object.id, volume.id).then((facets) => {
-          if (paintTimestamp(useApp.getState().scene, object.id, volume.id) === facets.timestamp)
-            viewport.painted.set(object.id, volume.id, facets);
-        });
+        void plater
+          .paintedFacets(object.id, volume.id)
+          .then((facets) => {
+            const state = useApp.getState();
+            if (state.plater === plater && paintTimestamp(state.scene, object.id, volume.id) === facets.timestamp)
+              viewport.painted.set(object.id, volume.id, facets);
+          })
+          .catch(() => undefined);
       }
     }
   }, [viewport, plater, scene]);

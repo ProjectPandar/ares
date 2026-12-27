@@ -18,9 +18,9 @@ export async function alignInstances(
   takeSnapshot();
   try {
     const layout = await plater.alignInstances(instances, alignType, parent, coordinates);
-    applyLayout(layout, currentPlate);
+    if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
   } catch {
-    await discardSnapshot();
+    if (useApp.getState().plater === plater) await discardSnapshot();
   }
 }
 
@@ -35,8 +35,8 @@ export async function distributeInstances(
   takeSnapshot();
   try {
     const layout = await plater.distributeInstances(instances, distributeType, coordinates);
-    applyLayout(layout, currentPlate);
+    if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
   } catch {
-    await discardSnapshot();
+    if (useApp.getState().plater === plater) await discardSnapshot();
   }
 }

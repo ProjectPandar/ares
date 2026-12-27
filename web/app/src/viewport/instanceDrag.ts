@@ -189,7 +189,8 @@ export function attachInstanceDrag(
           .then(([x, y, z]) => {
             current.pivot = new THREE.Vector3(x, y, z);
             if (drag === current && current.started) preview(current);
-          });
+          })
+          .catch(() => undefined);
       }
     },
     { capture: true, signal },

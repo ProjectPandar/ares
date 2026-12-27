@@ -103,8 +103,10 @@ export async function openPlateSequences(plate: number): Promise<SequenceInput> 
  * plate's slice alone (Print.cpp:551-553, :603-604); it takes no snapshot.
  */
 export async function applyPlateSequences(plate: number, sequences: PlateFilamentSequences) {
-  const changed = await useApp.getState().plater!.setPlateFilamentSequences(plate, sequences);
-  if (!changed) return;
+  const { plater } = useApp.getState();
+  if (!plater) return;
+  const changed = await plater.setPlateFilamentSequences(plate, sequences);
+  if (!changed || useApp.getState().plater !== plater) return;
   useApp.setState(({ plateSlices, slice, currentPlate }) => {
     const kept = { ...plateSlices };
     delete kept[plate];

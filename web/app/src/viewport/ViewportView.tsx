@@ -238,14 +238,17 @@ export function ViewportView({
       return;
     }
     let cancelled = false;
-    void plater.layOnFacePlanes(index, 0).then((planes) => {
-      if (cancelled) return;
-      viewport.setFlattenPlanes(
-        planes,
-        instance.matrix,
-        (plane) => void layOnFaceInstance({ object: index, instance: 0 }, plane.normal),
-      );
-    });
+    void plater
+      .layOnFacePlanes(index, 0)
+      .then((planes) => {
+        if (cancelled) return;
+        viewport.setFlattenPlanes(
+          planes,
+          instance.matrix,
+          (plane) => void layOnFaceInstance({ object: index, instance: 0 }, plane.normal),
+        );
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
       viewport.setFlattenPlanes([], [], undefined);

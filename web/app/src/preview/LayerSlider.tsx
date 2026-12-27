@@ -101,7 +101,10 @@ export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView 
       if (hasTickMenu(filaments, marker)) setMenu(at);
     };
     if (useApp.getState().plateTicks) open();
-    else void loadPlateTicks(currentPlate).then(open);
+    else
+      void loadPlateTicks(currentPlate)
+        .then(open)
+        .catch(() => undefined);
   };
 
   return (
