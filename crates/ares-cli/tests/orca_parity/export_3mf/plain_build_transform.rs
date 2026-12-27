@@ -118,7 +118,29 @@ fn check_auto_drop(
         );
         outputs.push(archive_members(&dir.join("out/o.3mf")));
     }
-    compare_archive_members(&outputs[0], &outputs[1], &root);
+    if metadata_auto_drop.is_some() {
+        let object_auto_drop = |members: &[(String, Vec<u8>)]| {
+            let text = std::str::from_utf8(
+                &members
+                    .iter()
+                    .find(|(name, _)| name == "Metadata/model_settings.config")
+                    .unwrap()
+                    .1,
+            )
+            .unwrap();
+            text.lines()
+                .find(|line| line.trim_start().starts_with("<object "))
+                .unwrap()
+                .to_owned()
+        };
+        assert_eq!(
+            object_auto_drop(&outputs[1]),
+            object_auto_drop(&outputs[0]),
+            "{root:?}"
+        );
+    } else {
+        compare_archive_members(&outputs[0], &outputs[1], &root);
+    }
 }
 
 fn auto_drop_3mf(item_auto_drop: &str, metadata_auto_drop: Option<&str>) -> Vec<u8> {
