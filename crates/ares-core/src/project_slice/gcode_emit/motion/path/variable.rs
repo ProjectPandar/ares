@@ -111,20 +111,26 @@ pub(super) fn emit(command: Emission<'_>) -> Result<(), crate::SliceError> {
                 + f64::from(properties.height) * z_ratio;
             // `GCode.cpp:7229-7248`: slope Z/E interpolation stays inside
             // the processed delta-60 speed loop; the writer is shared.
-            let delta = extrusion::for_length(
+            let raw_e = extrusion::for_length(
                 length,
                 extrusion::effective_flow(properties, &state.options, state.on_first_layer),
                 state.options.filament_flow_ratio,
                 state.options.filament_area,
-            ) * extrusion::small_area_multiplier(state, properties.feature, length)
-                * e_ratio;
+            );
+            let (modified_e, safc_comment) = extrusion::apply_small_area_flow(
+                state,
+                properties.feature,
+                (length, length),
+                raw_e,
+            );
             extrusion::extrude_to_xyz(
                 output,
                 extrusion::XyzEmission {
                     end,
                     z,
-                    delta,
+                    delta: modified_e * e_ratio,
                     properties,
+                    safc_comment,
                 },
                 state,
             );

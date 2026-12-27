@@ -29,13 +29,14 @@ pub(in crate::project_slice::gcode_emit::motion) fn segments(
         let e_ratio = slope.e_begin + (slope.e_end - slope.e_begin) * ratio;
         let z =
             state.layer_z - f64::from(properties.height) + f64::from(properties.height) * z_ratio;
-        let delta = extrusion::for_length(
+        let raw_e = extrusion::for_length(
             length,
             extrusion::effective_flow(properties, &state.options, state.on_first_layer),
             state.options.filament_flow_ratio,
             state.options.filament_area,
-        ) * extrusion::small_area_multiplier(state, properties.feature, length)
-            * e_ratio;
+        );
+        let (modified_e, safc_comment) =
+            extrusion::apply_small_area_flow(state, properties.feature, (length, length), raw_e);
         extrusion::extrude_to_xyz(
             output,
             extrusion::XyzEmission {
@@ -44,8 +45,9 @@ pub(in crate::project_slice::gcode_emit::motion) fn segments(
                     y: pair[1].1,
                 },
                 z,
-                delta,
+                delta: modified_e * e_ratio,
                 properties,
+                safc_comment,
             },
             state,
         );

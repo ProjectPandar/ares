@@ -15,13 +15,30 @@ pub(in crate::project_slice::gcode_emit::motion) enum TowerTravelZ {
     Type2Entry,
 }
 
+#[derive(Clone, Copy)]
+pub(in crate::project_slice::gcode_emit::motion) enum TowerTravelComment {
+    WipeTower,
+    StartPos,
+    NozzleChangeStartPos,
+}
+
+impl TowerTravelComment {
+    const fn suffix(self) -> &'static str {
+        match self {
+            Self::WipeTower => " ; Travel to a Wipe Tower",
+            Self::StartPos => " ; Move to start pos",
+            Self::NozzleChangeStartPos => " ; Move to nozzle change start pos",
+        }
+    }
+}
+
 /// `travel_to(erMixed)` accepts an explicit Z without `_extrude`'s Z restatement.
 pub(in crate::project_slice::gcode_emit::motion) fn tower_travel(
     output: &mut Vec<u8>,
     state: &mut EmitState,
     first_scaled: (i64, i64),
     geometry: LayerGeometry<'_>,
-    z: TowerTravelZ,
+    (z, comment): (TowerTravelZ, TowerTravelComment),
 ) -> Result<(), crate::SliceError> {
     let (first_x, first_y) = exclusion::point_to_gcode(
         crate::geometry::Point::new(first_scaled.0, first_scaled.1),
@@ -29,7 +46,7 @@ pub(in crate::project_slice::gcode_emit::motion) fn tower_travel(
         geometry.scale,
     );
     let comment = if state.options.gcode_comments {
-        " ; Travel to a Wipe Tower"
+        comment.suffix()
     } else {
         ""
     };

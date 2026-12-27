@@ -27,6 +27,21 @@ impl CoordinateScale {
         }
     }
 
+    /// `scaled<coord_t>(float)` (`Point.hpp:673-678`): the scale factor is
+    /// converted to `float` and division happens in single precision before
+    /// truncation toward zero.
+    pub(crate) fn checked_scale_f32(self, coordinate: f32) -> Option<Coord> {
+        let quotient = coordinate / self.factor() as f32;
+        let quotient_f64 = f64::from(quotient);
+        if quotient.is_finite()
+            && (MIN_COORD_QUOTIENT..MAX_COORD_QUOTIENT_EXCLUSIVE).contains(&quotient_f64)
+        {
+            Some(quotient as Coord)
+        } else {
+            None
+        }
+    }
+
     /// Orca's `scale_` macro divides without rounding: offset deltas and
     /// epsilon amounts stay fractional doubles (`libslic3r.h:94-95`), e.g.
     /// `float(SCALED_EPSILON) = 0.4096` at the 4096 lattice.

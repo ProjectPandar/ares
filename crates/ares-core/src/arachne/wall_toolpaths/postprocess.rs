@@ -21,7 +21,7 @@ pub(super) fn remove_small_lines(
             let threshold = if is_top_or_bottom_layer {
                 min_width / 2
             } else {
-                (min_width as f64 * min_length_factor) as i64
+                (min_width as f32 * min_length_factor as f32) as i64
             };
             if line.is_odd && !line.is_closed && shorter_than(line, threshold) {
                 inset.swap_remove(line_index);
