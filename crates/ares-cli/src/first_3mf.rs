@@ -221,6 +221,14 @@ pub(super) fn admit_direct(args: &mut DirectSliceArgs) -> Result<Admission, CliF
                 &args.inputs[0],
                 &report,
             )?;
+            if let Some(selection) = args.selection.and_then(|v| u32::try_from(v).ok())
+                && selection > 0
+                && let Some(loaded) = project.project()
+                && let Err(error) = loaded.check_selected_import(selection)
+            {
+                let failure = CliFailure::empty_selected_import(&args.inputs[0], &report, error);
+                return report_failure(failure, Some(&report));
+            }
         }
         admitted
     } else {
