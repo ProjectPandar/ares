@@ -7,47 +7,20 @@ use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTra
 
 use super::{motion, timelapse};
 
-/// The Z of the last G0/G1 move in the emitted prefix — what the
-/// `GCodeWriter`'s Z position would be after emitting the same g-code
-/// (feeds the `change_layer` `will_move_z` gate).
-/// The avoid-crossing boundary covers every object's slices at the layer's
-/// slice_z (`Layer::lslices`, `AvoidCrossingPerimeters.cpp:1100`): copies
-/// of one source object are separate traversal objects here, but one
-/// PrintObject upstream — their islands union into one boundary. The
-/// cache holds one union per layer_index (all copies share the layout).
-/// The avoid-crossing boundary covers every copy of the print object at
-/// the layer's slice_z (`Layer::lslices`,
-/// `AvoidCrossingPerimeters.cpp:1100`): copies of one source object are
-/// separate traversal objects here, but one PrintObject upstream — their
-/// islands union into one boundary. The cache is keyed by the source
-/// object and layer index; distinct source objects never share a union.
+/// The avoid-crossing boundary covers every copy of the print object at the
+/// layer's slice_z (`Layer::lslices`, `AvoidCrossingPerimeters.cpp:1100`).
+/// Equal copies of one source model are one traversal object here (one
+/// PrintObject upstream) and their islands union into one boundary. Distinct
+/// print objects (different rotation/scale/mirror) have their own transformed
+/// slices and are keyed separately by object_index.
 pub(super) fn layer_boundary_slices_rc(
     traversal: &PreparedPostClassicTraversal,
     object_index: usize,
     layer_index: usize,
     cache: &mut std::collections::HashMap<(usize, usize), std::rc::Rc<[ExPolygon]>>,
 ) -> std::rc::Rc<[ExPolygon]> {
-    let (source_object_index, _) = traversal.objects[object_index]
-        .predecessor
-        .predecessor
-        .predecessor
-        .predecessor
-        .object
-        .identity();
-    let Some(record) = traversal.objects[object_index]
-        .records
-        .get(layer_index)
-        .and_then(Option::as_ref)
-    else {
-        return std::rc::Rc::from(
-            traversal.objects[object_index]
-                .slices(layer_index)
-                .unwrap_or(&[]),
-        );
-    };
-    let _ = record;
     cache
-        .entry((source_object_index, layer_index))
+        .entry((object_index, layer_index))
         .or_insert_with(|| {
             // `Layer::lslices` carries the xy-compensated surfaces
             // (`PrintObjectSlice.cpp` applies `xy_contour_compensation`
