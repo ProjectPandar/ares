@@ -4,7 +4,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{LayerTools, layer_index};
 use crate::project::raw_settings::RawConfigValue;
-use crate::project::region_graph::gradient::supports_per_part;
 use crate::project_slice::{
     gcode_emit::wipe_tower_estimate::parse_mixed_components,
     perimeters::classic::traversal::PreparedPostClassicTraversal,
@@ -75,7 +74,6 @@ impl MixedFilaments {
         let settings = &traversal.resolved.views.full;
         let print = &settings.process.print;
         let sublayers = print.enable_mixed_color_sublayer.0;
-        let supports_per_part = supports_per_part(settings);
         let Some(flags) = raw.get("filament_is_mixed") else {
             return Self::default();
         };
@@ -121,10 +119,7 @@ impl MixedFilaments {
                     let range = wire("filament_mixed_gradient_range", index);
                     let gradient_start =
                         (count == 2 && gradient_enabled).then(|| parse_start(&range));
-                    let curve = (sublayers
-                        && two_tools
-                        && gradient_enabled
-                        && (!per_part || supports_per_part))
+                    let curve = (sublayers && two_tools && gradient_enabled)
                         .then(|| wire("filament_mixed_gradient_curve", index));
                     let gradient = curve.and_then(|curve| Gradient::new(&range, &curve));
                     let split_fixed = sublayers

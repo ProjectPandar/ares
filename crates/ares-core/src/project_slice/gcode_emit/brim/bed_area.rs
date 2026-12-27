@@ -14,6 +14,7 @@ use crate::{
     project::raw_settings::RawConfigValue,
     project_slice::{
         extrusion_islands::RegionToolUsage,
+        gcode_emit::tool_ordering::LayerTools,
         perimeters::{classic::traversal::PreparedPostClassicTraversal, types::Flow},
     },
 };
@@ -124,19 +125,17 @@ pub(super) fn owner_filament(
     traversal: &PreparedPostClassicTraversal,
     object_index: usize,
     first_layer: &[RegionToolUsage],
-    mixed_resolution: &[(usize, usize)],
+    layer_tools: Option<&LayerTools>,
 ) -> Option<usize> {
     let (resolved, _) = traversal.print_object_config(object_index);
     let options = &resolved.object;
     let runtime = &traversal.resolved.views.runtime_gcode;
-    let soluble = |id: i32| {
-        usize::try_from(id).is_ok_and(|id| {
-            runtime
-                .filament_soluble
-                .0
-                .get(id)
-                .is_some_and(|value| value.0)
-        })
+    let soluble = |id: usize| {
+        runtime
+            .filament_soluble
+            .0
+            .get(id)
+            .is_some_and(|value| value.0)
     };
     let input = &traversal.objects[object_index]
         .predecessor
@@ -145,20 +144,31 @@ pub(super) fn owner_filament(
         .predecessor
         .object;
     let regions = input.as_parts().0.as_parts().0.as_parts().2;
+    let by_object = traversal.resolved.views.full.process.print.print_sequence
+        == crate::ProcessPrintSequence::ByObject;
+    let selected_slot = |id: i32| match layer_tools {
+        Some(tools) => tools.slot_tool(id),
+        None => usize::try_from(id.max(1) - 1).unwrap_or(0),
+    };
     let wall_min = first_layer
         .iter()
         .zip(regions)
         .filter(|(usage, region)| {
+            if !usage.perimeters {
+                return false;
+            }
+            if by_object || !options.flush_into_objects.0 {
+                return true;
+            }
             let region_options = &region.options;
-            usage.perimeters
-                && (!options.flush_into_objects.0
-                    || (usage.outer_wall_collection
-                        && soluble(region_options.outer_wall_filament_id.0.max(1) - 1))
-                    || (usage.inner_wall_collection
-                        && soluble(region_options.inner_wall_filament_id.0.max(1) - 1)))
+            (usage.outer_wall_collection
+                && soluble(selected_slot(region_options.outer_wall_filament_id.0)))
+                || (usage.inner_wall_collection
+                    && soluble(selected_slot(region_options.inner_wall_filament_id.0)))
         })
         .map(|(_, region)| region.options.outer_wall_filament_id.0)
         .min();
+    let fixed_walls = wall_min.is_some();
     let filament_1based = wall_min.unwrap_or_else(|| {
         let mut fallback = traversal
             .resolved
@@ -177,12 +187,11 @@ pub(super) fn owner_filament(
         fallback
     });
     let logical = usize::try_from(filament_1based).ok()?.checked_sub(1)?;
-    Some(
-        mixed_resolution
-            .iter()
-            .find(|&&(virtual_id, _)| virtual_id == logical)
-            .map_or(logical, |&(_, physical)| physical),
-    )
+    Some(match layer_tools {
+        Some(tools) if fixed_walls => tools.extruder(filament_1based),
+        Some(tools) => tools.resolve_mixed(logical),
+        None => logical,
+    })
 }
 
 pub(super) fn clip_plate(

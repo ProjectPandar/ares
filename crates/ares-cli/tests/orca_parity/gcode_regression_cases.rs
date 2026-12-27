@@ -252,5 +252,12 @@ mod negative_extruder_selector;
 #[path = "cooling_feedrate_atoi.rs"]
 mod cooling_feedrate_atoi;
 
+#[path = "layer_height_f32_subtraction.rs"]
+mod layer_height_f32_subtraction;
 #[path = "processor_nonfinite_motion.rs"]
 mod processor_nonfinite_motion;
+
+#[path = "brim_filament_override.rs"]
+mod brim_filament_override;
+#[path = "tool_change_override_wiping.rs"]
+mod tool_change_override_wiping;
