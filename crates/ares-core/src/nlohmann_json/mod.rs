@@ -290,3 +290,11 @@ pub fn parse_strict(bytes: &[u8]) -> Result<Value, Error> {
     let mut lexer = Lexer::new(bytes);
     parser::parse(&mut lexer, true)
 }
+
+/// Pretty-prints JSON with nlohmann `dump(2, ' ', false)` float text.
+pub fn write_pretty<W: ?Sized + std::io::Write, T: serde::Serialize>(
+    writer: &mut W,
+    value: &T,
+) -> Result<(), serde_json::Error> {
+    crate::project::json_float::write_pretty(writer, value)
+}

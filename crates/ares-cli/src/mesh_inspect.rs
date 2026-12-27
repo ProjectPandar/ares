@@ -51,7 +51,7 @@ fn write_project_summary(project: &Project, sources: &[String]) -> Result<(), Cl
         "objects": objects,
     });
     let mut stdout = io::BufWriter::new(io::stdout().lock());
-    serde_json::to_writer_pretty(&mut stdout, &root)?;
+    ares_core::nlohmann_json::write_pretty(&mut stdout, &root)?;
     stdout.write_all(b"\n")?;
     stdout.flush()?;
     Ok(())
