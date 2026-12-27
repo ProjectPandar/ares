@@ -233,19 +233,20 @@ impl PlaterSession {
             let mut relocation = Relocation::default();
             let (_, clamped, _) =
                 towers.polygon((plate, plate), 0, false, Some(&mut relocation))?;
-            if f64::from((x - clamped[0] as f32).abs()) > EPSILON
-                || f64::from((y - clamped[1] as f32).abs()) > EPSILON
-            {
+            let changed = f64::from((x - clamped[0] as f32).abs()) > EPSILON
+                || f64::from((y - clamped[1] as f32).abs()) > EPSILON;
+            if changed {
                 set_at(&mut positions.0, plate, f64::from(clamped[0] as f32));
                 set_at(&mut positions.1, plate, f64::from(clamped[1] as f32));
-                if relocation.moved
-                    && let Some(notices) = notices.as_deref_mut()
-                {
-                    notices.push(TowerMoveNotice {
-                        plate: plate as u32 + 1,
-                        overlaps_objects: relocation.overlaps_objects,
-                    });
-                }
+            }
+            if changed
+                && relocation.moved
+                && let Some(notices) = notices.as_deref_mut()
+            {
+                notices.push(TowerMoveNotice {
+                    plate: plate as u32 + 1,
+                    overlaps_objects: relocation.overlaps_objects,
+                });
             }
             let size = (
                 footprint.width as f32,

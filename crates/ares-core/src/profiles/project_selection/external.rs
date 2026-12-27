@@ -95,13 +95,7 @@ pub(super) fn load_external_filaments(
                     .get(filament + 1)
                     .copied()
                     .unwrap_or(extruder_variant_count);
-                if start > end {
-                    return Err(SliceError::InvalidInput(
-                        "invalid configuration file: filament_self_index does not order filament_extruder_variant entries"
-                            .to_owned(),
-                    ));
-                }
-                RawConfigValue::List(values[start..end].to_vec())
+                RawConfigValue::List(variant_range(&values, start, end)?)
             } else {
                 // ConfigOptionVector::get_at (Config.hpp:676-680).
                 values
@@ -251,4 +245,18 @@ pub(in crate::profiles) fn filament_name_conversion(
         },
         _ => None,
     }
+}
+
+fn variant_range(
+    values: &[RawConfigValue],
+    start: usize,
+    end: usize,
+) -> Result<Vec<RawConfigValue>, SliceError> {
+    if start > end {
+        return Err(SliceError::InvalidInput(
+            "invalid configuration file: filament_self_index does not order filament_extruder_variant entries"
+                .to_owned(),
+        ));
+    }
+    Ok(values[start..end].to_vec())
 }
