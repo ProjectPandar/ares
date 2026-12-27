@@ -361,3 +361,6 @@ mod cli_cases;
 
 #[path = "avoid_crossing_top_surface_union.rs"]
 mod avoid_crossing_top_surface_union;
+
+#[path = "avoid_crossing_perimeter_spacing.rs"]
+mod avoid_crossing_perimeter_spacing;
