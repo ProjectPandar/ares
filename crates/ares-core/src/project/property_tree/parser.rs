@@ -248,6 +248,12 @@ impl Parser<'_> {
 }
 
 fn push_node(node: Node, stack: &mut [Node], children: &mut Vec<Node>) {
+    if node.name.is_empty() {
+        if let Some(parent) = stack.last_mut() {
+            parent.value.extend_from_slice(&node.value);
+        }
+        return;
+    }
     if let Some(parent) = stack.last_mut() {
         parent.children.push(node);
     } else {

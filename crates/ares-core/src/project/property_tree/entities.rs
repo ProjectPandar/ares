@@ -27,26 +27,26 @@ pub(super) fn expand_reference(
             *pos += 4;
         }
         b'#' => {
-            let mut code: u32 = 0;
+            let mut code: u64 = 0;
             if next(2) == b'x' {
                 *pos += 3;
                 while let Some(digit) = hex_digit(src.get(*pos).copied().unwrap_or(0)) {
-                    code = code.wrapping_mul(16).wrapping_add(digit);
+                    code = code.wrapping_mul(16).wrapping_add(u64::from(digit));
                     *pos += 1;
                 }
             } else {
                 *pos += 2;
-                while let Some(digit) = decimal_digit(src.get(*pos).copied().unwrap_or(0)) {
-                    code = code.wrapping_mul(10).wrapping_add(digit);
+                while let Some(digit) = hex_digit(src.get(*pos).copied().unwrap_or(0)) {
+                    code = code.wrapping_mul(10).wrapping_add(u64::from(digit));
                     *pos += 1;
                 }
             }
+            insert_coded_character(out, code)?;
             if src.get(*pos).copied().unwrap_or(0) == b';' {
                 *pos += 1;
             } else {
                 return Err("expected ;");
             }
-            insert_coded_character(out, code)?;
         }
         _ => {
             out.push(b'&');
@@ -84,11 +84,7 @@ fn hex_digit(byte: u8) -> Option<u32> {
     }
 }
 
-fn decimal_digit(byte: u8) -> Option<u32> {
-    byte.is_ascii_digit().then(|| u32::from(byte - b'0'))
-}
-
-fn insert_coded_character(out: &mut Vec<u8>, code: u32) -> Result<(), &'static str> {
+fn insert_coded_character(out: &mut Vec<u8>, code: u64) -> Result<(), &'static str> {
     if code < 0x80 {
         out.push(code as u8);
     } else if code < 0x800 {

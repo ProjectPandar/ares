@@ -83,23 +83,29 @@ impl LayerConfigRange {
         let mut layer_height = None;
         let mut region_overrides = RegionOptionOverrides::default();
         for (key, value) in options {
-            if key == "layer_height" {
+            let result = if key == "layer_height" {
                 let mut object_overrides = ObjectOptionOverrides::default();
-                deserialize_object_model_field(
-                    key,
-                    value,
+                let result = deserialize_object_model_field(
+                    key.clone(),
+                    value.clone(),
                     &mut object_overrides,
                     &mut region_overrides,
                     substitutions.as_deref_mut(),
-                )?;
+                );
                 layer_height = object_overrides.layer_height;
+                result
             } else {
                 deserialize_region_model_field(
-                    key,
-                    value,
+                    key.clone(),
+                    value.clone(),
                     &mut region_overrides,
                     substitutions.as_deref_mut(),
-                )?;
+                )
+            };
+            if result.is_err() {
+                return Err(SliceError::InvalidInput(format!(
+                    "Invalid value provided for parameter {key}: {value}"
+                )));
             }
         }
         Ok(Self {
