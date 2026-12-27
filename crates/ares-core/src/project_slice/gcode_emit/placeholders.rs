@@ -223,13 +223,12 @@ fn insert_runtime_placeholders(
         config.insert(name, first.clone());
     }
     config.insert("num_extruders", Value::Integer(extruder_count as i64));
-    let used = crate::project_slice::extruders::collect_project_object_extruders(
+    let used = crate::project_slice::extruders::collect_print_object_filaments(
         traversal.project.objects(),
         &traversal.resolved.objects,
         traversal.resolved.logical_filament_count,
     )
     .into_iter()
-    .flatten()
     .collect::<std::collections::BTreeSet<_>>();
     let usage_len = config
         .get("filament_diameter")

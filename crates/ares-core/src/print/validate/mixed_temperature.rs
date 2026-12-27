@@ -6,7 +6,7 @@ use crate::{
     ProcessPrintSequence, Project, ProjectSettings, SliceError,
     project::effective_config::{
         types::BoundedResolvedProjectConfig,
-        usage::{append_object_filaments, collect_usage, has_brim, object_usage_input},
+        usage::{append_printing_filaments, collect_usage, object_usage_input},
     },
 };
 
@@ -39,32 +39,14 @@ pub(super) fn validate(
     }
 
     let compatibility = if settings.process.print.print_sequence == ProcessPrintSequence::ByObject {
-        let has_brim = objects
-            .iter()
-            .any(|input| has_brim(input.object, input.has_brim_points));
+        let has_brim =
+            crate::project_slice::extruders::print_has_brim(project.objects(), &resolved.objects);
         let mut used = Vec::new();
         objects
             .iter()
             .find_map(|input| {
                 used.clear();
-                append_object_filaments(&mut used, input, has_brim, filament_count);
-                let object = input.object;
-                if object.enable_support.0
-                    || object.enforce_support_layers.0 > 0
-                    || object.raft_layers.0 > 0
-                {
-                    used.extend(
-                        [
-                            object.support_filament.0,
-                            object.support_interface_filament.0,
-                        ]
-                        .into_iter()
-                        .filter_map(|selector| usize::try_from(selector - 1).ok())
-                        .filter(|&slot| slot < filament_count),
-                    );
-                }
-                used.sort_unstable();
-                used.dedup();
+                append_printing_filaments(&mut used, input, has_brim, filament_count);
                 check(settings, &used).err()
             })
             .map_or(Ok(()), Err)

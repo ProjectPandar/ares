@@ -97,9 +97,55 @@ pub(crate) fn append_object_filaments(
         };
         append_positive(output, selector);
     }
-    for &selector in &input.layer_range_extruders {
-        append_positive(output, selector);
+}
+
+/// `PrintObject::printing_extruders` (`PrintObject.cpp:4586-4602`): B plus the
+/// object's support filaments when support material is active, clamped to the
+/// last filament, with slot 0 when the result is empty.
+pub(crate) fn append_printing_filaments(
+    output: &mut Vec<usize>,
+    input: &ObjectUsageInput<'_>,
+    has_brim: bool,
+    logical_filament_count: usize,
+) {
+    append_object_filaments(output, input, has_brim, logical_filament_count);
+    if has_support_material(input.object) {
+        for selector in [
+            input.object.support_filament.0,
+            input.object.support_interface_filament.0,
+        ] {
+            if selector > 0 {
+                let slot = (selector as usize - 1).min(logical_filament_count.saturating_sub(1));
+                output.push(slot);
+            }
+        }
     }
+    if output.is_empty() {
+        output.push(0);
+    }
+    sort_remove_duplicates(output);
+}
+
+/// `Print::object_extruders` (`Print.cpp:689-727`): B for every object plus
+/// every raw layer-range `extruder > 0` selector, sorted and deduplicated.
+pub(crate) fn append_print_object_filaments(
+    output: &mut Vec<usize>,
+    objects: &[ObjectUsageInput<'_>],
+    has_brim: bool,
+    logical_filament_count: usize,
+) {
+    for input in objects {
+        append_object_filaments(output, input, has_brim, logical_filament_count);
+        for &selector in &input.layer_range_extruders {
+            append_positive(output, selector);
+        }
+    }
+    sort_remove_duplicates(output);
+}
+
+/// `PrintObject::has_support_material` (`Print.hpp:506-511`).
+pub(crate) fn has_support_material(object: &ObjectOptions) -> bool {
+    object.enable_support.0 || object.enforce_support_layers.0 > 0 || object.raft_layers.0 > 0
 }
 
 pub(crate) fn collect_usage(
@@ -112,21 +158,18 @@ pub(crate) fn collect_usage(
         .iter()
         .any(|input| has_brim(input.object, input.has_brim_points));
     let mut object_filaments = Vec::new();
+    append_print_object_filaments(
+        &mut object_filaments,
+        objects,
+        has_brim,
+        logical_filament_count,
+    );
     let mut support_filaments = Vec::new();
     let mut support_uses_current = false;
 
     for input in objects {
-        append_object_filaments(
-            &mut object_filaments,
-            input,
-            has_brim,
-            logical_filament_count,
-        );
         let object = input.object;
-        if object.enable_support.0
-            || object.enforce_support_layers.0 > 0
-            || object.raft_layers.0 > 0
-        {
+        if has_support_material(object) {
             for selector in [
                 object.support_filament.0,
                 object.support_interface_filament.0,
@@ -137,7 +180,6 @@ pub(crate) fn collect_usage(
         }
     }
 
-    sort_remove_duplicates(&mut object_filaments);
     if support_uses_current {
         support_filaments.extend_from_slice(&object_filaments);
     }

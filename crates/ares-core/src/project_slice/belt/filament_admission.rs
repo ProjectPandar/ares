@@ -1,11 +1,7 @@
 use crate::{
     ExtruderType, NozzleVolumeType, Nullable, OrcaInt, Project, ProjectFilamentMapMode, SliceError,
     project::{
-        effective_config::{
-            types::BoundedResolvedProjectConfig,
-            usage::{append_object_filaments, object_usage_input},
-        },
-        raw_settings::ProjectSettingsRaw,
+        effective_config::types::BoundedResolvedProjectConfig, raw_settings::ProjectSettingsRaw,
     },
 };
 
@@ -73,6 +69,8 @@ pub(super) fn admits_independent_heads(
         .iter()
         .filter(|o| !o.print_objects.is_empty());
     let single_object = objects.clone().nth(1).is_none();
+    let has_brim =
+        crate::project_slice::extruders::print_has_brim(project.objects(), &resolved.objects);
     let mut assigned = [false; 2];
     for object in objects {
         let source = &project.objects()[object.source_object_index];
@@ -102,11 +100,10 @@ pub(super) fn admits_independent_heads(
         if source.volumes().len() != 1 || used != [0, 1] {
             return Ok(false);
         }
-        let mut demand = Vec::new();
-        append_object_filaments(
-            &mut demand,
-            &object_usage_input(source, object),
-            false,
+        let demand = crate::project_slice::extruders::object_filaments(
+            source,
+            object,
+            has_brim,
             resolved.logical_filament_count,
         );
         let [slot, rest @ ..] = demand.as_slice() else {

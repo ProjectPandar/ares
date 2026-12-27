@@ -167,36 +167,12 @@ fn default_perimeter_spacing(
     source: &crate::ProjectObject,
     has_brim: bool,
 ) -> f32 {
-    let mut extruders = Vec::with_capacity(resolved.all_regions.len() * 3 + source.volumes().len());
-    for region in &resolved.all_regions {
-        crate::project::effective_config::usage::append_region_filaments(
-            &mut extruders,
-            region,
-            has_brim,
-            settings.filament.gcode.filament_diameter.0.len(),
-        );
-    }
-    for volume in source.volumes().iter().filter(|volume| {
-        // Precise-seam helpers are non-printing: no extruder contribution.
-        volume.precise_seam().is_none()
-            && matches!(
-                volume.volume_type(),
-                crate::ProjectVolumeType::ModelPart | crate::ProjectVolumeType::ParameterModifier
-            )
-    }) {
-        let selector = match volume.region_overrides().extruder {
-            Some(selector) if selector.0 != 0 => selector.0,
-            _ => source
-                .region_overrides()
-                .extruder
-                .map_or(1, |value| value.0),
-        };
-        if selector > 0 {
-            extruders.push(selector as usize - 1);
-        }
-    }
-    extruders.sort_unstable();
-    extruders.dedup();
+    let extruders = crate::project_slice::extruders::object_filaments(
+        source,
+        resolved,
+        has_brim,
+        settings.filament.gcode.filament_diameter.0.len(),
+    );
     let nozzles = &settings.project.print.nozzle_diameter.0;
     let total = extruders
         .iter()

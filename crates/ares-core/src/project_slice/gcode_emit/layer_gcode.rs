@@ -27,7 +27,7 @@ impl LayerChangeTemplate {
 }
 
 fn max_additional_fan(traversal: &PreparedPostClassicTraversal) -> f64 {
-    let used = extruders::collect_project_object_extruders(
+    let used = extruders::collect_print_object_filaments(
         traversal.project.objects(),
         &traversal.resolved.objects,
         traversal.resolved.logical_filament_count,
@@ -41,7 +41,6 @@ fn max_additional_fan(traversal: &PreparedPostClassicTraversal) -> f64 {
         .additional_cooling_fan_speed
         .0;
     used.into_iter()
-        .flatten()
         .filter_map(|extruder| speeds.get(extruder).or_else(|| speeds.first()))
         .map(|speed| speed.0)
         .max()

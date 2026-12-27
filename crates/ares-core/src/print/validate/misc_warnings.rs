@@ -6,7 +6,7 @@ use crate::{
     project::{
         effective_config::types::BoundedResolvedProjectConfig, raw_settings::RawConfigValue,
     },
-    project_slice::extruders::collect_project_object_extruders,
+    project_slice::extruders::collect_print_object_filaments,
 };
 
 const GRADIENT_WITHOUT_SUBLAYER: &str = "A gradient mixed filament is used, but 'Mixed color sublayer' is disabled. The gradient will not be printed.";
@@ -54,28 +54,12 @@ pub(super) fn gradient_warning(
 }
 
 fn object_extruder_count(project: &Project, resolved: &BoundedResolvedProjectConfig) -> usize {
-    let mut extruders = collect_project_object_extruders(
+    collect_print_object_filaments(
         project.objects(),
         &resolved.objects,
         resolved.logical_filament_count,
     )
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>();
-    for object in &resolved.objects {
-        let source = &project.objects()[object.source_object_index];
-        extruders.extend(
-            source
-                .layer_config_ranges()
-                .iter()
-                .filter_map(|range| range.region_overrides().extruder)
-                .filter(|value| value.0 > 0)
-                .map(|value| value.0 as usize - 1),
-        );
-    }
-    extruders.sort_unstable();
-    extruders.dedup();
-    extruders.len()
+    .len()
 }
 
 fn has_belt_purge_tower(resolved: &BoundedResolvedProjectConfig) -> bool {
