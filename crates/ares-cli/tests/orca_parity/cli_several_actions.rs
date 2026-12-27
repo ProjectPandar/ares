@@ -321,3 +321,39 @@ fn single_extruder_manual_filament_map_survives_export() {
         0,
     );
 }
+
+#[test]
+fn assembled_slice_export_keeps_direct_slice_geometry() {
+    let presets = repo_root().join("tests/parity/cli-explicit-machine-limits");
+    let settings = format!(
+        "{};{}",
+        presets.join("machine.json").display(),
+        presets.join("process.json").display()
+    );
+    let common = [
+        "--load-settings".to_owned(),
+        settings,
+        "--load-filaments".to_owned(),
+        presets.join("filament.json").display().to_string(),
+        "--assemble".to_owned(),
+        "--slice".to_owned(),
+        "1".to_owned(),
+    ];
+    let direct: Vec<&str> = common.iter().map(String::as_str).collect();
+    compare_case_code(
+        "assemble-slice-direct",
+        &direct,
+        "tests/parity/non-symmetric-wedge.stl",
+        false,
+        0,
+    );
+    let mut exported = direct.clone();
+    exported.extend(["--export-3mf", "out.3mf"]);
+    compare_case_code(
+        "assemble-slice-export",
+        &exported,
+        "tests/parity/non-symmetric-wedge.stl",
+        false,
+        0,
+    );
+}
