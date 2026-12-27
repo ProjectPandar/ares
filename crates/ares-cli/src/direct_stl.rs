@@ -207,8 +207,14 @@ pub(super) async fn run(
                 filaments: &filaments,
                 overrides: &args.print_overrides,
             };
+            let fit_tower = args.export_settings_after_slice;
             let json = if models.is_empty() {
-                ares_core::export_stl_settings(single_input.as_slice(), filename, load_request)
+                ares_core::export_stl_settings(
+                    single_input.as_slice(),
+                    filename,
+                    load_request,
+                    fit_tower,
+                )
             } else {
                 ares_core::export_cli_stl_settings(
                     std::mem::take(&mut models),
@@ -218,6 +224,7 @@ pub(super) async fn run(
                         placement,
                         orient,
                         (args.arrange.allow_rotations, args.arrange.align_to_y_axis),
+                        fit_tower,
                     ),
                     args.saved_transform.ordered(),
                 )

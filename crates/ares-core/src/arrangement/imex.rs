@@ -147,7 +147,10 @@ impl ImexArranger {
     /// `ImexArranger::ImexArranger` (`IMEXArrange.cpp:92-125`). `bed` is the arranger's bed shape,
     /// shrunk by `params.bed_shrink_x/y`.
     pub fn new(input: &ImexArrangeInput, params: &ArrangeParams, bed: &[Point]) -> Self {
-        let bed_bb = BoundingBox::from_points(bed.iter().copied()).expect("bed outline");
+        let bed_bb = BoundingBox::from_points(bed.iter().copied()).unwrap_or_else(|| {
+            let origin = Point::new(0, 0);
+            BoundingBox::new(origin, origin)
+        });
         let margin = [
             scaled_f32(params.bed_shrink_x.max(0.0)),
             scaled_f32(params.bed_shrink_y.max(0.0)),

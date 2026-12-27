@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use crate::{
     OrcaInt, SliceError, filament_options_with_variant, option_definition,
-    options::json_deserialize::{decode, deserialize_config_values},
+    options::json_deserialize::{decode, deserialize_config_values, is_vector},
     profiles::composition::ComposedProfile,
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
@@ -34,11 +34,42 @@ pub(super) fn merge_dense_variants(
         let start = self_index.len();
         let old = start..start + width;
         let kept = kept_variant_indices(&mut merged, source, old.clone(), count)?;
+        let no_variants = vector(source, VARIANT)?.is_empty();
         for &key in filament_options_with_variant() {
-            splice_dense_variants(&mut merged, source, key, old.clone(), &kept)?;
+            splice_dense_variants(&mut merged, source, key, (old.clone(), &kept, no_variants))?;
+        }
+        for (key, _) in source.entries() {
+            if key == SELF_INDEX
+                || key == VARIANT
+                || key == "filament_ids"
+                || key.starts_with("filament_dev_")
+                || filament_options_with_variant().contains(&key.as_str())
+            {
+                continue;
+            }
+            let Some(definition) = option_definition(key) else {
+                continue;
+            };
+            if is_vector(definition.kind) {
+                merge_option(raw, source, key, (slot, count), (start, width))?;
+            }
         }
         self_index.extend(std::iter::repeat_n(OrcaInt((slot + 1) as i32), kept.len()));
     }
+    if let Some(variants) = merged.get(VARIANT) {
+        self_index.resize(variants.len(), OrcaInt(1));
+    }
+    merged.insert(
+        SELF_INDEX.to_owned(),
+        RawConfigValue::List(
+            self_index
+                .iter()
+                .map(|index| RawConfigValue::Text(index.0.to_string()))
+                .collect(),
+        ),
+    );
+    merged.normalize_filament_values_to_variants();
+    merged.remove(SELF_INDEX);
     raw.extend_raw(&merged);
     crate::profiles::set_filament_dev_options(raw, filaments.iter().map(Some), None)?;
     raw.insert(
@@ -50,9 +81,12 @@ pub(super) fn merge_dense_variants(
                 .collect(),
         ),
     );
-    let (_, _, options, _) = deserialize_config_values(merged.into_object())
+    raw.normalize_filament_values_to_variants();
+    let (printer, process, options, _) = deserialize_config_values(raw.clone().into_object())
         .map_err(SliceError::InvalidInput)?
         .into_profile_parts();
+    printer.apply_present(&mut composed.settings.printer);
+    process.apply_present(&mut composed.settings.process);
     options.apply_present(&mut composed.settings.filament);
     composed.settings.project.preset.filament_self_index.0 = self_index;
     if !filaments.is_empty() {
@@ -140,15 +174,28 @@ fn splice_dense_variants(
     merged: &mut ProjectSettingsRaw,
     source: &ProjectSettingsRaw,
     key: &str,
-    old: Range<usize>,
-    kept: &[usize],
+    (old, kept, no_variants): (Range<usize>, &[usize], bool),
 ) -> Result<(), SliceError> {
     let mut destination = vector(merged, key)?;
     let replacement = if source.contains_key(key) {
         let mut values = vector(source, key)?;
-        let Some(first) = values.first().cloned() else {
+        if no_variants {
+            let end = old.end.min(destination.len());
+            let start = old.start.min(end);
+            destination.splice(start..end, []);
+            merged.insert(key.to_owned(), RawConfigValue::List(destination));
             return Ok(());
-        };
+        }
+        if values.is_empty() {
+            return Ok(());
+        }
+        if option_definition(key)
+            .is_some_and(|definition| definition.kind != crate::OptionValueKind::Strings)
+            && matches!(values.first(), Some(RawConfigValue::Text(text)) if text.is_empty())
+        {
+            return Ok(());
+        }
+        let first = values[0].clone();
         // Config.hpp:542–581 replaces the old interval at the declared width.
         if destination.len() < old.end {
             let seed = destination

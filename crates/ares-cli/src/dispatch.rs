@@ -157,9 +157,11 @@ async fn export_settings_action(
     }
     let masked = Masked::take(args);
     args.export_settings = Some(destination);
+    args.export_settings_after_slice = slice_ran;
     let result = crate::direct_stl::run(args, warnings, admission, pipe, !slice_ran)
         .await
         .map(|_| ());
+    args.export_settings_after_slice = false;
     masked.restore(args);
     result
 }

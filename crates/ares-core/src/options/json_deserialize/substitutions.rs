@@ -328,7 +328,7 @@ fn substitute_enum_wire(definition: &OptionDefinition, value: &str) -> Option<St
     let type_keys = definition
         .enum_type_keys
         .or_else(|| option_metadata(definition.key).map(|metadata| metadata.enum_values))?;
-    (!type_keys.contains(&value.trim())).then(|| definition.default_value.to_owned())
+    (!type_keys.contains(&value)).then(|| definition.default_value.to_owned())
 }
 
 fn substitute_enum_vector_wire(definition: &OptionDefinition, value: &str) -> Option<String> {

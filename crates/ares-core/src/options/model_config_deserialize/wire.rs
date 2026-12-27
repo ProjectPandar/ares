@@ -175,11 +175,7 @@ fn split_existing_flat(value: &str) -> Vec<String> {
 }
 
 fn split_groups(value: &str) -> Vec<String> {
-    value
-        .split_terminator('#')
-        .map(str::trim)
-        .map(str::to_owned)
-        .collect()
+    value.split_terminator('#').map(str::to_owned).collect()
 }
 
 /// Decode scalar `coString` text fields once when a JSON preset document is

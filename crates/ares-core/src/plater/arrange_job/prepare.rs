@@ -14,12 +14,13 @@ type Items = Vec<(InstanceKey, ArrangePolygon)>;
 
 /// `is_belt_purge_prism` (`ArrangeJob.cpp:149-152`).
 fn is_belt_purge_prism(
-    settings: &crate::options::ProjectSettings,
+    _settings: &crate::options::ProjectSettings,
     object: &crate::ProjectObject,
 ) -> bool {
-    crate::ObjectOptions::overlay(&settings.process.object, object.object_overrides(), &[])
+    object
+        .object_overrides()
         .belt_purge_tower_object
-        .0
+        .is_some_and(|value| value.0)
 }
 
 /// The job's `m_selected`, `m_unprintable` and `m_locked`, each item with its instance.
