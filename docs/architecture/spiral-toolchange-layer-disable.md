@@ -36,8 +36,9 @@ All line references are to OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f0
   `has_gcode` path or non-tower `needs_change` path) and mark only the filter
   disabled for the whole chunk.
 - `crates/ares-core/src/project_slice/gcode_emit/layers/object_entry.rs`:
-  passes `spiral_body_layer && !spiral.toolchange_disabled()` to
-  `spiral.process_layer`.
+  publishes the per-layer body flag; the single `spiral.process_layer` call
+  moved to `layers/drive.inc` for every finished non-nop layer (see
+  `spiral-layer-filter-feed.md`).
 
 ## Included vs deferred and excluded behavior
 
@@ -57,3 +58,15 @@ All line references are to OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f0
     separate slice documented in `spiral-first-layer-brim.md`.
   - Settings-block insertion of normalized spiral options is owned by the
     W37 normalization branch.
+
+## Related Native crash (out of scope)
+
+A gdb backtrace of `timelapse-type2-tower-keepout/mytoolchanger-off.3mf` with
+`spiral_mode=1` and `print_sequence=by object` (SIGSEGV) lands in
+`Slic3r::Extruder::extruder_id()` at `src/libslic3r/Extruder.cpp:41`
+(`m_config->filament_map`), called from
+`GCodeWriter::toolchange` at `src/libslic3r/GCodeWriter.cpp:807`
+(`m_curr_extruder_id = filament_extruder_iter->extruder_id()`), reached through
+`GCode::set_extruder` (`GCode.cpp:11048`/`:11384`) from
+`GCode::process_layer`. The writer's `lower_bound` found no registered extruder
+for the requested filament id; Ares exits cleanly, so no code change.
