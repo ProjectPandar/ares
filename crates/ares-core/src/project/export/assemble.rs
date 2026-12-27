@@ -171,6 +171,11 @@ pub fn export_cli_assemble_3mf(
     if req.orient {
         crate::plater::apply_cli_orientation(&mut project, None, context.orientation_diagnostic)?;
     }
+    if !will_arrange && !saved_first && req.selection.is_none() {
+        for index in 0..project.plates().len() {
+            project.replace_plate_instances(index, Vec::new());
+        }
+    }
     if will_arrange {
         project = arrange_project(project, &req, saved_first, selected_plate, &preparation)?;
     }
