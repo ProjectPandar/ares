@@ -17,6 +17,7 @@ use crate::{
 
 mod absent_self_index;
 mod preset_array_export;
+mod preset_bed_variant_edges;
 mod preset_edge_values;
 mod preset_edge_values_cases;
 mod preset_edge_values_extra;
