@@ -8,6 +8,8 @@ mod amf_info;
 mod assemble_arrange_plate;
 #[path = "cli_assemble/assemble_drc_export.rs"]
 mod assemble_drc_export;
+#[path = "cli_assemble/assemble_ground_stl.rs"]
+mod assemble_ground_stl;
 #[path = "cli_assemble/assemble_info_source.rs"]
 mod assemble_info_source;
 #[path = "cli_assemble/export_3mf_assemble.rs"]
