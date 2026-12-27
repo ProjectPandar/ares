@@ -90,12 +90,17 @@ pub(super) fn load_external_filaments(
                 let mut values = values.clone();
                 let fallback = first_variant_value(&values)?;
                 values.resize(extruder_variant_count, fallback);
-                let start = variant_indices[filament].min(values.len());
+                let start = variant_indices[filament];
                 let end = variant_indices
                     .get(filament + 1)
                     .copied()
-                    .unwrap_or(extruder_variant_count)
-                    .min(values.len());
+                    .unwrap_or(extruder_variant_count);
+                if start > end {
+                    return Err(SliceError::InvalidInput(
+                        "invalid configuration file: filament_self_index does not order filament_extruder_variant entries"
+                            .to_owned(),
+                    ));
+                }
                 RawConfigValue::List(values[start..end].to_vec())
             } else {
                 // ConfigOptionVector::get_at (Config.hpp:676-680).
