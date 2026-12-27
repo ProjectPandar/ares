@@ -31,6 +31,10 @@
                         initial_extruder: phase.tool_ordering.first_extruder.unwrap_or(0),
                         layer_num: chunk_index as i64 - 1, max_layer_z, origin,
                         bed_cache: &mut bed_cache, previous_boundary: previous_boundary.clone(),
+                        label_inventory: &label_inventory,
+                        incoming_label_id: instances[phase.object].get(
+                            phase.copy.min(instances[phase.object].len().saturating_sub(1))
+                        ).map(|instance| instance.label_id),
                     },
                 )?;
                 cooling_result::send_transition(
