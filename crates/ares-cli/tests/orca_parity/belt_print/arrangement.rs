@@ -1,8 +1,18 @@
+use std::fs;
+
 use ares_core::{ArrangeScope, ArrangeSettings, PlaterSession};
 use serde_json::json;
 
+use crate::{OrcaRunner, golden, runner::stages};
+
 const OBJECT_METADATA: &str =
     "<object id=\"2\">\n    <metadata key=\"name\" value=\"cube10.stl\"/>";
+const LONE_PRISM_SUPPORT: &[u8] = include_bytes!(
+    "../../../../../tests/parity/belt-placement/ir3-v2-lone-purge-prism-support.3mf"
+);
+const LONE_PRISM_SECOND: &[u8] = include_bytes!(
+    "../../../../../tests/parity/belt-placement/ir3-v2-lone-purge-prism-second-filament.3mf"
+);
 
 fn settings() -> ArrangeSettings {
     ArrangeSettings {
@@ -105,4 +115,54 @@ fn skips_the_belt_purge_prism_when_arranging() {
     session.arrange(ArrangeScope::All, settings()).unwrap();
     let after = session.instance_transform(0, 0).unwrap().to_column_major();
     assert_eq!(after, before, "the marked belt purge prism was arranged");
+}
+
+#[test]
+fn cli_arrange_places_a_lone_support_prism_like_native() {
+    compare_cli_arrange(
+        "cli-arrange-lone-prism-support",
+        LONE_PRISM_SUPPORT,
+        &["--arrange=1"],
+    );
+}
+
+#[test]
+fn cli_arrange_places_a_lone_second_filament_prism_like_native() {
+    compare_cli_arrange(
+        "cli-arrange-lone-prism-second",
+        LONE_PRISM_SECOND,
+        &["--arrange=1"],
+    );
+}
+
+fn compare_cli_arrange(label: &str, input: &[u8], options: &[&str]) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped("CLI belt arrange requires Native OrcaSlicer");
+        return;
+    };
+    let work = runner.work_dir().join(label);
+    let out = work.join("out");
+    fs::create_dir_all(&out).unwrap();
+    fs::write(work.join("input.3mf"), input).unwrap();
+    let args = std::iter::once("--slice".to_owned())
+        .chain(std::iter::once("1".to_owned()))
+        .chain(std::iter::once("--outputdir".to_owned()))
+        .chain(std::iter::once("out".to_owned()))
+        .chain(options.iter().map(|option| (*option).to_owned()))
+        .chain(std::iter::once("input.3mf".to_owned()))
+        .collect::<Vec<_>>();
+    stages::run(runner.bin(), args.clone(), stages::Stage::Slice, &work).unwrap();
+    fs::rename(&out, work.join("native")).unwrap();
+    let native = fs::read(work.join("native/plate_1.gcode")).unwrap();
+    fs::create_dir(&out).unwrap();
+    let borrowed = args.iter().map(String::as_str).collect::<Vec<_>>();
+    let result = super::run_ares_with_args(&work, &borrowed);
+    assert!(
+        result.status.success(),
+        "Ares exited {} in {work:?}",
+        result.status
+    );
+    let actual = fs::read(out.join("plate_1.gcode")).unwrap();
+    golden::compare_ordered_bytes_generator_only(&native, &actual)
+        .unwrap_or_else(|error| panic!("{error}; {work:?}"));
 }

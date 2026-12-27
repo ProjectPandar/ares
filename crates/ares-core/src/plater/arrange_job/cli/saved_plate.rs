@@ -50,7 +50,7 @@ impl PlaterSession {
             Some(full) => full.clone(),
             None => super::super::full_config(&self.project)?,
         };
-        let mut prepared = self.prepare_partplate(plate, &full);
+        let mut prepared = self.prepare_partplate(plate, &full, false);
         let (keys, mut items): (Vec<_>, Vec<_>) = prepared.selected.into_iter().unzip();
         if items.is_empty() && !duplicate_active {
             return Err(SliceError::NoSuitableObjects(

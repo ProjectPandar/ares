@@ -212,6 +212,7 @@ impl PlaterSession {
             None => full_config(&self.project)?,
         };
         let zones = self.plates.imex_zones(&self.project, &full);
+        let skip_belt_purge_prism = matches!(origin, ArrangeOrigin::Gui);
         let (mut prepared, uncompatible) = match current {
             None => {
                 let uncompatible = match origin {
@@ -221,9 +222,12 @@ impl PlaterSession {
                     // Only the GUI job locks these plates (`ArrangeJob.cpp:346-354`).
                     ArrangeOrigin::Cli => Vec::new(),
                 };
-                (self.prepare_all(&full), uncompatible)
+                (self.prepare_all(&full, skip_belt_purge_prism), uncompatible)
             }
-            Some(plate) => (self.prepare_partplate(plate, &full), Vec::new()),
+            Some(plate) => (
+                self.prepare_partplate(plate, &full, skip_belt_purge_prism),
+                Vec::new(),
+            ),
         };
         // Arrange.cpp skips empty contours. Keep their seeded placements for writeback.
         let (selected, empty): (Vec<_>, Vec<_>) = prepared
