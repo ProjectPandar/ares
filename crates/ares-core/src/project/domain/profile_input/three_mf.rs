@@ -189,9 +189,14 @@ impl Project {
             .and_then(super::RawConfigValue::token)
             .unwrap_or_default();
         let retained_refresh = retained_refresh.filter(|_| project.documents.bbl_family_3mf);
-        let refresh_base = refresh_base(&embedded_raw, &profile);
         let mut merge_base = match retained_refresh {
-            Some(refresh) => refresh.retained(&refresh_base, settings)?,
+            // `update_full_config` (`OrcaSlicer.cpp:3243-3256, 3393-3406`)
+            // only reads the embedded+selected merge base when a retained
+            // system preset refresh actually runs.
+            Some(refresh) => {
+                let base = refresh_base(&embedded_raw, &profile);
+                refresh.retained(&base, settings)?
+            }
             None => embedded_raw.clone(),
         };
         // OrcaSlicer.cpp:1759,3168: load_project_preset only runs for non-empty

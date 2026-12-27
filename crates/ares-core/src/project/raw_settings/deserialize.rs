@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{
     Deserializer,
     de::{
@@ -31,8 +33,7 @@ impl ProjectSettingsRaw {
         bytes: &[u8],
         reset_mixed: bool,
     ) -> Result<(Self, Vec<crate::ConfigSubstitution>), EmbeddedLoadError> {
-        let mut raw: Self = serde_json::from_slice(bytes)
-            .map_err(|error| EmbeddedLoadError::Parse(error.to_string()))?;
+        let mut raw = Self::from_stream_json(bytes)?;
         let substitutions = raw.load_embedded_values(reset_mixed)?;
         if !raw.load_interrupted()
             && let Some(curves) = raw.0.get_mut("filament_mixed_gradient_curve")
@@ -40,6 +41,25 @@ impl ProjectSettingsRaw {
             sanitize_embedded_curves(curves);
         }
         Ok((raw, substitutions))
+    }
+
+    pub(crate) fn from_stream_json(bytes: &[u8]) -> Result<Self, EmbeddedLoadError> {
+        if let Ok(map) = serde_json::from_slice::<BTreeMap<String, RawConfigValue>>(bytes) {
+            return Ok(Self(map, false, None, None, Vec::new()));
+        }
+        let value = crate::nlohmann_json::parse_stream(bytes)
+            .map_err(|error| EmbeddedLoadError::Parse(error.to_string()))?;
+        let crate::nlohmann_json::Value::Object(fields) = &value else {
+            return Err(EmbeddedLoadError::Parse(format!(
+                "invalid type: {}, expected a map",
+                value.type_name()
+            )));
+        };
+        let map = fields
+            .iter()
+            .map(|(key, value)| (key.clone(), raw_value(value, 0)))
+            .collect();
+        Ok(Self(map, false, None, None, Vec::new()))
     }
 
     pub(crate) fn load_interrupted(&self) -> bool {
@@ -292,5 +312,34 @@ impl<'de> Deserializer<'de> for RawConfigValue {
         bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
         bytes byte_buf unit unit_struct seq tuple tuple_struct map struct
         identifier ignored_any
+    }
+}
+
+const MAX_NESTED_JSON_DEPTH: usize = 96;
+
+fn raw_value(value: &crate::nlohmann_json::Value, depth: usize) -> RawConfigValue {
+    use crate::nlohmann_json::Value as Json;
+    match value {
+        Json::Null => RawConfigValue::Null,
+        Json::Bool(flag) => RawConfigValue::Flag(*flag),
+        Json::UInt(number) => RawConfigValue::Number((*number).into()),
+        Json::Int(number) => RawConfigValue::Number((*number).into()),
+        Json::Float(number) => {
+            RawConfigValue::Number(serde_json::Number::from_f64(*number).expect("finite float"))
+        }
+        Json::String(text) => RawConfigValue::Text(text.clone()),
+        Json::Array(items) if depth < MAX_NESTED_JSON_DEPTH => RawConfigValue::List(
+            items
+                .iter()
+                .map(|item| raw_value(item, depth + 1))
+                .collect(),
+        ),
+        Json::Object(fields) if depth < MAX_NESTED_JSON_DEPTH => RawConfigValue::Object(
+            fields
+                .iter()
+                .map(|(key, value)| (key.clone(), raw_value(value, depth + 1)))
+                .collect(),
+        ),
+        Json::Array(_) | Json::Object(_) => RawConfigValue::Null,
     }
 }

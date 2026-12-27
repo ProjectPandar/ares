@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use ares_core::nlohmann_json::{Error, Value, parse_stream};
+use ares_core::nlohmann_json::{Error, parse_stream};
 use ares_core::{LoadedPresetSources, PresetFileFailure, SliceError, VendorManifest};
 
 const INVALID_ITERATOR_207: &str =
@@ -101,8 +101,9 @@ pub(super) fn add_vendor(
                 json_path.display()
             ))
         })?;
-        let trimmed = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-        if let Err(error) = parse_stream(trimmed) {
+        if serde_json::from_slice::<serde::de::IgnoredAny>(&bytes).is_err()
+            && let Err(error) = parse_stream(&bytes)
+        {
             return Err(parse_error_101(&json_path, &error, root));
         }
         let manifest = VendorManifest::parse(id, &bytes).map_err(|error| match error {
@@ -200,53 +201,67 @@ fn failed_loading(path: &Path, root: &Path) -> VendorLoadError {
 }
 
 fn validate_model_subfile(path: &Path, bytes: &[u8], root: &Path) -> Result<(), VendorLoadError> {
-    let trimmed = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-    let value: Value =
-        parse_stream(trimmed).map_err(|error| parse_error_101(path, &error, root))?;
-    let fields = match value {
-        Value::Object(fields) => fields,
-        Value::Null => return Ok(()),
-        Value::Array(items) if items.is_empty() => return Ok(()),
-        _ => return Err(VendorLoadError::escaping(INVALID_ITERATOR_207.to_owned())),
+    let value: serde_json::Value = match serde_json::from_slice(bytes) {
+        Ok(value) => value,
+        Err(_) => {
+            let parsed =
+                parse_stream(bytes).map_err(|error| parse_error_101(path, &error, root))?;
+            ares_core::nlohmann_json::serde_value(&parsed)
+        }
+    };
+    if value.is_null() || matches!(&value, serde_json::Value::Array(items) if items.is_empty()) {
+        return Ok(());
+    }
+    let Some(fields) = value.as_object() else {
+        return Err(VendorLoadError::escaping(INVALID_ITERATOR_207.to_owned()));
     };
     for (key, field_value) in fields {
         if MODEL_STRING_KEYS
             .iter()
             .any(|expected| key.eq_ignore_ascii_case(expected))
-            && field_value.as_str().is_none()
+            && !field_value.is_string()
         {
             return Err(VendorLoadError::escaping(format!(
                 "[json.exception.type_error.302] type must be string, but is {}",
-                nlohmann_type_name(&field_value)
+                serde_json_type_name(field_value)
             )));
         }
     }
     Ok(())
 }
 
+fn serde_json_type_name(value: &serde_json::Value) -> &'static str {
+    match value {
+        serde_json::Value::Null => "null",
+        serde_json::Value::Bool(_) => "boolean",
+        serde_json::Value::Number(_) => "number",
+        serde_json::Value::String(_) => "string",
+        serde_json::Value::Array(_) => "array",
+        serde_json::Value::Object(_) => "object",
+    }
+}
+
 fn validate_preset_subfile(path: &Path, bytes: &[u8], root: &Path) -> Result<(), VendorLoadError> {
-    let trimmed = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-    let text = std::str::from_utf8(trimmed).map_err(|_| failed_loading(path, root))?;
-    let value: Value = parse_stream(trimmed).map_err(|_| failed_loading(path, root))?;
-    let Value::Object(fields) = value else {
+    let text = std::str::from_utf8(bytes).map_err(|_| failed_loading(path, root))?;
+    let value: serde_json::Value = match serde_json::from_str(text) {
+        Ok(value) => value,
+        Err(_) => {
+            let parsed = parse_stream(bytes).map_err(|_| failed_loading(path, root))?;
+            ares_core::nlohmann_json::serde_value(&parsed)
+        }
+    };
+    let Some(fields) = value.as_object() else {
         return Err(failed_loading(path, root));
     };
     if let Some((_, inherits)) = fields
         .iter()
         .find(|(key, _)| key.eq_ignore_ascii_case("inherits"))
+        && !matches!(inherits, serde_json::Value::String(value) if !value.is_empty())
     {
-        match inherits.as_str() {
-            Some("") => return Err(failed_loading(path, root)),
-            Some(_) => {}
-            None => return Err(failed_loading(path, root)),
-        }
+        return Err(failed_loading(path, root));
     }
     ares_core::sanitize_preset_document(text).map_err(|_| failed_loading(path, root))?;
     Ok(())
-}
-
-fn nlohmann_type_name(value: &Value) -> &'static str {
-    value.type_name()
 }
 
 pub(super) fn escaping_failure(error: VendorLoadError, label: &str) -> SliceError {
@@ -284,13 +299,20 @@ pub(super) fn system_message(reason: &str, label: &str) -> SliceError {
 }
 
 pub(super) fn has_type_and_inherits(json: &str) -> bool {
-    let Ok(Value::Object(fields)) = parse_stream(json.as_bytes()) else {
+    let value: serde_json::Value = match serde_json::from_str(json) {
+        Ok(value) => value,
+        Err(_) => match parse_stream(json.as_bytes()) {
+            Ok(parsed) => ares_core::nlohmann_json::serde_value(&parsed),
+            Err(_) => return false,
+        },
+    };
+    let Some(fields) = value.as_object() else {
         return false;
     };
     ["type", "inherits"].into_iter().all(|key| {
         fields
             .get(key)
-            .and_then(Value::as_str)
+            .and_then(serde_json::Value::as_str)
             .is_some_and(|value| !value.is_empty())
     })
 }

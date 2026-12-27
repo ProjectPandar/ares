@@ -173,7 +173,7 @@ fn assembly_list_tower(
         positions: (&positions.0, &positions.1),
         zones: &zones,
     };
-    // The seed is indexed by plate, but the assembly packer works on bed zero.
+    // Use this plate's own footprint and stored tower position.
     let (mut item, position, _) = towers.polygon((plate, plate), filament_count, true, None)?;
     item.bed_idx = plate as i32;
     set_position(positions, plate, position);

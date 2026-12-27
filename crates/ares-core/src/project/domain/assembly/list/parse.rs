@@ -10,7 +10,8 @@ const MAX_PLATE_COUNT: usize = 36;
 pub(super) fn parse_named(bytes: &[u8], config_file: &str) -> Result<Vec<Plate>, AssemblyError> {
     let root: Value =
         parse_stream(bytes).map_err(|error| parse_exception(config_file, &error.to_string()))?;
-    let plates_val = root.get("plates").unwrap_or(&Value::Null);
+    let null = Value::Null;
+    let plates_val = root.get("plates").unwrap_or(&null);
     let plate_count = json_size(plates_val);
     if plate_count == 0 || plate_count > MAX_PLATE_COUNT {
         return Err(AssemblyError::Config(format!(
@@ -52,7 +53,8 @@ fn parse_plate(
         Some(value) => expect_string_map(value, config_file)?,
         None => BTreeMap::new(),
     };
-    let objects_val = plate_obj.get("objects").unwrap_or(&Value::Null);
+    let null = Value::Null;
+    let objects_val = plate_obj.get("objects").unwrap_or(&null);
     let object_count = json_size(objects_val);
     if object_count == 0 {
         return Err(AssemblyError::Config(format!(

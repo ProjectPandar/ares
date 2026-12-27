@@ -66,17 +66,9 @@ pub(crate) fn load(
     }
     let mut plates = extract(&archive.read(&path)?)?;
     for info in plates.values_mut() {
-        validate(info)?;
         check_mode_for_custom_gcode_per_print_z(info);
     }
     Ok(plates)
-}
-
-/// Upstream accepts zero-extruder ColorChange/ToolChange entries; the
-/// consumers guard the wrapped `extruder - 1` sentinel instead of refusing
-/// them here (`ToolOrdering.cpp:3317`, `Print.cpp:786-795`).
-pub(crate) fn validate(_info: &CustomGCodeInfo) -> Result<(), SliceError> {
-    Ok(())
 }
 
 /// `_extract_custom_gcode_per_print_z_from_archive` (`bbs_3mf.cpp:3208-3292`).
@@ -317,7 +309,6 @@ impl Project {
         &mut self,
         (plate_index, info): (i32, CustomGCodeInfo),
     ) -> Result<(), SliceError> {
-        validate(&info)?;
         self.plates_custom_gcodes = BTreeMap::from([(plate_index, info)]);
         Ok(())
     }
@@ -329,7 +320,6 @@ impl Project {
         plate_index: i32,
         info: CustomGCodeInfo,
     ) -> Result<(), SliceError> {
-        validate(&info)?;
         self.plates_custom_gcodes.insert(plate_index, info);
         Ok(())
     }

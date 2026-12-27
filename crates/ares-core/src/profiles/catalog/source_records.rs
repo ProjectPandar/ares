@@ -243,7 +243,7 @@ impl LoadedPresetSources {
             crate::parallel::par_range_map_ordered_try(raw_files.len(), &NO_CANCEL, |index| {
                 let (sub_path, bytes, _) = &raw_files[index];
                 ProfileDocument::from_vendor_json(bytes, names.get(sub_path).copied())
-                    .map_err(|error| invalid(error.to_string()))
+                    .map_err(invalid)
             })?;
         let mut parsed = std::collections::BTreeMap::new();
         let mut owned_identities = Vec::with_capacity(raw_files.len());

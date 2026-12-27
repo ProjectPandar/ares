@@ -15,9 +15,11 @@ use super::xml_characters::{is_legal_character, is_xml11_restricted};
 mod attribute;
 mod element;
 mod ignore;
+mod json;
 mod model;
 mod role;
 
+pub(crate) use json::deserialize_json;
 pub(crate) use role::{JsonRole, XmlRole};
 
 const EXPAT_BUFFER_LIMIT: usize = i32::MAX as usize;
@@ -46,15 +48,6 @@ fn deserialize_with_backup_ids<T: DeserializeOwned>(
     let validated = validate_xml(input, role, backup_ids)?;
     let mut deserializer = quick_xml::de::Deserializer::borrowing(configured_reader(&validated));
     T::deserialize(&mut deserializer).map_err(|error| invalid_xml(role, error))
-}
-
-pub(crate) fn deserialize_json<T: DeserializeOwned>(
-    input: &[u8],
-    role: JsonRole,
-) -> Result<T, SliceError> {
-    serde_json::from_slice(input).map_err(|error| {
-        SliceError::InvalidInput(format!("invalid project {} JSON: {error}", role.name()))
-    })
 }
 
 pub(super) fn configured_reader(input: &[u8]) -> NsReader<&[u8]> {

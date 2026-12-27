@@ -29,6 +29,24 @@ pub enum Value {
     Object(BTreeMap<String, Value>),
 }
 
+impl Drop for Value {
+    fn drop(&mut self) {
+        let mut stack = Vec::new();
+        match self {
+            Self::Array(items) => stack.append(&mut std::mem::take(items)),
+            Self::Object(map) => stack.extend(std::mem::take(map).into_values()),
+            _ => return,
+        }
+        while let Some(mut value) = stack.pop() {
+            match &mut value {
+                Self::Array(items) => stack.append(&mut std::mem::take(items)),
+                Self::Object(map) => stack.extend(std::mem::take(map).into_values()),
+                _ => {}
+            }
+        }
+    }
+}
+
 impl Value {
     pub fn type_name(&self) -> &'static str {
         match self {
@@ -95,17 +113,18 @@ impl Value {
         }
     }
 
+    pub fn take_object(&mut self) -> Option<BTreeMap<String, Value>> {
+        if let Self::Object(map) = self {
+            Some(std::mem::take(map))
+        } else {
+            None
+        }
+    }
+
     pub fn get_array(&self) -> Result<&[Value], Error> {
         match self {
             Self::Array(items) => Ok(items),
             _ => Err(Error::type_must_be("array", self)),
-        }
-    }
-
-    pub fn get_object(&self) -> Result<&BTreeMap<String, Value>, Error> {
-        match self {
-            Self::Object(map) => Ok(map),
-            _ => Err(Error::type_must_be("object", self)),
         }
     }
 
@@ -124,21 +143,6 @@ impl Value {
         })
     }
 
-    /// `nlohmann::json::at(size_type)`: type_error.304 / out_of_range.401.
-    pub fn at_index(&self, index: usize) -> Result<&Value, Error> {
-        let Self::Array(items) = self else {
-            return Err(Error::new(format!(
-                "[json.exception.type_error.304] cannot use at() with {}",
-                self.type_name()
-            )));
-        };
-        items.get(index).ok_or_else(|| {
-            Error::new(format!(
-                "[json.exception.out_of_range.401] array index {index} is out of range"
-            ))
-        })
-    }
-
     /// `get_to(std::string&)`: type_error.302.
     pub fn get_string(&self) -> Result<String, Error> {
         match self {
@@ -147,31 +151,10 @@ impl Value {
         }
     }
 
-    /// `get_to(bool&)`: type_error.302.
-    pub fn get_bool(&self) -> Result<bool, Error> {
-        match self {
-            Self::Bool(value) => Ok(*value),
-            _ => Err(Error::type_must_be("boolean", self)),
-        }
-    }
-
     /// `get_to(T)` for arithmetic `T`: type_error.302, C++ static_cast semantics.
     pub fn get_f64(&self) -> Result<f64, Error> {
         self.as_f64()
             .ok_or_else(|| Error::type_must_be("number", self))
-    }
-
-    pub fn get_f32(&self) -> Result<f32, Error> {
-        Ok(self.get_f64()? as f32)
-    }
-
-    pub fn get_i64(&self) -> Result<i64, Error> {
-        match self {
-            Self::UInt(value) => Ok(*value as i64),
-            Self::Int(value) => Ok(*value),
-            Self::Float(value) => Ok(*value as i64),
-            _ => Err(Error::type_must_be("number", self)),
-        }
     }
 
     pub fn get_i32(&self) -> Result<i32, Error> {
@@ -185,69 +168,6 @@ impl Value {
 
     pub fn contains(&self, key: &str) -> bool {
         self.as_object().is_some_and(|map| map.contains_key(key))
-    }
-
-    /// Non-const `operator[]` used on the mutable root/plate JSON values:
-    /// missing keys yield null, null converts to an object, other types throw
-    /// type_error.305.
-    pub fn index_mut_key(&mut self, key: &str) -> Result<&Value, Error> {
-        if self.is_null() {
-            *self = Self::Object(BTreeMap::new());
-        }
-        let Self::Object(map) = self else {
-            return Err(Error::new(format!(
-                "[json.exception.type_error.305] cannot use operator[] with a string argument with {}",
-                self.type_name()
-            )));
-        };
-        Ok(map.entry(key.to_owned()).or_insert(Self::Null))
-    }
-
-    /// Non-const `operator[]` with a numeric argument (null becomes array).
-    pub fn index_mut_index(&mut self, index: usize) -> Result<&Value, Error> {
-        if self.is_null() {
-            *self = Self::Array(Vec::new());
-        }
-        let Self::Array(items) = self else {
-            return Err(Error::new(format!(
-                "[json.exception.type_error.305] cannot use operator[] with a numeric argument with {}",
-                self.type_name()
-            )));
-        };
-        if index >= items.len() {
-            items.resize(index + 1, Self::Null);
-        }
-        Ok(&items[index])
-    }
-
-    /// Const `operator[]` with a string argument: type_error.305.
-    pub fn key(&self, key: &str) -> Result<&Value, Error> {
-        let Self::Object(map) = self else {
-            return Err(Error::new(format!(
-                "[json.exception.type_error.305] cannot use operator[] with a string argument with {}",
-                self.type_name()
-            )));
-        };
-        map.get(key).ok_or_else(|| {
-            Error::new(format!(
-                "[json.exception.out_of_range.403] key '{key}' not found"
-            ))
-        })
-    }
-
-    /// Const `operator[]` with a numeric argument: type_error.305.
-    pub fn index(&self, index: usize) -> Result<&Value, Error> {
-        let Self::Array(items) = self else {
-            return Err(Error::new(format!(
-                "[json.exception.type_error.305] cannot use operator[] with a numeric argument with {}",
-                self.type_name()
-            )));
-        };
-        items.get(index).ok_or_else(|| {
-            Error::new(format!(
-                "[json.exception.out_of_range.401] array index {index} is out of range"
-            ))
-        })
     }
 }
 
@@ -279,16 +199,45 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// Converts a shared parsed value into the serde value used by existing
+/// profile/project decoders. Nesting stops at a bounded depth so deeply nested
+/// accepted values cannot overflow recursive drop of the serde value.
+pub fn serde_value(value: &Value) -> serde_json::Value {
+    use serde_json::Value as Json;
+    fn convert(value: &Value, depth: usize) -> Json {
+        match value {
+            Value::Null => Json::Null,
+            Value::Bool(flag) => Json::Bool(*flag),
+            Value::UInt(number) => Json::Number((*number).into()),
+            Value::Int(number) => Json::Number((*number).into()),
+            Value::Float(number) => {
+                Json::Number(serde_json::Number::from_f64(*number).expect("finite float"))
+            }
+            Value::String(text) => Json::String(text.clone()),
+            Value::Array(items) if depth < 96 => {
+                Json::Array(items.iter().map(|item| convert(item, depth + 1)).collect())
+            }
+            Value::Object(fields) if depth < 96 => Json::Object(
+                fields
+                    .iter()
+                    .map(|(key, value)| (key.clone(), convert(value, depth + 1)))
+                    .collect(),
+            ),
+            Value::Array(_) | Value::Object(_) => Json::Null,
+        }
+    }
+    convert(value, 0)
+}
+
+/// Parses one stream value and converts it to serde JSON shape.
+pub fn parse_to_serde(bytes: &[u8]) -> Result<serde_json::Value, Error> {
+    parse_stream(bytes).map(|value| serde_value(&value))
+}
+
 /// `istream >> json`: skip a UTF-8 BOM, parse one value, ignore trailing bytes.
 pub fn parse_stream(bytes: &[u8]) -> Result<Value, Error> {
     let mut lexer = Lexer::new(bytes);
     parser::parse(&mut lexer, false)
-}
-
-/// `json::parse(string)`: as `parse_stream`, but trailing non-EOF is an error.
-pub fn parse_strict(bytes: &[u8]) -> Result<Value, Error> {
-    let mut lexer = Lexer::new(bytes);
-    parser::parse(&mut lexer, true)
 }
 
 /// Pretty-prints JSON with nlohmann `dump(2, ' ', false)` float text.

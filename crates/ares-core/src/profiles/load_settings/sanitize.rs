@@ -115,7 +115,9 @@ pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, S
     use crate::project::raw_settings::RawConfigValue;
 
     let raw_fields: std::collections::BTreeMap<String, RawConfigValue> =
-        serde_json::from_str(json).map_err(|error| error.to_string())?;
+        crate::project::raw_settings::ProjectSettingsRaw::from_stream_json(json.as_bytes())
+            .map_err(|error| error.to_string())?
+            .into_entries();
     let mut invalid_json_types = Vec::new();
     let mut invalid_json_array = None;
     let mut derived_support_style = false;

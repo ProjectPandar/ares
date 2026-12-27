@@ -233,6 +233,10 @@ pub(super) fn effective_flow(
     flow *= options.filament_flow_ratio;
     if properties.feature == "Top surface" {
         flow *= options.top_solid_infill_flow_ratio;
+    } else if properties.feature == "Bottom surface" {
+        flow *= options.bottom_solid_infill_flow_ratio;
+    } else if properties.feature == "Internal Bridge" {
+        flow *= options.internal_bridge_flow;
     } else if let Some(slope) = properties.slope {
         flow *= slope.flow_ratio;
     }

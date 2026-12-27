@@ -325,13 +325,11 @@ impl<'a> Lexer<'a> {
         if self.current == 0x2E && !self.consume_fraction() {
             return Token::ParseError;
         }
-        if matches!(self.current, 0x65 | 0x45) {
-            let signed = matches!(self.current, 0x65 | 0x45);
-            if let Err(message) = self.consume_exponent() {
-                let _ = signed;
-                self.error_message = message;
-                return Token::ParseError;
-            }
+        if matches!(self.current, 0x65 | 0x45)
+            && let Err(message) = self.consume_exponent()
+        {
+            self.error_message = message;
+            return Token::ParseError;
         }
         self.unget();
         let text = String::from_utf8_lossy(&self.token_buffer).into_owned();

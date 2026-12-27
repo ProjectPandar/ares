@@ -12,16 +12,31 @@ pub(crate) fn parse(lexer: &mut Lexer<'_>, strict: bool) -> Result<Value, Error>
         last_token: Token::Uninitialized,
     };
     parser.get_token();
-    let value = parser.parse_value()?;
-    if strict && parser.get_token() != Token::EndOfInput {
-        return Err(parser.error(Token::EndOfInput, "value"));
-    }
-    Ok(value)
+    parser.parse_document(strict)
 }
 
 struct Parser<'a, 'b> {
     lexer: &'a mut Lexer<'b>,
     last_token: Token,
+}
+
+enum Frame {
+    Array(Vec<Value>),
+    Object {
+        map: BTreeMap<String, Value>,
+        key: Option<String>,
+    },
+}
+
+enum State {
+    Value,
+    ObjectKey,
+}
+
+enum Attached {
+    Value(Value),
+    NextValue,
+    Root(Value),
 }
 
 impl Parser<'_, '_> {
@@ -30,10 +45,104 @@ impl Parser<'_, '_> {
         self.last_token
     }
 
-    fn parse_value(&mut self) -> Result<Value, Error> {
+    fn parse_document(&mut self, strict: bool) -> Result<Value, Error> {
+        let mut stack: Vec<Frame> = Vec::new();
+        let mut state = State::Value;
+        loop {
+            let Some(mut value) = self.next_value(&mut stack, &mut state)? else {
+                continue;
+            };
+            loop {
+                match self.attach_value(&mut stack, value, &mut state, strict)? {
+                    Attached::Value(next) => value = next,
+                    Attached::NextValue => break,
+                    Attached::Root(root) => return Ok(root),
+                }
+            }
+        }
+    }
+
+    fn next_value(
+        &mut self,
+        stack: &mut Vec<Frame>,
+        state: &mut State,
+    ) -> Result<Option<Value>, Error> {
+        match state {
+            State::Value => self.parse_value(stack, state),
+            State::ObjectKey => {
+                self.parse_object_key(stack)?;
+                *state = State::Value;
+                Ok(None)
+            }
+        }
+    }
+
+    fn attach_value(
+        &mut self,
+        stack: &mut Vec<Frame>,
+        value: Value,
+        state: &mut State,
+        strict: bool,
+    ) -> Result<Attached, Error> {
+        let Some(parent) = stack.pop() else {
+            if strict && self.get_token() != Token::EndOfInput {
+                return Err(self.error(Token::EndOfInput, "value"));
+            }
+            return Ok(Attached::Root(value));
+        };
+        match parent {
+            Frame::Array(mut items) => {
+                items.push(value);
+                match self.get_token() {
+                    Token::ValueSeparator => {
+                        self.get_token();
+                        *state = State::Value;
+                        Ok(Attached::NextValue)
+                    }
+                    Token::EndArray => Ok(Attached::Value(Value::Array(items))),
+                    _ => Err(self.error(Token::EndArray, "array")),
+                }
+            }
+            Frame::Object { mut map, key } => {
+                map.insert(key.expect("object member key"), value);
+                match self.get_token() {
+                    Token::ValueSeparator => {
+                        self.get_token();
+                        *state = State::ObjectKey;
+                        Ok(Attached::NextValue)
+                    }
+                    Token::EndObject => Ok(Attached::Value(Value::Object(map))),
+                    _ => Err(self.error(Token::EndObject, "object")),
+                }
+            }
+        }
+    }
+
+    fn parse_value(
+        &mut self,
+        stack: &mut Vec<Frame>,
+        state: &mut State,
+    ) -> Result<Option<Value>, Error> {
         match self.last_token {
-            Token::BeginObject => self.parse_object(),
-            Token::BeginArray => self.parse_array(),
+            Token::BeginObject => {
+                let map = BTreeMap::new();
+                self.get_token();
+                if self.last_token == Token::EndObject {
+                    return Ok(Some(Value::Object(map)));
+                }
+                stack.push(Frame::Object { map, key: None });
+                *state = State::ObjectKey;
+                Ok(None)
+            }
+            Token::BeginArray => {
+                let items = Vec::new();
+                self.get_token();
+                if self.last_token == Token::EndArray {
+                    return Ok(Some(Value::Array(items)));
+                }
+                stack.push(Frame::Array(items));
+                Ok(None)
+            }
             Token::ValueFloat => {
                 let number = self.lexer.number_float();
                 if !number.is_finite() {
@@ -42,68 +151,32 @@ impl Parser<'_, '_> {
                         self.lexer.token_string()
                     )));
                 }
-                Ok(Value::Float(number))
+                Ok(Some(Value::Float(number)))
             }
-            Token::LiteralFalse => Ok(Value::Bool(false)),
-            Token::LiteralNull => Ok(Value::Null),
-            Token::LiteralTrue => Ok(Value::Bool(true)),
-            Token::ValueInteger => Ok(Value::Int(self.lexer.number_integer())),
-            Token::ValueString => Ok(Value::String(self.lexer.take_string())),
-            Token::ValueUnsigned => Ok(Value::UInt(self.lexer.number_unsigned())),
+            Token::LiteralFalse => Ok(Some(Value::Bool(false))),
+            Token::LiteralNull => Ok(Some(Value::Null)),
+            Token::LiteralTrue => Ok(Some(Value::Bool(true))),
+            Token::ValueInteger => Ok(Some(Value::Int(self.lexer.number_integer()))),
+            Token::ValueString => Ok(Some(Value::String(self.lexer.take_string()))),
+            Token::ValueUnsigned => Ok(Some(Value::UInt(self.lexer.number_unsigned()))),
             Token::ParseError => Err(self.error(Token::Uninitialized, "value")),
             _ => Err(self.error(Token::LiteralOrValue, "value")),
         }
     }
 
-    fn parse_object(&mut self) -> Result<Value, Error> {
-        let mut map = BTreeMap::new();
-        if self.get_token() == Token::EndObject {
-            return Ok(Value::Object(map));
-        }
-        let (key, value) = self.parse_object_member()?;
-        map.insert(key, value);
-        loop {
-            if self.get_token() == Token::ValueSeparator {
-                self.get_token();
-                let (key, value) = self.parse_object_member()?;
-                map.insert(key, value);
-                continue;
-            }
-            if self.last_token == Token::EndObject {
-                return Ok(Value::Object(map));
-            }
-            return Err(self.error(Token::EndObject, "object"));
-        }
-    }
-
-    fn parse_object_member(&mut self) -> Result<(String, Value), Error> {
+    fn parse_object_key(&mut self, stack: &mut [Frame]) -> Result<(), Error> {
         if self.last_token != Token::ValueString {
             return Err(self.error(Token::ValueString, "object key"));
         }
         let key = self.lexer.take_string();
+        if let Some(Frame::Object { key: slot, .. }) = stack.last_mut() {
+            *slot = Some(key);
+        }
         if self.get_token() != Token::NameSeparator {
             return Err(self.error(Token::NameSeparator, "object separator"));
         }
         self.get_token();
-        Ok((key, self.parse_value()?))
-    }
-
-    fn parse_array(&mut self) -> Result<Value, Error> {
-        let mut items = Vec::new();
-        if self.get_token() == Token::EndArray {
-            return Ok(Value::Array(items));
-        }
-        loop {
-            items.push(self.parse_value()?);
-            if self.get_token() == Token::ValueSeparator {
-                self.get_token();
-                continue;
-            }
-            if self.last_token == Token::EndArray {
-                return Ok(Value::Array(items));
-            }
-            return Err(self.error(Token::EndArray, "array"));
-        }
+        Ok(())
     }
 
     fn exception_message(&self, expected: Token, context: &str) -> String {

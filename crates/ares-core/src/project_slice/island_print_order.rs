@@ -13,11 +13,40 @@ use crate::{
 };
 
 #[derive(Clone, Debug, PartialEq)]
+pub(in crate::project_slice) struct ThinFill {
+    pub(in crate::project_slice) current: GapFillEntity,
+    pub(in crate::project_slice) original: GapFillEntity,
+}
+
+impl ThinFill {
+    fn new(entity: GapFillEntity) -> Self {
+        Self {
+            original: entity.clone(),
+            current: entity,
+        }
+    }
+}
+
+impl std::ops::Deref for ThinFill {
+    type Target = GapFillEntity;
+
+    fn deref(&self) -> &Self::Target {
+        &self.current
+    }
+}
+
+impl std::ops::DerefMut for ThinFill {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.current
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(in crate::project_slice) enum IslandPrintEntity {
     Perimeter(ExtrusionEntityCollection),
     Fill(FillExtrusionEntity),
     FillCollection(FillExtrusionCollection),
-    Thin(GapFillEntity),
+    Thin(ThinFill),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -255,7 +284,7 @@ pub(in crate::project_slice) fn order_island(
         IslandInfillEntity::FillCollection(collection) => {
             IslandPrintEntity::FillCollection(collection)
         }
-        IslandInfillEntity::Thin(entity) => IslandPrintEntity::Thin(entity),
+        IslandInfillEntity::Thin(entity) => IslandPrintEntity::Thin(ThinFill::new(entity)),
     };
     if !first_layer && infill_first {
         for (region, collection, entity) in infills {
@@ -317,7 +346,7 @@ impl ChainEntity for IslandPrintEntity {
         match self {
             Self::Fill(entity) => entity.can_reverse(),
             Self::FillCollection(collection) => !collection.no_sort,
-            Self::Thin(entity) => ChainEntity::can_reverse(entity),
+            Self::Thin(entity) => ChainEntity::can_reverse(&entity.current),
             Self::Perimeter(_) => unreachable!("only infill entities are chained"),
         }
     }

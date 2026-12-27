@@ -55,14 +55,12 @@ impl XmlRole {
 
 #[derive(Clone, Copy)]
 pub(crate) enum JsonRole {
-    FilamentSequences,
     Plate,
 }
 
 impl JsonRole {
     pub(super) fn name(self) -> &'static str {
         match self {
-            Self::FilamentSequences => "filament sequences",
             Self::Plate => "plate metadata",
         }
     }
