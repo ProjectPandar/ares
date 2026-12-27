@@ -59,3 +59,12 @@ Deferred: the two `GLCanvas3D.cpp:3647-3661` notification messages. The web
 shell has no tower-relocation notification surface (only load warnings and
 slicing warnings), so the position is updated silently; a later UI slice can
 add the notice channel when there is a place to show it.
+
+## Profile overlay ordering
+
+`Project::with_3mf_profiles` overlays the selected preset raw after applying
+`PlaterEdits`; the selected full-config raw still holds the stored
+`wipe_tower_x`/`wipe_tower_y`, so the reloaded session edit is reapplied to the
+merged raw before user overrides run (matching `GLCanvas3D::reload_scene`
+writing `project_config` after the project load). Without this the session
+pitched a fitted tower that the merge had replaced.
