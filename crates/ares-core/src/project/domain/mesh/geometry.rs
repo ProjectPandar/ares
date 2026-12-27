@@ -83,6 +83,17 @@ impl MeshGeometry {
         &mut self.vertices
     }
 
+    /// `TriangleMesh::scale` on the shared float vertices.
+    pub(in crate::project::domain) fn scale(&mut self, factor: f32) {
+        for vertex in &mut self.vertices {
+            *vertex = Point3d::new(
+                f64::from(vertex.x as f32 * factor),
+                f64::from(vertex.y as f32 * factor),
+                f64::from(vertex.z as f32 * factor),
+            );
+        }
+    }
+
     pub(super) fn repair_statistics(&self) -> &MeshStatistics {
         &self.repair_statistics
     }

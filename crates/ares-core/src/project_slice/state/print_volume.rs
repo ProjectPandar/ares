@@ -13,7 +13,7 @@ use crate::{
     Point3d, Project, ProjectObject, ProjectVolume, ProjectVolumeType, SliceError, Transform3d,
     geometry::CoordinateScale, project::InstancePvs,
 };
-use bounds::{extents, overlaps_inflated_bounds};
+use bounds::{bounds_of_vertices, extents, transformed_hull_bounds};
 use circle::fit_circle;
 use convex::{convex_hull, is_convex_polygon, is_scaled_rectangle, point_in_convex};
 
@@ -44,13 +44,15 @@ pub(crate) enum BedShape {
     Circle(Circle),
     Convex { hull: Vec<[f64; 2]> },
     Custom { hull: Vec<[f64; 2]> },
-    Invalid { min: [f64; 2], max: [f64; 2] },
+    Invalid,
 }
 
 /// A classified print volume ready for containment tests.
 pub(crate) struct PrintVolume {
     shape: BedShape,
     max_z: f64,
+    bed_min: [f64; 2],
+    bed_max: [f64; 2],
 }
 
 impl PrintVolume {
@@ -88,12 +90,14 @@ impl PrintVolume {
             })
             .collect::<Vec<_>>();
         let area = &translated;
+        let (bed_min, bed_max) = extents(area);
         let shape = if is_scaled_rectangle(area) {
-            let (min, max) = extents(area);
-            BedShape::Rectangle { min, max }
+            BedShape::Rectangle {
+                min: bed_min,
+                max: bed_max,
+            }
         } else if area.len() < 3 {
-            let (min, max) = extents(area);
-            BedShape::Invalid { min, max }
+            BedShape::Invalid
         } else if let Some(circle) = fit_circle(area) {
             BedShape::Circle(circle)
         } else {
@@ -104,7 +108,12 @@ impl PrintVolume {
                 BedShape::Custom { hull }
             }
         };
-        Ok(Self { shape, max_z })
+        Ok(Self {
+            shape,
+            max_z,
+            bed_min,
+            bed_max,
+        })
     }
 
     /// `BuildVolume::object_state` (`BuildVolume.cpp:377-425`): dispatches
@@ -114,13 +123,16 @@ impl PrintVolume {
     /// convex hull.
     fn object_state(&self, vertices: &[Point3d]) -> ObjectState {
         match &self.shape {
-            BedShape::Rectangle { min, max } => self.volume_state_bbox(vertices, *min, *max),
+            BedShape::Rectangle { min, max } => {
+                let (bbox_min, bbox_max) = bounds_of_vertices(vertices);
+                self.volume_state_bbox(bbox_min, bbox_max, *min, *max)
+            }
             BedShape::Circle(circle) => self.object_state_circle(vertices, circle),
             BedShape::Convex { hull } | BedShape::Custom { hull } => {
                 self.object_state_convex(vertices, hull)
             }
             // `BuildVolume.cpp:423-425`: the upstream `Invalid` default is Inside.
-            BedShape::Invalid { .. } => ObjectState::Inside,
+            BedShape::Invalid => ObjectState::Inside,
         }
     }
 
@@ -128,7 +140,13 @@ impl PrintVolume {
     /// containment with `SceneEpsilon` inflation, `m_max_print_height == 0.0`
     /// raising the ceiling to `DBL_MAX`, `ignore_bottom` lowering `min.z` to
     /// `-DBL_MAX`, and `:437` testing `build_volume.max.z() <= -SceneEpsilon`.
-    fn volume_state_bbox(&self, vertices: &[Point3d], min: [f64; 2], max: [f64; 2]) -> ObjectState {
+    fn volume_state_bbox(
+        &self,
+        bbox_min: [f64; 3],
+        bbox_max: [f64; 3],
+        min: [f64; 2],
+        max: [f64; 2],
+    ) -> ObjectState {
         let inflated = [
             [min[0] - SCENE_EPSILON, min[1] - SCENE_EPSILON],
             [max[0] + SCENE_EPSILON, max[1] + SCENE_EPSILON],
@@ -138,12 +156,6 @@ impl PrintVolume {
         } else {
             self.max_z + SCENE_EPSILON
         };
-        let bbox_min = vertices.iter().fold([f64::INFINITY; 3], |acc, v| {
-            [acc[0].min(v.x), acc[1].min(v.y), acc[2].min(v.z)]
-        });
-        let bbox_max = vertices.iter().fold([f64::NEG_INFINITY; 3], |acc, v| {
-            [acc[0].max(v.x), acc[1].max(v.y), acc[2].max(v.z)]
-        });
         if z_max <= -SCENE_EPSILON {
             return ObjectState::Below;
         }
@@ -312,6 +324,15 @@ fn has_local_extent(mesh: &crate::ProjectMesh) -> bool {
     })
 }
 
+fn transform_vertex(vertex: &Point3d, matrix: Transform3d, circle: bool) -> Point3d {
+    if circle {
+        let [x, y, z] = matrix.transform_point_f32(*vertex);
+        Point3d::new(f64::from(x), f64::from(y), f64::from(z))
+    } else {
+        matrix.transform_point(*vertex)
+    }
+}
+
 /// `ModelInstance::calc_print_volume_state` (`Model.cpp:3973–4031`):
 /// aggregates per-volume ObjectState into an instance-level PVS.
 /// Inside requires every model-part volume to be Inside (no OUTSIDE flag);
@@ -325,29 +346,19 @@ fn calc_print_volume_state(
     let mut has_outside = false;
     for vol in parts {
         let matrix = transform.then(vol.transform());
-        let vertices: Vec<Point3d> = vol
+        let hull = vol
             .mesh()
-            .vertices()
-            .iter()
-            .map(|vertex| {
-                if matches!(&volume.shape, BedShape::Circle(_)) {
-                    let [x, y, z] = matrix.transform_point_f32(*vertex);
-                    Point3d {
-                        x: f64::from(x),
-                        y: f64::from(y),
-                        z: f64::from(z),
-                    }
-                } else {
-                    matrix.transform_point(*vertex)
-                }
-            })
-            .collect();
-        let state = match &volume.shape {
-            BedShape::Invalid { min, max } if !overlaps_inflated_bounds(*min, *max, &vertices) => {
-                ObjectState::Outside
-            }
-            _ => volume.object_state(&vertices),
-        };
+            .convex_hull_3d()
+            .expect("contributing part has a local convex hull");
+        let (hull_min, hull_max) = transformed_hull_bounds(hull, matrix);
+        let circle = matches!(&volume.shape, BedShape::Circle(_));
+        let state = volume.hull_state(hull_min, hull_max, || {
+            vol.mesh()
+                .vertices()
+                .iter()
+                .map(|vertex| transform_vertex(vertex, matrix, circle))
+                .collect()
+        });
         match state {
             ObjectState::Inside => has_inside = true,
             ObjectState::Outside => has_outside = true,
