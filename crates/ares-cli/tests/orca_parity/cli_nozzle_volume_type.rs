@@ -173,6 +173,48 @@ fn empty_equals_nozzle_volume_type_matches_native() {
 }
 
 #[test]
+fn hybrid_heads_without_nozzle_stats_are_rejected() {
+    let mut reader = zip::ZipArchive::new(std::io::Cursor::new(MIXED_FLOW)).unwrap();
+    let mut patched = Vec::new();
+    {
+        let mut writer = zip::ZipWriter::new(std::io::Cursor::new(&mut patched));
+        for index in 0..reader.len() {
+            let mut entry = reader.by_index(index).unwrap();
+            let mut bytes = Vec::new();
+            std::io::Read::read_to_end(&mut entry, &mut bytes).unwrap();
+            if entry.name() == "Metadata/project_settings.config" {
+                let mut config: serde_json::Map<String, serde_json::Value> =
+                    serde_json::from_slice(&bytes).unwrap();
+                config.insert(
+                    "nozzle_volume_type".to_owned(),
+                    serde_json::json!(["Hybrid", "Hybrid"]),
+                );
+                bytes = serde_json::to_vec(&config).unwrap();
+            }
+            writer
+                .start_file(entry.name(), zip::write::SimpleFileOptions::default())
+                .unwrap();
+            std::io::Write::write_all(&mut writer, &bytes).unwrap();
+        }
+        writer.finish().unwrap();
+    }
+    let root = project_folder(&patched);
+    let result = ares_slice(&root, &[]);
+    assert_eq!(
+        result.status.code(),
+        Some(1),
+        "stderr={}; {root:?}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        stderr.contains("extruder_nozzle_stats"),
+        "{stderr}; {root:?}"
+    );
+    assert!(!root.join("ares/plate_1.gcode").exists(), "{root:?}");
+}
+
+#[test]
 fn empty_saved_nozzle_volume_type_export_settings_does_not_panic() {
     let mut reader = zip::ZipArchive::new(std::io::Cursor::new(MIXED_FLOW)).unwrap();
     let mut patched = Vec::new();

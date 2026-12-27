@@ -356,6 +356,6 @@ pub(super) fn get_at<'a, T>(values: &'a [T], index: usize, key: &str) -> Result<
         .ok_or_else(|| invalid(key))
 }
 
-fn invalid(key: &str) -> SliceError {
+pub(super) fn invalid(key: &str) -> SliceError {
     SliceError::InvalidInput(format!("invalid Orca option {key}"))
 }
