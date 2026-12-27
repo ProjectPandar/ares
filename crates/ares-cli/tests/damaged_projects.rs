@@ -29,3 +29,6 @@ mod s6_print_info;
 
 #[path = "damaged_projects/s7_object_names_archive.rs"]
 mod s7_object_names_archive;
+
+#[path = "damaged_projects/s8_geometry_less.rs"]
+mod s8_geometry_less;
