@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use ares_core::{
-    FilamentOptions, Model, Point3d, PrinterOptions, ProcessOptions, Project, ProjectInstance,
+    FilamentOptions, Model, PrinterOptions, ProcessOptions, Project, ProjectInstance,
     ProjectObject, ProjectRuntimeOptions, ProjectVolumeType, SliceError, Transform3d,
 };
 use serde::Serialize;
@@ -378,21 +378,8 @@ fn volume_type_name(volume_type: ProjectVolumeType) -> &'static str {
     }
 }
 
-/// Affine matrix in Three.js column-major order, recovered from the public
-/// `Transform3d::transform_point` by mapping the origin and unit axes.
+/// Affine matrix in Three.js column-major order (`Geometry::Transformation::get_matrix`,
+/// `Geometry.hpp:477`).
 fn column_major(transform: Transform3d) -> [f64; 16] {
-    let origin = transform.transform_point(Point3d::new(0.0, 0.0, 0.0));
-    let axis = |x, y, z| {
-        let point = transform.transform_point(Point3d::new(x, y, z));
-        [point.x - origin.x, point.y - origin.y, point.z - origin.z]
-    };
-    let [x, y, z] = [
-        axis(1.0, 0.0, 0.0),
-        axis(0.0, 1.0, 0.0),
-        axis(0.0, 0.0, 1.0),
-    ];
-    [
-        x[0], x[1], x[2], 0.0, y[0], y[1], y[2], 0.0, z[0], z[1], z[2], 0.0, origin.x, origin.y,
-        origin.z, 1.0,
-    ]
+    transform.to_column_major()
 }

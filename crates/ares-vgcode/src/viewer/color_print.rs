@@ -81,8 +81,7 @@ pub fn color_print_legend(viewer: &ViewerImpl, result: &GCodeProcessorResult) ->
         .map(|(&id, segments)| {
             let mut ranges: Vec<ColorPrintRange> = Vec::new();
             for item in result.custom_gcode_per_print_z.iter().filter(|item| {
-                u32::from(id) + 1 == u32::from(item.extruder as u8)
-                    && item.kind == CustomGCodeType::ColorChange
+                i32::from(id) + 1 == item.extruder && item.kind == CustomGCodeType::ColorChange
             }) {
                 let index = zs.partition_point(|z| *z < (item.print_z - 0.0001) as f32);
                 if index == zs.len() {

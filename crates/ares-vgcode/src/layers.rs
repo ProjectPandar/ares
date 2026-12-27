@@ -11,7 +11,6 @@ pub struct Layers {
 impl Layers {
     pub fn update(&mut self, vertex: &PathVertex, vertex_id: u32) {
         if self.items.is_empty() || vertex.layer_id as usize == self.items.len() {
-            assert_eq!(vertex.layer_id as usize, self.items.len());
             let mut item = Item::default();
             if is_z_capturing_extrusion(vertex) {
                 item.z = vertex.position[2];
