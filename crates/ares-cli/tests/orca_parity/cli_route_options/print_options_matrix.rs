@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::{load_settings_cli::preset_files, runner::OrcaRunner};
 
@@ -25,7 +25,7 @@ fn presets() -> Vec<String> {
     ]
 }
 
-fn inputs(root: &PathBuf) -> Vec<(&'static str, Vec<PathBuf>)> {
+fn inputs(root: &Path) -> Vec<(&'static str, Vec<PathBuf>)> {
     let stl = write_cube_stl(root);
     let obj = saved_input("tests/parity/export-stl-direct/cube.obj");
     let amf = saved_input("tests/parity/export-stl-direct/cube.amf");
