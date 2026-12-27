@@ -119,3 +119,13 @@ fn support_and_raft_with_first_layer_change_matches_native() {
     ]);
     check("brim-override-support-raft-", &overrides, "0.1");
 }
+
+#[test]
+fn soluble_override_brim_owner_matches_native() {
+    let mut overrides = brim_overrides().to_vec();
+    overrides.extend([
+        ("flush_into_objects", json!("1")),
+        ("filament_soluble", json!(["0", "1"])),
+    ]);
+    check("brim-override-soluble-", &overrides, "0.1");
+}
