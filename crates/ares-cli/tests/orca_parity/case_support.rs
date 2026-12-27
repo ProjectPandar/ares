@@ -24,6 +24,9 @@ pub(crate) mod vendor_inventory;
 #[path = "avoid_crossing_collinear.rs"]
 mod avoid_crossing_collinear;
 #[cfg(target_os = "linux")]
+#[path = "avoid_crossing_per_print_object.rs"]
+mod avoid_crossing_per_print_object;
+#[cfg(target_os = "linux")]
 #[path = "cli_arrange_copies.rs"]
 mod cli_arrange_copies;
 #[cfg(target_os = "linux")]
@@ -121,6 +124,9 @@ mod plate_imex_mode_migration;
 mod plate_scene_metadata;
 #[path = "plate_spiral_mode.rs"]
 mod plate_spiral_mode;
+#[cfg(target_os = "linux")]
+#[path = "print_object_transform_geometry.rs"]
+mod print_object_transform_geometry;
 #[path = "sparse_anchor_object_layer.rs"]
 mod sparse_anchor_object_layer;
 #[path = "trapezoidal_grid_raft.rs"]
