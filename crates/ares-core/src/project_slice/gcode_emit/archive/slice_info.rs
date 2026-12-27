@@ -103,7 +103,6 @@ pub(super) fn fill_limits(
 pub(super) fn filament_nozzles(
     traversal: &PreparedPostClassicTraversal,
     schedule: &Schedule,
-    clustered: bool,
 ) -> Vec<FilamentNozzles> {
     if let Some(layered) = schedule
         .tool_ordering
@@ -115,23 +114,16 @@ pub(super) fn filament_nozzles(
             .map(|slot| stamp(layered.nozzles_for_filament(slot)))
             .collect();
     }
-    let resolved = &traversal.resolved;
-    let config = &resolved.views.full.project.gcode;
-    let groups = &schedule.tool_ordering.nozzle_groups;
-    let (map, offset) = if let Some(manual) = &resolved.manual_nozzle_maps {
-        (&manual.nozzles, 0)
-    } else if config.filament_map_mode == crate::ProjectFilamentMapMode::Manual && !clustered {
-        // ToolOrdering.cpp:1769–1775 converts one-based heads to logical IDs.
-        (&config.filament_map, 1)
-    } else {
-        (&config.filament_nozzle_map, 0)
+    let Some(published) = traversal.resolved.published_maps.as_ref() else {
+        return Vec::new();
     };
-    map.0
+    let groups = &schedule.tool_ordering.nozzle_groups;
+    published
+        .nozzles
+        .0
         .iter()
         .map(|slot| {
-            let group = usize::try_from(slot.0 - offset)
-                .ok()
-                .and_then(|id| groups.get(id));
+            let group = usize::try_from(slot.0).ok().and_then(|id| groups.get(id));
             stamp(group)
         })
         .collect()
@@ -171,7 +163,7 @@ pub(super) fn used_nozzles(
     vectors: &SliceInfoVectors,
 ) -> Option<Vec<SliceNozzle>> {
     let ordering = &schedule.tool_ordering;
-    if ordering.nozzle_groups.is_empty() && traversal.resolved.manual_nozzle_maps.is_none() {
+    if ordering.nozzle_groups.is_empty() && traversal.resolved.published_maps.is_none() {
         return None;
     }
     let ids = ordering

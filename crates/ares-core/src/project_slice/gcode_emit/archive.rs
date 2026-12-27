@@ -193,11 +193,7 @@ pub(super) fn facts(
             .iter()
             .any(|resolved| resolved.object.enable_support.0);
     let slice_info_vectors = slice_info::vectors(traversal);
-    let filament_nozzles = slice_info::filament_nozzles(
-        traversal,
-        schedule,
-        slice_info_vectors.has_multi_nozzle_extruder,
-    );
+    let filament_nozzles = slice_info::filament_nozzles(traversal, schedule);
     let used_nozzles =
         slice_info::used_nozzles(traversal, schedule, &filament_nozzles, &slice_info_vectors);
     let layered_group = schedule

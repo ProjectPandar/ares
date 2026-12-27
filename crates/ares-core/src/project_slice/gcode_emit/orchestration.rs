@@ -261,7 +261,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         }
     }
     let filtered_layers_start = startup.len();
-    let used_filaments = schedule.tool_ordering.all_extruders().to_vec();
+    let used_filaments = traversal.resolved.slice_used_filaments.clone();
     let run_adaptive_pa = state::uses_adaptive_pa(traversal);
     let cooling = cooling::CoolingState::from_traversal(traversal, &state, hybrid);
     let fan_mover = layers::fan_mover_gate(traversal);

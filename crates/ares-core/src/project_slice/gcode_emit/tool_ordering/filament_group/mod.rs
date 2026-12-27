@@ -14,6 +14,7 @@ use crate::options::{
     FilamentVariantUse, project_config_views::ProjectConfigViews,
     refresh_dynamic_filament_variants, refresh_filament_map,
 };
+use crate::project::effective_config::types::ManualNozzleMaps;
 use crate::project::raw_settings::ProjectSettingsRaw;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{AmsTray, OrcaInt, OrcaInts, ProjectFilamentMapMode, ProjectSettings, SliceError};
@@ -37,6 +38,7 @@ pub(super) struct Applied {
     pub(super) views: ProjectConfigViews,
     pub(super) groups: Vec<NozzleGroup>,
     pub(super) dynamic: Option<DynamicOrder>,
+    pub(super) published_maps: Option<ManualNozzleMaps>,
 }
 
 pub(super) fn check_scope(
@@ -108,24 +110,21 @@ fn uses_tpu(settings: &ProjectSettings, used: &[usize]) -> bool {
 pub(super) fn apply(
     checkpoint: &mut ProjectSettings,
     input: Input<'_>,
-    layers: &[LayerTools],
-    geometry: Vec<BTreeSet<usize>>,
-    config: DynamicPrintConfig,
-) -> Result<Applied, SliceError> {
-    apply_with(checkpoint, input, (layers, geometry), (config, None))
-}
-
-pub(super) fn apply_planned(
-    checkpoint: &mut ProjectSettings,
-    input: Input<'_>,
-    (layers, geometry, config, order): (
+    (layers, geometry, config, planned, sequential_multi_object): (
         &[LayerTools],
         Vec<BTreeSet<usize>>,
         DynamicPrintConfig,
-        DynamicOrder,
+        Option<DynamicOrder>,
+        bool,
     ),
 ) -> Result<Applied, SliceError> {
-    apply_with(checkpoint, input, (layers, geometry), (config, Some(order)))
+    apply_with(
+        checkpoint,
+        input,
+        (layers, geometry),
+        (config, planned),
+        sequential_multi_object,
+    )
 }
 
 fn apply_with(
@@ -133,6 +132,7 @@ fn apply_with(
     input: Input<'_>,
     (layers, geometry): (&[LayerTools], Vec<BTreeSet<usize>>),
     (config, planned): (DynamicPrintConfig, Option<DynamicOrder>),
+    sequential_multi_object: bool,
 ) -> Result<Applied, SliceError> {
     let current = input.settings;
     let context = context::Context::build_filament_group_context(
@@ -215,6 +215,20 @@ fn apply_with(
     let dynamic_support = dynamic_order
         .as_ref()
         .is_some_and(|order| order.layered.is_dynamic());
+    let manual_mode = !matches!(
+        input.settings.project.gcode.filament_map_mode,
+        ProjectFilamentMapMode::AutoForFlush | ProjectFilamentMapMode::AutoForMatch
+    );
+    // Print.cpp:3721-3741 keeps by-object multi-object manual maps in the
+    // config unchanged; the published grouping result stays separate.
+    let skip_writeback = sequential_multi_object && manual_mode;
+    // Print.cpp:3715-3716 publishes the grouping result in every static mode;
+    // only the config write-back is gated by map_mode.
+    let published_maps = Some(ManualNozzleMaps {
+        extruders: heads.clone(),
+        volumes: volumes.clone(),
+        nozzles: nozzles.clone(),
+    });
     if dynamic_support {
         for id in 0..context.total {
             heads.0[id] = result
@@ -227,9 +241,10 @@ fn apply_with(
         // maps stay at their apply-time values.
         checkpoint.project.gcode.filament_map.clone_from(&heads);
         refreshed.project.gcode.filament_map.clone_from(&heads);
-    } else if current.project.gcode.filament_map != heads
-        || current.project.gcode.filament_volume_map != volumes
-        || current.project.gcode.filament_nozzle_map != nozzles
+    } else if !skip_writeback
+        && (current.project.gcode.filament_map != heads
+            || current.project.gcode.filament_volume_map != volumes
+            || current.project.gcode.filament_nozzle_map != nozzles)
     {
         for config in [&mut checkpoint.project.gcode, &mut refreshed.project.gcode] {
             config.filament_map.clone_from(&heads);
@@ -257,10 +272,10 @@ fn apply_with(
     }
     // Config export reads the refreshed full view. Preserve the applied volume
     // vector when the source project supplied a short nullable vector.
-    if !dynamic_support {
+    if !dynamic_support && !skip_writeback {
         views.full.project.gcode.filament_volume_map = volumes.clone();
     }
-    if context.manual_multi_nozzle && !dynamic_support {
+    if context.manual_multi_nozzle && !dynamic_support && !skip_writeback {
         views.full.project.gcode.filament_nozzle_map = nozzles.clone();
         views.runtime.project.gcode.filament_nozzle_map = nozzles.clone();
         views.runtime_gcode.filament_nozzle_map = nozzles;
@@ -269,6 +284,7 @@ fn apply_with(
         views,
         groups: result_groups,
         dynamic: dynamic_order,
+        published_maps,
     })
 }
 

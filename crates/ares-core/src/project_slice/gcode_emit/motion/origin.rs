@@ -232,7 +232,7 @@ fn travel_to_origin(output: &mut Vec<u8>, state: &mut EmitState) -> Result<(), S
             let precision = state.configured_precision();
             for &(x, y) in &gcode[2..] {
                 let live_z = state.writer_z.unwrap_or(nominal_z);
-                let feedrate = origin_feedrate(state, x, y, live_z);
+                let feedrate = state.pointwise_travel_feedrate([x, y, live_z]);
                 path::xy_with_comment(
                     output,
                     state,
@@ -259,9 +259,11 @@ fn travel_to_origin(output: &mut Vec<u8>, state: &mut EmitState) -> Result<(), S
     Ok(())
 }
 
-fn origin_feedrate(state: &EmitState, x: f64, y: f64, z: f64) -> f64 {
+fn origin_feedrate(state: &EmitState, x: f64, y: f64, z: f64, first_layer_speed: bool) -> f64 {
     if state.belt.is_some() {
         state.pointwise_travel_feedrate([x, y, z])
+    } else if first_layer_speed {
+        state.travel_feedrate
     } else {
         state.options.travel_feedrate
     }
@@ -295,7 +297,7 @@ fn emit_origin_leg(
         || destination_z.is_some()
         || tower::will_move_z(state, z);
     let feed_z = if move_z { nominal_z } else { live_z };
-    let feedrate = origin_feedrate(state, x, y, feed_z);
+    let feedrate = origin_feedrate(state, x, y, feed_z, destination_z.is_some() || !move_z);
     let precision = state.configured_precision();
     if !move_z {
         path::xy_with_comment(output, state, (x, y), feedrate, ("", precision));
