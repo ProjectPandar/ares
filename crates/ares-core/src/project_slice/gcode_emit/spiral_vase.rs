@@ -16,6 +16,8 @@ pub(super) struct SpiralVaseFilter {
     skirt_height: usize,
     has_brim: bool,
     infinite_skirt: bool,
+    body_layer: bool,
+    toolchange_layer: bool,
 }
 
 fn adjust_lift_without_z_move(state: &mut super::motion::EmitState, layer_z: f64) {
@@ -69,51 +71,55 @@ impl SpiralVaseFilter {
             infinite_skirt: !full.printer.remaining.belt_printer.0
                 && print.draft_shield == crate::ProcessDraftShield::Enabled
                 && print.skirt_loops.0 > 0,
+            body_layer: false,
+            toolchange_layer: false,
         }
     }
 
     /// `GCode.cpp:6656-6671`: each region of the layer must be past its bottom
     /// shell and hold at most one perimeter and no fill. Gap fill counts as fill
     /// (`Fill.cpp:1529-1537` copies `thin_fills` into `fills`).
-    pub(super) fn is_body_layer(
-        &self,
+    pub(super) fn begin_layer(&mut self) {
+        self.body_layer = false;
+        self.toolchange_layer = false;
+    }
+
+    pub(super) fn prepare_body_layer(
+        &mut self,
         layer: &OrderedExtrusionLayer,
         layer_index: usize,
         spiral_scope: bool,
         regions: &[PostRegion],
-    ) -> bool {
-        if !self.enabled
-            || !spiral_scope
-            || (layer_index == 0 && self.has_brim)
-            || self.infinite_skirt
-            || layer_index < self.skirt_height
-        {
-            return false;
-        }
-        let mut perimeter_counts = vec![0; regions.len()];
-        let entities = layer.islands.iter().flat_map(|island| {
-            let mut perimeter_regions = island.perimeter_regions.iter();
-            island.entities.iter().map(move |entity| match entity {
-                IslandPrintEntity::Perimeter(collection) => {
-                    let region = perimeter_regions
-                        .next()
-                        .expect("each island perimeter has its region");
-                    Some((*region, collection.entities.len()))
-                }
-                _ => None,
-            })
-        });
-        for entity in entities {
-            let Some((region, count)) = entity else {
-                return false;
-            };
-            perimeter_counts[region] += count;
-        }
-        regions.iter().zip(perimeter_counts).all(|(region, count)| {
+    ) {
+        let eligible = self.enabled
+            && spiral_scope
+            && !(layer_index == 0 && self.has_brim)
+            && !self.infinite_skirt
+            && layer_index >= self.skirt_height;
+        let Some(perimeter_counts) = eligible
+            .then(|| layer_perimeter_counts(layer, regions.len()))
+            .flatten()
+        else {
+            self.body_layer = false;
+            return;
+        };
+        self.body_layer = regions.iter().zip(perimeter_counts).all(|(region, count)| {
             // `GCode.cpp:6662`: `size_t(region.config().bottom_shell_layers.value) > layer.id()`.
             let bottom_shell_layers = region.options.bottom_shell_layers.0 as usize;
             bottom_shell_layers <= layer_index && count <= 1
-        })
+        });
+    }
+
+    pub(super) fn note_toolchange(&mut self) {
+        self.toolchange_layer = true;
+    }
+
+    pub(super) fn body_layer(&self) -> bool {
+        self.body_layer
+    }
+
+    pub(super) fn toolchange_disabled(&self) -> bool {
+        self.toolchange_layer
     }
 
     pub(super) fn append_layer_z(
@@ -164,3 +170,23 @@ impl SpiralVaseFilter {
 }
 
 pub(super) type Layer = ProjectSpiralVaseLayer;
+
+fn layer_perimeter_counts(
+    layer: &OrderedExtrusionLayer,
+    region_count: usize,
+) -> Option<Vec<usize>> {
+    let mut perimeter_counts = vec![0; region_count];
+    for island in &layer.islands {
+        let mut perimeter_regions = island.perimeter_regions.iter();
+        for entity in &island.entities {
+            let IslandPrintEntity::Perimeter(collection) = entity else {
+                return None;
+            };
+            let region = perimeter_regions
+                .next()
+                .expect("each island perimeter has its region");
+            perimeter_counts[*region] += collection.entities.len();
+        }
+    }
+    Some(perimeter_counts)
+}

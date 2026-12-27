@@ -10,6 +10,30 @@ use super::{layer_end, tool_buckets::volume};
 use crate::project_slice::island_print_order::{OrderedExtrusionLayer, visits::InstanceVisit};
 use crate::project_slice::perimeters::classic::traversal::types::PreparedPostClassicTraversal;
 
+pub(super) fn prepare_spiral_layer(
+    spiral: &mut spiral_vase::SpiralVaseFilter,
+    traversal: &PreparedPostClassicTraversal,
+    entries: &[super::schedule::LayerToPrint],
+    objects: &[Vec<OrderedExtrusionLayer>],
+) {
+    spiral.begin_layer();
+    if entries.len() != 1 || entries[0].support_layer.is_some() {
+        return;
+    }
+    let Some(layer_index) = entries[0].object_layer else {
+        return;
+    };
+    let object_index = entries[0].object_index;
+    let physical_layer = &traversal.objects[object_index].physical_layers()[layer_index];
+    let regions = traversal.objects[object_index].regions();
+    spiral.prepare_body_layer(
+        &objects[object_index][layer_index],
+        physical_layer.id,
+        true,
+        regions,
+    );
+}
+
 pub(super) struct Input<'a, 'b> {
     pub(super) layer: &'a mut OrderedExtrusionLayer,
     pub(super) visit: &'a InstanceVisit,
@@ -21,7 +45,6 @@ pub(super) struct Input<'a, 'b> {
     pub(super) layer_index: usize,
     pub(super) starts_after_support: bool,
     pub(super) has_trailing_support: bool,
-    pub(super) spiral_scope: bool,
     pub(super) chunk_perimeter_spacing: f64,
     pub(super) labels: Option<&'a ObjectLabels>,
     pub(super) emit_labels: bool,
@@ -49,7 +72,6 @@ pub(super) fn emit(
         layer_index,
         starts_after_support,
         has_trailing_support,
-        spiral_scope,
         chunk_perimeter_spacing,
         labels,
         emit_labels,
@@ -62,7 +84,7 @@ pub(super) fn emit(
     } = input;
     let physical_layer = &traversal.objects[object_index].physical_layers()[layer_index];
     let regions = traversal.objects[object_index].regions();
-    let spiral_body_layer = spiral.is_body_layer(layer, physical_layer.id, spiral_scope, regions);
+    let spiral_body_layer = spiral.body_layer();
     state.spiral_vase_layer = spiral_body_layer;
     let geometry = entry_builder.geometry(object_index, layer_index, chunk_perimeter_spacing);
     let motion_geometry = geometry.view(timelapse_context, object_index, layer_index, true);
@@ -167,7 +189,7 @@ pub(super) fn emit(
             } else {
                 entry_output_start
             },
-            enabled: spiral_body_layer,
+            enabled: spiral_body_layer && !spiral.toolchange_disabled(),
             // `GCode.cpp:5196-5198` (and `:5292-5294`) compares the
             // LayerResult object layer id from `process_layer`
             // (`GCode.cpp:6638`) with `layers_to_print.size() - 1`.

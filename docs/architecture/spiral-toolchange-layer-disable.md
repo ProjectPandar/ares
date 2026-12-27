@@ -22,21 +22,29 @@ All line references are to OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f0
 ## Ares destination boundary
 
 - `crates/ares-core/src/project_slice/gcode_emit/spiral_vase.rs`:
-  `SpiralVaseFilter` must track a per-layer toolchange disable flag
-  (`begin_layer`, `note_toolchange`) and make `is_body_layer` return false for
-  that layer.
-- `crates/ares-core/src/project_slice/gcode_emit/layers/drive.inc`: at each
-  merged layer chunk, reset the flag, determine whether any tool pass in
-  `by_tool` emits a toolchange (tower `has_gcode` path or non-tower
-  `needs_change` path), and mark the layer disabled before any object entry is
-  emitted so the whole chunk receives `enabled = false`.
+  `SpiralVaseFilter` tracks a per-layer toolchange disable flag
+  (`begin_layer`, `note_toolchange`, `toolchange_disabled`). Geometry keeps
+  the pre-toolchange spiral `is_body_layer` result (so `state.spiral_vase_layer`
+  and `m_enable_loop_clipping` match `GCode.cpp:6656-6670`), while
+  `object_entry.rs` passes `enabled = spiral_body_layer && !toolchange_disabled()`
+  to the filter.
+- `crates/ares-core/src/project_slice/gcode_emit/layers/drive.inc` /
+  `object_entry.rs`: at each merged layer chunk, compute the initial
+  `GCode.cpp:6656-6670` spiral eligibility from the full un-split object layer
+  (`prepare_spiral_layer`, preserving `m_enable_loop_clipping` geometry), then
+  determine whether any tool pass in `by_tool` emits a toolchange (tower
+  `has_gcode` path or non-tower `needs_change` path) and mark only the filter
+  disabled for the whole chunk.
 - `crates/ares-core/src/project_slice/gcode_emit/layers/object_entry.rs`:
-  keeps passing `spiral_body_layer` to `spiral.process_layer`, which now sees
-  the disabled flag.
+  passes `spiral_body_layer && !spiral.toolchange_disabled()` to
+  `spiral.process_layer`.
 
 ## Included vs deferred and excluded behavior
 
 - **Included**:
+  - `GCodeWriter::lazy_lift`'s `m_lifted == 0 && m_to_lift == 0` gate
+    (`GCodeWriter.cpp:917-932`) on spiral retracts following a toolchange eager
+    lift, so no duplicate Z lift is emitted before the next travel.
   - Single-object spiral-mode layers with per-layer custom toolchange G-code
     (`session-tool-change-remap-once/x1c-cube-tool-change-to-3.3mf` and the
     after-delete-2-gui fixture), filament-override layers

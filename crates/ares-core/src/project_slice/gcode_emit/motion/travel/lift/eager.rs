@@ -91,13 +91,14 @@ pub(in crate::project_slice::gcode_emit::motion) fn append_spiral_vase_toolchang
     output: &mut Vec<u8>,
     state: &mut EmitState,
 ) {
-    if state.lifted_amount > 0.0 || state.pending_lift.is_some() {
-        return;
-    }
     append_spiral_vase_inner(output, state, true);
 }
 
 fn append_spiral_vase_inner(output: &mut Vec<u8>, state: &mut EmitState, toolchange: bool) {
+    // `GCodeWriter::lazy_lift` only lifts when `m_lifted == 0 && m_to_lift == 0`.
+    if state.lifted_amount > 0.0 || state.pending_lift.is_some() {
+        return;
+    }
     // `must_skip_lift_now` (`GCodeWriter.cpp:53-56`): no belt lift from an unclear position.
     if (state.belt.is_some() && !state.positioned)
         || state.options.z_hop <= 0.0

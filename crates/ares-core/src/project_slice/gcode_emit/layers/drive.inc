@@ -180,6 +180,7 @@
             layer_tools,
         );
         entry_builder.prepare_overhang(&entries, objects, state.options.nozzle_config_index);
+        object_entry::prepare_spiral_layer(&mut spiral, traversal, &entries, objects);
         let mut by_tool = tool_buckets::build(tool_buckets::Input {
             traversal,
             entries: &entries,
@@ -263,6 +264,13 @@
             state.wipe_tower.as_mut().unwrap().next_layer();
         }
         let last_tool = by_tool.last().map(|(tool, _)| *tool);
+        let layer_toolchange = by_tool.iter().any(|(tool, _)| {
+            let needs = !state.extruder_selected || state.extruders.active_id() != *tool;
+            let tower = has_tower
+                && state.wipe_tower.as_ref().unwrap().has_gcode(needs, Some(*tool) == last_tool);
+            tower || (!has_tower && needs)
+        });
+        if layer_toolchange { spiral.note_toolchange(); }
         let mut final_entry = entries[0];
         let mut active_layer = entries[0].object_layer.map(|l| [entries[0].object_index, l]);
         let mut wrapping_inserted = false;
@@ -366,7 +374,6 @@
                         object_skirt_done: &mut object_skirt_done,
                         spiral: &mut spiral,
                         layer_z,
-                        single_object_layer: entries.len() == 1,
                         layer_output_start,
                     },
                 )?;
