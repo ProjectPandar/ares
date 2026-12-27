@@ -14,20 +14,27 @@ impl ClipperBase {
     }
 
     fn insert_local_minimum(&mut self, minimum: usize) {
-        let vertex = self.minima_list[minimum].vertex;
+        let lm = &self.minima_list[minimum];
+        let vertex = lm.vertex as usize;
+        let polytype = lm.polytype;
+        let is_open = lm.is_open;
+        let minimum_u32 = idx_u32(minimum);
         let flags = self.vertex_arena[vertex].flags;
         let point = self.vertex_arena[vertex].pt;
         let mut left = if (flags & VertexFlags::OPEN_START) != VertexFlags::EMPTY {
             None
         } else {
             let index = self.active_arena.len();
+            let _ = idx_u32(index);
             let mut edge = Active::new();
             edge.bot = point;
             edge.curr_x = point.x;
             edge.wind_dx = -1;
             edge.vertex_top = self.vertex_arena[vertex].prev;
-            edge.top = self.vertex_arena[edge.vertex_top].pt;
-            edge.local_min = minimum;
+            edge.top = self.vertex_arena[edge.vertex_top as usize].pt;
+            edge.local_min = minimum_u32;
+            edge.polytype = polytype;
+            edge.is_open = is_open;
             set_dx(&mut edge);
             self.active_arena.push(edge);
             Some(index)
@@ -36,13 +43,16 @@ impl ClipperBase {
             None
         } else {
             let index = self.active_arena.len();
+            let _ = idx_u32(index);
             let mut edge = Active::new();
             edge.bot = point;
             edge.curr_x = point.x;
             edge.wind_dx = 1;
             edge.vertex_top = self.vertex_arena[vertex].next;
-            edge.top = self.vertex_arena[edge.vertex_top].pt;
-            edge.local_min = minimum;
+            edge.top = self.vertex_arena[edge.vertex_top as usize].pt;
+            edge.local_min = minimum_u32;
+            edge.polytype = polytype;
+            edge.is_open = is_open;
             set_dx(&mut edge);
             self.active_arena.push(edge);
             Some(index)
@@ -102,7 +112,7 @@ impl ClipperBase {
                 self.check_join_left(left, self.active_arena[left].bot, false);
             }
         }
-        while let Some(next) = self.active_arena[right].next_in_ael {
+        while let Some(next) = self.active_arena[right].next_in_ael.get() {
             if !is_valid_ael_order(
                 &self.active_arena[next],
                 &self.active_arena[right],
@@ -139,8 +149,8 @@ impl ClipperBase {
         }
         let x = horizontal.curr_x;
         let mut current = horizontal.next_in_ael;
-        while let Some(edge) = current {
-            if Some(self.active_arena[edge].vertex_top) == maximum {
+        while let Some(edge) = current.get() {
+            if Some(self.active_arena[edge].vertex_top as usize) == maximum {
                 return (x, x, true);
             }
             current = self.active_arena[edge].next_in_ael;
