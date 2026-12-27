@@ -98,11 +98,7 @@ pub(crate) fn resolve_project_candidates(
     process_variant_indices: &[usize],
 ) -> Result<Vec<ResolvedProjectObject>, SliceError> {
     let objects = project.objects();
-    let gradient_slots = if gradient::supports_per_part(settings) {
-        gradient::enabled_slots(&project.documents().project_settings_raw)
-    } else {
-        Vec::new()
-    };
+    let gradient_slots = gradient::enabled_slots(&project.documents().project_settings_raw);
     let mut resolved = resolve_project_objects(
         settings,
         validated,
