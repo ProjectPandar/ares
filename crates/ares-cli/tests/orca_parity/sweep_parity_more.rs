@@ -75,3 +75,6 @@ mod spiral_toolchange_double_lift;
 
 #[path = "sweep_parity/spiral_change_layer_z.rs"]
 mod spiral_change_layer_z;
+
+#[path = "sweep_parity/spiral_resave.rs"]
+mod spiral_resave;
