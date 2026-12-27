@@ -4,6 +4,8 @@
 mod amf_export;
 #[path = "cli_assemble/amf_info.rs"]
 mod amf_info;
+#[path = "cli_assemble/assemble_arrange_plate.rs"]
+mod assemble_arrange_plate;
 #[path = "cli_assemble/assemble_drc_export.rs"]
 mod assemble_drc_export;
 #[path = "cli_assemble/assemble_info_source.rs"]
