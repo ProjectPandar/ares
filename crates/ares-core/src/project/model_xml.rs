@@ -5,9 +5,6 @@ use crate::SliceError;
 use super::transform::Transform3d;
 use build_transform::BuildTransform;
 
-pub(crate) const MATERIAL_NAMESPACE: &str =
-    "http://schemas.microsoft.com/3dmanufacturing/material/2015/02";
-
 pub(super) mod build_transform;
 mod document;
 
@@ -89,7 +86,7 @@ pub(crate) struct ModelMetadata {
     pub value: String,
 }
 
-#[derive(Debug, Deserialize, PartialEq)]
+#[derive(Debug, Default, Deserialize, PartialEq)]
 pub(crate) struct Resources {
     #[serde(rename = "colorgroup", default)]
     pub color_groups: Vec<MaterialColorGroup>,
@@ -244,6 +241,12 @@ pub(crate) struct Component {
 pub(crate) struct Build<T = Transform3d> {
     #[serde(rename = "item", default)]
     pub items: Vec<BuildItem<T>>,
+}
+
+impl<T> Default for Build<T> {
+    fn default() -> Self {
+        Self { items: Vec::new() }
+    }
 }
 
 #[derive(Debug, Deserialize, PartialEq)]

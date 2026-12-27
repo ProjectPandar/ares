@@ -1,75 +1,58 @@
-use quick_xml::name::ResolveResult;
+use super::XmlRole;
 
-use crate::SliceError;
-
-use super::{super::model_xml::MATERIAL_NAMESPACE, XmlRole};
-
-pub(super) fn validate(
-    role: XmlRole,
-    local_name: &[u8],
-    namespace: &ResolveResult<'_>,
-) -> Result<(), SliceError> {
-    if role == XmlRole::Model {
-        return validate_model(local_name, namespace);
+/// Non-namespace-aware Expat handler vocabulary: handlers compare the raw
+/// qualified name with `strcmp` (`bbs_3mf.cpp:3556-3605,3650-3720,5126-5136`).
+pub(super) fn allows(role: XmlRole, name: &[u8]) -> bool {
+    match role {
+        XmlRole::Model => matches!(
+            name,
+            b"model"
+                | b"metadata"
+                | b"resources"
+                | b"object"
+                | b"colorgroup"
+                | b"color"
+                | b"mesh"
+                | b"vertices"
+                | b"vertex"
+                | b"triangles"
+                | b"triangle"
+                | b"components"
+                | b"component"
+                | b"build"
+                | b"item"
+        ),
+        XmlRole::ModelSettings => matches!(
+            name,
+            b"config"
+                | b"object"
+                | b"volume"
+                | b"part"
+                | b"mesh_stat"
+                | b"metadata"
+                | b"slic3rpe:shape"
+                | b"slic3rpe:text"
+                | b"plate"
+                | b"model_instance"
+                | b"instance"
+                | b"filament"
+                | b"mixed_filament"
+                | b"warning"
+                | b"nozzle"
+                | b"assemble"
+                | b"assemble_item"
+                | b"text_info"
+        ),
+        XmlRole::Relationships => matches!(name, b"Relationships" | b"Relationship"),
+        XmlRole::LayerConfigRanges | XmlRole::CutInformation => matches!(
+            name,
+            b"objects"
+                | b"object"
+                | b"range"
+                | b"option"
+                | b"cut_id"
+                | b"connectors"
+                | b"connector"
+        ),
     }
-    // bbs_3mf.cpp parses Metadata/model_settings.config with non-namespace-aware
-    // Expat: raw qualified names such as slic3rpe:shape must not be rejected.
-    if role == XmlRole::ModelSettings {
-        return Ok(());
-    }
-
-    let matches = match (role.namespace(), namespace) {
-        (Some(expected), ResolveResult::Bound(actual)) => actual.as_ref() == expected,
-        (None, ResolveResult::Unbound) => true,
-        _ => false,
-    };
-    if matches {
-        Ok(())
-    } else {
-        Err(invalid(role, "unexpected or unresolved XML namespace"))
-    }
-}
-
-fn validate_model(local_name: &[u8], namespace: &ResolveResult<'_>) -> Result<(), SliceError> {
-    if model_element_known(local_name, namespace) {
-        Ok(())
-    } else {
-        Err(invalid(
-            XmlRole::Model,
-            "element namespace does not match the fixed 3MF vocabulary",
-        ))
-    }
-}
-
-pub(super) fn model_element_known(local_name: &[u8], namespace: &ResolveResult<'_>) -> bool {
-    match namespace {
-        ResolveResult::Bound(namespace)
-            if namespace.as_ref() == XmlRole::Model.namespace().unwrap() =>
-        {
-            matches!(
-                local_name,
-                b"model"
-                    | b"metadata"
-                    | b"resources"
-                    | b"object"
-                    | b"mesh"
-                    | b"vertices"
-                    | b"vertex"
-                    | b"triangles"
-                    | b"triangle"
-                    | b"components"
-                    | b"component"
-                    | b"build"
-                    | b"item"
-            )
-        }
-        ResolveResult::Bound(namespace) if namespace.as_ref() == MATERIAL_NAMESPACE.as_bytes() => {
-            matches!(local_name, b"colorgroup" | b"color")
-        }
-        _ => false,
-    }
-}
-
-fn invalid(role: XmlRole, reason: &str) -> SliceError {
-    SliceError::InvalidInput(format!("invalid project {} XML: {reason}", role.name()))
 }

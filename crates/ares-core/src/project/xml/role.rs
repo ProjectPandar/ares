@@ -1,8 +1,3 @@
-pub(super) const RELATIONSHIPS_NAMESPACE: &[u8] =
-    b"http://schemas.openxmlformats.org/package/2006/relationships";
-pub(super) const MODEL_NAMESPACE: &[u8] =
-    b"http://schemas.microsoft.com/3dmanufacturing/core/2015/02";
-
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(crate) enum XmlRole {
     Relationships,
@@ -24,23 +19,6 @@ impl XmlRole {
             Self::ModelSettings => "model settings",
             Self::LayerConfigRanges => "layer configuration ranges",
             Self::CutInformation => "cut information",
-        }
-    }
-
-    pub(super) fn root(self) -> &'static [u8] {
-        match self {
-            Self::Relationships => b"Relationships",
-            Self::Model => b"model",
-            Self::LayerConfigRanges | Self::CutInformation => b"objects",
-            Self::ModelSettings => b"config",
-        }
-    }
-
-    pub(super) fn namespace(self) -> Option<&'static [u8]> {
-        match self {
-            Self::Relationships => Some(RELATIONSHIPS_NAMESPACE),
-            Self::Model => Some(MODEL_NAMESPACE),
-            Self::ModelSettings | Self::LayerConfigRanges | Self::CutInformation => None,
         }
     }
 }
