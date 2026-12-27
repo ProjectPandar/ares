@@ -72,21 +72,10 @@ pub(crate) fn load(
     Ok(plates)
 }
 
-/// Refuse ids whose upstream use indexes from `extruder - 1` without a
-/// lower-bound check (`ToolOrdering.cpp:3317`, `Print.cpp:786-795`).
-pub(crate) fn validate(info: &CustomGCodeInfo) -> Result<(), SliceError> {
-    for item in &info.gcodes {
-        let feature = match item.kind {
-            CustomGCodeType::ColorChange if item.extruder < 1 => {
-                "custom G-code ColorChange extruder < 1"
-            }
-            CustomGCodeType::ToolChange if item.extruder < 1 => {
-                "custom G-code ToolChange extruder < 1"
-            }
-            _ => continue,
-        };
-        return Err(SliceError::UnsupportedProjectFeature(feature.to_owned()));
-    }
+/// Upstream accepts zero-extruder ColorChange/ToolChange entries; the
+/// consumers guard the wrapped `extruder - 1` sentinel instead of refusing
+/// them here (`ToolOrdering.cpp:3317`, `Print.cpp:786-795`).
+pub(crate) fn validate(_info: &CustomGCodeInfo) -> Result<(), SliceError> {
     Ok(())
 }
 
