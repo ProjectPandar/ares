@@ -1,5 +1,8 @@
 //! Source-cited rewrite parity cases, grouped without changing case bodies.
 
+#[path = "slice_error_output_parent.rs"]
+mod slice_error_output_parent;
+
 #[path = "filament_printer_option_fixture.rs"]
 mod filament_printer_option_fixture;
 
