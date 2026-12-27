@@ -4,10 +4,10 @@ use serde_json::{Map, Value, json};
 
 use super::Witness;
 use crate::object_emission_cases::belt_print::{
-    self, ARGS, OrcaRunner, rejects_project, rewrite_project, run_ares, stages,
+    self, ARGS, OrcaRunner, rewrite_project, run_ares, stages,
 };
 
-const STANDARD: &[u8] =
+pub(super) const STANDARD: &[u8] =
     include_bytes!("../../../../../../tests/parity/belt-placement/independent-heads-standard.3mf");
 const STOCK: &[u8] =
     include_bytes!("../../../../../../tests/parity/belt-placement/independent-heads-stock.3mf");
@@ -77,12 +77,20 @@ fn independent_heads_reject_a_wrong_size_matrix_without_a_rebuild_trigger() {
 }
 
 #[test]
-fn rejects_clustered_or_incomplete_belt_head_columns() {
-    for (key, value) in [
-        ("extruder_max_nozzle_count", json!(["2"])),
-        ("nozzle_volume_type", json!(["Standard"])),
+fn clustered_or_incomplete_belt_head_columns_match_native() {
+    for (name, key, value) in [
+        (
+            "belt-heads-max-nozzle-two",
+            "extruder_max_nozzle_count",
+            json!(["2"]),
+        ),
+        (
+            "belt-heads-volume-standard",
+            "nozzle_volume_type",
+            json!(["Standard"]),
+        ),
     ] {
-        rejects_project(Some("materials"), edited(&[(key, value)]));
+        belt_print::compare_project_with_native(name, edited(&[(key, value)]), |_| {});
     }
 }
 
@@ -138,15 +146,16 @@ fn independent_heads_slice_normal_support_like_native() {
 }
 
 #[test]
-fn independent_heads_reject_enforced_support_layers() {
-    rejects_project(
-        Some("materials"),
+fn independent_heads_slice_enforced_support_layers_like_native() {
+    belt_print::compare_project_with_native(
+        "belt-independent-heads-enforced-support",
         edited(&[("enforce_support_layers", json!("2"))]),
+        |_| {},
     );
 }
 
 #[test]
-fn independent_heads_reject_mixed_filaments() {
+fn independent_heads_slice_mixed_filaments_like_native() {
     let input = rewrite_project(STANDARD, |member, bytes| {
         if member != "Metadata/project_settings.config" {
             return bytes;
@@ -155,11 +164,11 @@ fn independent_heads_reject_mixed_filaments() {
         add_mixed_slot(&mut config);
         serde_json::to_vec(&config).unwrap()
     });
-    rejects_project(Some("materials"), input);
+    belt_print::compare_project_with_native("belt-independent-heads-mixed", input, |_| {});
 }
 
 #[test]
-fn independent_heads_reject_active_belt_purge() {
+fn independent_heads_slice_active_belt_purge_like_native() {
     let input = rewrite_project(
         &edited(&[("enable_belt_purge_tower", json!("1"))]),
         |member, bytes| {
@@ -175,7 +184,7 @@ fn independent_heads_reject_active_belt_purge() {
             .into_bytes()
         },
     );
-    rejects_project(Some("materials"), input);
+    belt_print::compare_project_with_native("belt-independent-heads-active-purge", input, |_| {});
 }
 
 #[test]
@@ -281,7 +290,7 @@ fn compare(label: &str, input: &[u8]) {
     });
 }
 
-fn add_mixed_slot(config: &mut Map<String, Value>) {
+pub(super) fn add_mixed_slot(config: &mut Map<String, Value>) {
     // Preset.cpp's filament options that use other prefixes. Leave printer vectors alone.
     const FILAMENT_COLUMNS: &[&str] = &[
         "activate_air_filtration",
@@ -357,6 +366,14 @@ fn add_mixed_slot(config: &mut Map<String, Value>) {
         ("filament_is_mixed", json!(["0", "0", "1"])),
         ("filament_mixed_components", json!(["", "", "1,2"])),
         ("filament_mixed_sublayer_ratios", json!(["", "", "1,1"])),
+        (
+            "flush_volumes_matrix",
+            json!([
+                "0", "280", "280", "280", "0", "280", "280", "280", "0", "0", "280", "280", "280",
+                "0", "280", "280", "280", "0"
+            ]),
+        ),
+        ("flush_multiplier", json!(["0.3", "0.3"])),
         (
             "flush_volumes_vector",
             json!(["140", "140", "140", "140", "140", "140"]),

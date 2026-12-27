@@ -8,6 +8,8 @@ use zip::{ZipWriter, write::SimpleFileOptions};
 #[cfg(target_os = "linux")]
 #[path = "multi_filament/loaded_config_mixed_components.rs"]
 mod loaded_config_mixed_components;
+#[path = "multi_filament/materials_removed.rs"]
+mod materials_removed;
 
 pub(super) const SWITCHES: &[(u32, u32)] = &[(80, 2), (82, 1)];
 
