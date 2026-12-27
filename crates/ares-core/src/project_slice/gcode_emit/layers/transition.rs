@@ -56,7 +56,7 @@ pub(in crate::project_slice::gcode_emit) fn emit(
         {
             state.filament_instances_code = transition
                 .label_inventory
-                .encode_skip_flush(state.tags.is_bbl(), std::iter::once(label_id))
+                .encode_skip_flush(std::iter::once(label_id))
                 .map_err(|error| super::super::slicing_error(traversal, error.message().into()))?;
         }
         tool_transition::set_extruder(
