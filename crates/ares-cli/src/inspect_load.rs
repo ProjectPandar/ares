@@ -76,13 +76,15 @@ pub(super) fn load_with_upward(
             None,
         )
     };
+    #[cfg(target_os = "linux")]
+    let upward = _upward_machines.filter(|names| !names.is_empty());
     let (project, sources) =
         load_models_inner(args, &report, models, &presets, (orient, saved_refreshed))?;
     Ok(LoadedInspect {
         project,
         sources,
         #[cfg(target_os = "linux")]
-        upward: _upward_machines,
+        upward,
     })
 }
 

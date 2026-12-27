@@ -318,6 +318,9 @@ async fn run_actions(
         report_written = true;
     }
     if !report_written {
+        if upward.is_empty() && is_saved_3mf(&direct) {
+            upward = crate::compatible_machine::admitted_upward(admission)?;
+        }
         write_success(&direct, &upward, warnings);
     }
     Ok(())

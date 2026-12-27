@@ -104,6 +104,7 @@ pub(crate) fn refresh_saved_project(
                     #[cfg(target_os = "linux")]
                     0,
                 )
+                .with_upward_report(upward.clone())
             }
         })?;
     Ok((refreshed, upward))

@@ -97,6 +97,9 @@ pub(super) fn export(
         Err(error @ SliceError::MachineSwitchDefaultProcess { .. }) => {
             return Err(failed(error).with_upward_report(upward));
         }
+        Err(error @ SliceError::InvalidValuesInProject(_)) => {
+            return Err(failed(error).with_upward_report(upward));
+        }
         Err(error) if loaded.is_some() => return Ok(Err(error)),
         Err(error) => return Err(failed(error)),
     };
@@ -123,9 +126,15 @@ pub(super) fn export(
     } else {
         &args.transforms[..]
     };
-    let exported = ares_core::export_saved_stl_project_from_project(
+    let exported = match ares_core::export_saved_stl_project_from_project(
         project, later, input_path, options, transforms,
-    );
+    ) {
+        Ok(exported) => Ok(exported),
+        Err(error @ SliceError::InvalidValuesInProject(_)) => {
+            return Err(failed(error).with_upward_report(upward));
+        }
+        Err(error) => Err(error),
+    };
     if exported.is_ok()
         && let Some((old, new)) = bed_reduction
     {
