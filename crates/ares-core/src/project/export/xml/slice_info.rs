@@ -106,7 +106,7 @@ pub(in crate::project::export) fn slice_info(
         format!("    <metadata key=\"limit_filament_maps\" value=\"{limits}\"/>\n")
     };
     let object_entries = super::plates::object_entries(&archive.plate_instances);
-    // GCodeProcessor.cpp:8256-8270,8325-8338: warnings in emission
+    // GCodeProcessor.cpp:8256-8305,8310-8338: warnings in emission
     // order; a not-generate-timelapse warning also drives
     // timelapse_type to -1 (bbs_3mf.cpp:8742-8746).
     let timelapse_code = processed.result.timelapse_warning_code;
@@ -116,7 +116,12 @@ pub(in crate::project::export) fn slice_info(
             "    <warning msg=\"bed_temperature_too_high_than_filament\" level=\"3\" error_code =\"1000C001\"  />\n",
         );
     }
-    // GCodeProcessor.cpp:8310–8320 emits the compatibility warning second.
+    if processed.result.nozzle_hrc_too_low {
+        warning.push_str(
+            "    <warning msg=\"the_actual_nozzle_hrc_smaller_than_the_required_nozzle_hrc\" level=\"3\" error_code =\"1000C002\"  />\n",
+        );
+    }
+    // GCodeProcessor.cpp:8310–8320 emits the compatibility warning next.
     if processed.result.traditional_timelapse_unsupported {
         warning.push_str("    <warning msg=\"not_support_traditional_timelapse\" level=\"2\" error_code =\"10018003\"  />\n");
         warning.push_str("    <warning msg=\"not_support_traditional_timelapse\" level=\"3\" error_code =\"1000C003\"  />\n");
