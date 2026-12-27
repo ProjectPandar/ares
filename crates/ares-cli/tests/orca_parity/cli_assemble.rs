@@ -10,6 +10,8 @@ mod export_3mf_assemble;
 mod export_3mf_list;
 #[path = "cli_assemble/fixture.rs"]
 mod fixture;
+#[path = "cli_assemble/json_order.rs"]
+mod json_order;
 #[path = "cli_assemble/json_stream.rs"]
 mod json_stream;
 #[path = "cli_assemble/list_arrange.rs"]
