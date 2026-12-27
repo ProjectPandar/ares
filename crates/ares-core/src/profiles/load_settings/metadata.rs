@@ -35,7 +35,7 @@ pub(super) fn parse_fields(
     allow_missing_name: bool,
 ) -> serde_json::Result<ParsedPreset> {
     let serde_json::Value::Object(fields) = fields else {
-        return Err(serde::de::Error::custom("preset JSON must be an object"));
+        return Ok(ParsedPreset::UnsupportedFrom(Some(String::new())));
     };
     let mut canonical = BTreeMap::new();
     for (key, value) in fields {

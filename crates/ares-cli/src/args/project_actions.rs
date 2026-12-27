@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use super::action_bool;
+use super::parse_cli_bool;
 
 #[derive(clap::Args)]
 pub(crate) struct ProjectActionArgs {
@@ -14,14 +14,14 @@ pub(crate) struct ProjectActionArgs {
     pub(crate) load_custom_gcodes: Option<PathBuf>,
     /// Skip custom G-code edits in a saved project.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
-        default_value_t = false, action = clap::ArgAction::Set, value_parser = action_bool)]
+        default_value_t = false, action = clap::ArgAction::Set, value_parser = parse_cli_bool)]
     pub(crate) skip_modified_gcodes: bool,
     /// Check whether a saved project declares post-processing.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
-        default_value_t = true, action = clap::ArgAction::Set, value_parser = action_bool)]
+        default_value_t = true, action = clap::ArgAction::Set, value_parser = parse_cli_bool)]
     pub(crate) normative_check: bool,
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
-        default_value_t = false, action = clap::ArgAction::Set, value_parser = action_bool)]
+        default_value_t = false, action = clap::ArgAction::Set, value_parser = parse_cli_bool)]
     pub(crate) downward_check: bool,
     #[arg(long, allow_hyphen_values = true)]
     pub(crate) downward_settings: Option<String>,
