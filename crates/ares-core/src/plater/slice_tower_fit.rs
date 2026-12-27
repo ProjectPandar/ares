@@ -175,6 +175,36 @@ impl PlaterSession {
         )
     }
 
+    /// `GLCanvas3D::reload_scene` (`GLCanvas3D.cpp:3597-3664`): refit every plate's stored
+    /// tower position in the session's project config when the scene is loaded or changes.
+    pub fn reload_wipe_tower_positions(&mut self) -> Result<(), SliceError> {
+        let fitted = self.reloaded_tower_positions()?;
+        if fitted != self.tower_positions() {
+            self.wipe_tower = Some(fitted);
+        }
+        Ok(())
+    }
+
+    /// The stored tower positions after the same reload fit, without changing the session.
+    pub(in crate::plater) fn reloaded_tower_positions(&self) -> Result<TowerPositions, SliceError> {
+        let config = tower_config(&self.project, None)?;
+        let zones = self.plates.imex_zones(&self.project, &config);
+        let mut positions = self.tower_positions();
+        self.shown_towers((&config, &zones), &mut positions)?;
+        Ok(positions)
+    }
+
+    /// Edits for a session slice/save, carrying the reload-fitted tower positions.
+    pub(in crate::plater) fn edits_with_reloaded_towers(&self) -> Result<PlaterEdits, SliceError> {
+        let mut edits = self.edits();
+        let base = self.tower_positions();
+        let fitted = self.reloaded_tower_positions()?;
+        if fitted != base || self.wipe_tower.is_some() {
+            edits.wipe_tower = Some(fitted);
+        }
+        Ok(edits)
+    }
+
     /// The `wipe_tower_x`/`wipe_tower_y` vectors with the plate's entry fitted, or `None` for a
     /// plate the fit leaves alone.
     fn fitted_positions(

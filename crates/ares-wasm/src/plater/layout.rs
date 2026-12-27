@@ -98,6 +98,7 @@ impl PlaterSession {
     /// The edited instance matrices, plates and tower positions as JSON
     /// `{objects: [{instances}], plates, wipeTower: [x, y]}`.
     pub fn layout(&mut self) -> String {
+        let _ = self.session.reload_wipe_tower_positions();
         let filament_slots = self.session.filament_slots();
         let spiral_vase_notices = self
             .session

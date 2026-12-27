@@ -23,7 +23,10 @@ impl PlaterSession {
     }
 
     fn save_with_config(&self, mut raw: ProjectSettingsRaw) -> Result<Vec<u8>, SliceError> {
-        if let Some((x, y)) = &self.wipe_tower {
+        let base = self.tower_positions();
+        let positions = self.reloaded_tower_positions()?;
+        if self.wipe_tower.is_some() || positions != base {
+            let (x, y) = &positions;
             for (key, list) in [("wipe_tower_x", x), ("wipe_tower_y", y)] {
                 let values = list
                     .iter()

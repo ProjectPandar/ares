@@ -24,6 +24,7 @@ impl PlaterSession {
         )?;
         let mut session = Self::hold_import(imported, SessionInput::Model(original));
         session.opened_selection = Some(opened);
+        session.reload_wipe_tower_positions()?;
         Ok(session)
     }
 
@@ -37,7 +38,9 @@ impl PlaterSession {
             project.center_instances_around_point(center);
         }
         imported.model.initialize_import_plate();
-        Self::hold_import(imported, SessionInput::Bytes(Vec::new()))
+        let mut session = Self::hold_import(imported, SessionInput::Bytes(Vec::new()));
+        let _ = session.reload_wipe_tower_positions();
+        session
     }
 
     fn hold_import(imported: ThreeMfImport, input: SessionInput) -> Self {

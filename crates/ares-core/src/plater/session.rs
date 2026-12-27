@@ -131,7 +131,9 @@ impl PlaterSession {
         request: impl crate::ProfileRequest<'a>,
     ) -> Result<Self, SliceError> {
         let project = crate::profile_placed_project(&input, request).await?;
-        Ok(Self::with_project(input, project))
+        let mut session = Self::with_project(input, project);
+        session.reload_wipe_tower_positions()?;
+        Ok(session)
     }
 
     pub(super) fn with_project(input: Vec<u8>, project: Project) -> Self {

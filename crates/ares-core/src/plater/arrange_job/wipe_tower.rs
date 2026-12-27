@@ -186,7 +186,7 @@ impl PlaterSession {
     }
 
     /// The towers `reload_scene` shows, per plate, after it re-clamps each stored position.
-    pub(super) fn shown_towers(
+    pub(in crate::plater) fn shown_towers(
         &self,
         (config, zones): (&DynamicPrintConfig, &[ImexZoneLayout]),
         positions: &mut TowerPositions,
