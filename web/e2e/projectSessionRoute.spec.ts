@@ -149,3 +149,12 @@ test("a malformed filament self-index table refuses at open like OrcaSlicer with
   );
   expect(errors).toEqual([]);
 });
+
+const FLOAT_HEADER_FIXTURE = `${repositoryRoot}tests/parity/config-float-header/class.3mf`;
+
+test("a Creality project with non-full float keys refreshes and slices like the original plater", async ({
+  page,
+}, info) => {
+  if (!presetSelectProbe() || !orcaPlateReference(REFERENCE)) test.skip();
+  await expectSessionSliceMatchesPlater(page, info, FLOAT_HEADER_FIXTURE, "Creality");
+});
