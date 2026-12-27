@@ -11,7 +11,8 @@ use super::{
     },
     SeamDetector, Timing,
 };
-use crate::{GCodeFlavor, gcode_processor::printable_area::PrintableAreaTracker};
+use crate::GCodeFlavor;
+use crate::gcode_processor::printable_area::PrintableAreaTracker;
 
 pub(super) struct FastNonMotionContext<'r, 'a> {
     pub(super) state: &'r mut MotionState,
@@ -19,7 +20,7 @@ pub(super) struct FastNonMotionContext<'r, 'a> {
     pub(super) timing: &'r mut Timing,
     pub(super) seams: &'r mut SeamDetector,
     pub(super) used_filaments: &'r mut UsedFilaments<'a>,
-    pub(super) printable_area: &'r mut PrintableAreaTracker,
+    pub(super) printable_area: &'r mut Option<PrintableAreaTracker>,
     pub(super) filaments: &'r mut FilamentChange<'a>,
     pub(super) g1_line_id: usize,
     pub(super) saw_motion_command: bool,
@@ -53,7 +54,9 @@ pub(super) fn try_record(index: usize, line: &str, ctx: &mut FastNonMotionContex
             ctx.used_filaments
                 .comment_tags(comment, ctx.filaments.selection().1);
         }
-        ctx.printable_area.tag(line, ctx.bbl_printer);
+        if let Some(tracker) = ctx.printable_area.as_mut() {
+            tracker.tag(line, ctx.bbl_printer);
+        }
         let parsed = ParsedLine::new(line, ctx.bbl_printer);
         if let Some(wiping) = parsed.wiping {
             ctx.state.set_wiping(wiping);

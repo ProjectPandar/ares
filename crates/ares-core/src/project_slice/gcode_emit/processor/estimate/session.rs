@@ -34,9 +34,9 @@ pub(in crate::project_slice::gcode_emit::processor) struct EstimateSession<'a> {
     nozzle_slots: NozzleSlotTracker<'a>,
     pub(super) exclusion: ExclusionVolumePathChecker,
     pub(super) used_filaments: UsedFilaments<'a>,
+    pub(super) printable_area: Option<PrintableAreaTracker>,
     elegoo: Option<elegoo::Model>,
     filament_count: usize,
-    pub(super) printable_area: PrintableAreaTracker,
     pub(super) g1_line_id: usize,
     pub(super) seams: SeamDetector,
     pub(super) motion_blocks: Vec<IndexedMotion>,
@@ -72,12 +72,13 @@ impl<'a> EstimateSession<'a> {
             nozzle_slots: NozzleSlotTracker::new(config),
             exclusion: ExclusionVolumePathChecker::configure(config.settings),
             used_filaments: UsedFilaments::new(config),
+            printable_area: config
+                .check_printable_area
+                .then(|| PrintableAreaTracker::new(config.settings, config.xy_offset)),
             elegoo: elegoo::Model::from_printer_model(
                 &config.settings.printer.remaining.printer_model.0,
             ),
             filament_count: config.settings.filament.gcode.filament_diameter.0.len(),
-            // GCode.cpp's fresh export processor keeps its default XY offset zero.
-            printable_area: PrintableAreaTracker::new(config.settings, [0.0; 2]),
             g1_line_id: 0,
             seams: SeamDetector::new(config.detect_layer_based_on_tag),
             motion_blocks: Vec::new(),
@@ -167,7 +168,9 @@ impl<'a> EstimateSession<'a> {
         ];
         self.seams.role(line, self.limits.bbl_printer);
         self.used_filaments.tags(line, self.filaments.selection().1);
-        self.printable_area.tag(line, self.limits.bbl_printer);
+        if let Some(tracker) = &mut self.printable_area {
+            tracker.tag(line, self.limits.bbl_printer);
+        }
         let parsed = ParsedLine::new(line, self.limits.bbl_printer);
         if let Some(wiping) = parsed.wiping {
             self.state.set_wiping(wiping);

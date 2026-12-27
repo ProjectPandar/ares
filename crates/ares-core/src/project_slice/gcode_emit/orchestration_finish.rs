@@ -143,6 +143,11 @@ pub(super) fn build_processor_config<'a>(
             &traversal.resolved.views.runtime_gcode,
         ))
         .writer_extruders(writer_extruders)
+        .xy_offset({
+            let (x, y) = traversal.project.plate_origin();
+            [x, y]
+        })
+        .checking_printable_area()
         .recording_moves(record_moves)
         .mass_locator(record_moves.then(|| super::object_mass::Locator::new(traversal)))
         .pre_heating(traversal.resolved.views.runtime_gcode.enable_pre_heating.0)

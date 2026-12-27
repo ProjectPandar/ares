@@ -34,7 +34,7 @@ pub(in crate::project_slice::gcode_emit) struct Estimate {
     pub(super) custom_gcode_times: Vec<crate::gcode_processor::CustomGCodeTime>,
     pub(super) stop_times: StopTimes,
     pub(super) print_statistics: crate::PrintEstimatedStatistics,
-    pub(super) printable_area: PrintableAreaTracker,
+    pub(super) printable_area: Option<PrintableAreaTracker>,
     pub(super) cache: Vec<export_cache::Entry>,
     pub(super) exclusion: ExclusionVolumePathChecker,
 }
