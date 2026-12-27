@@ -1,4 +1,5 @@
 use std::collections::{HashMap, hash_map::Entry};
+use std::hash::{BuildHasher, Hasher};
 
 use super::{Neighbors, OPEN_EDGE, State, coordinates, repeated_corner, span};
 use crate::{Point3, Triangle};
@@ -11,6 +12,70 @@ pub(crate) struct Edge {
 }
 
 const ISOLATED: [usize; 3] = [OPEN_EDGE; 3];
+const PACKED_FACET_LIMIT: usize = 1 << 29;
+
+#[derive(Clone, Copy)]
+struct PackedEdge(u32);
+
+impl PackedEdge {
+    #[inline]
+    fn pack(edge: Edge) -> Self {
+        Self((edge.facet as u32) << 3 | (edge.slot as u32) << 1 | u32::from(edge.backwards))
+    }
+
+    #[inline]
+    fn unpack(self) -> Edge {
+        Edge {
+            facet: (self.0 >> 3) as usize,
+            slot: ((self.0 >> 1) & 3) as usize,
+            backwards: self.0 & 1 != 0,
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+struct EdgeBuildHasher;
+
+struct EdgeHasher(u64);
+
+impl BuildHasher for EdgeBuildHasher {
+    type Hasher = EdgeHasher;
+
+    #[inline]
+    fn build_hasher(&self) -> EdgeHasher {
+        EdgeHasher(0xcbf2_9ce4_8422_2325)
+    }
+}
+
+impl Hasher for EdgeHasher {
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.write_u64(u64::from(byte));
+        }
+    }
+
+    #[inline]
+    fn write_u32(&mut self, value: u32) {
+        self.write_u64(u64::from(value));
+    }
+
+    #[inline]
+    fn write_u64(&mut self, value: u64) {
+        self.0 = (self.0 ^ value).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        self.0 = self.0.rotate_left(31);
+    }
+
+    #[inline]
+    fn write_usize(&mut self, value: usize) {
+        self.write_u64(value as u64);
+    }
+}
 
 // admesh/connect.cpp:432-476 stl_check_facets_exact, including the
 // repeated-corner removal loop and the shortest-edge update in load_exact.
@@ -24,12 +89,13 @@ pub(super) fn exact(state: &mut State) {
             slot += 1;
         }
     }
+    let facet_count = state.facets.len();
     state.neighbors = vec![
         Neighbors {
             facet: ISOLATED,
             vnot: [0; 3],
         };
-        state.facets.len()
+        facet_count
     ];
     state.connected = [0; 3];
     let State {
@@ -40,6 +106,7 @@ pub(super) fn exact(state: &mut State) {
         ..
     } = state;
     connect_exact_edges(
+        facet_count,
         facets
             .iter()
             .enumerate()
@@ -83,7 +150,9 @@ pub(super) fn fan_neighbors(facets: &[Triangle]) -> Vec<Neighbors> {
         };
         facets.len()
     ];
+    let facet_count = facets.len();
     connect_exact_edges(
+        facet_count,
         facets.iter().enumerate().filter_map(|(index, facet)| {
             let points = *facet.vertices();
             (!repeated_corner(&points)).then_some((index, points))
@@ -95,6 +164,41 @@ pub(super) fn fan_neighbors(facets: &[Triangle]) -> Vec<Neighbors> {
 }
 
 fn connect_exact_edges(
+    facet_count: usize,
+    facets: impl IntoIterator<Item = (usize, [Point3; 3])>,
+    mut on_edge: impl FnMut(Point3, Point3),
+    mut on_pair: impl FnMut(Edge, Edge),
+) {
+    if facet_count < PACKED_FACET_LIMIT {
+        connect_packed_edges(facet_count, facets, &mut on_edge, &mut on_pair);
+    } else {
+        connect_unpacked_edges(facets, &mut on_edge, &mut on_pair);
+    }
+}
+
+fn connect_packed_edges(
+    facet_count: usize,
+    facets: impl IntoIterator<Item = (usize, [Point3; 3])>,
+    mut on_edge: impl FnMut(Point3, Point3),
+    mut on_pair: impl FnMut(Edge, Edge),
+) {
+    let mut edges: HashMap<_, PackedEdge, EdgeBuildHasher> =
+        HashMap::with_capacity_and_hasher(facet_count.saturating_mul(3) / 2, EdgeBuildHasher);
+    for (index, points) in facets {
+        for slot in 0..3 {
+            on_edge(points[slot], points[(slot + 1) % 3]);
+            let (key, edge) = exact_edge(&points, index, slot);
+            match edges.entry(key) {
+                Entry::Vacant(entry) => {
+                    entry.insert(PackedEdge::pack(edge));
+                }
+                Entry::Occupied(entry) => on_pair(entry.remove().unpack(), edge),
+            }
+        }
+    }
+}
+
+fn connect_unpacked_edges(
     facets: impl IntoIterator<Item = (usize, [Point3; 3])>,
     mut on_edge: impl FnMut(Point3, Point3),
     mut on_pair: impl FnMut(Edge, Edge),

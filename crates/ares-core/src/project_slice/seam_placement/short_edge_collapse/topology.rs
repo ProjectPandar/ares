@@ -5,12 +5,112 @@ use crate::project_slice::seam_placement::mesh::Vec3;
 
 #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
 const PARALLEL_FACE_THRESHOLD: usize = 16_384;
+const PACKED_ORIGIN_LIMIT: usize = 1 << 30;
+const NO_NEIGHBOR: i32 = -1;
+
+#[derive(Clone, Copy)]
+struct DirectedEdgeUse {
+    origin_slot: u32,
+    face: u32,
+}
 
 /// `create_face_neighbors_index` sequential semantics
 /// (MeshSplitImpl.hpp:224-295): for each unassigned edge, the first later
 /// face sharing the oppositely-oriented edge wins.
 pub(super) fn face_neighbors(mesh: &IndexedMesh) -> Vec<[i32; 3]> {
-    let no_value: i32 = -1;
+    if mesh.vertices.len() >= PACKED_ORIGIN_LIMIT || mesh.indices.len() > u32::MAX as usize {
+        return face_neighbors_unpacked(mesh);
+    }
+    let vertex_count = mesh.vertices.len();
+    let mut offsets = vec![0_u32; vertex_count + 1];
+    for face in &mesh.indices {
+        for slot in 0..3 {
+            let origin = face[slot];
+            if face[..slot].contains(&origin) {
+                continue;
+            }
+            let target = face[(slot + 1) % 3];
+            offsets[target as usize + 1] += 1;
+        }
+    }
+    for i in 1..=vertex_count {
+        offsets[i] += offsets[i - 1];
+    }
+    let mut write_pos = offsets[..vertex_count].to_vec();
+    let mut uses = vec![
+        DirectedEdgeUse {
+            origin_slot: 0,
+            face: 0,
+        };
+        offsets[vertex_count] as usize
+    ];
+    for (face_idx, face) in mesh.indices.iter().enumerate() {
+        for slot in 0..3 {
+            let origin = face[slot];
+            if face[..slot].contains(&origin) {
+                continue;
+            }
+            let target = face[(slot + 1) % 3] as usize;
+            let pos = write_pos[target] as usize;
+            uses[pos] = DirectedEdgeUse {
+                origin_slot: (origin << 2) | slot as u32,
+                face: face_idx as u32,
+            };
+            write_pos[target] += 1;
+        }
+    }
+    let mut neighbors = vec![[NO_NEIGHBOR; 3]; mesh.indices.len()];
+    {
+        let mut search = DirectedNeighborSearch {
+            offsets: &offsets,
+            uses: &uses,
+            neighbors: &mut neighbors,
+        };
+        for face_idx in 0..mesh.indices.len() {
+            let face = mesh.indices[face_idx];
+            for edge_index in 0..3 {
+                search.assign(face_idx, face, edge_index);
+            }
+        }
+    }
+    neighbors
+}
+
+struct DirectedNeighborSearch<'a> {
+    offsets: &'a [u32],
+    uses: &'a [DirectedEdgeUse],
+    neighbors: &'a mut Vec<[i32; 3]>,
+}
+
+impl DirectedNeighborSearch<'_> {
+    fn assign(&mut self, face_idx: usize, face: [u32; 3], edge_index: usize) {
+        if self.neighbors[face_idx][edge_index] != NO_NEIGHBOR {
+            return;
+        }
+        let edge_first = face[edge_index];
+        let edge_second = face[(edge_index + 1) % 3];
+        let start = self.offsets[edge_first as usize] as usize;
+        let end = self.offsets[edge_first as usize + 1] as usize;
+        for &entry in &self.uses[start..end] {
+            let other_face = entry.face as usize;
+            if other_face <= face_idx {
+                continue;
+            }
+            if entry.origin_slot >> 2 != edge_second {
+                continue;
+            }
+            let vertex_index = (entry.origin_slot & 3) as usize;
+            if self.neighbors[other_face][vertex_index] != NO_NEIGHBOR {
+                continue;
+            }
+            self.neighbors[face_idx][edge_index] = other_face as i32;
+            self.neighbors[other_face][vertex_index] = face_idx as i32;
+            break;
+        }
+    }
+}
+
+fn face_neighbors_unpacked(mesh: &IndexedMesh) -> Vec<[i32; 3]> {
     let vertex_count = mesh.vertices.len();
     let mut offsets = vec![0_u32; vertex_count + 1];
     for face in &mesh.indices {
@@ -30,7 +130,7 @@ pub(super) fn face_neighbors(mesh: &IndexedMesh) -> Vec<[i32; 3]> {
             write_pos[corner as usize] += 1;
         }
     }
-    let mut neighbors = vec![[no_value; 3]; mesh.indices.len()];
+    let mut neighbors = vec![[NO_NEIGHBOR; 3]; mesh.indices.len()];
     {
         let mut search = EdgeNeighborSearch {
             mesh,
@@ -60,8 +160,7 @@ struct EdgeNeighborSearch<'a> {
 
 impl EdgeNeighborSearch<'_> {
     fn assign(&mut self, face_idx: usize, triangle_indices: [u32; 3], edge_index: usize) {
-        let no_value: i32 = -1;
-        if self.neighbors[face_idx][edge_index] != no_value {
+        if self.neighbors[face_idx][edge_index] != NO_NEIGHBOR {
             // This edge already has a neighbor assigned
             // (MeshSplitImpl.hpp:244-247).
             return;
@@ -81,7 +180,7 @@ impl EdgeNeighborSearch<'_> {
             if edge_first != face_indices[(vertex_index + 1) % 3] {
                 continue;
             }
-            if self.neighbors[other_face as usize][vertex_index] != no_value {
+            if self.neighbors[other_face as usize][vertex_index] != NO_NEIGHBOR {
                 continue;
             }
             self.neighbors[face_idx][edge_index] = other_face as i32;
