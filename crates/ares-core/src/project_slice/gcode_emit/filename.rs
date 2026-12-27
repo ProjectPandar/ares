@@ -9,22 +9,32 @@ pub(super) fn render(
 ) -> Result<String, String> {
     let traversal = start.traversal;
     let settings = &traversal.resolved.views.full;
-    let mut config = placeholders::base_config(
-        traversal,
-        start.metadata,
-        (
-            start.first_layer_bounds,
-            state.first_layer_center,
-            state.in_head_wrap_detect_zone,
-        ),
-        Some(&state.template_rng),
-        (
-            start.layer_count,
-            state.writer_temperatures,
-            state.initial_filaments.non_support(),
-        ),
+    let mut config = super::value::Config::default();
+    super::value::insert_full_print_config(
+        &mut config,
+        settings,
+        &traversal.project.documents().project_settings_raw,
     )
     .map_err(|error| error.to_string())?;
+    placeholders::timestamp::insert(&mut config, start.metadata);
+    for (target, source) in [
+        ("print_preset", "print_settings_id"),
+        ("filament_preset", "filament_settings_id"),
+        ("printer_preset", "printer_settings_id"),
+    ] {
+        if let Some(value) = config.get(source).cloned() {
+            config.insert(target, value);
+        }
+    }
+    let title = traversal.project.documents().model_metadata.get("Title");
+    config.insert(
+        "model_name",
+        Value::String(title.cloned().unwrap_or_default()),
+    );
+    config.insert(
+        "version",
+        Value::String(crate::ORCA_SLICER_COMPATIBILITY_VERSION.into()),
+    );
     let project = &traversal.project;
     let plate = project.current_plate_index();
     config.insert(

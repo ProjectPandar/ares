@@ -2,7 +2,10 @@ use crate::GenerationMetadata;
 
 use super::super::value::{self, Value};
 
-pub(super) fn insert(config: &mut value::Config, metadata: GenerationMetadata) {
+pub(in crate::project_slice::gcode_emit) fn insert(
+    config: &mut value::Config,
+    metadata: GenerationMetadata,
+) {
     let (year, month, day, hour, minute, second) = metadata.timestamp();
     config.insert(
         "timestamp",

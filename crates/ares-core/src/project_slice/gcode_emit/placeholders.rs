@@ -4,7 +4,7 @@ mod flush;
 mod manual_nozzle;
 mod objects;
 mod retraction;
-mod timestamp;
+pub(super) mod timestamp;
 mod variant_params;
 mod variants;
 mod volumetric;
