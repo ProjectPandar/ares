@@ -72,3 +72,6 @@ mod skirt_last_pos_after_toolchange;
 
 #[path = "sweep_parity/spiral_toolchange_double_lift.rs"]
 mod spiral_toolchange_double_lift;
+
+#[path = "sweep_parity/spiral_change_layer_z.rs"]
+mod spiral_change_layer_z;
