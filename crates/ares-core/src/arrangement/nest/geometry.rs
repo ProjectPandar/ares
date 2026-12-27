@@ -240,8 +240,8 @@ pub(crate) fn point_touches(point: Point, shape: &ExPolygon) -> bool {
             .any(|hole| point_in_polygon(point, hole.points()) == -1)
 }
 
-/// `boost::geometry::within(polygon, polygon)` for the convex beds arrange packs into: no
-/// vertex of `guest` outside `host`, and one strictly inside.
+/// `boost::geometry::within(polygon, polygon)` (`boost_alg.hpp:378-382`): no vertex of `guest`
+/// outside `host`, at least one strictly inside, and no part of `guest` outside `host`.
 pub(crate) fn shape_within(guest: &ExPolygon, host: &ExPolygon) -> bool {
     let positions: Vec<i32> = guest
         .contour()
@@ -252,6 +252,7 @@ pub(crate) fn shape_within(guest: &ExPolygon, host: &ExPolygon) -> bool {
     !positions.is_empty()
         && positions.iter().all(|&position| position != 0)
         && positions.contains(&1)
+        && subtract(std::slice::from_ref(guest), std::slice::from_ref(host)).is_empty()
 }
 
 /// `nfp::merge(shapes)`: `union_ex`.

@@ -15,7 +15,7 @@ use crate::{
 };
 use bounds::{extents, overlaps_inflated_bounds};
 use circle::fit_circle;
-use convex::{convex_hull, is_axis_aligned_rectangle, point_in_convex};
+use convex::{convex_hull, is_convex_polygon, is_scaled_rectangle, point_in_convex};
 
 /// `BuildVolume.hpp:106`: the plater-level epsilon.
 const SCENE_EPSILON: f64 = 1e-4;
@@ -36,17 +36,15 @@ pub(crate) struct Circle {
 }
 
 /// `BuildVolume.cpp:15-21`: the bed's classified shape. `Rectangle` uses
-/// `volume_state_bbox`; `Circle` and `Convex` test per transformed mesh
-/// vertex (`BuildVolume.cpp:384-410 object_state`); `Invalid` (fewer than
-/// three points) keeps the bed extents for the bounding-box overlap
-/// precheck; `Unported` (non-convex Custom) bypasses the check as a known
-/// gap recorded in the ARD.
+/// `volume_state_bbox`; `Circle`, `Convex`, and `Custom` test per transformed
+/// mesh vertex (`BuildVolume.cpp:384-422 object_state`); `Invalid` (fewer than
+/// three points) keeps the bed extents for the bounding-box overlap precheck.
 pub(crate) enum BedShape {
     Rectangle { min: [f64; 2], max: [f64; 2] },
     Circle(Circle),
     Convex { hull: Vec<[f64; 2]> },
+    Custom { hull: Vec<[f64; 2]> },
     Invalid { min: [f64; 2], max: [f64; 2] },
-    Unported,
 }
 
 /// A classified print volume ready for containment tests.
@@ -56,11 +54,11 @@ pub(crate) struct PrintVolume {
 }
 
 impl PrintVolume {
-    /// `BuildVolume.cpp:28-89`: classifies the bed polygon. Rectangle
-    /// requires 4 axis-aligned corners matching the bbox; Circle fits a
-    /// center/radius to the corners (`:52-63`, vertex tolerance 0.005,
-    /// midpoint undercut 3 mm); Convex uses the convex hull (non-convex
-    /// shapes are `Unported`).
+    /// `BuildVolume.cpp:28-92`: classifies the bed polygon. Rectangle requires
+    /// at least 4 vertices whose scaled signed area matches the bounding box;
+    /// Circle fits a center/radius (`:52-63`, vertex tolerance 0.005, midpoint
+    /// undercut 3 mm); remaining polygons with at least 3 vertices classify as
+    /// `Convex` or `Custom` by `m_convex_hull.area() - m_area < sqr(SCALED_EPSILON)`.
     pub(crate) fn new(project: &Project) -> Result<Self, SliceError> {
         Self::at(project, project.plate_origin())
     }
@@ -90,7 +88,7 @@ impl PrintVolume {
             })
             .collect::<Vec<_>>();
         let area = &translated;
-        let shape = if area.len() == 4 && is_axis_aligned_rectangle(area) {
+        let shape = if is_scaled_rectangle(area) {
             let (min, max) = extents(area);
             BedShape::Rectangle { min, max }
         } else if area.len() < 3 {
@@ -100,27 +98,29 @@ impl PrintVolume {
             BedShape::Circle(circle)
         } else {
             let hull = convex_hull(area);
-            if hull.len() == area.len() {
+            if is_convex_polygon(area, &hull) {
                 BedShape::Convex { hull }
             } else {
-                BedShape::Unported
+                BedShape::Custom { hull }
             }
         };
         Ok(Self { shape, max_z })
     }
 
-    /// `BuildVolume::object_state` (`BuildVolume.cpp:377-410`): dispatches
+    /// `BuildVolume::object_state` (`BuildVolume.cpp:377-425`): dispatches
     /// per shape type on the transformed mesh vertices. Rectangle uses
-    /// `volume_state_bbox` on the bbox built FROM those vertices; Circle
-    /// and Convex test each vertex directly.
+    /// `volume_state_bbox` on the bbox built FROM those vertices; Circle,
+    /// Convex, and Custom test each vertex directly against the circle or
+    /// convex hull.
     fn object_state(&self, vertices: &[Point3d]) -> ObjectState {
         match &self.shape {
             BedShape::Rectangle { min, max } => self.volume_state_bbox(vertices, *min, *max),
             BedShape::Circle(circle) => self.object_state_circle(vertices, circle),
-            BedShape::Convex { hull } => self.object_state_convex(vertices, hull),
+            BedShape::Convex { hull } | BedShape::Custom { hull } => {
+                self.object_state_convex(vertices, hull)
+            }
             // `BuildVolume.cpp:423-425`: the upstream `Invalid` default is Inside.
             BedShape::Invalid { .. } => ObjectState::Inside,
-            BedShape::Unported => ObjectState::Inside,
         }
     }
 
