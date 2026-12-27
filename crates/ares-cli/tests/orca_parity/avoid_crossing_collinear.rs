@@ -42,6 +42,20 @@ fn raft_with_support_boundary_matches_native() {
     ));
 }
 
+#[test]
+fn belt_negative_volume_safe_zone_matches_native() {
+    matches_native(include_bytes!(
+        "../../../../tests/parity/belt-placement/ir3-v2-negative-volume.3mf"
+    ));
+}
+
+#[test]
+fn belt_two_negative_volumes_safe_zone_matches_native() {
+    matches_native(include_bytes!(
+        "../../../../tests/parity/belt-placement/ir3-v2-two-negative-volumes.3mf"
+    ));
+}
+
 fn matches_native(input: &[u8]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
