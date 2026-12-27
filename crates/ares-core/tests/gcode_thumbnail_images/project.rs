@@ -5,6 +5,8 @@ use serde_json::{Value, json};
 pub const ENDER3: &[u8] = include_bytes!("../../../../tests/parity/orca_cli_ender3.3mf");
 pub const BBL: &[u8] =
     include_bytes!("../../../../tests/parity/bbl-layer-object-labels/empty-template.3mf");
+pub const BBL_SINGLE: &[u8] =
+    include_bytes!("../../../../tests/parity/bbl-layer-object-labels/one-object.3mf");
 
 pub fn make(fixture: &[u8], thumbnails: &str) -> Vec<u8> {
     let mut archive = zip::ZipArchive::new(Cursor::new(fixture)).unwrap();
