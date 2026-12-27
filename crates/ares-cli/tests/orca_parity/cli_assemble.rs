@@ -52,6 +52,8 @@ mod route_harness;
 mod saved_assemble;
 #[path = "cli_assemble/saved_metadata_and_provenance.rs"]
 mod saved_metadata_and_provenance;
+#[path = "cli_assemble/saved_transform.rs"]
+mod saved_transform;
 #[path = "cli_assemble/scene_shared_mesh.rs"]
 mod scene_shared_mesh;
 #[path = "cli_assemble/shared_mesh.rs"]
