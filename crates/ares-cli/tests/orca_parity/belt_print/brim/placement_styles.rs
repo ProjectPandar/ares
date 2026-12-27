@@ -1,4 +1,4 @@
-use super::super::{compare_project_with_native, multi_filament, rejects_project, rewrite_project};
+use super::super::{compare_project_with_native, multi_filament, rewrite_project};
 use super::{Cursor, SimpleFileOptions, Value, Write, ZipWriter, json, two_holes_belt_inner};
 
 const ACROSS: &[u8] = include_bytes!("../../../../../../tests/parity/belt-placement/across.3mf");
@@ -160,8 +160,8 @@ fn no_brim_on_holey_copies() {
 }
 
 #[test]
-fn additional_styles_reject_enforced_support() {
-    let input = rewrite_project(&solid(ACROSS, "auto_brim", "0"), |name, bytes| {
+fn additional_styles_match_native_with_enforced_support() {
+    let auto = rewrite_project(&solid(ACROSS, "auto_brim", "0"), |name, bytes| {
         if name != SETTINGS {
             return bytes;
         }
@@ -170,7 +170,41 @@ fn additional_styles_reject_enforced_support() {
         config["enforce_support_layers"] = json!("2");
         serde_json::to_vec(&config).unwrap()
     });
-    rejects_project(Some("multi_placement_brim"), input);
+    let inner = rewrite_project(&holes("inner_only"), |name, bytes| {
+        if name != SETTINGS {
+            return bytes;
+        }
+        let mut config: Value = serde_json::from_slice(&bytes).unwrap();
+        config["enable_support"] = json!("0");
+        config["enforce_support_layers"] = json!("1");
+        serde_json::to_vec(&config).unwrap()
+    });
+    let both = rewrite_project(&holes("outer_and_inner"), |name, bytes| {
+        if name != SETTINGS {
+            return bytes;
+        }
+        let mut config: Value = serde_json::from_slice(&bytes).unwrap();
+        config["enable_support"] = json!("0");
+        config["enforce_support_layers"] = json!("1");
+        serde_json::to_vec(&config).unwrap()
+    });
+    let leading = rewrite_project(&solid(ACROSS, "leading_edge_only", "4"), |name, bytes| {
+        if name != SETTINGS {
+            return bytes;
+        }
+        let mut config: Value = serde_json::from_slice(&bytes).unwrap();
+        config["enable_support"] = json!("0");
+        config["enforce_support_layers"] = json!("1");
+        serde_json::to_vec(&config).unwrap()
+    });
+    for (name, input) in [
+        ("placement-auto-brim-enforced", auto),
+        ("placement-inner-enforced", inner),
+        ("placement-both-enforced", both),
+        ("placement-leading-enforced", leading),
+    ] {
+        compare_project_with_native(name, input, |_| {});
+    }
 }
 
 #[test]
