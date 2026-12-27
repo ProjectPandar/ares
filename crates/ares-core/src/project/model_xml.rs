@@ -2,6 +2,9 @@ use serde::{Deserialize, Deserializer};
 
 use crate::SliceError;
 
+use super::official_attributes::{
+    deserialize_bool, deserialize_f32, deserialize_i32, deserialize_u32,
+};
 use super::transform::Transform3d;
 use build_transform::BuildTransform;
 
@@ -96,7 +99,7 @@ pub(crate) struct Resources {
 
 #[derive(Debug, Deserialize, PartialEq)]
 pub(crate) struct MaterialColorGroup {
-    #[serde(rename = "@id", default)]
+    #[serde(rename = "@id", default, deserialize_with = "deserialize_i32")]
     pub id: i32,
     #[serde(rename = "color", default)]
     pub colors: Vec<MaterialColor>,
@@ -110,11 +113,11 @@ pub(crate) struct MaterialColor {
 
 #[derive(Debug, Deserialize, PartialEq)]
 pub(crate) struct ModelObject {
-    #[serde(rename = "@id", default)]
+    #[serde(rename = "@id", default, deserialize_with = "deserialize_u32")]
     pub id: u32,
     #[serde(rename = "@name", default)]
     pub name: String,
-    #[serde(rename = "@pid", default, deserialize_with = "deserialize_pid")]
+    #[serde(rename = "@pid", default, deserialize_with = "deserialize_i32")]
     pub pid: i32,
     #[serde(rename = "@type", default)]
     pub object_type: ModelObjectType,
@@ -131,9 +134,11 @@ pub(crate) enum ModelObjectType {
     Other,
 }
 
-#[derive(Debug, Deserialize, PartialEq)]
+#[derive(Debug, Default, Deserialize, PartialEq)]
 pub(crate) struct Mesh {
+    #[serde(default)]
     pub vertices: Vertices,
+    #[serde(default)]
     pub triangles: Triangles,
 }
 
@@ -171,7 +176,7 @@ impl Mesh {
     }
 }
 
-#[derive(Debug, Deserialize, PartialEq)]
+#[derive(Debug, Default, Deserialize, PartialEq)]
 pub(crate) struct Vertices {
     #[serde(rename = "vertex", default)]
     pub vertices: Vec<Vertex>,
@@ -180,15 +185,15 @@ pub(crate) struct Vertices {
 // bbs_3mf.cpp:3772-3782 / :5485-5495: missing x/y/z read as zero (bbs_get_attribute_value_float).
 #[derive(Debug, Deserialize, PartialEq)]
 pub(crate) struct Vertex {
-    #[serde(rename = "@x", default)]
+    #[serde(rename = "@x", default, deserialize_with = "deserialize_f32")]
     pub x: f32,
-    #[serde(rename = "@y", default)]
+    #[serde(rename = "@y", default, deserialize_with = "deserialize_f32")]
     pub y: f32,
-    #[serde(rename = "@z", default)]
+    #[serde(rename = "@z", default, deserialize_with = "deserialize_f32")]
     pub z: f32,
 }
 
-#[derive(Debug, Deserialize, PartialEq)]
+#[derive(Debug, Default, Deserialize, PartialEq)]
 pub(crate) struct Triangles {
     #[serde(rename = "triangle", default)]
     pub triangles: Vec<Triangle>,
@@ -197,11 +202,11 @@ pub(crate) struct Triangles {
 // bbs_3mf.cpp:508-514 / :3813-3819 / :5526-5532: absent triangle indices read as zero.
 #[derive(Debug, Deserialize, PartialEq)]
 pub(crate) struct Triangle {
-    #[serde(rename = "@v1", default)]
+    #[serde(rename = "@v1", default, deserialize_with = "deserialize_u32")]
     pub v1: u32,
-    #[serde(rename = "@v2", default)]
+    #[serde(rename = "@v2", default, deserialize_with = "deserialize_u32")]
     pub v2: u32,
-    #[serde(rename = "@v3", default)]
+    #[serde(rename = "@v3", default, deserialize_with = "deserialize_u32")]
     pub v3: u32,
     #[serde(rename = "@paint_supports", default)]
     pub paint_supports: super::facets_annotation::TriangleCodes,
@@ -226,7 +231,7 @@ pub(crate) struct Components {
 pub(crate) struct Component {
     #[serde(rename = "@xml:path", default)]
     pub path: Option<String>,
-    #[serde(rename = "@objectid")]
+    #[serde(rename = "@objectid", default, deserialize_with = "deserialize_u32")]
     pub object_id: u32,
     #[serde(
         rename = "@transform",
@@ -254,7 +259,7 @@ impl<T> Default for Build<T> {
 pub(crate) struct BuildItem<T> {
     #[serde(rename = "@xml:path", default)]
     pub path: Option<String>,
-    #[serde(rename = "@objectid")]
+    #[serde(rename = "@objectid", default, deserialize_with = "deserialize_u32")]
     pub object_id: u32,
     #[serde(
         rename = "@transform",
@@ -265,37 +270,19 @@ pub(crate) struct BuildItem<T> {
     #[serde(
         rename = "@printable",
         default = "default_true",
-        deserialize_with = "deserialize_binary_bool"
+        deserialize_with = "deserialize_bool"
     )]
     pub printable: bool,
     #[serde(
         rename = "@auto_drop",
         default = "default_true",
-        deserialize_with = "deserialize_binary_bool"
+        deserialize_with = "deserialize_bool"
     )]
     pub auto_drop: bool,
 }
 
 fn default_true() -> bool {
     true
-}
-
-fn deserialize_pid<'de, D>(deserializer: D) -> Result<i32, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    let value = String::deserialize(deserializer)?;
-    let unsigned = value
-        .strip_prefix('+')
-        .or_else(|| value.strip_prefix('-'))
-        .unwrap_or(&value);
-    let digit_count = unsigned
-        .as_bytes()
-        .iter()
-        .take_while(|byte| byte.is_ascii_digit())
-        .count();
-    let sign_len = value.len() - unsigned.len();
-    Ok(value[..sign_len + digit_count].parse().unwrap_or(0))
 }
 
 fn deserialize_optional_component_transform<'de, D>(
@@ -329,20 +316,4 @@ where
     } else {
         parse(&value).map_err(serde::de::Error::custom)
     }
-}
-
-fn deserialize_binary_bool<'de, D>(deserializer: D) -> Result<bool, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    let value = String::deserialize(deserializer)?;
-    let value = value.trim_ascii_start().as_bytes();
-    let digits = value
-        .strip_prefix(b"+")
-        .or_else(|| value.strip_prefix(b"-"))
-        .unwrap_or(value);
-    Ok(digits
-        .iter()
-        .take_while(|digit| digit.is_ascii_digit())
-        .any(|digit| *digit != b'0'))
 }

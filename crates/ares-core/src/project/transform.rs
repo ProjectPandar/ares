@@ -1,5 +1,7 @@
 use crate::{Point3d, SliceError};
 
+use super::official_attributes::transform_from_3mf_specs_string;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Transform3d([[f64; 4]; 4]);
 
@@ -12,11 +14,11 @@ impl Transform3d {
     ]);
 
     pub fn parse_3mf(value: &str) -> Result<Self, SliceError> {
-        parse_values::<12>(value, "3MF transform", true).map(Self::from_3mf_values)
+        Ok(transform_from_3mf_specs_string(value))
     }
 
     pub(super) fn parse_3mf_allow_nonfinite(value: &str) -> Result<Self, SliceError> {
-        parse_values::<12>(value, "3MF transform", false).map(Self::from_3mf_values)
+        Ok(transform_from_3mf_specs_string(value))
     }
 
     pub(super) const fn from_3mf_values(values: [f64; 12]) -> Self {

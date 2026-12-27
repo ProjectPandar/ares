@@ -6,6 +6,7 @@ use serde::Deserialize;
 
 use super::{
     PackagePath, ProjectArchive, ProjectObject,
+    official_attributes::{ptree_f32_attr, ptree_i32_attr, ptree_u64_attr},
     xml::{XmlRole, deserialize_xml},
 };
 use crate::SliceError;
@@ -42,11 +43,11 @@ impl CutConnectorKind {
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 pub(super) struct CutIdentity {
-    #[serde(rename = "@id")]
+    #[serde(rename = "@id", deserialize_with = "ptree_u64_attr")]
     pub(super) id: u64,
-    #[serde(rename = "@check_sum")]
+    #[serde(rename = "@check_sum", deserialize_with = "ptree_u64_attr")]
     checksum: u64,
-    #[serde(rename = "@connectors_cnt")]
+    #[serde(rename = "@connectors_cnt", deserialize_with = "ptree_u64_attr")]
     connector_count: u64,
 }
 
@@ -81,10 +82,18 @@ struct CutInformation {
     objects: Vec<CutObject>,
 }
 
+fn minus_one() -> i32 {
+    -1
+}
+
 #[derive(Deserialize)]
 struct CutObject {
-    #[serde(rename = "@id")]
-    ordinal: i64,
+    #[serde(
+        rename = "@id",
+        default = "minus_one",
+        deserialize_with = "ptree_i32_attr"
+    )]
+    ordinal: i32,
     #[serde(rename = "cut_id", default)]
     cut_ids: Vec<CutIdentity>,
     #[serde(rename = "connectors", default)]
@@ -99,13 +108,13 @@ struct Connectors {
 
 #[derive(Deserialize)]
 struct Connector {
-    #[serde(rename = "@volume_id")]
-    volume: i64,
-    #[serde(rename = "@type")]
+    #[serde(rename = "@volume_id", deserialize_with = "ptree_i32_attr")]
+    volume: i32,
+    #[serde(rename = "@type", deserialize_with = "ptree_i32_attr")]
     kind: i32,
-    #[serde(rename = "@r_tolerance")]
+    #[serde(rename = "@r_tolerance", deserialize_with = "ptree_f32_attr")]
     radius_tolerance: f32,
-    #[serde(rename = "@h_tolerance")]
+    #[serde(rename = "@h_tolerance", deserialize_with = "ptree_f32_attr")]
     height_tolerance: f32,
 }
 
@@ -132,7 +141,7 @@ pub(super) fn load(
         .filter(|path| path.as_str().eq_ignore_ascii_case(PATH))
         .collect::<Vec<_>>();
     matches.sort_by_key(|path| archive.entry_index(path));
-    let mut ordinals = BTreeSet::new();
+    let mut ordinals = BTreeSet::<i32>::new();
     for path in matches {
         let bytes = archive.read(path)?;
         if bytes.is_empty() {
@@ -144,7 +153,7 @@ pub(super) fn load(
     Ok(())
 }
 
-fn restore(document: CutInformation, objects: &mut [ProjectObject], ordinals: &mut BTreeSet<i64>) {
+fn restore(document: CutInformation, objects: &mut [ProjectObject], ordinals: &mut BTreeSet<i32>) {
     let mut members = Vec::new();
     for object in document.objects {
         if object.ordinal <= 0 || !ordinals.insert(object.ordinal) {

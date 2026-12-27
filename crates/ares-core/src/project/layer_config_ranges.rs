@@ -213,7 +213,7 @@ pub(crate) fn read_substitutions(
         let Some(ordinal) = object
             .id
             .as_deref()
-            .and_then(|id| id.parse::<i32>().ok())
+            .and_then(|id| crate::project::official_attributes::ptree_i32(id).ok())
             .filter(|ordinal| *ordinal > 0)
         else {
             continue;
@@ -246,7 +246,11 @@ fn read_document(
             "ambiguous archive path {LAYER_CONFIG_RANGES_PATH}"
         )));
     }
-    deserialize_xml::<LayerConfigDocument>(&archive.read(&path)?, XmlRole::LayerConfigRanges)
+    let bytes = archive.read(&path)?;
+    if bytes.is_empty() {
+        return Ok(None);
+    }
+    deserialize_xml::<LayerConfigDocument>(&bytes, XmlRole::LayerConfigRanges)
         .map(Some)
         .map_err(|error| {
             let message = error.to_string();
@@ -265,7 +269,7 @@ fn associate(
         let Some(ordinal) = object
             .id
             .as_deref()
-            .and_then(|id| id.parse::<i32>().ok())
+            .and_then(|id| crate::project::official_attributes::ptree_i32(id).ok())
             .filter(|ordinal| *ordinal > 0)
         else {
             continue;
@@ -337,13 +341,8 @@ pub(super) fn collect_decoded_ranges(
 }
 
 fn parse_bound(value: &str, name: &str) -> Result<f64, SliceError> {
-    let parsed = value
-        .parse::<f64>()
-        .map_err(|_| invalid(format!("{name} {} is invalid", bounded(value, 96))))?;
-    if !parsed.is_finite() {
-        return Err(invalid(format!("{name} must be finite")));
-    }
-    Ok(parsed)
+    crate::project::official_attributes::ptree_f64(value)
+        .map_err(|_| invalid(format!("{name} {} is invalid", bounded(value, 96))))
 }
 
 fn invalid(reason: impl std::fmt::Display) -> SliceError {

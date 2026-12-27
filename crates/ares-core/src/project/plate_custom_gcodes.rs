@@ -7,7 +7,6 @@ pub(super) mod save;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Display,
-    str::FromStr,
 };
 
 use quick_xml::events::{BytesStart, Event};
@@ -113,7 +112,7 @@ fn extract(input: &[u8]) -> Result<BTreeMap<i32, CustomGCodeInfo>, SliceError> {
                 .children
                 .iter()
                 .filter(|code| code.name().as_ref() == b"plate_info")
-                .try_fold(-1, |_, code| number::<i32>(code, "id"))?;
+                .try_fold(-1, |_, code| number(code, "id"))?;
             if plate_id == -1 {
                 continue;
             }
@@ -196,7 +195,7 @@ fn extract_code<'a, 'b: 'a>(
             }
             b"layer" => {
                 let print_z = double(code, "top_z")?;
-                let extruder = number::<i32>(code, "extruder")?;
+                let extruder = number(code, "extruder")?;
                 let color = required(code, "color")?;
                 let (kind, extra) = if attribute(code, "type")?.is_none() {
                     // PrusaSlicer 2.2.0 and older.
@@ -289,33 +288,26 @@ fn attribute(element: &BytesStart<'_>, key: &str) -> Result<Option<String>, Slic
 
 /// `ptree::get<std::string>("<xmlattr>.key")`.
 fn required(element: &BytesStart<'_>, key: &str) -> Result<String, SliceError> {
-    attribute(element, key)?.ok_or_else(|| invalid(format_args!("No such node (<xmlattr>.{key})")))
+    crate::project::official_attributes::ptree_string(attribute(element, key)?.as_deref())
+        .map_err(|_| invalid(format_args!("No such node (<xmlattr>.{key})")))
 }
 
 /// `ptree::get<T>`: stream extraction that skips surrounding whitespace and
 /// must consume the whole value.
-fn number<T: FromStr>(element: &BytesStart<'_>, key: &str) -> Result<T, SliceError> {
+fn number(element: &BytesStart<'_>, key: &str) -> Result<i32, SliceError> {
     let value = required(element, key)?;
-    value
-        .trim_matches([' ', '\t', '\n', '\x0B', '\x0C', '\r'])
-        .parse()
-        .map_err(|_| {
-            invalid(format_args!(
-                "conversion of <xmlattr>.{key} {value:?} failed"
-            ))
-        })
+    crate::project::official_attributes::ptree_i32(&value).map_err(|_| {
+        invalid(format_args!(
+            "conversion of <xmlattr>.{key} {value:?} failed"
+        ))
+    })
 }
 
 /// `ptree::get<double>`: the stream also fails on `inf`, `nan` and overflow.
 fn double(element: &BytesStart<'_>, key: &str) -> Result<f64, SliceError> {
-    let value = number::<f64>(element, key)?;
-    if value.is_finite() {
-        Ok(value)
-    } else {
-        Err(invalid(format_args!(
-            "conversion of <xmlattr>.{key} failed"
-        )))
-    }
+    let value = required(element, key)?;
+    crate::project::official_attributes::ptree_f64(&value)
+        .map_err(|_| invalid(format_args!("conversion of <xmlattr>.{key} failed")))
 }
 
 fn invalid(reason: impl Display) -> SliceError {

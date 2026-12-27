@@ -8,7 +8,7 @@
 
 ## Rust Destination
 
-- New `crates/ares-core/src/project/official_attributes.rs`: one module with the five literal functions plus property-tree stream parsers (`ptree_string`, `ptree_i32`, `ptree_i64`, `ptree_u64`, `ptree_f32`, `ptree_f64`); reuse `project/numeric.rs` `atoi`/`atof`.
+- New `crates/ares-core/src/project/official_attributes.rs`: one module with the five literal functions plus property-tree stream parsers for strings, signed/unsigned integers, and floats; reuse `project/numeric.rs` `atoi`/`atof`.
 - `crates/ares-core/src/project/model_xml.rs`, `transform.rs`, `model_xml/build_transform.rs`: use the official attribute functions for vertex floats, triangle/object ids, component/build ids, build booleans, and transforms; delete strict serde primitive parsing.
 - `crates/ares-core/src/project/model_settings.rs`: use the official attribute functions for object/part/plate/mesh-stat ids, booleans, missing metadata values, and transform/offset tokens.
 - `crates/ares-core/src/project/cut_information.rs`, `layer_config_ranges.rs`, `plate_custom_gcodes.rs`: use the property-tree stream parsers; skip zero-byte layer ranges; trim stream whitespace for bounds and values.
