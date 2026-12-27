@@ -225,8 +225,7 @@ fn repeated_preset_namings_report_each_read_like_native() {
             &root,
             &format!("filament-named-twice-{route_name}"),
             &[("pla.json", "filament_shrink", json!({"bad": 1}))],
-            &same_file_twice,
-            route,
+            (&same_file_twice, route),
         );
         check_load_edits(
             &runner,
@@ -237,8 +236,7 @@ fn repeated_preset_namings_report_each_read_like_native() {
                 "extruder_clearance_radius",
                 json!({"bad": 1}),
             )],
-            &machine_and_filament,
-            route,
+            (&machine_and_filament, route),
         );
     }
 }

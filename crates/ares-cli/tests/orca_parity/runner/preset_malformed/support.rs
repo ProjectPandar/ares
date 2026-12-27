@@ -217,7 +217,7 @@ pub(crate) fn check_edits_fixture(
     fixture: (&str, &[(&str, &str, Value)]),
     route: &[&str],
 ) {
-    check_load_edits_fixture(runner, root, label, fixture, &LOAD, route);
+    check_load_edits_fixture(runner, root, label, fixture, (&LOAD, route));
 }
 
 pub(crate) fn check_load_edits(
@@ -225,16 +225,14 @@ pub(crate) fn check_load_edits(
     root: &Path,
     label: &str,
     edits: &[(&str, &str, Value)],
-    load: &[&str],
-    route: &[&str],
+    load_route: (&[&str], &[&str]),
 ) {
     check_load_edits_fixture(
         runner,
         root,
         label,
         ("tests/parity/interface-shells/two-region-prism.3mf", edits),
-        load,
-        route,
+        load_route,
     );
 }
 
@@ -243,8 +241,7 @@ pub(crate) fn check_load_edits_fixture(
     root: &Path,
     label: &str,
     (fixture, edits): (&str, &[(&str, &str, Value)]),
-    load: &[&str],
-    route: &[&str],
+    (load, route): (&[&str], &[&str]),
 ) {
     let native = root.join(label).join("native");
     let ares = root.join(label).join("ares");
