@@ -167,7 +167,7 @@
         } else if first_layer && by_object && state.belt.is_some() {
             f64::from(layer_z as f32)
         } else {
-            f64::from(layer_z as f32) - f64::from(previous_layer_z as f32)
+            f64::from(layer_z as f32 - previous_layer_z as f32)
         };
         let layer_tools = tool_ordering.for_layer(group_z);
         let wiping = &layer_tools.wiping;
