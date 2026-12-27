@@ -220,6 +220,18 @@ mod arachne_junction_bead_diff;
 #[path = "sweep_parity/arachne_transition_end_guards.rs"]
 mod arachne_transition_end_guards;
 
+#[path = "sweep_parity/dynamic_flush_matrix_stride.rs"]
+mod dynamic_flush_matrix_stride;
+
+#[path = "sweep_parity/outer_wall_volumetric_speed_f32.rs"]
+mod outer_wall_volumetric_speed_f32;
+
+#[path = "sweep_parity/base_support_caps_clip_end.rs"]
+mod base_support_caps_clip_end;
+
+#[path = "sweep_parity/by_object_spiral_transition_lift.rs"]
+mod by_object_spiral_transition_lift;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",

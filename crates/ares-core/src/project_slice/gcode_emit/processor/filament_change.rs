@@ -16,6 +16,13 @@ pub(super) struct FilamentChange<'a> {
     pub(super) changes: usize,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ParsedToolChange {
+    pub(super) filament: usize,
+    pub(super) nozzle_id: Option<usize>,
+    pub(super) change: Option<(usize, f32)>,
+}
+
 impl<'a> FilamentChange<'a> {
     pub(super) fn new(config: &ProcessorConfig<'a>, load: f64) -> Self {
         Self {
@@ -47,18 +54,36 @@ impl<'a> FilamentChange<'a> {
         line: &str,
         diagnostics: Option<&ExportDiagnostics<'_>>,
     ) -> Option<(usize, f32)> {
+        self.command_with_nozzle(code, line, diagnostics)
+            .and_then(|parsed| parsed.change)
+    }
+
+    /// Parses a `T` / `M1020` filament command along with its optional
+    /// `H<nozzle>` logical-nozzle id (`GCodeProcessor.cpp:7065-7155`).
+    pub(super) fn command_with_nozzle(
+        &mut self,
+        code: &str,
+        line: &str,
+        diagnostics: Option<&ExportDiagnostics<'_>>,
+    ) -> Option<ParsedToolChange> {
         let command = self.tools.command(code, line)?;
         if unloads_filament(code) {
             // Upstream sets this before consulting its unload-time getter.
             self.unloaded = true;
         }
-        let filament = match self.tools.selected_filament(command, diagnostics) {
-            Some(filament) => filament,
+        let filament = self
+            .tools
+            .selected_filament(command, diagnostics)
             // `GCodeProcessor.cpp:1829` binds M1020 to the same
             // filament-change accounting as T (`:5444-5466`).
-            None => m1020_filament(command, code, self.tools.count)?,
-        };
-        self.select(filament, diagnostics)
+            .or_else(|| m1020_filament(command, code, self.tools.count))?;
+        let nozzle_id = super::motion_util::word(code, 'H')
+            .and_then(|value| usize::try_from(value as i32).ok());
+        Some(ParsedToolChange {
+            filament,
+            nozzle_id,
+            change: self.select(filament, diagnostics),
+        })
     }
 
     pub(super) fn elegoo_purge(
