@@ -35,5 +35,11 @@ pub(crate) fn placed_stl_model(
         metadata: std::collections::BTreeMap::new(),
         thumbnails: Vec::new(),
         cut_information: crate::project::cut_information::write(project.objects())?,
+        cli_loaded_object_id: project.cli_loaded_object_id,
+        saved_plate_count: if project.documents().bbl_family_3mf {
+            project.documents().model_settings.plates.len() as u32
+        } else {
+            0
+        },
     })
 }

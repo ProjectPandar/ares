@@ -4,7 +4,7 @@ use super::super::super::super::{
 };
 
 pub(super) fn safe_name(name: &str) -> bool {
-    !name.contains(['/', '\\', '\0'])
+    !name.contains(['/', '\0'])
 }
 
 pub(super) fn supports_build_transform(
