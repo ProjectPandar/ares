@@ -252,10 +252,10 @@ mod negative_extruder_selector;
 #[path = "cooling_feedrate_atoi.rs"]
 mod cooling_feedrate_atoi;
 
-#[path = "processor_nonfinite_motion.rs"]
-mod processor_nonfinite_motion;
 #[path = "placeholder_brace_literals.rs"]
 mod placeholder_brace_literals;
+#[path = "processor_nonfinite_motion.rs"]
+mod processor_nonfinite_motion;
 
 #[path = "placeholder_string_escapes.rs"]
 mod placeholder_string_escapes;
