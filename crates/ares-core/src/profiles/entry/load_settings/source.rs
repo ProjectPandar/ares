@@ -46,8 +46,19 @@ pub(crate) fn with_load_settings_source<T>(
     };
     let overlay = stl_slice && !uptodate && overrides.is_empty();
     let format = input.format();
-    let (composed, load_names) =
+    let (mut composed, load_names) =
         compose_project_load_settings((format, bytes, embedded_raw), &request, overlay)?;
+    if matches!(input, ProjectInput::SavedModel(_)) && settings.is_empty() && filaments.is_empty() {
+        // OrcaSlicer.cpp:2793,3167-3200: with no CLI preset files supplied, keep
+        // preset identity fields empty so retained system machine/process refresh
+        // does not treat `Default Printer` / `Default Setting` as replacements.
+        let project = &mut composed.profile.settings.project;
+        project.preset.printer_settings_id.0.clear();
+        project.preset.print_settings_id.0.clear();
+        project.preset.filament_settings_id.0.clear();
+        project.gcode.filament_ids.0.clear();
+        composed.raw = crate::project::raw_settings::ProjectSettingsRaw::default();
+    }
     // A retained system catalog can supply missing options without --uptodate.
     let refresh = refresh.map(|refresh| refresh.with_cli_uptodate(uptodate));
     let catalog = catalog_json
