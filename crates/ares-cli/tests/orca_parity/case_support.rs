@@ -343,6 +343,8 @@ mod aligned_back_visibility_order;
 mod classic_alternate_extra_wall_density;
 #[path = "infill_rotation_template_raft.rs"]
 mod infill_rotation_template_raft;
+#[path = "preheat_cooling_temperature.rs"]
+mod preheat_cooling_temperature;
 #[path = "reset_e_private_position.rs"]
 mod reset_e_private_position;
 #[path = "spiral_reader_z_offset.rs"]
