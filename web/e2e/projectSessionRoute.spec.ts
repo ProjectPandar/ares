@@ -27,6 +27,19 @@ function differingLines(native: string, browser: string) {
   return found;
 }
 
+/** The tower fixture with rotation 0 and the process column keeping it, so the plater fit clamps y only. */
+function towerFixture(directory: string) {
+  const fixture = `${directory}tower.3mf`;
+  const entries = unzipSync(readFileSync(TOWER_FIXTURE));
+  const config = JSON.parse(strFromU8(entries[PROJECT_CONFIG])) as Record<string, unknown>;
+  config.wipe_tower_rotation_angle = "0";
+  const columns = config.different_settings_to_system as string[];
+  columns[0] = "wipe_tower_rotation_angle";
+  entries[PROJECT_CONFIG] = strToU8(JSON.stringify(config));
+  writeFileSync(fixture, zipSync(entries));
+  return fixture;
+}
+
 async function installBambuLab(page: Page) {
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
@@ -49,10 +62,11 @@ test("opening a project whose stored prime tower no longer fits reloads the fitt
   mkdirSync(directory, { recursive: true });
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  const selection = nativeSelection(probe!, `${directory}selection/`, TOWER_FIXTURE, ["Snapmaker"]);
+  const fixture = towerFixture(directory);
+  const selection = nativeSelection(probe!, `${directory}selection/`, fixture, ["Snapmaker"]);
 
   await installVendor(page, "All Snapmaker models");
-  await page.getByTestId("import-input").setInputFiles(TOWER_FIXTURE);
+  await page.getByTestId("import-input").setInputFiles(fixture);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   const notice = page.getByTestId("wipe-tower-notice");
   await expect(notice).toHaveCount(1);
@@ -61,7 +75,7 @@ test("opening a project whose stored prime tower no longer fits reloads the fitt
     "The prime tower on plate 1 no longer fits where it was placed, so it was moved to free space on the plate.",
   );
   const towers = await probedTowers(page);
-  const exported = platerExport(selection, TOWER_FIXTURE, `${directory}plater.3mf`);
+  const exported = platerExport(selection, fixture, `${directory}plater.3mf`);
   const entries = unzipSync(readFileSync(exported));
   const config = JSON.parse(strFromU8(entries[PROJECT_CONFIG])) as Record<string, unknown>;
   config.wipe_tower_x = towers[0].map((value) => String(Number(value.toPrecision(6))));
