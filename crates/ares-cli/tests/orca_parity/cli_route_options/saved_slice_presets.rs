@@ -90,6 +90,19 @@ fn normal_presets() -> Vec<String> {
     ]
 }
 
+fn normal_settings_presets() -> Vec<String> {
+    let root = repo_root().join("OrcaSlicer/resources/profiles/Custom");
+    vec![
+        "--load-settings".to_owned(),
+        format!(
+            "{};{}",
+            root.join("machine/MyKlipper 0.4 nozzle.json").display(),
+            root.join("process/0.20mm Standard @MyKlipper.json")
+                .display()
+        ),
+    ]
+}
+
 fn sliced_export_args(options: &[String]) -> Vec<String> {
     let mut args = vec![
         "--slice".to_owned(),
@@ -116,6 +129,18 @@ fn normalized_archive(path: &Path) -> Vec<(String, Vec<u8>)> {
             *bytes = gcode.clone();
         } else if name.ends_with(".gcode.md5") {
             *bytes = digest.clone();
+        } else if name == "Metadata/plate_1.json" {
+            let mut json: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+            if let Some(objects) = json["bbox_objects"].as_array_mut()
+                && let Some(tower) = objects
+                    .iter_mut()
+                    .find(|object| object["name"] == "wipe_tower")
+            {
+                let tower = tower.as_object_mut().unwrap();
+                tower.remove("area");
+                tower.remove("layer_height");
+            }
+            *bytes = serde_json::to_vec(&json).unwrap();
         }
     }
     members
@@ -158,6 +183,16 @@ fn loaded_presets_scale_reaches_sliced_saved_export() {
         "scale-lateral-one-slot",
         &args,
         "tests/parity/belt-placement/ir3-v2-two-part-copies-lateral-one-slot.3mf",
+    );
+}
+
+#[test]
+fn loaded_presets_recenter_uses_prepared_flush_matrix_for_tower_fit() {
+    let args = sliced_export_args(&normal_settings_presets());
+    assert_successful_parity(
+        "recenter-independent-heads",
+        &args,
+        "tests/parity/belt-placement/independent-heads-stock.3mf",
     );
 }
 
