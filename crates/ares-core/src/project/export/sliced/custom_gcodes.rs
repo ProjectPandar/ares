@@ -58,7 +58,7 @@ fn write_plates(
                 _ => &item.extra,
             };
             writeln!(out, "<layer top_z=\"{}\" type=\"{}\" extruder=\"{}\" color=\"{}\" extra=\"{}\" gcode=\"{}\"/>",
-                crate::options::format_number_precision(item.print_z, 17), item.kind as u8,
+                crate::options::format_number_precision(item.print_z, 17), item.raw_kind,
                 item.extruder, quick_xml::escape::escape(&item.color),
                 quick_xml::escape::escape(&item.extra), quick_xml::escape::escape(gcode),
             ).unwrap();

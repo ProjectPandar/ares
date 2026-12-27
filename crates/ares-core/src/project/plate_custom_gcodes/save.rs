@@ -33,7 +33,7 @@ pub(crate) fn write(
         for item in &info.gcodes {
             // `pt::ptree::put<double>` streams at `double::max_digits10`.
             let top_z = crate::options::format_number_precision(item.print_z, 17);
-            let kind = type_number(item.kind);
+            let kind = item.raw_kind;
             let gcode = match item.kind {
                 CustomGCodeType::PausePrint => gcodes.pause,
                 CustomGCodeType::Template => gcodes.template,
@@ -52,18 +52,6 @@ pub(crate) fn write(
     }
     out.push_str("</custom_gcodes_per_layer>");
     Some((CUSTOM_GCODE_PER_PRINT_Z_FILE.to_owned(), out.into_bytes()))
-}
-
-/// `CustomGCode::Type` as its integer (`CustomGCode.hpp:14-22`).
-fn type_number(kind: CustomGCodeType) -> u8 {
-    match kind {
-        CustomGCodeType::ColorChange => 0,
-        CustomGCodeType::PausePrint => 1,
-        CustomGCodeType::ToolChange => 2,
-        CustomGCodeType::Template => 3,
-        CustomGCodeType::Custom => 4,
-        CustomGCodeType::Unknown => 5,
-    }
 }
 
 /// `CustomGCode.hpp:64-66`: any other mode is written as MultiExtruder

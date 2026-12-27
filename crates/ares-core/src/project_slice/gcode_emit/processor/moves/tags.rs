@@ -224,6 +224,7 @@ impl MoveRecorder<'_> {
                 self.custom_gcode_per_print_z.push(CustomGCodeItem {
                     print_z: position[2],
                     kind: CustomGCodeType::PausePrint,
+                    raw_kind: CustomGCodeType::PausePrint.number(),
                     extruder: self.filament as i32 + 1,
                     color: String::new(),
                     extra: String::new(),
@@ -236,6 +237,7 @@ impl MoveRecorder<'_> {
                 self.custom_gcode_per_print_z.push(CustomGCodeItem {
                     print_z: position[2],
                     kind: CustomGCodeType::Custom,
+                    raw_kind: CustomGCodeType::Custom.number(),
                     extruder: self.filament as i32 + 1,
                     color: String::new(),
                     extra: String::new(),
@@ -291,6 +293,7 @@ impl MoveRecorder<'_> {
             self.custom_gcode_per_print_z.push(CustomGCodeItem {
                 print_z: position[2],
                 kind: CustomGCodeType::ColorChange,
+                raw_kind: CustomGCodeType::ColorChange.number(),
                 extruder: filament as i32 + 1,
                 color: color.to_owned(),
                 extra: String::new(),

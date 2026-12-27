@@ -65,7 +65,6 @@ pub(crate) fn load(
     }
     let mut plates = extract(&archive.read(&path)?)?;
     for info in plates.values_mut() {
-        validate(info)?;
         check_mode_for_custom_gcode_per_print_z(info);
     }
     Ok(plates)
@@ -73,18 +72,22 @@ pub(crate) fn load(
 
 /// Refuse ids whose upstream use indexes from `extruder - 1` without a
 /// lower-bound check (`ToolOrdering.cpp:3317`, `Print.cpp:786-795`).
-pub(crate) fn validate(info: &CustomGCodeInfo) -> Result<(), SliceError> {
+pub(crate) fn validate_for_slice(info: &CustomGCodeInfo) -> Result<(), SliceError> {
     for item in &info.gcodes {
-        let feature = match item.kind {
-            CustomGCodeType::ColorChange if item.extruder < 1 => {
-                "custom G-code ColorChange extruder < 1"
+        let invalid = match item.kind {
+            CustomGCodeType::ColorChange => {
+                item.extruder < 1 && info.mode != CustomGCodeMode::SingleExtruder
             }
-            CustomGCodeType::ToolChange if item.extruder < 1 => {
-                "custom G-code ToolChange extruder < 1"
-            }
-            _ => continue,
+            CustomGCodeType::ToolChange => item.extruder < 1,
+            _ => false,
         };
-        return Err(SliceError::UnsupportedProjectFeature(feature.to_owned()));
+        if invalid {
+            let feature = match item.kind {
+                CustomGCodeType::ColorChange => "custom G-code ColorChange extruder < 1",
+                _ => "custom G-code ToolChange extruder < 1",
+            };
+            return Err(SliceError::UnsupportedProjectFeature(feature.to_owned()));
+        }
     }
     Ok(())
 }
@@ -197,7 +200,7 @@ fn extract_code<'a, 'b: 'a>(
                 let print_z = double(code, "top_z")?;
                 let extruder = number(code, "extruder")?;
                 let color = required(code, "color")?;
-                let (kind, extra) = if attribute(code, "type")?.is_none() {
+                let (kind, raw_kind, extra) = if attribute(code, "type")?.is_none() {
                     // PrusaSlicer 2.2.0 and older.
                     let gcode = required(code, "gcode")?;
                     let kind = match gcode.as_str() {
@@ -211,16 +214,19 @@ fn extract_code<'a, 'b: 'a>(
                         CustomGCodeType::Custom => gcode,
                         _ => String::new(),
                     };
-                    (kind, extra)
+                    (kind, kind.number(), extra)
                 } else {
+                    let raw_kind = number(code, "type")?;
                     (
-                        custom_gcode_type(number(code, "type")?)?,
+                        custom_gcode_type(raw_kind),
+                        raw_kind,
                         required(code, "extra")?,
                     )
                 };
                 plates.entry(key).or_default().gcodes.push(CustomGCodeItem {
                     print_z,
                     kind,
+                    raw_kind,
                     extruder,
                     color,
                     extra,
@@ -233,16 +239,15 @@ fn extract_code<'a, 'b: 'a>(
 }
 
 /// `CustomGCode::Type` from its integer (`CustomGCode.hpp:14-22`).
-fn custom_gcode_type(value: i32) -> Result<CustomGCodeType, SliceError> {
-    Ok(match value {
+fn custom_gcode_type(value: i32) -> CustomGCodeType {
+    match value {
         0 => CustomGCodeType::ColorChange,
         1 => CustomGCodeType::PausePrint,
         2 => CustomGCodeType::ToolChange,
         3 => CustomGCodeType::Template,
         4 => CustomGCodeType::Custom,
-        5 => CustomGCodeType::Unknown,
-        _ => return Err(invalid(format_args!("type {value} is out of range"))),
-    })
+        _ => CustomGCodeType::Unknown,
+    }
 }
 
 /// `check_mode_for_custom_gcode_per_print_z` (`CustomGCode.cpp:41-58`).
@@ -320,22 +325,14 @@ impl Project {
     pub(crate) fn replace_plate_custom_gcodes(
         &mut self,
         (plate_index, info): (i32, CustomGCodeInfo),
-    ) -> Result<(), SliceError> {
-        validate(&info)?;
+    ) {
         self.plates_custom_gcodes = BTreeMap::from([(plate_index, info)]);
-        Ok(())
     }
 
     /// `model.plates_custom_gcodes[plate_index] = …`
     /// (`Plater.cpp:8200`): the plate's own entry, leaving the others.
-    pub(crate) fn set_plate_custom_gcodes(
-        &mut self,
-        plate_index: i32,
-        info: CustomGCodeInfo,
-    ) -> Result<(), SliceError> {
-        validate(&info)?;
+    pub(crate) fn set_plate_custom_gcodes(&mut self, plate_index: i32, info: CustomGCodeInfo) {
         self.plates_custom_gcodes.insert(plate_index, info);
-        Ok(())
     }
 
     /// `CLI::run` (`OrcaSlicer.cpp:4117–4134`) removes only Custom items.
@@ -359,5 +356,9 @@ impl Project {
             .get(&self.curr_plate_index)
             .cloned()
             .unwrap_or_default()
+    }
+
+    pub(crate) fn validate_slice_custom_gcodes(&self) -> Result<(), SliceError> {
+        validate_for_slice(&self.curr_plate_custom_gcodes())
     }
 }

@@ -97,19 +97,23 @@ impl From<TicksView> for CustomGCodeInfo {
             gcodes: view
                 .ticks
                 .into_iter()
-                .map(|tick| CustomGCodeItem {
-                    print_z: tick.print_z,
-                    kind: match tick.kind {
+                .map(|tick| {
+                    let kind = match tick.kind {
                         TickType::ColorChange => CustomGCodeType::ColorChange,
                         TickType::PausePrint => CustomGCodeType::PausePrint,
                         TickType::ToolChange => CustomGCodeType::ToolChange,
                         TickType::Template => CustomGCodeType::Template,
                         TickType::Custom => CustomGCodeType::Custom,
                         TickType::Unknown => CustomGCodeType::Unknown,
-                    },
-                    extruder: tick.extruder,
-                    color: tick.color,
-                    extra: tick.extra,
+                    };
+                    CustomGCodeItem {
+                        print_z: tick.print_z,
+                        kind,
+                        raw_kind: kind.number(),
+                        extruder: tick.extruder,
+                        color: tick.color,
+                        extra: tick.extra,
+                    }
                 })
                 .collect(),
         }

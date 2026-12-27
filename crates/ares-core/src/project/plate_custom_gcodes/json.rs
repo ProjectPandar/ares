@@ -66,6 +66,7 @@ fn parse_item(json: &Value) -> Result<CustomGCodeItem, &'static str> {
     Ok(CustomGCodeItem {
         print_z,
         kind,
+        raw_kind: kind.number(),
         extruder,
         color,
         extra,
