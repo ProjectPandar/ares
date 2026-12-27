@@ -79,8 +79,8 @@ impl MotionState {
                     self.jerk[1] = f64::from(value);
                 }
                 "VELOCITY" if value > 0.0 => {
-                    self.max_feedrate[0] = f64::from(value);
-                    self.max_feedrate[1] = f64::from(value);
+                    self.slot_limits.set_slot0_xy_feedrate(f64::from(value));
+                    self.max_feedrate = self.slot_limits.active_feedrate();
                 }
                 _ => {}
             }

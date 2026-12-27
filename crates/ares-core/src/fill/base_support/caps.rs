@@ -154,10 +154,10 @@ fn clip_end(points: &mut Vec<Point>, mut distance: f64) {
         let dy = (previous.y() - last_point.y()) as f64;
         let squared = dx * dx + dy * dy;
         if squared > distance * distance {
-            let t = distance / squared.sqrt();
+            let factor = distance / squared.sqrt();
             points.push(Point::new(
-                ((1.0 - t) * last_point.x() as f64 + t * previous.x() as f64) as i64,
-                ((1.0 - t) * last_point.y() as f64 + t * previous.y() as f64) as i64,
+                (last_point.x() as f64 + dx * factor) as i64,
+                (last_point.y() as f64 + dy * factor) as i64,
             ));
             return;
         }

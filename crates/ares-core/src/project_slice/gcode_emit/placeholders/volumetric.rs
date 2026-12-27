@@ -21,12 +21,14 @@ pub(in crate::project_slice::gcode_emit) fn outer_wall_volumetric_speed(
         crate::FloatOrPercent::Float(value) => value,
         crate::FloatOrPercent::Percent(value) => diameter * value.0 / 100.0,
     };
-    let mut width = absolute(region.outer_wall_line_width);
+    let mut width = absolute(region.outer_wall_line_width) as f32;
     if width == 0.0 {
-        width = absolute(object.line_width);
-        if width == 0.0 {
-            width = diameter;
-        }
+        let default_width = absolute(object.line_width) as f32;
+        width = if default_width == 0.0 {
+            diameter as f32
+        } else {
+            default_width
+        };
     }
     let nozzle_diameters = &full.project.print.nozzle_diameter.0;
     let nozzle = nozzle_diameters
@@ -34,7 +36,7 @@ pub(in crate::project_slice::gcode_emit) fn outer_wall_volumetric_speed(
         .unwrap_or(&nozzle_diameters[0])
         .0 as f32;
     let flow = crate::project_slice::perimeters::flow::build_nonbridging_flow(
-        crate::FloatOrPercent::Float(width),
+        crate::FloatOrPercent::Float(f64::from(width)),
         object.layer_height.0 as f32,
         nozzle,
     )?;
@@ -42,8 +44,15 @@ pub(in crate::project_slice::gcode_emit) fn outer_wall_volumetric_speed(
     let maximum = maxima
         .get(variant)
         .or_else(|| maxima.first())
-        .map_or(0.0, |speed| speed.0);
-    Ok((region.outer_wall_speed.get_at(extruder) * flow.mm3_per_mm).min(maximum))
+        .map_or(0.0_f32, |speed| speed.0 as f32);
+    let speed = region.outer_wall_speed.get_at(extruder) as f32;
+    let volumetric = (f64::from(speed) * flow.mm3_per_mm) as f32;
+    let clamped = if volumetric > maximum {
+        maximum
+    } else {
+        volumetric
+    };
+    Ok(f64::from(clamped))
 }
 
 pub(super) fn insert_outer_wall_volumetric_speed(
