@@ -254,6 +254,8 @@ mod cooling_feedrate_atoi;
 
 #[path = "placeholder_brace_literals.rs"]
 mod placeholder_brace_literals;
+#[path = "placeholder_filename_context.rs"]
+mod placeholder_filename_context;
 #[path = "placeholder_option_sources.rs"]
 mod placeholder_option_sources;
 #[path = "placeholder_option_values.rs"]
