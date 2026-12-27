@@ -56,6 +56,23 @@ fn run_pair(runner: &OrcaRunner, name: &str, args: &[String], input_rel: &str) -
     (native, ares)
 }
 
+fn printcepts_presets() -> Vec<String> {
+    let root = repo_root().join("OrcaSlicer/resources/profiles/Printcepts");
+    vec![
+        "--load-settings".to_owned(),
+        format!(
+            "{};{}",
+            root.join("machine/BabyBelt Pro 0.4 nozzle.json").display(),
+            root.join("process/0.20mm Standard @BabyBelt Pro.json")
+                .display()
+        ),
+        "--load-filaments".to_owned(),
+        root.join("filament/Generic PLA @BabyBelt Pro.json")
+            .display()
+            .to_string(),
+    ]
+}
+
 fn normal_presets() -> Vec<String> {
     let root = repo_root().join("OrcaSlicer/resources/profiles/Custom");
     vec![
@@ -141,6 +158,26 @@ fn loaded_presets_scale_reaches_sliced_saved_export() {
         "scale-lateral-one-slot",
         &args,
         "tests/parity/belt-placement/ir3-v2-two-part-copies-lateral-one-slot.3mf",
+    );
+}
+
+#[test]
+fn loaded_presets_slice_all_keeps_unplated_object_in_sliced_export() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let name = "printcepts-object-id-missing";
+    let args = sliced_export_args(&printcepts_presets());
+    let input_rel = "tests/parity/3mf-import-attribute-defaults/object-id-missing.3mf";
+    let (native, ares) = run_pair(&runner, name, &args, input_rel);
+    assert_eq!(native.code, Some(156), "{name}: Native {:?}", native.stderr);
+    assert_eq!(ares.code, Some(156), "{name}: Ares {:?}", ares.stderr);
+    assert_eq!(ares.stdout, native.stdout, "{name}: stdout differs");
+    assert_eq!(ares.stderr, native.stderr, "{name}: stderr differs");
+    assert_eq!(
+        result_comparison_bytes(&fs::read(ares.dir.join("out/result.json")).unwrap()),
+        result_comparison_bytes(&fs::read(native.dir.join("out/result.json")).unwrap()),
+        "{name}: result.json differs"
     );
 }
 
