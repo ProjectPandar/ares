@@ -108,20 +108,22 @@ pub(super) fn segment(
             extrusion::effective_flow(properties, &state.options, state.on_first_layer)
         }
     };
-    let delta = extrusion::for_length(
+    let raw_e = extrusion::for_length(
         length,
         flow,
         state.options.filament_flow_ratio,
         state.options.filament_area,
-    ) * extrusion::small_area_multiplier(state, properties.feature, length)
-        * ratio;
+    );
+    let (modified_e, safc_comment) =
+        extrusion::apply_small_area_flow(state, properties.feature, (length, length), raw_e);
     extrusion::extrude_to_xyz(
         output,
         extrusion::XyzEmission {
             end: arc::Point { x: end.x, y: end.y },
             z,
-            delta,
+            delta: modified_e * ratio,
             properties,
+            safc_comment,
         },
         state,
     );

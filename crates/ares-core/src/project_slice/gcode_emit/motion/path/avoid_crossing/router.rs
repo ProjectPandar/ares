@@ -23,7 +23,7 @@ struct Intersection {
     point: Point,
     contour: usize,
     segment: usize,
-    distance: f64,
+    distance: f32,
     do_not_remove: bool,
 }
 
@@ -240,10 +240,11 @@ fn order_intersections(intersections: &mut [Intersection], start: Point, end: Po
     });
 }
 
-fn distance(first: Point, second: Point) -> f64 {
-    let dx = second.x() as f64 - first.x() as f64;
-    let dy = second.y() as f64 - first.y() as f64;
-    dx.hypot(dy)
+/// `(second - first).cast<float>().norm()` (`AvoidCrossingPerimeters.cpp:207,608`).
+fn distance(first: Point, second: Point) -> f32 {
+    let dx = (second.x() - first.x()) as f32;
+    let dy = (second.y() - first.y()) as f32;
+    (dx * dx + dy * dy).sqrt()
 }
 
 fn segment_intersection(

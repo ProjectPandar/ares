@@ -21,7 +21,10 @@ pub(in crate::project_slice) fn concentric(
         let min_spacing = (spacing / scale.factor()) as i64;
         let distance = (min_spacing as f32 / density) as i64;
         let half_spacing = min_spacing / 2;
-        let mut last = vec![component];
+        // `FillConcentric.cpp:49` unconditionally runs `offset_ex(expolygon,
+        // -float(scale_(0.5 * (params.multiline - 1) * spacing)))` even at
+        // `multiline == 1` (`delta == -0.0f`), re-normalizing curved corners.
+        let mut last = offset_expolygon(&component, 0.0, JoinType::Miter, 3.0)?;
         let mut loops = last
             .iter()
             .flat_map(|region| std::iter::once(region.contour()).chain(region.holes()))

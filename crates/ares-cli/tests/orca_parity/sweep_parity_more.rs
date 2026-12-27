@@ -72,3 +72,15 @@ mod skirt_last_pos_after_toolchange;
 
 #[path = "sweep_parity/processor_role_tag_gating.rs"]
 mod processor_role_tag_gating;
+
+#[path = "sweep_parity/delta_exclude_object_scientific_float.rs"]
+mod delta_exclude_object_scientific_float;
+
+#[path = "sweep_parity/wipe_before_external_clipped_loop.rs"]
+mod wipe_before_external_clipped_loop;
+
+#[path = "sweep_parity/support_concentric_zero_offset.rs"]
+mod support_concentric_zero_offset;
+
+#[path = "sweep_parity/avoid_crossing_f32_boundary_distances.rs"]
+mod avoid_crossing_f32_boundary_distances;
