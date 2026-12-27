@@ -41,3 +41,6 @@ mod s10_dotfile_extension;
 
 #[path = "damaged_projects/s11_error_codes.rs"]
 mod s11_error_codes;
+
+#[path = "damaged_projects/s12_s15.rs"]
+mod s12_s15;
