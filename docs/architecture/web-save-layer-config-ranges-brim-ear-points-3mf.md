@@ -122,8 +122,6 @@ Deferred, keeping their current refusals/limits:
 - Texture-displacement paint (`paint_texture_0..7`): the loader stores
   no facet annotation for these attributes, so they stay outside this
   slice.
-- Cross-object shared-mesh reuse in scene writes (separate deferred
-  web-save item).
 
 ## Verification
 
