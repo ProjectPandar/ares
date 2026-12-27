@@ -77,8 +77,16 @@ pub(super) fn append(
         .0;
     let track_hybrid = slicer.gcode_diagnostic.is_some();
     let mut object_skirt_done = vec![(0, 0.0); skirt.as_ref().map_or(0, |plan| plan.group_count())];
-    let mut spiral =
-        spiral_vase::SpiralVaseFilter::from_traversal(traversal, brim.iter().any(Option::is_some));
+    // `GCode.cpp:6658`: `print.has_brim()` reads settings/painted-brim state
+    // (`Print.cpp:852-855`, `Print.hpp:419-423`), not generated brim geometry.
+    let has_brim = (0..traversal.objects.len()).any(|index| {
+        let (object, _) = traversal.print_object_config(index);
+        crate::project::effective_config::usage::has_brim(
+            &object.object,
+            traversal.project.objects()[object.source_object_index].has_brim_points(),
+        )
+    });
+    let mut spiral = spiral_vase::SpiralVaseFilter::from_traversal(traversal, has_brim);
     // `GCode.cpp:4629-4630`: upstream tracks `m_max_layer_z` as the
     // running max of `float(print_z)` — the f32 cast absorbs the f64
     // accumulation drift so `{max_layer_z}`/`max_print_z` placeholders

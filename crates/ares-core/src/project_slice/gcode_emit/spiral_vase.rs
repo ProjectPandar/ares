@@ -16,6 +16,20 @@ pub(super) struct SpiralVaseFilter {
     skirt_height: usize,
     has_brim: bool,
     infinite_skirt: bool,
+    body_layer: bool,
+    toolchange_layer: bool,
+}
+
+fn adjust_lift_without_z_move(state: &mut super::motion::EmitState, layer_z: f64) {
+    if state.lifted_amount <= 0.0 {
+        return;
+    }
+    let nominal_z = state.writer_z.unwrap_or(state.layer_z) - state.lifted_amount;
+    state.lifted_amount -= layer_z - nominal_z;
+    if state.lifted_amount.abs() < 1.0e-4 {
+        state.lifted_amount = 0.0;
+    }
+    state.lifted = state.lifted_amount > 0.0;
 }
 
 impl SpiralVaseFilter {
@@ -57,90 +71,138 @@ impl SpiralVaseFilter {
             infinite_skirt: !full.printer.remaining.belt_printer.0
                 && print.draft_shield == crate::ProcessDraftShield::Enabled
                 && print.skirt_loops.0 > 0,
+            body_layer: false,
+            toolchange_layer: false,
         }
     }
 
     /// `GCode.cpp:6656-6671`: each region of the layer must be past its bottom
     /// shell and hold at most one perimeter and no fill. Gap fill counts as fill
     /// (`Fill.cpp:1529-1537` copies `thin_fills` into `fills`).
-    pub(super) fn is_body_layer(
-        &self,
+    pub(super) fn begin_layer(&mut self) {
+        self.body_layer = false;
+        self.toolchange_layer = false;
+    }
+
+    pub(super) fn prepare_body_layer(
+        &mut self,
         layer: &OrderedExtrusionLayer,
         layer_index: usize,
         spiral_scope: bool,
         regions: &[PostRegion],
-    ) -> bool {
-        if !self.enabled
-            || !spiral_scope
-            || (layer_index == 0 && self.has_brim)
-            || self.infinite_skirt
-            || layer_index < self.skirt_height
-        {
-            return false;
-        }
-        let mut perimeter_counts = vec![0; regions.len()];
-        let entities = layer.islands.iter().flat_map(|island| {
-            let mut perimeter_regions = island.perimeter_regions.iter();
-            island.entities.iter().map(move |entity| match entity {
-                IslandPrintEntity::Perimeter(collection) => {
-                    let region = perimeter_regions
-                        .next()
-                        .expect("each island perimeter has its region");
-                    Some((*region, collection.entities.len()))
-                }
-                _ => None,
-            })
-        });
-        for entity in entities {
-            let Some((region, count)) = entity else {
-                return false;
-            };
-            perimeter_counts[region] += count;
-        }
-        regions.iter().zip(perimeter_counts).all(|(region, count)| {
+    ) {
+        let eligible = self.enabled
+            && spiral_scope
+            && !(layer_index == 0 && self.has_brim)
+            && !self.infinite_skirt
+            && layer_index >= self.skirt_height;
+        let Some(perimeter_counts) = eligible
+            .then(|| layer_perimeter_counts(layer, regions.len()))
+            .flatten()
+        else {
+            self.body_layer = false;
+            return;
+        };
+        self.body_layer = regions.iter().zip(perimeter_counts).all(|(region, count)| {
             // `GCode.cpp:6662`: `size_t(region.config().bottom_shell_layers.value) > layer.id()`.
             let bottom_shell_layers = region.options.bottom_shell_layers.0 as usize;
             bottom_shell_layers <= layer_index && count <= 1
-        })
+        });
+    }
+
+    pub(super) fn note_toolchange(&mut self) {
+        self.toolchange_layer = true;
+    }
+
+    pub(super) fn body_layer(&self) -> bool {
+        self.body_layer
+    }
+
+    pub(super) fn toolchange_disabled(&self) -> bool {
+        self.toolchange_layer
     }
 
     pub(super) fn append_layer_z(
         &self,
         output: &mut Vec<u8>,
-        layer_index: usize,
-        layer_z: f64,
+        (layer_index, layer_z, will_move_z): (usize, f64, bool),
         state: &mut super::motion::EmitState,
     ) {
         // `change_layer` (`GCode.cpp:8474-8479`) travels to the new print Z on
-        // every layer; the SpiralVase filter only rewrites it for body layers.
-        if self.enabled {
-            let feedrate = super::motion::lift_z_feedrate_at(state, layer_z);
-            let comment = if state.options.gcode_comments {
-                format!(" ; move to next layer ({layer_index})")
-            } else {
-                String::new()
-            };
-            output.extend_from_slice(
-                format!(
-                    "G1 {} F{}{comment}\n",
-                    state.z_words(layer_z),
-                    state.feedrate.format(feedrate)
-                )
-                .as_bytes(),
-            );
-            state.current_feedrate = feedrate;
+        // every layer; `GCodeWriter::travel_to_z` (`GCodeWriter.cpp:1156-1173`)
+        // suppresses the move when the live writer Z already matches and only
+        // adjusts the tracked lift in that case.
+        if !self.enabled {
+            return;
         }
+        if !will_move_z {
+            adjust_lift_without_z_move(state, layer_z);
+            return;
+        }
+        state.lifted = false;
+        state.lifted_amount = 0.0;
+        let feedrate = super::motion::lift_z_feedrate_at(state, layer_z);
+        let comment = if state.options.gcode_comments {
+            format!(" ; move to next layer ({layer_index})")
+        } else {
+            String::new()
+        };
+        output.extend_from_slice(
+            format!(
+                "G1 {} F{}{comment}\n",
+                state.z_words(layer_z),
+                state.feedrate.format(feedrate)
+            )
+            .as_bytes(),
+        );
+        state.current_feedrate = feedrate;
     }
 
     pub(super) fn process_layer(&mut self, output: &mut Vec<u8>, layer: ProjectSpiralVaseLayer) {
         self.run.process_layer(output, layer);
     }
 
-    /// Whether the spiral filter consumes whole layer chunks (spiral vase
-    /// enabled for this project).
-    pub(super) fn covers_chunk(&self) -> bool {
-        self.enabled
+    pub(super) fn process_finished_layer(
+        &mut self,
+        output: &mut Vec<u8>,
+        start: usize,
+        enabled: bool,
+        final_layer: bool,
+    ) {
+        self.process_layer(
+            output,
+            Layer {
+                start,
+                enabled,
+                final_layer,
+            },
+        );
+    }
+
+    pub(super) fn process_empty_layer(&mut self, final_layer: bool) {
+        let mut empty = Vec::new();
+        self.process_finished_layer(&mut empty, 0, false, final_layer);
     }
 }
 
 pub(super) type Layer = ProjectSpiralVaseLayer;
+
+fn layer_perimeter_counts(
+    layer: &OrderedExtrusionLayer,
+    region_count: usize,
+) -> Option<Vec<usize>> {
+    let mut perimeter_counts = vec![0; region_count];
+    for island in &layer.islands {
+        let mut perimeter_regions = island.perimeter_regions.iter();
+        for entity in &island.entities {
+            let IslandPrintEntity::Perimeter(collection) = entity else {
+                return None;
+            };
+            let region = perimeter_regions
+                .next()
+                .expect("each island perimeter has its region");
+            perimeter_counts[*region] += collection.entities.len();
+        }
+    }
+    Some(perimeter_counts)
+}
