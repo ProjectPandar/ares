@@ -6,7 +6,7 @@ use crate::project::plate_custom_gcodes::{CustomGCodeInfo, save::TickGCodes};
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 use crate::{Point3d, Project, SliceError};
 
-use super::{ObjectEntry, geometry, invalid, project_settings, write_package, xml};
+use super::{MeshResources, ObjectEntry, geometry, invalid, project_settings, write_package, xml};
 
 mod plates;
 
@@ -134,7 +134,7 @@ pub(crate) fn write(
             None,
             Vec::new(),
             crate::project::layer_height_profiles::stored_members(project.objects())?,
-            None,
+            MeshResources::for_project(project, true),
             None,
             None,
             project.documents().project_presets.clone(),
