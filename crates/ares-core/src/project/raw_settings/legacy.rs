@@ -4,7 +4,10 @@ use super::{ProjectSettingsRaw, RawConfigValue};
 
 type RawEntry = (String, RawConfigValue);
 
-fn normalize_legacy_array(mut key: String, values: Vec<RawConfigValue>) -> Option<RawEntry> {
+pub(crate) fn normalize_legacy_array(
+    mut key: String,
+    values: Vec<RawConfigValue>,
+) -> Option<RawEntry> {
     let mut wire = String::new();
     crate::options::legacy::handle_legacy_scalar(&mut key, &mut wire);
     if key.is_empty() {

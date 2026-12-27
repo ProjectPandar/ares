@@ -222,49 +222,48 @@ pub(crate) fn bool_vector_wire_error(
     None
 }
 
-/// `Config.cpp:654-672` substitution under the 3MF load's substitution
-/// rule (the CLI passes `Enable`, `OrcaSlicer.cpp:1380, 1737`): a
-/// scalar-bool wire that fails the "0"/"1" parse (`Config.hpp:1828-1848`)
-/// retries the `looks_like_true` verdict (`Config.hpp:96-99`: trim +
-/// case-insensitive "enabled"/"on"), and an enum-vector wire carrying an
-/// unknown entry replaces the whole vector with the option default
-/// (`Config.cpp:668-671`). Everything else keeps its value — the typed
-/// builders still diagnose other failures. Returns each substitution in key
-/// order, as `ConfigSubstitutionContext` records them.
+/// `Config.cpp:654-672`, `OrcaSlicer.cpp:1380,1737`: a scalar bool
+/// outside `0`/`1` retries `looks_like_true` (`Config.hpp:96-99`), and an
+/// enum vector with an unknown entry takes the option default
+/// (`Config.cpp:668-671`). Other failures remain for the typed builders.
+pub(crate) fn normalize_wire_entry(
+    key: &str,
+    value: &mut RawConfigValue,
+) -> Option<ConfigSubstitution> {
+    let definition = option_definition(key)?;
+    let wire = match definition.kind {
+        OptionValueKind::Bool
+        | OptionValueKind::Enum
+        | OptionValueKind::Bools
+        | OptionValueKind::BoolsNullable
+        | OptionValueKind::Enums
+        | OptionValueKind::EnumsNullable => wire_value(definition.kind, value)?,
+        _ => return None,
+    };
+    if let Some((new_value, record)) = substitute_wire_value(definition, &wire) {
+        *value = RawConfigValue::Text(new_value);
+        return Some(record);
+    }
+    if matches!(
+        definition.kind,
+        OptionValueKind::Bools
+            | OptionValueKind::BoolsNullable
+            | OptionValueKind::Enums
+            | OptionValueKind::EnumsNullable
+    ) {
+        let wire = wire.into_owned();
+        normalize_valid_vector(definition.kind, value, &wire);
+    }
+    None
+}
+
 pub(crate) fn normalize_unknown_wire_substitutions(
     values: &mut BTreeMap<String, RawConfigValue>,
 ) -> Vec<ConfigSubstitution> {
-    let mut substitutions = Vec::new();
-    for (key, value) in values {
-        let Some(definition) = option_definition(key) else {
-            continue;
-        };
-        let Some(wire) = (match definition.kind {
-            OptionValueKind::Bool
-            | OptionValueKind::Enum
-            | OptionValueKind::Bools
-            | OptionValueKind::BoolsNullable
-            | OptionValueKind::Enums
-            | OptionValueKind::EnumsNullable => wire_value(definition.kind, value),
-            _ => None,
-        }) else {
-            continue;
-        };
-        if let Some((new_value, record)) = substitute_wire_value(definition, &wire) {
-            substitutions.push(record);
-            *value = RawConfigValue::Text(new_value);
-        } else if matches!(
-            definition.kind,
-            OptionValueKind::Bools
-                | OptionValueKind::BoolsNullable
-                | OptionValueKind::Enums
-                | OptionValueKind::EnumsNullable
-        ) {
-            let wire = wire.into_owned();
-            normalize_valid_vector(definition.kind, value, &wire);
-        }
-    }
-    substitutions
+    values
+        .iter_mut()
+        .filter_map(|(key, value)| normalize_wire_entry(key, value))
+        .collect()
 }
 
 /// `Config.cpp:886-990`: flattens JSON string arrays before scalar or vector deserialization.
