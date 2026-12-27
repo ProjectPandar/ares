@@ -1,5 +1,6 @@
 use ares_core::GenerationMetadata;
 use regex::Regex;
+use std::io::{Cursor, Write};
 
 use crate::runner::{OrcaRunner, native_api_cli::NativeCase};
 
@@ -69,6 +70,186 @@ fn pla_with_switcher_stays_at_nominal_entry() {
         NOMINAL,
         "2",
     );
+}
+
+#[test]
+fn petg_with_switcher_clamps_outward_entry_to_bed_edge_when_interface_disabled() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let project = patch_settings(
+        include_bytes!("../../../../tests/parity/bbl-type1-tower/enabled.3mf"),
+        &[
+            ("filament_type", serde_json::json!(["PETG", "PETG"])),
+            ("enable_tower_interface_features", serde_json::json!("0")),
+            ("has_filament_switcher", serde_json::json!("1")),
+            (
+                "filament_tower_interface_pre_extrusion_dist",
+                serde_json::json!(["15", "15"]),
+            ),
+            ("wipe_tower_x", serde_json::json!(["2"])),
+        ],
+    );
+    let reference = NativeCase::slice_live_with_args(
+        &runner,
+        &project,
+        "type1-petg-switcher-bed-clamp-",
+        &["--has-filament-switcher=1"],
+    );
+    assert!(reference.native.contains("; has_filament_switcher = 1\n"));
+    assert!(
+        reference
+            .native
+            .contains("; enable_tower_interface_features = 0\n")
+    );
+    assert!(reference.native.contains("\nG1 X0 Y220.534 F30000\n"));
+    reference.compare(GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0));
+}
+
+#[test]
+fn petg_with_switcher_on_support_caps_uses_outward_entry_when_interface_disabled() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let project = patch_settings(
+        include_bytes!("../../../../tests/parity/bbl-type1-tower/support-caps.3mf"),
+        &[
+            ("filament_type", serde_json::json!(["PETG", "PETG"])),
+            ("enable_tower_interface_features", serde_json::json!("0")),
+            ("has_filament_switcher", serde_json::json!("1")),
+            (
+                "filament_tower_interface_pre_extrusion_dist",
+                serde_json::json!(["8", "8"]),
+            ),
+        ],
+    );
+    let reference = NativeCase::slice_live_with_args(
+        &runner,
+        &project,
+        "type1-petg-switcher-support-caps-",
+        &["--has-filament-switcher=1"],
+    );
+    assert!(reference.native.contains("; has_filament_switcher = 1\n"));
+    assert!(
+        reference
+            .native
+            .contains("; enable_tower_interface_features = 0\n")
+    );
+    assert!(reference.native.contains("\nG1 X9.516 Y220.449 F30000\n"));
+    reference.compare(GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0));
+}
+
+#[test]
+fn contact_pre_extrusion_adds_configured_length_for_pla() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let project = patch_settings(
+        include_bytes!("../../../../tests/parity/bbl-type1-tower/support-caps.3mf"),
+        &[
+            ("enable_tower_interface_features", serde_json::json!("1")),
+            (
+                "filament_tower_interface_pre_extrusion_dist",
+                serde_json::json!(["8", "8"]),
+            ),
+            (
+                "filament_tower_interface_pre_extrusion_length",
+                serde_json::json!(["20", "20"]),
+            ),
+            (
+                "filament_tower_interface_print_temp",
+                serde_json::json!(["215", "235"]),
+            ),
+        ],
+    );
+    let reference = NativeCase::slice(&runner, &project, "type1-contact-preext-pla-");
+    assert!(reference.native.contains("\nG1 Z10\nG1 E22 F1800\n"));
+    reference.compare(GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0));
+}
+
+#[test]
+fn contact_pre_extrusion_length_overrides_petg_switcher_extra_unretract() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let project = patch_settings(
+        include_bytes!("../../../../tests/parity/bbl-type1-tower/support-caps.3mf"),
+        &[
+            ("filament_type", serde_json::json!(["PETG", "PETG"])),
+            ("enable_tower_interface_features", serde_json::json!("1")),
+            ("has_filament_switcher", serde_json::json!("1")),
+            (
+                "filament_tower_interface_pre_extrusion_dist",
+                serde_json::json!(["8", "8"]),
+            ),
+            (
+                "filament_tower_interface_pre_extrusion_length",
+                serde_json::json!(["20", "20"]),
+            ),
+        ],
+    );
+    let reference = NativeCase::slice_live_with_args(
+        &runner,
+        &project,
+        "type1-contact-preext-petg-len20-",
+        &["--has-filament-switcher=1"],
+    );
+    assert!(reference.native.contains("\nG1 Z10\nG1 E22 F1800\n"));
+    reference.compare(GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0));
+}
+
+#[test]
+fn contact_pre_extrusion_zero_length_does_not_add_petg_switcher_extra_unretract() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let project = patch_settings(
+        include_bytes!("../../../../tests/parity/bbl-type1-tower/support-caps.3mf"),
+        &[
+            ("filament_type", serde_json::json!(["PETG", "PETG"])),
+            ("enable_tower_interface_features", serde_json::json!("1")),
+            ("has_filament_switcher", serde_json::json!("1")),
+            (
+                "filament_tower_interface_pre_extrusion_dist",
+                serde_json::json!(["8", "8"]),
+            ),
+            (
+                "filament_tower_interface_pre_extrusion_length",
+                serde_json::json!(["0", "0"]),
+            ),
+        ],
+    );
+    let reference = NativeCase::slice_live_with_args(
+        &runner,
+        &project,
+        "type1-contact-preext-petg-len0-",
+        &["--has-filament-switcher=1"],
+    );
+    assert!(reference.native.contains("\nG1 Z10\nG1 E2 F1800\n"));
+    reference.compare(GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0));
+}
+
+fn patch_settings(project: &[u8], overrides: &[(&str, serde_json::Value)]) -> Vec<u8> {
+    let mut input = zip::ZipArchive::new(Cursor::new(project)).unwrap();
+    let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..input.len() {
+        let entry = input.by_index(index).unwrap();
+        if entry.name() == "Metadata/project_settings.config" {
+            output
+                .start_file(entry.name(), zip::write::SimpleFileOptions::default())
+                .unwrap();
+            let mut config: serde_json::Value = serde_json::from_reader(entry).unwrap();
+            for (key, value) in overrides {
+                config[*key] = value.clone();
+            }
+            output
+                .write_all(&serde_json::to_vec(&config).unwrap())
+                .unwrap();
+        } else {
+            output.raw_copy_file(entry).unwrap();
+        }
+    }
+    output.finish().unwrap().into_inner()
 }
 
 fn compare(
