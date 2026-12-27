@@ -121,7 +121,7 @@ impl ToolOrdering {
         };
         current = first;
         for tools in &mut self.layers {
-            let mut objects = wiping::objects(traversal, original, support, tools.print_z);
+            let mut objects = wiping::objects(traversal, original, support, tools);
             let layer = Layer {
                 objects: &objects,
                 tools: &tools.extruders,

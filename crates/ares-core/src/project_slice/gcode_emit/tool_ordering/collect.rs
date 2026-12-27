@@ -62,14 +62,15 @@ pub(super) fn object(
     // `flush_into_objects` and internal infill under `flush_into_infill`
     // (`ToolOrdering.cpp:1586-1596`).
     let runtime = &traversal.resolved.views.runtime_gcode;
-    let soluble = |id: i32| {
-        usize::try_from(id).is_ok_and(|id| {
-            runtime
-                .filament_soluble
-                .0
-                .get(id)
-                .is_some_and(|value| value.0)
-        })
+    let soluble = |id: usize| {
+        runtime
+            .filament_soluble
+            .0
+            .get(id)
+            .is_some_and(|value| value.0)
+    };
+    let selected_tool = |id: i32| {
+        extruder_override.map_or_else(|| (id.max(1) - 1) as usize, |extruder| extruder - 1)
     };
     for (usage, region) in layer.tool_regions.iter().zip(regions) {
         let region_options = &region.options;
@@ -79,9 +80,9 @@ pub(super) fn object(
         // collection keeps its extruder (`is_overriddable`'s first check).
         let walls_nonoverriddable = !options.flush_into_objects.0
             || (usage.outer_wall_collection
-                && soluble(region_options.outer_wall_filament_id.0.max(1) - 1))
+                && soluble(selected_tool(region_options.outer_wall_filament_id.0)))
             || (usage.inner_wall_collection
-                && soluble(region_options.inner_wall_filament_id.0.max(1) - 1));
+                && soluble(selected_tool(region_options.inner_wall_filament_id.0)));
         if usage.perimeters && walls_nonoverriddable {
             target.extruders.push(
                 extruder_override.unwrap_or(region_options.outer_wall_filament_id.0 as usize),
@@ -123,9 +124,9 @@ pub(super) fn object(
         // Upstream pushes the whole category block when ANY present fill
         // is non-overriddable (`something_nonoverriddable`, :718-733);
         // soluble filaments are never overriddable.
-        let fills_nonoverriddable = categories
-            .iter()
-            .any(|&(present, overridable, id)| present && (!overridable || soluble(id.max(1) - 1)));
+        let fills_nonoverriddable = categories.iter().any(|&(present, overridable, id)| {
+            present && (!overridable || soluble(selected_tool(id)))
+        });
         let has_fill = categories.iter().any(|&(present, _, _)| present);
         match extruder_override {
             Some(extruder) if has_fill && fills_nonoverriddable => {

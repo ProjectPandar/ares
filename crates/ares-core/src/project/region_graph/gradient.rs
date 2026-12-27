@@ -1,12 +1,8 @@
 use crate::{
-    ProjectSettings, RegionOptions,
+    RegionOptions,
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
     project_slice::gcode_emit::wipe_tower_estimate::parse_mixed_components,
 };
-
-pub(crate) fn supports_per_part(settings: &ProjectSettings) -> bool {
-    settings.process.print.enable_mixed_color_sublayer.0
-}
 
 // PrintApply.cpp:2060–2079.
 pub(crate) fn enabled_slots(raw: &ProjectSettingsRaw) -> Vec<i32> {
