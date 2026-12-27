@@ -8,6 +8,8 @@ mod bed_adaptation;
 mod drc_transforms_and_info;
 #[path = "cli_route_options/obj_info_and_nozzle_enum.rs"]
 mod obj_info_and_nozzle_enum;
+#[path = "cli_route_options/saved_slice_presets.rs"]
+mod saved_slice_presets;
 #[path = "cli_route_options/support.rs"]
 mod support;
 #[path = "cli_route_options/transforms.rs"]
