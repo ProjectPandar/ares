@@ -32,8 +32,14 @@ pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
     } else {
         project
     };
+    // Assembled export re-selects its sole plate without repeating the importer's
+    // selected-plate scope (`bbs_3mf.cpp:2337-2358`); mirror the direct STL slice path.
+    let selected = match plate {
+        Some(id) if project.is_cli_assembled() => project.plate_view(id, false)?,
+        _ => project.select_plate(plate)?,
+    };
     apply_plate(
-        project.select_plate(plate)?,
+        selected,
         (selected_printer, slicedata_load),
         validation,
         preparation,
