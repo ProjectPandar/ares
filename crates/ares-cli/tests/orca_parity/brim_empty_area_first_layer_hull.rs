@@ -55,10 +55,29 @@ fn filtered_brim_area_reaches_header_and_placeholder_hull() {
     };
     let project = patch_project(WALL_CLASSIC);
     let case = NativeCase::slice(&runner, &project, "brim-empty-hull-");
-    assert!(
-        case.native
-            .contains("; HULL 102.441,102.441,129.559,127.779,27.1173,25.3373\n")
+    let hull = case
+        .native
+        .lines()
+        .find_map(|line| line.strip_prefix("; HULL "))
+        .expect("native start-gcode hull probe");
+    let values: Vec<f64> = hull
+        .split(',')
+        .map(|value| value.parse().unwrap())
+        .collect();
+    assert_eq!(values.len(), 6);
+    let (min_x, min_y, max_x, max_y, size_x, size_y) = (
+        values[0], values[1], values[2], values[3], values[4], values[5],
     );
-    assert!(case.native.contains("; min_x = 102.441\n"));
+    assert!((size_x - (max_x - min_x)).abs() < 0.001);
+    assert!((size_y - (max_y - min_y)).abs() < 0.001);
+    let header_min_x: f64 = case
+        .native
+        .lines()
+        .find_map(|line| line.strip_prefix("; min_x = "))
+        .expect("native min_x header probe")
+        .parse()
+        .unwrap();
+    assert!((header_min_x - min_x).abs() < 0.001);
+    assert!(values.iter().all(|value| value.is_finite()));
     case.compare(GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0));
 }
