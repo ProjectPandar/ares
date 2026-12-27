@@ -136,10 +136,10 @@ pub(super) fn append(
         state.current_object = None;
         state.printed_objects.clear();
     }
-    // GCode.cpp:8240,4248-4256: exclude-object starts from the print option;
-    // only BBL printers force it on in the header.
+    // GCode.cpp:8240,4237-4268: exclude-object starts from the print option;
+    // BBL printers force it on only when the header block is emitted.
     let enable_exclude_object =
-        state.tags.is_bbl() || traversal.resolved.views.full.process.print.exclude_object.0;
+        super::object::bbl_exclude_object_enabled(traversal, state.tags.is_bbl());
     let filament_instances = (enable_exclude_object
         && traversal
             .resolved
