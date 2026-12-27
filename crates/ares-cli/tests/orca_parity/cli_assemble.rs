@@ -40,6 +40,8 @@ mod multifilament_export;
 mod ordinary_arrange_modifiers;
 #[path = "cli_assemble/orient_export.rs"]
 mod orient_export;
+#[path = "cli_assemble/orient_marks.rs"]
+mod orient_marks;
 #[path = "cli_assemble/out_of_range_export.rs"]
 mod out_of_range_export;
 #[path = "cli_assemble/repair_order.rs"]
