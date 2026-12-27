@@ -16,7 +16,7 @@ use crate::{
 };
 
 use super::{
-    EffectivePlate, SavedPlate, Sliced, invalid, project_settings, sliced, write_package,
+    EffectivePlate, Sliced, invalid, project_settings, sliced, write_package,
     write_project_settings_raw,
 };
 
@@ -226,14 +226,7 @@ pub fn export_assembled_project_3mf(
         &empty_metadata
     };
     let Some(selection) = request.selection else {
-        let saved_plates = plate_records
-            .into_iter()
-            .map(|(name, instances)| SavedPlate {
-                instances,
-                name,
-                ..SavedPlate::plain(Vec::new())
-            })
-            .collect();
+        let saved_plates = plate_records;
         let settings = unsliced_settings(project, &request)?;
         return write_package(
             &objects,
@@ -256,17 +249,17 @@ pub fn export_assembled_project_3mf(
     };
     let plate_count = plate_records.len().max(1);
     let mut plate_settings = EffectivePlate::for_project(project, request.overrides);
-    for (index, (name, instances)) in plate_records.iter().enumerate() {
+    for (index, saved) in plate_records.iter().enumerate() {
         if let Some(record) = plate_settings.get_mut(index) {
-            if record.name.is_empty() && !name.is_empty() {
-                record.name.clone_from(name);
+            if record.name.is_empty() && !saved.name.is_empty() {
+                record.name.clone_from(&saved.name);
             }
-            record.instances.clone_from(instances);
+            record.instances.clone_from(&saved.instances);
         }
     }
     let max_ident = plate_records
         .iter()
-        .flat_map(|(_, instances)| instances.iter().map(|(_, _, id)| *id))
+        .flat_map(|plate| plate.instances.iter().map(|(_, _, id)| *id))
         .max()
         .unwrap_or(0);
     let mut next_print_object_id = if request.is_list {
