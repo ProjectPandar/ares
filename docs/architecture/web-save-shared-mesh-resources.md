@@ -44,8 +44,6 @@ grouped. Existing cut-family scene saves and save-reload-slice tests stay green.
 
 - Texture-displacement paint remains outside scene storage (loader has no facet slots).
 - Parametric SVG/emboss/text payloads and unsupported cut sidecars keep their existing refusals.
-- The separate unit-conversion `Arc::make_mut` sharing issue recorded in
-  `assembled-shared-mesh-resources.md` is unchanged.
 
 ## Verification
 

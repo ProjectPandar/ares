@@ -36,12 +36,10 @@ list is built in project order in both branches, so the plan aligns with the wri
 
 Native `--convert-unit` mutates the shared `TriangleMesh` through its shared `shared_ptr`
 (`src/libslic3r/Model.cpp:1991-1997,3117-3125`): converted shared volumes keep one pointer and
-scale it once per volume iteration. Ares `project/domain/cli_transform/convert_unit.rs` currently
-uses `Arc::make_mut` per volume, which splits the shared geometry into distinct `Arc`s; it also
-already diverges from Native's shared-stats scaling order. A pointer-keyed sharing plan therefore
-does not share converted shared meshes, and a numeric-key plan cannot repair it because the
-geometry identity no longer matches. Unit conversion is left unchanged in this slice; it needs a
-separate fix in `convert_unit.rs` that preserves shared geometry mutation semantics.
+scale it once per volume iteration while later object checks see the updated shared stats. The
+pointer-preserving port is recorded in `unit-conversion-shared-meshes.md`; it replaces the
+per-volume `Arc::make_mut` split so converted shared meshes keep one `MeshGeometry` identity and
+share exported resources again.
 
 ## Other `mesh_sharing_key` readers
 
