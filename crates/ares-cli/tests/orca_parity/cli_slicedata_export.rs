@@ -16,6 +16,7 @@ const TWO_PLATES: &str = "tests/parity/custom-gcode-overview/two-plates.3mf";
 const TWO_OBJECT_MULTI_EXTRUDER: &str = "tests/parity/bbl-layer-object-labels/two-object.3mf";
 const TREE_SUPPORT_FIXTURE: &str = "tests/parity/mk4-tree-support-default-short-edge/default.3mf";
 const NORMAL_SUPPORT_FIXTURE: &str = "tests/parity/support-continuity/floating-indep0.3mf";
+const BOTTOM_FLOW_RATIO_FIXTURE: &str = "tests/parity/start-template-filament/file-indexed.3mf";
 
 type ExportCase = (
     &'static str,
@@ -317,3 +318,32 @@ mod transform_fixtures;
 mod transform_invalid_floats;
 #[path = "cli_transform_labels.rs"]
 mod transform_labels;
+
+#[test]
+fn slicedata_export_prebaked_bottom_flow_ratio_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    compare_direct_case(
+        &runner,
+        &Case {
+            name: "export-slicedata-bottom-flow-ratio",
+            fixture: BOTTOM_FLOW_RATIO_FIXTURE,
+            args: &[
+                "--debug",
+                "0",
+                "--export-slicedata",
+                "out/cache",
+                "--slice",
+                "1",
+                "--outputdir",
+                "out",
+                "saved.3mf",
+            ],
+            ares_prefix: &[],
+            exit: 0,
+            stderr: false,
+            prepare: &["out/cache"],
+        },
+    );
+}
