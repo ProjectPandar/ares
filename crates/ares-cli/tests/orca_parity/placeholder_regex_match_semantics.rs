@@ -56,7 +56,7 @@ fn regex_match_left_type_and_compile_errors_match_native() {
         "compile-failure",
         ";R={\"a\" =~ /(/}\nG90\nM83\n",
         |native, ares| {
-            assert_eq!(strip_boost_detail(&ares), strip_boost_detail(&native));
+            assert_eq!(strip_boost_detail(ares), strip_boost_detail(native));
         },
     );
 }
