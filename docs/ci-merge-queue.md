@@ -60,8 +60,9 @@ inspected without rerunning it:
   failure only): nextest `junit.xml`, `failed-tests.txt`, `collection-summary.txt`,
   and `artifacts/<binary>/<test>/` for failed tests only, collected by
   `bun scripts/ci/collect-parity-failure-artifacts.mjs`. Each test gets an isolated
-  artifact root; the copied payload is capped at 100 MiB per shard and files that
-  cross the cap are truncated and recorded in `collection-summary.txt`.
+  artifact root, which `scripts/ci/pin-runner.sh` removes as soon as the test passes;
+  the copied payload is capped at 100 MiB per shard and files that cross the cap are
+  truncated and recorded in `collection-summary.txt`.
 - `rust-nonparity-junit` and `rust-nonparity-artifacts` (7 days, failure only):
   nextest `junit.xml` with failed-test output plus the `enum.*` and
   `configdef-context.*` artifact directories.
