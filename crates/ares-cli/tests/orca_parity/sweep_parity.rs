@@ -218,6 +218,9 @@ mod painted_used_filament_extruders;
 #[path = "sweep_parity/mixed_sublayer_emitted_flow.rs"]
 mod mixed_sublayer_emitted_flow;
 
+#[path = "sweep_parity/travel_lift_band_restore.rs"]
+mod travel_lift_band_restore;
+
 #[path = "sweep_parity/lightning_off_origin_peak.rs"]
 mod lightning_off_origin_peak;
 
