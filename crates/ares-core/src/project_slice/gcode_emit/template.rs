@@ -156,6 +156,23 @@ fn compile_text(text: &str, text_offset: usize) -> Vec<TextSegment> {
     segments
 }
 
+/// `GCodeOutputStream::writeln` (`GCode.cpp:9123-9126`) decides the trailing
+/// newline from the full string, then `write(const std::string&)` passes
+/// `c_str()` to `strlen` (`:9112-9120`), truncating at the first NUL byte.
+pub(super) fn append_writeln(output: &mut Vec<u8>, gcode: &str) {
+    if gcode.is_empty() {
+        return;
+    }
+    if let Some(nul) = gcode.as_bytes().iter().position(|&byte| byte == 0) {
+        output.extend_from_slice(&gcode.as_bytes()[..nul]);
+        return;
+    }
+    output.extend_from_slice(gcode.as_bytes());
+    if !gcode.ends_with('\n') {
+        output.push(b'\n');
+    }
+}
+
 pub(super) fn render(
     template: &str,
     config: &mut Config,
