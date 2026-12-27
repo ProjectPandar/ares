@@ -98,6 +98,8 @@ compute_tag() {
           tools/chain-probe/clone-selection.cpp \
           tools/chain-probe/clone-selection.patch \
           tools/chain-probe/clone-selection-fixture.py \
+          tools/chain-probe/gcode-thumbnails.nix \
+          tools/chain-probe/gcode-thumbnails.cpp \
           tools/chain-probe/procgcode.patch \
           tools/chain-probe/procgcode-dynamics.patch \
           scripts/ci/fetch-orca-appimage.sh \
@@ -178,7 +180,7 @@ spec = json.loads(Path(variants_path).read_text())
 
 roots = []
 for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
-            "segment-colors", "preset-select", "three-mf-import", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "align-to-plate", "align-to-plate-seeded", "printable-auto-drop", "printable-auto-drop-seeded", "clone-selection", "clone-selection-seeded",
+            "segment-colors", "preset-select", "three-mf-import", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "align-to-plate", "align-to-plate-seeded", "printable-auto-drop", "printable-auto-drop-seeded", "clone-selection", "clone-selection-seeded", "gcode-thumbnails",
             "gdb", "patchelf", "glibcLocales"):
     if key in spec["variants"]:
         roots.append(spec["variants"][key])
@@ -277,6 +279,11 @@ for key, store_path in sorted(spec["variants"].items()):
             raise SystemExit(f"{label} observer source pin does not match {orca_ref}")
         checksums[f"{store_path}/bin/{dirname}"] = sha256_file(probe)
         checksums[f"{store_path}/share/{dirname}/source-pin"] = sha256_file(pin)
+    if key == "gcode-thumbnails":
+        probe = base / "bin/gcode-thumbnail-observer"
+        if not probe.is_file() or not os.access(probe, os.X_OK):
+            raise SystemExit(f"incomplete gcode-thumbnails observer package: {base}")
+        checksums[f"{store_path}/bin/gcode-thumbnail-observer"] = sha256_file(probe)
     if key == "cut-groove":
         probe = base / "bin/cut-groove"
         support = base / "share/cut-groove"
