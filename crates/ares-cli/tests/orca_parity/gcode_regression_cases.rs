@@ -275,3 +275,6 @@ mod multiline_expansion_float_narrowing;
 
 #[path = "mixed_gradient_collapsed_layer.rs"]
 mod mixed_gradient_collapsed_layer;
+
+#[path = "scarf_interpolation_lerp.rs"]
+mod scarf_interpolation_lerp;
