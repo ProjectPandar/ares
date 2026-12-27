@@ -1,7 +1,4 @@
-use super::super::{
-    SavedPlate,
-    package::{plate_options, plate_record},
-};
+use super::super::{SavedPlate, package::plate_record};
 use crate::project::{compute_colum_count, plate_bounds, plate_origin_at};
 
 /// The plate's own filament maps as stored (bbs_3mf.cpp:8512-8534): emitted only
@@ -41,32 +38,9 @@ pub(super) fn saved_plates(project: &crate::Project) -> Option<Vec<SavedPlate>> 
     let settings_plates = &project.documents().model_settings.plates;
     let mut plates = Vec::with_capacity(project.plates().len());
     for plate in project.plates() {
-        let metadata = plate_record(settings_plates, plate.id());
-        plates.push(SavedPlate {
-            instances: Vec::new(),
-            bed_type: metadata.and_then(|plate| plate_bed_type(&plate.metadata)),
-            maps: metadata
-                .map(|p| plate_maps(&p.metadata))
-                .unwrap_or_default(),
-            name: metadata
-                .and_then(|plate| {
-                    plate
-                        .metadata
-                        .iter()
-                        .rev()
-                        .find(|item| item.key == "plater_name")
-                        .map(|item| item.value.clone())
-                })
-                .unwrap_or_default(),
-            locked: metadata
-                .is_some_and(|plate| crate::project::plate_config::own_locked(&plate.metadata)),
-            options: metadata
-                .map(|p| plate_options(&p.metadata))
-                .unwrap_or_default(),
-            map_mode: crate::project::plate_config::own_map_mode(
-                metadata.map_or(&[], |plate| plate.metadata.as_slice()),
-            ),
-        });
+        let metadata = plate_record(settings_plates, plate.id())
+            .map_or(&[][..], |record| record.metadata.as_slice());
+        plates.push(SavedPlate::from_metadata(Vec::new(), metadata));
     }
     assign_geometric(project, &mut plates);
     Some(plates)
@@ -177,22 +151,4 @@ fn instance_bbox(
         }
     }
     bounds
-}
-
-/// A present plate `bed_type` key is stored as `curr_bed_type` at import
-/// (bbs_3mf.cpp:4643-4646, Cool Plate when unparseable) and written back
-/// only where that option exists (:8446-8449).
-fn plate_bed_type(metadata: &[crate::project::model_settings::Metadata]) -> Option<String> {
-    metadata
-        .iter()
-        .rev()
-        .find_map(|item| match item.key.as_str() {
-            "bed_type" => Some(
-                crate::project::plate_config::parse_bed_type(&item.value)
-                    .unwrap_or(crate::ProjectBedType::CoolPlate)
-                    .as_str()
-                    .to_owned(),
-            ),
-            _ => None,
-        })
 }
