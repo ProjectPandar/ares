@@ -57,6 +57,28 @@ fn closing_brace_inside_one_of_regex_quantifier_and_if_directive() {
     });
 }
 
+#[test]
+fn directive_keywords_inside_placeholder_string_literals_are_literal_text() {
+    let start = concat!(
+        ";A={\"{if true}A{endif}\"}\n",
+        ";B={\"{else}\"}\n",
+        ";C={\"{endif}\"}\n",
+        ";D={\"{if false}X{endif}\"}\n",
+        "{if true}",
+        "{ \"{else}\" }",
+        "Y",
+        "{else}N{endif}\n",
+        "G90\nM83\n",
+    );
+    compare(start_project(start), "brace-directive-literal-", |gcode| {
+        assert!(gcode.contains("\n;A={if true}A{endif}\n"));
+        assert!(gcode.contains("\n;B={else}\n"));
+        assert!(gcode.contains("\n;C={endif}\n"));
+        assert!(gcode.contains("\n;D={if false}X{endif}\n"));
+        assert!(gcode.contains("\n{else}Y\n"));
+    });
+}
+
 fn start_project(start: &str) -> Vec<u8> {
     rewrite(CONTROL, |config| {
         config["machine_start_gcode"] = json!(start);
