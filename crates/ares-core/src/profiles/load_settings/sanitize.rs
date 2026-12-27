@@ -136,17 +136,22 @@ pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, S
                 invalid_json_types.push(key);
             }
             RawConfigValue::List(items) => {
-                let mut target_key = key.clone();
+                let mut lookup_key = key.clone();
                 let mut ignored = String::new();
-                crate::options::legacy::handle_legacy(&mut target_key, &mut ignored);
-                if target_key.is_empty() {
+                crate::options::legacy::handle_legacy_scalar(&mut lookup_key, &mut ignored);
+                if lookup_key.is_empty() {
                     continue;
                 }
                 if !valid_str_arr(&items) {
                     invalid_json_array = Some(key);
                     break;
                 }
-                fields.insert(target_key, RawConfigValue::List(items));
+                let Some((target_key, value)) =
+                    crate::project::raw_settings::normalize_legacy_array(key, items)
+                else {
+                    continue;
+                };
+                fields.insert(target_key, value);
             }
             RawConfigValue::Text(text) => {
                 if key == "support_type" && text == "hybrid(auto)" {
