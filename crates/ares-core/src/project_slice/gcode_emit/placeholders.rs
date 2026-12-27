@@ -295,13 +295,25 @@ fn insert_runtime_placeholders(
     if let Some(value) = config.get("nozzle_temperature").cloned() {
         config.insert("temperature", value);
     }
-    let has_tpu = config
-        .get("filament_type")
-        .is_some_and(|value| value.iter_list().any(|item| item.as_string() == "TPU"));
+    let filament_types = &traversal.resolved.views.full.filament.gcode.filament_type.0;
+    let has_tpu = traversal
+        .resolved
+        .slice_first_layer_filaments
+        .iter()
+        .any(|&idx| {
+            crate::options::vector_at::str_def(filament_types, idx, "filament_type") == "TPU"
+        });
     config.insert("has_tpu_in_first_layer", Value::option_bool(has_tpu));
-    let all_bbl = config.get("filament_vendor").is_some_and(|value| {
-        let mut vendors = value.iter_list();
-        vendors.clone().next().is_some() && vendors.all(|vendor| vendor.as_string() == "Bambu Lab")
+    let vendors = &traversal
+        .resolved
+        .views
+        .full
+        .filament
+        .gcode
+        .filament_vendor
+        .0;
+    let all_bbl = traversal.resolved.slice_used_filaments.iter().all(|&idx| {
+        crate::options::vector_at::str_def(vendors, idx, "filament_vendor") == "Bambu Lab"
     });
     config.insert("is_all_bbl_filament", Value::option_bool(all_bbl));
     // `GCode.cpp:2729-2743,2871` + `ToolOrdering::cal_max_additional_fan`

@@ -278,6 +278,8 @@ fn resolve_with_observer(
         process_nozzle_assignments: None,
         manual_nozzle_maps: None,
         published_maps: None,
+        slice_used_filaments: Vec::new(),
+        slice_first_layer_filaments: Vec::new(),
         process_variant_indices,
         logical_filament_count: first_validated.logical_filament_count,
         shrinkage_z: compensation.1,

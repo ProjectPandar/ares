@@ -13,6 +13,8 @@ pub(crate) struct BoundedResolvedProjectConfig {
     pub(crate) manual_nozzle_maps: Option<ManualNozzleMaps>,
     /// Grouping result maps when the config write-back is intentionally skipped.
     pub(crate) published_maps: Option<ManualNozzleMaps>,
+    pub(crate) slice_used_filaments: Vec<usize>,
+    pub(crate) slice_first_layer_filaments: Vec<usize>,
     pub(crate) process_variant_indices: Vec<usize>,
     pub(crate) logical_filament_count: usize,
     pub(crate) shrinkage_z: f64,

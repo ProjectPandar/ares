@@ -110,11 +110,13 @@ fn uses_tpu(settings: &ProjectSettings, used: &[usize]) -> bool {
 pub(super) fn apply(
     checkpoint: &mut ProjectSettings,
     input: Input<'_>,
-    layers: &[LayerTools],
-    geometry: Vec<BTreeSet<usize>>,
-    config: DynamicPrintConfig,
-    planned: Option<DynamicOrder>,
-    sequential_multi_object: bool,
+    (layers, geometry, config, planned, sequential_multi_object): (
+        &[LayerTools],
+        Vec<BTreeSet<usize>>,
+        DynamicPrintConfig,
+        Option<DynamicOrder>,
+        bool,
+    ),
 ) -> Result<Applied, SliceError> {
     apply_with(
         checkpoint,

@@ -195,11 +195,13 @@ fn apply_automatic(
                 // (OrcaSlicer.cpp:6937–6969, FilamentGroupUtils.cpp:106–155).
                 filaments_by_head: &[],
             },
-            grouping_layers,
-            geometry,
-            config,
-            Some(planned.order),
-            sequential_multi_object,
+            (
+                grouping_layers,
+                geometry,
+                config,
+                Some(planned.order),
+                sequential_multi_object,
+            ),
         )?
     } else {
         filament_group::apply(
@@ -211,11 +213,13 @@ fn apply_automatic(
                 is_bbl: context.is_bbl,
                 filaments_by_head: &[],
             },
-            grouping_layers,
-            geometry,
-            config,
-            None,
-            sequential_multi_object,
+            (
+                grouping_layers,
+                geometry,
+                config,
+                None,
+                sequential_multi_object,
+            ),
         )?
     };
     result.nozzle_groups = Some(applied.groups);

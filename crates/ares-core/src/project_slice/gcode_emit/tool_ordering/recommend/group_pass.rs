@@ -82,13 +82,9 @@ pub(super) fn run(
         (manual_group.is_some(), automatic),
     )?;
     let sequential = current.process.print.print_sequence == ProcessPrintSequence::ByObject;
-    let tpu_split_candidate = manual_group.is_none()
-        && !context.multiple_nozzles
-        && filament_map_recommend::used_tpu_map(current, &used, context.is_bbl).is_some();
-    let sequential_layers = (!regroup
-        && (automatic || tpu_split_candidate)
-        && sequential
-        && traversal.objects.len() > 1)
+    // Print.cpp:3683-3695 feeds the early grouping with each object's own
+    // constructor layers, including per-object dontcare resolution.
+    let sequential_layers = (!regroup && sequential && traversal.objects.len() > 1)
         .then(|| {
             super::sequential_filament_layers(
                 traversal,

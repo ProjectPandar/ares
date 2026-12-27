@@ -1,5 +1,3 @@
-use std::borrow::Cow;
-
 use super::super::perimeters::classic::traversal::PreparedPostClassicTraversal;
 
 const GENERATOR_BANNER: &str = concat!(
@@ -47,8 +45,6 @@ pub(super) fn append_header(
             .filament_diameter
             .0,
     );
-    let by_object = traversal.resolved.views.full.process.print.print_sequence
-        == crate::ProcessPrintSequence::ByObject;
     output.extend_from_slice(b"; HEADER_BLOCK_START\n");
     output.extend_from_slice(GENERATOR_BANNER.as_bytes());
     let tags = super::tags::Tags::of(traversal);
@@ -72,12 +68,8 @@ pub(super) fn append_header(
     output.extend_from_slice(format!("; filament_density: {density}\n").as_bytes());
     output.extend_from_slice(format!("; filament_diameter: {diameter}\n").as_bytes());
     output.extend_from_slice(format!("; max_z_height: {max_z:.2}\n").as_bytes());
-    // `Print.cpp:3670–3696,3813`: sequential headers use slot order; by-layer
-    // headers retain the tool ordering, including its priming order.
-    let mut filaments = Cow::Borrowed(schedule.tool_ordering.all_extruders());
-    if by_object && !filaments.is_sorted() {
-        filaments.to_mut().sort_unstable();
-    }
+    // `Print.cpp:3670–3696,3813`: header lists the published slice-used set.
+    let filaments = &traversal.resolved.slice_used_filaments;
     output.extend_from_slice(b"; filament: ");
     for (index, filament) in filaments.iter().enumerate() {
         if index != 0 {

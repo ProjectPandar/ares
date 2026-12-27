@@ -30,6 +30,42 @@ pub(super) fn model_order(
     order
 }
 
+/// Print.cpp:3683–3696: unsorted per-object constructor layers supply the
+/// sorted unique print-wide and first-layer filament lists.
+pub(in crate::project_slice::gcode_emit) fn slice_used_filaments(
+    traversal: &PreparedPostClassicTraversal,
+    objects: &[Vec<OrderedExtrusionLayer>],
+    support: &[Vec<InstalledSupportLayer>],
+    (brims, instances): (&[Option<BeltBrimPlan>], &[Vec<Instance>]),
+) -> Result<(Vec<usize>, Vec<usize>), crate::SliceError> {
+    let mut used = Vec::new();
+    let mut first = Vec::new();
+    for object in model_order(traversal, instances, objects.len()) {
+        let layers = collect_layers(
+            traversal,
+            objects,
+            support,
+            brims,
+            OrderingScope::Object {
+                object,
+                seed_extruder: None,
+            },
+        )?
+        .layers;
+        if let Some(layer) = layers.first() {
+            first.extend(layer.extruders.iter().copied());
+        }
+        for layer in &layers {
+            used.extend(layer.extruders.iter().copied());
+        }
+    }
+    used.sort_unstable();
+    used.dedup();
+    first.sort_unstable();
+    first.dedup();
+    Ok((used, first))
+}
+
 /// GCode.cpp:4640–4663 seeds each object's ordering with the last printing tool.
 pub(in crate::project_slice::gcode_emit) fn build(
     traversal: &PreparedPostClassicTraversal,
