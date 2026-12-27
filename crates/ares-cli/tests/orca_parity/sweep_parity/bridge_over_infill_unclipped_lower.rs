@@ -27,7 +27,8 @@ fn bridge_over_infill_uses_unclipped_lower_layer_polygons() {
     let process_path = root.join("process.json");
     fs::write(&process_path, serde_json::to_vec(&process).unwrap()).unwrap();
     let settings = format!("{};{}", presets[0], process_path.display());
-    let model = repo_root().join("OrcaSlicer/resources/calib/input_shaping/ringing_tower.drc");
+    let model =
+        repo_root().join("tests/parity/bridge-over-infill-unclipped-lower/ringing_tower.drc");
     let argv = [
         "--slice".into(),
         "0".into(),
