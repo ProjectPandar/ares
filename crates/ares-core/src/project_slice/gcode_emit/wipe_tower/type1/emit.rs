@@ -159,6 +159,7 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
             Value::option_bool(wipe_avoid_perimeter),
         );
         change = templates::render(state, "change_filament_gcode", source, tool, &mut config);
+        change = super::super::super::wrap_custom_gcode_for_fan_mover(settings, change);
         change.push_str(";_FORCE_RESUME_FAN_SPEED\n");
         state.positioned = false;
         if let Some(z) = timelapse::last_motion_z(&change) {
