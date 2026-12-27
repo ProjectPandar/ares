@@ -10,15 +10,11 @@ pub(crate) enum XmlRole {
     ModelSettings,
     LayerConfigRanges,
     CutInformation,
-    SliceInfo,
 }
 
 impl XmlRole {
     pub(super) fn uses_expat_buffer(self) -> bool {
-        matches!(
-            self,
-            Self::Relationships | Self::ModelSettings | Self::SliceInfo
-        )
+        matches!(self, Self::Relationships | Self::ModelSettings)
     }
 
     pub(super) fn name(self) -> &'static str {
@@ -28,7 +24,6 @@ impl XmlRole {
             Self::ModelSettings => "model settings",
             Self::LayerConfigRanges => "layer configuration ranges",
             Self::CutInformation => "cut information",
-            Self::SliceInfo => "slice info",
         }
     }
 
@@ -37,7 +32,7 @@ impl XmlRole {
             Self::Relationships => b"Relationships",
             Self::Model => b"model",
             Self::LayerConfigRanges | Self::CutInformation => b"objects",
-            Self::ModelSettings | Self::SliceInfo => b"config",
+            Self::ModelSettings => b"config",
         }
     }
 
@@ -45,10 +40,7 @@ impl XmlRole {
         match self {
             Self::Relationships => Some(RELATIONSHIPS_NAMESPACE),
             Self::Model => Some(MODEL_NAMESPACE),
-            Self::ModelSettings
-            | Self::LayerConfigRanges
-            | Self::CutInformation
-            | Self::SliceInfo => None,
+            Self::ModelSettings | Self::LayerConfigRanges | Self::CutInformation => None,
         }
     }
 }
