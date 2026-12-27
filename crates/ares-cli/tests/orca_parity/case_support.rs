@@ -364,3 +364,6 @@ mod auto_brim_first_instance_height;
 
 #[path = "pressure_equalizer_real_geometry.rs"]
 mod pressure_equalizer_real_geometry;
+
+#[path = "pressure_equalizer_parser.rs"]
+mod pressure_equalizer_parser;
