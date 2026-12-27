@@ -211,6 +211,13 @@ pub(crate) fn sources_for_slice(
             && let Some(kind) = kind
             && kind != "filament"
         {
+            if super::typed_user_inherited(file.json) {
+                return Err(super::user_preset_not_found(
+                    #[cfg(target_os = "linux")]
+                    output,
+                    file.label,
+                ));
+            }
             if let Some(log) = log.as_deref_mut() {
                 log.unknown_config_type_in_filaments(&kind, file.label);
             }

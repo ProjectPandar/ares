@@ -39,6 +39,37 @@ impl ReadPresetFile {
     }
 }
 
+/// `OrcaSlicer.cpp:2226-2245`: a typed User file with a nonempty `inherits`
+/// resolves against its JSON type's collection, which does not contain the
+/// directory-loaded file when the types disagree.
+pub(super) fn typed_user_inherited(json: &str) -> bool {
+    let Ok(value) = ares_core::parse_preset_json(json) else {
+        return false;
+    };
+    let user = value
+        .get("from")
+        .and_then(|value| value.as_str())
+        .is_some_and(|from| matches!(from, "User" | "user"));
+    let inherits = value
+        .get("inherits")
+        .and_then(|value| value.as_str())
+        .is_some_and(|name| !name.is_empty());
+    user && inherits
+}
+
+pub(super) fn user_preset_not_found(
+    #[cfg(target_os = "linux")] report: &std::path::Path,
+    label: &str,
+) -> crate::failure::CliFailure {
+    crate::failure::CliFailure::config_file_error(
+        #[cfg(target_os = "linux")]
+        report,
+        format!(
+            "operator(): can not resolve preset {label}: Preset was not found in the loaded bundle\n"
+        ),
+    )
+}
+
 pub(crate) fn as_load_settings_files(files: &[ReadPresetFile]) -> Vec<LoadSettingsFile<'_>> {
     files
         .iter()

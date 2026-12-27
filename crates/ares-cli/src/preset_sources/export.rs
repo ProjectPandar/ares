@@ -183,6 +183,13 @@ fn check_filament_type(
     if kind == "filament" {
         return Ok(());
     }
+    if super::typed_user_inherited(json) {
+        return Err(super::user_preset_not_found(
+            #[cfg(target_os = "linux")]
+            ctx.report,
+            label,
+        ));
+    }
     if let Some(log) = ctx.log.as_deref_mut() {
         log.unknown_config_type_in_filaments(kind, label);
     }
