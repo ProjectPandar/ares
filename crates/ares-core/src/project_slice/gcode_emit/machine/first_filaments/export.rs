@@ -23,6 +23,10 @@ impl InitialFilaments {
         ] {
             config.insert(name, value::Value::Integer(id));
         }
+        config.insert(
+            "max_additional_fan",
+            value::Value::number(self.max_additional_fan()),
+        );
         if let Some(used) = &self.used_extruders {
             config.insert("is_extruder_used", used.clone());
         }

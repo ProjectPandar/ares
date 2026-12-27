@@ -138,6 +138,43 @@ impl ToolOrdering {
         &self.all_extruders
     }
 
+    /// `ToolOrdering::cal_max_additional_fan` (`ToolOrdering.cpp:1314-1333`):
+    /// maximum fan value over used layer-tool filaments, using
+    /// `filament_self_index` columns when the config holds one value per
+    /// extruder variant.
+    pub(super) fn cal_max_additional_fan(&self, settings: &crate::ProjectSettings) -> f64 {
+        let mut used = self
+            .layers
+            .iter()
+            .flat_map(|layer| layer.extruders.iter().copied())
+            .collect::<Vec<_>>();
+        used.sort_unstable();
+        used.dedup();
+        let Some(&last) = used.last() else {
+            return 0.0;
+        };
+        let fans = &settings.filament.print.additional_cooling_fan_speed.0;
+        let self_index = &settings.project.preset.filament_self_index.0;
+        let columns = fans.len().max(last + 1);
+        let mut max_fan = 0.0_f64;
+        for column in 0..columns {
+            let filament = if self_index.len() == columns {
+                self_index[column].0.wrapping_sub(1)
+            } else {
+                column as i32
+            };
+            if filament < 0 || !used.contains(&(filament as usize)) {
+                continue;
+            }
+            let value = fans
+                .get(column)
+                .or_else(|| fans.first())
+                .map_or(0, |value| value.0);
+            max_fan = max_fan.max(f64::from(value));
+        }
+        max_fan
+    }
+
     pub(super) fn is_last_extrusion_layer(&self, print_z: f64, extruder_id: usize) -> bool {
         self.last_layer_per_extruder
             .get(extruder_id)

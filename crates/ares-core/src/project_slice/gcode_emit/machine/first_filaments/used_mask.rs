@@ -25,7 +25,6 @@ pub(super) fn resolve(
         ProcessPrintSequence::ByObject
             if !settings.printer.gcode.is_imex.0
                 && !settings.printer.remaining.belt_printer.0
-                && schedule.tower.is_none()
                 && !requests_dynamic_ordering(traversal) =>
         {
             prescan = last_prescan_ordering(traversal, prepared, schedule)?;

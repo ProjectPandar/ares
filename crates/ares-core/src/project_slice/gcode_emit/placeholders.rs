@@ -223,26 +223,6 @@ fn insert_runtime_placeholders(
         config.insert(name, first.clone());
     }
     config.insert("num_extruders", Value::Integer(extruder_count as i64));
-    let used = crate::project_slice::extruders::collect_print_object_filaments(
-        traversal.project.objects(),
-        &traversal.resolved.objects,
-        traversal.resolved.logical_filament_count,
-    )
-    .into_iter()
-    .collect::<std::collections::BTreeSet<_>>();
-    let usage_len = config
-        .get("filament_diameter")
-        .map(|value| value.iter_list().count())
-        .unwrap_or(0)
-        .max(64);
-    config.insert(
-        "is_extruder_used",
-        Value::List(
-            (0..usage_len)
-                .map(|index| Value::option_bool(used.contains(&index)))
-                .collect(),
-        ),
-    );
     config.insert("has_wipe_tower", Value::option_bool(false));
     super::wipe_tower::insert_wait_position(config, None);
     config.insert(
@@ -308,19 +288,6 @@ fn insert_runtime_placeholders(
         vendors.clone().next().is_some() && vendors.all(|vendor| vendor.as_string() == "Bambu Lab")
     });
     config.insert("is_all_bbl_filament", Value::option_bool(all_bbl));
-    // `GCode.cpp:2729-2743,2871` + `ToolOrdering::cal_max_additional_fan`
-    // (`ToolOrdering.cpp:983-996`): maximum `additional_cooling_fan_speed`
-    // over the filaments used on any layer. Registered as a FLOAT
-    // placeholder (upstream stores `float`).
-    if let Some(value) = config.get("additional_cooling_fan_speed") {
-        let max_fan = value
-            .iter_list()
-            .enumerate()
-            .filter(|(index, _)| used.contains(index))
-            .filter_map(|(_, item)| item.as_number())
-            .fold(0.0_f64, f64::max);
-        config.insert("max_additional_fan", Value::number(max_fan));
-    }
 }
 
 /// Bed-type vector aliases (`GCode.cpp:3991-4003`). The scalar is installed

@@ -40,6 +40,7 @@ pub(in crate::project_slice::gcode_emit) struct InitialFilaments {
     nozzle_ids: Vec<i64>,
     unmapped_nozzle: i64,
     total_toolchanges: usize,
+    max_additional_fan: f64,
     used_extruders: Option<value::Value>,
 }
 
@@ -81,6 +82,10 @@ impl InitialFilaments {
 
     pub(in crate::project_slice::gcode_emit) fn non_support(&self) -> usize {
         self.non_support
+    }
+
+    pub(in crate::project_slice::gcode_emit) fn max_additional_fan(&self) -> f64 {
+        self.max_additional_fan
     }
 
     pub(in crate::project_slice::gcode_emit) fn extruder_id(&self, filament: usize) -> i64 {
@@ -330,6 +335,17 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
         0,
     );
     let initial_nozzle_temperature = super::initial_layer_nozzle_temperature(settings, initial_fi);
+    let max_additional_fan = if settings.process.print.print_sequence
+        == ProcessPrintSequence::ByObject
+        && !scoped_orderings.is_empty()
+    {
+        scoped_orderings
+            .iter()
+            .map(|ordering| ordering.cal_max_additional_fan(settings))
+            .fold(0.0, f64::max)
+    } else {
+        ordering.cal_max_additional_fan(settings)
+    };
     Ok(InitialFilaments {
         initial,
         initial_bed_temperature,
@@ -355,6 +371,7 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
             (!no_group_result).then_some(&ordering.nozzle_groups),
             volume_group_ids.into_iter(),
         ),
+        max_additional_fan,
         used_extruders: used_mask::resolve(traversal, prepared, schedule)?,
         // Sequential upstream leaves the global Print tool ordering empty.
         total_toolchanges: match settings.process.print.print_sequence {

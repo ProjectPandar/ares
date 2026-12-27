@@ -25,6 +25,7 @@ pub(super) fn render(
         ),
     )
     .map_err(|error| error.to_string())?;
+    state.initial_filaments.insert(&mut config);
     let project = &traversal.project;
     let plate = project.current_plate_index();
     config.insert(
