@@ -70,10 +70,15 @@ impl<'de> Deserialize<'de> for ModelSettings {
     {
         let wire = ModelSettingsWire::deserialize(deserializer)?;
         let mut settings = Self::default();
+        let mut plates = BTreeMap::new();
         for child in wire.children {
             match child {
                 ConfigChild::Object(object) => settings.objects.push(*object),
-                ConfigChild::Plate(plate) => settings.plates.push(*plate),
+                // `bbs_3mf.cpp:4969`: `m_plater_data.emplace(plate_index, plate)` keeps
+                // the first `<plate>` for a duplicate `plater_id` in ascending ID order.
+                ConfigChild::Plate(plate) => {
+                    plates.entry(plate_id(&plate)).or_insert(*plate);
+                }
                 ConfigChild::Assemble(assemble) => match &mut settings.assemble {
                     Some(existing) => existing.items.extend(assemble.items),
                     None => settings.assemble = Some(assemble),
@@ -81,8 +86,28 @@ impl<'de> Deserialize<'de> for ModelSettings {
                 ConfigChild::Other => {}
             }
         }
+        settings.plates = plates.into_values().collect();
         Ok(settings)
     }
+}
+
+/// `bbs_3mf.hpp:87`, `bbs_3mf.cpp:4630-4633`: default `-1`, otherwise C `atoi(value)`.
+pub(crate) fn plate_id(plate: &PlateSettings) -> i32 {
+    let Some(value) = plate
+        .metadata
+        .iter()
+        .rfind(|entry| entry.key == "plater_id")
+        .map(|entry| entry.value.as_str())
+    else {
+        return -1;
+    };
+    let text = value.trim_ascii_start();
+    let sign = number_sign_len(text);
+    let end = sign + decimal_digits(&text[sign..]);
+    if end == sign {
+        return 0;
+    }
+    text[..end].parse().unwrap_or_default()
 }
 
 impl ModelSettings {
