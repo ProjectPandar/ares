@@ -271,3 +271,6 @@ mod placeholder_regex_match_semantics;
 
 #[path = "placeholder_regex_replace_errors.rs"]
 mod placeholder_regex_replace_errors;
+
+#[path = "placeholder_regex_engine_differences.rs"]
+mod placeholder_regex_engine_differences;
