@@ -18,9 +18,15 @@ pub(crate) fn read(input: &[u8], filename: &str) -> Result<ProjectVolume, SliceE
     let mut triangles = triangles(&mesh, positions, vertices.len())?;
     // TriangleMesh.cpp:1479-1496 flips negative-volume meshes.
     super::indexed_winding::flip_if_negative(&vertices, &mut triangles, |index| index as usize);
-    Ok(ProjectVolume::indexed_model_part(
-        vertices, triangles, filename, 0,
-    ))
+    // Format/DRC.cpp:95-118, Model.cpp:2793-2808, TriangleMesh.cpp:353-363:
+    // `TriangleMesh(its)` caches `m_stats.volume` on raw decoded vertices
+    // before centering shifts them by `-center` (det = 1).
+    let pre_center_volume = crate::its_volume::its_volume(&vertices, triangles.iter().copied());
+    let mut volume = ProjectVolume::indexed_model_part(vertices, triangles, filename, 0);
+    volume.set_stats_volume(pre_center_volume);
+    let matrix = volume.transform().to_column_major();
+    volume.source_provenance.offset = [Some(matrix[12]), Some(matrix[13]), Some(matrix[14])];
+    Ok(volume)
 }
 
 fn positions(mesh: &Mesh) -> Result<&PointAttribute, SliceError> {

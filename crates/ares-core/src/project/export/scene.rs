@@ -48,7 +48,7 @@ pub(crate) fn write(
         .iter()
         .enumerate()
         .map(|(index, object)| {
-            if object.name().contains(['/', '\\', '\0']) {
+            if object.name().contains(['/', '\0']) {
                 return Err(invalid("object name cannot be used as a 3MF member name"));
             }
             let settings = docs
