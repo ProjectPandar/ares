@@ -153,6 +153,7 @@ impl ReadPresetFile {
         };
         Ok(Self {
             label: label.to_owned(),
+            original_json: json.clone(),
             json,
             source_identity,
         })
@@ -295,6 +296,8 @@ fn sanitize_read_file(
     }
     if !sanitized.root_non_object {
         file.json = sanitized.json;
+    } else {
+        file.json = json.to_owned();
     }
     Ok(sanitized.substitutions)
 }

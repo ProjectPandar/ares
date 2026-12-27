@@ -53,6 +53,25 @@ pub(crate) fn deserialize_preset_config_for_profile<T: DeserializeOwned>(
     })
 }
 
+pub(crate) fn deserialize_legacy_normalized_preset_config(
+    input: RawConfigValue,
+    file: &str,
+) -> Result<super::ProjectSettingsBuilder, SliceError> {
+    let values = decode_preset_values(input, file)?;
+    crate::options::project_deserialize::deserialize_legacy_normalized_config_map(
+        RawConfigValue::Object(values),
+    )
+    .map_err(|error| {
+        SliceError::InvalidPresetFile(crate::PresetFileFailure::PresetOption(
+            crate::PresetOptionFailure {
+                key: String::new(),
+                file: file.to_owned(),
+                error: crate::options::LexicalError::Invalid(error),
+            },
+        ))
+    })
+}
+
 /// `Config.cpp:875-1180`: validate every known option value at user preset file load
 /// so one malformed user file is discarded instead of aborting directory loading.
 pub(crate) fn validate_preset_values(

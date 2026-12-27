@@ -121,5 +121,6 @@ pub(super) fn binding_document(
         }
     }
     document.fields = raw.into_entries();
+    document.legacy_normalized = true;
     Ok(document)
 }

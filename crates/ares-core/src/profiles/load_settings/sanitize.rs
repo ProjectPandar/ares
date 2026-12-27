@@ -67,7 +67,7 @@ fn legacy_preset_field(
     };
     let mut target_key = key.clone();
     let mut target_text = text.clone();
-    crate::options::legacy::handle_legacy(&mut target_key, &mut target_text);
+    crate::options::legacy::handle_legacy_scalar(&mut target_key, &mut target_text);
     if target_key == key && target_text == *text {
         return Some((key, value));
     }

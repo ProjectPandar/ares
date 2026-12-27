@@ -110,14 +110,14 @@ impl ProfileFragment {
             .map_err(SliceError::InvalidInput)?;
         // OrcaSlicer.cpp::load_config_file loads into an empty DynamicPrintConfig;
         // collection defaults belong to resolved presets, not flattened files.
-        Self::from_catalog_values(values, BTreeMap::new(), false, None, "")
+        Self::from_catalog_values(values, BTreeMap::new(), (false, false), None, "")
             .map(|(profile, _)| profile)
     }
 
     pub(super) fn from_catalog_values(
         mut input: BTreeMap<String, crate::project::raw_settings::RawConfigValue>,
         mut defaults: BTreeMap<String, crate::project::raw_settings::RawConfigValue>,
-        preserve_default_thumbnails: bool,
+        (preserve_default_thumbnails, legacy_normalized): (bool, bool),
         cli_overlay: Option<&mut CliPresetOverlay>,
         file: &str,
     ) -> Result<(Self, ProjectRuntimeOptionsBuilder), SliceError> {
@@ -158,9 +158,15 @@ impl ProfileFragment {
         let input = crate::project::raw_settings::RawConfigValue::Object(input);
         // Config.cpp's preset loader uses the same typed legacy normalization as
         // project loading, before parent/child overlay; keep absence as absence.
-        let builder = crate::options::json_deserialize::deserialize_preset_config_for_profile::<
-            ProjectSettingsBuilder,
-        >(input, file)
+        let builder = if legacy_normalized {
+            crate::options::json_deserialize::deserialize_legacy_normalized_preset_config(
+                input, file,
+            )
+        } else {
+            crate::options::json_deserialize::deserialize_preset_config_for_profile::<
+                ProjectSettingsBuilder,
+            >(input, file)
+        }
         .map_err(|error| match error {
             SliceError::PresetScalarOverflow(_) | SliceError::InvalidPresetFile(_) => error,
             SliceError::InvalidInput(reason) => SliceError::InvalidPresetFile(
