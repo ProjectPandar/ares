@@ -11,6 +11,9 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::{OrcaRunner, golden, runner::stages};
 
+#[path = "cooling_config_index/cooling_fan_speed.rs"]
+mod cooling_fan_speed;
+
 const BASE_TWO_FILAMENT: &[u8] =
     include_bytes!("../../../../tests/parity/startup-fan-initial-tool/aux-on-both-open.3mf");
 
