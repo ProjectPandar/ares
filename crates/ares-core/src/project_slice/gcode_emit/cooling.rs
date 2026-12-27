@@ -227,7 +227,7 @@ impl CoolingState {
         let part_speed = self
             .ramp_for(tool, layer_index)
             .speed_for_layer_time(layer_index, Some(f64::from(layer_time)))
-            .unwrap_or(0);
+            .unwrap_or(0.0) as u8;
         let mut replacement =
             if self.part_speed != Some(part_speed) || self.current_part_speed != Some(part_speed) {
                 let speed = clamped_part_speed(part_speed, self.part_cooling_fan_min_pwm);
@@ -275,7 +275,7 @@ impl CoolingState {
         self.part_speed = Some(
             self.ramp_for(end_tool, layer_index)
                 .speed_for_layer_time(layer_index, Some(f64::from(layer_time)))
-                .unwrap_or(0),
+                .unwrap_or(0.0) as u8,
         );
     }
 

@@ -61,9 +61,9 @@ impl PartCoolingFanRamp {
         self,
         layer_index: usize,
         layer_time_s: Option<f64>,
-    ) -> Option<u8> {
+    ) -> Option<f32> {
         if let Some(speed) = self.initial_layer_override(layer_index) {
-            return Some(speed);
+            return Some(f32::from(speed));
         }
         let layer_id = u32::try_from(layer_index).unwrap_or(u32::MAX);
         if layer_id < self.close_fan_first_layers {
@@ -73,21 +73,21 @@ impl PartCoolingFanRamp {
             Some(layer_time_s) if layer_time_s.is_finite() => {
                 self.base_speed_for_runtime_layer_time(layer_time_s)
             }
-            _ => self.base_speed_for_layer(layer_index),
+            _ => self.base_speed_for_layer(layer_index) as f32,
         };
         if layer_id.saturating_add(1) >= self.full_speed_layer
             || self.full_speed_layer <= self.close_fan_first_layers
         {
-            return Some(base_speed.floor().clamp(0.0, 100.0) as u8);
+            return Some(base_speed);
         }
-        if let Some(speed) = self.anchored_speed(layer_id, base_speed as f32) {
-            return Some(speed);
+        if let Some(speed) = self.anchored_speed(layer_id, base_speed) {
+            return Some(f32::from(speed));
         }
         let denominator = self.full_speed_layer - self.close_fan_first_layers;
         let numerator = layer_id + 1 - self.close_fan_first_layers;
-        let factor = f64::from(numerator) / f64::from(denominator);
+        let factor = numerator as f32 / denominator as f32;
         let speed = base_speed * factor;
-        Some((speed + 0.5).floor().clamp(0.0, 100.0) as u8)
+        Some(f32::from((speed + 0.5) as u8))
     }
 
     pub(crate) fn role_speed_for_layer(self, layer_index: usize, raw_speed: u8) -> Option<u8> {
@@ -138,7 +138,7 @@ impl PartCoolingFanRamp {
         self.min_speed + (self.max_speed - self.min_speed) * factor
     }
 
-    fn base_speed_for_runtime_layer_time(self, layer_time_s: f64) -> f64 {
+    fn base_speed_for_runtime_layer_time(self, layer_time_s: f64) -> f32 {
         // CoolingBuffer.cpp:740,756-768: float locals and arithmetic, then
         // widen the quotient to double. Keep the incoming fan baseline.
         let layer_time = layer_time_s as f32;
@@ -159,7 +159,7 @@ impl PartCoolingFanRamp {
                 .floor()
                 + 0.5) as i32 as f32;
         }
-        f64::from(fan_speed_new)
+        fan_speed_new
     }
 
     const fn long_layer_baseline_speed(self) -> f64 {

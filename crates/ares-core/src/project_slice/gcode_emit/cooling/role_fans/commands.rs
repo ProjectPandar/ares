@@ -24,7 +24,7 @@ impl CoolingState {
         let part_speed = if layer_open {
             self.ramp_for(tool, layer_index)
                 .speed_for_layer_time(layer_index, Some(layer_time))
-                .unwrap_or(0)
+                .unwrap_or(0.0) as u8
         } else {
             0
         };
