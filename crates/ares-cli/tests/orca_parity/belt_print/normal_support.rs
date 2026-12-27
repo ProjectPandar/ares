@@ -16,8 +16,12 @@ mod multipart_volumes;
 mod paint_angle;
 #[path = "normal_support/painted_blocker.rs"]
 mod painted_blocker;
+#[path = "normal_support/support_admission_removed.rs"]
+mod support_admission_removed;
 #[path = "normal_support/support_volumes.rs"]
 mod support_volumes;
+#[path = "normal_support/tree_grid_style.rs"]
+mod tree_grid_style;
 #[path = "normal_support/tree_lower_layers.rs"]
 mod tree_lower_layers;
 #[path = "normal_support/tree_slot_cases.rs"]

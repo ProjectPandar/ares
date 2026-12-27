@@ -22,6 +22,7 @@ struct Coincident<'a> {
     layer: usize,
     tool: usize,
     band: Option<&'a Band>,
+    taken: bool,
 }
 
 impl<'a> Chunk<'a> {
@@ -40,14 +41,13 @@ impl<'a> Chunk<'a> {
                 continue;
             };
             let band = &plan.by_layer[layer];
-            if !band.paths.is_empty() {
-                coincident.push(Coincident {
-                    object,
-                    layer,
-                    tool: plan.filament,
-                    band: Some(band),
-                });
-            }
+            coincident.push(Coincident {
+                object,
+                layer,
+                tool: plan.filament,
+                band: (!band.paths.is_empty()).then_some(band),
+                taken: false,
+            });
         }
         // Native indexes the chunk by print object, independently of visit order.
         aprons.sort_unstable_by_key(|&(object, _, _)| object);
@@ -76,11 +76,12 @@ impl<'a> Chunk<'a> {
         if !first_pass_visit {
             return None;
         }
-        self.coincident
+        let entry = self
+            .coincident
             .iter_mut()
-            .find(|entry| entry.object == object && entry.tool == tool)?
-            .band
-            .take()
+            .find(|entry| entry.object == object && entry.tool == tool && !entry.taken)?;
+        entry.taken = true;
+        entry.band
     }
 
     pub(super) fn emit_aprons(
@@ -133,9 +134,12 @@ impl<'a> Chunk<'a> {
         let origin = state.origin;
         let mut emitted = false;
         for entry in self.coincident {
+            if entry.taken {
+                continue;
+            }
+            select(output, state, entry.tool, context)?;
             if let Some(band) = entry.band {
                 emitted = true;
-                select(output, state, entry.tool, context)?;
                 emit_coincident(
                     output,
                     state,

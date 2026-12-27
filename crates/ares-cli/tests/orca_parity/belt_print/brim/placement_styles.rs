@@ -1,4 +1,4 @@
-use super::super::{compare_project_with_native, multi_filament, rejects_project, rewrite_project};
+use super::super::{compare_project_with_native, multi_filament, rewrite_project};
 use super::{Cursor, SimpleFileOptions, Value, Write, ZipWriter, json, two_holes_belt_inner};
 
 const ACROSS: &[u8] = include_bytes!("../../../../../../tests/parity/belt-placement/across.3mf");
@@ -159,18 +159,40 @@ fn no_brim_on_holey_copies() {
     compare_across("placement-no-brim-holes", holes("no_brim"), [0; 2]);
 }
 
-#[test]
-fn additional_styles_reject_enforced_support() {
-    let input = rewrite_project(&solid(ACROSS, "auto_brim", "0"), |name, bytes| {
+fn enforced(input: Vec<u8>, layers: &str) -> Vec<u8> {
+    rewrite_project(&input, |name, bytes| {
         if name != SETTINGS {
             return bytes;
         }
         let mut config: Value = serde_json::from_slice(&bytes).unwrap();
         config["enable_support"] = json!("0");
-        config["enforce_support_layers"] = json!("2");
+        config["enforce_support_layers"] = json!(layers);
         serde_json::to_vec(&config).unwrap()
-    });
-    rejects_project(Some("multi_placement_brim"), input);
+    })
+}
+
+#[test]
+fn additional_styles_match_native_with_enforced_support() {
+    for (name, input) in [
+        (
+            "placement-auto-brim-enforced",
+            enforced(solid(ACROSS, "auto_brim", "0"), "2"),
+        ),
+        (
+            "placement-inner-enforced",
+            enforced(holes("inner_only"), "1"),
+        ),
+        (
+            "placement-both-enforced",
+            enforced(holes("outer_and_inner"), "1"),
+        ),
+        (
+            "placement-leading-enforced",
+            enforced(solid(ACROSS, "leading_edge_only", "4"), "1"),
+        ),
+    ] {
+        compare_project_with_native(name, input, |_| {});
+    }
 }
 
 #[test]

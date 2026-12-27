@@ -44,6 +44,11 @@ pub(super) fn emit_approach_move(
     } = ctx;
     let z_travel_precision = state.configured_precision();
     let xy_travel_precision = state.precision();
+    let live_feedrate = state.pointwise_travel_feedrate([
+        travel_x,
+        travel_y,
+        state.writer_z.unwrap_or(state.layer_z),
+    ]);
     let mut travel_set_layer_z = false;
     // The actual-Z branch cancels an existing lift when the destination
     // falls outside the lifted band. A just-consumed pending lift instead
@@ -83,7 +88,7 @@ pub(super) fn emit_approach_move(
                 y: travel_y,
                 z: state.layer_z,
             },
-            state.travel_feedrate,
+            live_feedrate,
             first_travel_comment,
         );
         travel_set_layer_z = true;
@@ -103,7 +108,7 @@ pub(super) fn emit_approach_move(
             output,
             state,
             (travel_x, travel_y),
-            state.travel_feedrate,
+            live_feedrate,
             ("", xy_travel_precision),
         );
         state.template_lifted = false;
@@ -114,7 +119,7 @@ pub(super) fn emit_approach_move(
                 output,
                 state,
                 (travel_x, travel_y),
-                state.travel_feedrate,
+                live_feedrate,
                 ("", xy_travel_precision),
             );
         } else {
@@ -288,7 +293,7 @@ pub(super) fn emit_approach_move(
                 output,
                 state,
                 (travel_x, travel_y),
-                state.travel_feedrate,
+                live_feedrate,
                 ("", xy_travel_precision),
             );
         } else if !state.positioned {
@@ -337,8 +342,10 @@ pub(super) fn emit_approach_move(
                 || travel_will_move_z(state, leg_z));
         let xy_feedrate = if split_position && state.belt.is_none() {
             state.options.travel_feedrate
-        } else {
+        } else if split_position {
             state.travel_feedrate
+        } else {
+            live_feedrate
         };
         // The no-Z-change `travel_to_xy(to_2d(point))` branch drops the
         // comment for ordinary same-Z XY travels (`GCodeWriter.cpp:780`);
