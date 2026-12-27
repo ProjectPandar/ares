@@ -57,7 +57,7 @@ pub(super) fn slice_volumes(
             volume.mesh().vertices(),
             transform.prescaled_xy(scale.factor()),
         )?;
-        let triangles = if transform.linear_determinant() < 0.0 {
+        let triangles = if transform.rotation_determinant() < 0.0 {
             Cow::Owned(
                 volume
                     .mesh()
