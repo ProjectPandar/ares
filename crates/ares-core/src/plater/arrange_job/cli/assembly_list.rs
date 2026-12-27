@@ -94,6 +94,8 @@ impl ListPacking {
         filament_count: usize,
         positions: &mut TowerPositions,
     ) -> Result<bool, SliceError> {
+        // OrcaSlicer.cpp:5409: `partplate_list.select_plate(i)`.
+        session.project.set_partplate_curr_index(plate as u32);
         let settings = session.project.settings();
         let sequence = real_print_sequence(&session.project, &session.plates, plate);
         let mut params = params::arrange_params(settings, self.settings, 0.0, Some(sequence));

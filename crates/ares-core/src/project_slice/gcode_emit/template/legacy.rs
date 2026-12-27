@@ -140,12 +140,18 @@ impl<'a> Scanner<'a> {
 
 impl Variable {
     pub(super) fn expand(&self, config: &Config, filament: usize) -> Result<String, ParseFailure> {
-        let element = match &self.index {
+        let resolved = match &self.index {
             None => self.scalar(config, filament),
-            Some(index) => self.indexed(config, index),
+            Some(index) => self.indexed(config, index).map(|value| (value, false)),
         };
-        element
-            .map(Value::as_legacy_string)
+        resolved
+            .map(|(value, is_scalar)| {
+                if is_scalar {
+                    value.as_legacy_scalar_string()
+                } else {
+                    value.as_legacy_string()
+                }
+            })
             .map_err(|(offset, message)| ParseFailure::evaluation(self.offset + offset, message))
     }
 
@@ -154,7 +160,7 @@ impl Variable {
         &self,
         config: &'a Config,
         filament: usize,
-    ) -> Result<&'a Value, (usize, &'static str)> {
+    ) -> Result<(&'a Value, bool), (usize, &'static str)> {
         if let Some(value) = config.get(&self.name) {
             return if matches!(value, Value::Nil) {
                 Err((
@@ -162,7 +168,8 @@ impl Variable {
                     "Trying to reference an undefined (nil) optional variable",
                 ))
             } else {
-                element(value, filament)
+                let is_scalar = !matches!(value, Value::List(_));
+                element(value, filament).map(|resolved| (resolved, is_scalar))
             };
         }
         // The last underscore introduces an index.
@@ -185,7 +192,7 @@ impl Variable {
             // The source moves the caret by the parsed number.
             return Err((index.min(self.name.len() - 1) + 1, "Invalid vector index"));
         }
-        element(value, index)
+        element(value, index).map(|resolved| (resolved, false))
     }
 
     /// `legacy_variable_expansion2` (`PlaceholderParser.cpp:1080-1124`).

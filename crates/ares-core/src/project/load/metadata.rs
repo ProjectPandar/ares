@@ -5,7 +5,6 @@ use crate::SliceError;
 use super::super::{
     domain::PlateMetadata,
     model_settings::{self, Metadata, ModelSettings},
-    plate::PlateJson,
 };
 use super::volume_metadata;
 
@@ -112,14 +111,6 @@ fn index_labels(plates: &[PlateMetadata]) -> BTreeMap<(u32, u32), SavedLabel> {
         }
     }
     labels
-}
-
-pub(super) fn validate_plate_document(document: &PlateJson) -> Result<(), SliceError> {
-    for object in &document.bbox_objects {
-        u32::try_from(object.id)
-            .map_err(|_| invalid(format!("plate object ID {} is invalid", object.id)))?;
-    }
-    Ok(())
 }
 
 fn required_value<'a>(entries: &'a [Metadata], key: &str) -> Result<&'a str, SliceError> {

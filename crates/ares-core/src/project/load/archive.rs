@@ -265,7 +265,6 @@ fn read_archive(
         } else {
             FilamentSequences::default()
         },
-        plate_documents: Vec::new(),
         has_painted_layer_height_profile: paths.iter().any(|path| {
             path.as_str()
                 .eq_ignore_ascii_case(super::LAYER_HEIGHT_PROFILE_PATH)

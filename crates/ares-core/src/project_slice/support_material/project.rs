@@ -279,7 +279,7 @@ pub(in crate::project_slice) fn generate(
                 volume_blockers: &volume_blockers,
                 extrusion_width,
                 bed: bed::polygon(
-                    settings,
+                    (settings, traversal.project.plate_origin()),
                     source_object,
                     &resolved_object.print_objects[plan.transform_index],
                     scale,
