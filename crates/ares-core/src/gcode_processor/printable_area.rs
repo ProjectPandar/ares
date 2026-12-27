@@ -140,8 +140,10 @@ impl PrintableAreaTracker {
         };
         let filament_map = &settings.project.gcode.filament_map.0;
         let mut limit_filament_maps = vec![0u64; filament_map.len()];
-        let mut error_code = 0;
-        for ((_, filament), group) in &self.groups {
+        let mut error_code = 0u16;
+        let mut print_area_error_infos: BTreeMap<i32, Vec<[i32; 2]>> = BTreeMap::new();
+        let mut print_height_error_infos: BTreeMap<i32, Vec<[i32; 2]>> = BTreeMap::new();
+        for ((object, filament), group) in &self.groups {
             let Some(extruder) = filament_map
                 .get(*filament)
                 .and_then(|id| id.0.checked_sub(1))
@@ -149,12 +151,19 @@ impl PrintableAreaTracker {
             else {
                 continue;
             };
+            let area_info = |map: &mut BTreeMap<i32, Vec<[i32; 2]>>| {
+                map.entry(extruder as i32)
+                    .or_default()
+                    .push([*filament as i32, *object]);
+            };
             if plate_bbox.is_some_and(|plate| !contains(plate, group.bounds)) {
                 error_code |= 1 << 2;
+                area_info(&mut print_area_error_infos);
             }
             if !printer.belt_printer.0 && f64::from(group.max_print_z) > printer.printable_height.0
             {
                 error_code |= 1 << 3;
+                area_info(&mut print_height_error_infos);
             }
             let Some(unprintable) = &unprintable else {
                 continue;
@@ -165,6 +174,7 @@ impl PrintableAreaTracker {
                 && unprintable_mask & (1u64 << extruder) != 0
             {
                 error_code |= 1;
+                area_info(&mut print_area_error_infos);
             }
             if !printer.belt_printer.0
                 && let Some(Nullable::Value(height)) =
@@ -172,6 +182,7 @@ impl PrintableAreaTracker {
                 && f64::from(group.max_print_z) > height.0
             {
                 error_code |= 1 << 1;
+                area_info(&mut print_height_error_infos);
                 set_limit(&mut limit_filament_maps, *filament, extruder);
             }
             if let Some(limit) = limit_filament_maps.get_mut(*filament) {
@@ -181,6 +192,8 @@ impl PrintableAreaTracker {
         Ok(PrintableAreaCheck {
             error_code,
             limit_filament_maps,
+            print_area_error_infos,
+            print_height_error_infos,
         })
     }
 }
@@ -194,8 +207,10 @@ fn set_limit(limits: &mut [u64], filament: usize, extruder: usize) {
 }
 
 pub(crate) struct PrintableAreaCheck {
-    pub(crate) error_code: u8,
+    pub(crate) error_code: u16,
     pub(crate) limit_filament_maps: Vec<u64>,
+    pub(crate) print_area_error_infos: BTreeMap<i32, Vec<[i32; 2]>>,
+    pub(crate) print_height_error_infos: BTreeMap<i32, Vec<[i32; 2]>>,
 }
 
 fn scale(v: f64) -> i64 {

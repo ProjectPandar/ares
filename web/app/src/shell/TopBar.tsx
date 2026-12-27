@@ -10,6 +10,7 @@ import {
   slicePlate,
 } from "../state/actions";
 import { importPresetFiles, presetSliceBlocker } from "../state/presets";
+import { sliceReadyForPrint } from "../state/sliceCheck";
 import { useApp } from "../state/store";
 import { CloudMenu } from "./CloudMenu";
 import { EditMenu } from "./EditMenu";
@@ -165,7 +166,11 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
       run: exportGcode,
       disabled: slice.status !== "done",
     },
-    { label: "Print plate", run: onPrint, disabled: slice.status !== "done" },
+    {
+      label: "Print plate",
+      run: onPrint,
+      disabled: slice.status !== "done" || !sliceReadyForPrint(slice.gcodeCheckResult),
+    },
   ];
   if (multiPlate) {
     outputActions.push({

@@ -127,7 +127,7 @@ pub(super) fn sin_small_accurate(x: f64) -> f64 {
 pub(super) fn cos_small_accurate(x: f64) -> f64 {
     let x2 = x * x;
     let (h, l) = fast_two_sum(1.0, -0.5 * x2);
-    h + l
+    h + (l + x2 * x2 / 24.0)
 }
 
 /// Accurate path for `|x| >= 2^-16`.
