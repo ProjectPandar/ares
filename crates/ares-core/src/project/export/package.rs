@@ -6,6 +6,7 @@
 pub(super) struct SavedPlate {
     pub(super) instances: Vec<(usize, u32, u32)>,
     pub(super) bed_type: Option<String>,
+    pub(super) print_sequence: Option<String>,
     pub(super) name: String,
     pub(super) locked: bool,
     pub(super) maps: super::PlateMaps,
@@ -15,14 +16,25 @@ pub(super) struct SavedPlate {
 
 impl SavedPlate {
     pub(super) fn plain(instances: Vec<(usize, u32, u32)>) -> Self {
+        Self::from_metadata(instances, &[])
+    }
+
+    pub(super) fn from_metadata(
+        instances: Vec<(usize, u32, u32)>,
+        metadata: &[crate::project::model_settings::Metadata],
+    ) -> Self {
         Self {
             instances,
-            bed_type: None,
-            name: String::new(),
-            locked: false,
-            maps: Default::default(),
-            options: Vec::new(),
-            map_mode: crate::ProjectFilamentMapMode::AutoForFlush,
+            bed_type: own_bed_type(metadata).map(|bed| bed.as_str().to_owned()),
+            print_sequence: own_print_sequence(metadata).map(print_sequence_label),
+            name: metadata
+                .iter()
+                .rfind(|item| item.key == "plater_name")
+                .map_or_else(String::new, |item| item.value.clone()),
+            locked: crate::project::plate_config::own_locked(metadata),
+            maps: super::saved_presets::plate_maps(metadata),
+            options: plate_options(metadata),
+            map_mode: crate::project::plate_config::own_map_mode(metadata),
         }
     }
 }
@@ -126,13 +138,7 @@ impl EffectivePlate {
                     manual_head,
                     manual_volume,
                     bed_type: own_bed.map(|bed| bed.as_str().to_owned()),
-                    print_sequence: own_seq.map(|sequence| {
-                        match sequence {
-                            crate::ProcessPrintSequence::ByObject => "by object",
-                            crate::ProcessPrintSequence::ByLayer => "by layer",
-                        }
-                        .to_owned()
-                    }),
+                    print_sequence: own_seq.map(print_sequence_label),
                     json_bed_type: json_bed_type(own_bed.unwrap_or(global_bed).resolve(global_bed)),
                     instances: Vec::new(),
                 }
@@ -198,6 +204,14 @@ fn own_print_sequence(
             }),
             _ => None,
         })
+}
+
+fn print_sequence_label(sequence: crate::ProcessPrintSequence) -> String {
+    match sequence {
+        crate::ProcessPrintSequence::ByObject => "by object",
+        crate::ProcessPrintSequence::ByLayer => "by layer",
+    }
+    .to_owned()
 }
 
 /// `bed_type_to_gcode_string` (`PrintConfig.hpp:702-730`).
