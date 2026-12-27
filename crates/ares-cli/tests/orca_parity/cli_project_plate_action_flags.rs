@@ -29,6 +29,8 @@ mod saved_rotation;
 mod saved_scale;
 #[path = "cli_project_plate_action_flags/saved_transform_order.rs"]
 mod saved_transform_order;
+#[path = "cli_project_plate_action_flags/selected_plate_empty.rs"]
+mod selected_plate_empty;
 #[path = "cli_project_plate_action_flags/selected_plate_membership.rs"]
 mod selected_plate_membership;
 
