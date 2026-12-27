@@ -212,6 +212,9 @@ mod model_settings_element_order;
 #[path = "sweep_parity/scarf_z_contoured_length.rs"]
 mod scarf_z_contoured_length;
 
+#[path = "sweep_parity/painted_used_filament_extruders.rs"]
+mod painted_used_filament_extruders;
+
 #[path = "sweep_parity/lightning_off_origin_peak.rs"]
 mod lightning_off_origin_peak;
 
