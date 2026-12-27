@@ -59,8 +59,8 @@ pub(super) fn polygon(
 
 fn plate_shift((plate_x, plate_y): (f64, f64), scale: CoordinateScale) -> Point {
     Point::new(
-        scale.scaled_delta(plate_x) as i64,
-        scale.scaled_delta(plate_y) as i64,
+        scale.scaled_delta(plate_x).round() as i64,
+        scale.scaled_delta(plate_y).round() as i64,
     )
 }
 

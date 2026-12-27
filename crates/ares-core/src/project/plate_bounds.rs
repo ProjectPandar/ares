@@ -67,9 +67,10 @@ pub(crate) fn plate_dimensions(settings: &ProjectSettings) -> (i32, i32) {
 pub(crate) fn plate_origin_at(index: usize, cols: usize, (width, depth): (i32, i32)) -> (f64, f64) {
     let row = index / cols;
     let col = index % cols;
+    let gap = 1.0 + 1.0 / 5.0;
     (
-        col as f64 * f64::from(width) * 1.2,
-        -(row as f64) * f64::from(depth) * 1.2,
+        col as f64 * (f64::from(width) * gap),
+        -(row as f64) * (f64::from(depth) * gap),
     )
 }
 
