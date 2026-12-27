@@ -95,6 +95,13 @@ impl Movement {
 }
 
 impl ReaderState {
+    pub(super) fn with_z_offset(z_offset: f64) -> Self {
+        Self {
+            z: f64::from(z_offset as f32),
+            ..Self::default()
+        }
+    }
+
     pub(super) fn apply(&mut self, line: &ParsedLine, relative_e: bool) {
         if !matches!(line.command, Some(Command::G1 | Command::G92)) {
             return;
