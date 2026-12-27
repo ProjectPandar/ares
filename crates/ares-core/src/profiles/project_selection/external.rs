@@ -180,7 +180,7 @@ pub(super) fn load_external_filaments(
         } else {
             collection::LoadAndSelect::OnlyIfModified
         };
-        let state = collection.select(collection::SelectionArgs {
+        let state = collection.select_without_records(collection::SelectionArgs {
             config,
             filename,
             project_version: version,
@@ -188,6 +188,10 @@ pub(super) fn load_external_filaments(
             select,
         })?;
         states.push(state);
+    }
+    let shared = std::sync::Arc::clone(&collection.records);
+    for state in &mut states {
+        state.records = std::sync::Arc::clone(&shared);
     }
     states.reverse();
     Ok(states)

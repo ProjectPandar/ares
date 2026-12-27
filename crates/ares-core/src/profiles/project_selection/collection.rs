@@ -3,6 +3,10 @@ mod selection;
 pub(super) use selection::SelectionArgs;
 use selection::{FinishArgs, apply_non_connection, inherited_name};
 use serde::Serialize;
+use std::sync::Arc;
+
+mod load;
+pub(in crate::profiles::project_selection) use load::{identity, load_config};
 
 use super::{
     super::{catalog::Catalog, project_refresh::preset::connection},
@@ -50,13 +54,21 @@ pub struct PresetCollectionState {
     pub dirty: bool,
     pub modified: bool,
     pub dirty_options: Vec<String>,
-    pub records: Vec<PresetRecord>,
+    #[serde(serialize_with = "serialize_records")]
+    pub records: Arc<Vec<PresetRecord>>,
+}
+
+fn serialize_records<S: serde::Serializer>(
+    records: &Arc<Vec<PresetRecord>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serde::Serialize::serialize(records.as_slice(), serializer)
 }
 
 #[derive(Clone)]
 pub(super) struct Collection {
     pub(super) kind: ProfileKind,
-    pub(super) records: Vec<PresetRecord>,
+    pub(super) records: Arc<Vec<PresetRecord>>,
     renamed: Vec<(String, usize)>,
 }
 
@@ -120,7 +132,7 @@ impl Collection {
         }
         Ok(Self {
             kind,
-            records,
+            records: Arc::new(records),
             renamed,
         })
     }
@@ -172,6 +184,20 @@ impl Collection {
     // Preset.cpp:3027-3262, LoadAndSelect::Always: installed reference is never replaced by its edit.
     pub(super) fn select(
         &mut self,
+        args: SelectionArgs<'_>,
+    ) -> Result<PresetCollectionState, SliceError> {
+        self.select_with_records(args, true)
+    }
+
+    pub(super) fn select_without_records(
+        &mut self,
+        args: SelectionArgs<'_>,
+    ) -> Result<PresetCollectionState, SliceError> {
+        self.select_with_records(args, false)
+    }
+
+    fn select_with_records(
+        &mut self,
         SelectionArgs {
             mut config,
             filename,
@@ -179,6 +205,7 @@ impl Collection {
             filament_id,
             select,
         }: SelectionArgs<'_>,
+        include_records: bool,
     ) -> Result<PresetCollectionState, SliceError> {
         let identity = identity(self.kind);
         let original = config.string(identity);
@@ -194,6 +221,7 @@ impl Collection {
                     edited_config: None,
                     modified: false,
                     select,
+                    include_records,
                 });
             }
             if self.records[index].config.same(&config)? {
@@ -203,6 +231,7 @@ impl Collection {
                     edited_config: None,
                     modified: false,
                     select,
+                    include_records,
                 });
             }
             if matches!(select, LoadAndSelect::Always) {
@@ -215,16 +244,18 @@ impl Collection {
                     edited_config: Some(edited),
                     modified,
                     select,
+                    include_records,
                 });
             }
             if self.records[index].project_local {
-                self.records[index].config = config;
+                Arc::make_mut(&mut self.records)[index].config = config;
                 return self.finish(FinishArgs {
                     index,
                     outcome: PresetOutcome::ExistingEdited,
                     edited_config: None,
                     modified: false,
                     select: LoadAndSelect::Never,
+                    include_records,
                 });
             }
             if config.string("inherits").is_empty() {
@@ -257,6 +288,7 @@ impl Collection {
                     edited_config: None,
                     modified: false,
                     select,
+                    include_records,
                 });
             }
             if found.is_some() {
@@ -264,7 +296,7 @@ impl Collection {
                 continue;
             }
             config.set_string(identity, name.clone());
-            self.records.push(PresetRecord {
+            Arc::make_mut(&mut self.records).push(PresetRecord {
                 name: name.clone(),
                 version: version(project_version)?,
                 default: false,
@@ -276,7 +308,7 @@ impl Collection {
                 filament_id: filament_id.to_owned(),
                 config,
             });
-            self.records[1..].sort_by(|left, right| left.name.cmp(&right.name));
+            Arc::make_mut(&mut self.records)[1..].sort_by(|left, right| left.name.cmp(&right.name));
             let index = self
                 .records
                 .iter()
@@ -288,6 +320,7 @@ impl Collection {
                 edited_config: None,
                 modified: false,
                 select,
+                include_records,
             });
         }
     }
@@ -300,87 +333,50 @@ impl Collection {
             edited_config,
             modified,
             select,
+            include_records,
         }: FinishArgs,
     ) -> Result<PresetCollectionState, SliceError> {
-        for record in &mut self.records {
-            record.dirty = false;
+        if self.records.iter().any(|record| record.dirty) {
+            for record in Arc::make_mut(&mut self.records).iter_mut() {
+                record.dirty = false;
+            }
         }
-        let mut edited = self.records[index].clone();
+        let mut selected = self.records[index].clone();
+        let mut edited = selected.clone();
         if !matches!(select, LoadAndSelect::Never) {
-            self.records[0].visible = index == 0;
-            self.records[index].visible = true;
+            let first_visible = index == 0;
+            let visible_change =
+                self.records[0].visible != first_visible || !self.records[index].visible;
+            if visible_change {
+                let records = Arc::make_mut(&mut self.records);
+                records[0].visible = first_visible;
+                records[index].visible = true;
+            }
         }
         if let Some(config) = edited_config {
             edited.config = config;
         }
         let (dirty, dirty_options) = self.records[index].config.dirty(&edited.config)?;
         edited.dirty = dirty;
-        self.records[index].dirty = dirty;
+        selected.dirty = dirty;
+        selected.visible = self.records[index].visible;
+        if self.records[index].dirty != dirty {
+            Arc::make_mut(&mut self.records)[index].dirty = dirty;
+        }
+        let records = if include_records {
+            Arc::clone(&self.records)
+        } else {
+            Arc::new(Vec::new())
+        };
         Ok(PresetCollectionState {
             outcome,
-            selected: self.records[index].clone(),
+            selected: selected.clone(),
             edited,
             dirty,
             modified,
             dirty_options,
-            records: self.records.clone(),
+            records,
         })
-    }
-}
-
-pub(super) fn load_config(
-    catalog: &Catalog,
-    kind: ProfileKind,
-    position: usize,
-) -> Result<(PresetConfig, String), SliceError> {
-    let system = !catalog.is_user_scope(position);
-    let mut config = PresetConfig::defaults(kind)?;
-    let mut filament_id = String::new();
-    for layer in catalog.resolved_layers(position)? {
-        let mut raw = ProjectSettingsRaw::default();
-        raw.extend(layer.fields.clone());
-        raw.handle_legacy();
-        if kind == ProfileKind::Machine {
-            // Config.cpp:1153 converts each preset file at load, before
-            // instantiation overlays it (PresetBundle.cpp:7828-7839): a bare
-            // authored `thumbnails` entry takes the layer's own
-            // `thumbnails_format`, or the PNG default when the layer carries
-            // none (PrintConfig.cpp:10046-10074).
-            raw.normalize_loaded_composites();
-        }
-        for (key, value) in raw.entries() {
-            if config.0.contains_key(key) {
-                config.0.insert(key.clone(), value.clone());
-            }
-        }
-        if let Some(value) = layer.fields.get("filament_id") {
-            filament_id = value.token().unwrap_or_default();
-        }
-    }
-    config.set_string(
-        "inherits",
-        if system {
-            String::new()
-        } else {
-            catalog.leaf_inherits(position).unwrap_or_default()
-        },
-    );
-    config
-        .0
-        .normalize_wire_vector_shapes()
-        .map_err(SliceError::InvalidInput)?;
-    // PresetCollection::load_presets pads each loaded preset's variant vectors
-    // (Preset.cpp:1930, 1944; extend_default_config_length, :313-370).
-    super::super::preset_normalization::extend_default_config_length(&mut config.0)?;
-    super::super::preset_normalization::normalize(&mut config.0, kind)?;
-    Ok((config, filament_id))
-}
-
-pub(super) fn identity(kind: ProfileKind) -> &'static str {
-    match kind {
-        ProfileKind::Process => "print_settings_id",
-        ProfileKind::Machine => "printer_settings_id",
-        ProfileKind::Filament => "filament_settings_id",
     }
 }
 
