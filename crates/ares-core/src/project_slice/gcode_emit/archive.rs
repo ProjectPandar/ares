@@ -87,16 +87,19 @@ pub(super) fn facts(
             .collect()
     });
     // bbs_3mf.cpp:8802–8806 uses the export config when the final plate map is empty.
-    let saved_filament_maps = (matches!(source, ArchiveSource::Saved { .. })
-        || traversal.project.documents().bbl_family_3mf)
-        .then(|| {
-            let value = raw.get("filament_map")?;
-            (0..value.len())
-                .map(|index| value.element(index)?.token()?.parse::<i32>().ok())
-                .collect::<Option<Vec<i32>>>()
-        })
-        .flatten()
-        .filter(|values| !values.is_empty());
+    // A CLI `--filament-map` is written to the applied raw config; keep that
+    // plate map for single-extruder exports even though the runtime map is
+    // normalized to 1 (`OrcaSlicer.cpp:6808,7123-7130`).
+    let saved_filament_maps = {
+        let value = raw.get("filament_map");
+        value
+            .and_then(|value| {
+                (0..value.len())
+                    .map(|index| value.element(index)?.token()?.parse::<i32>().ok())
+                    .collect::<Option<Vec<i32>>>()
+            })
+            .filter(|values| !values.is_empty())
+    };
     // OrcaSlicer.cpp:7117-7126 reads the resolved grouping back onto the
     // plate after processing (`Print::get_filament_maps`, Print.cpp:4893);
     // the runtime G-code view carries it after ToolOrdering.
