@@ -9,7 +9,8 @@ use crate::geometry::{CoordinateScale, LineDistanceTree};
 
 const MALFORMATION_DISTANCE_FACTORS: (f32, f32) = (0.2, 1.1);
 const MAX_CURLED_HEIGHT_FACTOR: f32 = 10.0;
-const CURVATURE_WINDOWS: [f64; 3] = [3.0, 9.0, 16.0];
+const CURVATURE_WINDOWS: [f32; 3] = [3.0, 9.0, 16.0];
+const CURVATURE_EPSILON: f64 = 1e-4;
 
 /// `estimate_curled_up_height` (`SupportSpotsGenerator.cpp:102-135`):
 /// the decay toward the layer below, the swelling and convex-turn
@@ -205,7 +206,7 @@ fn clip_axis(
 }
 
 /// Per-point curvature over the 3/9/16mm windows
-/// (`ExtrusionProcessor.hpp:219-278`): for each window, the angle
+/// (`ExtrusionProcessor.hpp:374-431`): for each window, the angle
 /// between the half-window back and front tangents divided by the
 /// window size; the largest magnitude wins. Evaluates only vertices
 /// flagged in `needed`.
@@ -217,15 +218,22 @@ pub(super) fn curvatures_for_needed(points: &[(f64, f64)], needed: &[bool]) -> V
     }
     let looped = (points[0].0 - points[count - 1].0).abs() < 1e-9
         && (points[0].1 - points[count - 1].1).abs() < 1e-9;
-    let mut predecessor_length = vec![0.0_f64; count];
+    let mut accumulated_distance = 0.0_f32;
+    let mut predecessor_length = vec![0.0_f32; count];
     for index in 0..count {
         let previous = prev_index(index, count, looped);
-        predecessor_length[index] =
-            (points[previous].0 - points[index].0).hypot(points[previous].1 - points[index].1);
+        let dx = points[previous].0 - points[index].0;
+        let dy = points[previous].1 - points[index].1;
+        let dist = (dx * dx + dy * dy).sqrt() as f32;
+        predecessor_length[index] = dist;
+        accumulated_distance += dist;
     }
-    for &window in CURVATURE_WINDOWS.iter() {
-        let half_window = window * 0.5;
-        let window_f32 = window as f32;
+    if f64::from(accumulated_distance) <= CURVATURE_EPSILON {
+        return result;
+    }
+    for &window in &CURVATURE_WINDOWS {
+        let window_f64 = f64::from(window);
+        let half_window = window_f64 * 0.5;
         for (index, &is_needed) in needed.iter().enumerate() {
             if !is_needed {
                 continue;
@@ -249,7 +257,7 @@ pub(super) fn curvatures_for_needed(points: &[(f64, f64)], needed: &[bool]) -> V
             let front_angle = (front.0 - current.0, front.1 - current.1);
             let cross = back_angle.0 * front_angle.1 - back_angle.1 * front_angle.0;
             let dot = back_angle.0 * front_angle.0 + back_angle.1 * front_angle.1;
-            let new_curvature = (cross.atan2(dot) as f32) / window_f32;
+            let new_curvature = (cross.atan2(dot) / window_f64) as f32;
             if result[index].abs() < new_curvature.abs() {
                 result[index] = new_curvature;
             }
@@ -260,12 +268,12 @@ pub(super) fn curvatures_for_needed(points: &[(f64, f64)], needed: &[bool]) -> V
 
 /// Interpolated position half a window away along the polyline, walking
 /// backward or forward and cutting the final step at the exact distance
-/// (`ExtrusionProcessor.hpp:232-272`). Upstream reads the NEIGHBOURING
+/// (`ExtrusionProcessor.hpp:386-423`). Upstream reads the NEIGHBOURING
 /// segment length for the fit check (`distances_for_curvature[prev(back)]`
 /// on the back walk and `[front]` on the front walk) while interpolating
 /// along the traversed direction — replicated verbatim.
 fn walk(
-    (points, predecessor_length): (&[(f64, f64)], &[f64]),
+    (points, predecessor_length): (&[(f64, f64)], &[f32]),
     start: usize,
     half_window: f64,
     backwards: bool,
@@ -274,14 +282,14 @@ fn walk(
     let count = points.len();
     let mut position = points[start];
     let mut index = start;
-    let mut distance = 0.0_f64;
+    let mut distance = 0.0_f32;
     loop {
         let neighbor = if backwards {
             prev_index(index, count, looped)
         } else {
             next_index(index, count, looped)
         };
-        if neighbor == index || distance >= half_window {
+        if neighbor == index || f64::from(distance) >= half_window {
             break;
         }
         let line_dist = if backwards {
@@ -289,17 +297,17 @@ fn walk(
         } else {
             predecessor_length[index]
         };
-        if distance + line_dist > half_window {
-            let remaining = half_window - distance;
+        if f64::from(distance + line_dist) > half_window {
+            let remaining = half_window - f64::from(distance);
             let start = points[index];
             let delta = (points[neighbor].0 - start.0, points[neighbor].1 - start.1);
-            let norm = delta.0.hypot(delta.1);
+            let norm = (delta.0 * delta.0 + delta.1 * delta.1).sqrt();
             // Eigen::MatrixBase::normalized preserves zero vectors; the partial branch
             // still assigns its sample (ExtrusionProcessor.hpp:395–400,415–420).
             let divisor = if norm > 0.0 { norm } else { 1.0 };
             position = (
-                start.0 + remaining * delta.0 / divisor,
-                start.1 + remaining * delta.1 / divisor,
+                start.0 + remaining * (delta.0 / divisor),
+                start.1 + remaining * (delta.1 / divisor),
             );
             break;
         }
