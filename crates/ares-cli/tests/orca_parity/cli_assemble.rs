@@ -48,6 +48,8 @@ mod mixed_info_transforms;
 mod multifilament_export;
 #[path = "cli_assemble/ordinary_arrange_modifiers.rs"]
 mod ordinary_arrange_modifiers;
+#[path = "cli_assemble/orient_candidate_order.rs"]
+mod orient_candidate_order;
 #[path = "cli_assemble/orient_export.rs"]
 mod orient_export;
 #[path = "cli_assemble/orient_marks.rs"]
