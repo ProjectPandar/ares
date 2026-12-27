@@ -144,7 +144,7 @@ function failedCases(xml) {
 
 function testDir(binaryId, testName) {
   const binaryRel = binaryId.split("::").join(sep);
-  const testRel = testName.split("::").join(sep);
+  const testRel = testName.split("::").join("--");
   return join(binaryRel || ".", testRel || ".");
 }
 
