@@ -327,6 +327,21 @@ pub(super) fn emit_approach_move(
             );
         }
         travel_set_layer_z = true;
+    } else if travel_will_move_z(state, leg_z) && state.positioned {
+        // GCodeWriter.cpp:1096-1105,1115-1139: known position with no lift
+        // and a Z change performs the actual XYZ move and cancels the lift.
+        travel_emit::xyz_with_comment(
+            output,
+            state,
+            crate::Point3d {
+                x: travel_x,
+                y: travel_y,
+                z: leg_z,
+            },
+            final_travel_feedrate(state, [travel_x, travel_y, leg_z]),
+            first_travel_comment,
+        );
+        travel_set_layer_z = true;
     } else {
         // Same-Z returns before the unclear-position split. Cancelling a lift
         // already selected the actual-Z branch (`GCodeWriter.cpp:1096–1139`).
