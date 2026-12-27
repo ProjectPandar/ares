@@ -258,6 +258,11 @@ if mode in ("official", "seeded"):
         raise SystemExit("pinned oracle image is missing a verified preset-select observer")
     env["ARES_REQUIRE_ORCA"] = "1"
     env["ARES_ORCA_PRESET_SELECT_BIN"] = vpath(preset_probe, "bin/orca-slicer")
+    env["ARES_ORCA_FILAMENT_REFRESH_BIN"] = vpath(preset_probe, "bin/orca-slicer")
+    thumbnail_probe = "gcode-thumbnails"
+    if thumbnail_probe not in v or f"{v[thumbnail_probe]}/bin/gcode-thumbnail-observer" not in checksums:
+        raise SystemExit("pinned oracle image is missing a verified gcode-thumbnails observer")
+    env["ARES_GCODE_THUMBNAILS_BIN"] = vpath(thumbnail_probe, "bin/gcode-thumbnail-observer")
     env["ARES_GDB_BIN"] = vpath("gdb", "bin/gdb")
     env["ARES_PREHEAT_MOVE_DURATIONS_BIN"] = vpath("preheat-move-durations", "bin/orca-slicer")
 
