@@ -137,7 +137,7 @@ pub(crate) fn build_plain_load(
             .instances
             .into_iter()
             .map(|instance| Instance {
-                transform: if ground_items && !saved_object {
+                transform: if ground_items && !saved_object && auto_drop {
                     PlainBuildTransform::ground(instance.transform, &parts)
                 } else {
                     instance.transform
