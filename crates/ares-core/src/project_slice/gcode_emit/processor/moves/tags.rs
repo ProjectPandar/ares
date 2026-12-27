@@ -3,6 +3,7 @@
 
 use super::MoveRecorder;
 use crate::ExtrusionRole;
+use crate::gcode_processor::printable_area::{TagChange, parse_object_label_id, parse_print_z};
 use crate::gcode_processor::{CustomGCodeItem, CustomGCodeType, EMoveType};
 
 pub(super) struct Tags {
@@ -172,12 +173,26 @@ fn parse_custom_tag(line: &str, bbl: bool) -> Option<CustomTag<'_>> {
 impl MoveRecorder<'_> {
     /// Reserved comment tags update timing and geometry state even when
     /// move vertices are not recorded (`GCodeProcessor.cpp:5030-5050`).
-    pub(super) fn tag_state(&mut self, comment: &str, g1_line_id: usize) -> bool {
+    pub(super) fn tag_state(&mut self, source: usize, comment: &str, g1_line_id: usize) -> bool {
         let tags = self.tags;
         if let Some(role) = comment.strip_prefix(tags.role) {
             self.role = ExtrusionRole::from_name(role);
             self.processing_start_custom_gcode =
                 self.role == ExtrusionRole::Custom && g1_line_id == 0;
+        } else if comment.starts_with(" start printing object") {
+            self.object_label_id = parse_object_label_id(comment);
+            self.record_tag_change(source);
+        } else if comment.starts_with(" stop printing object") {
+            self.object_label_id = -1;
+            self.record_tag_change(source);
+        } else if let Some(z) = comment.strip_prefix(" Z_HEIGHT:") {
+            self.print_z = parse_print_z(z);
+            self.record_tag_change(source);
+        } else if self.belt_printer
+            && let Some(z) = comment.strip_prefix("Z:")
+        {
+            self.print_z = parse_print_z(z);
+            self.record_tag_change(source);
         } else if let Some(height) = comment.strip_prefix(tags.height) {
             if let Ok(height) = height.parse() {
                 self.forced_height = height;
@@ -213,7 +228,7 @@ impl MoveRecorder<'_> {
     ) {
         let comment = &line.raw[1..];
         let custom = line.custom;
-        if self.tag_state(comment, g1_line_id) {
+        if self.tag_state(source, comment, g1_line_id) {
             return;
         }
         if let Some(CustomTag::ColorChange { filament, color }) = custom {
@@ -243,6 +258,23 @@ impl MoveRecorder<'_> {
             }
             self.set_option();
         }
+    }
+
+    fn record_tag_change(&mut self, source: usize) {
+        if self.mode != super::RecordMode::Full {
+            return;
+        }
+        if let Some(last) = self.tag_changes.last()
+            && last.object_label_id == self.object_label_id
+            && last.print_z == self.print_z
+        {
+            return;
+        }
+        self.tag_changes.push(TagChange {
+            source: source as u32,
+            object_label_id: self.object_label_id,
+            print_z: self.print_z,
+        });
     }
 
     /// `GCodeProcessor.cpp:3237-3301`: active-filament metadata and color ids.

@@ -20,7 +20,7 @@ pub(super) struct FastLinearContext<'r, 'a> {
     pub(super) timing: &'r mut Timing,
     pub(super) seams: &'r mut SeamDetector,
     pub(super) used_filaments: &'r mut UsedFilaments<'a>,
-    pub(super) printable_area: &'r mut PrintableAreaTracker,
+    pub(super) printable_area: &'r mut Option<PrintableAreaTracker>,
     pub(super) filaments: &'r mut FilamentChange<'a>,
     pub(super) exclusion: &'r mut ExclusionVolumePathChecker,
     pub(super) g1_line_id: &'r mut usize,
@@ -90,7 +90,11 @@ pub(super) fn try_record<'a>(
         if extruding {
             ctx.used_filaments
                 .motion(block.delta, false, false, ctx.filaments);
-            record_extruding_printable_area(ctx, block.delta, end, has_xy);
+            let filament = ctx.filaments.selection().1;
+            if let Some(tracker) = ctx.printable_area.as_mut() {
+                tracker.motion(block.delta, line_start, end, filament);
+            }
+            record_extruding_pa_bounds(ctx, end, has_xy);
         }
         let seam = associate_linear_seam(ctx.seams, extruding && has_xy, &mut ctx.state.position);
         let eligible = (!block.e_only || ctx.state.wiping) && seam.is_none();
@@ -125,9 +129,8 @@ pub(super) fn try_record<'a>(
 }
 
 #[inline]
-pub(super) fn record_extruding_printable_area(
+pub(super) fn record_extruding_pa_bounds(
     ctx: &mut FastLinearContext<'_, '_>,
-    delta: [f64; 4],
     end: [f64; 4],
     has_xy: bool,
 ) {
@@ -146,6 +149,4 @@ pub(super) fn record_extruding_printable_area(
         ctx.pa_bounds[2] = ctx.pa_bounds[2].max(end[0]);
         ctx.pa_bounds[3] = ctx.pa_bounds[3].max(end[1]);
     }
-    ctx.printable_area
-        .motion(delta, end, false, ctx.filaments.selection().1);
 }
