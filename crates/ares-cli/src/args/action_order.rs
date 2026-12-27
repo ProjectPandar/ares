@@ -168,19 +168,16 @@ impl ActionOrder {
                     value,
                 )
             };
-            if let Some((action, takes_next)) = spec {
-                let enabled = match (action, value) {
-                    (Some(action), Some(value)) if action.is_bool() => {
-                        super::parse_cli_bool(value).unwrap_or(true)
-                    }
-                    _ => true,
-                };
-                if enabled {
-                    record_action(&mut order, action, index);
-                }
-                index += usize::from(takes_next && !attached);
+            let Some((action, takes_next)) = spec else {
+                index += 1;
+                continue;
+            };
+            let enabled = action.is_none_or(|action| !action.is_bool())
+                || value.is_none_or(|value| super::parse_cli_bool(value).unwrap_or(true));
+            if enabled {
+                record_action(&mut order, action, index);
             }
-            index += 1;
+            index += usize::from(takes_next && !attached) + 1;
         }
         order
     }
