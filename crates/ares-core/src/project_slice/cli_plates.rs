@@ -342,12 +342,20 @@ fn prepare_plates(
                     .then_some(context.cli_repetitions as u32),
                 ..Default::default()
             };
+            let mut metadata_report = SlicedPlate::default();
             let state = state::apply_plate(
                 project.cli_plate_view(plate, loaded.plate.is_some())?,
                 (selected_printer, access),
                 validation,
                 Some((&loaded.preparation, overrides)),
-                |_| {},
+                |project| {
+                    let (layer_height, wall_loops, sparse_infill_density) =
+                        project.report_settings();
+                    metadata_report.layer_height = f64::from(layer_height);
+                    metadata_report.wall_loops = wall_loops;
+                    metadata_report.sparse_infill_density = f64::from(sparse_infill_density);
+                    progress(plate, Some(&metadata_report));
+                },
             )?;
             let mut report = SlicedPlate::default();
             state.report(&mut report);

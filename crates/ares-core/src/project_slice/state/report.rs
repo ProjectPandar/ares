@@ -8,39 +8,18 @@ pub(super) struct ReportConfig {
 }
 
 impl ReportConfig {
-    pub(super) fn from_settings(
-        settings: &crate::ProjectSettings,
+    pub(super) fn from_project(
+        project: &crate::Project,
         triangle_count: usize,
         sliced_count: Option<u32>,
     ) -> Self {
+        let (layer_height, wall_loops, sparse_infill_density) = project.report_settings();
         Self {
             triangle_count,
             sliced_count,
-            layer_height: settings.process.object.layer_height.0 as f32,
-            wall_loops: settings.process.region.wall_loops.0,
-            sparse_infill_density: settings.process.region.sparse_infill_density.0 as f32,
-        }
-    }
-
-    pub(super) fn from_views(
-        views: &crate::options::project_config_views::ProjectConfigViews,
-        triangle_count: usize,
-        sliced_count: Option<u32>,
-    ) -> Self {
-        Self {
-            triangle_count,
-            sliced_count,
-            layer_height: crate::options::default_tolerance::given_f32(
-                &views.given,
-                "layer_height",
-                views.full.process.object.layer_height.0,
-            ),
-            wall_loops: views.full.process.region.wall_loops.0,
-            sparse_infill_density: crate::options::default_tolerance::given_f32(
-                &views.given,
-                "sparse_infill_density",
-                views.full.process.region.sparse_infill_density.0,
-            ),
+            layer_height,
+            wall_loops,
+            sparse_infill_density,
         }
     }
 

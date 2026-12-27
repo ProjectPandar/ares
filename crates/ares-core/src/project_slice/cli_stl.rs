@@ -319,11 +319,12 @@ fn precheck(
                 |project| {
                     // OrcaSlicer.cpp:6925–6932 updates shared result fields after the
                     // volume and triangle checks, before applying the per-plate config.
-                    let process = &project.settings().process;
+                    let (layer_height, wall_loops, sparse_infill_density) =
+                        project.report_settings();
                     *print_settings = Some((
-                        f64::from(process.object.layer_height.0 as f32),
-                        process.region.wall_loops.0,
-                        f64::from(process.region.sparse_infill_density.0 as f32),
+                        f64::from(layer_height),
+                        wall_loops,
+                        f64::from(sparse_infill_density),
                     ));
                 },
             )?;

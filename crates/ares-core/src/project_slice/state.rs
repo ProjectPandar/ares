@@ -242,10 +242,8 @@ pub(super) fn apply_plate(
     if validation.fresh_plate_map_mode {
         project.apply_fresh_plate_map_mode();
     }
-    let base_report_config =
-        ReportConfig::from_settings(project.settings(), triangle_count, sliced_count);
-    let assembly_settings_applied =
-        project.apply_assembly_plate_settings(preparation.map(|(_, overrides)| overrides))?;
+    let base_report_config = ReportConfig::from_project(&project, triangle_count, sliced_count);
+    project.apply_assembly_plate_settings(preparation.map(|(_, overrides)| overrides))?;
     let new_extruder_count = preparation.map_or_else(
         || project.settings().project.print.nozzle_diameter.0.len(),
         |(context, _)| context.extruder_count(project.settings()),
@@ -303,16 +301,11 @@ pub(super) fn apply_plate(
         ));
     }
     super::slicedata::load::admit_plate(&project, &resolved, slicedata_load)?;
-    let report_config = if assembly_settings_applied {
-        base_report_config
-    } else {
-        ReportConfig::from_views(&resolved.views, triangle_count, sliced_count)
-    };
     Ok(AppliedPlate {
         project,
         resolved,
         validation_warnings,
-        report_config,
+        report_config: base_report_config,
     })
 }
 
