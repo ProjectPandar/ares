@@ -56,8 +56,7 @@ impl<B> ModelDocument<B> {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum ModelUnit {
     Micron,
     #[default]
@@ -66,6 +65,20 @@ pub(crate) enum ModelUnit {
     Inch,
     Foot,
     Meter,
+}
+
+impl<'de> Deserialize<'de> for ModelUnit {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Ok(match text.as_str() {
+            "micron" => Self::Micron,
+            "centimeter" => Self::Centimeter,
+            "inch" => Self::Inch,
+            "foot" => Self::Foot,
+            "meter" => Self::Meter,
+            _ => Self::Millimeter,
+        })
+    }
 }
 
 impl ModelUnit {

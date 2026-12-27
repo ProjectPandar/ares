@@ -77,14 +77,22 @@ pub(crate) fn parse_tolerant(input: &[u8]) -> Relationships {
         };
     };
     let mut reader = Reader::from_str(text);
-    reader.config_mut().check_comments = false;
+    reader.config_mut().check_comments = true;
     let mut relationships = Vec::new();
     while let Ok(event) = reader.read_event() {
         match event {
             Event::Start(element) | Event::Empty(element)
                 if element.name().as_ref() == b"Relationship" =>
             {
-                relationships.push(relationship_from(&element));
+                let Some(relationship) = relationship_from(&element) else {
+                    break;
+                };
+                relationships.push(relationship);
+            }
+            Event::GeneralRef(reference) => {
+                if !valid_reference(reference.as_ref()) {
+                    break;
+                }
             }
             Event::Eof => break,
             _ => {}
@@ -93,11 +101,15 @@ pub(crate) fn parse_tolerant(input: &[u8]) -> Relationships {
     Relationships { relationships }
 }
 
-fn relationship_from(element: &quick_xml::events::BytesStart<'_>) -> Relationship {
+fn relationship_from(element: &quick_xml::events::BytesStart<'_>) -> Option<Relationship> {
     let (mut target, mut id, mut relationship_type) = (String::new(), String::new(), String::new());
+    let mut seen = std::collections::BTreeSet::new();
     let mut attributes = element.attributes();
     attributes.with_checks(false);
     for attribute in attributes.flatten() {
+        if !seen.insert(attribute.key.as_ref().to_vec()) || attribute.value.contains(&b'<') {
+            return None;
+        }
         let raw = attribute.value.as_ref();
         let value = quick_xml::escape::unescape(&String::from_utf8_lossy(raw))
             .map(|value| value.into_owned())
@@ -109,9 +121,33 @@ fn relationship_from(element: &quick_xml::events::BytesStart<'_>) -> Relationshi
             _ => {}
         }
     }
-    Relationship {
+    Some(Relationship {
         target,
         id,
         relationship_type,
+    })
+}
+
+fn valid_reference(reference: &[u8]) -> bool {
+    if matches!(reference, b"amp" | b"lt" | b"gt" | b"quot" | b"apos") {
+        return true;
     }
+    let Some(rest) = reference.strip_prefix(b"#") else {
+        return false;
+    };
+    let (digits, radix) = if rest.starts_with(b"x") {
+        (&rest[1..], 16)
+    } else {
+        (rest, 10)
+    };
+    let Ok(text) = std::str::from_utf8(digits) else {
+        return false;
+    };
+    let Ok(code) = u32::from_str_radix(text, radix) else {
+        return false;
+    };
+    matches!(
+        code,
+        0x9 | 0xA | 0xD | 0x20..=0xD7FF | 0xE000..=0xFFFD | 0x10000..=0x10FFFF
+    )
 }

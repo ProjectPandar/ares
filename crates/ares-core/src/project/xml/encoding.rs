@@ -94,6 +94,9 @@ fn parse_declaration(text: &str) -> Result<Option<Declaration>, String> {
             return Err("unterminated declaration value".to_owned());
         }
         let value = &body[value_start..pos];
+        if value.contains('<') {
+            return Err("less-than in XML declaration".to_owned());
+        }
         pos += 1;
         match name {
             "version" if !seen_version && !seen_encoding && !seen_standalone => {

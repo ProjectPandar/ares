@@ -22,7 +22,7 @@ pub(crate) fn normalize(
     let text = std::str::from_utf8(decoded.as_ref()).map_err(|error| error.to_string())?;
     let mut reader = Reader::from_str(text);
     reader.config_mut().allow_dangling_amp = false;
-    reader.config_mut().check_comments = false;
+    reader.config_mut().check_comments = true;
     reader.config_mut().check_end_names = true;
     let mut normalizer = Normalizer {
         role,
@@ -207,12 +207,16 @@ impl Normalizer<'_> {
             && self.backup_ids.is_some();
         let mut object_backup = capture.then(ObjectBackup::default);
         let mut out = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
         let mut attributes = element.attributes();
         attributes.with_checks(false);
         for attribute in attributes {
             let attribute = attribute.map_err(|error| error.to_string())?;
             let name = attribute.key.as_ref();
             validate_attribute_name(name)?;
+            if !seen.insert(name.to_vec()) {
+                return Err("duplicate attribute".to_owned());
+            }
             if attribute.value.contains(&b'<') {
                 return Err("less-than in attribute value".to_owned());
             }
