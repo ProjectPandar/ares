@@ -59,6 +59,11 @@ impl Project {
             full_fff_config,
             ..
         } = profile;
+        project.documents.config_composer = if full_fff_config.is_some() {
+            super::super::ConfigComposer::FullFffConfig
+        } else {
+            super::super::ConfigComposer::CliRun
+        };
         project.apply_plater_edits(edits);
         let mut preparation = preparation.for_overrides(overrides);
         let embedded_raw = project.documents.project_settings_raw.clone();

@@ -88,6 +88,7 @@ impl Project {
         filament_count: usize,
         upward_compatible_machine: bool,
     ) {
+        let create_missing_groups = self.documents.config_composer == super::ConfigComposer::CliRun;
         let raw = &mut self.documents.project_settings_raw;
         // OrcaSlicer.cpp:4243-4244: both arguments are loaded logical slots.
         // Keep trailing mixed flags so the CLI load gate can still see a slot
@@ -114,17 +115,23 @@ impl Project {
         if !raw.contains_key("print_compatible_printers") {
             raw.insert_strings("print_compatible_printers", &[]);
         }
-        resize_cli_preset_groups(raw, filament_count + 2);
+        resize_cli_preset_groups(raw, filament_count + 2, create_missing_groups);
     }
 
     pub(crate) fn initialize_non_bbl_saved_cli_project_config(&mut self) {
         // CLI::run:1893,2528-2529: neither import nor preset loading sets filament_count.
-        resize_cli_preset_groups(&mut self.documents.project_settings_raw, 2);
+        let create_missing_groups = self.documents.config_composer == super::ConfigComposer::CliRun;
+        resize_cli_preset_groups(
+            &mut self.documents.project_settings_raw,
+            2,
+            create_missing_groups,
+        );
     }
 }
 
 // CLI::run:3202-3205 creates both groups and grows with empty strings or truncates longer groups.
-fn resize_cli_preset_groups(raw: &mut ProjectSettingsRaw, columns: usize) {
+// The app's full_fff_config stores only non-empty groups, so it resizes existing ones only.
+fn resize_cli_preset_groups(raw: &mut ProjectSettingsRaw, columns: usize, create_missing: bool) {
     for key in ["different_settings_to_system", "inherits_group"] {
         let mut strings: Vec<String> = match raw.get(key) {
             Some(RawConfigValue::List(items)) => items
@@ -135,7 +142,8 @@ fn resize_cli_preset_groups(raw: &mut ProjectSettingsRaw, columns: usize) {
                 })
                 .collect(),
             Some(RawConfigValue::Text(token)) => token.split(';').map(str::to_owned).collect(),
-            None => Vec::new(),
+            None if create_missing => Vec::new(),
+            None => continue,
             _ => continue,
         };
         strings.resize(columns, String::new());
