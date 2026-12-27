@@ -265,9 +265,6 @@ pub(in crate::project::export) fn finish_plain_load(
     {
         project.apply_project_config(settings, overrides, false)?;
     }
-    if options.repair {
-        project.repair_volumes()?;
-    }
     // OrcaSlicer.cpp:1969-1978 grounds the objects at load, before the transforms.
     let ground_items = ground && options.transforms.is_empty();
     if ground && !ground_items {

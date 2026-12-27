@@ -11,7 +11,6 @@ pub struct CliInspectOptions<'a> {
     /// Orients every object and reports its tested orientations.
     pub orient: Option<crate::OrientationDiagnostic<'a>>,
     pub ensure_on_bed: bool,
-    pub repair: bool,
     pub enable_timelapse: bool,
     pub saved_refreshed: bool,
     pub preloaded: Option<Project>,
@@ -212,9 +211,6 @@ fn build_inspect_project(
         true,
     )?;
     project.apply_cli_saved_transforms(None, options.transforms)?;
-    if options.repair {
-        project.repair_volumes()?;
-    }
     if options.orient.is_some() {
         crate::plater::apply_cli_orientation(&mut project, None, options.orient)?;
     }

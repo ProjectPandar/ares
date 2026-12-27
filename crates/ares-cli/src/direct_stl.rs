@@ -1,13 +1,12 @@
 use std::path::Path;
 
 use ares_core::{
-    GenerationMetadata, LoadSettingsRequest, LoadSettingsSliceRequest, SliceError, SlicedPlate,
-    SlicedStlPlate,
+    GenerationMetadata, LoadSettingsRequest, LoadSettingsSliceRequest, SlicedPlate, SlicedStlPlate,
 };
 
 use crate::{
     args::DirectSliceArgs,
-    failure::{CliFailure, slice_error_to_failure, slicedata::SliceOutcome},
+    failure::{CliFailure, slicedata::SliceOutcome},
     preset_sources::as_load_settings_files,
 };
 
@@ -87,7 +86,7 @@ pub(super) async fn run(
     let inputs::LoadedModels {
         mesh,
         mut models,
-        mut imported,
+        imported,
         single_input,
         filename,
     } = inputs::load_models(args, &output, plate_batch, &filament_ids, admission)?;
@@ -97,9 +96,6 @@ pub(super) async fn run(
         args.diagnostics.variant_misses(None, (&[], None));
     }
     repetitions::admit(args, &output)?;
-    if args.repair == Some(true) {
-        inputs::repair_models(&mut models, &mut imported, &output)?;
-    }
     let mut sliced_plate = SlicedPlate::default();
     let validation_warnings = context::ValidationWarnings::new();
     #[cfg(target_os = "linux")]
@@ -144,15 +140,6 @@ pub(super) async fn run(
                     context,
                 )
                 .await
-            } else if args.repair == Some(true) {
-                return Err(slice_error_to_failure(
-                    SliceError::UnsupportedProjectFeature(
-                        "--repair requires an imported model on this route".into(),
-                    ),
-                    &output,
-                    #[cfg(target_os = "linux")]
-                    0,
-                ));
             } else {
                 ares_core::slice_cli_stl_with_defaults_processed_with_overrides(
                     single_input.as_slice(),
@@ -264,17 +251,6 @@ pub(super) async fn run(
                     args.export_statistics,
                 )
                 .await
-            } else if args.repair == Some(true) {
-                // CAD inputs never enter the import path above; refuse
-                // loudly instead of slicing the byte-reparsed model.
-                return Err(slice_error_to_failure(
-                    SliceError::UnsupportedProjectFeature(
-                        "--repair requires an imported model on this route".into(),
-                    ),
-                    &output,
-                    #[cfg(target_os = "linux")]
-                    0,
-                ));
             } else {
                 ares_core::slice_with_load_settings_processed(
                     single_input.as_slice(),

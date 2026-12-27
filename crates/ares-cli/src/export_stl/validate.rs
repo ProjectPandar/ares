@@ -77,7 +77,6 @@ pub(super) struct ExportRequest<'a> {
     pub(super) outputdir: &'a Path,
     pub(super) datadir: Option<&'a Path>,
     pub(super) export_stls: Option<&'a Path>,
-    pub(super) repair: bool,
     pub(super) convert_unit: bool,
     pub(super) orient: Option<ares_core::OrientationDiagnostic<'static>>,
     pub(super) ensure_on_bed: bool,

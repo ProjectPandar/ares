@@ -51,7 +51,6 @@ pub struct CliAssembleExportRequest<'a> {
     pub align_to_y_axis: Option<bool>,
     pub orient: bool,
     pub ensure_on_bed: bool,
-    pub repair: bool,
     pub selection: Option<i32>,
     pub min_save: bool,
     pub uptodate: bool,
@@ -169,9 +168,6 @@ pub fn export_cli_assemble_3mf(
     }
     project = project.recenter_cli_once(None, false)?;
     project.apply_cli_saved_transforms(None, req.transforms)?;
-    if req.repair {
-        project.repair_volumes()?;
-    }
     if req.orient {
         crate::plater::apply_cli_orientation(&mut project, None, context.orientation_diagnostic)?;
     }

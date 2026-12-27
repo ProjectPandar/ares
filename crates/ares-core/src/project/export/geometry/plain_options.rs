@@ -5,7 +5,6 @@ pub(crate) struct PlainLoadOptions<'a> {
     pub(crate) align_to_y_axis: Option<bool>,
     pub(crate) allow_multicolor_oneplate: Option<bool>,
     pub(crate) orient: Option<crate::OrientationDiagnostic<'a>>,
-    pub(crate) repair: bool,
     pub(crate) transforms: &'a [crate::CliSavedProjectTransform],
     pub(crate) ensure_on_bed: bool,
     pub(crate) uptodate: bool,

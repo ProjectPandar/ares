@@ -77,10 +77,10 @@ impl SavedTransformArgs {
         &mut self,
         matches: &ArgMatches,
         ground: Vec<(usize, Result<GroundFace, String>)>,
-        (convert_unit, assemble): (bool, bool),
+        (convert_unit, assemble, repair): (bool, bool, bool),
     ) {
         use CliSavedProjectTransform::{
-            Assemble, ConvertUnit, Ground, RotateX, RotateY, RotateZ, Scale,
+            Assemble, ConvertUnit, Ground, Repair, RotateX, RotateY, RotateZ, Scale,
         };
         // Config.cpp:1865–1872,1910–1917 keeps the first key position and the last scalar.
         let mut indexed: Vec<_> = [
@@ -103,6 +103,9 @@ impl SavedTransformArgs {
         }
         if assemble && let Some(position) = matches.index_of("assemble") {
             indexed.push((Assemble, position));
+        }
+        if repair && let Some(position) = matches.index_of("repair") {
+            indexed.push((Repair, position));
         }
         indexed.sort_unstable_by_key(|&(_, position)| position);
         self.ordered = indexed
@@ -185,6 +188,7 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
         (
             cli.command.is_none() && args.convert_unit,
             cli.command.is_none() && args.assemble,
+            cli.command.is_none() && args.repair == Some(true),
         ),
     );
 }

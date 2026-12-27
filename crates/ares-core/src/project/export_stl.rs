@@ -24,11 +24,10 @@ pub struct StlExport {
     pub settings_parse_error: Option<String>,
 }
 
-/// CLI orientation, repair and arrangement options for arranged STL export.
+/// CLI orientation and arrangement options for arranged STL export.
 #[derive(Clone, Copy)]
 pub struct StlArrangeOptions<'a> {
     pub orient: Option<crate::OrientationDiagnostic<'a>>,
-    pub repair: bool,
     pub allow_rotations: bool,
     pub align_to_y_axis: Option<bool>,
 }
@@ -36,7 +35,6 @@ pub struct StlArrangeOptions<'a> {
 /// Transform options for saved-project STL export.
 #[derive(Clone, Copy, Default)]
 pub struct SavedStlExportOptions<'a> {
-    pub repair: bool,
     pub orient: Option<crate::OrientationDiagnostic<'a>>,
     pub arrange: bool,
     pub allow_rotations: bool,
@@ -70,10 +68,17 @@ pub fn export_stl(
 pub fn export_stls_with_presets<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     presets: &LoadSettingsRequest<'_>,
-    repair: bool,
     orient: Option<crate::OrientationDiagnostic<'_>>,
 ) -> Result<Vec<StlExport>, SliceError> {
-    export_models(inputs, &[], ExportFlags { repair, orient }, Some(presets))
+    export_models(
+        inputs,
+        &[],
+        ExportFlags {
+            repair: false,
+            orient,
+        },
+        Some(presets),
+    )
 }
 
 /// Whether the input is a saved-project 3MF (its archive carries

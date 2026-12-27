@@ -143,15 +143,10 @@ pub(super) fn run_mixed_sliced(
             .filter(|&id| id > 0);
         let lower = filename.to_ascii_lowercase();
         let model = if lower.ends_with(".stl") {
-            let mut stl = match ImportedStl::read(bytes, filename) {
+            let stl = match ImportedStl::read(bytes, filename) {
                 Ok(stl) => stl,
                 Err(error) => return Ok(Err(SliceError::ModelRead(Box::new(error)))),
             };
-            if args.repair == Some(true)
-                && let Err(error) = stl.repair_volume()
-            {
-                return Ok(Err(error));
-            }
             let offset = stl.source_offset();
             CliModel::Stl(Box::new(
                 stl.with_cli_source_offset(offset)

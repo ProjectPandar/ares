@@ -16,11 +16,18 @@ fn split_paths<'a>(
 /// resolved source path for empty-name fallback filenames.
 pub fn export_stls_with_source_paths<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str, &'a str)>,
-    repair: bool,
     orient: Option<crate::OrientationDiagnostic<'_>>,
 ) -> Result<Vec<StlExport>, SliceError> {
     let (inputs, source_paths) = split_paths(inputs);
-    export_models(inputs, &source_paths, ExportFlags { repair, orient }, None)
+    export_models(
+        inputs,
+        &source_paths,
+        ExportFlags {
+            repair: false,
+            orient,
+        },
+        None,
+    )
 }
 
 /// Export STL, plain 3MF, OBJ, and AMF inputs with inferred unit conversion,
@@ -37,17 +44,21 @@ pub fn export_stls_with_unit_conversion_and_source_paths<'a>(
         filaments: &[],
         overrides: &overrides,
     };
+    let transforms: Vec<_> = repair
+        .then_some(crate::CliSavedProjectTransform::Repair)
+        .into_iter()
+        .chain([crate::CliSavedProjectTransform::ConvertUnit])
+        .collect();
     export_stls_arranged_cli_with_source_paths(
         inputs,
         presets,
         StlArrangeOptions {
             orient,
-            repair,
             allow_rotations: true,
             align_to_y_axis: None,
         },
         (crate::CliArrangeMode::Disable, &[], &[]),
-        &[crate::CliSavedProjectTransform::ConvertUnit],
+        &transforms,
     )
 }
 
@@ -70,7 +81,6 @@ pub fn export_stls_arranged_with_source_paths<'a>(
             arrange,
             orient: options.orient,
             arrange_options: (options.allow_rotations, options.align_to_y_axis),
-            repair: options.repair,
             transforms: &[],
         },
         (&[], &[]),
@@ -96,7 +106,6 @@ pub fn export_stls_arranged_cli_with_source_paths<'a>(
             arrange,
             orient: options.orient,
             arrange_options: (options.allow_rotations, options.align_to_y_axis),
-            repair: options.repair,
             transforms,
         },
         (clones, filament_ids),
@@ -122,7 +131,6 @@ pub fn export_stls_arranged_with_unit_conversion_and_source_paths<'a>(
             arrange,
             orient: options.orient,
             arrange_options: (options.allow_rotations, options.align_to_y_axis),
-            repair: options.repair,
             transforms: &[crate::CliSavedProjectTransform::ConvertUnit],
         },
         (&[], &[]),
@@ -164,7 +172,6 @@ pub fn export_stls_arranged_from_imported(
             arrange,
             orient: options.orient,
             arrange_options: (options.allow_rotations, options.align_to_y_axis),
-            repair: options.repair,
             transforms,
         },
         (clones, filament_ids),

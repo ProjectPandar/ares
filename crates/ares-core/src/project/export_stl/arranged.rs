@@ -3,13 +3,12 @@ use crate::{
 };
 
 use super::helpers::{leaf_name, unsupported, write_binary};
-use super::{StlExport, geometry, repair_meshes};
+use super::{StlExport, geometry};
 
 pub(super) struct ArrangedExportOptions<'a> {
     pub(super) arrange: crate::CliArrangeMode,
     pub(super) orient: Option<crate::OrientationDiagnostic<'a>>,
     pub(super) arrange_options: (bool, Option<bool>),
-    pub(super) repair: bool,
     pub(super) transforms: &'a [crate::CliSavedProjectTransform],
 }
 
@@ -54,7 +53,6 @@ pub(super) fn export_stls_arranged_inner<'a>(
         arrange,
         orient,
         arrange_options,
-        repair,
         transforms,
     } = options;
     let inputs: Vec<ArrangedInput<'a>> = inputs.into_iter().collect();
@@ -96,14 +94,14 @@ pub(super) fn export_stls_arranged_inner<'a>(
                 *model,
                 &filename,
                 &input_path,
-                (slot, clone_count, repair),
+                (slot, clone_count),
                 first_mesh,
             )?,
             ArrangedInput::Bytes { bytes, .. } => bytes_arranged_input(
                 bytes,
                 &filename,
                 &input_path,
-                (slot, clone_count, repair),
+                (slot, clone_count),
                 first_mesh,
             )?,
         };
@@ -179,20 +177,13 @@ fn loaded_arranged_input(
     model: ImportedStl,
     filename: &str,
     input_path: &str,
-    (slot, clone_count, repair): (Option<i32>, usize, bool),
+    (slot, clone_count): (Option<i32>, usize),
     first_mesh: usize,
 ) -> ArrangedInputResult {
-    let mut model = apply_cli_options(model, slot, clone_count as i32);
+    let model = apply_cli_options(model, slot, clone_count as i32);
     let mut input_objects = vec![geometry::load_imported_stl(&model, filename)?];
     for mesh in &mut input_objects {
         mesh.input_file = input_path.to_owned();
-    }
-    if repair {
-        repair_meshes(&mut input_objects)?;
-        let mesh = input_objects
-            .first()
-            .ok_or_else(|| unsupported("arranged STL export placement"))?;
-        model.replace_volume_mesh(&mesh.vertices, &mesh.faces);
     }
     let slots = std::iter::repeat_n(first_mesh, clone_count).collect();
     Ok((
@@ -206,15 +197,12 @@ fn bytes_arranged_input(
     bytes: &[u8],
     filename: &str,
     input_path: &str,
-    (slot, clone_count, repair): (Option<i32>, usize, bool),
+    (slot, clone_count): (Option<i32>, usize),
     first_mesh: usize,
 ) -> ArrangedInputResult {
     if geometry::is_saved_project(bytes, filename) {
         let project = crate::load_project(bytes).map_err(SliceError::model_read)?;
-        let mut input_objects = geometry::saved_arranged_meshes(&project, input_path)?;
-        if repair {
-            repair_meshes(&mut input_objects)?;
-        }
+        let input_objects = geometry::saved_arranged_meshes(&project, input_path)?;
         let slots = (0..input_objects.len())
             .flat_map(|offset| std::iter::repeat_n(first_mesh + offset, clone_count))
             .collect();
@@ -228,20 +216,11 @@ fn bytes_arranged_input(
     for mesh in &mut input_objects {
         mesh.input_file = input_path.to_owned();
     }
-    if repair {
-        repair_meshes(&mut input_objects)?;
-    }
     let extension = filename.rsplit_once('.').map(|(_, ext)| ext);
     let is_stl = extension
         .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("oltp"));
     if is_stl {
-        let mut model = ImportedStl::read(bytes, filename)?;
-        if repair {
-            let mesh = input_objects
-                .first()
-                .ok_or_else(|| unsupported("arranged STL export placement"))?;
-            model.replace_volume_mesh(&mesh.vertices, &mesh.faces);
-        }
+        let model = ImportedStl::read(bytes, filename)?;
         let slots = std::iter::repeat_n(first_mesh, clone_count).collect();
         let model = apply_cli_options(model, slot, clone_count as i32);
         return Ok((
@@ -254,7 +233,6 @@ fn bytes_arranged_input(
     let multi_volume_plain = is_plain_3mf
         && clone_count == 1
         && slot.is_none()
-        && !repair
         && input_objects
             .iter()
             .any(|mesh| mesh.format.is_none() && !mesh.plain_instances.is_empty());

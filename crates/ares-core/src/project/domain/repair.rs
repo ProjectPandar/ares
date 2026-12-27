@@ -23,38 +23,49 @@ use crate::{
 impl Project {
     /// OrcaSlicer.cpp:5246-5258 visits every volume before slicing or exporting.
     pub fn repair_volumes(&mut self) -> Result<(), SliceError> {
-        repair_objects(&mut self.objects)
+        let repaired = repair_objects(&mut self.objects)?;
+        // Each repaired volume gets a fresh ObjectBase id in Native; the
+        // recursive volume id stride also advances the global label counter.
+        self.cli_loaded_object_id = self
+            .cli_loaded_object_id
+            .saturating_add(super::object_id::ObjectIdCounter::volume_ids(repaired));
+        Ok(())
     }
 }
 
 impl ImportedStl {
     pub fn repair_volume(&mut self) -> Result<(), SliceError> {
-        self.volume.repair_mesh(&mut HashMap::new())
+        self.volume.repair_mesh(&mut HashMap::new()).map(|_| ())
     }
 }
 
 impl CliModel {
-    /// `OrcaSlicer.cpp:5246-5261`: `--repair` runs `ModelVolume::repair` on
+    /// `OrcaSlicer.cpp:5246-5260`: `repair` runs `ModelVolume::repair` on
     /// every loaded model volume regardless of input format.
     pub fn repair_volumes(&mut self) -> Result<(), SliceError> {
         match self {
             Self::Stl(stl) => stl.repair_volume(),
-            Self::Obj(volume, _) | Self::Drc(volume, _) => volume.repair_mesh(&mut HashMap::new()),
-            Self::Amf(objects, _, _) => repair_objects(objects),
+            Self::Obj(volume, _) | Self::Drc(volume, _) => {
+                volume.repair_mesh(&mut HashMap::new()).map(|_| ())
+            }
+            Self::Amf(objects, _, _) => repair_objects(objects).map(|_| ()),
             Self::Plain(project, _) | Self::Saved(project) => project.repair_volumes(),
-            Self::Prepared(prepared) => repair_objects(&mut prepared.objects),
+            Self::Prepared(prepared) => repair_objects(&mut prepared.objects).map(|_| ()),
         }
     }
 }
 
-fn repair_objects(objects: &mut [ProjectObject]) -> Result<(), SliceError> {
+fn repair_objects(objects: &mut [ProjectObject]) -> Result<usize, SliceError> {
     let mut cache = HashMap::new();
+    let mut repaired = 0;
     for object in objects {
         for volume in &mut object.volumes {
-            volume.repair_mesh(&mut cache)?;
+            if volume.repair_mesh(&mut cache)? {
+                repaired += 1;
+            }
         }
     }
-    Ok(())
+    Ok(repaired)
 }
 
 type CleanedGeometry = (Vec<Point3d>, Vec<[u32; 3]>, Vec<Vec<usize>>);
@@ -62,7 +73,7 @@ type CleanedGeometry = (Vec<Point3d>, Vec<[u32; 3]>, Vec<Vec<usize>>);
 type FaceCache = HashMap<usize, Option<CleanedGeometry>>;
 
 impl ProjectVolume {
-    fn repair_mesh(&mut self, cache: &mut FaceCache) -> Result<(), SliceError> {
+    fn repair_mesh(&mut self, cache: &mut FaceCache) -> Result<bool, SliceError> {
         let geometry = self.mesh.geometry.clone();
         let key = self.mesh.geometry_identity();
         let cleaned = match cache.entry(key) {
@@ -71,7 +82,7 @@ impl ProjectVolume {
         };
         let Some((vertices, faces, provenance)) = cleaned.clone() else {
             // Model.cpp:3029-3048 keeps the mesh and its painting intact.
-            return Ok(());
+            return Ok(false);
         };
         let source_vertices: Vec<[f32; 3]> = geometry
             .vertices()
@@ -109,7 +120,7 @@ impl ProjectVolume {
         self.mesh.stats_volume = None;
         self.mesh.clear_own_hull();
         self.mesh_preparation.set_geometry(replacement);
-        Ok(())
+        Ok(true)
     }
 }
 

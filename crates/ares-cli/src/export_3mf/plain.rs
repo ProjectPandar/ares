@@ -23,7 +23,7 @@ pub(super) fn export(
     ),
     report: &Path,
 ) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
-    let mut project = match preloaded {
+    let project = match preloaded {
         Some(project) => project,
         None => match CliPresetProject::open(bytes, args.allow_newer_file, filename) {
             Ok(project) => project,
@@ -35,11 +35,6 @@ pub(super) fn export(
         return Err(super::unsupported_option(report, "--slice"));
     }
     let is_bbl_family = project.is_bbl_family_3mf();
-    if args.repair == Some(true)
-        && let Err(error) = project.repair_volumes()
-    {
-        return Ok(Err(error));
-    }
     let Some(model) = project.project() else {
         return Err(super::unsupported_option(report, "--slice"));
     };

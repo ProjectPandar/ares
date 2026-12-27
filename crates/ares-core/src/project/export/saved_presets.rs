@@ -27,7 +27,6 @@ pub struct CliUnsliced3mf<'a> {
     filename: &'a str,
     saved: Option<(ProjectArchive<'a>, Box<LoadedProfileProject>)>,
     many: Option<Vec<(&'a [u8], &'a str)>>,
-    repair: bool,
     min_save: bool,
     enable_timelapse: bool,
     transforms: Vec<CliSavedProjectTransform>,
@@ -67,7 +66,6 @@ impl<'a> CliUnsliced3mf<'a> {
             filename,
             saved,
             many: None,
-            repair: false,
             min_save: false,
             enable_timelapse: false,
             transforms: Vec::new(),
@@ -113,7 +111,6 @@ impl<'a> CliUnsliced3mf<'a> {
             filename: "",
             saved,
             many: Some(inputs.to_vec()),
-            repair: false,
             min_save: false,
             enable_timelapse: false,
             transforms: Vec::new(),
@@ -245,7 +242,6 @@ impl<'a> CliUnsliced3mf<'a> {
             align_to_y_axis: arrange.4,
             allow_multicolor_oneplate: arrange.3,
             orient,
-            repair: self.repair,
             transforms: &self.transforms,
             ensure_on_bed: self.ensure_on_bed,
             uptodate,
@@ -309,9 +305,6 @@ impl<'a> CliUnsliced3mf<'a> {
         if !is_bbl_family {
             // OrcaSlicer.cpp:1978 grounds non-BBL 3MF objects onto the bed at load.
             project.ensure_import_objects_on_bed();
-        }
-        if self.repair {
-            project.repair_volumes()?;
         }
         if !self.model_metadata.is_empty() {
             project

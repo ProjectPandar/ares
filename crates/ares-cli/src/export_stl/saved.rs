@@ -33,7 +33,6 @@ pub(super) fn export(
     let input = &files[0].0;
     let followed = files.len() > 1;
     let options = SavedStlExportOptions {
-        repair: args.repair,
         orient: args.orient,
         // OrcaSlicer.cpp:1545,1768: only a run that ends with the BBL 3MF starts unarranged.
         arrange: args.arrange.forced()

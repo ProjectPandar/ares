@@ -37,7 +37,7 @@ impl CliTransformTarget for Project {
         transform: CliSavedProjectTransform,
     ) -> Result<(), SliceError> {
         use CliSavedProjectTransform::{
-            Assemble, ConvertUnit, Ground, RotateX, RotateY, RotateZ, Scale,
+            Assemble, ConvertUnit, Ground, Repair, RotateX, RotateY, RotateZ, Scale,
         };
         match transform {
             Scale(ratio) => self.scale_cli_volumes(ratio),
@@ -50,6 +50,7 @@ impl CliTransformTarget for Project {
                 Ok(())
             }
             Assemble => self.assemble_cli(),
+            Repair => self.repair_volumes(),
         }
     }
 }
@@ -60,7 +61,7 @@ impl CliTransformTarget for ImportedStl {
         transform: CliSavedProjectTransform,
     ) -> Result<(), SliceError> {
         use CliSavedProjectTransform::{
-            Assemble, ConvertUnit, Ground, RotateX, RotateY, RotateZ, Scale,
+            Assemble, ConvertUnit, Ground, Repair, RotateX, RotateY, RotateZ, Scale,
         };
         match transform {
             Ground(face) => match self.apply_ground_face(face) {
@@ -73,6 +74,7 @@ impl CliTransformTarget for ImportedStl {
                 }
                 Ok(())
             }
+            Repair => self.repair_volume(),
             Scale(_) | RotateX(_) | RotateY(_) | RotateZ(_) | Assemble => {
                 ImportedStl::apply_cli_transform(self, transform)
             }

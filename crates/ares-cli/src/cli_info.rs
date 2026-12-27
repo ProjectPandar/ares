@@ -296,21 +296,17 @@ fn object_infos(
     orient_diagnostic: ares_core::OrientationDiagnostic<'_>,
 ) -> Result<Vec<String>, SliceError> {
     let transforms = args.saved_transform.ordered();
-    let repair = args.repair == Some(true);
     let orient = args.effective_orient();
     let ensure_on_bed = args.ensure_on_bed == Some(true);
     let (CliModel::Saved(project) | CliModel::Plain(project, _)) = model else {
         return model.object_infos(filename);
     };
-    if transforms.is_empty() && !repair && !orient && !ensure_on_bed {
+    if transforms.is_empty() && !orient && !ensure_on_bed {
         return model.object_infos(filename);
     }
     let mut project = project.clone();
     if !transforms.is_empty() {
         project.apply_cli_saved_transforms(None, transforms)?;
-    }
-    if repair {
-        project.repair_volumes()?;
     }
     if orient {
         project.apply_cli_orientation(Some(orient_diagnostic))?;

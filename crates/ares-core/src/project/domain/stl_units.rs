@@ -241,12 +241,13 @@ impl ImportedStl {
         transform: CliSavedProjectTransform,
     ) -> Result<(), SliceError> {
         use CliSavedProjectTransform::{
-            Assemble, ConvertUnit, Ground, RotateX, RotateY, RotateZ, Scale,
+            Assemble, ConvertUnit, Ground, Repair, RotateX, RotateY, RotateZ, Scale,
         };
         let (axis, degrees) = match transform {
             Scale(ratio) => return self.scale_cli_volume(ratio),
             // The ordered route calls Project::assemble_cli after loading these models.
             Assemble => return Ok(()),
+            Repair => return self.repair_volume(),
             RotateX(degrees) => (0, degrees),
             RotateY(degrees) => (1, degrees),
             RotateZ(degrees) => (2, degrees),

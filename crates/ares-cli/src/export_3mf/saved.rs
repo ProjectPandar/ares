@@ -41,11 +41,6 @@ pub(super) fn export(
                 CliFailure::empty_selected_import(&args.inputs[0], version_report, error)
             })?;
     }
-    if args.repair == Some(true)
-        && let Err(error) = project.repair_volumes()
-    {
-        return Ok(Err(error));
-    }
     let source = match project.take_upward_source() {
         Ok(source) => source,
         Err(error) => return Ok(Err(error)),
