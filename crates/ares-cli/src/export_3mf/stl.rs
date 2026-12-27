@@ -19,6 +19,7 @@ pub(super) use context::{flush_fallbacks, stl_context, stl_slice_request};
 use super::options::ExportSliceOptions;
 
 /// The options that `print->process()` and `export_gcode()` read for each plate.
+#[derive(Clone, Copy)]
 pub(super) struct PlateGate<'a> {
     pub(super) directory: Option<&'a Path>,
     pub(super) report: &'a Path,
@@ -166,118 +167,46 @@ pub(super) async fn export_stl(
         return Ok(unsliced(&models, presets, true, custom_gcodes.as_ref()));
     }
     let ([model], false) = (models.as_slice(), several) else {
-        let fallback = selection
-            .is_some_and(|plate| plate > 1)
-            .then(|| (models.clone(), custom_gcodes.clone()));
-        let log = std::cell::RefCell::new(log);
-        let fallbacks = std::cell::RefCell::new(Vec::new());
-        let log_slicedata = |event| fallbacks.borrow_mut().push(event);
-        let mut log_warning = |warning: &ares_core::ValidationWarning| {
-            log.borrow_mut()
-                .warning(format_args!("got warnings: {}", warning.message));
+        let fallback = (models.clone(), custom_gcodes.clone());
+        let mut upward_report = Vec::new();
+        let cli_models = models
+            .iter()
+            .cloned()
+            .map(|model| ares_core::CliModel::Stl(Box::new(model)))
+            .collect();
+        let run = super::models::SliceRun {
+            filename,
+            models: cli_models,
+            input_count: inputs,
+            presets,
+            overrides,
+            placement,
+            orient,
+            system_catalog: None,
+            outputs: super::models::SliceOutputs {
+                sliced_plate: &mut *sliced_plate,
+                completed: &mut *completed,
+                upward_report: &mut upward_report,
+                pipe: slice_options.pipe,
+                version_report: slice_options.report,
+            },
+            arrange,
+            selection,
+            enable_timelapse,
+            transforms: &[],
+            ensure_on_bed: false,
+            gate,
+            options: slice_options,
+            diagnostics: &mut *log,
         };
-        let mut progress = slice_options.pipe.begin_slice();
-        let context = crate::progress_pipe::with_callback(
-            stl_context(arrange, slice_options, &gate, custom_gcodes)
-                .with_enable_timelapse(enable_timelapse)
-                .with_cli_slicedata_fallback(&log_slicedata)
-                .with_validation_warning(&mut log_warning)
-                .with_orientation_diagnostic(&crate::orientation::print),
-            &mut progress,
-        );
-        let sliced = ares_core::slice_stl_models_with_load_settings(
-            models,
-            stl_slice_request(
-                filename,
-                &presets,
-                (placement, orient),
-                &mut SlicedPlate::default(),
-                overrides,
-            ),
-            (
-                None,
-                // Negative selection returned above as InvalidPlateSelection.
-                selection.unwrap_or(0) as u32,
-            ),
-            context,
-            (false, true),
-        );
-        let fail = |failure: ares_core::StlPlateFailure,
-                    completed: &mut Vec<(u32, SlicedPlate)>,
-                    log: &mut crate::diagnostics::DiagnosticLog| {
-            let report = failure.report.map(|report| *report).unwrap_or_default();
-            gate.fail(*failure.error, (failure.plate, report, completed), log)
+        let result = super::models::export_sliced_models(run)?;
+        return match result {
+            Ok(super::models::ModelOutput::Sliced(bytes)) => Ok(Ok(bytes)),
+            Ok(super::models::ModelOutput::Unselected) => {
+                Ok(unsliced(&fallback.0, presets, true, fallback.1.as_ref()))
+            }
+            Err(error) => Ok(Err(error)),
         };
-        let sliced = match sliced {
-            Ok(sliced) => sliced,
-            Err(failure) => {
-                flush_fallbacks(
-                    std::mem::take(&mut *fallbacks.borrow_mut()),
-                    *log.borrow_mut(),
-                );
-                return Ok(Err(fail(failure, completed, *log.borrow_mut())?));
-            }
-        };
-        let mut plates = Vec::new();
-        for plate in sliced {
-            flush_fallbacks(
-                std::mem::take(&mut *fallbacks.borrow_mut()),
-                *log.borrow_mut(),
-            );
-            let plate = match plate {
-                Ok(plate) => plate,
-                Err(failure) => return Ok(Err(fail(failure, completed, *log.borrow_mut())?)),
-            };
-            if let Err(error) = super::archive::publish_plate(
-                (gate.directory, None, *log.borrow_mut()),
-                (plate.id, &plate.processed.gcode, &plate.report),
-                (gate.no_check, gate.strict),
-            ) {
-                return Ok(Err(gate.fail(
-                    error,
-                    (plate.id, plate.report, completed),
-                    *log.borrow_mut(),
-                )?));
-            }
-            if slice_options.export_statistics
-                && let Some(dir) = gate.directory.filter(|path| !path.as_os_str().is_empty())
-            {
-                crate::statistics::write_sidecar(
-                    &dir.join(format!("plate_{}.gcode", plate.id)),
-                    &plate.processed.result,
-                    plate.id,
-                    &plate.report,
-                )?;
-            }
-            crate::slice_cache::export(
-                slice_options.export_slicedata,
-                plate.id,
-                slice_options.report,
-                &plate.report,
-                slice_options.tab_slicedata,
-            )?;
-            completed.push((plate.id, plate.report.clone()));
-            slice_options.pipe.plate_finished();
-            plates.push(plate);
-        }
-        flush_fallbacks(
-            std::mem::take(&mut *fallbacks.borrow_mut()),
-            *log.borrow_mut(),
-        );
-        if plates.is_empty()
-            && let Some((models, custom)) = fallback
-        {
-            return Ok(unsliced(&models, presets, true, custom.as_ref()));
-        }
-        if let Some(plate) = plates.first() {
-            *sliced_plate = plate.report.clone();
-        }
-        return Ok(ares_core::export_arranged_sliced_3mf(
-            (plates, inputs),
-            catalog,
-            model_metadata,
-            (min_save, placement == ares_core::Placement::Arrange),
-        ));
     };
     if selection.is_none_or(|plate| plate > 1) {
         return Ok(unsliced(

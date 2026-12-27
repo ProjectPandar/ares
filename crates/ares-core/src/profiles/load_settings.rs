@@ -47,6 +47,7 @@ impl LoadSettingsFile<'_> {
 
 /// The parsed halves of one list, preserving upstream ordering
 /// (`OrcaSlicer.cpp:1344,:1352` read each list once, `;`-separated).
+#[derive(Clone, Copy)]
 pub struct LoadSettingsRequest<'a> {
     pub loaded_sources: Option<&'a LoadedPresetSources>,
     pub settings: &'a [LoadSettingsFile<'a>],

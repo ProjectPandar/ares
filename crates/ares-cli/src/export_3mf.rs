@@ -109,6 +109,10 @@ pub(super) async fn run_direct(
     let orient_saved = args.orient == Some(1) && unsliced_project_route;
     let arrange_saved =
         unsliced_project_route && saved::auto_arrange_saved(args, stl, sliced, &models);
+    #[cfg(target_os = "linux")]
+    let mut unsliced_export =
+        !sliced || stl_unsliced || plain_range_unsliced || plain_multi_unsliced || obj_unsliced;
+    #[cfg(not(target_os = "linux"))]
     let unsliced_export =
         !sliced || stl_unsliced || plain_range_unsliced || plain_multi_unsliced || obj_unsliced;
     let plain_input = plain_3mf || plain_multi || obj_unsliced;
@@ -132,7 +136,8 @@ pub(super) async fn run_direct(
                 "3MF export requires exactly one input model".to_owned(),
             ));
         }
-        .map_err(|error| import_error(error, &args.inputs))?;
+        .map_err(|error| import_error(error, &args.inputs))?
+        .with_plate(args.selection.and_then(|plate| u32::try_from(plate).ok()));
         warnings.record(&args.inputs[0], &version_report, project.substitutions());
         let transforms = args.saved_transform.ordered().to_vec();
         Some(
@@ -187,31 +192,24 @@ pub(super) async fn run_direct(
             (&overrides, &mut sliced_plate, pipe),
             &version_report,
         )?
-    } else if plain_multi_sliced {
-        models::run_mixed_sliced(
+    } else if plain_multi_sliced || amf_sliced {
+        models::run_models(models::ModelRun {
             args,
-            models::MixedInputs {
-                inputs: &models,
-                admission,
-            },
-            (presets, &overrides),
-            (placement, orient_stl, technology, first_saved_multi),
-            models::SliceOutputs {
+            inputs: &models,
+            admission: Some(admission),
+            presets: (presets, &overrides),
+            placement,
+            orient: orient_stl,
+            technology,
+            first_saved_multi,
+            outputs: models::SliceOutputs {
                 sliced_plate: &mut sliced_plate,
                 completed: &mut completed,
                 upward_report: &mut upward_report,
                 pipe,
                 version_report: &version_report,
             },
-        )?
-    } else if amf_sliced {
-        models::run_single_amf_sliced(
-            args,
-            (&models[0].0, models[0].1),
-            (presets, &overrides),
-            (placement, orient_stl, technology),
-            (&mut sliced_plate, &mut completed, pipe, &version_report),
-        )?
+        })?
     } else if stl {
         let catalog = if sliced
             && (!stl_selected || (multi && args.selection.is_some_and(|plate| plate > 1)))
@@ -343,12 +341,17 @@ pub(super) async fn run_direct(
                 stl_selected,
                 saved_zero,
                 plain_sliced: plain_3mf && !plain_range_unsliced,
+                multi_sliced: plain_multi_sliced || amf_sliced,
                 unsliced_export,
                 upward_report: std::mem::take(&mut upward_report),
                 downward_report: std::mem::take(&mut downward_report),
             },
         )
     })?;
+    #[cfg(target_os = "linux")]
+    if (plain_multi_sliced || amf_sliced) && completed.is_empty() {
+        unsliced_export = true;
+    }
     pipe.export_milestones();
     if !archive::publish(&output, &archive, &mut args.diagnostics) {
         if sliced && !stl_selected && (plain_input || (stl && !arranged_stl)) {

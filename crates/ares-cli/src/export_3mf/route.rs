@@ -40,20 +40,21 @@ impl Route {
         let arranged_stl = stl && several && args.selection == Some(0);
         let stl_multi_unsliced = stl && several && args.selection.is_none_or(|plate| plate > 1);
         let plain_multi = !stl
-            && args.inputs.len() > 1
-            && args.inputs.iter().all(|path| {
-                path.extension()
-                    .and_then(|ext| ext.to_str())
-                    .is_some_and(|ext| {
-                        ext.eq_ignore_ascii_case("3mf")
-                            || ext.eq_ignore_ascii_case("stl")
-                            || ext.eq_ignore_ascii_case("obj")
-                            || ext.eq_ignore_ascii_case("amf")
-                            || ext.eq_ignore_ascii_case("drc")
-                    })
-            });
-        let plain_multi_unsliced = plain_multi && args.selection.is_none_or(|plate| plate > 1);
-        let plain_multi_sliced = plain_multi && matches!(args.selection, Some(0 | 1));
+            && (args.inputs.len() > 1
+                || args.inputs.iter().any(|path| {
+                    !path
+                        .extension()
+                        .and_then(|ext| ext.to_str())
+                        .is_some_and(|ext| {
+                            ext.eq_ignore_ascii_case("3mf")
+                                || ext.eq_ignore_ascii_case("stl")
+                                || ext.eq_ignore_ascii_case("obj")
+                                || ext.eq_ignore_ascii_case("amf")
+                                || ext.eq_ignore_ascii_case("drc")
+                        })
+                }));
+        let plain_multi_unsliced = plain_multi && args.selection.is_none();
+        let plain_multi_sliced = plain_multi && args.selection.is_some();
         let placement = if args.arrange.disabled() {
             ares_core::Placement::None
         } else {

@@ -22,7 +22,7 @@ pub(crate) fn arranged_plate_instances(project: &crate::Project) -> Vec<Vec<(usi
 }
 
 pub fn export_arranged_sliced_3mf(
-    (mut plates, inputs): (Vec<crate::SlicedStlPlate>, usize),
+    (mut plates, _inputs): (Vec<crate::SlicedStlPlate>, usize),
     catalog: Option<&PresetCatalogHandle>,
     model_metadata: &[(String, String)],
     (min_save, arranged): (bool, bool),
@@ -53,13 +53,10 @@ pub fn export_arranged_sliced_3mf(
                 model = Some(plate_model);
             }
         }
-        if !arranged {
-            archive.plate_instances.clear();
-        }
         model_bases.push(base);
         archives.push((plate.id, archive));
     }
-    let (model, max_identify_id, total_plates, plate_count, plate_settings) =
+    let (model, _max_identify_id, total_plates, plate_count, plate_settings) =
         resolve_arranged_model(
             arranged_layout,
             model,
@@ -67,6 +64,12 @@ pub fn export_arranged_sliced_3mf(
             &model_bases,
             plates.len(),
         )?;
+    let keep_unarranged = arranged || model.saved_plate_count > 0;
+    if !keep_unarranged {
+        for (_, archive) in &mut archives {
+            archive.plate_instances.clear();
+        }
+    }
     // PartPlate.cpp:8422 allocates PrintObject IDs after the final arranged
     // ModelInstance; the copied STL object contributes object/config/volume/
     // instance/profile IDs before the first PrintObject, and each additional
@@ -74,14 +77,14 @@ pub fn export_arranged_sliced_3mf(
     // Only several inputs are merged into another model (+2 IDs, OrcaSlicer.cpp:4040-4055),
     // and OrcaSlicer.cpp:5619-5627 skips `Model original_model` (-2 IDs) when
     // arrange does not run.
+    let constructed_plates = if arranged || model.saved_plate_count == 0 {
+        total_plates as u32
+    } else {
+        total_plates.saturating_sub(1) as u32
+    };
     let mut next_print_object_id =
-        if plate_count.is_none() && inputs > 1 && model.cli_loaded_object_id > 0 {
-            model.cli_loaded_object_id + 7 + 4 * (plates.len() as u32 + model.saved_plate_count)
-                - if arranged { 0 } else { 2 }
-        } else {
-            max_identify_id + if inputs > 1 { 11 } else { 9 } + 4 * total_plates as u32
-                - if arranged { 0 } else { 2 }
-        };
+        model.cli_loaded_object_id + 7 + 4 * (constructed_plates + model.saved_plate_count)
+            - if arranged { 0 } else { 2 };
     let sliced = archives
         .iter()
         .zip(&plates)
@@ -89,7 +92,8 @@ pub fn export_arranged_sliced_3mf(
         .map(|(((plate, archive), source), base)| {
             let plate_first_id = next_print_object_id;
             next_print_object_id += archive.objects.len() as u32;
-            let object_ids = plate_object_ids(arranged, &plate_settings, *plate, archive, *base);
+            let object_ids =
+                plate_object_ids(keep_unarranged, &plate_settings, *plate, archive, *base);
             SlicedMembers {
                 plate: *plate,
                 object_ids,

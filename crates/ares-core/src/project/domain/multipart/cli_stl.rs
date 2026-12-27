@@ -4,7 +4,9 @@ use crate::{
     project::domain::{ImportedStl, object_id::ObjectIdCounter},
 };
 
+mod load;
 mod objects;
+pub use load::CliModelLoad;
 
 #[derive(Clone)]
 pub struct Prepared {
@@ -58,7 +60,14 @@ impl CliModel {
     }
 
     pub fn amf_with_diagnostic(input: &[u8], name: &str) -> Result<(Self, bool), AmfLoadError> {
-        let loaded = crate::project::amf::read(input, name)?;
+        let mut loaded = crate::project::amf::read(input, name)?;
+        let mut key = 0i32;
+        for object in &mut loaded.objects {
+            for volume in &mut object.volumes {
+                volume.mesh_preparation.key = key;
+                key += 1;
+            }
+        }
         Ok((
             Self::Amf(loaded.objects, loaded.import_extra_ids, None),
             loaded.use_inches,
@@ -101,7 +110,9 @@ impl CliModel {
             }
             let (mut project, _) = crate::project::load_project_for_profiles(input, name)
                 .map_err(SliceError::model_read)?;
-            if let Some(plate) = selection.filter(|&plate| plate > 0) {
+            if project.has_plate_records
+                && let Some(plate) = selection.filter(|&plate| plate > 0)
+            {
                 project.prepare_import_scope(Some(plate));
             }
             return Ok(Self::Saved(Box::new(project)));
@@ -111,7 +122,9 @@ impl CliModel {
                 .map_err(SliceError::model_read)?;
             project.ensure_import_objects_on_bed();
             objects::seed_plain_source_provenance(&mut project, name);
-            if let Some(plate) = selection.filter(|&plate| plate > 0) {
+            if project.has_plate_records
+                && let Some(plate) = selection.filter(|&plate| plate > 0)
+            {
                 project.prepare_import_scope(Some(plate));
             }
             return Ok(Self::Saved(Box::new(project)));
@@ -120,6 +133,7 @@ impl CliModel {
         for object in &mut model.objects {
             object.source_model_path = name.to_owned();
         }
+        objects::seed_plain_source_provenance(&mut model, name);
         Ok(Self::Plain(Box::new(model), None))
     }
 
@@ -227,6 +241,13 @@ impl Project {
         }
         let cli_used_filaments = cli_used_filaments(&models);
         let last_plates = super::cli_saved::last_plain_plates(&models);
+        let saved_plate_count = last_plates.as_ref().map_or(0, |last| {
+            if last.has_records {
+                last.plate_ids.len() as u32
+            } else {
+                0
+            }
+        });
         // `OrcaSlicer.cpp:1742-1758,1995-1996`: a plain/foreign 3MF in position 0
         // loads its `Metadata/project_settings.config` into `m_print_config`.
         let first_plain_docs = match models.first() {
@@ -323,6 +344,7 @@ impl Project {
         } else {
             project.initialize_plate(instances);
         }
+        project.cli_saved_plate_count = saved_plate_count;
         project.cli_used_filaments = cli_used_filaments;
         project.cli_loaded_object_id = if count == 1 {
             ObjectIdCounter::cli_loaded(1, project.objects(), clones, first_archive)

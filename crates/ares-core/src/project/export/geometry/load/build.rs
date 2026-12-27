@@ -190,6 +190,13 @@ pub(crate) fn build_plain_load(
     } else {
         Vec::new()
     };
+    if !arrange_enabled && project.cli_plate_records_cleared {
+        plates = project
+            .plates()
+            .iter()
+            .map(|_| crate::project::export::SavedPlate::plain(Vec::new()))
+            .collect();
+    }
     if no_volumes && plates.iter().all(|plate| plate.instances.is_empty()) {
         let instances = project
             .objects()

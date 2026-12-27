@@ -189,10 +189,10 @@ pub use profiles::{
 };
 pub use project::is_bbl_family_3mf_input;
 pub use project::{
-    AmfLoadError, AssembleExportRequest, CliAssembleExportRequest, CliModel, CliSavedSlicedProject,
-    CliTransformTarget, CliUnsliced3mf, ConfigSubstitution, CustomGCodeInfo, CustomGCodeMode,
-    ImportedStl, LayerConfigRange, LoadStrategy, PlateMetadata, Point3d, Project, ProjectInstance,
-    ProjectMesh, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType,
+    AmfLoadError, AssembleExportRequest, CliAssembleExportRequest, CliModel, CliModelLoad,
+    CliSavedSlicedProject, CliTransformTarget, CliUnsliced3mf, ConfigSubstitution, CustomGCodeInfo,
+    CustomGCodeMode, ImportedStl, LayerConfigRange, LoadStrategy, PlateMetadata, Point3d, Project,
+    ProjectInstance, ProjectMesh, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType,
     SavedPrinterIdentity, SavedSlicedReplacement, SavedStlExportOptions, SettingsArrange,
     StlArrangeOptions, StlExport, StlUnit, ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo,
     ThreeMfOrigin, Transform3d, UpwardMachineInput, UpwardMachineSource, apply_cli_transforms,

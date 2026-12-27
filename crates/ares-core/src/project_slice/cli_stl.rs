@@ -160,7 +160,7 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
                     single_input,
                     ensure_on_bed,
                     skip_fresh_stl,
-                    capture_archive && all_stl,
+                    capture_archive,
                 ),
                 &mut context,
                 (&mut plate, &mut print_settings),
@@ -286,7 +286,7 @@ fn precheck(
             )?;
         }
     }
-    let arranged_layout = if capture_layout && selection > 0 && project.plates().len() > 1 {
+    let arranged_layout = if capture_layout && project.plates().len() > 1 {
         Some(crate::project::export::ArrangedExportLayout {
             model: crate::project::export::placed_stl_model(&project, None, true)?,
             plates: crate::project::export::arranged_plate_instances(&project),

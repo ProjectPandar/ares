@@ -22,9 +22,7 @@ pub(crate) fn load_many_with_presets(
             && !lower.ends_with(".amf")
             && !lower.ends_with(".drc")
         {
-            return Err(super::super::deferred(
-                "expected an STL, OBJ, AMF, DRC, or 3MF",
-            ));
+            return Err(super::unsupported_cli_format());
         }
     }
     let mut origins: Vec<(String, i32)> = Vec::new();
@@ -85,7 +83,7 @@ pub(crate) fn load_many_with_presets(
             embedded: item_embedded,
             has_model_settings,
             ..
-        } = prepare_plain(input, filename)?;
+        } = prepare_plain(input, filename, options.plate)?;
         if index > 0 && bbl_family {
             return Err(SliceError::FileListInvalidOrder);
         }
