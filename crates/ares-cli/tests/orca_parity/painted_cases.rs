@@ -16,3 +16,6 @@ mod painted_fuzzy_support;
 
 #[path = "color_penetration_layers.rs"]
 mod color_penetration_layers;
+
+#[path = "painted_zero_length_segment_voronoi.rs"]
+mod painted_zero_length_segment_voronoi;

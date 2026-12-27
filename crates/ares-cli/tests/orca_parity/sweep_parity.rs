@@ -209,7 +209,16 @@ mod model_settings_element_order;
 #[path = "sweep_parity/scarf_z_contoured_length.rs"]
 mod scarf_z_contoured_length;
 
+#[path = "sweep_parity/lightning_off_origin_peak.rs"]
+mod lightning_off_origin_peak;
+
 include!("sweep_parity_more.rs");
+
+#[path = "sweep_parity/arachne_junction_bead_diff.rs"]
+mod arachne_junction_bead_diff;
+
+#[path = "sweep_parity/arachne_transition_end_guards.rs"]
+mod arachne_transition_end_guards;
 
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
