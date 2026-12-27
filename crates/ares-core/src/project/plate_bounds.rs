@@ -67,8 +67,23 @@ pub(crate) fn plate_dimensions(settings: &ProjectSettings) -> (i32, i32) {
 pub(crate) fn plate_origin_at(index: usize, cols: usize, (width, depth): (i32, i32)) -> (f64, f64) {
     let row = index / cols;
     let col = index % cols;
+    let gap = 1.0 + 1.0 / 5.0;
     (
-        col as f64 * f64::from(width) * 1.2,
-        -(row as f64) * f64::from(depth) * 1.2,
+        col as f64 * (f64::from(width) * gap),
+        -(row as f64) * (f64::from(depth) * gap),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plate_origin_at;
+
+    #[test]
+    fn plate_origin_multiplies_the_gap_inside_the_width_product() {
+        let gap = 1.0 + 1.0 / 5.0;
+        let expected: f64 = 3.0 * (302.0 * gap);
+        let (x, y) = plate_origin_at(15, 4, (302, 302));
+        assert_eq!(x.to_bits(), expected.to_bits());
+        assert_eq!(y.to_bits(), (-expected).to_bits());
+    }
 }

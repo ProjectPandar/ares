@@ -1,4 +1,4 @@
-use super::{EmitState, MotionOptions, options::helpers::rounded_acceleration};
+use super::{EmitState, MotionOptions, lerp, options::helpers::rounded_acceleration};
 use crate::ExtrusionRole;
 use crate::project_slice::perimeters::classic::materialize::{FittedMove, Point3, ZKind};
 
@@ -279,7 +279,7 @@ impl PathProperties<'_> {
             return speed;
         }
         let factor = offset as f64 / ramp_layers as f64;
-        speed.min(first_layer_speed + factor * (speed - first_layer_speed))
+        speed.min(lerp(first_layer_speed, speed, factor))
     }
 
     fn role_speed(&self, options: &MotionOptions) -> f64 {
