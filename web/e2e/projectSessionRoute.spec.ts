@@ -42,7 +42,9 @@ function towerFixture(directory: string) {
 
 async function installBambuLab(page: Page) {
   await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({
+    timeout: 30_000,
+  });
   await combo(page, "Printer preset").click();
   await page.getByRole("option", { name: "Select/Remove printers (system presets)" }).click();
   const wizard = page.getByRole("dialog", { name: "Printer Selection" });
@@ -67,7 +69,9 @@ test("opening a project whose stored prime tower no longer fits reloads the fitt
 
   await installVendor(page, "All Snapmaker models");
   await page.getByTestId("import-input").setInputFiles(fixture);
-  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", {
+    timeout: 60_000,
+  });
   const notice = page.getByTestId("wipe-tower-notice");
   await expect(notice).toHaveCount(1);
   await expect(notice).toHaveAttribute("data-level", "regular");
@@ -89,7 +93,9 @@ test("opening a project whose stored prime tower no longer fits reloads the fitt
   writeFileSync(`${directory}native.gcode`, native);
 
   await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
-  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 300_000 });
+  await expect(page.getByTestId("status")).toContainText("Slice complete", {
+    timeout: 300_000,
+  });
   const web = normalize(readFileSync(await exportGcode(page, directory), "utf8"), "Ares");
   writeFileSync(`${directory}browser.gcode`, web);
   expect(differingLines(native, web), "browser equals the original plater slice").toEqual([]);
@@ -159,9 +165,13 @@ test("a saved project whose prime tower has no body slices with the GUI's retain
   page.on("pageerror", (error) => errors.push(error.message));
   await installVendor(page, "All Creality models");
   await page.getByTestId("import-input").setInputFiles(SAVED_WITHOUT_BODY_FIXTURE);
-  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", {
+    timeout: 60_000,
+  });
   await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
-  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 300_000 });
+  await expect(page.getByTestId("status")).toContainText("Slice complete", {
+    timeout: 300_000,
+  });
   await expect(page.getByTestId("slice-check-notice")).toContainText("A G-code path goes beyond plate boundaries.");
   const exportButton = page.getByRole("navigation").getByRole("button", {
     name: "Export G-code file",
@@ -176,6 +186,86 @@ test("a saved project whose prime tower has no body slices with the GUI's retain
   expect(errors).toEqual([]);
 });
 
+function classFixture(
+  directory: string,
+  name: string,
+  edit: (config: Record<string, unknown>, entries: Record<string, Uint8Array>) => void,
+) {
+  const path = `${directory}${name}.3mf`;
+  const entries = unzipSync(readFileSync(FLOAT_HEADER_FIXTURE));
+  const config = JSON.parse(strFromU8(entries[PROJECT_CONFIG])) as Record<string, unknown>;
+  edit(config, entries);
+  entries[PROJECT_CONFIG] = strToU8(JSON.stringify(config));
+  writeFileSync(path, zipSync(entries));
+  return path;
+}
+
+test("a single-nozzle skirt just past the bed warns without failing the slice", async ({ page }, info) => {
+  const directory = `${info.outputPath("")}/`;
+  mkdirSync(directory, { recursive: true });
+  const fixture = classFixture(directory, "skirt-outside", (_config, entries) => {
+    const model = strFromU8(entries["3D/3dmodel.model"]);
+    entries["3D/3dmodel.model"] = strToU8(model.replace("1 0 0 0 1 0 0 0 1 110 116 5", "1 0 0 0 1 0 0 0 1 6 6 5"));
+  });
+  await installVendor(page, "All Creality models");
+  await page.getByTestId("import-input").setInputFiles(fixture);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", {
+    timeout: 60_000,
+  });
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", {
+    timeout: 300_000,
+  });
+  await expect(page.getByTestId("slice-check-notice")).toContainText("A G-code path goes beyond plate boundaries.");
+});
+
+test("layer rounding past the max print height shows the original height warning", async ({ page }, info) => {
+  const directory = `${info.outputPath("")}/`;
+  mkdirSync(directory, { recursive: true });
+  const fixture = classFixture(directory, "over-height", (config) => {
+    config.printable_height = "10";
+    config.layer_height = "0.3";
+    const columns = config.different_settings_to_system as string[];
+    columns[0] = "layer_height";
+    columns[3] = "printable_height";
+  });
+  await installVendor(page, "All Creality models");
+  await page.getByTestId("import-input").setInputFiles(fixture);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", {
+    timeout: 60_000,
+  });
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", {
+    timeout: 300_000,
+  });
+  await expect(page.getByTestId("slice-check-notice")).toContainText("A G-code path goes beyond the max print height.");
+});
+
+test("a first-layer filament without bed temperature warns and disables printing", async ({ page }, info) => {
+  const directory = `${info.outputPath("")}/`;
+  mkdirSync(directory, { recursive: true });
+  const fixture = classFixture(directory, "unprintable-first-layer", (config) => {
+    config.cool_plate_temp_initial_layer = ["0", "60"];
+    const columns = config.different_settings_to_system as string[];
+    columns[1] = "cool_plate_temp_initial_layer";
+  });
+  await installVendor(page, "All Creality models");
+  await page.getByTestId("import-input").setInputFiles(fixture);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", {
+    timeout: 60_000,
+  });
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", {
+    timeout: 300_000,
+  });
+  await expect(page.getByTestId("slice-check-notice")).toContainText(
+    "Filament 1  cannot be printed directly on the surface of this plate.",
+  );
+  await page.getByRole("button", { name: "Output options" }).click();
+  await page.getByRole("menuitemradio", { name: "Print plate" }).click();
+  await expect(page.getByRole("navigation").getByRole("button", { name: "Print plate", exact: true })).toBeDisabled();
+});
+
 const MANY_SLOTS_FIXTURE = `${repositoryRoot}tests/parity/belt-placement/ir3-v2-multipart-64-slots-slot1.3mf`;
 
 test("a 64-slot belt project opens and slices on the session route", async ({ page }) => {
@@ -184,8 +274,12 @@ test("a 64-slot belt project opens and slices on the session route", async ({ pa
   page.on("pageerror", (error) => errors.push(error.message));
   await installVendor(page, "All IdeaFormer models");
   await page.getByTestId("import-input").setInputFiles(MANY_SLOTS_FIXTURE);
-  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", {
+    timeout: 60_000,
+  });
   await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
-  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 300_000 });
+  await expect(page.getByTestId("status")).toContainText("Slice complete", {
+    timeout: 300_000,
+  });
   expect(errors).toEqual([]);
 });
