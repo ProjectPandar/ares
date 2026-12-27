@@ -12,6 +12,7 @@
 ## Included Behavior
 
 - Removing `Metadata/model_settings.config` from a Bambu/Orca saved project keeps saved export behavior on `--info`, `--export-3mf`, `--export-stl`: project settings, thumbnails, plate metadata fallback and `upward_compatible_machine` match Native.
+- A Bambu/Orca-tagged plain 3MF whose geometry lives in the root model seeds `source_offset_*` from the centered mesh (`Model.cpp:2793-2808`, `bbs_3mf.cpp:8384-8386`) on unsliced export, matching Native's `tiny.3mf` output.
 - `saved-sliced-painted/color.3mf` without model settings keeps its sliced result and upward list.
 
 ## Deferred Behavior
