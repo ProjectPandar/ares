@@ -62,11 +62,8 @@ pub(in crate::project_slice::gcode_emit) fn objects(
                         let config = &input.options;
                         Region {
                             infill_first: config.is_infill_first.0,
-                            wall_tool: layer_tool(layer_tools, config.outer_wall_filament_id.0),
-                            sparse_tool: layer_tool(
-                                layer_tools,
-                                config.sparse_infill_filament_id.0,
-                            ),
+                            wall_tool: layer_tools.extruder(config.outer_wall_filament_id.0),
+                            sparse_tool: layer_tools.extruder(config.sparse_infill_filament_id.0),
                             infills: Vec::new(),
                             perimeters: Vec::new(),
                         }
@@ -83,7 +80,7 @@ pub(in crate::project_slice::gcode_emit) fn objects(
                     output[entry.region].infills.push(Collection {
                         id: CollectionId::Infill(entry.id),
                         slot_tool,
-                        tool: resolve_mixed(layer_tools, slot_tool),
+                        tool: layer_tools.resolve_mixed(slot_tool),
                         role: entry.role,
                         volume: entry.volume,
                     });
@@ -99,7 +96,7 @@ pub(in crate::project_slice::gcode_emit) fn objects(
                     output[entry.region].perimeters.push(Collection {
                         id: CollectionId::Perimeter(entry.id),
                         slot_tool,
-                        tool: resolve_mixed(layer_tools, slot_tool),
+                        tool: layer_tools.resolve_mixed(slot_tool),
                         role: entry.role,
                         volume: entry.volume,
                     });
@@ -137,24 +134,6 @@ pub(in crate::project_slice::gcode_emit) fn objects(
         .collect()
 }
 
-fn layer_slot(layer_tools: &LayerTools, filament: i32) -> usize {
-    layer_tools
-        .extruder_override
-        .unwrap_or_else(|| (filament.max(1) - 1) as usize)
-}
-
-fn resolve_mixed(layer_tools: &LayerTools, slot: usize) -> usize {
-    layer_tools
-        .mixed_resolution
-        .iter()
-        .find_map(|&(virtual_id, physical)| (virtual_id == slot).then_some(physical))
-        .unwrap_or(slot)
-}
-
-fn layer_tool(layer_tools: &LayerTools, filament: i32) -> usize {
-    resolve_mixed(layer_tools, layer_slot(layer_tools, filament))
-}
-
 fn tool_slot(
     layer_tools: &LayerTools,
     role: ExtrusionRole,
@@ -177,7 +156,7 @@ fn tool_slot(
     } else {
         region.outer_wall_filament_id.0
     };
-    layer_slot(layer_tools, id)
+    layer_tools.slot_tool(id)
 }
 
 fn support_volume(entity: &SupportExtrusionEntity, scale: CoordinateScale) -> f64 {

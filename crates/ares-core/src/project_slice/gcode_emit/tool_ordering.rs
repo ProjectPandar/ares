@@ -54,6 +54,32 @@ pub(super) struct LayerTools {
     pub(super) custom_gcode: Option<crate::gcode_processor::CustomGCodeItem>,
 }
 
+impl LayerTools {
+    /// `ToolOrdering.cpp:122-178`: zero-based slot from a 1-based region value, override first.
+    pub(super) fn slot_tool(&self, filament: i32) -> usize {
+        self.extruder_override.unwrap_or_else(|| {
+            if filament <= 0 {
+                0
+            } else {
+                (filament - 1) as usize
+            }
+        })
+    }
+
+    /// `ToolOrdering.hpp:195-200`: map a virtual mixed slot to its physical component.
+    pub(super) fn resolve_mixed(&self, slot: usize) -> usize {
+        self.mixed_resolution
+            .iter()
+            .find_map(|&(virtual_id, physical)| (virtual_id == slot).then_some(physical))
+            .unwrap_or(slot)
+    }
+
+    /// `LayerTools::extruder`: override first, then the mixed component.
+    pub(super) fn extruder(&self, filament: i32) -> usize {
+        self.resolve_mixed(self.slot_tool(filament))
+    }
+}
+
 pub(super) struct ToolOrdering {
     pub(super) layers: Vec<LayerTools>,
     pub(super) nozzle_groups: Vec<NozzleGroup>,

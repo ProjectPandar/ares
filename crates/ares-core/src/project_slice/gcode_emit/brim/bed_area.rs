@@ -14,6 +14,7 @@ use crate::{
     project::raw_settings::RawConfigValue,
     project_slice::{
         extrusion_islands::RegionToolUsage,
+        gcode_emit::tool_ordering::LayerTools,
         perimeters::{classic::traversal::PreparedPostClassicTraversal, types::Flow},
     },
 };
@@ -124,7 +125,7 @@ pub(super) fn owner_filament(
     traversal: &PreparedPostClassicTraversal,
     object_index: usize,
     first_layer: &[RegionToolUsage],
-    mixed_resolution: &[(usize, usize)],
+    layer_tools: Option<&LayerTools>,
 ) -> Option<usize> {
     let (resolved, _) = traversal.print_object_config(object_index);
     let options = &resolved.object;
@@ -159,6 +160,7 @@ pub(super) fn owner_filament(
         })
         .map(|(_, region)| region.options.outer_wall_filament_id.0)
         .min();
+    let overridable_walls = wall_min.is_some();
     let filament_1based = wall_min.unwrap_or_else(|| {
         let mut fallback = traversal
             .resolved
@@ -177,12 +179,11 @@ pub(super) fn owner_filament(
         fallback
     });
     let logical = usize::try_from(filament_1based).ok()?.checked_sub(1)?;
-    Some(
-        mixed_resolution
-            .iter()
-            .find(|&&(virtual_id, _)| virtual_id == logical)
-            .map_or(logical, |&(_, physical)| physical),
-    )
+    Some(match layer_tools {
+        Some(tools) if overridable_walls => tools.extruder(filament_1based),
+        Some(tools) => tools.resolve_mixed(logical),
+        None => logical,
+    })
 }
 
 pub(super) fn clip_plate(

@@ -2,6 +2,7 @@
 
 use super::object::ObjectLabels;
 use crate::project_slice::belt::brim::BeltBrimPlan;
+use crate::project_slice::gcode_emit::tool_ordering::LayerTools;
 
 mod belt_brim;
 mod empty_layers;
@@ -68,19 +69,17 @@ impl Schedule {
         extruders
     }
 
-    /// `Print.cpp:3824-3842`: first-layer mixed-filament resolution for brim matching.
-    pub(in crate::project_slice::gcode_emit) fn brim_mixed_resolution(
+    /// `Print.cpp:3824-3842`: first-layer layer tools for brim owner matching.
+    pub(in crate::project_slice::gcode_emit) fn brim_layer_tools(
         &self,
         object_index: usize,
-    ) -> &[(usize, usize)] {
+    ) -> Option<&LayerTools> {
         let ordering = if self.scoped_orderings.is_empty() {
             Some(&self.tool_ordering)
         } else {
             self.scoped_orderings.get(object_index)
         };
-        ordering
-            .and_then(|ordering| ordering.layers.first())
-            .map_or(&[], |layer| layer.mixed_resolution.as_slice())
+        ordering.and_then(|ordering| ordering.layers.first())
     }
 }
 
