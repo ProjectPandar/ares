@@ -14,6 +14,7 @@ impl Default for GCodeProcessorResult {
             print_statistics: Default::default(),
             initial_layer_time: 0.0,
             bed_temperature_too_high: false,
+            nozzle_hrc_too_low: false,
             traditional_timelapse_unsupported: false,
             timelapse_warning_code: 0,
             extruder_colors: Vec::new(),
