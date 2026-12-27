@@ -42,6 +42,9 @@ mod b2_tower_fit;
 #[path = "sweep_parity/d1_saved_tower_reports.rs"]
 mod d1_saved_tower_reports;
 
+#[path = "sweep_parity/d2_refusal_warnings.rs"]
+mod d2_refusal_warnings;
+
 #[path = "sweep_parity/b4_medial_axis_retry.rs"]
 mod b4_medial_axis_retry;
 
