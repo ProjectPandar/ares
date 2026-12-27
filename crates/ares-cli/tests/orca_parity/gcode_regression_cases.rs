@@ -268,3 +268,6 @@ mod placeholder_regex_replace_formatter;
 
 #[path = "placeholder_regex_match_semantics.rs"]
 mod placeholder_regex_match_semantics;
+
+#[path = "placeholder_regex_replace_errors.rs"]
+mod placeholder_regex_replace_errors;
