@@ -44,6 +44,10 @@ pub struct SavedStlExportOptions<'a> {
     pub align_to_y_axis: Option<bool>,
     pub enable_timelapse: bool,
     pub ensure_on_bed: bool,
+    pub plate: Option<u32>,
+    pub repetitions: u32,
+    pub skip_objects: &'a [i32],
+    pub arrange_forced: bool,
 }
 
 /// Export the objects of one STL or plain 3MF as ordered binary STL artifacts.
