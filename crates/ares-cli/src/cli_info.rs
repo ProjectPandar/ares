@@ -3,6 +3,7 @@
 //! (`OrcaSlicer.cpp:6335-6340`, `Model.cpp:2564-2603`) and records success.
 
 mod log;
+mod saved_header;
 
 use std::{collections::BTreeMap, io, io::Write, path::Path};
 
@@ -199,8 +200,21 @@ fn info_text(
         .ordered()
         .iter()
         .any(|transform| matches!(transform, ares_core::CliSavedProjectTransform::Assemble));
-    let merge_inspect = args.inputs.len() > 1 || single_mesh;
+    let merge_inspect = all_stl(args) || args.inputs.len() > 1 || single_mesh;
     if merge_inspect {
+        let saved_first_count = match models.first() {
+            Some(ares_core::CliModel::Saved(project)) if args.inputs.len() > 1 => {
+                Some(project.objects().len())
+            }
+            _ => None,
+        };
+        let first_input = args
+            .inputs
+            .first()
+            .and_then(|path| path.file_name())
+            .and_then(|name| name.to_str())
+            .unwrap_or("input.stl")
+            .to_owned();
         let (mut project, _) = match presets.as_ref() {
             Some(presets) => {
                 crate::inspect_load::load_models_with(args, &report, models, presets, Some(orient))?
@@ -217,7 +231,13 @@ fn info_text(
                 .and_then(|name| name.to_str())
                 .unwrap_or("input.stl")
         });
-        let text = merged_info_text(&project, single_source, &report)?;
+        let text = match (single_source, saved_first_count) {
+            (Some(source), _) => merged_info_text(&project, Some(source), &report)?,
+            (None, Some(count)) => {
+                saved_header::merged_info_text_saved(&project, count, &first_input, &report)?
+            }
+            (None, None) => merged_info_text(&project, None, &report)?,
+        };
         crate::failure::technology_without_presets(args, &report)?;
         crate::direct_stl::repetitions::admit(args, &report)?;
         return Ok((text, upward_report));

@@ -200,6 +200,8 @@ impl Project {
         project.has_plate_records = self.has_plate_records;
         project.cli_loaded_object_id = self.cli_loaded_object_id;
         project.cli_saved_plate_count = self.cli_saved_plate_count;
+        project.cli_orient_marks = self.cli_orient_marks.clone();
+        project.cli_repair_id_offset = self.cli_repair_id_offset;
         project
             .cli_assembled_plate_entries
             .clone_from(&self.cli_assembled_plate_entries);
