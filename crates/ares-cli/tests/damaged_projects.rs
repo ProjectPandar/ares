@@ -5,3 +5,6 @@ mod support;
 
 #[path = "damaged_projects/s1_sidecars.rs"]
 mod s1_sidecars;
+
+#[path = "damaged_projects/s2_bom.rs"]
+mod s2_bom;
