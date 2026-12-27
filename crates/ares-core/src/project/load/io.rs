@@ -1,6 +1,6 @@
 use super::super::{
     PackagePath, ProjectArchive,
-    xml::{JsonRole, XmlRole, deserialize_json, deserialize_xml},
+    xml::{XmlRole, deserialize_xml},
 };
 use crate::SliceError;
 
@@ -26,12 +26,4 @@ pub(super) fn read_xml<T: serde::de::DeserializeOwned>(
     role: XmlRole,
 ) -> Result<T, SliceError> {
     deserialize_xml(&read(archive, path)?, role)
-}
-
-pub(super) fn read_json<T: serde::de::DeserializeOwned>(
-    archive: &mut ProjectArchive<'_>,
-    path: &str,
-    role: JsonRole,
-) -> Result<T, SliceError> {
-    deserialize_json(&read(archive, path)?, role)
 }

@@ -26,7 +26,6 @@ pub(crate) use model_settings::Metadata;
 mod model_xml;
 mod numeric;
 mod paint_summary;
-mod plate;
 pub(crate) mod plate_bounds;
 pub(crate) mod plate_config;
 mod plate_custom_gcodes;

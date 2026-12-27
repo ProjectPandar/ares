@@ -1,5 +1,5 @@
 use crate::project::{
-    filament_sequence::FilamentSequences, model_settings::ModelSettings, plate::PlateJson,
+    filament_sequence::FilamentSequences, model_settings::ModelSettings,
     raw_settings::ProjectSettingsRaw, slice_info::SliceInfo,
 };
 
@@ -89,7 +89,6 @@ pub(crate) struct ProjectDocuments {
     pub config_substitutions: Vec<crate::ConfigSubstitution>,
     pub slice_info: SliceInfo,
     pub filament_sequences: FilamentSequences,
-    pub plate_documents: Vec<PlateJson>,
     pub has_painted_layer_height_profile: bool,
     /// BambuStudio-family 3mf (`is_bbl_3mf`, `bbs_3mf.cpp:3945-3957`): the
     /// model's `Application` metadata starts with `BambuStudio-` or
@@ -129,7 +128,6 @@ impl ProjectDocuments {
             config_substitutions: self.config_substitutions.clone(),
             slice_info: self.slice_info.clone(),
             filament_sequences: self.filament_sequences.clone(),
-            plate_documents: self.plate_documents.clone(),
             has_painted_layer_height_profile: self.has_painted_layer_height_profile,
             bbl_family_3mf: self.bbl_family_3mf,
             cli_bbl_3mf: self.cli_bbl_3mf,

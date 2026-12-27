@@ -29,7 +29,8 @@ pub(super) fn parse_value(
         Some(Kind::Int) => return parse_scalar(raw, Scalar::Int),
         Some(Kind::Float | Kind::Percent) => return parse_scalar(raw, Scalar::Float),
         Some(Kind::FloatOrPercent) => return parse_scalar(raw, Scalar::FloatOrPercent),
-        Some(Kind::String | Kind::Enum) => return parse_scalar(raw, Scalar::Text),
+        Some(Kind::String) => return Value::String(crate::options::unescape_scalar_string(raw)),
+        Some(Kind::Enum) => return parse_scalar(raw, Scalar::Text),
         Some(Kind::Bool) => return untyped_list(raw, Scalar::Bool),
         Some(Kind::Ints) => (Scalar::Int, false),
         Some(Kind::IntsNullable) => (Scalar::Int, true),
@@ -38,7 +39,15 @@ pub(super) fn parse_value(
         Some(Kind::FloatsOrPercents) => (Scalar::FloatOrPercent, true),
         Some(Kind::Bools) => (Scalar::Bool, false),
         Some(Kind::BoolsNullable) => (Scalar::Bool, true),
-        Some(Kind::Strings) => (Scalar::Text, false),
+        Some(Kind::Strings) => {
+            return Value::List(
+                crate::options::unescape_strings_cstyle(raw)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(Value::String)
+                    .collect(),
+            );
+        }
         Some(Kind::Enums) => return parse_enum_vector(raw, key, false),
         Some(Kind::EnumsNullable) => return parse_enum_vector(raw, key, true),
         _ => return untyped_list(raw, Scalar::Untyped),

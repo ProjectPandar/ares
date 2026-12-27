@@ -6,7 +6,7 @@ use crate::{
 };
 
 pub(super) fn polygon(
-    settings: &ProjectSettings,
+    (settings, (origin_x, origin_y)): (&ProjectSettings, (f64, f64)),
     object: &ProjectObject,
     group: &crate::project::effective_config::types::ResolvedPrintObjectConfig,
     scale: CoordinateScale,
@@ -43,9 +43,10 @@ pub(super) fn polygon(
         .expect("print group has a member")]
     .transform()
     .transform_point(Point3d::new(0.0, 0.0, 0.0));
+    // Support/TreeSupport.cpp:698-701: translate machine border by plate_origin - shift.
     let shift = Point::new(
-        scale.scaled_delta(translation.x) as i64 + center.x(),
-        scale.scaled_delta(translation.y) as i64 + center.y(),
+        scale.scaled_delta(translation.x) as i64 + center.x() - scale.scaled_delta(origin_x) as i64,
+        scale.scaled_delta(translation.y) as i64 + center.y() - scale.scaled_delta(origin_y) as i64,
     );
     Ok(Polygon::new(
         bed.into_points()
