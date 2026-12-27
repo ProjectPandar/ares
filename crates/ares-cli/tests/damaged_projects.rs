@@ -8,3 +8,6 @@ mod s1_sidecars;
 
 #[path = "damaged_projects/s2_bom.rs"]
 mod s2_bom;
+
+#[path = "damaged_projects/s3_raw_names.rs"]
+mod s3_raw_names;
