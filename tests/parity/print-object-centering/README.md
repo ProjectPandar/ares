@@ -16,3 +16,23 @@ quantizing center+translation together; dropping Z shrink; double emitting copie
 in skirt/brim, wrong frame for support/seam. Fourteen cases cover these boundaries;
 single and XY-copy controls must remain strict. No shared-mesh behavior is included
 in C1; C2's first RED will be the previously measured implicit-sharing 3mm mismatch.
+
+## Avoid-crossing per print object (`reduce_crossing_wall=1`)
+
+`AvoidCrossingPerimeters.cpp:1100,1122-1155,1340` and `GCode.cpp:7631-7632,7865-7866`
+build and install the avoid-crossing boundary per print object from that object's own
+transformed `Layer::lslices`. In the `arachne` presets (`reduce_crossing_wall=1`), the ten
+transformed/multi-group cases above are strict full-generator parity witnesses for that
+boundary (single and xy-copy remain controls); `tests/parity/print-object-centering/README.md`
+is paired with `crates/ares-cli/tests/orca_parity/avoid_crossing_per_print_object.rs`.
+
+## Mirror copy center (`PrintObject.cpp:145-160`, `Geometry.cpp:432-454,471-479`)
+
+`PrintObject` computes the centered slice frame from the first instance's raw bounding box
+rotated by `rotation_diff_z(model_object->instances.front()->get_rotation(), group_instance->get_rotation())`.
+Mirroring is not a z rotation: `extract_rotation_scale` flips one linear column for a
+negative determinant and selects the proper rotation with the largest trace (lowest axis
+on ties; `Geometry.cpp:432-454`). Six Native-resaved two-copy witnesses cover identity
+followed by mirrorX, mirrorX followed by identity, mirrorY, mirrorX rotated by 90 and by
+30 degrees, and a 45-degree X tilt with its mirrored copy. They are strict full-generator
+parity witnesses in `crates/ares-cli/tests/orca_parity/print_object_transform_geometry.rs`.
