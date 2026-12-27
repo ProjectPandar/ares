@@ -21,3 +21,15 @@ plater:
   original plater slice of plate 2 also exits 206 with `The plate has nothing
   to slice` because the saved `neck.stl` lies outside the refreshed Anycubic
   printable area. Ares intentionally keeps that shared refusal.
+
+- The 29 prime-tower projects still refused after the reload fit are
+  original refusals too: 26 carry `wipe_tower_rotation_angle=90` under
+  Snapmaker J1/Prusa XL, where `PartPlate.cpp:4060-4086` clamps the unrotated
+  footprint (`//float a` is commented out) and `Print.cpp:1524-1545` validates
+  the rotated body around `(x,y)`; the 3 BBL X2D projects keep `x=15` while
+  `get_extruder_shared_printable_polygon` (`Print.cpp:5027-5038`,
+  `:1732-1740`) intersects the two extruder areas starting at `x=20.5`. The
+  original plater export+slice exits 192/`LayeredPrintCollision` with the same
+  message. The A fit port remains in the session route for projects whose
+  clamp actually changes the stored position (e.g. the tower fixture with
+  rotation 0).
