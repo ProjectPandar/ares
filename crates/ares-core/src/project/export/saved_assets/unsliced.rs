@@ -82,10 +82,12 @@ pub(in crate::project::export) fn drop_unreachable_splits(
 }
 
 fn has_no_mesh(bytes: &[u8]) -> bool {
-    let Ok(decoded) = crate::project::xml::decode_xml_bytes(bytes) else {
+    let Ok(normalized) =
+        crate::project::xml::normalize_xml(bytes, crate::project::xml::XmlRole::Model)
+    else {
         return false;
     };
-    let mut reader = Reader::from_reader(decoded.as_ref());
+    let mut reader = Reader::from_reader(normalized.as_slice());
     loop {
         match reader.read_event() {
             Ok(Event::Start(element) | Event::Empty(element)) => {

@@ -1,3 +1,4 @@
+use quick_xml::{Reader, events::Event};
 use serde::Deserialize;
 
 use crate::SliceError;
@@ -58,5 +59,59 @@ impl Relationships {
             ))
         })?;
         owner.resolve(&relationship.target)
+    }
+}
+
+/// Sub-model `.rels` extraction (`bbs_3mf.cpp:1866-1878`): the result of
+/// `_extract_xml_from_archive` is ignored, so every relationship read before a
+/// syntax error stays in the list.
+pub(crate) fn parse_tolerant(input: &[u8]) -> Relationships {
+    let Ok(decoded) = super::xml::decode_xml_bytes(input) else {
+        return Relationships {
+            relationships: Vec::new(),
+        };
+    };
+    let Ok(text) = std::str::from_utf8(decoded.as_ref()) else {
+        return Relationships {
+            relationships: Vec::new(),
+        };
+    };
+    let mut reader = Reader::from_str(text);
+    reader.config_mut().check_comments = false;
+    let mut relationships = Vec::new();
+    while let Ok(event) = reader.read_event() {
+        match event {
+            Event::Start(element) | Event::Empty(element)
+                if element.name().as_ref() == b"Relationship" =>
+            {
+                relationships.push(relationship_from(&element));
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    Relationships { relationships }
+}
+
+fn relationship_from(element: &quick_xml::events::BytesStart<'_>) -> Relationship {
+    let (mut target, mut id, mut relationship_type) = (String::new(), String::new(), String::new());
+    let mut attributes = element.attributes();
+    attributes.with_checks(false);
+    for attribute in attributes.flatten() {
+        let raw = attribute.value.as_ref();
+        let value = quick_xml::escape::unescape(&String::from_utf8_lossy(raw))
+            .map(|value| value.into_owned())
+            .unwrap_or_default();
+        match attribute.key.as_ref() {
+            b"Target" => target = value,
+            b"Id" => id = value,
+            b"Type" => relationship_type = value,
+            _ => {}
+        }
+    }
+    Relationship {
+        target,
+        id,
+        relationship_type,
     }
 }

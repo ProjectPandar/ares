@@ -244,9 +244,7 @@ fn load_relationships(
             relationships: Vec::new(),
         };
     };
-    deserialize_xml::<Relationships>(&bytes, XmlRole::Relationships).unwrap_or(Relationships {
-        relationships: Vec::new(),
-    })
+    crate::project::relationships::parse_tolerant(&bytes)
 }
 
 fn relationship_part(owner: &PackagePath) -> Result<PackagePath, SliceError> {

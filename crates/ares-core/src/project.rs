@@ -48,7 +48,6 @@ mod transform;
 mod upward_machine;
 pub use upward_machine::{SavedPrinterIdentity, UpwardMachineInput, UpwardMachineSource};
 mod xml;
-mod xml_characters;
 
 pub use amf::AmfLoadError;
 pub(crate) use archive::{ArchiveLimits, PackagePath, ProjectArchive};
