@@ -1,6 +1,14 @@
-use std::{fmt::Write as _, fs, path::Path, process::Command};
+use std::{
+    fmt::Write as _,
+    fs,
+    io::{Cursor, Write as _},
+    path::Path,
+    process::Command,
+};
 
-use super::{OrcaRunner, archive_members, geometry_3mf};
+use zip::{ZipWriter, write::SimpleFileOptions};
+
+use super::{OrcaRunner, archive_members, compare_archive_members, geometry_3mf};
 use crate::load_settings_cli::preset_files;
 
 const IDENTITY: &str = "1 0 0 0 1 0 0 0 1 0 0 0";
@@ -51,6 +59,113 @@ fn keeps_translated_outward_mesh() {
 #[test]
 fn corrects_translated_inward_mesh() {
     check(TRANSLATED, true, false);
+}
+
+#[test]
+fn plain_auto_drop_item_and_metadata_flags_export_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    for (label, item, metadata, presets) in [
+        ("item-off-no-presets", "0", None, false),
+        ("item-off-presets", "0", None, true),
+        ("metadata-on-wins", "0", Some("1"), false),
+        ("metadata-off-wins", "1", Some("0"), true),
+    ] {
+        check_auto_drop(&runner, label, item, metadata, presets);
+    }
+}
+
+fn check_auto_drop(
+    runner: &OrcaRunner,
+    label: &str,
+    item_auto_drop: &str,
+    metadata_auto_drop: Option<&str>,
+    with_presets: bool,
+) {
+    let root = runner.work_dir().join(format!("plain-auto-drop-{label}"));
+    fs::create_dir_all(&root).unwrap();
+    let presets = preset_files(&root, "BBL", "Bambu Lab X1 Carbon 0.4 nozzle");
+    let mut outputs = Vec::new();
+    for (side, bin) in [
+        ("native", runner.bin().as_path()),
+        ("ares", Path::new(env!("CARGO_BIN_EXE_ares"))),
+    ] {
+        let dir = root.join(side);
+        fs::create_dir_all(dir.join("out")).unwrap();
+        fs::write(
+            dir.join("model.3mf"),
+            auto_drop_3mf(item_auto_drop, metadata_auto_drop),
+        )
+        .unwrap();
+        let mut command = Command::new(bin);
+        command
+            .current_dir(&dir)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(["--export-3mf", "o.3mf", "--outputdir", "out"]);
+        if with_presets {
+            command
+                .args(["--load-settings", &presets[..2].join(";")])
+                .args(["--load-filaments", &presets[2]]);
+        }
+        command.arg("model.3mf");
+        let result = command.output().unwrap();
+        assert!(
+            result.status.success(),
+            "{label} {side}: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        outputs.push(archive_members(&dir.join("out/o.3mf")));
+    }
+    compare_archive_members(&outputs[0], &outputs[1], &root);
+}
+
+fn auto_drop_3mf(item_auto_drop: &str, metadata_auto_drop: Option<&str>) -> Vec<u8> {
+    let mut model = String::from(
+        r#"<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources><object id="1" type="model" name="model"><mesh><vertices>"#,
+    );
+    for [x, y, z] in [[2, 3, 5], [14, 3, 5], [2, 11, 5], [2, 3, 12]] {
+        write!(model, r#"<vertex x="{x}" y="{y}" z="{z}"/>"#).unwrap();
+    }
+    model.push_str(
+        r#"</vertices><triangles><triangle v1="0" v2="2" v3="1"/><triangle v1="0" v2="1" v3="3"/><triangle v1="0" v2="3" v3="2"/><triangle v1="1" v2="2" v3="3"/></triangles></mesh></object></resources><build>"#,
+    );
+    write!(
+        model,
+        r#"<item objectid="1" transform="1 0 0 0 1 0 0 0 1 0 0 5" auto_drop="{item_auto_drop}"/>"#
+    )
+    .unwrap();
+    model.push_str("</build></model>");
+    let members = [
+        (
+            "[Content_Types].xml",
+            r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>"#.to_owned(),
+        ),
+        (
+            "_rels/.rels",
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>"#.to_owned(),
+        ),
+        ("3D/3dmodel.model", model),
+    ];
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, body) in members {
+        zip.start_file(name, SimpleFileOptions::default()).unwrap();
+        zip.write_all(body.as_bytes()).unwrap();
+    }
+    if let Some(auto_drop) = metadata_auto_drop {
+        zip.start_file(
+            "Metadata/model_settings.config",
+            SimpleFileOptions::default(),
+        )
+        .unwrap();
+        write!(
+            zip,
+            r#"<?xml version="1.0" encoding="UTF-8"?><config><object id="1" auto_drop="{auto_drop}"><metadata key="name" value="model"/></object></config>"#
+        )
+        .unwrap();
+    }
+    zip.finish().unwrap().into_inner()
 }
 
 fn check(transform: &str, inward: bool, expect_identity_fallback: bool) {
