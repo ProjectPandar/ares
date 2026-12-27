@@ -9,6 +9,8 @@ mod first_layer_lift_travel_speed;
 mod mixed_sublayer_raw_z;
 #[path = "physical_extruder_map_hole.rs"]
 mod physical_extruder_map_hole;
+#[path = "type1_change_filament_fan_markers.rs"]
+mod type1_change_filament_fan_markers;
 #[path = "used_mask_by_object_imex.rs"]
 mod used_mask_by_object_imex;
 
