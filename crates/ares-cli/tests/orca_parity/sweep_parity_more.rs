@@ -99,3 +99,6 @@ mod spiral_project_resave;
 
 #[path = "sweep_parity/spiral_toolchange_layer_disable.rs"]
 mod spiral_toolchange_layer_disable;
+
+#[path = "sweep_parity/spiral_first_layer_brim.rs"]
+mod spiral_first_layer_brim;
