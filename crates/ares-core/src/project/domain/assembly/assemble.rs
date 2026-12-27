@@ -104,7 +104,6 @@ impl Project {
         for plate in &mut self.documents.model_settings.plates {
             plate.model_instances.clear();
         }
-        self.documents.plate_documents.clear();
         self.documents.has_painted_layer_height_profile = false;
         self.plates_custom_gcodes.clear();
         Ok(())

@@ -204,7 +204,6 @@ impl Project {
             &mut documents.filament_sequences,
             FilamentSequences(Default::default()),
         );
-        let old_documents = std::mem::take(&mut documents.plate_documents);
         let mut new_plates = Vec::with_capacity(plates.len());
         for (index, plate) in plates.iter().enumerate() {
             let id = index as u32 + 1;
@@ -252,9 +251,6 @@ impl Project {
                     .0
                     .insert(PlateId::new(id), sequence.clone());
             }
-            documents
-                .plate_documents
-                .extend(old_documents.get(source).cloned());
         }
         self.plates = new_plates;
     }

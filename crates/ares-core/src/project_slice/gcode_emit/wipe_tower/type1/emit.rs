@@ -2,7 +2,7 @@
 use super::super::super::{motion, pressure_advance, timelapse, value::Value};
 use super::super::{emit::Append, filament::at, postprocess};
 use super::{dynamic, templates, travel};
-use crate::{SliceError, options::escape_scalar_string};
+use crate::SliceError;
 
 pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
     output: &mut Vec<u8>,
@@ -250,7 +250,7 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
         ("change_filament_gcode", change.as_str()),
         ("filament_start_gcode", start_filament.as_str()),
     ] {
-        config.insert(key, Value::String(escape_scalar_string(script)));
+        config.insert(key, Value::String(script.to_owned()));
     }
     let text = templates::render(state, "tcr_rotated_gcode", &code, tool, &mut config);
     super::super::sparse_combination::append_height_tag(
@@ -261,20 +261,7 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
         &text,
     );
     let block_start = output.len();
-    let mut chars = text.chars();
-    while let Some(ch) = chars.next() {
-        let ch = if ch == '\\' {
-            match chars.next().expect("tower result ends in newline") {
-                'r' => '\r',
-                'n' => '\n',
-                other => other,
-            }
-        } else {
-            ch
-        };
-        let mut bytes = [0; 4];
-        output.extend_from_slice(ch.encode_utf8(&mut bytes).as_bytes());
-    }
+    output.extend_from_slice(crate::options::unescape_scalar_string(&text).as_bytes());
     let emitted = std::str::from_utf8(&output[block_start..]).expect("tower G-code is UTF-8");
     let prefix = motion::tool_selection::prefix(context.traversal);
     if motion::tool_selection::custom_changes_tool(emitted, prefix, tool) {

@@ -166,6 +166,15 @@ impl Project {
         self.curr_plate_index as usize
     }
 
+    /// `PartPlateList::get_curr_plate()->get_index()` (`OrcaSlicer.cpp:8038`).
+    pub(crate) fn partplate_curr_index(&self) -> u32 {
+        self.partplate_curr_index
+    }
+
+    pub(crate) fn set_partplate_curr_index(&mut self, index: u32) {
+        self.partplate_curr_index = index;
+    }
+
     /// `bbs_3mf.cpp:2433,4635`, `PartPlate.cpp:4353,8553`: active plate name
     /// from `plater_name` metadata matched by 1-based `plater_id` (falling back
     /// to `current_plate_index()`).
@@ -269,11 +278,7 @@ impl Project {
         if objects.is_empty() && (selected_import || self.objects.is_empty()) {
             return Err(empty_import_error());
         }
-        let mut documents = self.documents.clone_shallow();
-        documents.plate_documents = vec![self.documents.plate_documents.get(index).cloned()]
-            .into_iter()
-            .flatten()
-            .collect();
+        let documents = self.documents.clone_shallow();
         // The plate's own config entries (stored as `model_settings.config`
         // plate metadata) are applied over the project settings
         // (`OrcaSlicer.cpp:5979` `new_print_config.apply(*part_plate->config())`;
@@ -331,6 +336,7 @@ impl Project {
             plates_custom_gcodes: self.plates_custom_gcodes.clone(),
             // OrcaSlicer.cpp:5690 `model.curr_plate_index = index`.
             curr_plate_index: source_index as i32,
+            partplate_curr_index: self.partplate_curr_index,
             next_object_id: self.next_object_id,
             next_volume_id: self.next_volume_id,
             cli_used_filaments: self.cli_used_filaments.clone(),

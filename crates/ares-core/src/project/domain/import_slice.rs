@@ -59,6 +59,7 @@ impl Project {
             plate_origin: self.plate_origin,
             plates_custom_gcodes: self.plates_custom_gcodes.clone(),
             curr_plate_index: self.curr_plate_index,
+            partplate_curr_index: self.partplate_curr_index,
             next_object_id: self.next_object_id,
             next_volume_id: self.next_volume_id,
             cli_used_filaments: self.cli_used_filaments.clone(),
