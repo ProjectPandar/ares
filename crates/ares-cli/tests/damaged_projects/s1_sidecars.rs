@@ -18,7 +18,9 @@ fn truncate_in_second_plate(input: &[u8], member: &str) -> Vec<u8> {
     let text = String::from_utf8(bytes).unwrap();
     let second = text.match_indices("<plate").nth(1).unwrap().0;
     let cut = second + (text.len() - second).min(40);
-    replace_members(input, &[(member, Some(text[..cut].as_bytes().to_vec()))])
+    let mut bytes = text.into_bytes();
+    bytes.truncate(cut);
+    replace_members(input, &[(member, Some(bytes))])
 }
 
 #[test]

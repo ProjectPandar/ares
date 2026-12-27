@@ -35,7 +35,6 @@ fn xml_variant(text: &str, encoding: &str) -> Vec<u8> {
         }
         "UTF-16BE" => {
             let declaration = typed.replacen("UTF-16BE", "UTF-16", 1);
-            let declaration = declaration.replacen("encoding=\"UTF-16\"", "encoding=\"UTF-16\"", 1);
             let mut bytes = vec![0xFE, 0xFF];
             for unit in declaration.encode_utf16() {
                 bytes.extend_from_slice(&unit.to_be_bytes());

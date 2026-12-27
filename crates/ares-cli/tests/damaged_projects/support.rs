@@ -189,15 +189,24 @@ fn result_comparison_bytes(bytes: &[u8]) -> Vec<u8> {
     json.into_bytes()
 }
 
+struct Invocation<'a> {
+    side: &'a str,
+    filename: &'a str,
+    args: &'a [&'a str],
+}
+
 fn run_side(
     runner: &Runner,
     label: &str,
-    side: &str,
     command: &mut Command,
-    filename: &str,
-    args: &[&str],
+    invocation: Invocation<'_>,
     setup: &impl Fn(&Path),
 ) -> Side {
+    let Invocation {
+        side,
+        filename,
+        args,
+    } = invocation;
     let dir = runner.root().join(format!("{label}-{side}"));
     fs::create_dir_all(dir.join("tmp")).unwrap();
     setup(&dir);
@@ -242,19 +251,23 @@ pub(super) fn compare(
     let native = run_side(
         runner,
         label,
-        "native",
         &mut Command::new(runner.bin()),
-        filename,
-        args,
+        Invocation {
+            side: "native",
+            filename,
+            args,
+        },
         &setup,
     );
     let ares = run_side(
         runner,
         label,
-        "ares",
         &mut Command::new(ares_bin()),
-        filename,
-        args,
+        Invocation {
+            side: "ares",
+            filename,
+            args,
+        },
         &setup,
     );
     assert_eq!(native.code, ares.code, "{label}: exit");
@@ -301,10 +314,12 @@ pub(super) fn run_ares_only(
     run_side(
         runner,
         label,
-        "ares",
         &mut Command::new(ares_bin()),
-        filename,
-        args,
+        Invocation {
+            side: "ares",
+            filename,
+            args,
+        },
         &|_| {},
     )
 }

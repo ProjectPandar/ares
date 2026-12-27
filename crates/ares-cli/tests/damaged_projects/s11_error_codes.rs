@@ -25,7 +25,7 @@ fn edit(input: &[u8], name: &str, change: impl Fn(&[u8]) -> Vec<u8>) -> Vec<u8> 
 
 fn text_edit(input: &[u8], name: &str, change: impl Fn(&str) -> String) -> Vec<u8> {
     edit(input, name, |bytes| {
-        change(&String::from_utf8(bytes.to_vec()).unwrap()).into_bytes()
+        change(std::str::from_utf8(bytes).unwrap()).into_bytes()
     })
 }
 
