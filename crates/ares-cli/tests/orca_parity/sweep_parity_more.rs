@@ -93,3 +93,9 @@ mod spiral_change_layer_z;
 
 #[path = "sweep_parity/spiral_resave.rs"]
 mod spiral_resave;
+
+#[path = "sweep_parity/spiral_project_resave.rs"]
+mod spiral_project_resave;
+
+#[path = "sweep_parity/spiral_toolchange_layer_disable.rs"]
+mod spiral_toolchange_layer_disable;
