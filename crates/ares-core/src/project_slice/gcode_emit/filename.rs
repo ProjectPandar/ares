@@ -26,22 +26,12 @@ pub(super) fn render(
     )
     .map_err(|error| error.to_string())?;
     let project = &traversal.project;
-    let docs = project.documents();
     let plate = project.current_plate_index();
     config.insert(
         "plate_name",
         Value::String(project.current_plate_name().to_owned()),
     );
     config.insert("plate_number", Value::String(format!("{:02}", plate + 1)));
-    config.insert(
-        "model_name",
-        Value::String(
-            docs.model_metadata
-                .get("Title")
-                .cloned()
-                .unwrap_or_default(),
-        ),
-    );
     let count = settings.project.print.nozzle_diameter.0.len() as i64;
     config.insert("num_filaments", Value::Integer(count));
     config.insert("num_extruders", Value::Integer(count));
@@ -54,10 +44,6 @@ pub(super) fn render(
         .map(|name| name.split_once('@').map_or(name.as_str(), |(base, _)| base))
         .unwrap_or_default();
     config.insert("filament_name", Value::String(filament.to_owned()));
-    config.insert(
-        "version",
-        Value::String(crate::ORCA_SLICER_COMPATIBILITY_VERSION.to_owned()),
-    );
 
     let base = placeholders::insert_object_placeholders(&mut config, project, Some(input_file));
 

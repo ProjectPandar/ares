@@ -22,6 +22,12 @@ pub(super) fn junction_deviation_speed(
     let products =
         std::array::from_fn::<_, 4, _>(|axis| -previous.jd_direction[axis] * direction[axis]);
     let mut junction_cos_theta = (products[0] + products[2]) + (products[1] + products[3]);
+    if junction_cos_theta.is_nan() {
+        // `GCodeProcessor.cpp:5567,7921`: C++ `std::max(NaN, -0.999999f)` stays
+        // `NaN`, so `use_junction_deviation = (vmax_junction_jd >= 0.0f)` falls
+        // back to the classic jerk path.
+        return None;
+    }
     if junction_cos_theta > 0.999_999 {
         return Some(0.0);
     }
@@ -56,10 +62,14 @@ pub(super) fn junction_deviation_speed(
         maximum_squared =
             maximum_squared.min(block.distance as f32 * junction_acceleration / junction_theta);
     }
+    if maximum_squared.is_nan() {
+        return None;
+    }
     maximum_squared = maximum_squared
         .min(cruise * cruise)
         .min(previous.cruise * previous.cruise);
-    Some(maximum_squared.sqrt())
+    let speed = maximum_squared.sqrt();
+    (speed >= 0.0).then_some(speed)
 }
 
 /// Upstream's junction vectors are `Vec3f` (`GCodeProcessor.cpp:4091-

@@ -261,11 +261,16 @@ fn insert_runtime_placeholders(
     );
     config.insert("input_filename_base", Value::String(String::new()));
     insert_object_placeholders(config, &traversal.project, None);
-    let model_name = config
-        .get("first_object_name")
-        .cloned()
-        .unwrap_or_else(|| Value::String(String::new()));
-    config.insert("model_name", model_name);
+    // `GCode.cpp:4041`, `Print.cpp:5683-5691`; `PlaceholderParser.cpp:114`.
+    let title = traversal.project.documents().model_metadata.get("Title");
+    config.insert(
+        "model_name",
+        Value::String(title.cloned().unwrap_or_default()),
+    );
+    config.insert(
+        "version",
+        Value::String(crate::ORCA_SLICER_COMPATIBILITY_VERSION.into()),
+    );
     config.insert("zhop", Value::number(0.0));
     cut_retraction::insert(config, &traversal.resolved.views.runtime_gcode);
     refresh_filament_aliases(config, 0, 0);
