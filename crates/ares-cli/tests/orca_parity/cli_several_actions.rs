@@ -7,7 +7,10 @@ use std::{
     process::{Command, Output},
 };
 
-use crate::{OrcaRunner, artifacts, native_wall_clock::result_comparison_bytes, runner::repo_root};
+use crate::{
+    OrcaRunner, artifacts, cli_retained_input::normalize_generator,
+    native_wall_clock::result_comparison_bytes, runner::repo_root,
+};
 
 const TWO_PLATES: &str = "tests/parity/custom-gcode-overview/two-plates.3mf";
 
@@ -42,7 +45,63 @@ fn normalize(bytes: &[u8], cwd: &Path, base: &Path) -> String {
         .replace(&base.display().to_string(), "<base>")
 }
 
+fn collect_outputs(dir: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+    fn walk(root: &Path, dir: &Path, out: &mut std::collections::BTreeMap<String, Vec<u8>>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(root, &path, out);
+            } else if !path.extension().is_some_and(|ext| ext == "log") {
+                out.insert(
+                    path.strip_prefix(root)
+                        .unwrap()
+                        .to_string_lossy()
+                        .into_owned(),
+                    fs::read(&path).unwrap(),
+                );
+            }
+        }
+    }
+    let mut out = std::collections::BTreeMap::new();
+    walk(dir, dir, &mut out);
+    out
+}
+
+fn compare_outputs(case: &str, native_dir: &Path, ares_dir: &Path) {
+    let native = collect_outputs(&native_dir.join("out"));
+    let ares = collect_outputs(&ares_dir.join("out"));
+    assert_eq!(
+        ares.keys().collect::<Vec<_>>(),
+        native.keys().collect::<Vec<_>>(),
+        "{case}: output inventory"
+    );
+    for (name, bytes) in &native {
+        let other = &ares[name];
+        if name.ends_with("result.json") {
+            assert_eq!(
+                result_comparison_bytes(other),
+                result_comparison_bytes(bytes),
+                "{case}: result.json mismatch"
+            );
+        } else if name.ends_with(".gcode") {
+            let native_text = String::from_utf8_lossy(bytes);
+            let ares_text = String::from_utf8_lossy(other);
+            assert_eq!(
+                normalize_generator(ares_text.as_ref(), "Ares"),
+                normalize_generator(native_text.as_ref(), "OrcaSlicer"),
+                "{case}: {name} mismatch"
+            );
+        } else {
+            assert_eq!(other, bytes, "{case}: {name} mismatch");
+        }
+    }
+}
+
 fn compare_case(case: &str, args: &[&str], input: &str, settings: bool) {
+    compare_case_code(case, args, input, settings, 0);
+}
+
+fn compare_case_code(case: &str, args: &[&str], input: &str, settings: bool, expected: i32) {
     let runner = OrcaRunner::from_env().unwrap().unwrap();
     let dir = tempfile::Builder::new()
         .prefix(&format!("cli-several-actions-{case}-"))
@@ -53,7 +112,7 @@ fn compare_case(case: &str, args: &[&str], input: &str, settings: bool) {
     let (native, native_dir) = run_side(base, "native", runner.bin(), args, &input);
     assert_eq!(
         native.status.code(),
-        Some(0),
+        Some(expected),
         "Native {case} stderr: {}",
         String::from_utf8_lossy(&native.stderr)
     );
@@ -82,10 +141,18 @@ fn compare_case(case: &str, args: &[&str], input: &str, settings: bool) {
     let native_rj = native_dir.join("out/result.json");
     let ares_rj = ares_dir.join("out/result.json");
     assert_eq!(
-        result_comparison_bytes(&fs::read(&ares_rj).unwrap()),
-        result_comparison_bytes(&fs::read(&native_rj).unwrap()),
-        "{case}: result.json mismatch"
+        native_rj.exists(),
+        ares_rj.exists(),
+        "{case}: result.json existence"
     );
+    if native_rj.exists() {
+        assert_eq!(
+            result_comparison_bytes(&fs::read(&ares_rj).unwrap()),
+            result_comparison_bytes(&fs::read(&native_rj).unwrap()),
+            "{case}: result.json mismatch"
+        );
+    }
+    compare_outputs(case, &native_dir, &ares_dir);
     if settings {
         let native_json = native_dir.join("out.json");
         let ares_json = ares_dir.join("out.json");
@@ -118,4 +185,59 @@ fn selected_plate_scopes_info_and_export_settings_like_native() {
             true,
         );
     }
+}
+
+#[test]
+fn repetitions_use_effective_plate_before_actions() {
+    let saved = "tests/parity/custom-gcode-overview/two-plates.3mf";
+    let mixed = "tests/parity/belt-placement/mixed-range-standard.3mf";
+    let direct = "tests/parity/cube10.stl";
+    let plain = "tests/parity/export-stl-plain-raw/plain.3mf";
+    compare_case(
+        "rep-info-slice1",
+        &["--info", "--slice", "1", "--repetitions", "3"],
+        saved,
+        false,
+    );
+    compare_case(
+        "rep-settings-slice1",
+        &[
+            "--export-settings",
+            "out.json",
+            "--slice",
+            "1",
+            "--repetitions",
+            "3",
+        ],
+        saved,
+        true,
+    );
+    compare_case_code(
+        "rep-stl-slice0",
+        &["--export-stl", "--slice", "0", "--repetitions", "3"],
+        saved,
+        false,
+        254,
+    );
+    compare_case_code(
+        "rep-direct-slice1",
+        &["--export-stl", "--slice", "1", "--repetitions", "3"],
+        direct,
+        false,
+        254,
+    );
+    compare_case_code(
+        "rep-plain-slice1",
+        &["--info", "--slice", "1", "--repetitions", "3"],
+        plain,
+        false,
+        254,
+    );
+    compare_case_code(
+        "rep-mixed-load-order",
+        &["--slice", "0", "--repetitions", "2"],
+        mixed,
+        false,
+        238,
+    );
 }
