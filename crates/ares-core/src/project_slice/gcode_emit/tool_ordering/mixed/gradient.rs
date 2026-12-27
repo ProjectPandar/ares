@@ -14,7 +14,14 @@ pub(super) struct Gradient {
     curve: Option<Curve>,
     run_lengths: VecDeque<usize>,
     index: usize,
-    object_ratios: BTreeMap<usize, Vec<(usize, f64)>>,
+    object_runs: BTreeMap<usize, ObjectGradientRuns>,
+}
+
+struct ObjectGradientRuns {
+    layers: Vec<usize>,
+    run_lengths: Vec<usize>,
+    current_run: Option<usize>,
+    current_idx: usize,
 }
 
 pub(super) fn parse_start(range: &str) -> f64 {
@@ -48,7 +55,7 @@ impl Gradient {
             curve,
             run_lengths: VecDeque::new(),
             index: 0,
-            object_ratios: BTreeMap::new(),
+            object_runs: BTreeMap::new(),
         })
     }
 
@@ -74,27 +81,51 @@ impl Gradient {
         relevant: &BTreeSet<usize>,
     ) {
         let present = &present[present.partition_point(|&index| index == 0)..];
-        for run in runs(present, relevant) {
-            for (index, &layer) in run.iter().enumerate() {
-                let ratio = self.ratio(index, run.len());
-                self.object_ratios
-                    .entry(layer)
-                    .or_default()
-                    .push((object, ratio));
-            }
-        }
+        let run_lengths = runs(present, relevant).map(<[usize]>::len).collect();
+        self.object_runs.insert(
+            object,
+            ObjectGradientRuns {
+                layers: present.to_vec(),
+                run_lengths,
+                current_run: None,
+                current_idx: 0,
+            },
+        );
     }
 
     pub(super) fn take_object_ratios(&mut self, layer: usize) -> Vec<(usize, f64)> {
-        self.object_ratios.remove(&layer).unwrap_or_default()
+        let Self {
+            start,
+            end,
+            curve,
+            object_runs,
+            ..
+        } = self;
+        let mut ratios = Vec::new();
+        for (&object, state) in object_runs.iter_mut() {
+            if state.layers.binary_search(&layer).is_err() {
+                continue;
+            }
+            if state.current_run.is_none()
+                || state.current_idx >= state.run_lengths[state.current_run.unwrap()]
+            {
+                state.current_run = Some(state.current_run.map_or(0, |run| run + 1));
+                state.current_idx = 0;
+            }
+            let run = state.current_run.unwrap();
+            let run_length = state.run_lengths[run];
+            let index = state.current_idx;
+            state.current_idx += 1;
+            ratios.push((
+                object,
+                gradient_ratio(curve, *start, *end, index, run_length),
+            ));
+        }
+        ratios
     }
 
     pub(super) fn ratio(&self, index: usize, length: usize) -> f64 {
-        let t = (2.0 * index as f64 + 1.0) / (2.0 * length as f64);
-        match &self.curve {
-            Some(curve) => curve.sample(t),
-            None => self.start + (self.end - self.start) * t,
-        }
+        gradient_ratio(&self.curve, self.start, self.end, index, length)
     }
 
     pub(super) fn next(&mut self, components: [usize; 2], collapse: bool) -> Result<f64, usize> {
@@ -110,6 +141,14 @@ impl Gradient {
             }
         }
         Ok(ratio)
+    }
+}
+
+fn gradient_ratio(curve: &Option<Curve>, start: f64, end: f64, index: usize, length: usize) -> f64 {
+    let t = (2.0 * index as f64 + 1.0) / (2.0 * length as f64);
+    match curve {
+        Some(curve) => curve.sample(t),
+        None => start + (end - start) * t,
     }
 }
 
