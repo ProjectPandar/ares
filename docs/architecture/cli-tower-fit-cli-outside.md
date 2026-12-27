@@ -21,6 +21,14 @@ Upstream paths below are relative to `src/` unless noted.
   no filaments and `WipeTowerEstimate.cpp:99-157` returns an empty footprint;
   the fit loop skips `set_at`, so `wipe_tower_x`/`wipe_tower_y` keep their
   saved single entry instead of being padded to one entry per plate.
+- `PartPlate.cpp:8690` (`load_from_3mf_structure`) always ends with
+  `reload_all_objects()`, which rebuilds plate membership from loaded object
+  indices; saved `<model_instance>` ids that do not resolve to a loaded object
+  (for example an object whose 3D model has no `id`) therefore do not leave a
+  plate empty.
+- `Print.cpp:1661-1739` validates the estimated tower body/brim against the
+  printable area, and `Print.cpp:5628-5635` re-checks the exact generated
+  footprint; both see the position written by the fit loop.
 
 ## Ares boundary
 
@@ -31,6 +39,9 @@ Upstream paths below are relative to `src/` unless noted.
 - `crates/ares-core/src/plater/plate_list/outside.rs` (`outside_cli`)
 - `crates/ares-core/src/plater/slice_tower_fit.rs` (constructs `Towers` with
   the CLI outside pass for both the slice-time fit and shrink-2 tower bounds)
+- `crates/ares-core/src/plater/initial_plate.rs` (`initialize_slice_plates`
+  reloads plate membership when a saved instance identity does not resolve to
+  a loaded object/instance)
 
 ## Included behaviour
 
@@ -53,6 +64,10 @@ Upstream paths below are relative to `src/` unless noted.
   every object (`saved-many-plates/smaller-saved-bed.3mf`) now skips the
   fit, so its tower stays at `y = 220` on a 200 mm bed and validation
   refuses with exit 192 and the original's collision message.
+- A saved plate record that references a missing object id
+  (`3mf-import-attribute-defaults/object-id-missing.3mf`) reloads membership
+  from geometry, so its object is on the plate and the fit clamps the tower
+  to `{15, 180.313}` before `Print.cpp:1661-1739,5628-5635` validation.
 
 ## Deferred
 
@@ -72,3 +87,7 @@ Upstream paths below are relative to `src/` unless noted.
   objects out of the footprint on the two false-refusal fixtures, or keeps
   an excluded smaller-bed project's objects in the footprint so its tower is
   fitted inside the 200 mm bed where the original refuses it.
+- Preserving an unresolved saved plate identity leaves the plate's instance
+  set empty, so the fit returns `None`, the stored `y = 220` tower stays
+  outside the 220 mm bed, and validation reports the false exit 192 refusal
+  instead of the original's fitted `y = 180.313` slice.
