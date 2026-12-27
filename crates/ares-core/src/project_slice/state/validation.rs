@@ -35,14 +35,10 @@ pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
     };
     apply_plate(
         project.select_plate(plate)?,
-        (selected_printer, slicedata_load),
+        (selected_printer, slicedata_load, report),
         validation,
         preparation,
-        move |project| {
-            if let Some(report) = report {
-                super::report::fill_report_config(project, report);
-            }
-        },
+        |_| {},
     )?
     .prepare(cancel, reuse_shared)
 }

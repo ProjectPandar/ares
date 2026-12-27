@@ -344,7 +344,7 @@ fn prepare_plates(
             };
             let state = state::apply_plate(
                 project.cli_plate_view(plate, loaded.plate.is_some())?,
-                (selected_printer, access),
+                (selected_printer, access, None),
                 validation,
                 Some((&loaded.preparation, overrides)),
                 |_| {},
