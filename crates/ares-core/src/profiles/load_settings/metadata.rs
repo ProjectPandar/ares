@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 
 use super::ProfileDocument;
-use crate::profiles::catalog::last_wins_object;
 use serde::{Deserialize, de::value::MapDeserializer};
 
 const SKIP: &str = "is_custom_defined";
@@ -28,12 +27,16 @@ pub(super) enum ParsedPreset {
 
 /// The document and whether the file names its type.
 /// `OrcaSlicer.cpp:2228` checks `from` before reading `name`.
-pub(super) fn parse(json: &str) -> serde_json::Result<ParsedPreset> {
-    // Config.cpp:932–941 parses the JSON object before dispatching its keys.
-    let Ok(fields) = last_wins_object(json) else {
-        return serde_json::from_str(json).map(|document| ParsedPreset::Document(document, true));
+/// Parses metadata from the fields left after the `Config.cpp:939-1058`
+/// post-stop pass. An untyped preset missing `name` reaches the caller's
+/// `Preset type could not be resolved` check before any name error.
+pub(super) fn parse_fields(
+    fields: serde_json::Value,
+    allow_missing_name: bool,
+) -> serde_json::Result<ParsedPreset> {
+    let serde_json::Value::Object(fields) = fields else {
+        return Err(serde::de::Error::custom("preset JSON must be an object"));
     };
-
     let mut canonical = BTreeMap::new();
     for (key, value) in fields {
         match RESERVED.iter().find(|name| key.eq_ignore_ascii_case(name)) {
@@ -57,6 +60,9 @@ pub(super) fn parse(json: &str) -> serde_json::Result<ParsedPreset> {
         None => return Ok(ParsedPreset::UnsupportedFrom(Some(String::new()))),
     }
     let typed = canonical.contains_key("type");
+    if !typed && allow_missing_name && !canonical.contains_key("name") {
+        canonical.insert("name".to_owned(), serde_json::Value::String(String::new()));
+    }
     let document = ProfileDocument::deserialize(MapDeserializer::new(canonical.into_iter()))?;
     Ok(ParsedPreset::Document(document, typed))
 }
