@@ -2,7 +2,9 @@
 #![cfg(target_os = "linux")]
 
 use std::{
+    collections::BTreeMap,
     fs,
+    io::{Cursor, Read},
     path::{Path, PathBuf},
     process::{Command, Output},
 };
@@ -91,10 +93,54 @@ fn compare_outputs(case: &str, native_dir: &Path, ares_dir: &Path) {
                 normalize_generator(native_text.as_ref(), "OrcaSlicer"),
                 "{case}: {name} mismatch"
             );
+        } else if name.ends_with(".3mf") {
+            compare_3mf(case, name, bytes, other);
         } else {
             assert_eq!(other, bytes, "{case}: {name} mismatch");
         }
     }
+}
+
+fn compare_3mf(case: &str, name: &str, expected: &[u8], actual: &[u8]) {
+    let native = archive_members(expected);
+    let ares = archive_members(actual);
+    assert_eq!(
+        ares.keys().collect::<Vec<_>>(),
+        native.keys().collect::<Vec<_>>(),
+        "{case}: {name} members mismatch"
+    );
+    for (member, data) in &native {
+        if !member.ends_with(".md5") {
+            compare_3mf_member(case, name, member, data, &ares[member]);
+        }
+    }
+}
+
+fn compare_3mf_member(case: &str, name: &str, member: &str, expected: &[u8], actual: &[u8]) {
+    if member.ends_with(".gcode") {
+        let native_text = String::from_utf8_lossy(expected);
+        let ares_text = String::from_utf8_lossy(actual);
+        assert_eq!(
+            normalize_generator(ares_text.as_ref(), "Ares"),
+            normalize_generator(native_text.as_ref(), "OrcaSlicer"),
+            "{case}: {name}:{member} mismatch"
+        );
+    } else {
+        assert_eq!(actual, expected, "{case}: {name}:{member} mismatch");
+    }
+}
+
+fn archive_members(bytes: &[u8]) -> BTreeMap<String, Vec<u8>> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    (0..archive.len())
+        .map(|index| {
+            let mut member = archive.by_index(index).unwrap();
+            let name = member.name().to_owned();
+            let mut data = Vec::new();
+            member.read_to_end(&mut data).unwrap();
+            (name, data)
+        })
+        .collect()
 }
 
 fn compare_case(case: &str, args: &[&str], input: &str, settings: bool) {
@@ -239,5 +285,39 @@ fn repetitions_use_effective_plate_before_actions() {
         mixed,
         false,
         238,
+    );
+}
+
+#[test]
+fn single_extruder_manual_filament_map_survives_export() {
+    let root = repo_root();
+    let presets = root.join("tests/parity/cli-explicit-machine-limits");
+    let settings = format!(
+        "{};{}",
+        presets.join("machine.json").display(),
+        presets.join("process.json").display()
+    );
+    let filament = presets.join("filament.json").display().to_string();
+    let args = [
+        "--load-settings".to_owned(),
+        settings,
+        "--load-filaments".to_owned(),
+        filament,
+        "--filament-map".to_owned(),
+        "3".to_owned(),
+        "--filament-map-mode".to_owned(),
+        "Manual".to_owned(),
+        "--slice".to_owned(),
+        "0".to_owned(),
+        "--export-3mf".to_owned(),
+        "out.3mf".to_owned(),
+    ];
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    compare_case_code(
+        "single-extruder-manual-map",
+        &refs,
+        "tests/parity/cube10.stl",
+        false,
+        0,
     );
 }
