@@ -25,8 +25,7 @@ struct Run {
 
 fn run_side(
     root: &Path,
-    label: &str,
-    side: &str,
+    (label, side): (&str, &str),
     mut command: Command,
     args: &[&str],
     setup: impl Fn(&Path),
@@ -71,26 +70,23 @@ fn run_side(
 
 fn compare_run(
     runner: &OrcaRunner,
-    label: &str,
+    (label, compare_result): (&str, bool),
     input: &[u8],
     args: &[&str],
     setup: impl Fn(&Path),
-    compare_result: bool,
 ) -> (Run, Run) {
     let root = runner.work_dir();
     fs::write(root.join("saved.3mf"), input).unwrap();
     let native = run_side(
         root,
-        label,
-        "native",
+        (label, "native"),
         Command::new(runner.bin()),
         args,
         &setup,
     );
     let ares = run_side(
         root,
-        label,
-        "ares",
+        (label, "ares"),
         Command::new(env!("CARGO_BIN_EXE_ares")),
         args,
         &setup,
@@ -145,7 +141,7 @@ fn cli_export_stl_saved_project_repetitions_slice_matches_native() {
             slice,
             "--export-stl",
         ];
-        let (native, _) = compare_run(&runner, label, input, &args, |_| {}, false);
+        let (native, _) = compare_run(&runner, (label, false), input, &args, |_| {});
         assert_eq!(native.code, Some(0), "{label}");
         assert!(
             native
@@ -193,7 +189,7 @@ fn cli_export_stl_saved_project_selected_plate_arrange_matches_native() {
                 "--export-stl",
             ]
         };
-        let (native, _) = compare_run(&runner, label, input, &args, |_| {}, false);
+        let (native, _) = compare_run(&runner, (label, false), input, &args, |_| {});
         assert_eq!(native.code, Some(0), "{label}");
         assert!(
             native
@@ -214,14 +210,13 @@ fn cli_export_stl_saved_project_failure_retains_slice_report_matches_native() {
     };
     let (native, _) = compare_run(
         &runner,
-        "slice-export-fail-report",
+        ("slice-export-fail-report", true),
         TWO_PLATES,
         &["--outputdir", "out", "--slice", "1", "--export-stl"],
         |dir| {
             fs::create_dir(dir.join("out")).unwrap();
             std::os::unix::fs::symlink("missing", dir.join("out/stl")).unwrap();
         },
-        true,
     );
     assert_eq!(native.code, Some(245), "slice-export-fail-report");
     let report: serde_json::Value =
@@ -249,7 +244,7 @@ fn cli_export_stl_empty_output_values_match_native() {
             vec!["--outputdir", "out", "--export-stls", ""],
         ),
     ] {
-        let (native, _) = compare_run(&runner, label, saved, &args, |_| {}, true);
+        let (native, _) = compare_run(&runner, (label, true), saved, &args, |_| {});
         assert_eq!(native.code, Some(0), "{label}");
         assert!(
             native
