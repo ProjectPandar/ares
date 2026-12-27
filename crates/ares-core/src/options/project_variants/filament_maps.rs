@@ -5,7 +5,7 @@ use crate::{
         NozzleVolumeType, OrcaInt, OrcaInts, ProjectSettings,
         project_config_views::ProjectConfigViews, scalar_int_prefix,
     },
-    project::raw_settings::ProjectSettingsRaw,
+    project::{effective_config::types::ManualNozzleMaps, raw_settings::ProjectSettingsRaw},
 };
 
 pub(crate) struct StaticFilamentMapInput<'a> {
@@ -15,11 +15,17 @@ pub(crate) struct StaticFilamentMapInput<'a> {
     pub(crate) used: &'a [usize],
     pub(crate) is_bbl: bool,
     pub(crate) tpu_split_map: Option<&'a OrcaInts>,
+    pub(crate) write_back: bool,
+}
+
+pub(crate) struct StaticFilamentMapOutput {
+    pub(crate) views: Option<ProjectConfigViews>,
+    pub(crate) published: ManualNozzleMaps,
 }
 
 pub(crate) fn update_static_filament_maps(
     input: StaticFilamentMapInput<'_>,
-) -> Result<Option<ProjectConfigViews>, SliceError> {
+) -> Result<Option<StaticFilamentMapOutput>, SliceError> {
     let StaticFilamentMapInput {
         checkpoint,
         current,
@@ -27,6 +33,7 @@ pub(crate) fn update_static_filament_maps(
         used,
         is_bbl,
         tpu_split_map,
+        write_back,
     } = input;
     let multiple_nozzles = raw
         .get("extruder_max_nozzle_count")
@@ -142,6 +149,17 @@ pub(crate) fn update_static_filament_maps(
     let volume_base = sized_base(&current.project.gcode.filament_volume_map, count, 0);
     let extruders = update_used_filament_values(extruder_base, &derived_extruders, used);
     let volumes = update_used_filament_values(volume_base, &derived_volumes, used);
+    let published = ManualNozzleMaps {
+        extruders: extruders.clone(),
+        volumes: volumes.clone(),
+        nozzles: nozzles.clone(),
+    };
+    if !write_back {
+        return Ok(Some(StaticFilamentMapOutput {
+            views: None,
+            published,
+        }));
+    }
     let mut refreshed = current.clone();
     // Print.cpp:4658 compares all three maps, not only the extruder assignment.
     if current.project.gcode.filament_map != extruders
@@ -154,13 +172,16 @@ pub(crate) fn update_static_filament_maps(
             config.filament_nozzle_map.clone_from(&nozzles);
         }
     }
-    super::refresh_filament_map(
+    let views = super::refresh_filament_map(
         checkpoint,
         &refreshed.project.gcode.filament_map,
         &refreshed,
         raw,
-    )
-    .map(Some)
+    )?;
+    Ok(Some(StaticFilamentMapOutput {
+        views: Some(views),
+        published,
+    }))
 }
 
 fn non_bbl_assignment(index: usize, physical_count: usize, master: i32) -> i32 {

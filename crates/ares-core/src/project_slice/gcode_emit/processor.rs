@@ -71,6 +71,7 @@ pub(super) struct ProcessorConfig<'a> {
     layered_group: Option<
         &'a crate::project_slice::gcode_emit::tool_ordering::layered_group::LayeredNozzleGroupResult,
     >,
+    published_nozzle_map: Option<&'a crate::OrcaInts>,
 }
 
 impl ProcessorLimits {
@@ -88,6 +89,7 @@ impl ProcessorLimits {
             nozzle_group_result: &[],
             nozzle_counts: &[1],
             layered_group: None,
+            published_nozzle_map: None,
         }
     }
 }
@@ -146,6 +148,12 @@ impl<'a> ProcessorConfig<'a> {
     ) -> Self {
         Self {
             layered_group,
+            ..self
+        }
+    }
+    pub(super) fn published_nozzle_map(self, map: Option<&'a crate::OrcaInts>) -> Self {
+        Self {
+            published_nozzle_map: map,
             ..self
         }
     }
@@ -367,6 +375,7 @@ fn run_pass_two(
             config.nozzle_group_result,
             config.nozzle_counts,
             config.layered_group,
+            config.published_nozzle_map,
         ),
         (&intermediate, &mut full_result.moves),
         sink,
