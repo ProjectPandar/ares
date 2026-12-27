@@ -1,5 +1,11 @@
 //! Source-cited rewrite parity cases, grouped without changing case bodies.
 
+#[path = "filament_printer_option_fixture.rs"]
+mod filament_printer_option_fixture;
+
+#[path = "used_mask_by_object_imex.rs"]
+mod used_mask_by_object_imex;
+
 #[path = "scarf_fitted_ramp_split.rs"]
 mod scarf_fitted_ramp_split;
 
