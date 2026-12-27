@@ -1,4 +1,4 @@
-use super::{ARGS, OrcaRunner, golden, run_ares, stages};
+use super::{ARGS, OrcaRunner, compare_project_with_native, golden, run_ares, stages};
 use ares_core::{ConfigOverrides, GenerationMetadata, SlicerContext};
 use serde_json::{Value, json};
 use std::{
@@ -61,25 +61,16 @@ async fn default_tree_style_prints_organic_branches_on_a_y_tilted_belt() {
 }
 
 #[test]
-fn rejects_remaining_tree_manual_support_on_belts() {
-    let root = crate::artifacts::root_from_env().unwrap();
+fn tree_manual_slim_matches_native() {
     let edits = &[
         ("support_style", "tree_slim"),
         ("support_type", "tree(manual)"),
     ][..];
-    let work = tempfile::Builder::new()
-        .prefix("unsupported-belt-tree-")
-        .tempdir_in(&root)
-        .unwrap()
-        .keep();
-    prepare(&work, &project(CANTILEVER, edits, false));
-    let result = run_ares(&work);
-    assert!(!result.status.success(), "{edits:?} at {work:?}");
-    assert!(
-        String::from_utf8_lossy(&result.stderr).contains("belt_printer: support"),
-        "wrong rejection for {edits:?} at {work:?}"
+    compare_project_with_native(
+        "belt-tree-manual-slim",
+        project(CANTILEVER, edits, false),
+        |_| {},
     );
-    assert!(!work.join("out/plate_1.gcode").exists(), "{work:?}");
 }
 
 pub(super) fn reference() -> Option<OrcaRunner> {
