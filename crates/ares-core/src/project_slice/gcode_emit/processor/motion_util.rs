@@ -124,7 +124,7 @@ pub(super) fn has_unknown_axis(code: &str) -> bool {
             return false;
         }
         let value = &token[1..];
-        parse_numeric_word(value).is_some() || has_nan_payload(value)
+        parse_numeric_word(value).is_some()
     })
 }
 
@@ -145,19 +145,6 @@ fn parse_numeric_word_bytes(bytes: &[u8]) -> Option<f64> {
 #[inline]
 pub(super) fn parse_numeric_word(value: &str) -> Option<f64> {
     parse_numeric_word_bytes(value.as_bytes())
-}
-
-fn has_nan_payload(value: &str) -> bool {
-    let value = value.strip_prefix('-').unwrap_or(value);
-    let Some((name, payload)) = value.split_once('(') else {
-        return false;
-    };
-    name.eq_ignore_ascii_case("nan")
-        && payload.strip_suffix(')').is_some_and(|payload| {
-            payload
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
-        })
 }
 
 pub(super) fn clamped_word(code: &str, letter: char, current: f64, maximum: f64) -> f64 {

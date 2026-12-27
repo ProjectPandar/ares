@@ -115,15 +115,39 @@ fn feedrate_word(command: &[u8]) -> Option<(usize, usize, usize)> {
     None
 }
 
+/// Matches `atoi(fpos)` (`CoolingBuffer.cpp:995`, `(int)strtol(s, NULL, 10)`):
+/// optional single sign followed by leading ASCII digits, saturating the signed
+/// 64-bit accumulator at `i64::MIN`/`i64::MAX` before narrowing to `i32`, and
+/// returning `0` when no digits follow (e.g. `F.5`, `F-.5`, `FNaN`).
 fn parse_integer(value: &[u8]) -> i32 {
-    let length = value
-        .iter()
-        .position(|byte| !byte.is_ascii_digit() && *byte != b'-' && *byte != b'+')
-        .unwrap_or(value.len());
-    std::str::from_utf8(&value[..length])
-        .expect("feedrate is ASCII")
-        .parse()
-        .expect("feedrate starts with an integer")
+    let mut index = 0;
+    while index < value.len() && value[index].is_ascii_whitespace() {
+        index += 1;
+    }
+    let negative = match value.get(index) {
+        Some(b'-') => {
+            index += 1;
+            true
+        }
+        Some(b'+') => {
+            index += 1;
+            false
+        }
+        _ => false,
+    };
+    let mut acc: i64 = 0;
+    for &byte in &value[index..] {
+        if !byte.is_ascii_digit() {
+            break;
+        }
+        let digit = i64::from(byte - b'0');
+        acc = if negative {
+            acc.saturating_mul(10).saturating_sub(digit)
+        } else {
+            acc.saturating_mul(10).saturating_add(digit)
+        };
+    }
+    acc as i32
 }
 
 fn append_clean_comment(output: &mut Vec<u8>, comment: &[u8], kind: u32) {
