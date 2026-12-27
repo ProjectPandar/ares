@@ -58,6 +58,7 @@ pub(super) fn slice(
             slice_source_with_archive(
                 ProjectSource {
                     filename: "",
+                    transforms: context.cli_saved_transforms().to_vec(),
                     loaded: Some(loaded),
                     upward,
                     ..source
