@@ -148,6 +148,13 @@ pub(super) fn build_processor_config<'a>(
         .pre_heating(traversal.resolved.views.runtime_gcode.enable_pre_heating.0)
         .nozzle_groups(nozzle_groups)
         .layered_group(layered_group)
+        .published_nozzle_map(
+            traversal
+                .resolved
+                .published_maps
+                .as_ref()
+                .map(|maps| &maps.nozzles),
+        )
         .nozzle_counts(nozzle_counts);
     (limits, config)
 }

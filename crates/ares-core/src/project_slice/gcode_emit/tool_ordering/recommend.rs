@@ -7,7 +7,6 @@ use super::{
 use crate::SliceError;
 use crate::project_slice::gcode_emit::layers::Instance;
 use crate::project_slice::gcode_emit::wipe_tower::estimate::config::DynamicPrintConfig;
-use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 use crate::project_slice::{
     belt::brim::BeltBrimPlan, island_print_order::OrderedExtrusionLayer,
     prepare_infill::horizontal_shell_propagation::PreparedPostHorizontalShellPropagation,
@@ -109,7 +108,9 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         // Print.cpp:3705–3743 also publishes the print-wide result when
         // sequential manual printing skips write-back.
         nozzle_groups = Some(group.groups);
-        traversal.resolved.manual_nozzle_maps = Some(group.maps);
+        if traversal.resolved.published_maps.is_none() {
+            traversal.resolved.published_maps = Some(group.maps);
+        }
         assignments_published = true;
     }
     if let Some(groups) = nozzle_groups {
@@ -117,7 +118,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     }
     ordering.layered_group = pass.dynamic_order.map(|order| order.layered);
     traversal.resolved.process_nozzle_assignments = assignments_published.then(|| {
-        let nozzle_map = traversal.resolved.manual_nozzle_maps.as_ref().map_or(
+        let nozzle_map = traversal.resolved.published_maps.as_ref().map_or(
             &traversal
                 .resolved
                 .views
@@ -145,6 +146,7 @@ fn apply_automatic(
     result: &mut group_pass::PassResult,
 ) -> Result<crate::options::project_config_views::ProjectConfigViews, SliceError> {
     let traversal = &mut horizontal.predecessor;
+    let sequential_multi_object = sequential && context.objects.len() > 1;
     let config = DynamicPrintConfig::new(&traversal.resolved.views.full)?;
     let (config, dynamic_enabled) = filament_group::update_dynamic_options(
         &traversal.resolved.views.full,
@@ -177,7 +179,7 @@ fn apply_automatic(
             ),
         )?;
         result.scoped_orderings = planned.scoped_orderings;
-        filament_group::apply_planned(
+        filament_group::apply(
             &mut traversal.resolved.filament_variant_checkpoint,
             filament_group::Input {
                 settings: &traversal.resolved.views.full,
@@ -188,7 +190,13 @@ fn apply_automatic(
                 // (OrcaSlicer.cpp:6937–6969, FilamentGroupUtils.cpp:106–155).
                 filaments_by_head: &[],
             },
-            (grouping_layers, geometry, config, planned.order),
+            (
+                grouping_layers,
+                geometry,
+                config,
+                Some(planned.order),
+                sequential_multi_object,
+            ),
         )?
     } else {
         filament_group::apply(
@@ -200,43 +208,17 @@ fn apply_automatic(
                 is_bbl: context.is_bbl,
                 filaments_by_head: &[],
             },
-            grouping_layers,
-            geometry,
-            config,
+            (
+                grouping_layers,
+                geometry,
+                config,
+                None,
+                sequential_multi_object,
+            ),
         )?
     };
     result.nozzle_groups = Some(applied.groups);
     result.dynamic_order = applied.dynamic;
+    result.published_maps = applied.published_maps;
     Ok(applied.views)
-}
-
-// Print.cpp:3670–3696 collects the layer tools of each instance in model order.
-fn sequential_filament_layers(
-    traversal: &PreparedPostClassicTraversal,
-    objects: &[Vec<OrderedExtrusionLayer>],
-    support: &[Vec<InstalledSupportLayer>],
-    instances: &[Vec<Instance>],
-) -> Result<Vec<LayerTools>, SliceError> {
-    let mut layers = Vec::new();
-    for (object, copies) in instances.iter().enumerate() {
-        let object_layers = collect_layers(
-            traversal,
-            objects,
-            support,
-            &[],
-            OrderingScope::Object {
-                object,
-                seed_extruder: None,
-            },
-        )?
-        .layers;
-        for _ in 1..copies.len() {
-            layers.extend(object_layers.iter().map(|layer| LayerTools {
-                extruders: layer.extruders.clone(),
-                ..LayerTools::default()
-            }));
-        }
-        layers.extend(object_layers);
-    }
-    Ok(layers)
 }

@@ -136,8 +136,8 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
     let filament_map = &settings.project.gcode.filament_map;
     // GCode.cpp:241–276 and 3421: use the published result, even when the
     // saved map is unchanged or grouping returned no nozzles.
-    let manual = traversal.resolved.manual_nozzle_maps.as_ref();
-    let nozzle_map = manual.map_or(&settings.project.gcode.filament_nozzle_map, |maps| {
+    let published = traversal.resolved.published_maps.as_ref();
+    let nozzle_map = published.map_or(&settings.project.gcode.filament_nozzle_map, |maps| {
         &maps.nozzles
     });
     // GCode.cpp:241-276; Print.cpp:5008-5014: preserve each helper's fallback.
@@ -167,7 +167,7 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
                 |group| group.group_id as i64,
             )
     };
-    let no_group_result = manual.is_none() && ordering.nozzle_groups.is_empty();
+    let no_group_result = published.is_none() && ordering.nozzle_groups.is_empty();
     let unmapped_nozzle = if no_group_result { 0 } else { -1 };
     let nozzle_ids = (0..filament_map.0.len().max(nozzle_map.0.len()))
         .map(|filament| {
@@ -281,28 +281,7 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
         .iter()
         .map(|&filament| usize::try_from(filament).map_or(-1, hotend))
         .collect();
-    let belt = settings.printer.remaining.belt_printer.0;
-    let first_layer_tools = if belt && !scoped_orderings.is_empty() {
-        // Print.cpp:3679–3696 publishes the union of the physical first tool
-        // layers, before GCode.cpp:4714 drops the empty belt lead-in.
-        let mut tools = scoped_orderings
-            .iter()
-            .filter_map(|ordering| ordering.layers.first())
-            .flat_map(|layer| layer.extruders.iter().copied())
-            .collect::<Vec<_>>();
-        tools.sort_unstable();
-        tools.dedup();
-        tools
-    } else {
-        ordering.layers.first().map_or_else(Vec::new, |layer| {
-            // Print.cpp:3809–3813 queries the physical first layer.
-            if belt && layer.print_z - traversal.objects[0].physical_layers()[0].print_z > 1e-4 {
-                Vec::new()
-            } else {
-                layer.extruders.clone()
-            }
-        })
-    };
+    let first_layer_tools = traversal.resolved.slice_first_layer_filaments.clone();
     let volume_group_ids = if let Some(group) = &ordering.layered_group {
         ordering
             .grouped_filaments
