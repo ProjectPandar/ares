@@ -59,12 +59,6 @@ impl<'a> EstimateSession<'a> {
                 self.state.wiping,
                 &self.filaments,
             );
-            self.printable_area.motion(
-                motion.block.delta,
-                motion.end,
-                self.state.wiping,
-                self.filaments.selection().1,
-            );
         }
         classify_motion_seams(
             (command, arc_start),
@@ -85,6 +79,17 @@ impl<'a> EstimateSession<'a> {
         let last_segment = self.motion_blocks.len().saturating_sub(1);
         let mut rewritten = None;
         for (segment, motion) in self.motion_blocks.iter().enumerate() {
+            if let Some(tracker) = self.printable_area.as_mut()
+                && !self.state.wiping
+                && motion.block.delta[3] > 0.0
+            {
+                tracker.motion(
+                    motion.block.delta,
+                    start,
+                    motion.end,
+                    self.filaments.selection().1,
+                );
+            }
             let vertex = recorder.next_vertex();
             self.exclusion.check_recorded(
                 &self.state,
