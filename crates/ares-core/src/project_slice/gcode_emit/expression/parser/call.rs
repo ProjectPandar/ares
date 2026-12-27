@@ -99,18 +99,24 @@ impl Parser<'_> {
     fn regex_replace(&mut self) -> Result<Operand, String> {
         let subject = self.parse_or()?;
         if !self.take(Token::Comma) {
-            return Err("expected comma in function".to_owned());
+            return Err(self.expect_message("Expecting tag literal-char"));
         }
         let pattern_offset = self.offsets.get(self.index).copied().unwrap_or(0);
-        let Some(Token::PatternRegex(pattern)) = self.next() else {
-            return Err(self.expect("regular_expression"));
+        let pattern = match self.peek() {
+            Some(Token::PatternRegex(_)) => {
+                let Some(Token::PatternRegex(pattern)) = self.next() else {
+                    unreachable!("peeked PatternRegex token")
+                };
+                pattern
+            }
+            _ => return Err(self.expect_message("Expecting a regular expression.")),
         };
         if !self.take(Token::Comma) {
-            return Err("expected comma in function".to_owned());
+            return Err(self.expect_message("Expecting tag literal-char"));
         }
         let replacement = self.parse_or()?;
         if !self.take(Token::Right) {
-            return Err("expected closing parenthesis".to_owned());
+            return Err(self.expect_message("Expecting tag literal-char"));
         }
         if self.suppressed > 0 {
             return Ok(Operand::plain(Value::Bool(false), subject.start));

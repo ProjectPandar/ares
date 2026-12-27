@@ -311,6 +311,11 @@ impl Parser<'_> {
         format!("Expecting tag {tag}")
     }
 
+    fn expect_message(&mut self, message: &'static str) -> String {
+        self.expected_token = Some(self.index);
+        message.to_owned()
+    }
+
     pub(super) fn expected_offset(&self, end: usize) -> Option<usize> {
         self.expected_token
             .map(|token| self.offsets.get(token).copied().unwrap_or(end))
