@@ -269,3 +269,6 @@ mod precise_seam_clockwise_loops;
 
 #[path = "brim_empty_area_first_layer_hull.rs"]
 mod brim_empty_area_first_layer_hull;
+
+#[path = "multiline_expansion_float_narrowing.rs"]
+mod multiline_expansion_float_narrowing;
