@@ -1,5 +1,8 @@
 #![cfg(target_os = "linux")]
 
+#[path = "cli_several_actions.rs"]
+mod cli_several_actions;
+
 #[path = "cli_assemble/amf_export.rs"]
 mod amf_export;
 #[path = "cli_assemble/amf_info.rs"]
