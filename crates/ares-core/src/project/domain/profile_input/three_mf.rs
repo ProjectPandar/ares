@@ -324,6 +324,7 @@ impl Project {
             project = crate::plater::reload_slice_plate_membership(project);
         }
         if full_fff_config.is_none() && cli_bbl_3mf {
+            project.prepare_cli_flush_matrix_before_recenter(&preparation, overrides)?;
             project = project.recenter_cli_once(plate, profile.enable_timelapse)?;
         }
         // OrcaSlicer.cpp:4228-4242: check merged mixed slots after presets and overrides.
