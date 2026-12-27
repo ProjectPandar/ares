@@ -238,7 +238,6 @@ pub(super) fn apply_plate(
     } else {
         validation.sliced_count
     };
-    after_volume_checks(&project);
     if validation.fresh_plate_map_mode {
         project.apply_fresh_plate_map_mode();
     }
@@ -260,6 +259,7 @@ pub(super) fn apply_plate(
     if validation.cli_manual_filament_check {
         manual_filament::check(&project, new_extruder_count)?;
     }
+    after_volume_checks(&project);
     let resolved = match preparation {
         Some((context, overrides)) => crate::project::effective_config::phases::resolve_bounded_project_config_with_preparation(&project, context, overrides)?,
         None => resolve_bounded_project_config(&project)?,

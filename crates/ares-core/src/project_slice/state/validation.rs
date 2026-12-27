@@ -42,10 +42,7 @@ pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
         preparation,
         |project| {
             if let Some(report) = report {
-                let (layer_height, wall_loops, sparse_infill_density) = project.report_settings();
-                report.layer_height = f64::from(layer_height);
-                report.wall_loops = wall_loops;
-                report.sparse_infill_density = f64::from(sparse_infill_density);
+                super::report::fill_report_config(project, report);
             }
         },
     )?
