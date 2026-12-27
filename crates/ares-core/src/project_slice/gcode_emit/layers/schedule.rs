@@ -295,6 +295,30 @@ pub(in crate::project_slice::gcode_emit) fn build(
     } else {
         scoped_orderings
     };
+    let layer_lists = (settings.process.print.print_sequence
+        != crate::ProcessPrintSequence::ByObject)
+        .then(|| {
+            (
+                tool_ordering.all_extruders().to_vec(),
+                tool_ordering
+                    .layers
+                    .first()
+                    .map(|layer| layer.extruders.clone())
+                    .unwrap_or_default(),
+            )
+        });
+    let resolved = &mut original
+        .predecessor
+        .predecessor
+        .predecessor
+        .predecessor
+        .predecessor
+        .predecessor
+        .resolved;
+    if let Some((used, first)) = layer_lists {
+        resolved.slice_used_filaments = used;
+        resolved.slice_first_layer_filaments = first;
+    }
     Ok(Schedule {
         warnings,
         tower,

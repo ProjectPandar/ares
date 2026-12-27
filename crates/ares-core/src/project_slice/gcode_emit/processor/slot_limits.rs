@@ -130,6 +130,7 @@ pub(in crate::project_slice::gcode_emit::processor) struct NozzleSlotTracker<'a>
     settings: &'a ProjectSettings,
     groups: &'a [NozzleGroup],
     layered: Option<&'a LayeredNozzleGroupResult>,
+    published_nozzle_map: Option<&'a crate::OrcaInts>,
     nozzle_in_extruder: [Option<usize>; 64],
 }
 
@@ -141,6 +142,7 @@ impl<'a> NozzleSlotTracker<'a> {
             settings: config.settings,
             groups: config.nozzle_group_result,
             layered: config.layered_group,
+            published_nozzle_map: config.published_nozzle_map,
             nozzle_in_extruder: [None; 64],
         }
     }
@@ -191,11 +193,10 @@ impl<'a> NozzleSlotTracker<'a> {
         if let Some(layered) = self.layered {
             return layered.nozzles_for_filament(filament).into_iter().next();
         }
-        let nozzle_id = self
-            .settings
-            .project
-            .gcode
-            .filament_nozzle_map
+        let nozzle_map = self
+            .published_nozzle_map
+            .unwrap_or(&self.settings.project.gcode.filament_nozzle_map);
+        let nozzle_id = nozzle_map
             .0
             .get(filament)
             .and_then(|id| usize::try_from(id.0).ok())
