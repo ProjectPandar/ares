@@ -205,6 +205,31 @@ fn preset_reader_json_rules_match_native() {
 }
 
 #[test]
+fn preset_reader_messages_match_native() {
+    for (label, bytes) in [("array", b"[]".as_slice()), ("null", b"null".as_slice())] {
+        let case = PresetCase::new(&format!("root-{label}"));
+        let odd = case.write_raw("process/Odd.json", bytes);
+        let machine = case.system(MACHINE);
+        let filament = case.system(FILAMENT);
+        case.compare(&[machine, odd], &[filament], false);
+    }
+
+    let case = PresetCase::new("filament-type-process");
+    let filament = case.write_user(
+        "filament/OddF.json",
+        json!({
+            "type": "process",
+            "inherits": FILAMENT_PARENT,
+            "instantiation": "true",
+            "nozzle_temperature": ["211"]
+        }),
+    );
+    let machine = case.system(MACHINE);
+    let process = case.system(PROCESS);
+    case.compare(&[machine, process], &[filament], false);
+}
+
+#[test]
 fn invalid_bool_and_enum_values_are_substituted_like_native() {
     let cases = [
         (
