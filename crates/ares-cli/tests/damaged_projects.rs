@@ -74,3 +74,6 @@ mod review_b;
 
 #[path = "damaged_projects/review_c.rs"]
 mod review_c;
+
+#[path = "damaged_projects/review_d.rs"]
+mod review_d;
