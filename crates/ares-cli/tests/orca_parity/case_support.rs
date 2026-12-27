@@ -358,3 +358,6 @@ mod sweep_parity;
 #[cfg(target_os = "linux")]
 #[path = "case_support/cli_cases.rs"]
 mod cli_cases;
+
+#[path = "auto_brim_first_instance_height.rs"]
+mod auto_brim_first_instance_height;
