@@ -50,8 +50,6 @@ pub(super) fn prepare_projected_objects(
     resolved_objects: &[ResolvedProjectObject],
     planned_objects: Vec<PlannedPrintObject>,
 ) -> Result<Vec<ProjectedPrintObject>, SliceError> {
-    validate_layer_ranges(source_objects, resolved_objects)?;
-
     Ok(planned_objects
         .into_iter()
         .map(|plan| {
@@ -269,27 +267,6 @@ pub(super) fn coordinate_error() -> SliceError {
     )
 }
 
-// Profile selection has already rejected regeneration with a missing height;
-// here retain the existing no-profile rejection for the raw preflight boundary.
-fn validate_layer_ranges(
-    source_objects: &[ProjectObject],
-    resolved_objects: &[ResolvedProjectObject],
-) -> Result<(), SliceError> {
-    if resolved_objects.iter().any(|resolved| {
-        (0..resolved.print_objects.len()).any(|index| {
-            let source = resolved.schedule_source(index, source_objects);
-            source
-                .layer_config_ranges()
-                .iter()
-                .any(|range| range.layer_height().is_none())
-                && source.layer_height_profile().is_empty()
-        })
-    }) {
-        return unsupported("layer_config_ranges");
-    }
-    Ok(())
-}
-
 fn project_volumes(source: &ProjectObject) -> Vec<ProjectedVolume> {
     source
         .volumes()
@@ -316,8 +293,4 @@ fn project_volumes(source: &ProjectObject) -> Vec<ProjectedVolume> {
             })
         })
         .collect()
-}
-
-fn unsupported<T>(feature: &str) -> Result<T, SliceError> {
-    Err(SliceError::UnsupportedProjectFeature(feature.to_owned()))
 }

@@ -106,13 +106,6 @@ pub(super) fn update_layer_height_profile(
         profile.clear();
     }
     if profile.is_empty() || profile[1] != parameters.first_object_layer_height {
-        // Retain the existing raw range rejection before Slicing.cpp:249 would
-        // dereference a missing height. A retained profile bypasses this path.
-        if ranges.iter().any(|range| range.layer_height().is_none()) {
-            return Err(SliceError::UnsupportedProjectFeature(
-                "layer_config_ranges".to_owned(),
-            ));
-        }
         return Ok(layer_height_profile_from_ranges(parameters, ranges));
     }
     Ok(profile)

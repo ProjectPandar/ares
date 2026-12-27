@@ -13,7 +13,6 @@ pub(crate) use belt::kinematics::MachineFrameTransform;
 mod validation;
 pub(crate) use validation::{tower_slicing_parameters, validate_belt_printer};
 pub(crate) mod bounds;
-mod capabilities;
 mod closing;
 pub(crate) mod compatibility;
 mod compensation;

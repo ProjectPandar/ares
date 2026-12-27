@@ -1,7 +1,6 @@
-use super::brim;
 use crate::{
     BeltRotationAxis, ObjectOptions, ProcessPrintSequence, ProcessSupportStyle, ProcessSupportType,
-    ProjectObject, ProjectSettings, ProjectVolumeType, Transform3d,
+    ProjectObject, ProjectVolumeType, Transform3d,
     project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
     project_slice::support_material::resolve_style,
 };
@@ -98,54 +97,6 @@ fn placement_offsets(source: &ProjectObject, count: usize) -> Option<(Transform3
         offsets.push([matrix[0][3], matrix[1][3]]);
     }
     (offsets.len() == count).then_some((local, offsets))
-}
-
-pub(super) fn admits_lateral_enforcer_pair(source: &ProjectObject, axis: BeltRotationAxis) -> bool {
-    let Some((local, across)) = lateral_placement_frame(source, axis, 2) else {
-        return false;
-    };
-    // Disjoint lateral intervals prove separation without changing volume slicing.
-    let mut bounds = source
-        .volumes()
-        .iter()
-        .filter(|volume| {
-            volume.volume_type() == ProjectVolumeType::SupportEnforcer
-                && !volume.mesh().triangles().is_empty()
-        })
-        .map(|volume| {
-            let transform = local.then(volume.transform());
-            volume.mesh().vertices().iter().fold(
-                (f64::INFINITY, f64::NEG_INFINITY),
-                |(lower, upper), &vertex| {
-                    let point = transform.transform_point(vertex);
-                    let lateral = [point.x, point.y][across];
-                    (lower.min(lateral), upper.max(lateral))
-                },
-            )
-        });
-    let (Some((lo_a, hi_a)), Some((lo_b, hi_b))) = (bounds.next(), bounds.next()) else {
-        return false;
-    };
-    hi_a < lo_b || hi_b < lo_a
-}
-
-pub(super) fn admits_support(
-    settings: &ProjectSettings,
-    object: &ObjectOptions,
-    source: &ProjectObject,
-    annotation: Option<ProjectVolumeType>,
-) -> bool {
-    if annotation.is_some() && (object.enforce_support_layers.0 != 0 || object.raft_layers.0 != 0) {
-        return false;
-    }
-    admits_support_style(object, annotation, false, false)
-        && source
-            .volumes()
-            .iter()
-            .all(|volume| volume.mesh().supported_facets.mapping.is_empty())
-        // BeltBrim.cpp:403-448 clips belt brim against installed enforcer support fills.
-        && (annotation != Some(ProjectVolumeType::SupportBlocker)
-            || !brim::has_belt_brim(settings, object))
 }
 
 pub(super) fn admits_support_style(
