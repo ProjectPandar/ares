@@ -16,6 +16,10 @@ import { type NativeSelection, nativeSelection, PROJECT_CONFIG, presetSelectProb
  *   (GCode.cpp:8272-8382), while a CLI-route slice of a project without it does not print it;
  * - `filament_multi_colour`: the plater's project config holds it after sync_loaded_project_filament_config
  *   (Plater.cpp:8905-8959, 9755), so the GUI prints it; a CLI-route slice prints only what the 3MF stores;
+ * - `bottom_color_penetration_layers`, `top_color_penetration_layers`, `filament_retract_length_nc`: project-config
+ *   options the plater holds over FullPrintConfig::defaults() (PrintConfig.cpp:1545, 8168, 8931; Plater.cpp:9463,
+ *   11442; PrintApply.cpp:1677; GCode.cpp:8272-8382), so the GUI prints their full_fff_config values while a
+ *   CLI-route slice of a project without them prints the system process values and omits the nullable filament vector;
  * - `Printer`, `Profile`: start G-code that prints `[printer_preset]` and `[print_preset]`, the selected names
  *   (PrintApply.cpp:1660-1662).
  */
@@ -26,6 +30,9 @@ export const SELECTED_PRESET_KEYS = [
   "filament_plugin_config_overrides",
   "pellet_flow_coefficient",
   "filament_multi_colour",
+  "bottom_color_penetration_layers",
+  "top_color_penetration_layers",
+  "filament_retract_length_nc",
   "Printer",
   "Profile",
 ] as const;
@@ -68,6 +75,9 @@ function selectedValues(selection: NativeSelection): Record<SelectedPresetKey, s
   const plater = JSON.parse(selection.full_fff_config) as {
     pellet_flow_coefficient?: string[];
     filament_multi_colour?: string[];
+    bottom_color_penetration_layers?: string;
+    top_color_penetration_layers?: string;
+    filament_retract_length_nc?: string[];
   };
   return {
     printer_settings_id: selection.printer.selected.name,
@@ -76,6 +86,9 @@ function selectedValues(selection: NativeSelection): Record<SelectedPresetKey, s
     filament_plugin_config_overrides: selection.filament.edited.config.filament_plugin_config_overrides?.serialized,
     pellet_flow_coefficient: plater.pellet_flow_coefficient?.join(","),
     filament_multi_colour: plater.filament_multi_colour && cstyle(plater.filament_multi_colour),
+    bottom_color_penetration_layers: plater.bottom_color_penetration_layers,
+    top_color_penetration_layers: plater.top_color_penetration_layers,
+    filament_retract_length_nc: plater.filament_retract_length_nc?.join(","),
     Printer: selection.printer.selected.name,
     Profile: selection.process.selected.name,
   };
@@ -132,14 +145,8 @@ export function withSelectedPresets(reference: string, selection: NativeSelectio
     for (const [index, line] of lines.entries())
       if (line.startsWith(`; ${key} : `)) lines[index] = `; ${key} : ${values[key]}`;
   }
-  for (const key of [
-    "printer_settings_id",
-    "print_settings_id",
-    "filament_settings_id",
-    "filament_plugin_config_overrides",
-    "pellet_flow_coefficient",
-    "filament_multi_colour",
-  ] as const) {
+  for (const key of SELECTED_PRESET_KEYS) {
+    if (key === "Printer" || key === "Profile") continue;
     setConfigLine(lines, key, values[key]);
   }
   const start = lines.indexOf("; CONFIG_BLOCK_START");
