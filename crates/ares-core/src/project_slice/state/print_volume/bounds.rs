@@ -33,21 +33,6 @@ pub(super) fn overlaps_inflated_bounds(
         && bounds_max[1] >= inflated_min[1]
 }
 
-pub(super) fn bounds_of_vertices(vertices: &[Point3d]) -> ([f64; 3], [f64; 3]) {
-    vertices.iter().fold(
-        ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]),
-        |(mut min, mut max), v| {
-            min[0] = min[0].min(v.x);
-            min[1] = min[1].min(v.y);
-            min[2] = min[2].min(v.z);
-            max[0] = max[0].max(v.x);
-            max[1] = max[1].max(v.y);
-            max[2] = max[2].max(v.z);
-            (min, max)
-        },
-    )
-}
-
 /// `TriangleMesh::transformed_bounding_box` (`TriangleMesh.cpp:456-462`).
 pub(super) fn transformed_hull_bounds(
     hull: &ConvexHull3d,
@@ -87,7 +72,10 @@ impl PrintVolume {
                 self.volume_state_bbox(hull_min, hull_max, *min, *max)
             }
             BedShape::Invalid => ObjectState::Inside,
-            _ => self.object_state(&mesh_vertices()),
+            BedShape::Circle(circle) => self.object_state_circle(&mesh_vertices(), circle),
+            BedShape::Convex { hull } | BedShape::Custom { hull } => {
+                self.object_state_convex(&mesh_vertices(), hull)
+            }
         }
     }
 }

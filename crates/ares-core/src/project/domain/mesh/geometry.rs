@@ -14,8 +14,9 @@ pub(in crate::project::domain) struct MeshGeometry {
     pub(in crate::project::domain) triangles: Vec<[u32; 3]>,
     pub(in crate::project::domain) face_properties: Vec<Box<str>>,
     repair_statistics: MeshStatistics,
-    /// Hull of `vertices`, computed on first use. `vertices_mut` is the only way to change
-    /// them and drops it.
+    /// Hull of `vertices`, computed on first use. `vertices_mut` changes the vertices and
+    /// drops it; `scale` changes the vertices but keeps it, so a sharer without an own hull
+    /// keeps the pre-conversion hull state until its own conversion visit.
     convex_hull: OnceLock<Option<ConvexHull3d>>,
     raw_vertices: Option<Arc<[[f32; 3]]>>,
 }
@@ -83,7 +84,8 @@ impl MeshGeometry {
         &mut self.vertices
     }
 
-    /// `TriangleMesh::scale` on the shared float vertices.
+    /// `TriangleMesh::scale` on the shared float vertices. The cached hull is deliberately
+    /// left unchanged: a sharer without an own hull keeps it until its conversion visit.
     pub(in crate::project::domain) fn scale(&mut self, factor: f32) {
         for vertex in &mut self.vertices {
             *vertex = Point3d::new(

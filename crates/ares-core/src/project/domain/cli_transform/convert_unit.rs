@@ -146,17 +146,15 @@ fn scale_shared_geometry(objects: &mut [ProjectObject], identity: usize, factor:
             .mesh
             .scale_stats_volume(factor);
     }
-    let mut replacement = None;
-    for (object_index, volume_index) in locations {
+    let (first_object, first_volume) = locations[0];
+    Arc::make_mut(&mut objects[first_object].volumes[first_volume].mesh.geometry).scale(factor);
+    let replacement = objects[first_object].volumes[first_volume]
+        .mesh
+        .geometry
+        .clone();
+    for &(object_index, volume_index) in &locations {
         let volume = &mut objects[object_index].volumes[volume_index];
-        if replacement.is_none() {
-            Arc::make_mut(&mut volume.mesh.geometry).scale(factor);
-            replacement = Some(volume.mesh.geometry.clone());
-        } else {
-            volume.mesh.geometry = replacement.clone().unwrap();
-        }
-        volume
-            .mesh_preparation
-            .set_geometry(volume.mesh.geometry.clone());
+        volume.mesh.geometry = replacement.clone();
+        volume.mesh_preparation.set_geometry(replacement.clone());
     }
 }

@@ -13,7 +13,7 @@ use crate::{
     Point3d, Project, ProjectObject, ProjectVolume, ProjectVolumeType, SliceError, Transform3d,
     geometry::CoordinateScale, project::InstancePvs,
 };
-use bounds::{bounds_of_vertices, extents, transformed_hull_bounds};
+use bounds::{extents, transformed_hull_bounds};
 use circle::fit_circle;
 use convex::{convex_hull, is_convex_polygon, is_scaled_rectangle, point_in_convex};
 
@@ -114,26 +114,6 @@ impl PrintVolume {
             bed_min,
             bed_max,
         })
-    }
-
-    /// `BuildVolume::object_state` (`BuildVolume.cpp:377-425`): dispatches
-    /// per shape type on the transformed mesh vertices. Rectangle uses
-    /// `volume_state_bbox` on the bbox built FROM those vertices; Circle,
-    /// Convex, and Custom test each vertex directly against the circle or
-    /// convex hull.
-    fn object_state(&self, vertices: &[Point3d]) -> ObjectState {
-        match &self.shape {
-            BedShape::Rectangle { min, max } => {
-                let (bbox_min, bbox_max) = bounds_of_vertices(vertices);
-                self.volume_state_bbox(bbox_min, bbox_max, *min, *max)
-            }
-            BedShape::Circle(circle) => self.object_state_circle(vertices, circle),
-            BedShape::Convex { hull } | BedShape::Custom { hull } => {
-                self.object_state_convex(vertices, hull)
-            }
-            // `BuildVolume.cpp:423-425`: the upstream `Invalid` default is Inside.
-            BedShape::Invalid => ObjectState::Inside,
-        }
     }
 
     /// `BuildVolume::volume_state_bbox` (`BuildVolume.cpp:429-440`): bbox
@@ -324,15 +304,6 @@ fn has_local_extent(mesh: &crate::ProjectMesh) -> bool {
     })
 }
 
-fn transform_vertex(vertex: &Point3d, matrix: Transform3d, circle: bool) -> Point3d {
-    if circle {
-        let [x, y, z] = matrix.transform_point_f32(*vertex);
-        Point3d::new(f64::from(x), f64::from(y), f64::from(z))
-    } else {
-        matrix.transform_point(*vertex)
-    }
-}
-
 /// `ModelInstance::calc_print_volume_state` (`Model.cpp:3973–4031`):
 /// aggregates per-volume ObjectState into an instance-level PVS.
 /// Inside requires every model-part volume to be Inside (no OUTSIDE flag);
@@ -351,12 +322,14 @@ fn calc_print_volume_state(
             .convex_hull_3d()
             .expect("contributing part has a local convex hull");
         let (hull_min, hull_max) = transformed_hull_bounds(hull, matrix);
-        let circle = matches!(&volume.shape, BedShape::Circle(_));
         let state = volume.hull_state(hull_min, hull_max, || {
             vol.mesh()
                 .vertices()
                 .iter()
-                .map(|vertex| transform_vertex(vertex, matrix, circle))
+                .map(|vertex| {
+                    let [x, y, z] = matrix.transform_point_f32(*vertex);
+                    Point3d::new(f64::from(x), f64::from(y), f64::from(z))
+                })
                 .collect()
         });
         match state {
