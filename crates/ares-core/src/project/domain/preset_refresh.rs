@@ -19,10 +19,10 @@ impl Project {
         overrides: &ConfigOverrides,
         retained_thumbnails: bool,
     ) -> Result<(), SliceError> {
+        self.documents.config_composer = super::documents::ConfigComposer::FullFffConfig;
         self.apply_project_preset_refresh(raw, overrides, retained_thumbnails)?;
         crate::profiles::FullFffGroups::store(&mut self.documents.project_settings_raw);
         self.documents.preset_selection = Some(std::sync::Arc::new(selection));
-        self.documents.config_composer = super::documents::ConfigComposer::FullFffConfig;
         Ok(())
     }
 
