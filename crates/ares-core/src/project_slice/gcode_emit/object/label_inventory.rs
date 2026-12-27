@@ -2,8 +2,10 @@
 
 pub(in crate::project_slice::gcode_emit) struct LabelInventory {
     ids: Vec<u32>,
+    registered: bool,
 }
 
+#[derive(Clone, Copy)]
 pub(in crate::project_slice::gcode_emit) enum LabelMaskError {
     UnknownObjectId,
     EmptyBitset,
@@ -19,25 +21,40 @@ impl LabelMaskError {
 }
 
 impl LabelInventory {
-    pub(in crate::project_slice::gcode_emit) fn new(ids: impl Iterator<Item = u32>) -> Self {
+    pub(in crate::project_slice::gcode_emit) fn new(
+        ids: impl Iterator<Item = u32>,
+        registered: bool,
+    ) -> Self {
         let mut ids = ids.collect::<Vec<_>>();
         ids.sort_unstable();
-        Self { ids }
+        Self { ids, registered }
     }
 
     pub(in crate::project_slice::gcode_emit) fn ids(&self) -> &[u32] {
         &self.ids
     }
 
-    fn index(&self, id: u32) -> usize {
+    fn find_index(&self, id: u32) -> Option<usize> {
         let index = self.ids.partition_point(|&label| label < id);
-        assert_eq!(self.ids[index], id, "unknown label object id");
-        index
+        (self.ids.get(index) == Some(&id)).then_some(index)
     }
 
-    pub(in crate::project_slice::gcode_emit) fn encode_one(&self, id: u32) -> Option<[u8; 12]> {
-        let bitset = 1_u64.checked_shl(self.index(id) as u32)?;
-        Some(super::encode_base64(bitset.to_le_bytes()))
+    fn index(&self, id: u32) -> usize {
+        self.find_index(id).expect("unknown label object id")
+    }
+
+    pub(in crate::project_slice::gcode_emit) fn encode_one(
+        &self,
+        id: u32,
+    ) -> Result<Option<[u8; 12]>, LabelMaskError> {
+        if !self.registered {
+            return Err(LabelMaskError::UnknownObjectId);
+        }
+        let index = self.find_index(id).ok_or(LabelMaskError::UnknownObjectId)?;
+        let Some(bitset) = 1_u64.checked_shl(index as u32) else {
+            return Ok(None);
+        };
+        Ok(Some(super::encode_base64(bitset.to_le_bytes())))
     }
 
     pub(in crate::project_slice::gcode_emit) fn encode(
@@ -52,23 +69,19 @@ impl LabelInventory {
 
     pub(in crate::project_slice::gcode_emit) fn encode_skip_flush(
         &self,
-        registered: bool,
         ids: impl Iterator<Item = u32>,
     ) -> Result<Option<[u8; 12]>, LabelMaskError> {
         let mut ids = ids.peekable();
         if ids.peek().is_none() {
             return Ok(None);
         }
-        if !registered {
+        if !self.registered {
             return Err(LabelMaskError::UnknownObjectId);
         }
         assert!(self.ids.len() < 64);
         let mut bitset = 0_u64;
         for id in ids {
-            let index = self.ids.partition_point(|&label| label < id);
-            if self.ids.get(index) != Some(&id) {
-                return Err(LabelMaskError::UnknownObjectId);
-            }
+            let index = self.find_index(id).ok_or(LabelMaskError::UnknownObjectId)?;
             bitset |= 1_u64 << index;
         }
         if bitset == 0 {
@@ -91,14 +104,18 @@ impl LabelInventory {
         if ids.is_empty() {
             return None;
         }
-        let encoded = self.encode(ids.iter().copied());
+        let encoded = if self.registered {
+            Ok(self.encode(ids.iter().copied()))
+        } else {
+            Err(LabelMaskError::UnknownObjectId)
+        };
         Some(LayerLabels { ids, encoded })
     }
 }
 
 pub(in crate::project_slice::gcode_emit) struct LayerLabels {
     ids: Vec<u32>,
-    encoded: [u8; 12],
+    encoded: Result<[u8; 12], LabelMaskError>,
 }
 
 impl LayerLabels {
@@ -106,11 +123,13 @@ impl LayerLabels {
         &self,
         output: &mut Vec<u8>,
         number: usize,
-    ) {
+    ) -> Result<(), LabelMaskError> {
+        let encoded = self.encoded?;
         self.append_ids(output, &format!("; object ids of layer {number} start: "));
         output.extend_from_slice(b"M624 ");
-        output.extend_from_slice(&self.encoded);
+        output.extend_from_slice(&encoded);
         output.push(b'\n');
+        Ok(())
     }
 
     pub(in crate::project_slice::gcode_emit) fn append_end(

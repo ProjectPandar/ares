@@ -35,7 +35,14 @@ async fn image_free_public_project_exports_preserve_complete_streams_and_load_er
         ),
         ("empty", project::ENDER3, "", false),
         ("bbl-png", project::BBL, "32x24/PNG", false),
-        ("bbl-btt", project::BBL, "32x24/BTT_TFT", false),
+        // GCode.cpp:4237-4268,6533: multi-object BBL + BTT_TFT skips m_label_objects_ids.
+        ("bbl-btt", project::BBL, "32x24/BTT_TFT", true),
+        (
+            "bbl-btt-single",
+            project::BBL_SINGLE,
+            "32x24/BTT_TFT",
+            false,
+        ),
         ("invalid", project::ENDER3, "bad, 1000x24/WRONG", false),
         ("bbl-invalid", project::BBL, "bad, 1000x24/WRONG", false),
     ];
