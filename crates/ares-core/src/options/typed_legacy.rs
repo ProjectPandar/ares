@@ -15,5 +15,6 @@ pub(crate) use convert::{
 pub(crate) use obsolete::is_obsolete_input;
 pub(crate) use project::deserialize_project_field;
 pub(crate) use thumbnails::{
-    normalize_thumbnails, parse_fixed_definitions as parse_loaded_thumbnail_definitions,
+    format_dimension, normalize_thumbnails,
+    parse_fixed_definitions as parse_loaded_thumbnail_definitions,
 };
