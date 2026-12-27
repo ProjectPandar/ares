@@ -246,8 +246,12 @@ pub(crate) fn arrange_cli_project_plate(
     let (requested_duplicate_count, skip_objects) = repetitions;
     let has_plate_data = !project.plates().is_empty();
     let mut base = if project.is_cli_assembled() {
-        crate::plater::initialize_slice_plates(project)
+        let mut base = crate::plater::initialize_slice_plates(project);
+        base.prepare_import_scope(Some(plate));
+        base
     } else {
+        let mut project = project;
+        project.prepare_import_scope(Some(plate));
         crate::plater::reload_slice_plate_membership(project)
     };
     let index = base
@@ -255,7 +259,6 @@ pub(crate) fn arrange_cli_project_plate(
         .iter()
         .position(|saved| saved.id() == plate)
         .ok_or(SliceError::MissingProjectPlate(plate))?;
-    base.prepare_import_scope(Some(plate));
     let original = base.copy_for_slice();
     let probe = PlaterSession::with_project(Vec::new(), base);
     let sequence = super::prepare::real_print_sequence(&probe.project, &probe.plates, index);
