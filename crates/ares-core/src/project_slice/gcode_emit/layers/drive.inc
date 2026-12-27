@@ -364,7 +364,8 @@
                         traditional_interlude: traditional_interlude && !has_tower,
                         traditional_timelapse: timelapse_gate.traditional_timelapse,
                         timelapse_context,
-                        is_group_end: pass == tool_buckets::Pass::Normal
+                        is_group_end: layer_tools.mixed_sublayers.is_empty()
+                            && pass == tool_buckets::Pass::Normal
                             && entry_position + 1 == entry_count
                             && Some(*tool) == last_tool,
                         last_object_copy: &mut last_object_copy,

@@ -145,7 +145,7 @@ pub(super) fn emit(
         if let Some(labels) = labels {
             labels.queue_stop(output, state, emit_labels && state.mixed_sublayer.is_none());
         }
-        if is_group_end && state.mixed_sublayer.is_none() {
+        if is_group_end {
             layer_end::emit(
                 output,
                 state,
