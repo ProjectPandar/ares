@@ -53,3 +53,9 @@ mod r9_metadata;
 
 #[path = "damaged_projects/r1_property_tree.rs"]
 mod r1_property_tree;
+
+#[path = "damaged_projects/r2_expat.rs"]
+mod r2_expat;
+
+#[path = "damaged_projects/r11_relationships.rs"]
+mod r11_relationships;
