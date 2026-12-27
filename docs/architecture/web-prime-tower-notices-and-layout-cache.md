@@ -1,4 +1,4 @@
-# Web prime-tower notices, error propagation, and layout cache
+# Web prime-tower notices, error propagation, and layout cost
 
 Status: Accepted slice specification.
 
@@ -48,8 +48,14 @@ close button. Opening a session calls `selectPlate(0)` so the initial layout
 `layout()` always recomputes the tower fit, without an input hash: the hash
 was incomplete (`Instance::printable`, plate print sequence, tool changes per
 layer, raw `filament_is_mixed`/`filament_mixed_components` could change the
-result without changing the key). Release native and browser measurements on
-the 1.17M-triangle `large-project-mesh` dense project are recorded below.
+result without changing the key). On the 1.17M-triangle `large-project-mesh`
+dense project, `reload_wipe_tower_positions` now takes 2.17 ms in the native
+release build (50-call average) and browser `layout()` (which includes the
+reload and layout serialization) takes 2.94 ms average, 5.13 ms first call,
+with 1.03 GB linear memory. The height and instance bounding-box lookups use
+the cached `convex_hull_3d` (ported `ModelVolume::get_convex_hull`) instead
+of walking every mesh vertex on each call; both are below the 5 ms budget so
+no further cache is needed.
 
 ## Shared plate membership
 
