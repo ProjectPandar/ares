@@ -14,6 +14,7 @@ mod expat;
 mod model;
 mod role;
 
+pub(crate) use attribute::is_xml_name;
 pub(crate) use encoding::decode as decode_xml_bytes;
 pub(crate) use role::{JsonRole, XmlRole};
 

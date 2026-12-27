@@ -82,14 +82,8 @@ pub(crate) fn parse_tolerant(input: &[u8]) -> Relationships {
     while let Ok(event) = reader.read_event() {
         match event {
             Event::Start(element) | Event::Empty(element) => {
-                if !attributes_valid(&element) {
+                if !push_relationship(&element, &mut relationships) {
                     break;
-                }
-                if element.name().as_ref() == b"Relationship" {
-                    let Some(relationship) = relationship_from(&element) else {
-                        break;
-                    };
-                    relationships.push(relationship);
                 }
             }
             Event::GeneralRef(reference) => {
@@ -104,13 +98,40 @@ pub(crate) fn parse_tolerant(input: &[u8]) -> Relationships {
     Relationships { relationships }
 }
 
+fn push_relationship(
+    element: &quick_xml::events::BytesStart<'_>,
+    relationships: &mut Vec<Relationship>,
+) -> bool {
+    if !attributes_valid(element) {
+        return false;
+    }
+    if element.name().as_ref() != b"Relationship" {
+        return true;
+    }
+    let Some(relationship) = relationship_from(element) else {
+        return false;
+    };
+    relationships.push(relationship);
+    true
+}
+
 fn attributes_valid(element: &quick_xml::events::BytesStart<'_>) -> bool {
     let mut seen = std::collections::BTreeSet::new();
     let mut attributes = element.attributes();
     attributes.with_checks(false);
-    attributes.flatten().all(|attribute| {
-        seen.insert(attribute.key.as_ref().to_vec()) && !attribute.value.contains(&b'<')
-    })
+    for attribute in attributes {
+        let Ok(attribute) = attribute else {
+            return false;
+        };
+        let name = attribute.key.as_ref();
+        if !std::str::from_utf8(name).is_ok_and(super::xml::is_xml_name)
+            || !seen.insert(name.to_vec())
+            || attribute.value.contains(&b'<')
+        {
+            return false;
+        }
+    }
+    true
 }
 
 fn relationship_from(element: &quick_xml::events::BytesStart<'_>) -> Option<Relationship> {
