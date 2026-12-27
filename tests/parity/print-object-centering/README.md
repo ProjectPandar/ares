@@ -16,3 +16,12 @@ quantizing center+translation together; dropping Z shrink; double emitting copie
 in skirt/brim, wrong frame for support/seam. Fourteen cases cover these boundaries;
 single and XY-copy controls must remain strict. No shared-mesh behavior is included
 in C1; C2's first RED will be the previously measured implicit-sharing 3mm mismatch.
+
+## Avoid-crossing per print object (`reduce_crossing_wall=1`)
+
+`AvoidCrossingPerimeters.cpp:1100,1122-1155,1340` and `GCode.cpp:7631-7632,7865-7866`
+build and install the avoid-crossing boundary per print object from that object's own
+transformed `Layer::lslices`. In the `arachne` presets (`reduce_crossing_wall=1`), the ten
+transformed/multi-group cases above are strict full-generator parity witnesses for that
+boundary (single and xy-copy remain controls); `tests/parity/print-object-centering/README.md`
+is paired with `crates/ares-cli/tests/orca_parity/avoid_crossing_per_print_object.rs`.
