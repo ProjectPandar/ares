@@ -367,3 +367,6 @@ mod pressure_equalizer_real_geometry;
 
 #[path = "pressure_equalizer_parser.rs"]
 mod pressure_equalizer_parser;
+
+#[path = "fan_mover_tower_wrap.rs"]
+mod fan_mover_tower_wrap;
