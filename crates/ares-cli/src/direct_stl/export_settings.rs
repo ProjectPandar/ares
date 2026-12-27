@@ -57,13 +57,12 @@ pub(super) fn admit_export_input(args: &DirectSliceArgs) -> Result<(), CliFailur
         &args.inputs,
         args.outputdir.as_deref().unwrap_or(Path::new("")),
     )?;
-    let accepted = !args.inputs.is_empty()
-        && args.inputs.iter().all(|input| {
-            matches!(
-                crate::input_extension(input).as_deref(),
-                Some("3mf" | "stl" | "obj" | "amf" | "drc")
-            )
-        });
+    let accepted = args.inputs.iter().all(|input| {
+        matches!(
+            crate::input_extension(input).as_deref(),
+            Some("3mf" | "stl" | "obj" | "amf" | "drc")
+        )
+    });
     if accepted {
         Ok(())
     } else {
