@@ -72,7 +72,7 @@ pub(super) fn toi(bytes: &[u8], position: &mut usize, end: usize, radix: i32) ->
         negative = bytes[cursor] == b'-';
         cursor += 1;
     }
-    let base = u32::from(radix.unsigned_abs());
+    let base = radix.unsigned_abs();
     if base == 16
         && cursor + 2 < limit
         && bytes[cursor] == b'0'

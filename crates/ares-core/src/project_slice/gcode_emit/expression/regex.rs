@@ -78,25 +78,8 @@ fn sanitize(pattern: &str) -> Result<String, regex::Error> {
                 continue;
             }
             if byte == b'[' {
-                if let Some(&kind) = bytes.get(index + 1)
-                    && matches!(kind, b':' | b'.' | b'=')
-                {
-                    let start = index;
-                    index += 2;
-                    while index + 1 < bytes.len() {
-                        if bytes[index] == kind && bytes[index + 1] == b']' {
-                            index += 2;
-                            break;
-                        }
-                        index += 1;
-                    }
-                    out.extend_from_slice(&bytes[start..index]);
-                    class_first = false;
-                    continue;
-                }
-                out.extend_from_slice(b"\\[");
+                index = sanitize_class_bracket(bytes, index, &mut out);
                 class_first = false;
-                index += 1;
                 continue;
             }
             if byte == b'&' && bytes.get(index + 1) == Some(&b'&') {
@@ -152,6 +135,27 @@ fn sanitize(pattern: &str) -> Result<String, regex::Error> {
         index += 1;
     }
     String::from_utf8(out).map_err(|_| regex::Error::Syntax("invalid UTF-8".to_owned()))
+}
+
+fn sanitize_class_bracket(bytes: &[u8], index: usize, out: &mut Vec<u8>) -> usize {
+    let Some(&kind) = bytes.get(index + 1) else {
+        out.extend_from_slice(b"\\[");
+        return index + 1;
+    };
+    if !matches!(kind, b':' | b'.' | b'=') {
+        out.extend_from_slice(b"\\[");
+        return index + 1;
+    }
+    let mut end = index + 2;
+    while end + 1 < bytes.len() {
+        if bytes[end] == kind && bytes[end + 1] == b']' {
+            end += 2;
+            break;
+        }
+        end += 1;
+    }
+    out.extend_from_slice(&bytes[index..end]);
+    end
 }
 
 fn is_quantifier(rest: &[u8]) -> bool {

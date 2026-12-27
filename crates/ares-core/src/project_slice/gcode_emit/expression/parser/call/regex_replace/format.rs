@@ -134,28 +134,28 @@ impl Formatter<'_, '_> {
             b'+' => {
                 self.format_plus();
             }
-            _ => {
-                let have_brace = replacement[self.position] == b'{';
-                if have_brace {
-                    self.position += 1;
-                }
-                let value = toi(replacement, &mut self.position, end, 10);
-                let brace_missing =
-                    have_brace && (self.position == end || replacement[self.position] != b'}');
-                if value < 0 || brace_missing {
-                    if !self.handle_perl_verb(have_brace) {
-                        self.position = save_position - 1;
-                        self.writer.put_byte(b'$');
-                        self.position += 1;
-                    }
-                } else {
-                    self.push_group(value);
-                    if have_brace {
-                        self.position += 1;
-                    }
-                }
-            }
+            _ => self.format_group_reference(save_position, end),
         }
+    }
+
+    fn format_group_reference(&mut self, save_position: usize, end: usize) {
+        let replacement = self.replacement;
+        let have_brace = replacement[self.position] == b'{';
+        self.position += usize::from(have_brace);
+        let value = toi(replacement, &mut self.position, end, 10);
+        let brace_missing =
+            have_brace && (self.position == end || replacement[self.position] != b'}');
+        if value >= 0 && !brace_missing {
+            self.push_group(value);
+            self.position += usize::from(have_brace);
+            return;
+        }
+        if self.handle_perl_verb(have_brace) {
+            return;
+        }
+        self.position = save_position - 1;
+        self.writer.put_byte(b'$');
+        self.position += 1;
     }
 
     fn format_plus(&mut self) {
@@ -204,13 +204,11 @@ impl Formatter<'_, '_> {
             if after > end || &replacement[position..after] != needle {
                 continue;
             }
-            let mut next = after;
-            if have_brace {
-                if replacement.get(next) != Some(&b'}') {
-                    continue;
-                }
-                next += 1;
+            let brace_ok = !have_brace || replacement.get(after) == Some(&b'}');
+            if !brace_ok {
+                continue;
             }
+            let next = after + usize::from(have_brace);
             self.position = next;
             match verb {
                 Verb::Match => self.push_group(0),
