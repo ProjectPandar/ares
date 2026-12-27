@@ -270,11 +270,9 @@ fn machine_condition_compatible(
                 list_texts(value)
                     .map(|values| Value::List(values.into_iter().map(Value::String).collect()))
             }
-            _ => value.token().and_then(|token| {
-                Config::from_block(format!("; {key} = {token}\n").as_bytes())
-                    .get(key)
-                    .cloned()
-            }),
+            _ => value
+                .token()
+                .and_then(|token| super::gcode_emit::value::parse_option_token(key, &token)),
         };
         if let Some(value) = value {
             config.insert(key, value);

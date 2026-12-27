@@ -82,9 +82,12 @@ pub(super) fn base_config(
             rng.cloned(),
         ));
     }
-    let mut config =
-        value::Config::from_block(traversal.config_block.as_deref().unwrap_or_default());
-    config.insert_omitted_nullable(&traversal.resolved.views.full)?;
+    let mut config = value::Config::default();
+    value::insert_full_print_config(
+        &mut config,
+        &traversal.resolved.views.full,
+        &traversal.project.documents().project_settings_raw,
+    )?;
     manual_nozzle::insert_maps(&mut config, traversal.resolved.manual_nozzle_maps.as_ref());
     timestamp::insert(&mut config, metadata);
     insert_runtime_placeholders(&mut config, traversal, layer_count);

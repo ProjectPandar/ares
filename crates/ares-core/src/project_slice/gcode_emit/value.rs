@@ -1,12 +1,17 @@
 use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
 
+mod full_config;
 mod number;
 mod parse;
 mod random;
 mod ratio;
 pub(super) mod variables;
+pub(super) use full_config::insert_full_print_config;
 use number::format_number;
-use parse::parse_value;
+pub(crate) fn parse_option_token(key: &str, token: &str) -> Option<Value> {
+    let kind = crate::options::registry::option_definition(key).map(|definition| definition.kind);
+    Some(parse::parse_value(token, kind, key))
+}
 pub(super) use ratio::{ResolveError, resolve_scalar_variable, resolve_vector_element};
 use variables::{Scope, Variable, Variables, VectorKind};
 
@@ -200,60 +205,6 @@ impl Config {
         }
         map.extend(self.values);
         Arc::new(map)
-    }
-
-    pub(crate) fn from_block(block: &[u8]) -> Self {
-        let mut config = Self::default();
-        for line in String::from_utf8_lossy(block).lines() {
-            let Some(line) = line.strip_prefix("; ") else {
-                continue;
-            };
-            let Some((key, raw)) = line.split_once(" = ") else {
-                continue;
-            };
-            let kind =
-                crate::options::registry::option_definition(key).map(|definition| definition.kind);
-            config.insert(key, parse_value(raw, kind, key));
-        }
-        config
-    }
-
-    /// The template parser also sees the full config (`PrintBase.hpp` constructor),
-    /// including nil and empty vector options omitted from the G-code tail (`GCode.cpp:8371`).
-    pub(super) fn insert_omitted_nullable(
-        &mut self,
-        settings: &crate::options::ProjectSettings,
-    ) -> Result<(), crate::SliceError> {
-        use crate::options::registry::{OptionValueKind as Kind, option_definition};
-
-        let entries = crate::options::collect_config_entries(settings)
-            .map_err(|error| crate::SliceError::InvalidInput(error.to_string()))?;
-        for entry in entries.into_iter().filter(|entry| entry.is_nil) {
-            if self.get(&entry.key).is_none()
-                && let Some(definition) = option_definition(&entry.key)
-                && matches!(
-                    definition.kind,
-                    Kind::BoolsNullable
-                        | Kind::EnumsNullable
-                        | Kind::FloatsNullable
-                        | Kind::FloatsOrPercents
-                        | Kind::IntsNullable
-                        | Kind::PercentsNullable
-                        | Kind::Bools
-                        | Kind::Enums
-                        | Kind::Floats
-                        | Kind::Ints
-                        | Kind::Percents
-                        | Kind::Strings
-                )
-            {
-                self.insert(
-                    entry.key.clone(),
-                    parse_value(&entry.token, Some(definition.kind), &entry.key),
-                );
-            }
-        }
-        Ok(())
     }
 
     pub(crate) fn insert(&mut self, key: impl Into<String>, value: Value) {

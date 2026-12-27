@@ -36,6 +36,19 @@ pub(super) fn write_secure(
     write_raw(&raw)
 }
 
+pub(crate) fn is_private_print_host_field(key: &str) -> bool {
+    matches!(
+        key,
+        "print_host"
+            | "print_host_webui"
+            | "printhost_apikey"
+            | "printhost_cafile"
+            | "printhost_user"
+            | "printhost_password"
+            | "printhost_port"
+    )
+}
+
 pub(crate) fn erase_private_print_host_fields(raw: &mut ProjectSettingsRaw) {
     // PresetBundle::full_config_secure (PresetBundle.cpp:5470–5482).
     for key in [
