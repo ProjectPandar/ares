@@ -211,6 +211,18 @@ impl Project {
         if let Some(groups) = full_fff_config {
             groups.apply(&mut merged);
         }
+        // `GLCanvas3D::reload_scene` writes the fitted tower into project_config
+        // after load; the overlay above otherwise restores the stored position.
+        if let Some((x, y)) = &edits.wipe_tower {
+            let floats = |values: &[f64]| {
+                values
+                    .iter()
+                    .map(|&value| crate::options::format_number(value))
+                    .collect::<Vec<_>>()
+            };
+            merged.insert_strings("wipe_tower_x", &floats(x));
+            merged.insert_strings("wipe_tower_y", &floats(y));
+        }
         // `CLI::run:1820` only records the imported printer name for BBL-family 3MF.
         let original_printer = if project.documents.bbl_family_3mf
             && let Some(super::RawConfigValue::Text(name)) = embedded_raw.get("printer_settings_id")
