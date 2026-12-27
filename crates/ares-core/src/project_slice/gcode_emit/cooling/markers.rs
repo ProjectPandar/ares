@@ -16,7 +16,15 @@ pub(super) fn strip_pressure_markers(gcode: &str) -> String {
         ";_WIPE",
     ];
     let mut out = String::with_capacity(gcode.len());
-    for line in gcode.lines() {
+    let bytes = gcode.as_bytes();
+    let mut start = 0;
+    while start < bytes.len() {
+        let mut end = start;
+        while end < bytes.len() && bytes[end] != b'\n' {
+            end += 1;
+        }
+        let line = &gcode[start..end];
+        start = end + 1;
         if line == ";_EXTRUDE_END" {
             continue;
         }

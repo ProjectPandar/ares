@@ -99,7 +99,14 @@ impl PressureEqualizerPass {
     }
 
     fn process_layer_lines(&mut self, gcode: &str) {
-        for raw in gcode.lines() {
+        let mut start = 0;
+        let bytes = gcode.as_bytes();
+        while start < bytes.len() {
+            let mut end = start;
+            while end < bytes.len() && bytes[end] != b'\n' {
+                end += 1;
+            }
+            let raw = &gcode[start..end];
             // Upstream keeps EMPTY lines through the equalizer as
             // GCODELINETYPE_OTHER (`PressureEqualizer::process_line` only
             // rejects the EXTRUSION_ROLE tag) — a blank line inside a layer
@@ -108,6 +115,7 @@ impl PressureEqualizerPass {
             if raw.is_empty() || self.parser.parse_line(raw, &mut line).is_some() {
                 self.lines.push(line);
             }
+            start = end + 1;
         }
 
         let mut idx_end_current_extrusion = 0;
