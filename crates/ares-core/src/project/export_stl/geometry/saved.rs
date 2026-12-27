@@ -4,7 +4,6 @@ use super::super::{SavedStlExportOptions, invalid};
 use super::{Face, Mesh, SliceError, Vertex};
 use crate::project::{ArchiveLimits, ProjectArchive};
 
-const MODEL_SETTINGS: &str = "Metadata/model_settings.config";
 const EMPTY_MESSAGE: &str = "The supplied file couldn't be read because it's empty.";
 
 pub(crate) fn is_saved_project(input: &[u8], filename: &str) -> bool {
@@ -17,9 +16,10 @@ pub(crate) fn is_saved_project(input: &[u8], filename: &str) -> bool {
     let Ok(archive) = ProjectArchive::open(input, ArchiveLimits::PROJECT) else {
         return false;
     };
-    archive
-        .paths()
-        .any(|path| path.as_str().eq_ignore_ascii_case(MODEL_SETTINGS))
+    archive.paths().any(|path| {
+        path.as_str()
+            .eq_ignore_ascii_case("Metadata/model_settings.config")
+    })
 }
 
 pub(crate) fn is_empty_saved_project(input: &[u8], filename: &str) -> bool {
@@ -164,9 +164,6 @@ pub(crate) fn saved_meshes(
                 append_volume(&mut vertices, &mut faces, instance, volume)?;
             }
         }
-        if vertices.is_empty() || faces.is_empty() {
-            return Err(invalid("empty saved STL export mesh"));
-        }
         meshes.push(Mesh {
             name,
             vertices,
@@ -191,29 +188,29 @@ pub(crate) fn saved_arranged_meshes(
     let mut meshes = Vec::with_capacity(project.objects().len());
     for object in project.objects() {
         let name = object.name().to_owned();
-        let volume = object
-            .volumes()
-            .iter()
-            .find(|volume| {
-                volume.volume_type() == ProjectVolumeType::ModelPart
-                    && volume.precise_seam().is_none()
-            })
-            .ok_or_else(|| invalid("empty saved STL export mesh"))?;
+        let volume = object.volumes().iter().find(|volume| {
+            volume.volume_type() == ProjectVolumeType::ModelPart && volume.precise_seam().is_none()
+        });
         let vertices: Vec<Vertex> = volume
-            .mesh()
-            .vertices()
-            .iter()
-            .map(|point| [point.x as f32, point.y as f32, point.z as f32])
-            .collect();
+            .map(|volume| {
+                volume
+                    .mesh()
+                    .vertices()
+                    .iter()
+                    .map(|point| [point.x as f32, point.y as f32, point.z as f32])
+                    .collect()
+            })
+            .unwrap_or_default();
         let faces: Vec<Face> = volume
-            .mesh()
-            .triangles()
-            .iter()
-            .map(|triangle| triangle.map(|index| index as usize))
-            .collect();
-        if vertices.is_empty() || faces.is_empty() {
-            return Err(invalid("empty saved STL export mesh"));
-        }
+            .map(|volume| {
+                volume
+                    .mesh()
+                    .triangles()
+                    .iter()
+                    .map(|triangle| triangle.map(|index| index as usize))
+                    .collect()
+            })
+            .unwrap_or_default();
         meshes.push(Mesh {
             name,
             vertices,
@@ -222,7 +219,7 @@ pub(crate) fn saved_arranged_meshes(
             offset: [0.0; 3],
             plain_instances: Vec::new(),
             format: Some(crate::project::export_stl::geometry::FormatMesh {
-                volume: volume.transform(),
+                volume: volume.map_or(crate::Transform3d::IDENTITY, |volume| volume.transform()),
                 instances: Vec::new(),
             }),
             input_file: input_path.to_owned(),
@@ -254,9 +251,6 @@ fn append_volume(
         .iter()
         .map(|triangle| triangle.map(|index| index as usize))
         .collect();
-    if part_vertices.is_empty() || part_faces.is_empty() {
-        return Err(invalid("empty saved STL export mesh"));
-    }
     let part = Mesh {
         name: String::new(),
         vertices: part_vertices,

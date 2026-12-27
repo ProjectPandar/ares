@@ -9,7 +9,7 @@ pub(super) fn supports_build_transform(
     transform: Transform3d,
 ) -> bool {
     let (volumes, parts) = (object.volumes(), settings.parts.as_slice());
-    if volumes.is_empty() || volumes.len() != parts.len() {
+    if volumes.len() != parts.len() {
         return false;
     }
     settings

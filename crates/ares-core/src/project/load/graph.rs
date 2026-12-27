@@ -187,8 +187,15 @@ pub(super) fn load(
         if path == root {
             let relationship_part = relationship_part(&path)?;
             let relationships = if archive_paths.contains(&relationship_part) {
-                let bytes = archive.read(&relationship_part)?;
-                deserialize_xml::<Relationships>(&bytes, XmlRole::Relationships)?
+                archive
+                    .read(&relationship_part)
+                    .ok()
+                    .and_then(|bytes| {
+                        deserialize_xml::<Relationships>(&bytes, XmlRole::Relationships).ok()
+                    })
+                    .unwrap_or(Relationships {
+                        relationships: Vec::new(),
+                    })
             } else {
                 Relationships {
                     relationships: Vec::new(),

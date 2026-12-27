@@ -10,6 +10,7 @@ pub(super) fn saved_instance(
     let transform = instance.transform();
     let translation_only = transform.without_translation() == Transform3d::IDENTITY;
     if !translation_only
+        && !object.volumes().is_empty()
         && (!instance.auto_drop() || !supports_build_transform(object, settings, transform))
     {
         return Err(deferred("saved model metadata or transforms"));
