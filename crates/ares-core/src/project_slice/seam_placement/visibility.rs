@@ -143,17 +143,22 @@ impl VisibilityChunk<'_> {
                 let center = self.samples.positions[sample_index];
                 let normal = self.samples.normals[sample_index];
                 let front_bias = front_adjustment(normal, self.front_bias);
-                let visibility = self.sample_visibility(center, normal, &mut scratch);
-                *value = adjust_visibility(visibility, front_bias, self.front_bias);
+                *value = self.sample_visibility(center, normal, front_bias, &mut scratch);
             }
         }
         Ok(())
     }
 
-    fn sample_visibility(&self, center: Vec3, normal: Vec3, scratch: &mut FirstHitScratch) -> f32 {
+    fn sample_visibility(
+        &self,
+        center: Vec3,
+        normal: Vec3,
+        front_bias: f32,
+        scratch: &mut FirstHitScratch,
+    ) -> f32 {
         let ([x, y, z], decrement) = visibility_frame(normal, self.directions.len());
         let origin = center + normal * 0.01;
-        let mut visibility = 1.0;
+        let mut visibility = 1.0 + front_bias;
         for &local in self.directions {
             let direction = x * local.x + y * local.y + z * local.z;
             if let Some(index) = self
@@ -173,14 +178,6 @@ fn front_adjustment(normal: Vec3, front_bias: bool) -> f32 {
         ((-normal.y + 1.2) * 0.5).clamp(0.0, 1.0)
     } else {
         0.0
-    }
-}
-
-fn adjust_visibility(visibility: f32, front_adjustment: f32, front_bias: bool) -> f32 {
-    if front_bias {
-        visibility + front_adjustment
-    } else {
-        visibility
     }
 }
 
