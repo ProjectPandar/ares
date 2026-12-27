@@ -3,6 +3,8 @@
 #[path = "filament_printer_option_fixture.rs"]
 mod filament_printer_option_fixture;
 
+#[path = "first_layer_lift_travel_speed.rs"]
+mod first_layer_lift_travel_speed;
 #[path = "mixed_sublayer_raw_z.rs"]
 mod mixed_sublayer_raw_z;
 #[path = "physical_extruder_map_hole.rs"]
