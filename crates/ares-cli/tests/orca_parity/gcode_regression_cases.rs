@@ -260,3 +260,6 @@ mod tree_support_raft_plate_origin;
 
 #[path = "scarf_mixed_sublayer_flow.rs"]
 mod scarf_mixed_sublayer_flow;
+
+#[path = "mixed_sublayer_end_labels.rs"]
+mod mixed_sublayer_end_labels;
