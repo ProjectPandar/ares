@@ -22,6 +22,9 @@ pub(super) fn run(
         )?;
     }
     crate::direct_stl::repetitions::admit(args, &report)?;
+    if args.help {
+        crate::args::print_help();
+    }
     #[cfg(target_os = "linux")]
     result_json::write_action_result(
         &report,

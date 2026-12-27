@@ -1,6 +1,24 @@
-use super::{Action, DirectSliceArgs, invalid};
-use crate::failure::CliFailure;
-use std::path::Path;
+use super::{Action, DirectSliceArgs};
+use crate::{PositionalWarnings, failure::CliFailure};
+use std::path::{Path, PathBuf};
+
+pub(super) fn report_path(args: &DirectSliceArgs) -> PathBuf {
+    args.outputdir
+        .as_deref()
+        .unwrap_or(Path::new("."))
+        .join("result.json")
+}
+
+pub(super) fn invalid(args: &DirectSliceArgs, detail: String) -> CliFailure {
+    let report = report_path(args);
+    #[cfg(not(target_os = "linux"))]
+    let _ = &report;
+    CliFailure::invalid_parameters(
+        #[cfg(target_os = "linux")]
+        &report,
+        detail,
+    )
+}
 
 pub(super) fn export_settings_stdout(args: &DirectSliceArgs) -> Result<(), CliFailure> {
     if args.export_settings.as_deref() != Some(Path::new("-")) {
@@ -49,6 +67,8 @@ pub(super) fn loading(
     direct: &mut DirectSliceArgs,
     report: &Path,
     warnings: &mut crate::PositionalWarnings,
+    admission: &crate::first_3mf::Admission,
+    overrides: Option<&ares_core::ConfigOverrides>,
 ) -> Result<(), CliFailure> {
     let preset_count = crate::direct_stl::filament_ids::preset_count(direct);
     let first_3mf = direct.inputs.first().is_some_and(|input| {
@@ -103,7 +123,10 @@ pub(super) fn loading(
             Some(warnings),
         );
         crate::preset_sources::read_setting_files(&settings, &mut ctx)?;
-        let mut technology = None;
+        let mut technology = admission
+            .project()
+            .zip(overrides)
+            .and_then(|(project, overrides)| project.printer_technology(overrides));
         crate::preset_sources::read_filament_files(&filaments, &mut technology, &mut ctx)?;
     }
     Ok(())
@@ -148,4 +171,29 @@ pub(super) fn saved_conflict_reports(
         })
         .unwrap_or_default();
     (upward, downward)
+}
+
+pub(super) fn write_success(
+    args: &DirectSliceArgs,
+    upward: &[String],
+    warnings: &mut PositionalWarnings,
+) {
+    #[cfg(not(target_os = "linux"))]
+    let _ = (args, upward, warnings);
+    #[cfg(target_os = "linux")]
+    crate::result_json::write_action_result(
+        &report_path(args),
+        (0, "Success."),
+        (0, args.strict_enabled()),
+        upward,
+        &warnings.take(),
+    );
+}
+
+pub(super) fn is_saved_3mf(args: &DirectSliceArgs) -> bool {
+    args.inputs.first().is_some_and(|input| {
+        input
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
+    })
 }

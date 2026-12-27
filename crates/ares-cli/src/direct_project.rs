@@ -56,6 +56,7 @@ pub(super) async fn run(
         let output_name = RefCell::new(None);
         let input_file = input.file_name().and_then(|n| n.to_str()).unwrap_or("");
         let context = with_output(context, (input_file, &output), &output_name);
+        crate::dispatch::phase::mark_started();
         let result = slice_plates::run(
             PlateOptions {
                 input,
@@ -232,6 +233,7 @@ pub(super) async fn run(
         let name = filename.borrow();
         open_plate(path, name.as_ref(), &mut diagnostics.borrow_mut())
     };
+    crate::dispatch::phase::mark_started();
     let mut sliced_plate = SlicedPlate::default();
     let mut upward_machines = Vec::new();
     let timer = time_limit::start(args.mstpp.last().copied().unwrap_or_default());
