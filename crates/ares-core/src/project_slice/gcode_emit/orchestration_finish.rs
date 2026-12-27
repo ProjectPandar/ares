@@ -85,6 +85,7 @@ pub(super) fn emit_tail(
             sparse_infill_density: f64::from(
                 settings.process.region.sparse_infill_density.0 as f32,
             ),
+            export_started: true,
         });
     }
     let mut tail = Vec::with_capacity(4096);

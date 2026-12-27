@@ -98,6 +98,7 @@ pub(crate) fn validate_actual(
                     sparse_infill_density: f64::from(
                         settings.process.region.sparse_infill_density.0 as f32,
                     ),
+                    export_started: false,
                 });
             }
         }

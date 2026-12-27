@@ -66,6 +66,7 @@ impl Context {
                 settings,
                 input.plate_index,
                 "Flush volumes matrix do not match to the correct size!",
+                super::super::super::export_started(settings),
             ));
         }
         apply_raw_options(input.raw, &mut config)?;
@@ -111,6 +112,7 @@ impl Context {
                     settings,
                     input.plate_index,
                     "Empty ams filament in For-Match mode.",
+                    super::super::super::export_started(settings),
                 ));
             }
         }
@@ -162,6 +164,7 @@ impl Context {
                 settings,
                 input.plate_index,
                 "No valid nozzle found. Please check nozzle count.",
+                super::super::super::export_started(settings),
             ));
         }
         let default_groups =

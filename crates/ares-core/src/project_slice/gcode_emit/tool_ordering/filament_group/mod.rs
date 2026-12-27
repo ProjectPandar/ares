@@ -292,6 +292,7 @@ fn check_manual_heads(
         settings,
         plate_index,
         "Group error in manual mode. Please check nozzle count or regroup.",
+        super::super::export_started(settings),
     ))
 }
 

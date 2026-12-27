@@ -48,6 +48,7 @@ impl Data {
             sparse_infill_density: f64::from(
                 settings.process.region.sparse_infill_density.0 as f32,
             ),
+            export_started: false,
         };
         let printable = shared_printable_polygons(settings, scale).map_err(geometry_error)?;
         if !printable.is_empty()
