@@ -54,7 +54,11 @@ pub(super) fn typed_user_inherited(json: &str) -> bool {
         .get("inherits")
         .and_then(|value| value.as_str())
         .is_some_and(|name| !name.is_empty());
-    user && inherits
+    let explicit_type = value
+        .get("type")
+        .and_then(|value| value.as_str())
+        .is_some_and(|kind| !kind.is_empty());
+    user && inherits && explicit_type
 }
 
 pub(super) fn user_preset_not_found(
