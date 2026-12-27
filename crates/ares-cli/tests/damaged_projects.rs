@@ -50,3 +50,6 @@ mod r8_numeric;
 
 #[path = "damaged_projects/r9_metadata.rs"]
 mod r9_metadata;
+
+#[path = "damaged_projects/r1_property_tree.rs"]
+mod r1_property_tree;
