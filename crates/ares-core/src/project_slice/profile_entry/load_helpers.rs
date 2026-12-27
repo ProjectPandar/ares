@@ -255,7 +255,7 @@ pub(super) fn arrange_profile_loaded(
                     (allow_rotations, None, align_to_y_axis),
                     Some((preparation, project.overrides)),
                 )?,
-                false,
+                !allow_rotations,
             ))
         }
         crate::project_slice::ProjectInput::Model(_)
