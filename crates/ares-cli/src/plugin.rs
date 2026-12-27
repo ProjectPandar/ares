@@ -79,7 +79,7 @@ pub(crate) fn supports(args: &crate::SliceArgs) -> bool {
         && args.selection.is_none()
         && args.export_stl.is_none()
         && args.export_stls.is_none()
-        && args.repair.is_none()
+        && args.repair != Some(true)
         && !crate::assembly::requested(args)
 }
 

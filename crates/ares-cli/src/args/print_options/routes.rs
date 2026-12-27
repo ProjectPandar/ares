@@ -8,8 +8,8 @@ pub(super) fn stl_technology_route(args: &DirectSliceArgs, technology: &[String]
     let stl = all_stl_inputs(args);
     let presets = args.load_settings.is_some() || args.load_filaments.is_some();
     let loaded = presets
-        && args.inspect_mesh.is_none()
-        && args.inspect_paint.is_none()
+        && args.inspect_mesh != Some(true)
+        && args.inspect_paint != Some(true)
         && (args.selection.is_some()
             || args.info
             || args.export_3mf.is_some()
@@ -17,8 +17,8 @@ pub(super) fn stl_technology_route(args: &DirectSliceArgs, technology: &[String]
             || args.export_stl
             || args.export_stls.is_some());
     let bare_action = !presets
-        && args.inspect_mesh.is_none()
-        && args.inspect_paint.is_none()
+        && args.inspect_mesh != Some(true)
+        && args.inspect_paint != Some(true)
         && args.export_settings.is_none()
         && (args.selection.is_some() || args.info || args.export_3mf.is_some() || args.export_stl);
     stl && match technology.last().map(String::as_str) {
@@ -40,8 +40,8 @@ pub(super) fn missing_input_route(args: &DirectSliceArgs) -> bool {
     args.inputs.iter().any(|input| !input.exists())
         && (args.selection.is_some()
             || args.info
-            || args.inspect_mesh.is_some()
-            || args.inspect_paint.is_some()
+            || args.inspect_mesh == Some(true)
+            || args.inspect_paint == Some(true)
             || args.export_3mf.is_some()
             || args.export_settings.is_some()
             || args.export_stl

@@ -1,6 +1,6 @@
 mod action_order;
 mod admission;
-mod booleans;
+mod cli_int_lists;
 pub(crate) mod parse_errors;
 mod points_groups;
 mod preset_lists;
@@ -17,8 +17,7 @@ use clap::{
 use std::path::PathBuf;
 
 pub(crate) use action_order::{Action, ActionOrder};
-pub(crate) use booleans::action_bool;
-pub(crate) use booleans::native_bool;
+pub(crate) use cli_int_lists::{parse_cli_bool, parse_cli_float, parse_cli_int};
 pub(crate) use project_actions::ProjectActionArgs;
 pub(crate) use slice_args::SliceArgs;
 
@@ -59,13 +58,26 @@ pub(crate) fn parse() -> Cli {
     let actions = ActionOrder::from_argv(&command, &argv);
     let matches = command_matches(command);
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
+    // Config.cpp:1865-1906 keeps presence in the transform list even when the
+    // boolean value is off; assemble and convert-unit run as transforms.
+    let given = |name: &str| {
+        let flag = format!("--{name}");
+        argv.iter().skip(1).any(|arg| {
+            let arg = arg.to_string_lossy();
+            arg == flag || arg.starts_with(&format!("{flag}="))
+        })
+    };
+    cli.direct.assemble |= given("assemble");
+    cli.direct.convert_unit |= given("convert-unit");
     cli.direct.actions = actions;
+    cli.direct.resolve_int_lists();
     // OrcaSlicer.cpp:8216-8217: resolve positional inputs in the invocation cwd
     // before actions, loading, or diagnostics inspect their paths.
     for input in &mut cli.direct.inputs {
         *input = crate::positional_warnings::resolve_input(input);
     }
     if let Some(Commands::Slice(args)) = &mut cli.command {
+        args.resolve_int_lists();
         for input in &mut args.inputs {
             *input = crate::positional_warnings::resolve_input(input);
         }
@@ -163,28 +175,32 @@ pub(crate) struct DirectSliceArgs {
     #[command(flatten)]
     pub(crate) diagnostics: crate::diagnostics::DiagnosticLog,
     /// Print this help and continue with the remaining actions.
-    #[arg(long, short = 'h')]
+    #[arg(long, short = 'h', action = clap::ArgAction::Set, num_args = 0..=1, require_equals = true, default_value_t = false, default_missing_value = "1", value_parser = parse_cli_bool)]
     pub(crate) help: bool,
+    /// Output model info for loaded objects; later actions still run.
+    #[arg(long, action = clap::ArgAction::Set, num_args = 0..=1, require_equals = true, default_value_t = false, default_missing_value = "1", value_parser = parse_cli_bool)]
+    pub(crate) info: bool,
     /// Inspect loaded mesh geometry and emit the upstream JSON summary.
-    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = native_bool)]
+    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = parse_cli_bool)]
     pub(crate) inspect_mesh: Option<bool>,
     /// Inspect stored facet paint and emit the upstream JSON summary.
-    #[arg(long = "inspect-paint", num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = native_bool)]
+    #[arg(long = "inspect-paint", num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = parse_cli_bool)]
     pub(crate) inspect_paint: Option<bool>,
-    /// Output model info for loaded objects; later actions still run.
-    #[arg(long)]
-    pub(crate) info: bool,
     /// Slice all plates (0) or the given one-based plate number.
-    #[arg(long = "slice", allow_hyphen_values = true)]
+    #[arg(long = "slice", allow_hyphen_values = true, value_parser = parse_cli_int)]
     pub(crate) selection: Option<i32>,
     /// Repeat the model COUNT times. Counts at or below 1 leave it unchanged.
-    #[arg(long, allow_hyphen_values = true, overrides_with = "repetitions")]
+    #[arg(long, allow_hyphen_values = true, overrides_with = "repetitions", value_parser = parse_cli_int)]
     pub(crate) repetitions: Option<i32>,
     /// Skip direct STL instances matching these loaded object IDs.
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
+    #[arg(long = "skip-objects", allow_hyphen_values = true)]
+    skip_objects_raw: Vec<String>,
+    #[arg(skip)]
     pub(crate) skip_objects: Vec<i32>,
     /// One signed object count per STL input for direct slicing.
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
+    #[arg(long = "clone-objects", allow_hyphen_values = true)]
+    clone_objects_raw: Vec<String>,
+    #[arg(skip)]
     pub(crate) clone_objects: Vec<i32>,
     /// Data directory for slicing and export preset lookup.
     #[arg(long, allow_hyphen_values = true, value_parser = OsStringValueParser::new().map(PathBuf::from))]
@@ -196,7 +212,7 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, allow_hyphen_values = true, value_name = "3MF")]
     pub(crate) export_3mf: Option<PathBuf>,
     /// Export positional STLs as binary STLs without slicing.
-    #[arg(long)]
+    #[arg(long, action = clap::ArgAction::Set, num_args = 0..=1, require_equals = true, default_value_t = false, default_missing_value = "1", value_parser = parse_cli_bool)]
     pub(crate) export_stl: bool,
     /// Directory to export per-plate slicing cache data after the G-code is written.
     #[arg(long, allow_hyphen_values = true, value_name = "DIRECTORY")]
@@ -205,14 +221,14 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, allow_hyphen_values = true, value_name = "DIRECTORY")]
     pub(crate) load_slicedata: Option<PathBuf>,
     /// Collect positional models into a single assembly.
-    #[arg(long)]
+    #[arg(long, action = clap::ArgAction::Set, num_args = 0..=1, require_equals = true, default_value_t = false, default_missing_value = "1", value_parser = parse_cli_bool)]
     pub(crate) assemble: bool,
     /// Load assembly plates from a JSON manifest.
     #[arg(long, allow_hyphen_values = true, value_name = "FILE")]
     pub(crate) load_assemble_list: Option<PathBuf>,
     /// Allow filaments with incompatible nozzle temperatures to be printed together.
     #[arg(long, action = clap::ArgAction::Set, num_args = 0..=1, require_equals = true,
-        default_value = "false", default_missing_value = "true", value_parser = clap::builder::BoolishValueParser::new())]
+        default_value = "false", default_missing_value = "true", value_parser = parse_cli_bool)]
     pub(crate) allow_mix_temp: bool,
     /// Export each loaded object as a binary STL under the given directory.
     #[arg(long, allow_hyphen_values = true, value_name = "DIRECTORY")]
@@ -225,11 +241,11 @@ pub(crate) struct DirectSliceArgs {
         require_equals = true,
         default_missing_value = "true",
         default_value_t = false,
-        value_parser = clap::builder::BoolishValueParser::new(),
+        value_parser = parse_cli_bool,
     )]
     pub(crate) allow_newer_file: bool,
     /// Refresh unlisted project values from the retained system presets.
-    #[arg(long)]
+    #[arg(long, action = clap::ArgAction::Set, num_args = 0..=1, require_equals = true, default_value_t = false, default_missing_value = "1", value_parser = parse_cli_bool)]
     pub(crate) uptodate: bool,
     /// Flattened machine/process refresh files, `;` separated.
     #[arg(long, allow_hyphen_values = true)]
@@ -242,16 +258,16 @@ pub(crate) struct DirectSliceArgs {
     pub(crate) orient: Option<u8>,
     /// Place a direct STL on the bed after transforms and arrangement.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "1",
-        overrides_with = "ensure_on_bed", value_parser = native_bool)]
+        overrides_with = "ensure_on_bed", value_parser = parse_cli_bool)]
     pub(crate) ensure_on_bed: Option<bool>,
     /// Export a sliced 3MF without the model (SaveStrategy::SkipModel), as a print-job file.
-    #[arg(long)]
+    #[arg(long, action = clap::ArgAction::Set, num_args = 0..=1, require_equals = true, default_value_t = false, default_missing_value = "1", value_parser = parse_cli_bool)]
     pub(crate) min_save: bool,
     /// Per-plate triangle limit for direct STL or saved project --slice 0 (0 means unlimited).
-    #[arg(long, allow_hyphen_values = true)]
+    #[arg(long, allow_hyphen_values = true, value_parser = parse_cli_int)]
     pub(crate) mtcpp: Option<i32>,
     /// Maximum slicing time in seconds per direct STL plate (0 means unlimited).
-    #[arg(long, allow_hyphen_values = true)]
+    #[arg(long, allow_hyphen_values = true, value_parser = parse_cli_int)]
     pub(crate) mstpp: Vec<i32>,
     /// Directory for plate_<n>.gcode and the slice result.
     #[arg(long, allow_hyphen_values = true)]
@@ -261,18 +277,18 @@ pub(crate) struct DirectSliceArgs {
     #[cfg(target_os = "linux")]
     pub(crate) pipe: Option<PathBuf>,
     /// Write a statistics JSON sidecar for each sliced plate.
-    #[arg(long)]
+    #[arg(long, action = clap::ArgAction::Set, num_args = 0..=1, require_equals = true, default_value_t = false, default_missing_value = "1", value_parser = parse_cli_bool)]
     pub(crate) export_statistics: bool,
     /// Infer meters or inches for a single STL and convert to millimeters.
-    #[arg(long)]
+    #[arg(long, action = clap::ArgAction::Set, num_args = 0..=1, require_equals = true, default_value_t = false, default_missing_value = "1", value_parser = parse_cli_bool)]
     pub(crate) convert_unit: bool,
     #[command(flatten)]
     pub(crate) ground: crate::direct_stl::DirectGroundArgs,
     /// Refuse to export a slice with a noncritical slicing warning.
-    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = native_bool)]
+    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = parse_cli_bool)]
     pub(crate) strict: Option<bool>,
     #[arg(long, hide = true, num_args = 0..=1, require_equals = true,
-        default_missing_value = "true", value_parser = native_bool)]
+        default_missing_value = "true", value_parser = parse_cli_bool)]
     pub(crate) no_check: Option<bool>,
     /// Preserve an enabled prime tower after single-preset remapping in Smooth mode.
     #[arg(
@@ -283,11 +299,11 @@ pub(crate) struct DirectSliceArgs {
         default_value = "0",
         default_missing_value = "1",
         overrides_with = "enable_timelapse",
-        value_parser = action_bool
+        value_parser = parse_cli_bool
     )]
     pub(crate) enable_timelapse: bool,
     /// Repair meshes in the transform phase before slicing.
-    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = native_bool)]
+    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = parse_cli_bool)]
     pub(crate) repair: Option<bool>,
     // Config.cpp:1864–1894 appends the decoded list from each occurrence.
     #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';', allow_hyphen_values = true)]
@@ -295,7 +311,9 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';', allow_hyphen_values = true)]
     pub(crate) load_filaments: Option<Vec<String>>,
     /// One signed filament slot per STL input. Positive slots are one-based.
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
+    #[arg(long = "load-filament-ids", allow_hyphen_values = true)]
+    load_filament_ids_raw: Vec<String>,
+    #[arg(skip)]
     pub(crate) load_filament_ids: Vec<i32>,
     /// One-based extruder assignments in filament order.
     #[arg(long, action = clap::ArgAction::Append, allow_hyphen_values = true)]
@@ -317,7 +335,7 @@ pub(crate) struct DirectSliceArgs {
     #[command(flatten)]
     pub(crate) project_actions: ProjectActionArgs,
     /// Fill empty --load-filaments entries with the first specified preset for STL slicing.
-    #[arg(long)]
+    #[arg(long, action = clap::ArgAction::Set, num_args = 0..=1, require_equals = true, default_value_t = false, default_missing_value = "1", value_parser = parse_cli_bool)]
     pub(crate) load_defaultfila: bool,
     /// Model metadata names added into the exported 3MF (`OrcaSlicer.cpp:8070-8079`).
     #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';', allow_hyphen_values = true)]
@@ -359,11 +377,11 @@ impl DirectSliceArgs {
     pub(crate) fn has_cli_transform(&self) -> bool {
         self.arrange.requested()
             || self.repetitions.is_some()
-            || self.ensure_on_bed.is_some()
+            || self.ensure_on_bed == Some(true)
             || self.assemble
             || self.convert_unit
             || self.orient.is_some()
-            || self.repair.is_some()
+            || self.repair == Some(true)
             || self.saved_transform.any_specified()
             || self.ground.any_specified()
     }

@@ -187,7 +187,7 @@ fn saved_project_route(args: &super::DirectSliceArgs) -> bool {
 }
 
 fn export_stl_or_inspect_route(args: &super::DirectSliceArgs) -> bool {
-    args.export_stl || args.export_stls.is_some() || args.info || args.inspect_mesh.is_some()
+    args.export_stl || args.export_stls.is_some() || args.info || args.inspect_mesh == Some(true)
 }
 
 pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {

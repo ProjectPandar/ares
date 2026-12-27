@@ -1,5 +1,7 @@
 use ares_core::{Placement, SliceError};
 
+use crate::args::parse_cli_int;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ArrangeMode {
     Disable,
@@ -7,28 +9,13 @@ enum ArrangeMode {
     Auto,
 }
 
-// Config.hpp:1040–1050 rejects failed int extraction; Config.cpp:1910–1917
-// propagates it as an invalid CLI option value.
-fn parse_cli_int(value: &str) -> Option<i32> {
-    let value = value.trim_start_matches(|c| matches!(c, ' ' | '\t'..='\r'));
-    let bytes = value.as_bytes();
-    let digits_start = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
-    let end = digits_start
-        + bytes[digits_start..]
-            .iter()
-            .take_while(|byte| byte.is_ascii_digit())
-            .count();
-    value[..end].parse().ok()
-}
-
-fn parse_mode(value: &str) -> Result<ArrangeMode, &'static str> {
+fn parse_mode(value: &str) -> Result<ArrangeMode, String> {
     // OrcaSlicer.cpp:5051–5066 leaves the arrangement decision untouched in Auto.
-    match parse_cli_int(value) {
-        Some(0) => Ok(ArrangeMode::Disable),
-        Some(1) => Ok(ArrangeMode::Force),
-        Some(_) => Ok(ArrangeMode::Auto),
-        None => Err("expected a signed 32-bit integer prefix"),
-    }
+    Ok(match parse_cli_int(value)? {
+        0 => ArrangeMode::Disable,
+        1 => ArrangeMode::Force,
+        _ => ArrangeMode::Auto,
+    })
 }
 
 #[derive(clap::Args)]
@@ -45,7 +32,7 @@ pub(crate) struct DirectArrangeArgs {
         default_missing_value = "true",
         default_value_t = false,
         overrides_with = "allow_rotations",
-        value_parser = crate::args::action_bool,
+        value_parser = crate::args::parse_cli_bool,
     )]
     pub(crate) allow_rotations: bool,
     /// Override Y-axis alignment when arranging separate STL inputs with loaded presets.
@@ -56,7 +43,7 @@ pub(crate) struct DirectArrangeArgs {
         require_equals = true,
         default_missing_value = "true",
         overrides_with = "align_to_y_axis",
-        value_parser = crate::args::action_bool,
+        value_parser = crate::args::parse_cli_bool,
     )]
     pub(crate) align_to_y_axis: Option<bool>,
     /// Avoid the extrusion calibration region when arranging.
@@ -68,7 +55,7 @@ pub(crate) struct DirectArrangeArgs {
         default_missing_value = "true",
         default_value_t = false,
         overrides_with = "avoid_extrusion_cali_region",
-        value_parser = crate::args::action_bool,
+        value_parser = crate::args::parse_cli_bool,
     )]
     pub(crate) avoid_extrusion_cali_region: bool,
     /// Allow different filament colors on one plate when arranging.
@@ -79,7 +66,7 @@ pub(crate) struct DirectArrangeArgs {
         default_missing_value = "true",
         action = clap::ArgAction::Set,
         overrides_with = "allow_multicolor_oneplate",
-        value_parser = crate::args::action_bool,
+        value_parser = crate::args::parse_cli_bool,
     )]
     pub(crate) allow_multicolor_oneplate: Option<bool>,
 }

@@ -11,6 +11,16 @@ fn zero_mstpp_matches_omission() {
 }
 
 #[test]
+fn prefixed_mstpp_uses_the_integer_prefix_like_native() {
+    compare("prefix", &["--mstpp", "0x"], &[], false);
+}
+
+#[test]
+fn padded_mstpp_uses_the_integer_prefix_like_native() {
+    compare("padded", &["--mstpp", " 0 "], &[], false);
+}
+
+#[test]
 fn negative_mstpp_equals_after_slice_matches_omission() {
     compare("after-equals", &[], &["--mstpp=-1"], false);
 }

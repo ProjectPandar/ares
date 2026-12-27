@@ -1,15 +1,15 @@
+use crate::project::raw_settings::RawConfigValue;
 /// Parses one preset JSON document through the same `ConfigBase::load_from_json`
 /// boundary used for `--load-settings`/`--load-filaments`, returning the
 /// upstream scalar/deserialization reason without the CLI file wrapper.
 /// One preset document after the scalar load pass and enum/bool/unknown-JSON
 /// substitutions of `ConfigBase::load_from_json`.
-use crate::project::raw_settings::RawConfigValue;
-
 pub struct SanitizedPresetDocument {
     pub json: String,
     pub substitutions: Vec<crate::ConfigSubstitution>,
     pub invalid_json_types: Vec<String>,
     pub invalid_json_array: Option<String>,
+    pub root_non_object: bool,
 }
 
 fn preset_metadata_key(key: &str) -> bool {
@@ -140,8 +140,18 @@ fn load_field(
 /// Runs the preset `load_from_json` scalar boundary in one pass, returning the
 /// normalized JSON for the core loader plus warnings/log events for the CLI.
 pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, String> {
-    let raw_fields: std::collections::BTreeMap<String, RawConfigValue> =
-        serde_json::from_str(json).map_err(|error| error.to_string())?;
+    let json = json.strip_prefix('\u{feff}').unwrap_or(json);
+    let root: RawConfigValue =
+        crate::profiles::parse_single_json(json).map_err(|error| error.to_string())?;
+    let RawConfigValue::Object(raw_fields) = root else {
+        return Ok(SanitizedPresetDocument {
+            json: json.to_owned(),
+            substitutions: Vec::new(),
+            invalid_json_types: Vec::new(),
+            invalid_json_array: None,
+            root_non_object: true,
+        });
+    };
     let mut invalid_json_types = Vec::new();
     let mut invalid_json_array = None;
     let mut derived_support_style = false;
@@ -219,5 +229,6 @@ pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, S
         substitutions,
         invalid_json_types,
         invalid_json_array,
+        root_non_object: false,
     })
 }

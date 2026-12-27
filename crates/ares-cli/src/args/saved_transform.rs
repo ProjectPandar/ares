@@ -3,32 +3,21 @@ use std::path::Path;
 use ares_core::{CliSavedProjectTransform, GroundFace};
 use clap::ArgMatches;
 
-use super::{Cli, DirectSliceArgs};
-
-fn parse_saved_float(value: &str) -> Result<f64, String> {
-    let parsed = ares_core::scalar_float_prefix(value)
-        .and_then(|prefix| prefix.parse::<f64>().ok())
-        .ok_or_else(|| format!("invalid floating-point value {value:?}"))?;
-    if parsed.is_finite() {
-        Ok(parsed)
-    } else {
-        Err("not a finite number".to_owned())
-    }
-}
+use super::{Cli, DirectSliceArgs, parse_cli_float};
 
 #[derive(clap::Args)]
 pub(crate) struct SavedTransformArgs {
     /// Uniformly scale the volumes of a selected saved 3MF plate or a direct STL.
-    #[arg(long, allow_hyphen_values = true, value_parser = parse_saved_float)]
+    #[arg(long, allow_hyphen_values = true, value_parser = parse_cli_float)]
     scale: Vec<f64>,
     /// Rotate the volumes of a selected saved 3MF plate or a direct STL around Z in degrees.
-    #[arg(long, allow_hyphen_values = true, value_parser = parse_saved_float)]
+    #[arg(long, allow_hyphen_values = true, value_parser = parse_cli_float)]
     rotate: Vec<f64>,
     /// Rotate the volumes of a selected saved 3MF plate or a direct STL around X in degrees.
-    #[arg(long, allow_hyphen_values = true, value_parser = parse_saved_float)]
+    #[arg(long, allow_hyphen_values = true, value_parser = parse_cli_float)]
     rotate_x: Vec<f64>,
     /// Rotate the volumes of a selected saved 3MF plate or a direct STL around Y in degrees.
-    #[arg(long, allow_hyphen_values = true, value_parser = parse_saved_float)]
+    #[arg(long, allow_hyphen_values = true, value_parser = parse_cli_float)]
     rotate_y: Vec<f64>,
     #[arg(skip)]
     ordered: Vec<CliSavedProjectTransform>,
@@ -175,6 +164,7 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
         Vec::new()
     };
     args.orient_after_assemble = cli.command.is_none()
+        && args.assemble
         && matches
             .index_of("orient")
             .zip(matches.index_of("assemble"))
@@ -198,8 +188,8 @@ impl DirectSliceArgs {
         self.export_3mf.is_none()
             && !self.export_stl
             && self.export_stls.is_none()
-            && self.inspect_mesh.is_none()
-            && self.inspect_paint.is_none()
+            && self.inspect_mesh != Some(true)
+            && self.inspect_paint != Some(true)
             && !(self.info && self.selection.is_none())
             && self
                 .inputs

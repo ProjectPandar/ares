@@ -137,9 +137,13 @@ fn sanitize_presets(
         let Ok(sanitized) = ares_core::sanitize_preset_document(json) else {
             continue;
         };
+        if sanitized.root_non_object {
+            file.json = json.to_owned();
+            continue;
+        }
         if !sanitized.substitutions.is_empty() {
             warnings.record_preset(&file.label, report, &sanitized.substitutions);
-            file.json = sanitized.json;
         }
+        file.json = sanitized.json;
     }
 }

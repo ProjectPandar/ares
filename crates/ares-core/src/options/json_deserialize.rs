@@ -53,6 +53,14 @@ pub(crate) fn deserialize_preset_config_for_profile<T: DeserializeOwned>(
     })
 }
 
+/// `Config.cpp:875-1180`: validate every known option value at user preset file load
+/// so one malformed user file is discarded instead of aborting directory loading.
+pub(crate) fn validate_preset_values(
+    values: &BTreeMap<String, RawConfigValue>,
+) -> Result<(), SliceError> {
+    decode_preset_values(RawConfigValue::Object(values.clone()), "").map(drop)
+}
+
 // A refreshed project retains its loaded scalar strings but still runs the composite builder.
 pub(crate) fn deserialize_refreshed_config(
     input: RawConfigValue,
