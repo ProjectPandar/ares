@@ -1,0 +1,76 @@
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./failureDiagnostics";
+import { normalize } from "./orcaGcode";
+import { platerExport, probedTowers, withoutCliGroups } from "./platerExport";
+import { orcaPlateReference, runOrcaPlate, withGuiConfig } from "./platerOracle";
+import { exportGcode } from "./presetSliceHelpers";
+import { nativeSelection, presetSelectProbe } from "./presetSelectOracle";
+
+const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
+const TOWER_FIXTURE = `${repositoryRoot}tests/parity/no-tower-timelapse-gate/x2d-no-tower-farthest-enabled.3mf`;
+const REFERENCE = process.env.ARES_PARITY_LANE === "seeded" ? "seeded" : "official";
+const PLATE = 1;
+
+const combo = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+
+function differingLines(native: string, browser: string) {
+  const [left, right] = [native.split("\n"), browser.split("\n")];
+  const cut = (line: string | undefined) => (line === undefined ? "(end)" : line.slice(0, 100));
+  const found: string[] = [];
+  for (let index = 0; index < Math.max(left.length, right.length) && found.length < 3; index += 1)
+    if (left[index] !== right[index])
+      found.push(`${index + 1} native ${cut(left[index])} / browser ${cut(right[index])}`);
+  return found;
+}
+
+const configValue = (gcode: string, key: string) => gcode.match(new RegExp(`^; ${key} = (.*)$`, "m"))?.[1];
+
+async function installBambuLab(page: Page) {
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await combo(page, "Printer preset").click();
+  await page.getByRole("option", { name: "Select/Remove printers (system presets)" }).click();
+  const wizard = page.getByRole("dialog", { name: "Printer Selection" });
+  await wizard.getByRole("checkbox", { name: "All Bambu Lab models", exact: true }).check();
+  await wizard.getByRole("button", { name: "Confirm" }).click();
+  await expect(wizard).toHaveCount(0, { timeout: 60_000 });
+}
+
+test("opening a project whose stored prime tower no longer fits reloads the fitted tower into the scene and slice", async ({
+  page,
+}, info) => {
+  const probe = presetSelectProbe();
+  const oracle = orcaPlateReference(REFERENCE);
+  if (!probe || !oracle) test.skip();
+  test.setTimeout(900_000);
+  const directory = `${info.outputPath("")}/`;
+  mkdirSync(directory, { recursive: true });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const selection = nativeSelection(probe!, `${directory}selection/`, TOWER_FIXTURE, ["BBL"]);
+  const exported = platerExport(selection, TOWER_FIXTURE, `${directory}plater.3mf`);
+  const work = `${mkdtempSync(`${tmpdir()}/ares-web-session-tower-`)}/`;
+  runOrcaPlate(exported, PLATE, REFERENCE, work);
+  const nativeGcode = readFileSync(`${work}plate_${PLATE}.gcode`, "utf8");
+  const native = withGuiConfig(withoutCliGroups(normalize(nativeGcode, "OrcaSlicer")), selection, exported, REFERENCE);
+  writeFileSync(`${directory}native.gcode`, native);
+
+  await installBambuLab(page);
+  await page.getByTestId("import-input").setInputFiles(TOWER_FIXTURE);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const towers = await probedTowers(page);
+  const [nativeX, nativeY] = [configValue(nativeGcode, "wipe_tower_x")!, configValue(nativeGcode, "wipe_tower_y")!];
+  const first = (list: string) => Number(list.split(",")[0]);
+  expect(Number(towers[0][0].toPrecision(6)), "scene tower x equals the original's fitted tower").toBe(first(nativeX));
+  expect(Number(towers[1][0].toPrecision(6)), "scene tower y equals the original's fitted tower").toBe(first(nativeY));
+
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 300_000 });
+  const web = normalize(readFileSync(await exportGcode(page, directory), "utf8"), "Ares");
+  writeFileSync(`${directory}browser.gcode`, web);
+  expect(differingLines(native, web), "browser equals the original plater slice").toEqual([]);
+  expect(errors).toEqual([]);
+});
