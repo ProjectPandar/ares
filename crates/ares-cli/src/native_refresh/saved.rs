@@ -63,6 +63,7 @@ pub(crate) fn refresh_saved_project(
         enable_timelapse: args.enable_timelapse,
         overrides: presets.overrides,
         transforms: &[],
+        selection: None,
     };
     let (refresh, catalog) = load_for_explicit_export(
         project.is_bbl_family_3mf(),

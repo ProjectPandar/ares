@@ -145,6 +145,7 @@ async fn export_settings_action(
         let overrides = crate::preset_sources::take_cli_config_overrides(args)?;
         let input = args.inputs[0].clone();
         let masked = Masked::take(args);
+        args.selection = masked.selection;
         let result = crate::settings_export::run(
             (&input, &destination),
             args,
@@ -156,6 +157,7 @@ async fn export_settings_action(
         return result;
     }
     let masked = Masked::take(args);
+    args.selection = masked.selection;
     args.export_settings = Some(destination);
     let result = crate::direct_stl::run(args, warnings, admission, pipe, !slice_ran)
         .await

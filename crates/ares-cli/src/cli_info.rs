@@ -161,6 +161,20 @@ fn info_text(
         )
     };
     let with_upward = |failure: CliFailure| failure.with_upward_report(upward_report.clone());
+    if let Some(selection) = args.selection
+        && let Some(CliModel::Saved(project) | CliModel::Plain(project, _)) = models.first_mut()
+    {
+        project
+            .prepare_cli_plate_scope(selection)
+            .map_err(|error| {
+                with_upward(slice_error_to_failure(
+                    error,
+                    &report,
+                    #[cfg(target_os = "linux")]
+                    0,
+                ))
+            })?;
+    }
     if let Some(CliModel::Saved(project)) = models.first_mut() {
         project.validate_loaded_config().map_err(|error| {
             crate::preset_sources::log_preset_option_failure(&error, Some(&mut args.diagnostics));
