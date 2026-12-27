@@ -47,8 +47,8 @@ copying source members verbatim:
   exist (`:1967-1970,6337-6341,7224-7314`).
 - The auxiliary directory walker re-emits regular files under the
   `Auxiliaries/` tree for every export route, in breadth-first directory order
-  with equal-depth sibling order supplied by the source archive
-  (`bbs_3mf.cpp:9136-9193`). The auxiliary block follows
+  with equal-depth sibling order supplied by the file system's directory
+  iteration (`bbs_3mf.cpp:9136-9193`). The auxiliary block follows
   `Metadata/filament_sequence.json` and precedes `_rels/.rels`
   (`:6864-6893`). PNG auxiliary members use ZIP Store and other file-backed
   auxiliary members use Deflate (`:6912-6919`).
