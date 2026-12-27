@@ -111,8 +111,11 @@ pub(crate) fn arrange_cli_assembly(
 
 pub(crate) fn arrange_cli_saved_project(
     project: Project,
-    allow_rotations: bool,
-    allow_multicolor_oneplate: Option<bool>,
+    (allow_rotations, allow_multicolor_oneplate, align_to_y_axis): (
+        bool,
+        Option<bool>,
+        Option<bool>,
+    ),
     preparation: Prepared<'_>,
 ) -> Result<Project, SliceError> {
     let has_plate_records = project.has_plate_records;
@@ -121,6 +124,7 @@ pub(crate) fn arrange_cli_saved_project(
         AssemblyArrangeOptions {
             allow_rotations,
             allow_multicolor_oneplate,
+            align_to_y_axis,
             ..AssemblyArrangeOptions::default()
         },
         has_plate_records,
