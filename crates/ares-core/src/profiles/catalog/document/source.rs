@@ -1,9 +1,6 @@
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
 use serde_json::Value;
-
-use super::last_wins_object;
 
 /// Ownership scope referenced by a preset's `inherits` link
 /// (`PresetBundle.cpp:614-688`).
@@ -20,30 +17,11 @@ pub fn preset_inheritance_source(
 ) -> Result<Option<PresetInheritanceSource>, crate::SliceError> {
     let invalid_json =
         |error| crate::SliceError::InvalidInput(format!("invalid preset JSON: {error}"));
-    if !json.trim_start().starts_with('{') {
-        #[derive(Deserialize)]
-        struct Header {
-            #[serde(default)]
-            inherits: Option<Value>,
-            #[serde(default)]
-            from: Option<Value>,
-            #[serde(default, rename = "type")]
-            kind: Option<Value>,
-        }
-        let header: Header = serde_json::from_str(json).map_err(invalid_json)?;
-        return Ok(
-            if has_parent(header.inherits.as_ref()) || header.kind.is_none() {
-                header
-                    .from
-                    .as_ref()
-                    .and_then(|from| classify_from(from, true))
-            } else {
-                None
-            },
-        );
-    }
-
-    let fields = last_wins_object(json).map_err(invalid_json)?;
+    let value = crate::profiles::parse_preset_json(json).map_err(invalid_json)?;
+    let Value::Object(fields) = value else {
+        return Ok(None);
+    };
+    let fields: BTreeMap<String, Value> = fields.into_iter().collect();
     let typed = fields.keys().any(|key| key.eq_ignore_ascii_case("type"));
     if typed && !has_parent(fields.get("inherits")) {
         return Ok(None);

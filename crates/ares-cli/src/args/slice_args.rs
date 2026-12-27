@@ -1,9 +1,7 @@
 use clap::{ArgGroup, Parser};
 use std::path::{Path, PathBuf};
 
-use super::action_bool;
-use super::booleans::native_bool;
-use super::{ActionOrder, ProjectActionArgs};
+use super::{ActionOrder, ProjectActionArgs, parse_cli_bool, parse_cli_int};
 
 #[derive(Parser)]
 #[command(group(
@@ -21,7 +19,7 @@ pub(crate) struct SliceArgs {
     #[arg(long, conflicts_with_all = ["load_filaments", "resources_dir"])]
     pub(crate) project_preset_catalog: Option<PathBuf>,
     /// Refresh unlisted project values from the retained system presets
-    #[arg(long)]
+    #[arg(long, action = clap::ArgAction::Set, num_args = 0..=1, require_equals = true, default_value_t = false, default_missing_value = "1", value_parser = parse_cli_bool)]
     pub(crate) uptodate: bool,
     /// Flattened machine/process refresh files, `;` separated
     #[arg(long, conflicts_with = "project_preset_catalog")]
@@ -35,10 +33,10 @@ pub(crate) struct SliceArgs {
     #[arg(long)]
     pub(crate) plate: Option<u32>,
     /// Orient model objects: 0 disables, 1 forces, other integers retain automatic eligibility
-    #[arg(long, allow_hyphen_values = true)]
+    #[arg(long, allow_hyphen_values = true, value_parser = parse_cli_int)]
     pub(crate) orient: Option<i32>,
     /// Collect the positional models' volumes into a single assembly
-    #[arg(long)]
+    #[arg(long, action = clap::ArgAction::Set, num_args = 0..=1, require_equals = true, default_value_t = false, default_missing_value = "1", value_parser = parse_cli_bool)]
     pub(crate) assemble: bool,
     /// Load assembly plates from a JSON manifest
     #[arg(long)]
@@ -46,29 +44,33 @@ pub(crate) struct SliceArgs {
     #[arg(long, hide = true, num_args = 0..=1, default_missing_value = "")]
     pub(crate) assemble_list: Option<String>,
     /// Retain assembly placement (0) or arrange positional STL parts (1, with --slice 0 and --outputdir).
-    #[arg(long, allow_hyphen_values = true)]
+    #[arg(long, allow_hyphen_values = true, value_parser = parse_cli_int)]
     pub(crate) arrange: Option<i32>,
     /// Allow rotation when arranging assembly inputs.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
         default_value_t = false, action = clap::ArgAction::Set, overrides_with = "allow_rotations",
-        value_parser = action_bool)]
+        value_parser = parse_cli_bool)]
     pub(crate) allow_rotations: bool,
     /// Override Y-axis alignment when arranging assembly inputs.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
-        action = clap::ArgAction::Set, overrides_with = "align_to_y_axis", value_parser = action_bool)]
+        action = clap::ArgAction::Set, overrides_with = "align_to_y_axis", value_parser = parse_cli_bool)]
     pub(crate) align_to_y_axis: Option<bool>,
     /// Allow different filament colors on one plate when arranging assembly inputs.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
-        action = clap::ArgAction::Set, overrides_with = "allow_multicolor_oneplate", value_parser = action_bool)]
+        action = clap::ArgAction::Set, overrides_with = "allow_multicolor_oneplate", value_parser = parse_cli_bool)]
     pub(crate) allow_multicolor_oneplate: Option<bool>,
     /// Avoid the Bambu first-layer extrusion calibration region when arranging assembly lists.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
         default_value_t = false, action = clap::ArgAction::Set,
-        overrides_with = "avoid_extrusion_cali_region", value_parser = action_bool)]
+        overrides_with = "avoid_extrusion_cali_region", value_parser = parse_cli_bool)]
     pub(crate) avoid_extrusion_cali_region: bool,
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
+    #[arg(long = "clone-objects", allow_hyphen_values = true)]
+    clone_objects_raw: Vec<String>,
+    #[arg(skip)]
     pub(crate) clone_objects: Vec<i32>,
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
+    #[arg(long = "load-filament-ids", allow_hyphen_values = true)]
+    load_filament_ids_raw: Vec<String>,
+    #[arg(skip)]
     pub(crate) load_filament_ids: Vec<i32>,
     /// Resource root containing profiles/BBL/machine_full (default: resources beside the executable)
     #[arg(long)]
@@ -95,7 +97,7 @@ pub(crate) struct SliceArgs {
     pub(crate) progress: bool,
     /// Allow filaments with incompatible nozzle temperatures to be printed together.
     #[arg(long, action = clap::ArgAction::Set, num_args = 0..=1, require_equals = true,
-        default_value = "false", default_missing_value = "true", value_parser = clap::builder::BoolishValueParser::new())]
+        default_value = "false", default_missing_value = "true", value_parser = parse_cli_bool)]
     pub(crate) allow_mix_temp: bool,
     #[command(flatten)]
     pub(crate) project_actions: ProjectActionArgs,
@@ -106,7 +108,7 @@ pub(crate) struct SliceArgs {
         require_equals = true,
         default_missing_value = "true",
         default_value_t = false,
-        value_parser = clap::builder::BoolishValueParser::new(),
+        value_parser = parse_cli_bool,
     )]
     pub(crate) allow_newer_file: bool,
 
@@ -121,19 +123,19 @@ pub(crate) struct SliceArgs {
     )]
     pub(crate) output: Option<PathBuf>,
     /// Slice all 3MF plates (0) or the given one-based plate number.
-    #[arg(long = "slice", allow_negative_numbers = true, conflicts_with_all = ["output", "plate", "dump_moves"])]
+    #[arg(long = "slice", allow_negative_numbers = true, conflicts_with_all = ["output", "plate", "dump_moves"], value_parser = parse_cli_int)]
     pub(crate) selection: Option<i32>,
     /// Write one binary STL per object under the stl output subdirectory.
-    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = native_bool)]
+    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = parse_cli_bool)]
     pub(crate) export_stl: Option<bool>,
     /// Write one binary STL per object under the supplied directory.
     #[arg(long, value_name = "DIRECTORY")]
     pub(crate) export_stls: Option<PathBuf>,
     /// Apply exact mesh cleanup before STL export.
-    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = native_bool)]
+    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = parse_cli_bool)]
     pub(crate) repair: Option<bool>,
     /// Infer meters or inches and convert the model to millimeters.
-    #[arg(long)]
+    #[arg(long, action = clap::ArgAction::Set, num_args = 0..=1, require_equals = true, default_value_t = false, default_missing_value = "1", value_parser = parse_cli_bool)]
     pub(crate) convert_unit: bool,
     /// Write plate_<n>.gcode in this directory for the --slice action or an export action.
     #[arg(long, requires = "action")]
@@ -153,6 +155,13 @@ pub(crate) struct SliceArgs {
 }
 
 impl SliceArgs {
+    pub(crate) fn resolve_int_lists(&mut self) {
+        self.clone_objects =
+            super::cli_int_lists::parse_int_lists(&self.clone_objects_raw, "clone-objects");
+        self.load_filament_ids =
+            super::cli_int_lists::parse_int_lists(&self.load_filament_ids_raw, "load-filament-ids");
+    }
+
     pub(crate) fn input(&self) -> &Path {
         &self.inputs[0]
     }
@@ -184,7 +193,9 @@ impl super::DirectSliceArgs {
             align_to_y_axis: self.arrange.align_to_y_axis,
             allow_multicolor_oneplate: self.arrange.allow_multicolor_oneplate,
             avoid_extrusion_cali_region: self.arrange.avoid_extrusion_cali_region,
+            clone_objects_raw: Vec::new(),
             clone_objects: self.clone_objects,
+            load_filament_ids_raw: Vec::new(),
             load_filament_ids: self.load_filament_ids,
             resources_dir: None,
             dump_moves: None,

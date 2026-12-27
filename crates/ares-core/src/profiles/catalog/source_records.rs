@@ -112,7 +112,13 @@ impl LoadedPresetSources {
         };
         let mut parsed = Vec::with_capacity(entries.len());
         for (collection_name, json, identity) in entries {
-            let Ok(mut fields) = last_wins_object(json) else {
+            let Ok(sanitized) = super::super::sanitize_preset_document(json) else {
+                continue;
+            };
+            if sanitized.root_non_object {
+                continue;
+            }
+            let Ok(mut fields) = last_wins_object(&sanitized.json) else {
                 continue;
             };
             fold_inherited_from(&mut fields);
@@ -121,15 +127,11 @@ impl LoadedPresetSources {
             ) else {
                 continue;
             };
-            let Some(name) = raw.name else {
-                return Err(invalid("missing field `name`".to_owned()));
-            };
-            let mut fields = raw.fields;
-            crate::options::json_deserialize::decode_document_scalar_strings(&mut fields)
-                .map_err(invalid)?;
-            // Preset.cpp:1935 loads user presets with EnableSilent substitutions.
-            let _ =
-                crate::options::json_deserialize::normalize_unknown_wire_substitutions(&mut fields);
+            let name = raw.name.unwrap_or_else(|| collection_name.clone());
+            let fields = raw.fields;
+            if crate::options::json_deserialize::validate_preset_values(&fields).is_err() {
+                continue;
+            }
             let document = ProfileDocument {
                 kind: kind_str.to_owned(),
                 name,
@@ -370,6 +372,17 @@ fn resolved_fields(
     }
     if kind == ProfileKind::Machine {
         super::super::preset_normalization::normalize_machine(&mut raw)?;
+    }
+    let default_keys = super::super::project_refresh::default_preset_fields_ref(kind)?;
+    let invalid: Vec<String> = raw
+        .entries()
+        .filter(|(key, _)| {
+            crate::option_definition(key).is_some() && !default_keys.contains_key(*key)
+        })
+        .map(|(key, _)| key.clone())
+        .collect();
+    for key in invalid {
+        raw.remove(&key);
     }
     Ok(raw)
 }

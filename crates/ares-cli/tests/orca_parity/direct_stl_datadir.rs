@@ -50,6 +50,91 @@ fn empty_datadir_slices_without_creating_a_directory() {
     compare(DataDir::Empty, false);
 }
 
+#[test]
+fn datadir_with_plate_one_selection_matches_native() {
+    compare_selection("1", &[], false);
+}
+
+#[test]
+fn datadir_with_multiple_stls_and_assemble_matches_native() {
+    compare_selection("1", &["--assemble"], true);
+}
+
+#[test]
+fn datadir_with_obj_input_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix("direct-stl-datadir-obj-")
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let obj = root.join("cube.obj");
+    fs::write(
+        &obj,
+        "v 0 0 0\nv 10 0 0\nv 10 10 0\nv 0 10 0\n\
+         v 0 0 10\nv 10 0 10\nv 10 10 10\nv 0 10 10\n\
+         f 1 4 3 2\nf 5 6 7 8\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8\n",
+    )
+    .unwrap();
+    let mut argv = fixture_arguments(&root, "0")(&["--datadir", DATADIR]);
+    *argv.last_mut().unwrap() = obj.into_os_string();
+    compare_argv(&runner, &root, &argv);
+}
+
+fn compare_selection(selection: &str, extra: &[&str], duplicate_input: bool) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix("direct-stl-datadir-sel-")
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let mut extra_args = vec!["--datadir", DATADIR];
+    extra_args.extend_from_slice(extra);
+    let mut argv = fixture_arguments(&root, "0")(&extra_args);
+    assert_eq!(argv[0], "--slice");
+    argv[1] = OsString::from(selection);
+    if duplicate_input {
+        let input = argv.last().unwrap().clone();
+        argv.push(input);
+    }
+    compare_argv(&runner, &root, &argv);
+}
+
+fn compare_argv(runner: &OrcaRunner, root: &Path, argv: &[OsString]) {
+    let observe = |bin: &Path, engine: &str| {
+        let cwd = root.join("cwd");
+        fs::create_dir(&cwd).unwrap();
+        let output = run(bin, root, engine, argv);
+        let cwd = root.join(engine).join("cwd");
+        let out = cwd.join("out");
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{cwd:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let data_tree = super::super::super::cli_no_check::inventory(&cwd)
+            .into_iter()
+            .filter(|name| name == "data" || name.starts_with("data/"))
+            .collect::<Vec<_>>();
+        assert_eq!(data_tree, ["data/", "data/nested/"], "{cwd:?}");
+        assert_eq!(inventory(&out), ["plate_1.gcode", "result.json"], "{out:?}");
+        (
+            normalized_report(&out),
+            normalized_gcode(&out.join("plate_1.gcode")),
+        )
+    };
+    let (native_report, native_gcode) = observe(runner.bin(), "native");
+    let (report, gcode) = observe(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");
+    assert_eq!(native_report["return_code"], 0, "{root:?}");
+    assert_eq!(report, native_report, "whole normalized report at {root:?}");
+    assert!(gcode == native_gcode, "whole normalized G-code at {root:?}");
+}
+
 fn compare(state: DataDir, before_slice: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
