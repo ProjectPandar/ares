@@ -45,6 +45,9 @@ mod d1_saved_tower_reports;
 #[path = "sweep_parity/d2_refusal_warnings.rs"]
 mod d2_refusal_warnings;
 
+#[path = "sweep_parity/d3_saved_membership_reload.rs"]
+mod d3_saved_membership_reload;
+
 #[path = "sweep_parity/b4_medial_axis_retry.rs"]
 mod b4_medial_axis_retry;
 
