@@ -104,9 +104,7 @@ pub(super) fn segment(
     }
     let flow = match kind {
         ZKind::Planar => extrusion::effective_flow_at_emission(properties, state),
-        ZKind::Contoured => {
-            extrusion::effective_flow(properties, &state.options, state.on_first_layer)
-        }
+        ZKind::Contoured => extrusion::effective_flow_at_emission(properties, state),
     };
     let raw_e = extrusion::for_length(
         length,

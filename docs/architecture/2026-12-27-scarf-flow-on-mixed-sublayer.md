@@ -12,8 +12,8 @@
 
 ## Ares Destination Boundary
 
-- `crates/ares-core/src/project_slice/gcode_emit/motion/scarf/emit.rs`:
-  - Compute each sloped segment's base flow through `extrusion::effective_flow_at_emission(properties, state)` so the active `state.mixed_sublayer.flow` ratio is included before `for_length`.
+- `crates/ares-core/src/project_slice/gcode_emit/motion/scarf/emit.rs`, `motion/path/variable.rs`, `motion/path/contour.rs`:
+  - Compute sloped and contoured path flow through `extrusion::effective_flow_at_emission(properties, state)` so the active `state.mixed_sublayer.flow` ratio is included before `for_length`.
   - Keep the sloped Z interpolation on `properties.height` and `state.layer_z`; the existing path tag emission already uses the mixed sublayer height.
 
 ## Included Upstream Behavior
