@@ -198,6 +198,21 @@ impl CliModel {
     }
 }
 
+fn sharing_key(
+    volume: &ProjectVolume,
+    sharing: &mut std::collections::HashMap<usize, i32>,
+    next: &mut i32,
+) -> i32 {
+    let identity = volume.mesh().geometry_identity();
+    if let Some(&key) = sharing.get(&identity) {
+        return key;
+    }
+    let key = *next;
+    *next += 1;
+    sharing.insert(identity, key);
+    key
+}
+
 pub(super) fn cli_used_filaments(models: &[CliModel]) -> std::collections::BTreeSet<i32> {
     models
         .iter()
@@ -295,12 +310,7 @@ impl Project {
             }
             for volume in &mut object.volumes {
                 volume.id = volume_id;
-                let identity = volume.mesh().geometry_identity();
-                let key = *sharing.entry(identity).or_insert_with(|| {
-                    let key = next_sharing_key;
-                    next_sharing_key += 1;
-                    key
-                });
+                let key = sharing_key(volume, &mut sharing, &mut next_sharing_key);
                 volume.mesh_preparation.key = key;
                 volume_id += 1;
             }

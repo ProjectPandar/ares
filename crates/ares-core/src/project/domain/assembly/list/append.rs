@@ -269,16 +269,15 @@ fn repeat(values: &[i32], copy: usize) -> Option<i32> {
     values.get(copy).or_else(|| values.first()).copied()
 }
 
+type DecodedObjectSettings = (
+    (ObjectOptionOverrides, RegionOptionOverrides),
+    BTreeMap<String, Option<String>>,
+);
+
 fn object_settings(
     params: &BTreeMap<String, String>,
     filament: i32,
-) -> Result<
-    (
-        (ObjectOptionOverrides, RegionOptionOverrides),
-        BTreeMap<String, Option<String>>,
-    ),
-    AssemblyError,
-> {
+) -> Result<DecodedObjectSettings, AssemblyError> {
     let mut overrides = ObjectOptionOverrides::default();
     let mut region = RegionOptionOverrides {
         extruder: Some(OrcaInt(filament)),

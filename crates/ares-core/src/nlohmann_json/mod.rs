@@ -298,3 +298,7 @@ pub fn write_pretty<W: ?Sized + std::io::Write, T: serde::Serialize>(
 ) -> Result<(), serde_json::Error> {
     crate::project::json_float::write_pretty(writer, value)
 }
+
+fn is_digit(value: i32) -> bool {
+    matches!(value, 0x30..=0x39)
+}

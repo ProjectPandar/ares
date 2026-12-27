@@ -1,6 +1,6 @@
 //! Port of `nlohmann::detail::lexer` scan rules (json.hpp 3.10.4).
 
-use super::{Token, control_character_message};
+use super::{Token, control_character_message, is_digit};
 
 pub(crate) struct Lexer<'a> {
     input: &'a [u8],
@@ -186,69 +186,86 @@ impl<'a> Lexer<'a> {
     fn scan_string(&mut self) -> Token {
         self.reset();
         loop {
-            match self.get() {
-                -1 => {
-                    self.error_message = "invalid string: missing closing quote";
-                    return Token::ParseError;
-                }
-                0x22 => return Token::ValueString,
-                0x5C => match self.get() {
-                    0x22 => self.add(0x22),
-                    0x5C => self.add(0x5C),
-                    0x2F => self.add(0x2F),
-                    0x62 => self.add(0x08),
-                    0x66 => self.add(0x0C),
-                    0x6E => self.add(0x0A),
-                    0x72 => self.add(0x0D),
-                    0x74 => self.add(0x09),
-                    0x75 => {
-                        let first = self.get_codepoint();
-                        if first == -1 {
-                            self.error_message =
-                                "invalid string: '\\u' must be followed by 4 hex digits";
-                            return Token::ParseError;
-                        }
-                        let codepoint = if (0xD800..=0xDBFF).contains(&first) {
-                            if self.get() != 0x5C || self.get() != 0x75 {
-                                self.error_message = "invalid string: surrogate U+D800..U+DBFF must be followed by U+DC00..U+DFFF";
-                                return Token::ParseError;
-                            }
-                            let second = self.get_codepoint();
-                            if second == -1 {
-                                self.error_message =
-                                    "invalid string: '\\u' must be followed by 4 hex digits";
-                                return Token::ParseError;
-                            }
-                            if !(0xDC00..=0xDFFF).contains(&second) {
-                                self.error_message = "invalid string: surrogate U+D800..U+DBFF must be followed by U+DC00..U+DFFF";
-                                return Token::ParseError;
-                            }
-                            ((first << 10) + second - 0x35FDC00) as u32
-                        } else if (0xDC00..=0xDFFF).contains(&first) {
-                            self.error_message = "invalid string: surrogate U+DC00..U+DFFF must follow U+D800..U+DBFF";
-                            return Token::ParseError;
-                        } else {
-                            first as u32
-                        };
-                        self.push_utf8(codepoint);
-                    }
-                    _ => {
-                        self.error_message = "invalid string: forbidden character after backslash";
-                        return Token::ParseError;
-                    }
-                },
-                byte @ 0x00..=0x1F => {
-                    self.error_message = control_character_message(byte);
-                    return Token::ParseError;
-                }
-                byte @ 0x20..=0x7F => self.add(byte),
-                byte => {
-                    if !self.scan_utf8(byte) {
-                        return Token::ParseError;
-                    }
-                }
+            if let Some(token) = self.scan_string_byte() {
+                return token;
             }
         }
+    }
+    fn scan_string_byte(&mut self) -> Option<Token> {
+        match self.get() {
+            -1 => {
+                self.error_message = "invalid string: missing closing quote";
+                Some(Token::ParseError)
+            }
+            0x22 => Some(Token::ValueString),
+            0x5C => (!self.scan_escape()).then_some(Token::ParseError),
+            byte @ 0x00..=0x1F => {
+                self.error_message = control_character_message(byte);
+                Some(Token::ParseError)
+            }
+            byte @ 0x20..=0x7F => {
+                self.add(byte);
+                None
+            }
+            byte => (!self.scan_utf8(byte)).then_some(Token::ParseError),
+        }
+    }
+    fn scan_escape(&mut self) -> bool {
+        match self.get() {
+            0x22 => self.add(0x22),
+            0x5C => self.add(0x5C),
+            0x2F => self.add(0x2F),
+            0x62 => self.add(0x08),
+            0x66 => self.add(0x0C),
+            0x6E => self.add(0x0A),
+            0x72 => self.add(0x0D),
+            0x74 => self.add(0x09),
+            0x75 => return self.scan_unicode_escape(),
+            _ => {
+                self.error_message = "invalid string: forbidden character after backslash";
+                return false;
+            }
+        }
+        true
+    }
+    fn scan_unicode_escape(&mut self) -> bool {
+        let first = self.get_codepoint();
+        if first == -1 {
+            self.error_message = "invalid string: '\\u' must be followed by 4 hex digits";
+            return false;
+        }
+        let codepoint = if (0xD800..=0xDBFF).contains(&first) {
+            let Some(codepoint) = self.scan_low_surrogate(first) else {
+                return false;
+            };
+            codepoint
+        } else if (0xDC00..=0xDFFF).contains(&first) {
+            self.error_message =
+                "invalid string: surrogate U+DC00..U+DFFF must follow U+D800..U+DBFF";
+            return false;
+        } else {
+            first as u32
+        };
+        self.push_utf8(codepoint);
+        true
+    }
+    fn scan_low_surrogate(&mut self, first: i32) -> Option<u32> {
+        if self.get() != 0x5C || self.get() != 0x75 {
+            self.error_message =
+                "invalid string: surrogate U+D800..U+DBFF must be followed by U+DC00..U+DFFF";
+            return None;
+        }
+        let second = self.get_codepoint();
+        if second == -1 {
+            self.error_message = "invalid string: '\\u' must be followed by 4 hex digits";
+            return None;
+        }
+        if !(0xDC00..=0xDFFF).contains(&second) {
+            self.error_message =
+                "invalid string: surrogate U+D800..U+DBFF must be followed by U+DC00..U+DFFF";
+            return None;
+        }
+        Some(((first << 10) + second - 0x35FDC00) as u32)
     }
     fn push_utf8(&mut self, codepoint: u32) {
         if codepoint < 0x80 {
@@ -297,75 +314,23 @@ impl<'a> Lexer<'a> {
     }
     fn scan_number(&mut self) -> Token {
         self.reset();
-        match self.current {
-            0x2D => {
-                self.add(self.current);
-                self.get();
-                match self.current {
-                    0x30 => {
-                        self.add(self.current);
-                        self.get();
-                    }
-                    0x31..=0x39 => {
-                        self.add(self.current);
-                        self.get();
-                        while is_digit(self.current) {
-                            self.add(self.current);
-                            self.get();
-                        }
-                    }
-                    _ => {
-                        self.error_message = "invalid number; expected digit after '-'";
-                        return Token::ParseError;
-                    }
-                }
-            }
-            0x30 => {
-                self.add(self.current);
-                self.get();
-            }
-            0x31..=0x39 => {
-                self.add(self.current);
-                self.get();
-                while is_digit(self.current) {
-                    self.add(self.current);
-                    self.get();
-                }
-            }
-            _ => unreachable!(),
-        }
-        if self.current == 0x2E {
-            self.add(0x2E);
-            self.get();
-            if !is_digit(self.current) {
-                self.error_message = "invalid number; expected digit after '.'";
-                return Token::ParseError;
-            }
-            while is_digit(self.current) {
-                self.add(self.current);
-                self.get();
-            }
-        }
-        if matches!(self.current, 0x65 | 0x45) {
+        if self.current == 0x2D {
             self.add(self.current);
             self.get();
-            let mut signed = false;
-            if matches!(self.current, 0x2B | 0x2D) {
-                signed = true;
-                self.add(self.current);
-                self.get();
-            }
-            if !is_digit(self.current) {
-                self.error_message = if signed {
-                    "invalid number; expected digit after exponent sign"
-                } else {
-                    "invalid number; expected '+', '-', or digit after exponent"
-                };
+        }
+        if !self.consume_integer() {
+            self.error_message = "invalid number; expected digit after '-'";
+            return Token::ParseError;
+        }
+        if self.current == 0x2E && !self.consume_fraction() {
+            return Token::ParseError;
+        }
+        if matches!(self.current, 0x65 | 0x45) {
+            let signed = matches!(self.current, 0x65 | 0x45);
+            if let Err(message) = self.consume_exponent() {
+                let _ = signed;
+                self.error_message = message;
                 return Token::ParseError;
-            }
-            while is_digit(self.current) {
-                self.add(self.current);
-                self.get();
             }
         }
         self.unget();
@@ -382,8 +347,53 @@ impl<'a> Lexer<'a> {
         self.number_float = text.parse::<f64>().unwrap_or(f64::INFINITY);
         Token::ValueFloat
     }
-}
-
-fn is_digit(value: i32) -> bool {
-    matches!(value, 0x30..=0x39)
+    fn consume_integer(&mut self) -> bool {
+        match self.current {
+            0x30 => {
+                self.add(self.current);
+                self.get();
+            }
+            0x31..=0x39 => {
+                self.add(self.current);
+                self.get();
+                self.scan_digits();
+            }
+            _ => return false,
+        }
+        true
+    }
+    fn scan_digits(&mut self) {
+        while is_digit(self.current) {
+            self.add(self.current);
+            self.get();
+        }
+    }
+    fn consume_fraction(&mut self) -> bool {
+        self.add(0x2E);
+        self.get();
+        if !is_digit(self.current) {
+            self.error_message = "invalid number; expected digit after '.'";
+            return false;
+        }
+        self.scan_digits();
+        true
+    }
+    fn consume_exponent(&mut self) -> Result<(), &'static str> {
+        self.add(self.current);
+        self.get();
+        let signed = matches!(self.current, 0x2B | 0x2D);
+        if signed {
+            self.add(self.current);
+            self.get();
+        }
+        if !is_digit(self.current) {
+            return Err(if signed {
+                "invalid number; expected digit after exponent sign"
+            } else {
+                "invalid number; expected '+', '-', or digit after exponent"
+            });
+        }
+        self.scan_digits();
+        Ok(())
+    }
 }

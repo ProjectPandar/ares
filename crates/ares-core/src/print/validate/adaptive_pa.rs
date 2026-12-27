@@ -20,9 +20,7 @@ pub(super) fn warnings(resolved: &BoundedResolvedProjectConfig) -> Option<Valida
     let used = &resolved.usage.supported_used_filaments;
     let last_used = *used.last()?;
     let model_values = &filament.adaptive_pressure_advance_model.0;
-    let pa_columns = model_values
-        .len()
-        .max(last_used.checked_add(1).unwrap_or(usize::MAX));
+    let pa_columns = model_values.len().max(last_used.saturating_add(1));
     let self_index = &settings.project.preset.filament_self_index.0;
     let columns: Vec<usize> = if self_index.len() == pa_columns {
         (0..pa_columns)

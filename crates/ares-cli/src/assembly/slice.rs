@@ -9,14 +9,29 @@ use crate::{
     slice_plates::output_directory,
 };
 
+pub(super) struct SliceExecution {
+    pub(super) placement: Placement,
+    pub(super) no_check: bool,
+    #[cfg(target_os = "linux")]
+    pub(super) strict_mode: bool,
+}
+
 pub(super) async fn slice_loaded_assembly(
     assembly: &Assembly<'_>,
     args: &SliceArgs,
-    placement: Placement,
+    execution: SliceExecution,
     diagnostics: &mut crate::diagnostics::DiagnosticLog,
-    no_check: bool,
-    #[cfg(target_os = "linux")] strict_mode: bool,
 ) -> Result<(), CliFailure> {
+    let SliceExecution {
+        placement,
+        no_check,
+        #[cfg(target_os = "linux")]
+        strict_mode,
+    } = execution;
+    #[cfg(target_os = "linux")]
+    let strict = strict_mode;
+    #[cfg(not(target_os = "linux"))]
+    let strict = false;
     let outputdir = output_directory(args);
     let destination_path = outputdir.map(|directory| directory.join("plate_1.gcode"));
     let destination = destination_path.as_deref().unwrap_or_else(|| args.output());
@@ -142,16 +157,7 @@ pub(super) async fn slice_loaded_assembly(
                     &plate_dest,
                     (plate_id, sliced_plate.clone(), completed.clone()),
                     (diagnostics, outputdir, None),
-                    (no_check, {
-                        #[cfg(target_os = "linux")]
-                        {
-                            strict_mode
-                        }
-                        #[cfg(not(target_os = "linux"))]
-                        {
-                            false
-                        }
-                    }),
+                    (no_check, strict),
                 )
             } else {
                 slice_error_to_failure(

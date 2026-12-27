@@ -60,27 +60,12 @@ impl Parser<'_, '_> {
         if self.get_token() == Token::EndObject {
             return Ok(Value::Object(map));
         }
-        if self.last_token != Token::ValueString {
-            return Err(self.error(Token::ValueString, "object key"));
-        }
-        let key = self.lexer.take_string();
-        if self.get_token() != Token::NameSeparator {
-            return Err(self.error(Token::NameSeparator, "object separator"));
-        }
-        self.get_token();
-        let value = self.parse_value()?;
+        let (key, value) = self.parse_object_member()?;
         map.insert(key, value);
         loop {
             if self.get_token() == Token::ValueSeparator {
-                if self.get_token() != Token::ValueString {
-                    return Err(self.error(Token::ValueString, "object key"));
-                }
-                let key = self.lexer.take_string();
-                if self.get_token() != Token::NameSeparator {
-                    return Err(self.error(Token::NameSeparator, "object separator"));
-                }
                 self.get_token();
-                let value = self.parse_value()?;
+                let (key, value) = self.parse_object_member()?;
                 map.insert(key, value);
                 continue;
             }
@@ -89,6 +74,18 @@ impl Parser<'_, '_> {
             }
             return Err(self.error(Token::EndObject, "object"));
         }
+    }
+
+    fn parse_object_member(&mut self) -> Result<(String, Value), Error> {
+        if self.last_token != Token::ValueString {
+            return Err(self.error(Token::ValueString, "object key"));
+        }
+        let key = self.lexer.take_string();
+        if self.get_token() != Token::NameSeparator {
+            return Err(self.error(Token::NameSeparator, "object separator"));
+        }
+        self.get_token();
+        Ok((key, self.parse_value()?))
     }
 
     fn parse_array(&mut self) -> Result<Value, Error> {

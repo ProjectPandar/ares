@@ -159,11 +159,13 @@ pub(crate) async fn run_direct_list(mut direct: DirectSliceArgs) -> Result<(), C
                 slice_loaded_assembly(
                     &assembly,
                     &slice_args,
-                    Placement::None,
+                    super::slice::SliceExecution {
+                        placement: Placement::None,
+                        no_check,
+                        #[cfg(target_os = "linux")]
+                        strict_mode,
+                    },
                     &mut diagnostics,
-                    no_check,
-                    #[cfg(target_os = "linux")]
-                    strict_mode,
                 )
                 .await?;
                 slice_ran = true;

@@ -3,6 +3,32 @@ use super::{
     mapped_prime_tower, merged_profile_raw,
 };
 
+fn refresh_base(
+    embedded_raw: &crate::project::raw_settings::ProjectSettingsRaw,
+    profile: &super::SelectedProfile<'_>,
+) -> crate::project::raw_settings::ProjectSettingsRaw {
+    let mut base = embedded_raw.clone();
+    let filament_keys: std::collections::BTreeSet<&String> = profile
+        .filament_raws
+        .iter()
+        .flat_map(|raw| raw.entries().map(|(key, _)| key))
+        .collect();
+    for (key, value) in profile.profile_raw.entries() {
+        let dynamic = matches!(
+            key.as_str(),
+            "different_settings_to_system"
+                | "inherits_group"
+                | "compatible_machine_expression_group"
+                | "compatible_process_expression_group"
+        );
+        if filament_keys.contains(key) || dynamic {
+            continue;
+        }
+        base.insert(key.clone(), value.clone());
+    }
+    base
+}
+
 impl Project {
     /// 3MF selected-profile entry (`OrcaSlicer.cpp:1624-1640` loads the
     /// embedded config as the full-config base; `:2750-2812 update_full_config`
@@ -163,29 +189,7 @@ impl Project {
             .and_then(super::RawConfigValue::token)
             .unwrap_or_default();
         let retained_refresh = retained_refresh.filter(|_| project.documents.bbl_family_3mf);
-        let refresh_base = {
-            let mut base = embedded_raw.clone();
-            let filament_keys: std::collections::BTreeSet<&String> = profile
-                .filament_raws
-                .iter()
-                .flat_map(|raw| raw.entries().map(|(key, _)| key))
-                .collect();
-            for (key, value) in profile.profile_raw.entries() {
-                if filament_keys.contains(key)
-                    || matches!(
-                        key.as_str(),
-                        "different_settings_to_system"
-                            | "inherits_group"
-                            | "compatible_machine_expression_group"
-                            | "compatible_process_expression_group"
-                    )
-                {
-                    continue;
-                }
-                base.insert(key.clone(), value.clone());
-            }
-            base
-        };
+        let refresh_base = refresh_base(&embedded_raw, &profile);
         let mut merge_base = match retained_refresh {
             Some(refresh) => refresh.retained(&refresh_base, settings)?,
             None => embedded_raw.clone(),
