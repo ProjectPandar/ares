@@ -219,8 +219,12 @@ pub(super) fn emit_detour_waypoints(
             } else {
                 (z - live_z).abs() < 1e-4
             };
+            let feedrate = if no_z_move {
+                state.pointwise_travel_feedrate([point.x, point.y, live_z])
+            } else {
+                final_travel_feedrate(state, [point.x, point.y, z])
+            };
             if no_z_move {
-                let feedrate = state.pointwise_travel_feedrate([point.x, point.y, live_z]);
                 output.extend_from_slice(
                     format!(
                         "G1 {} F{}\n",
@@ -230,7 +234,6 @@ pub(super) fn emit_detour_waypoints(
                     .as_bytes(),
                 );
             } else {
-                let feedrate = final_travel_feedrate(state, [point.x, point.y, z]);
                 output.extend_from_slice(
                     format!(
                         "G1 {} F{}{route_comment}\n",
@@ -248,19 +251,22 @@ pub(super) fn emit_detour_waypoints(
                 state.lifted_amount = 0.0;
                 state.template_lifted = false;
             }
+            state.current_feedrate = feedrate;
         } else {
+            let feedrate = state.pointwise_travel_feedrate([
+                point.x,
+                point.y,
+                state.writer_z.unwrap_or(state.layer_z),
+            ]);
             output.extend_from_slice(
                 format!(
                     "G1 {} F{}{route_comment}\n",
                     state.xy_words((point.x, point.y), None, state.precision()),
-                    state.feedrate.format(state.pointwise_travel_feedrate([
-                        point.x,
-                        point.y,
-                        state.writer_z.unwrap_or(state.layer_z),
-                    ]))
+                    state.feedrate.format(feedrate)
                 )
                 .as_bytes(),
             );
+            state.current_feedrate = feedrate;
         }
         state.x = point.x;
         state.y = point.y;

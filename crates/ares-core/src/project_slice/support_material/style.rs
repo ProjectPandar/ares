@@ -17,3 +17,26 @@ pub(in crate::project_slice) fn resolve(
         (true, Default | Grid | Snug) => Organic,
     }
 }
+
+pub(in crate::project_slice) fn is_organic(
+    support_type: ProcessSupportType,
+    style: ProcessSupportStyle,
+) -> bool {
+    matches!(
+        support_type,
+        ProcessSupportType::TreeAuto | ProcessSupportType::TreeManual
+    ) && resolve(support_type, style) == ProcessSupportStyle::Organic
+}
+
+pub(in crate::project_slice) fn belt_shift(
+    support_type: ProcessSupportType,
+    style: ProcessSupportStyle,
+) -> bool {
+    matches!(
+        support_type,
+        ProcessSupportType::TreeAuto | ProcessSupportType::TreeManual
+    ) && matches!(
+        style,
+        ProcessSupportStyle::Default | ProcessSupportStyle::Organic
+    )
+}

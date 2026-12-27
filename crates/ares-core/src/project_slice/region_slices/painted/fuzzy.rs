@@ -23,7 +23,13 @@ pub(in crate::project_slice) fn apply_project(
             .find(|resolved| resolved.source_object_index == object.plan.source_object_index)
             .unwrap();
         let source = &prepared.project.objects()[resolved.source_object_index];
-        let transform = &resolved.print_objects[object.plan.transform_index];
+        let group = &resolved.print_objects[object.plan.transform_index];
+        let (transform, center) = centering::sliced_frame(
+            source,
+            group,
+            object.plan.belt_slice.as_ref(),
+            prepared.scale,
+        )?;
         let planes = object
             .plan
             .layers
@@ -34,8 +40,8 @@ pub(in crate::project_slice) fn apply_project(
             painting: projection::Painting::Fuzzy,
             cancel,
             source,
-            transform: transform.transform.without_xy_translation(),
-            center: centering::center(source, transform, prepared.scale)?,
+            transform,
+            center,
             planes: &planes,
             states: 2,
             scale: prepared.scale,

@@ -1,11 +1,14 @@
-use std::fs;
+use std::{fs, path::Path};
 
 use ares_core::{ConfigOverrides, GenerationMetadata, SlicerContext};
 use serde_json::{Value, json};
 
-use crate::{OrcaRunner, golden, runner::stages};
+use crate::{OrcaRunner, golden, native_wall_clock::result_comparison_bytes, runner::stages};
 
 const ACROSS: &[u8] = include_bytes!("../../../../../../tests/parity/belt-placement/across.3mf");
+const BOTH_PLATES: &[u8] = include_bytes!(
+    "../../../../../../tests/parity/belt-brim-fallback/auto-brim-on-both-plates.3mf"
+);
 const ARGS: [&str; 5] = ["--slice", "1", "--outputdir", "out", "input.3mf"];
 
 #[tokio::test]
@@ -68,6 +71,120 @@ async fn compare(label: &str, input: Vec<u8>) {
     .unwrap_or_else(|error| panic!("public API: {error:?}; {work:?}"));
     golden::compare_ordered_bytes_generator_only(&native, &api)
         .unwrap_or_else(|error| panic!("public API: {error}; {work:?}"));
+}
+
+#[test]
+fn auto_brim_both_plates_arrange_slice_all_matches_native() {
+    let Some((code, files)) = compare_arrange(
+        "auto-brim-both-plates-arrange-slice-all",
+        &["--arrange", "1", "--slice", "0"],
+    ) else {
+        return;
+    };
+    assert_eq!(code, 0);
+    assert_eq!(files, ["plate_1.gcode"]);
+}
+
+#[test]
+fn auto_brim_both_plates_arrange_slice_one_matches_native() {
+    let Some((code, files)) = compare_arrange(
+        "auto-brim-both-plates-arrange-slice-one",
+        &["--arrange", "1", "--slice", "1"],
+    ) else {
+        return;
+    };
+    assert_eq!(code, 0);
+    assert_eq!(files, ["plate_1.gcode"]);
+}
+
+#[test]
+fn auto_brim_both_plates_arrange_slice_two_matches_native() {
+    let Some((code, files)) = compare_arrange(
+        "auto-brim-both-plates-arrange-slice-two",
+        &["--arrange", "1", "--slice", "2"],
+    ) else {
+        return;
+    };
+    assert_eq!(code, 0);
+    assert_eq!(files, ["plate_2.gcode"]);
+}
+
+#[test]
+fn auto_brim_both_plates_arrange_repetitions_two_matches_native() {
+    let Some((code, files)) = compare_arrange(
+        "auto-brim-both-plates-arrange-repetitions",
+        &["--arrange", "1", "--repetitions", "2", "--slice", "0"],
+    ) else {
+        return;
+    };
+    assert_eq!(code, 254);
+    assert!(files.is_empty());
+}
+
+fn compare_arrange(label: &str, extra: &[&str]) -> Option<(i32, Vec<String>)> {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped(
+            "multi-placement belt brim parity requires Native OrcaSlicer",
+        );
+        return None;
+    };
+    let work = runner.work_dir().join(label);
+    let out = work.join("out");
+    fs::create_dir_all(&out).unwrap();
+    fs::write(work.join("input.3mf"), BOTH_PLATES).unwrap();
+    let mut args = extra
+        .iter()
+        .map(|arg| (*arg).to_owned())
+        .collect::<Vec<_>>();
+    args.extend([
+        "--outputdir".to_owned(),
+        "out".to_owned(),
+        "input.3mf".to_owned(),
+    ]);
+    let native = stages::run(runner.bin(), args.clone(), stages::Stage::Slice, &work);
+    let native_code = match native {
+        Ok(()) => 0,
+        Err(error) => error
+            .captured
+            .as_ref()
+            .and_then(|captured| captured.code)
+            .unwrap_or(-1),
+    };
+    let native_dir = work.join("native");
+    fs::rename(&out, &native_dir).unwrap();
+    fs::create_dir(&out).unwrap();
+    let borrowed = args.iter().map(String::as_str).collect::<Vec<_>>();
+    let ares = super::super::run_ares_with_args(&work, &borrowed);
+    assert_eq!(
+        ares.status.code().unwrap_or(-1),
+        native_code,
+        "{work:?}: {}",
+        String::from_utf8_lossy(&ares.stderr)
+    );
+    let report = |dir: &Path| result_comparison_bytes(&fs::read(dir.join("result.json")).unwrap());
+    assert_eq!(report(&native_dir), report(&out), "{work:?}");
+    let files = |dir: &Path| {
+        let mut names = fs::read_dir(dir)
+            .unwrap()
+            .filter_map(|entry| {
+                let path = entry.unwrap().path();
+                (path.extension()? == "gcode")
+                    .then(|| path.file_name().unwrap().to_string_lossy().into_owned())
+            })
+            .collect::<Vec<_>>();
+        names.sort_unstable();
+        names
+    };
+    let native_files = files(&native_dir);
+    assert_eq!(files(&out), native_files, "{work:?}");
+    for name in &native_files {
+        golden::compare_ordered_bytes_generator_only(
+            &fs::read(native_dir.join(name)).unwrap(),
+            &fs::read(out.join(name)).unwrap(),
+        )
+        .unwrap_or_else(|error| panic!("{name}: {error}; {work:?}"));
+    }
+    Some((native_code, native_files))
 }
 
 fn project(slots: usize, brim_type: &str) -> Vec<u8> {

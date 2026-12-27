@@ -1,9 +1,11 @@
 //! Model.cpp1586-1599 / PrintObject.cpp93-130: one coordinate frame per group.
 use crate::{
-    ProjectObject, SliceError,
+    ProjectObject, SliceError, Transform3d,
     geometry::{CoordinateScale, Point},
     project::effective_config::types::ResolvedPrintObjectConfig,
 };
+
+use super::belt::BeltSlice;
 mod rotation;
 
 pub(super) fn center(
@@ -34,5 +36,20 @@ pub(super) fn center(
         scale
             .checked_scale(center[1])
             .ok_or_else(super::raw_intersections::coordinate_error)?,
+    ))
+}
+
+pub(super) fn sliced_frame(
+    source: &ProjectObject,
+    group: &ResolvedPrintObjectConfig,
+    belt_slice: Option<&BeltSlice>,
+    scale: CoordinateScale,
+) -> Result<(Transform3d, Point), SliceError> {
+    if let Some(slice) = belt_slice {
+        return Ok((slice.centered_transform, Point::new(0, 0)));
+    }
+    Ok((
+        group.transform.without_xy_translation(),
+        center(source, group, scale)?,
     ))
 }
