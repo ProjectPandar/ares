@@ -53,6 +53,10 @@ Upstream paths below are relative to `src/` unless noted.
   `--inspect-paint`, and saved-project settings/3MF routes.
 - Preserve existing non-print-option routing, transform/arrange behavior,
   and known refusals.
+- STEP inputs no longer hit the old exit-2 print-option admission error:
+  `--export-3mf`, `--export-settings`, `--export-stl`, and `--info` reach
+  the original's exit-250 unknown-format refusal, while Ares' CAD slicing,
+  arrange, and assemble routes pass the options through to the slicer.
 
 ## Deferred
 
