@@ -70,6 +70,7 @@ impl Plan {
         settings: &ProjectSettings,
         groups: Option<&crate::OrcaInts>,
         layered: Option<LayeredNozzleGroupResult>,
+        gcode_nozzle_map: &crate::OrcaInts,
     ) -> Self {
         use super::super::filament::at;
         let p = &settings.process.print;
@@ -112,10 +113,7 @@ impl Plan {
                     )
                 })
                 .collect(),
-            gcode_nozzle_map: settings
-                .project
-                .gcode
-                .filament_nozzle_map
+            gcode_nozzle_map: gcode_nozzle_map
                 .0
                 .iter()
                 .map(|id| i64::from(id.0))

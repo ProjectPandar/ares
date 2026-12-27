@@ -63,13 +63,20 @@ pub(in crate::project_slice::gcode_emit) fn prepare(
     let first_tool = ordering
         .first_extruder
         .expect("active tower has a first tool");
+    let nozzle_map = traversal
+        .resolved
+        .published_maps
+        .as_ref()
+        .map_or(&settings.project.gcode.filament_nozzle_map, |maps| {
+            &maps.nozzles
+        });
     let group_ids = traversal
         .resolved
         .process_nozzle_assignments
         .as_ref()
-        .map(|_| &settings.project.gcode.filament_nozzle_map);
+        .map(|_| nozzle_map);
     let layered = ordering.layered_group.clone();
-    let mut plan = Plan::new(settings, group_ids, layered);
+    let mut plan = Plan::new(settings, group_ids, layered, nozzle_map);
     let mut used = std::collections::BTreeSet::new();
     let mut current = first_tool;
     let mut nozzle_filaments = std::collections::BTreeMap::new();

@@ -71,6 +71,7 @@ struct UsageBlocks<'a> {
     start_end: u32,
     end_start: u32,
     layered_group: Option<&'a LayeredNozzleGroupResult>,
+    published_nozzle_map: Option<&'a crate::OrcaInts>,
     current_layer_id: usize,
 }
 
@@ -83,16 +84,23 @@ type InsertedLines = BTreeMap<u32, Vec<String>>;
 pub(super) fn inject_to_sink<'a>(
     (lines, line_map): (impl IntoIterator<Item = &'a str>, &[u32]),
     settings: &ProjectSettings,
-    (nozzle_group_result, nozzle_counts, layered_group): (
+    (nozzle_group_result, nozzle_counts, layered_group, published_nozzle_map): (
         &[NozzleGroup],
         &[i64],
         Option<&LayeredNozzleGroupResult>,
+        Option<&crate::OrcaInts>,
     ),
     (gcode, moves): (&[u8], &mut crate::gcode_processor::ChunkedMoves),
     sink: &mut dyn crate::GCodeSink,
 ) -> Result<usize, crate::SliceError> {
-    let blocks =
-        UsageBlocks::build(lines, settings, nozzle_group_result, layered_group).remap(line_map);
+    let blocks = UsageBlocks::build(
+        lines,
+        settings,
+        nozzle_group_result,
+        layered_group,
+        published_nozzle_map,
+    )
+    .remap(line_map);
     // `:2005-2014`: the injector reads a float prefix sum of the per-move times.
     let mut elapsed = 0.0_f32;
     let times = moves
@@ -163,6 +171,7 @@ impl<'a> UsageBlocks<'a> {
         settings: &ProjectSettings,
         nozzle_group_result: &[NozzleGroup],
         layered_group: Option<&'a LayeredNozzleGroupResult>,
+        published_nozzle_map: Option<&'a crate::OrcaInts>,
     ) -> Self {
         let mut blocks = Self {
             filaments: Vec::new(),
@@ -172,6 +181,7 @@ impl<'a> UsageBlocks<'a> {
             start_end: SENTINEL,
             end_start: SENTINEL,
             layered_group,
+            published_nozzle_map,
             current_layer_id: 0,
         };
         for (index, line) in lines.into_iter().enumerate() {
@@ -196,7 +206,7 @@ impl<'a> UsageBlocks<'a> {
                 }
                 None => {
                     let nozzle = super::super::motion::tool_selection::nozzle(
-                        settings,
+                        published_nozzle_map.unwrap_or(&settings.project.gcode.filament_nozzle_map),
                         first.max(0) as usize,
                     ) as i32;
                     (nozzle, parse::extruder_of(nozzle, nozzle_group_result))
@@ -302,9 +312,11 @@ impl<'a> UsageBlocks<'a> {
                         i32::try_from(self.current_layer_id).unwrap_or(i32::MAX),
                     )
                     .map_or(-1, |nozzle| nozzle.group_id as i32),
-                None => {
-                    super::super::motion::tool_selection::nozzle(settings, filament as usize) as i32
-                }
+                None => super::super::motion::tool_selection::nozzle(
+                    self.published_nozzle_map
+                        .unwrap_or(&settings.project.gcode.filament_nozzle_map),
+                    filament as usize,
+                ) as i32,
             }
         } else {
             nozzle

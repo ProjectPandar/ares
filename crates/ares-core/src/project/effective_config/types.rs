@@ -11,6 +11,8 @@ pub(crate) struct BoundedResolvedProjectConfig {
     pub(crate) is_bbl: bool,
     pub(crate) process_nozzle_assignments: Option<Vec<Option<crate::options::ProcessNozzle>>>,
     pub(crate) manual_nozzle_maps: Option<ManualNozzleMaps>,
+    /// Grouping result maps when the config write-back is intentionally skipped.
+    pub(crate) published_maps: Option<ManualNozzleMaps>,
     pub(crate) process_variant_indices: Vec<usize>,
     pub(crate) logical_filament_count: usize,
     pub(crate) shrinkage_z: f64,
@@ -22,7 +24,7 @@ pub(crate) struct BoundedResolvedProjectConfig {
 }
 
 /// GCode.cpp:10900–10919 reads the grouping result, not the saved project maps.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct ManualNozzleMaps {
     pub(crate) extruders: OrcaInts,
     pub(crate) volumes: OrcaInts,

@@ -274,17 +274,8 @@ pub(in crate::project_slice::gcode_emit) fn prefix(
 
 /// `nozzle_id_for_gcode_placeholder` (`GCode.cpp:241-247`) over the static
 /// grouping result, published as global physical IDs in `filament_nozzle_map`.
-pub(in crate::project_slice::gcode_emit) fn nozzle(
-    settings: &crate::ProjectSettings,
-    filament: usize,
-) -> i64 {
-    settings
-        .project
-        .gcode
-        .filament_nozzle_map
-        .0
-        .get(filament)
-        .map_or(-1, |id| i64::from(id.0))
+pub(in crate::project_slice::gcode_emit) fn nozzle(map: &crate::OrcaInts, filament: usize) -> i64 {
+    map.0.get(filament).map_or(-1, |id| i64::from(id.0))
 }
 
 /// Source scanner keeps the last parseable, line-leading prefix result

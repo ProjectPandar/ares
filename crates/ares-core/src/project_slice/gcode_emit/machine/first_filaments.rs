@@ -137,9 +137,14 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
     // GCode.cpp:241–276 and 3421: use the published result, even when the
     // saved map is unchanged or grouping returned no nozzles.
     let manual = traversal.resolved.manual_nozzle_maps.as_ref();
-    let nozzle_map = manual.map_or(&settings.project.gcode.filament_nozzle_map, |maps| {
-        &maps.nozzles
-    });
+    let nozzle_map = traversal
+        .resolved
+        .published_maps
+        .as_ref()
+        .or(manual)
+        .map_or(&settings.project.gcode.filament_nozzle_map, |maps| {
+            &maps.nozzles
+        });
     // GCode.cpp:241-276; Print.cpp:5008-5014: preserve each helper's fallback.
     let extruder = |filament: usize| {
         filament_map

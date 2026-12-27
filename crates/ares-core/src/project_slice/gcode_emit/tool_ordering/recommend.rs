@@ -109,6 +109,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         // Print.cpp:3705–3743 also publishes the print-wide result when
         // sequential manual printing skips write-back.
         nozzle_groups = Some(group.groups);
+        traversal.resolved.published_maps = Some(group.maps.clone());
         traversal.resolved.manual_nozzle_maps = Some(group.maps);
         assignments_published = true;
     }
@@ -117,16 +118,21 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     }
     ordering.layered_group = pass.dynamic_order.map(|order| order.layered);
     traversal.resolved.process_nozzle_assignments = assignments_published.then(|| {
-        let nozzle_map = traversal.resolved.manual_nozzle_maps.as_ref().map_or(
-            &traversal
-                .resolved
-                .views
-                .full
-                .project
-                .gcode
-                .filament_nozzle_map,
-            |maps| &maps.nozzles,
-        );
+        let nozzle_map = traversal
+            .resolved
+            .published_maps
+            .as_ref()
+            .or(traversal.resolved.manual_nozzle_maps.as_ref())
+            .map_or(
+                &traversal
+                    .resolved
+                    .views
+                    .full
+                    .project
+                    .gcode
+                    .filament_nozzle_map,
+                |maps| &maps.nozzles,
+            );
         super::nozzle_group::process_assignments(
             nozzle_map,
             &ordering.nozzle_groups,
@@ -145,6 +151,7 @@ fn apply_automatic(
     result: &mut group_pass::PassResult,
 ) -> Result<crate::options::project_config_views::ProjectConfigViews, SliceError> {
     let traversal = &mut horizontal.predecessor;
+    let sequential_multi_object = sequential && context.objects.len() > 1;
     let config = DynamicPrintConfig::new(&traversal.resolved.views.full)?;
     let (config, dynamic_enabled) = filament_group::update_dynamic_options(
         &traversal.resolved.views.full,
@@ -177,7 +184,7 @@ fn apply_automatic(
             ),
         )?;
         result.scoped_orderings = planned.scoped_orderings;
-        filament_group::apply_planned(
+        filament_group::apply(
             &mut traversal.resolved.filament_variant_checkpoint,
             filament_group::Input {
                 settings: &traversal.resolved.views.full,
@@ -188,7 +195,11 @@ fn apply_automatic(
                 // (OrcaSlicer.cpp:6937–6969, FilamentGroupUtils.cpp:106–155).
                 filaments_by_head: &[],
             },
-            (grouping_layers, geometry, config, planned.order),
+            grouping_layers,
+            geometry,
+            config,
+            Some(planned.order),
+            sequential_multi_object,
         )?
     } else {
         filament_group::apply(
@@ -203,10 +214,13 @@ fn apply_automatic(
             grouping_layers,
             geometry,
             config,
+            None,
+            sequential_multi_object,
         )?
     };
     result.nozzle_groups = Some(applied.groups);
     result.dynamic_order = applied.dynamic;
+    result.published_maps = applied.published_maps;
     Ok(applied.views)
 }
 

@@ -34,6 +34,7 @@ pub(super) struct PassResult {
     pub(super) sequential_dynamic_multi: bool,
     pub(super) manual_group: Option<manual_nozzle::Grouping>,
     pub(super) assignments_published: bool,
+    pub(super) published_maps: Option<crate::project::effective_config::types::ManualNozzleMaps>,
 }
 
 impl PassResult {
@@ -114,6 +115,7 @@ pub(super) fn run(
         sequential_dynamic_multi: false,
         manual_group,
         assignments_published: false,
+        published_maps: None,
     };
     if should_publish(
         current,
@@ -297,6 +299,9 @@ fn publish_maps(
             &mut block,
         )?;
         traversal.config_block = (!block.is_empty()).then_some(block);
+    }
+    if let Some(maps) = result.published_maps.take() {
+        traversal.resolved.published_maps = Some(maps);
     }
     let settings = &traversal.resolved.views.full;
     if let Err((filament_id, filament_type, extruder)) =

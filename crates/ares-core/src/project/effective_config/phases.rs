@@ -277,6 +277,7 @@ fn resolve_with_observer(
         applied_filament_map,
         process_nozzle_assignments: None,
         manual_nozzle_maps: None,
+        published_maps: None,
         process_variant_indices,
         logical_filament_count: first_validated.logical_filament_count,
         shrinkage_z: compensation.1,
