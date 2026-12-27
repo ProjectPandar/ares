@@ -13,6 +13,8 @@ use sublayer_witnesses::wall_islands_at_height;
 mod gradient_curve;
 #[path = "mixed_filament_runtime/per_part_curve.rs"]
 mod per_part_curve;
+#[path = "mixed_filament_runtime/per_part_no_sublayers.rs"]
+mod per_part_no_sublayers;
 #[path = "mixed_filament_runtime_toolchange.rs"]
 mod toolchange;
 

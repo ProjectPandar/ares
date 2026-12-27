@@ -1,4 +1,5 @@
 //! Original collection/copy views for `ToolOrdering.cpp:1585–1755`.
+use super::super::LayerTools;
 use super::{Collection, CollectionId, Object, Region};
 use crate::project_slice::{
     extrusion_islands::PreparedPostExtrusionIslands,
@@ -21,8 +22,9 @@ pub(in crate::project_slice::gcode_emit) fn objects(
     traversal: &PreparedPostClassicTraversal,
     original: &PreparedPostExtrusionIslands,
     support: &[Vec<InstalledSupportLayer>],
-    print_z: f64,
+    layer_tools: &LayerTools,
 ) -> Vec<Object> {
+    let print_z = layer_tools.print_z;
     traversal
         .objects
         .iter()
@@ -60,35 +62,41 @@ pub(in crate::project_slice::gcode_emit) fn objects(
                         let config = &input.options;
                         Region {
                             infill_first: config.is_infill_first.0,
-                            wall_tool: (config.outer_wall_filament_id.0.max(1) - 1) as usize,
-                            sparse_tool: (config.sparse_infill_filament_id.0.max(1) - 1) as usize,
+                            wall_tool: layer_tools.extruder(config.outer_wall_filament_id.0),
+                            sparse_tool: layer_tools.extruder(config.sparse_infill_filament_id.0),
                             infills: Vec::new(),
                             perimeters: Vec::new(),
                         }
                     })
                     .collect::<Vec<_>>();
                 for entry in &collections.infills {
+                    let slot_tool = tool_slot(
+                        layer_tools,
+                        entry.surface_role,
+                        entry.infill,
+                        entry.solid,
+                        &regions[entry.region].options,
+                    );
                     output[entry.region].infills.push(Collection {
                         id: CollectionId::Infill(entry.id),
-                        tool: tool(
-                            entry.surface_role,
-                            entry.infill,
-                            entry.solid,
-                            &regions[entry.region].options,
-                        ),
+                        slot_tool,
+                        tool: layer_tools.resolve_mixed(slot_tool),
                         role: entry.role,
                         volume: entry.volume,
                     });
                 }
                 for entry in &collections.perimeters {
+                    let slot_tool = tool_slot(
+                        layer_tools,
+                        entry.role,
+                        entry.infill,
+                        entry.solid,
+                        &regions[entry.region].options,
+                    );
                     output[entry.region].perimeters.push(Collection {
                         id: CollectionId::Perimeter(entry.id),
-                        tool: tool(
-                            entry.role,
-                            entry.infill,
-                            entry.solid,
-                            &regions[entry.region].options,
-                        ),
+                        slot_tool,
+                        tool: layer_tools.resolve_mixed(slot_tool),
                         role: entry.role,
                         volume: entry.volume,
                     });
@@ -126,7 +134,13 @@ pub(in crate::project_slice::gcode_emit) fn objects(
         .collect()
 }
 
-fn tool(role: ExtrusionRole, infill: bool, solid: bool, region: &RegionOptions) -> usize {
+fn tool_slot(
+    layer_tools: &LayerTools,
+    role: ExtrusionRole,
+    infill: bool,
+    solid: bool,
+    region: &RegionOptions,
+) -> usize {
     let id = if infill {
         if !solid {
             region.sparse_infill_filament_id.0
@@ -142,7 +156,7 @@ fn tool(role: ExtrusionRole, infill: bool, solid: bool, region: &RegionOptions) 
     } else {
         region.outer_wall_filament_id.0
     };
-    (id.max(1) - 1) as usize
+    layer_tools.slot_tool(id)
 }
 
 fn support_volume(entity: &SupportExtrusionEntity, scale: CoordinateScale) -> f64 {

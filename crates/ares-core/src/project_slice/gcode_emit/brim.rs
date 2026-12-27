@@ -8,13 +8,15 @@ use crate::{
     project_slice::perimeters::{
         classic::traversal::PreparedPostClassicTraversal, flow::build_nonbridging_flow,
     },
-    project_slice::support_material::InstalledSupportLayer,
+    project_slice::{
+        gcode_emit::tool_ordering::LayerTools, support_material::InstalledSupportLayer,
+    },
 };
 
 struct BrimInputs<'a> {
     support: &'a [Vec<InstalledSupportLayer>],
     print_extruders: &'a [usize],
-    mixed_resolution: &'a [(usize, usize)],
+    layer_tools: Option<&'a LayerTools>,
 }
 
 impl BrimPlan {
@@ -72,7 +74,7 @@ impl BrimPlan {
                 BrimInputs {
                     support,
                     print_extruders: &print_extruders,
-                    mixed_resolution: schedule.brim_mixed_resolution(index),
+                    layer_tools: schedule.brim_layer_tools(index),
                 },
                 first_layers[index],
                 index,
@@ -110,15 +112,12 @@ impl BrimPlan {
         let BrimInputs {
             support,
             print_extruders,
-            mixed_resolution,
+            layer_tools,
         } = inputs;
-        let Some(owner_filament) = bed_area::owner_filament(
-            traversal,
-            object_index,
-            first_layer_regions,
-            mixed_resolution,
-        )
-        .filter(|id| print_extruders.contains(id)) else {
+        let Some(owner_filament) =
+            bed_area::owner_filament(traversal, object_index, first_layer_regions, layer_tools)
+                .filter(|id| print_extruders.contains(id))
+        else {
             return Ok(None);
         };
         let (resolved, _) = traversal.print_object_config(object_index);

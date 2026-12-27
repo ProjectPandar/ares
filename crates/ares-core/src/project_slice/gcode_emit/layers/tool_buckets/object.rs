@@ -22,14 +22,7 @@ pub(super) fn split<'a>(
     // `LayerTools::extruder` selects the override before membership fallback.
     let tools = &layer_tools.extruders;
     let select_tool = |id: i32| {
-        let logical = layer_tools
-            .extruder_override
-            .unwrap_or_else(|| if id == 0 { 0 } else { (id - 1) as usize });
-        let tool = layer_tools
-            .mixed_resolution
-            .iter()
-            .find_map(|&(slot, physical)| (slot == logical).then_some(physical))
-            .unwrap_or(logical);
+        let tool = layer_tools.extruder(id);
         if tools.contains(&tool)
             || layer_tools
                 .mixed_sublayers
