@@ -272,6 +272,7 @@ jobs:
   parity-official:
     name: parity-official (${{ matrix.shard }}/8)
     needs: build-parity
+    if: "!cancelled() && needs.build-parity.result == 'success'"
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -310,6 +311,7 @@ jobs:
   parity-seeded:
     name: parity-seeded (${{ matrix.shard }}/8)
     needs: build-parity
+    if: "!cancelled() && needs.build-parity.result == 'success'"
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -408,6 +410,7 @@ jobs:
 
   web-streaming:
     needs: web-build
+    if: "!cancelled() && needs.web-build.result == 'success'"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -439,6 +442,7 @@ jobs:
   web-desktop:
     name: web-desktop (${{ matrix.shard }}/4)
     needs: [web-build, build-parity]
+    if: "!cancelled() && needs.web-build.result == 'success' && needs.build-parity.result == 'success'"
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
