@@ -17,6 +17,8 @@ mod cli_thumbnails;
 mod cli_vendor_manifest_errors;
 #[path = "cooling_config_index.rs"]
 mod cooling_config_index;
+#[path = "cooling_role_fan_extruder_index.rs"]
+mod cooling_role_fan_extruder_index;
 #[path = "export_settings_variant_layout.rs"]
 mod export_settings_variant_layout;
 #[path = "filament_overlay_slots.rs"]

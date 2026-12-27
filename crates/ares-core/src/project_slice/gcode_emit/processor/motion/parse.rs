@@ -194,6 +194,19 @@ impl MotionState {
             next[2] - old[2],
             e_delta,
         ];
+        // `GCodeProcessor.cpp:5287-5295`: `std::max<float>(0.0f, |delta|)` ignores
+        // NaN components, so single-axis NaN moves return early before TimeMachine
+        // or MoveRecorder.
+        let mut max_abs_delta = 0.0_f32;
+        for component in delta {
+            let abs = (component as f32).abs();
+            if abs > max_abs_delta {
+                max_abs_delta = abs;
+            }
+        }
+        if max_abs_delta == 0.0 {
+            return None;
+        }
         let sum_squared = delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2];
         let e_only = if sum_squared == 0.0 {
             true
@@ -220,7 +233,7 @@ impl MotionState {
         e_delta: f64,
         e_only: bool,
     ) -> Option<MotionBlock> {
-        if distance <= f64::EPSILON {
+        if distance.is_nan() || distance <= f64::EPSILON {
             return None;
         }
         let has_xy = delta[0] != 0.0 || delta[1] != 0.0;

@@ -69,3 +69,6 @@ mod zero_seam_gap_thick_polyline_clip;
 
 #[path = "sweep_parity/skirt_last_pos_after_toolchange.rs"]
 mod skirt_last_pos_after_toolchange;
+
+#[path = "sweep_parity/processor_role_tag_gating.rs"]
+mod processor_role_tag_gating;

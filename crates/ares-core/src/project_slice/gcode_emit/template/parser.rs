@@ -34,9 +34,23 @@ pub(super) fn parse(template: &str) -> Result<Vec<Node>, String> {
         offset: 0,
     };
     // The skipper runs before the grammar (`ascii_char_skipper_parser`,
-    // `PlaceholderParser.cpp:1963-1975`); skipping here keeps every node
-    // offset in original-template coordinates.
+    // `PlaceholderParser.cpp:2127-2147`); skipping here keeps every node
+    // offset in original-template coordinates and rejects leading non-ASCII7.
     parser.skip_leading_whitespace();
+    if template
+        .as_bytes()
+        .get(parser.offset)
+        .is_some_and(|byte| !byte.is_ascii())
+    {
+        return Err(super::error::report(
+            template,
+            &super::super::expression::ParseFailure::evaluation(
+                0,
+                super::super::lexer::NON_ASCII7_MESSAGE,
+            ),
+            parser.offset,
+        ));
+    }
     let (nodes, terminator) = parser.parse_branch()?;
     match terminator {
         None => Ok(nodes),
