@@ -1,7 +1,7 @@
 use super::ArchiveReplacement;
 use crate::{
-    CliUpwardMachine, ConfigOverrides, GenerationMetadata, LoadSettingsSliceRequest,
-    ProcessedGCode, SliceError, SlicedPlate, SlicerContext,
+    CliUpwardMachine, GenerationMetadata, LoadSettingsSliceRequest, ProcessedGCode, SliceError,
+    SlicedPlate, SlicerContext,
     profiles::{Placement, ProjectPresetRefresh, entry::load_settings::with_load_settings_source},
     project::LoadedProfileProject,
     project_slice::{
@@ -12,11 +12,11 @@ use crate::{
 pub(super) fn slice(
     (input, loaded): (&[u8], Box<LoadedProfileProject>),
     (filename, crate::SavedSlicedReplacement { presets, uptodate }): ArchiveReplacement<'_>,
-    (upward, refresh, plate, overrides): (
+    (upward, refresh, request, report): (
         Option<CliUpwardMachine<'_>>,
         Option<ProjectPresetRefresh<'_>>,
+        &super::DirectProjectSliceRequest<'_>,
         Option<&mut SlicedPlate>,
-        &ConfigOverrides,
     ),
     metadata: GenerationMetadata,
     context: SlicerContext<'_>,
@@ -46,11 +46,11 @@ pub(super) fn slice(
             uptodate,
             settings: presets.settings,
             filaments: presets.filaments,
-            plate: Some(1),
-            overrides,
+            plate: request.plate,
+            overrides: request.overrides,
             placement: Placement::None,
             orient,
-            sliced_plate: plate.unwrap_or(&mut SlicedPlate::default()),
+            sliced_plate: report.unwrap_or(&mut SlicedPlate::default()),
         },
         refresh,
         true,

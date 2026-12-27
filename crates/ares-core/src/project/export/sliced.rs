@@ -270,7 +270,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             (input, Box::new(loaded), archive_config, plate_members),
             GenerationMetadata::default(),
             DirectProjectSliceRequest {
-                plate: Some(1),
+                plate: selected,
                 overrides,
                 system_catalog,
             },

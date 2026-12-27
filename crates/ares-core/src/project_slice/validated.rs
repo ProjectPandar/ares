@@ -303,13 +303,8 @@ pub(crate) fn slice_loaded_project_plate_with_archive(
     let is_bbl = loaded.is_bbl_family_3mf();
     let refresh = refresh.filter(|_| is_bbl);
     if let Some(replacement) = replacement {
-        return replacement::slice(
-            (input, loaded),
-            replacement,
-            (upward, refresh, sliced_plate, request.overrides),
-            metadata,
-            context,
-        );
+        let args = (upward, refresh, &request, sliced_plate);
+        return replacement::slice((input, loaded), replacement, args, metadata, context);
     }
     let config = match (archive_config, refresh) {
         (SavedArchiveConfig::Cli, Some(_)) => SavedArchiveConfig::CliRefreshed,
