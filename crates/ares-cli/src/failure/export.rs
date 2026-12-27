@@ -93,6 +93,15 @@ impl CliFailure {
         )
     }
 
+    pub(crate) fn project_export_empty(output: &Path) -> Self {
+        Self::export_failure(
+            #[cfg(target_os = "linux")]
+            output,
+            (-13, "Failed exporting 3mf files."),
+            format!("Project export to {} failed\n", output.display()),
+        )
+    }
+
     pub(crate) fn stl_export(
         #[cfg(target_os = "linux")] output: &Path,
         error: StlExportFailure,

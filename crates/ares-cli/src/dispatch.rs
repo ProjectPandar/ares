@@ -130,6 +130,7 @@ async fn export_stl_action(
     slice_ran: bool,
 ) -> Result<(), CliFailure> {
     let masked = Masked::take(args);
+    args.selection = masked.selection;
     match action {
         Action::ExportStl => args.export_stl = true,
         Action::ExportStls => args.export_stls = masked.export_stls.clone(),

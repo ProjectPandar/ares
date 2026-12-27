@@ -212,7 +212,17 @@ pub(super) async fn run(
                 overrides: &args.print_overrides,
             };
             let json = if models.is_empty() {
-                ares_core::export_stl_settings(single_input.as_slice(), filename, load_request)
+                ares_core::export_cli_stl_settings(
+                    Vec::new(),
+                    filename,
+                    load_request,
+                    (
+                        placement,
+                        orient,
+                        (args.arrange.allow_rotations, args.arrange.align_to_y_axis),
+                    ),
+                    args.saved_transform.ordered(),
+                )
             } else {
                 ares_core::export_cli_stl_settings(
                     std::mem::take(&mut models),

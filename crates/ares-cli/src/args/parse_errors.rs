@@ -21,6 +21,21 @@ pub(super) fn exit(error: clap::Error) -> ! {
     error.exit()
 }
 
+pub(crate) fn is_value_error(error: &clap::Error) -> bool {
+    matches!(
+        error.kind(),
+        ErrorKind::InvalidValue | ErrorKind::ValueValidation
+    )
+}
+
+pub(crate) fn report_unknown_option(token: &str) -> ! {
+    report(&format!("Invalid option --{token}"));
+}
+
+pub(crate) fn report_missing_value(token: &str) -> ! {
+    report(&format!("Need values for option --{token}"));
+}
+
 pub(crate) fn report_invalid_value(token: &str) -> ! {
     report(&format!("Invalid value for option --{token}"));
 }
@@ -57,16 +72,8 @@ fn direct_message(error: &clap::Error) -> Option<String> {
         ErrorKind::UnknownArgument => {
             option_token_from_error(error).map(|token| format!("Invalid option --{token}"))
         }
-        ErrorKind::InvalidValue => option_token_from_error(error).map(|token| {
-            let missing = error
-                .get(ContextKind::InvalidValue)
-                .is_none_or(|value| value.to_string().is_empty());
-            if missing {
-                format!("Need values for option --{token}")
-            } else {
-                format!("Invalid value for option --{token}")
-            }
-        }),
+        ErrorKind::InvalidValue => option_token_from_error(error)
+            .map(|token| format!("Invalid value for option --{token}")),
         ErrorKind::ValueValidation => option_token_from_error(error)
             .map(|token| format!("Invalid value for option --{token}")),
         _ => None,

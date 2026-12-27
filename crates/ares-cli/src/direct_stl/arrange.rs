@@ -21,15 +21,12 @@ fn parse_mode(value: &str) -> Result<ArrangeMode, String> {
 #[derive(clap::Args)]
 pub(crate) struct DirectArrangeArgs {
     /// Arrangement: 0 disables, 1 forces, other integer values use the default behavior.
-    #[arg(long, allow_hyphen_values = true, value_parser = parse_mode)]
+    #[arg(long, value_parser = parse_mode)]
     arrange: Option<ArrangeMode>,
     /// Allow rotation when arranging STL inputs with loaded presets.
     #[arg(
         long,
         action = clap::ArgAction::Set,
-        num_args = 0..=1,
-        require_equals = true,
-        default_missing_value = "true",
         default_value_t = false,
         overrides_with = "allow_rotations",
         value_parser = crate::args::parse_cli_bool,
@@ -39,9 +36,6 @@ pub(crate) struct DirectArrangeArgs {
     #[arg(
         long,
         action = clap::ArgAction::Set,
-        num_args = 0..=1,
-        require_equals = true,
-        default_missing_value = "true",
         overrides_with = "align_to_y_axis",
         value_parser = crate::args::parse_cli_bool,
     )]
@@ -50,9 +44,6 @@ pub(crate) struct DirectArrangeArgs {
     #[arg(
         long,
         action = clap::ArgAction::Set,
-        num_args = 0..=1,
-        require_equals = true,
-        default_missing_value = "true",
         default_value_t = false,
         overrides_with = "avoid_extrusion_cali_region",
         value_parser = crate::args::parse_cli_bool,
@@ -61,9 +52,6 @@ pub(crate) struct DirectArrangeArgs {
     /// Allow different filament colors on one plate when arranging.
     #[arg(
         long,
-        num_args = 0..=1,
-        require_equals = true,
-        default_missing_value = "true",
         action = clap::ArgAction::Set,
         overrides_with = "allow_multicolor_oneplate",
         value_parser = crate::args::parse_cli_bool,
