@@ -19,3 +19,9 @@
   - Preserving `/` as a division operator outside regex-accepting positions.
 - **Deferred:**
   - No changes to legacy `[var]` bracket expansion or `=~`/`!~` evaluation semantics.
+
+## Template Directive Scanner
+- **Upstream Source Boundary:** `PlaceholderParser.cpp:2174-2182,2501-2502,2516-2526`. `macros` / `if_else_output` scan template text for top-level `{if ...}` / `{elsif ...}` / `{else}` / `{endif}` directives, while every ordinary `{...}` expression is consumed as a whole expression block. Therefore directive keywords or braces inside a string literal of an ordinary placeholder (e.g. `{"{if true}A{endif}"}`, `{"{else}"}`, `{"{endif}"}`) are plain string content, not template directives.
+- **Ares Destination Boundary:** `crates/ares-core/src/project_slice/gcode_emit/template/parser.rs` (`next_directive`). When a `{` does not open a recognized directive (or an inline macro `{if ... then ...}`), the scanner steps over the entire placeholder expression with `brace::find_closing_brace` before continuing the directive search.
+- **Included:** Ordinary `{...}` expressions containing directive-looking text in strings/regex literals pass through as literal expression content; nested braces inside string/regex literals do not split or terminate the surrounding template block.
+- **Deferred:** No changes to `=~`/`!~` evaluation semantics, legacy `[var]` expansion, or unclosed-string diagnostics.
