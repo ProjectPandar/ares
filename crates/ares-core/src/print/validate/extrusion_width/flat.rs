@@ -17,7 +17,7 @@ pub(in crate::print::validate) fn flat_usage(settings: &ProjectSettings) -> Boun
             object: &object,
             regions: std::slice::from_ref(&region),
             object_extruder: None,
-            model_part_extruders: vec![None],
+            volumes: &[],
             layer_range_extruders: Vec::new(),
             has_brim_points: false,
         }],

@@ -173,6 +173,7 @@ fn default_perimeter_spacing(
             &mut extruders,
             region,
             has_brim,
+            settings.filament.gcode.filament_diameter.0.len(),
         );
     }
     for volume in source.volumes().iter().filter(|volume| {

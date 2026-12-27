@@ -118,7 +118,12 @@ impl Exclusion {
         );
         let input = object_usage_input(source, object);
         let mut filaments = Vec::new();
-        append_object_filaments(&mut filaments, &input, false);
+        append_object_filaments(
+            &mut filaments,
+            &input,
+            false,
+            settings.filament.gcode.filament_diameter.0.len(),
+        );
         let extruders: Vec<u32> = filaments.iter().map(|&filament| filament as u32).collect();
         let filaments: Vec<usize> = expand_mixed_filaments(&extruders, &mixed, &components)
             .into_iter()

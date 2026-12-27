@@ -103,7 +103,12 @@ pub(super) fn admits_independent_heads(
             return Ok(false);
         }
         let mut demand = Vec::new();
-        append_object_filaments(&mut demand, &object_usage_input(source, object), false);
+        append_object_filaments(
+            &mut demand,
+            &object_usage_input(source, object),
+            false,
+            resolved.logical_filament_count,
+        );
         let [slot, rest @ ..] = demand.as_slice() else {
             return Ok(false);
         };

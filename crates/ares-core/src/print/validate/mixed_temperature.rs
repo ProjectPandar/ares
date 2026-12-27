@@ -47,7 +47,7 @@ pub(super) fn validate(
             .iter()
             .find_map(|input| {
                 used.clear();
-                append_object_filaments(&mut used, input, has_brim);
+                append_object_filaments(&mut used, input, has_brim, filament_count);
                 let object = input.object;
                 if object.enable_support.0
                     || object.enforce_support_layers.0 > 0

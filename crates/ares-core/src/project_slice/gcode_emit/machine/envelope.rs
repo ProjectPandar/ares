@@ -17,7 +17,9 @@ pub(super) fn append_machine_envelope(
         used_filaments
             .iter()
             .filter_map(|&filament| {
-                let extruder = (filament_map[filament].0 - 1) as usize;
+                let extruder = filament_map
+                    .get(filament)
+                    .map_or(0, |value| (value.0 - 1) as usize);
                 // Legacy Hybrid inventory can omit a used head's pair.
                 // Orca indexes past the vector in that case (GCode.cpp:5457).
                 values.0.get(extruder * 2).map(|value| value.0)
