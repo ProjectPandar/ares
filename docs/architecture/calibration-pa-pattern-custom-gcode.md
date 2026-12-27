@@ -35,14 +35,16 @@ Upstream is OrcaSlicer v2.5.0, `40ecc66f7`. Citations give exact lines.
   from the generator timestamp), including the four `;CUSTOM_GCODE` entries
   and their `M900` payload lines.
 
-**Typed refusal for upstream UB:**
-- `ColorChange` and `ToolChange` items with `extruder < 1` are refused
-  with `SliceError::UnsupportedProjectFeature` on XML load, CLI JSON
-  replacement, and the public plate setter. Upstream indexes
-  `extruder_printing_above[unsigned(extruder - 1)]` for a `ColorChange`
-  (`ToolOrdering.cpp:3317`) and wraps non-positive `ToolChange` ids into
-  zero-based selectors (`Print.cpp:786-795`, `CustomGCode.cpp:103-113`).
-  No shipped project uses such a value.
+**Slicing-only refusal for upstream UB:**
+- Loading, `--info`, and exports accept every signed `extruder` value and
+  any raw custom G-code type integer; the original type number is preserved
+  for re-export.
+- Only slicing the selected plate refuses with
+  `SliceError::UnsupportedProjectFeature`: a `ToolChange` with
+  `extruder < 1` (`Print.cpp:786-795`, `CustomGCode.cpp:103-113`) and a
+  `ColorChange` with `extruder < 1` when the plate mode is not
+  `SingleExtruder` (`ToolOrdering.cpp:3317` short-circuits for
+  `SingleExtruder`).
 - `Custom` items keep any signed `extruder` value, matching the defined
   upstream ignore path (`CustomGCode.cpp:82-85`, `GCode.cpp:5721-5722`).
 
