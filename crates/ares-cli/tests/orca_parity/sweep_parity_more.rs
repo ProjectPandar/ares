@@ -84,3 +84,6 @@ mod support_concentric_zero_offset;
 
 #[path = "sweep_parity/avoid_crossing_f32_boundary_distances.rs"]
 mod avoid_crossing_f32_boundary_distances;
+
+#[path = "sweep_parity/spiral_toolchange_double_lift.rs"]
+mod spiral_toolchange_double_lift;
