@@ -7,7 +7,7 @@ use regex::bytes::Regex;
 use zip::{CompressionMethod, ZipArchive};
 
 use super::super::export_3mf::parallel_members::{
-    aligned_parallel_span, is_auxiliary, is_object_model,
+    aligned_parallel_span, is_auxiliary, is_object_model, parallel_span,
 };
 use super::super::export_3mf_model_settings::object_record_permutation;
 
@@ -74,6 +74,14 @@ fn is_plate_gcode(name: &str) -> bool {
                 && !plate.starts_with('0')
                 && plate.bytes().all(|byte| byte.is_ascii_digit())
         })
+}
+
+pub(super) fn sort_object_models(members: &mut [Member]) {
+    let span = parallel_span(
+        members.iter().map(|member| member.name.as_str()),
+        is_object_model,
+    );
+    members[span].sort_unstable_by(|a, b| a.name.cmp(&b.name));
 }
 
 fn sort_parallel_pair(native: &mut [Member], ares: &mut [Member], belongs: fn(&str) -> bool) {
