@@ -269,12 +269,7 @@ fn sanitize_read_file(
     if label.is_empty() {
         return Ok(Vec::new());
     }
-    let ares_core::SanitizedPresetDocument {
-        json: sanitized_json,
-        substitutions,
-        invalid_json_types,
-        invalid_json_array,
-    } = match ares_core::sanitize_preset_document(json) {
+    let sanitized = match ares_core::sanitize_preset_document(json) {
         Ok(sanitized) => sanitized,
         Err(reason) => {
             if let Some(log) = ctx.log.as_deref_mut() {
@@ -284,15 +279,17 @@ fn sanitize_read_file(
         }
     };
     if let Some(log) = ctx.log.as_deref_mut() {
-        for key in invalid_json_types {
+        for key in sanitized.invalid_json_types {
             log.preset_invalid_json_type(label, &key);
         }
-        if let Some(key) = invalid_json_array {
+        if let Some(key) = sanitized.invalid_json_array {
             log.preset_invalid_json_array(label, &key);
         }
     }
-    file.json = sanitized_json;
-    Ok(substitutions)
+    if !sanitized.root_non_object {
+        file.json = sanitized.json;
+    }
+    Ok(sanitized.substitutions)
 }
 
 fn read_files(
@@ -323,7 +320,7 @@ fn read_files(
             .unwrap_or(&file.json)
             .to_owned();
         if !label.is_empty()
-            && let Err(error) = serde_json::from_str::<serde::de::IgnoredAny>(&json)
+            && let Err(error) = ares_core::parse_preset_json(&json)
         {
             if let Some(log) = ctx.log.as_deref_mut() {
                 log.malformed_setting_file(label, &parse_error_reason(&json, &error));

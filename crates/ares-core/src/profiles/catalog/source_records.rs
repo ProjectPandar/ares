@@ -112,7 +112,13 @@ impl LoadedPresetSources {
         };
         let mut parsed = Vec::with_capacity(entries.len());
         for (collection_name, json, identity) in entries {
-            let Ok(mut fields) = last_wins_object(json) else {
+            let Ok(sanitized) = super::super::sanitize_preset_document(json) else {
+                continue;
+            };
+            if sanitized.root_non_object {
+                continue;
+            }
+            let Ok(mut fields) = last_wins_object(&sanitized.json) else {
                 continue;
             };
             fold_inherited_from(&mut fields);
@@ -122,15 +128,7 @@ impl LoadedPresetSources {
                 continue;
             };
             let name = raw.name.unwrap_or_else(|| collection_name.clone());
-            let mut fields = raw.fields;
-            if crate::options::json_deserialize::decode_document_scalar_strings(&mut fields)
-                .is_err()
-            {
-                continue;
-            }
-            // Preset.cpp:1935 loads user presets with EnableSilent substitutions.
-            let _ =
-                crate::options::json_deserialize::normalize_unknown_wire_substitutions(&mut fields);
+            let fields = raw.fields;
             if crate::options::json_deserialize::validate_preset_values(&fields).is_err() {
                 continue;
             }

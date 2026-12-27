@@ -73,3 +73,17 @@ pub use project_refresh::{NativeRefreshFile, NativeRefreshPresets};
 pub(crate) fn without_utf8_bom(input: &[u8]) -> &[u8] {
     input.strip_prefix(b"\xef\xbb\xbf").unwrap_or(input)
 }
+
+/// `Config.cpp:875-918`: `ifs >> j` accepts a UTF-8 BOM and reads one JSON
+/// value, ignoring trailing text after it.
+pub(crate) fn parse_single_json<T: serde::de::DeserializeOwned>(
+    json: &str,
+) -> serde_json::Result<T> {
+    let json = json.strip_prefix('\u{feff}').unwrap_or(json);
+    let mut deserializer = serde_json::Deserializer::from_str(json);
+    T::deserialize(&mut deserializer)
+}
+
+pub fn parse_preset_json(json: &str) -> serde_json::Result<serde_json::Value> {
+    parse_single_json(json)
+}
