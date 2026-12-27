@@ -59,3 +59,6 @@ mod r2_expat;
 
 #[path = "damaged_projects/r11_relationships.rs"]
 mod r11_relationships;
+
+#[path = "damaged_projects/r_audit_residuals.rs"]
+mod r_audit_residuals;
