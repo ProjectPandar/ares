@@ -351,3 +351,6 @@ mod old_plate_grid;
 pub(super) mod safc_reference;
 #[path = "runner/spiral_transition_e_precision.rs"]
 mod spiral_transition_e_precision;
+
+#[path = "runner/validation_edges/mod.rs"]
+mod validation_edges;

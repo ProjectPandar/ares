@@ -53,6 +53,43 @@ pub(crate) fn resolve_bounded_project_config_with_preparation(
     )
 }
 
+/// `PrintConfig.cpp:11402-11457` (`normalize_filament_values_to_variants`):
+/// after `normalize_fdm_1` materializes the nullable retract override under
+/// spiral mode, lay its single value out across `filament_self_index` before
+/// the printer/filament variant materialization reduces the config.
+fn layout_spiral_filament_retract(settings: &mut ProjectSettings) {
+    if !settings.process.print.spiral_mode.0 {
+        return;
+    }
+    let ids = &settings.project.preset.filament_self_index.0;
+    let Some(max) = ids.iter().map(|id| id.0).max() else {
+        return;
+    };
+    if max <= 0 || max as usize >= ids.len() {
+        return;
+    }
+    let filament_count = max as usize;
+    let values = &mut settings
+        .filament
+        .retract_overrides
+        .filament_retract_when_changing_layer;
+    if values.len() != filament_count && values.len() != 1 {
+        return;
+    }
+    let single = values.len() == 1;
+    let source = values.clone();
+    *values = ids
+        .iter()
+        .map(|id| {
+            let index = usize::try_from(id.0 - 1)
+                .ok()
+                .filter(|&index| !single && index < filament_count)
+                .unwrap_or(0);
+            source[index].clone()
+        })
+        .collect();
+}
+
 fn resolve_with_observer(
     project: &Project,
     mut normalized_source: ProjectSettings,
@@ -63,6 +100,7 @@ fn resolve_with_observer(
         &mut normalized_source,
         &project.documents().project_settings_raw,
     );
+    layout_spiral_filament_retract(&mut normalized_source);
     observer.normalize_fdm_1(&normalized_source);
     super::scarf_joint_seam::apply(&mut normalized_source, project.objects());
 
