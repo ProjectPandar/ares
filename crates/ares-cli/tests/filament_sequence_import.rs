@@ -52,7 +52,7 @@ fn filament_sequence_accepts_dynamic_key_and_ignores_unrelated_members() {
 }
 
 #[test]
-fn malformed_sequence_json_and_invalid_array_items_fail_import() {
+fn malformed_sequence_json_and_invalid_array_items_load_non_fatally() {
     for text in [
         "{",
         "",
@@ -60,8 +60,8 @@ fn malformed_sequence_json_and_invalid_array_items_fail_import() {
         r#"{"plate_1":{"sequence":[],"nozzle_sequence":[false]}}"#,
         r#"{"plate_1":{"sequence":[],"nozzle_sequence":[],"optimal_assignment":[null]}}"#,
     ] {
-        let error = load_project(archive_variant(None, Some(text))).unwrap_err();
-        assert!(error.to_string().contains("filament sequences"), "{error}");
+        let project = load_project(archive_variant(None, Some(text))).unwrap();
+        assert!(!project.objects().is_empty(), "{text:?}");
     }
 }
 
