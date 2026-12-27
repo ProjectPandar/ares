@@ -369,9 +369,15 @@ fn export(
         args.diagnostics.embedded_settings_parse_error(reason);
     }
     for artifact in artifacts {
-        let path = dir.join(artifact.filename);
-        // Format/STL.cpp:43–56 ignores the binary writer's failed open.
-        let Ok(mut file) = fs::File::create(&path) else {
+        let path = dir.join(&artifact.filename);
+        // Never open or create a path derived from a name containing a platform
+        // separator; Native's failed open is reported identically.
+        let opened = if artifact.filename.chars().any(std::path::is_separator) {
+            None
+        } else {
+            fs::File::create(&path).ok()
+        };
+        let Some(mut file) = opened else {
             let filename = path.strip_prefix(".").unwrap_or(&path);
             args.diagnostics.error(format_args!(
                 "its_write_stl_binary: Couldn't open {} for writing",
