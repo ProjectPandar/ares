@@ -68,3 +68,20 @@ fn cooling_fan_ramp_uses_float_factor() {
         }),
     );
 }
+
+#[test]
+fn cooling_fan_fractional_speed_repeats_like_native() {
+    check_case(
+        "fractional-speed-repeat",
+        &["CoolingBuffer.cpp:760-890"],
+        json!({
+            "fan_max_speed": ["50.4"],
+            "fan_min_speed": ["33.7"],
+            "fan_cooling_layer_time": ["100"],
+            "slow_down_layer_time": ["20"],
+            "close_fan_the_first_x_layers": ["0"],
+            "gcode_comments": "1",
+            "disable_m73": "0",
+        }),
+    );
+}
