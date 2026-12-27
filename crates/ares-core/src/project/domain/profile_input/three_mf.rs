@@ -300,6 +300,10 @@ impl Project {
         // CLI bed classification reads `printable_area` and `printable_height`
         // from the parsed config (`OrcaSlicer.cpp:4350–4354,4371–4382`),
         // `PrintConfigDef` defaults included.
+        crate::project::load::settings::ensure_filament_maps(
+            &mut merged,
+            &project.documents().project_settings_raw,
+        );
         let resolved =
             crate::options::json_deserialize::with_overrides::
                 deserialize_config_values_ref_with_overrides(merged.as_map(), overrides)

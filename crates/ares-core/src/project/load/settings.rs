@@ -205,6 +205,8 @@ fn resolve_parts(
             })?;
             Ok(())
         })?;
+    let mut materialized_settings_raw = materialized_settings_raw;
+    ensure_filament_maps(&mut materialized_settings_raw, &project_settings_raw);
     let settings = crate::options::json_deserialize::with_overrides::
         deserialize_project_builder_with_overrides(
             materialized_settings_raw.clone().into_object(),
@@ -301,4 +303,43 @@ pub(crate) fn read_embedded_project_settings(
         initialize_bbl_family_defaults(&mut raw);
     }
     Ok(raw)
+}
+
+/// `PresetBundle::set_num_filaments` (`PresetBundle.cpp:4349-4358`): the
+/// project maps follow the saved filament count even when the archive omitted
+/// them, filling each new slot with its registered project default.
+pub(crate) fn ensure_filament_maps(raw: &mut ProjectSettingsRaw, source: &ProjectSettingsRaw) {
+    let count = raw.decoded_vector_len("filament_settings_id");
+    if count == 0 {
+        return;
+    }
+    for (key, fill) in [
+        ("filament_map", "1"),
+        ("filament_nozzle_map", "0"),
+        ("filament_volume_map", "0"),
+    ] {
+        let mut values = if source.contains_key(key) {
+            match raw.get(key) {
+                Some(RawConfigValue::List(values)) => values
+                    .iter()
+                    .filter_map(|value| match value {
+                        RawConfigValue::Text(text) => Some(text.clone()),
+                        RawConfigValue::Number(number) => Some(number.to_string()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>(),
+                Some(RawConfigValue::Text(token)) => token
+                    .split([';', ','])
+                    .map(|value| value.trim().to_owned())
+                    .filter(|value| !value.is_empty())
+                    .collect(),
+                None => Vec::new(),
+                _ => continue,
+            }
+        } else {
+            Vec::new()
+        };
+        values.resize(count, fill.to_owned());
+        raw.insert_strings(key, &values);
+    }
 }

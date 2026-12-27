@@ -14,7 +14,7 @@ mod metadata;
 mod model_settings;
 mod previews;
 mod profile_project;
-mod settings;
+pub(crate) mod settings;
 mod volume_metadata;
 pub(crate) use embedded_presets::is_member;
 pub(crate) use profile_project::LoadedProfileProject;

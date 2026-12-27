@@ -141,15 +141,24 @@ fn parse_enum_vector(raw: &str, key: &str, nullable: bool) -> Value {
                 if nullable && element == "nil" {
                     return Value::Nil;
                 }
-                values
-                    .and_then(|values| values.iter().position(|value| *value == element))
-                    .map_or_else(
-                        || Value::String(element.to_owned()),
-                        |index| Value::Enum {
-                            index: index as i64,
-                            text: element.to_owned(),
-                        },
-                    )
+                if let Some(index) =
+                    values.and_then(|values| values.iter().position(|value| *value == element))
+                {
+                    return Value::Enum {
+                        index: index as i64,
+                        text: element.to_owned(),
+                    };
+                }
+                if let Some((index, text)) = values.and_then(|values| {
+                    let index = element.parse::<usize>().ok()?;
+                    values.get(index).map(|text| (index, (*text).to_owned()))
+                }) {
+                    return Value::Enum {
+                        index: index as i64,
+                        text,
+                    };
+                }
+                Value::String(element.to_owned())
             })
             .collect(),
     )

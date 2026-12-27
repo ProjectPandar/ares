@@ -13,7 +13,7 @@ pub(super) mod variants;
 
 use super::project_refresh::preset::{dirty_keys, strings};
 use crate::{
-    ProfileKind, Project, SliceError, option_definition,
+    ProfileKind, Project, SliceError,
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 pub use collection::{PresetCollectionState, PresetOutcome, PresetRecord};
@@ -253,12 +253,7 @@ pub(super) fn refresh(
         let mut values = if raw.contains_key(key) {
             strings(raw, key)
         } else {
-            vec![
-                option_definition(key)
-                    .expect("registered filament map")
-                    .default_wire_value
-                    .to_owned(),
-            ]
+            Vec::new()
         };
         if values.len() != colours.len() {
             values.resize(colours.len(), fill.to_owned());

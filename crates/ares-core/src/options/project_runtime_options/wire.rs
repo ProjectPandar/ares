@@ -25,8 +25,10 @@ impl Serialize for ProjectRuntimeOptions {
         map.serialize_entry("filament_map", &gcode.filament_map)?;
         map.serialize_entry("filament_map_mode", &gcode.filament_map_mode)?;
         map.serialize_entry("filament_multi_colour", &preset.filament_multi_colour)?;
+        map.serialize_entry("filament_nozzle_map", &gcode.filament_nozzle_map)?;
         map.serialize_entry("filament_self_index", &preset.filament_self_index)?;
         map.serialize_entry("filament_settings_id", &preset.filament_settings_id)?;
+        map.serialize_entry("filament_volume_map", &gcode.filament_volume_map)?;
         map.serialize_entry(
             "first_layer_print_sequence",
             &print.first_layer_print_sequence,
