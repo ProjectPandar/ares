@@ -2,6 +2,8 @@ use super::{
     brim::single_placement, extract_extrusions, matches_reference, native_slice, reference,
 };
 
+#[path = "painted_blocker/enforced.rs"]
+mod enforced;
 #[path = "painted_blocker/grid_brim.rs"]
 mod grid_brim;
 #[path = "painted_blocker/manual_multi_slot.rs"]

@@ -69,8 +69,12 @@ fn nozzle_matrix(
             (0..count)
                 .map(|column| {
                     let value = if use_matrix {
-                        project.flush_volumes_matrix.0[nozzle * stride + row * count + column]
-                            as f32
+                        project
+                            .flush_volumes_matrix
+                            .0
+                            .get(nozzle * stride + row * count + column)
+                            .copied()
+                            .unwrap_or(0.0) as f32
                     } else {
                         settings.process.print.prime_volume.0 as f32
                     };

@@ -11,7 +11,6 @@ use crate::{
         BoundingBox, CoordinateScale, ExPolygon, Point, Polyline, intersection_ex_polygons,
         union_expolygons,
     },
-    project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
     project_slice::{
         belt::EPSILON,
         perimeters::{
@@ -83,75 +82,6 @@ pub(crate) fn has_belt_brim(settings: &ProjectSettings, options: &ObjectOptions)
         && options.raft_layers.0 <= 0
 }
 
-pub(super) fn admits_placements<'a>(
-    settings: &ProjectSettings,
-    slots: usize,
-    two_slot_outer_brim: bool,
-    idle_slot_auto_brim: bool,
-    mut objects: impl Iterator<Item = &'a ResolvedProjectObject> + Clone,
-) -> bool {
-    let mut active = objects
-        .clone()
-        .filter(|owner| has_belt_brim(settings, &owner.object))
-        .peekable();
-    if active.peek().is_none() {
-        return true;
-    }
-    if slots == 1 {
-        // Print.cpp:857-868: a non-tilted belt generates no brim, so
-        // support with a brim setting slices there.
-        if has_tilted_belt(settings) && objects.clone().any(|owner| owner.object.enable_support.0) {
-            return false;
-        }
-        // Preserve outer-only admission when support layers are enforced.
-        return active.all(|owner| owner.object.brim_type == ProcessBrimType::OuterOnly)
-            || !objects.any(|owner| owner.object.enforce_support_layers.0 > 0);
-    }
-    if objects.clone().any(|owner| owner.object.enable_support.0) {
-        return false;
-    }
-    // BeltBrim.cpp:507–595 generates OuterOnly, InnerOnly, OuterAndInner, and AutoBrim uniformly.
-    (two_slot_outer_brim || idle_slot_auto_brim)
-        && objects.all(|owner| {
-            let options = &owner.object;
-            let allowed_type = matches!(
-                options.brim_type,
-                ProcessBrimType::OuterOnly
-                    | ProcessBrimType::OuterAndInner
-                    | ProcessBrimType::InnerOnly
-                    | ProcessBrimType::AutoBrim
-            );
-            allowed_type
-                && options.brim_width.0 > 0.0
-                && has_belt_brim(settings, options)
-                && options.enforce_support_layers.0 == 0
-        })
-}
-
-pub(super) fn admits_support_brim<'a>(
-    resolved: &BoundedResolvedProjectConfig,
-    mut owners: impl Iterator<Item = &'a ResolvedProjectObject>,
-) -> bool {
-    let settings = &resolved.views.full;
-    let printer = &settings.printer.remaining;
-    let Some(first) = owners.next() else {
-        return false;
-    };
-    let admits_owner = |owner: &ResolvedProjectObject| {
-        let options = &owner.object;
-        has_belt_brim(settings, options)
-            && options.brim_width.0 > 0.0
-            && options.enable_support.0
-            && options.enforce_support_layers.0 == 0
-    };
-    // BeltBrim.cpp:391–448 clips each object's brim against all objects' layers
-    // and its own installed support fills regardless of object or slot count.
-    has_tilted_belt(settings)
-        && !printer.enable_belt_purge_tower.0
-        && admits_owner(first)
-        && owners.all(admits_owner)
-}
-
 fn brim_filament(regions: &[RegionOptions]) -> usize {
     // PrintObject::belt_brim_filament uses configured walls, not the layer override.
     regions
@@ -177,8 +107,26 @@ fn generate(
     if !has_belt_brim(full, options) {
         return Ok(None);
     }
+    let layers = object.physical_layers();
+    let filament = brim_filament(&traversal.print_object_config(owner).0.all_regions);
+    let empty_plan = || BeltBrimPlan {
+        filament,
+        by_layer: layers
+            .iter()
+            .map(|layer| Band {
+                print_z: layer.print_z,
+                height: layer.height,
+                paths: Vec::new(),
+                areas: Vec::new(),
+            })
+            .collect(),
+        prologue: Vec::new(),
+    };
+    if layers.is_empty() {
+        return Ok(Some(empty_plan()));
+    }
     let Some(floor) = object.belt_floor() else {
-        return Ok(None);
+        return Ok(Some(empty_plan()));
     };
     let floor_context = BeltFloorContext::new(floor, printer.belt_support_floor_offset.0);
     let frame = Frame {
@@ -187,7 +135,6 @@ fn generate(
     };
     let scale = traversal.scale;
     let scaled = |mm| scale.scaled_delta(mm) as i64;
-    let layers = object.physical_layers();
     let mut contact = Vec::new();
     let mut first_contact = None;
     let mut wall_width = vec![None; layers.len()];
@@ -214,7 +161,7 @@ fn generate(
     }
     let footprint = union_expolygons(&contact, &[])?;
     let Some(footprint_box) = BoundingBox::from_expolygons(&footprint) else {
-        return Ok(None);
+        return Ok(Some(empty_plan()));
     };
     let print = &full.process.print;
     let region = &traversal.print_object_config(owner).0.all_regions[0];
@@ -266,7 +213,7 @@ fn generate(
         };
     }
     let Some(bounds) = BoundingBox::from_expolygons(&region) else {
-        return Ok(None);
+        return Ok(Some(empty_plan()));
     };
     let pitch = ((flow.scaled_spacing(scale) as f64 * frame.stretch().recip()) as i64).max(1);
     let context = bands::Context {
@@ -308,7 +255,6 @@ fn generate(
         }
     }
     prologue.reverse();
-    let filament = brim_filament(&traversal.print_object_config(owner).0.all_regions);
     Ok(Some(BeltBrimPlan {
         filament,
         by_layer,

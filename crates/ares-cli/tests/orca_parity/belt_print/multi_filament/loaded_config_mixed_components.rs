@@ -17,8 +17,8 @@ use serde_json::{Map, Value, json};
 
 use super::{Witness, configure_filaments};
 use crate::object_emission_cases::belt_print::{
-    ARGS, OrcaRunner, compare_project_with_native, project, rejects_project, rewrite_project,
-    run_ares_with_args, stages,
+    ARGS, OrcaRunner, compare_project_with_native, project, rewrite_project, run_ares_with_args,
+    stages,
 };
 
 const STANDARD: &[u8] =
@@ -197,14 +197,14 @@ fn prints_belt_project_with_unmixed_slots() {
 }
 
 #[test]
-fn in_range_belt_components_do_not_admit_mixed_printing() {
+fn in_range_belt_components_slice_like_native() {
     let input = edit_settings(&project(true, false, &[], false), |settings| {
         configure_filaments(settings, 3);
         settings.insert("filament_is_mixed".into(), json!(["0", "0", "1"]));
         settings.insert("filament_mixed_components".into(), json!(["", "", "1,2"]));
         settings.insert("outer_wall_filament_id".into(), json!("3"));
     });
-    rejects_project(Some("materials"), input);
+    compare_project_with_native("in-range-belt-components", input, |_| {});
 }
 
 fn compare_rejection(name: &str, input: &[u8], detail: &str) {
