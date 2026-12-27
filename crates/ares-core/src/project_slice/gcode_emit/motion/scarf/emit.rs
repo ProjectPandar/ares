@@ -31,7 +31,7 @@ pub(in crate::project_slice::gcode_emit::motion) fn segments(
             state.layer_z - f64::from(properties.height) + f64::from(properties.height) * z_ratio;
         let raw_e = extrusion::for_length(
             length,
-            extrusion::effective_flow(properties, &state.options, state.on_first_layer),
+            extrusion::effective_flow_at_emission(properties, state),
             state.options.filament_flow_ratio,
             state.options.filament_area,
         );
