@@ -133,6 +133,7 @@ pub(super) async fn run(
         if selection > 1 {
             Vec::new()
         } else {
+            crate::dispatch::phase::mark_started();
             timer = time_limit::SliceTimer::start(limit);
             let mut progress = pipe.prepare_slice();
             let context = crate::progress_pipe::with_callback(context, &mut progress);
@@ -236,6 +237,7 @@ pub(super) async fn run(
             }
             return Ok(None);
         }
+        crate::dispatch::phase::mark_started();
         let mut progress = pipe.begin_slice();
         let context = crate::progress_pipe::with_callback(context, &mut progress);
         let request = LoadSettingsSliceRequest {

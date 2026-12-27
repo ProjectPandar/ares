@@ -48,6 +48,13 @@ impl CliFailure {
         Self::Legacy(Box::new(io::Error::other(message)))
     }
 
+    pub(crate) fn return_code(&self) -> Option<i32> {
+        match self {
+            Self::Family(failure) => Some(failure.return_code),
+            Self::Legacy(_) => None,
+        }
+    }
+
     /// `CLI_CONFIG_FILE_ERROR`: global configuration admission before plate selection.
     pub(super) fn config_file_error(
         #[cfg(target_os = "linux")] output: &Path,

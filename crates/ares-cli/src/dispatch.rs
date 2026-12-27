@@ -1,6 +1,10 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
+mod masked;
+pub(crate) mod phase;
 mod preflight;
+use masked::Masked;
+use preflight::{invalid, is_saved_3mf, report_path, write_success};
 
 use crate::{
     args::{Action, DirectSliceArgs},
@@ -8,70 +12,6 @@ use crate::{
     first_3mf::Admission,
     positional_warnings::PositionalWarnings,
 };
-
-struct Masked {
-    help: bool,
-    info: bool,
-    inspect_mesh: Option<bool>,
-    inspect_paint: Option<bool>,
-    selection: Option<i32>,
-    export_settings: Option<PathBuf>,
-    export_3mf: Option<PathBuf>,
-    export_stl: bool,
-    export_stls: Option<PathBuf>,
-    export_slicedata: Option<PathBuf>,
-    load_slicedata: Option<PathBuf>,
-}
-
-impl Masked {
-    fn take(args: &mut DirectSliceArgs) -> Self {
-        Self {
-            help: std::mem::replace(&mut args.help, false),
-            info: std::mem::replace(&mut args.info, false),
-            inspect_mesh: args.inspect_mesh.take(),
-            inspect_paint: args.inspect_paint.take(),
-            selection: args.selection.take(),
-            export_settings: args.export_settings.take(),
-            export_3mf: args.export_3mf.take(),
-            export_stl: std::mem::replace(&mut args.export_stl, false),
-            export_stls: args.export_stls.take(),
-            export_slicedata: args.export_slicedata.take(),
-            load_slicedata: args.load_slicedata.take(),
-        }
-    }
-
-    fn restore(self, args: &mut DirectSliceArgs) {
-        args.help = self.help;
-        args.info = self.info;
-        args.inspect_mesh = self.inspect_mesh;
-        args.inspect_paint = self.inspect_paint;
-        args.selection = self.selection;
-        args.export_settings = self.export_settings;
-        args.export_3mf = self.export_3mf;
-        args.export_stl = self.export_stl;
-        args.export_stls = self.export_stls;
-        args.export_slicedata = self.export_slicedata;
-        args.load_slicedata = self.load_slicedata;
-    }
-}
-
-fn report_path(args: &DirectSliceArgs) -> PathBuf {
-    args.outputdir
-        .as_deref()
-        .unwrap_or(Path::new("."))
-        .join("result.json")
-}
-
-fn invalid(args: &DirectSliceArgs, detail: String) -> CliFailure {
-    let report = report_path(args);
-    #[cfg(not(target_os = "linux"))]
-    let _ = &report;
-    CliFailure::invalid_parameters(
-        #[cfg(target_os = "linux")]
-        &report,
-        detail,
-    )
-}
 
 fn conflict_failure(
     args: &mut DirectSliceArgs,
@@ -97,27 +37,6 @@ fn conflict_failure(
     }
 }
 
-fn write_success(args: &DirectSliceArgs, upward: &[String], warnings: &mut PositionalWarnings) {
-    #[cfg(not(target_os = "linux"))]
-    let _ = (args, upward, warnings);
-    #[cfg(target_os = "linux")]
-    crate::result_json::write_action_result(
-        &report_path(args),
-        (0, "Success."),
-        (0, args.strict_enabled()),
-        upward,
-        &warnings.take(),
-    );
-}
-
-fn is_saved_3mf(args: &DirectSliceArgs) -> bool {
-    args.inputs.first().is_some_and(|input| {
-        input
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
-    })
-}
-
 async fn slice_action(
     args: &mut DirectSliceArgs,
     warnings: &mut PositionalWarnings,
@@ -141,7 +60,13 @@ async fn export_settings_action(
     pipe: &crate::progress_pipe::ProgressPipe,
 ) -> Result<(), CliFailure> {
     let destination = args.export_settings.clone().unwrap();
-    if is_saved_3mf(args) {
+    let log = slice_ran.then(|| {
+        std::mem::replace(
+            &mut args.diagnostics,
+            crate::diagnostics::DiagnosticLog::silent(),
+        )
+    });
+    let result = if is_saved_3mf(args) {
         let overrides = crate::preset_sources::take_cli_config_overrides(args)?;
         let input = args.inputs[0].clone();
         let masked = Masked::take(args);
@@ -153,14 +78,19 @@ async fn export_settings_action(
             admission,
         );
         masked.restore(args);
-        return result;
+        result
+    } else {
+        let masked = Masked::take(args);
+        args.export_settings = Some(destination);
+        let result = crate::direct_stl::run(args, warnings, admission, pipe, !slice_ran)
+            .await
+            .map(|_| ());
+        masked.restore(args);
+        result
+    };
+    if let Some(log) = log {
+        args.diagnostics = log;
     }
-    let masked = Masked::take(args);
-    args.export_settings = Some(destination);
-    let result = crate::direct_stl::run(args, warnings, admission, pipe, !slice_ran)
-        .await
-        .map(|_| ());
-    masked.restore(args);
     result
 }
 
@@ -197,6 +127,10 @@ async fn export_3mf_action(
     let result = crate::export_3mf::run_direct(args, &output, warnings, admission, pipe).await;
     masked.restore(args);
     result
+}
+
+fn nonempty_report(current: Vec<String>, report: Vec<String>) -> Vec<String> {
+    if current.is_empty() { report } else { current }
 }
 
 async fn run_actions(
@@ -245,6 +179,20 @@ async fn run_actions(
             && actions.contains(&Action::LoadSlicedata))
         && !(actions.contains(&Action::LoadSlicedata)
             && direct.repetitions.is_some_and(|count| count > 1));
+    let slice_position = actions.iter().position(|action| *action == Action::Slice);
+    let has_front_action = slice_position.is_some_and(|position| {
+        actions[..position].iter().any(|action| {
+            matches!(
+                action,
+                Action::Help
+                    | Action::Info
+                    | Action::ExportSettings
+                    | Action::ExportStl
+                    | Action::ExportStls
+            )
+        })
+    });
+    let pre_run_slice = !defer_slice_to_export_3mf && has_front_action;
     let mut slice_ran = false;
     let mut last_slice: Option<SliceOutcome> = None;
     let mut report_written = false;
@@ -252,7 +200,78 @@ async fn run_actions(
     let mut upward = Vec::new();
     let mut load_seen = false;
     let mut export_seen = false;
+    let mut skip_slice = false;
+    let mut pending_failure = None;
+    if pre_run_slice {
+        phase::reset();
+        match slice_action(&mut direct, warnings, admission, pipe).await {
+            Ok(outcome) => {
+                slice_ran = true;
+                last_slice = outcome;
+                report_written = true;
+                skip_slice = true;
+            }
+            Err(failure) => {
+                if phase::is_pre_loop_failure(&failure) {
+                    return Err(failure);
+                }
+                pending_failure = Some(failure);
+                skip_slice = true;
+            }
+        }
+    }
+    if let Some(failure) = pending_failure {
+        let position = slice_position.expect("slice position exists when pre-running slice");
+        for action in &actions[..position] {
+            match action {
+                Action::Help => crate::args::print_help(),
+                Action::Info => {
+                    let report =
+                        crate::cli_info::print_info_only(&mut direct, warnings, admission)?;
+                    crate::orientation::seal();
+                    upward = nonempty_report(upward, report);
+                }
+                Action::ExportSettings => {
+                    export_settings_action(&mut direct, warnings, admission, slice_ran, pipe)
+                        .await?;
+                    crate::orientation::seal();
+                }
+                Action::ExportStl | Action::ExportStls => {
+                    export_stl_action(&mut direct, *action, warnings, admission, slice_ran).await?;
+                    crate::orientation::seal();
+                }
+                Action::Uptodate
+                | Action::LoadDefaultFila
+                | Action::MinSave
+                | Action::Mtcpp
+                | Action::Mstpp
+                | Action::NoCheck
+                | Action::Strict
+                | Action::NormativeCheck
+                | Action::Pipe => {}
+                Action::Export3mf
+                | Action::ExportSlicedata
+                | Action::LoadSlicedata
+                | Action::Slice => {}
+                Action::InspectMesh | Action::InspectPaint => unreachable!(),
+            }
+        }
+        return Err(failure);
+    }
+    let mut combined_export_3mf = false;
     for action in actions {
+        if action == Action::Slice && skip_slice {
+            continue;
+        }
+        if defer_slice_to_export_3mf && matches!(action, Action::Slice | Action::Export3mf) {
+            if !combined_export_3mf {
+                export_3mf_action(&mut direct, warnings, admission, pipe).await?;
+                slice_ran = true;
+                report_written = true;
+                combined_export_3mf = true;
+            }
+            continue;
+        }
         match action {
             Action::Help => crate::args::print_help(),
             Action::Info => {
@@ -342,7 +361,22 @@ pub(super) async fn run(
     let pipe = crate::progress_pipe::ProgressPipe::start_project(&direct);
     *admission = crate::first_3mf::admit_direct(&mut direct)?;
     admission.record_warnings(&report, warnings);
-    preflight::loading(&mut direct, &report, warnings)?;
+    let overrides = if admission.project().is_some()
+        && (direct.load_settings.is_some() || direct.load_filaments.is_some())
+    {
+        Some(crate::preset_sources::take_cli_config_overrides(
+            &mut direct,
+        )?)
+    } else {
+        None
+    };
+    preflight::loading(
+        &mut direct,
+        &report,
+        warnings,
+        admission,
+        overrides.as_ref(),
+    )?;
     warnings.seal();
     pipe.loading_finished();
     let saved_slice_all = direct.selection == Some(0)
