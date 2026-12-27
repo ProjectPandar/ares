@@ -178,11 +178,11 @@ impl LineParser {
         rest = &rest[first.len_utf8()..];
         match first {
             'G' => {
-                let (code, tail) = split_int(rest)?;
-                self.parse_g_command(code, tail, buf)?;
                 // Upstream ignores `InvalidArgument` from `parse_int` and
-                // keeps going (invalid G codes are treated as OTHER).
-                let _ = code;
+                // keeps the line as OTHER.
+                if let Some((code, tail)) = split_int(rest) {
+                    self.parse_g_command(code, tail, buf)?;
+                }
             }
             'M' => {
                 // Ignore the rest of the M-codes.
