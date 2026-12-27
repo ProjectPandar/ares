@@ -83,7 +83,7 @@
         // (`get_perimeter_spacing_external` averages the perimeter
         // spacing over every object with slices at this print z,
         // `AvoidCrossingPerimeters.cpp:511-529`).
-        let chunk_perimeter_spacing = group::spacing(traversal, group_z);
+        let chunk_perimeter_spacing = group::spacing(traversal, group_z, layer_object);
         // `get_boundary_external` translates every appended hole by its
         // print instance's shift (`AvoidCrossingPerimeters.cpp:1172-1177`),
         // so the external boundary's input is plate-frame while the

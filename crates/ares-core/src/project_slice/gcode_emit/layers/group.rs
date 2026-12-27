@@ -103,30 +103,98 @@ fn layers_at_print_z(
     out
 }
 
-pub(super) fn spacing(traversal: &PreparedPostClassicTraversal, print_z: f64) -> f64 {
-    let mut spacing = 0.0f32;
+pub(super) fn spacing(
+    traversal: &PreparedPostClassicTraversal,
+    print_z: f64,
+    fallback_object: usize,
+) -> f64 {
+    let mut spacing = 0.0_f32;
     let mut count = 0usize;
     for (object_index, index, _) in layers_at_print_z(traversal, print_z) {
         let object = &traversal.objects[object_index];
-        let (sum, regions) = object.perimeter_spacing_sum_count(index);
-        spacing += sum as f32;
+        let (sum, regions) = object.perimeter_spacing_sum_count(index, traversal.scale);
+        spacing += sum;
         count += regions;
     }
     if count > 0 {
         f64::from(spacing / count as f32)
     } else {
-        let diameters = &traversal
-            .resolved
-            .views
-            .full
-            .project
-            .print
-            .nozzle_diameter
-            .0;
-        diameters.iter().map(|d| d.0).sum::<f64>() / diameters.len().max(1) as f64
+        f64::from(default_perimeter_spacing_scaled(traversal, fallback_object))
     }
 }
 
+/// `get_default_perimeter_spacing` (`AvoidCrossingPerimeters.cpp:479-488`):
+/// scaled nozzle-diameter average over this object's used extruders.
+pub(super) fn default_perimeter_spacing_scaled(
+    traversal: &PreparedPostClassicTraversal,
+    object_index: usize,
+) -> f32 {
+    let owner = &traversal.objects[object_index];
+    let (source_object_index, _) = owner
+        .predecessor
+        .predecessor
+        .predecessor
+        .predecessor
+        .object
+        .identity();
+    let resolved = traversal
+        .resolved
+        .objects
+        .iter()
+        .find(|object| object.source_object_index == source_object_index)
+        .expect("traversal object retains its resolved source");
+    let source = &traversal.project.objects()[source_object_index];
+    let has_brim = traversal.resolved.objects.iter().any(|object| {
+        crate::project::effective_config::usage::has_brim(
+            &object.object,
+            traversal.project.objects()[object.source_object_index].has_brim_points(),
+        )
+    });
+    let mut extruders = Vec::with_capacity(resolved.all_regions.len() * 3 + source.volumes().len());
+    for region in &resolved.all_regions {
+        crate::project::effective_config::usage::append_region_filaments(
+            &mut extruders,
+            region,
+            has_brim,
+        );
+    }
+    for volume in source.volumes().iter().filter(|volume| {
+        volume.precise_seam().is_none()
+            && matches!(
+                volume.volume_type(),
+                crate::ProjectVolumeType::ModelPart | crate::ProjectVolumeType::ParameterModifier
+            )
+    }) {
+        let selector = match volume.region_overrides().extruder {
+            Some(selector) if selector.0 != 0 => selector.0,
+            _ => source
+                .region_overrides()
+                .extruder
+                .map_or(1, |value| value.0),
+        };
+        if selector > 0 {
+            extruders.push(selector as usize - 1);
+        }
+    }
+    extruders.sort_unstable();
+    extruders.dedup();
+    let nozzles = &traversal
+        .resolved
+        .views
+        .full
+        .project
+        .print
+        .nozzle_diameter
+        .0;
+    let total = extruders
+        .iter()
+        .map(|&index| {
+            let diameter = nozzles.get(index).unwrap_or(&nozzles[0]).0;
+            (diameter / traversal.scale.factor()) as f32
+        })
+        .sum::<f32>();
+    total / extruders.len() as f32
+}
 pub(super) fn boundary_slices(
     traversal: &PreparedPostClassicTraversal,
     entries: &[LayerToPrint],
@@ -182,20 +250,20 @@ pub(super) fn origin_boundary(
     let layer_spacing = entries
         .iter()
         .find_map(|entry| {
-            entry.object_layer.map(|index| {
-                traversal.objects[entry.object_index]
-                    .perimeter_spacing(index)
-                    .unwrap_or_default()
+            entry.object_layer.and_then(|index| {
+                traversal.objects[entry.object_index].perimeter_spacing(index, traversal.scale)
             })
         })
-        .unwrap_or_default();
+        .unwrap_or_else(|| {
+            default_perimeter_spacing_scaled(
+                traversal,
+                entries.first().map_or(0, |entry| entry.object_index),
+            )
+        });
     super::super::motion::OriginBoundary {
         slices: std::rc::Rc::clone(slices),
         chunk_spacing,
-        router_spacing: traversal
-            .scale
-            .checked_scale(f64::from(layer_spacing))
-            .map_or(0.0, |spacing| spacing as f32),
+        router_spacing: layer_spacing,
         scale: traversal.scale,
     }
 }

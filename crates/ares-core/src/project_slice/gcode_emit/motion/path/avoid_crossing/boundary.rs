@@ -44,15 +44,12 @@ impl Boundary {
     /// radius so endpoint-leaving travels stay inside the grid.
     pub(in crate::project_slice::gcode_emit) fn build_external(
         chunk_slices: &[ExPolygon],
-        perimeter_spacing_mm: f64,
+        scaled_spacing_mm: f64,
         scale: CoordinateScale,
         endpoints: [Point; 2],
     ) -> Result<BuildResult, ClipperError> {
         let unit = |millimetres: f64| scale.checked_scale(millimetres);
-        let Some(scaled_spacing) = unit(perimeter_spacing_mm) else {
-            return Ok(BuildResult::Unavailable);
-        };
-        let scaled_spacing = scaled_spacing as f32;
+        let scaled_spacing = scaled_spacing_mm as f32;
         // CW holes reversed to CCW before the positive offset
         // (`polygons_reverse(holes_per_obj)`). Keep the plate/world frame
         // (`AvoidCrossingPerimeters.cpp:1189-1210`) so routing matches
@@ -151,13 +148,8 @@ impl Boundary {
         if geometry.layer_slices.is_empty() || geometry.perimeter_spacing <= 0.0 {
             return Ok(BuildResult::Unavailable);
         }
-        let unit = |millimetres: f64| scale.checked_scale(millimetres);
-        // `Flow::scaled_spacing` truncates before `get_perimeter_spacing`
-        // converts to float; retain scaled units for all boundary radii.
-        let Some(scaled_spacing) = unit(f64::from(geometry.perimeter_spacing)) else {
-            return Ok(BuildResult::Unavailable);
-        };
-        Self::build_with_spacing(geometry, scale, endpoints, scaled_spacing as f32, None)
+        // `get_perimeter_spacing` already returns the scaled float average.
+        Self::build_with_spacing(geometry, scale, endpoints, geometry.perimeter_spacing, None)
     }
 
     pub(super) fn build_with_spacing(

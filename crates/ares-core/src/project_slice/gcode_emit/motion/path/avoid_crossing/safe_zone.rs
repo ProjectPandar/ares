@@ -13,11 +13,9 @@ pub(super) fn build(
     geometry: &AvoidCrossingGeometry<'_>,
     scale: CoordinateScale,
 ) -> Result<Vec<crate::geometry::ExPolygon>, ClipperError> {
+    let _ = scale;
     for coeff in [0.6_f32, 0.5, 0.45] {
-        let Some(inset) = scale.checked_scale(f64::from(geometry.external_perimeter_width * coeff))
-        else {
-            continue;
-        };
+        let inset = (geometry.external_perimeter_width * coeff) as i64;
         let offset = offset_expolygons(
             &geometry
                 .layer_slices

@@ -171,12 +171,7 @@ pub(super) fn route(
     let router_spacing = geometry
         .support_islands
         .and_then(|layer| layer.scaled_default_perimeter_spacing)
-        .or_else(|| {
-            scale
-                .checked_scale(f64::from(geometry.avoid_crossing.perimeter_spacing))
-                .map(|spacing| spacing as f32)
-        })
-        .unwrap_or(0.0);
+        .unwrap_or(geometry.avoid_crossing.perimeter_spacing);
     let path = if use_external {
         let Some(path) = external_path(
             &mut boundary.external,

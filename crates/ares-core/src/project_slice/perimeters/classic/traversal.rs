@@ -226,12 +226,16 @@ impl PostClassicTraversalPrintObject {
             .map(|record| prelude.object.current_slices(record))
     }
 
-    /// Perimeter flow spacing of the record's region in millimetres
-    /// (`get_perimeter_spacing`, `AvoidCrossingPerimeters.cpp:499-512`).
-    pub(in crate::project_slice) fn perimeter_spacing(&self, layer_index: usize) -> Option<f32> {
+    /// Scaled perimeter flow spacing average over non-empty region slices
+    /// (`get_perimeter_spacing`, `AvoidCrossingPerimeters.cpp:514-529`).
+    pub(in crate::project_slice) fn perimeter_spacing(
+        &self,
+        layer_index: usize,
+        scale: crate::geometry::CoordinateScale,
+    ) -> Option<f32> {
         let prelude = &self.predecessor.predecessor.predecessor.predecessor;
-        let mut total = 0.0;
-        let mut count = 0;
+        let mut total = 0.0_f32;
+        let mut count = 0usize;
         for record in prelude
             .object
             .records
@@ -239,22 +243,24 @@ impl PostClassicTraversalPrintObject {
             .skip(layer_index)
             .step_by(self.physical_layers().len())
             .flatten()
+            .filter(|record| !prelude.object.current_surfaces(record).is_empty())
         {
-            total += record.perimeter_flow.spacing;
+            total += record.perimeter_flow.scaled_spacing(scale) as f32;
             count += 1;
         }
         (count != 0).then(|| total / count as f32)
     }
 
-    /// Sum and count of perimeter flow spacing over non-empty regions
-    /// (`LayerRegion::slices` non-empty, `AvoidCrossingPerimeters.cpp:533-551`).
+    /// Scaled spacing sum and non-empty region count for the external
+    /// cross-object average (`AvoidCrossingPerimeters.cpp:531-551`).
     pub(in crate::project_slice) fn perimeter_spacing_sum_count(
         &self,
         layer_index: usize,
-    ) -> (f64, usize) {
+        scale: crate::geometry::CoordinateScale,
+    ) -> (f32, usize) {
         let prelude = &self.predecessor.predecessor.predecessor.predecessor;
-        let mut total = 0.0;
-        let mut count = 0;
+        let mut total = 0.0_f32;
+        let mut count = 0usize;
         for record in prelude
             .object
             .records
@@ -262,24 +268,24 @@ impl PostClassicTraversalPrintObject {
             .skip(layer_index)
             .step_by(self.physical_layers().len())
             .flatten()
-            .filter(|record| !prelude.object.current_slices(record).is_empty())
+            .filter(|record| !prelude.object.current_surfaces(record).is_empty())
         {
-            total += f64::from(record.perimeter_flow.spacing);
+            total += record.perimeter_flow.scaled_spacing(scale) as f32;
             count += 1;
         }
         (total, count)
     }
 
-    /// External perimeter flow width of the record's region in millimetres
-    /// (`get_external_perimeter_width`,
-    /// `AvoidCrossingPerimeters.cpp:531-545`).
+    /// Scaled external-perimeter width average over non-empty region slices
+    /// (`get_external_perimeter_width`, `AvoidCrossingPerimeters.cpp:553-575`).
     pub(in crate::project_slice) fn external_perimeter_width(
         &self,
         layer_index: usize,
+        scale: crate::geometry::CoordinateScale,
     ) -> Option<f32> {
         let prelude = &self.predecessor.predecessor.predecessor.predecessor;
-        let mut total = 0.0;
-        let mut count = 0;
+        let mut total = 0.0_f32;
+        let mut count = 0usize;
         for record in prelude
             .object
             .records
@@ -287,8 +293,9 @@ impl PostClassicTraversalPrintObject {
             .skip(layer_index)
             .step_by(self.physical_layers().len())
             .flatten()
+            .filter(|record| !prelude.object.current_surfaces(record).is_empty())
         {
-            total += record.ext_perimeter_flow.width;
+            total += record.ext_perimeter_flow.scaled_width(scale) as f32;
             count += 1;
         }
         (count != 0).then(|| total / count as f32)
