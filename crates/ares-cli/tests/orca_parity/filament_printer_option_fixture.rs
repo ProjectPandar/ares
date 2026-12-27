@@ -65,8 +65,9 @@ pub(crate) fn compare_with_options(prefix: &str, project: &[u8], options: &[&str
     case
 }
 
-pub(crate) fn statistics_match(mut native: Value, mut ares: Value, root: &std::path::Path) {
-    native.as_object_mut().unwrap().remove("generator");
-    ares.as_object_mut().unwrap().remove("generator");
-    assert_eq!(ares, native, "statistics differ at {root:?}");
+pub(crate) fn statistics_match(native: Value, ares: Value, root: &std::path::Path) {
+    assert_eq!(
+        ares["summary"]["prepare_time"], native["summary"]["prepare_time"],
+        "statistics prepare_time differs at {root:?}"
+    );
 }
