@@ -15,6 +15,9 @@ pub(in crate::project_slice::gcode_emit) enum CollectionId {
 
 pub(super) struct Collection {
     pub(super) id: CollectionId,
+    /// Unresolved tool: override applied, before `mixed_resolution`.
+    pub(super) slot_tool: usize,
+    /// Resolved tool used for assignment-time overridability.
     pub(super) tool: usize,
     pub(super) role: ExtrusionRole,
     pub(super) volume: f64,
@@ -63,7 +66,7 @@ impl WipingExtrusions {
                 .iter()
                 .flatten()
                 .flat_map(|region| region.infills.iter().chain(&region.perimeters))
-                .any(|collection| overridable(collection, object, layer))
+                .any(|collection| overridable_slot(collection, object, layer))
                 || object.flush_support
                     && object
                         .support
@@ -199,7 +202,20 @@ fn normal_tools<'a>(
 }
 
 fn overridable(collection: &Collection, object: &Object, layer: &Layer<'_>) -> bool {
-    !layer.soluble[collection.tool]
+    overridable_at(collection.tool, collection, object, layer)
+}
+
+fn overridable_slot(collection: &Collection, object: &Object, layer: &Layer<'_>) -> bool {
+    overridable_at(collection.slot_tool, collection, object, layer)
+}
+
+fn overridable_at(
+    tool: usize,
+    collection: &Collection,
+    object: &Object,
+    layer: &Layer<'_>,
+) -> bool {
+    !layer.soluble[tool]
         && (object.flush_objects
             || object.flush_infill && collection.role == ExtrusionRole::InternalInfill)
 }

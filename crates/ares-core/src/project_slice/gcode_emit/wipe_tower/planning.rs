@@ -96,7 +96,7 @@ pub(in crate::project_slice::gcode_emit) fn prepare(
         if !tools.has_wipe_tower {
             continue;
         }
-        let objects = wiping::objects(traversal, original, support, tools.print_z);
+        let objects = wiping::objects(traversal, original, support, tools);
         let layer = Layer {
             objects: &objects,
             tools: &tools.extruders,

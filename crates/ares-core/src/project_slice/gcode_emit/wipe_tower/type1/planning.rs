@@ -109,7 +109,7 @@ pub(in crate::project_slice::gcode_emit) fn prepare(
         plan.add(position, (current, current), 0.0, 0.0);
         let plan_layer_idx = plan.layers.len() - 1;
         used.extend(tools.extruders.iter().copied());
-        let objects = wiping::objects(traversal, original, support, tools.print_z);
+        let objects = wiping::objects(traversal, original, support, tools);
         let layer = Layer {
             objects: &objects,
             tools: &tools.extruders,
