@@ -114,11 +114,9 @@ impl ModelSettings {
         input: &[u8],
         svg_files: &BTreeMap<String, Vec<u8>>,
     ) -> Result<Self, SliceError> {
-        let decoded = crate::project::xml::decode_xml_bytes(input).map_err(|error| {
-            SliceError::InvalidInput(format!("invalid project model settings XML: {error}"))
-        })?;
-        let mut settings: Self = deserialize_xml(decoded.as_ref(), XmlRole::ModelSettings)?;
-        let payloads = parametric::parse(decoded.as_ref())?;
+        let normalized = crate::project::xml::normalize_xml(input, XmlRole::ModelSettings)?;
+        let mut settings: Self = deserialize_xml(input, XmlRole::ModelSettings)?;
+        let payloads = parametric::parse(&normalized)?;
         parametric::attach(&mut settings, payloads, svg_files);
         Ok(settings)
     }
@@ -229,32 +227,32 @@ pub(crate) struct Metadata {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default)]
 pub(crate) struct MeshStatistics {
-    #[serde(rename = "@edges_fixed", default, deserialize_with = "deserialize_u32")]
-    pub edges_fixed: u32,
+    #[serde(rename = "@edges_fixed", default, deserialize_with = "deserialize_i32")]
+    pub edges_fixed: i32,
     #[serde(
         rename = "@degenerate_facets",
         default,
-        deserialize_with = "deserialize_u32"
+        deserialize_with = "deserialize_i32"
     )]
-    pub degenerate_facets: u32,
+    pub degenerate_facets: i32,
     #[serde(
         rename = "@facets_removed",
         default,
-        deserialize_with = "deserialize_u32"
+        deserialize_with = "deserialize_i32"
     )]
-    pub facets_removed: u32,
+    pub facets_removed: i32,
     #[serde(
         rename = "@facets_reversed",
         default,
-        deserialize_with = "deserialize_u32"
+        deserialize_with = "deserialize_i32"
     )]
-    pub facets_reversed: u32,
+    pub facets_reversed: i32,
     #[serde(
         rename = "@backwards_edges",
         default,
-        deserialize_with = "deserialize_u32"
+        deserialize_with = "deserialize_i32"
     )]
-    pub backwards_edges: u32,
+    pub backwards_edges: i32,
 }
 
 #[derive(Clone, Debug, PartialEq)]

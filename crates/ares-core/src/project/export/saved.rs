@@ -127,9 +127,8 @@ pub(in crate::project::export) fn from_saved_selection(
         }
     }
     let model_bytes = archive.read(&PackagePath::entry(MODEL.as_bytes())?)?;
-    let decoded = crate::project::xml::decode_xml_bytes(&model_bytes).map_err(invalid)?;
     let doc: ModelDocument =
-        quick_xml::de::from_reader(decoded.as_ref()).map_err(|err| invalid(err.to_string()))?;
+        crate::project::xml::deserialize_xml(&model_bytes, crate::project::xml::XmlRole::Model)?;
     let documents = project.documents();
     let settings = &documents.model_settings.objects;
     let mut synthesized: std::collections::BTreeMap<u32, ObjectSettings> = settings
@@ -210,6 +209,9 @@ pub(in crate::project::export) fn from_saved_selection(
                         full_cli_slice,
                         offset_seeds.contains(&(object.id(), volume.id())),
                     )?;
+                    if !full_cli_slice && let Some(settings) = settings.parts.get(volume_index) {
+                        part.mesh_stat = settings.mesh_stat.clone();
+                    }
                     project_source_provenance(
                         &mut part,
                         source_filename,
