@@ -123,6 +123,14 @@ fn damaged_submodel_relationship_errors_keep_prefix_like_native() {
             "subrels-duplicate-attribute",
             text.replacen("Target=\"/", "Target=\"/x\" Target=\"/", 1),
         ),
+        (
+            "subrels-root-duplicate-attribute",
+            text.replacen("xmlns=\"", "xmlns=\"x\" xmlns=\"", 1),
+        ),
+        (
+            "subrels-root-less-than-attribute",
+            text.replacen("xmlns=\"", "xmlns=\"a < b", 1),
+        ),
     ];
     for (label, mutated) in cases {
         let damaged = replace_members(SEVERAL, &[(SUB_RELS, Some(mutated.into_bytes()))]);
