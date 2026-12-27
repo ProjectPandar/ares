@@ -148,8 +148,10 @@ pub(crate) fn prepare_plain(input: &[u8], filename: &str) -> Result<PreparedPlai
     let relationships = archive
         .read(&PackagePath::entry(b"_rels/.rels")?)
         .map_err(SliceError::model_read)?;
+    let decoded = crate::project::xml::decode_xml_bytes(&relationships)
+        .map_err(|error| SliceError::model_read(invalid(error)))?;
     let relationships: super::super::super::relationships::Relationships =
-        quick_xml::de::from_reader(relationships.as_slice())
+        quick_xml::de::from_reader(decoded.as_ref())
             .map_err(|err| SliceError::model_read(invalid(err.to_string())))?;
     if relationships
         .resolve_required(

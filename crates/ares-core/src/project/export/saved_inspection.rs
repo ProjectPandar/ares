@@ -15,7 +15,8 @@ const ADMITTED: [&[u8]; 4] = [
 pub(super) fn has_painted_triangles(model: &[u8]) -> Result<bool, SliceError> {
     use quick_xml::events::Event;
 
-    let mut reader = quick_xml::Reader::from_reader(model);
+    let decoded = crate::project::xml::decode_xml_bytes(model).map_err(invalid)?;
+    let mut reader = quick_xml::Reader::from_reader(decoded.as_ref());
     loop {
         let element = match reader
             .read_event()

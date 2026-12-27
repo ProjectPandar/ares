@@ -96,7 +96,8 @@ fn extract(input: &[u8]) -> Result<BTreeMap<i32, CustomGCodeInfo>, SliceError> {
     if input.is_empty() {
         return Ok(plates);
     }
-    let Some(root) = read_root(input)? else {
+    let decoded = crate::project::xml::decode_xml_bytes(input).map_err(invalid)?;
+    let Some(root) = read_root(decoded.as_ref())? else {
         return Ok(plates);
     };
     if root

@@ -127,8 +127,10 @@ pub(in crate::project::export) fn from_saved_selection(
         }
     }
     let model_bytes = archive.read(&PackagePath::entry(MODEL.as_bytes())?)?;
-    let doc: ModelDocument = quick_xml::de::from_reader(model_bytes.as_slice())
-        .map_err(|err| invalid(err.to_string()))?;
+    let decoded =
+        crate::project::xml::decode_xml_bytes(&model_bytes).map_err(|error| invalid(error))?;
+    let doc: ModelDocument =
+        quick_xml::de::from_reader(decoded.as_ref()).map_err(|err| invalid(err.to_string()))?;
     let documents = project.documents();
     let settings = &documents.model_settings.objects;
     let mut synthesized: std::collections::BTreeMap<u32, ObjectSettings> = settings

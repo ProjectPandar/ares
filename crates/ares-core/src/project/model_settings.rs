@@ -115,8 +115,11 @@ impl ModelSettings {
         input: &[u8],
         svg_files: &BTreeMap<String, Vec<u8>>,
     ) -> Result<Self, SliceError> {
-        let mut settings: Self = deserialize_xml(input, XmlRole::ModelSettings)?;
-        let payloads = parametric::parse(input)?;
+        let decoded = crate::project::xml::decode_xml_bytes(input).map_err(|error| {
+            SliceError::InvalidInput(format!("invalid project model settings XML: {error}"))
+        })?;
+        let mut settings: Self = deserialize_xml(decoded.as_ref(), XmlRole::ModelSettings)?;
+        let payloads = parametric::parse(decoded.as_ref())?;
         parametric::attach(&mut settings, payloads, svg_files);
         Ok(settings)
     }

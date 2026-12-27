@@ -10,14 +10,15 @@ impl CustomGCodeInfo {
     /// Parses a `--load-custom-gcodes` JSON payload into `CustomGCodeInfo`,
     /// preserving upstream's nlohmann EOF diagnostic on empty input.
     pub fn from_json_bytes(bytes: &[u8]) -> Result<Self, String> {
-        let json: Value = serde_json::from_slice(bytes).map_err(|error| {
-            // nlohmann's stream parser reports the initial EOF at column 1.
-            if bytes.is_empty() {
-                EMPTY_JSON_EOF.to_owned()
-            } else {
-                error.to_string()
-            }
-        })?;
+        let json: Value = serde_json::from_slice(crate::profiles::without_utf8_bom(bytes))
+            .map_err(|error| {
+                // nlohmann's stream parser reports the initial EOF at column 1.
+                if bytes.is_empty() {
+                    EMPTY_JSON_EOF.to_owned()
+                } else {
+                    error.to_string()
+                }
+            })?;
         parse_info(&json).map_err(str::to_owned)
     }
 }

@@ -14,10 +14,12 @@ use super::xml_characters::{is_legal_character, is_xml11_restricted};
 
 mod attribute;
 mod element;
+mod encoding;
 mod ignore;
 mod model;
 mod role;
 
+pub(crate) use encoding::decode as decode_xml_bytes;
 pub(crate) use role::{JsonRole, XmlRole};
 
 const EXPAT_BUFFER_LIMIT: usize = i32::MAX as usize;
@@ -43,7 +45,8 @@ fn deserialize_with_backup_ids<T: DeserializeOwned>(
     role: XmlRole,
     backup_ids: Option<&mut BTreeMap<u32, i32>>,
 ) -> Result<T, SliceError> {
-    let validated = validate_xml(input, role, backup_ids)?;
+    let decoded = decode_xml_bytes(input).map_err(|error| invalid_xml(role, error))?;
+    let validated = validate_xml(decoded.as_ref(), role, backup_ids)?;
     let mut deserializer = quick_xml::de::Deserializer::borrowing(configured_reader(&validated));
     T::deserialize(&mut deserializer).map_err(|error| invalid_xml(role, error))
 }
@@ -52,7 +55,7 @@ pub(crate) fn deserialize_json<T: DeserializeOwned>(
     input: &[u8],
     role: JsonRole,
 ) -> Result<T, SliceError> {
-    serde_json::from_slice(input).map_err(|error| {
+    serde_json::from_slice(crate::profiles::without_utf8_bom(input)).map_err(|error| {
         SliceError::InvalidInput(format!("invalid project {} JSON: {error}", role.name()))
     })
 }
