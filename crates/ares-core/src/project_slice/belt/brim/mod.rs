@@ -107,8 +107,26 @@ fn generate(
     if !has_belt_brim(full, options) {
         return Ok(None);
     }
+    let layers = object.physical_layers();
+    let filament = brim_filament(&traversal.print_object_config(owner).0.all_regions);
+    let empty_plan = || BeltBrimPlan {
+        filament,
+        by_layer: layers
+            .iter()
+            .map(|layer| Band {
+                print_z: layer.print_z,
+                height: layer.height,
+                paths: Vec::new(),
+                areas: Vec::new(),
+            })
+            .collect(),
+        prologue: Vec::new(),
+    };
+    if layers.is_empty() {
+        return Ok(Some(empty_plan()));
+    }
     let Some(floor) = object.belt_floor() else {
-        return Ok(None);
+        return Ok(Some(empty_plan()));
     };
     let floor_context = BeltFloorContext::new(floor, printer.belt_support_floor_offset.0);
     let frame = Frame {
@@ -117,7 +135,6 @@ fn generate(
     };
     let scale = traversal.scale;
     let scaled = |mm| scale.scaled_delta(mm) as i64;
-    let layers = object.physical_layers();
     let mut contact = Vec::new();
     let mut first_contact = None;
     let mut wall_width = vec![None; layers.len()];
@@ -144,7 +161,7 @@ fn generate(
     }
     let footprint = union_expolygons(&contact, &[])?;
     let Some(footprint_box) = BoundingBox::from_expolygons(&footprint) else {
-        return Ok(None);
+        return Ok(Some(empty_plan()));
     };
     let print = &full.process.print;
     let region = &traversal.print_object_config(owner).0.all_regions[0];
@@ -196,7 +213,7 @@ fn generate(
         };
     }
     let Some(bounds) = BoundingBox::from_expolygons(&region) else {
-        return Ok(None);
+        return Ok(Some(empty_plan()));
     };
     let pitch = ((flow.scaled_spacing(scale) as f64 * frame.stretch().recip()) as i64).max(1);
     let context = bands::Context {
@@ -238,7 +255,6 @@ fn generate(
         }
     }
     prologue.reverse();
-    let filament = brim_filament(&traversal.print_object_config(owner).0.all_regions);
     Ok(Some(BeltBrimPlan {
         filament,
         by_layer,
