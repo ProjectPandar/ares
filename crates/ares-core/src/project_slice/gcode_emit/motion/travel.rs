@@ -100,7 +100,11 @@ pub(in crate::project_slice::gcode_emit) fn retract_for_toolchange(
         let suppressed_tail = state.on_first_layer && state.options.bottom_surface_pattern_hilbert;
         wipe_sequence::retract_and_wipe_impl(output, state, cooling_marker, suppressed_tail, true);
         state.extruder.retracted = state.extruder.retracted_amount > 0.0;
-        lift::schedule_for_toolchange(state);
+        if state.spiral_vase {
+            lift::append_spiral_vase_toolchange(output, state);
+        } else {
+            lift::schedule_for_toolchange(state);
+        }
     }
     state.wipe_path.clear();
     state.wipe_start = None;
