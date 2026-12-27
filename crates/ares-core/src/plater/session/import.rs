@@ -24,6 +24,15 @@ impl PlaterSession {
         )?;
         let mut session = Self::hold_import(imported, SessionInput::Model(original));
         session.opened_selection = Some(opened);
+        let volume_types = session
+            .project
+            .settings()
+            .project
+            .gcode
+            .nozzle_volume_type
+            .0
+            .clone();
+        session.seed_nozzle_stats(None, &volume_types);
         session.reload_wipe_tower_positions()?;
         Ok(session)
     }
