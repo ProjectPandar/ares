@@ -131,6 +131,10 @@ fn damaged_submodel_relationship_errors_keep_prefix_like_native() {
             "subrels-root-less-than-attribute",
             text.replacen("xmlns=\"", "xmlns=\"a < b", 1),
         ),
+        (
+            "subrels-malformed-attribute",
+            text.replacen("xmlns=\"", "xmlns=\"x\" =\"x", 1),
+        ),
     ];
     for (label, mutated) in cases {
         let damaged = replace_members(SEVERAL, &[(SUB_RELS, Some(mutated.into_bytes()))]);
