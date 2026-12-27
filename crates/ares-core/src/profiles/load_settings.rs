@@ -66,12 +66,22 @@ fn parse_file(
     file: &LoadSettingsFile<'_>,
     sources: Option<&LoadedPresetSources>,
 ) -> Result<(String, ProfileDocument), SliceError> {
-    let (document, typed) = match metadata::parse(file.json).map_err(|error| {
+    let preset_error = |error: String| {
         SliceError::InvalidPresetFile(crate::PresetFileFailure::Message(format!(
             "Loading setting file \"{}\" failed: {error}",
             file.label
         )))
-    })? {
+    };
+    let sanitized = sanitize::sanitize_preset_document(file.json).map_err(preset_error)?;
+    let raw_fields: std::collections::BTreeMap<
+        String,
+        crate::project::raw_settings::RawConfigValue,
+    > = serde_json::from_str(&sanitized.json).map_err(|error| preset_error(error.to_string()))?;
+    let fields =
+        serde_json::to_value(&raw_fields).map_err(|error| preset_error(error.to_string()))?;
+    let (document, typed) = match metadata::parse_fields(fields, true)
+        .map_err(|error| preset_error(error.to_string()))?
+    {
         metadata::ParsedPreset::Document(document, typed) => (document, typed),
         metadata::ParsedPreset::UnsupportedFrom(from) => {
             return Err(SliceError::UnsupportedPresetSource {
