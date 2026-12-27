@@ -39,6 +39,19 @@
 - `crates/ares-core/src/project_slice/pressure_equalizer/emitter/split.rs`: decel
   interpolation back to `f32`; accel interpolation remains `f64`.
 
+## Output Formatting and Defined Extensions
+
+- `emitter.rs::format_axis` formats `GCodeFormatter::emit_axis` (`GCodeWriter.hpp`):
+  the value is scaled and rounded to an integer first, so any value that rounds to
+  zero emits `0` and never `-0` (central-origin printers hit this on axis endpoints).
+- A custom tool line that selects a non-existent filament (for example `T9` or
+  `T-1`) has no valid cross-section in the upstream port; upstream reads past its
+  filament table. Ares defines that cross-section as `0`, passing the affected lines
+  through without smoothing and without panic or refusal.
+- The volumetric correction comment and time-minute helper comment describe only
+  the behavior implemented: no upper clamp in release builds, and non-finite time
+  values (including NaN) mapped to `i32::MIN`.
+
 ## Included and Deferred Behavior
 
 - **Included**: the `lines.sh` witness matrix (invalid G codes, CRLF, float errors,
