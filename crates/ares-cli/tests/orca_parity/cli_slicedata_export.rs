@@ -17,6 +17,8 @@ const TWO_OBJECT_MULTI_EXTRUDER: &str = "tests/parity/bbl-layer-object-labels/tw
 const TREE_SUPPORT_FIXTURE: &str = "tests/parity/mk4-tree-support-default-short-edge/default.3mf";
 const NORMAL_SUPPORT_FIXTURE: &str = "tests/parity/support-continuity/floating-indep0.3mf";
 const BOTTOM_FLOW_RATIO_FIXTURE: &str = "tests/parity/start-template-filament/file-indexed.3mf";
+const THIN_FILL_CAPTURE_FIXTURE: &str =
+    "tests/parity/staggered-inner-seams/x1c-staggered-inner-seams.3mf";
 
 type ExportCase = (
     &'static str,
@@ -346,4 +348,52 @@ fn slicedata_export_prebaked_bottom_flow_ratio_matches_native() {
             prepare: &["out/cache"],
         },
     );
+}
+
+#[test]
+fn slicedata_export_keeps_unsimplified_thin_fills_like_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = case_root("thin-fills-unsimplified");
+    for side in ["native", "ares"] {
+        let cwd = root.join(side);
+        fs::create_dir_all(cwd.join("out/cache")).unwrap();
+        fs::copy(
+            repo_root().join(THIN_FILL_CAPTURE_FIXTURE),
+            cwd.join("saved.3mf"),
+        )
+        .unwrap();
+    }
+    let args = [
+        "--debug",
+        "0",
+        "--export-slicedata",
+        "out/cache",
+        "--slice",
+        "1",
+        "--outputdir",
+        "out",
+        "saved.3mf",
+    ];
+    let native = run_bin(runner.bin(), &root.join("native"), &args);
+    let ares = run_bin(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        &root.join("ares"),
+        &args,
+    );
+    assert_eq!(native.status.code(), Some(0), "{root:?}");
+    assert_eq!(ares.status.code(), Some(0), "{root:?}");
+    let thin_fills = |side: &str| -> serde_json::Value {
+        let bytes = fs::read(root.join(side).join("out/cache/1/obj_133.json")).unwrap();
+        serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["layers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|layer| layer["layer_regions"].as_array().unwrap().iter())
+            .map(|region| region["thin_fills"].clone())
+            .collect::<Vec<_>>()
+            .into()
+    };
+    assert_eq!(thin_fills("ares"), thin_fills("native"), "{root:?}");
 }

@@ -1,4 +1,8 @@
-use std::{fs, path::Path};
+use std::{
+    fs,
+    io::{Cursor, Read, Write},
+    path::Path,
+};
 
 use super::route_harness::{
     assert_equal_outputs, normalize_result_json, parity_fixture, preset_paths, run_ares, run_native,
@@ -202,6 +206,90 @@ fn malformed_settings_json_parse_error_matches_native() {
             normalize_result_json(&ares.files["result.json"]),
             normalize_result_json(&native.files["result.json"]),
             "settings-json: result.json"
+        );
+    }
+}
+
+fn patched_project_settings(bytes: &[u8]) -> Vec<u8> {
+    let source = parity_fixture("mk4-layer-change/mk4base.3mf");
+    let mut archive = zip::ZipArchive::new(Cursor::new(fs::read(source).unwrap())).unwrap();
+    let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).unwrap();
+        let mut content = Vec::new();
+        entry.read_to_end(&mut content).unwrap();
+        if entry.name() == "Metadata/project_settings.config" {
+            content = bytes.to_vec();
+        }
+        writer
+            .start_file(entry.name(), zip::write::SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(&content).unwrap();
+    }
+    writer.finish().unwrap().into_inner()
+}
+
+#[test]
+fn three_mf_project_settings_accepts_nlohmann_stream_forms() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let source = fs::read(parity_fixture("mk4-layer-change/mk4base.3mf")).unwrap();
+    let mut archive = zip::ZipArchive::new(Cursor::new(&source)).unwrap();
+    let base = {
+        let mut entry = archive.by_name("Metadata/project_settings.config").unwrap();
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).unwrap();
+        bytes
+    };
+    let trimmed = base
+        .strip_suffix(&b"\n"[..])
+        .unwrap_or(&base)
+        .strip_suffix(&b"\r"[..])
+        .unwrap_or(&base);
+    let open = vec![b'['; 100_000];
+    let close = vec![b']'; 100_000];
+    let deep = [
+        &trimmed[..trimmed.len() - 1],
+        &b",\"zzz_deep\":"[..],
+        &open[..],
+        &close[..],
+        &b"}"[..],
+    ]
+    .concat();
+    for (name, payload) in [
+        ("trailing", [trimmed, &b" trailing text"[..]].concat()),
+        ("second-value", [trimmed, &b"\n{\"a\":1}"[..]].concat()),
+        ("nul", [trimmed, &b"\0\0"[..]].concat()),
+        ("bom", [&b"\xef\xbb\xbf"[..], trimmed].concat()),
+        ("deep-closed", deep),
+    ] {
+        let label = format!("three-mf-json-{name}");
+        let (_tmp, n, a) = pair_dirs(name);
+        let project = patched_project_settings(&payload);
+        write_pair(&n, &a, "input.3mf", &project);
+        let argv = [
+            "--debug",
+            "0",
+            "--slice",
+            "0",
+            "--outputdir",
+            "out",
+            "input.3mf",
+        ];
+        let native = run_native(&runner, &n, &argv);
+        let ares = run_ares(&a, None, &argv);
+        assert_eq!(native.code, Some(0), "{label}: native {}", native.stderr);
+        assert_eq!(ares.code, native.code, "{label}: exit code {}", ares.stderr);
+        assert_eq!(
+            normalize_result_json(&ares.files["result.json"]),
+            normalize_result_json(&native.files["result.json"]),
+            "{label}: result.json"
+        );
+        assert_eq!(
+            ares.files.get("out/plate_1.gcode"),
+            native.files.get("out/plate_1.gcode"),
+            "{label}: gcode"
         );
     }
 }
