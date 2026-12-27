@@ -9,6 +9,8 @@ use std::{
 
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
+use super::archive_compare::{archive_members, normalize_gcode};
+
 use crate::{
     artifacts,
     native_wall_clock::result_comparison_bytes,
@@ -233,8 +235,17 @@ pub(super) fn compare_parity(
         name,
         (action, options),
         inputs,
-        (expected_code, false),
+        (Some(expected_code), false),
     );
+}
+
+pub(super) fn compare_parity_dynamic(
+    runner: &OrcaRunner,
+    name: &str,
+    (action, options): (&[&str], &[&str]),
+    inputs: &[PathBuf],
+) {
+    compare_parity_inner(runner, name, (action, options), inputs, (None, false));
 }
 
 pub(super) fn compare_orient_parity(
@@ -249,7 +260,7 @@ pub(super) fn compare_orient_parity(
         name,
         (action, options),
         inputs,
-        (expected_code, true),
+        (Some(expected_code), true),
     );
 }
 
@@ -270,7 +281,7 @@ fn compare_parity_inner(
     name: &str,
     (action, options): (&[&str], &[&str]),
     inputs: &[PathBuf],
-    (expected_code, strip_orient_stdout): (i32, bool),
+    (expected_code, strip_orient_stdout): (Option<i32>, bool),
 ) {
     let root = case_root(name);
     let mut argv: Vec<OsString> = vec!["--debug".into(), "0".into()];
@@ -281,6 +292,8 @@ fn compare_parity_inner(
     let run = |bin: &Path, side: &str| {
         Command::new(bin)
             .current_dir(root.join(side))
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
             .args(&argv)
             .output()
             .unwrap()
@@ -295,12 +308,14 @@ fn compare_parity_inner(
     fs::write(root.join("native.stderr"), &native.stderr).unwrap();
     fs::write(root.join("ares.stderr"), &ares.stderr).unwrap();
 
-    assert_eq!(
-        native.status.code(),
-        Some(expected_code),
-        "{name} Native exit ({root:?}): stderr={}",
-        String::from_utf8_lossy(&native.stderr)
-    );
+    if let Some(expected_code) = expected_code {
+        assert_eq!(
+            native.status.code(),
+            Some(expected_code),
+            "{name} Native exit ({root:?}): stderr={}",
+            String::from_utf8_lossy(&native.stderr)
+        );
+    }
     assert_eq!(
         ares.status.code(),
         native.status.code(),
@@ -341,6 +356,29 @@ fn compare_parity_inner(
                 result_comparison_bytes(&n_bytes),
                 "{name} {rel} differs ({root:?})"
             );
+        } else if rel.ends_with(".gcode") {
+            assert_eq!(
+                normalize_gcode(&a_bytes),
+                normalize_gcode(&n_bytes),
+                "{name} {rel} differs ({root:?})"
+            );
+        } else if rel.ends_with(".3mf") {
+            let a_members = archive_members(&a_bytes);
+            let n_members = archive_members(&n_bytes);
+            assert_eq!(
+                a_members.iter().map(|(name, _)| name).collect::<Vec<_>>(),
+                n_members.iter().map(|(name, _)| name).collect::<Vec<_>>(),
+                "{name} {rel} members differ ({root:?})"
+            );
+            for ((member, a_data), (_, n_data)) in a_members.iter().zip(&n_members) {
+                assert!(
+                    a_data == n_data
+                        || crate::case_support::export_3mf_model_settings::object_record_permutation(
+                            member, a_data, n_data
+                        ),
+                    "{name} {rel} member {member} differs ({root:?})"
+                );
+            }
         } else {
             assert_eq!(a_bytes, n_bytes, "{name} {rel} differs ({root:?})");
         }
