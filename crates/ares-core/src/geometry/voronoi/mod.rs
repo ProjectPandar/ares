@@ -194,6 +194,48 @@ mod tests {
         assert!((&acc - &acc).is_zero());
     }
 
+    #[test]
+    fn extended_int_inline_to_heap_spill_matches_reference() {
+        let huge = ExtendedInt::from(i64::MAX);
+        // Walk across the 6-limb (384-bit) inline-to-heap boundary: sizes 1..10.
+        let mut x = huge.clone();
+        let mut ref_x = vec![i64::MAX as u32, (i64::MAX as u64 >> 32) as u32];
+        for _ in 0..10 {
+            let neg_x = -x.clone();
+            let doubled = &x + &x;
+            let ref_doubled = add_u32(&ref_x, &ref_x);
+            assert_eq!(
+                doubled.p().0.to_bits(),
+                ref_p_u32(&ref_doubled, false).0.to_bits()
+            );
+            assert_eq!(doubled.p().1, ref_p_u32(&ref_doubled, false).1);
+
+            let by_two = x.clone() * 2_i32;
+            assert_eq!(by_two.p().0.to_bits(), doubled.p().0.to_bits());
+            assert_eq!(by_two.p().1, doubled.p().1);
+
+            let by_neg_two = x.clone() * (-2_i32);
+            assert_eq!(
+                by_neg_two.p().0.to_bits(),
+                (-doubled.clone()).p().0.to_bits()
+            );
+            assert_eq!(by_neg_two.p().1, (-doubled).p().1);
+
+            let diff = &(&x + &ExtendedInt::from(7_i32)) - &x;
+            assert_eq!(diff.p(), (7.0, 0));
+            assert!((&x + &neg_x).is_zero());
+
+            let sq = &x * &huge;
+            let ref_sq = mul_u32(&ref_x, &[i64::MAX as u32, (i64::MAX as u64 >> 32) as u32]);
+            let exp_sq = ref_p_u32(&ref_sq, false);
+            assert_eq!(sq.p().0.to_bits(), exp_sq.0.to_bits());
+            assert_eq!(sq.p().1, exp_sq.1);
+            x = sq;
+            ref_x = ref_sq;
+        }
+        assert!(x.size() > 6);
+    }
+
     fn ref_frexp(val: f64) -> (f64, i32) {
         if val == 0.0 || !val.is_finite() {
             return (val, 0);

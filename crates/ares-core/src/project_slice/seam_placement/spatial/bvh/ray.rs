@@ -89,37 +89,42 @@ pub(super) fn exact_near(bounds: Bounds, ray: &Ray, limit: f64) -> Option<f64> {
     (near < limit && far > 0.0).then_some(near)
 }
 
+#[inline(always)]
+fn conservative_axis(span: (f32, f32), ray: &Ray, axis: usize, interval: &mut (f64, f64)) {
+    let (a, b) = if ray.neg_dir[axis] {
+        (f64::from(span.1), f64::from(span.0))
+    } else {
+        (f64::from(span.0), f64::from(span.1))
+    };
+    let inverse = ray.inverse_direction[axis];
+    let axis_near = (a - ray.origin_f64[axis]) * inverse;
+    let axis_far = (b - ray.origin_f64[axis]) * inverse;
+    if axis_near.is_nan() || axis_far.is_nan() {
+        // A zero direction component on a box plane turns 0 * inf into NaN.
+        // Treating the axis as unconstrained can only keep more nodes, so a
+        // triangle whose own box test passes is never rejected here.
+        return;
+    }
+    if axis_near > interval.0 {
+        interval.0 = axis_near;
+    }
+    if axis_far < interval.1 {
+        interval.1 = axis_far;
+    }
+}
+
 #[inline]
 pub(super) fn conservative_near(bounds: Bounds, ray: &Ray, limit: f64) -> Option<f64> {
-    let mut near = f64::NEG_INFINITY;
-    let mut far = f64::INFINITY;
-    for axis in 0..3 {
-        let mut lo = f64::from(bounds.min.axis(axis));
-        let mut hi = f64::from(bounds.max.axis(axis));
-        let inverse = ray.inverse_direction[axis];
-        if inverse < 0.0 {
-            std::mem::swap(&mut lo, &mut hi);
-        }
-        let axis_near = (lo - ray.origin_f64[axis]) * inverse;
-        let axis_far = (hi - ray.origin_f64[axis]) * inverse;
-        if axis_near.is_nan() || axis_far.is_nan() {
-            // A zero direction component on a box plane turns 0 * inf into NaN.
-            // Treating the axis as unconstrained can only keep more nodes, so a
-            // triangle whose own box test passes is never rejected here.
-            continue;
-        }
-        if axis_near > near {
-            near = axis_near;
-        }
-        if axis_far < far {
-            far = axis_far;
-        }
-    }
+    let mut interval = (f64::NEG_INFINITY, f64::INFINITY);
+    conservative_axis((bounds.min.x, bounds.max.x), ray, 0, &mut interval);
+    conservative_axis((bounds.min.y, bounds.max.y), ray, 1, &mut interval);
+    conservative_axis((bounds.min.z, bounds.max.z), ray, 2, &mut interval);
     // Each slab endpoint rounds a subtraction of exact f32 coordinates followed
     // by multiplication by the reciprocal shared with the per-triangle test. Each
     // operation is within one f64 ulp, so the node's endpoint and max/min choice
     // can differ from a contained triangle's by a few ulps of that magnitude.
     // 64 f64::EPSILON dominates both that rounding and the endpoint selection.
+    let (near, far) = interval;
     let margin = 64.0 * f64::EPSILON * near.abs().max(far.abs());
     let lower = near - margin;
     let upper = far + margin;
