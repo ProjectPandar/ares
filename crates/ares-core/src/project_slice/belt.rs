@@ -16,8 +16,6 @@ pub(crate) mod brim;
 pub(super) use active_purge::{align_active_purge_plans, planner_active};
 pub(super) use admission::admit;
 pub(super) mod floor_context;
-mod support_admission;
-mod volume_admission;
 
 fn model_parts(source: &ProjectObject) -> impl Iterator<Item = &ProjectVolume> {
     source.volumes().iter().filter(|volume| {
