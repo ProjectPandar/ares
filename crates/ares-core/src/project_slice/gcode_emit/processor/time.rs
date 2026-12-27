@@ -70,7 +70,8 @@ pub(super) fn minutes(seconds: f64) -> Result<i64, ()> {
     // Upstream `time_in_minutes` (`GCodeProcessor.cpp:1013-1016`) performs the
     // +0.5 offset and the /60 division in f32: int((t + 0.5f) / 60.0f).
     let value = (seconds as f32 + 0.5_f32) / 60.0_f32;
-    // x86 cvttss2si maps out-of-range/non-finite values (including NaN) to i32::MIN.
+    // Non-finite f32 values (including NaN) map to i32::MIN; finite values
+    // truncate toward zero.
     let converted = if value.is_finite() {
         value as i64
     } else {

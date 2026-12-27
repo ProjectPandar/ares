@@ -71,7 +71,11 @@ impl LineParser {
                 let de = new_pos[E] - self.current_pos[E];
                 // volumetric rate = A_filament * F * L_e / L_xyz
                 let len2 = dx * dx + dy * dy + dz * dz;
-                let rate = self.filament_crosssections[self.current_extruder]
+                let rate = self
+                    .filament_crosssections
+                    .get(self.current_extruder)
+                    .copied()
+                    .unwrap_or(0.0)
                     * new_pos[F]
                     * (de * de / len2).sqrt();
                 buf.volumetric_extrusion_rate = rate;

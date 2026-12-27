@@ -95,9 +95,7 @@ impl GCodeLine {
     }
 
     /// `volumetric_correction_avg` (`PressureEqualizer.hpp:132-137`):
-    /// capped to `[0.05, 1.00000001]` (upstream clamps; a bare division
-    /// can exceed 1 when the limited start/end rates average above the
-    /// original — the skirt tie case).
+    /// lower clamp is `0.05` only; there is no upper limit in release builds.
     pub(crate) fn volumetric_correction_avg(&self) -> f32 {
         if self.volumetric_extrusion_rate == 0.0 {
             1.0
