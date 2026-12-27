@@ -9,7 +9,7 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 use crate::{OrcaRunner, presets::VendorProfiles, runner::repo_root};
 
 use super::export_3mf_model_settings::object_record_permutation;
-use parallel_members::{is_object_model, parallel_span};
+use parallel_members::{is_auxiliary, is_object_model, sort_aligned_span};
 #[path = "export_3mf/comparison_tests.rs"]
 mod comparison_tests;
 #[path = "export_3mf/custom_gcodes.rs"]
@@ -317,17 +317,16 @@ pub(super) fn compare_archive_members(
     actual: &[(String, Vec<u8>)],
     path: &Path,
 ) {
-    // bbs_3mf.cpp:7472 writes the object models from a parallel loop, so only
-    // their order within the span is free.
-    let [expected, actual] = [expected, actual].map(|members| {
-        let mut members = members.to_vec();
-        let span = parallel_span(
-            members.iter().map(|(name, _)| name.as_str()),
-            is_object_model,
-        );
-        members[span].sort_unstable_by(|left, right| left.0.cmp(&right.0));
-        members
-    });
+    // bbs_3mf.cpp:7472 writes the object models from a parallel loop and
+    // :9136-9193 lists Auxiliaries through the file system, so only their order
+    // within the verified contiguous spans is free.
+    let mut expected = expected.to_vec();
+    let mut actual = actual.to_vec();
+    for belongs in [is_object_model, is_auxiliary] {
+        sort_aligned_span(&mut expected, &mut actual, belongs, |member| {
+            member.0.as_str()
+        });
+    }
     assert_eq!(
         expected.iter().map(|(name, _)| name).collect::<Vec<_>>(),
         actual.iter().map(|(name, _)| name).collect::<Vec<_>>()
