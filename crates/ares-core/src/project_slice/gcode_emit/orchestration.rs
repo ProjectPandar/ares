@@ -183,7 +183,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         )
     });
     let first_layer_bounds = footprint::first_layer_bounds(&first_layer_hull, traversal.scale);
-    let initial_filaments = machine::first_filaments::resolve(traversal, prepared, &schedule)?;
+    let initial_filaments = machine::first_filaments::resolve(traversal, &schedule)?;
     let nozzle_groups = std::mem::take(&mut schedule.tool_ordering.nozzle_groups);
     let compat_temperatures = initial_filaments.compat_temperatures(traversal);
     let export_config = export_config::build(
@@ -261,7 +261,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         }
     }
     let filtered_layers_start = startup.len();
-    let used_filaments = schedule.tool_ordering.all_extruders().to_vec();
+    let used_filaments = schedule.export_ordering().all_extruders().to_vec();
     let run_adaptive_pa = state::uses_adaptive_pa(traversal);
     let cooling = cooling::CoolingState::from_traversal(traversal, &state, hybrid);
     let fan_mover = layers::fan_mover_gate(traversal);

@@ -115,10 +115,8 @@ pub(super) fn append(
     // (`bbs_3mf.cpp:3554-3560`, `GCode.cpp:5380/5403/5437`
     // `set_origin(unscale(instance.shift))`).
     // `GCode.cpp:3284`: the sequential by-object pass, only without a
-    // wipe tower.
-    let by_object = traversal.resolved.views.full.process.print.print_sequence
-        == crate::ProcessPrintSequence::ByObject
-        && schedule.tower.is_none();
+    // wipe tower; the schedule decides once before the tower moves out.
+    let by_object = schedule.by_object_sequential;
     let Schedule {
         merged,
         print_position,

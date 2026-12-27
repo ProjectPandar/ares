@@ -45,7 +45,11 @@ pub(super) fn hold_temperature(
             add_brim_area(&mut area, brim, &schedule.instances[index], traversal.scale)?;
         }
     }
-    if let Some(tower) = &schedule.tower {
+    if schedule.has_wipe_tower {
+        let tower = schedule
+            .tower
+            .as_ref()
+            .expect("active wipe tower is planned");
         area += tower
             .bottom_polygon(settings, traversal.scale)
             .map_err(|error| {

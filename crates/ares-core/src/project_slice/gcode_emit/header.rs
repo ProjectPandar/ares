@@ -74,7 +74,7 @@ pub(super) fn append_header(
     output.extend_from_slice(format!("; max_z_height: {max_z:.2}\n").as_bytes());
     // `Print.cpp:3670–3696,3813`: sequential headers use slot order; by-layer
     // headers retain the tool ordering, including its priming order.
-    let mut filaments = Cow::Borrowed(schedule.tool_ordering.all_extruders());
+    let mut filaments = Cow::Borrowed(schedule.export_ordering().all_extruders());
     if by_object && !filaments.is_sorted() {
         filaments.to_mut().sort_unstable();
     }

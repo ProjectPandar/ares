@@ -1,9 +1,6 @@
 use crate::{
     ProcessPrintSequence, SliceError,
-    project_slice::{
-        island_print_order::PreparedPostIslandPrintOrder,
-        perimeters::classic::traversal::PreparedPostClassicTraversal,
-    },
+    project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
 };
 
 use super::super::{
@@ -124,7 +121,6 @@ fn filament_heads(
 
 pub(in crate::project_slice::gcode_emit) fn resolve(
     traversal: &PreparedPostClassicTraversal,
-    prepared: &PreparedPostIslandPrintOrder,
     schedule: &Schedule,
 ) -> Result<InitialFilaments, SliceError> {
     let ordering = &schedule.tool_ordering;
@@ -355,13 +351,19 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
             (!no_group_result).then_some(&ordering.nozzle_groups),
             volume_group_ids.into_iter(),
         ),
-        used_extruders: used_mask::resolve(traversal, prepared, schedule)?,
+        used_extruders: used_mask::resolve(traversal, schedule)?,
         // Sequential upstream leaves the global Print tool ordering empty.
         total_toolchanges: match settings.process.print.print_sequence {
             ProcessPrintSequence::ByLayer => schedule.tower.as_ref().map_or_else(
                 || ordering.total_toolchanges(),
                 |tower| tower.tool_changes(),
             ),
+            ProcessPrintSequence::ByObject if schedule.has_wipe_tower => {
+                schedule.tower.as_ref().map_or_else(
+                    || schedule.export_ordering().total_toolchanges(),
+                    |tower| tower.tool_changes(),
+                )
+            }
             ProcessPrintSequence::ByObject => 0,
         },
     })
