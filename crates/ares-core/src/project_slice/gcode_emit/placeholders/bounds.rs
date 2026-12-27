@@ -190,6 +190,18 @@ pub(super) fn insert_adaptive_bed_mesh(config: &mut value::Config) {
 
 fn point_value(config: &value::Config, key: &str) -> Option<[f64; 2]> {
     let value = config.get(key)?;
+    if let Value::String(text) = value {
+        let separator = if text.contains(',') { ',' } else { 'x' };
+        let mut parts = text.split(separator);
+        let x = parts.next()?.trim().parse().ok()?;
+        let y = parts.next()?.trim().parse().ok()?;
+        if parts.next().is_none() {
+            return Some([x, y]);
+        }
+    }
+    if let Value::Point { x, y } = value {
+        return Some([*x, *y]);
+    }
     Some([value.index(0)?.as_number()?, value.index(1)?.as_number()?])
 }
 

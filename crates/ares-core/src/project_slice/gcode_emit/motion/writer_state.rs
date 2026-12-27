@@ -26,10 +26,9 @@ pub(in crate::project_slice::gcode_emit) fn first_layer_hull_placeholder(
     Config::list_entries(
         "first_layer_print_convex_hull",
         hull.iter()
-            .map(|point| {
-                let x = super::format::ostream(point.x() as f64 * scale_factor - xy_offset.0);
-                let y = super::format::ostream(point.y() as f64 * scale_factor - xy_offset.1);
-                Value::String(format!("[{x}, {y}]"))
+            .map(|point| Value::Point {
+                x: point.x() as f64 * scale_factor - xy_offset.0,
+                y: point.y() as f64 * scale_factor - xy_offset.1,
             })
             .collect(),
     )

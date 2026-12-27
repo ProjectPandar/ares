@@ -329,6 +329,7 @@ fn load_project_from_archive(
         settings,
         ProjectDocuments {
             project_settings_raw,
+            source_filename: filename.to_owned(),
             embedded_post_process_nonempty,
             embedded_process_compatible,
             config_substitutions: substitutions,

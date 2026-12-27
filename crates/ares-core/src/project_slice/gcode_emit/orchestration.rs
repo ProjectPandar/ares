@@ -204,7 +204,6 @@ pub(in crate::project_slice) fn emit_to_sink(
         first_layer_bounds,
         first_layer_center,
         initial_filaments,
-        sliced_layer_count,
         tail_layer_count,
     })?;
     state.auto_lift.observe(traversal, context)?;

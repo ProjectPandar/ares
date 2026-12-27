@@ -82,7 +82,7 @@ pub(super) fn static_groups(settings: &ProjectSettings) -> Vec<NozzleGroup> {
 }
 
 // utils.cpp:1784-1791: strict nearest supported diameter; first wins ties.
-pub(super) fn canonical_diameter(diameter: f64) -> f64 {
+pub(in crate::project_slice::gcode_emit) fn canonical_diameter(diameter: f64) -> f64 {
     [0.4, 0.6, 0.8].into_iter().fold(0.2, |closest, candidate| {
         if (candidate - diameter).abs() < (closest - diameter).abs() {
             candidate

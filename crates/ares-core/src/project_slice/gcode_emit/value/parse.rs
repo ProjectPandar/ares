@@ -33,7 +33,9 @@ pub(super) fn parse_value(
         Some(Kind::Float) => return parse_scalar(raw, Scalar::Float),
         Some(Kind::Percent) => return parse_scalar(raw, Scalar::Percent),
         Some(Kind::FloatOrPercent) => return parse_scalar(raw, Scalar::FloatOrPercent),
-        Some(Kind::String | Kind::Enum) => return parse_scalar(raw, Scalar::Text),
+        Some(Kind::String) => return Value::String(unescape_string(raw.trim().trim_matches('"'))),
+        Some(Kind::Enum) => return parse_scalar(raw, Scalar::Text),
+        Some(Kind::Strings) => return parse_strings(raw),
         Some(Kind::Bool) => return untyped_list(raw, Scalar::Bool),
         Some(Kind::Point) => return parse_point_scalar(raw),
         Some(Kind::Points) => return parse_points(raw),
@@ -47,7 +49,6 @@ pub(super) fn parse_value(
         Some(Kind::FloatsOrPercents) => (Scalar::FloatOrPercent, true),
         Some(Kind::Bools) => (Scalar::Bool, false),
         Some(Kind::BoolsNullable) => (Scalar::Bool, true),
-        Some(Kind::Strings) => (Scalar::Text, false),
         Some(Kind::Enums) => return parse_enum_vector(raw, key, false),
         Some(Kind::EnumsNullable) => return parse_enum_vector(raw, key, true),
         _ => return untyped_list(raw, Scalar::Untyped),
@@ -113,7 +114,7 @@ fn parse_scalar(raw: &str, scalar: Scalar) -> Value {
             }
             raw.parse().map_or_else(|_| untyped(raw), Value::Number)
         }
-        Scalar::Text => Value::String(raw.to_owned()),
+        Scalar::Text => Value::String(unescape_string(raw)),
         Scalar::Bool | Scalar::Untyped => untyped(raw),
     }
 }
@@ -202,4 +203,71 @@ fn parse_point(raw: &str) -> Option<(f64, f64)> {
     let x = parts.next()?.trim().parse().ok()?;
     let y = parts.next()?.trim().parse().ok()?;
     parts.next().is_none().then_some((x, y))
+}
+
+fn parse_strings(raw: &str) -> Value {
+    if raw.is_empty() {
+        return Value::List(Vec::new());
+    }
+    let mut values = Vec::new();
+    let mut current = String::new();
+    let mut quoted = false;
+    let mut escaped = false;
+    for character in raw.chars() {
+        if escaped {
+            current.push(character);
+            escaped = false;
+            continue;
+        }
+        match character {
+            '\\' => {
+                current.push(character);
+                escaped = true;
+            }
+            '"' => {
+                current.push(character);
+                quoted = !quoted;
+            }
+            ';' if !quoted => {
+                values.push(Value::String(unescape_token(&current)));
+                current.clear();
+            }
+            _ => current.push(character),
+        }
+    }
+    values.push(Value::String(unescape_token(&current)));
+    Value::List(values)
+}
+
+fn unescape_token(raw: &str) -> String {
+    let raw = raw.trim();
+    let raw = raw
+        .strip_prefix('"')
+        .and_then(|value| value.strip_suffix('"'))
+        .unwrap_or(raw);
+    unescape_string(raw)
+}
+
+fn unescape_string(raw: &str) -> String {
+    let mut output = String::with_capacity(raw.len());
+    let mut chars = raw.chars();
+    while let Some(character) = chars.next() {
+        if character != '\\' {
+            output.push(character);
+            continue;
+        }
+        match chars.next() {
+            Some('n') => output.push('\n'),
+            Some('r') => output.push('\r'),
+            Some('t') => output.push('\t'),
+            Some('\\') => output.push('\\'),
+            Some('"') => output.push('"'),
+            Some(other) => {
+                output.push('\\');
+                output.push(other);
+            }
+            None => output.push('\\'),
+        }
+    }
+    output
 }

@@ -9,7 +9,7 @@ pub(in crate::project_slice::gcode_emit) fn insert_object_placeholders(
     fallback_input_file: Option<&str>,
 ) -> String {
     let mut first_name = None;
-    let mut input_file = None;
+    let mut input_file: Option<String> = None;
     let mut instances = 0_i64;
     let mut scales = Vec::new();
     for object in project.objects() {
@@ -26,12 +26,19 @@ pub(in crate::project_slice::gcode_emit) fn insert_object_placeholders(
         first_name.get_or_insert(object.name());
         if input_file.is_none() {
             let candidate = if object.name().is_empty() {
-                object.source_model_path()
+                let path = object.source_model_path();
+                if !project.documents().source_filename.is_empty()
+                    && (path.is_empty() || path.starts_with("3D/"))
+                {
+                    project.documents().source_filename.as_str()
+                } else {
+                    path
+                }
             } else {
                 object.name()
             };
             if !candidate.is_empty() {
-                input_file = Some(candidate);
+                input_file = Some(candidate.to_owned());
             }
         }
         let [x, y, z] = crate::plater::transformation::scaling_factor(instance.transform())
@@ -45,7 +52,10 @@ pub(in crate::project_slice::gcode_emit) fn insert_object_placeholders(
         "first_object_name",
         Value::String(first_name.unwrap_or_default().to_owned()),
     );
-    let name = input_file.or(fallback_input_file).unwrap_or_default();
+    let name = input_file
+        .as_deref()
+        .or(fallback_input_file)
+        .unwrap_or_default();
     if !name.is_empty() || fallback_input_file.is_some() {
         let file = name.rsplit('/').next().unwrap_or_default();
         let base = file.rsplit_once('.').map_or(file, |(base, _)| base);

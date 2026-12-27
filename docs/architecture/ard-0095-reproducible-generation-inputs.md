@@ -37,6 +37,8 @@ This marker does not change core metadata or template variables.
 `PlaceholderParser::update_timestamp` defines `timestamp`, `year`, `month`,
 `day`, `hour`, `minute`, `second`; it emits no G-code itself. Retain all seven
 variables and explicit core metadata, defaulting to epoch0, with seed0 unchanged.
+The `user` placeholder accepts Native's `unknown` fallback without reading the
+environment (`PlaceholderParser.cpp:143-149`), keeping adapters deterministic.
 Do not rewrite vendor/user templates or suppress their output. Preserve the
 BTT header omission, existing vendor normalization scope and every non-producer
 byte assertion.

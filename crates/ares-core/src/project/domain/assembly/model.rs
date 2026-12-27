@@ -37,6 +37,7 @@ pub(super) fn model(
                 assemble: None,
             },
             project_settings_raw: Default::default(),
+            source_filename: String::new(),
             embedded_post_process_nonempty: false,
             embedded_process_compatible: true,
             config_substitutions: Vec::new(),

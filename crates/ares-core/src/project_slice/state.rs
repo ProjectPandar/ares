@@ -77,6 +77,9 @@ pub(super) fn load_project_source(
             filename,
         ),
     )?;
+    if !filename.is_empty() {
+        project.set_source_filename(filename);
+    }
     if let Some(report) = bed_reduction
         && let Some((old, new)) = project.pending_bed_reduction.take()
     {

@@ -8,7 +8,7 @@ use crate::options::{LegacyAction, collect_config_entries, find_explicit_rule};
 use crate::project::raw_settings::ProjectSettingsRaw;
 use crate::{ProjectSettings, SliceError};
 
-use super::super::value::{Config, Value};
+use super::super::value::Config;
 use super::parse::parse_value;
 
 pub(in crate::project_slice::gcode_emit) fn insert_full_print_config(
@@ -76,15 +76,6 @@ pub(in crate::project_slice::gcode_emit) fn insert_full_print_config(
         );
         config.insert(definition.key, value);
         inserted.insert(definition.key.to_owned());
-    }
-    // Native's full_print_config keeps the registered default slot map (1 per
-    // filament) while print.config() carries the derived 0-based indices.
-    let filament_count = settings.project.gcode.filament_map.0.len();
-    if filament_count > 0 {
-        config.insert(
-            "filament_map_2",
-            Value::List(vec![Value::Integer(1); filament_count]),
-        );
     }
     Ok(())
 }

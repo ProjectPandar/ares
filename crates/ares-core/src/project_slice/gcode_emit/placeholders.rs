@@ -175,7 +175,7 @@ pub(super) fn base_config(
         &mut config,
         first_layer_bounds,
         first_layer_center,
-        traversal.project.plate_origin(),
+        super::motion::writer_xy_offset(traversal)?,
     );
     volumetric::insert_outer_wall_volumetric_speed(&mut config, traversal, non_support)?;
     bounds::insert_adaptive_bed_mesh(&mut config);
@@ -196,6 +196,12 @@ fn insert_runtime_placeholders(
     traversal: &PreparedPostClassicTraversal,
     layer_count: usize,
 ) {
+    config.insert("bbl_bed_temperature_gcode", Value::option_bool(false));
+    config.insert(
+        "bed_temperature_initial_layer_vector",
+        Value::String(String::new()),
+    );
+    config.insert("enable_high_low_temp_mix", Value::option_bool(false));
     for name in [
         "initial_tool",
         "initial_extruder",

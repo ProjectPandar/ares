@@ -19,7 +19,6 @@ pub(super) struct EmitStateInputs<'a> {
     pub(super) first_layer_bounds: Option<footprint::FirstLayerBounds>,
     pub(super) first_layer_center: Option<[f64; 2]>,
     pub(super) initial_filaments: machine::first_filaments::InitialFilaments,
-    pub(super) sliced_layer_count: usize,
     pub(super) tail_layer_count: usize,
 }
 
@@ -37,7 +36,6 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
         first_layer_bounds,
         first_layer_center,
         initial_filaments,
-        sliced_layer_count,
         tail_layer_count,
     } = inputs;
     let non_support = initial_filaments.non_support();
@@ -123,7 +121,7 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
                     in_head_wrap_detect_zone,
                 ),
                 Some(&template_rng),
-                (sliced_layer_count, writer_temperatures, non_support),
+                (tail_layer_count, writer_temperatures, non_support),
             )
         })
         .transpose()?;

@@ -96,6 +96,40 @@ impl InitialFilaments {
 
 /// `ToolOrdering.cpp:1345-1356`: a plan that moves filaments names the head on
 /// each of the ordering's own layers; otherwise the print-wide head applies.
+fn nozzle_diameters_by_nozzle_id(
+    traversal: &PreparedPostClassicTraversal,
+    ordering: &ToolOrdering,
+) -> Vec<f64> {
+    let settings = &traversal.resolved.views.full;
+    let raw = &traversal.project.documents().project_settings_raw;
+    let inventory = crate::options::NozzleInventory::read(raw);
+    let max_counts = crate::project_slice::gcode_emit::tool_ordering::nozzle_count(traversal);
+    let mut diameters = Vec::new();
+    for (extruder, diameter) in settings.project.print.nozzle_diameter.0.iter().enumerate() {
+        let stats = inventory.counts().get(extruder);
+        let count = stats
+            .filter(|counts| !counts.is_empty())
+            .map_or_else(
+                || max_counts.get(extruder).copied().unwrap_or(1),
+                |counts| counts.values().map(|&count| i64::from(count)).sum(),
+            )
+            .max(0) as usize;
+        let canonical =
+            crate::project_slice::gcode_emit::tool_ordering::nozzle_group::canonical_diameter(
+                diameter.0,
+            );
+        diameters.extend(std::iter::repeat_n(canonical, count));
+    }
+    if diameters.is_empty() {
+        diameters = ordering
+            .nozzle_groups
+            .iter()
+            .map(|group| group.diameter)
+            .collect();
+    }
+    diameters
+}
+
 fn filament_heads(
     ordering: &ToolOrdering,
     print_wide: impl Fn(usize) -> i64 + Copy,
@@ -345,17 +379,12 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
         first,
         first_non_support,
         first_non_support_hotends,
-        // GCode.cpp:278-291: admitted retained groups have consecutive IDs in order.
-        nozzle_diameters: ordering
-            .nozzle_groups
-            .iter()
-            .map(|group| group.diameter)
-            .collect(),
+        nozzle_diameters: nozzle_diameters_by_nozzle_id(traversal, ordering),
         nozzle_volume_types: nozzle_volume_types_by_nozzle_id(
             (!no_group_result).then_some(&ordering.nozzle_groups),
             volume_group_ids.into_iter(),
         ),
-        used_extruders: used_mask::resolve(traversal, prepared, schedule)?,
+        used_extruders: used_mask::resolve(traversal, prepared, schedule, initial)?,
         // Sequential upstream leaves the global Print tool ordering empty.
         total_toolchanges: match settings.process.print.print_sequence {
             ProcessPrintSequence::ByLayer => schedule.tower.as_ref().map_or_else(

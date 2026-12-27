@@ -10,6 +10,7 @@ pub(super) fn insert(config: &mut value::Config, metadata: GenerationMetadata) {
             "{year:04}{month:02}{day:02}-{hour:02}{minute:02}{second:02}"
         )),
     );
+    config.insert("user", Value::String("unknown".to_owned()));
     for (name, number) in [
         ("year", i64::from(year)),
         ("month", i64::from(month)),

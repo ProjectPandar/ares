@@ -157,6 +157,7 @@ impl Project {
                     assemble: None,
                 },
                 project_settings_raw: raw,
+                source_filename: String::new(),
                 embedded_post_process_nonempty: false,
                 embedded_process_compatible,
                 config_substitutions: Vec::new(),

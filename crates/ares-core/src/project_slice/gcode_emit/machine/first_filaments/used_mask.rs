@@ -6,6 +6,12 @@ use crate::{
     },
 };
 
+use std::collections::BTreeSet;
+
+use crate::arrangement::imex_zones::{
+    IMEX_PRIMARY_MODE, parse_imex_active_tools, parse_imex_head_filament_map,
+};
+
 use super::super::super::{
     layers::Schedule,
     tool_ordering::{self, OrderingScope, ToolOrdering},
@@ -16,6 +22,7 @@ pub(super) fn resolve(
     traversal: &PreparedPostClassicTraversal,
     prepared: &PreparedPostIslandPrintOrder,
     schedule: &Schedule,
+    initial: usize,
 ) -> Result<Option<Value>, SliceError> {
     let settings = &traversal.resolved.views.full;
     let prescan;
@@ -37,6 +44,56 @@ pub(super) fn resolve(
         vec![Value::option_bool(false); settings.filament.gcode.filament_diameter.0.len().max(64)];
     for &id in tools {
         used[id] = Value::option_bool(true);
+    }
+    if settings.printer.gcode.is_imex.0 && !traversal.objects.is_empty() {
+        let (first, _) = traversal.print_object_config(0);
+        let raw_mode = first.object.imex_parallel_mode.0.as_str();
+        let active_mode = if raw_mode.is_empty() {
+            IMEX_PRIMARY_MODE
+        } else {
+            raw_mode
+        };
+        if active_mode != IMEX_PRIMARY_MODE {
+            let printer = &settings.printer.gcode;
+            let roster = printer
+                .imex_mode_names
+                .0
+                .iter()
+                .position(|name| name == active_mode)
+                .and_then(|index| printer.imex_mode_active_tools.0.get(index))
+                .map(String::as_str)
+                .unwrap_or("");
+            let active_physicals: Vec<i32> = parse_imex_active_tools(roster)
+                .into_iter()
+                .map(|(physical, _)| physical)
+                .collect();
+            let pem = &printer.physical_extruder_map.0;
+            let primary_physical = pem.get(initial).map_or(-1, |value| value.0);
+            let plate_map = parse_imex_head_filament_map(&first.object.imex_head_filament_map.0);
+            let mut seen = BTreeSet::new();
+            for physical in active_physicals {
+                if physical == primary_physical {
+                    continue;
+                }
+                let logical = plate_map
+                    .get(&physical)
+                    .copied()
+                    .filter(|&slot| slot < pem.len())
+                    .or_else(|| {
+                        if pem.is_empty() {
+                            (physical == 0).then_some(0)
+                        } else {
+                            pem.iter().position(|value| value.0 == physical)
+                        }
+                    });
+                if let Some(logical) = logical
+                    && seen.insert(logical)
+                    && let Some(slot) = used.get_mut(logical)
+                {
+                    *slot = Value::option_bool(true);
+                }
+            }
+        }
     }
     Ok(Some(Value::List(used)))
 }

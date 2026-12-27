@@ -22,7 +22,7 @@ mod tower_support;
 
 pub(super) use sequential::build as build_sequential;
 
-mod nozzle_group;
+pub(super) mod nozzle_group;
 pub(super) use nozzle_group::{NozzleGroup, nozzle_count, nozzle_volume_types_by_nozzle_id};
 pub(super) mod wiping;
 

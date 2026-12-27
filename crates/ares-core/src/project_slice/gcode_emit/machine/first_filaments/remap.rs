@@ -10,7 +10,7 @@ fn int_at(values: &OrcaInts, index: usize) -> i32 {
 }
 
 pub(super) fn apply_physical_map(filaments: Vec<i32>, physical_map: &OrcaInts) -> Vec<i32> {
-    let mut remapped = vec![-1; filaments.len()];
+    let mut remapped = vec![0; filaments.len()];
     for (index, filament) in filaments.into_iter().enumerate() {
         let target = int_at(physical_map, index);
         if let Ok(target) = usize::try_from(target)
