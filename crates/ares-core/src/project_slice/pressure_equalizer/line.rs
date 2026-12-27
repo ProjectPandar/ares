@@ -104,7 +104,7 @@ impl GCodeLine {
         } else {
             (0.5 * (self.volumetric_extrusion_rate_start + self.volumetric_extrusion_rate_end)
                 / self.volumetric_extrusion_rate)
-                .clamp(0.05, 1.000_001)
+                .max(0.05)
         }
     }
 }

@@ -113,7 +113,7 @@ pub(super) fn push_line_to_output(
         new_feedrate = 60.0;
     }
     // Quantize speed changes to a minimum of 1mm/s.
-    new_feedrate = (new_feedrate / 60.0).round() * 60.0;
+    new_feedrate = ((f64::from(new_feedrate) / 60.0).round() * 60.0) as f32;
 
     let feedrate_line = format!(
         "G1 F{}{}",

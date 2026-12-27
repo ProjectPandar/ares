@@ -11,7 +11,7 @@ use markers::strip_pressure_markers;
 
 use crate::options::PartCoolingFanRamp;
 
-pub(super) const PART_FAN_MARKER: &[u8] = b";__ARES_PART_FAN_STATE__\n";
+pub(crate) const PART_FAN_MARKER: &[u8] = b";__ARES_PART_FAN_STATE__\n";
 const ROLE_FAN_MARKER_PREFIX: &str = ";__ARES_ROLE_FAN_";
 
 pub(super) enum DeferredRoleFan {
