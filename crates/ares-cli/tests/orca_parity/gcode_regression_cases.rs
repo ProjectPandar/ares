@@ -272,3 +272,6 @@ mod brim_empty_area_first_layer_hull;
 
 #[path = "multiline_expansion_float_narrowing.rs"]
 mod multiline_expansion_float_narrowing;
+
+#[path = "mixed_gradient_collapsed_layer.rs"]
+mod mixed_gradient_collapsed_layer;
