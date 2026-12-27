@@ -373,6 +373,17 @@ fn resolved_fields(
     if kind == ProfileKind::Machine {
         super::super::preset_normalization::normalize_machine(&mut raw)?;
     }
+    let default_keys = super::super::project_refresh::default_preset_fields_ref(kind)?;
+    let invalid: Vec<String> = raw
+        .entries()
+        .filter(|(key, _)| {
+            crate::option_definition(key).is_some() && !default_keys.contains_key(*key)
+        })
+        .map(|(key, _)| key.clone())
+        .collect();
+    for key in invalid {
+        raw.remove(&key);
+    }
     Ok(raw)
 }
 
