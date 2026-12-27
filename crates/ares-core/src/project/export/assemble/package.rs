@@ -5,7 +5,7 @@ use crate::{
     project::{ProjectInstance, ProjectVolume, model_settings::Metadata},
 };
 
-use super::super::{geometry, project_settings, write_project_settings_raw};
+use super::super::{SavedPlate, geometry, project_settings, write_project_settings_raw};
 use super::AssembleExportRequest;
 
 pub(super) fn load_cli_models(
@@ -152,25 +152,23 @@ fn build_part(volume: &ProjectVolume, fallback_name: &str) -> Result<geometry::P
     Ok(part)
 }
 
-pub(super) type PlateRecord = (String, Vec<(usize, u32, u32)>);
-
 pub(super) fn target_plates(
     selection: i32,
     plate_count: usize,
-    plate_records: &[PlateRecord],
+    plate_records: &[SavedPlate],
 ) -> Vec<u32> {
     if selection == 0 {
         (1..=plate_count as u32)
             .filter(|&id| {
                 plate_records
                     .get((id - 1) as usize)
-                    .is_some_and(|(_, instances)| !instances.is_empty())
+                    .is_some_and(|plate| !plate.instances.is_empty())
             })
             .collect()
     } else if selection > 0 && (selection as usize) <= plate_count {
         if plate_records
             .get((selection - 1) as usize)
-            .is_some_and(|(_, instances)| !instances.is_empty())
+            .is_some_and(|plate| !plate.instances.is_empty())
         {
             vec![selection as u32]
         } else {
@@ -181,11 +179,11 @@ pub(super) fn target_plates(
     }
 }
 
-pub(super) fn collect_plate_records(project: &Project) -> Vec<PlateRecord> {
+pub(super) fn collect_plate_records(project: &Project) -> Vec<SavedPlate> {
     let docs = &project.documents().model_settings.plates;
     let mut records = Vec::new();
     for (plate_idx, plate) in project.plates().iter().enumerate() {
-        let name = docs
+        let metadata = docs
             .iter()
             .find(|record| {
                 record
@@ -196,8 +194,7 @@ pub(super) fn collect_plate_records(project: &Project) -> Vec<PlateRecord> {
                     == Some(plate.id())
             })
             .or_else(|| docs.get(plate_idx))
-            .and_then(|record| record.metadata.iter().rfind(|m| m.key == "plater_name"))
-            .map_or_else(String::new, |m| m.value.clone());
+            .map_or(&[][..], |record| record.metadata.as_slice());
         let instances = plate
             .instances()
             .iter()
@@ -217,7 +214,7 @@ pub(super) fn collect_plate_records(project: &Project) -> Vec<PlateRecord> {
                 Some((obj_idx, inst_idx as u32, identify))
             })
             .collect();
-        records.push((name, instances));
+        records.push(SavedPlate::from_metadata(instances, metadata));
     }
     if records.is_empty() && !project.objects().is_empty() {
         let instances = project
@@ -238,43 +235,9 @@ pub(super) fn collect_plate_records(project: &Project) -> Vec<PlateRecord> {
                     })
             })
             .collect();
-        records.push((String::new(), instances));
+        records.push(SavedPlate::from_metadata(instances, &[]));
     }
     records
-}
-
-pub(super) fn saved_plates_for_unsliced(
-    project: &Project,
-    plate_records: Vec<PlateRecord>,
-    overrides: &crate::ConfigOverrides,
-) -> Vec<super::super::SavedPlate> {
-    let effective = super::super::EffectivePlate::for_project(project, overrides);
-    plate_records
-        .into_iter()
-        .enumerate()
-        .map(|(index, (name, instances))| {
-            let Some(plate) = effective.get(index) else {
-                return super::super::SavedPlate {
-                    instances,
-                    name,
-                    ..super::super::SavedPlate::plain(Vec::new())
-                };
-            };
-            super::super::SavedPlate {
-                instances,
-                bed_type: plate.bed_type.clone(),
-                name: if name.is_empty() {
-                    plate.name.clone()
-                } else {
-                    name
-                },
-                locked: plate.locked,
-                maps: plate.maps.clone(),
-                options: plate.options.clone(),
-                map_mode: plate.map_mode,
-            }
-        })
-        .collect()
 }
 
 pub(super) fn arrange_project(

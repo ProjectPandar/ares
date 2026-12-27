@@ -105,7 +105,7 @@ pub(crate) fn write_package_plates(
                 plater_name: &plate.name,
                 locked: plate.locked,
                 bed_type: plate.bed_type.as_deref(),
-                print_sequence: None,
+                print_sequence: plate.print_sequence.as_deref(),
                 plate: None,
                 instances: &plate.instances,
                 images,
