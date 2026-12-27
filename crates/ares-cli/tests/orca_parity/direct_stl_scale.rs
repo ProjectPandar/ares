@@ -13,6 +13,8 @@ use crate::{artifacts, load_settings_cli::preset_files, runner::OrcaRunner};
 
 #[path = "direct_stl_cli_int_lists.rs"]
 mod direct_stl_cli_int_lists;
+#[path = "direct_stl_cli_readers.rs"]
+mod direct_stl_cli_readers;
 #[path = "direct_stl_clone_objects.rs"]
 mod direct_stl_clone_objects;
 #[path = "direct_stl_datadir.rs"]
