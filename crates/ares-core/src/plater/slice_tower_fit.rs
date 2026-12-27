@@ -105,6 +105,7 @@ impl PlaterSession {
             config,
             positions: (&x, &y),
             zones: &zones,
+            cli: true,
         };
         bounds
             .into_iter()
@@ -195,6 +196,7 @@ impl PlaterSession {
             config,
             positions: (&x, &y),
             zones: &zones,
+            cli: true,
         };
         // A plate that prints no tower: one filament and neither smooth timelapse, wrapping
         // detection nor a raft.

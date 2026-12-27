@@ -158,6 +158,7 @@ impl PlaterSession {
             config,
             positions: (xs, ys),
             zones: &zones,
+            cli: false,
         };
         let footprint = towers.footprint(plate, extruders.len(), false)?;
         let (width, depth, brim) = (

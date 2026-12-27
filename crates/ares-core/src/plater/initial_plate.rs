@@ -13,7 +13,20 @@ pub(crate) fn initialize_slice_plates(mut project: Project) -> Project {
             .plates()
             .iter()
             .all(|plate| plate.instances().is_empty());
-        return if is_split_copy || all_empty {
+        let unresolved = project
+            .plates()
+            .iter()
+            .flat_map(|plate| plate.instances())
+            .any(|identity| {
+                !project.objects().iter().any(|object| {
+                    object.id() == identity[0]
+                        && object
+                            .instances()
+                            .iter()
+                            .any(|instance| instance.instance_id() == identity[1])
+                })
+            });
+        return if is_split_copy || all_empty || unresolved {
             reload_membership(PlaterSession::with_project(Vec::new(), project))
         } else {
             project
