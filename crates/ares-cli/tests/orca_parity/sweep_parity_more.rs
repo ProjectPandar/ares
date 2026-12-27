@@ -84,3 +84,24 @@ mod support_concentric_zero_offset;
 
 #[path = "sweep_parity/avoid_crossing_f32_boundary_distances.rs"]
 mod avoid_crossing_f32_boundary_distances;
+
+#[path = "sweep_parity/spiral_toolchange_double_lift.rs"]
+mod spiral_toolchange_double_lift;
+
+#[path = "sweep_parity/spiral_change_layer_z.rs"]
+mod spiral_change_layer_z;
+
+#[path = "sweep_parity/spiral_resave.rs"]
+mod spiral_resave;
+
+#[path = "sweep_parity/spiral_project_resave.rs"]
+mod spiral_project_resave;
+
+#[path = "sweep_parity/spiral_toolchange_layer_disable.rs"]
+mod spiral_toolchange_layer_disable;
+
+#[path = "sweep_parity/spiral_first_layer_brim.rs"]
+mod spiral_first_layer_brim;
+
+#[path = "sweep_parity/spiral_layer_filter_feed.rs"]
+mod spiral_layer_filter_feed;

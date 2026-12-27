@@ -7,7 +7,7 @@ mod spiral;
 pub(in crate::project_slice::gcode_emit) use mode::auto_lift_type;
 
 pub(in crate::project_slice::gcode_emit::motion) use eager::{
-    append_eager, append_linear, append_spiral_vase,
+    append_eager, append_linear, append_spiral_vase, append_spiral_vase_toolchange,
 };
 use printable_area::height_is_allowed_at;
 use spiral::append as append_spiral;
