@@ -1,5 +1,4 @@
 // XML 1.0 [4]/[4a]/[5]: non-namespace-aware Expat validates the complete Name.
-// XML 1.0 [4]/[4a]/[5]: non-namespace-aware Expat validates the complete Name.
 pub(crate) fn is_xml_name(name: &str) -> bool {
     let mut characters = name.chars();
     characters.next().is_some_and(is_name_start)

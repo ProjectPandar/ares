@@ -17,7 +17,7 @@ pub(super) fn has_painted_triangles(model: &[u8]) -> Result<bool, SliceError> {
 
     let normalized =
         crate::project::xml::normalize_xml(model, crate::project::xml::XmlRole::Model)?;
-    let mut reader = quick_xml::Reader::from_reader(normalized.as_slice());
+    let mut reader = quick_xml::Reader::from_reader(normalized.as_ref());
     loop {
         let element = match reader
             .read_event()

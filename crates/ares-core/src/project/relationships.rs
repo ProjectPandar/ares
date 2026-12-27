@@ -66,17 +66,8 @@ impl Relationships {
 /// `_extract_xml_from_archive` is ignored, so every relationship read before a
 /// syntax error stays in the list.
 pub(crate) fn parse_tolerant(input: &[u8]) -> Relationships {
-    let Ok(decoded) = super::xml::decode_xml_bytes(input) else {
-        return Relationships {
-            relationships: Vec::new(),
-        };
-    };
-    let Ok(text) = std::str::from_utf8(decoded.as_ref()) else {
-        return Relationships {
-            relationships: Vec::new(),
-        };
-    };
-    let mut reader = Reader::from_str(text);
+    let normalized = super::xml::normalize_xml_tolerant(input, super::xml::XmlRole::Relationships);
+    let mut reader = Reader::from_reader(normalized.as_slice());
     reader.config_mut().check_comments = true;
     let mut relationships = Vec::new();
     while let Ok(event) = reader.read_event() {

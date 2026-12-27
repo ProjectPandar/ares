@@ -116,7 +116,7 @@ impl ModelSettings {
     ) -> Result<Self, SliceError> {
         let normalized = crate::project::xml::normalize_xml(input, XmlRole::ModelSettings)?;
         let mut settings: Self = deserialize_xml(input, XmlRole::ModelSettings)?;
-        let payloads = parametric::parse(&normalized)?;
+        let payloads = parametric::parse(normalized.as_ref())?;
         parametric::attach(&mut settings, payloads, svg_files);
         Ok(settings)
     }

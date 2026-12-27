@@ -21,8 +21,12 @@ impl SliceInfo {
     /// so a truncated sidecar keeps every complete header entry read before the
     /// first syntax error; malformed or missing sidecars are non-fatal.
     pub(crate) fn parse(input: &[u8]) -> Self {
+        let normalized = crate::project::xml::normalize_xml_tolerant(
+            input,
+            crate::project::xml::XmlRole::SliceInfo,
+        );
         let mut info = Self::default();
-        let mut reader = Reader::from_reader(input);
+        let mut reader = Reader::from_reader(normalized.as_slice());
         let mut buffer = Vec::new();
         while let Ok(event) = reader.read_event_into(&mut buffer) {
             if matches!(event, Event::Eof) {

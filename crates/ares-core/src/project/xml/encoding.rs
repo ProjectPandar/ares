@@ -208,12 +208,11 @@ pub(crate) fn decode(input: &[u8]) -> Result<Cow<'_, [u8]>, String> {
         return decode_utf16_input(input, true, false, Encoding::Utf16Be)
             .map(|text| Cow::Owned(text.into_bytes()));
     }
-    let (stripped, had_bom) = if input.starts_with(&[0xEF, 0xBB, 0xBF]) {
+    let (stripped, _had_bom) = if input.starts_with(&[0xEF, 0xBB, 0xBF]) {
         (&input[3..], true)
     } else {
         (input, false)
     };
-    // The declaration is ASCII in every supported 8-bit encoding.
     let declaration_end = if stripped.starts_with(b"<?xml") {
         Some(
             stripped
@@ -248,44 +247,39 @@ pub(crate) fn decode(input: &[u8]) -> Result<Cow<'_, [u8]>, String> {
         .as_ref()
         .and_then(|declaration| declaration.encoding)
         .unwrap_or(Encoding::Utf8);
-    let decoded = match encoding {
-        Encoding::Utf8 => std::str::from_utf8(rest)
-            .map_err(|error| format!("invalid UTF-8: {error}"))?
-            .to_owned(),
+    let decoded_text: Option<String> = match encoding {
+        Encoding::Utf8 => None,
         Encoding::UsAscii => {
             if let Some(byte) = rest.iter().find(|byte| **byte >= 0x80) {
                 return Err(format!("non-ASCII byte 0x{byte:02X}"));
             }
-            std::str::from_utf8(rest)
-                .map_err(|error| format!("invalid ASCII: {error}"))?
-                .to_owned()
+            None
         }
-        Encoding::Iso88591 => rest.iter().map(|&byte| char::from(byte)).collect(),
+        Encoding::Iso88591 => rest
+            .iter()
+            .any(|byte| *byte >= 0x80)
+            .then(|| rest.iter().map(|&byte| char::from(byte)).collect()),
         Encoding::Utf16 | Encoding::Utf16Le | Encoding::Utf16Be => {
             return Err("UTF-16 declaration on 8-bit input".to_owned());
         }
     };
-    if let Some(rest) = decoded
+    if let Some(text) = decoded_text {
+        if text
+            .trim_start_matches([' ', '\t', '\n', '\r'])
+            .strip_prefix("<?xml")
+            .is_some_and(|rest| rest.starts_with(char::is_whitespace) || rest.starts_with('?'))
+        {
+            return Err("duplicate XML declaration".to_owned());
+        }
+        return Ok(Cow::Owned(text.into_bytes()));
+    }
+    let text = std::str::from_utf8(rest).map_err(|error| format!("invalid UTF-8: {error}"))?;
+    if text
         .trim_start_matches([' ', '\t', '\n', '\r'])
         .strip_prefix("<?xml")
-        .filter(|rest| rest.starts_with(char::is_whitespace) || rest.starts_with('?'))
+        .is_some_and(|rest| rest.starts_with(char::is_whitespace) || rest.starts_with('?'))
     {
-        let _ = rest;
         return Err("duplicate XML declaration".to_owned());
     }
-    if declaration.is_none()
-        && !had_bom
-        && rest.len() == input.len()
-        && std::str::from_utf8(input).is_ok()
-    {
-        return Ok(Cow::Borrowed(input));
-    }
-    if declaration.is_none()
-        && had_bom
-        && std::str::from_utf8(rest).is_ok()
-        && encoding == Encoding::Utf8
-    {
-        return Ok(Cow::Borrowed(rest));
-    }
-    Ok(Cow::Owned(decoded.into_bytes()))
+    Ok(Cow::Borrowed(rest))
 }

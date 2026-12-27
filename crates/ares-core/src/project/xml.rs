@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use quick_xml::NsReader;
@@ -15,7 +16,6 @@ mod model;
 mod role;
 
 pub(crate) use attribute::is_xml_name;
-pub(crate) use encoding::decode as decode_xml_bytes;
 pub(crate) use role::{JsonRole, XmlRole};
 
 const EXPAT_BUFFER_LIMIT: usize = i32::MAX as usize;
@@ -47,12 +47,20 @@ fn deserialize_with_backup_ids<T: DeserializeOwned>(
     }
     let normalized =
         expat::normalize(input, role, backup_ids).map_err(|error| invalid_xml(role, error))?;
-    let mut deserializer = quick_xml::de::Deserializer::borrowing(configured_reader(&normalized));
+    let mut deserializer =
+        quick_xml::de::Deserializer::borrowing(configured_reader(normalized.as_ref()));
     T::deserialize(&mut deserializer).map_err(|error| invalid_xml(role, error))
 }
 
-pub(crate) fn normalize_xml(input: &[u8], role: XmlRole) -> Result<Vec<u8>, SliceError> {
+pub(crate) fn normalize_xml<'a>(
+    input: &'a [u8],
+    role: XmlRole,
+) -> Result<Cow<'a, [u8]>, SliceError> {
     expat::normalize(input, role, None).map_err(|error| invalid_xml(role, error))
+}
+
+pub(crate) fn normalize_xml_tolerant(input: &[u8], role: XmlRole) -> Vec<u8> {
+    expat::normalize_tolerant(input, role)
 }
 
 pub(crate) fn deserialize_json<T: DeserializeOwned>(

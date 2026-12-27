@@ -1,19 +1,24 @@
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 use super::super::{
-    XmlRole, attribute, element,
+    XmlRole, element,
     expat::entities::{Entities, expand_attribute, expand_text, parse_doctype},
+    expat::escape::{escape_attribute, escape_text, write_tag},
+    expat::output::Output,
+    expat::validate::{ElementOrder, Frame, validate_attribute_name, validate_name},
     model::ObjectBackup,
 };
 
 const WHITESPACE_MARKER: &str = "&#xE000;";
 
-pub(super) struct Normalizer<'a> {
+pub(super) struct Normalizer<'s, 'b> {
     role: XmlRole,
-    backup_ids: Option<&'a mut BTreeMap<u32, i32>>,
-    output: Vec<u8>,
+    backup_ids: Option<&'b mut BTreeMap<u32, i32>>,
+    output: Output<'s>,
     stack: Vec<Frame>,
     pending: Vec<u8>,
+    pending_range: Option<(usize, usize)>,
     root_seen: bool,
     root_closed: bool,
     resources_depth: Option<usize>,
@@ -24,32 +29,20 @@ pub(super) struct Normalizer<'a> {
     expanded_bytes: usize,
 }
 
-struct Frame {
-    keep: bool,
-    name: Vec<u8>,
-    object_id: Option<u32>,
-}
-
-#[derive(Default)]
-struct ElementOrder {
-    object_id: Option<u32>,
-    item_object_id: Option<u32>,
-    item_has_path: bool,
-}
-
-impl<'a> Normalizer<'a> {
+impl<'s, 'b> Normalizer<'s, 'b> {
     pub(super) fn new(
         role: XmlRole,
-        backup_ids: Option<&'a mut BTreeMap<u32, i32>>,
+        backup_ids: Option<&'b mut BTreeMap<u32, i32>>,
         direct_bytes: usize,
-        capacity: usize,
+        source: &'s [u8],
     ) -> Self {
         Self {
             role,
             backup_ids,
-            output: Vec::with_capacity(capacity),
+            output: Output::new(source),
             stack: Vec::new(),
             pending: Vec::new(),
+            pending_range: None,
             root_seen: false,
             root_closed: false,
             resources_depth: None,
@@ -63,6 +56,7 @@ impl<'a> Normalizer<'a> {
 
     pub(super) fn start(
         &mut self,
+        range: Range<usize>,
         element: &quick_xml::events::BytesStart<'_>,
     ) -> Result<(), String> {
         let name = element.name();
@@ -73,7 +67,11 @@ impl<'a> Normalizer<'a> {
         let (attrs, order) = self.attributes(element, name.as_ref(), depth)?;
         self.validate_order(name.as_ref(), &order)?;
         if keep {
-            self.write_tag(b'<', name.as_ref(), &attrs, false);
+            let mut tag = Vec::new();
+            write_tag(&mut tag, b'<', name.as_ref(), &attrs, false);
+            self.output.emit(range, &tag);
+        } else {
+            self.output.drop_range(range);
         }
         if depth == 1 && name.as_ref() == b"resources" {
             self.resources_depth = Some(depth);
@@ -88,6 +86,7 @@ impl<'a> Normalizer<'a> {
 
     pub(super) fn empty(
         &mut self,
+        range: Range<usize>,
         element: &quick_xml::events::BytesStart<'_>,
     ) -> Result<(), String> {
         let name = element.name();
@@ -113,12 +112,20 @@ impl<'a> Normalizer<'a> {
             self.seen_objects.insert(id);
         }
         if keep {
-            self.write_tag(b'<', name.as_ref(), &attrs, true);
+            let mut tag = Vec::new();
+            write_tag(&mut tag, b'<', name.as_ref(), &attrs, true);
+            self.output.emit(range, &tag);
+        } else {
+            self.output.drop_range(range);
         }
         Ok(())
     }
 
-    pub(super) fn end(&mut self, element: &quick_xml::events::BytesEnd<'_>) -> Result<(), String> {
+    pub(super) fn end(
+        &mut self,
+        range: Range<usize>,
+        element: &quick_xml::events::BytesEnd<'_>,
+    ) -> Result<(), String> {
         let frame = self.stack.pop().ok_or("unmatched closing element")?;
         let depth = self.stack.len();
         if self.resources_depth == Some(depth) {
@@ -131,9 +138,12 @@ impl<'a> Normalizer<'a> {
             self.seen_objects.insert(id);
         }
         if frame.keep {
-            self.output.extend_from_slice(b"</");
-            self.output.extend_from_slice(element.name().as_ref());
-            self.output.push(b'>');
+            let mut tag = b"</".to_vec();
+            tag.extend_from_slice(element.name().as_ref());
+            tag.push(b'>');
+            self.output.emit(range, &tag);
+        } else {
+            self.output.drop_range(range);
         }
         if depth == 0 {
             self.root_closed = true;
@@ -154,7 +164,7 @@ impl<'a> Normalizer<'a> {
         Ok(())
     }
 
-    pub(super) fn text(&mut self, bytes: &[u8]) -> Result<(), String> {
+    pub(super) fn text(&mut self, range: Range<usize>, bytes: &[u8]) -> Result<(), String> {
         if bytes.windows(3).any(|window| window == b"]]>") {
             return Err("']]>' in character data".to_owned());
         }
@@ -164,19 +174,19 @@ impl<'a> Normalizer<'a> {
             &mut self.expanded_bytes,
             self.direct_bytes,
         )?;
-        self.pending.extend_from_slice(&expanded);
+        self.extend_pending(range, &expanded);
         Ok(())
     }
 
-    pub(super) fn cdata(&mut self, bytes: &[u8]) -> Result<(), String> {
+    pub(super) fn cdata(&mut self, range: Range<usize>, bytes: &[u8]) -> Result<(), String> {
         if self.stack.is_empty() {
             return Err("CDATA outside root element".to_owned());
         }
-        self.pending.extend_from_slice(bytes);
+        self.extend_pending(range, bytes);
         Ok(())
     }
 
-    pub(super) fn reference(&mut self, name: &[u8]) -> Result<(), String> {
+    pub(super) fn reference(&mut self, range: Range<usize>, name: &[u8]) -> Result<(), String> {
         if self.stack.is_empty() {
             return Err("reference outside root element".to_owned());
         }
@@ -192,16 +202,34 @@ impl<'a> Normalizer<'a> {
             &mut self.expanded_bytes,
             self.direct_bytes,
         )?;
-        self.pending.extend_from_slice(&expanded);
+        self.extend_pending(range, &expanded);
         Ok(())
     }
 
-    pub(super) fn doctype(&mut self, bytes: &[u8]) -> Result<(), String> {
+    pub(super) fn ignored(&mut self, range: Range<usize>) {
+        if let Some((_, end)) = &mut self.pending_range {
+            *end = range.end;
+        } else {
+            self.output.drop_range(range);
+        }
+    }
+
+    pub(super) fn doctype(&mut self, range: Range<usize>, bytes: &[u8]) -> Result<(), String> {
         if self.root_seen || self.doctype_seen {
             return Err("misplaced DOCTYPE".to_owned());
         }
         self.doctype_seen = true;
-        parse_doctype(bytes, &mut self.entities)
+        parse_doctype(bytes, &mut self.entities)?;
+        self.output.drop_range(range);
+        Ok(())
+    }
+
+    fn extend_pending(&mut self, range: Range<usize>, bytes: &[u8]) {
+        self.pending.extend_from_slice(bytes);
+        match &mut self.pending_range {
+            Some((_, end)) => *end = range.end,
+            None => self.pending_range = Some((range.start, range.end)),
+        }
     }
 
     pub(super) fn flush(&mut self, next_is_end: bool) -> Result<(), String> {
@@ -209,11 +237,14 @@ impl<'a> Normalizer<'a> {
             return Ok(());
         }
         let bytes = std::mem::take(&mut self.pending);
+        let range = self.pending_range.take().expect("pending text has a range");
+        let range = range.0..range.1;
         let whitespace = bytes
             .iter()
             .all(|byte| matches!(byte, b' ' | b'\t' | b'\n' | b'\r'));
         if self.stack.is_empty() {
             if whitespace {
+                self.output.emit(range, &bytes);
                 return Ok(());
             }
             if !self.root_seen || self.root_closed {
@@ -228,7 +259,7 @@ impl<'a> Normalizer<'a> {
                 .last()
                 .is_some_and(|frame| frame.name == b"metadata")
         {
-            self.output.extend_from_slice(WHITESPACE_MARKER.as_bytes());
+            let mut generated = WHITESPACE_MARKER.as_bytes().to_vec();
             for byte in bytes {
                 let reference = match byte {
                     b' ' => b"&#xE001;".as_slice(),
@@ -237,19 +268,26 @@ impl<'a> Normalizer<'a> {
                     b'\r' => b"&#xE004;".as_slice(),
                     _ => unreachable!("pending text is whitespace only"),
                 };
-                self.output.extend_from_slice(reference);
+                generated.extend_from_slice(reference);
             }
+            self.output.emit(range, &generated);
             return Ok(());
         }
-        escape_text(&mut self.output, &bytes);
+        let mut escaped = Vec::with_capacity(bytes.len());
+        escape_text(&mut escaped, &bytes);
+        self.output.emit(range, &escaped);
         Ok(())
     }
 
-    pub(super) fn finish(self) -> Result<Vec<u8>, String> {
+    pub(super) fn finish(self) -> Result<std::borrow::Cow<'s, [u8]>, String> {
         if !self.root_seen || !self.root_closed || !self.stack.is_empty() {
             return Err("missing or unclosed root element".to_owned());
         }
-        Ok(self.output)
+        Ok(self.output.finish())
+    }
+
+    pub(super) fn into_output(self) -> Vec<u8> {
+        self.output.finish_tolerant()
     }
 
     fn validate_order(&self, element_name: &[u8], order: &ElementOrder) -> Result<(), String> {
@@ -337,7 +375,7 @@ impl<'a> Normalizer<'a> {
         Ok((out, order))
     }
 
-    fn attribute_name<'b>(&self, element_name: &[u8], name: &'b [u8]) -> Option<&'b [u8]> {
+    fn attribute_name<'n>(&self, element_name: &[u8], name: &'n [u8]) -> Option<&'n [u8]> {
         if self.role == XmlRole::Model
             && matches!(element_name, b"component" | b"item")
             && name == b"p:path"
@@ -348,53 +386,6 @@ impl<'a> Normalizer<'a> {
             Some(name)
         } else {
             None
-        }
-    }
-    fn write_tag(&mut self, open: u8, name: &[u8], attrs: &[u8], self_closing: bool) {
-        self.output.push(open);
-        self.output.extend_from_slice(name);
-        self.output.extend_from_slice(attrs);
-        self.output
-            .extend_from_slice(if self_closing { b"/>" } else { b">" });
-    }
-}
-fn validate_name(name: &[u8]) -> Result<(), String> {
-    let name = std::str::from_utf8(name).map_err(|error| error.to_string())?;
-    if !attribute::is_xml_name(name) {
-        return Err("invalid XML name".to_owned());
-    }
-    Ok(())
-}
-
-fn validate_attribute_name(name: &[u8]) -> Result<(), String> {
-    let name = std::str::from_utf8(name).map_err(|error| error.to_string())?;
-    if !attribute::is_xml_name(name) {
-        return Err("invalid attribute name".to_owned());
-    }
-    Ok(())
-}
-
-fn escape_text(out: &mut Vec<u8>, bytes: &[u8]) {
-    for &byte in bytes {
-        match byte {
-            b'&' => out.extend_from_slice(b"&amp;"),
-            b'<' => out.extend_from_slice(b"&lt;"),
-            b'\r' => out.extend_from_slice(b"&#13;"),
-            _ => out.push(byte),
-        }
-    }
-}
-
-fn escape_attribute(out: &mut Vec<u8>, bytes: &[u8]) {
-    for &byte in bytes {
-        match byte {
-            b'&' => out.extend_from_slice(b"&amp;"),
-            b'<' => out.extend_from_slice(b"&lt;"),
-            b'"' => out.extend_from_slice(b"&quot;"),
-            b'\n' => out.extend_from_slice(b"&#10;"),
-            b'\r' => out.extend_from_slice(b"&#13;"),
-            b'\t' => out.extend_from_slice(b"&#9;"),
-            _ => out.push(byte),
         }
     }
 }

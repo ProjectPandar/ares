@@ -87,7 +87,7 @@ fn has_no_mesh(bytes: &[u8]) -> bool {
     else {
         return false;
     };
-    let mut reader = Reader::from_reader(normalized.as_slice());
+    let mut reader = Reader::from_reader(normalized.as_ref());
     loop {
         match reader.read_event() {
             Ok(Event::Start(element) | Event::Empty(element)) => {
