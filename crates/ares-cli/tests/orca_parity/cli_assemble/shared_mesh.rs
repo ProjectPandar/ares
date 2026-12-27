@@ -54,6 +54,7 @@ fn strip_generator(bytes: &[u8]) -> Vec<u8> {
 }
 
 fn normalize_identify_ids(members: &mut [(String, Vec<u8>)]) {
+    const MARKER: &str = "key=\"identify_id\" value=\"";
     for (name, bytes) in members {
         if name != "Metadata/model_settings.config" {
             continue;
@@ -61,16 +62,18 @@ fn normalize_identify_ids(members: &mut [(String, Vec<u8>)]) {
         let text = String::from_utf8_lossy(bytes).into_owned();
         let mut output = String::with_capacity(text.len());
         for line in text.split_inclusive('\n') {
-            if let Some(start) = line.find("key=\"identify_id\" value=\"") {
-                let value_start = start + "key=\"identify_id\" value=\"".len();
-                if let Some(end) = line[value_start..].find('"') {
-                    output.push_str(&line[..value_start]);
-                    output.push('0');
-                    output.push_str(&line[value_start + end..]);
-                    continue;
-                }
-            }
-            output.push_str(line);
+            let Some(start) = line.find(MARKER) else {
+                output.push_str(line);
+                continue;
+            };
+            let value_start = start + MARKER.len();
+            let Some(end) = line[value_start..].find('"') else {
+                output.push_str(line);
+                continue;
+            };
+            output.push_str(&line[..value_start]);
+            output.push('0');
+            output.push_str(&line[value_start + end..]);
         }
         *bytes = output.into_bytes();
     }
@@ -170,7 +173,7 @@ pub(super) fn compare_export_case(
     slice_round_trip(runner, root.path(), label, (&native_3mf, &ares_3mf));
 }
 
-fn with_subtype(bytes: &[u8], subtype: &str) -> Vec<u8> {
+pub(super) fn with_subtype(bytes: &[u8], subtype: &str) -> Vec<u8> {
     rewrite_zip(bytes, |name, data| {
         if name == "Metadata/model_settings.config" {
             String::from_utf8(data)
@@ -231,7 +234,8 @@ fn assemble_export_shares_meshes_by_pointer_like_native() {
     let cube = fixture("cube10.stl");
     let tracked_plain = fixture("convert-unit-inputs/plain.3mf");
     let base = ["--arrange", "1", "--assemble", "--export-3mf", "out.3mf"];
-    let cases: Vec<(&str, Vec<&str>, Vec<(&str, &[u8])>)> = vec![
+    type Case<'a> = (&'a str, Vec<&'a str>, Vec<(&'a str, &'a [u8])>);
+    let cases: Vec<Case<'_>> = vec![
         (
             "crossing-gaps",
             [&base[..], &["input.3mf"]].concat(),
@@ -330,7 +334,7 @@ fn assemble_export_shares_meshes_by_pointer_like_native() {
         ),
     ];
     for (label, args, inputs) in cases {
-        let args: Vec<&str> = args.iter().map(|arg| *arg).collect();
+        let args: Vec<&str> = args.to_vec();
         compare_export_case(&runner, label, &args, &inputs, false);
     }
 }
