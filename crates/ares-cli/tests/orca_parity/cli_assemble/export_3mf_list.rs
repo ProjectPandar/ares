@@ -241,3 +241,55 @@ fn assemble_list_export_3mf_arranged_multi_plate_tower_fixed_bin_matches_native(
     .to_string();
     compare_case(&runner, "list-arranged-tower-bin", &list, None);
 }
+
+#[test]
+fn assemble_list_conflicting_slice_reports_native_path_conflict() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let (_tmp, n, a) = pair_dirs("path-conflict");
+    let (settings, filament) = preset_paths();
+    let cube = fixture_path("cube10.stl");
+    let list = json!({
+        "plates": [{
+            "plate_name": "Plate 1",
+            "need_arrange": false,
+            "objects": [
+                {"path": cube, "count": 1, "filaments": [1], "pos_x": [60], "pos_y": [70]},
+                {"path": cube, "count": 1, "filaments": [1], "pos_x": [60], "pos_y": [70]}
+            ]
+        }]
+    })
+    .to_string();
+    for root in [&n, &a] {
+        fs::write(root.join("list.json"), &list).unwrap();
+    }
+    let args = [
+        "--debug",
+        "0",
+        "--load-assemble-list",
+        "list.json",
+        "--slice",
+        "1",
+        "--export-3mf",
+        "out.3mf",
+        "--load-settings",
+        &settings,
+        "--load-filaments",
+        &filament,
+    ];
+    let native = run_native(&runner, &n, &args);
+    let ares = run_ares(&a, None, &args);
+    assert_eq!(native.code, Some(155), "native: {}", native.stderr);
+    assert_eq!(ares.code, native.code, "ares: {}", ares.stderr);
+    assert_eq!(ares.stdout, native.stdout);
+    assert_eq!(ares.stderr, native.stderr);
+    assert_eq!(
+        result_comparison_bytes(&ares.files["result.json"]),
+        result_comparison_bytes(&native.files["result.json"])
+    );
+    assert_eq!(
+        ares.files.keys().collect::<Vec<_>>(),
+        native.files.keys().collect::<Vec<_>>()
+    );
+}
