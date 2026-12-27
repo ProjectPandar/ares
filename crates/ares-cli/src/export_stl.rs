@@ -1,4 +1,4 @@
-use std::{fs, io::Write, path::Path};
+use std::path::Path;
 
 use ares_core::{ConfigOverrides, SliceError};
 
@@ -10,6 +10,7 @@ use crate::{
 };
 
 mod inputs;
+mod output;
 mod project;
 mod routes;
 mod saved;
@@ -353,41 +354,7 @@ fn export(
         .export_stls
         .filter(|path| !path.as_os_str().is_empty())
         .map_or_else(|| args.outputdir.join("stl"), Path::to_path_buf);
-    let write_failed = |path: &Path, err| {
-        failure(
-            StlExportFailure::Output,
-            format!("Model export to {} failed: {err}", path.display()),
-        )
-    };
-    if !artifacts.is_empty() {
-        fs::create_dir_all(&dir).map_err(|err| write_failed(&dir, err))?;
-    }
-    if let Some(reason) = artifacts
-        .iter()
-        .find_map(|artifact| artifact.settings_parse_error.as_deref())
-    {
-        args.diagnostics.embedded_settings_parse_error(reason);
-    }
-    for artifact in artifacts {
-        let path = dir.join(&artifact.filename);
-        // Never open or create a path derived from a name containing a platform
-        // separator; Native's failed open is reported identically.
-        let opened = if artifact.filename.chars().any(std::path::is_separator) {
-            None
-        } else {
-            fs::File::create(&path).ok()
-        };
-        let Some(mut file) = opened else {
-            let filename = path.strip_prefix(".").unwrap_or(&path);
-            args.diagnostics.error(format_args!(
-                "its_write_stl_binary: Couldn't open {} for writing",
-                filename.display()
-            ));
-            continue;
-        };
-        file.write_all(&artifact.bytes)
-            .map_err(|err| write_failed(&path, err))?;
-    }
+    output::write_artifacts(&dir, artifacts, &report_path, &mut *args.diagnostics)?;
     validate::write_report(
         &report_path,
         &upward_machines,
