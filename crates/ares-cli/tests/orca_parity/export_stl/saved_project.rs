@@ -35,6 +35,8 @@ mod open_fans;
 mod painted;
 #[path = "saved_project/repair.rs"]
 mod repair;
+#[path = "saved_project/slice_selection.rs"]
+mod slice_selection;
 #[path = "saved_project/split_shells.rs"]
 mod split_shells;
 #[path = "saved_project/unchanged.rs"]
