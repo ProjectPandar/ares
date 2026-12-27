@@ -10,6 +10,8 @@ mod export_3mf_assemble;
 mod export_3mf_list;
 #[path = "cli_assemble/fixture.rs"]
 mod fixture;
+#[path = "cli_assemble/ground_point_miss.rs"]
+mod ground_point_miss;
 #[path = "cli_assemble/list_arrange.rs"]
 mod list_arrange;
 #[path = "cli_assemble/list_calibration.rs"]
