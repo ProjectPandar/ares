@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 use crate::{ExtruderType, NozzleVolumeType, ProjectSettings, SliceError};
 
-use super::index::{canonical_variant, get_at};
+use super::index::{canonical_variant, get_at, invalid};
 
 #[derive(Default)]
 pub(crate) struct NozzleInventory(Vec<BTreeMap<i32, i32>>);
@@ -59,6 +59,9 @@ impl NozzleInventory {
                     .keys()
                     .map(|&v| (id, volume_variant(extruder, v))),
             );
+        }
+        if slots.is_empty() {
+            return Err(invalid("extruder_nozzle_stats"));
         }
         Ok(slots)
     }
