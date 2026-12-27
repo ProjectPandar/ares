@@ -5,17 +5,25 @@
 use super::intersections::ScanbeamIntersections;
 use super::*;
 
+pub(crate) enum ScanbeamStart {
+    FullRecompute,
+    CurrXValidFrom(OptIdx),
+}
+
 impl ClipperBase {
-    /// `clipper.engine.cpp:2373–2380`. Returns `true` when `curr_x` for every
-    /// active edge is already exact at `top_y` with no intersections processed.
-    pub(crate) fn do_intersections(&mut self, top_y: i64) -> bool {
+    /// `clipper.engine.cpp:2373–2380`. Returns `CurrXValidFrom(first_at_top)` when
+    /// `curr_x` for every active edge is already exact at `top_y` with no
+    /// intersections processed and every AEL edge before `first_at_top` has `top.y != top_y`.
+    pub(crate) fn do_intersections(&mut self, top_y: i64) -> ScanbeamStart {
         match self.build_intersect_list(top_y) {
-            ScanbeamIntersections::NoneSkipped => false,
-            ScanbeamIntersections::NoneCurrXValid => true,
+            ScanbeamIntersections::NoneSkipped => ScanbeamStart::FullRecompute,
+            ScanbeamIntersections::NoneCurrXValid(first_at_top) => {
+                ScanbeamStart::CurrXValidFrom(first_at_top)
+            }
             ScanbeamIntersections::Found => {
                 self.process_intersect_list();
                 self.intersect_nodes.clear();
-                false
+                ScanbeamStart::FullRecompute
             }
         }
     }
@@ -52,9 +60,12 @@ impl ClipperBase {
     }
 
     /// `clipper.engine.cpp:2734–2768`: keep the live next edge after each update.
-    pub(crate) fn do_top_of_scanbeam(&mut self, y: i64, curr_x_valid: bool) {
+    pub(crate) fn do_top_of_scanbeam(&mut self, y: i64, start: ScanbeamStart) {
         self.sel = OptIdx::NONE;
-        let mut current = self.actives;
+        let (mut current, curr_x_valid) = match start {
+            ScanbeamStart::FullRecompute => (self.actives, false),
+            ScanbeamStart::CurrXValidFrom(first) => (first, true),
+        };
         while let Some(edge) = current.get() {
             current = self.advance_scanbeam_edge(edge, y, curr_x_valid);
         }

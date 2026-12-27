@@ -50,8 +50,8 @@ fn intersects_box(bvh: &TriangleBvh, node_index: usize, low: Vec3, high: Vec3) -
             .iter()
             .any(|triangle| bounds_intersect_box(triangle.bounds, low, high));
     }
-    intersects_box(bvh, node_index + 1, low, high)
-        || intersects_box(bvh, node.offset as usize, low, high)
+    let left = node.offset as usize;
+    intersects_box(bvh, left, low, high) || intersects_box(bvh, left + 1, low, high)
 }
 
 fn in_radius(bvh: &TriangleBvh, node_index: usize, point: Vec3, limit: f32) -> bool {
@@ -69,8 +69,8 @@ fn in_radius(bvh: &TriangleBvh, node_index: usize, point: Vec3, limit: f32) -> b
             distance_squared(triangle.vertices, point) < limit
         });
     }
-    in_radius(bvh, node_index + 1, point, limit)
-        || in_radius(bvh, node.offset as usize, point, limit)
+    let left = node.offset as usize;
+    in_radius(bvh, left, point, limit) || in_radius(bvh, left + 1, point, limit)
 }
 
 fn distance_squared(vertices: [Vec3; 3], p: Vec3) -> f32 {

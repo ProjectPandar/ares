@@ -6,7 +6,7 @@ use super::*;
 
 pub(crate) enum ScanbeamIntersections {
     NoneSkipped,
-    NoneCurrXValid,
+    NoneCurrXValid(OptIdx),
     Found,
 }
 
@@ -31,8 +31,9 @@ impl ClipperBase {
         if self.active_arena[first].next_in_ael.is_none() {
             return ScanbeamIntersections::NoneSkipped;
         }
-        if !self.adjust_curr_x(top_y) {
-            return ScanbeamIntersections::NoneCurrXValid;
+        let (has_inversion, first_at_top) = self.adjust_curr_x(top_y);
+        if !has_inversion {
+            return ScanbeamIntersections::NoneCurrXValid(first_at_top);
         }
         self.copy_ael_to_sel();
         while let Some(left) = self.sel.get() {
@@ -42,7 +43,7 @@ impl ClipperBase {
             self.merge_sel_pass(top_y);
         }
         if self.intersect_nodes.is_empty() {
-            ScanbeamIntersections::NoneCurrXValid
+            ScanbeamIntersections::NoneCurrXValid(first_at_top)
         } else {
             ScanbeamIntersections::Found
         }
