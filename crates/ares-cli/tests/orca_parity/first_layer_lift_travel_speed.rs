@@ -27,6 +27,15 @@ fn first_layer_lift_and_no_lift_travel_speeds_match_native() {
                 ("initial_layer_travel_speed", json!(["120%"])),
             ],
         ),
+        (
+            "final-z-faster-initial",
+            vec![
+                ("farthest_point_timelapse", json!("1")),
+                ("z_hop", json!(["0"])),
+                ("z_offset", json!("1")),
+                ("initial_layer_travel_speed", json!(["120%"])),
+            ],
+        ),
     ] {
         compare_edited(
             &format!("first-layer-lift-speed-{label}-"),
