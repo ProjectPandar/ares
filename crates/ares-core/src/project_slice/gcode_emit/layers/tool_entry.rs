@@ -221,6 +221,7 @@ pub(super) fn emit(
             state,
             sublayer::Context {
                 sublayer,
+                tool: extruder_id,
                 body,
                 volume_passes: bucket.volume_passes.as_deref_mut(),
                 visit,

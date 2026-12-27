@@ -28,6 +28,14 @@ pub(super) fn append(
         context,
         geometry,
     } = input;
+    if let Some(tool) = new_tool
+        && tool != result.new_tool
+    {
+        return Err(super::slicing_error(
+            context.traversal,
+            super::TOOLCHANGE_MISMATCH,
+        ));
+    }
     let position_before_toolchange = motion::capture_toolchange_position(state);
     let output_start = output.len();
     let tower = state.wipe_tower.as_ref().expect("active tower integration");
