@@ -101,14 +101,16 @@ impl LineParser {
                 b'E' => Some(E),
                 _ => None,
             };
-            if let Some(index) = index {
-                if is_ws_or_eol_byte(*tail.first().unwrap_or(&0)) {
-                    self.current_pos[index] = 0.0;
-                } else {
-                    let (value, remainder) = parse_float_bytes(tail)?;
-                    self.current_pos[index] = value;
-                    tail = remainder;
-                }
+            let Some(index) = index else {
+                tail = eatws_bytes(tail);
+                continue;
+            };
+            if is_ws_or_eol_byte(*tail.first().unwrap_or(&0)) {
+                self.current_pos[index] = 0.0;
+            } else {
+                let (value, remainder) = parse_float_bytes(tail)?;
+                self.current_pos[index] = value;
+                tail = remainder;
             }
             tail = eatws_bytes(tail);
         }

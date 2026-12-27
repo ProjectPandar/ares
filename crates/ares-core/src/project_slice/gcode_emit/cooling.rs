@@ -197,19 +197,21 @@ impl CoolingState {
 
     /// The trailing NOP layer result that drains the equalizer.
     pub(super) fn finish(&mut self, output: &mut Vec<u8>) -> Result<(), SliceError> {
-        if let Some(pass) = self.equalizer.as_mut() {
-            let flushed = pass.flush();
-            let last = match flushed {
-                Ok(last) => last,
-                Err(message) => return Err(self.equalizer_slicing_error(message)),
-            };
-            if let Some(last) = last {
-                let (layer_index, flush) = self.equalized_layer_result.take().unwrap();
-                self.buffered_gcode.extend_from_slice(last.as_bytes());
-                if flush {
-                    self.flush_buffered_layer(output, layer_index, true);
-                }
-            }
+        let Some(pass) = self.equalizer.as_mut() else {
+            return Ok(());
+        };
+        let flushed = pass.flush();
+        let last = match flushed {
+            Ok(last) => last,
+            Err(message) => return Err(self.equalizer_slicing_error(message)),
+        };
+        let Some(last) = last else {
+            return Ok(());
+        };
+        let (layer_index, flush) = self.equalized_layer_result.take().unwrap();
+        self.buffered_gcode.extend_from_slice(last.as_bytes());
+        if flush {
+            self.flush_buffered_layer(output, layer_index, true);
         }
         Ok(())
     }
