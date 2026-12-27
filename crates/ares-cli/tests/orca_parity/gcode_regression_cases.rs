@@ -263,3 +263,6 @@ mod scarf_mixed_sublayer_flow;
 
 #[path = "mixed_sublayer_end_labels.rs"]
 mod mixed_sublayer_end_labels;
+
+#[path = "precise_seam_clockwise_loops.rs"]
+mod precise_seam_clockwise_loops;
