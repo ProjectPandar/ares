@@ -38,6 +38,17 @@ fn with_tower_settings(input: &[u8]) -> Vec<u8> {
     output.finish().unwrap().into_inner()
 }
 
+fn tower_lines(path: &Path) -> Vec<String> {
+    fs::read_to_string(path)
+        .unwrap()
+        .lines()
+        .filter(|line| {
+            line.starts_with("; wipe_tower_x = ") || line.starts_with("; wipe_tower_y = ")
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
 fn assert_saved_tower_reports_match(runner: &OrcaRunner, relative: &str) {
     let root = temp_root("saved-tower-reports-");
     let input =
@@ -75,17 +86,6 @@ fn assert_saved_tower_reports_match(runner: &OrcaRunner, relative: &str) {
     );
     for entry in inventory(&native_out) {
         if entry.ends_with(".gcode") {
-            let tower_lines = |path: &Path| -> Vec<String> {
-                fs::read_to_string(path)
-                    .unwrap()
-                    .lines()
-                    .filter(|line| {
-                        line.starts_with("; wipe_tower_x = ")
-                            || line.starts_with("; wipe_tower_y = ")
-                    })
-                    .map(str::to_owned)
-                    .collect()
-            };
             assert_eq!(
                 tower_lines(&ares_out.join(&entry)),
                 tower_lines(&native_out.join(&entry)),
