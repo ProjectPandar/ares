@@ -83,51 +83,6 @@ pub(crate) fn has_belt_brim(settings: &ProjectSettings, options: &ObjectOptions)
         && options.raft_layers.0 <= 0
 }
 
-pub(super) fn admits_placements<'a>(
-    settings: &ProjectSettings,
-    slots: usize,
-    two_slot_outer_brim: bool,
-    idle_slot_auto_brim: bool,
-    mut objects: impl Iterator<Item = &'a ResolvedProjectObject> + Clone,
-) -> bool {
-    let mut active = objects
-        .clone()
-        .filter(|owner| has_belt_brim(settings, &owner.object))
-        .peekable();
-    if active.peek().is_none() {
-        return true;
-    }
-    if slots == 1 {
-        // Print.cpp:857-868: a non-tilted belt generates no brim, so
-        // support with a brim setting slices there.
-        if has_tilted_belt(settings) && objects.clone().any(|owner| owner.object.enable_support.0) {
-            return false;
-        }
-        // Preserve outer-only admission when support layers are enforced.
-        return active.all(|owner| owner.object.brim_type == ProcessBrimType::OuterOnly)
-            || !objects.any(|owner| owner.object.enforce_support_layers.0 > 0);
-    }
-    if objects.clone().any(|owner| owner.object.enable_support.0) {
-        return false;
-    }
-    // BeltBrim.cpp:507–595 generates OuterOnly, InnerOnly, OuterAndInner, and AutoBrim uniformly.
-    (two_slot_outer_brim || idle_slot_auto_brim)
-        && objects.all(|owner| {
-            let options = &owner.object;
-            let allowed_type = matches!(
-                options.brim_type,
-                ProcessBrimType::OuterOnly
-                    | ProcessBrimType::OuterAndInner
-                    | ProcessBrimType::InnerOnly
-                    | ProcessBrimType::AutoBrim
-            );
-            allowed_type
-                && options.brim_width.0 > 0.0
-                && has_belt_brim(settings, options)
-                && options.enforce_support_layers.0 == 0
-        })
-}
-
 pub(super) fn admits_support_brim<'a>(
     resolved: &BoundedResolvedProjectConfig,
     mut owners: impl Iterator<Item = &'a ResolvedProjectObject>,

@@ -2,9 +2,8 @@ use super::brim;
 use super::{painted_support, volume_admission};
 use crate::project_slice::belt::support_admission::{admits_support_style, tree_support_layouts};
 use crate::{
-    PrintValidationKind, ProcessBrimType, ProcessDraftShield, ProcessSupportStyle,
-    ProcessSupportType, Project, ProjectVolumeType, SliceError,
-    project::effective_config::types::BoundedResolvedProjectConfig,
+    PrintValidationKind, ProcessDraftShield, ProcessSupportStyle, ProcessSupportType, Project,
+    ProjectVolumeType, SliceError, project::effective_config::types::BoundedResolvedProjectConfig,
 };
 
 fn unsupported(feature: &str) -> SliceError {
@@ -145,37 +144,6 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
                 "Brim is not compatible with spiral vase mode on a belt printer. Disable one of them.",
             ));
         }
-    }
-    let two_slot_outer_brim = placements == 2
-        && slots == 2
-        && resolved.usage.supported_used_filaments.len() == 2
-        && !purge_enabled;
-    let idle_slot_auto_brim = placements == 2
-        && slots == 2
-        && resolved.usage.supported_used_filaments.len() == 1
-        && !purge_enabled
-        && objects.clone().all(|owner| {
-            let options = &owner.object;
-            options.brim_type == ProcessBrimType::AutoBrim
-                && options.brim_width.0 > 0.0
-                && brim::has_belt_brim(settings, options)
-                && options.enforce_support_layers.0 == 0
-        });
-    let idle_slot_outer_brim = placements == 2
-        && slots == 2
-        && resolved.usage.supported_used_filaments.len() == 1
-        && !purge_enabled;
-    if placements > 1
-        && !support_brim
-        && !brim::admits_placements(
-            settings,
-            slots,
-            two_slot_outer_brim || idle_slot_outer_brim,
-            idle_slot_auto_brim,
-            objects.clone(),
-        )
-    {
-        return Err(unsupported("multi_placement_brim"));
     }
     let angle = printer.belt_slice_rotation_angle.0;
     // Finite half turns slice upstream (`BeltTransform.cpp:99-105`); the
