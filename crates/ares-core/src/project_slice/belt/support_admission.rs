@@ -1,41 +1,8 @@
 use super::brim;
 use crate::{
-    BeltRotationAxis, ObjectOptions, ProcessPrintSequence, ProcessSupportStyle, ProcessSupportType,
-    ProjectObject, ProjectSettings, ProjectVolumeType, Transform3d,
-    project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
-    project_slice::support_material::resolve_style,
+    BeltRotationAxis, ObjectOptions, ProcessSupportStyle, ProcessSupportType, ProjectObject,
+    ProjectSettings, ProjectVolumeType, Transform3d,
 };
-
-pub(super) fn tree_support_layouts(
-    resolved: &BoundedResolvedProjectConfig,
-    owner: &ResolvedProjectObject,
-    source: &ProjectObject,
-    placements: usize,
-) -> (bool, bool) {
-    let options = &owner.object;
-    let settings = &resolved.views.full;
-    let printer = &settings.printer.remaining;
-    let slots = resolved.logical_filament_count;
-    let uses_first_filament = resolved.usage.supported_used_filaments == [0];
-    let lateral_tree_layout = || {
-        options.support_type == ProcessSupportType::TreeAuto
-            && settings.process.print.print_sequence == ProcessPrintSequence::ByLayer
-            && slots == 1
-            && uses_first_filament
-            && owner.print_objects.len() == placements
-            && (lateral_placement_frame(source, printer.belt_slice_rotation, placements).is_some()
-                || admits_distinct_xy_copies(source, placements))
-    };
-    let hybrid_single_landing = placements == 1 && (slots == 1 || slots == 2);
-    let hybrid_landing = hybrid_single_landing
-        || (options.support_style == ProcessSupportStyle::TreeHybrid
-            && !options.support_on_build_plate_only.0
-            && lateral_tree_layout());
-    let organic_layout = resolve_style(options.support_type, options.support_style)
-        == ProcessSupportStyle::Organic
-        && lateral_tree_layout();
-    (hybrid_landing, organic_layout)
-}
 
 pub(super) fn lateral_placement_frame(
     source: &ProjectObject,
@@ -57,23 +24,6 @@ pub(super) fn lateral_placement_frame(
         .windows(2)
         .all(|pair| pair[0][across] != pair[1][across])
         .then_some((local, across))
-}
-
-pub(super) fn admits_distinct_xy_copies(source: &ProjectObject, count: usize) -> bool {
-    if count < 2 {
-        return false;
-    }
-    let Some((_, mut offsets)) = placement_offsets(source, count) else {
-        return false;
-    };
-    // Sort signed zeros as one coordinate so equal offsets are adjacent.
-    for coordinate in offsets.iter_mut().flatten() {
-        if *coordinate == 0.0 {
-            *coordinate = 0.0;
-        }
-    }
-    offsets.sort_unstable_by(|a, b| a[0].total_cmp(&b[0]).then_with(|| a[1].total_cmp(&b[1])));
-    offsets.windows(2).all(|pair| pair[0] != pair[1])
 }
 
 fn placement_offsets(source: &ProjectObject, count: usize) -> Option<(Transform3d, Vec<[f64; 2]>)> {
