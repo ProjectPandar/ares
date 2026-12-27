@@ -9,24 +9,22 @@ use super::*;
 /// Direct port from clipper.engine.h line 156
 #[derive(Debug, Clone)]
 pub struct HorzJoin {
-    pub op1: Option<usize>, // index into outpt arena
-    pub op2: Option<usize>, // index into outpt arena
+    pub op1: OptIdx,
+    pub op2: OptIdx,
 }
 
 impl HorzJoin {
     pub fn new() -> Self {
         Self {
-            op1: None,
-            op2: None,
+            op1: OptIdx::NONE,
+            op2: OptIdx::NONE,
         }
     }
-}
 
-impl HorzJoin {
     pub fn with_ops(ltr: usize, rtl: usize) -> Self {
         Self {
-            op1: Some(ltr),
-            op2: Some(rtl),
+            op1: OptIdx::some(ltr),
+            op2: OptIdx::some(rtl),
         }
     }
 }
@@ -71,10 +69,10 @@ pub struct ClipperBase {
     pub(crate) current_locmin_idx: usize,
 
     // Active edge list head
-    pub actives: Option<usize>, // index into active_arena
-    pub sel: Option<usize>,     // index into active_arena
+    pub actives: OptIdx,
+    pub sel: OptIdx,
 
-    // Scanline priority queue (min-heap using Reverse)
+    // Scanline priority queue (max-heap; highest y processed first)
     pub(crate) scanline_list: BinaryHeap<i64>,
 
     // Intersection and horizontal processing
@@ -109,53 +107,43 @@ impl ClipperBase {
             outrec_list: Vec::new(),
             minima_list: Vec::new(),
             current_locmin_idx: 0,
-            actives: None,
-            sel: None,
+            actives: OptIdx::NONE,
+            sel: OptIdx::NONE,
             scanline_list: BinaryHeap::new(),
             intersect_nodes: Vec::new(),
             horz_seg_list: Vec::new(),
             horz_join_list: Vec::new(),
-
             z_callback: None,
-
             default_z: 0,
         }
     }
-}
 
-impl ClipperBase {
     /// Insert a scanline y-value
     /// Direct port from clipper.engine.cpp InsertScanline
     #[inline]
     pub fn insert_scanline(&mut self, y: i64) {
-        self.scanline_list.push(y);
+        if self.scanline_list.peek() != Some(&y) {
+            self.scanline_list.push(y);
+        }
     }
-}
 
-impl ClipperBase {
     /// Pop the next scanline y-value
     /// Direct port from clipper.engine.cpp PopScanline
     #[inline]
     pub fn pop_scanline(&mut self) -> Option<i64> {
-        if self.scanline_list.is_empty() {
-            return None;
-        }
-        let y = self.scanline_list.pop().unwrap();
-        // Skip duplicates
-        while !self.scanline_list.is_empty() && *self.scanline_list.peek().unwrap() == y {
+        let y = self.scanline_list.pop()?;
+        while self.scanline_list.peek() == Some(&y) {
             self.scanline_list.pop();
         }
         Some(y)
     }
-}
 
-impl ClipperBase {
     /// Pop a local minimum at a given y-value
     /// Direct port from clipper.engine.cpp PopLocalMinima
     #[inline]
     pub fn pop_local_minima(&mut self, y: i64) -> Option<usize> {
         if self.current_locmin_idx < self.minima_list.len() {
-            let vertex_idx = self.minima_list[self.current_locmin_idx].vertex;
+            let vertex_idx = self.minima_list[self.current_locmin_idx].vertex as usize;
             if self.vertex_arena[vertex_idx].pt.y == y {
                 let idx = self.current_locmin_idx;
                 self.current_locmin_idx += 1;
@@ -164,9 +152,7 @@ impl ClipperBase {
         }
         None
     }
-}
 
-impl ClipperBase {
     /// Create a new OutRec
     /// Direct port from clipper.engine.cpp NewOutRec
     pub fn new_out_rec(&mut self) -> usize {
@@ -174,21 +160,18 @@ impl ClipperBase {
         self.outrec_list.push(OutRec::new(idx));
         idx
     }
-}
 
-impl ClipperBase {
     /// Create a new OutPt in the arena
     pub fn new_out_pt(&mut self, pt: Point64, outrec_idx: usize) -> usize {
         let idx = self.outpt_arena.len();
+        let idx32 = idx_u32(idx);
         let mut op = OutPt::new(pt, outrec_idx);
-        op.next = idx;
-        op.prev = idx;
+        op.next = idx32;
+        op.prev = idx32;
         self.outpt_arena.push(op);
         idx
     }
-}
 
-impl ClipperBase {
     /// Add a local minimum
     /// Direct port from clipper.engine.cpp AddLocMin
     pub fn add_loc_min(&mut self, vert_idx: usize, polytype: PathType, is_open: bool) {
@@ -197,6 +180,7 @@ impl ClipperBase {
             return;
         }
         self.vertex_arena[vert_idx].flags |= VertexFlags::LOCAL_MIN;
+        let _ = idx_u32(self.minima_list.len());
         self.minima_list
             .push(LocalMinima::new(vert_idx, polytype, is_open));
     }

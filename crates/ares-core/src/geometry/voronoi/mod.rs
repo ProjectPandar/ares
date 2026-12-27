@@ -66,7 +66,9 @@ pub(crate) fn build(lines: &[Line]) -> Result<Diagram, BvError> {
 
 #[cfg(test)]
 mod tests {
-    use boostvoronoi::extended_scalar::extended_int::ExtendedInt;
+    use boostvoronoi::extended_scalar::{
+        extended_exp_fpt::ExtendedExponentFpt, extended_int::ExtendedInt,
+    };
 
     fn add_u32(a: &[u32], b: &[u32]) -> Vec<u32> {
         let n = a.len().max(b.len());
@@ -190,5 +192,76 @@ mod tests {
         }
         assert!(acc.size() > 32);
         assert!((&acc - &acc).is_zero());
+    }
+
+    fn ref_frexp(val: f64) -> (f64, i32) {
+        if val == 0.0 || !val.is_finite() {
+            return (val, 0);
+        }
+        let mut mant = val;
+        let mut exp = 0_i32;
+        while mant.abs() >= 1.0 {
+            mant *= 0.5;
+            exp += 1;
+        }
+        while mant.abs() < 0.5 {
+            mant *= 2.0;
+            exp -= 1;
+        }
+        (mant, exp)
+    }
+
+    #[test]
+    fn extended_exp_fpt_frexp_matches_ieee754_reference_bit_for_bit() {
+        let samples = [
+            0.0_f64,
+            -0.0_f64,
+            f64::from_bits(1),
+            -f64::from_bits(1),
+            f64::from_bits(0x000f_ffff_ffff_ffff),
+            -f64::from_bits(0x000f_ffff_ffff_ffff),
+            f64::MIN_POSITIVE,
+            -f64::MIN_POSITIVE,
+            0.25,
+            -0.25,
+            0.5,
+            -0.5,
+            1.0,
+            -1.0,
+            1.5,
+            -1.5,
+            2.0,
+            -2.0,
+            std::f64::consts::PI,
+            -std::f64::consts::PI,
+            1e-200,
+            -1e-200,
+            1e200,
+            -1e200,
+            f64::MAX,
+            f64::MIN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NAN,
+        ];
+        for x in samples {
+            let (exp_mant, exp_e) = ref_frexp(x);
+            let from_x = ExtendedExponentFpt::from(x);
+            if x.is_nan() {
+                assert!(from_x.val().is_nan());
+                assert_eq!(from_x.exp(), 0);
+                continue;
+            }
+            assert_eq!(from_x.val().to_bits(), exp_mant.to_bits(), "val for {x:e}");
+            assert_eq!(from_x.exp(), exp_e, "exp for {x:e}");
+            if x.is_finite() {
+                assert_eq!(from_x.d().to_bits(), x.to_bits(), "roundtrip for {x:e}");
+            }
+            for shift in [-37_i32, 0, 19] {
+                let shifted = ExtendedExponentFpt::new(x, shift);
+                assert_eq!(shifted.val().to_bits(), exp_mant.to_bits());
+                assert_eq!(shifted.exp(), shift + exp_e);
+            }
+        }
     }
 }
