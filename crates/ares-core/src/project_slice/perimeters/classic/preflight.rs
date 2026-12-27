@@ -142,7 +142,7 @@ fn validate_record(
     if region.alternate_extra_wall.0
         && record.layer_id % 2 == 1
         && !spiral_mode
-        && region.sparse_infill_density.0 > 0.0
+        && (region.sparse_infill_density.0 as i32) > 0
     {
         wall_loops += 1;
     }
