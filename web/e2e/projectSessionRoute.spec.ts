@@ -149,6 +149,22 @@ test("an arc-fitting project produces the original plater's bytes", async ({ pag
   await expectSessionSliceMatchesPlater(page, info, ARC_FIXTURE, "BBL");
 });
 
+const SAVED_WITHOUT_BODY_FIXTURE = `${repositoryRoot}tests/parity/cli-saved-unsliced-overrides/saved.3mf`;
+
+test("a saved project whose prime tower has no body slices with the GUI's retained G-code", async ({ page }, info) => {
+  test.setTimeout(300_000);
+  const directory = `${info.outputPath("")}/`;
+  mkdirSync(directory, { recursive: true });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await installVendor(page, "All Creality models");
+  await page.getByTestId("import-input").setInputFiles(SAVED_WITHOUT_BODY_FIXTURE);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 300_000 });
+  expect(errors).toEqual([]);
+});
+
 const MANY_SLOTS_FIXTURE = `${repositoryRoot}tests/parity/belt-placement/ir3-v2-multipart-64-slots-slot1.3mf`;
 
 test("a 64-slot belt project opens and slices on the session route", async ({ page }) => {
