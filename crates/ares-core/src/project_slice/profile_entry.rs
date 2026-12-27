@@ -234,11 +234,7 @@ pub(super) fn load_profile_slice(
 ) -> Result<state::LoadedSlice, SliceError> {
     let imported = project.loaded.take();
     let fit_tower = super::fit_tower::should_fit_tower(project, Some(profile.placement));
-    let orient_in_load = project.orient
-        && matches!(
-            project.input,
-            super::ProjectInput::ImportedStl(_) | super::ProjectInput::ImportedObj(_)
-        );
+    let orient_in_load = project.orient;
     let (mut loaded, mut preparation, placed_without_rotations) = load_and_place_with_preparation(
         project,
         profile,
@@ -303,13 +299,6 @@ pub(super) fn load_profile_slice(
     }
     if project.skip_modified_gcodes {
         loaded.remove_custom_plate_gcodes();
-    }
-    if project.orient && !orient_in_load {
-        crate::plater::apply_cli_orientation(
-            &mut loaded,
-            project.plate,
-            project.orientation_diagnostic,
-        )?;
     }
     let (mut loaded, arranged_without_rotations) = load_helpers::arrange_profile_loaded(
         loaded,
