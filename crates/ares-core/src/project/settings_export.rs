@@ -38,8 +38,7 @@ impl SettingsArrange {
         ));
         let arranged = crate::plater::arrange_cli_saved_project(
             project,
-            self.allow_rotations,
-            self.allow_multicolor_oneplate,
+            (self.allow_rotations, self.allow_multicolor_oneplate, None),
             Some(preparation),
         )?;
         for key in ["wipe_tower_x", "wipe_tower_y"] {

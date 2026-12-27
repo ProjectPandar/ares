@@ -7,6 +7,14 @@ pub(crate) fn compose_project_for_model<T>(
     request: LoadSettingsSliceRequest<'_>,
     body: impl FnOnce(crate::Project) -> Result<T, SliceError>,
 ) -> Result<T, SliceError> {
+    compose_project_for_model_with_preparation(model, request, |project, _| body(project))
+}
+
+pub(crate) fn compose_project_for_model_with_preparation<T>(
+    model: &crate::Project,
+    request: LoadSettingsSliceRequest<'_>,
+    body: impl FnOnce(crate::Project, PreparationContext) -> Result<T, SliceError>,
+) -> Result<T, SliceError> {
     // OrcaSlicer.cpp:1953–3495, the single preset merge of the slice route:
     // with_load_settings_source composes the presets, and loading the
     // profile project applies them to the merged model.
@@ -17,12 +25,16 @@ pub(crate) fn compose_project_for_model<T>(
         None,
         false,
         |source| {
-            let project = if has_presets {
-                crate::project_slice::load_profile_project_with_stages(&source)?
+            let (project, preparation) = if has_presets {
+                crate::project_slice::load_profile_project_with_stages_and_preparation(&source)?
             } else {
-                crate::project_slice::load_profile_project(&source)?
+                let project = crate::project_slice::load_profile_project(&source)?;
+                (
+                    project,
+                    PreparationContext::without_saved_project(source.overrides),
+                )
             };
-            body(project)
+            body(project, preparation)
         },
     )
 }

@@ -13,6 +13,7 @@ pub(super) fn base<'a>(args: &DirectSliceArgs) -> SlicerContext<'a> {
         .with_no_check(args.slice_no_check())
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_allow_multicolor_oneplate(args.arrange.allow_multicolor_oneplate)
+        .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
         .with_slicedata_capture(args.slice_export_slicedata().is_some())
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
         .with_orientation_diagnostic(&crate::orientation::print);
