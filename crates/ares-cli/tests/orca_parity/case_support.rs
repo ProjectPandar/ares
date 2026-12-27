@@ -343,6 +343,8 @@ mod reset_e_private_position;
 mod spiral_reader_z_offset;
 #[path = "spiral_vase_object_start_z.rs"]
 mod spiral_vase_object_start_z;
+#[path = "spiral_vase_tower_entry.rs"]
+mod spiral_vase_tower_entry;
 #[path = "thumbnail_dimension_format.rs"]
 mod thumbnail_dimension_format;
 
