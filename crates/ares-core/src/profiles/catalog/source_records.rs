@@ -121,12 +121,14 @@ impl LoadedPresetSources {
             ) else {
                 continue;
             };
-            let Some(name) = raw.name else {
-                return Err(invalid("missing field `name`".to_owned()));
-            };
+            let name = raw.name.unwrap_or_else(|| collection_name.clone());
             let mut fields = raw.fields;
-            crate::options::json_deserialize::decode_document_scalar_strings(&mut fields)
-                .map_err(invalid)?;
+            if crate::options::json_deserialize::decode_document_scalar_strings(&mut fields)
+                .is_err()
+                || crate::options::json_deserialize::validate_preset_values(&fields).is_err()
+            {
+                continue;
+            }
             // Preset.cpp:1935 loads user presets with EnableSilent substitutions.
             let _ =
                 crate::options::json_deserialize::normalize_unknown_wire_substitutions(&mut fields);
