@@ -11,6 +11,8 @@ mod mixed_sublayer_raw_z;
 mod physical_extruder_map_hole;
 #[path = "type1_change_filament_fan_markers.rs"]
 mod type1_change_filament_fan_markers;
+#[path = "type1_prepare_time.rs"]
+mod type1_prepare_time;
 #[path = "used_mask_by_object_imex.rs"]
 mod used_mask_by_object_imex;
 
