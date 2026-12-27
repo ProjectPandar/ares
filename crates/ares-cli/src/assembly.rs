@@ -306,6 +306,7 @@ pub(super) async fn slice(
         args,
         placement,
         diagnostics,
+        false,
         #[cfg(target_os = "linux")]
         false,
     )

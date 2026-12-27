@@ -66,6 +66,7 @@ pub(super) fn run(
     let mut completed: Vec<(u32, SlicedPlate)> = Vec::new();
     let context = SlicerContext::new(0)
         .with_no_check(options.no_check)
+        .with_cli_path_conflict_check()
         .with_allow_mix_temp(options.allow_mix_temp)
         .with_max_triangle_count(options.mtcpp);
     let archive = export_assembly_3mf(

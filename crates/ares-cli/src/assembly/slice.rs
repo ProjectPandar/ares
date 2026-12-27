@@ -14,6 +14,7 @@ pub(super) async fn slice_loaded_assembly(
     args: &SliceArgs,
     placement: Placement,
     diagnostics: &mut crate::diagnostics::DiagnosticLog,
+    no_check: bool,
     #[cfg(target_os = "linux")] strict_mode: bool,
 ) -> Result<(), CliFailure> {
     let outputdir = output_directory(args);
@@ -102,6 +103,8 @@ pub(super) async fn slice_loaded_assembly(
         };
         let mut context = ares_core::SlicerContext::new(0)
             .with_allow_mix_temp(args.allow_mix_temp)
+            .with_no_check(no_check)
+            .with_cli_path_conflict_check()
             .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
         if args.progress {
             context.set_status_callback(&mut progress);
@@ -133,13 +136,32 @@ pub(super) async fn slice_loaded_assembly(
         .await
         .map_err(|error| {
             diagnostics.volume_error(plate_id, &error);
-            slice_error_to_failure(
-                error,
-                &plate_dest,
-                #[cfg(target_os = "linux")]
-                plate_id,
-            )
-            .with_upward_report(upward_report.clone())
+            let failure = if matches!(error, ares_core::SliceError::GcodePathConflict(_)) {
+                crate::failure::plate::plate_failure(
+                    error,
+                    &plate_dest,
+                    (plate_id, sliced_plate.clone(), completed.clone()),
+                    (diagnostics, outputdir, None),
+                    (no_check, {
+                        #[cfg(target_os = "linux")]
+                        {
+                            strict_mode
+                        }
+                        #[cfg(not(target_os = "linux"))]
+                        {
+                            false
+                        }
+                    }),
+                )
+            } else {
+                slice_error_to_failure(
+                    error,
+                    &plate_dest,
+                    #[cfg(target_os = "linux")]
+                    plate_id,
+                )
+            };
+            failure.with_upward_report(upward_report.clone())
         })?;
         if outputdir.is_none() {
             fs::write(&plate_dest, output)?;

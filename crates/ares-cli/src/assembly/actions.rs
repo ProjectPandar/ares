@@ -161,6 +161,7 @@ pub(crate) async fn run_direct_list(mut direct: DirectSliceArgs) -> Result<(), C
                     &slice_args,
                     Placement::None,
                     &mut diagnostics,
+                    no_check,
                     #[cfg(target_os = "linux")]
                     strict_mode,
                 )
