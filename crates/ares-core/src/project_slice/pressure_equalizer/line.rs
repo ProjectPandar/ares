@@ -144,11 +144,15 @@ impl LineParser {
     /// line into `buf`. Returns `None` when the line is a marker that must
     /// be filtered out of the output (`;_EXTRUSION_ROLE:` updates the
     /// tracked role) — mirroring upstream's `return false`.
-    pub(crate) fn parse_line(&mut self, raw: &str, buf: &mut GCodeLine) -> Option<()> {
+    pub(crate) fn parse_line(
+        &mut self,
+        raw: &str,
+        buf: &mut GCodeLine,
+    ) -> Result<Option<()>, &'static str> {
         if let Some(role_text) = raw.strip_prefix(EXTRUSION_ROLE_TAG) {
             let role = role_text.trim().parse::<u32>().unwrap_or(0);
             self.current_role = role_from_u32(role);
-            return None;
+            return Ok(None);
         }
 
         buf.raw = raw.to_owned();
@@ -174,12 +178,16 @@ impl LineParser {
         }
 
         let mut rest = raw;
-        let first = rest.chars().next()?.to_ascii_uppercase();
+        let first = rest
+            .chars()
+            .next()
+            .expect("non-empty raw line")
+            .to_ascii_uppercase();
         rest = &rest[first.len_utf8()..];
         match first {
             'G' => {
-                // Upstream ignores `InvalidArgument` from `parse_int` and
-                // keeps the line as OTHER.
+                // Upstream catches parse_int InvalidArgument and retains the
+                // line as OTHER; split_int returns None for the same cases.
                 if let Some((code, tail)) = split_int(rest) {
                     self.parse_g_command(code, tail, buf)?;
                 }
@@ -192,7 +200,7 @@ impl LineParser {
         }
         buf.extruder_id = self.current_extruder;
         buf.pos_end = self.current_pos;
-        Some(())
+        Ok(Some(()))
     }
 }
 

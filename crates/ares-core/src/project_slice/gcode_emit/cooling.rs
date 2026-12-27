@@ -9,6 +9,7 @@ pub(super) use role_fans::mark_belt_extrusion;
 
 use markers::strip_pressure_markers;
 
+use crate::SliceError;
 use crate::options::PartCoolingFanRamp;
 
 pub(crate) const PART_FAN_MARKER: &[u8] = b";__ARES_PART_FAN_STATE__\n";
@@ -62,9 +63,21 @@ pub(super) struct CoolingState {
     equalizer: Option<crate::project_slice::pressure_equalizer::PressureEqualizerPass>,
     feedrate: feedrate::State,
     belt_fan_off: bool,
+    equalizer_error: (u32, f64, i32, f64),
 }
 
 impl CoolingState {
+    fn equalizer_slicing_error(&self, message: &'static str) -> SliceError {
+        let (plate_index, layer_height, wall_loops, sparse_infill_density) = self.equalizer_error;
+        SliceError::Slicing {
+            message: message.to_owned(),
+            plate_index,
+            layer_height,
+            wall_loops,
+            sparse_infill_density,
+        }
+    }
+
     pub(super) fn reset_for_object_state(&mut self, reset: ResetToolState) {
         // GCode.cpp:4704–4706: every sequential object resets the cooling
         // parser position, even when the next object keeps the same tool.
@@ -81,7 +94,7 @@ impl CoolingState {
         (layer_index, flush): (usize, bool),
         extrusion_tools: &[usize],
         output: &mut Vec<u8>,
-    ) {
+    ) -> Result<(), SliceError> {
         self.hybrid.begin_layer();
         for &tool in extrusion_tools {
             self.hybrid.extrusion(tool);
@@ -92,10 +105,14 @@ impl CoolingState {
         // (`PressureEqualizer.cpp:174-200`), so the cooling buffer runs one
         // layer behind; `finish` drains the last layer.
         if let Some(pass) = self.equalizer.as_mut() {
-            let previous = pass.process_layer(&String::from_utf8_lossy(&raw));
+            let processed = pass.process_layer(&String::from_utf8_lossy(&raw));
+            let previous = match processed {
+                Ok(previous) => previous,
+                Err(message) => return Err(self.equalizer_slicing_error(message)),
+            };
             let previous_result = self.equalized_layer_result.replace((layer_index, flush));
             self.flush_equalized_previous(output, previous, previous_result);
-            return;
+            return Ok(());
         }
         if self.buffered_gcode.is_empty() && flush && !self.belt_fan_off {
             let entry_tool = self.feedrate.current_tool();
@@ -111,7 +128,7 @@ impl CoolingState {
                 output.extend_from_slice(&replacement);
                 feedrate::append_prepared(&raw, PART_FAN_MARKER.len(), output, &mut self.feedrate);
                 self.finish_cooled_layer(layer_index, layer_time);
-                return;
+                return Ok(());
             }
             let mut rewritten = std::mem::take(&mut self.buffered_gcode);
             rewritten.clear();
@@ -129,12 +146,13 @@ impl CoolingState {
             );
             rewritten.clear();
             self.buffered_gcode = rewritten;
-            return;
+            return Ok(());
         }
         self.buffered_gcode.extend_from_slice(&raw);
         if flush {
             self.flush_buffered_layer(output, layer_index, false);
         }
+        Ok(())
     }
 
     pub(super) fn empty_layer(
@@ -142,18 +160,23 @@ impl CoolingState {
         output: &mut Vec<u8>,
         layer_index: usize,
         last_layer: bool,
-    ) {
+    ) -> Result<(), SliceError> {
         if let Some(pass) = self.equalizer.as_mut() {
-            let previous = pass.process_layer("");
+            let processed = pass.process_layer("");
+            let previous = match processed {
+                Ok(previous) => previous,
+                Err(message) => return Err(self.equalizer_slicing_error(message)),
+            };
             let previous_result = self
                 .equalized_layer_result
                 .replace((layer_index, last_layer));
             self.flush_equalized_previous(output, previous, previous_result);
-            return;
+            return Ok(());
         }
         if last_layer {
             self.flush_buffered_layer(output, layer_index, false);
         }
+        Ok(())
     }
 
     fn flush_equalized_previous(
@@ -173,14 +196,22 @@ impl CoolingState {
     }
 
     /// The trailing NOP layer result that drains the equalizer.
-    pub(super) fn finish(&mut self, output: &mut Vec<u8>) {
-        if let Some(last) = self.equalizer.as_mut().and_then(|pass| pass.flush()) {
-            let (layer_index, flush) = self.equalized_layer_result.take().unwrap();
-            self.buffered_gcode.extend_from_slice(last.as_bytes());
-            if flush {
-                self.flush_buffered_layer(output, layer_index, true);
+    pub(super) fn finish(&mut self, output: &mut Vec<u8>) -> Result<(), SliceError> {
+        if let Some(pass) = self.equalizer.as_mut() {
+            let flushed = pass.flush();
+            let last = match flushed {
+                Ok(last) => last,
+                Err(message) => return Err(self.equalizer_slicing_error(message)),
+            };
+            if let Some(last) = last {
+                let (layer_index, flush) = self.equalized_layer_result.take().unwrap();
+                self.buffered_gcode.extend_from_slice(last.as_bytes());
+                if flush {
+                    self.flush_buffered_layer(output, layer_index, true);
+                }
             }
         }
+        Ok(())
     }
 
     /// `CoolingBuffer::process_layer` plus the fan resolution for one layer.

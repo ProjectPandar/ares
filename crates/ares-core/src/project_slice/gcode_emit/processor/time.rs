@@ -12,6 +12,9 @@ fn parts(seconds: f64) -> (u64, u64, u64, f32) {
 /// `Utils.hpp get_time_dhms`: days/hours/minutes decompose the f32 seconds;
 /// values at or below one second print with the `%f` fractional format.
 pub(super) fn duration(seconds: f64) -> String {
+    if !seconds.is_finite() {
+        return format!("{}s", i32::MIN);
+    }
     let (days, hours, minutes, remaining) = parts(seconds);
     if days > 0 {
         format!("{days}d {hours}h {minutes}m {}s", remaining as u64)
@@ -29,6 +32,9 @@ pub(super) fn duration(seconds: f64) -> String {
 /// `Utils.hpp:573–642`: shorten `get_time_dhms`; round to minutes only
 /// when the duration already contains days or hours.
 pub(super) fn short_duration(seconds: f64) -> String {
+    if !seconds.is_finite() {
+        return format!("{}", i32::MIN);
+    }
     let (mut days, mut hours, mut minutes, remaining) = parts(seconds);
     let whole = remaining as u64;
     if (days > 0 || hours > 0) && whole >= 30 {
@@ -60,12 +66,15 @@ pub(super) fn short_duration(seconds: f64) -> String {
     }
 }
 
-pub(super) fn minutes(seconds: f64) -> Result<u64, ()> {
+pub(super) fn minutes(seconds: f64) -> Result<i64, ()> {
     // Upstream `time_in_minutes` (`GCodeProcessor.cpp:1013-1016`) performs the
     // +0.5 offset and the /60 division in f32: int((t + 0.5f) / 60.0f).
     let value = (seconds as f32 + 0.5_f32) / 60.0_f32;
-    if !value.is_finite() {
-        return Err(());
-    }
-    Ok(value as u64)
+    // x86 cvttss2si maps out-of-range/non-finite values (including NaN) to i32::MIN.
+    let converted = if value.is_finite() {
+        value as i64
+    } else {
+        i64::from(i32::MIN)
+    };
+    Ok(converted)
 }

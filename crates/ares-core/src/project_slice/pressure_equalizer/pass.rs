@@ -69,36 +69,37 @@ impl PressureEqualizerPass {
     /// plus this one (a segment may span the layer change), then return
     /// the PREVIOUS layer's rewritten G-code (the first call returns
     /// `None` — a NOP layer result upstream).
-    pub(crate) fn process_layer(&mut self, gcode: &str) -> Option<String> {
+    pub(crate) fn process_layer(&mut self, gcode: &str) -> Result<Option<String>, &'static str> {
         let marker = std::str::from_utf8(PART_FAN_MARKER).expect("part-fan marker is ASCII");
         let (prefix, body) = match gcode.strip_prefix(marker) {
             Some(body) => (marker, body),
             None => ("", gcode),
         };
         let next_layer_first_idx = self.lines.len();
-        self.process_layer_lines(body);
+        self.process_layer_lines(body)?;
         if !self.pending {
             self.pending = true;
             self.pending_prefix = prefix.to_owned();
-            return None;
+            return Ok(None);
         }
         let mut out = std::mem::take(&mut self.pending_prefix);
         out.push_str(&self.emit(next_layer_first_idx));
         self.pending_prefix = prefix.to_owned();
-        Some(out)
+        Ok(Some(out))
     }
 
     /// The trailing NOP layer result (`DoExport`): emit the held-back layer.
-    pub(crate) fn flush(&mut self) -> Option<String> {
-        self.pending.then(|| {
-            self.pending = false;
-            let mut out = std::mem::take(&mut self.pending_prefix);
-            out.push_str(&self.emit(self.lines.len()));
-            out
-        })
+    pub(crate) fn flush(&mut self) -> Result<Option<String>, &'static str> {
+        if !self.pending {
+            return Ok(None);
+        }
+        self.pending = false;
+        let mut out = std::mem::take(&mut self.pending_prefix);
+        out.push_str(&self.emit(self.lines.len()));
+        Ok(Some(out))
     }
 
-    fn process_layer_lines(&mut self, gcode: &str) {
+    fn process_layer_lines(&mut self, gcode: &str) -> Result<(), &'static str> {
         let mut start = 0;
         let bytes = gcode.as_bytes();
         while start < bytes.len() {
@@ -112,7 +113,7 @@ impl PressureEqualizerPass {
             // rejects the EXTRUSION_ROLE tag) — a blank line inside a layer
             // template survives to the serialized output.
             let mut line = GCodeLine::default();
-            if raw.is_empty() || self.parser.parse_line(raw, &mut line).is_some() {
+            if raw.is_empty() || self.parser.parse_line(raw, &mut line)?.is_some() {
                 self.lines.push(line);
             }
             start = end + 1;
@@ -144,6 +145,7 @@ impl PressureEqualizerPass {
             }
             idx_end_current_extrusion += 1;
         }
+        Ok(())
     }
 
     fn segment_end(&self, mut idx_end_current_extrusion: usize) -> usize {
