@@ -80,10 +80,29 @@ pub(in crate::project_slice::gcode_emit::motion) fn append_spiral_vase(
     output: &mut Vec<u8>,
     state: &mut EmitState,
 ) {
+    append_spiral_vase_inner(output, state, false);
+}
+
+/// `GCode::set_extruder`'s `retract(true, false)` lazy lift with
+/// `m_spiral_vase != nullptr` (`GCode.cpp:11062`, `GCodeWriter.cpp:917-924`):
+/// toolchange sets `needs_lift` even when the retraction length is zero, and
+/// the spiral branch lifts immediately rather than deferring in `m_to_lift`.
+pub(in crate::project_slice::gcode_emit::motion) fn append_spiral_vase_toolchange(
+    output: &mut Vec<u8>,
+    state: &mut EmitState,
+) {
+    if state.lifted_amount > 0.0 || state.pending_lift.is_some() {
+        return;
+    }
+    append_spiral_vase_inner(output, state, true);
+}
+
+fn append_spiral_vase_inner(output: &mut Vec<u8>, state: &mut EmitState, toolchange: bool) {
     // `must_skip_lift_now` (`GCodeWriter.cpp:53-56`): no belt lift from an unclear position.
     if (state.belt.is_some() && !state.positioned)
         || state.options.z_hop <= 0.0
-        || !(state.options.retraction_length > 0.0 || state.options.use_firmware_retraction)
+        || (!toolchange
+            && !(state.options.retraction_length > 0.0 || state.options.use_firmware_retraction))
         || !is_allowed_at(state, state.writer_z.unwrap_or(state.layer_z))
     {
         return;
