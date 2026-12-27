@@ -178,3 +178,17 @@ test("an arc-fitting project produces the original plater's bytes", async ({ pag
   if (!presetSelectProbe() || !orcaPlateReference(REFERENCE)) test.skip();
   await expectSessionSliceMatchesPlater(page, info, ARC_FIXTURE, "BBL");
 });
+
+const MANY_SLOTS_FIXTURE = `${repositoryRoot}tests/parity/belt-placement/ir3-v2-multipart-64-slots-slot1.3mf`;
+
+test("a 64-slot belt project opens and slices on the session route", async ({ page }) => {
+  test.setTimeout(900_000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await installVendor(page, "All IdeaFormer models");
+  await page.getByTestId("import-input").setInputFiles(MANY_SLOTS_FIXTURE);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 300_000 });
+  expect(errors).toEqual([]);
+});
