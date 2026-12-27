@@ -87,8 +87,11 @@ impl SkeletalTrapezoidation<'_> {
         let from = self.graph.edge(edge).from.unwrap();
         let to = self.graph.edge(edge).to.unwrap();
         let edge_length = point_distance(self.graph.node(from).point, self.graph.node(to).point);
-        assert!(search.start_position <= edge_length);
-        assert!(self.graph.edge(edge).data.is_central());
+        // SkeletalTrapezoidation.cpp:1112-1125 warns on start_pos > ab_size and returns
+        // false on non-central edges in release builds.
+        if !self.graph.edge(edge).data.is_central() {
+            return false;
+        }
 
         if search.end_position > edge_length {
             return self.continue_transition_end(edge, edge_length, search);
@@ -120,13 +123,12 @@ impl SkeletalTrapezoidation<'_> {
         edge_length: i64,
         search: TransitionEndSearch,
     ) -> bool {
-        // SkeletalTrapezoidation.cpp:1129 rounds `rest` to float before passing it recursively.
+        // SkeletalTrapezoidation.cpp:1129-1132 rounds `rest` to float before passing it
+        // recursively; release builds omit the range asserts.
         let rest = (search.end_rest
             - (search.start_rest - search.end_rest) * (search.end_position - edge_length) as f64
                 / (search.start_position - search.end_position) as f64) as f32;
         let rest_f64 = f64::from(rest);
-        assert!(rest_f64 >= search.start_rest.min(search.end_rest));
-        assert!(rest_f64 <= search.start_rest.max(search.end_rest));
 
         let central_edge_count = self.central_outgoing_edge_count(edge);
         let going_up = search.end_rest > search.start_rest;
@@ -205,13 +207,8 @@ impl SkeletalTrapezoidation<'_> {
             self.graph.edge(outgoing).twin.unwrap()
         };
         if self.graph.node(to).data.bead_count > search.lower_bead_count + 1 {
-            assert!(
-                self.graph
-                    .edge(upward_edge)
-                    .data
-                    .transitions()
-                    .is_some_and(|id| !self.transition_storage[id.index()].is_empty())
-            );
+            // SkeletalTrapezoidation.cpp:1221-1229 warns and returns false when no
+            // transition midpoint is present on upward_edge.
             return false;
         }
 

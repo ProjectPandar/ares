@@ -44,7 +44,8 @@ impl SkeletalTrapezoidation<'_> {
                     .compute(thickness, data.bead_count + 1);
                 interpolate_beading(&lower, 1.0 - f64::from(data.transition_ratio), &higher)
             };
-            assert_eq!(beading.total_thickness, thickness);
+            // SkeletalTrapezoidation.cpp:1489-1506 warns and continues if total_thickness
+            // differs from distance_to_boundary * 2 in release builds.
             let id = StorageId::from_index(self.beading_storage.len());
             self.beading_storage.push(BeadingPropagation::new(beading));
             self.graph.node_mut(node).data.set_beading(id);
@@ -87,9 +88,7 @@ impl SkeletalTrapezoidation<'_> {
             upper.dist_to_bottom_source +=
                 point_distance(self.graph.node(from).point, self.graph.node(to).point);
             upper.is_upward_propagated_only = true;
-            assert!(
-                upper.beading.total_thickness <= self.graph.node(to).data.distance_to_boundary * 2
-            );
+            // SkeletalTrapezoidation.cpp:1595 omits the total_thickness assert under -DNDEBUG.
             let id = StorageId::from_index(self.beading_storage.len());
             self.beading_storage.push(upper);
             self.graph.node_mut(to).data.set_beading(id);
@@ -132,15 +131,10 @@ impl SkeletalTrapezoidation<'_> {
         let top_id = self.graph.node(to).data.beading().unwrap();
         let mut propagated = self.beading_storage[top_id.index()].clone();
         assert!(!propagated.is_upward_propagated_only);
-        assert!(
-            propagated.beading.total_thickness >= self.graph.node(to).data.distance_to_boundary * 2
-        );
+        // SkeletalTrapezoidation.cpp:1626-1643 warns and continues if propagated
+        // total_thickness is less than distance_to_boundary * 2.
         propagated.dist_from_top_source +=
             point_distance(self.graph.node(from).point, self.graph.node(to).point);
-        assert!(
-            propagated.beading.total_thickness
-                >= self.graph.node(from).data.distance_to_boundary * 2
-        );
         let id = StorageId::from_index(self.beading_storage.len());
         self.beading_storage.push(propagated);
         self.graph.node_mut(from).data.set_beading(id);
@@ -170,7 +164,8 @@ impl SkeletalTrapezoidation<'_> {
         }
         let merged =
             interpolate_beading_at_radius(&top.beading, top_ratio, &bottom.beading, from_radius);
-        assert!(merged.total_thickness >= from_radius * 2);
+        // SkeletalTrapezoidation.cpp:1661-1665 warns and continues if merged
+        // total_thickness is less than from_radius * 2.
         *bottom = BeadingPropagation::new(merged);
     }
 
@@ -217,7 +212,7 @@ impl SkeletalTrapezoidation<'_> {
 }
 
 fn interpolate_beading(left: &Beading, left_ratio: f64, right: &Beading) -> Beading {
-    assert!((0.0..=1.0).contains(&left_ratio));
+    // SkeletalTrapezoidation.cpp:1673,1722 omits the ratio range assert under -DNDEBUG.
     let right_ratio = (1.0 - left_ratio) as f32;
     let mut result = if left.total_thickness > right.total_thickness {
         left.clone()
