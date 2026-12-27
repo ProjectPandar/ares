@@ -4,6 +4,8 @@
 mod amf_export;
 #[path = "cli_assemble/amf_info.rs"]
 mod amf_info;
+#[path = "cli_assemble/direct_model_export.rs"]
+mod direct_model_export;
 #[path = "cli_assemble/export_3mf_assemble.rs"]
 mod export_3mf_assemble;
 #[path = "cli_assemble/export_3mf_list.rs"]
