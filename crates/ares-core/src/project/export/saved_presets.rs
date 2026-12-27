@@ -44,10 +44,10 @@ fn open_saved<'a>(
     }
     let mut archive =
         ProjectArchive::open(input, ArchiveLimits::PROJECT).map_err(SliceError::model_read)?;
-    if !archive
+    let has_model_settings = archive
         .paths()
-        .any(|path| path.as_str() == "Metadata/model_settings.config")
-    {
+        .any(|path| path.as_str() == "Metadata/model_settings.config");
+    if !has_model_settings && !crate::project::is_bbl_family_3mf_input(input) {
         return Ok(None);
     }
     let loaded = LoadedProfileProject::open_for_export(&mut archive, filename)?;
