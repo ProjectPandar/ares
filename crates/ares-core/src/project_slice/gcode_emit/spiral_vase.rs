@@ -18,6 +18,18 @@ pub(super) struct SpiralVaseFilter {
     infinite_skirt: bool,
 }
 
+fn adjust_lift_without_z_move(state: &mut super::motion::EmitState, layer_z: f64) {
+    if state.lifted_amount <= 0.0 {
+        return;
+    }
+    let nominal_z = state.writer_z.unwrap_or(state.layer_z) - state.lifted_amount;
+    state.lifted_amount -= layer_z - nominal_z;
+    if state.lifted_amount.abs() < 1.0e-4 {
+        state.lifted_amount = 0.0;
+    }
+    state.lifted = state.lifted_amount > 0.0;
+}
+
 impl SpiralVaseFilter {
     pub(super) fn from_traversal(traversal: &PreparedPostClassicTraversal, has_brim: bool) -> Self {
         let full = &traversal.resolved.views.full;
@@ -107,29 +119,37 @@ impl SpiralVaseFilter {
     pub(super) fn append_layer_z(
         &self,
         output: &mut Vec<u8>,
-        layer_index: usize,
-        layer_z: f64,
+        (layer_index, layer_z, will_move_z): (usize, f64, bool),
         state: &mut super::motion::EmitState,
     ) {
         // `change_layer` (`GCode.cpp:8474-8479`) travels to the new print Z on
-        // every layer; the SpiralVase filter only rewrites it for body layers.
-        if self.enabled {
-            let feedrate = super::motion::lift_z_feedrate_at(state, layer_z);
-            let comment = if state.options.gcode_comments {
-                format!(" ; move to next layer ({layer_index})")
-            } else {
-                String::new()
-            };
-            output.extend_from_slice(
-                format!(
-                    "G1 {} F{}{comment}\n",
-                    state.z_words(layer_z),
-                    state.feedrate.format(feedrate)
-                )
-                .as_bytes(),
-            );
-            state.current_feedrate = feedrate;
+        // every layer; `GCodeWriter::travel_to_z` (`GCodeWriter.cpp:1156-1173`)
+        // suppresses the move when the live writer Z already matches and only
+        // adjusts the tracked lift in that case.
+        if !self.enabled {
+            return;
         }
+        if !will_move_z {
+            adjust_lift_without_z_move(state, layer_z);
+            return;
+        }
+        state.lifted = false;
+        state.lifted_amount = 0.0;
+        let feedrate = super::motion::lift_z_feedrate_at(state, layer_z);
+        let comment = if state.options.gcode_comments {
+            format!(" ; move to next layer ({layer_index})")
+        } else {
+            String::new()
+        };
+        output.extend_from_slice(
+            format!(
+                "G1 {} F{}{comment}\n",
+                state.z_words(layer_z),
+                state.feedrate.format(feedrate)
+            )
+            .as_bytes(),
+        );
+        state.current_feedrate = feedrate;
     }
 
     pub(super) fn process_layer(&mut self, output: &mut Vec<u8>, layer: ProjectSpiralVaseLayer) {
