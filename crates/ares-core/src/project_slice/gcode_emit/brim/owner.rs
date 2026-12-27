@@ -154,16 +154,15 @@ pub(super) fn finalize_areas(
                     copy: entry.copy,
                     area: entry_area.clone(),
                 });
-                if paths.is_empty() {
-                    continue;
+                if !paths.is_empty() {
+                    instances.push(InstanceBrim {
+                        copy: entry.copy,
+                        paths,
+                    });
                 }
-                instances.push(InstanceBrim {
-                    copy: entry.copy,
-                    paths,
-                });
                 area_all.extend(entry_area);
             }
-            if area_all.is_empty() || instances.is_empty() {
+            if area_all.is_empty() {
                 return None;
             }
             let covered_hull = crate::geometry::convex_hull(
