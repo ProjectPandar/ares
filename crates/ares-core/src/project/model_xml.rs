@@ -168,9 +168,9 @@ impl Mesh {
                 .into_iter()
                 .any(|index| usize::try_from(index).map_or(true, |index| index >= vertex_count))
         }) {
-            return Err(SliceError::InvalidInput(
+            return Err(SliceError::model_read(SliceError::InvalidInput(
                 "project mesh triangle references a missing vertex".to_owned(),
-            ));
+            )));
         }
         Ok(())
     }

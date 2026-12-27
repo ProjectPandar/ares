@@ -301,18 +301,15 @@ fn required(element: &BytesStart<'_>, key: &str) -> Result<String, SliceError> {
 /// must consume the whole value.
 fn number(element: &BytesStart<'_>, key: &str) -> Result<i32, SliceError> {
     let value = required(element, key)?;
-    crate::project::official_attributes::ptree_i32(&value).map_err(|_| {
-        invalid(format_args!(
-            "conversion of <xmlattr>.{key} {value:?} failed"
-        ))
-    })
+    crate::project::official_attributes::ptree_i32(&value)
+        .map_err(|_| invalid("conversion of data to type \"int\" failed"))
 }
 
 /// `ptree::get<double>`: the stream also fails on `inf`, `nan` and overflow.
 fn double(element: &BytesStart<'_>, key: &str) -> Result<f64, SliceError> {
     let value = required(element, key)?;
     crate::project::official_attributes::ptree_f64(&value)
-        .map_err(|_| invalid(format_args!("conversion of <xmlattr>.{key} failed")))
+        .map_err(|_| invalid("conversion of data to type \"double\" failed"))
 }
 
 fn invalid(reason: impl Display) -> SliceError {

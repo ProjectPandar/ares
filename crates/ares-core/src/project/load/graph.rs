@@ -71,10 +71,10 @@ impl ModelGraph {
             .identities
             .get(&(path.clone(), object_id))
             .ok_or_else(|| {
-                SliceError::InvalidInput(format!(
+                SliceError::model_read(SliceError::InvalidInput(format!(
                     "project component references missing object ({:?}, {object_id})",
                     path.as_str()
-                ))
+                )))
             })?;
         Ok((
             &self.models[model_index],
