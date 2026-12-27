@@ -2,6 +2,8 @@
 
 #[path = "belt_print/active_purge.rs"]
 mod active_purge;
+#[path = "belt_print/adaptive_infill.rs"]
+mod adaptive_infill;
 #[path = "belt_print/admission_parity.rs"]
 mod admission_parity;
 #[path = "belt_print/admission_remainder.rs"]
@@ -64,6 +66,8 @@ mod rotation;
 mod seam_fallback;
 #[path = "belt_print/seam_visibility.rs"]
 mod seam_visibility;
+#[path = "belt_print/sequential_coordinates.rs"]
+mod sequential_coordinates;
 #[path = "belt_print/skirt.rs"]
 mod skirt;
 #[path = "belt_print/spiral.rs"]

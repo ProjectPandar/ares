@@ -105,11 +105,17 @@ impl PlaterSession {
 
     /// `prepare_all`: the instances on locked plates are locked, the other printable ones
     /// selected.
-    pub(super) fn prepare_all(&self, config: &DynamicPrintConfig) -> Prepared {
+    pub(super) fn prepare_all(
+        &self,
+        config: &DynamicPrintConfig,
+        skip_belt_purge_prism: bool,
+    ) -> Prepared {
         let mut prepared = Prepared::default();
         let settings = self.project.settings();
         for (key, printable) in self.printable_keys() {
-            if is_belt_purge_prism(settings, &self.project.objects()[key.0]) {
+            if skip_belt_purge_prism
+                && is_belt_purge_prism(settings, &self.project.objects()[key.0])
+            {
                 continue;
             }
             let mut ap = polygon::instance_arrange_polygon(&self.project, key);
@@ -133,6 +139,7 @@ impl PlaterSession {
         &self,
         current: usize,
         config: &DynamicPrintConfig,
+        skip_belt_purge_prism: bool,
     ) -> Prepared {
         let mut prepared = Prepared::default();
         if self.plates.plates[current].instances.is_empty() {
@@ -140,7 +147,9 @@ impl PlaterSession {
         }
         let settings = self.project.settings();
         for (key, printable) in self.printable_keys() {
-            if is_belt_purge_prism(settings, &self.project.objects()[key.0]) {
+            if skip_belt_purge_prism
+                && is_belt_purge_prism(settings, &self.project.objects()[key.0])
+            {
                 continue;
             }
             let bbox = instance_bounding_box(&self.project, key);

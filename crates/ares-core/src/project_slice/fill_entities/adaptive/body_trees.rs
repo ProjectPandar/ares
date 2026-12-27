@@ -59,8 +59,9 @@ pub(super) fn prepare(context: &SupportPreparation<'_>) -> Result<(), SliceError
         return Ok(());
     }
     let scale = traversal.scale;
-    let (source, group) = super::object_input(traversal, *object_index);
-    let transform = super::centered_transform(source, group, scale)?;
+    let (source, group, object_plan) = super::object_input(traversal, *object_index);
+    let transform =
+        super::centered_transform(source, group, object_plan.belt_slice.as_ref(), scale)?;
     let mesh = Mesh::rotated(source, transform);
     let (config, _) = traversal.print_object_config(*object_index);
     let Some(bodies) = mesh.split_by_body(

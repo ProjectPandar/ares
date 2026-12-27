@@ -171,17 +171,20 @@ fn octree_for(
 fn centered_transform(
     source: &ProjectObject,
     group: &ResolvedPrintObjectConfig,
+    belt_slice: Option<&crate::project_slice::belt::BeltSlice>,
     scale: CoordinateScale,
 ) -> Result<Transform3d, SliceError> {
-    let center = crate::project_slice::centering::center(source, group, scale)?;
-    Ok(group
-        .transform
-        .without_xy_translation()
-        .pretranslated(Point3d::new(
-            -scale.unscale(center.x()),
-            -scale.unscale(center.y()),
-            0.0,
-        )))
+    let (transform, center) =
+        crate::project_slice::centering::sliced_frame(source, group, belt_slice, scale)?;
+    let mut transform = transform.pretranslated(Point3d::new(
+        -scale.unscale(center.x()),
+        -scale.unscale(center.y()),
+        0.0,
+    ));
+    if let Some(slice) = belt_slice {
+        transform = transform.pretranslated(Point3d::new(0.0, 0.0, slice.print_z_offset));
+    }
+    Ok(transform)
 }
 
 fn build_object_octree(
@@ -191,8 +194,8 @@ fn build_object_octree(
     kind: OctreeKind,
     overhang_triangles: &[[f64; 3]],
 ) -> Result<octree::Octree, SliceError> {
-    let (source, group) = object_input(traversal, object_index);
-    let transform = centered_transform(source, group, traversal.scale)?;
+    let (source, group, plan) = object_input(traversal, object_index);
+    let transform = centered_transform(source, group, plan.belt_slice.as_ref(), traversal.scale)?;
     Ok(build_in_frame(
         source,
         transform,
@@ -205,15 +208,20 @@ fn build_object_octree(
 fn object_input(
     traversal: &PreparedPostClassicTraversal,
     object_index: usize,
-) -> (&ProjectObject, &ResolvedPrintObjectConfig) {
-    let traversal_object = &traversal.objects[object_index];
-    let identity = traversal_object
+) -> (
+    &ProjectObject,
+    &ResolvedPrintObjectConfig,
+    &crate::project_slice::layers::PlannedPrintObject,
+) {
+    let prelude = &traversal.objects[object_index]
         .predecessor
         .predecessor
         .predecessor
         .predecessor
-        .object
-        .identity();
+        .object;
+    let identity = prelude.identity();
+    let (post_regions, _) = prelude.object.as_parts();
+    let (plan, _, _) = post_regions.as_parts();
     // `resolved.objects` is a filtered list (nonprintable groups are
     // dropped by candidates.rs), so look the group up by source index
     // instead of indexing with it.
@@ -226,7 +234,7 @@ fn object_input(
         .find(|object| object.source_object_index == identity.0)
         .expect("adaptive object retains its resolved source");
     let source = &traversal.project.objects()[identity.0];
-    (source, &resolved.print_objects[identity.1])
+    (source, &resolved.print_objects[identity.1], plan)
 }
 
 fn build_in_frame(
