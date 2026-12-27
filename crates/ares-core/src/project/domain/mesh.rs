@@ -1,4 +1,5 @@
 use super::{super::model_settings::MeshStatistics, Point3d, ProjectVolume, Transform3d};
+use crate::geometry::{ConvexHull3d, convex_hull_3d};
 use std::sync::Arc;
 
 mod geometry;
@@ -12,6 +13,10 @@ pub struct ProjectMesh {
     pub(crate) fuzzy_skin_facets: crate::project::facets_annotation::FacetsAnnotation,
     pub(crate) seam_facets: crate::project::facets_annotation::FacetsAnnotation,
     pub(crate) stats_volume: Option<f32>,
+    /// Per-volume hull snapshot (`ModelVolume::m_convex_hull`) taken before
+    /// unit conversion first mutates shared geometry. `None` shares the
+    /// geometry's cached hull.
+    own_hull: Option<Arc<ConvexHull3d>>,
 }
 
 impl ProjectVolume {
@@ -86,6 +91,7 @@ impl ProjectMesh {
             fuzzy_skin_facets: crate::project::facets_annotation::FacetsAnnotation::default(),
             seam_facets: crate::project::facets_annotation::FacetsAnnotation::default(),
             stats_volume: None,
+            own_hull: None,
         }
     }
 
@@ -113,9 +119,49 @@ impl ProjectMesh {
         self.geometry.vertices()
     }
 
-    /// The hull of this mesh, computed once and kept with the shared geometry.
-    pub(crate) fn convex_hull_3d(&self) -> Option<&crate::geometry::ConvexHull3d> {
-        self.geometry.convex_hull_3d()
+    /// The hull of this volume's mesh: its own snapshot after conversion, otherwise the shared
+    /// geometry's cached hull (`ModelVolume::m_convex_hull`).
+    pub(crate) fn convex_hull_3d(&self) -> Option<&ConvexHull3d> {
+        match &self.own_hull {
+            Some(hull) => Some(hull),
+            None => self.geometry.convex_hull_3d(),
+        }
+    }
+
+    pub(in crate::project::domain) fn has_own_hull(&self) -> bool {
+        self.own_hull.is_some()
+    }
+
+    pub(in crate::project::domain) fn shared_hull_snapshot(&self) -> Option<Arc<ConvexHull3d>> {
+        self.geometry.convex_hull_3d().cloned().map(Arc::new)
+    }
+
+    pub(in crate::project::domain) fn set_own_hull(&mut self, hull: Arc<ConvexHull3d>) {
+        self.own_hull = Some(hull);
+    }
+
+    /// `ModelVolume::scale_geometry_after_creation`: scale this volume's own hull once; when the
+    /// volume had no hull, recompute it from the current (already scaled) mesh.
+    pub(in crate::project::domain) fn scale_own_hull(&mut self, factor: f32) {
+        if let Some(hull) = self.own_hull.as_mut() {
+            let hull = Arc::make_mut(hull);
+            for axis in hull.vertices.iter_mut().flatten() {
+                *axis *= factor;
+            }
+        } else {
+            let points: Vec<_> = self
+                .vertices()
+                .iter()
+                .map(|p| [p.x as f32, p.y as f32, p.z as f32])
+                .collect();
+            if let Some(hull) = convex_hull_3d(&points) {
+                self.own_hull = Some(Arc::new(hull));
+            }
+        }
+    }
+
+    pub(in crate::project::domain) fn clear_own_hull(&mut self) {
+        self.own_hull = None;
     }
 
     pub(crate) fn has_painted_facets(&self) -> bool {

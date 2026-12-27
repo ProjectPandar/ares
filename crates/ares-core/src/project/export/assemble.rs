@@ -17,7 +17,7 @@ use crate::{
 };
 
 use super::{
-    EffectivePlate, Sliced, invalid, project_settings, sliced, write_package,
+    EffectivePlate, MeshResources, Sliced, invalid, project_settings, sliced, write_package,
     write_project_settings_raw,
 };
 
@@ -231,7 +231,7 @@ pub fn export_assembled_project_3mf(
                 None,
                 Vec::new(),
                 Vec::new(),
-                None,
+                MeshResources::for_project(project, true),
                 None,
                 None,
                 Vec::new(),
@@ -367,7 +367,7 @@ pub fn export_assembled_project_3mf(
             cover_targets: Default::default(),
             model_metadata: request.model_metadata.to_vec(),
             skip_model: request.min_save,
-            mesh_resources: None,
+            mesh_resources: MeshResources::for_project(project, true),
             plate_settings,
         }),
         (

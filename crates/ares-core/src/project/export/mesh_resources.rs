@@ -1,9 +1,6 @@
 use std::collections::BTreeMap;
 
-use super::{
-    MODEL,
-    geometry::{Object, Part},
-};
+use super::geometry::{Object, Part};
 use crate::project::facets_annotation::FacetsAnnotation;
 use crate::{Project, ProjectVolume};
 
@@ -26,7 +23,6 @@ impl Slot {
 }
 
 struct Owner<'a> {
-    geometry: usize,
     facets: [&'a FacetsAnnotation; 4],
     object: usize,
     offset: u32,
@@ -34,14 +30,6 @@ struct Owner<'a> {
 
 pub(super) struct MeshResources {
     objects: Vec<Vec<Slot>>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Route {
-    Plain,
-    Saved,
-    Sliced,
-    Selection,
 }
 
 impl MeshResources {
@@ -59,18 +47,13 @@ impl MeshResources {
         {
             return None;
         }
-        let route = if saved_route {
-            Route::Saved
-        } else {
-            Route::Sliced
-        };
-        Self::plan(objects.iter(), route)
+        Self::plan(objects.iter())
     }
 
     pub(super) fn for_plain<'a>(
         objects: impl ExactSizeIterator<Item = &'a crate::ProjectObject>,
     ) -> Option<Self> {
-        Self::plan(objects, Route::Plain)
+        Self::plan(objects)
     }
 
     /// The clones of one CLI input keep its mesh (`OrcaSlicer.cpp:1953-1967`).
@@ -103,24 +86,17 @@ impl MeshResources {
     }
 
     pub(super) fn for_selection(project: &Project) -> Option<Self> {
-        Self::plan(project.objects().iter(), Route::Selection)
+        Self::plan(project.objects().iter())
     }
 
-    fn plan<'a>(
-        objects: impl ExactSizeIterator<Item = &'a crate::ProjectObject>,
-        route: Route,
-    ) -> Option<Self> {
+    fn plan<'a>(objects: impl ExactSizeIterator<Item = &'a crate::ProjectObject>) -> Option<Self> {
         let mut owners = BTreeMap::new();
         let mut plan = Vec::with_capacity(objects.len());
         for (index, object) in objects.enumerate() {
             let mut slots = Vec::with_capacity(object.volumes().len());
             let mut next_offset = 0;
             for volume in object.volumes() {
-                let slot = match slot_for(volume, index, next_offset, &mut owners, route) {
-                    Some(slot) => slot,
-                    None if route == Route::Selection => Slot::fresh(next_offset),
-                    None => return None,
-                };
+                let slot = slot_for(volume, index, next_offset, &mut owners);
                 next_offset += u32::from(slot.fresh);
                 slots.push(slot);
             }
@@ -135,41 +111,34 @@ fn slot_for<'a>(
     volume: &'a ProjectVolume,
     object_index: usize,
     offset: u32,
-    owners: &mut BTreeMap<u32, Owner<'a>>,
-    route: Route,
-) -> Option<Slot> {
-    if !is_shareable_part(volume, route) {
-        return None;
-    }
-    let key = volume.mesh_sharing_key();
+    owners: &mut BTreeMap<usize, Owner<'a>>,
+) -> Slot {
+    // bbs_3mf.cpp:7371-7399: identity is the shared mesh pointer, not the
+    // loader metadata key; merge and assemble may renumber the key.
+    let key = volume.mesh().geometry_identity();
     let facets = facets(volume);
-    let geometry = volume.mesh().geometry_identity();
     if let Some(owner) = owners.get(&key) {
-        if owner.geometry != geometry {
-            return None;
-        }
         if owner.facets == facets {
             let shared = (owner.object != object_index).then_some((owner.object, owner.offset));
-            return Some(Slot {
+            return Slot {
                 offset: owner.offset,
                 fresh: false,
                 owner: shared,
-            });
+            };
         }
         // bbs_3mf.cpp:7379-7392: differing facets allocate a fresh resource
-        // and the first owner keeps the key.
-        return Some(Slot::fresh(offset));
+        // and the first owner keeps the pointer.
+        return Slot::fresh(offset);
     }
     owners.insert(
         key,
         Owner {
-            geometry,
             facets,
             object: object_index,
             offset,
         },
     );
-    Some(Slot::fresh(offset))
+    Slot::fresh(offset)
 }
 
 // bbs_3mf.cpp:7377-7382 compares every facet annotation. Texture slots
@@ -183,11 +152,6 @@ fn facets(volume: &ProjectVolume) -> [&FacetsAnnotation; 4] {
         &mesh.mmu_segmentation_facets,
         &mesh.fuzzy_skin_facets,
     ]
-}
-
-fn is_shareable_part(volume: &ProjectVolume, route: Route) -> bool {
-    // Plain components reference meshes in the start part itself.
-    route == Route::Plain || volume.source_model_path() != MODEL
 }
 
 struct Resource {

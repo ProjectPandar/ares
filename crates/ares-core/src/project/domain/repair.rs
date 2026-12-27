@@ -106,6 +106,8 @@ impl ProjectVolume {
         self.mesh.fuzzy_skin_facets = fuzzy;
         self.mesh.seam_facets = seam;
         self.mesh.geometry = replacement.clone();
+        self.mesh.stats_volume = None;
+        self.mesh.clear_own_hull();
         self.mesh_preparation.set_geometry(replacement);
         Ok(())
     }
