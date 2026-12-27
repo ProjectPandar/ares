@@ -70,10 +70,10 @@ impl FilamentSlotState {
             self.filament_colour.resize(count, colour);
             self.filament_multi_colour.clone_from(&self.filament_colour);
             self.filament_colour_type.resize(count, colour_type);
-            self.filament_map.resize(count, 1);
-            self.filament_nozzle_map.resize(count, 0);
-            self.filament_volume_map.resize(count, 0);
         }
+        self.filament_map.resize(count, 1);
+        self.filament_nozzle_map.resize(count, 0);
+        self.filament_volume_map.resize(count, 0);
         Ok(())
     }
 

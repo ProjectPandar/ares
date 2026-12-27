@@ -260,7 +260,7 @@ fn apply_with(
     if !dynamic_support {
         views.full.project.gcode.filament_volume_map = volumes.clone();
     }
-    if context.manual_multi_nozzle && !dynamic_support {
+    if !dynamic_support && !nozzles.0.is_empty() {
         views.full.project.gcode.filament_nozzle_map = nozzles.clone();
         views.runtime.project.gcode.filament_nozzle_map = nozzles.clone();
         views.runtime_gcode.filament_nozzle_map = nozzles;

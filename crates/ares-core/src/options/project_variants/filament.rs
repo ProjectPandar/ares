@@ -154,14 +154,6 @@ pub(super) fn materialize(
     select_vec_field!(
         settings,
         gcode,
-        filament_flush_temp_fast,
-        source,
-        defaults,
-        indices
-    );
-    select_vec_field!(
-        settings,
-        gcode,
         filament_flush_volumetric_speed,
         source,
         defaults,
