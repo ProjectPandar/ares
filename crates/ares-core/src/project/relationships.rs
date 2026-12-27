@@ -81,13 +81,16 @@ pub(crate) fn parse_tolerant(input: &[u8]) -> Relationships {
     let mut relationships = Vec::new();
     while let Ok(event) = reader.read_event() {
         match event {
-            Event::Start(element) | Event::Empty(element)
-                if element.name().as_ref() == b"Relationship" =>
-            {
-                let Some(relationship) = relationship_from(&element) else {
+            Event::Start(element) | Event::Empty(element) => {
+                if !attributes_valid(&element) {
                     break;
-                };
-                relationships.push(relationship);
+                }
+                if element.name().as_ref() == b"Relationship" {
+                    let Some(relationship) = relationship_from(&element) else {
+                        break;
+                    };
+                    relationships.push(relationship);
+                }
             }
             Event::GeneralRef(reference) => {
                 if !valid_reference(reference.as_ref()) {
@@ -101,15 +104,20 @@ pub(crate) fn parse_tolerant(input: &[u8]) -> Relationships {
     Relationships { relationships }
 }
 
-fn relationship_from(element: &quick_xml::events::BytesStart<'_>) -> Option<Relationship> {
-    let (mut target, mut id, mut relationship_type) = (String::new(), String::new(), String::new());
+fn attributes_valid(element: &quick_xml::events::BytesStart<'_>) -> bool {
     let mut seen = std::collections::BTreeSet::new();
     let mut attributes = element.attributes();
     attributes.with_checks(false);
+    attributes.flatten().all(|attribute| {
+        seen.insert(attribute.key.as_ref().to_vec()) && !attribute.value.contains(&b'<')
+    })
+}
+
+fn relationship_from(element: &quick_xml::events::BytesStart<'_>) -> Option<Relationship> {
+    let (mut target, mut id, mut relationship_type) = (String::new(), String::new(), String::new());
+    let mut attributes = element.attributes();
+    attributes.with_checks(false);
     for attribute in attributes.flatten() {
-        if !seen.insert(attribute.key.as_ref().to_vec()) || attribute.value.contains(&b'<') {
-            return None;
-        }
         let raw = attribute.value.as_ref();
         let value = quick_xml::escape::unescape(&String::from_utf8_lossy(raw))
             .map(|value| value.into_owned())
