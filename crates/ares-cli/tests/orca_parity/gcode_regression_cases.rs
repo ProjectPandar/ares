@@ -231,3 +231,6 @@ mod by_object_restart_temperature;
 
 #[path = "layer_height_f32_subtraction.rs"]
 mod layer_height_f32_subtraction;
+
+#[path = "tool_change_override_wiping.rs"]
+mod tool_change_override_wiping;
