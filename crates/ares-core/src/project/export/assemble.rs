@@ -5,8 +5,8 @@ use std::{collections::BTreeMap, path::Path};
 
 mod package;
 use package::{
-    arrange_project, build_objects, collect_plate_records, load_cli_models,
-    saved_plates_for_unsliced, target_plates, unsliced_settings,
+    arrange_project, build_objects, collect_plate_records, load_cli_models, target_plates,
+    unsliced_settings,
 };
 
 use crate::{
@@ -219,7 +219,7 @@ pub fn export_assembled_project_3mf(
         &empty_metadata
     };
     let Some(selection) = request.selection else {
-        let saved_plates = saved_plates_for_unsliced(project, plate_records, request.overrides);
+        let saved_plates = plate_records;
         let settings = unsliced_settings(project, &request)?;
         return write_package(
             &objects,
@@ -242,17 +242,17 @@ pub fn export_assembled_project_3mf(
     };
     let plate_count = plate_records.len().max(1);
     let mut plate_settings = EffectivePlate::for_project(project, request.overrides);
-    for (index, (name, instances)) in plate_records.iter().enumerate() {
+    for (index, saved) in plate_records.iter().enumerate() {
         if let Some(record) = plate_settings.get_mut(index) {
-            if record.name.is_empty() && !name.is_empty() {
-                record.name.clone_from(name);
+            if record.name.is_empty() && !saved.name.is_empty() {
+                record.name.clone_from(&saved.name);
             }
-            record.instances.clone_from(instances);
+            record.instances.clone_from(&saved.instances);
         }
     }
     let max_ident = plate_records
         .iter()
-        .flat_map(|(_, instances)| instances.iter().map(|(_, _, id)| *id))
+        .flat_map(|plate| plate.instances.iter().map(|(_, _, id)| *id))
         .max()
         .unwrap_or(0);
     let mut next_print_object_id = if request.is_list {
