@@ -44,3 +44,9 @@ mod s11_error_codes;
 
 #[path = "damaged_projects/s12_s15.rs"]
 mod s12_s15;
+
+#[path = "damaged_projects/r8_numeric.rs"]
+mod r8_numeric;
+
+#[path = "damaged_projects/r9_metadata.rs"]
+mod r9_metadata;
