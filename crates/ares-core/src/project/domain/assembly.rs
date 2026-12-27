@@ -259,6 +259,7 @@ impl<'a> Assembly<'a> {
         let mut obj_colours = Vec::new();
         let mut filament_counts = Vec::new();
         let mut rng = obj::colour::Rng::new();
+        let mut temp_index = 0usize;
         for (plate_index, plate) in list.plates.iter().enumerate() {
             let assembly_settings = plate.decode_plate_params()?;
             let start = objects.len();
@@ -268,6 +269,7 @@ impl<'a> Assembly<'a> {
                 object_ids: &mut object_ids,
                 all_colours: &mut obj_colours,
                 rng: &mut rng,
+                temp_index: &mut temp_index,
             };
             let filament_count =
                 list::append_plate_objects(targets, &files, plate, plate_index, resolver)?;

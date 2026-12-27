@@ -47,6 +47,14 @@ pub(crate) fn place_cli_assembly_list(
             ..PlaterEdits::NONE
         });
     }
+    session
+        .plates
+        .reload_all_objects(&crate::plater::session::Model(&mut session.project));
+    let plate_instances = session.edits().plates;
+    session.project.apply_plater_edits(&PlaterEdits {
+        plates: plate_instances,
+        ..PlaterEdits::NONE
+    });
     Ok(session.project)
 }
 
@@ -167,7 +175,7 @@ fn assembly_list_tower(
     };
     // The seed is indexed by plate, but the assembly packer works on bed zero.
     let (mut item, position, _) = towers.polygon((plate, plate), filament_count, true, None)?;
-    item.bed_idx = 0;
+    item.bed_idx = plate as i32;
     set_position(positions, plate, position);
     Ok(item)
 }

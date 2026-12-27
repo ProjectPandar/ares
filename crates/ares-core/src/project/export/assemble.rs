@@ -17,7 +17,7 @@ use crate::{
 };
 
 use super::{
-    EffectivePlate, Sliced, invalid, project_settings, sliced, write_package,
+    EffectivePlate, MeshResources, Sliced, invalid, project_settings, sliced, write_package,
     write_project_settings_raw,
 };
 
@@ -218,6 +218,8 @@ pub fn export_assembled_project_3mf(
     } else {
         &empty_metadata
     };
+    let stored_members = crate::project::layer_height_profiles::stored_members(project.objects())?;
+    let mesh_resources = MeshResources::for_selection(project);
     let Some(selection) = request.selection else {
         let saved_plates = saved_plates_for_unsliced(project, plate_records, request.overrides);
         let settings = unsliced_settings(project, &request)?;
@@ -230,8 +232,8 @@ pub fn export_assembled_project_3mf(
                 saved_plates,
                 None,
                 Vec::new(),
-                Vec::new(),
-                None,
+                stored_members,
+                mesh_resources,
                 None,
                 None,
                 Vec::new(),
@@ -367,7 +369,7 @@ pub fn export_assembled_project_3mf(
             cover_targets: Default::default(),
             model_metadata: request.model_metadata.to_vec(),
             skip_model: request.min_save,
-            mesh_resources: None,
+            mesh_resources,
             plate_settings,
         }),
         (
@@ -375,7 +377,7 @@ pub fn export_assembled_project_3mf(
             Vec::new(),
             None,
             Vec::new(),
-            Vec::new(),
+            stored_members,
             None,
             None,
             None,
