@@ -194,6 +194,11 @@ fn info_text(
         args.inputs.as_slice(),
         [path] if matches!(crate::input_extension(path).as_deref(), Some("obj" | "amf" | "drc"))
     );
+    let assembled = args
+        .saved_transform
+        .ordered()
+        .iter()
+        .any(|transform| matches!(transform, ares_core::CliSavedProjectTransform::Assemble));
     let merge_inspect = args.inputs.len() > 1 || single_mesh;
     if merge_inspect {
         let (mut project, _) = match presets.as_ref() {
@@ -206,7 +211,7 @@ fn info_text(
             args.diagnostics.bed_reduction(old, new);
         }
         project.add_default_instances();
-        let single_source = single_mesh.then(|| {
+        let single_source = (single_mesh && !assembled).then(|| {
             args.inputs[0]
                 .file_name()
                 .and_then(|name| name.to_str())
@@ -228,11 +233,6 @@ fn info_text(
                 .to_owned()
         })
         .collect();
-    let assembled = args
-        .saved_transform
-        .ordered()
-        .iter()
-        .any(|transform| matches!(transform, ares_core::CliSavedProjectTransform::Assemble));
     let mut infos = Vec::new();
     for (model, filename) in models.iter().zip(&filenames) {
         let source = if assembled { "" } else { filename.as_str() };
