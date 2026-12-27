@@ -33,6 +33,7 @@ pub(super) enum ParsedPreset {
 pub(super) fn parse_fields(
     fields: serde_json::Value,
     allow_missing_name: bool,
+    decode_strings: bool,
 ) -> serde_json::Result<ParsedPreset> {
     let serde_json::Value::Object(fields) = fields else {
         return Ok(ParsedPreset::UnsupportedFrom(Some(String::new())));
@@ -63,6 +64,11 @@ pub(super) fn parse_fields(
     if !typed && allow_missing_name && !canonical.contains_key("name") {
         canonical.insert("name".to_owned(), serde_json::Value::String(String::new()));
     }
-    let document = ProfileDocument::deserialize(MapDeserializer::new(canonical.into_iter()))?;
+    let deserializer = MapDeserializer::new(canonical.into_iter());
+    let document = if decode_strings {
+        ProfileDocument::deserialize(deserializer)?
+    } else {
+        ProfileDocument::deserialize_sanitized(deserializer)?
+    };
     Ok(ParsedPreset::Document(document, typed))
 }
