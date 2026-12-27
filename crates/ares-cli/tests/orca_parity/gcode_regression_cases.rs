@@ -28,6 +28,9 @@ mod by_object_filament_header;
 #[path = "by_object_wipe_tower.rs"]
 mod by_object_wipe_tower;
 
+#[path = "by_object_painted_extruders.rs"]
+mod by_object_painted_extruders;
+
 #[path = "by_object_first_layer_order.rs"]
 mod by_object_first_layer_order;
 
