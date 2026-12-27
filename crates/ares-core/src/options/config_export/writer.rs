@@ -1,4 +1,4 @@
-use std::{collections::BTreeSet, io::Write};
+use std::io::Write;
 
 use crate::SliceError;
 
@@ -32,18 +32,6 @@ pub(crate) fn write_config_block(
     // layout come from the same normalized raw map as the settings export.
     let mut normalized_raw = raw_settings.0.clone();
     crate::project::export::normalize_export_settings(&mut normalized_raw);
-    let mut normalized_keys = BTreeSet::new();
-    for (key, value) in raw_settings.0.entries() {
-        if normalized_raw.get(key) != Some(value) {
-            normalized_keys.insert(key.clone());
-        }
-    }
-    for (key, _) in normalized_raw.entries() {
-        if !raw_settings.0.contains_key(key) {
-            normalized_keys.insert(key.clone());
-        }
-    }
-    entries.retain(|entry| !normalized_keys.contains(&entry.key));
     if let Some(matrix) = scaled_flush {
         let serialized = serialize_config_value(&matrix).map_err(config_error)?;
         if let Ok(index) =
