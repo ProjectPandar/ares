@@ -1,4 +1,5 @@
 use crate::{
+    ExtrusionRole,
     geometry::{BoundingBox, ExPolygon, Point, Polygon},
     project_slice::{
         fill_entities::{FillExtrusionEntity, FillExtrusionPath},
@@ -83,9 +84,15 @@ fn materialize_path(value: &ExtrusionPath) -> SliceDataPath {
 }
 
 fn fill_path(value: &FillExtrusionPath) -> SliceDataPath {
+    let mm3_per_mm = match value.role {
+        ExtrusionRole::BottomSurface | ExtrusionRole::InternalBridgeInfill => {
+            crate::project_slice::perimeters::flow::ordinary_volume(value.width, value.height)
+        }
+        _ => value.mm3_per_mm,
+    };
     SliceDataPath {
         polyline: value.polyline.points.iter().copied().map(point3).collect(),
-        mm3_per_mm: value.mm3_per_mm,
+        mm3_per_mm,
         width: value.width,
         height: value.height,
         role: value.role as u8,
