@@ -167,9 +167,9 @@ async fn export_stl_action(
     action: Action,
     warnings: &mut PositionalWarnings,
     admission: &mut Admission,
-    slice_ran: bool,
-    last_slice: Option<&crate::failure::slicedata::SliceOutcome>,
+    slice: (bool, Option<&crate::failure::slicedata::SliceOutcome>),
 ) -> Result<(), CliFailure> {
+    let (slice_ran, last_slice) = slice;
     let masked = Masked::take(args);
     args.selection = masked.selection;
     match action {
@@ -276,8 +276,7 @@ async fn run_actions(
                     action,
                     warnings,
                     admission,
-                    slice_ran,
-                    last_slice.as_ref(),
+                    (slice_ran, last_slice.as_ref()),
                 )
                 .await?;
                 crate::orientation::seal();

@@ -99,7 +99,7 @@ pub(crate) fn attribute_int(value: Option<&str>) -> i32 {
 }
 
 pub(crate) fn attribute_bool(value: Option<&str>) -> bool {
-    value.map_or(true, |text| atoi(text) != 0)
+    value.is_none_or(|text| atoi(text) != 0)
 }
 
 pub(crate) fn transform_from_3mf_specs_string(value: &str) -> Transform3d {

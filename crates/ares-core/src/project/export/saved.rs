@@ -127,8 +127,7 @@ pub(in crate::project::export) fn from_saved_selection(
         }
     }
     let model_bytes = archive.read(&PackagePath::entry(MODEL.as_bytes())?)?;
-    let decoded =
-        crate::project::xml::decode_xml_bytes(&model_bytes).map_err(|error| invalid(error))?;
+    let decoded = crate::project::xml::decode_xml_bytes(&model_bytes).map_err(invalid)?;
     let doc: ModelDocument =
         quick_xml::de::from_reader(decoded.as_ref()).map_err(|err| invalid(err.to_string()))?;
     let documents = project.documents();

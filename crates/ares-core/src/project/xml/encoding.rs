@@ -28,7 +28,7 @@ fn decode_utf16(bytes: &[u8], big_endian: bool, bom: bool) -> Result<String, Str
     if !bytes.len().is_multiple_of(2) {
         return Err("UTF-16 input has an odd byte count".to_owned());
     }
-    let units = bytes.chunks_exact(2).map(|pair| {
+    let units = bytes.as_chunks::<2>().0.iter().map(|pair| {
         if big_endian {
             u16::from_be_bytes([pair[0], pair[1]])
         } else {

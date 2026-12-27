@@ -69,38 +69,50 @@ impl SliceOutcome {
     }
 }
 
+#[cfg(target_os = "linux")]
+fn apply_slice_outcome(family: &mut super::FamilyFailure, outcome: &SliceOutcome) {
+    family.layer_height = outcome.layer_height;
+    family.wall_loops = outcome.wall_loops;
+    family.sparse_infill_density = outcome.sparse_infill_density;
+    family.upward_machines = outcome.upward_machines.clone();
+    family.downward_machines = outcome.downward_machines.clone();
+    family.completed.extend(
+        outcome
+            .completed
+            .iter()
+            .map(|(id, plate)| crate::result_json::SlicedPlateEntry::from_plate(*id, plate)),
+    );
+    family.warnings.extend(outcome.warnings.clone());
+    for (id, plate) in &outcome.completed {
+        family.warnings.extend(crate::result_json::slicing_warnings(
+            *id,
+            plate.warnings.clone(),
+        ));
+    }
+}
+
 impl CliFailure {
-    pub(crate) fn with_slice_outcome(mut self, outcome: &SliceOutcome) -> Self {
+    pub(crate) fn with_slice_outcome(self, outcome: &SliceOutcome) -> Self {
         #[cfg(target_os = "linux")]
-        if let Self::Family(family) = &mut self {
-            family.layer_height = outcome.layer_height;
-            family.wall_loops = outcome.wall_loops;
-            family.sparse_infill_density = outcome.sparse_infill_density;
-            family.upward_machines = outcome.upward_machines.clone();
-            family.downward_machines = outcome.downward_machines.clone();
-            family.completed.extend(
-                outcome.completed.iter().map(|(id, plate)| {
-                    crate::result_json::SlicedPlateEntry::from_plate(*id, plate)
-                }),
-            );
-            family.warnings.extend(outcome.warnings.clone());
-            for (id, plate) in &outcome.completed {
-                family.warnings.extend(crate::result_json::slicing_warnings(
-                    *id,
-                    plate.warnings.clone(),
-                ));
+        {
+            let mut this = self;
+            if let Self::Family(family) = &mut this {
+                apply_slice_outcome(family, outcome);
             }
+            this
         }
         #[cfg(not(target_os = "linux"))]
-        let _ = (
-            &outcome.completed,
-            outcome.layer_height,
-            outcome.wall_loops,
-            outcome.sparse_infill_density,
-            &outcome.upward_machines,
-            &outcome.downward_machines,
-        );
-        self
+        {
+            let _ = (
+                &outcome.completed,
+                outcome.layer_height,
+                outcome.wall_loops,
+                outcome.sparse_infill_density,
+                &outcome.upward_machines,
+                &outcome.downward_machines,
+            );
+            self
+        }
     }
 
     pub(crate) fn slicedata_conflict_after_slice(

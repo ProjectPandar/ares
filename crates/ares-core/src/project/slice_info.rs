@@ -24,37 +24,36 @@ impl SliceInfo {
         let mut info = Self::default();
         let mut reader = Reader::from_reader(input);
         let mut buffer = Vec::new();
-        loop {
-            let event = match reader.read_event_into(&mut buffer) {
-                Ok(event) => event,
-                Err(_) => break,
-            };
-            match event {
-                Event::Eof => break,
-                Event::Start(element) | Event::Empty(element)
-                    if element.name().as_ref() == b"header_item" =>
-                {
-                    let mut key = None;
-                    let mut value = None;
-                    for attribute in element.attributes().flatten() {
-                        let raw = std::str::from_utf8(attribute.value.as_ref()).unwrap_or_default();
-                        let decoded = quick_xml::escape::unescape(raw)
-                            .map(|value| value.into_owned())
-                            .unwrap_or_default();
-                        match attribute.key.as_ref() {
-                            b"key" => key = Some(decoded),
-                            b"value" => value = Some(decoded),
-                            _ => {}
-                        }
-                    }
-                    if let (Some(key), Some(value)) = (key, value) {
-                        info.header.items.push(SliceInfoHeaderItem { key, value });
-                    }
-                }
-                _ => {}
+        while let Ok(event) = reader.read_event_into(&mut buffer) {
+            if matches!(event, Event::Eof) {
+                break;
+            }
+            if let Event::Start(element) | Event::Empty(element) = &event
+                && element.name().as_ref() == b"header_item"
+                && let Some(item) = header_item(element)
+            {
+                info.header.items.push(item);
             }
             buffer.clear();
         }
         info
     }
+}
+
+fn header_item(element: &quick_xml::events::BytesStart<'_>) -> Option<SliceInfoHeaderItem> {
+    let mut key = None;
+    let mut value = None;
+    for attribute in element.attributes().flatten() {
+        let raw = std::str::from_utf8(attribute.value.as_ref()).unwrap_or_default();
+        let decoded = quick_xml::escape::unescape(raw)
+            .map(|value| value.into_owned())
+            .unwrap_or_default();
+        match attribute.key.as_ref() {
+            b"key" => key = Some(decoded),
+            b"value" => value = Some(decoded),
+            _ => {}
+        }
+    }
+    key.zip(value)
+        .map(|(key, value)| SliceInfoHeaderItem { key, value })
 }
