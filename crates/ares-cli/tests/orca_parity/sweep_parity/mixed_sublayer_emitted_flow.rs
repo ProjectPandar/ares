@@ -20,12 +20,7 @@ fn patch_project_settings(base: &[u8], pairs: &[(&str, serde_json::Value)]) -> V
             let mut data = Vec::new();
             file.read_to_end(&mut data).unwrap();
             if name == "Metadata/project_settings.config" {
-                let mut cfg: serde_json::Value = serde_json::from_slice(&data).unwrap();
-                let obj = cfg.as_object_mut().unwrap();
-                for (key, value) in pairs {
-                    obj.insert((*key).to_owned(), value.clone());
-                }
-                data = serde_json::to_vec_pretty(&cfg).unwrap();
+                patch_config(&mut data, pairs);
             }
             let options = zip::write::SimpleFileOptions::default()
                 .compression_method(zip::CompressionMethod::Deflated);
@@ -35,6 +30,15 @@ fn patch_project_settings(base: &[u8], pairs: &[(&str, serde_json::Value)]) -> V
         writer.finish().unwrap();
     }
     out.into_inner()
+}
+
+fn patch_config(data: &mut Vec<u8>, pairs: &[(&str, serde_json::Value)]) {
+    let mut cfg: serde_json::Value = serde_json::from_slice(data).unwrap();
+    let obj = cfg.as_object_mut().unwrap();
+    for (key, value) in pairs {
+        obj.insert((*key).to_owned(), value.clone());
+    }
+    *data = serde_json::to_vec_pretty(&cfg).unwrap();
 }
 
 fn check_case(label: &str, fixture: &str, pairs: &[(&str, serde_json::Value)]) {
