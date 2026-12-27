@@ -3,6 +3,8 @@
 /// upstream scalar/deserialization reason without the CLI file wrapper.
 /// One preset document after the scalar load pass and enum/bool/unknown-JSON
 /// substitutions of `ConfigBase::load_from_json`.
+use crate::project::raw_settings::RawConfigValue;
+
 pub struct SanitizedPresetDocument {
     pub json: String,
     pub substitutions: Vec<crate::ConfigSubstitution>,
@@ -109,11 +111,35 @@ fn normalize_preset_scalar(
     }
 }
 
+fn load_field(
+    key: String,
+    mut value: RawConfigValue,
+    substitutions: &mut Vec<crate::ConfigSubstitution>,
+) -> Result<(String, RawConfigValue), String> {
+    if let Some(definition) = crate::options::registry::option_definition(&key) {
+        if let RawConfigValue::Text(text) = &mut value {
+            let original = text.clone();
+            if let Some(updated) = normalize_preset_scalar(definition.kind, &original)
+                .map_err(|_| format!("Invalid value provided for parameter {key}: {original}"))?
+            {
+                *text = updated;
+            }
+        }
+        if let Some(error) =
+            crate::options::json_deserialize::bool_vector_wire_error(definition, &value)
+        {
+            return Err(error);
+        }
+    }
+    if let Some(record) = crate::options::json_deserialize::normalize_wire_entry(&key, &mut value) {
+        substitutions.push(record);
+    }
+    Ok((key, value))
+}
+
 /// Runs the preset `load_from_json` scalar boundary in one pass, returning the
 /// normalized JSON for the core loader plus warnings/log events for the CLI.
 pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, String> {
-    use crate::project::raw_settings::RawConfigValue;
-
     let raw_fields: std::collections::BTreeMap<String, RawConfigValue> =
         serde_json::from_str(json).map_err(|error| error.to_string())?;
     let mut invalid_json_types = Vec::new();
@@ -121,6 +147,7 @@ pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, S
     let mut derived_support_style = false;
     let mut derived_is_infill_first = false;
     let mut fields = std::collections::BTreeMap::new();
+    let mut substitutions = Vec::new();
     // Config.cpp:939-1058 walks keys in BTreeMap order, skipping invalid scalar
     // JSON types and breaking out of the loop on the first invalid JSON array.
     for (key, value) in raw_fields {
@@ -151,7 +178,8 @@ pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, S
                 else {
                     continue;
                 };
-                fields.insert(target_key, value);
+                let (key, value) = load_field(target_key, value, &mut substitutions)?;
+                fields.insert(key, value);
             }
             RawConfigValue::Text(text) => {
                 if key == "support_type" && text == "hybrid(auto)" {
@@ -159,32 +187,15 @@ pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, S
                 } else if crate::options::legacy::handle_legacy_derived(&key, &text).is_some() {
                     derived_is_infill_first = true;
                 }
-                if let Some((key, value)) = legacy_preset_field((key, RawConfigValue::Text(text))) {
+                if let Some((target_key, value)) =
+                    legacy_preset_field((key, RawConfigValue::Text(text)))
+                {
+                    let (key, value) = load_field(target_key, value, &mut substitutions)?;
                     fields.insert(key, value);
                 }
             }
         }
     }
-    for (key, value) in fields.iter_mut() {
-        let Some(definition) = crate::options::registry::option_definition(key) else {
-            continue;
-        };
-        if let RawConfigValue::Text(text) = value {
-            let original = text.clone();
-            if let Some(updated) = normalize_preset_scalar(definition.kind, &original)
-                .map_err(|_| format!("Invalid value provided for parameter {key}: {original}"))?
-            {
-                *text = updated;
-            }
-        }
-        if let Some(error) =
-            crate::options::json_deserialize::bool_vector_wire_error(definition, value)
-        {
-            return Err(error);
-        }
-    }
-    let substitutions =
-        crate::options::json_deserialize::normalize_unknown_wire_substitutions(&mut fields);
     // Config.cpp:990-1005,1066-1076: post-loop legacy derivations override any
     // explicit `support_style` / `is_infill_first` in the same JSON document.
     if derived_support_style {
