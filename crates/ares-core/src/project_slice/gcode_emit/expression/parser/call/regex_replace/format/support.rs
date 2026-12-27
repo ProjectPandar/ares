@@ -1,6 +1,5 @@
 //! Output-state writer and `toi` helpers for the Boost regex_replace formatter.
 
-// (state types)
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum OutputState {
     Copy,
