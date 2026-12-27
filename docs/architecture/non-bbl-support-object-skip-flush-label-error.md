@@ -22,6 +22,15 @@ requested ID by lower_bound, and throws
 `Slic3r::LogicError("Unknown label object id!")` when an ID is absent; an
 empty bitset throws `"Label object id error!"`.
 
+In the sequential by-object transition (`GCode.cpp:4676-4684`), when a tool
+change is needed before the next object and `m_enable_exclude_object &&
+support_object_skip_flush` is true, upstream encodes the incoming instance's
+single labeled ID into `m_filament_instances_code` before `set_extruder`.
+On a non-BBL printer the label registry is empty, so any nonempty mask throws
+the same `Unknown label object id!` through `_encode_label_ids_to_base64`.
+A single-filament by-object job takes the no-tool-change branch, leaves the
+mask unset, and remains admitted.
+
 On a non-BBL printer with `exclude_object=1` and
 `--support-object-skip-flush=1` in by-layer mode, the nonempty skip set is
 looked up in the empty registry. The exception reaches the CLI slice path
@@ -42,18 +51,22 @@ reporting a slicing exception.
 
 The fix computes the upstream condition separately from the BBL-only registry:
 `enable_exclude_object` is true for BBL printers or when the print option
-`exclude_object` is enabled. The by-layer skip-flush path uses that condition,
-and the mask encoder receives whether the registry is populated
-(`state.tags.is_bbl()`). For a nonempty set on a printer with an unpopulated
-registry, or an ID missing from a populated registry, the encoder returns
-`Unknown label object id!`; an empty set clears the pending mask. The error is
-mapped through the existing `SliceError::Slicing` export path with the plate
-index, layer height, wall loops and sparse infill density, producing the
-upstream CLI failure and file inventory before any plate G-code is published.
+`exclude_object` is enabled. Both the by-layer skip-flush path and the
+by-object transition's `changed_tool` branch use that condition, and the mask
+encoder receives whether the registry is populated (`state.tags.is_bbl()`).
+For a nonempty set on a printer with an unpopulated registry, or an ID missing
+from a populated registry, the encoder returns `Unknown label object id!`; an
+empty set clears the pending mask. The error is mapped through the existing
+`SliceError::Slicing` export path with the plate index, layer height, wall
+loops and sparse infill density, producing the upstream CLI failure and file
+inventory before any plate G-code is published.
 
 BBL header label inventory, individual object labels, layer envelopes, and
-successful by-layer skip masks are unchanged. The existing by-object transition
-path is unchanged; `--print-sequence "by object"` remains admitted.
+successful by-layer skip masks are unchanged. A by-object transition without
+a tool change (including a single-filament job) does not set the mask and
+remains admitted; a by-object job with a tool change before the next object
+fails with the same label error when `exclude_object` and
+`support_object_skip_flush` are enabled on a non-BBL printer.
 
 ## Controls and scope
 
@@ -63,8 +76,12 @@ Rows use the K1 witness save
 (`803ea2d86b60ef44db35daf1f4e225d7ee204fad6099270e8fbbbeeb37e35cb5`,
 17845 bytes). A row with `--support-object-skip-flush=1` must match Native's
 failure inventory, exit status, stdout, stderr, diagnostic log and result report
-on both official and seeded lanes. Control rows with
-`--support-object-skip-flush=0`,
-`--support-object-skip-flush=1 --exclude-object=0`, and
-`--support-object-skip-flush=1 --print-sequence "by object"` must continue to
-produce matching successful G-code with only the generator banner normalised.
+on both official and seeded lanes. The two-boxes by-object witness
+(`tests/parity/sequential-incoming-tool-prime/two-boxes.3mf`) with only
+`--support-object-skip-flush=1` must match Native's failure inventory, exit
+status, stdout, stderr, diagnostic log and result report. Control rows with
+`--support-object-skip-flush=0` or
+`--support-object-skip-flush=1 --exclude-object=0` on that witness, and the
+single-filament K1/CORE ONE `--print-sequence "by object"` controls, must
+continue to produce matching successful G-code with only the generator banner
+normalised.

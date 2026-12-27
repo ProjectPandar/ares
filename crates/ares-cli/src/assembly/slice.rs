@@ -131,7 +131,8 @@ pub(super) async fn slice_loaded_assembly(
             context,
         )
         .await
-        .map_err(|error| {
+        .map_err(|mut error| {
+            diagnostics.prepare_slicing_output_parent(outputdir, &mut error);
             diagnostics.volume_error(plate_id, &error);
             slice_error_to_failure(
                 error,
@@ -146,7 +147,8 @@ pub(super) async fn slice_loaded_assembly(
         } else if let Err(error) =
             crate::gcode_file_sink::write_gcode(None, &plate_dest, &output, diagnostics)
         {
-            let error = crate::gcode_file_sink::export_error(error, plate_id, &sliced_plate);
+            let mut error = crate::gcode_file_sink::export_error(error, plate_id, &sliced_plate);
+            diagnostics.prepare_slicing_output_parent(outputdir, &mut error);
             diagnostics.project_slice_error(outputdir, plate_id, &error);
             return Err(slice_error_to_failure(
                 error,

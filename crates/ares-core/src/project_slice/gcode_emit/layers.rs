@@ -192,6 +192,21 @@ pub(super) fn append(
             })
             .unwrap_or([0.0; 2])
     }
+    fn phase_scope(
+        instances: &[Vec<Instance>],
+        object: usize,
+        copy: usize,
+        factor: f64,
+    ) -> ([f64; 2], Option<u32>) {
+        let copy = copy.min(instances[object].len().saturating_sub(1));
+        let origin = instance_origin(&instances[object][copy..], factor);
+        (
+            origin,
+            instances[object]
+                .get(copy)
+                .map(|instance| instance.label_id),
+        )
+    }
     let mut scoped_chunks: Vec<Vec<(f64, schedule::LayerToPrint)>> = Vec::new();
     let mut phase_meta = Vec::new();
     if by_object {

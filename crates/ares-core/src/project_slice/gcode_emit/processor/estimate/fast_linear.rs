@@ -24,7 +24,6 @@ pub(super) struct FastLinearContext<'r, 'a> {
     pub(super) filaments: &'r mut FilamentChange<'a>,
     pub(super) exclusion: &'r mut ExclusionVolumePathChecker,
     pub(super) g1_line_id: &'r mut usize,
-    pub(super) saw_motion_command: &'r mut bool,
     pub(super) prepare_stage: bool,
     pub(super) allow_pa_fast_bounds: bool,
     pub(super) pa_bounds: &'r mut [f64; 4],
@@ -122,7 +121,6 @@ pub(super) fn try_record<'a>(
         }
     }
     *ctx.g1_line_id = base_id;
-    *ctx.saw_motion_command = true;
     true
 }
 

@@ -159,6 +159,11 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
             Value::option_bool(wipe_avoid_perimeter),
         );
         change = templates::render(state, "change_filament_gcode", source, tool, &mut config);
+        if settings.printer.gcode.fan_speedup_time.0 != 0.0
+            || settings.printer.gcode.fan_kickstart.0 > 0.0
+        {
+            change = format!(";_FAN_MOVER_SKIP_START\n{change};_FAN_MOVER_SKIP_END\n");
+        }
         change.push_str(";_FORCE_RESUME_FAN_SPEED\n");
         state.positioned = false;
         if let Some(z) = timelapse::last_motion_z(&change) {
