@@ -259,3 +259,6 @@ mod placeholder_brace_literals;
 
 #[path = "placeholder_string_escapes.rs"]
 mod placeholder_string_escapes;
+
+#[path = "placeholder_regex_replace_boost.rs"]
+mod placeholder_regex_replace_boost;
