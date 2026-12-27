@@ -74,3 +74,27 @@ test("opening a project whose stored prime tower no longer fits reloads the fitt
   expect(differingLines(native, web), "browser equals the original plater slice").toEqual([]);
   expect(errors).toEqual([]);
 });
+
+const SELF_INDEX_FIXTURE = `${repositoryRoot}tests/parity/nozzle-reader-clearance/mixed.3mf`;
+
+test("a malformed filament self-index table refuses at open like OrcaSlicer without trapping", async ({
+  page,
+}, info) => {
+  const probe = presetSelectProbe();
+  if (!probe) test.skip();
+  test.setTimeout(300_000);
+  const directory = `${info.outputPath("")}/`;
+  mkdirSync(directory, { recursive: true });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  expect(() => nativeSelection(probe!, `${directory}selection/`, SELF_INDEX_FIXTURE, ["BBL"])).toThrow(
+    /vector::_M_fill_append/,
+  );
+  await installBambuLab(page);
+  await page.getByTestId("import-input").setInputFiles(SELF_INDEX_FIXTURE);
+  await expect(page.getByTestId("status")).toContainText(
+    "Import failed: invalid configuration file: filament_self_index does not order filament_extruder_variant entries",
+    { timeout: 60_000 },
+  );
+  expect(errors).toEqual([]);
+});
