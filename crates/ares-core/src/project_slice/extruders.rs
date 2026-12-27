@@ -49,6 +49,19 @@ pub(crate) fn collect_project_object_extruders(
                 if selected > 0 {
                     extruders.push(selected as usize - 1);
                 }
+                let painted = volume.mesh().mmu_segmentation_facets.used_states();
+                extruders.extend(
+                    (1..painted.len())
+                        .filter(|&state| painted[state])
+                        .map(|state| state - 1),
+                );
+            }
+            for range in source.layer_config_ranges() {
+                if let Some(value) = range.region_overrides().extruder {
+                    if value.0 > 0 {
+                        extruders.push(value.0 as usize - 1);
+                    }
+                }
             }
 
             extruders.sort_unstable();
