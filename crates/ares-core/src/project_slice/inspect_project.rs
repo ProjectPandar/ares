@@ -205,7 +205,9 @@ fn build_inspect_project(
     if project.cli_saved_bed.is_none() {
         project.cli_saved_bed = saved_bed;
     }
-    project = project.recenter_cli_once(None, options.enable_timelapse)?;
+    if !options.saved_refreshed {
+        project = project.recenter_cli_once(None, options.enable_timelapse)?;
+    }
     crate::ProjectSettings::validate_loaded_config(
         project.settings(),
         &project.documents().project_settings_raw,
