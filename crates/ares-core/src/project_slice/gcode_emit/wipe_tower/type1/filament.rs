@@ -35,6 +35,7 @@ pub(super) struct Filament {
     pub(super) first_temperature: i32,
     pub(super) interface_temperature: i32,
     pub(super) interface_distance: f32,
+    pub(super) petg_pre_extrusion_offset_dist: f32,
     pub(super) interface_length: f32,
     pub(super) ironing_area: f32,
 
@@ -94,10 +95,12 @@ impl Filament {
         } else {
             vector_at::int_def(&p.nozzle_temperature.0, index, "nozzle_temperature")
         };
+        let configured_distance =
+            vector_at::float_or(&g.filament_tower_interface_pre_extrusion_dist.0, index, 0.0)
+                as f32;
         let (interface_distance, interface_length) = if tower_interface {
             (
-                vector_at::float_or(&g.filament_tower_interface_pre_extrusion_dist.0, index, 0.0)
-                    as f32,
+                configured_distance,
                 vector_at::float_def(
                     &g.filament_tower_interface_pre_extrusion_length.0,
                     index,
@@ -131,6 +134,7 @@ impl Filament {
                 interface
             },
             interface_distance,
+            petg_pre_extrusion_offset_dist: configured_distance,
             interface_length,
             ironing_area: vector_at::float_or(&g.filament_tower_ironing_area.0, index, 0.0) as f32,
 

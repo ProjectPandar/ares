@@ -83,8 +83,7 @@ impl<'a> Generator<'a> {
         self.plan.first_layer == Some(self.index)
     }
 
-    pub(super) fn offset_entry_x(&self, x: f32, tool: usize) -> f32 {
-        let distance = self.filaments[tool].interface_distance;
+    pub(super) fn offset_entry_x(&self, x: f32, distance: f32) -> f32 {
         let x = if x < self.plan.width / 2.0 {
             x - distance
         } else {
