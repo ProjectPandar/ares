@@ -22,7 +22,7 @@ pub(super) fn center(
         .first()
         .expect("print group has an instance")]
     .transform();
-    let angle = rotation::difference(original, member);
+    let angle = rotation::rotation_diff_z(original, member);
     if angle.abs() > 1e-4 {
         let (s, c) = angle.sin_cos();
         center = [c * center[0] - s * center[1], s * center[0] + c * center[1]];
