@@ -275,17 +275,18 @@ pub(in crate::project_slice::gcode_emit::motion) fn emit_pending(
                 // (`GCodeWriter.cpp:743`), unlike the standalone normal lift.
                 let comment = travel_comment;
                 let precision = state.configured_precision();
+                let feedrate = state.pointwise_travel_feedrate([target.x, target.y, dest_z]);
                 output.extend_from_slice(
                     format!(
                         "G1 X{} Y{} Z{} F{}{comment}\n",
                         precision.axis(x),
                         precision.axis(y),
                         precision.axis(raised_z),
-                        state.feedrate.format(state.travel_feedrate)
+                        state.feedrate.format(feedrate)
                     )
                     .as_bytes(),
                 );
-                state.current_feedrate = state.travel_feedrate;
+                state.current_feedrate = feedrate;
                 true
             } else {
                 false

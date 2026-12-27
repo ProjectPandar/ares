@@ -269,6 +269,8 @@ pub(super) fn emit_needs_travel(
     } else {
         slope_start_z.unwrap_or(target_z)
     };
+    let saved_travel_feedrate = state.travel_feedrate;
+    state.travel_feedrate = state.pointwise_travel_feedrate([travel_x, travel_y, leg_z]);
     let first_travel_lift = if first_position {
         // Upstream: a first-travel lift exists via the travel's own
         // retraction (`GCode.cpp:7440` needs_retraction →
@@ -357,7 +359,10 @@ pub(super) fn emit_needs_travel(
     state.pending_start_position = None;
     state.positioned = true;
     state.layer_change_travel_pending = false;
-    state.current_feedrate = state.travel_feedrate;
+    if state.belt.is_none() || route.len() == 1 {
+        state.current_feedrate = state.travel_feedrate;
+    }
+    state.travel_feedrate = saved_travel_feedrate;
     Ok(())
 }
 
