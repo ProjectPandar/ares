@@ -74,7 +74,8 @@ export function setConfigLine(lines: string[], key: string, value: string | unde
 function perFilament(plater: { filament_retract_length_nc?: string[]; filament_self_index?: string[] }) {
   const values = plater.filament_retract_length_nc;
   const index = plater.filament_self_index;
-  if (!values || !index || index.length !== values.length) return values?.join(",");
+  if (!values || values.every((value) => value === "nil")) return undefined;
+  if (!index || index.length !== values.length) return values.join(",");
   const first = new Map<string, string>();
   index.forEach((filament, at) => {
     if (!first.has(filament)) first.set(filament, values[at]);
