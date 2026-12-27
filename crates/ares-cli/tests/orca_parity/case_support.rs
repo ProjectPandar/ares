@@ -337,6 +337,8 @@ mod extruded_weight_totals;
 #[path = "spiral_vase_admission.rs"]
 mod spiral_vase_admission;
 
+#[path = "reset_e_private_position.rs"]
+mod reset_e_private_position;
 #[path = "spiral_reader_z_offset.rs"]
 mod spiral_reader_z_offset;
 #[path = "spiral_vase_object_start_z.rs"]
