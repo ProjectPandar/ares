@@ -11,11 +11,20 @@ use super::xml::{JsonRole, deserialize_json};
 pub(crate) struct FilamentSequences(pub BTreeMap<PlateId, PlateFilamentSequence>);
 
 impl FilamentSequences {
+    /// `Format/bbs_3mf.cpp:3500-3555` (`_extract_filament_sequence_from_archive`):
+    /// empty, malformed, or type-invalid `Metadata/filament_sequence.json` entries
+    /// are caught non-fatally; plates parsed before a throwing entry are kept.
     pub(crate) fn read(
         bytes: &[u8],
         plate_ids: impl Iterator<Item = u32>,
     ) -> Result<Self, SliceError> {
-        let document: Value = deserialize_json(bytes, JsonRole::FilamentSequences)?;
+        if bytes.is_empty() {
+            return Ok(Self::default());
+        }
+        let Ok(document): Result<Value, _> = deserialize_json(bytes, JsonRole::FilamentSequences)
+        else {
+            return Ok(Self::default());
+        };
         let mut sequences = BTreeMap::new();
         for id in plate_ids {
             let Some(plate) = document
@@ -50,11 +59,9 @@ impl FilamentSequences {
                     optimal_assignment,
                 })
             };
-            let sequence = parse().map_err(|error| {
-                SliceError::InvalidInput(format!(
-                    "invalid project filament sequences JSON: {error}"
-                ))
-            })?;
+            let Ok(sequence) = parse() else {
+                break;
+            };
             sequences.insert(PlateId::new(id), sequence);
         }
         Ok(Self(sequences))

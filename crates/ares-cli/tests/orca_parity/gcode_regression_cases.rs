@@ -236,3 +236,15 @@ mod writer_extruder_machine_limits;
 
 #[path = "processor_slot_machine_limits.rs"]
 mod processor_slot_machine_limits;
+
+#[path = "auto_lift_plate_local_shifts.rs"]
+mod auto_lift_plate_local_shifts;
+
+#[path = "bbs_3mf_plate_index.rs"]
+mod bbs_3mf_plate_index;
+
+#[path = "bbs_3mf_filament_sequence.rs"]
+mod bbs_3mf_filament_sequence;
+
+#[path = "negative_extruder_selector.rs"]
+mod negative_extruder_selector;
