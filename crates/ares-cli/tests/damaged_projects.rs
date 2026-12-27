@@ -23,3 +23,6 @@ mod s4_settings;
 
 #[path = "damaged_projects/s5_custom_gcode.rs"]
 mod s5_custom_gcode;
+
+#[path = "damaged_projects/s6_print_info.rs"]
+mod s6_print_info;
