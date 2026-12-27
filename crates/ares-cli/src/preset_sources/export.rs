@@ -4,7 +4,10 @@ use ares_core::{
     ConfigOverrides, LoadSettingsFile, LoadSettingsRequest, LoadedPresetSources, SliceError,
 };
 
-use super::{ReadPresetFile, as_load_settings_files, read_preset_source, resolve::PresetResolver};
+use super::{
+    ReadPresetFile, as_load_settings_files, cache::sanitize_cached, read_preset_source,
+    resolve::PresetResolver,
+};
 use crate::{
     args::DirectSliceArgs,
     diagnostics::DiagnosticLog,
@@ -269,30 +272,18 @@ fn sanitize_read_file(
     if label.is_empty() {
         return Ok(Vec::new());
     }
-    let ares_core::SanitizedPresetDocument {
-        json: sanitized_json,
-        substitutions,
-        invalid_json_types,
-        invalid_json_array,
-    } = match ares_core::sanitize_preset_document(json) {
-        Ok(sanitized) => sanitized,
+    match sanitize_cached(label, json, ctx.log.as_deref_mut()) {
+        Ok((sanitized_json, substitutions)) => {
+            file.json = sanitized_json;
+            Ok(substitutions)
+        }
         Err(reason) => {
             if let Some(log) = ctx.log.as_deref_mut() {
                 log.preset_generic_error(label, &reason);
             }
-            return Err(CliFailure::invalid_preset_file(ctx.report));
-        }
-    };
-    if let Some(log) = ctx.log.as_deref_mut() {
-        for key in invalid_json_types {
-            log.preset_invalid_json_type(label, &key);
-        }
-        if let Some(key) = invalid_json_array {
-            log.preset_invalid_json_array(label, &key);
+            Err(CliFailure::invalid_preset_file(ctx.report))
         }
     }
-    file.json = sanitized_json;
-    Ok(substitutions)
 }
 
 fn read_files(
