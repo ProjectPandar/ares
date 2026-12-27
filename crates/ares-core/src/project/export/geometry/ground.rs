@@ -36,6 +36,7 @@ pub(crate) fn placed_stl_model(
         thumbnails: Vec::new(),
         cut_information: crate::project::cut_information::write(project.objects())?,
         cli_loaded_object_id: project.cli_loaded_object_id,
+        cli_repair_id_offset: project.cli_repair_id_offset,
         saved_plate_count: if project.documents().bbl_family_3mf {
             project.documents().model_settings.plates.len() as u32
         } else {

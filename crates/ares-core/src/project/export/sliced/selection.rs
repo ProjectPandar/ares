@@ -122,7 +122,8 @@ impl CliSavedSlicedProject<'_> {
             volumes,
             instances,
             plate_count as u32,
-        ) + repetitions.as_ref().map_or(0, Repetitions::object_ids);
+        ) + repetitions.as_ref().map_or(0, Repetitions::object_ids)
+            + export_full.cli_repair_id_offset;
         let image_changes = ImageChanges {
             selected,
             oriented: context.cli_orient,

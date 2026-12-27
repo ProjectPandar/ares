@@ -70,6 +70,7 @@ pub(crate) struct SavedModel {
     pub thumbnails: Vec<Metadata>,
     pub(super) cut_information: Option<(String, Vec<u8>)>,
     pub(super) cli_loaded_object_id: u32,
+    pub(crate) cli_repair_id_offset: u32,
     pub(super) saved_plate_count: u32,
 }
 

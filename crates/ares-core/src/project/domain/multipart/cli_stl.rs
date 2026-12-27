@@ -145,6 +145,13 @@ impl CliModel {
         }
     }
 
+    fn repair_id_offset(&self) -> u32 {
+        match self {
+            Self::Stl(stl) => stl.cli_repair_id_offset(),
+            _ => 0,
+        }
+    }
+
     fn cli_filament_slot(&self) -> Option<i32> {
         match self {
             Self::Stl(stl) => stl.cli_filament_slot.map(|slot| slot.0),
@@ -252,9 +259,11 @@ impl Project {
         let mut first_archive = None;
         let mut clones = 0;
         let mut import_extra_ids = 0u32;
+        let mut repair_id_offset = 0u32;
         for (index, model) in models.into_iter().enumerate() {
             clones += model.cli_clones();
             import_extra_ids += model.import_extra_ids();
+            repair_id_offset = repair_id_offset.saturating_add(model.repair_id_offset());
             if model.plain_plates().is_some() {
                 first_archive.get_or_insert(index as u32);
             }
@@ -315,6 +324,7 @@ impl Project {
         }
         let name = objects[0].source_model_path.clone();
         let mut project = Self::from_stl_objects(&name, objects);
+        project.cli_repair_id_offset = repair_id_offset;
         if let Some(documents) = first_plain_docs {
             project.documents = documents;
         }

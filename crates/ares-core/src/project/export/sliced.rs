@@ -216,8 +216,12 @@ impl<'a> CliSavedSlicedProject<'a> {
             && context.cli_saved_transforms().is_empty();
         // `write_sliced_3mf_package` adds `arranged_plate_object_offset(arranged)`
         // (`OrcaSlicer.cpp:5619-5627`) for both forced and automatic non-BBL arrange.
-        let first_id = saved_print_object_id(loaded.project(), plate_members)
-            .map_err(|detail| SliceError::InvalidInput(detail.into()))?;
+        let transformed = transformed_export_project(loaded.project(), &context, Some(1))?;
+        let first_id = saved_print_object_id(
+            transformed.as_ref().unwrap_or(loaded.project()),
+            plate_members,
+        )
+        .map_err(|detail| SliceError::InvalidInput(detail.into()))?;
         // PartPlate.cpp:8480 carries the applied plate map into PlateData;
         // the sliced archive captures the same config vector for the
         // model-settings writer (`bbs_3mf.cpp:8512-8515`).
@@ -256,7 +260,6 @@ impl<'a> CliSavedSlicedProject<'a> {
             .as_ref()
             .map_or(loaded.project(), |copies| &copies.project)
             .copy_for_slice();
-        let transformed = transformed_export_project(loaded.project(), &context, Some(1))?;
         let saved_model = geometry::from_saved_project_with_extras(
             archive,
             transformed.as_ref().unwrap_or(loaded.project()),

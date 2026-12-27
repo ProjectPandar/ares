@@ -81,6 +81,7 @@ pub fn export_arranged_sliced_3mf(
         } else {
             max_identify_id + if inputs > 1 { 11 } else { 9 } + 4 * total_plates as u32
                 - if arranged { 0 } else { 2 }
+                + model.cli_repair_id_offset
         };
     let sliced = archives
         .iter()

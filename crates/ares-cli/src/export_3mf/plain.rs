@@ -175,7 +175,11 @@ pub(super) fn export(
         ares_core::CliArrangeMode::Force => true,
         ares_core::CliArrangeMode::Auto => !is_bbl_family,
     };
-    let first_object_id = ares_core::print_object_id(count, count, arranged);
+    let repair_offset = processed
+        .archive
+        .as_ref()
+        .map_or(0, |archive| archive.repair_id_offset());
+    let first_object_id = ares_core::print_object_id(count, count, arranged) + repair_offset;
     Ok(ares_core::export_sliced_3mf(
         &[],
         filename,

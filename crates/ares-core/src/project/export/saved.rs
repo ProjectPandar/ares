@@ -272,6 +272,7 @@ pub(in crate::project::export) fn from_saved_selection(
             thumbnails,
             cut_information: crate::project::cut_information::write(project.objects())?,
             cli_loaded_object_id: project.cli_loaded_object_id,
+            cli_repair_id_offset: project.cli_repair_id_offset,
             saved_plate_count: documents.model_settings.plates.len() as u32,
         },
         extras,

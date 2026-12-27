@@ -71,6 +71,7 @@ pub struct ImportedStl {
     pub(super) extra_instance_auto_drop: Vec<bool>,
     pub(crate) cli_ensure_on_bed: bool,
     pub(crate) cli_skip_fresh_stl: bool,
+    pub(super) cli_repair_id_offset: u32,
 }
 
 impl ImportedStl {
@@ -129,7 +130,12 @@ impl ImportedStl {
             extra_instance_auto_drop: Vec::new(),
             cli_ensure_on_bed: false,
             cli_skip_fresh_stl: false,
+            cli_repair_id_offset: 0,
         }
+    }
+
+    pub(super) fn cli_repair_id_offset(&self) -> u32 {
+        self.cli_repair_id_offset
     }
 
     pub fn volume(&self) -> &ProjectVolume {

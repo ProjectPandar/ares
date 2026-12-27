@@ -341,7 +341,12 @@ pub(super) async fn export_stl(
         slice_options.tab_slicedata,
     )?;
     slice_options.pipe.plate_finished();
-    let first_object_id = ares_core::print_object_id(1, 1, placement != ares_core::Placement::None);
+    let repair_offset = processed
+        .archive
+        .as_ref()
+        .map_or(0, |archive| archive.repair_id_offset());
+    let first_object_id =
+        ares_core::print_object_id(1, 1, placement != ares_core::Placement::None) + repair_offset;
     Ok(ares_core::export_sliced_3mf(
         &[],
         filename,

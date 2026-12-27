@@ -251,14 +251,14 @@ pub fn export_assembled_project_3mf(
         .flat_map(|(_, instances)| instances.iter().map(|(_, _, id)| *id))
         .max()
         .unwrap_or(0);
-    let mut next_print_object_id = if request.is_list {
+    let mut next_print_object_id = (if request.is_list {
         max_ident + 10 + 4 * plate_count as u32
     } else {
         max_ident
             + 4
             + sliced::arranged_plate_object_offset(request.arranged)
             + if request.single_3mf_input { 2 } else { 0 }
-    };
+    }) + project.cli_repair_id_offset;
     let targets = target_plates(selection, plate_count, &plate_records);
     let mut members = Vec::with_capacity(targets.len());
     let mut settings = None;

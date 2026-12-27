@@ -26,16 +26,21 @@ impl Project {
         let repaired = repair_objects(&mut self.objects)?;
         // Each repaired volume gets a fresh ObjectBase id in Native; the
         // recursive volume id stride also advances the global label counter.
-        self.cli_loaded_object_id = self
-            .cli_loaded_object_id
-            .saturating_add(super::object_id::ObjectIdCounter::volume_ids(repaired));
+        let added = super::object_id::ObjectIdCounter::volume_ids(repaired);
+        self.cli_loaded_object_id = self.cli_loaded_object_id.saturating_add(added);
+        self.cli_repair_id_offset = self.cli_repair_id_offset.saturating_add(added);
         Ok(())
     }
 }
 
 impl ImportedStl {
     pub fn repair_volume(&mut self) -> Result<(), SliceError> {
-        self.volume.repair_mesh(&mut HashMap::new()).map(|_| ())
+        if self.volume.repair_mesh(&mut HashMap::new())? {
+            self.cli_repair_id_offset = self
+                .cli_repair_id_offset
+                .saturating_add(super::object_id::ObjectIdCounter::volume_ids(1));
+        }
+        Ok(())
     }
 }
 

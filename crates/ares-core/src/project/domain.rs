@@ -108,6 +108,7 @@ pub struct Project {
     pub(crate) cli_loaded_object_id: u32,
     pub(crate) cli_saved_plate_count: u32,
     pub(crate) cli_orient_marks: Option<std::collections::BTreeMap<u32, bool>>,
+    pub(crate) cli_repair_id_offset: u32,
     /// Pre-assemble `(obj_idx, inst_idx)` entries retained on the assembled plate so
     /// `duplicate_plate_instances` mirrors `PartPlate::duplicate_all_instance`
     /// (`PartPlate.cpp:4785-4821`).
@@ -165,6 +166,7 @@ impl Project {
             cli_loaded_object_id: 0,
             cli_saved_plate_count: 0,
             cli_orient_marks: None,
+            cli_repair_id_offset: 0,
             cli_assembled_plate_entries: Vec::new(),
             import_skipped_ids: Vec::new(),
             plate_origin: (0.0, 0.0),
