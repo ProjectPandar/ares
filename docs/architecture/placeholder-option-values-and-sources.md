@@ -17,7 +17,9 @@ vector `vserialize()[idx]`; a brace variable `{name}` / `{name[i]}` uses the
 typed value. Included: `Percent`, `FloatOrPercent`, `Point`, `Points`,
 `PointsGroups`, enum vectors (`Enums`/`EnumsNullable`), nullable elements,
 and the existing numeric/string/bool kinds. The conversion is driven by
-`OptionValueKind` and the typed value, not by option-name tables.
+`OptionValueKind` and the typed value, not by option-name tables. Scalar strings use
+`ConfigOptionString::serialize` escaping in legacy form and the raw value in
+brace form; string-vector elements stay raw in legacy form.
 
 Deferred: regular-expression engine differences already documented in
 `placeholder-regex-engine-differences.md`; output-variable assignment rules
@@ -29,9 +31,11 @@ Upstream boundaries: `PrintBase.hpp:393`, `PlaceholderParser.cpp:995-1001`,
 and `GCode.cpp:8244-8378`. The parser's external config is the applied
 `full_print_config()` (`DynamicPrintConfig`), not the serialized config-block
 text. Included: all full-config members including the 20 keys omitted from the
-config block, `compatible_printers`, `extruder_colour`, applied
-`filament_map_2`, unscaled `flush_volumes_matrix`, and unpadded
-`wipe_tower_x/y`. The base configuration stays shared and cached per slice.
+config block, `compatible_printers`, `extruder_colour`, the full-config
+`filament_map_2` value (the per-slot derivation stays a print-config diagnostic),
+unscaled `flush_volumes_matrix`, project filament maps sized to the saved
+filament count, and the saved `wipe_tower_x/y` snapshot rather than the
+plate-fit copy. The base configuration stays shared and cached per slice.
 `insert_omitted_nullable` and the config-block text parse path are removed.
 
 Deferred: none beyond Slice 1; Native's config-block diagnostic text is
