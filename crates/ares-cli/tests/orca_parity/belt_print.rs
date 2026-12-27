@@ -31,6 +31,10 @@ mod brim_travel_accel;
 mod by_object_purge;
 #[path = "belt_print/contoured_toolpaths.rs"]
 mod contoured_toolpaths;
+#[path = "belt_print/detour_travel_speed.rs"]
+mod detour_travel_speed;
+#[path = "belt_print/filament_layers.rs"]
+mod filament_layers;
 #[path = "belt_print/gcode_remap.rs"]
 mod gcode_remap;
 #[path = "belt_print/head_wrap.rs"]
