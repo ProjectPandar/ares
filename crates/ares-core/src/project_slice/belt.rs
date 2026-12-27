@@ -19,7 +19,6 @@ mod filament_admission;
 pub(super) mod floor_context;
 mod painted_support;
 mod support_admission;
-mod volume_admission;
 
 fn model_parts(source: &ProjectObject) -> impl Iterator<Item = &ProjectVolume> {
     source.volumes().iter().filter(|volume| {
