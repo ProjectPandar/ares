@@ -20,14 +20,15 @@
 ## Rust Destination Boundary
 
 - `crates/ares-core/src/options/config_export/writer.rs`
-  (`write_config_block`): clone the project settings raw map, apply the same
-  `normalize_export_settings` normalization used by the settings export
-  (`PrintConfig.cpp:10348-10423`, `PrintConfig.cpp:11402-11457`), and drop
-  typed entries for keys whose normalized raw value was inserted or changed so
-  the existing raw fallback emits the normalized config value in alphabetical
-  key order.
+  (`write_config_block`): normalize a clone of the project settings raw map
+  with the same `normalize_export_settings` normalization used by the settings
+  export (`PrintConfig.cpp:10348-10423`, `PrintConfig.cpp:11402-11457`) so
+  materialized keys are present; keep every resolved typed entry for the
+  final reduction (normalize before the typed materialization reduces the
+  config) and let the raw fallback serve only entries absent from the
+  resolved list.
 - `crates/ares-core/src/options/config_export/full_config.rs` (`write_entries`):
-  remove the one-value `materialized_spiral_retract` special case.
+  no one-value `materialized_spiral_retract` special case is added.
 
 ## Included and Deferred Behavior
 
