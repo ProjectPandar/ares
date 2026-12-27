@@ -236,6 +236,8 @@ pub enum SliceError {
         layer_height: f64,
         wall_loops: i32,
         sparse_infill_density: f64,
+        /// Whether the failure occurs after `GCode::do_export` creates the output parent.
+        export_started: bool,
     },
     /// `Print.cpp:5637`: Type1 rib footprint bounds logged before the outside-printable refusal.
     WipeTowerOutsidePrintableArea {

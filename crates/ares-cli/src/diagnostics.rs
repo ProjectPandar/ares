@@ -1,4 +1,5 @@
 mod backup_path;
+mod export_parent;
 mod preset;
 mod refresh;
 mod reports;
@@ -138,11 +139,7 @@ impl DiagnosticLog {
                     "found slicing or export error for partplate {plate}"
                 ));
             }
-            SliceError::Slicing { message, .. } => {
-                // GCode.cpp:2905–2910 creates the parent before GCode.cpp:8297 checks matrix size.
-                if message == "Flush volumes matrix do not match to the correct size!" {
-                    let _ = crate::gcode_file_sink::prepare_parent(directory, Some(self));
-                }
+            SliceError::Slicing { .. } => {
                 self.error(format_args!(
                     "found slicing or export error for partplate {plate}"
                 ));

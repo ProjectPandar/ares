@@ -21,7 +21,6 @@ use remap::apply_physical_map;
 /// `GCode.cpp:2721-2851`. Unused physical hotends remain `-1`.
 /// This export metadata shell also caches the non-tower total-change
 /// prediction installed by `DoExport` (`GCode.cpp:2289–2309,2896`).
-#[derive(Default)]
 pub(in crate::project_slice::gcode_emit) struct InitialFilaments {
     initial: usize,
     initial_bed_temperature: i32,
@@ -40,7 +39,32 @@ pub(in crate::project_slice::gcode_emit) struct InitialFilaments {
     nozzle_ids: Vec<i64>,
     unmapped_nozzle: i64,
     total_toolchanges: usize,
-    used_extruders: Option<value::Value>,
+    used_extruders: value::Value,
+}
+
+impl Default for InitialFilaments {
+    fn default() -> Self {
+        Self {
+            initial: 0,
+            initial_bed_temperature: 0,
+            initial_nozzle_temperature: 0,
+            first_layer_tools: Vec::new(),
+            non_support: 0,
+            initial_hotend: 0,
+            extruder_ids: Vec::new(),
+            non_support_hotend: 0,
+            first: Vec::new(),
+            first_non_support: Vec::new(),
+            first_non_support_hotends: Vec::new(),
+            nozzle_diameters: Vec::new(),
+            nozzle_volume_types: Vec::new(),
+            initial_nozzle: 0,
+            nozzle_ids: Vec::new(),
+            unmapped_nozzle: 0,
+            total_toolchanges: 0,
+            used_extruders: value::Value::List(Vec::new()),
+        }
+    }
 }
 
 impl InitialFilaments {
@@ -334,7 +358,7 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
             (!no_group_result).then_some(&ordering.nozzle_groups),
             volume_group_ids.into_iter(),
         ),
-        used_extruders: used_mask::resolve(traversal, prepared, schedule)?,
+        used_extruders: used_mask::resolve(traversal, prepared, schedule, initial)?,
         // Sequential upstream leaves the global Print tool ordering empty.
         total_toolchanges: match settings.process.print.print_sequence {
             ProcessPrintSequence::ByLayer => schedule.tower.as_ref().map_or_else(

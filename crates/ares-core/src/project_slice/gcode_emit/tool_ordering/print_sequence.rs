@@ -17,6 +17,7 @@ pub(super) fn rows(
             settings,
             plate_index,
             "vector::reserve",
+            super::export_started(settings),
         ));
     }
     let count = count as usize;
@@ -26,6 +27,7 @@ pub(super) fn rows(
             settings,
             plate_index,
             "cannot create std::vector larger than max_size()",
+            super::export_started(settings),
         ));
     }
     Ok(configured.chunks_exact(width).take(count).collect())
