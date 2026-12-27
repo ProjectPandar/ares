@@ -262,3 +262,6 @@ mod placeholder_string_escapes;
 
 #[path = "placeholder_regex_replace_boost.rs"]
 mod placeholder_regex_replace_boost;
+
+#[path = "placeholder_regex_replace_formatter.rs"]
+mod placeholder_regex_replace_formatter;
