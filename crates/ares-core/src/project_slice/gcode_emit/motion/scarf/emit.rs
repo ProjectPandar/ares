@@ -1,5 +1,5 @@
 use crate::project_slice::gcode_emit::motion::{
-    EmitState, arc, extrusion, features::PathProperties,
+    EmitState, arc, extrusion, features::PathProperties, lerp,
 };
 
 /// G-code-frame and local path points, index-aligned.
@@ -25,10 +25,13 @@ pub(in crate::project_slice::gcode_emit::motion) fn segments(
         }
         path_length += length;
         let ratio = path_length / total_length;
-        let z_ratio = slope.z_begin + (slope.z_end - slope.z_begin) * ratio;
-        let e_ratio = slope.e_begin + (slope.e_end - slope.e_begin) * ratio;
-        let z =
-            state.layer_z - f64::from(properties.height) + f64::from(properties.height) * z_ratio;
+        let z_ratio = lerp(slope.z_begin, slope.z_end, ratio);
+        let e_ratio = lerp(slope.e_begin, slope.e_end, ratio);
+        let z = lerp(
+            state.layer_z - f64::from(properties.height),
+            state.layer_z,
+            z_ratio,
+        );
         let raw_e = extrusion::for_length(
             length,
             extrusion::effective_flow_at_emission(properties, state),

@@ -1,6 +1,7 @@
 use super::{
     EmitState, PathProperties, SOURCE_EPSILON_MM, adaptive_pa, arc, extrusion, fan, overhang,
 };
+use crate::project_slice::gcode_emit::motion::lerp;
 
 pub(super) struct Emission<'a> {
     pub(super) output: &'a mut Vec<u8>,
@@ -105,10 +106,13 @@ pub(super) fn emit(command: Emission<'_>) -> Result<(), crate::SliceError> {
         } else if let Some((slope, total_length)) = slope {
             slope_path_length += length;
             let ratio = slope_path_length / total_length;
-            let z_ratio = slope.z_begin + (slope.z_end - slope.z_begin) * ratio;
-            let e_ratio = slope.e_begin + (slope.e_end - slope.e_begin) * ratio;
-            let z = state.layer_z - f64::from(properties.height)
-                + f64::from(properties.height) * z_ratio;
+            let z_ratio = lerp(slope.z_begin, slope.z_end, ratio);
+            let e_ratio = lerp(slope.e_begin, slope.e_end, ratio);
+            let z = lerp(
+                state.layer_z - f64::from(properties.height),
+                state.layer_z,
+                z_ratio,
+            );
             // `GCode.cpp:7229-7248`: slope Z/E interpolation stays inside
             // the processed delta-60 speed loop; the writer is shared.
             let raw_e = extrusion::for_length(

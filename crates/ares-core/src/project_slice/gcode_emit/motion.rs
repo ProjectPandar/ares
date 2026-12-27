@@ -264,3 +264,8 @@ pub(super) fn local_cursor(state: &EmitState, _geometry: LayerGeometry<'_>) -> P
     // `GCode.hpp:224`: numeric m_last_pos exists even while undefined for travel.
     Point::new(state.last_scaled_position.0, state.last_scaled_position.1)
 }
+
+/// `libslic3r.h:313-317`: preserve the source interpolation operation order.
+pub(in crate::project_slice::gcode_emit) fn lerp(start: f64, end: f64, ratio: f64) -> f64 {
+    (1.0 - ratio) * start + ratio * end
+}

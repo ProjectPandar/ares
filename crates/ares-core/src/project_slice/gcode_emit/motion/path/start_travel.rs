@@ -6,7 +6,7 @@ mod route;
 
 use super::PathProperties;
 use crate::project_slice::gcode_emit::motion::{
-    EmitState, LayerGeometry, append_object_start, exclusion, features,
+    EmitState, LayerGeometry, append_object_start, exclusion, features, lerp,
 };
 
 pub(in crate::project_slice::gcode_emit::motion) enum TowerTravelZ {
@@ -110,8 +110,11 @@ pub(super) fn emit(
         .slope
         .filter(|slope| (slope.z_begin - slope.z_end).abs() > super::SOURCE_EPSILON_MM)
         .map(|slope| {
-            state.layer_z - f64::from(properties.height)
-                + f64::from(properties.height) * slope.z_begin
+            lerp(
+                state.layer_z - f64::from(properties.height),
+                state.layer_z,
+                slope.z_begin,
+            )
         });
     // `GCode.cpp:6359-6368`: `slope_need_z_travel =
     // m_writer.will_move_z(target_z)` — the writer's live nozzle z

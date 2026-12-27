@@ -314,8 +314,8 @@ fn point_distance(a: Point3, b: Point3) -> f64 {
 
 fn lerp(a: Point3, b: Point3, ratio: f64) -> Point3 {
     Point3 {
-        x: ((1.0 - ratio) * a.x as f64 + ratio * b.x as f64) as i64,
-        y: ((1.0 - ratio) * a.y as f64 + ratio * b.y as f64) as i64,
-        z: ((1.0 - ratio) * a.z as f64 + ratio * b.z as f64) as i64,
+        x: super::lerp(a.x as f64, b.x as f64, ratio) as i64,
+        y: super::lerp(a.y as f64, b.y as f64, ratio) as i64,
+        z: super::lerp(a.z as f64, b.z as f64, ratio) as i64,
     }
 }
