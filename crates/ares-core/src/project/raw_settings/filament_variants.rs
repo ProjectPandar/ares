@@ -183,10 +183,14 @@ impl ProjectSettingsRaw {
     }
 
     /// `PresetBundle::load_config_file_config` (`PresetBundle.cpp:6230-6237`):
-    /// a config loaded over the full defaults has a one-entry index even when
-    /// the file has none; regenerate only when its size is below the filament
-    /// count, assigning `1..=num_filaments`.
+    /// regenerate a stored index whose size is below the filament count,
+    /// assigning `1..=num_filaments`. An absent index stays absent here so the
+    /// full-config default completion keeps its single default entry `1`
+    /// (`PrintConfig.cpp:6439-6443`, `OrcaSlicer.cpp:4250-4259`).
     fn resize_loaded_self_index(&mut self, count: usize) {
+        if self.get("filament_self_index").is_none() {
+            return;
+        }
         if self.decoded_vector_len("filament_self_index") < count {
             let indices = (1..=count)
                 .map(|index| index.to_string())
