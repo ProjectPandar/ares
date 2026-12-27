@@ -346,5 +346,11 @@ pub(super) fn painted_points(
     traversal: &PreparedPostClassicTraversal,
     object_index: usize,
 ) -> Vec<([f32; 2], f32)> {
-    source_object(traversal, object_index).brim_ear_centers()
+    let (resolved, group) = traversal.print_object_config(object_index);
+    let object = &traversal.project.objects()[resolved.source_object_index];
+    let scale = traversal.scale;
+    let center = crate::project_slice::centering::center(object, group, scale)
+        .expect("sliced object retains its raw center");
+    let center_offset = [scale.unscale(center.x()), scale.unscale(center.y())];
+    object.brim_ear_centers(center_offset)
 }
