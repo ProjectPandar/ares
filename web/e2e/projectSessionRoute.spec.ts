@@ -108,7 +108,7 @@ async function expectSessionSliceMatchesPlater(
   const native = withGuiConfig(withoutCliGroups(normalize(nativeGcode, "OrcaSlicer")), selection, exported, REFERENCE);
   writeFileSync(`${directory}native.gcode`, native);
 
-  await installVendor(page, vendor === "BBL" ? "All Bambu Lab models" : "All Creality models");
+  await installVendor(page, vendor === "BBL" ? "All Bambu Lab models" : `All ${vendor} models`);
   await page.getByTestId("import-input").setInputFiles(fixture);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
@@ -157,4 +157,11 @@ test("a Creality project with non-full float keys refreshes and slices like the 
 }, info) => {
   if (!presetSelectProbe() || !orcaPlateReference(REFERENCE)) test.skip();
   await expectSessionSliceMatchesPlater(page, info, FLOAT_HEADER_FIXTURE, "Creality");
+});
+
+const BELT_VOLUME_FIXTURE = `${repositoryRoot}tests/parity/belt-placement/ir3-v2-grid-blocker-two-slots.3mf`;
+
+test("a belt project with multi-volume objects slices through the session route", async ({ page }, info) => {
+  if (!presetSelectProbe() || !orcaPlateReference(REFERENCE)) test.skip();
+  await expectSessionSliceMatchesPlater(page, info, BELT_VOLUME_FIXTURE, "IdeaFormer");
 });
