@@ -73,7 +73,7 @@ pub struct ClipperBase {
     pub sel: OptIdx,
 
     // Scanline priority queue (max-heap; highest y processed first)
-    pub(crate) scanline_list: BinaryHeap<i64>,
+    pub(crate) scanline_list: ScanlineHeap,
 
     // Intersection and horizontal processing
     pub intersect_nodes: Vec<IntersectNode>,
@@ -109,7 +109,7 @@ impl ClipperBase {
             current_locmin_idx: 0,
             actives: OptIdx::NONE,
             sel: OptIdx::NONE,
-            scanline_list: BinaryHeap::new(),
+            scanline_list: ScanlineHeap::new(),
             intersect_nodes: Vec::new(),
             horz_seg_list: Vec::new(),
             horz_join_list: Vec::new(),
@@ -122,20 +122,14 @@ impl ClipperBase {
     /// Direct port from clipper.engine.cpp InsertScanline
     #[inline]
     pub fn insert_scanline(&mut self, y: i64) {
-        if self.scanline_list.peek() != Some(&y) {
-            self.scanline_list.push(y);
-        }
+        self.scanline_list.insert(y);
     }
 
     /// Pop the next scanline y-value
     /// Direct port from clipper.engine.cpp PopScanline
     #[inline]
     pub fn pop_scanline(&mut self) -> Option<i64> {
-        let y = self.scanline_list.pop()?;
-        while self.scanline_list.peek() == Some(&y) {
-            self.scanline_list.pop();
-        }
-        Some(y)
+        self.scanline_list.pop_unique()
     }
 
     /// Pop a local minimum at a given y-value
