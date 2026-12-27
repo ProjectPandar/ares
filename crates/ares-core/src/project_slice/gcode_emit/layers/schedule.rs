@@ -294,15 +294,9 @@ pub(in crate::project_slice::gcode_emit) fn build(
     } else {
         scoped_orderings
     };
-    let (slice_used_filaments, slice_first_layer_filaments) =
-        if settings.process.print.print_sequence == crate::ProcessPrintSequence::ByObject {
-            super::super::tool_ordering::slice_used_filaments(
-                traversal,
-                objects,
-                support,
-                (&belt_brim, &instances),
-            )?
-        } else {
+    let layer_lists = (settings.process.print.print_sequence
+        != crate::ProcessPrintSequence::ByObject)
+        .then(|| {
             (
                 tool_ordering.all_extruders().to_vec(),
                 tool_ordering
@@ -311,7 +305,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
                     .map(|layer| layer.extruders.clone())
                     .unwrap_or_default(),
             )
-        };
+        });
     let resolved = &mut original
         .predecessor
         .predecessor
@@ -320,8 +314,10 @@ pub(in crate::project_slice::gcode_emit) fn build(
         .predecessor
         .predecessor
         .resolved;
-    resolved.slice_used_filaments = slice_used_filaments;
-    resolved.slice_first_layer_filaments = slice_first_layer_filaments;
+    if let Some((used, first)) = layer_lists {
+        resolved.slice_used_filaments = used;
+        resolved.slice_first_layer_filaments = first;
+    }
     Ok(Schedule {
         warnings,
         tower,

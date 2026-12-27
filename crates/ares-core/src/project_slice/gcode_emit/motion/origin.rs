@@ -98,7 +98,7 @@ pub(in crate::project_slice::gcode_emit) fn travel_to_changed_tool_origin(
     tower::writer_z(output, state, max_layer_z + state.options.z_hop, "", false);
     let straight = origin_straight_path(state);
     begin_path_travel(output, state, "", local_path_length_scaled(&straight));
-    travel_to_origin(output, state, false)
+    travel_to_origin(output, state)
 }
 
 pub(in crate::project_slice::gcode_emit) fn travel_to_same_tool_origin(
@@ -109,7 +109,7 @@ pub(in crate::project_slice::gcode_emit) fn travel_to_same_tool_origin(
     travel::transition_retract(output, state);
     tower::writer_z(output, state, max_layer_z + state.options.z_hop, "", false);
     begin_path_travel(output, state, "", f64::INFINITY);
-    travel_to_origin(output, state, true)
+    travel_to_origin(output, state)
 }
 
 fn origin_start(state: &EmitState) -> Point {
@@ -172,11 +172,7 @@ fn origin_needs_retraction(points: &[Point], state: &EmitState) -> bool {
 }
 
 /// `GCodeWriter.cpp:980–1140`: consume the lift before choosing XY or XYZ.
-fn travel_to_origin(
-    output: &mut Vec<u8>,
-    state: &mut EmitState,
-    first_layer_speed: bool,
-) -> Result<(), SliceError> {
+fn travel_to_origin(output: &mut Vec<u8>, state: &mut EmitState) -> Result<(), SliceError> {
     let nominal_z = state.layer_z;
     let start = origin_start(state);
     let end = Point::new(0, 0);
@@ -228,7 +224,7 @@ fn travel_to_origin(
                 .collect()
         });
         if let Some(&(x, y)) = gcode.get(1) {
-            emit_origin_leg(output, state, x, y, (comment, nominal_z, first_layer_speed));
+            emit_origin_leg(output, state, x, y, (comment, nominal_z));
             state.layer_change_travel_pending = false;
             state.x = x;
             state.y = y;
@@ -236,7 +232,7 @@ fn travel_to_origin(
             let precision = state.configured_precision();
             for &(x, y) in &gcode[2..] {
                 let live_z = state.writer_z.unwrap_or(nominal_z);
-                let feedrate = origin_feedrate(state, x, y, live_z, first_layer_speed);
+                let feedrate = state.pointwise_travel_feedrate([x, y, live_z]);
                 path::xy_with_comment(
                     output,
                     state,
@@ -251,7 +247,7 @@ fn travel_to_origin(
         }
     } else {
         let (x, y) = state.offset;
-        emit_origin_leg(output, state, x, y, (comment, nominal_z, first_layer_speed));
+        emit_origin_leg(output, state, x, y, (comment, nominal_z));
         state.layer_change_travel_pending = false;
         state.positioned = true;
     }
@@ -267,8 +263,6 @@ fn origin_feedrate(state: &EmitState, x: f64, y: f64, z: f64, first_layer_speed:
     if state.belt.is_some() {
         state.pointwise_travel_feedrate([x, y, z])
     } else if first_layer_speed {
-        // GCodeWriter.cpp:1214 uses the initial-layer travel speed for the
-        // same-tool origin travel while the writer's first-layer flag is set.
         state.travel_feedrate
     } else {
         state.options.travel_feedrate
@@ -280,9 +274,9 @@ fn emit_origin_leg(
     state: &mut EmitState,
     x: f64,
     y: f64,
-    context: (&str, f64, bool),
+    context: (&str, f64),
 ) {
-    let (comment, nominal_z, first_layer_speed) = context;
+    let (comment, nominal_z) = context;
     let live_z = state.writer_z.unwrap_or(nominal_z);
     let destination_z = if !state.positioned
         && let Some(pending) = state.pending_lift
@@ -303,7 +297,7 @@ fn emit_origin_leg(
         || destination_z.is_some()
         || tower::will_move_z(state, z);
     let feed_z = if move_z { nominal_z } else { live_z };
-    let feedrate = origin_feedrate(state, x, y, feed_z, first_layer_speed);
+    let feedrate = origin_feedrate(state, x, y, feed_z, destination_z.is_some() || !move_z);
     let precision = state.configured_precision();
     if !move_z {
         path::xy_with_comment(output, state, (x, y), feedrate, ("", precision));

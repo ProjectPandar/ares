@@ -30,18 +30,25 @@ pub(super) fn model_order(
     order
 }
 
-/// Print.cpp:3683–3696: unsorted per-object constructor layers supply the
-/// sorted unique print-wide and first-layer filament lists.
-pub(in crate::project_slice::gcode_emit) fn slice_used_filaments(
+/// Print.cpp:3683–3696: one per-instance listing pass supplies both the early
+/// grouping input and the sorted unique print-wide and first-layer lists.
+pub(in crate::project_slice::gcode_emit) struct Listing {
+    pub(super) layers: Vec<super::LayerTools>,
+    pub(super) used: Vec<usize>,
+    pub(super) first: Vec<usize>,
+}
+
+pub(in crate::project_slice::gcode_emit) fn listing(
     traversal: &PreparedPostClassicTraversal,
     objects: &[Vec<OrderedExtrusionLayer>],
     support: &[Vec<InstalledSupportLayer>],
     (brims, instances): (&[Option<BeltBrimPlan>], &[Vec<Instance>]),
-) -> Result<(Vec<usize>, Vec<usize>), crate::SliceError> {
+) -> Result<Listing, crate::SliceError> {
+    let mut layers = Vec::new();
     let mut used = Vec::new();
     let mut first = Vec::new();
     for object in model_order(traversal, instances, objects.len()) {
-        let layers = collect_layers(
+        let object_layers = collect_layers(
             traversal,
             objects,
             support,
@@ -52,18 +59,29 @@ pub(in crate::project_slice::gcode_emit) fn slice_used_filaments(
             },
         )?
         .layers;
-        if let Some(layer) = layers.first() {
+        if let Some(layer) = object_layers.first() {
             first.extend(layer.extruders.iter().copied());
         }
-        for layer in &layers {
+        for layer in &object_layers {
             used.extend(layer.extruders.iter().copied());
+        }
+        let copies = instances.get(object).map_or(1, Vec::len).max(1);
+        for _ in 0..copies {
+            layers.extend(object_layers.iter().map(|layer| super::LayerTools {
+                extruders: layer.extruders.clone(),
+                ..Default::default()
+            }));
         }
     }
     used.sort_unstable();
     used.dedup();
     first.sort_unstable();
     first.dedup();
-    Ok((used, first))
+    Ok(Listing {
+        layers,
+        used,
+        first,
+    })
 }
 
 /// GCode.cpp:4640–4663 seeds each object's ordering with the last printing tool.

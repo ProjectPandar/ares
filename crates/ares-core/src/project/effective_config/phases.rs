@@ -276,7 +276,6 @@ fn resolve_with_observer(
         filament_variant_checkpoint,
         applied_filament_map,
         process_nozzle_assignments: None,
-        manual_nozzle_maps: None,
         published_maps: None,
         slice_used_filaments: Vec::new(),
         slice_first_layer_filaments: Vec::new(),

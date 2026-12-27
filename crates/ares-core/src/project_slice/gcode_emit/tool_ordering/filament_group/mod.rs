@@ -222,7 +222,9 @@ fn apply_with(
     // Print.cpp:3721-3741 keeps by-object multi-object manual maps in the
     // config unchanged; the published grouping result stays separate.
     let skip_writeback = sequential_multi_object && manual_mode;
-    let published_maps = skip_writeback.then(|| ManualNozzleMaps {
+    // Print.cpp:3715-3716 publishes the grouping result in every static mode;
+    // only the config write-back is gated by map_mode.
+    let published_maps = Some(ManualNozzleMaps {
         extruders: heads.clone(),
         volumes: volumes.clone(),
         nozzles: nozzles.clone(),

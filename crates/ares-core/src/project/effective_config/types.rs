@@ -10,8 +10,7 @@ pub(crate) struct BoundedResolvedProjectConfig {
     pub(crate) applied_filament_map: OrcaInts,
     pub(crate) is_bbl: bool,
     pub(crate) process_nozzle_assignments: Option<Vec<Option<crate::options::ProcessNozzle>>>,
-    pub(crate) manual_nozzle_maps: Option<ManualNozzleMaps>,
-    /// Grouping result maps when the config write-back is intentionally skipped.
+    /// Published grouping result maps (`Print::get_layered_nozzle_group_result`).
     pub(crate) published_maps: Option<ManualNozzleMaps>,
     pub(crate) slice_used_filaments: Vec<usize>,
     pub(crate) slice_first_layer_filaments: Vec<usize>,

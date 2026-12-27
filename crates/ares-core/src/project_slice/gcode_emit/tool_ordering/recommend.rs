@@ -7,7 +7,6 @@ use super::{
 use crate::SliceError;
 use crate::project_slice::gcode_emit::layers::Instance;
 use crate::project_slice::gcode_emit::wipe_tower::estimate::config::DynamicPrintConfig;
-use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 use crate::project_slice::{
     belt::brim::BeltBrimPlan, island_print_order::OrderedExtrusionLayer,
     prepare_infill::horizontal_shell_propagation::PreparedPostHorizontalShellPropagation,
@@ -109,8 +108,9 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         // Print.cpp:3705–3743 also publishes the print-wide result when
         // sequential manual printing skips write-back.
         nozzle_groups = Some(group.groups);
-        traversal.resolved.published_maps = Some(group.maps.clone());
-        traversal.resolved.manual_nozzle_maps = Some(group.maps);
+        if traversal.resolved.published_maps.is_none() {
+            traversal.resolved.published_maps = Some(group.maps);
+        }
         assignments_published = true;
     }
     if let Some(groups) = nozzle_groups {
@@ -118,21 +118,16 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     }
     ordering.layered_group = pass.dynamic_order.map(|order| order.layered);
     traversal.resolved.process_nozzle_assignments = assignments_published.then(|| {
-        let nozzle_map = traversal
-            .resolved
-            .published_maps
-            .as_ref()
-            .or(traversal.resolved.manual_nozzle_maps.as_ref())
-            .map_or(
-                &traversal
-                    .resolved
-                    .views
-                    .full
-                    .project
-                    .gcode
-                    .filament_nozzle_map,
-                |maps| &maps.nozzles,
-            );
+        let nozzle_map = traversal.resolved.published_maps.as_ref().map_or(
+            &traversal
+                .resolved
+                .views
+                .full
+                .project
+                .gcode
+                .filament_nozzle_map,
+            |maps| &maps.nozzles,
+        );
         super::nozzle_group::process_assignments(
             nozzle_map,
             &ordering.nozzle_groups,
@@ -226,35 +221,4 @@ fn apply_automatic(
     result.dynamic_order = applied.dynamic;
     result.published_maps = applied.published_maps;
     Ok(applied.views)
-}
-
-// Print.cpp:3670–3696 collects the layer tools of each instance in model order.
-fn sequential_filament_layers(
-    traversal: &PreparedPostClassicTraversal,
-    objects: &[Vec<OrderedExtrusionLayer>],
-    support: &[Vec<InstalledSupportLayer>],
-    instances: &[Vec<Instance>],
-) -> Result<Vec<LayerTools>, SliceError> {
-    let mut layers = Vec::new();
-    for (object, copies) in instances.iter().enumerate() {
-        let object_layers = collect_layers(
-            traversal,
-            objects,
-            support,
-            &[],
-            OrderingScope::Object {
-                object,
-                seed_extruder: None,
-            },
-        )?
-        .layers;
-        for _ in 1..copies.len() {
-            layers.extend(object_layers.iter().map(|layer| LayerTools {
-                extruders: layer.extruders.clone(),
-                ..LayerTools::default()
-            }));
-        }
-        layers.extend(object_layers);
-    }
-    Ok(layers)
 }

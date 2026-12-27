@@ -82,27 +82,37 @@ pub(super) fn run(
         (manual_group.is_some(), automatic),
     )?;
     let sequential = current.process.print.print_sequence == ProcessPrintSequence::ByObject;
-    // Print.cpp:3683-3695 feeds the early grouping with each object's own
-    // constructor layers, including per-object dontcare resolution.
-    let sequential_layers = (!regroup && sequential && traversal.objects.len() > 1)
-        .then(|| {
-            super::sequential_filament_layers(
-                traversal,
-                context.objects,
-                context.support,
-                context.instances,
-            )
-        })
-        .transpose()?;
-    let grouping_layers = sequential_layers.as_deref().unwrap_or(layers);
-    if sequential_layers.is_some() {
-        used = used_filaments(grouping_layers);
+    // Print.cpp:3683-3696: one per-instance listing pass feeds the early
+    // grouping and both published filament lists.
+    let listing = if sequential && !regroup {
+        Some(super::super::listing(
+            traversal,
+            context.objects,
+            context.support,
+            (context.brim, context.instances),
+        )?)
+    } else {
+        None
+    };
+    let grouping_layers = listing.as_ref().map_or(layers, |l| l.layers.as_slice());
+    if let Some(listing) = &listing {
+        used = listing.used.clone();
     }
     let tpu_split_map = if manual_group.is_none() && !context.multiple_nozzles {
         filament_map_recommend::used_tpu_map(current, &used, context.is_bbl)
     } else {
         None
     };
+    let publish = should_publish(
+        current,
+        traversal.objects.len(),
+        (sequential, automatic, context.is_bbl),
+        (manual_group.is_some(), tpu_split_map.is_some()),
+    );
+    if let Some(listing) = &listing {
+        traversal.resolved.slice_used_filaments = listing.used.clone();
+        traversal.resolved.slice_first_layer_filaments = listing.first.clone();
+    }
     let mut result = PassResult {
         used,
         nozzle_groups: None,
@@ -113,17 +123,12 @@ pub(super) fn run(
         assignments_published: false,
         published_maps: None,
     };
-    if should_publish(
-        current,
-        traversal.objects.len(),
-        (sequential, automatic, context.is_bbl),
-        (result.manual_group.is_some(), tpu_split_map.is_some()),
-    ) {
+    if publish || sequential {
         publish_maps(
             horizontal,
             grouping_layers,
             context,
-            (sequential, automatic, regroup),
+            (sequential, automatic, regroup, publish),
             (tpu_split_map.as_ref(), &mut result),
         )?;
     }
@@ -211,7 +216,7 @@ fn publish_maps(
     horizontal: &mut PreparedPostHorizontalShellPropagation,
     grouping_layers: &[LayerTools],
     context: &Context<'_>,
-    (sequential, automatic, regroup): (bool, bool, bool),
+    (sequential, automatic, regroup, write_back): (bool, bool, bool, bool),
     (tpu_split_map, result): (Option<&crate::OrcaInts>, &mut PassResult),
 ) -> Result<(), SliceError> {
     let traversal = &mut horizontal.predecessor;
@@ -222,12 +227,17 @@ fn publish_maps(
         .is_some_and(|map| *map != traversal.resolved.views.full.project.gcode.filament_map);
     // ToolOrdering.cpp:3054–3084 also writes static maps in Manual mode.
     let static_views = if let Some(group) = &result.manual_group {
-        group.write_back(
-            &mut traversal.resolved.filament_variant_checkpoint,
-            &traversal.resolved.views.full,
-            &traversal.project.documents().project_settings_raw,
-            &result.used,
-        )?
+        result.published_maps = Some(group.maps.clone());
+        if write_back {
+            group.write_back(
+                &mut traversal.resolved.filament_variant_checkpoint,
+                &traversal.resolved.views.full,
+                &traversal.project.documents().project_settings_raw,
+                &result.used,
+            )?
+        } else {
+            None
+        }
     } else if automatic {
         Some(super::apply_automatic(
             horizontal,
@@ -237,17 +247,22 @@ fn publish_maps(
             result,
         )?)
     } else {
-        update_static_filament_maps(StaticFilamentMapInput {
+        let output = update_static_filament_maps(StaticFilamentMapInput {
             checkpoint: &mut traversal.resolved.filament_variant_checkpoint,
             current: &traversal.resolved.views.full,
             raw: &traversal.project.documents().project_settings_raw,
             used: &result.used,
             is_bbl: context.is_bbl,
             tpu_split_map,
-        })?
+            write_back,
+        })?;
+        if let Some(output) = &output {
+            result.published_maps = Some(output.published.clone());
+        }
+        output.and_then(|output| output.views)
     };
     let traversal = &mut horizontal.predecessor;
-    result.assignments_published = static_views.is_some();
+    result.assignments_published = static_views.is_some() || result.published_maps.is_some();
     if static_views.is_some()
         || changed
         || (result.manual_group.is_none()
@@ -300,12 +315,13 @@ fn publish_maps(
         traversal.resolved.published_maps = Some(maps);
     }
     let settings = &traversal.resolved.views.full;
-    if let Err((filament_id, filament_type, extruder)) =
-        filament_map_recommend::check_filament_printable_after_group(
-            settings,
-            &result.used,
-            context.is_bbl,
-        )
+    if write_back
+        && let Err((filament_id, filament_type, extruder)) =
+            filament_map_recommend::check_filament_printable_after_group(
+                settings,
+                &result.used,
+                context.is_bbl,
+            )
     {
         return Err(grouping_error(
             settings,
