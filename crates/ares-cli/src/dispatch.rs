@@ -166,11 +166,13 @@ async fn export_settings_action(
 
 async fn export_stl_action(
     args: &mut DirectSliceArgs,
-    action: Action,
+    (action, slice_ran, last_slice): (
+        Action,
+        bool,
+        Option<&crate::failure::slicedata::SliceOutcome>,
+    ),
     warnings: &mut PositionalWarnings,
     admission: &mut Admission,
-    slice_ran: bool,
-    last_slice: Option<&crate::failure::slicedata::SliceOutcome>,
 ) -> Result<(), CliFailure> {
     let masked = Masked::take(args);
     args.selection = masked.selection;
@@ -275,11 +277,9 @@ async fn run_actions(
             Action::ExportStl | Action::ExportStls => {
                 export_stl_action(
                     &mut direct,
-                    action,
+                    (action, slice_ran, last_slice.as_ref()),
                     warnings,
                     admission,
-                    slice_ran,
-                    last_slice.as_ref(),
                 )
                 .await?;
                 crate::orientation::seal();

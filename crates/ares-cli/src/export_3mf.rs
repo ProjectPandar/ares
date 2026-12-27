@@ -64,6 +64,9 @@ pub(super) async fn run_direct(
             let _ = admission.take_models(args, &version_report, presets.as_ref())?;
         }
         repetitions::admit(args, &version_report)?;
+        if args.inputs.is_empty() {
+            return Err(CliFailure::project_export_empty(&output));
+        }
         return Err(failed(
             "3MF export requires exactly one input model".to_owned(),
         ));

@@ -19,16 +19,16 @@ fn parse_saved_float(value: &str) -> Result<f64, String> {
 #[derive(clap::Args)]
 pub(crate) struct SavedTransformArgs {
     /// Uniformly scale the volumes of a selected saved 3MF plate or a direct STL.
-    #[arg(long, allow_hyphen_values = true, value_parser = parse_saved_float)]
+    #[arg(long, value_parser = parse_saved_float)]
     scale: Vec<f64>,
     /// Rotate the volumes of a selected saved 3MF plate or a direct STL around Z in degrees.
-    #[arg(long, allow_hyphen_values = true, value_parser = parse_saved_float)]
+    #[arg(long, value_parser = parse_saved_float)]
     rotate: Vec<f64>,
     /// Rotate the volumes of a selected saved 3MF plate or a direct STL around X in degrees.
-    #[arg(long, allow_hyphen_values = true, value_parser = parse_saved_float)]
+    #[arg(long, value_parser = parse_saved_float)]
     rotate_x: Vec<f64>,
     /// Rotate the volumes of a selected saved 3MF plate or a direct STL around Y in degrees.
-    #[arg(long, allow_hyphen_values = true, value_parser = parse_saved_float)]
+    #[arg(long, value_parser = parse_saved_float)]
     rotate_y: Vec<f64>,
     #[arg(skip)]
     ordered: Vec<CliSavedProjectTransform>,

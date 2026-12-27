@@ -70,9 +70,12 @@ impl SliceOutcome {
 }
 
 impl CliFailure {
-    pub(crate) fn with_slice_outcome(mut self, outcome: &SliceOutcome) -> Self {
+    pub(crate) fn with_slice_outcome(self, outcome: &SliceOutcome) -> Self {
+        let failure = self;
         #[cfg(target_os = "linux")]
-        if let Self::Family(family) = &mut self {
+        let mut failure = failure;
+        #[cfg(target_os = "linux")]
+        if let Self::Family(family) = &mut failure {
             family.layer_height = outcome.layer_height;
             family.wall_loops = outcome.wall_loops;
             family.sparse_infill_density = outcome.sparse_infill_density;
@@ -100,7 +103,7 @@ impl CliFailure {
             &outcome.upward_machines,
             &outcome.downward_machines,
         );
-        self
+        failure
     }
 
     pub(crate) fn slicedata_conflict_after_slice(

@@ -11,15 +11,10 @@ pub(crate) use preset::tree_support_diagnostic;
 #[derive(clap::Args)]
 pub(crate) struct DiagnosticLog {
     /// Diagnostic verbosity (0: fatal, 1: error, 2: warning, 3: info, 4: debug, 5: trace).
-    #[arg(
-        long,
-        default_value_t = 1,
-        allow_hyphen_values = true,
-        value_name = "LEVEL"
-    )]
+    #[arg(long, default_value_t = 1, value_name = "LEVEL")]
     debug: i32,
     /// Write diagnostics to FILE instead of 00000.log in the working directory.
-    #[arg(long, allow_hyphen_values = true, value_name = "FILE")]
+    #[arg(long, value_name = "FILE")]
     logfile: Option<OsString>,
     #[arg(skip)]
     file: RefCell<Option<fs::File>>,

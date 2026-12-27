@@ -37,6 +37,7 @@ fn allows_empty_vector(key: &str) -> bool {
             definition.kind,
             OptionValueKind::Ints
                 | OptionValueKind::IntsNullable
+                | OptionValueKind::FloatsOrPercents
                 | OptionValueKind::Points
                 | OptionValueKind::Enums
                 | OptionValueKind::EnumsNullable
@@ -153,19 +154,8 @@ pub(super) fn command() -> Command {
             // flag is true without consuming the next token. The bare nullable
             // form appends one true element upstream through a cast between
             // unrelated classes (Config.cpp:1879-1881, Config.hpp:2066-2067);
-            // only that measured append is ported (ARD-0117), so nullable bool
-            // vectors take the same optional attached operand, defaulting to 1.
-            let bare_bool = matches!(
-                definition.kind,
-                OptionValueKind::Bool | OptionValueKind::Bools | OptionValueKind::BoolsNullable
-            );
-            command = command.arg(if bare_bool {
-                arg.num_args(0..=1)
-                    .require_equals(true)
-                    .default_missing_value("1")
-            } else {
-                arg.allow_hyphen_values(true)
-            });
+            // only that measured append is ported (ARD-0117).
+            command = command.arg(arg);
         }
     }
     command.args_override_self(true)

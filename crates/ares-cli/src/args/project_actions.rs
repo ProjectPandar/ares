@@ -5,25 +5,17 @@ use super::action_bool;
 #[derive(clap::Args)]
 pub(crate) struct ProjectActionArgs {
     /// Replace saved layer G-code events with those from a JSON file.
-    #[arg(
-        long,
-        allow_hyphen_values = true,
-        value_name = "FILE",
-        requires = "selection"
-    )]
+    #[arg(long, value_name = "FILE", value_parser = super::path_parser())]
     pub(crate) load_custom_gcodes: Option<PathBuf>,
     /// Skip custom G-code edits in a saved project.
-    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
-        default_value_t = false, action = clap::ArgAction::Set, value_parser = action_bool)]
+    #[arg(long, default_value_t = false, action = clap::ArgAction::Set, value_parser = action_bool)]
     pub(crate) skip_modified_gcodes: bool,
     /// Check whether a saved project declares post-processing.
-    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
-        default_value_t = true, action = clap::ArgAction::Set, value_parser = action_bool)]
+    #[arg(long, default_value_t = true, action = clap::ArgAction::Set, value_parser = action_bool)]
     pub(crate) normative_check: bool,
-    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
-        default_value_t = false, action = clap::ArgAction::Set, value_parser = action_bool)]
+    #[arg(long, default_value_t = false, action = clap::ArgAction::Set, value_parser = action_bool)]
     pub(crate) downward_check: bool,
-    #[arg(long, allow_hyphen_values = true)]
+    #[arg(long)]
     pub(crate) downward_settings: Option<String>,
 }
 
