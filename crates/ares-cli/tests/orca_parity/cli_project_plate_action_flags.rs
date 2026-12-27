@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 
 #[path = "cli_project_plate_action_flags/empty_print_result.rs"]
 mod empty_print_result;
+#[path = "cli_project_plate_action_flags/failure_report_settings.rs"]
+mod failure_report_settings;
 #[path = "cli_project_plate_action_flags/saved_arrange_rotations.rs"]
 mod saved_arrange_rotations;
 #[path = "cli_project_plate_action_flags/saved_clone_skip.rs"]
