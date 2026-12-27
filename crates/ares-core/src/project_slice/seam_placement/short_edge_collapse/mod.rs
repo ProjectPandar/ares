@@ -22,12 +22,13 @@ pub(super) fn short_edge_collapse(mesh: &mut IndexedMesh, target_triangle_count:
         mesh.indices.len() <= i32::MAX as usize && mesh.vertices.len() < u32::MAX as usize,
         "short_edge_collapse requires <= i32::MAX faces and < u32::MAX vertices"
     );
+    let (triangles_neighbors, min_vertex_dot_product) = decimation_inputs(mesh);
     let mut state = CollapseState {
         vertices_index_mapping: (0..mesh.vertices.len() as u32).collect(),
         flatten_queue: Vec::new(),
-        triangles_neighbors: face_neighbors(mesh),
+        triangles_neighbors,
         face_removal_flags: vec![false; mesh.indices.len()],
-        min_vertex_dot_product: min_vertex_dot_products(mesh),
+        min_vertex_dot_product,
     };
     let mut face_indices: Vec<u32> = (0..mesh.indices.len() as u32).collect();
     let mut tmp_face_indices = Vec::with_capacity(mesh.indices.len());
@@ -122,6 +123,14 @@ fn accumulate_min_dot(face: [u32; 3], normal: Vec3, vertex_normals: &[Vec3], min
             min_dot[corner] = candidate;
         }
     }
+}
+
+fn decimation_inputs(mesh: &IndexedMesh) -> (Vec<[i32; 3]>, Vec<f32>) {
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    if mesh.indices.len() >= 16_384 && rayon::current_num_threads() > 1 {
+        return rayon::join(|| face_neighbors(mesh), || min_vertex_dot_products(mesh));
+    }
+    (face_neighbors(mesh), min_vertex_dot_products(mesh))
 }
 
 fn min_vertex_dot_products(mesh: &IndexedMesh) -> Vec<f32> {

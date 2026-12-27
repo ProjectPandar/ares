@@ -79,6 +79,29 @@ impl Zero for ExtendedInt {
 }
 
 impl ExtendedInt {
+    /// Construct an `ExtendedInt` from an `i128` without heap allocation.
+    #[inline]
+    pub fn from_i128(value: i128) -> Self {
+        if value == 0 {
+            return Self::zero();
+        }
+        let magnitude = value.unsigned_abs();
+        let low = magnitude as u64;
+        let high = (magnitude >> 64) as u64;
+        let mut chunks = SmallVec::new();
+        chunks.push(low);
+        let len = if high != 0 {
+            chunks.push(high);
+            2
+        } else {
+            1
+        };
+        Self {
+            chunks_: chunks,
+            count_: if value < 0 { -len } else { len },
+        }
+    }
+
     /// Return the mantissa and exponent components of this integer.
     /// `value` ≈ `mantissa` * 2^`exponent`, bit-identical to upstream 32-bit chunk `p()`.
     #[inline]
