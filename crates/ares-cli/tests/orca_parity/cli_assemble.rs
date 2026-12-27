@@ -42,6 +42,8 @@ mod ordinary_arrange_modifiers;
 mod orient_export;
 #[path = "cli_assemble/out_of_range_export.rs"]
 mod out_of_range_export;
+#[path = "cli_assemble/repair_order.rs"]
+mod repair_order;
 #[path = "cli_assemble/route_actions.rs"]
 mod route_actions;
 #[path = "cli_assemble/route_harness.rs"]
