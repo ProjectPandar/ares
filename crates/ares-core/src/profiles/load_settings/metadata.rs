@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::ProfileDocument;
-use serde::{Deserialize, de::value::MapDeserializer};
+use serde::de::value::MapDeserializer;
 
 const SKIP: &str = "is_custom_defined";
 // Config.cpp:939–980 matches these metadata keys ASCII case-insensitively.
@@ -63,6 +63,7 @@ pub(super) fn parse_fields(
     if !typed && allow_missing_name && !canonical.contains_key("name") {
         canonical.insert("name".to_owned(), serde_json::Value::String(String::new()));
     }
-    let document = ProfileDocument::deserialize(MapDeserializer::new(canonical.into_iter()))?;
+    let document =
+        ProfileDocument::deserialize_sanitized(MapDeserializer::new(canonical.into_iter()))?;
     Ok(ParsedPreset::Document(document, typed))
 }
