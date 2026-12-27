@@ -190,8 +190,6 @@ pub(crate) fn selected_failure(
         return failure;
     }
     #[cfg(target_os = "linux")]
-    let flow_spacing = matches!(&error, SliceError::FlowSpacing(_));
-    #[cfg(target_os = "linux")]
     let keep_warnings =
         !matches!(&error, SliceError::EmptyFirstLayers { .. }) && !_report.warnings.is_empty();
     #[cfg(target_os = "linux")]
@@ -200,11 +198,7 @@ pub(crate) fn selected_failure(
     #[cfg(target_os = "linux")]
     let failure = failure.with_validation_detail(detail);
     #[cfg(target_os = "linux")]
-    let failure = if flow_spacing {
-        failure.with_plate_metadata(plate, _report)
-    } else {
-        failure
-    };
+    let failure = failure.with_plate_metadata(plate, _report);
     #[cfg(target_os = "linux")]
     let failure = if keep_warnings {
         failure.with_slicing_warnings(plate, _report.warnings.clone())

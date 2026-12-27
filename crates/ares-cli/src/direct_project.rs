@@ -187,6 +187,18 @@ pub(super) async fn run(
         (project.is_bbl_family_3mf(), args.repetitions, selection),
         (&output, &mut args.diagnostics),
     )?;
+    if !project.is_bbl_family_3mf()
+        && selection > 0
+        && selection as usize > project.cli_plate_count()
+    {
+        return Ok(SliceOutcome::new(
+            Vec::new(),
+            #[cfg(target_os = "linux")]
+            warnings.take(),
+            Vec::new(),
+            Vec::new(),
+        ));
+    }
     let context = context
         .with_cli_manual_filament_check()
         .with_cli_saved_transforms(args.saved_transform.ordered())
@@ -233,6 +245,7 @@ pub(super) async fn run(
         open_plate(path, name.as_ref(), &mut diagnostics.borrow_mut())
     };
     let mut sliced_plate = SlicedPlate::default();
+    outcome::fill_report_config(&project, &mut sliced_plate);
     let mut upward_machines = Vec::new();
     let timer = time_limit::start(args.mstpp.last().copied().unwrap_or_default());
     let outcome = match presets {

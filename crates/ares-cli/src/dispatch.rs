@@ -1,6 +1,9 @@
 use std::path::{Path, PathBuf};
 
 mod preflight;
+mod report;
+
+use report::{is_saved_3mf, report_path, write_deferred_slice_success, write_success};
 
 use crate::{
     args::{Action, DirectSliceArgs},
@@ -55,13 +58,6 @@ impl Masked {
     }
 }
 
-fn report_path(args: &DirectSliceArgs) -> PathBuf {
-    args.outputdir
-        .as_deref()
-        .unwrap_or(Path::new("."))
-        .join("result.json")
-}
-
 fn invalid(args: &DirectSliceArgs, detail: String) -> CliFailure {
     let report = report_path(args);
     #[cfg(not(target_os = "linux"))]
@@ -95,25 +91,6 @@ fn conflict_failure(
             .with_upward_report(upward)
             .with_downward_report(downward)
     }
-}
-
-fn write_success(args: &DirectSliceArgs, upward: &[String], warnings: &mut PositionalWarnings) {
-    #[cfg(not(target_os = "linux"))]
-    let _ = (args, upward, warnings);
-    #[cfg(target_os = "linux")]
-    crate::result_json::write_action_result(
-        &report_path(args),
-        (0, "Success."),
-        (0, args.strict_enabled()),
-        upward,
-        &warnings.take(),
-    );
-}
-
-fn is_saved_3mf(args: &DirectSliceArgs) -> bool {
-    args.inputs
-        .first()
-        .is_some_and(|input| crate::input_extension(input).as_deref() == Some("3mf"))
 }
 
 async fn slice_action(
@@ -242,6 +219,13 @@ async fn run_actions(
         return crate::paint_inspect::run(direct, admission);
     }
     let actions: Vec<Action> = direct.actions.ordered().collect();
+    if (direct.export_stl || direct.export_stls.is_some()) && !direct.inputs.is_empty() {
+        let outputdir = direct
+            .outputdir
+            .as_deref()
+            .unwrap_or_else(|| Path::new("."));
+        crate::export_stl::reject_unloadable_inputs(&direct.inputs, outputdir)?;
+    }
     let defer_slice_to_export_3mf = !direct.assemble
         && actions.contains(&Action::Export3mf)
         && !(actions.contains(&Action::ExportSlicedata)
@@ -252,6 +236,7 @@ async fn run_actions(
     let mut last_slice: Option<SliceOutcome> = None;
     let mut report_written = false;
     let mut export_3mf = false;
+    let mut export_stl_ran = false;
     let mut upward = Vec::new();
     let mut load_seen = false;
     let mut export_seen = false;
@@ -279,6 +264,7 @@ async fn run_actions(
                     (slice_ran, last_slice.as_ref()),
                 )
                 .await?;
+                export_stl_ran = true;
                 crate::orientation::seal();
                 report_written |= !slice_ran;
             }
@@ -327,7 +313,9 @@ async fn run_actions(
         export_3mf_action(&mut direct, warnings, admission, pipe).await?;
         report_written = true;
     }
-    if !report_written {
+    if slice_ran && export_stl_ran && !report_path(&direct).exists() {
+        write_deferred_slice_success(&direct, last_slice.as_ref(), warnings);
+    } else if !report_written {
         write_success(&direct, &upward, warnings);
     }
     Ok(())
