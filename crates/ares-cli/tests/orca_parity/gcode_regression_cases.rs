@@ -3,6 +3,8 @@
 #[path = "filament_printer_option_fixture.rs"]
 mod filament_printer_option_fixture;
 
+#[path = "mixed_sublayer_raw_z.rs"]
+mod mixed_sublayer_raw_z;
 #[path = "physical_extruder_map_hole.rs"]
 mod physical_extruder_map_hole;
 #[path = "used_mask_by_object_imex.rs"]
