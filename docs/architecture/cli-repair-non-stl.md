@@ -5,10 +5,10 @@ Upstream truth: OrcaSlicer v2.5.0 (`src/OrcaSlicer.cpp`, `src/libslic3r/Model.cp
 
 ## Upstream Boundary
 
-During CLI pre-process commands, `OrcaSlicer.cpp:5246-5261` runs `--repair`
-unconditionally across every `Model`, `ModelObject`, and `ModelVolume` loaded
-into `m_models`, regardless of whether the source file was STL, OBJ, AMF, DRC,
-or 3MF:
+During CLI pre-process commands, `OrcaSlicer.cpp:5246-5260` runs `repair` at
+its argv position across every `Model`, `ModelObject`, and `ModelVolume`
+loaded into `m_models`, regardless of whether the source file was STL, OBJ,
+AMF, DRC, or 3MF:
 
 - Each volume calls `volume->repair(true, &stats, &error)` (`Model.cpp:3029-3048`),
   which runs `MeshRepair.cpp::repair_its` and keeps the original mesh if no
@@ -23,8 +23,9 @@ or 3MF:
   `CliModel` variant (`Stl`, `Obj`, `Amf`, `Drc`, `Plain`, `Saved`, `Prepared`)
   via the existing `ProjectVolume::repair_mesh` and `Project::repair_volumes`
   helpers.
-- `crates/ares-cli/src/direct_stl.rs`: replace the `CliModel::Stl`-only match
-  under `if args.repair == Some(true)` with `model.repair_volumes()`.
+- `crates/ares-cli/src/direct_stl.rs`: the route now applies the ordered
+  `CliSavedProjectTransform::Repair` through the shared transform list instead
+  of a fixed `args.repair` branch.
 
 ## Scope
 
