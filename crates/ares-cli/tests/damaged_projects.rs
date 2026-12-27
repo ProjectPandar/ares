@@ -32,3 +32,6 @@ mod s7_object_names_archive;
 
 #[path = "damaged_projects/s8_geometry_less.rs"]
 mod s8_geometry_less;
+
+#[path = "damaged_projects/s9_saved_classification.rs"]
+mod s9_saved_classification;
