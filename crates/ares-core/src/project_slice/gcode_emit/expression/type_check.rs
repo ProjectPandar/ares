@@ -9,11 +9,17 @@ use super::deferred::{self, Operand};
 pub(super) type Failure = (usize, &'static str);
 
 pub(super) fn is_string(value: &Value) -> bool {
-    matches!(value.scalar(), Value::String(_))
+    matches!(
+        value.scalar(),
+        Value::String(_) | Value::Point { .. } | Value::PointsGroup(_)
+    )
 }
 
 fn is_numeric(value: &Value) -> bool {
-    matches!(value.scalar(), Value::Integer(_) | Value::Number(_))
+    matches!(
+        value.scalar(),
+        Value::Integer(_) | Value::Number(_) | Value::Enum { .. }
+    )
 }
 
 fn is_bool(value: &Value) -> bool {
@@ -39,7 +45,10 @@ fn numeric(operand: &Operand, message: &'static str) -> Result<(), Failure> {
 }
 
 fn integer(operand: &Operand, message: &'static str) -> Result<(), Failure> {
-    if matches!(operand.value.scalar(), Value::Integer(_)) {
+    if matches!(
+        operand.value.scalar(),
+        Value::Integer(_) | Value::Enum { .. }
+    ) {
         Ok(())
     } else {
         Err(fail(operand, message))
@@ -166,7 +175,15 @@ pub(super) fn assigned(variable: &Value, operand: &Operand) -> Result<Value, Fai
             Value::Number(number) => Ok(Value::Number(*number)),
             _ => Err(fail(operand, NOT_NUMERIC)),
         },
-        Value::String(_) => Ok(Value::String(to_string(&operand.value))),
+        Value::String(_) | Value::Point { .. } | Value::PointsGroup(_) => {
+            Ok(Value::String(to_string(&operand.value)))
+        }
+        Value::Enum { .. } => match value {
+            Value::Integer(integer) => Ok(Value::Integer(*integer)),
+            Value::Number(number) => Ok(Value::Integer(*number as i64)),
+            Value::Enum { index: other, .. } => Ok(Value::Integer(*other)),
+            _ => Err(fail(operand, NOT_NUMERIC)),
+        },
         Value::Bool(_) | Value::OptionBool(_) if is_bool(value) => Ok(Value::Bool(value.as_bool())),
         Value::Bool(_) | Value::OptionBool(_) => {
             Err((operand.start, "Right side is not a boolean expression"))

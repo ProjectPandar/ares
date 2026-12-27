@@ -42,9 +42,9 @@ impl VectorKind {
     /// `:1617-1622`).
     pub(super) fn of_element(value: &Value) -> Self {
         match value.scalar() {
-            Value::Integer(_) => Self::Ints,
+            Value::Integer(_) | Value::Enum { .. } => Self::Ints,
             Value::Nil | Value::Number(_) | Value::Percent(_) => Self::Floats,
-            Value::String(_) => Self::Strings,
+            Value::String(_) | Value::Point { .. } | Value::PointsGroup(_) => Self::Strings,
             Value::Bool(_) | Value::OptionBool(_) => Self::Bools,
             Value::List(_) => Self::Other,
         }

@@ -17,8 +17,8 @@ pub(super) fn compare(left: &Value, right: &Value, token: Token) -> Result<bool,
             (*left == *right, *left < *right, *left > *right)
         }
         (
-            left @ (Value::Integer(_) | Value::Number(_)),
-            right @ (Value::Integer(_) | Value::Number(_)),
+            left @ (Value::Integer(_) | Value::Number(_) | Value::Enum { .. }),
+            right @ (Value::Integer(_) | Value::Number(_) | Value::Enum { .. }),
         ) => {
             let left = left.as_number().unwrap();
             let right = right.as_number().unwrap();
@@ -33,7 +33,8 @@ pub(super) fn compare(left: &Value, right: &Value, token: Token) -> Result<bool,
             }
             (*left == *right, false, false)
         }
-        (left @ Value::String(_), right) | (left, right @ Value::String(_)) => {
+        (left @ (Value::String(_) | Value::Point { .. } | Value::PointsGroup(_)), right)
+        | (left, right @ (Value::String(_) | Value::Point { .. } | Value::PointsGroup(_))) => {
             let left = to_string(left);
             let right = to_string(right);
             (left == right, left < right, left > right)

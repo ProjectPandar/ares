@@ -1,9 +1,11 @@
 use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
 
+mod number;
 mod parse;
 mod random;
 mod ratio;
 pub(super) mod variables;
+use number::format_number;
 use parse::parse_value;
 pub(super) use ratio::{ResolveError, resolve_scalar_variable, resolve_vector_element};
 use variables::{Scope, Variable, Variables, VectorKind};
@@ -23,6 +25,18 @@ pub(crate) enum Value {
     List(Vec<Value>),
     OptionBool(bool),
     Bool(bool),
+    /// A `coPoints` element: legacy `vserialize` uses `x`, brace output uses `[x, y]`.
+    Point {
+        x: f64,
+        y: f64,
+    },
+    /// A `coEnums` element: legacy uses the enum name, brace output uses its integer value.
+    Enum {
+        index: i64,
+        text: String,
+    },
+    /// A `coPointsGroups` element: legacy `vserialize` emits the group text.
+    PointsGroup(String),
 }
 
 impl Value {
@@ -71,7 +85,10 @@ impl Value {
             | Self::Percent(_)
             | Self::String(_)
             | Self::OptionBool(_)
-            | Self::Bool(_)) => std::slice::from_ref(scalar).iter(),
+            | Self::Bool(_)
+            | Self::Point { .. }
+            | Self::Enum { .. }
+            | Self::PointsGroup(_)) => std::slice::from_ref(scalar).iter(),
         }
     }
 
@@ -82,13 +99,15 @@ impl Value {
             Self::Percent(value) => Some(*value),
             Self::OptionBool(value) | Self::Bool(value) => Some(f64::from(*value)),
             Self::String(value) => value.parse().ok(),
-            Self::Nil | Self::List(_) => None,
+            Self::Enum { index, .. } => Some(*index as f64),
+            Self::Point { .. } | Self::PointsGroup(_) | Self::Nil | Self::List(_) => None,
         }
     }
 
     pub(crate) fn as_integer(&self) -> Option<i64> {
         match self.scalar() {
             Self::Integer(value) => Some(*value),
+            Self::Enum { index, .. } => Some(*index),
             Self::OptionBool(value) | Self::Bool(value) => Some(i64::from(*value)),
             _ => None,
         }
@@ -102,6 +121,8 @@ impl Value {
             Self::Number(value) => *value != 0.0,
             Self::Percent(value) => *value != 0.0,
             Self::String(value) => !value.is_empty(),
+            Self::Enum { index, .. } => *index != 0,
+            Self::Point { .. } | Self::PointsGroup(_) => true,
             Self::List(values) => !values.is_empty(),
         }
     }
@@ -114,6 +135,9 @@ impl Value {
             Self::Percent(value) => format!("{}%", format_number(*value)),
             Self::String(value) => value.clone(),
             Self::OptionBool(value) | Self::Bool(value) => value.to_string(),
+            Self::Point { x, y } => format!("[{}, {}]", format_number(*x), format_number(*y)),
+            Self::Enum { index, .. } => index.to_string(),
+            Self::PointsGroup(value) => value.clone(),
             Self::List(values) => values
                 .iter()
                 .map(Self::as_string)
@@ -125,35 +149,10 @@ impl Value {
     pub(crate) fn as_legacy_string(&self) -> String {
         match self.scalar() {
             Self::OptionBool(value) => i64::from(*value).to_string(),
+            Self::Point { x, y } => format!("{}x{}", format_number(*x), format_number(*y)),
+            Self::Enum { text, .. } => text.clone(),
+            Self::PointsGroup(value) => value.clone(),
             value => value.as_string(),
-        }
-    }
-}
-
-fn format_number(value: f64) -> String {
-    if !value.is_finite() {
-        return match (value.is_nan(), value.is_sign_negative()) {
-            (true, false) => "nan",
-            (true, true) => "-nan",
-            (false, false) => "inf",
-            (false, true) => "-inf",
-        }
-        .to_owned();
-    }
-    // Select defaultfloat's style from the six-digit rounded binary value.
-    let scientific = format!("{value:.5e}");
-    let (mantissa, exponent) = scientific.split_once('e').unwrap();
-    let exponent: i32 = exponent.parse().unwrap();
-    if !(-4..6).contains(&exponent) {
-        let mantissa = mantissa.trim_end_matches('0').trim_end_matches('.');
-        format!("{mantissa}e{exponent:+03}")
-    } else {
-        let decimals = (5 - exponent) as usize;
-        let fixed = format!("{value:.decimals$}");
-        if decimals == 0 {
-            fixed
-        } else {
-            fixed.trim_end_matches('0').trim_end_matches('.').to_owned()
         }
     }
 }

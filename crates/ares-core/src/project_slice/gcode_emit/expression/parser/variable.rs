@@ -171,6 +171,35 @@ impl<'a> Parser<'a> {
         if definition_kind == Some(Kind::FloatOrPercent) && !matches!(value, Value::List(_)) {
             return self.resolve_scalar(name, offset, &value);
         }
+        if definition_kind == Some(Kind::Percent) && !matches!(value, Value::List(_)) {
+            return Ok(match value {
+                Value::Percent(number) => Value::Number(number),
+                other => other,
+            });
+        }
+        if matches!(
+            definition_kind,
+            Some(Kind::Percents | Kind::PercentsNullable)
+        ) && element_index.is_some()
+        {
+            return Ok(match value {
+                Value::Percent(number) => Value::Number(number),
+                other => other,
+            });
+        }
+        if matches!(definition_kind, Some(Kind::Enums | Kind::EnumsNullable))
+            && element_index.is_some()
+        {
+            return Ok(match value {
+                Value::Enum { index, .. } => Value::Integer(index),
+                other => other,
+            });
+        }
+        if definition_kind == Some(Kind::PointsGroups) && element_index.is_some() {
+            const MESSAGE: &str = "Unsupported vector variable type";
+            self.scalar_failure = Some((offset, MESSAGE));
+            return Err(MESSAGE.to_owned());
+        }
         if definition_kind != Some(Kind::FloatsOrPercents) {
             return Ok(value);
         }

@@ -100,7 +100,7 @@ pub(super) fn insert(config: &mut Config, views: &ProjectConfigViews) {
                     values
                         .0
                         .iter()
-                        .map(|value| Value::number(value.0))
+                        .map(|value| Value::Percent(value.0))
                         .collect(),
                 ),
             );
@@ -138,12 +138,16 @@ pub(super) fn insert(config: &mut Config, views: &ProjectConfigViews) {
                     .0
                     .iter()
                     .map(|value| {
-                        Value::Integer(match value {
-                            ZHopType::Auto => 0,
-                            ZHopType::Normal => 1,
-                            ZHopType::Slope => 2,
-                            ZHopType::Spiral => 3,
-                        })
+                        let (index, text) = match value {
+                            ZHopType::Auto => (0, "Auto Lift"),
+                            ZHopType::Normal => (1, "Normal Lift"),
+                            ZHopType::Slope => (2, "Slope Lift"),
+                            ZHopType::Spiral => (3, "Spiral Lift"),
+                        };
+                        Value::Enum {
+                            index,
+                            text: text.to_owned(),
+                        }
                     })
                     .collect(),
             ),
@@ -158,12 +162,16 @@ pub(super) fn insert(config: &mut Config, views: &ProjectConfigViews) {
                     .0
                     .iter()
                     .map(|value| {
-                        Value::Integer(match value {
-                            RetractLiftEnforce::AllSurfaces => 0,
-                            RetractLiftEnforce::TopOnly => 1,
-                            RetractLiftEnforce::BottomOnly => 2,
-                            RetractLiftEnforce::TopAndBottom => 3,
-                        })
+                        let (index, text) = match value {
+                            RetractLiftEnforce::AllSurfaces => (0, "All Surfaces"),
+                            RetractLiftEnforce::TopOnly => (1, "Top Only"),
+                            RetractLiftEnforce::BottomOnly => (2, "Bottom Only"),
+                            RetractLiftEnforce::TopAndBottom => (3, "Top and Bottom"),
+                        };
+                        Value::Enum {
+                            index,
+                            text: text.to_owned(),
+                        }
                     })
                     .collect(),
             ),
