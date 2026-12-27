@@ -361,3 +361,6 @@ mod cli_cases;
 
 #[path = "auto_brim_first_instance_height.rs"]
 mod auto_brim_first_instance_height;
+
+#[path = "pressure_equalizer_real_geometry.rs"]
+mod pressure_equalizer_real_geometry;
