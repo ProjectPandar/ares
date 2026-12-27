@@ -10,7 +10,7 @@ use super::{
         used_filaments::UsedFilaments,
     },
     Metadata,
-    fast_linear::{FastLinearContext, record_extruding_printable_area},
+    fast_linear::{FastLinearContext, record_extruding_pa_bounds},
 };
 use crate::{GCodeFlavor, geometry::arc_welder::arc_discretization_steps};
 
@@ -188,6 +188,7 @@ pub(super) fn try_record<'a>(
     let axis_known = ctx.state.axis_position_known;
 
     let mut emit_segment = |seg_idx: usize, end: [f64; 4]| {
+        let segment_start = prev;
         let delta = [
             end[0] - prev[0],
             end[1] - prev[1],
@@ -216,7 +217,10 @@ pub(super) fn try_record<'a>(
         if extruding {
             ctx.used_filaments
                 .motion(block.delta, false, false, ctx.filaments);
-            record_extruding_printable_area(ctx, block.delta, end, has_xy);
+            if let Some(tracker) = ctx.printable_area.as_mut() {
+                tracker.motion(block.delta, segment_start, end, ctx.filaments.selection().1);
+            }
+            record_extruding_pa_bounds(ctx, end, has_xy);
         }
         let seam_end = [
             seam_pos[0] + block.delta[0],
