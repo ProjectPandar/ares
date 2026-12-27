@@ -89,6 +89,23 @@ impl Action {
     pub(crate) fn flag(self) -> String {
         self.key().replace('_', "-")
     }
+
+    fn is_bool(self) -> bool {
+        matches!(
+            self,
+            Self::ExportStl
+                | Self::Help
+                | Self::Uptodate
+                | Self::LoadDefaultFila
+                | Self::MinSave
+                | Self::NoCheck
+                | Self::Strict
+                | Self::NormativeCheck
+                | Self::Info
+                | Self::InspectMesh
+                | Self::InspectPaint
+        )
+    }
 }
 
 #[derive(Clone, Default)]
@@ -131,21 +148,36 @@ impl ActionOrder {
                 index += 1;
                 continue;
             }
-            let (spec, attached) = if let Some(body) = token.strip_prefix("--") {
-                let (name, attached) = match body.split_once('=') {
-                    Some((name, _)) => (name, true),
-                    None => (body, false),
-                };
-                (long.get(name).copied(), attached)
+            let (spec, attached, value) = if let Some(body) = token.strip_prefix("--") {
+                match body.split_once('=') {
+                    Some((name, value)) => (long.get(name).copied(), true, Some(value)),
+                    None => (long.get(body).copied(), false, None),
+                }
             } else {
                 let body = &token[1..];
                 let mut chars = body.chars();
                 let first = chars.next();
-                let attached = chars.next().is_some();
-                (first.and_then(|name| short.get(&name).copied()), attached)
+                let rest = &body[first.map_or(0, char::len_utf8)..];
+                let (attached, value) = match rest.strip_prefix('=') {
+                    Some(value) => (true, Some(value)),
+                    None => (!rest.is_empty(), None),
+                };
+                (
+                    first.and_then(|name| short.get(&name).copied()),
+                    attached,
+                    value,
+                )
             };
             if let Some((action, takes_next)) = spec {
-                record_action(&mut order, action, index);
+                let enabled = match (action, value) {
+                    (Some(action), Some(value)) if action.is_bool() => {
+                        super::parse_cli_bool(value).unwrap_or(true)
+                    }
+                    _ => true,
+                };
+                if enabled {
+                    record_action(&mut order, action, index);
+                }
                 index += usize::from(takes_next && !attached);
             }
             index += 1;

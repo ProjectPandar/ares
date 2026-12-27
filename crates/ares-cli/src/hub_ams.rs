@@ -35,9 +35,9 @@ pub(super) fn validate(args: &SliceArgs) -> Result<(), CliFailure> {
     }
     if !matches!(args.inputs.as_slice(), [path] if crate::input_extension(path).as_deref() == Some("3mf"))
         || crate::assembly::requested(args)
-        || args.export_stl.is_some()
+        || args.export_stl == Some(true)
         || args.export_stls.is_some()
-        || args.repair.is_some()
+        || args.repair == Some(true)
     {
         return Err(failure(args, -2, "requires slicing a single 3MF project"));
     }

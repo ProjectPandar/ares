@@ -232,10 +232,10 @@ async fn run_actions(
     if direct.strict_only_route() {
         return crate::strict_only::run(&mut direct, admission);
     }
-    if direct.inspect_mesh.is_some() {
+    if direct.inspect_mesh == Some(true) {
         return crate::mesh_inspect::run(direct, admission);
     }
-    if direct.inspect_paint.is_some() {
+    if direct.inspect_paint == Some(true) {
         return crate::paint_inspect::run(direct, admission);
     }
     let actions: Vec<Action> = direct.actions.ordered().collect();
