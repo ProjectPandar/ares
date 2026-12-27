@@ -35,32 +35,10 @@ pub fn lay_on_face_planes(
         .iter()
         .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
     {
-        let shift = volume.init_mesh_center_shift().map(|value| value as f32);
         let transform = volume.transform();
-        let points: Vec<_> = if let Some(raw) = volume.mesh().raw_vertices() {
-            raw.to_vec()
-        } else {
-            volume
-                .mesh()
-                .vertices()
-                .iter()
-                .map(|point| {
-                    let point = point.map_f32();
-                    [
-                        point[0] + shift[0],
-                        point[1] + shift[1],
-                        point[2] + shift[2],
-                    ]
-                })
-                .collect()
-        };
-        if let Some(hull) = convex_hull_3d(&points) {
-            vertices.extend(hull.vertices.into_iter().map(|[x, y, z]| {
-                let point = Point3d::new(
-                    f64::from(x - shift[0]),
-                    f64::from(y - shift[1]),
-                    f64::from(z - shift[2]),
-                );
+        if let Some(hull) = volume.mesh().convex_hull_3d() {
+            vertices.extend(hull.vertices.iter().map(|[x, y, z]| {
+                let point = Point3d::new(f64::from(*x), f64::from(*y), f64::from(*z));
                 transform.transform_point(point).map_f32()
             }));
         }
