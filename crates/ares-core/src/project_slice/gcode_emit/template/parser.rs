@@ -184,7 +184,10 @@ impl Parser<'_> {
             {
                 ("endif", "endif".len())
             } else {
-                index += 1;
+                match super::brace::find_closing_brace(self.template, index + 1) {
+                    Some(end) => index = end + 1,
+                    None => index += 1,
+                }
                 continue;
             };
             let end = self.directive_end(keyword_start)?;
