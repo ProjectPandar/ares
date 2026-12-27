@@ -57,6 +57,9 @@ pub(super) fn parse_scalar_point_operand(operand: &str) -> Result<String, String
 }
 
 pub(super) fn parse_float_or_percent_operand(operand: &str) -> Result<String, String> {
+    if operand.is_empty() {
+        return Ok(String::new());
+    }
     ares_core::decode_float_or_percent_vector(operand).map(|values| values.join(","))
 }
 

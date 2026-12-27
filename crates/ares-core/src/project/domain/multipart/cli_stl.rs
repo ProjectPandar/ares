@@ -313,7 +313,10 @@ impl Project {
             }
             object.import_instances.clone_from(&object.instances);
         }
-        let name = objects[0].source_model_path.clone();
+        let name = objects
+            .first()
+            .map(|object| object.source_model_path.clone())
+            .unwrap_or_default();
         let mut project = Self::from_stl_objects(&name, objects);
         if let Some(documents) = first_plain_docs {
             project.documents = documents;

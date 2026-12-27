@@ -166,12 +166,16 @@ async fn export_settings_action(
 
 async fn export_stl_action(
     args: &mut DirectSliceArgs,
-    action: Action,
+    (action, slice_ran, last_slice): (
+        Action,
+        bool,
+        Option<&crate::failure::slicedata::SliceOutcome>,
+    ),
     warnings: &mut PositionalWarnings,
     admission: &mut Admission,
-    slice_ran: bool,
 ) -> Result<(), CliFailure> {
     let masked = Masked::take(args);
+    args.selection = masked.selection;
     match action {
         Action::ExportStl => args.export_stl = true,
         Action::ExportStls => args.export_stls = masked.export_stls.clone(),
@@ -179,7 +183,10 @@ async fn export_stl_action(
     }
     let result = crate::export_stl::run_direct_with_report(args, !slice_ran, warnings, admission);
     masked.restore(args);
-    result
+    match (result, last_slice) {
+        (Err(failure), Some(outcome)) => Err(failure.with_slice_outcome(outcome)),
+        (result, _) => result,
+    }
 }
 
 async fn export_3mf_action(
@@ -268,7 +275,13 @@ async fn run_actions(
                 report_written |= !slice_ran;
             }
             Action::ExportStl | Action::ExportStls => {
-                export_stl_action(&mut direct, action, warnings, admission, slice_ran).await?;
+                export_stl_action(
+                    &mut direct,
+                    (action, slice_ran, last_slice.as_ref()),
+                    warnings,
+                    admission,
+                )
+                .await?;
                 crate::orientation::seal();
                 report_written |= !slice_ran;
             }

@@ -70,15 +70,8 @@ impl SliceOutcome {
 }
 
 impl CliFailure {
-    pub(crate) fn slicedata_conflict_after_slice(
-        #[cfg(target_os = "linux")] output: &std::path::Path,
-        outcome: &SliceOutcome,
-    ) -> Self {
-        let failure = Self::invalid_parameters(
-            #[cfg(target_os = "linux")]
-            output,
-            String::new(),
-        );
+    pub(crate) fn with_slice_outcome(self, outcome: &SliceOutcome) -> Self {
+        let failure = self;
         #[cfg(target_os = "linux")]
         let mut failure = failure;
         #[cfg(target_os = "linux")]
@@ -111,5 +104,17 @@ impl CliFailure {
             &outcome.downward_machines,
         );
         failure
+    }
+
+    pub(crate) fn slicedata_conflict_after_slice(
+        #[cfg(target_os = "linux")] output: &std::path::Path,
+        outcome: &SliceOutcome,
+    ) -> Self {
+        let failure = Self::invalid_parameters(
+            #[cfg(target_os = "linux")]
+            output,
+            String::new(),
+        );
+        failure.with_slice_outcome(outcome)
     }
 }
