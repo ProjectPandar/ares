@@ -132,6 +132,7 @@ pub(crate) fn build_plain_load(
             .unwrap_or(i32::MAX);
         // The loader already folded the sole volume's offset into the instance
         // (bbs_3mf.cpp:2337-2358). Multiple parts retain their own translations.
+        let auto_drop = source.instances.iter().all(|instance| instance.auto_drop);
         let instances = source
             .instances
             .into_iter()
@@ -161,7 +162,7 @@ pub(crate) fn build_plain_load(
             } else {
                 cli_object_metadata()
             },
-            auto_drop: true,
+            auto_drop,
         };
         if let Some(extruder) = loaded_object.region_overrides().extruder {
             object.metadata = vec![Metadata {

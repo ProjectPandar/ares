@@ -156,8 +156,8 @@ impl Object {
                 .collect(),
             auto_drop: object
                 .instances()
-                .first()
-                .is_none_or(crate::ProjectInstance::auto_drop),
+                .iter()
+                .all(crate::ProjectInstance::auto_drop),
             parts,
         })
     }
