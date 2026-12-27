@@ -46,9 +46,8 @@ impl<'de> Deserialize<'de> for PartSettings {
         for child in children {
             match child {
                 PartChild::Metadata(entry) if !entry.key.is_empty() => metadata.push(entry),
-                PartChild::Metadata(_) | PartChild::Other => {}
                 PartChild::MeshStatistics(stat) => mesh_stat = Some(stat),
-                PartChild::Other => {}
+                PartChild::Metadata(_) | PartChild::Other => {}
             }
         }
         Self::from_ordered_metadata(id, subtype, metadata, mesh_stat).map_err(D::Error::custom)
