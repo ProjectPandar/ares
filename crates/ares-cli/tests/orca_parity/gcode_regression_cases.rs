@@ -254,3 +254,6 @@ mod cooling_feedrate_atoi;
 
 #[path = "processor_nonfinite_motion.rs"]
 mod processor_nonfinite_motion;
+
+#[path = "tree_support_raft_plate_origin.rs"]
+mod tree_support_raft_plate_origin;
