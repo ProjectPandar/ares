@@ -162,6 +162,17 @@ test("a saved project whose prime tower has no body slices with the GUI's retain
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 300_000 });
+  await expect(page.getByTestId("slice-check-notice")).toContainText("A G-code path goes beyond plate boundaries.");
+  const exportButton = page.getByRole("navigation").getByRole("button", {
+    name: "Export G-code file",
+    exact: true,
+  });
+  await expect(exportButton).toBeEnabled();
+  const [download] = await Promise.all([page.waitForEvent("download"), exportButton.click()]);
+  expect(download.suggestedFilename()).toBe("saved_plate_1.gcode");
+  await page.getByRole("button", { name: "Output options" }).click();
+  await page.getByRole("menuitemradio", { name: "Print plate" }).click();
+  await expect(page.getByRole("navigation").getByRole("button", { name: "Print plate", exact: true })).toBeDisabled();
   expect(errors).toEqual([]);
 });
 
