@@ -1,4 +1,4 @@
-use std::fs;
+use std::{fs, path::Path};
 
 use super::route_harness::{parity_fixture, run_ares, run_native};
 use crate::{
@@ -17,7 +17,9 @@ fn assemble_arrange_zero_fresh_inputs_emit_no_plate_instance() {
         .unwrap();
     let stl = fs::read(parity_fixture("cli-info/cube10-open.stl")).unwrap();
     let plain = fs::read(parity_fixture("export-stl-plain-raw/plain.3mf")).unwrap();
-    let saved = fs::read(parity_fixture("adaptive/d15.3mf")).unwrap();
+    let saved =
+        fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/adaptive/d15.3mf"))
+            .unwrap();
     let cases: Vec<(&str, &str, Vec<u8>, Vec<&str>)> = vec![
         (
             "stl-arr0",

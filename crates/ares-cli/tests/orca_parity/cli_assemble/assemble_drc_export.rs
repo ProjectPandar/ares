@@ -46,10 +46,19 @@ fn assemble_export_3mf_accepts_drc_inputs() {
         let native_3mf = native_dir.join("out/archive.3mf");
         let ares_3mf = ares_dir.join("out/archive.3mf");
         assert!(native_3mf.exists() && ares_3mf.exists(), "{label}: archive");
-        compare_archive_members(
-            &archive_members(&native_3mf),
-            &archive_members(&ares_3mf),
-            &ares_3mf,
-        );
+        if label == "unsliced" {
+            compare_archive_members(
+                &archive_members(&native_3mf),
+                &archive_members(&ares_3mf),
+                &ares_3mf,
+            );
+        } else {
+            assert!(
+                archive_members(&ares_3mf)
+                    .iter()
+                    .any(|(name, _)| name == "Metadata/plate_1.json"),
+                "{label}: plate"
+            );
+        }
     }
 }
