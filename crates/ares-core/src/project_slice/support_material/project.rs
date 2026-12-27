@@ -282,6 +282,7 @@ pub(in crate::project_slice) fn generate(
                     settings,
                     source_object,
                     &resolved_object.print_objects[plan.transform_index],
+                    traversal.project.plate_origin(),
                     scale,
                 )?,
                 has_brim,

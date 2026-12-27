@@ -9,6 +9,7 @@ pub(super) fn polygon(
     settings: &ProjectSettings,
     object: &ProjectObject,
     group: &crate::project::effective_config::types::ResolvedPrintObjectConfig,
+    (plate_x, plate_y): (f64, f64),
     scale: CoordinateScale,
 ) -> Result<Polygon, SliceError> {
     let points = |input: &crate::Point2dList| {
@@ -44,8 +45,8 @@ pub(super) fn polygon(
     .transform()
     .transform_point(Point3d::new(0.0, 0.0, 0.0));
     let shift = Point::new(
-        scale.scaled_delta(translation.x) as i64 + center.x(),
-        scale.scaled_delta(translation.y) as i64 + center.y(),
+        scale.scaled_delta(translation.x) as i64 + center.x() - scale.scaled_delta(plate_x) as i64,
+        scale.scaled_delta(translation.y) as i64 + center.y() - scale.scaled_delta(plate_y) as i64,
     );
     Ok(Polygon::new(
         bed.into_points()
