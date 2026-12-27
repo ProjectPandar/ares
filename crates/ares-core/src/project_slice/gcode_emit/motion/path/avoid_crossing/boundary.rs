@@ -186,16 +186,18 @@ impl Boundary {
             // surfaces by 1.2 * perimeter_offset. `offset_ex` defaults:
             // jtMiter / DefaultMiterLimit 3.0 (ClipperUtils.hpp:19,27).
             let inset_by = 0.6 * f64::from(scaled_spacing);
-            let inset = offset_expolygons(
+            // AvoidCrossingPerimeters.cpp:1141-1152 unites all top surfaces
+            // before the inward miter offset, so touching region surfaces close
+            // the gap between them.
+            let top = union_expolygons(
                 &geometry
                     .top_surfaces
                     .iter()
                     .map(|expolygon| (*expolygon).clone())
                     .collect::<Vec<_>>(),
-                -(inset_by as f32),
-                JoinType::Miter,
-                3.0,
+                &[],
             )?;
+            let inset = offset_expolygons(&top, -(inset_by as f32), JoinType::Miter, 3.0)?;
             boundary = difference_ex(&boundary, &inset)?;
         }
         if boundary.is_empty() {
