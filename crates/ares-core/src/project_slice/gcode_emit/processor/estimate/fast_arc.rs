@@ -338,6 +338,5 @@ pub(super) fn try_record<'a>(
         words.z.is_some(),
     ]);
     *ctx.g1_line_id = base_id + arc_internal;
-    *ctx.saw_motion_command = true;
     true
 }
