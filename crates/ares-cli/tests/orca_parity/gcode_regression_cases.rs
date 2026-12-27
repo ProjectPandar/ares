@@ -306,3 +306,27 @@ mod placeholder_regex_replace_errors;
 
 #[path = "placeholder_regex_engine_differences.rs"]
 mod placeholder_regex_engine_differences;
+
+#[path = "tree_support_raft_plate_origin.rs"]
+mod tree_support_raft_plate_origin;
+
+#[path = "scarf_mixed_sublayer_flow.rs"]
+mod scarf_mixed_sublayer_flow;
+
+#[path = "mixed_sublayer_end_labels.rs"]
+mod mixed_sublayer_end_labels;
+
+#[path = "precise_seam_clockwise_loops.rs"]
+mod precise_seam_clockwise_loops;
+
+#[path = "brim_empty_area_first_layer_hull.rs"]
+mod brim_empty_area_first_layer_hull;
+
+#[path = "multiline_expansion_float_narrowing.rs"]
+mod multiline_expansion_float_narrowing;
+
+#[path = "mixed_gradient_collapsed_layer.rs"]
+mod mixed_gradient_collapsed_layer;
+
+#[path = "scarf_interpolation_lerp.rs"]
+mod scarf_interpolation_lerp;

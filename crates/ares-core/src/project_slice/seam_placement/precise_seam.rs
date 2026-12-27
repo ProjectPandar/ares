@@ -51,7 +51,6 @@ pub(in crate::project_slice) fn prepare_precise_polygon(
     scale: CoordinateScale,
     warnings: &PreciseSeamWarnings,
 ) -> Result<(Option<Point>, Vec<WeakModifierSegment>), SliceError> {
-    normalize_precise_polygon(points);
     let prepared = PreparedPerimeter::new(points);
     let precise_point = insert_strong_seam_point(strong, points, &prepared, layer_id, warnings)?;
     if precise_point.is_some() {
@@ -60,16 +59,6 @@ pub(in crate::project_slice) fn prepare_precise_polygon(
     let weak_segments =
         weak::collect_weak_modifier_segments(weak, points, &prepared, (layer_id, scale, warnings))?;
     Ok((None, weak_segments))
-}
-
-/// `SeamPlacer.cpp:524-533`: extrusion loops repeat their start point;
-/// remove only consecutive duplicates (preserving distinct visits to a
-/// self-touching contour point) and the closing repeat.
-fn normalize_precise_polygon(points: &mut Vec<Point>) {
-    points.dedup();
-    while points.len() > 1 && points.first() == points.last() {
-        points.pop();
-    }
 }
 
 /// Squared on-edge tolerance in coordinate units: Clipper truncates cuts to
