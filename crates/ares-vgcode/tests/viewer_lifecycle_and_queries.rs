@@ -3,8 +3,9 @@
 //! accessors (`ViewerImpl.cpp:974-1010,1150-1228,1609-1671`, `ViewerImpl.hpp:130-198`).
 
 use ares_vgcode::{
-    DEFAULT_BOUNDING_BOX_MOVE_TYPES, DEFAULT_EXTRUSION_BOUNDING_BOX_ROLES, GCodeExtrusionRole,
-    GCodeInputData, MoveType, OptionType, PathVertex, TimeMode, ViewerImpl,
+    DEFAULT_BOUNDING_BOX_MOVE_TYPES, DEFAULT_EXTRUSION_BOUNDING_BOX_ROLES, DEFAULT_RANGES_COLORS,
+    DUMMY_COLOR, GCodeExtrusionRole, GCodeInputData, MoveType, OptionType, PathVertex, TimeMode,
+    ViewType, ViewerImpl,
 };
 
 #[test]
@@ -153,4 +154,163 @@ fn reset_options_time_modes_bounding_boxes_and_queries_match_upstream() {
     assert!(viewer.enabled_options().is_empty());
     assert!(!viewer.has_translucent_toolpaths());
     assert_eq!(viewer.get_vertex_at(0), PathVertex::default());
+}
+
+#[test]
+fn load_populates_color_ranges_and_reset_clears_ranges_and_palettes() {
+    let v0 = PathVertex {
+        move_type: MoveType::Extrude,
+        role: GCodeExtrusionRole::Perimeter,
+        position: [0.0, 0.0, 0.2],
+        height: 0.2,
+        width: 0.4,
+        feedrate: 25.0,
+        layer_id: 0,
+        extruder_id: 0,
+        color_id: 0,
+        times: [2.0, 0.0],
+        ..Default::default()
+    };
+    let v1 = PathVertex {
+        move_type: MoveType::Extrude,
+        role: GCodeExtrusionRole::Perimeter,
+        position: [10.0, 0.0, 0.4],
+        height: 0.4,
+        width: 0.6,
+        feedrate: 60.0,
+        layer_id: 1,
+        extruder_id: 0,
+        color_id: 0,
+        times: [5.0, 0.0],
+        ..Default::default()
+    };
+
+    let mut viewer = ViewerImpl::default();
+    viewer.set_view_type(ViewType::Speed);
+    viewer.set_translucent_filaments(true);
+    viewer.load(GCodeInputData {
+        vertices: vec![v0.clone(), v1.clone()],
+        tools_colors: vec![[12, 34, 56, 128]],
+        color_print_colors: vec![[78, 90, 123, 128]],
+        spiral_vase_mode: false,
+    });
+
+    // ViewerImpl.cpp:1289-1295: load() populates color ranges before any colors() call.
+    assert_eq!(
+        viewer
+            .get_color_range(ViewType::Height)
+            .unwrap()
+            .get_range(),
+        [20.0_f32 * 0.01, 40.0_f32 * 0.01]
+    );
+    assert_eq!(
+        viewer.get_color_range(ViewType::Speed).unwrap().get_range(),
+        [25.0, 60.0]
+    );
+    assert_eq!(
+        viewer
+            .get_color_range(ViewType::LayerTimeLinear)
+            .unwrap()
+            .get_range(),
+        [2.0, 5.0]
+    );
+    assert_eq!(viewer.get_vertex_color(&v0), DEFAULT_RANGES_COLORS[0]);
+    assert_eq!(
+        viewer.get_vertex_color(&v1),
+        *DEFAULT_RANGES_COLORS.last().unwrap()
+    );
+
+    // ViewerImpl.cpp:974-1010: reset() clears ranges, tool_colors, and color_print_colors.
+    viewer.reset();
+    assert_eq!(
+        viewer
+            .get_color_range(ViewType::Height)
+            .unwrap()
+            .get_range(),
+        [f32::MAX, -f32::MAX]
+    );
+    assert_eq!(
+        viewer.get_color_range(ViewType::Speed).unwrap().get_range(),
+        [f32::MAX, -f32::MAX]
+    );
+    assert_eq!(
+        viewer
+            .get_color_range(ViewType::LayerTimeLinear)
+            .unwrap()
+            .get_range(),
+        [f32::MAX, -f32::MAX]
+    );
+    viewer.set_view_type(ViewType::Tool);
+    assert_eq!(viewer.get_vertex_color(&v0), DUMMY_COLOR);
+    assert_eq!(viewer.get_vertex_alpha(&v0), 255);
+    viewer.set_view_type(ViewType::ColorPrint);
+    assert_eq!(viewer.get_vertex_color(&v0), DUMMY_COLOR);
+    assert_eq!(viewer.get_vertex_alpha(&v0), 255);
+}
+
+#[test]
+fn apply_pending_updates_flushes_dirty_ranges_and_enabled_entities() {
+    let mut viewer = ViewerImpl::default();
+    viewer.load(GCodeInputData {
+        vertices: vec![
+            PathVertex {
+                move_type: MoveType::Travel,
+                position: [0.0, 0.0, 0.2],
+                feedrate: 200.0,
+                layer_id: 0,
+                ..Default::default()
+            },
+            PathVertex {
+                move_type: MoveType::Travel,
+                position: [5.0, 0.0, 0.2],
+                feedrate: 200.0,
+                layer_id: 0,
+                ..Default::default()
+            },
+            PathVertex {
+                move_type: MoveType::Extrude,
+                role: GCodeExtrusionRole::Perimeter,
+                position: [5.0, 0.0, 0.2],
+                height: 0.2,
+                width: 0.4,
+                feedrate: 40.0,
+                layer_id: 0,
+                extruder_id: 0,
+                ..Default::default()
+            },
+            PathVertex {
+                move_type: MoveType::Extrude,
+                role: GCodeExtrusionRole::Perimeter,
+                position: [15.0, 0.0, 0.2],
+                height: 0.2,
+                width: 0.4,
+                feedrate: 60.0,
+                layer_id: 0,
+                extruder_id: 0,
+                ..Default::default()
+            },
+        ],
+        tools_colors: vec![[10, 20, 30, 128]],
+        color_print_colors: vec![[10, 20, 30, 128]],
+        spiral_vase_mode: false,
+    });
+
+    // Initially travels are hidden, so speed range covers extrusion speeds only.
+    assert_eq!(
+        viewer.get_color_range(ViewType::Speed).unwrap().get_range(),
+        [40.0, 60.0]
+    );
+
+    // Enabling travels marks colors and enabled entities dirty; apply_pending_updates flushes both.
+    viewer.toggle_option_visibility(OptionType::Travels);
+    viewer.set_view_type(ViewType::Tool);
+    viewer.set_translucent_filaments(true);
+    viewer.apply_pending_updates();
+
+    assert_eq!(
+        viewer.get_color_range(ViewType::Speed).unwrap().get_range(),
+        [40.0, 200.0]
+    );
+    assert_eq!(viewer.enabled_segments(), &[0, 2]);
+    assert_eq!(viewer.enabled_translucent_segments_count(), 1);
 }

@@ -7,23 +7,23 @@ use crate::{OptionType, move_type_to_option};
 
 impl ViewerImpl {
     /// Vertex ids of the enabled segments (`i -> i + 1`), refreshed as
-    /// `apply_pending_updates` does (`ViewerImpl.cpp:1503-1514`): colors first,
+    /// `apply_pending_updates` does (`ViewerImpl.cpp:1496-1507`): colors first,
     /// then enabled entities partitioned opaque-first / translucent-last.
     pub fn enabled_segments(&mut self) -> &[u32] {
-        self.refresh_enabled_entities();
+        self.apply_pending_updates();
         &self.enabled_segments
     }
 
     /// Vertex ids of the enabled option markers.
     pub fn enabled_options(&mut self) -> &[u32] {
-        self.refresh_enabled_entities();
+        self.apply_pending_updates();
         &self.enabled_options
     }
 
     /// Count of trailing translucent entries in `enabled_segments()`
     /// (`ViewerImpl.cpp:1357-1368`).
     pub fn enabled_translucent_segments_count(&mut self) -> usize {
-        self.refresh_enabled_entities();
+        self.apply_pending_updates();
         self.enabled_translucent_segments_count
     }
 
@@ -32,7 +32,9 @@ impl ViewerImpl {
         self.enabled_translucent_segments_count() > 0
     }
 
-    fn refresh_enabled_entities(&mut self) {
+    /// `ViewerImpl::apply_pending_updates` (`ViewerImpl.cpp:1496-1507`):
+    /// flushes dirty color ranges/colors before enabled-entity partitioning.
+    pub fn apply_pending_updates(&mut self) {
         // ORCA: colors first, which decide the opacity order of enabled segments.
         if self.settings.update_colors {
             self.update_colors();

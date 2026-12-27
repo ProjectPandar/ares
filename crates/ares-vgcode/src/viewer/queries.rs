@@ -50,7 +50,10 @@ impl ViewerImpl {
         self.layers.reset();
         self.view_range.reset();
         self.extrusion_roles.reset();
+        self.ranges.reset();
         self.options.clear();
+        self.tool_colors.clear();
+        self.color_print_colors.clear();
         self.used_extruders.clear();
         self.total_time = [0.0; TimeMode::COUNT];
         self.travels_time = [0.0; TimeMode::COUNT];

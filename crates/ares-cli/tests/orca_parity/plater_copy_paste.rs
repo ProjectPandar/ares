@@ -19,6 +19,8 @@ const TWO_INSTANCE: &str = "tests/parity/planar-cut/clone-two-instance.3mf";
 const TWO_INSTANCE_SCALED: &str = "tests/parity/planar-cut/clone-two-instance-scaled.3mf";
 /// Ender-3, 220 x 220 bed: a 19 x 19 x 10 cube at (110, 110, 5).
 const NINETEEN: &str = "tests/parity/planar-cut/clone-nineteen.3mf";
+/// Component with Z = 7.5 offset and item at Z = 0 (`Format/bbs_3mf.cpp:2337-2358`).
+const COMPONENT_OFFSET: &str = "tests/parity/3mf-import-attribute-defaults/control.3mf";
 
 fn offset(session: &PlaterSession, object: usize, instance: usize) -> [f64; 3] {
     let matrix = session
@@ -124,4 +126,16 @@ fn pasting_on_the_second_plate_slices_that_plate_like_native() {
     assert_eq!(session.plates()[0].instances, vec![(0, 0)]);
     assert_eq!(session.plates()[1].instances, vec![(1, 0)]);
     assert_saved_like_native("copy-paste-plate-two", &session, 2);
+}
+
+#[test]
+fn cloning_a_component_offset_object_slices_live_like_native() {
+    let mut session = load(COMPONENT_OFFSET);
+    let mut clipboard = Clipboard::default();
+    let arrange = session.default_arrange_settings();
+    session
+        .clone_objects(&[(0, 0)], 1, Some(arrange), &mut clipboard)
+        .unwrap();
+    let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+    assert_oracle_like_native("copy-paste-component-offset-live", &session, saved, 1);
 }

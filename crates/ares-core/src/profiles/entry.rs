@@ -7,6 +7,7 @@ use super::catalog::selection;
 mod cli_presets;
 pub(crate) mod load_settings;
 mod request;
+mod validated;
 pub use cli_presets::{CliPresetProject, cli_printer_technology, printer_technology_byte};
 pub use load_settings::{
     LoadSettingsSliceRequest, export_assembly_3mf, export_assembly_stls, export_cli_stl_settings,
@@ -15,6 +16,8 @@ pub use load_settings::{
     slice_with_load_settings_processed,
 };
 pub use request::{Composition, GuiProfileSliceRequest, ProfileRequest};
+use validated::slice_validated_profile_source;
+pub use validated::slice_with_profiles_processed_validated_with_custom_gcodes;
 
 /// Model placement before slicing. `Center` mirrors the CLI `--center`
 /// transform (`OrcaSlicer.cpp:4376-4392`): bed-center placement plus the
@@ -148,52 +151,6 @@ fn slice_cli_profile_source(
         (record_moves, orient, Some(sliced_plate), Some(upward)),
         context,
     )
-}
-
-fn slice_validated_profile_source(
-    (input, loaded): (&[u8], Option<Box<crate::project::LoadedProfileProject>>),
-    (request, composition): (ProfileSliceRequest<'_>, Composition),
-    metadata: GenerationMetadata,
-    (record_moves, orient, sliced_plate, upward): (
-        bool,
-        bool,
-        Option<&mut crate::SlicedPlate>,
-        Option<crate::CliUpwardMachine<'_>>,
-    ),
-    context: SlicerContext<'_>,
-) -> Result<crate::gcode_processor::ProcessedGCode, SliceError> {
-    request.overrides.validate_cli_config()?;
-    let saved_input = context.cli_placement().map(|placement| {
-        crate::project_slice::ProjectInput::saved_cli_bytes(
-            input,
-            &context,
-            Some(placement),
-            context.cli_arrange,
-        )
-    });
-    with_profile_source(input, request, composition, |source| {
-        let input = if source.refresh.is_some() {
-            saved_input.unwrap_or(source.input)
-        } else {
-            source.input
-        };
-        let source = ProjectSource {
-            loaded,
-            input,
-            max_triangle_count: 0,
-            orient,
-            sliced_plate,
-            upward,
-            validate_print: true,
-            validate_post_process: input.has_embedded_3mf(),
-            validate_loaded_config: true,
-            refresh: source
-                .refresh
-                .map(|refresh| refresh.with_skip_modified_gcodes(context.skip_modified_gcodes())),
-            ..source
-        };
-        slice_source(source, metadata, record_moves, context)
-    })
 }
 
 /// Loads the model with the selected profiles and applies the requested
