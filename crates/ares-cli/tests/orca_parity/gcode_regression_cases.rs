@@ -266,3 +266,6 @@ mod mixed_sublayer_end_labels;
 
 #[path = "precise_seam_clockwise_loops.rs"]
 mod precise_seam_clockwise_loops;
+
+#[path = "brim_empty_area_first_layer_hull.rs"]
+mod brim_empty_area_first_layer_hull;
