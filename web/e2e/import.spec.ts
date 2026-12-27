@@ -315,3 +315,42 @@ test("drag-drop import, object list, camera views", async ({ page }) => {
   );
   expect(errors).toEqual([]);
 });
+
+test("geometry-only 3MF slicing keeps full_fff_config group lines", async ({ page }) => {
+  test.setTimeout(240_000);
+  const model = `${repositoryRoot}tests/parity/adaptive-octree-spacing/baseline.3mf`;
+  const directory = `${artifacts}geometry/`;
+  mkdirSync(directory, { recursive: true });
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(model);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await dropFiles(page, [{ name: "baseline.3mf", bytes: readFileSync(model) }]);
+  await page
+    .getByRole("dialog", { name: "Load 3MF" })
+    .getByRole("button", { name: "Import geometry only", exact: true })
+    .click();
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByRole("button", { name: "Slice plate" }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 180_000 });
+  await page.getByRole("link", { name: "Preview" }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: /Export G-code/ }).click(),
+  ]);
+  await download.saveAs(`${directory}browser.gcode`);
+  const config = new Map<string, string>();
+  for (const line of readFileSync(`${directory}browser.gcode`, "utf8").split("\n")) {
+    const match = /^; (\S+) = (.*)$/.exec(line);
+    if (match) config.set(match[1], match[2]);
+  }
+  const selection = openedSelection(model, `${directory}selection/`);
+  if (selection) {
+    const plater = JSON.parse(selection.full_fff_config) as Record<string, unknown>;
+    for (const key of ["different_settings_to_system", "inherits_group"]) {
+      if (!(key in plater)) expect(config.has(key), key).toBe(false);
+    }
+  }
+  expect(config.get("different_settings_to_system")).toBeUndefined();
+  expect(config.get("inherits_group")).toBeUndefined();
+});
