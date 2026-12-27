@@ -29,6 +29,8 @@ mod multi_plate;
 mod multi_volume;
 #[path = "saved_project/non_part_volumes.rs"]
 mod non_part_volumes;
+#[path = "saved_project/object_names.rs"]
+mod object_names;
 #[path = "saved_project/open_fans.rs"]
 mod open_fans;
 #[path = "saved_project/painted.rs"]
