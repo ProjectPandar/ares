@@ -162,10 +162,26 @@ impl SpiralVaseFilter {
         self.run.process_layer(output, layer);
     }
 
-    /// Whether the spiral filter consumes whole layer chunks (spiral vase
-    /// enabled for this project).
-    pub(super) fn covers_chunk(&self) -> bool {
-        self.enabled
+    pub(super) fn process_finished_layer(
+        &mut self,
+        output: &mut Vec<u8>,
+        start: usize,
+        enabled: bool,
+        final_layer: bool,
+    ) {
+        self.process_layer(
+            output,
+            Layer {
+                start,
+                enabled,
+                final_layer,
+            },
+        );
+    }
+
+    pub(super) fn process_empty_layer(&mut self, final_layer: bool) {
+        let mut empty = Vec::new();
+        self.process_finished_layer(&mut empty, 0, false, final_layer);
     }
 }
 

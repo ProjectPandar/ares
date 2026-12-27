@@ -64,6 +64,9 @@
         if state.stop_on_template_failure() { break; }
         slicer.check_canceled()?;
         if tool_ordering.tools_for_layer(group_z).is_empty() {
+            // `GCode.cpp:6630-6636,5191-5198`: empty LayerResult still feeds the spiral filter.
+            spiral.begin_layer();
+            spiral.process_empty_layer(spiral_last_layer);
             sink.send(Stage1Msg::EmptyLayer { layer_index: cooling_layer_index, last_layer: group_end == merged.len() });
             continue;
         }
@@ -230,6 +233,8 @@
             brims.emit_pure_aprons(
                 output, state, (timelapse_context, &instances), &layer_tools.extruders,
             )?;
+            // `GCode.cpp:6168-6172,5191-5198`: belt/apron layer still feeds the reader.
+            spiral.process_finished_layer(output, layer_output_start, false, spiral_last_layer);
             state.feedrate.check(traversal)?;
             cooling_result::send_layer(sink, &mut layer_cap, layer_buf, (cooling_layer_index, cooling_buffer_flush), Vec::new());
             previous_layer_z = layer_z;
@@ -362,7 +367,6 @@
                         is_group_end: pass == tool_buckets::Pass::Normal
                             && entry_position + 1 == entry_count
                             && Some(*tool) == last_tool,
-                        last_layer: spiral_last_layer,
                         last_object_copy: &mut last_object_copy,
                         entry_builder: &mut entry_builder,
                         chunk_slices: &chunk_slices,
@@ -372,9 +376,8 @@
                         active_layer: &mut active_layer,
                         skirt,
                         object_skirt_done: &mut object_skirt_done,
-                        spiral: &mut spiral,
+                        spiral: &spiral,
                         layer_z,
-                        layer_output_start,
                     },
                 )?;
             }
@@ -382,6 +385,9 @@
         }
         brims.sweep(output, state, (timelapse_context, &instances), (&mut entry_builder, chunk_perimeter_spacing))?;
         layer_end::emit_if_missing(output, state, timelapse_gate.traditional_timelapse, timelapse_context)?;
+        // `GCode.cpp:5191-5198`: one filter call per finished non-nop layer before cooling.
+        let spiral_enabled = spiral.body_layer() && !spiral.toolchange_disabled();
+        spiral.process_finished_layer(output, layer_output_start, spiral_enabled, spiral_last_layer);
         state.feedrate.check(traversal)?;
         cooling_result::send_layer(sink, &mut layer_cap, layer_buf, (cooling_layer_index, cooling_buffer_flush), extrusion_tools);
         if state.wipe_tower.is_some() {

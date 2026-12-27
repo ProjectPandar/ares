@@ -38,7 +38,7 @@ pub(super) struct Input<'a, 'b> {
     pub(super) layer: &'a mut OrderedExtrusionLayer,
     pub(super) visit: &'a InstanceVisit,
     pub(super) volume_passes: Option<&'a mut [volume::Pass]>,
-    pub(super) spiral: &'a mut spiral_vase::SpiralVaseFilter,
+    pub(super) spiral: &'a spiral_vase::SpiralVaseFilter,
     pub(super) entry_builder: &'a mut EntryBuilder<'b>,
     pub(super) traversal: &'a PreparedPostClassicTraversal,
     pub(super) object_index: usize,
@@ -52,8 +52,6 @@ pub(super) struct Input<'a, 'b> {
     pub(super) traditional_timelapse: bool,
     pub(super) timelapse_context: timelapse_core::Context<'a>,
     pub(super) is_group_end: bool,
-    pub(super) last_layer: bool,
-    pub(super) layer_output_start: usize,
 }
 
 pub(super) fn emit(
@@ -79,8 +77,6 @@ pub(super) fn emit(
         traditional_timelapse,
         timelapse_context,
         is_group_end,
-        last_layer,
-        layer_output_start,
     } = input;
     let physical_layer = &traversal.objects[object_index].physical_layers()[layer_index];
     let regions = traversal.objects[object_index].regions();
@@ -88,7 +84,6 @@ pub(super) fn emit(
     state.spiral_vase_layer = spiral_body_layer;
     let geometry = entry_builder.geometry(object_index, layer_index, chunk_perimeter_spacing);
     let motion_geometry = geometry.view(timelapse_context, object_index, layer_index, true);
-    let entry_output_start = output.len();
     if !starts_after_support && let Some(labels) = labels {
         labels.queue_start(traversal, output, state, emit_labels)?;
     }
@@ -176,26 +171,5 @@ pub(super) fn emit(
         }
     }
     state.feedrate.check(traversal)?;
-    spiral.process_layer(
-        output,
-        spiral_vase::Layer {
-            // The upstream filter consumes the FULL layer chunk
-            // (change_layer header + Z move + content): the header
-            // lines duplicate into the transition_out layer and the
-            // chunk's Z-only move is the one rewritten to base_z
-            // (`SpiralVase.cpp:137-141`, `:184-187`).
-            start: if spiral.covers_chunk() {
-                layer_output_start
-            } else {
-                entry_output_start
-            },
-            enabled: spiral_body_layer && !spiral.toolchange_disabled(),
-            // `GCode.cpp:5196-5198` (and `:5292-5294`) compares the
-            // LayerResult object layer id from `process_layer`
-            // (`GCode.cpp:6638`) with `layers_to_print.size() - 1`.
-            // It is intentionally not the final merged print chunk.
-            final_layer: last_layer,
-        },
-    );
     Ok(())
 }

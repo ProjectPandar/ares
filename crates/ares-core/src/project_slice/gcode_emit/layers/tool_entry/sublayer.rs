@@ -36,12 +36,10 @@ pub(super) struct Context<'a, 'b> {
     pub(super) traditional_timelapse: bool,
     pub(super) timelapse_context: timelapse::Context<'a>,
     pub(super) is_group_end: bool,
-    pub(super) last_layer: bool,
     pub(super) entry_builder: &'a mut EntryBuilder<'b>,
     pub(super) chunk_slices: &'a std::rc::Rc<[ExPolygon]>,
     pub(super) chunk_perimeter_spacing: f64,
-    pub(super) spiral: &'a mut spiral_vase::SpiralVaseFilter,
-    pub(super) layer_output_start: usize,
+    pub(super) spiral: &'a spiral_vase::SpiralVaseFilter,
 }
 
 pub(super) fn emit(
@@ -66,12 +64,10 @@ pub(super) fn emit(
         traditional_timelapse,
         timelapse_context,
         is_group_end,
-        last_layer,
         entry_builder,
         chunk_slices,
         chunk_perimeter_spacing,
         spiral,
-        layer_output_start,
     } = ctx;
     let nominal_z = state.layer_z;
     state.mixed_sublayer = Some(sublayer);
@@ -102,8 +98,6 @@ pub(super) fn emit(
                 traditional_timelapse,
                 timelapse_context,
                 is_group_end,
-                last_layer,
-                layer_output_start,
             },
         );
     }
