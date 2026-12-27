@@ -7,7 +7,7 @@ pub(crate) mod support;
 
 use super::OrcaRunner;
 use serde_json::{Value, json};
-use support::{SETTINGS, SLICE, STL, THREE_MF, check, check_edits, fixture_root};
+use support::{SETTINGS, SLICE, STL, THREE_MF, check, check_edits, check_load_edits, fixture_root};
 
 #[test]
 fn scalar_preset_validation_matches_native_on_exports() {
@@ -193,6 +193,53 @@ fn wrong_json_type_presets_log_and_continue_like_native() {
                 route,
             );
         }
+    }
+}
+
+#[test]
+fn repeated_preset_namings_report_each_read_like_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = fixture_root("json-type-duplicate");
+    let routes = [
+        ("slice", &SLICE[..]),
+        ("settings", &SETTINGS[..]),
+        ("3mf", &THREE_MF[..]),
+    ];
+    let same_file_twice = [
+        "--load-settings",
+        "machine.json;process.json",
+        "--load-filaments",
+        "pla.json;pla.json",
+    ];
+    let machine_and_filament = [
+        "--load-settings",
+        "machine.json;process.json",
+        "--load-filaments",
+        "machine.json;petg.json",
+    ];
+    for (route_name, route) in routes {
+        check_load_edits(
+            &runner,
+            &root,
+            &format!("filament-named-twice-{route_name}"),
+            &[("pla.json", "filament_shrink", json!({"bad": 1}))],
+            &same_file_twice,
+            route,
+        );
+        check_load_edits(
+            &runner,
+            &root,
+            &format!("machine-as-filament-{route_name}"),
+            &[(
+                "machine.json",
+                "extruder_clearance_radius",
+                json!({"bad": 1}),
+            )],
+            &machine_and_filament,
+            route,
+        );
     }
 }
 
