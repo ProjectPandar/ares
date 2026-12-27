@@ -25,11 +25,13 @@ interface Snapshot {
 let snapshots: Snapshot[] = [];
 /** The index of the shown state; `snapshots.length` while it is not saved (the topmost state). */
 let active = 0;
+let restoring = false;
 
 useApp.subscribe(({ plater }, previous) => {
   if (plater === previous.plater) return;
   snapshots = [];
   active = 0;
+  restoring = false;
 });
 
 function capture(name?: string): Snapshot {
@@ -53,10 +55,10 @@ export function takeSnapshot(name?: string) {
   active = snapshots.length;
 }
 
-/** Undo and redo wait for a running arrange (`undo_redo_blocked_by_job`) and slice. */
+/** Undo and redo wait for a running arrange (`undo_redo_blocked_by_job`), restore, and slice. */
 function blocked() {
   const { plater, arranging, slice } = useApp.getState();
-  return !plater || arranging || slice.status === "slicing";
+  return !plater || restoring || arranging || slice.status === "slicing";
 }
 
 /** `Plater::can_undo` / `can_redo` for the Edit menu. */
@@ -64,27 +66,47 @@ export const canUndo = () => !blocked() && active > 0;
 export const canRedo = () => !blocked() && active + 1 < snapshots.length;
 
 export async function undo() {
-  if (blocked() || active === 0) return;
-  if (active === snapshots.length) snapshots.push(capture());
-  await load(--active);
+  const { plater } = useApp.getState();
+  if (!plater || blocked() || active === 0) return;
+  const target = active - 1;
+  const pushed = active === snapshots.length;
+  if (pushed) snapshots.push(capture());
+  try {
+    await load(plater, target);
+  } catch (error) {
+    if (pushed && useApp.getState().plater === plater) {
+      const extra = snapshots.pop();
+      if (extra) void plater.dropSnapshots([extra.id]);
+    }
+    throw error;
+  }
 }
 
 export async function redo() {
-  if (blocked() || active + 1 >= snapshots.length) return;
-  await load(++active);
+  const { plater } = useApp.getState();
+  if (!plater || blocked() || active + 1 >= snapshots.length) return;
+  await load(plater, active + 1);
 }
 
 /** Drops the snapshot saved for an edit that failed before changing the plater. */
 export async function discardSnapshot() {
-  if (active === 0 || active !== snapshots.length) return;
+  const { plater } = useApp.getState();
+  if (!plater || active === 0 || active !== snapshots.length) return;
   const snapshot = snapshots.pop()!;
   active = snapshots.length;
-  await useApp.getState().plater?.dropSnapshots([snapshot.id]);
+  await plater.dropSnapshots([snapshot.id]);
 }
 
-async function load(index: number) {
+async function load(plater: NonNullable<ReturnType<typeof useApp.getState>["plater"]>, index: number) {
   const { id, currentPlate, selectedObject, selectedInstance, filamentSelection, scene } = snapshots[index];
-  const layout = await useApp.getState().plater!.loadSnapshot(id);
-  useApp.setState({ selectedObject, selectedInstance, filamentSelection, spiralVasePrompt: null });
-  applyLayout(layout, currentPlate, scene.objects, scene);
+  restoring = true;
+  try {
+    const layout = await plater.loadSnapshot(id);
+    if (useApp.getState().plater !== plater) return;
+    active = index;
+    useApp.setState({ selectedObject, selectedInstance, filamentSelection, spiralVasePrompt: null });
+    applyLayout(layout, currentPlate, scene.objects, scene);
+  } finally {
+    if (useApp.getState().plater === plater) restoring = false;
+  }
 }

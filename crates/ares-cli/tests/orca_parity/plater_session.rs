@@ -48,6 +48,8 @@ mod split;
 mod tower_positions;
 #[path = "plater_transform.rs"]
 mod transform;
+#[path = "plater_translate_volume.rs"]
+mod translate_volume;
 #[path = "plater_web_bindings.rs"]
 mod web_bindings;
 

@@ -233,6 +233,7 @@ pub(super) fn shift_volumes(volumes: &mut [ProjectVolume], center: [f64; 3]) {
 pub(super) fn assign_volume_ids(volumes: &mut [ProjectVolume], first: u32) {
     for (index, volume) in volumes.iter_mut().enumerate() {
         volume.id = first.saturating_add(index as u32);
+        volume.reset_live_mesh_preparation();
     }
 }
 
