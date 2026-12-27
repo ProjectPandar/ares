@@ -41,6 +41,7 @@ pub(super) fn export(
                 && (followed || !ares_core::saved_project_is_bbl_family(input))),
         allow_rotations: args.arrange_options.0,
         allow_multicolor_oneplate: args.allow_multicolor_oneplate,
+        align_to_y_axis: args.arrange_options.1,
         enable_timelapse: args.enable_timelapse,
         ensure_on_bed: args.ensure_on_bed,
     };

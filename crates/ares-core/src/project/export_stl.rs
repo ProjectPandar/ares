@@ -41,6 +41,7 @@ pub struct SavedStlExportOptions<'a> {
     pub arrange: bool,
     pub allow_rotations: bool,
     pub allow_multicolor_oneplate: Option<bool>,
+    pub align_to_y_axis: Option<bool>,
     pub enable_timelapse: bool,
     pub ensure_on_bed: bool,
 }

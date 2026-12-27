@@ -93,7 +93,7 @@ pub(crate) fn saved_export_from_project(
             (
                 options.allow_rotations,
                 options.allow_multicolor_oneplate,
-                None,
+                options.align_to_y_axis,
             ),
             Some((&preparation, &overrides)),
         )?;
