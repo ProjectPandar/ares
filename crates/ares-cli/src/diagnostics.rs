@@ -29,6 +29,8 @@ pub(crate) struct DiagnosticLog {
     embedded_settings_parse_error_logged: bool,
     #[arg(skip)]
     startup_version_logged: bool,
+    #[arg(skip)]
+    preset_files_reported: bool,
 }
 
 impl DiagnosticLog {
@@ -40,6 +42,7 @@ impl DiagnosticLog {
             bed_reduction_logged: false,
             embedded_settings_parse_error_logged: false,
             startup_version_logged: false,
+            preset_files_reported: false,
         }
     }
 
@@ -51,11 +54,20 @@ impl DiagnosticLog {
             bed_reduction_logged: false,
             embedded_settings_parse_error_logged: false,
             startup_version_logged: false,
+            preset_files_reported: false,
         }
     }
 
     pub(crate) fn debug_level(&self) -> i32 {
         self.debug
+    }
+
+    pub(crate) fn preset_files_reported(&self) -> bool {
+        self.preset_files_reported
+    }
+
+    pub(crate) fn set_preset_files_reported(&mut self) {
+        self.preset_files_reported = true;
     }
 
     pub(crate) fn startup_version(&mut self) {

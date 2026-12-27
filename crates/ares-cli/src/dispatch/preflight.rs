@@ -129,6 +129,7 @@ pub(super) fn loading(
             .and_then(|(project, overrides)| project.printer_technology(overrides));
         crate::preset_sources::read_filament_files(&filaments, &mut technology, &mut ctx)?;
     }
+    direct.diagnostics.set_preset_files_reported();
     Ok(())
 }
 

@@ -60,6 +60,9 @@ impl DiagnosticLog {
     }
 
     pub(crate) fn filament_printer_technology(&mut self, technology: u8, file: &str) {
+        if self.preset_files_reported() {
+            return;
+        }
         // OrcaSlicer.cpp:2441 streams the `unsigned char` enum as a raw byte.
         self.error(format_args!(
             "invalid printer_technology {}, from filament file {file}",
@@ -68,6 +71,9 @@ impl DiagnosticLog {
     }
 
     pub(crate) fn unknown_config_type_in_filaments(&mut self, kind: &str, file: &str) {
+        if self.preset_files_reported() {
+            return;
+        }
         // OrcaSlicer.cpp:2431 logs before CLI_CONFIG_FILE_ERROR.
         self.error(format_args!(
             "run: unknown config type {kind} of file {file} in load-filaments"
