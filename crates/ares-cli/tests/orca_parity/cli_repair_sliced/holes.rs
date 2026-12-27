@@ -323,3 +323,6 @@ fn cli_repair_bent_quad_cdt2_saved_volume_matches_native() {
     let fixture = materialize("bent-quad-cdt2.3mf", &mesh_fixture(bent_quad_fan_shell()));
     compare_input(&fixture, &["--repair", "--slice", "1"], None);
 }
+
+#[path = "plate_ids.rs"]
+mod plate_ids;
