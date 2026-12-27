@@ -3,8 +3,6 @@ pub(crate) enum XmlRole {
     Relationships,
     Model,
     ModelSettings,
-    LayerConfigRanges,
-    CutInformation,
 }
 
 impl XmlRole {
@@ -17,8 +15,6 @@ impl XmlRole {
             Self::Relationships => "relationships",
             Self::Model => "model",
             Self::ModelSettings => "model settings",
-            Self::LayerConfigRanges => "layer configuration ranges",
-            Self::CutInformation => "cut information",
         }
     }
 }

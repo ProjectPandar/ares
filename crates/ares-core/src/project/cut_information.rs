@@ -2,12 +2,10 @@
 
 use std::{collections::BTreeSet, fmt::Write};
 
-use serde::Deserialize;
-
 use super::{
     PackagePath, ProjectArchive, ProjectObject,
-    official_attributes::{ptree_f32_attr, ptree_i32_attr, ptree_u64_attr},
-    xml::{XmlRole, deserialize_xml},
+    official_attributes::{ptree_f32, ptree_i32, ptree_u64},
+    property_tree::{Node, parse},
 };
 use crate::SliceError;
 
@@ -41,13 +39,10 @@ impl CutConnectorKind {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct CutIdentity {
-    #[serde(rename = "@id", deserialize_with = "ptree_u64_attr")]
     pub(super) id: u64,
-    #[serde(rename = "@check_sum", deserialize_with = "ptree_u64_attr")]
     checksum: u64,
-    #[serde(rename = "@connectors_cnt", deserialize_with = "ptree_u64_attr")]
     connector_count: u64,
 }
 
@@ -76,49 +71,13 @@ pub(super) struct CutConnector {
     pub(super) height_tolerance: f32,
 }
 
-#[derive(Deserialize)]
-struct CutInformation {
-    #[serde(rename = "object", default)]
-    objects: Vec<CutObject>,
-}
-
-fn minus_one() -> i32 {
-    -1
-}
-
-#[derive(Deserialize)]
-struct CutObject {
-    #[serde(
-        rename = "@id",
-        default = "minus_one",
-        deserialize_with = "ptree_i32_attr"
-    )]
-    ordinal: i32,
-    #[serde(rename = "cut_id", default)]
-    cut_ids: Vec<CutIdentity>,
-    #[serde(rename = "connectors", default)]
-    connectors: Vec<Connectors>,
-}
-
-#[derive(Default, Deserialize)]
-struct Connectors {
-    #[serde(rename = "connector", default)]
-    entries: Vec<Connector>,
-}
-
-#[derive(Deserialize)]
-struct Connector {
-    #[serde(rename = "@volume_id", deserialize_with = "ptree_i32_attr")]
-    volume: i32,
-    #[serde(rename = "@type", deserialize_with = "ptree_i32_attr")]
+struct ParsedConnector {
     kind: i32,
-    #[serde(rename = "@r_tolerance", deserialize_with = "ptree_f32_attr")]
     radius_tolerance: f32,
-    #[serde(rename = "@h_tolerance", deserialize_with = "ptree_f32_attr")]
     height_tolerance: f32,
 }
 
-impl Connector {
+impl ParsedConnector {
     fn info(self) -> CutConnector {
         CutConnector {
             kind: CutConnectorKind::from_raw(self.kind),
@@ -147,49 +106,107 @@ pub(super) fn load(
         if bytes.is_empty() {
             continue;
         }
-        let document = deserialize_xml::<CutInformation>(&bytes, XmlRole::CutInformation)?;
-        restore(document, objects, &mut ordinals);
+        let document = parse(&bytes).map_err(invalid)?;
+        let root = document.child(b"objects").map_err(invalid)?;
+        let mut members = Vec::new();
+        for object in &root.children {
+            let ordinal = object
+                .attribute_optional(b"id")
+                .and_then(|raw| ptree_i32(&String::from_utf8_lossy(raw)).ok())
+                .unwrap_or(-1);
+            if ordinal <= 0 || !ordinals.insert(ordinal) {
+                continue;
+            }
+            let Ok(index) = usize::try_from(ordinal - 1) else {
+                continue;
+            };
+            if index >= objects.len() {
+                continue;
+            }
+            let identity = parse_identity(object)?;
+            let bindings = parse_connectors(object)?;
+            members.push((index, identity, bindings));
+        }
+        for (index, identity, bindings) in members {
+            apply_member(&mut objects[index], identity, bindings);
+        }
     }
     Ok(())
 }
 
-fn restore(document: CutInformation, objects: &mut [ProjectObject], ordinals: &mut BTreeSet<i32>) {
-    let mut members = Vec::new();
-    for object in document.objects {
-        if object.ordinal <= 0 || !ordinals.insert(object.ordinal) {
-            continue;
+fn apply_member(
+    object: &mut ProjectObject,
+    identity: CutIdentity,
+    bindings: Vec<(usize, ParsedConnector)>,
+) {
+    if identity.id != 0 {
+        object.cut_identity = Some(identity);
+    }
+    for (volume, connector) in bindings {
+        if volume < object.volumes().len() {
+            object.set_cut_connector(volume, connector.info());
         }
-        let Ok(index) = usize::try_from(object.ordinal - 1) else {
-            continue;
+    }
+}
+
+fn parse_identity(object: &Node) -> Result<CutIdentity, SliceError> {
+    let mut identity = CutIdentity::invalid();
+    for cut in object.children_named(b"cut_id") {
+        identity = CutIdentity {
+            id: ptree_u64_node(cut, b"id")?,
+            checksum: ptree_u64_node(cut, b"check_sum")?,
+            connector_count: ptree_u64_node(cut, b"connectors_cnt")?,
         };
-        if index >= objects.len() {
-            continue;
-        }
-        let identity = object
-            .cut_ids
-            .last()
-            .copied()
-            .unwrap_or_else(CutIdentity::invalid);
-        let bindings: Vec<_> = object
-            .connectors
-            .into_iter()
-            .flat_map(|group| group.entries)
-            .filter_map(|connector| {
-                let volume = usize::try_from(connector.volume).ok()?;
-                (volume < objects[index].volumes().len()).then(|| (volume, connector.info()))
-            })
-            .collect();
-        members.push((index, identity, bindings));
     }
-    for (index, identity, bindings) in members {
-        let object = &mut objects[index];
-        if identity.id != 0 {
-            object.cut_identity = Some(identity);
-        }
-        for (volume, connector) in bindings {
-            object.set_cut_connector(volume, connector);
+    Ok(identity)
+}
+
+fn parse_connectors(object: &Node) -> Result<Vec<(usize, ParsedConnector)>, SliceError> {
+    let mut connectors = Vec::new();
+    for group in object.children_named(b"connectors") {
+        for connector in group.children_named(b"connector") {
+            let volume = ptree_i32_node(connector, b"volume_id")?;
+            let kind = ptree_i32_node(connector, b"type")?;
+            let radius_tolerance = ptree_f32_node(connector, b"r_tolerance")?;
+            let height_tolerance = ptree_f32_node(connector, b"h_tolerance")?;
+            if let Ok(volume) = usize::try_from(volume) {
+                connectors.push((
+                    volume,
+                    ParsedConnector {
+                        kind,
+                        radius_tolerance,
+                        height_tolerance,
+                    },
+                ));
+            }
         }
     }
+    Ok(connectors)
+}
+
+fn node_text(node: &Node, key: &[u8]) -> Result<String, SliceError> {
+    node.attribute(key)
+        .map(|value| String::from_utf8_lossy(value).into_owned())
+        .map_err(invalid)
+}
+
+fn ptree_i32_node(node: &Node, key: &[u8]) -> Result<i32, SliceError> {
+    let value = node_text(node, key)?;
+    ptree_i32(&value).map_err(|_| invalid("conversion of data to type \"int\" failed"))
+}
+
+fn ptree_f32_node(node: &Node, key: &[u8]) -> Result<f32, SliceError> {
+    let value = node_text(node, key)?;
+    ptree_f32(&value).map_err(|_| invalid("conversion of data to type \"float\" failed"))
+}
+
+fn ptree_u64_node(node: &Node, key: &[u8]) -> Result<u64, SliceError> {
+    let value = node_text(node, key)?;
+    ptree_u64(&value).map_err(|_| invalid("conversion of data to type \"unsigned long\" failed"))
+}
+
+fn invalid(reason: impl std::fmt::Display) -> SliceError {
+    SliceError::InvalidInput(format!("invalid project cut information XML: {reason}"))
 }
 
 pub(super) fn write(objects: &[ProjectObject]) -> Result<Option<(String, Vec<u8>)>, SliceError> {

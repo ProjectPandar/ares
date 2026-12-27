@@ -175,7 +175,8 @@ impl CliFailure {
                 .strip_prefix("invalid project custom G-codes per layer XML: ")
                 .or_else(|| {
                     message.strip_prefix("invalid project layer configuration ranges XML: ")
-                }),
+                })
+                .or_else(|| message.strip_prefix("invalid project cut information XML: ")),
             _ => None,
         }
     }

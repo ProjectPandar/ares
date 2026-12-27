@@ -32,6 +32,7 @@ pub(crate) mod plate_bounds;
 pub(crate) mod plate_config;
 mod plate_custom_gcodes;
 pub(crate) mod preset_version;
+mod property_tree;
 pub(crate) mod raw_settings;
 pub(crate) mod region_graph;
 mod relationships;
