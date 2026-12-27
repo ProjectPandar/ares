@@ -56,6 +56,11 @@ pub(crate) fn run_direct_with_report(
     let clone_objects = args.clone_objects.clone();
     let load_filament_ids = args.load_filament_ids.clone();
     reject_unloadable_inputs(&args.inputs, outputdir)?;
+    crate::custom_gcodes::read(
+        args.project_actions.load_custom_gcodes.as_deref(),
+        &outputdir.join("result.json"),
+        false,
+    )?;
     // OrcaSlicer.cpp:1545,5051-5066: only an explicit --arrange 0 disables
     // the default arrange; omitted/auto values keep it armed. The
     // singular and plural actions share the pipeline (`:6398-6412`), so

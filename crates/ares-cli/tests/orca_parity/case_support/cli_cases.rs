@@ -45,3 +45,5 @@ mod cli_slicedata_load;
 mod cli_top_level_slice_actions;
 #[path = "../cli_unknown_option.rs"]
 mod cli_unknown_option;
+#[path = "../cli_word_forms.rs"]
+mod cli_word_forms;

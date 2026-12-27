@@ -8,14 +8,13 @@ use crate::{args::DirectSliceArgs, diagnostics::DiagnosticLog, failure::CliFailu
 #[derive(clap::Args)]
 pub(crate) struct DirectGroundArgs {
     /// Lay each direct STL object on the largest eligible convex-hull face.
-    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
-        value_parser = crate::args::parse_cli_bool)]
+    #[arg(long, value_parser = crate::args::parse_cli_bool)]
     ground_largest_face: Option<bool>,
     /// Lay each direct STL object on the face closest to an object-space normal.
-    #[arg(long, allow_hyphen_values = true, value_name = "NX,NY,NZ")]
+    #[arg(long, value_name = "NX,NY,NZ")]
     ground_face_normal: Option<String>,
     /// Lay each direct STL object on the face containing an object-space point.
-    #[arg(long, allow_hyphen_values = true, value_name = "X,Y,Z")]
+    #[arg(long, value_name = "X,Y,Z")]
     ground_face_point: Option<String>,
 }
 
