@@ -77,10 +77,10 @@ impl SavedTransformArgs {
         &mut self,
         matches: &ArgMatches,
         ground: Vec<(usize, Result<GroundFace, String>)>,
-        (convert_unit, assemble, repair): (bool, bool, bool),
+        (convert_unit, assemble, repair, orient): (bool, bool, bool, Option<u8>),
     ) {
         use CliSavedProjectTransform::{
-            Assemble, ConvertUnit, Ground, Repair, RotateX, RotateY, RotateZ, Scale,
+            Assemble, ConvertUnit, Ground, Orient, Repair, RotateX, RotateY, RotateZ, Scale,
         };
         // Config.cpp:1865–1872,1910–1917 keeps the first key position and the last scalar.
         let mut indexed: Vec<_> = [
@@ -106,6 +106,11 @@ impl SavedTransformArgs {
         }
         if repair && let Some(position) = matches.index_of("repair") {
             indexed.push((Repair, position));
+        }
+        if let Some(mode) = orient
+            && let Some(position) = matches.index_of("orient")
+        {
+            indexed.push((Orient(mode == 1), position));
         }
         indexed.sort_unstable_by_key(|&(_, position)| position);
         self.ordered = indexed
@@ -177,11 +182,6 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
     } else {
         Vec::new()
     };
-    args.orient_after_assemble = cli.command.is_none()
-        && matches
-            .index_of("orient")
-            .zip(matches.index_of("assemble"))
-            .is_some_and(|(orient, assemble)| orient > assemble);
     args.saved_transform.resolve_order(
         matches,
         ground,
@@ -189,6 +189,7 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
             cli.command.is_none() && args.convert_unit,
             cli.command.is_none() && args.assemble,
             cli.command.is_none() && args.repair == Some(true),
+            cli.command.is_none().then_some(args.orient).flatten(),
         ),
     );
 }

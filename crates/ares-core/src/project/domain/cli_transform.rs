@@ -37,7 +37,7 @@ impl CliTransformTarget for Project {
         transform: CliSavedProjectTransform,
     ) -> Result<(), SliceError> {
         use CliSavedProjectTransform::{
-            Assemble, ConvertUnit, Ground, Repair, RotateX, RotateY, RotateZ, Scale,
+            Assemble, ConvertUnit, Ground, Orient, Repair, RotateX, RotateY, RotateZ, Scale,
         };
         match transform {
             Scale(ratio) => self.scale_cli_volumes(ratio),
@@ -49,8 +49,21 @@ impl CliTransformTarget for Project {
                 self.convert_cli_saved_units();
                 Ok(())
             }
-            Assemble => self.assemble_cli(),
+            Assemble => {
+                let result = self.assemble_cli();
+                if let Some(marks) = &mut self.cli_orient_marks {
+                    marks.clear();
+                }
+                result
+            }
             Repair => self.repair_volumes(),
+            Orient(enabled) => {
+                let marks = self.cli_orient_marks.get_or_insert_default();
+                for object in &self.objects {
+                    marks.entry(object.id).or_insert(enabled);
+                }
+                Ok(())
+            }
         }
     }
 }
@@ -61,7 +74,7 @@ impl CliTransformTarget for ImportedStl {
         transform: CliSavedProjectTransform,
     ) -> Result<(), SliceError> {
         use CliSavedProjectTransform::{
-            Assemble, ConvertUnit, Ground, Repair, RotateX, RotateY, RotateZ, Scale,
+            Assemble, ConvertUnit, Ground, Orient, Repair, RotateX, RotateY, RotateZ, Scale,
         };
         match transform {
             Ground(face) => match self.apply_ground_face(face) {
@@ -75,7 +88,7 @@ impl CliTransformTarget for ImportedStl {
                 Ok(())
             }
             Repair => self.repair_volume(),
-            Scale(_) | RotateX(_) | RotateY(_) | RotateZ(_) | Assemble => {
+            Scale(_) | RotateX(_) | RotateY(_) | RotateZ(_) | Assemble | Orient(_) => {
                 ImportedStl::apply_cli_transform(self, transform)
             }
         }
@@ -97,6 +110,9 @@ impl CliTransformTarget for [ImportedStl] {
                 ));
             }
             // The ordered route rebuilds these models through Project::assemble_cli.
+            return Ok(());
+        }
+        if matches!(transform, CliSavedProjectTransform::Orient(_)) {
             return Ok(());
         }
         for model in self.iter_mut() {
@@ -137,6 +153,7 @@ impl Project {
         transforms: &[CliSavedProjectTransform],
     ) -> Result<(), SliceError> {
         self.prepare_import_scope(plate);
+        self.cli_orient_marks = None;
         apply_cli_transforms(self, transforms)
     }
 
@@ -144,6 +161,7 @@ impl Project {
         &mut self,
         transforms: &[CliSavedProjectTransform],
     ) -> Result<(), SliceError> {
+        self.cli_orient_marks = None;
         apply_cli_transforms(self, transforms)
     }
 

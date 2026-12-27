@@ -54,7 +54,16 @@ pub(crate) fn apply_cli_orientation(
     // An explicit plate's importer membership is established before model actions;
     // do not rematerialize pre-action volume transforms in later plate selection.
     project.prepare_import_scope(plate);
+    let marks = project.cli_orient_marks.take();
     for index in 0..project.objects().len() {
+        if let Some(marks) = &marks
+            && !marks
+                .get(&project.objects()[index].id())
+                .copied()
+                .unwrap_or(false)
+        {
+            continue;
+        }
         let result = auto_orient_object(&project.objects()[index])?;
         let angles = super::super::eigen::angle_axis_euler(result.angle, result.axis);
         project.apply_object_orientation(index, angles);
