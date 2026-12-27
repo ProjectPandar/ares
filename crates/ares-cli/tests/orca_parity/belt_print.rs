@@ -66,6 +66,8 @@ mod rotation;
 mod seam_fallback;
 #[path = "belt_print/seam_visibility.rs"]
 mod seam_visibility;
+#[path = "belt_print/sequential_coordinates.rs"]
+mod sequential_coordinates;
 #[path = "belt_print/skirt.rs"]
 mod skirt;
 #[path = "belt_print/spiral.rs"]
