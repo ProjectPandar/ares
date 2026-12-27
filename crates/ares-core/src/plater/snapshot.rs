@@ -48,6 +48,5 @@ impl PlaterSession {
         self.current_plate = snapshot.current_plate;
         self.spiral_vase_notices.clear();
         self.tower_move_notices.clear();
-        self.tower_fit_key = None;
     }
 }

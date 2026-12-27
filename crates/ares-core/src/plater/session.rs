@@ -59,8 +59,6 @@ pub struct PlaterSession {
     pub(super) spiral_vase_notices: Vec<super::SpiralVaseNotice>,
     /// Prime-tower relocation notices waiting for the next layout snapshot.
     pub(super) tower_move_notices: Vec<TowerMoveNotice>,
-    /// Hash of the inputs of the last tower reload fit; layout skips unchanged edits.
-    pub(super) tower_fit_key: Option<u64>,
     /// Components computed by the split-to-objects prompt query, reused by the
     /// split that follows when the source object is unchanged.
     pub(super) split_preview: Option<SplitPreview>,
@@ -239,7 +237,6 @@ impl PlaterSession {
             global_process_overrides: crate::ConfigOverrides::default(),
             spiral_vase_notices: Vec::new(),
             tower_move_notices: Vec::new(),
-            tower_fit_key: None,
             split_preview: None,
         }
     }

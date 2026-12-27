@@ -36,25 +36,20 @@ when a stored position changed and `relocation.moved`, `shown_towers` queues
 - free space (`level: "regular"`): `The prime tower on plate N no longer fits
   where it was placed, so it was moved to free space on the plate.`
 
-The app's `applyLayout` appends the drained notices to state and `TowerNotices`
+The app's `applyLayout` merges drained notices by text: a repeated move with
+the same text replaces the existing notice in place (a new id is assigned only
+for a new text), matching `NotificationManager::activate_existing`. `TowerNotices`
 renders them in `.notifications` beside `LoadWarning`/`SliceWarnings` with a
 close button. Opening a session calls `selectPlate(0)` so the initial layout
 (and its open-time notice) is applied.
 
 ## Layout cost
 
-`layout()` previously rebuilt the complete tower config and recomputed the
-footprint on every call. On the large-project-mesh dense fixture (75 MB,
-about 1.17M triangles, two filaments), the reload took about 688 ms in the
-native debug harness (`tower_probe`, 50-call average). A cached input hash
-(typed settings entries, plates and instances, object options/transforms/
-profiles/ranges/volumes, filament/slot edits, tower positions) now skips the
-reload when none of those changed: repeated unchanged layout calls cost about
-7.8 ms in the same debug harness (mostly config serialization; release/wasm
-is smaller), and a typed-settings gate returns before even the hash when the
-printer is a belt, the prime tower is disabled, or one filament needs no
-smooth-timelapse/wrapping tower. Any change to settings, filaments, plates or
-objects changes the hash and recomputes the fit.
+`layout()` always recomputes the tower fit, without an input hash: the hash
+was incomplete (`Instance::printable`, plate print sequence, tool changes per
+layer, raw `filament_is_mixed`/`filament_mixed_components` could change the
+result without changing the key). Release native and browser measurements on
+the 1.17M-triangle `large-project-mesh` dense project are recorded below.
 
 ## Shared plate membership
 

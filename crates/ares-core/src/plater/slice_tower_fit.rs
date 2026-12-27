@@ -188,68 +188,13 @@ impl PlaterSession {
         {
             return Ok(());
         }
-        let key = self.tower_fit_key()?;
-        if self.tower_fit_key == Some(key) {
-            return Ok(());
-        }
         let mut notices = Vec::new();
         let fitted = self.reloaded_tower_positions_inner(Some(&mut notices))?;
         if fitted != self.tower_positions() {
             self.wipe_tower = Some(fitted);
         }
         self.tower_move_notices.extend(notices);
-        self.tower_fit_key = Some(self.tower_fit_key()?);
         Ok(())
-    }
-
-    fn tower_fit_key(&self) -> Result<u64, SliceError> {
-        use std::hash::{Hash, Hasher};
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        let entries = crate::options::collect_config_entries_tolerant(self.project.settings())
-            .map_err(|error| SliceError::InvalidInput(error.to_string()))?;
-        for entry in entries {
-            entry.key.hash(&mut hasher);
-            entry.token.hash(&mut hasher);
-            entry.is_nil.hash(&mut hasher);
-        }
-        for plate in &self.plates.plates {
-            plate.origin[0].to_bits().hash(&mut hasher);
-            plate.origin[1].to_bits().hash(&mut hasher);
-            for &(object, instance) in &plate.instances {
-                object.hash(&mut hasher);
-                instance.hash(&mut hasher);
-            }
-        }
-        for (index, object) in self.project.objects().iter().enumerate() {
-            object.id().hash(&mut hasher);
-            for instance in object.instances() {
-                format!("{:?}", instance.transform()).hash(&mut hasher);
-            }
-            for (key, value) in self.project.object_options(index) {
-                key.hash(&mut hasher);
-                value.hash(&mut hasher);
-            }
-            format!("{:?}", object.layer_height_profile()).hash(&mut hasher);
-            format!("{:?}", object.layer_config_ranges()).hash(&mut hasher);
-            for volume in object.volumes() {
-                volume.id().hash(&mut hasher);
-                format!("{:?}", volume.volume_type()).hash(&mut hasher);
-                format!("{:?}", volume.transform()).hash(&mut hasher);
-                format!("{:?}", volume.region_overrides()).hash(&mut hasher);
-                volume.mmu_segmentation_timestamp().hash(&mut hasher);
-            }
-        }
-        format!(
-            "{:?} {:?} {:?}",
-            self.filament_edits, self.slot_changes, self.slot_remaps
-        )
-        .hash(&mut hasher);
-        for values in [self.tower_positions().0, self.tower_positions().1] {
-            for value in values {
-                value.to_bits().hash(&mut hasher);
-            }
-        }
-        Ok(hasher.finish())
     }
 
     fn reloaded_tower_positions_inner(
