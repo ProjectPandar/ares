@@ -245,7 +245,7 @@ pub(crate) fn arrange_cli_project_plate(
     let (allow_rotations, allow_multicolor_oneplate, align_to_y_axis) = options;
     let (requested_duplicate_count, skip_objects) = repetitions;
     let has_plate_data = !project.plates().is_empty();
-    let mut base = if project.is_cli_assembled() {
+    let base = if project.is_cli_assembled() {
         let mut base = crate::plater::initialize_slice_plates(project);
         base.prepare_import_scope(Some(plate));
         base
