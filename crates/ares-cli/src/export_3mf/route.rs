@@ -42,15 +42,9 @@ impl Route {
         let plain_multi = !stl
             && args.inputs.len() > 1
             && args.inputs.iter().all(|path| {
-                path.extension()
-                    .and_then(|ext| ext.to_str())
-                    .is_some_and(|ext| {
-                        ext.eq_ignore_ascii_case("3mf")
-                            || ext.eq_ignore_ascii_case("stl")
-                            || ext.eq_ignore_ascii_case("obj")
-                            || ext.eq_ignore_ascii_case("amf")
-                            || ext.eq_ignore_ascii_case("drc")
-                    })
+                crate::input_extension(path).is_some_and(|ext| {
+                    matches!(ext.as_str(), "3mf" | "stl" | "obj" | "amf" | "drc")
+                })
             });
         let plain_multi_unsliced = plain_multi && args.selection.is_none_or(|plate| plate > 1);
         let plain_multi_sliced = plain_multi && matches!(args.selection, Some(0 | 1));

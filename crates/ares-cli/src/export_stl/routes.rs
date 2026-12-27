@@ -61,9 +61,7 @@ pub(crate) fn run_direct_with_report(
     // singular and plural actions share the pipeline (`:6398-6412`), so
     // the arranged route also serves plural STL, 3MF, OBJ and AMF inputs.
     let all_stl = args.inputs.iter().all(|input| {
-        input
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("oltp"))
+        crate::input_extension(input).is_some_and(|ext| ext == "stl" || ext == "oltp")
     });
     let report = outputdir.join("result.stl");
     crate::preset_sources::apply_default_filament(

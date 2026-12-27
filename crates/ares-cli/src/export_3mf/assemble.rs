@@ -60,9 +60,7 @@ pub(super) async fn run_direct(
         .collect();
     let mut upward_report = Vec::new();
     let saved_project_doc = inputs.first().and_then(|(bytes, name)| {
-        Path::new(name)
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
+        (crate::input_extension(Path::new(name)).as_deref() == Some("3mf"))
             .then(|| ares_core::is_saved_project_input(bytes, name))
             .filter(|&saved| saved)
             .and_then(|_| ares_core::CliUnsliced3mf::admit(bytes, name).ok())

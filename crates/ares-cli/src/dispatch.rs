@@ -111,11 +111,9 @@ fn write_success(args: &DirectSliceArgs, upward: &[String], warnings: &mut Posit
 }
 
 fn is_saved_3mf(args: &DirectSliceArgs) -> bool {
-    args.inputs.first().is_some_and(|input| {
-        input
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
-    })
+    args.inputs
+        .first()
+        .is_some_and(|input| crate::input_extension(input).as_deref() == Some("3mf"))
 }
 
 async fn slice_action(
