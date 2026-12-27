@@ -60,6 +60,7 @@ pub(super) fn run(
             warnings,
             inputs: &args.inputs,
             outputdir,
+            selection: args.selection,
             export_stls: args.export_stls.as_deref(),
             datadir: args.datadir.as_deref(),
             repair: args.repair.unwrap_or_default(),

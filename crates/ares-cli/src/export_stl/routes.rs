@@ -93,6 +93,7 @@ pub(crate) fn run_direct_with_report(
             warnings,
             inputs: &args.inputs,
             outputdir,
+            selection: args.selection,
             export_stls: args.export_stls.as_deref(),
             datadir: args.datadir.as_deref(),
             repair: args.repair == Some(true),

@@ -75,6 +75,7 @@ pub(super) struct ExportRequest<'a> {
     pub(super) warnings: &'a mut crate::PositionalWarnings,
     pub(super) inputs: &'a [PathBuf],
     pub(super) outputdir: &'a Path,
+    pub(super) selection: Option<i32>,
     pub(super) datadir: Option<&'a Path>,
     pub(super) export_stls: Option<&'a Path>,
     pub(super) repair: bool,

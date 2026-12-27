@@ -55,6 +55,20 @@ pub(super) fn export(
         Some(project) => project,
         None => CliPresetProject::open_3mf(Arc::clone(input), true, files[0].1).map_err(failed)?,
     };
+    if let Some(selection) = args.selection {
+        let plate = match project.validate_plate_selection(selection) {
+            Ok(plate) => plate,
+            Err(error) => {
+                if let SliceError::InvalidPlateSelection { selection, total } = &error {
+                    args.diagnostics.invalid_plate_selection(*selection, *total);
+                }
+                return Err(failed(error));
+            }
+        };
+        if plate > 0 && project.is_bbl_family_3mf() {
+            project.prepare_import_scope(plate);
+        }
+    }
     if followed {
         project.followed_by_input();
     }
