@@ -41,3 +41,9 @@ plater:
   message. The A fit port remains in the session route for projects whose
   clamp actually changes the stored position (e.g. the tower fixture with
   rotation 0).
+
+- `partial-volume/missing-record`: the refusal is right, not a regression.
+  The original window assigns the object to a plate by its geometry and does
+  not slice an object that crosses the plate border. Ares now reports the same
+  `Some objects are located over the boundary of the heated bed.` refusal after
+  the shared plate-membership reload.
