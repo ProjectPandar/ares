@@ -288,6 +288,14 @@ fn insert_runtime_placeholders(
         vendors.clone().next().is_some() && vendors.all(|vendor| vendor.as_string() == "Bambu Lab")
     });
     config.insert("is_all_bbl_filament", Value::option_bool(all_bbl));
+    let used = crate::project_slice::extruders::collect_project_object_extruders(
+        traversal.project.objects(),
+        &traversal.resolved.objects,
+        traversal.resolved.logical_filament_count,
+    )
+    .into_iter()
+    .flatten()
+    .collect::<std::collections::BTreeSet<_>>();
     // `GCode.cpp:2729-2743,2871` + `ToolOrdering::cal_max_additional_fan`
     // (`ToolOrdering.cpp:983-996`): maximum `additional_cooling_fan_speed`
     // over the filaments used on any layer. Registered as a FLOAT
