@@ -35,21 +35,18 @@ pub(super) fn append(
         return Ok(Vec::new());
     };
     // The painted belt admission applies to explicitly enabled support.
-    let belt_slice = plan.belt_slice.filter(|_| resolved.object.enable_support.0);
-    let object_transform = if let Some(belt) = belt_slice {
-        belt.centered_transform
-    } else {
-        let group = &resolved.print_objects[plan.transform_index];
-        let center = crate::project_slice::centering::center(source, group, scale)?;
-        group
-            .transform
-            .without_xy_translation()
-            .pretranslated(Point3d::new(
-                -scale.unscale(center.x()),
-                -scale.unscale(center.y()),
-                0.0,
-            ))
-    };
+    let belt_slice = plan
+        .belt_slice
+        .as_ref()
+        .filter(|_| resolved.object.enable_support.0);
+    let group = &resolved.print_objects[plan.transform_index];
+    let (object_transform, center) =
+        crate::project_slice::centering::sliced_frame(source, group, belt_slice, scale)?;
+    let object_transform = object_transform.pretranslated(Point3d::new(
+        -scale.unscale(center.x()),
+        -scale.unscale(center.y()),
+        0.0,
+    ));
     let planes = plan
         .layers
         .iter()

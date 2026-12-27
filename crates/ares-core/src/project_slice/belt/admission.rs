@@ -1,8 +1,5 @@
 use super::brim;
 use super::{painted_support, volume_admission};
-use crate::project_slice::belt::filament_admission::{
-    admits_independent_heads, admits_multiple_filaments,
-};
 use crate::project_slice::belt::support_admission::{admits_support_style, tree_support_layouts};
 use crate::{
     PrintValidationKind, ProcessBrimType, ProcessDraftShield, ProcessSupportStyle,
@@ -67,24 +64,6 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
         ));
     }
     let print = &settings.process.print;
-    let active_purge = purge_enabled && slots > 1 && marked_count == 1;
-    let purge_with_models = active_purge && placements != 1;
-    if slots > 1 {
-        let independent_heads = settings.project.print.nozzle_diameter.0.len() == 2
-            && !active_purge
-            && admits_independent_heads(project, resolved)?;
-        for object in objects
-            .clone()
-            .filter(|object| !purge_with_models || !object.object.belt_purge_tower_object.0)
-        {
-            let source = &project.objects()[object.source_object_index];
-            // BeltPurge.cpp:109–123,170–183: with no non-prism object or no
-            // toolchange anywhere, a lone prism slices as an ordinary object.
-            if !independent_heads && !admits_multiple_filaments(project, resolved, source) {
-                return Err(unsupported("materials"));
-            }
-        }
-    }
     if objects.clone().any(|o| o.object.raft_layers.0 > 0) {
         let message = "Raft is not compatible with belt printer mode.";
         return Err(validation_error(message));

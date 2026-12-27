@@ -159,13 +159,19 @@ pub(in crate::project_slice) fn apply_project(
             .iter()
             .map(|layer| layer.height as f32)
             .collect::<Vec<_>>();
-        let transform = &resolved.print_objects[object.plan.transform_index];
+        let group = &resolved.print_objects[object.plan.transform_index];
+        let (transform, center) = centering::sliced_frame(
+            source,
+            group,
+            object.plan.belt_slice.as_ref(),
+            prepared.scale,
+        )?;
         let input = projection::Input {
             painting: projection::Painting::Mmu,
             cancel,
             source,
-            transform: transform.transform.without_xy_translation(),
-            center: centering::center(source, transform, prepared.scale)?,
+            transform,
+            center,
             planes: &planes,
             states,
             scale: prepared.scale,
