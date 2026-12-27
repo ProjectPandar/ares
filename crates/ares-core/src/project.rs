@@ -43,7 +43,6 @@ pub use settings_export::{
 pub(crate) use settings_export::{
     export_loaded_project_settings, export_loaded_settings, export_prepared_settings, write_flush,
 };
-mod slice_info;
 mod transform;
 mod upward_machine;
 pub use upward_machine::{SavedPrinterIdentity, UpwardMachineInput, UpwardMachineSource};

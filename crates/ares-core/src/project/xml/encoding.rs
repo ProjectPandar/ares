@@ -208,11 +208,8 @@ pub(crate) fn decode(input: &[u8]) -> Result<Cow<'_, [u8]>, String> {
         return decode_utf16_input(input, true, false, Encoding::Utf16Be)
             .map(|text| Cow::Owned(text.into_bytes()));
     }
-    let (stripped, _had_bom) = if input.starts_with(&[0xEF, 0xBB, 0xBF]) {
-        (&input[3..], true)
-    } else {
-        (input, false)
-    };
+    let stripped = input.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(input);
+    // The declaration is ASCII in every supported 8-bit encoding.
     let declaration_end = if stripped.starts_with(b"<?xml") {
         Some(
             stripped

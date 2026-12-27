@@ -45,6 +45,5 @@ pub(super) fn allows(role: XmlRole, name: &[u8]) -> bool {
                 | b"text_info"
         ),
         XmlRole::Relationships => matches!(name, b"Relationships" | b"Relationship"),
-        XmlRole::SliceInfo => true,
     }
 }

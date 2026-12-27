@@ -36,14 +36,12 @@ use super::{
     plate::PlateJson,
     raw_settings::ProjectSettingsRaw,
     relationships::{MODEL_RELATIONSHIP_TYPE, Relationships},
-    slice_info::SliceInfo,
     xml::{JsonRole, XmlRole, deserialize_xml},
 };
 use io::{read, read_json, read_xml};
 
 const ROOT_RELATIONSHIPS_PATH: &str = "_rels/.rels";
 const MODEL_SETTINGS_PATH: &str = "Metadata/model_settings.config";
-const SLICE_INFO_PATH: &str = "Metadata/slice_info.config";
 const FILAMENT_SEQUENCE_PATH: &str = "Metadata/filament_sequence.json";
 const PROJECT_SETTINGS_PATH: &str = "Metadata/project_settings.config";
 const LAYER_HEIGHT_PROFILE_PATH: &str = "Metadata/layer_heights_profile.txt";
@@ -178,9 +176,6 @@ fn load_project_from_archive(
         .map_err(model_read)?
         .unwrap_or_default();
     previews::validate_plate_previews(&model_settings)?;
-    let slice_info = read_optional(archive, SLICE_INFO_PATH)?
-        .map(|bytes| SliceInfo::parse(&bytes))
-        .unwrap_or_default();
     let metadata = metadata::index(&model_settings)?;
     let saved_plate_count = metadata.plates.len() as u32;
     let filament_sequences = read_optional(archive, FILAMENT_SEQUENCE_PATH)?
@@ -334,7 +329,6 @@ fn load_project_from_archive(
             embedded_process_compatible,
             config_substitutions: substitutions,
             model_settings,
-            slice_info,
             filament_sequences,
             plate_documents,
             has_painted_layer_height_profile,

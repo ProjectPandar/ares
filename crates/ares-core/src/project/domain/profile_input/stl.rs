@@ -2,7 +2,7 @@ use crate::project::domain::object_id::ObjectIdCounter;
 
 use super::{
     FilamentSequences, ModelSettings, PlateMetadata, Project, ProjectDocuments, ProjectInstance,
-    ProjectModel, ProjectObject, SelectedProfile, SliceError, SliceInfo, SliceInfoHeader,
+    ProjectModel, ProjectObject, SelectedProfile, SliceError,
 };
 
 struct ModelPartInstance {
@@ -160,9 +160,6 @@ impl Project {
                 embedded_post_process_nonempty: false,
                 embedded_process_compatible,
                 config_substitutions: Vec::new(),
-                slice_info: SliceInfo {
-                    header: SliceInfoHeader { items: Vec::new() },
-                },
                 filament_sequences: FilamentSequences(Default::default()),
                 plate_documents: Vec::new(),
                 has_painted_layer_height_profile: false,
