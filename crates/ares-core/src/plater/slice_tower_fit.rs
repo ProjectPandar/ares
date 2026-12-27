@@ -190,11 +190,19 @@ impl PlaterSession {
         }
         if self
             .project
-            .documents()
-            .model_settings
-            .objects
-            .iter()
-            .any(|object| object.auto_drop.as_deref() == Some("1"))
+            .settings()
+            .printer
+            .remaining
+            .printer_model
+            .0
+            .starts_with("Anycubic")
+            && self
+                .project
+                .documents()
+                .model_settings
+                .objects
+                .iter()
+                .any(|object| object.auto_drop.as_deref() == Some("1"))
         {
             return Ok(None);
         }
