@@ -25,6 +25,9 @@ mod mixed_filament_runtime;
 #[path = "by_object_filament_header.rs"]
 mod by_object_filament_header;
 
+#[path = "by_object_wipe_tower.rs"]
+mod by_object_wipe_tower;
+
 #[path = "by_object_first_layer_order.rs"]
 mod by_object_first_layer_order;
 
