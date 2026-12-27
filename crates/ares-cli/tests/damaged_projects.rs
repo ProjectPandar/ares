@@ -38,3 +38,6 @@ mod s9_saved_classification;
 
 #[path = "damaged_projects/s10_dotfile_extension.rs"]
 mod s10_dotfile_extension;
+
+#[path = "damaged_projects/s11_error_codes.rs"]
+mod s11_error_codes;
