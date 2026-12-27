@@ -17,6 +17,8 @@ use crate::{
 
 mod absent_self_index;
 mod preset_array_export;
+mod preset_wrong_array;
+mod spiral_reduction_config_block;
 mod spiral_retract_config_block;
 
 pub(super) const SAVED_PROJECT: &str =
