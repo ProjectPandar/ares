@@ -215,6 +215,9 @@ mod scarf_z_contoured_length;
 #[path = "sweep_parity/painted_used_filament_extruders.rs"]
 mod painted_used_filament_extruders;
 
+#[path = "sweep_parity/mixed_sublayer_emitted_flow.rs"]
+mod mixed_sublayer_emitted_flow;
+
 #[path = "sweep_parity/lightning_off_origin_peak.rs"]
 mod lightning_off_origin_peak;
 
