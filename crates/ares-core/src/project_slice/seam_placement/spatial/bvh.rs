@@ -39,8 +39,9 @@ impl Bounds {
 #[derive(Clone, Copy)]
 struct Node {
     bounds: Bounds,
-    /// Branch (`count == 0`): right child index (`left` is `node_index + 1`).
-    /// Leaf (`count > 0`): start offset into `triangles`.
+    /// Branch (`count == 0`): first child index (children are the sibling
+    /// pair `offset` and `offset + 1`). Leaf (`count > 0`): start offset into
+    /// `triangles`.
     offset: u32,
     count: u32,
 }
@@ -118,8 +119,8 @@ impl TriangleBvh {
             state.visit_leaf(&self.triangles[start..start + node.count as usize], ray);
             return None;
         }
-        let left_index = current + 1;
-        let right_index = node.offset as usize;
+        let left_index = node.offset as usize;
+        let right_index = left_index + 1;
         let left_near = self.nodes[left_index]
             .bounds
             .conservative_near(ray, state.prune_limit);
@@ -269,6 +270,7 @@ fn all_hits_recursive(
         }
         return;
     }
-    all_hits_recursive(nodes, triangles, node_index + 1, ray, hits);
-    all_hits_recursive(nodes, triangles, node.offset as usize, ray, hits);
+    let left = node.offset as usize;
+    all_hits_recursive(nodes, triangles, left, ray, hits);
+    all_hits_recursive(nodes, triangles, left + 1, ray, hits);
 }
