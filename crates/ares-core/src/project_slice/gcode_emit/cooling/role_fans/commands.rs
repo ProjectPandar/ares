@@ -21,21 +21,27 @@ impl CoolingState {
             baseline,
             layer_open,
         } = context;
-        let part_speed = if layer_open {
+        let fan_speed_new = if layer_open {
             self.ramp_for(tool, layer_index)
                 .speed_for_layer_time(layer_index, Some(layer_time))
-                .unwrap_or(0.0) as u8
+                .unwrap_or(0.0)
         } else {
-            0
+            0.0
         };
+        let part_speed = fan_speed_new as u8;
         let additional_speed = if layer_open {
             self.additional_speed_for(tool, layer_index)
         } else {
             0
         };
         let mut replacement = Vec::new();
-        if baseline != part_speed || self.current_part_speed != Some(part_speed) {
+        let emit_part = f32::from(baseline) != fan_speed_new
+            || self
+                .current_part_speed
+                .is_none_or(|speed| f32::from(speed) != fan_speed_new);
+        if emit_part {
             replacement.extend_from_slice(&self.part_fan_command(part_speed));
+            self.part_speed = Some(part_speed);
             self.current_part_speed = Some(part_speed);
         }
         if self.auxiliary_fan && self.additional_speed != Some(additional_speed) {
