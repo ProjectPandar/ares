@@ -173,22 +173,6 @@ where
     Point::new(seg1.x + T::from_f64(dx), seg1.y + T::from_f64(dy))
 }
 
-/// `clipper.core.h:834–846`.
-#[inline]
-pub fn perpendic_dist_from_line_sqrd<T>(pt: Point<T>, line1: Point<T>, line2: Point<T>) -> f64
-where
-    T: Num + Copy + ToF64,
-{
-    let a = (pt.x - line1.x).to_f64();
-    let b = (pt.y - line1.y).to_f64();
-    let c = (line2.x - line1.x).to_f64();
-    let d = (line2.y - line1.y).to_f64();
-    if c == 0.0 && d == 0.0 {
-        return 0.0;
-    }
-    sqr(a * d - c * b) / (c * c + d * d)
-}
-
 #[cfg(test)]
 mod tests {
     use super::nearbyint_f64_two52;

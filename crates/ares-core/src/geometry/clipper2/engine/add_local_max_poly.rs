@@ -197,21 +197,25 @@ impl ClipperBase {
     /// adjacent pair inverted (`curr_x < prev_x`). When monotonically
     /// non-decreasing, `merge_sel_pass` finds zero intersections.
     /// Direct port from clipper.engine.cpp AdjustCurrXAndCopyToSEL (line 2416)
-    pub(crate) fn adjust_curr_x(&mut self, top_y: i64) -> bool {
+    pub(crate) fn adjust_curr_x(&mut self, top_y: i64) -> (bool, OptIdx) {
         let mut e_opt = self.actives;
         let mut prev_x = i64::MIN;
         let mut has_inversion = false;
+        let mut first_at_top = OptIdx::NONE;
         while let Some(e_idx) = e_opt.get() {
             let e = &mut self.active_arena[e_idx];
             let x = top_x(e, top_y);
             e.curr_x = x;
+            if first_at_top.is_none() && e.top.y == top_y {
+                first_at_top = OptIdx::some(e_idx);
+            }
             if x < prev_x {
                 has_inversion = true;
             }
             prev_x = x;
             e_opt = e.next_in_ael;
         }
-        has_inversion
+        (has_inversion, first_at_top)
     }
 
     /// Populate SEL links from the AEL before running `merge_sel_pass`.

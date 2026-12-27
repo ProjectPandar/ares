@@ -6,10 +6,11 @@
 use crate::geometry::clipper2::core::*;
 use crate::geometry::clipper2::engine_fns::*;
 use crate::geometry::clipper2::engine_public::PolyTree64;
-use std::collections::BinaryHeap;
 
 mod none;
 pub(crate) use none::*;
+mod scanline_heap;
+pub(crate) use scanline_heap::ScanlineHeap;
 mod horzjoin;
 pub(crate) use horzjoin::*;
 mod add_local_max_poly;
