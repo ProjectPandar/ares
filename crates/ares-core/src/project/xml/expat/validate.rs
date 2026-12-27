@@ -28,3 +28,22 @@ pub(super) fn validate_attribute_name(name: &[u8]) -> Result<(), String> {
     }
     Ok(())
 }
+
+pub(super) fn record_order(
+    element_name: &[u8],
+    name: &[u8],
+    value: &[u8],
+    order: &mut ElementOrder,
+) {
+    let parsed = || {
+        std::str::from_utf8(value)
+            .ok()
+            .and_then(|text| text.trim().parse::<u32>().ok())
+    };
+    match (element_name, name) {
+        (b"object", b"id") => order.object_id = parsed(),
+        (b"item", b"objectid") => order.item_object_id = Some(parsed().unwrap_or(0)),
+        (b"item", b"xml:path" | b"p:path") => order.item_has_path = true,
+        _ => {}
+    }
+}

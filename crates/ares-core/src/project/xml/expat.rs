@@ -94,22 +94,16 @@ fn run<'a>(
                 .flush(false)
                 .and_then(|()| normalizer.doctype(range.clone(), value.as_ref())),
             Event::Decl(_) => Err("misplaced XML declaration".to_owned()),
-            Event::Eof => {
-                let flushed = normalizer.flush(false);
-                if let Err(error) = flushed {
-                    if tolerant {
-                        break;
-                    }
-                    return Err(error);
-                }
-                break;
-            }
+            Event::Eof => match (tolerant, normalizer.flush(false)) {
+                (_, Ok(())) => break,
+                (true, Err(_)) => break,
+                (false, Err(error)) => return Err(error),
+            },
         };
-        if let Err(error) = handled {
-            if tolerant {
-                break;
-            }
-            return Err(error);
+        match (tolerant, handled) {
+            (_, Ok(())) => {}
+            (true, Err(_)) => break,
+            (false, Err(error)) => return Err(error),
         }
     }
     if tolerant {

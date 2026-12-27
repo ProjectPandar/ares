@@ -6,7 +6,7 @@ use super::super::{
     expat::entities::{Entities, expand_attribute, expand_text, parse_doctype},
     expat::escape::{escape_attribute, escape_text, write_tag},
     expat::output::Output,
-    expat::validate::{ElementOrder, Frame, validate_attribute_name, validate_name},
+    expat::validate::{ElementOrder, Frame, record_order, validate_attribute_name, validate_name},
     model::ObjectBackup,
 };
 
@@ -334,27 +334,7 @@ impl<'s, 'b> Normalizer<'s, 'b> {
                 self.direct_bytes,
             )?;
             if self.role == XmlRole::Model {
-                match element_name {
-                    b"object" if name == b"id" => {
-                        order.object_id = std::str::from_utf8(&value)
-                            .ok()
-                            .and_then(|text| text.trim().parse::<u32>().ok());
-                    }
-                    b"item" => {
-                        if name == b"objectid" {
-                            order.item_object_id = Some(
-                                std::str::from_utf8(&value)
-                                    .ok()
-                                    .and_then(|text| text.trim().parse::<u32>().ok())
-                                    .unwrap_or(0),
-                            );
-                        }
-                        if name == b"xml:path" || name == b"p:path" {
-                            order.item_has_path = true;
-                        }
-                    }
-                    _ => {}
-                }
+                record_order(element_name, name, &value, &mut order);
             }
             if let Some(backup) = &mut object_backup {
                 backup.attribute(name, &String::from_utf8_lossy(&value));

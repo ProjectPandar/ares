@@ -34,17 +34,25 @@ trait MergeBuild {
     fn collect_metadata(&self, _metadata: &mut Vec<ModelMetadata>) {}
 }
 
+fn collect_groups<'a>(
+    groups: impl IntoIterator<Item = &'a super::MetadataGroup>,
+    metadata: &mut Vec<ModelMetadata>,
+) {
+    for group in groups {
+        metadata.extend(group.metadata.iter().cloned());
+    }
+}
+
 impl<T: BuildTransform> MergeBuild for Build<T> {
     fn merge(&mut self, other: Self) {
         self.items.extend(other.items);
     }
 
     fn collect_metadata(&self, metadata: &mut Vec<ModelMetadata>) {
-        for item in &self.items {
-            for group in &item.metadata_groups {
-                metadata.extend(group.metadata.iter().cloned());
-            }
-        }
+        collect_groups(
+            self.items.iter().flat_map(|item| &item.metadata_groups),
+            metadata,
+        );
     }
 }
 
@@ -69,11 +77,13 @@ where
         match child {
             DocumentChild::Metadata(entry) => metadata.push(entry),
             DocumentChild::Resources(value) => {
-                for object in &value.objects {
-                    for group in &object.metadata_groups {
-                        metadata.extend(group.metadata.iter().cloned());
-                    }
-                }
+                collect_groups(
+                    value
+                        .objects
+                        .iter()
+                        .flat_map(|object| &object.metadata_groups),
+                    &mut metadata,
+                );
                 resources.merge(value);
             }
             DocumentChild::Build(value) => {
