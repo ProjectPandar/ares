@@ -344,6 +344,8 @@ mod extruded_weight_totals;
 
 #[path = "aligned_back_visibility_order.rs"]
 mod aligned_back_visibility_order;
+#[path = "classic_alternate_extra_wall_density.rs"]
+mod classic_alternate_extra_wall_density;
 #[path = "infill_rotation_template_raft.rs"]
 mod infill_rotation_template_raft;
 #[path = "spiral_vase_admission.rs"]
