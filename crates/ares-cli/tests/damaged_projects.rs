@@ -11,3 +11,12 @@ mod s2_bom;
 
 #[path = "damaged_projects/s3_raw_names.rs"]
 mod s3_raw_names;
+
+#[path = "damaged_projects/s4_model.rs"]
+mod s4_model;
+
+#[path = "damaged_projects/s4_property_tree.rs"]
+mod s4_property_tree;
+
+#[path = "damaged_projects/s4_settings.rs"]
+mod s4_settings;
