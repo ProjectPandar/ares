@@ -2,6 +2,8 @@
 
 #[path = "belt_print/active_purge.rs"]
 mod active_purge;
+#[path = "belt_print/adaptive_infill.rs"]
+mod adaptive_infill;
 #[path = "belt_print/admission_parity.rs"]
 mod admission_parity;
 #[path = "belt_print/admission_remainder.rs"]
