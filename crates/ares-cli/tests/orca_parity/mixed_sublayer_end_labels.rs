@@ -11,6 +11,8 @@ use crate::runner::{OrcaRunner, native_api_cli::NativeCase};
 
 const OVERHANG: &[u8] =
     include_bytes!("../../../../tests/parity/mixed-overhang-reference-flow/overhang-speed-off.3mf");
+const THREE_COMPONENTS: &[u8] =
+    include_bytes!("../../../../tests/parity/mixed-filament-runtime/three-components-split.3mf");
 
 fn patch_settings(source: &[u8], changes: &[(&str, Value)]) -> Vec<u8> {
     let mut reader = ZipArchive::new(Cursor::new(source)).unwrap();
@@ -42,6 +44,30 @@ fn check(label: &str, changes: &[(&str, Value)], expected: &str) {
     let project = patch_settings(OVERHANG, changes);
     let case = NativeCase::slice(&runner, &project, &format!("mixed-sublayer-label-{label}-"));
     assert!(case.native.contains(expected), "{label}: {expected}");
+    case.compare(GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0));
+}
+
+fn check_three_components(label: &str, changes: &[(&str, Value)], expected: Option<&str>) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let mut all = vec![
+        ("printer_structure", json!("i3")),
+        ("sparse_infill_density", json!("0%")),
+        ("top_shell_layers", json!("0")),
+        ("bottom_shell_layers", json!("0")),
+        ("filament_mixed_components", json!(["", "", "", "1,2"])),
+        (
+            "filament_mixed_sublayer_ratios",
+            json!(["", "", "", "0.5,0.5"]),
+        ),
+    ];
+    all.extend(changes.iter().cloned());
+    let project = patch_settings(THREE_COMPONENTS, &all);
+    let case = NativeCase::slice(&runner, &project, &format!("mixed-sublayer-label-{label}-"));
+    if let Some(expected) = expected {
+        assert!(case.native.contains(expected), "{label}: {expected}");
+    }
     case.compare(GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0));
 }
 
@@ -94,5 +120,56 @@ fn object_end_label_flushes_before_tower_followed_layer_end() {
             ("wipe_tower_y", json!(["200"])),
         ],
         "; WIPE_TOWER_START\n",
+    );
+}
+
+#[test]
+fn mixed_sublayer_layer_end_flushes_before_outer_wall_tool_end() {
+    check_three_components(
+        "three-outer-wall",
+        &[("outer_wall_filament_id", json!("3"))],
+        Some("; stop printing object, unique label id: 45\nM625\n"),
+    );
+}
+
+#[test]
+fn mixed_sublayer_layer_end_flushes_before_inner_wall_tool_end() {
+    check_three_components(
+        "three-inner-wall",
+        &[("inner_wall_filament_id", json!("3"))],
+        Some("; stop printing object, unique label id: 45\nM625\n"),
+    );
+}
+
+#[test]
+fn mixed_sublayer_layer_end_flushes_exclude_object_end_before_wipe() {
+    check_three_components(
+        "three-klipper",
+        &[
+            ("outer_wall_filament_id", json!("3")),
+            ("printer_model", json!("Creality Ender-3")),
+            ("gcode_flavor", json!("klipper")),
+            ("exclude_object", json!("1")),
+        ],
+        Some("EXCLUDE_OBJECT_END NAME=cube0.stl_id_0_copy_0\n"),
+    );
+}
+
+#[test]
+fn mixed_sublayer_layer_end_with_only_normal_last_tool_stays_equal() {
+    check_three_components("three-control", &[], None);
+}
+
+#[test]
+fn mixed_sublayer_layer_end_with_normal_last_tool_and_tower_stays_equal() {
+    check_three_components(
+        "three-outer-wall-tower",
+        &[
+            ("outer_wall_filament_id", json!("3")),
+            ("enable_prime_tower", json!("1")),
+            ("wipe_tower_x", json!(["200"])),
+            ("wipe_tower_y", json!(["200"])),
+        ],
+        None,
     );
 }
