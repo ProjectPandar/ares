@@ -231,6 +231,14 @@ fn process_polygon(
         warnings,
     } = *input;
     let mut points = source.points;
+    let has_precise_modifiers = !strong.is_empty() || !weak.is_empty();
+    if has_precise_modifiers {
+        // `SeamPlacer.cpp:524-533`: normalize before `make_counter_clockwise`.
+        points.dedup();
+        while points.len() > 1 && points.first() == points.last() {
+            points.pop();
+        }
+    }
     let was_clockwise = signed_area(&points) < 0.0;
     if was_clockwise {
         points.reverse();
@@ -239,7 +247,7 @@ fn process_polygon(
     // weak zones only when it yields no point (strong short-circuit).
     let mut precise_point: Option<Point> = None;
     let mut weak_segments: Vec<WeakModifierSegment> = Vec::new();
-    if !strong.is_empty() || !weak.is_empty() {
+    if has_precise_modifiers {
         (precise_point, weak_segments) =
             prepare_precise_polygon((strong, weak), &mut points, layer_id, scale, warnings)?;
     }
