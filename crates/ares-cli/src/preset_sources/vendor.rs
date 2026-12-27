@@ -4,8 +4,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use ares_core::nlohmann_json::{Error, Value, parse_stream};
 use ares_core::{LoadedPresetSources, PresetFileFailure, SliceError, VendorManifest};
-use serde_json::Value;
 
 const INVALID_ITERATOR_207: &str =
     "[json.exception.invalid_iterator.207] cannot use key() for non-object iterators";
@@ -102,7 +102,7 @@ pub(super) fn add_vendor(
             ))
         })?;
         let trimmed = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-        if let Err(error) = serde_json::from_slice::<Value>(trimmed) {
+        if let Err(error) = parse_stream(trimmed) {
             return Err(parse_error_101(&json_path, &error, root));
         }
         let manifest = VendorManifest::parse(id, &bytes).map_err(|error| match error {
@@ -182,13 +182,11 @@ pub(super) fn add_vendor(
     Ok(0)
 }
 
-fn parse_error_101(path: &Path, error: &serde_json::Error, root: &Path) -> VendorLoadError {
+fn parse_error_101(path: &Path, error: &Error, root: &Path) -> VendorLoadError {
     VendorLoadError::with_clean(
         format!(
-            "Failed loading configuration file {}: [json.exception.parse_error.101] parse error at line {}, column {}: {error}",
-            path.display(),
-            error.line(),
-            error.column()
+            "Failed loading configuration file {}: {error}",
+            path.display()
         ),
         root,
     )
@@ -204,7 +202,7 @@ fn failed_loading(path: &Path, root: &Path) -> VendorLoadError {
 fn validate_model_subfile(path: &Path, bytes: &[u8], root: &Path) -> Result<(), VendorLoadError> {
     let trimmed = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
     let value: Value =
-        serde_json::from_slice(trimmed).map_err(|error| parse_error_101(path, &error, root))?;
+        parse_stream(trimmed).map_err(|error| parse_error_101(path, &error, root))?;
     let fields = match value {
         Value::Object(fields) => fields,
         Value::Null => return Ok(()),
@@ -215,7 +213,7 @@ fn validate_model_subfile(path: &Path, bytes: &[u8], root: &Path) -> Result<(), 
         if MODEL_STRING_KEYS
             .iter()
             .any(|expected| key.eq_ignore_ascii_case(expected))
-            && !field_value.is_string()
+            && field_value.as_str().is_none()
         {
             return Err(VendorLoadError::escaping(format!(
                 "[json.exception.type_error.302] type must be string, but is {}",
@@ -229,7 +227,7 @@ fn validate_model_subfile(path: &Path, bytes: &[u8], root: &Path) -> Result<(), 
 fn validate_preset_subfile(path: &Path, bytes: &[u8], root: &Path) -> Result<(), VendorLoadError> {
     let trimmed = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
     let text = std::str::from_utf8(trimmed).map_err(|_| failed_loading(path, root))?;
-    let value: Value = serde_json::from_str(text).map_err(|_| failed_loading(path, root))?;
+    let value: Value = parse_stream(trimmed).map_err(|_| failed_loading(path, root))?;
     let Value::Object(fields) = value else {
         return Err(failed_loading(path, root));
     };
@@ -248,14 +246,7 @@ fn validate_preset_subfile(path: &Path, bytes: &[u8], root: &Path) -> Result<(),
 }
 
 fn nlohmann_type_name(value: &Value) -> &'static str {
-    match value {
-        Value::Null => "null",
-        Value::Bool(_) => "boolean",
-        Value::Number(_) => "number",
-        Value::String(_) => "string",
-        Value::Array(_) => "array",
-        Value::Object(_) => "object",
-    }
+    value.type_name()
 }
 
 pub(super) fn escaping_failure(error: VendorLoadError, label: &str) -> SliceError {
@@ -293,7 +284,7 @@ pub(super) fn system_message(reason: &str, label: &str) -> SliceError {
 }
 
 pub(super) fn has_type_and_inherits(json: &str) -> bool {
-    let Ok(Value::Object(fields)) = serde_json::from_str(json) else {
+    let Ok(Value::Object(fields)) = parse_stream(json.as_bytes()) else {
         return false;
     };
     ["type", "inherits"].into_iter().all(|key| {

@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use serde_json::Value;
+use crate::nlohmann_json::{Value, parse_stream};
 
 use super::super::AssemblyError;
 use super::{AssembledParams, HeightRange, Object, Plate};
@@ -8,8 +8,8 @@ use super::{AssembledParams, HeightRange, Object, Plate};
 const MAX_PLATE_COUNT: usize = 36;
 
 pub(super) fn parse_named(bytes: &[u8], config_file: &str) -> Result<Vec<Plate>, AssemblyError> {
-    let root: Value = serde_json::from_slice(bytes)
-        .map_err(|error| parse_exception(config_file, &json_syntax_reason(bytes, &error)))?;
+    let root: Value =
+        parse_stream(bytes).map_err(|error| parse_exception(config_file, &error.to_string()))?;
     let plates_val = root.get("plates").unwrap_or(&Value::Null);
     let plate_count = json_size(plates_val);
     if plate_count == 0 || plate_count > MAX_PLATE_COUNT {
@@ -167,7 +167,7 @@ fn parse_object(
 }
 
 fn parse_optional_array<T>(
-    obj: &serde_json::Map<String, Value>,
+    obj: &BTreeMap<String, Value>,
     field: &str,
     (path, count): (&str, i32),
     config_file: &str,
@@ -257,19 +257,12 @@ fn json_size(value: &Value) -> usize {
         Value::Null => 0,
         Value::Array(items) => items.len(),
         Value::Object(map) => map.len(),
-        Value::Bool(_) | Value::Number(_) | Value::String(_) => 1,
+        Value::Bool(_) | Value::UInt(_) | Value::Int(_) | Value::Float(_) | Value::String(_) => 1,
     }
 }
 
 fn nlohmann_type(value: &Value) -> &'static str {
-    match value {
-        Value::Null => "null",
-        Value::Bool(_) => "boolean",
-        Value::Number(_) => "number",
-        Value::String(_) => "string",
-        Value::Array(_) => "array",
-        Value::Object(_) => "object",
-    }
+    value.type_name()
 }
 
 fn parse_exception(config_file: &str, reason: &str) -> AssemblyError {
@@ -350,37 +343,4 @@ fn expect_string_map(
     map.iter()
         .map(|(key, val)| Ok((key.clone(), expect_string(val, config_file)?)))
         .collect()
-}
-
-fn json_syntax_reason(bytes: &[u8], error: &serde_json::Error) -> String {
-    let json = String::from_utf8_lossy(bytes);
-    let rest = json.trim_end();
-    if error.classify() != serde_json::error::Category::Eof
-        || !(rest.ends_with(',') || rest.ends_with('{'))
-        || !innermost_is_object(rest)
-    {
-        return error.to_string();
-    }
-    let line = json.matches('\n').count() + 1;
-    let column = json.len() - json.rfind('\n').map_or(0, |at| at + 1) + 1;
-    format!(
-        "[json.exception.parse_error.101] parse error at line {line}, column {column}: syntax error while parsing object key - unexpected end of input; expected string literal"
-    )
-}
-
-fn innermost_is_object(json: &str) -> bool {
-    let (mut open, mut string, mut escaped) = (Vec::new(), false, false);
-    for byte in json.bytes() {
-        match (string, escaped, byte) {
-            (true, true, _) => escaped = false,
-            (true, false, b'\\') => escaped = true,
-            (_, _, b'"') => string = !string,
-            (false, _, b'{' | b'[') => open.push(byte),
-            (false, _, b'}' | b']') => {
-                open.pop();
-            }
-            _ => {}
-        }
-    }
-    !string && open.last() == Some(&b'{')
 }
