@@ -82,7 +82,7 @@ pub(super) fn unsliced_stl_settings(
     uptodate: bool,
     overrides: &crate::ConfigOverrides,
 ) -> Result<ProjectSettingsRaw, SliceError> {
-    let mut raw = project.documents().project_settings_raw.clone();
+    let mut raw = project.cli_global_settings_raw();
     let count = project.cli_filament_count();
     complete_preset_groups(&mut raw, count);
     if uptodate {
@@ -94,7 +94,17 @@ pub(super) fn unsliced_stl_settings(
     }
 
     let mut settings = project.settings().clone();
-    if let Some(grown) = flush_matrix::prepare_palette(&mut settings, &raw, None)? {
+    prepare_unsliced_flush(&mut settings, &mut raw, overrides)?;
+    normalize_export_settings(&mut raw);
+    Ok(raw)
+}
+
+fn prepare_unsliced_flush(
+    settings: &mut crate::ProjectSettings,
+    raw: &mut ProjectSettingsRaw,
+    overrides: &crate::ConfigOverrides,
+) -> Result<(), SliceError> {
+    if let Some(grown) = flush_matrix::prepare_palette(settings, raw, None)? {
         raw.insert_strings(
             "filament_colour",
             &settings.filament.gcode.filament_colour.0,
@@ -104,13 +114,14 @@ pub(super) fn unsliced_stl_settings(
             raw.remove("filament_map");
         }
         let context = flush_matrix::PreparationContext::without_saved_project(overrides);
-        flush_matrix::rebuild_matrix(&mut settings, &raw, &context, overrides, grown)?;
+        flush_matrix::rebuild_matrix(settings, raw, &context, overrides, grown)?;
         let matrix = settings
             .project
             .print
             .flush_volumes_matrix
             .0
-            .into_iter()
+            .iter()
+            .copied()
             .map(format_number)
             .collect::<Vec<_>>();
         raw.insert_strings("flush_volumes_matrix", &matrix);
@@ -119,13 +130,12 @@ pub(super) fn unsliced_stl_settings(
             .print
             .flush_multiplier
             .0
-            .into_iter()
+            .iter()
             .map(|value| format_number(value.0))
             .collect::<Vec<_>>();
         raw.insert_strings("flush_multiplier", &multiplier);
     }
-    normalize_export_settings(&mut raw);
-    Ok(raw)
+    Ok(())
 }
 
 mod presets;

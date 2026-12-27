@@ -24,7 +24,7 @@ use crate::{
 };
 
 // PrintConfig.cpp:11475-11488: all seven members share one typed resize.
-fn resize_mixed_filament_metadata(
+pub(in crate::project) fn resize_mixed_filament_metadata(
     raw: &mut ProjectSettingsRaw,
     old_count: usize,
     new_count: usize,

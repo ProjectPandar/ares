@@ -112,8 +112,7 @@ pub(crate) use validated::{
 
 mod profile_project;
 pub(crate) use profile_project::{
-    load_profile_project, load_profile_project_with_stages,
-    load_profile_project_with_stages_and_preparation,
+    load_profile_project, load_profile_project_with_stages_and_preparation,
 };
 mod centering;
 mod raw_intersections;
