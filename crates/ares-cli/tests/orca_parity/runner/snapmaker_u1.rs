@@ -241,3 +241,59 @@ fn u1_default_bed_rejects_used_filament() {
     assert_eq!(cli.stderr, captured.stderr);
     assert!(!native_dir.join("plate_1.gcode").exists() && !ares.exists());
 }
+
+#[test]
+fn u1_two_filament_variant_fan_columns_match_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let repo = repo_root();
+    let profiles =
+        VendorProfiles::load(&repo.join("OrcaSlicer/resources/profiles"), "Snapmaker").unwrap();
+    let printer = "Snapmaker U1 (0.4 nozzle)";
+    let machine = profiles.machine(printer).unwrap();
+    let process = profiles
+        .process("0.20 Standard @Snapmaker U1 (0.4 nozzle)")
+        .unwrap();
+    let filaments = [
+        profiles.filament("Snapmaker PLA Silk @U1").unwrap(),
+        profiles
+            .filament("Snapmaker PLA Glow @U1 0.4 nozzle")
+            .unwrap(),
+    ];
+    let inputs = CaseInputs {
+        label: printer,
+        machine: &machine,
+        process: &process,
+        filaments: &filaments,
+    };
+    let primary = repo.join("tests/parity/cube10.stl");
+    let secondary = repo.join("tests/parity/cube08.stl");
+    let base = runner
+        .export_case_multi(&inputs, &Map::new(), &[&primary, &secondary], &[1, 2])
+        .unwrap()
+        .project;
+    let configured = configure(&base, &[1, 2]);
+    let project = rewrite_archive(&configured, |name, text| {
+        if name != "Metadata/project_settings.config" {
+            return None;
+        }
+        let mut settings: Value = serde_json::from_str(text).unwrap();
+        settings["machine_start_gcode"] =
+            json!("G28\n;A {max_additional_fan} {is_extruder_used[0]} {is_extruder_used[1]}");
+        settings["layer_change_gcode"] =
+            json!(";B {layer_num} {max_additional_fan} {is_extruder_used[1]}");
+        settings["before_layer_change_gcode"] = json!(";C {max_additional_fan}\nG92 E0");
+        settings["machine_end_gcode"] = json!(";D {max_additional_fan} {is_extruder_used[1]}");
+        Some(serde_json::to_string(&settings).unwrap())
+    });
+    let case = NativeCase::slice_live(&runner, &project, "snapmaker-u1-variant-fan-");
+    for line in [";A 80 true true", ";B 0 80 true", ";C 80", ";D 80 true"] {
+        assert!(
+            case.native.lines().any(|actual| actual == line),
+            "Native missing {line}: {:?}",
+            case.root
+        );
+    }
+    case.compare(GenerationMetadata::default());
+}
