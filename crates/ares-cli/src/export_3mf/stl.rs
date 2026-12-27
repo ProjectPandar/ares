@@ -177,7 +177,6 @@ pub(super) async fn export_stl(
         let run = super::models::SliceRun {
             filename,
             models: cli_models,
-            input_count: inputs,
             presets,
             overrides,
             placement,

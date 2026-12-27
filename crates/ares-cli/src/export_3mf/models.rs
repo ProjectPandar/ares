@@ -28,7 +28,6 @@ pub(super) enum ModelOutput {
 pub(super) struct SliceRun<'a> {
     pub filename: &'a str,
     pub models: Vec<CliModel>,
-    pub input_count: usize,
     pub presets: LoadSettingsRequest<'a>,
     pub overrides: &'a ConfigOverrides,
     pub placement: ares_core::Placement,
@@ -59,7 +58,6 @@ pub(super) fn export_sliced_models(
     let SliceRun {
         filename,
         models,
-        input_count,
         presets,
         overrides,
         placement,
@@ -209,7 +207,7 @@ pub(super) fn export_sliced_models(
         upward_report.clone_from(&sliced_plate.upward_machines);
     }
     Ok(ares_core::export_arranged_sliced_3mf(
-        (plates, input_count),
+        plates,
         slice_options.catalog,
         slice_options.model_metadata,
         (

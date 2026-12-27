@@ -22,7 +22,7 @@ pub(crate) fn arranged_plate_instances(project: &crate::Project) -> Vec<Vec<(usi
 }
 
 pub fn export_arranged_sliced_3mf(
-    (mut plates, _inputs): (Vec<crate::SlicedStlPlate>, usize),
+    mut plates: Vec<crate::SlicedStlPlate>,
     catalog: Option<&PresetCatalogHandle>,
     model_metadata: &[(String, String)],
     (min_save, arranged): (bool, bool),
@@ -56,14 +56,13 @@ pub fn export_arranged_sliced_3mf(
         model_bases.push(base);
         archives.push((plate.id, archive));
     }
-    let (model, _max_identify_id, total_plates, plate_count, plate_settings) =
-        resolve_arranged_model(
-            arranged_layout,
-            model,
-            &archives,
-            &model_bases,
-            plates.len(),
-        )?;
+    let (model, total_plates, plate_count, plate_settings) = resolve_arranged_model(
+        arranged_layout,
+        model,
+        &archives,
+        &model_bases,
+        plates.len(),
+    )?;
     let keep_unarranged = arranged || model.saved_plate_count > 0;
     if !keep_unarranged {
         for (_, archive) in &mut archives {
@@ -151,7 +150,7 @@ pub fn export_arranged_sliced_3mf(
     )
 }
 
-type ResolvedArrangedModel = (SavedModel, u32, usize, Option<usize>, Vec<EffectivePlate>);
+type ResolvedArrangedModel = (SavedModel, usize, Option<usize>, Vec<EffectivePlate>);
 
 fn resolve_arranged_model(
     arranged_layout: Option<ArrangedExportLayout>,
@@ -161,12 +160,6 @@ fn resolve_arranged_model(
     sliced_plates: usize,
 ) -> Result<ResolvedArrangedModel, SliceError> {
     if let Some(layout) = arranged_layout {
-        let max_id = layout
-            .plates
-            .iter()
-            .flat_map(|instances| instances.iter().map(|(_, _, id)| *id))
-            .max()
-            .expect("arranged archive has model instances");
         let total = layout.plates.len();
         let settings = layout
             .plates
@@ -187,7 +180,7 @@ fn resolve_arranged_model(
                 instances,
             })
             .collect();
-        return Ok((layout.model, max_id, total, Some(total), settings));
+        return Ok((layout.model, total, Some(total), settings));
     }
     let model = model.ok_or_else(|| invalid("sliced export requires captured STL model"))?;
     let mut identify_ids = vec![None; model.objects.len()];
@@ -214,14 +207,7 @@ fn resolve_arranged_model(
     {
         return Err(invalid("captured plate does not match model objects"));
     }
-    let max_id = identify_ids
-        .iter()
-        .flatten()
-        .flat_map(|ids| ids.iter())
-        .max()
-        .copied()
-        .expect("arranged archive has model instances");
-    Ok((model, max_id, sliced_plates, None, Vec::new()))
+    Ok((model, sliced_plates, None, Vec::new()))
 }
 
 fn plate_object_ids(

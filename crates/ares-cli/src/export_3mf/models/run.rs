@@ -139,7 +139,6 @@ pub(crate) fn run_models(run: ModelRun<'_>) -> Result<Result<Vec<u8>, SliceError
     let result = export_sliced_models(SliceRun {
         filename: inputs[0].1,
         models: cli_models,
-        input_count: inputs.len(),
         presets,
         overrides,
         placement,
