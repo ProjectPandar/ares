@@ -3,7 +3,9 @@
 
 use std::path::Path;
 
-use ares_core::{CliAssembleExportRequest, SlicedPlate, SlicerContext, export_cli_assemble_3mf};
+use ares_core::{
+    CliAssembleExportRequest, SliceError, SlicedPlate, SlicerContext, export_cli_assemble_3mf,
+};
 
 use crate::{
     CliFailure,
@@ -153,6 +155,12 @@ pub(super) async fn run_direct(
         },
     )
     .map_err(|error| {
+        if matches!(error, SliceError::GroundFacePointMiss) {
+            return crate::direct_stl::ground::point_miss_failure(
+                &version_report,
+                Some(&mut args.diagnostics),
+            );
+        }
         CliFailure::project_export(
             output,
             false,
