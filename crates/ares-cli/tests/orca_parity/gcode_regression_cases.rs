@@ -258,6 +258,8 @@ mod placeholder_brace_literals;
 mod placeholder_option_sources;
 #[path = "placeholder_option_values.rs"]
 mod placeholder_option_values;
+#[path = "placeholder_runtime_values.rs"]
+mod placeholder_runtime_values;
 #[path = "processor_nonfinite_motion.rs"]
 mod processor_nonfinite_motion;
 
