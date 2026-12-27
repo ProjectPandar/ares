@@ -40,7 +40,7 @@ pub(in crate::project_slice::gcode_emit) struct InitialFilaments {
     nozzle_ids: Vec<i64>,
     unmapped_nozzle: i64,
     total_toolchanges: usize,
-    used_extruders: Option<value::Value>,
+    used_extruders: value::Value,
 }
 
 impl InitialFilaments {
@@ -355,7 +355,7 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
             (!no_group_result).then_some(&ordering.nozzle_groups),
             volume_group_ids.into_iter(),
         ),
-        used_extruders: used_mask::resolve(traversal, prepared, schedule)?,
+        used_extruders: used_mask::resolve(traversal, prepared, schedule, initial)?,
         // Sequential upstream leaves the global Print tool ordering empty.
         total_toolchanges: match settings.process.print.print_sequence {
             ProcessPrintSequence::ByLayer => schedule.tower.as_ref().map_or_else(
