@@ -197,7 +197,11 @@ pub(super) fn append<'a>(
     // `GCode.cpp:6649`: update `m_writer.set_is_first_layer(first_layer)`
     // before `change_layer` emits the spiral Z move or deferred lift.
     state.writer_first_layer = first_layer;
-    spiral.append_layer_z(output, layer_index, layer_z + state.options.z_offset, state);
+    spiral.append_layer_z(
+        output,
+        (layer_index, layer_z + state.options.z_offset, will_move_z),
+        state,
+    );
     // `change_layer`'s explicit `travel_to_z` (`GCode.cpp:5702-5704`) and
     // the silent `m_pos.z() = z` both leave the writer at the new layer z —
     // but that z change happens AFTER the deferred-lift gate reads the
