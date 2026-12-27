@@ -68,3 +68,6 @@ mod r13_export_arrange;
 
 #[path = "damaged_projects/review_a.rs"]
 mod review_a;
+
+#[path = "damaged_projects/review_b.rs"]
+mod review_b;
