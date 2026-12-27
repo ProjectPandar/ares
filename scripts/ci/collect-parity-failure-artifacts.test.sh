@@ -12,11 +12,11 @@ cleanup() {
 trap cleanup EXIT
 
 ARTIFACTS="$RUN/artifacts"
-mkdir -p "$ARTIFACTS/ares-cli/orca_parity/mod/fails_here" "$ARTIFACTS/ares-cli/orca_parity/mod/passes_here"
-printf '{"status":"DIVERGENT"}\n' > "$ARTIFACTS/ares-cli/orca_parity/mod/fails_here/manifest.json"
-printf 'small log\n' > "$ARTIFACTS/ares-cli/orca_parity/mod/fails_here/error.txt"
-head -c 900 /dev/zero | tr '\0' 'g' > "$ARTIFACTS/ares-cli/orca_parity/mod/fails_here/ares.gcode"
-printf 'passing case\n' > "$ARTIFACTS/ares-cli/orca_parity/mod/passes_here/manifest.json"
+mkdir -p "$ARTIFACTS/ares-cli/orca_parity/mod--fails_here" "$ARTIFACTS/ares-cli/orca_parity/mod--passes_here"
+printf '{"status":"DIVERGENT"}\n' > "$ARTIFACTS/ares-cli/orca_parity/mod--fails_here/manifest.json"
+printf 'small log\n' > "$ARTIFACTS/ares-cli/orca_parity/mod--fails_here/error.txt"
+head -c 900 /dev/zero | tr '\0' 'g' > "$ARTIFACTS/ares-cli/orca_parity/mod--fails_here/ares.gcode"
+printf 'passing case\n' > "$ARTIFACTS/ares-cli/orca_parity/mod--passes_here/manifest.json"
 cat > "$RUN/junit.xml" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <testsuites>
@@ -43,9 +43,9 @@ test -f "$RUN/out/junit.xml"
 grep -q '^ares-cli::orca_parity mod::fails_here$' "$RUN/out/failed-tests.txt"
 grep -q '^ares-cli::orca_parity mod::missing_dir$' "$RUN/out/failed-tests.txt"
 ! grep -q 'mod::passes_here' "$RUN/out/failed-tests.txt"
-test -f "$RUN/out/artifacts/ares-cli/orca_parity/mod/fails_here/manifest.json"
-test -f "$RUN/out/artifacts/ares-cli/orca_parity/mod/fails_here/ares.gcode"
-test ! -e "$RUN/out/artifacts/ares-cli/orca_parity/mod/passes_here/manifest.json"
+test -f "$RUN/out/artifacts/ares-cli/orca_parity/mod--fails_here/manifest.json"
+test -f "$RUN/out/artifacts/ares-cli/orca_parity/mod--fails_here/ares.gcode"
+test ! -e "$RUN/out/artifacts/ares-cli/orca_parity/mod--passes_here/manifest.json"
 total_bytes="$(find "$RUN/out/artifacts" -type f -printf '%s\n' | awk '{sum += $1} END {print sum + 0}')"
 [ "$total_bytes" -le 700 ]
 grep -q '^truncated-files: 1$' "$RUN/out/collection-summary.txt"
@@ -58,13 +58,23 @@ shift 2
 exec "$@"
 EOF
 chmod +x "$RUN/bin/taskset"
-mapped_root="$(PATH="$RUN/bin:$PATH" \
-  ARES_PARITY_ARTIFACT_ROOT="$RUN/pin-root" \
-  NEXTEST_BINARY_ID="ares-cli::orca_parity" \
-  NEXTEST_TEST_NAME="mod::fails_here" \
-  bash "$ROOT/scripts/ci/pin-runner.sh" bash -c 'printf "%s" "$ARES_PARITY_ARTIFACT_ROOT"')"
-[ "$mapped_root" = "$RUN/pin-root/ares-cli/orca_parity/mod/fails_here" ]
-test -d "$mapped_root"
+run_pinned() {
+  PATH="$RUN/bin:$PATH" \
+    ARES_PARITY_ARTIFACT_ROOT="$RUN/pin-root" \
+    NEXTEST_BINARY_ID="ares-cli::orca_parity" \
+    NEXTEST_TEST_NAME="$1" \
+    bash "$ROOT/scripts/ci/pin-runner.sh" bash -c "$2"
+}
+write_output='printf x > "$ARES_PARITY_ARTIFACT_ROOT/ares.gcode"; printf "%s" "$ARES_PARITY_ARTIFACT_ROOT"'
+status=0
+failed_root="$(run_pinned mod::plates::fails_here "$write_output; exit 3")" || status=$?
+[ "$status" -eq 3 ]
+[ "$failed_root" = "$RUN/pin-root/ares-cli/orca_parity/mod--plates--fails_here" ]
+test -f "$failed_root/ares.gcode"
+passed_root="$(run_pinned mod::plates "$write_output")"
+[ "$passed_root" = "$RUN/pin-root/ares-cli/orca_parity/mod--plates" ]
+test ! -e "$passed_root"
+test -f "$failed_root/ares.gcode"
 
 bun "$SCRIPT" \
   --junit "$RUN/missing-junit.xml" \
