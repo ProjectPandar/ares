@@ -15,6 +15,7 @@ use crate::{
     runner::OrcaRunner,
 };
 
+mod absent_self_index;
 mod preset_array_export;
 mod spiral_retract_config_block;
 
