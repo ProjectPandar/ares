@@ -166,3 +166,78 @@ fn assemble_list_export_3mf_two_plates_matches_native() {
     compare_case(&runner, "list2p-slice1", &list, Some("1"));
     compare_case(&runner, "list2p-slice2", &list, Some("2"));
 }
+
+#[test]
+fn assemble_list_export_3mf_clone_metadata_ranges_and_print_params_match_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let cube = fixture_path("cube10.stl");
+    let list = json!({
+        "plates": [{
+            "plate_name": "Plate 1",
+            "need_arrange": false,
+            "plate_params": {"brim_type": "auto_brim"},
+            "objects": [{
+                "path": cube,
+                "count": 2,
+                "filaments": [1, 2],
+                "pos_x": [60, 80],
+                "pos_y": [60, 60],
+                "pos_z": [0, 0],
+                "print_params": {"wall_loops": "1"},
+                "height_ranges": [{
+                    "min_z": 0.0,
+                    "max_z": 5.0,
+                    "range_params": {"sparse_infill_density": "0%"}
+                }]
+            }]
+        }]
+    })
+    .to_string();
+    compare_case(&runner, "list-clone-ranges-params", &list, None);
+}
+
+#[test]
+fn assemble_list_export_3mf_arranged_multi_plate_tower_fixed_bin_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let cube = fixture_path("cube10.stl");
+    let list = json!({
+        "plates": [
+            {
+                "plate_name": "Plate 1",
+                "need_arrange": false,
+                "objects": [{
+                    "path": cube,
+                    "count": 1,
+                    "filaments": [1],
+                    "pos_x": [60],
+                    "pos_y": [60]
+                }]
+            },
+            {
+                "plate_name": "Plate 2",
+                "need_arrange": false,
+                "objects": [{
+                    "path": cube,
+                    "count": 1,
+                    "filaments": [1],
+                    "pos_x": [60],
+                    "pos_y": [60]
+                }]
+            },
+            {
+                "plate_name": "Plate 3",
+                "need_arrange": true,
+                "objects": [
+                    {"path": cube, "count": 2, "filaments": [1]},
+                    {"path": cube, "count": 1, "filaments": [2]}
+                ]
+            }
+        ]
+    })
+    .to_string();
+    compare_case(&runner, "list-arranged-tower-bin", &list, None);
+}
