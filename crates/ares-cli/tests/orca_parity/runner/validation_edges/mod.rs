@@ -16,6 +16,7 @@ use crate::{
 };
 
 mod preset_array_export;
+mod spiral_retract_config_block;
 
 pub(super) const SAVED_PROJECT: &str =
     "tests/parity/validation/load-settings-3mf/compatible-input.3mf";
