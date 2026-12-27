@@ -8,6 +8,7 @@ use super::{
 };
 use parser::{Arm, Condition, Node, parse};
 
+mod brace;
 mod error;
 mod imex;
 pub(super) use imex::Mode as ImexMode;
@@ -139,20 +140,37 @@ fn compile_text(text: &str, text_offset: usize) -> Vec<TextSegment> {
             }
             continue;
         }
-        let Some(relative_end) = text[expression_start..].find('}') else {
+        let Some(end) = brace::find_closing_brace(text, expression_start) else {
             segments.push(TextSegment::Unclosed(text.to_owned()));
             break;
         };
-        let expression = &text[expression_start..expression_start + relative_end];
+        let expression = &text[expression_start..end];
         segments.push(TextSegment::Placeholder {
             expression: expression.to_owned(),
             start: text_offset + expression_start,
             is_block: macro_block::is_macro_body(expression)
                 || assignment_parts(expression).is_some(),
         });
-        index = expression_start + relative_end + 1;
+        index = end + 1;
     }
     segments
+}
+
+/// `GCodeOutputStream::writeln` (`GCode.cpp:9123-9126`) decides the trailing
+/// newline from the full string, then `write(const std::string&)` passes
+/// `c_str()` to `strlen` (`:9112-9120`), truncating at the first NUL byte.
+pub(super) fn append_writeln(output: &mut Vec<u8>, gcode: &str) {
+    if gcode.is_empty() {
+        return;
+    }
+    if let Some(nul) = gcode.as_bytes().iter().position(|&byte| byte == 0) {
+        output.extend_from_slice(&gcode.as_bytes()[..nul]);
+        return;
+    }
+    output.extend_from_slice(gcode.as_bytes());
+    if !gcode.ends_with('\n') {
+        output.push(b'\n');
+    }
 }
 
 pub(super) fn render(

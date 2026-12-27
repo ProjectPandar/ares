@@ -7,6 +7,7 @@ use super::functions::is_function_keyword;
 use super::type_check::{self, Failure};
 
 mod call;
+mod string_escape;
 mod variable;
 
 pub(super) struct Parser<'a> {
@@ -122,24 +123,24 @@ impl Parser<'_> {
         right: &Operand,
         comparison: Token,
     ) -> Result<bool, String> {
+        if self.suppressed > 0 {
+            return Ok(false);
+        }
         // `regex_op` (`PlaceholderParser.cpp:754-782`) rejects a deferred or non-string subject.
         self.reject_deferred(&[left])?;
         let Value::String(subject) = &left.value else {
-            if self.suppressed > 0 {
-                return Ok(false);
-            }
             return Err(self.fail((
                 left.start,
                 "Left hand side of a regex match must be a string.",
             )));
         };
-        let matched = match regex_is_match(&right.value.as_string(), subject.as_bytes()) {
-            Ok(matched) => matched,
-            // Suppressed (inactive) branch: `regex_op` no-ops while
-            // skipping (`PlaceholderParser.cpp:687-691`).
-            Err(_) if self.suppressed > 0 => return Ok(false),
-            Err(error) => return Err(format!("invalid regex: {error}")),
-        };
+        let matched =
+            match super::regex::is_full_match(&right.value.as_string(), subject.as_bytes()) {
+                Ok(matched) => matched,
+                Err(_) => {
+                    return Err(self.fail((right.start, "Regular expression compilation failed")));
+                }
+            };
         Ok(if comparison == Token::RegexMatch {
             matched
         } else {
@@ -244,7 +245,11 @@ impl Parser<'_> {
             Token::Integer(value) => Value::Integer(value),
             Token::Number(value) => Value::Number(value),
             Token::Bool(value) => Value::Bool(value),
-            Token::String(value) | Token::Regex(value) => Value::String(value),
+            Token::Regex(value) => Value::String(value),
+            Token::String(raw) if self.suppressed > 0 => Value::String(raw),
+            Token::String(raw) => Value::String(
+                string_escape::unescape(&raw, start).map_err(|failure| self.fail(failure))?,
+            ),
             Token::Ident(name, offset) => {
                 return if is_function_keyword(&name) && self.take(Token::Left) {
                     self.call(&name, start)
@@ -306,6 +311,11 @@ impl Parser<'_> {
         format!("Expecting tag {tag}")
     }
 
+    fn expect_message(&mut self, message: &'static str) -> String {
+        self.expected_token = Some(self.index);
+        message.to_owned()
+    }
+
     pub(super) fn expected_offset(&self, end: usize) -> Option<usize> {
         self.expected_token
             .map(|token| self.offsets.get(token).copied().unwrap_or(end))
@@ -350,25 +360,4 @@ impl<'a> Parser<'a> {
             suppressed: 0,
         }
     }
-}
-
-fn regex_is_match(pattern: &str, subject: &[u8]) -> Result<bool, regex::Error> {
-    use std::cell::RefCell;
-    use std::collections::HashMap;
-    thread_local! {
-        static CACHE: RefCell<HashMap<String, regex::bytes::Regex>> = RefCell::new(HashMap::new());
-    }
-    CACHE.with(|cache| {
-        let mut cache = cache.borrow_mut();
-        if let Some(compiled) = cache.get(pattern) {
-            return Ok(compiled.is_match(subject));
-        }
-        let compiled = regex::bytes::Regex::new(&format!("^(?s-u:{pattern})$"))?;
-        let matched = compiled.is_match(subject);
-        if cache.len() >= 64 {
-            cache.clear();
-        }
-        cache.insert(pattern.to_owned(), compiled);
-        Ok(matched)
-    })
 }

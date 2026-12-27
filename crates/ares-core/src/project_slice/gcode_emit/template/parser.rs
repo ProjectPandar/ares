@@ -184,7 +184,10 @@ impl Parser<'_> {
             {
                 ("endif", "endif".len())
             } else {
-                index += 1;
+                match super::brace::find_closing_brace(self.template, index + 1) {
+                    Some(end) => index = end + 1,
+                    None => index += 1,
+                }
                 continue;
             };
             let end = self.directive_end(keyword_start)?;
@@ -213,19 +216,9 @@ impl Parser<'_> {
     }
 
     /// Index of the `}` closing a directive opened at `start` (already past
-    /// `{`). Square-bracket subscripts may contain `}`-free indices but are
-    /// still skipped for safety.
+    /// `{`), skipping string literals, regex literals, and bracket subscripts.
     fn directive_end(&self, start: usize) -> Option<usize> {
-        let mut square_depth: u32 = 0;
-        for (offset, character) in self.template[start..].char_indices() {
-            match character {
-                '[' => square_depth += 1,
-                ']' => square_depth = square_depth.saturating_sub(1),
-                '}' if square_depth == 0 => return Some(start + offset),
-                _ => {}
-            }
-        }
-        None
+        super::brace::find_closing_brace(self.template, start)
     }
 
     /// True when the brace block at `start` is an inline
