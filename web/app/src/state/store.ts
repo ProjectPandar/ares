@@ -22,6 +22,7 @@ import type {
   WarningTarget,
   StlFile,
   StlImportOptions,
+  WipeTowerNotice,
 } from "@ares-slicer/wasm";
 import type { LayerHeightOverlay } from "../viewport/layerHeightTexture";
 import type { FilamentSelection } from "./filamentAssignment";
@@ -164,6 +165,8 @@ export interface AppState {
   pendingImportFile: File | null;
   /** The spiral-vase notice of objects moved onto a spiral plate (`ConfigManipulation.cpp:1449-1467`). */
   spiralVasePrompt: SpiralVaseNotice[] | null;
+  /** Prime-tower relocation notices (`GLCanvas3D.cpp:3647-3661`). */
+  wipeTowerNotices: (WipeTowerNotice & { id: number })[];
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
   loadWarning?: string;
   filamentSelection: FilamentSelection[];
@@ -268,6 +271,7 @@ export const useApp = create<AppState>(() => ({
   stepImport: null,
   pendingImportFile: null,
   spiralVasePrompt: null,
+  wipeTowerNotices: [],
   selectedObject: null,
   selectedInstance: null,
   filamentSelection: [],

@@ -17,6 +17,17 @@ struct Layout<'a> {
     filament_settings: Option<&'a ares_core::FilamentOptions>,
     #[serde(rename = "spiralVaseNotices", skip_serializing_if = "Vec::is_empty")]
     spiral_vase_notices: Vec<NoticeJson>,
+    #[serde(rename = "wipeTowerNotices", skip_serializing_if = "Vec::is_empty")]
+    tower_notices: Vec<TowerNoticeJson>,
+}
+
+#[derive(Serialize)]
+struct TowerNoticeJson {
+    plate: u32,
+    #[serde(rename = "overlapsObjects")]
+    overlaps_objects: bool,
+    level: &'static str,
+    text: String,
 }
 
 #[derive(Serialize)]
@@ -97,8 +108,10 @@ impl PlaterSession {
 
     /// The edited instance matrices, plates and tower positions as JSON
     /// `{objects: [{instances}], plates, wipeTower: [x, y]}`.
-    pub fn layout(&mut self) -> String {
-        let _ = self.session.reload_wipe_tower_positions();
+    pub fn layout(&mut self) -> Result<String, JsValue> {
+        self.session
+            .reload_wipe_tower_positions()
+            .map_err(super::js_error)?;
         let filament_slots = self.session.filament_slots();
         let spiral_vase_notices = self
             .session
@@ -109,6 +122,30 @@ impl PlaterSession {
                 object_index: notice.object_index,
                 object_name: notice.object_name,
                 text: notice.text,
+            })
+            .collect();
+        let tower_notices = self
+            .session
+            .take_tower_move_notices()
+            .into_iter()
+            .map(|notice| {
+                let text = if notice.overlaps_objects {
+                    format!(
+                        "The prime tower on plate {} no longer fits where it was placed. There is no free space left on the plate for it, so it was moved onto an object.",
+                        notice.plate
+                    )
+                } else {
+                    format!(
+                        "The prime tower on plate {} no longer fits where it was placed, so it was moved to free space on the plate.",
+                        notice.plate
+                    )
+                };
+                TowerNoticeJson {
+                    plate: notice.plate,
+                    overlaps_objects: notice.overlaps_objects,
+                    level: if notice.overlaps_objects { "warning" } else { "regular" },
+                    text,
+                }
             })
             .collect();
         let project = self.session.project();
@@ -145,7 +182,8 @@ impl PlaterSession {
                 .then_some(&self.session.project().settings().filament),
             filament_slots,
             spiral_vase_notices,
+            tower_notices,
         };
-        serde_json::to_string(&layout).expect("plater layout serializes")
+        Ok(serde_json::to_string(&layout).expect("plater layout serializes"))
     }
 }

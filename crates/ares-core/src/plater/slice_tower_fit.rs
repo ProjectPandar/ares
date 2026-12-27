@@ -5,7 +5,7 @@
 use super::arrange_job::{TowerPositions, plate_sequence, set_at};
 use super::plate_list::{BoundingBox, Relocation, Towers};
 use super::session::SessionInput;
-use super::{PlaterEdits, PlaterSession};
+use super::{PlaterEdits, PlaterSession, TowerMoveNotice};
 use crate::options::{ProcessPrintSequence, flush_matrix::PreparationContext};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::{DynamicPrintConfig, get_at};
 use crate::{ConfigOverrides, Project, ProjectSettings, SliceError};
@@ -178,28 +178,102 @@ impl PlaterSession {
     /// `GLCanvas3D::reload_scene` (`GLCanvas3D.cpp:3597-3664`): refit every plate's stored
     /// tower position in the session's project config when the scene is loaded or changes.
     pub fn reload_wipe_tower_positions(&mut self) -> Result<(), SliceError> {
-        let fitted = self.reloaded_tower_positions()?;
+        let settings = self.project.settings();
+        let filaments = settings.filament.gcode.filament_colour.0.len();
+        let need = settings.process.print.timelapse_type == crate::ProcessTimelapseType::Smooth
+            || settings.process.gcode.enable_wrapping_detection.0;
+        if settings.printer.remaining.belt_printer.0
+            || !settings.process.print.enable_prime_tower.0
+            || !(need || filaments > 1)
+        {
+            return Ok(());
+        }
+        let key = self.tower_fit_key()?;
+        if self.tower_fit_key == Some(key) {
+            return Ok(());
+        }
+        let mut notices = Vec::new();
+        let fitted = self.reloaded_tower_positions_inner(Some(&mut notices))?;
         if fitted != self.tower_positions() {
             self.wipe_tower = Some(fitted);
         }
+        self.tower_move_notices.extend(notices);
+        self.tower_fit_key = Some(self.tower_fit_key()?);
         Ok(())
     }
 
-    /// The stored tower positions after the same reload fit, without changing the session.
-    pub(in crate::plater) fn reloaded_tower_positions(&self) -> Result<TowerPositions, SliceError> {
+    fn tower_fit_key(&self) -> Result<u64, SliceError> {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        let entries = crate::options::collect_config_entries_tolerant(self.project.settings())
+            .map_err(|error| SliceError::InvalidInput(error.to_string()))?;
+        for entry in entries {
+            entry.key.hash(&mut hasher);
+            entry.token.hash(&mut hasher);
+            entry.is_nil.hash(&mut hasher);
+        }
+        for plate in &self.plates.plates {
+            plate.origin[0].to_bits().hash(&mut hasher);
+            plate.origin[1].to_bits().hash(&mut hasher);
+            for &(object, instance) in &plate.instances {
+                object.hash(&mut hasher);
+                instance.hash(&mut hasher);
+            }
+        }
+        for (index, object) in self.project.objects().iter().enumerate() {
+            object.id().hash(&mut hasher);
+            for instance in object.instances() {
+                format!("{:?}", instance.transform()).hash(&mut hasher);
+            }
+            for (key, value) in self.project.object_options(index) {
+                key.hash(&mut hasher);
+                value.hash(&mut hasher);
+            }
+            format!("{:?}", object.layer_height_profile()).hash(&mut hasher);
+            format!("{:?}", object.layer_config_ranges()).hash(&mut hasher);
+            for volume in object.volumes() {
+                volume.id().hash(&mut hasher);
+                format!("{:?}", volume.volume_type()).hash(&mut hasher);
+                format!("{:?}", volume.transform()).hash(&mut hasher);
+                format!("{:?}", volume.region_overrides()).hash(&mut hasher);
+                volume.mmu_segmentation_timestamp().hash(&mut hasher);
+            }
+        }
+        format!(
+            "{:?} {:?} {:?}",
+            self.filament_edits, self.slot_changes, self.slot_remaps
+        )
+        .hash(&mut hasher);
+        for values in [self.tower_positions().0, self.tower_positions().1] {
+            for value in values {
+                value.to_bits().hash(&mut hasher);
+            }
+        }
+        Ok(hasher.finish())
+    }
+
+    fn reloaded_tower_positions_inner(
+        &self,
+        notices: Option<&mut Vec<crate::plater::TowerMoveNotice>>,
+    ) -> Result<TowerPositions, SliceError> {
         let config = tower_config(&self.project, None)?;
         let zones = self.plates.imex_zones(&self.project, &config);
         let mut positions = self.tower_positions();
-        self.shown_towers((&config, &zones), &mut positions)?;
+        self.shown_towers((&config, &zones), &mut positions, notices)?;
         Ok(positions)
+    }
+
+    /// Drains prime-tower relocation notices queued by the last reload.
+    pub fn take_tower_move_notices(&mut self) -> Vec<TowerMoveNotice> {
+        std::mem::take(&mut self.tower_move_notices)
     }
 
     /// Edits for a session slice/save, carrying the reload-fitted tower positions.
     pub(in crate::plater) fn edits_with_reloaded_towers(&self) -> Result<PlaterEdits, SliceError> {
         let mut edits = self.edits();
         let base = self.tower_positions();
-        let fitted = self.reloaded_tower_positions()?;
-        if fitted != base || self.wipe_tower.is_some() {
+        let fitted = self.reloaded_tower_positions_inner(None)?;
+        if fitted != base {
             edits.wipe_tower = Some(fitted);
         }
         Ok(edits)

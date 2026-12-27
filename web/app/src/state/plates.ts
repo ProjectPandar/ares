@@ -37,13 +37,15 @@ export async function selectPlate(index: number) {
  * The scene with an edit's instance matrices and plates, its objects in the layout's model order
  * (an arrange sorts them) looked up in `objects`; every slice result is stale.
  */
+let nextWipeTowerNoticeId = 0;
+
 export function applyLayout(
   layout: PlaterLayout,
   currentPlate: number,
   objects: readonly SceneObject[] = useApp.getState().scene!.objects,
   refreshed?: Scene,
 ) {
-  useApp.setState(({ scene, slice }) => ({
+  useApp.setState(({ scene, slice, wipeTowerNotices }) => ({
     scene: {
       ...(refreshed ?? scene!),
       objects: layout.objects.map(
@@ -68,6 +70,14 @@ export function applyLayout(
     },
     currentPlate,
     ...(layout.spiralVaseNotices?.length ? { spiralVasePrompt: layout.spiralVaseNotices } : {}),
+    ...(layout.wipeTowerNotices?.length
+      ? {
+          wipeTowerNotices: [
+            ...wipeTowerNotices,
+            ...layout.wipeTowerNotices.map((notice) => ({ ...notice, id: ++nextWipeTowerNoticeId })),
+          ],
+        }
+      : {}),
     ...invalidatedSlices(slice),
   }));
 }

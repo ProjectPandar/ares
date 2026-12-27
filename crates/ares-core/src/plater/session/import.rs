@@ -1,6 +1,6 @@
 //! Plater holds the `Model::read_from_archive` result rather than reopening a project.
 
-use super::{PlaterSession, SessionInput};
+use super::{Model, PlaterSession, SessionInput};
 use crate::{ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo, project_slice::bed_center};
 
 impl PlaterSession {
@@ -11,7 +11,7 @@ impl PlaterSession {
         catalog_json: &str,
     ) -> Result<Self, crate::SliceError> {
         if imported.info.effective_strategy != ThreeMfImportDecision::Project {
-            return Ok(Self::from_import(imported));
+            return Self::from_import(imported);
         }
         imported.model.initialize_import_plate();
         // Slice the original config with the actual request overrides and plater edits.
@@ -37,7 +37,7 @@ impl PlaterSession {
         Ok(session)
     }
 
-    pub fn from_import(mut imported: ThreeMfImport) -> Self {
+    pub fn from_import(mut imported: ThreeMfImport) -> Result<Self, crate::SliceError> {
         if imported.info.effective_strategy == ThreeMfImportDecision::Geometry {
             // Plater.cpp:9998–9999, 10011–10015: ground and center single-file
             // geometry on the current bed after the config-load decision.
@@ -48,14 +48,18 @@ impl PlaterSession {
         }
         imported.model.initialize_import_plate();
         let mut session = Self::hold_import(imported, SessionInput::Bytes(Vec::new()));
-        let _ = session.reload_wipe_tower_positions();
-        session
+        session.reload_wipe_tower_positions()?;
+        Ok(session)
     }
 
     fn hold_import(imported: ThreeMfImport, input: SessionInput) -> Self {
         let mut session = Self::from_source(input, imported.model);
         session.import_info = Some(imported.info);
         session.apply_on_project_load();
+        // `PartPlateList::load_from_3mf_structure` -> `reload_all_objects` (`PartPlate.cpp:7490-7537,8690`).
+        session
+            .plates
+            .reload_all_objects(&Model(&mut session.project));
         session
     }
 
