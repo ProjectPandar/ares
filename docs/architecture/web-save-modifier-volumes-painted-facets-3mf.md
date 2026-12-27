@@ -40,6 +40,7 @@ The pieces already exist below the refusal:
 - Per-volume config in the scene writer is emitted from `volume.region_overrides().serialized_options()` in sorted key order with typed re-serialization, prefixing every key with `precise_seam_config:` when `volume.precise_seam().is_some()`. The explicit separate `extruder` append is removed because the typed map includes the volume's `extruder` when the loader retained it.
 - Existing scene behavior for object/part names, matrices, source provenance (basename, indices, offsets, unit flags), mesh statistics, object metadata, plates, instances and model metadata is unchanged.
 - The CLI `--export-3mf` saved route remains unchanged and is covered against Native for the same shapes.
+- Cross-object shared-mesh reuse in the scene writer follows `web-save-shared-mesh-resources.md` (`Plater.cpp:16323`, `bbs_3mf.cpp:7371-7399`).
 
 ## Deferred
 
@@ -48,7 +49,6 @@ The pieces already exist below the refusal:
 - Emboss/parametric shapes (`has_parametric_shape` keeps refusing; no shape/text XML payload writer).
 - Cut families (`unsupported_cut_information` keeps refusing; the existing planar cut round-trip behavior is unchanged).
 - Texture-displacement paint (`paint_texture_0..7`): the loader has no facet storage for these attributes, so they remain outside this slice.
-- Cross-object shared-mesh reuse in the scene writer (`ShareMesh` pointer reuse is already documented as a separate deferred web-save item; the measured shapes carry independent volume resources).
 
 ## Public verification
 

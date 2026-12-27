@@ -52,8 +52,16 @@ mod route_harness;
 mod saved_assemble;
 #[path = "cli_assemble/saved_metadata_and_provenance.rs"]
 mod saved_metadata_and_provenance;
+#[path = "cli_assemble/scene_shared_mesh.rs"]
+mod scene_shared_mesh;
+#[path = "cli_assemble/shared_mesh.rs"]
+mod shared_mesh;
+#[path = "cli_assemble/shared_mesh_routes.rs"]
+mod shared_mesh_routes;
 #[path = "cli_assemble/transforms_and_repetitions.rs"]
 mod transforms_and_repetitions;
+#[path = "cli_assemble/unit_conversion.rs"]
+mod unit_conversion;
 #[path = "cli_assemble/uptodate_export.rs"]
 mod uptodate_export;
 #[path = "cli_assemble/uptodate_logs.rs"]
