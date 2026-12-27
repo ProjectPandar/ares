@@ -80,6 +80,9 @@ pub(in crate::project_slice::gcode_emit::motion) fn append_spiral_vase(
     output: &mut Vec<u8>,
     state: &mut EmitState,
 ) {
+    if state.lifted_amount > 0.0 || state.pending_lift.is_some() {
+        return;
+    }
     // `must_skip_lift_now` (`GCodeWriter.cpp:53-56`): no belt lift from an unclear position.
     if (state.belt.is_some() && !state.positioned)
         || state.options.z_hop <= 0.0

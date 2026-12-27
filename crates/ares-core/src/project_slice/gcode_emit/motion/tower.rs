@@ -18,7 +18,11 @@ pub(in crate::project_slice::gcode_emit) fn approach_retract(
     state: &mut EmitState,
 ) {
     travel::retract_and_wipe(output, state);
-    travel::schedule_tower_approach(state);
+    if state.spiral_vase {
+        travel::append_spiral_vase(output, state);
+    } else {
+        travel::schedule_tower_approach(state);
+    }
     state.extruder.retracted = true;
 }
 

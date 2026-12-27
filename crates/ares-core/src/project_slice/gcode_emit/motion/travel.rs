@@ -19,6 +19,7 @@ pub(in crate::project_slice::gcode_emit) use wipe_sequence::{
 use wipe_sequence::{retract_and_wipe_with, retract_sequence_due, wipe_eligible};
 
 use super::{EmitState, arc};
+pub(in crate::project_slice::gcode_emit::motion) use lift::append_spiral_vase;
 pub(in crate::project_slice::gcode_emit) use lift::auto_lift_type;
 pub(in crate::project_slice::gcode_emit) use lift::schedule_retract_tail;
 pub(in crate::project_slice::gcode_emit) use lift::z_feedrate_at as lift_z_feedrate_at;
