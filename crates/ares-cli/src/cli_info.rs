@@ -194,16 +194,7 @@ fn info_text(
         args.inputs.as_slice(),
         [path] if matches!(crate::input_extension(path).as_deref(), Some("obj" | "amf" | "drc"))
     );
-    let merge_inspect = all_stl(args)
-        || single_mesh
-        || (args.assemble
-            && args.inputs.len() > 1
-            && args.inputs.iter().all(|path| {
-                matches!(
-                    crate::input_extension(path).as_deref(),
-                    Some("stl" | "3mf" | "obj" | "amf")
-                )
-            }));
+    let merge_inspect = args.inputs.len() > 1 || single_mesh;
     if merge_inspect {
         let (mut project, _) = match presets.as_ref() {
             Some(presets) => {
