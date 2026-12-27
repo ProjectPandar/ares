@@ -44,9 +44,10 @@ pub(super) fn polygon(
         .expect("print group has a member")]
     .transform()
     .transform_point(Point3d::new(0.0, 0.0, 0.0));
+    let plate = plate_shift((plate_x, plate_y), scale);
     let shift = Point::new(
-        scale.scaled_delta(translation.x) as i64 + center.x() - scale.scaled_delta(plate_x) as i64,
-        scale.scaled_delta(translation.y) as i64 + center.y() - scale.scaled_delta(plate_y) as i64,
+        scale.scaled_delta(translation.x) as i64 + center.x() - plate.x(),
+        scale.scaled_delta(translation.y) as i64 + center.y() - plate.y(),
     );
     Ok(Polygon::new(
         bed.into_points()
@@ -54,4 +55,25 @@ pub(super) fn polygon(
             .map(|point| Point::new(point.x() - shift.x(), point.y() - shift.y()))
             .collect(),
     ))
+}
+
+fn plate_shift((plate_x, plate_y): (f64, f64), scale: CoordinateScale) -> Point {
+    Point::new(
+        scale.scaled_delta(plate_x) as i64,
+        scale.scaled_delta(plate_y) as i64,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plate_shift;
+    use crate::geometry::{CoordinateScale, Point};
+
+    #[test]
+    fn plate_shift_rounds_the_scaled_plate_offset() {
+        assert_eq!(
+            plate_shift((218.0 * 1.2, -218.0 * 1.2), CoordinateScale::Normal),
+            Point::new(261_600_000, -261_600_000)
+        );
+    }
 }
