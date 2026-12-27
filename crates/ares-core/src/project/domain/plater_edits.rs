@@ -179,19 +179,11 @@ impl Project {
         }
         self.replay_printable_auto_drop(edits);
         if let Some((x, y)) = &edits.wipe_tower {
-            let floats = |values: &[f64], keep: usize| {
-                let keep = if keep == 0 {
-                    values.len()
-                } else {
-                    keep.min(values.len())
-                };
-                OrcaFloats(values[..keep].iter().copied().map(OrcaFloat).collect())
-            };
+            let floats =
+                |values: &[f64]| OrcaFloats(values.iter().copied().map(OrcaFloat).collect());
             let print = &mut self.settings.project.print;
-            let keep_x = print.wipe_tower_x.0.len();
-            let keep_y = print.wipe_tower_y.0.len();
-            print.wipe_tower_x = floats(x, keep_x);
-            print.wipe_tower_y = floats(y, keep_y);
+            print.wipe_tower_x = floats(x);
+            print.wipe_tower_y = floats(y);
             for (key, values) in [("wipe_tower_x", x), ("wipe_tower_y", y)] {
                 let values = values
                     .iter()

@@ -188,6 +188,16 @@ impl PlaterSession {
         {
             return Ok(None);
         }
+        if self
+            .project
+            .documents()
+            .model_settings
+            .objects
+            .iter()
+            .any(|object| object.auto_drop.as_deref() == Some("1"))
+        {
+            return Ok(None);
+        }
         let (mut x, mut y) = self.tower_positions();
         let towers = Towers {
             plates: &self.plates,

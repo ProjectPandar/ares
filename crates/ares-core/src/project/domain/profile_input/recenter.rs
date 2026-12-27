@@ -210,19 +210,15 @@ fn shift_stored_plate_anchors(
             crate::project::pad_wipe_tower_positions(project, index + 1);
         }
         let raw = &mut project.documents.project_settings_raw;
-        let print = &mut project.settings.project.print;
-        for (axis, (key, positions)) in [
-            ("wipe_tower_x", &mut print.wipe_tower_x.0),
-            ("wipe_tower_y", &mut print.wipe_tower_y.0),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            positions[index].0 += offset[axis];
+        for (axis, key) in ["wipe_tower_x", "wipe_tower_y"].into_iter().enumerate() {
             if let Some(RawConfigValue::List(entries)) = raw.get_mut(key)
-                && index < entries.len()
+                && let Some(entry) = entries.get_mut(index)
             {
-                entries[index] = RawConfigValue::Text(positions[index].0.to_string());
+                let shifted = entry
+                    .token()
+                    .and_then(|token| token.parse::<f64>().ok())
+                    .map_or(0.0, |value| value + offset[axis]);
+                *entry = RawConfigValue::Text(shifted.to_string());
             }
         }
     }
@@ -238,17 +234,6 @@ fn translate_plate(project: &mut Project, offset: [f64; 2]) {
     ];
     let raw = &mut project.documents.project_settings_raw;
     shift_wipe_tower(raw, offset, defaults);
-    for (key, positions, delta) in [
-        ("wipe_tower_x", &mut print.wipe_tower_x.0, offset[0]),
-        ("wipe_tower_y", &mut print.wipe_tower_y.0, offset[1]),
-    ] {
-        if let Some(position) = positions.first_mut() {
-            position.0 += delta;
-            if !raw.contains_key(key) {
-                raw.insert_strings(key, &[position.0.to_string()]);
-            }
-        }
-    }
     crate::project::pad_wipe_tower_positions(project, 1);
 }
 
