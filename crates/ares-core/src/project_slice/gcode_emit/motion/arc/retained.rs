@@ -104,8 +104,8 @@ fn project_to_circle(
 }
 
 fn point_within_arc(arc: FittedArc, start: (f64, f64), point: (f64, f64)) -> bool {
-    let start_angle = (start.1 - arc.center.1).atan2(start.0 - arc.center.0);
-    let point_angle = (point.1 - arc.center.1).atan2(point.0 - arc.center.0);
+    let start_angle = crate::scalar_math::atan2_f64(start.1 - arc.center.1, start.0 - arc.center.0);
+    let point_angle = crate::scalar_math::atan2_f64(point.1 - arc.center.1, point.0 - arc.center.0);
     let mut delta = point_angle - start_angle;
     if delta > 0.0 && arc.clockwise {
         delta -= std::f64::consts::TAU;
@@ -121,8 +121,8 @@ fn point_within_arc(arc: FittedArc, start: (f64, f64), point: (f64, f64)) -> boo
 }
 
 fn update_arc_length(arc: &mut FittedArc, start: (f64, f64), end: (f64, f64)) -> bool {
-    let start_angle = (start.1 - arc.center.1).atan2(start.0 - arc.center.0);
-    let end_angle = (end.1 - arc.center.1).atan2(end.0 - arc.center.0);
+    let start_angle = crate::scalar_math::atan2_f64(start.1 - arc.center.1, start.0 - arc.center.0);
+    let end_angle = crate::scalar_math::atan2_f64(end.1 - arc.center.1, end.0 - arc.center.0);
     let sweep = if arc.clockwise {
         (start_angle - end_angle).rem_euclid(std::f64::consts::TAU)
     } else {
