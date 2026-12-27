@@ -50,6 +50,8 @@ fn slice_project(size: &str) {
         &filaments,
         "--orient",
         "0",
+        "--arrange",
+        "0",
     ];
     let native = root.join("native");
     fs::create_dir(&native).unwrap();
@@ -58,8 +60,6 @@ fn slice_project(size: &str) {
         shared
             .into_iter()
             .chain([
-                "--arrange",
-                "0",
                 "--slice",
                 "1",
                 "--outputdir",
