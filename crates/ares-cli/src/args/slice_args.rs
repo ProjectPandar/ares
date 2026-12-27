@@ -66,9 +66,13 @@ pub(crate) struct SliceArgs {
         default_value_t = false, action = clap::ArgAction::Set,
         overrides_with = "avoid_extrusion_cali_region", value_parser = action_bool)]
     pub(crate) avoid_extrusion_cali_region: bool,
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
+    #[arg(long = "clone-objects", allow_hyphen_values = true)]
+    clone_objects_raw: Vec<String>,
+    #[arg(skip)]
     pub(crate) clone_objects: Vec<i32>,
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
+    #[arg(long = "load-filament-ids", allow_hyphen_values = true)]
+    load_filament_ids_raw: Vec<String>,
+    #[arg(skip)]
     pub(crate) load_filament_ids: Vec<i32>,
     /// Resource root containing profiles/BBL/machine_full (default: resources beside the executable)
     #[arg(long)]
@@ -153,6 +157,13 @@ pub(crate) struct SliceArgs {
 }
 
 impl SliceArgs {
+    pub(crate) fn resolve_int_lists(&mut self) {
+        self.clone_objects =
+            super::cli_int_lists::parse_int_lists(&self.clone_objects_raw, "clone-objects");
+        self.load_filament_ids =
+            super::cli_int_lists::parse_int_lists(&self.load_filament_ids_raw, "load-filament-ids");
+    }
+
     pub(crate) fn input(&self) -> &Path {
         &self.inputs[0]
     }
@@ -184,7 +195,9 @@ impl super::DirectSliceArgs {
             align_to_y_axis: self.arrange.align_to_y_axis,
             allow_multicolor_oneplate: self.arrange.allow_multicolor_oneplate,
             avoid_extrusion_cali_region: self.arrange.avoid_extrusion_cali_region,
+            clone_objects_raw: Vec::new(),
             clone_objects: self.clone_objects,
+            load_filament_ids_raw: Vec::new(),
             load_filament_ids: self.load_filament_ids,
             resources_dir: None,
             dump_moves: None,

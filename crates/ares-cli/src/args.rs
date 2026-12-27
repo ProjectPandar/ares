@@ -1,6 +1,7 @@
 mod action_order;
 mod admission;
 mod booleans;
+mod cli_int_lists;
 pub(crate) mod parse_errors;
 mod points_groups;
 mod preset_lists;
@@ -60,12 +61,14 @@ pub(crate) fn parse() -> Cli {
     let matches = command_matches(command);
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
     cli.direct.actions = actions;
+    cli.direct.resolve_int_lists();
     // OrcaSlicer.cpp:8216-8217: resolve positional inputs in the invocation cwd
     // before actions, loading, or diagnostics inspect their paths.
     for input in &mut cli.direct.inputs {
         *input = crate::positional_warnings::resolve_input(input);
     }
     if let Some(Commands::Slice(args)) = &mut cli.command {
+        args.resolve_int_lists();
         for input in &mut args.inputs {
             *input = crate::positional_warnings::resolve_input(input);
         }
@@ -181,10 +184,14 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, allow_hyphen_values = true, overrides_with = "repetitions")]
     pub(crate) repetitions: Option<i32>,
     /// Skip direct STL instances matching these loaded object IDs.
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
+    #[arg(long = "skip-objects", allow_hyphen_values = true)]
+    skip_objects_raw: Vec<String>,
+    #[arg(skip)]
     pub(crate) skip_objects: Vec<i32>,
     /// One signed object count per STL input for direct slicing.
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
+    #[arg(long = "clone-objects", allow_hyphen_values = true)]
+    clone_objects_raw: Vec<String>,
+    #[arg(skip)]
     pub(crate) clone_objects: Vec<i32>,
     /// Data directory for slicing and export preset lookup.
     #[arg(long, allow_hyphen_values = true, value_parser = OsStringValueParser::new().map(PathBuf::from))]
@@ -251,7 +258,7 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, allow_hyphen_values = true)]
     pub(crate) mtcpp: Option<i32>,
     /// Maximum slicing time in seconds per direct STL plate (0 means unlimited).
-    #[arg(long, allow_hyphen_values = true)]
+    #[arg(long, allow_hyphen_values = true, value_parser = cli_int_lists::parse_int_scalar)]
     pub(crate) mstpp: Vec<i32>,
     /// Directory for plate_<n>.gcode and the slice result.
     #[arg(long, allow_hyphen_values = true)]
@@ -295,7 +302,9 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';', allow_hyphen_values = true)]
     pub(crate) load_filaments: Option<Vec<String>>,
     /// One signed filament slot per STL input. Positive slots are one-based.
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
+    #[arg(long = "load-filament-ids", allow_hyphen_values = true)]
+    load_filament_ids_raw: Vec<String>,
+    #[arg(skip)]
     pub(crate) load_filament_ids: Vec<i32>,
     /// One-based extruder assignments in filament order.
     #[arg(long, action = clap::ArgAction::Append, allow_hyphen_values = true)]
