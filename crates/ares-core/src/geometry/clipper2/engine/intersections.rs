@@ -4,6 +4,12 @@
 // See ../LICENSE-Boost-1.0 and ../SOURCE.md for pinned source authority.
 use super::*;
 
+pub(crate) enum ScanbeamIntersections {
+    NoneSkipped,
+    NoneCurrXValid,
+    Found,
+}
+
 impl ClipperBase {
     // clipper.engine.cpp:2382–2413, including its parallel-edge fallback.
     pub(crate) fn add_new_intersect_node(&mut self, first: usize, second: usize, top_y: i64) {
@@ -18,21 +24,28 @@ impl ClipperBase {
     }
 
     // clipper.engine.cpp:2416–2472, stable merge of the live SEL.
-    pub(crate) fn build_intersect_list(&mut self, top_y: i64) -> bool {
+    pub(crate) fn build_intersect_list(&mut self, top_y: i64) -> ScanbeamIntersections {
         let Some(first) = self.actives.get() else {
-            return false;
+            return ScanbeamIntersections::NoneSkipped;
         };
         if self.active_arena[first].next_in_ael.is_none() {
-            return false;
+            return ScanbeamIntersections::NoneSkipped;
         }
-        self.adjust_curr_x_and_copy_to_sel(top_y);
+        if !self.adjust_curr_x(top_y) {
+            return ScanbeamIntersections::NoneCurrXValid;
+        }
+        self.copy_ael_to_sel();
         while let Some(left) = self.sel.get() {
             if self.active_arena[left].jump.is_none() {
                 break;
             }
             self.merge_sel_pass(top_y);
         }
-        !self.intersect_nodes.is_empty()
+        if self.intersect_nodes.is_empty() {
+            ScanbeamIntersections::NoneCurrXValid
+        } else {
+            ScanbeamIntersections::Found
+        }
     }
 
     fn merge_sel_pass(&mut self, top_y: i64) {
