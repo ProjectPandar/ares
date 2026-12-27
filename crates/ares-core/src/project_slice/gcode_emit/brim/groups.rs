@@ -360,7 +360,7 @@ pub(super) fn model_mesh_bbox(
     object_index: usize,
     volume_ids: Option<&[usize]>,
 ) -> [f64; 3] {
-    let (source_index, transform_index) = traversal.objects[object_index]
+    let (source_index, _) = traversal.objects[object_index]
         .predecessor
         .predecessor
         .predecessor
@@ -368,7 +368,12 @@ pub(super) fn model_mesh_bbox(
         .object
         .identity();
     let object = &traversal.project.objects()[source_index];
-    let instance = object.instances()[transform_index].transform();
+    let instance = object
+        .instances()
+        .first()
+        .map_or(crate::Transform3d::IDENTITY, |instance| {
+            instance.transform()
+        });
     let mut min = [f64::INFINITY; 3];
     let mut max = [f64::NEG_INFINITY; 3];
     for (source_index, volume) in object.volumes().iter().enumerate() {
