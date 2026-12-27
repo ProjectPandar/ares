@@ -6,7 +6,7 @@ use super::super::arithmetic::to_string;
 use super::super::deferred::{Deferred, Operand};
 use super::super::functions::{InterpolateTableError, function, interpolate_table};
 use super::super::type_check;
-use super::{Parser, regex_is_match};
+use super::Parser;
 
 mod regex_replace;
 
@@ -246,7 +246,7 @@ impl Parser<'_> {
         match kind {
             PatternKind::Exact => Ok(text == pattern_text),
             PatternKind::DynamicRegex | PatternKind::LiteralRegex => {
-                regex_is_match(pattern_text, text.as_bytes()).map_err(|_| {
+                super::super::regex::is_full_match(pattern_text, text.as_bytes()).map_err(|_| {
                     self.fail((pattern.start, "Regular expression compilation failed"))
                 })
             }

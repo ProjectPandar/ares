@@ -4,11 +4,7 @@
 mod format;
 
 pub(super) fn compile(pattern: &str) -> Result<regex::bytes::Regex, regex::Error> {
-    regex::bytes::RegexBuilder::new(pattern)
-        .unicode(false)
-        .dot_matches_new_line(true)
-        .multi_line(true)
-        .build()
+    super::super::super::regex::compile(pattern)
 }
 
 pub(super) fn expand(
