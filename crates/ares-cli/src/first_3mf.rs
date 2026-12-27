@@ -229,6 +229,15 @@ pub(super) fn admit_direct(args: &mut DirectSliceArgs) -> Result<Admission, CliF
     let selection = args
         .selection
         .and_then(|selection| u32::try_from(selection).ok());
+    args.plate_to_slice = args
+        .selection
+        .filter(|&selection| selection > 0)
+        .filter(|_| {
+            admission
+                .project()
+                .is_some_and(CliPresetProject::is_bbl_family_3mf)
+        })
+        .unwrap_or(0);
     admission.load_inputs(
         &args.inputs,
         (selection, &report, Some(&mut args.diagnostics)),

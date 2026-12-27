@@ -177,6 +177,9 @@ pub(crate) struct DirectSliceArgs {
     /// Slice all plates (0) or the given one-based plate number.
     #[arg(long = "slice", allow_hyphen_values = true)]
     pub(crate) selection: Option<i32>,
+    /// Effective loader `plate_to_slice`; non-BBL inputs reset a positive selection to zero.
+    #[arg(skip)]
+    pub(crate) plate_to_slice: i32,
     /// Repeat the model COUNT times. Counts at or below 1 leave it unchanged.
     #[arg(long, allow_hyphen_values = true, overrides_with = "repetitions")]
     pub(crate) repetitions: Option<i32>,

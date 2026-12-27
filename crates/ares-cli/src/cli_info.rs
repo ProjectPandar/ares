@@ -3,6 +3,7 @@
 //! (`OrcaSlicer.cpp:6335-6340`, `Model.cpp:2564-2603`) and records success.
 
 mod log;
+mod preparation;
 mod saved_header;
 
 use std::{collections::BTreeMap, io, io::Write, path::Path};
@@ -161,20 +162,7 @@ fn info_text(
         )
     };
     let with_upward = |failure: CliFailure| failure.with_upward_report(upward_report.clone());
-    if let Some(selection) = args.selection
-        && let Some(CliModel::Saved(project) | CliModel::Plain(project, _)) = models.first_mut()
-    {
-        project
-            .prepare_cli_plate_scope(selection)
-            .map_err(|error| {
-                with_upward(slice_error_to_failure(
-                    error,
-                    &report,
-                    #[cfg(target_os = "linux")]
-                    0,
-                ))
-            })?;
-    }
+    preparation::scope_model(&mut models, args, &report, &upward_report)?;
     if let Some(CliModel::Saved(project)) = models.first_mut() {
         project.validate_loaded_config().map_err(|error| {
             crate::preset_sources::log_preset_option_failure(&error, Some(&mut args.diagnostics));
