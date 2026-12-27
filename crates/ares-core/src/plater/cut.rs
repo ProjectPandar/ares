@@ -304,6 +304,12 @@ impl PlaterSession {
                 "the cut must keep a result".into(),
             ));
         }
+        let removed = self
+            .project
+            .objects()
+            .get(object)
+            .ok_or_else(|| SliceError::InvalidInput(format!("there is no object {object}")))?
+            .id();
         self.check(object, instance)?;
         let object_id = self.project.allocate_object_id();
         let volume_id = self.project.next_volume_id();
@@ -312,7 +318,6 @@ impl PlaterSession {
             .get(object)
             .ok_or_else(|| SliceError::InvalidInput(format!("there is no object {object}")))?;
         let is_groove = matches!(output, CutOutput::Groove(_));
-        let removed = source.id();
         let first = objects.len() - 1;
         let replacements = source.cut(
             instance,
