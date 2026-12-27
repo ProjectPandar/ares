@@ -127,13 +127,20 @@ fn exported_plate_metadata(path: &Path) -> Vec<BTreeMap<String, Vec<String>>> {
     let mut reader = Reader::from_reader(xml.as_slice());
     let mut plates = Vec::new();
     let mut current: Option<BTreeMap<String, Vec<String>>> = None;
+    let mut in_instance = false;
     loop {
         match reader.read_event().unwrap() {
             Event::Start(start) if start.local_name().as_ref() == b"plate" => {
                 current = Some(BTreeMap::new());
             }
+            Event::Start(start) if start.local_name().as_ref() == b"model_instance" => {
+                in_instance = true;
+            }
+            Event::End(end) if end.local_name().as_ref() == b"model_instance" => {
+                in_instance = false;
+            }
             Event::Empty(start) | Event::Start(start)
-                if start.local_name().as_ref() == b"metadata" =>
+                if !in_instance && start.local_name().as_ref() == b"metadata" =>
             {
                 let Some(plate) = current.as_mut() else {
                     continue;
