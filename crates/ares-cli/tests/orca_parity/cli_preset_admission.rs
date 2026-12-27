@@ -206,6 +206,8 @@ fn broken_vendor_manifest_beside_a_system_file_reports_the_type_probe() {
 
 #[path = "cli_preset_admission/mixed_bundles.rs"]
 mod mixed_bundles;
+#[path = "cli_preset_admission/preset_json_reader.rs"]
+mod preset_json_reader;
 #[path = "cli_preset_admission/user_directory_hygiene.rs"]
 mod user_directory_hygiene;
 #[path = "cli_preset_admission/user_instantiation_false.rs"]
