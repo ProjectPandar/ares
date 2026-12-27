@@ -113,6 +113,7 @@ pub(super) fn slice_failure(
     {
         error = write_error;
     }
+    diagnostics.prepare_slicing_output_parent(directory, &mut error);
     diagnostics.project_slice_error(directory, plate, &error);
     #[cfg(target_os = "linux")]
     let detail = slicing::raw_validation_detail(&error, no_check);

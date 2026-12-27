@@ -72,7 +72,11 @@ pub(crate) use wipe_tower::{
 
 pub(in crate::project_slice) use emit_helpers::{format_processor_float, push_processor_float};
 
-fn slicing_error(traversal: &PreparedPostClassicTraversal, message: String) -> SliceError {
+fn slicing_error_with(
+    traversal: &PreparedPostClassicTraversal,
+    message: String,
+    export_started: bool,
+) -> SliceError {
     let process = &traversal.resolved.views.full.process;
     SliceError::Slicing {
         message,
@@ -80,12 +84,18 @@ fn slicing_error(traversal: &PreparedPostClassicTraversal, message: String) -> S
         layer_height: f64::from(process.object.layer_height.0 as f32),
         wall_loops: process.region.wall_loops.0,
         sparse_infill_density: f64::from(process.region.sparse_infill_density.0 as f32),
+        export_started,
     }
 }
 
+fn slicing_error(traversal: &PreparedPostClassicTraversal, message: String) -> SliceError {
+    slicing_error_with(traversal, message, true)
+}
+
 fn empty_print_error(traversal: &PreparedPostClassicTraversal) -> SliceError {
-    slicing_error(
+    slicing_error_with(
         traversal,
         "The print is empty. The model is not printable with current print settings.".to_owned(),
+        false,
     )
 }

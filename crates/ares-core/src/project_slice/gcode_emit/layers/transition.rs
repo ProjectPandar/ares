@@ -22,6 +22,9 @@ pub(in crate::project_slice::gcode_emit) struct Transition<'a> {
     /// suppresses the write.
     pub(in crate::project_slice::gcode_emit) bed_cache: &'a mut i32,
     pub(in crate::project_slice::gcode_emit) previous_boundary: Option<motion::OriginBoundary>,
+    pub(in crate::project_slice::gcode_emit) label_inventory:
+        &'a super::super::object::LabelInventory,
+    pub(in crate::project_slice::gcode_emit) incoming_label_id: Option<u32>,
 }
 
 /// `GCode.cpp:4664–4716`: write the between-object block and report whether
@@ -46,6 +49,16 @@ pub(in crate::project_slice::gcode_emit) fn emit(
     state.origin_boundary = transition.previous_boundary.clone();
     let changed_tool = state.extruders.active_id() != initial_extruder;
     if changed_tool {
+        let settings = &traversal.resolved.views.full;
+        if (state.tags.is_bbl() || settings.process.print.exclude_object.0)
+            && settings.printer.gcode.support_object_skip_flush.0
+            && let Some(label_id) = transition.incoming_label_id
+        {
+            state.filament_instances_code = transition
+                .label_inventory
+                .encode_skip_flush(std::iter::once(label_id))
+                .map_err(|error| super::super::slicing_error(traversal, error.message().into()))?;
+        }
         tool_transition::set_extruder(
             output,
             state,

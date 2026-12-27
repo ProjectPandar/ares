@@ -308,6 +308,7 @@ pub(crate) fn export_error(
         layer_height: plate.layer_height,
         wall_loops: plate.wall_loops,
         sparse_infill_density: plate.sparse_infill_density,
+        export_started: true,
     }
 }
 

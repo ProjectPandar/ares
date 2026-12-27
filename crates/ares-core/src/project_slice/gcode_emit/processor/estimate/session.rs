@@ -27,7 +27,6 @@ pub(in crate::project_slice::gcode_emit::processor) struct EstimateSession<'a> {
     pub(super) state: MotionState,
     pub(super) prepare_stage: bool,
     skip_end_gcode_delays: bool,
-    pub(super) saw_motion_command: bool,
     measure_g29_time: bool,
     g29_time_added: bool,
     pub(super) filaments: FilamentChange<'a>,
@@ -65,7 +64,6 @@ impl<'a> EstimateSession<'a> {
             ),
             prepare_stage: false,
             skip_end_gcode_delays: false,
-            saw_motion_command: false,
             measure_g29_time: false,
             g29_time_added: false,
             filaments: FilamentChange::new(config, machine_load_filament_time),
@@ -117,7 +115,6 @@ impl<'a> EstimateSession<'a> {
             filaments: &mut self.filaments,
             exclusion: &mut self.exclusion,
             g1_line_id: &mut self.g1_line_id,
-            saw_motion_command: &mut self.saw_motion_command,
             prepare_stage: self.prepare_stage,
             allow_pa_fast_bounds: self.allow_pa_fast_bounds,
             pa_bounds: &mut self.pa_bounds,
@@ -139,7 +136,6 @@ impl<'a> EstimateSession<'a> {
                 printable_area: &mut self.printable_area,
                 filaments: &mut self.filaments,
                 g1_line_id: self.g1_line_id,
-                saw_motion_command: self.saw_motion_command,
                 bbl_printer: self.limits.bbl_printer,
                 manual_filament_change: self.manual_filament_change,
                 prepare_stage: &mut self.prepare_stage,
@@ -172,14 +168,8 @@ impl<'a> EstimateSession<'a> {
         if let Some(wiping) = parsed.wiping {
             self.state.set_wiping(wiping);
         }
-        let role_prefix = if self.limits.bbl_printer {
-            "; FEATURE: "
-        } else {
-            ";TYPE:"
-        };
-        if let Some(role) = line.trim().strip_prefix(role_prefix) {
-            self.prepare_stage =
-                role == "Custom" && self.g1_line_id == 0 && !self.saw_motion_command;
+        if let Some(role) = super::fast_comment::role_tag(line, self.limits.bbl_printer) {
+            self.prepare_stage = role == "Custom" && self.g1_line_id == 0;
         }
         if line.trim() == "; MACHINE_END_GCODE_START" {
             self.skip_end_gcode_delays = true;

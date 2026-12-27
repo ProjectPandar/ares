@@ -187,6 +187,7 @@ fn validate_master_head(
             current,
             plate_index,
             "master_extruder_id out of range",
+            super::super::export_started(current),
         ));
     }
     if is_bbl

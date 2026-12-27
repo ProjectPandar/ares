@@ -24,6 +24,7 @@ pub(super) fn check(traversal: &PreparedPostClassicTraversal) -> Result<(), Slic
             settings,
             traversal.project.first_plate_id(),
             "std::bad_alloc",
+            super::tool_ordering::export_started(settings),
         ));
     }
     Ok(())

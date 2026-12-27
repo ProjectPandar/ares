@@ -1,5 +1,24 @@
 //! Source-cited rewrite parity cases, grouped without changing case bodies.
 
+#[path = "slice_error_output_parent.rs"]
+mod slice_error_output_parent;
+
+#[path = "filament_printer_option_fixture.rs"]
+mod filament_printer_option_fixture;
+
+#[path = "first_layer_lift_travel_speed.rs"]
+mod first_layer_lift_travel_speed;
+#[path = "mixed_sublayer_raw_z.rs"]
+mod mixed_sublayer_raw_z;
+#[path = "physical_extruder_map_hole.rs"]
+mod physical_extruder_map_hole;
+#[path = "type1_change_filament_fan_markers.rs"]
+mod type1_change_filament_fan_markers;
+#[path = "type1_prepare_time.rs"]
+mod type1_prepare_time;
+#[path = "used_mask_by_object_imex.rs"]
+mod used_mask_by_object_imex;
+
 #[path = "scarf_fitted_ramp_split.rs"]
 mod scarf_fitted_ramp_split;
 

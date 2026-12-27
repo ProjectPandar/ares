@@ -71,6 +71,7 @@ pub(crate) fn plate_failure(
                 error = write_error;
             }
         }
+        diagnostics.prepare_slicing_output_parent(directory, &mut error);
         diagnostics.project_slice_error(directory, plate, &error);
         #[cfg(target_os = "linux")]
         let detail = slicing::raw_validation_detail(&error, no_check);
@@ -143,5 +144,6 @@ pub(crate) fn stage_retained_gcode(
         layer_height: *layer_height,
         wall_loops: *wall_loops,
         sparse_infill_density: *sparse_infill_density,
+        export_started: true,
     })
 }

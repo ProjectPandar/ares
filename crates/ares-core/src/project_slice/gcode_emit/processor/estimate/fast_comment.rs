@@ -22,7 +22,6 @@ pub(super) struct FastNonMotionContext<'r, 'a> {
     pub(super) printable_area: &'r mut PrintableAreaTracker,
     pub(super) filaments: &'r mut FilamentChange<'a>,
     pub(super) g1_line_id: usize,
-    pub(super) saw_motion_command: bool,
     pub(super) bbl_printer: bool,
     pub(super) manual_filament_change: bool,
     pub(super) prepare_stage: &'r mut bool,
@@ -58,15 +57,9 @@ pub(super) fn try_record(index: usize, line: &str, ctx: &mut FastNonMotionContex
         if let Some(wiping) = parsed.wiping {
             ctx.state.set_wiping(wiping);
         }
-        let trimmed = line.trim();
-        let role_prefix = if ctx.bbl_printer {
-            "; FEATURE: "
-        } else {
-            ";TYPE:"
-        };
-        if let Some(role) = trimmed.strip_prefix(role_prefix) {
-            *ctx.prepare_stage = role == "Custom" && ctx.g1_line_id == 0 && !ctx.saw_motion_command;
-        } else if trimmed == "; MACHINE_END_GCODE_START" {
+        if let Some(role) = role_tag(line, ctx.bbl_printer) {
+            *ctx.prepare_stage = role == "Custom" && ctx.g1_line_id == 0;
+        } else if line.trim() == "; MACHINE_END_GCODE_START" {
             *ctx.skip_end_gcode_delays = true;
         }
         let line_start = [
@@ -105,4 +98,13 @@ pub(super) fn try_record(index: usize, line: &str, ctx: &mut FastNonMotionContex
         }
     }
     false
+}
+
+pub(super) fn role_tag(line: &str, bbl_printer: bool) -> Option<&str> {
+    let trimmed = line.trim();
+    if bbl_printer {
+        trimmed.strip_prefix("; FEATURE: ")
+    } else {
+        trimmed.strip_prefix(";TYPE:")
+    }
 }
