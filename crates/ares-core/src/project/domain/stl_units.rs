@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use super::{
-    Point3d, Project, ProjectMesh, ProjectVolume, Transform3d,
+    Point3d, Project, ProjectVolume, Transform3d,
     cli_transform::{cli_rotation_delta, cli_scale_factor},
     placement::rotate_volumes_and_recenter,
     shared_mesh::MeshPreparation,
@@ -281,35 +281,6 @@ impl ImportedStl {
             return None;
         }
         StlUnit::infer_from_solid_volume(self.solid_volume?)
-    }
-
-    /// Replace the volume mesh after export repair while keeping the loaded
-    /// volume offset and instance grounding (`OrcaSlicer.cpp:5246-5258`).
-    pub(crate) fn replace_volume_mesh(&mut self, vertices: &[[f32; 3]], faces: &[[usize; 3]]) {
-        let vertices = vertices
-            .iter()
-            .map(|point| {
-                Point3d::new(
-                    f64::from(point[0]),
-                    f64::from(point[1]),
-                    f64::from(point[2]),
-                )
-            })
-            .collect();
-        let triangles = faces
-            .iter()
-            .map(|face| {
-                face.map(|index| {
-                    u32::try_from(index).expect("STL export mesh vertex index fits in u32")
-                })
-            })
-            .collect();
-        self.volume.mesh = ProjectMesh::new(vertices, triangles, Vec::new());
-        self.volume.mesh_preparation = MeshPreparation::new(
-            &self.volume.mesh,
-            self.volume.transform,
-            self.volume.id as i32,
-        );
     }
 
     /// Scale the imported mesh and its offset, recording its source unit.

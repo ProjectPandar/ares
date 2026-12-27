@@ -19,72 +19,7 @@ pub fn export_stls_with_source_paths<'a>(
     orient: Option<crate::OrientationDiagnostic<'_>>,
 ) -> Result<Vec<StlExport>, SliceError> {
     let (inputs, source_paths) = split_paths(inputs);
-    export_models(
-        inputs,
-        &source_paths,
-        ExportFlags {
-            repair: false,
-            orient,
-        },
-        None,
-    )
-}
-
-/// Export STL, plain 3MF, OBJ, and AMF inputs with inferred unit conversion,
-/// using each input's resolved source path for empty-name fallback filenames.
-pub fn export_stls_with_unit_conversion_and_source_paths<'a>(
-    inputs: impl IntoIterator<Item = (&'a [u8], &'a str, &'a str)>,
-    repair: bool,
-    orient: Option<crate::OrientationDiagnostic<'_>>,
-) -> Result<Vec<StlExport>, SliceError> {
-    let overrides = crate::ConfigOverrides::default();
-    let presets = LoadSettingsRequest {
-        loaded_sources: None,
-        settings: &[],
-        filaments: &[],
-        overrides: &overrides,
-    };
-    let transforms: Vec<_> = repair
-        .then_some(crate::CliSavedProjectTransform::Repair)
-        .into_iter()
-        .chain([crate::CliSavedProjectTransform::ConvertUnit])
-        .collect();
-    export_stls_arranged_cli_with_source_paths(
-        inputs,
-        presets,
-        StlArrangeOptions {
-            orient,
-            allow_rotations: true,
-            align_to_y_axis: None,
-        },
-        (crate::CliArrangeMode::Disable, &[], &[]),
-        &transforms,
-    )
-}
-
-/// Export STL, plain 3MF, OBJ, and AMF inputs with the default arranged
-/// placement applied, using each input's resolved source path.
-pub fn export_stls_arranged_with_source_paths<'a>(
-    inputs: impl IntoIterator<Item = (&'a [u8], &'a str, &'a str)>,
-    presets: LoadSettingsRequest<'a>,
-    arrange: crate::CliArrangeMode,
-    options: StlArrangeOptions<'_>,
-) -> Result<Vec<StlExport>, SliceError> {
-    let (inputs, source_paths) = split_paths(inputs);
-    arranged::export_stls_arranged_inner(
-        inputs
-            .into_iter()
-            .map(|(bytes, filename)| arranged::ArrangedInput::Bytes { bytes, filename }),
-        &source_paths,
-        presets,
-        ArrangedExportOptions {
-            arrange,
-            orient: options.orient,
-            arrange_options: (options.allow_rotations, options.align_to_y_axis),
-            transforms: &[],
-        },
-        (&[], &[]),
-    )
+    export_models(inputs, &source_paths, ExportFlags { orient }, None)
 }
 
 /// Export CLI STL inputs with clone counts and filament slots applied before arrangement.
@@ -109,31 +44,6 @@ pub fn export_stls_arranged_cli_with_source_paths<'a>(
             transforms,
         },
         (clones, filament_ids),
-    )
-}
-
-/// Export STL, plain 3MF, OBJ, and AMF inputs with inferred unit conversion
-/// and the default arranged placement, using each input's resolved path.
-pub fn export_stls_arranged_with_unit_conversion_and_source_paths<'a>(
-    inputs: impl IntoIterator<Item = (&'a [u8], &'a str, &'a str)>,
-    presets: LoadSettingsRequest<'a>,
-    arrange: crate::CliArrangeMode,
-    options: StlArrangeOptions<'_>,
-) -> Result<Vec<StlExport>, SliceError> {
-    let (inputs, source_paths) = split_paths(inputs);
-    arranged::export_stls_arranged_inner(
-        inputs
-            .into_iter()
-            .map(|(bytes, filename)| arranged::ArrangedInput::Bytes { bytes, filename }),
-        &source_paths,
-        presets,
-        ArrangedExportOptions {
-            arrange,
-            orient: options.orient,
-            arrange_options: (options.allow_rotations, options.align_to_y_axis),
-            transforms: &[crate::CliSavedProjectTransform::ConvertUnit],
-        },
-        (&[], &[]),
     )
 }
 

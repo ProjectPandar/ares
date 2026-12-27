@@ -1,6 +1,9 @@
 use std::{fs, path::Path};
 
-use super::route_harness::{assert_equal_outputs, parity_fixture, run_ares, run_native};
+use super::route_harness::{
+    assert_equal_outputs, normalize_gcode, normalize_result_json, parity_fixture, preset_paths,
+    run_ares, run_native,
+};
 use crate::{
     case_support::export_3mf::{archive_members, compare_archive_members},
     runner::OrcaRunner,
@@ -99,4 +102,84 @@ fn repair_position_relative_to_assemble_export_matches_native() {
         &archive_members(&ares_3mf),
         &ares_3mf,
     );
+}
+
+#[test]
+fn repair_step_routes_keep_original_results() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let tmp = tempfile::Builder::new()
+        .prefix("repair-step-")
+        .tempdir()
+        .unwrap();
+    let step = tmp.path().join("cube.step");
+    fs::copy(parity_fixture("export-stl-direct/cube.step"), &step).unwrap();
+    let step = step.display().to_string();
+    for (label, flags) in [
+        ("info", &["--info"][..]),
+        ("stl", &["--export-stl"][..]),
+        ("3mf", &["--export-3mf", "out.3mf"][..]),
+    ] {
+        let root = tmp.path().join(label);
+        let (native_dir, ares_dir) = pair_dirs(&root);
+        let args: Vec<&str> = ["--repair"]
+            .into_iter()
+            .chain(flags.iter().copied())
+            .chain([step.as_str()])
+            .collect();
+        let native = run_native(&runner, &native_dir, &args);
+        let ares = run_ares(&ares_dir, None, &args);
+        assert_equal_outputs(label, &native, &ares);
+    }
+    let (settings, filament) = preset_paths();
+    for (label, rotate) in [("plain", None), ("rotate", Some("30"))] {
+        let root = tmp.path().join(label);
+        let (plain_dir, repair_dir) = pair_dirs(&root);
+        let run = |dir: &Path, repair: bool| {
+            let mut args = vec!["--slice", "0"];
+            if let Some(degrees) = rotate {
+                args.extend(["--rotate", degrees]);
+            }
+            args.extend([
+                "--load-settings",
+                settings.as_str(),
+                "--load-filaments",
+                filament.as_str(),
+            ]);
+            if repair {
+                args.push("--repair");
+            }
+            args.push(step.as_str());
+            run_ares(dir, None, &args)
+        };
+        let plain = run(&plain_dir, false);
+        let repair = run(&repair_dir, true);
+        assert_eq!(repair.code, Some(0), "{label}: {}", repair.stderr);
+        assert_eq!(plain.code, repair.code, "{label}: exit");
+        assert_eq!(plain.stdout, repair.stdout, "{label}: stdout");
+        assert_eq!(plain.stderr, repair.stderr, "{label}: stderr");
+        assert_eq!(
+            plain.files.keys().collect::<Vec<_>>(),
+            repair.files.keys().collect::<Vec<_>>()
+        );
+        for (name, expected) in &plain.files {
+            let actual = &repair.files[name];
+            if name == "result.json" {
+                assert_eq!(
+                    normalize_result_json(actual),
+                    normalize_result_json(expected),
+                    "{label}: result.json"
+                );
+            } else if name.ends_with(".gcode") {
+                assert_eq!(
+                    normalize_gcode(actual),
+                    normalize_gcode(expected),
+                    "{label}: gcode"
+                );
+            } else {
+                assert_eq!(actual, expected, "{label}: {name}");
+            }
+        }
+    }
 }
