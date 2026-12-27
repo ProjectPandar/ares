@@ -272,6 +272,7 @@ pub(super) async fn run_direct(
                     args.arrange.disabled(),
                     args.arrange.allow_rotations,
                     args.arrange.allow_multicolor_oneplate,
+                    args.arrange.align_to_y_axis,
                 ),
             ),
         )

@@ -1,7 +1,7 @@
 use crate::SliceError;
 
-/// Requested, disabled, rotations and multicolor plates.
-pub(super) type ArrangeFlags = (bool, bool, bool, Option<bool>);
+/// Requested, disabled, rotations, multicolor plates, and Y-axis alignment.
+pub(super) type ArrangeFlags = (bool, bool, bool, Option<bool>, Option<bool>);
 
 pub(super) fn refusal(option: &str) -> SliceError {
     SliceError::InvalidInput(format!("unsupported 3MF export option {option}"))
@@ -60,8 +60,7 @@ pub(super) fn apply(
     if arrange.0 {
         project = crate::plater::arrange_cli_saved_project(
             project,
-            arrange.2,
-            arrange.3,
+            (arrange.2, arrange.3, arrange.4),
             Some(preparation),
         )?;
     }

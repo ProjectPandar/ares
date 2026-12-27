@@ -252,8 +252,7 @@ pub(super) fn arrange_profile_loaded(
             Ok((
                 crate::plater::arrange_cli_saved_project(
                     loaded,
-                    allow_rotations,
-                    None,
+                    (allow_rotations, None, align_to_y_axis),
                     Some((preparation, project.overrides)),
                 )?,
                 false,

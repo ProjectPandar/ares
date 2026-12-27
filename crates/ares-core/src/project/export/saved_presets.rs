@@ -147,7 +147,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 refresh_options.0,
                 refresh_options.1,
                 None,
-                (false, false, false, None),
+                (false, false, false, None, None),
             ),
         )
     }
@@ -228,7 +228,7 @@ impl<'a> CliUnsliced3mf<'a> {
             allow_rotations: arrange.2,
             arrange_forced: arrange.0,
             arrange_disabled: arrange.1,
-            align_to_y_axis: None,
+            align_to_y_axis: arrange.4,
             allow_multicolor_oneplate: arrange.3,
             orient,
             repair: self.repair,

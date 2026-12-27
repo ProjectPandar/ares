@@ -174,8 +174,7 @@ pub fn export_cli_assemble_3mf(
             } else {
                 crate::plater::arrange_cli_saved_project(
                     project,
-                    req.allow_rotations,
-                    None,
+                    (req.allow_rotations, None, req.align_to_y_axis),
                     Some((&preparation, req.overrides)),
                 )?
             };

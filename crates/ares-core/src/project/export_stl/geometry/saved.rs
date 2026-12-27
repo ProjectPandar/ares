@@ -90,8 +90,11 @@ pub(crate) fn saved_export_from_project(
         )?;
         project = crate::plater::arrange_cli_saved_project(
             project,
-            options.allow_rotations,
-            options.allow_multicolor_oneplate,
+            (
+                options.allow_rotations,
+                options.allow_multicolor_oneplate,
+                None,
+            ),
             Some((&preparation, &overrides)),
         )?;
     }

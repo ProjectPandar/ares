@@ -226,8 +226,7 @@ fn build_inspect_project(
         if saved_first {
             project = crate::plater::arrange_cli_saved_project(
                 project,
-                options.allow_rotations,
-                None,
+                (options.allow_rotations, None, options.align_to_y_axis),
                 Some((&preparation, overrides)),
             )?;
         } else {
