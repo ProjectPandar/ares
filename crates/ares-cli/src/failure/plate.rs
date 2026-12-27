@@ -59,7 +59,12 @@ pub(crate) fn plate_failure(
     };
     // OrcaSlicer.cpp:7114,7134–7156: these exits come before the plate's warnings are
     // recorded, or `check_direct` already attached the recorded ones.
-    if refused.is_some() || matches!(error, SliceError::EmptyFirstLayers { .. }) {
+    if refused.is_some()
+        || matches!(
+            error,
+            SliceError::EmptyFirstLayers { .. } | SliceError::WipeTowerOutsidePrintableArea { .. }
+        )
+    {
         report.warnings.clear();
     }
     let failure = refused.unwrap_or_else(|| {
