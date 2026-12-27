@@ -39,6 +39,8 @@ mod nonfinite_support;
 mod open_retained;
 #[path = "export_stl/orient_repair.rs"]
 mod orient_repair;
+#[path = "export_stl/output_directory.rs"]
+mod output_directory;
 #[path = "export_stl/plain_arranged.rs"]
 mod plain_arranged;
 #[path = "export_stl/plain_arranged_convert_unit.rs"]
@@ -186,11 +188,7 @@ fn cli_stl_export_rejects_deferred_actions_geometry_and_write_errors() {
             2,
             "unexpected argument '--export-3mf'",
         ),
-        (
-            &["--export-stls", "not-dir", "Valid.stl"][..],
-            245,
-            "Failed exporting STL files.",
-        ),
+        (&["--export-stls", "not-dir", "Valid.stl"][..], 0, ""),
         (&["--export-stl", "Missing.stl"][..], 253, "No such file:"),
     ] {
         let output = ares_command(dir.path()).args(args).output().unwrap();
