@@ -80,23 +80,22 @@ fn generate_with_mode(
         polygons.extend(holes);
         polygons
     };
+    let scaled_f32 = |value: f64| scale.checked_scale_f32(value as f32).unwrap();
     let config = RawWallToolPathConfig {
         outer_spacing: spacing,
         inner_spacing: spacing,
         inset_count: loops_count,
         outer_wall_inset: 0,
         layer_height,
-        min_bead_width: scale.checked_scale(0.85 * minimum_nozzle_diameter).unwrap(),
-        min_feature_size: scale.checked_scale(0.25 * minimum_nozzle_diameter).unwrap(),
-        transition_length: scale
-            .checked_scale(if standard {
-                minimum_nozzle_diameter
-            } else {
-                0.4
-            })
-            .unwrap(),
+        min_bead_width: scaled_f32(0.85 * minimum_nozzle_diameter),
+        min_feature_size: scaled_f32(0.25 * minimum_nozzle_diameter),
+        transition_length: scaled_f32(if standard {
+            minimum_nozzle_diameter
+        } else {
+            0.4
+        }),
         transitioning_angle: f64::from((std::f32::consts::PI * 10.0_f32) / 180.0_f32),
-        transition_filter_deviation: scale.checked_scale(0.25 * minimum_nozzle_diameter).unwrap(),
+        transition_filter_deviation: scaled_f32(0.25 * minimum_nozzle_diameter),
         wall_distribution_count: 1,
         // Explicit common WallToolPaths default; upstream fill constructors
         // leave this field unset (ARD-0069's initialized reference convention).

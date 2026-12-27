@@ -1,14 +1,24 @@
+use std::io::Write;
+
 use super::{
     EmitState, arc,
     features::{PathProperties, feature_comment_line_end, feature_description, is_bridge_feature},
 };
 
-pub(super) fn push_feature_comment(output: &mut Vec<u8>, gcode_comments: bool, feature: &str) {
+pub(super) fn push_flow_comment(
+    output: &mut Vec<u8>,
+    gcode_comments: bool,
+    feature: &str,
+    safc: Option<(f64, f64)>,
+) {
     if gcode_comments {
         output.extend_from_slice(b" ; ");
         output.extend_from_slice(feature_description(feature).as_bytes());
         if is_bridge_feature(feature) {
             output.extend_from_slice(b" (bridge)");
+        }
+        if let Some((old_e, length)) = safc {
+            let _ = write!(output, " | Old Flow Value: {old_e:.5} Length: {length:.5}");
         }
     }
 }
@@ -18,6 +28,7 @@ pub(super) struct XyzEmission<'a> {
     pub(super) z: f64,
     pub(super) delta: f64,
     pub(super) properties: PathProperties<'a>,
+    pub(super) safc_comment: Option<(f64, f64)>,
 }
 
 /// `GCodeWriter.cpp:975-1000::extrude_to_xyz`, with extrusion enabled.
@@ -31,6 +42,7 @@ pub(super) fn extrude_to_xyz(
         z,
         delta,
         properties,
+        safc_comment,
     } = command;
     // GCodeWriter.cpp:1423–1427 tests whether Z changed at export precision.
     let precision = state.precision();
@@ -48,12 +60,23 @@ pub(super) fn extrude_to_xyz(
         precision,
     );
     pos = write_e_at(&mut buf, pos, state, value);
-    let tail = feature_comment_line_end(
-        state.options.gcode_comments,
-        properties.description_feature(),
-    );
-    buf[pos..pos + tail.len()].copy_from_slice(tail);
-    output.extend_from_slice(&buf[..pos + tail.len()]);
+    if safc_comment.is_some() {
+        output.extend_from_slice(&buf[..pos]);
+        push_flow_comment(
+            output,
+            state.options.gcode_comments,
+            properties.description_feature(),
+            safc_comment,
+        );
+        output.push(b'\n');
+    } else {
+        let tail = feature_comment_line_end(
+            state.options.gcode_comments,
+            properties.description_feature(),
+        );
+        buf[pos..pos + tail.len()].copy_from_slice(tail);
+        output.extend_from_slice(&buf[..pos + tail.len()]);
+    }
     state.x = end.x;
     state.y = end.y;
     // `m_pos = point`: raw position advances even with an omitted Z word.
@@ -89,12 +112,14 @@ pub(super) fn linear_segment(
     properties: PathProperties<'_>,
     state: &mut EmitState,
 ) {
-    let extrusion = for_length(
+    let raw_e = for_length(
         length,
         effective_flow_at_emission(properties, state),
         state.options.filament_flow_ratio,
         state.options.filament_area,
-    ) * small_area_multiplier(state, properties.feature, uncut_length);
+    );
+    let (extrusion, safc_comment) =
+        apply_small_area_flow(state, properties.feature, (uncut_length, length), raw_e);
     let mut buf = [0_u8; 160];
     buf[..3].copy_from_slice(b"G1 ");
     let mut pos = state.write_xy_words_at((&mut buf, 3), (end.x, end.y), None, state.precision());
@@ -102,18 +127,45 @@ pub(super) fn linear_segment(
         let extrusion = coordinate(state, extrusion);
         pos = write_e_at(&mut buf, pos, state, extrusion);
     }
-    let tail = feature_comment_line_end(
-        state.options.gcode_comments,
-        properties.description_feature(),
-    );
-    buf[pos..pos + tail.len()].copy_from_slice(tail);
-    output.extend_from_slice(&buf[..pos + tail.len()]);
+    if safc_comment.is_some() {
+        output.extend_from_slice(&buf[..pos]);
+        push_flow_comment(
+            output,
+            state.options.gcode_comments,
+            properties.description_feature(),
+            safc_comment,
+        );
+        output.push(b'\n');
+    } else {
+        let tail = feature_comment_line_end(
+            state.options.gcode_comments,
+            properties.description_feature(),
+        );
+        buf[pos..pos + tail.len()].copy_from_slice(tail);
+        output.extend_from_slice(&buf[..pos + tail.len()]);
+    }
     state.x = end.x;
     state.y = end.y;
     state.wipe_start = Some(end);
 }
 
-pub(super) fn small_area_multiplier(state: &EmitState, feature: &str, length: f64) -> f64 {
+/// `GCode.cpp:10074-10080,10136-10142,10160-10166,10284-10290`: apply SAFC and
+/// return `(modified_e, Some((old_e, comment_length)))` when verbose comments
+/// are enabled and flow changed.
+#[inline]
+pub(super) fn apply_small_area_flow(
+    state: &EmitState,
+    feature: &str,
+    (curve_length, comment_length): (f64, f64),
+    raw_e: f64,
+) -> (f64, Option<(f64, f64)>) {
+    let modified = raw_e * small_area_multiplier(state, feature, curve_length);
+    let comment = (state.options.gcode_comments && raw_e > 0.0 && raw_e != modified)
+        .then_some((raw_e, comment_length));
+    (modified, comment)
+}
+
+fn small_area_multiplier(state: &EmitState, feature: &str, length: f64) -> f64 {
     if !state
         .small_area_gate
         .needs(feature, state.path_on_first_layer())

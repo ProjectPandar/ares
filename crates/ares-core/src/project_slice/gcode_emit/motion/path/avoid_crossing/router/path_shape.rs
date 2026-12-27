@@ -12,9 +12,9 @@ pub(super) fn shortest_direction_is_forward(
 ) -> bool {
     let contour = boundary.contour(first.contour);
     let lengths = boundary.lengths(first.contour);
-    let total = *lengths.last().expect("closed contour") as f32;
-    let mut dist_first = first.distance as f32;
-    let mut dist_second = second.distance as f32;
+    let total = *lengths.last().expect("closed contour");
+    let mut dist_first = first.distance;
+    let mut dist_second = second.distance;
     let mut reversed = false;
     if dist_first > dist_second {
         std::mem::swap(&mut dist_first, &mut dist_second);
