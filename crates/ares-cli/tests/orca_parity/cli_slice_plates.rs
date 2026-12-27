@@ -36,8 +36,12 @@ mod filament_slots;
 mod gap_fill_threshold;
 #[path = "cli_slice_plates/h2d_shared_recenter.rs"]
 mod h2d_shared_recenter;
+#[path = "cli_slice_plates/ignored_plate_json.rs"]
+mod ignored_plate_json;
 #[path = "cli_slice_plates/invalid_plate.rs"]
 mod invalid_plate;
+#[path = "cli_slice_plates/legacy_string_placeholder.rs"]
+mod legacy_string_placeholder;
 #[path = "cli_slice_plates/mixed_filament_collision.rs"]
 mod mixed_filament_collision;
 #[path = "cli_slice_plates/mixed_gradient_curve.rs"]
@@ -52,6 +56,8 @@ mod partial_volume;
 mod plain_slice;
 #[path = "cli_slice_plates/plain_volume.rs"]
 mod plain_volume;
+#[path = "cli_slice_plates/plate_json_wipe_tower_id.rs"]
+mod plate_json_wipe_tower_id;
 #[path = "cli_slice_plates/process_replacement.rs"]
 mod process_replacement;
 #[path = "cli_slice_plates/saved_time_limit.rs"]
@@ -62,12 +68,16 @@ mod saved_transforms;
 mod selected_triangle_limit;
 #[path = "cli_slice_plates/sequential_arrange.rs"]
 mod sequential_arrange;
+#[path = "cli_slice_plates/skip_objects_result.rs"]
+mod skip_objects_result;
 #[path = "cli_slice_plates/stock_presets.rs"]
 mod stock_presets;
 #[path = "cli_slice_plates/stock_presets_ordered.rs"]
 mod stock_presets_ordered;
 #[path = "cli_slice_plates/thumbnails_override.rs"]
 mod thumbnails_override;
+#[path = "cli_slice_plates/tree_support_plate_origin.rs"]
+mod tree_support_plate_origin;
 #[path = "cli_slice_plates/triangle_limit.rs"]
 mod triangle_limit;
 #[path = "cli_slice_plates/validation_diagnostics.rs"]
