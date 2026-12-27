@@ -63,12 +63,11 @@ fn fill_surface_with_overlap_removal(
 ) -> Result<Vec<Polyline>, ClipperError> {
     debug_assert!(!sweeps.is_empty());
     let reference = params.reference;
-    // Upstream `ExPolygonWithOffset(surface, 0, float(scale_(...)))` — the
-    // ctor's coord_t parameter TRUNCATES the scaled expansion before the
-    // offset (the contracted path passes float directly and does NOT
-    // truncate — verified empirically both ways).
-    let expansion_scaled = ((params.overlap + 0.5 * f64::from(params.multiline) * params.spacing)
-        / scale.factor()) as i64;
+    // Upstream `ExPolygonWithOffset(surface, 0, float(scale_(...)))`: the
+    // explicit float cast narrows the scaled expansion before the ctor's
+    // coord_t parameter truncates it (the contraction passes float directly).
+    let expansion_scaled = (((params.overlap + 0.5 * f64::from(params.multiline) * params.spacing)
+        / scale.factor()) as f32) as i64;
     let expanded = offset_expolygon(surface, expansion_scaled as f32, JoinType::Miter, 3.0)?;
     if expanded.is_empty() {
         return Ok(Vec::new());
