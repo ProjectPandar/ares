@@ -91,8 +91,17 @@ pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, S
             true
         }
     });
+    let mut derived_support_style = false;
+    let mut derived_is_infill_first = false;
     let mut legacy_fields = std::collections::BTreeMap::new();
     for (key, value) in fields {
+        if let crate::project::raw_settings::RawConfigValue::Text(text) = &value {
+            if key == "support_type" && text == "hybrid(auto)" {
+                derived_support_style = true;
+            } else if crate::options::legacy::handle_legacy_derived(&key, text).is_some() {
+                derived_is_infill_first = true;
+            }
+        }
         if let Some((key, value)) = legacy_preset_field((key, value)) {
             legacy_fields.insert(key, value);
         }
@@ -100,6 +109,20 @@ pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, S
     let mut fields = legacy_fields;
     let substitutions =
         crate::options::json_deserialize::normalize_unknown_wire_substitutions(&mut fields);
+    // Config.cpp:990-1005,1066-1076: post-loop legacy derivations override any
+    // explicit `support_style` / `is_infill_first` in the same JSON document.
+    if derived_support_style {
+        fields.insert(
+            "support_style".to_owned(),
+            crate::project::raw_settings::RawConfigValue::Text("tree_hybrid".to_owned()),
+        );
+    }
+    if derived_is_infill_first {
+        fields.insert(
+            "is_infill_first".to_owned(),
+            crate::project::raw_settings::RawConfigValue::Text("1".to_owned()),
+        );
+    }
     if let Some(reason) = thumbnail_error(&fields) {
         return Err(reason);
     }
