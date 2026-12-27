@@ -47,7 +47,6 @@ impl Deref for ProjectedPrintObject {
 
 pub(super) fn prepare_projected_objects(
     source_objects: &[ProjectObject],
-    _resolved_objects: &[ResolvedProjectObject],
     planned_objects: Vec<PlannedPrintObject>,
 ) -> Result<Vec<ProjectedPrintObject>, SliceError> {
     Ok(planned_objects

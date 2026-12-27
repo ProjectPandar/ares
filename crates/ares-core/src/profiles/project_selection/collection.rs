@@ -370,7 +370,7 @@ impl Collection {
         };
         Ok(PresetCollectionState {
             outcome,
-            selected: selected.clone(),
+            selected,
             edited,
             dirty,
             modified,

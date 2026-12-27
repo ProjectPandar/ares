@@ -6,6 +6,7 @@ import type {
   ScaleEdit,
   Scene,
   SceneObject,
+  WipeTowerNotice,
 } from "@ares-slicer/wasm";
 import type { InstanceRef } from "../viewport/instanceDrag";
 import { setSliceResult } from "./actions";
@@ -39,6 +40,23 @@ export async function selectPlate(index: number) {
  */
 let nextWipeTowerNoticeId = 0;
 
+/** NotificationManager::activate_existing: the same text replaces the notice still shown. */
+function mergeWipeTowerNotices(
+  current: readonly (WipeTowerNotice & { id: number })[],
+  incoming: readonly WipeTowerNotice[],
+) {
+  const notices = [...current];
+  for (const notice of incoming) {
+    const index = notices.findIndex((item) => item.text === notice.text);
+    if (index === -1) {
+      notices.push({ ...notice, id: ++nextWipeTowerNoticeId });
+    } else {
+      notices[index] = { ...notice, id: notices[index].id };
+    }
+  }
+  return notices;
+}
+
 export function applyLayout(
   layout: PlaterLayout,
   currentPlate: number,
@@ -71,12 +89,7 @@ export function applyLayout(
     currentPlate,
     ...(layout.spiralVaseNotices?.length ? { spiralVasePrompt: layout.spiralVaseNotices } : {}),
     ...(layout.wipeTowerNotices?.length
-      ? {
-          wipeTowerNotices: [
-            ...wipeTowerNotices,
-            ...layout.wipeTowerNotices.map((notice) => ({ ...notice, id: ++nextWipeTowerNoticeId })),
-          ],
-        }
+      ? { wipeTowerNotices: mergeWipeTowerNotices(wipeTowerNotices, layout.wipeTowerNotices) }
       : {}),
     ...invalidatedSlices(slice),
   }));
