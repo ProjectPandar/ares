@@ -6,7 +6,9 @@ use super::super::arithmetic::to_string;
 use super::super::deferred::{Deferred, Operand};
 use super::super::functions::{InterpolateTableError, function, interpolate_table};
 use super::super::type_check;
-use super::{Parser, regex_is_match};
+use super::Parser;
+
+mod regex_replace;
 
 #[derive(Clone, Copy)]
 enum PatternKind {
@@ -97,18 +99,24 @@ impl Parser<'_> {
     fn regex_replace(&mut self) -> Result<Operand, String> {
         let subject = self.parse_or()?;
         if !self.take(Token::Comma) {
-            return Err("expected comma in function".to_owned());
+            return Err(self.expect_message("Expecting tag literal-char"));
         }
         let pattern_offset = self.offsets.get(self.index).copied().unwrap_or(0);
-        let Some(Token::PatternRegex(pattern)) = self.next() else {
-            return Err(self.expect("regular_expression"));
+        let pattern = match self.peek() {
+            Some(Token::PatternRegex(_)) => {
+                let Some(Token::PatternRegex(pattern)) = self.next() else {
+                    unreachable!("peeked PatternRegex token")
+                };
+                pattern
+            }
+            _ => return Err(self.expect_message("Expecting a regular expression.")),
         };
         if !self.take(Token::Comma) {
-            return Err("expected comma in function".to_owned());
+            return Err(self.expect_message("Expecting tag literal-char"));
         }
         let replacement = self.parse_or()?;
         if !self.take(Token::Right) {
-            return Err("expected closing parenthesis".to_owned());
+            return Err(self.expect_message("Expecting tag literal-char"));
         }
         if self.suppressed > 0 {
             return Ok(Operand::plain(Value::Bool(false), subject.start));
@@ -120,15 +128,14 @@ impl Parser<'_> {
                 "regex_replace() first parameter must be a string.",
             )));
         };
-        let regex = regex::Regex::new(&pattern)
+        let regex = regex_replace::compile(&pattern)
             .map_err(|_| self.fail((pattern_offset, "Regular expression compilation failed")))?;
         let replacement_text = to_string(&replacement.value);
-        let result = regex
-            .replace_all(text, |captures: &regex::Captures<'_>| {
-                expand_regex_replacement(text, captures, &replacement_text)
-            })
-            .into_owned();
-        let value = Value::String(result);
+        let subject_bytes = text.as_bytes();
+        let result = regex.replace_all(subject_bytes, |captures: &regex::bytes::Captures<'_>| {
+            regex_replace::expand(subject_bytes, captures, &replacement_text)
+        });
+        let value = Value::String(String::from_utf8_lossy(&result).into_owned());
         let deferred = Deferred::of(&value);
         Ok(Operand {
             value,
@@ -245,7 +252,7 @@ impl Parser<'_> {
         match kind {
             PatternKind::Exact => Ok(text == pattern_text),
             PatternKind::DynamicRegex | PatternKind::LiteralRegex => {
-                regex_is_match(pattern_text, text.as_bytes()).map_err(|_| {
+                super::super::regex::is_full_match(pattern_text, text.as_bytes()).map_err(|_| {
                     self.fail((pattern.start, "Regular expression compilation failed"))
                 })
             }
@@ -292,83 +299,4 @@ impl Parser<'_> {
         self.scalar_failure = Some((self.offsets[token], message));
         Err(message.to_owned())
     }
-}
-
-/// Boost `regex_replace` `format_default` expansion (`$$`, `$&`, `$0`, `` $` ``,
-/// `$'`, `$n`/`$nn`, `${n}`) used by `PlaceholderParser.cpp:795`.
-fn expand_regex_replacement(
-    subject: &str,
-    captures: &regex::Captures<'_>,
-    replacement: &str,
-) -> String {
-    let mut out = String::with_capacity(replacement.len());
-    let mut rest = replacement;
-    while let Some(pos) = rest.find('$') {
-        out.push_str(&rest[..pos]);
-        rest = &rest[pos + 1..];
-        let Some(next) = rest.as_bytes().first().copied() else {
-            out.push('$');
-            break;
-        };
-        match next {
-            b'$' => {
-                out.push('$');
-                rest = &rest[1..];
-            }
-            b'&' => {
-                if let Some(m) = captures.get(0) {
-                    out.push_str(m.as_str());
-                }
-                rest = &rest[1..];
-            }
-            b'`' => {
-                if let Some(m) = captures.get(0) {
-                    out.push_str(&subject[..m.start()]);
-                }
-                rest = &rest[1..];
-            }
-            b'\'' => {
-                if let Some(m) = captures.get(0) {
-                    out.push_str(&subject[m.end()..]);
-                }
-                rest = &rest[1..];
-            }
-            b'{' => rest = expand_braced_capture(rest, captures, &mut out),
-            b'0'..=b'9' => {
-                let two = rest
-                    .get(..2)
-                    .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
-                    .and_then(|s| s.parse::<usize>().ok());
-                let (idx, consumed) = match two {
-                    Some(n) if n > 0 && n < captures.len() => (n, 2),
-                    _ => (usize::from(next - b'0'), 1),
-                };
-                if let Some(m) = captures.get(idx) {
-                    out.push_str(m.as_str());
-                }
-                rest = &rest[consumed..];
-            }
-            _ => out.push('$'),
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
-fn expand_braced_capture<'a>(
-    rest: &'a str,
-    captures: &regex::Captures<'_>,
-    out: &mut String,
-) -> &'a str {
-    let digits_len = rest[1..].bytes().take_while(u8::is_ascii_digit).count();
-    if digits_len == 0 || rest.as_bytes().get(1 + digits_len) != Some(&b'}') {
-        out.push('$');
-        return rest;
-    }
-    if let Ok(idx) = rest[1..1 + digits_len].parse::<usize>()
-        && let Some(m) = captures.get(idx)
-    {
-        out.push_str(m.as_str());
-    }
-    &rest[2 + digits_len..]
 }

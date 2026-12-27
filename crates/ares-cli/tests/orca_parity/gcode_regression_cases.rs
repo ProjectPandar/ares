@@ -259,5 +259,25 @@ mod processor_nonfinite_motion;
 
 #[path = "brim_filament_override.rs"]
 mod brim_filament_override;
+#[path = "placeholder_brace_literals.rs"]
+mod placeholder_brace_literals;
 #[path = "tool_change_override_wiping.rs"]
 mod tool_change_override_wiping;
+
+#[path = "placeholder_string_escapes.rs"]
+mod placeholder_string_escapes;
+
+#[path = "placeholder_regex_replace_boost.rs"]
+mod placeholder_regex_replace_boost;
+
+#[path = "placeholder_regex_replace_formatter.rs"]
+mod placeholder_regex_replace_formatter;
+
+#[path = "placeholder_regex_match_semantics.rs"]
+mod placeholder_regex_match_semantics;
+
+#[path = "placeholder_regex_replace_errors.rs"]
+mod placeholder_regex_replace_errors;
+
+#[path = "placeholder_regex_engine_differences.rs"]
+mod placeholder_regex_engine_differences;

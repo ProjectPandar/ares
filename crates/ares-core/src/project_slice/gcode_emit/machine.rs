@@ -301,15 +301,10 @@ pub(super) fn append_start(
     let custom = super::tags::Tags::of(traversal).custom() + "\n";
     output.extend_from_slice(custom.as_bytes());
     temperature::append_chamber_startup(output, traversal, &rendered, state.extruders.ids());
-    // `GCodeOutputStream::writeln` (`GCode.cpp:6266-6270`) writes nothing for
+    // `GCodeOutputStream::writeln` (`GCode.cpp:9123-9126`) writes nothing for
     // an empty rendered template and otherwise appends exactly one newline.
     for gcode in [mode_gcode, &rendered] {
-        if !gcode.is_empty() {
-            output.extend_from_slice(gcode.as_bytes());
-            if !gcode.ends_with('\n') {
-                output.push(b'\n');
-            }
-        }
+        super::template::append_writeln(output, gcode);
     }
     // `GCode.cpp:4379-4386`.
     if traversal.resolved.views.runtime_gcode.enable_pre_heating.0 {
