@@ -14,6 +14,7 @@ use super::estimate::options_z::Corrector;
 use super::motion::MotionState;
 use super::motion_util::{MMMIN_TO_MMSEC, command_word, is_command, word};
 use crate::ExtrusionRole;
+use crate::gcode_processor::printable_area::TagChange;
 use crate::gcode_processor::{CustomGCodeItem, EMoveType, GCodeProcessorResult, MoveVertex};
 use crate::options::GCodeFlavor;
 use dynamics::PreviewMachine;
@@ -60,6 +61,11 @@ pub(super) struct MoveRecorder<'a> {
     layer_id: u32,
     forced_width: f32,
     forced_height: f32,
+    position_origin: [f64; 2],
+    belt_printer: bool,
+    object_label_id: i32,
+    print_z: f32,
+    tag_changes: Vec<TagChange>,
     width: f32,
     height: f32,
     mm3_per_mm: f32,
@@ -120,7 +126,7 @@ impl<'a> MoveRecorder<'a> {
     ) {
         if self.mode == RecordMode::StatsOnly {
             if let Some(comment) = line.raw.strip_prefix(';') {
-                self.tag_state(comment, g1_line_id);
+                self.tag_state(source, comment, g1_line_id);
             }
             return;
         }
@@ -301,7 +307,11 @@ impl<'a> MoveRecorder<'a> {
         } else {
             (end[2] - f64::from(self.z_offset)) as f32
         };
-        let position = [end[0] as f32 + offset[0], end[1] as f32 + offset[1], z];
+        let position = [
+            (end[0] + self.position_origin[0]) as f32 + offset[0],
+            (end[1] + self.position_origin[1]) as f32 + offset[1],
+            z,
+        ];
         if self.mode == RecordMode::CacheOnly {
             self.options_z.push_cache_move(position, move_type);
             return;
@@ -337,6 +347,18 @@ impl<'a> MoveRecorder<'a> {
 
     pub(super) fn move_count(&self) -> usize {
         self.moves.len()
+    }
+
+    pub(super) fn moves(&self) -> &crate::gcode_processor::ChunkedMoves {
+        &self.moves
+    }
+
+    pub(super) fn set_position_origin(&mut self, origin: [f64; 2]) {
+        self.position_origin = origin;
+    }
+
+    pub(super) fn tag_changes(&self) -> &[TagChange] {
+        &self.tag_changes
     }
 
     /// `finalize` wipe sizes (`:2689-2695`); `gcode_id` moves from processor

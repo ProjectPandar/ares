@@ -7,6 +7,9 @@ use std::{
 use ares_core::{ConfigOverrides, GenerationMetadata, SliceError, SlicerContext};
 use serde_json::{Value, json};
 
+#[path = "belt_printable_area.rs"]
+mod belt_printable_area;
+
 use crate::runner::{OrcaRunner, stages};
 
 const INPUT: &[u8] = include_bytes!(

@@ -1,3 +1,4 @@
+mod analyze;
 mod arc_accounting;
 mod colors;
 mod delays;
@@ -11,11 +12,13 @@ mod export_lines;
 mod export_stream;
 pub(super) mod filament_change;
 pub(in crate::project_slice::gcode_emit) mod gcode_reader;
+mod limits;
 mod material_statistics;
 mod motion;
 mod motion_util;
 mod moves;
 mod pre_heating;
+mod printable_area_check;
 mod retraction;
 pub(super) use retraction::RetractionValues;
 mod schedule;
@@ -26,9 +29,11 @@ mod time;
 mod used_filaments;
 mod virtual_motion;
 use crate::options::GCodeFlavor;
+pub(super) use analyze::analyze_final_gcode;
 pub(super) use colors::extruder_colors;
 use estimate::Estimate;
 pub(super) use estimate::stream::StreamEstimate;
+pub(crate) use limits::ProcessorLimits;
 use moves::{MoveRecorder, RecordMode};
 pub(super) use stats::DEFERRED_PLACEHOLDERS;
 
@@ -39,20 +44,6 @@ pub(super) const LAST_M73_TAG: &str = ";_GP_LAST_LINE_M73_PLACEHOLDER";
 pub(super) const ESTIMATED_PRINTING_TIME_TAG: &str = ";_GP_ESTIMATED_PRINTING_TIME_PLACEHOLDER";
 pub(super) const TOTAL_LAYER_NUMBER_TAG: &str = ";_GP_TOTAL_LAYER_NUMBER_PLACEHOLDER";
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct ProcessorLimits {
-    pub(super) print_acceleration: f64,
-    pub(super) retract_acceleration: f64,
-    pub(super) travel_acceleration: f64,
-    pub(super) gcode_flavor: GCodeFlavor,
-    pub(super) bbl_printer: bool,
-    pub(super) junction_deviation: f64,
-    pub(super) min_extruding_rate: f64,
-    pub(super) min_travel_rate: f64,
-    pub(super) jerk: [f64; 4],
-    pub(super) plate_index: u32,
-}
-
 pub(super) struct ProcessorConfig<'a> {
     limits: ProcessorLimits,
     settings: &'a crate::ProjectSettings,
@@ -60,6 +51,10 @@ pub(super) struct ProcessorConfig<'a> {
     detect_layer_based_on_tag: bool,
     /// Also record `GCodeProcessorResult::moves` (`GCodeProcessor::process_file`).
     record_moves: bool,
+    /// Writer/processor plate offset `Print::get_plate_origin` (`Print.cpp:3998-4015`).
+    xy_offset: [f64; 2],
+    /// The export gate reads the final move list (`GCodeProcessor.cpp:2930-3112`).
+    check_printable_area: bool,
     mass_locator: Option<super::object_mass::Locator<'a>>,
     /// `m_writer.extruders()` ids, sorted (`GCode.cpp:1904-1940`).
     writer_extruders: Vec<usize>,
@@ -83,6 +78,8 @@ impl ProcessorLimits {
             detect_layer_based_on_tag: settings.process.print.spiral_mode.0
                 || settings.project.gcode.has_scarf_joint_seam.0,
             record_moves: false,
+            xy_offset: [0.0; 2],
+            check_printable_area: false,
             mass_locator: None,
             writer_extruders: Vec::new(),
             pre_heating: false,
@@ -110,6 +107,15 @@ impl<'a> ProcessorConfig<'a> {
     pub(super) fn recording_moves(self, record_moves: bool) -> Self {
         Self {
             record_moves,
+            ..self
+        }
+    }
+    pub(super) fn xy_offset(self, xy_offset: [f64; 2]) -> Self {
+        Self { xy_offset, ..self }
+    }
+    pub(super) fn checking_printable_area(self) -> Self {
+        Self {
+            check_printable_area: true,
             ..self
         }
     }
@@ -253,9 +259,27 @@ pub(super) fn process_to_sink<'a>(
         };
         let mut limit_filament_maps = Vec::new();
         if let Some(traversal) = printable_area_check {
-            let check = estimate
-                .printable_area
-                .check(&traversal.resolved.views.full)?;
+            let settings = &traversal.resolved.views.full;
+            let (origin_x, origin_y) = traversal.project.plate_origin();
+            let xy_offset = [origin_x, origin_y];
+            let outcome = match estimate.printable_area.as_ref() {
+                Some(tracker) => tracker.result(settings)?,
+                None => crate::gcode_processor::printable_area::PrintableAreaOutcome::NeedsExact,
+            };
+            let check = match outcome {
+                crate::gcode_processor::printable_area::PrintableAreaOutcome::Resolved(check) => {
+                    check
+                }
+                crate::gcode_processor::printable_area::PrintableAreaOutcome::NeedsExact => {
+                    printable_area_check::exact_check(
+                        text,
+                        machine_load_filament_time,
+                        config,
+                        settings,
+                        xy_offset,
+                    )?
+                }
+            };
             limit_filament_maps = check.limit_filament_maps;
             let area_error = check.error_code;
             let mass_error = estimated_stats::exceeds_printed_mass(
@@ -285,34 +309,6 @@ pub(super) fn process_to_sink<'a>(
         bytes_written,
         print_statistics,
     ))
-}
-
-pub(super) fn analyze_final_gcode(
-    text: &str,
-    machine_load_filament_time: f64,
-    config: &ProcessorConfig<'_>,
-) -> crate::StreamedGCode {
-    let mode = if config.record_moves {
-        RecordMode::Full
-    } else {
-        RecordMode::StatsOnly
-    };
-    let mut recorder = MoveRecorder::new(config, mode);
-    let mut estimate = Estimate::record(
-        text.lines(),
-        machine_load_filament_time,
-        config,
-        &mut recorder,
-        None,
-    );
-    let result = if config.record_moves {
-        recorder.finish(std::convert::identity)
-    } else {
-        Default::default()
-    };
-    // The edit can select any resolved filament, not only ones used by the writer.
-    let print_statistics = summarize_estimate(&mut estimate, config.settings, |_| true);
-    complete_result(result, estimate, config, text.len(), print_statistics)
 }
 
 fn summarize_estimate(
