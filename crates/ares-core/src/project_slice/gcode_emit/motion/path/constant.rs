@@ -112,7 +112,7 @@ pub(super) fn emit(emission: Emission<'_, '_>) -> Result<(), crate::SliceError> 
     });
     for (&segment, endpoint) in segments.iter().zip(endpoints) {
         match segment {
-            arc::Segment::Line { end, .. } => {
+            arc::Segment::Line { end } => {
                 // `GCode.cpp:10131-10132`: `Line::length() * SCALING_FACTOR` on scaled points.
                 let length = scaled_segment_length(
                     scaled_points[endpoint - 1],

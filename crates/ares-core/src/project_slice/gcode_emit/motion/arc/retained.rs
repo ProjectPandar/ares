@@ -31,7 +31,7 @@ pub(in crate::project_slice::gcode_emit::motion) fn from_fitting_into(
             }))
         } else {
             for pair in points[fitted.start..=fitted.end].windows(2) {
-                append_line(segments, pair[0], pair[1]);
+                append_line(segments, pair[1]);
             }
         }
     }
