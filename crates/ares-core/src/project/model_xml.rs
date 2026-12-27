@@ -98,8 +98,34 @@ impl ModelUnit {
 pub(crate) struct ModelMetadata {
     #[serde(rename = "@name", default)]
     pub name: String,
-    #[serde(rename = "$text", default)]
+    #[serde(
+        rename = "$text",
+        default,
+        deserialize_with = "deserialize_metadata_text"
+    )]
     pub value: String,
+}
+
+fn deserialize_metadata_text<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = String::deserialize(deserializer)?;
+    let Some(mut rest) = value.strip_prefix('\u{E000}') else {
+        return Ok(value);
+    };
+    let mut decoded = String::with_capacity(rest.chars().count());
+    while let Some(character) = rest.chars().next() {
+        rest = &rest[character.len_utf8()..];
+        decoded.push(match character {
+            '\u{E001}' => ' ',
+            '\u{E002}' => '\t',
+            '\u{E003}' => '\n',
+            '\u{E004}' => '\r',
+            _ => return Ok(value),
+        });
+    }
+    Ok(decoded)
 }
 
 #[derive(Debug, Default, Deserialize, PartialEq)]

@@ -163,26 +163,29 @@ pub(super) fn expand_text(
     input: &[u8],
     entities: &Entities,
     expanded: &mut usize,
-    limit: usize,
+    direct_bytes: usize,
 ) -> Result<Vec<u8>, String> {
-    expand(input, entities, expanded, limit, 0)
+    let out = expand_inner(input, entities, 0, false)?;
+    record_expansion(out.len(), expanded, direct_bytes)?;
+    Ok(out)
 }
 
 pub(super) fn expand_attribute(
     input: &[u8],
     entities: &Entities,
     expanded: &mut usize,
-    limit: usize,
+    direct_bytes: usize,
 ) -> Result<Vec<u8>, String> {
-    expand(input, entities, expanded, limit, 0)
+    let out = expand_inner(input, entities, 0, true)?;
+    record_expansion(out.len(), expanded, direct_bytes)?;
+    Ok(out)
 }
 
-fn expand(
+fn expand_inner(
     input: &[u8],
     entities: &Entities,
-    expanded: &mut usize,
-    limit: usize,
     depth: usize,
+    attribute: bool,
 ) -> Result<Vec<u8>, String> {
     if depth > 64 {
         return Err("entity recursion too deep".to_owned());
@@ -200,19 +203,20 @@ fn expand(
             if name.is_empty() {
                 return Err("empty entity reference".to_owned());
             }
-            if let Some((value, _)) = resolve_basic(input, pos)? {
-                push_expanded(&mut out, &value, expanded, limit)?;
+            if let Some((value, next)) = resolve_basic(input, pos)? {
+                out.extend_from_slice(&value);
+                pos = next;
             } else if let Some(value) = entities.get(name) {
-                let nested = expand(value, entities, expanded, limit, depth + 1)?;
-                push_expanded(&mut out, &nested, expanded, limit)?;
+                let nested = expand_inner(value, entities, depth + 1, attribute)?;
+                out.extend_from_slice(&nested);
+                pos = end + 1;
             } else {
                 return Err("undefined entity".to_owned());
             }
-            pos = end + 1;
         } else {
             let byte = input[pos];
-            if byte == b'\r' {
-                out.push(b'\n');
+            if attribute && matches!(byte, b'\t' | b'\n' | b'\r') {
+                out.push(b' ');
             } else {
                 out.push(byte);
             }
@@ -222,20 +226,23 @@ fn expand(
     Ok(out)
 }
 
-fn valid_character(code: u32) -> bool {
-    matches!(code, 0x9 | 0xA | 0xD | 0x20..=0xD7FF | 0xE000..=0xFFFD | 0x10000..=0x10FFFF)
-}
+const EXPAT_ACCOUNTING_ACTIVATION: usize = 8 * 1024 * 1024;
+const EXPAT_ACCOUNTING_AMPLIFICATION: usize = 100;
 
-fn push_expanded(
-    out: &mut Vec<u8>,
-    value: &[u8],
+fn record_expansion(
+    length: usize,
     expanded: &mut usize,
-    limit: usize,
+    direct_bytes: usize,
 ) -> Result<(), String> {
-    *expanded += value.len();
-    if *expanded > limit {
+    *expanded = expanded.saturating_add(length);
+    if *expanded > EXPAT_ACCOUNTING_ACTIVATION
+        && *expanded > direct_bytes.saturating_mul(EXPAT_ACCOUNTING_AMPLIFICATION)
+    {
         return Err("entity expansion limit exceeded".to_owned());
     }
-    out.extend_from_slice(value);
     Ok(())
+}
+
+fn valid_character(code: u32) -> bool {
+    matches!(code, 0x9 | 0xA | 0xD | 0x20..=0xD7FF | 0xE000..=0xFFFD | 0x10000..=0x10FFFF)
 }
