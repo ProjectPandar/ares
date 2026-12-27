@@ -340,6 +340,8 @@ mod unknown_key_config_block;
 #[path = "extruded_weight_totals.rs"]
 mod extruded_weight_totals;
 
+#[path = "aligned_back_visibility_order.rs"]
+mod aligned_back_visibility_order;
 #[path = "spiral_vase_admission.rs"]
 mod spiral_vase_admission;
 
