@@ -17,6 +17,8 @@ pub(in crate::project_slice) struct LayerGenerationOptions<'a> {
     pub(in crate::project_slice) adaptive_fields:
         &'a crate::fill::adaptive_infill_field::AdaptiveInfillFields,
     pub(in crate::project_slice) grid_bounds: Option<crate::geometry::BoundingBox>,
+    pub(in crate::project_slice) object_bounds_cache:
+        &'a std::sync::OnceLock<crate::geometry::BoundingBox>,
     pub(in crate::project_slice) object_spacing: &'a super::adaptive::ObjectSpacing,
 }
 
@@ -30,6 +32,7 @@ pub(super) fn generate_layer(
         lightning_generator,
         adaptive_fields,
         grid_bounds,
+        object_bounds_cache,
         object_spacing,
     } = options;
     let grouped = group_fills(prepared, object_index, layer_index)?;
@@ -68,9 +71,8 @@ pub(super) fn generate_layer(
     // `PrintObject::bounding_box` (Print.hpp:347) is symmetric around zero;
     // `Fill::_infill_direction` uses that center, not quantized slice bounds.
     let object_reference = crate::geometry::Point::new(0, 0);
-    let mut cached_object_bounds = None;
-    let mut object_bounds = || {
-        *cached_object_bounds.get_or_insert_with(|| {
+    let object_bounds = || {
+        *object_bounds_cache.get_or_init(|| {
             super::object_bounds::object(
                 &traversal.project.objects()[plan.source_object_index],
                 resolved_object.print_objects[plan.transform_index].transform,
