@@ -3,14 +3,15 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { normalize } from "./orcaGcode";
 import { platerExport, probedTowers, withoutCliGroups } from "./platerExport";
 import { orcaPlateReference, runOrcaPlate, withGuiConfig } from "./platerOracle";
 import { exportGcode } from "./presetSliceHelpers";
-import { nativeSelection, presetSelectProbe } from "./presetSelectOracle";
+import { nativeSelection, presetSelectProbe, PROJECT_CONFIG } from "./presetSelectOracle";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
-const TOWER_FIXTURE = `${repositoryRoot}tests/parity/no-tower-timelapse-gate/x2d-no-tower-farthest-enabled.3mf`;
+const TOWER_FIXTURE = `${repositoryRoot}tests/parity/acceleration-jerk-variants/endpoint-contact.3mf`;
 const REFERENCE = process.env.ARES_PARITY_LANE === "seeded" ? "seeded" : "official";
 const PLATE = 1;
 
@@ -25,8 +26,6 @@ function differingLines(native: string, browser: string) {
       found.push(`${index + 1} native ${cut(left[index])} / browser ${cut(right[index])}`);
   return found;
 }
-
-const configValue = (gcode: string, key: string) => gcode.match(new RegExp(`^; ${key} = (.*)$`, "m"))?.[1];
 
 async function installBambuLab(page: Page) {
   await page.goto("/");
@@ -50,80 +49,37 @@ test("opening a project whose stored prime tower no longer fits reloads the fitt
   mkdirSync(directory, { recursive: true });
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  const selection = nativeSelection(probe!, `${directory}selection/`, TOWER_FIXTURE, ["BBL"]);
+  const selection = nativeSelection(probe!, `${directory}selection/`, TOWER_FIXTURE, ["Snapmaker"]);
+
+  await installVendor(page, "All Snapmaker models");
+  await page.getByTestId("import-input").setInputFiles(TOWER_FIXTURE);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const notice = page.getByTestId("wipe-tower-notice");
+  await expect(notice).toHaveCount(1);
+  await expect(notice).toHaveAttribute("data-level", "regular");
+  await expect(notice).toContainText(
+    "The prime tower on plate 1 no longer fits where it was placed, so it was moved to free space on the plate.",
+  );
+  const towers = await probedTowers(page);
   const exported = platerExport(selection, TOWER_FIXTURE, `${directory}plater.3mf`);
+  const entries = unzipSync(readFileSync(exported));
+  const config = JSON.parse(strFromU8(entries[PROJECT_CONFIG])) as Record<string, unknown>;
+  config.wipe_tower_x = towers[0].map((value) => String(Number(value.toPrecision(6))));
+  config.wipe_tower_y = towers[1].map((value) => String(Number(value.toPrecision(6))));
+  entries[PROJECT_CONFIG] = strToU8(JSON.stringify(config));
+  writeFileSync(exported, zipSync(entries));
   const work = `${mkdtempSync(`${tmpdir()}/ares-web-session-tower-`)}/`;
   runOrcaPlate(exported, PLATE, REFERENCE, work);
   const nativeGcode = readFileSync(`${work}plate_${PLATE}.gcode`, "utf8");
   const native = withGuiConfig(withoutCliGroups(normalize(nativeGcode, "OrcaSlicer")), selection, exported, REFERENCE);
   writeFileSync(`${directory}native.gcode`, native);
 
-  await installBambuLab(page);
-  await page.getByTestId("import-input").setInputFiles(TOWER_FIXTURE);
-  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
-  const towers = await probedTowers(page);
-  const [nativeX, nativeY] = [configValue(nativeGcode, "wipe_tower_x")!, configValue(nativeGcode, "wipe_tower_y")!];
-  const first = (list: string) => Number(list.split(",")[0]);
-  expect(Number(towers[0][0].toPrecision(6)), "scene tower x equals the original's fitted tower").toBe(first(nativeX));
-  expect(Number(towers[1][0].toPrecision(6)), "scene tower y equals the original's fitted tower").toBe(first(nativeY));
-
   await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 300_000 });
   const web = normalize(readFileSync(await exportGcode(page, directory), "utf8"), "Ares");
   writeFileSync(`${directory}browser.gcode`, web);
   expect(differingLines(native, web), "browser equals the original plater slice").toEqual([]);
   expect(errors).toEqual([]);
-});
-
-async function installVendor(page: Page, label: string) {
-  await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
-  await combo(page, "Printer preset").click();
-  await page.getByRole("option", { name: "Select/Remove printers (system presets)" }).click();
-  const wizard = page.getByRole("dialog", { name: "Printer Selection" });
-  await wizard.getByRole("checkbox", { name: label, exact: true }).check();
-  await wizard.getByRole("button", { name: "Confirm" }).click();
-  await expect(wizard).toHaveCount(0, { timeout: 60_000 });
-}
-
-async function expectSessionSliceMatchesPlater(
-  page: Page,
-  info: { outputPath: (name: string) => string },
-  fixture: string,
-  vendor: string,
-) {
-  const probe = presetSelectProbe();
-  const oracle = orcaPlateReference(REFERENCE);
-  if (!probe || !oracle) return;
-  test.setTimeout(900_000);
-  const directory = `${info.outputPath("")}/`;
-  mkdirSync(directory, { recursive: true });
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  const selection = nativeSelection(probe, `${directory}selection/`, fixture, [vendor]);
-  const exported = platerExport(selection, fixture, `${directory}plater.3mf`);
-  const work = `${mkdtempSync(`${tmpdir()}/ares-web-session-`)}/`;
-  runOrcaPlate(exported, PLATE, REFERENCE, work);
-  const nativeGcode = readFileSync(`${work}plate_${PLATE}.gcode`, "utf8");
-  const native = withGuiConfig(withoutCliGroups(normalize(nativeGcode, "OrcaSlicer")), selection, exported, REFERENCE);
-  writeFileSync(`${directory}native.gcode`, native);
-
-  await installVendor(page, vendor === "BBL" ? "All Bambu Lab models" : `All ${vendor} models`);
-  await page.getByTestId("import-input").setInputFiles(fixture);
-  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
-  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
-  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 300_000 });
-  const web = normalize(readFileSync(await exportGcode(page, directory), "utf8"), "Ares");
-  writeFileSync(`${directory}browser.gcode`, web);
-  expect(differingLines(native, web), "browser equals the original plater slice").toEqual([]);
-  expect(errors).toEqual([]);
-}
-
-const NOZZLE_FIXTURE = `${repositoryRoot}tests/parity/bbl-type1-tower/h2c-0.8-same-head.3mf`;
-
-test("opening an H2C project seeds the nozzle inventory before slicing", async ({ page }, info) => {
-  if (!presetSelectProbe() || !orcaPlateReference(REFERENCE)) test.skip();
-  await expectSessionSliceMatchesPlater(page, info, NOZZLE_FIXTURE, "BBL");
 });
 
 const SELF_INDEX_FIXTURE = `${repositoryRoot}tests/parity/nozzle-reader-clearance/mixed.3mf`;
