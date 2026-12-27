@@ -14,11 +14,9 @@ use super::{Cli, points_groups, preset_lists, strings};
 use legacy_scalar::{LegacyScalarParser, ScalarOperand};
 pub(super) use operands::parse_nozzle_volume_type;
 use operands::*;
-use routes::{all_stl_inputs, missing_input_route, stl_technology_route};
 
 mod legacy_scalar;
 mod operands;
-mod routes;
 
 const ID_PREFIX: &str = "print-option:";
 
@@ -165,31 +163,8 @@ fn enum_keys(definition: &OptionDefinition, metadata: &OptionMetadata) -> &'stat
     definition.enum_type_keys.unwrap_or(metadata.enum_values)
 }
 
-fn saved_project_route(args: &super::DirectSliceArgs) -> bool {
-    let first_is_3mf = args
-        .inputs
-        .first()
-        .and_then(|input| crate::input_extension(input))
-        .as_deref()
-        == Some("3mf");
-    (first_is_3mf && args.inputs.len() == 1)
-        || (first_is_3mf && args.inputs.len() > 1 && args.export_settings.is_some())
-}
-
-fn export_stl_or_inspect_route(args: &super::DirectSliceArgs) -> bool {
-    args.export_stl || args.export_stls.is_some() || args.info || args.inspect_mesh == Some(true)
-}
-
 pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
-    let args = &cli.direct;
-    let direct_print = cli.command.is_none()
-        && (args.assemble
-            || args.load_assemble_list.is_some()
-            || all_stl_inputs(args)
-            || missing_input_route(args));
-    let admitted = direct_print
-        || (cli.command.is_none()
-            && (saved_project_route(args) || export_stl_or_inspect_route(args)));
+    let direct_print = cli.command.is_none();
     // Config.cpp:1864–1916: accumulate each vector in argv order, replacing
     // the base vector once. For a scalar, only the last operand is applied.
     let mut entries: BTreeMap<String, Vec<String>> = matches
@@ -262,19 +237,6 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
         .find(|(key, values)| values.is_empty() && !allows_empty_vector(key))
     {
         super::parse_errors::report_invalid_value(&super::parse_errors::option_token(key));
-    }
-
-    let technology_only = cli.command.is_none()
-        && entries.len() == 1
-        && entries
-            .get("printer_technology")
-            .is_some_and(|values| stl_technology_route(args, values));
-    if !admitted && !technology_only {
-        Error::raw(
-            ErrorKind::ArgumentConflict,
-            "print options require one STL with loaded presets, --slice 0, --arrange 0 and --outputdir, without export or cloning, or a saved 3MF print route",
-        )
-        .exit();
     }
 
     let json = serde_json::to_vec(&entries).expect("print option keys and values are strings");
