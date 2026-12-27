@@ -44,7 +44,15 @@ fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
 }
 
 impl RawProfileDocument {
-    pub(super) fn bind<E: Error>(mut self, row_name: Option<&str>) -> Result<ProfileDocument, E> {
+    pub(super) fn bind<E: Error>(self, row_name: Option<&str>) -> Result<ProfileDocument, E> {
+        self.bind_with_decode(row_name, true)
+    }
+
+    fn bind_with_decode<E: Error>(
+        mut self,
+        row_name: Option<&str>,
+        decode_strings: bool,
+    ) -> Result<ProfileDocument, E> {
         // PresetBundle.cpp:8439–8454 binds an unnamed include template to its row.
         if let Some(row_name) = row_name
             && self.nameless_template()
@@ -53,8 +61,10 @@ impl RawProfileDocument {
             self.instantiation = Some(Some("false".to_owned()));
             self.fields.retain(|key, _| !template_metadata(key));
         }
-        crate::options::json_deserialize::decode_document_scalar_strings(&mut self.fields)
-            .map_err(E::custom)?;
+        if decode_strings {
+            crate::options::json_deserialize::decode_document_scalar_strings(&mut self.fields)
+                .map_err(E::custom)?;
+        }
         Ok(ProfileDocument {
             kind: self.kind,
             name: self.name.ok_or_else(|| E::missing_field("name"))?,
@@ -91,6 +101,12 @@ impl<'de> Deserialize<'de> for ProfileDocument {
 }
 
 impl ProfileDocument {
+    pub(in crate::profiles) fn deserialize_sanitized<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Self, D::Error> {
+        RawProfileDocument::deserialize(deserializer)?.bind_with_decode(None, false)
+    }
+
     pub(in crate::profiles) fn from_catalog_vendor_file(
         bytes: &[u8],
         row_name: Option<&str>,

@@ -72,7 +72,15 @@ fn parse_file(
             file.label
         )))
     };
-    let sanitized = sanitize::sanitize_preset_document(file.json).map_err(preset_error)?;
+    let sanitized = sanitize::sanitize_preset_document(file.json).map_err(|error| {
+        SliceError::InvalidPresetFile(crate::PresetFileFailure::PresetOption(
+            crate::PresetOptionFailure {
+                key: String::new(),
+                file: file.label.to_owned(),
+                error: crate::options::LexicalError::Invalid(error),
+            },
+        ))
+    })?;
     let raw_fields: crate::project::raw_settings::RawConfigValue =
         super::parse_single_json(&sanitized.json)
             .map_err(|error| preset_error(error.to_string()))?;
