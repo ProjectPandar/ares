@@ -144,8 +144,17 @@ impl Variable {
             None => self.scalar(config, filament),
             Some(index) => self.indexed(config, index),
         };
+        let exact = config.get(&self.name);
+        let from_vector =
+            self.index.is_some() || exact.is_none_or(|value| matches!(value, Value::List(_)));
         element
-            .map(Value::as_legacy_string)
+            .map(|value| {
+                if from_vector {
+                    value.as_legacy_string()
+                } else {
+                    value.scalar_legacy_string()
+                }
+            })
             .map_err(|(offset, message)| ParseFailure::evaluation(self.offset + offset, message))
     }
 

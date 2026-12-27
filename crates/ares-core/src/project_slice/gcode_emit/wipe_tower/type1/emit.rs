@@ -2,7 +2,7 @@
 use super::super::super::{motion, pressure_advance, timelapse, value::Value};
 use super::super::{emit::Append, filament::at, postprocess};
 use super::{dynamic, templates, travel};
-use crate::{SliceError, options::escape_scalar_string};
+use crate::SliceError;
 
 pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
     output: &mut Vec<u8>,
@@ -250,7 +250,7 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
         ("change_filament_gcode", change.as_str()),
         ("filament_start_gcode", start_filament.as_str()),
     ] {
-        config.insert(key, Value::String(escape_scalar_string(script)));
+        config.insert(key, Value::String(script.to_owned()));
     }
     let text = templates::render(state, "tcr_rotated_gcode", &code, tool, &mut config);
     super::super::sparse_combination::append_height_tag(

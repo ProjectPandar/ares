@@ -160,6 +160,25 @@ impl Value {
             value => value.as_string(),
         }
     }
+
+    pub(crate) fn scalar_legacy_string(&self) -> String {
+        let Self::String(value) = self.scalar() else {
+            return self.as_legacy_string();
+        };
+        let mut escaped = String::with_capacity(value.len());
+        for character in value.chars() {
+            match character {
+                '\r' => escaped.push_str("\\r"),
+                '\n' => escaped.push_str("\\n"),
+                '\\' | '"' => {
+                    escaped.push('\\');
+                    escaped.push(character);
+                }
+                _ => escaped.push(character),
+            }
+        }
+        escaped
+    }
 }
 
 #[derive(Clone, Debug, Default)]

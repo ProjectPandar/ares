@@ -188,21 +188,22 @@ pub(super) fn insert_adaptive_bed_mesh(config: &mut value::Config) {
     config.insert("bed_mesh_algo", Value::String(algorithm.to_owned()));
 }
 
-fn point_value(config: &value::Config, key: &str) -> Option<[f64; 2]> {
-    let value = config.get(key)?;
-    if let Value::String(text) = value {
-        let separator = if text.contains(',') { ',' } else { 'x' };
-        let mut parts = text.split(separator);
-        let x = parts.next()?.trim().parse().ok()?;
-        let y = parts.next()?.trim().parse().ok()?;
-        if parts.next().is_none() {
-            return Some([x, y]);
+fn point_pair(value: &Value) -> Option<[f64; 2]> {
+    match value {
+        Value::String(text) => {
+            let separator = if text.contains(',') { ',' } else { 'x' };
+            let mut parts = text.split(separator);
+            let x = parts.next()?.trim().parse().ok()?;
+            let y = parts.next()?.trim().parse().ok()?;
+            parts.next().is_none().then_some([x, y])
         }
+        Value::Point { x, y } => Some([*x, *y]),
+        _ => Some([value.index(0)?.as_number()?, value.index(1)?.as_number()?]),
     }
-    if let Value::Point { x, y } = value {
-        return Some([*x, *y]);
-    }
-    Some([value.index(0)?.as_number()?, value.index(1)?.as_number()?])
+}
+
+fn point_value(config: &value::Config, key: &str) -> Option<[f64; 2]> {
+    point_pair(config.get(key)?)
 }
 
 pub(super) fn insert_print_bed_bounds(config: &mut value::Config) {
@@ -211,11 +212,8 @@ pub(super) fn insert_print_bed_bounds(config: &mut value::Config) {
     };
     let corners = area
         .iter_list()
-        .filter_map(|corner| {
-            let text = corner.as_string();
-            let (x, y) = text.split_once('x')?;
-            Some((x.parse::<f64>().ok()?, y.parse::<f64>().ok()?))
-        })
+        .filter_map(point_pair)
+        .map(|[x, y]| (x, y))
         .collect::<Vec<_>>();
     if corners.is_empty() {
         return;
