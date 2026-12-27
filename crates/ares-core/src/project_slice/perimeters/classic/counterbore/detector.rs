@@ -165,7 +165,5 @@ fn rotate_point(point: Point, angle: f64) -> Point {
     )
 }
 fn contains(polygons: &[ExPolygon], point: Point) -> bool {
-    polygons.iter().any(|p| {
-        p.contour().contains(&point) && !p.holes().iter().any(|hole| hole.contains(&point))
-    })
+    polygons.iter().any(|p| p.contains(&point))
 }

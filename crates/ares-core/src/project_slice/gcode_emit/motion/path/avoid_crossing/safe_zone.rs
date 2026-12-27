@@ -42,15 +42,10 @@ pub(super) fn contains(start: Point, end: Point, expolygon: &ExPolygon) -> bool 
     // ex_polygon.contains(travel.a)` — ONLY the START point must lie
     // inside the polygon (both inside the bbox). A travel starting
     // inside and ending outside without crossing edges is SAFE.
-    let contour = expolygon.contour();
-    if !contour.contains(&start) {
+    if !expolygon.contains(&start) {
         return false;
     }
-    for hole in expolygon.holes() {
-        if hole.contains(&start) {
-            return false;
-        }
-    }
+    let contour = expolygon.contour();
     let travel = crate::geometry::Line::new(start, end);
     let crossing = contour
         .lines()
