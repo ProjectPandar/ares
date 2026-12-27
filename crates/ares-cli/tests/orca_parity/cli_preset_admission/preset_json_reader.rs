@@ -121,6 +121,90 @@ impl PresetCase {
 }
 
 #[test]
+fn preset_reader_json_rules_match_native() {
+    let valid = json!({
+        "type": "process",
+        "from": "User",
+        "version": "2.5.0.0",
+        "name": "Odd",
+        "inherits": PROCESS_PARENT,
+        "instantiation": "true",
+        "wall_loops": "4"
+    });
+    let mut bom = b"\xef\xbb\xbf".to_vec();
+    bom.extend_from_slice(valid.to_string().as_bytes());
+    let mut trailing = valid.to_string().into_bytes();
+    trailing.extend_from_slice(b" garbage");
+    let value = |fields: Value| {
+        let mut object = json!({
+            "type": "process",
+            "from": "User",
+            "version": "2.5.0.0",
+            "name": "Odd",
+            "inherits": PROCESS_PARENT,
+            "instantiation": "true"
+        });
+        object
+            .as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        object.to_string().into_bytes()
+    };
+    let cases: [(&str, Vec<u8>, bool); 8] = [
+        ("bom", bom, true),
+        ("trailing", trailing, true),
+        ("number-value", value(json!({"wall_loops": 4})), true),
+        ("bool-value", value(json!({"enable_support": true})), true),
+        (
+            "object-value",
+            value(json!({"wall_loops": {"a": "4"}})),
+            true,
+        ),
+        ("null-value", value(json!({"wall_loops": null})), true),
+        (
+            "invalid-array-before-type",
+            value(json!({
+                "layer_height": "0.3",
+                "outer_wall_speed": [60],
+                "wall_loops": "4"
+            })),
+            false,
+        ),
+        (
+            "invalid-array-stops-later-keys",
+            value(json!({
+                "layer_height": "0.3",
+                "wall_loops": [60],
+                "wipe_tower_extra_spacing": "5"
+            })),
+            true,
+        ),
+    ];
+    for (label, bytes, success) in cases {
+        let direct = PresetCase::new(&format!("direct-{label}"));
+        let odd = direct.write_raw("process/Odd.json", &bytes);
+        let machine = direct.system(MACHINE);
+        let filament = direct.system(FILAMENT);
+        direct.compare(&[machine, odd], &[filament], success);
+
+        let parent = PresetCase::new(&format!("parent-{label}"));
+        parent.write_raw("process/base/Odd.json", &bytes);
+        let main = parent.write_user(
+            "process/Main.json",
+            json!({
+                "type": "process",
+                "inherits": "Odd",
+                "instantiation": "true",
+                "sparse_infill_density": "31%"
+            }),
+        );
+        let machine = parent.system(MACHINE);
+        let filament = parent.system(FILAMENT);
+        parent.compare(&[machine, main], &[filament], success);
+    }
+}
+
+#[test]
 fn invalid_bool_and_enum_values_are_substituted_like_native() {
     let cases = [
         (
