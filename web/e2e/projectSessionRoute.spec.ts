@@ -165,3 +165,16 @@ test("a belt project with multi-volume objects slices through the session route"
   if (!presetSelectProbe() || !orcaPlateReference(REFERENCE)) test.skip();
   await expectSessionSliceMatchesPlater(page, info, BELT_VOLUME_FIXTURE, "IdeaFormer");
 });
+
+const CROSSHATCH_FIXTURE = `${repositoryRoot}tests/parity/m400-priority/g4-dual-control.3mf`;
+const ARC_FIXTURE = `${repositoryRoot}tests/parity/timelapse-object-exclusions/h2c-snapshot.3mf`;
+
+test("a crosshatch project produces the original plater's bytes", async ({ page }, info) => {
+  if (!presetSelectProbe() || !orcaPlateReference(REFERENCE)) test.skip();
+  await expectSessionSliceMatchesPlater(page, info, CROSSHATCH_FIXTURE, "Creality");
+});
+
+test("an arc-fitting project produces the original plater's bytes", async ({ page }, info) => {
+  if (!presetSelectProbe() || !orcaPlateReference(REFERENCE)) test.skip();
+  await expectSessionSliceMatchesPlater(page, info, ARC_FIXTURE, "BBL");
+});
