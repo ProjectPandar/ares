@@ -9,6 +9,7 @@ fn item(kind: CustomGCodeType, extruder: i32) -> CustomGCodeItem {
     CustomGCodeItem {
         print_z: 0.4,
         kind,
+        raw_kind: kind.number(),
         extruder,
         color: String::new(),
         extra: String::new(),

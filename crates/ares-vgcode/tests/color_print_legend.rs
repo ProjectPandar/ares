@@ -19,6 +19,7 @@ use ares_vgcode::{
 fn partial_records_keep_pause_and_trailing_print_separate_from_layer_brackets() {
     let event = |kind, print_z, color: &str| CustomGCodeItem {
         kind,
+        raw_kind: kind.number(),
         print_z,
         color: color.into(),
         extruder: 1,
@@ -168,6 +169,7 @@ fn negative_custom_gcode_extruder_does_not_wrap_to_match_extruder_254() {
     let result = GCodeProcessorResult {
         custom_gcode_per_print_z: vec![CustomGCodeItem {
             kind: CustomGCodeType::ColorChange,
+            raw_kind: CustomGCodeType::ColorChange.number(),
             print_z: 0.2,
             color: "#FF0000".into(),
             extruder: -1,

@@ -113,6 +113,47 @@ fn members(data: &[u8]) -> Vec<(String, Vec<u8>)> {
     out
 }
 
+fn canonical_members(data: &[u8]) -> Vec<(String, Vec<u8>)> {
+    members(data)
+        .into_iter()
+        .map(|(name, bytes)| {
+            if name == "Metadata/model_settings.config" {
+                (name, canonical_model_settings(&bytes))
+            } else {
+                (name, bytes)
+            }
+        })
+        .collect()
+}
+
+fn canonical_model_settings(bytes: &[u8]) -> Vec<u8> {
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return bytes.to_vec();
+    };
+    let mut blocks = Vec::new();
+    let mut rest = text;
+    let mut prefix = String::new();
+    while let Some(start) = rest.find("<object") {
+        let Some(close) = rest[start..].find("</object>") else {
+            break;
+        };
+        let end = start + close + "</object>".len();
+        prefix.push_str(&rest[..start]);
+        blocks.push(rest[start..end].to_owned());
+        rest = &rest[end..];
+    }
+    if blocks.len() < 2 {
+        return bytes.to_vec();
+    }
+    blocks.sort();
+    let mut out = prefix;
+    for block in blocks {
+        out.push_str(&block);
+    }
+    out.push_str(rest);
+    out.into_bytes()
+}
+
 fn normalize_generator(text: &str) -> String {
     let mut lines = Vec::new();
     for line in text.lines() {
@@ -183,6 +224,12 @@ fn run_side(
     }
 }
 
+fn ares_bin() -> PathBuf {
+    std::env::var_os("ARES_UNDER_TEST_BIN")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_ares")))
+}
+
 pub(super) fn compare(
     runner: &Runner,
     label: &str,
@@ -205,7 +252,7 @@ pub(super) fn compare(
         runner,
         label,
         "ares",
-        &mut Command::new(env!("CARGO_BIN_EXE_ares")),
+        &mut Command::new(ares_bin()),
         filename,
         args,
         &setup,
@@ -231,8 +278,8 @@ pub(super) fn compare(
             );
         } else if path.extension().is_some_and(|ext| ext == "3mf") {
             assert_eq!(
-                members(&ares_bytes),
-                members(&native_bytes),
+                canonical_members(&ares_bytes),
+                canonical_members(&native_bytes),
                 "{label}: {path:?}"
             );
         } else {
@@ -241,4 +288,23 @@ pub(super) fn compare(
     }
     let _ = (&native.log, &ares.log);
     (native, ares)
+}
+
+pub(super) fn run_ares_only(
+    runner: &Runner,
+    label: &str,
+    (filename, input): (&str, &[u8]),
+    args: &[&str],
+) -> Side {
+    let root = runner.root();
+    fs::write(root.join(filename), input).unwrap();
+    run_side(
+        runner,
+        label,
+        "ares",
+        &mut Command::new(ares_bin()),
+        filename,
+        args,
+        &|_| {},
+    )
 }

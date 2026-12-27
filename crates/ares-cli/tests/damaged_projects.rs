@@ -20,3 +20,6 @@ mod s4_property_tree;
 
 #[path = "damaged_projects/s4_settings.rs"]
 mod s4_settings;
+
+#[path = "damaged_projects/s5_custom_gcode.rs"]
+mod s5_custom_gcode;

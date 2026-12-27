@@ -180,6 +180,7 @@ fn legend_palette_lookups_fall_back_to_dummy_color_on_out_of_range_extruders() {
             CustomGCodeItem {
                 print_z: 0.2,
                 kind: CustomGCodeType::ColorChange,
+                raw_kind: CustomGCodeType::ColorChange.number(),
                 extruder: 0,
                 color: "#112233".into(),
                 extra: String::new(),
@@ -187,6 +188,7 @@ fn legend_palette_lookups_fall_back_to_dummy_color_on_out_of_range_extruders() {
             CustomGCodeItem {
                 print_z: 0.2,
                 kind: CustomGCodeType::ColorChange,
+                raw_kind: CustomGCodeType::ColorChange.number(),
                 extruder: 5,
                 color: "#445566".into(),
                 extra: String::new(),
