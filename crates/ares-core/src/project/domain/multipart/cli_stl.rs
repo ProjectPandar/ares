@@ -285,6 +285,8 @@ impl Project {
         };
         let mut instances = Vec::with_capacity(objects.len());
         let mut volume_id = 0;
+        let mut next_sharing_key = 0_i32;
+        let mut sharing = std::collections::HashMap::new();
         for (index, object) in objects.iter_mut().enumerate() {
             object.id = index as u32 + 1;
             let read_first = count == 1 && index == 0;
@@ -293,7 +295,13 @@ impl Project {
             }
             for volume in &mut object.volumes {
                 volume.id = volume_id;
-                volume.mesh_preparation.key = volume_id as i32;
+                let identity = volume.mesh().geometry_identity();
+                let key = *sharing.entry(identity).or_insert_with(|| {
+                    let key = next_sharing_key;
+                    next_sharing_key += 1;
+                    key
+                });
+                volume.mesh_preparation.key = key;
                 volume_id += 1;
             }
             for (i, instance) in object.instances.iter_mut().enumerate() {

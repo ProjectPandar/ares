@@ -43,3 +43,19 @@ impl CliUnsliced3mf<'_> {
         self
     }
 }
+
+impl CliUnsliced3mf<'_> {
+    /// Per-input `--clone-objects` counts for direct model imports.
+    #[must_use]
+    pub fn with_clone_objects(mut self, clone_objects: &[i32]) -> Self {
+        self.clone_objects.extend_from_slice(clone_objects);
+        self
+    }
+
+    /// Per-input one-based `--load-filament-ids` slots for direct model imports.
+    #[must_use]
+    pub fn with_load_filament_ids(mut self, load_filament_ids: &[i32]) -> Self {
+        self.load_filament_ids.extend_from_slice(load_filament_ids);
+        self
+    }
+}

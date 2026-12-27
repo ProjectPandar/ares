@@ -283,7 +283,7 @@ pub(super) async fn export_stl(
         return Ok(unsliced(
             std::slice::from_ref(model),
             presets,
-            false,
+            true,
             custom_gcodes.as_ref(),
         ));
     }

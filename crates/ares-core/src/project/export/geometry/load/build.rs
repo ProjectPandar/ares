@@ -101,7 +101,9 @@ pub(crate) fn build_plain_load(
             let mut part = model_part(volume);
             part.mesh.paint_seam = volume.mesh().seam_facets.clone();
             part.mesh.paint_fuzzy_skin = volume.mesh().fuzzy_skin_facets.clone();
-            if fresh.contains(&(loaded_object.id(), index)) {
+            if fresh.contains(&(loaded_object.id(), index))
+                || !volume.source_provenance.input_file.is_empty()
+            {
                 part.mesh.source_offset = source_offset(volume, obj_offsets);
             }
             part.metadata
@@ -119,8 +121,19 @@ pub(crate) fn build_plain_load(
                         |(file, object)| (file.clone(), *object),
                     );
                 part.source_file = source_file;
-                part.source_object = source_object;
-                part.source_volume = index as i32;
+                let preserve_provenance = !volume.source_provenance.input_file.is_empty()
+                    && volume.source_provenance.object_index >= 0;
+                part.source_object = if preserve_provenance {
+                    volume.source_provenance.object_index
+                } else {
+                    source_object
+                };
+                part.source_volume =
+                    if preserve_provenance && volume.source_provenance.volume_index >= 0 {
+                        volume.source_provenance.volume_index
+                    } else {
+                        index as i32
+                    };
             }
             parts.push(part);
         }

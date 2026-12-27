@@ -217,6 +217,9 @@ fn named_clones(object: &ProjectObject, count: u16) -> impl Iterator<Item = Proj
     (2..=count).map(move |copy| {
         let mut clone = object.clone();
         clone.name = format!("{}_{copy}", object.name);
+        if clone.region_overrides.extruder.is_none() {
+            clone.region_overrides.extruder = Some(crate::OrcaInt(1));
+        }
         clone
     })
 }
