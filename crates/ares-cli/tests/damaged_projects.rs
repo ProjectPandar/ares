@@ -26,3 +26,6 @@ mod s5_custom_gcode;
 
 #[path = "damaged_projects/s6_print_info.rs"]
 mod s6_print_info;
+
+#[path = "damaged_projects/s7_object_names_archive.rs"]
+mod s7_object_names_archive;
