@@ -17,6 +17,9 @@ use crate::{
 
 mod absent_self_index;
 mod preset_array_export;
+mod preset_edge_values;
+mod preset_edge_values_cases;
+mod preset_edge_values_extra;
 mod preset_legacy_order;
 mod preset_wrong_array;
 mod spiral_reduction_config_block;
