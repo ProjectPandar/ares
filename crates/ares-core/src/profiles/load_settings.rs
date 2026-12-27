@@ -73,10 +73,9 @@ fn parse_file(
         )))
     };
     let sanitized = sanitize::sanitize_preset_document(file.json).map_err(preset_error)?;
-    let raw_fields: std::collections::BTreeMap<
-        String,
-        crate::project::raw_settings::RawConfigValue,
-    > = serde_json::from_str(&sanitized.json).map_err(|error| preset_error(error.to_string()))?;
+    let raw_fields: crate::project::raw_settings::RawConfigValue =
+        super::parse_single_json(&sanitized.json)
+            .map_err(|error| preset_error(error.to_string()))?;
     let fields =
         serde_json::to_value(&raw_fields).map_err(|error| preset_error(error.to_string()))?;
     let (document, typed) = match metadata::parse_fields(fields, true)

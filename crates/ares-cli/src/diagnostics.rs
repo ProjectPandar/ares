@@ -19,7 +19,8 @@ pub(crate) struct DiagnosticLog {
         long,
         default_value_t = 1,
         allow_hyphen_values = true,
-        value_name = "LEVEL"
+        value_name = "LEVEL",
+        value_parser = crate::args::parse_cli_int
     )]
     debug: i32,
     /// Write diagnostics to FILE instead of 00000.log in the working directory.

@@ -1,4 +1,4 @@
-use super::super::booleans::native_bool;
+use super::super::cli_int_lists::{normalize_cli_bool_value, parse_cli_bool};
 
 pub(super) fn parse_scalar_float_operand(operand: &str) -> Result<String, String> {
     ares_core::scalar_float_prefix(operand)
@@ -32,13 +32,8 @@ pub(super) fn parse_scalar_float_or_percent_operand(operand: &str) -> Result<Str
 }
 
 pub(super) fn parse_scalar_bool_operand(operand: &str) -> Result<String, String> {
-    if operand.trim().is_empty() {
-        return Ok("1".to_owned());
-    }
     // Config.cpp:1758–1777: normalize the single operand before deserializing.
-    native_bool(operand)
-        .map(|value| if value { "1" } else { "0" }.to_owned())
-        .map_err(str::to_owned)
+    parse_cli_bool(operand).map(|value| if value { "1" } else { "0" }.to_owned())
 }
 
 pub(super) fn parse_scalar_string_operand(operand: &str) -> Result<String, String> {
@@ -101,26 +96,31 @@ pub(super) fn parse_int_operand(operand: &str, nullable: bool) -> Result<String,
     })
 }
 
-pub(super) fn parse_bool_operand(operand: &str) -> Result<String, String> {
+fn parse_bool_vector(operand: &str, nullable: bool) -> Result<String, String> {
     if operand.is_empty() {
         return Ok("1".to_owned());
     }
-    // Config.cpp:1754–1782 normalizes each element before deserializing.
-    parse_nullable_vector_operand(operand, false, |item| {
-        native_bool(item)
-            .map(|value| if value { "1" } else { "0" }.to_owned())
-            .map_err(str::to_owned)
-    })
+    let normalized = normalize_cli_bool_value(operand);
+    if normalized.is_empty() {
+        return Ok(String::new());
+    }
+    normalized
+        .split_terminator(',')
+        .map(|item| match item.trim() {
+            "0" | "1" => Ok(item.trim().to_owned()),
+            "nil" if nullable => Ok("nil".to_owned()),
+            _ => Err("expected a comma-separated list of booleans".to_owned()),
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(|values| values.join(","))
+}
+
+pub(super) fn parse_bool_operand(operand: &str) -> Result<String, String> {
+    parse_bool_vector(operand, false)
 }
 
 pub(super) fn parse_bool_nullable_operand(operand: &str) -> Result<String, String> {
-    // Config.cpp:1754–1782 normalizes each element before deserializing;
-    // Config.hpp:2026-2028 additionally accepts the `nil` sentinel.
-    parse_nullable_vector_operand(operand, true, |item| {
-        native_bool(item)
-            .map(|value| if value { "1" } else { "0" }.to_owned())
-            .map_err(str::to_owned)
-    })
+    parse_bool_vector(operand, true)
 }
 
 pub(super) fn parse_enum_nullable_operand(
