@@ -10,12 +10,14 @@ use crate::project::raw_settings::RawConfigValue;
 mod error;
 mod interrupted;
 mod nested;
+mod nil_vector;
 pub(crate) use error::EmbeddedLoadError;
 use interrupted::{interrupted_numeric_value, interrupted_vector_value};
 use nested::{
     apply_nested_outcome_value, has_mixed_element_types, nested_array_outcome,
     normalize_valid_vector, valid_str_array,
 };
+pub(crate) use nil_vector::non_nullable_vector_nil_error;
 
 pub(crate) struct EmbeddedLoad {
     pub(crate) substitutions: Vec<ConfigSubstitution>,
