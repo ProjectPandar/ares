@@ -1,4 +1,8 @@
-use std::path::{Path, PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 use crate::{load_settings_cli::preset_files, runner::OrcaRunner};
 
@@ -147,4 +151,88 @@ fn assemble_slice_zero_accepts_print_options_on_every_input() {
         &["--assemble", "--slice", "0", "--outputdir", "out"],
         2,
     );
+}
+
+#[test]
+fn step_refusal_routes_keep_the_native_unknown_format_exit() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let presets = presets();
+    let step = saved_input("tests/parity/export-stl-direct/cube.step");
+    let actions: [(&str, &[&str], usize); 4] = [
+        (
+            "export3mf",
+            &["--export-3mf", "exp.3mf", "--outputdir", "out"],
+            3,
+        ),
+        (
+            "export-settings",
+            &[
+                "--export-settings",
+                "out/settings.json",
+                "--outputdir",
+                "out",
+            ],
+            4,
+        ),
+        ("export-stl", &["--export-stl", "--outputdir", "out"], 0),
+        ("info", &["--info", "--outputdir", "out"], 1),
+    ];
+    for (action_index, (action_label, action, option_index)) in actions.into_iter().enumerate() {
+        for (preset_index, preset) in [None, Some(&presets)].into_iter().enumerate() {
+            let (option_label, option) =
+                OPTIONS[(option_index + action_index + preset_index) % OPTIONS.len()];
+            let mut options: Vec<String> = option.iter().map(|arg| (*arg).to_owned()).collect();
+            if let Some(preset) = preset {
+                options.extend(preset.iter().cloned());
+            }
+            let refs = options.iter().map(String::as_str).collect::<Vec<_>>();
+            let preset_label = if preset_index == 0 { "n" } else { "p" };
+            compare_parity_dynamic(
+                &runner,
+                &format!("step-{action_label}-{preset_label}-{option_label}"),
+                (action, &refs),
+                std::slice::from_ref(&step),
+            );
+        }
+    }
+}
+
+#[test]
+fn step_cad_slicing_routes_accept_print_options() {
+    let root = case_root("matrix-step-cad");
+    let presets = presets();
+    let step = saved_input("tests/parity/export-stl-direct/cube.step");
+    for (label, action) in [
+        ("slice0", &["--slice", "0", "--outputdir", "out"][..]),
+        (
+            "arrange",
+            &["--slice", "0", "--arrange", "1", "--outputdir", "out"][..],
+        ),
+        (
+            "assemble",
+            &["--assemble", "--slice", "0", "--outputdir", "out"][..],
+        ),
+    ] {
+        let dir = root.join(label);
+        fs::create_dir_all(dir.join("out")).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_ares"))
+            .current_dir(&dir)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(action)
+            .args(["--wall-loops", "4"])
+            .args(&presets)
+            .arg(&step)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{label}: status={:?} stderr={}",
+            output.status.code(),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(dir.join("out/plate_1.gcode").is_file(), "{label}");
+    }
 }
