@@ -40,3 +40,13 @@ Upstream paths below are relative to `src/libslic3r/` unless noted.
 
 - No support generator geometry changes; `raft_layers > 0` remains the
   official `Print.cpp:2145-2161` raft validation error (205).
+
+## Painted facet frame follow-up
+
+- `Print.hpp:506` defines support as active when `enable_support ||
+  enforce_support_layers > 0`; `PrintObjectSlice.cpp:203-206` and
+  `MultiMaterialSegmentation.cpp:2264-2275` project painted facets through
+  `trafo_sliced()` independently of `enable_support`.
+- `support_material/facet_projection.rs` therefore uses the belt
+  `centered_transform` whenever `plan.belt_slice` exists, including
+  `enable_support = 0` with `enforce_support_layers > 0` and painted enforcers.
