@@ -236,6 +236,74 @@ mod tests {
         assert!(x.size() > 6);
     }
 
+    #[test]
+    fn extended_int_from_i128_and_shift_identities_match_reference() {
+        fn from_i128_ref(value: i128) -> (f64, i32) {
+            let magnitude = value.unsigned_abs();
+            let limbs = [
+                magnitude as u32,
+                (magnitude >> 32) as u32,
+                (magnitude >> 64) as u32,
+                (magnitude >> 96) as u32,
+            ];
+            let mut len = limbs.len();
+            while len > 0 && limbs[len - 1] == 0 {
+                len -= 1;
+            }
+            ref_p_u32(&limbs[..len], value < 0)
+        }
+
+        let samples = [
+            0_i128,
+            1,
+            -1,
+            i128::from(i64::MAX),
+            i128::from(i64::MIN),
+            i128::from(u64::MAX),
+            -i128::from(u64::MAX),
+            1_i128 << 100,
+            -(1_i128 << 100),
+            i128::MAX,
+            i128::MIN,
+        ];
+        for value in samples {
+            let got = ExtendedInt::from_i128(value).p();
+            let expected = from_i128_ref(value);
+            assert_eq!(got.0.to_bits(), expected.0.to_bits(), "value={value}");
+            assert_eq!(got.1, expected.1, "value={value}");
+        }
+
+        let lhs = -(1_i128 << 100) + 0x1234_5678_9abc_def0;
+        let rhs = (1_i128 << 99) - 77;
+        let sum = &ExtendedInt::from_i128(lhs) + &ExtendedInt::from_i128(rhs);
+        let expected = from_i128_ref(lhs + rhs);
+        assert_eq!(sum.p().0.to_bits(), expected.0.to_bits());
+        assert_eq!(sum.p().1, expected.1);
+
+        let dx = ExtendedInt::from_i128(0x1234_5678_9abc_def1);
+        let dy = ExtendedInt::from_i128(-0x0fed_cba9_8765_4321);
+        let a0 = ExtendedInt::from_i128(17);
+        let a1 = ExtendedInt::from_i128(-23);
+        let b0 = ExtendedInt::from_i128(31);
+        let b1 = ExtendedInt::from_i128(-41);
+        let old_dot = -(&a1 * &dx) - (&b1 * &dy);
+        let dot1 = &dx * &a1 + &dy * &b1;
+        let neg_dot1 = -dot1.clone();
+        assert_eq!(old_dot.p().0.to_bits(), neg_dot1.p().0.to_bits());
+        assert_eq!(old_dot.p().1, neg_dot1.p().1);
+        let cross0 = &a0 * &dy - &b0 * &dx;
+        let cross1 = &a1 * &dy - &b1 * &dx;
+        let old_b3 = ExtendedInt::from(-2_i32) * &cross0 * &cross1;
+        let new_b3 = -(&cross0 * &cross1 * &ExtendedInt::from(2_i32));
+        assert_eq!(old_b3.p().0.to_bits(), new_b3.p().0.to_bits());
+        assert_eq!(old_b3.p().1, new_b3.p().1);
+        let base = ExtendedInt::from_i128(-0x5555_aaaa_1234_5678);
+        let old_quad = &base * &ExtendedInt::from(4_i32);
+        let new_quad = &(&base * &ExtendedInt::from(2_i32)) * &ExtendedInt::from(2_i32);
+        assert_eq!(old_quad.p().0.to_bits(), new_quad.p().0.to_bits());
+        assert_eq!(old_quad.p().1, new_quad.p().1);
+    }
+
     fn ref_frexp(val: f64) -> (f64, i32) {
         if val == 0.0 || !val.is_finite() {
             return (val, 0);
