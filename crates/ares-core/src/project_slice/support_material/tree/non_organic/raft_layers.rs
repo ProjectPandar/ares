@@ -31,5 +31,8 @@ pub(super) fn create(slicing: &SlicingParameters) -> Vec<LayerAreas> {
             layers.push(layer);
         }
     }
+    for (layer_id, layer) in layers.iter_mut().enumerate() {
+        layer.layer_id = layer_id;
+    }
     layers
 }

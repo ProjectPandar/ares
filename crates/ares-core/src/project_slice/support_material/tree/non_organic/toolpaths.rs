@@ -47,15 +47,15 @@ pub(super) fn generate(
         .layers
         .iter()
         .enumerate()
-        .map(|(id, layer)| InstalledSupportLayer {
-            id,
+        .map(|(position, layer)| InstalledSupportLayer {
+            id: layer.layer_id,
             // `add_tree_support_layer` (PrintObject.cpp:1073-1077) marks
             // classic-tree layers stInnerTree.
             inner_tree: true,
             interface_id: 0,
             print_z: layer.print_z,
             height: layer.height,
-            slice_z: if id < input.raft_layers {
+            slice_z: if position < input.raft_layers {
                 layer.print_z - layer.height / 2.0
             } else {
                 layer.print_z
