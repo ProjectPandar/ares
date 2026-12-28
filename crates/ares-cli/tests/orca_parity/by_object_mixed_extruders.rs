@@ -17,12 +17,7 @@ fn patch_project(base: &[u8], pairs: &[(&str, serde_json::Value)]) -> Vec<u8> {
             let mut data = Vec::new();
             file.read_to_end(&mut data).unwrap();
             if name == "Metadata/project_settings.config" {
-                let mut config: serde_json::Value = serde_json::from_slice(&data).unwrap();
-                let object = config.as_object_mut().unwrap();
-                for (key, value) in pairs {
-                    object.insert((*key).to_owned(), value.clone());
-                }
-                data = serde_json::to_vec(&config).unwrap();
+                data = patch_config(&data, pairs);
             }
             writer.start_file(name, options).unwrap();
             writer.write_all(&data).unwrap();
@@ -30,6 +25,15 @@ fn patch_project(base: &[u8], pairs: &[(&str, serde_json::Value)]) -> Vec<u8> {
         writer.finish().unwrap();
     }
     out.into_inner()
+}
+
+fn patch_config(data: &[u8], pairs: &[(&str, serde_json::Value)]) -> Vec<u8> {
+    let mut config: serde_json::Value = serde_json::from_slice(data).unwrap();
+    let object = config.as_object_mut().unwrap();
+    for (key, value) in pairs {
+        object.insert((*key).to_owned(), value.clone());
+    }
+    serde_json::to_vec(&config).unwrap()
 }
 
 fn by_object(base: &[u8]) -> Vec<u8> {

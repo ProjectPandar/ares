@@ -67,54 +67,78 @@ fn per_object_skirt_first_layer_hull_matrix_by_layer() {
         ],
         Some("G29 A X11.7522 Y115 I123.248 J132.29"),
     );
-    for loops in ["0", "1"] {
-        for height in ["0", "1"] {
-            for draft in ["disabled", "enabled"] {
-                for skirt in ["combined", "perobject"] {
-                    if (loops, height, draft, skirt) == ("0", "1", "disabled", "perobject") {
-                        continue;
-                    }
-                    let label = format!("by-layer-{loops}-{height}-{draft}-{skirt}");
-                    check(
-                        &label,
-                        fixture,
-                        &[
-                            ("skirt_loops", json!(loops)),
-                            ("skirt_height", json!(height)),
-                            ("draft_shield", json!(draft)),
-                            ("print_sequence", json!("by layer")),
-                            ("skirt_type", json!(skirt)),
-                        ],
-                        None,
-                    );
-                }
-            }
+    let combinations = [
+        ("0", "0", "disabled", "combined"),
+        ("0", "0", "disabled", "perobject"),
+        ("0", "0", "enabled", "combined"),
+        ("0", "0", "enabled", "perobject"),
+        ("0", "1", "disabled", "combined"),
+        ("0", "1", "disabled", "perobject"),
+        ("0", "1", "enabled", "combined"),
+        ("0", "1", "enabled", "perobject"),
+        ("1", "0", "disabled", "combined"),
+        ("1", "0", "disabled", "perobject"),
+        ("1", "0", "enabled", "combined"),
+        ("1", "0", "enabled", "perobject"),
+        ("1", "1", "disabled", "combined"),
+        ("1", "1", "disabled", "perobject"),
+        ("1", "1", "enabled", "combined"),
+        ("1", "1", "enabled", "perobject"),
+    ];
+    for (loops, height, draft, skirt) in combinations {
+        if (loops, height, draft, skirt) == ("0", "1", "disabled", "perobject") {
+            continue;
         }
+        let label = format!("by-layer-{loops}-{height}-{draft}-{skirt}");
+        check(
+            &label,
+            fixture,
+            &[
+                ("skirt_loops", json!(loops)),
+                ("skirt_height", json!(height)),
+                ("draft_shield", json!(draft)),
+                ("print_sequence", json!("by layer")),
+                ("skirt_type", json!(skirt)),
+            ],
+            None,
+        );
     }
 }
 
 #[test]
 fn per_object_skirt_first_layer_hull_matrix_by_object() {
     let fixture = "tests/parity/bbl-layer-object-labels/one-object.3mf";
-    for loops in ["0", "1"] {
-        for height in ["0", "1"] {
-            for draft in ["disabled", "enabled"] {
-                for skirt in ["combined", "perobject"] {
-                    let label = format!("by-object-{loops}-{height}-{draft}-{skirt}");
-                    check(
-                        &label,
-                        fixture,
-                        &[
-                            ("skirt_loops", json!(loops)),
-                            ("skirt_height", json!(height)),
-                            ("draft_shield", json!(draft)),
-                            ("print_sequence", json!("by object")),
-                            ("skirt_type", json!(skirt)),
-                        ],
-                        None,
-                    );
-                }
-            }
-        }
+    let combinations = [
+        ("0", "0", "disabled", "combined"),
+        ("0", "0", "disabled", "perobject"),
+        ("0", "0", "enabled", "combined"),
+        ("0", "0", "enabled", "perobject"),
+        ("0", "1", "disabled", "combined"),
+        ("0", "1", "disabled", "perobject"),
+        ("0", "1", "enabled", "combined"),
+        ("0", "1", "enabled", "perobject"),
+        ("1", "0", "disabled", "combined"),
+        ("1", "0", "disabled", "perobject"),
+        ("1", "0", "enabled", "combined"),
+        ("1", "0", "enabled", "perobject"),
+        ("1", "1", "disabled", "combined"),
+        ("1", "1", "disabled", "perobject"),
+        ("1", "1", "enabled", "combined"),
+        ("1", "1", "enabled", "perobject"),
+    ];
+    for (loops, height, draft, skirt) in combinations {
+        let label = format!("by-object-{loops}-{height}-{draft}-{skirt}");
+        check(
+            &label,
+            fixture,
+            &[
+                ("skirt_loops", json!(loops)),
+                ("skirt_height", json!(height)),
+                ("draft_shield", json!(draft)),
+                ("print_sequence", json!("by object")),
+                ("skirt_type", json!(skirt)),
+            ],
+            None,
+        );
     }
 }
