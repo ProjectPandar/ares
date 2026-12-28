@@ -4,6 +4,8 @@ use md5::{Digest, Md5};
 
 use super::{OrcaRunner, archive_members, compare_archive_members, geometry_3mf};
 use crate::{load_settings_cli::banner_normalized, runner::repo_root};
+#[path = "saved_extra_members.rs"]
+mod saved_extra_members;
 
 fn compat(name: &str) -> String {
     repo_root()
