@@ -27,8 +27,9 @@ records that error and returns to the importer, leaving the config in place
   leaves an empty vector. Ordinary vector stream extraction does not check
   the scalar failure flag. Nullable elements keep their existing meaning.
 - Substitutable bool and enum tokens do not interrupt the load
-  (`Config.cpp:668–711`). Preserve the [existing reset policy](ard-project-settings-malformed-reset.md)
-  for mixed arrays and malformed string vectors.
+  (`Config.cpp:668–711`). Rejected JSON arrays follow Native's sorted-key
+  cutoff in the [malformed-settings policy](ard-project-settings-malformed-reset.md);
+  malformed `coStrings` wires retain that policy's documented reset.
 
 ## Rust boundary
 
