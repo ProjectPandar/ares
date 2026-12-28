@@ -26,6 +26,12 @@ pub(crate) fn intersection_open_polylines(
 ) -> Result<Vec<Polyline>, ClipperError> {
     backend::clip_open(subject, clip, ClipOperation::Intersection)
 }
+pub(crate) fn intersection_open_polylines_ex(
+    subject: &[Polyline],
+    clip: &[ExPolygon],
+) -> Result<Vec<Polyline>, ClipperError> {
+    backend::clip_open(subject, clip, ClipOperation::Intersection)
+}
 pub(crate) fn open_polyline_inside_expolygon(
     subject: &Polyline,
     clip: &ExPolygon,

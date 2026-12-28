@@ -62,6 +62,9 @@ pub struct PlaterSession {
     /// Components computed by the split-to-objects prompt query, reused by the
     /// split that follows when the source object is unchanged.
     pub(super) split_preview: Option<SplitPreview>,
+    /// Active `GLGizmoBrimEars` editing cache.
+    pub(crate) brim_ears: Option<crate::brim_ears::BrimEarsEdit>,
+    pub(crate) brim_ears_prefs: crate::brim_ears::BrimEarsPrefs,
 }
 
 /// One plate of the session: its grid origin and instances.
@@ -243,11 +246,45 @@ impl PlaterSession {
             spiral_vase_notices: Vec::new(),
             tower_move_notices: Vec::new(),
             split_preview: None,
+            brim_ears: None,
+            brim_ears_prefs: crate::brim_ears::BrimEarsPrefs::default(),
         }
     }
 
     pub fn project(&self) -> &Project {
         &self.project
+    }
+
+    pub(crate) fn project_mut(&mut self) -> &mut Project {
+        &mut self.project
+    }
+
+    pub(crate) fn process_overrides(&self) -> &crate::ConfigOverrides {
+        &self.global_process_overrides
+    }
+
+    pub(crate) fn brim_ears_edit(&self) -> Option<&crate::brim_ears::BrimEarsEdit> {
+        self.brim_ears.as_ref()
+    }
+
+    pub(crate) fn brim_ears_edit_mut(&mut self) -> Option<&mut crate::brim_ears::BrimEarsEdit> {
+        self.brim_ears.as_mut()
+    }
+
+    pub(crate) fn take_brim_ears_edit(&mut self) -> Option<crate::brim_ears::BrimEarsEdit> {
+        self.brim_ears.take()
+    }
+
+    pub(crate) fn set_brim_ears_edit(&mut self, edit: crate::brim_ears::BrimEarsEdit) {
+        self.brim_ears = Some(edit);
+    }
+
+    pub(crate) fn brim_ears_prefs(&self) -> &crate::brim_ears::BrimEarsPrefs {
+        &self.brim_ears_prefs
+    }
+
+    pub(crate) fn set_brim_ears_prefs(&mut self, prefs: crate::brim_ears::BrimEarsPrefs) {
+        self.brim_ears_prefs = prefs;
     }
 
     /// `Plater::priv::load_files` (`Plater.cpp:9462-9481`): the loaded project config's
