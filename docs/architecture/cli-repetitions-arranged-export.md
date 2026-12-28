@@ -38,7 +38,10 @@
   project, and clears restored backup state for copies created by an arranged
   repetition run so writer-order numbering matches Native.
 - `crates/ares-core/src/project/export/sliced/repetitions.rs` clones the
-  arranged copy set and appends copies without pre-assigned backup identifiers.
+  arranged copy set and appends copies without pre-assigned backup identifiers;
+  `selection.rs` counts that first copy set on the geometry-reloaded selected
+  plate (`PartPlate.cpp:8690`), matching the plate membership the arrange loop
+  duplicates from.
 - `crates/ares-core/src/project/export/geometry/many.rs` and
   `geometry/load/build.rs` keep saved spans ungrounded when trailing fresh
   inputs are merged, preserving arranged transform placement in mixed inputs.
