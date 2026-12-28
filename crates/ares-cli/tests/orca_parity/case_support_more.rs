@@ -24,6 +24,8 @@ mod fan_mover_split_flush_remainder;
 mod fast_purge_temperature;
 #[path = "filament_gap_fill_wall.rs"]
 mod filament_gap_fill_wall;
+#[path = "filament_group_support_bowden_count.rs"]
+mod filament_group_support_bowden_count;
 #[path = "other_layers_print_sequence.rs"]
 mod other_layers_print_sequence;
 #[path = "outer_brim_width_quantization.rs"]
