@@ -193,7 +193,7 @@ fn inspect_mesh_cube_plain_saved_and_amf_positions_match_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
-    let formats: [(&str, [(&str, &[u8]); 2]); 3] = [
+    let formats = [
         (
             "plain",
             [
