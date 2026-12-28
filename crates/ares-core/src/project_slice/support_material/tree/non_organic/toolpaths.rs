@@ -47,15 +47,15 @@ pub(super) fn generate(
         .layers
         .iter()
         .enumerate()
-        .map(|(id, layer)| InstalledSupportLayer {
-            id,
+        .map(|(position, layer)| InstalledSupportLayer {
+            id: layer.layer_id,
             // `add_tree_support_layer` (PrintObject.cpp:1073-1077) marks
             // classic-tree layers stInnerTree.
             inner_tree: true,
             interface_id: 0,
             print_z: layer.print_z,
             height: layer.height,
-            slice_z: if id < input.raft_layers {
+            slice_z: if position < input.raft_layers {
                 layer.print_z - layer.height / 2.0
             } else {
                 layer.print_z
@@ -75,9 +75,6 @@ pub(super) fn generate(
         let drawn_layers = &drawn.layers;
         crate::parallel::par_for_each_mut_try(&mut output[skip..], cancel, |offset, layer| {
             let layer_id = skip + offset;
-            if drawn_layers[layer_id].height < 0.0001 {
-                return Ok(());
-            }
             fill_tree_layer(&drawn_layers[layer_id], layer, layer_id, input, None)
         })?;
     } else {
@@ -85,9 +82,6 @@ pub(super) fn generate(
             drawn.layers.iter().zip(&mut output).enumerate().skip(skip)
         {
             cancel.check()?;
-            if source.height < 0.0001 {
-                continue;
-            }
             fill_tree_layer(source, layer, layer_id, input, drawn.lightning.as_ref())?;
         }
     }
@@ -95,12 +89,6 @@ pub(super) fn generate(
         layer.slices = source.slices;
         layer.tree_base_areas = Some(source.base);
     }
-    output.retain(|layer| {
-        !matches!(
-            layer.height.partial_cmp(&0.0001),
-            Some(std::cmp::Ordering::Less)
-        )
-    });
     Ok(output)
 }
 
