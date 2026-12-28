@@ -12,7 +12,7 @@ impl Serialize for ProjectRuntimeOptions {
             print,
             preset,
         } = self;
-        let mut map = serializer.serialize_map(Some(45))?;
+        let mut map = serializer.serialize_map(Some(48))?;
         map.serialize_entry("bbl_calib_mark_logo", &gcode.bbl_calib_mark_logo)?;
         map.serialize_entry("curr_bed_type", &print.curr_bed_type)?;
         map.serialize_entry("default_filament_profile", &preset.default_filament_profile)?;
@@ -32,9 +32,11 @@ impl Serialize for ProjectRuntimeOptions {
             &print.first_layer_print_sequence,
         )?;
         map.serialize_entry("flush_multiplier", &print.flush_multiplier)?;
+        map.serialize_entry("flush_multiplier_fast", &print.flush_multiplier_fast)?;
         map.serialize_entry("flush_volumes_matrix", &print.flush_volumes_matrix)?;
         map.serialize_entry("flush_volumes_vector", &print.flush_volumes_vector)?;
         map.serialize_entry("has_scarf_joint_seam", &gcode.has_scarf_joint_seam)?;
+        map.serialize_entry("group_algo_with_time", &print.group_algo_with_time)?;
         map.serialize_entry("max_layer_height", &print.max_layer_height)?;
         map.serialize_entry("min_layer_height", &print.min_layer_height)?;
         map.serialize_entry("nozzle_diameter", &print.nozzle_diameter)?;
@@ -53,6 +55,7 @@ impl Serialize for ProjectRuntimeOptions {
         )?;
         map.serialize_entry("print_settings_id", &preset.print_settings_id)?;
         map.serialize_entry("printer_settings_id", &preset.printer_settings_id)?;
+        map.serialize_entry("prime_volume_mode", &print.prime_volume_mode)?;
         map.serialize_entry("retract_after_wipe", &gcode.retract_after_wipe)?;
         map.serialize_entry("retract_before_wipe", &gcode.retract_before_wipe)?;
         map.serialize_entry(
