@@ -101,13 +101,9 @@ fn closest_point_on_expolygons(polygons: &[ExPolygon], from: Point) -> Option<Po
 }
 
 /// `find_containing_expolygon_index` (Brim.cpp:84-96): first lslices
-/// island containing the point; `ExPolygon::contains` excludes the
-/// holes (ExPolygon.cpp), so a centre inside a hole matches no island.
+/// island containing the point by `ExPolygon::contains` (ExPolygon.cpp:115-125).
 fn find_containing_expolygon_index(polygons: &[ExPolygon], from: Point) -> Option<usize> {
-    polygons.iter().position(|polygon| {
-        polygon.contour().contains(&from)
-            && !polygon.holes().iter().any(|hole| hole.contains(&from))
-    })
+    polygons.iter().position(|polygon| polygon.contains(&from))
 }
 
 /// `closest_point_on_matching_island` (Brim.cpp:99-108): snap inside the

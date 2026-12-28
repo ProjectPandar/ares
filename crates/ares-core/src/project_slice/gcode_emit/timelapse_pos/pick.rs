@@ -76,10 +76,6 @@ fn pop_scored(heap: &mut Vec<Scored>) -> Option<Scored> {
     Some(first)
 }
 
-fn contains(area: &ExPolygon, point: Point) -> bool {
-    area.contour().contains(&point) && !area.holes().iter().any(|hole| hole.contains(&point))
-}
-
 fn penalty(current: Point, candidate: Point, target: Option<Point>) -> f64 {
     if let Some(target) = target {
         return ((target.x() - candidate.x()).abs() + (target.y() - candidate.y()).abs()) as f64;
@@ -164,7 +160,7 @@ pub(super) fn pick_pos_internal(
 ) -> Result<Point, ClipperError> {
     if safe_areas
         .iter()
-        .any(|area| contains(area, scoring.current))
+        .any(|area| area.contains(&scoring.current))
     {
         return Ok(scoring.current);
     }

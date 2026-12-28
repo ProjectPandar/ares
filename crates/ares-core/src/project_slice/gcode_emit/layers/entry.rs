@@ -1,6 +1,7 @@
 //! Owned buffers backing one entry's `LayerGeometry` borrows.
 use super::super::motion;
 use super::super::motion::CurledLine;
+use super::group::default_perimeter_spacing_scaled;
 use crate::geometry::ExPolygon;
 
 pub(super) struct EntryGeometry<'a> {
@@ -16,7 +17,7 @@ pub(super) struct EntryGeometry<'a> {
     /// The chunk-wide slice list and cross-object average spacing for the
     /// external motion planner (`get_boundary_external`).
     pub(super) chunk_slices: std::rc::Rc<[ExPolygon]>,
-    pub(super) chunk_perimeter_spacing: f64,
+    pub(super) chunk_perimeter_spacing: f32,
 }
 
 impl EntryGeometry<'_> {
@@ -80,11 +81,11 @@ impl EntryGeometry<'_> {
             avoid_crossing: motion::AvoidCrossingGeometry {
                 layer_slices: &self.layer_slices,
                 perimeter_spacing: traversal.objects[object_index]
-                    .perimeter_spacing(layer_index)
-                    .unwrap_or_default(),
+                    .perimeter_spacing(layer_index, traversal.scale)
+                    .unwrap_or_else(|| default_perimeter_spacing_scaled(traversal, object_index)),
                 external_perimeter_width: traversal.objects[object_index]
-                    .external_perimeter_width(layer_index)
-                    .unwrap_or_default(),
+                    .external_perimeter_width(layer_index, traversal.scale)
+                    .unwrap_or_else(|| default_perimeter_spacing_scaled(traversal, object_index)),
                 top_surfaces: &self.top_surfaces,
                 chunk_slices: &self.chunk_slices,
                 chunk_perimeter_spacing: self.chunk_perimeter_spacing,

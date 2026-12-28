@@ -129,7 +129,7 @@ impl<'a> Chunk<'a> {
         output: &mut Vec<u8>,
         state: &mut motion::EmitState,
         (context, instances): (Context<'_>, &[Vec<Instance>]),
-        (builder, spacing): (&mut EntryBuilder<'_>, f64),
+        (builder, spacing): (&mut EntryBuilder<'_>, f32),
     ) -> Result<(), SliceError> {
         let origin = state.origin;
         let mut emitted = false;
@@ -229,7 +229,7 @@ impl<'a> Chunk<'a> {
             &[Vec<Instance>],
             Option<[usize; 2]>,
             &mut EntryBuilder<'_>,
-            f64,
+            f32,
         ),
     ) -> Result<(), SliceError> {
         let origin = state.origin;

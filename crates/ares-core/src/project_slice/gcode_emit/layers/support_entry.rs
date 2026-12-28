@@ -4,6 +4,7 @@ use super::{
     super::{SliceError, motion, object::ObjectLabels, timelapse},
     entry::EntryGeometry,
     entry_builder::EntryBuilder,
+    group::default_perimeter_spacing_scaled,
     layer_end,
 };
 use crate::project_slice::{
@@ -32,7 +33,7 @@ pub(super) fn emit(
     object_layer: Option<usize>,
     entry_builder: &mut EntryBuilder<'_>,
     chunk_slices: &std::rc::Rc<[crate::geometry::ExPolygon]>,
-    chunk_perimeter_spacing: f64,
+    chunk_perimeter_spacing: f32,
     labels: Option<&ObjectLabels>,
     emit_labels: bool,
     position: Position,
@@ -67,29 +68,7 @@ pub(super) fn emit(
         motion_geometry.internal_surfaces = &[];
         motion_geometry.avoid_crossing.top_surfaces = &[];
         let owner = &traversal.objects[object_index];
-        let (source_object_index, _) = owner
-            .predecessor
-            .predecessor
-            .predecessor
-            .predecessor
-            .object
-            .identity();
-        let resolved = traversal
-            .resolved
-            .objects
-            .iter()
-            .find(|object| object.source_object_index == source_object_index)
-            .unwrap();
-        let source = &traversal.project.objects()[source_object_index];
-        let has_brim = traversal.resolved.objects.iter().any(|object| {
-            crate::project::effective_config::usage::has_brim(
-                &object.object,
-                traversal.project.objects()[object.source_object_index].has_brim_points(),
-            )
-        });
-        let spacing =
-            default_perimeter_spacing(&traversal.resolved.views.full, resolved, source, has_brim);
-        let scale_ratio = motion_geometry.scale.checked_scale(1.0).unwrap() as f64 / 1_000_000.0;
+        let spacing = default_perimeter_spacing_scaled(traversal, object_index);
         let normal_support_below = state.options.reduce_crossing_wall.then(|| {
             // PrintObject.cpp:5547–5552 searches the owner's object layers at support Z + EPSILON.
             let index = owner
@@ -101,7 +80,7 @@ pub(super) fn emit(
                 .unwrap_or_default()
         });
         motion_geometry.support_islands = Some(motion::LayerAreas {
-            scaled_default_perimeter_spacing: Some((f64::from(spacing) * scale_ratio) as f32),
+            scaled_default_perimeter_spacing: Some(spacing),
             slices: &layer.slices,
             normal_support_below,
             islands: &layer.support_islands,
@@ -158,30 +137,4 @@ pub(super) fn emit(
         }
     }
     Ok(())
-}
-
-// AvoidCrossingPerimeters.cpp:480-488 and PrintObject.cpp:3784-3803.
-fn default_perimeter_spacing(
-    settings: &crate::ProjectSettings,
-    resolved: &crate::project::effective_config::types::ResolvedProjectObject,
-    source: &crate::ProjectObject,
-    has_brim: bool,
-) -> f32 {
-    let extruders = crate::project_slice::extruders::object_filaments(
-        source,
-        resolved,
-        has_brim,
-        settings.filament.gcode.filament_diameter.0.len(),
-    );
-    let nozzles = &settings.project.print.nozzle_diameter.0;
-    let total = extruders
-        .iter()
-        .map(|&index| {
-            let diameter = nozzles.get(index).unwrap_or(&nozzles[0]).0;
-            crate::geometry::CoordinateScale::Normal
-                .checked_scale(diameter)
-                .unwrap() as f32
-        })
-        .sum::<f32>();
-    total / extruders.len() as f32
 }

@@ -48,7 +48,7 @@ pub(in crate::project_slice::gcode_emit) struct PathScratch {
 #[derive(Clone)]
 pub(in crate::project_slice::gcode_emit) struct OriginBoundary {
     pub(in crate::project_slice::gcode_emit) slices: std::rc::Rc<[crate::geometry::ExPolygon]>,
-    pub(in crate::project_slice::gcode_emit) chunk_spacing: f64,
+    pub(in crate::project_slice::gcode_emit) chunk_spacing: f32,
     pub(in crate::project_slice::gcode_emit) router_spacing: f32,
     pub(in crate::project_slice::gcode_emit) scale: crate::geometry::CoordinateScale,
 }
@@ -396,5 +396,5 @@ pub(in crate::project_slice::gcode_emit) struct AvoidCrossingGeometry<'a> {
     /// per print instance (`:1172-1177`), i.e. plate coordinates —
     /// `layers/group.rs` `boundary_slices`.
     pub(in crate::project_slice::gcode_emit) chunk_slices: &'a [crate::geometry::ExPolygon],
-    pub(in crate::project_slice::gcode_emit) chunk_perimeter_spacing: f64,
+    pub(in crate::project_slice::gcode_emit) chunk_perimeter_spacing: f32,
 }

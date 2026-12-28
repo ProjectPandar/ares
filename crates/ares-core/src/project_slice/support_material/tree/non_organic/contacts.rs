@@ -11,7 +11,7 @@ use crate::{
     ObjectOptions, ProcessSupportStyle,
     geometry::{
         BoundingBox, ClipperError, CoordinateScale, ExPolygon, JoinType, Point, Polygon,
-        difference_ex, intersection_ex, offset_expolygons, point_in_polygon,
+        difference_ex, intersection_ex, offset_expolygons,
     },
     project_slice::{
         belt::floor_context::BeltFloorContext,
@@ -212,13 +212,7 @@ impl LayerContacts<'_> {
         )?;
         for &point in grid {
             if sampling::contains(bounds, point)
-                && inner.iter().any(|polygon| {
-                    polygon.contour().contains(&point)
-                        && !polygon
-                            .holes()
-                            .iter()
-                            .any(|hole| point_in_polygon(point, hole.points()) == 1)
-                })
+                && inner.iter().any(|polygon| polygon.contains(&point))
             {
                 self.insert(point, overhang, radius, interface);
             }
