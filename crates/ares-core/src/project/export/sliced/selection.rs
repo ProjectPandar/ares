@@ -273,47 +273,52 @@ impl CliSavedSlicedProject<'_> {
             placed.arranged |= image_changes.arranged;
             Ok(placed)
         };
-        let complete =
-            |placed: &PlacedPlates, id: u32, mut processed: crate::ProcessedGCode, report| {
-                let mut archive = processed
-                    .archive
-                    .take()
-                    .ok_or_else(|| invalid("sliced export requires captured plate data"))?;
-                project_presets = archive.project_presets.clone();
-                let count = archive.objects.len() as u32;
-                publish(id, &processed.gcode, archive.statistics.as_deref(), &report)?;
-                archive.plate_instances = if plate_count == 0 && !placed.arranged {
-                    // Only a restored plate, shrinking (OrcaSlicer.cpp:5617) or arranging
-                    // assigns the instances to a plate.
-                    Vec::new()
-                } else {
-                    placed.members(
-                        id,
-                        archive.gcode_object_names,
-                        &archive.model_order,
-                        &archive.plate_instances,
-                    )
-                };
-                let (config, member) = sliced_member(
-                    processed,
-                    archive,
-                    (id, first_id + arranged_plate_object_offset(placed.arranged)),
-                    (
-                        !min_save,
-                        !min_save
-                            && sliced_paths.iter().any(|path| {
-                                super::super::saved_assets::is_saved_sliced_member(path, id)
-                            }),
-                        catalog,
-                        EffectivePlate::find(&placed.settings, id),
-                    ),
-                );
-                first_id += count;
-                settings = config;
-                members.push(member);
-                completed.push((id, report));
-                Ok(())
+        let complete = |placed: &PlacedPlates,
+                        id: u32,
+                        mut processed: crate::ProcessedGCode,
+                        report| {
+            let mut archive = processed
+                .archive
+                .take()
+                .ok_or_else(|| invalid("sliced export requires captured plate data"))?;
+            project_presets = archive.project_presets.clone();
+            let count = archive.objects.len() as u32;
+            publish(id, &processed.gcode, archive.statistics.as_deref(), &report)?;
+            archive.plate_instances = if plate_count == 0 && !placed.arranged {
+                // Only a restored plate, shrinking (OrcaSlicer.cpp:5617) or arranging
+                // assigns the instances to a plate.
+                Vec::new()
+            } else {
+                placed.members(
+                    id,
+                    archive.gcode_object_names,
+                    &archive.model_order,
+                    &archive.plate_instances,
+                )
             };
+            let (config, member) = sliced_member(
+                processed,
+                archive,
+                (
+                    id,
+                    first_id + arranged_plate_object_offset(placed.arranged) + placed.reload_offset,
+                ),
+                (
+                    !min_save,
+                    !min_save
+                        && sliced_paths.iter().any(|path| {
+                            super::super::saved_assets::is_saved_sliced_member(path, id)
+                        }),
+                    catalog,
+                    EffectivePlate::find(&placed.settings, id),
+                ),
+            );
+            first_id += count;
+            settings = config;
+            members.push(member);
+            completed.push((id, report));
+            Ok(())
+        };
         let source = ProjectSource {
             filename: "",
             transforms: context.cli_saved_transforms().to_vec(),
