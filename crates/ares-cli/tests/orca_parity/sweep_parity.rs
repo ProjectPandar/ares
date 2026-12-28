@@ -15,6 +15,9 @@ use crate::{
     runner::OrcaRunner,
 };
 
+#[path = "sweep_parity/cli_preset_saved_project.rs"]
+mod cli_preset_saved_project;
+
 #[path = "sweep_parity/large_models.rs"]
 mod large_models;
 
