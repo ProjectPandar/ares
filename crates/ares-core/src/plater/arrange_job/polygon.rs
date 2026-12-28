@@ -9,7 +9,7 @@ use super::super::{selection, transformation};
 use crate::arrangement::{ArrangePolygon, SCALING_FACTOR};
 use crate::geometry::{ExPolygon, Point, Polygon, convex_hull};
 use crate::options::{ObjectOptions, ProcessSupportType, ProjectBedType, ProjectSettings};
-use crate::{Point3d, Project, ProjectObject, ProjectVolumeType, Transform3d};
+use crate::{OrcaInt, Point3d, Project, ProjectObject, ProjectVolumeType, Transform3d};
 
 /// `MaterialType::all()` (`MaterialType.cpp:18-98`): each type's maximum nozzle temperature.
 const MAX_TEMPERATURES: [(&str, i32); 75] = [
@@ -97,8 +97,12 @@ const HIGH_LOW_COMPATIBLE: i32 = 2;
 const UNDEFINE: i32 = 3;
 
 /// `ConfigOptionVector::get_at`: the value at `index`, else the first.
-fn get_at<T: Copy>(values: &[T], index: usize) -> T {
-    *values.get(index).unwrap_or(&values[0])
+fn get_at(values: &[OrcaInt], index: usize) -> OrcaInt {
+    values
+        .get(index)
+        .or_else(|| values.first())
+        .copied()
+        .unwrap_or(OrcaInt(0))
 }
 
 /// `scale_(value)` truncated to `coord_t`.

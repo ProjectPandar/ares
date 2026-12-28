@@ -32,16 +32,36 @@ pub(in crate::project::domain) fn compose(
     let ordinary = if sparse {
         ProjectSettingsRaw::default()
     } else {
-        crate::profiles::loaded_filament_ordinary_values(profile.filament_raws)?
+        crate::profiles::loaded_filament_ordinary_values(
+            profile.filament_raws,
+            profile.profile_raw,
+        )?
     };
     let missing_filament = profile.load_names.is_some() && profile.filament_raws.is_empty();
     let mut raw = profile.profile_raw.clone();
     raw.extend_raw(&ordinary);
     if let Some(names) = profile.load_names {
         let filament_count = project.preset.filament_settings_id.0.len();
-        let mut columns = vec![String::new(); filament_count + 2];
-        if let Some(different) = names.process_column(false)? {
-            columns[0] = different.to_owned();
+        let column_count = match (&names.process_listed, &names.machine_listed) {
+            (Some(listed), _) if listed.is_empty() => {
+                return Err(SliceError::InvalidInput(
+                    "the process file has an empty different_settings_to_system list".to_owned(),
+                ));
+            }
+            (Some(listed), _) => listed.len(),
+            (None, Some(listed)) if listed.is_empty() => {
+                return Err(SliceError::InvalidInput(
+                    "the machine file has an empty different_settings_to_system list".to_owned(),
+                ));
+            }
+            (None, Some(listed)) => listed.len(),
+            (None, None) => filament_count + 2,
+        };
+        let mut columns = vec![String::new(); column_count];
+        if let Some(different) = names.process_column(false)?
+            && let Some(column) = columns.first_mut()
+        {
+            *column = different.to_owned();
         }
         for (source, different) in names.filament_different.iter().enumerate() {
             let slot = names
@@ -49,12 +69,16 @@ pub(in crate::project::domain) fn compose(
                 .get(source)
                 .copied()
                 .unwrap_or(source);
-            if slot < filament_count {
-                columns[slot + 1] = different.clone();
+            if slot < filament_count
+                && let Some(column) = columns.get_mut(slot + 1)
+            {
+                *column = different.clone();
             }
         }
-        if let Some(different) = &names.machine_different {
-            columns[filament_count + 1] = different.clone();
+        if let Some(different) = &names.machine_different
+            && let Some(column) = columns.get_mut(filament_count + 1)
+        {
+            *column = different.clone();
         }
         raw.insert_strings("different_settings_to_system", &columns);
     }

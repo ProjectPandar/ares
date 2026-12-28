@@ -216,6 +216,8 @@ pub(crate) struct DirectSliceArgs {
     /// Export effective settings to FILE, or to stdout with '-'.
     #[arg(long, value_name = "FILE", value_parser = path_parser())]
     pub(crate) export_settings: Option<PathBuf>,
+    #[arg(skip)]
+    pub(crate) export_settings_after_slice: bool,
     /// Export a 3MF project, including completed plates when --slice is used.
     #[arg(long, value_name = "3MF", value_parser = path_parser())]
     pub(crate) export_3mf: Option<PathBuf>,
