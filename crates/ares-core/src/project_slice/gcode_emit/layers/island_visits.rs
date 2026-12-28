@@ -16,6 +16,14 @@ pub(super) struct InstanceTour {
 }
 
 impl InstanceTour {
+    /// Filaments in this layer tour that print an object or support
+    /// (`m_initial_layer_extruders`, `GCode.cpp:8165-8170`).
+    pub(super) fn has_object_or_support(&self) -> bool {
+        self.instances.iter().any(|entry| {
+            entry.support_role.is_some() || entry.body.is_some() || entry.wipe_body.is_some()
+        })
+    }
+
     pub(super) fn append_sublayer(
         &mut self,
         entries: impl Iterator<Item = Entry>,

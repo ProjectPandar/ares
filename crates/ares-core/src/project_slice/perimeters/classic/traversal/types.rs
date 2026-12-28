@@ -19,6 +19,28 @@ pub(in crate::project_slice) struct PreparedPostClassicTraversal {
 }
 
 impl PreparedPostClassicTraversal {
+    /// The upright model-instance bounding box merged over this plate's print objects
+    /// (the belt `GCodeViewer.cpp:1454-1457` anchor box).
+    pub(in crate::project_slice) fn model_instances_bbox(&self) -> Option<([f64; 3], [f64; 3])> {
+        let mut sources = self
+            .objects
+            .iter()
+            .map(|object| {
+                object
+                    .predecessor
+                    .predecessor
+                    .predecessor
+                    .predecessor
+                    .object
+                    .identity()
+                    .0
+            })
+            .collect::<Vec<_>>();
+        sources.sort_unstable();
+        sources.dedup();
+        self.project.objects_world_bbox(&sources)
+    }
+
     pub(in crate::project_slice) fn print_object_config(
         &self,
         index: usize,

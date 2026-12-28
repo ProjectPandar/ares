@@ -52,6 +52,9 @@ impl<'a> EstimateSession<'a> {
         let arc_start = self.state.position;
         let start_axis_known = self.state.axis_position_known;
         self.state.motions_indexed(code, &mut self.motion_blocks);
+        if is_command(command, "G92") && word(code, 'Z').is_some() {
+            recorder.record_g92_belt_z_origin(self.state.origin[2]);
+        }
         for motion in &self.motion_blocks {
             self.used_filaments.motion(
                 motion.block.delta,
