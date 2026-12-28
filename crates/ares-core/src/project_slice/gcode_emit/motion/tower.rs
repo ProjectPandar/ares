@@ -35,8 +35,10 @@ pub(in crate::project_slice::gcode_emit) fn approach_retract(
 pub(in crate::project_slice::gcode_emit) fn travel_to(
     output: &mut Vec<u8>,
     state: &mut EmitState,
-    point: [f32; 2],
-    route: impl FnOnce(&EmitState) -> Result<Vec<[i64; 2]>, crate::SliceError>,
+    (point, route): (
+        [f32; 2],
+        impl FnOnce(&EmitState) -> Result<Vec<[i64; 2]>, crate::SliceError>,
+    ),
     geometry: LayerGeometry<'_>,
     unretract_on_arrival: bool,
 ) -> Result<(), crate::SliceError> {

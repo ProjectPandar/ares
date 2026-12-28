@@ -104,7 +104,13 @@ pub(super) fn append(
             )
         };
         motion::tower::approach_retract(output, state);
-        motion::tower::travel_to(output, state, start, route, geometry, unretract_on_arrival)?;
+        motion::tower::travel_to(
+            output,
+            state,
+            (start, route),
+            geometry,
+            unretract_on_arrival,
+        )?;
     }
     if will_go_down {
         motion::tower::change_z(
