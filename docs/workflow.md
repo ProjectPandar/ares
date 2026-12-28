@@ -457,8 +457,9 @@ oracle image details live in [docs/ci-merge-queue.md](ci-merge-queue.md).
    - Never retry flaky jobs, relax budgets/timeouts, skip tests, or weaken comparators.
    - GitHub cancels `rust-cli-macos-check` when no macOS runner is free ("The job was not acquired by
      Runner"). No check has run then, so this is not a flaky job: `rust-cli-macos-retry` asks once
-     more in the same run. If that is cancelled too, and nothing else failed, enqueue the PR again
-     unchanged. Other failures follow the rules below.
+     more in the same run, for an Intel Mac, because GitHub keeps those in a separate pool. If that is
+     cancelled too, and nothing else failed, enqueue the PR again unchanged. Other failures follow the
+     rules below.
    - Inspect failing job logs (`gh run view <run-id> --log-failed` or
      `gh api --allow-escape-sequences repos/ProjectPandar/ares/actions/jobs/<job-id>/logs`).
    - Fix the root cause cleanly on the PR branch. While a PR is still active in the Merge Queue,
