@@ -3,7 +3,8 @@
 use crate::{
     CancelToken, FloatOrPercent, ProcessInfillPattern, RegionOptions, SliceError,
     geometry::{
-        CoordinateScale, ExPolygon, JoinType, difference_ex, intersection_ex, offset_expolygons,
+        CoordinateScale, ExPolygon, JoinType, Polygon, difference_ex_polygons, intersection_ex,
+        intersection_ex_polygons, offset_expolygon_refs_paths,
     },
     print::nozzle_diameters::NozzleDiameters,
     project_slice::{
@@ -35,7 +36,7 @@ struct LayerConfig {
 struct CombinedGeometry<'a> {
     kind: RegionSurfaceKind,
     intersection: &'a [ExPolygon],
-    clearance: &'a [ExPolygon],
+    clearance: &'a [Polygon],
     thickness: f64,
     layers: u16,
 }
@@ -242,10 +243,20 @@ fn combine_group(
     } else {
         0.5
     };
-    let clearance = 0.5_f32 * top_flows.perimeter_flow.scaled_width(scale) as f32
+    let clearance_offset = 0.5_f32 * top_flows.perimeter_flow.scaled_width(scale) as f32
         + factor * top_flows.solid_infill_flow.scaled_width(scale) as f32;
-    let clearance = offset_expolygons(&intersection, clearance, JoinType::Miter, 3.0)
-        .map_err(geometry_error)?;
+    let mut clearance = Vec::new();
+    for expolygon in &intersection {
+        clearance.extend(
+            offset_expolygon_refs_paths(
+                std::slice::from_ref(&expolygon),
+                clearance_offset,
+                JoinType::Miter,
+                3.0,
+            )
+            .map_err(geometry_error)?,
+        );
+    }
     let thickness = configs
         .iter()
         .map(|config| config.layer_height)
@@ -278,7 +289,7 @@ fn rewrite_layer(
         }
     }
     retained.extend(
-        difference_ex(&internal, geometry.clearance)
+        difference_ex_polygons(&internal, geometry.clearance)
             .map_err(geometry_error)?
             .into_iter()
             .map(|expolygon| RegionSurface::new(geometry.kind, expolygon)),
@@ -292,7 +303,7 @@ fn rewrite_layer(
         }));
     } else {
         retained.extend(
-            intersection_ex(&internal, geometry.clearance)
+            intersection_ex_polygons(&internal, geometry.clearance)
                 .map_err(geometry_error)?
                 .into_iter()
                 .map(|expolygon| RegionSurface::new(RegionSurfaceKind::InternalVoid, expolygon)),
