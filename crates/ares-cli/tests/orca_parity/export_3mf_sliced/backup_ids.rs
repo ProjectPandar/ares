@@ -169,14 +169,14 @@ fn compare_export_fixture(fixture: &str, args: &[&str]) {
         ("native", runner.bin().as_path()),
         ("ares", Path::new(env!("CARGO_BIN_EXE_ares"))),
     ] {
-        let cwd = root.join(name);
+        let cwd = root.join(name).join("cwd");
         fs::create_dir_all(cwd.join("out")).unwrap();
         fs::write(cwd.join("saved.3mf"), &input).unwrap();
         assert_eq!(invoke(bin, &cwd, &argv), Some(0), "{}", cwd.display());
     }
     compare_sliced_archives(
-        &root.join("native/export.3mf"),
-        &root.join("ares/export.3mf"),
+        &root.join("native/cwd/export.3mf"),
+        &root.join("ares/cwd/export.3mf"),
     );
 }
 
@@ -185,6 +185,7 @@ fn same_backup_id_objects_export_matches_native() {
     compare_export_fixture("cut3-same.3mf", &[]);
     compare_export_fixture("cut3-same.3mf", &["--slice", "1"]);
     compare_export_fixture("cut3-same.3mf", &["--arrange", "1", "--slice", "0"]);
+    compare_export_fixture("cut3-same.3mf", &["--repetitions", "3", "--slice", "1"]);
 }
 
 #[test]
