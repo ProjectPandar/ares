@@ -17,10 +17,14 @@ mod loaded_system_inherits_group;
 mod modifier_feature_filament;
 #[path = "runner/native_stream_registry.rs"]
 mod native_stream_registry;
+#[path = "runner/printconfig_wave2/mod.rs"]
+mod printconfig_wave2;
 #[path = "runner/type2_tower_template_serialization.rs"]
 mod type2_tower_template_serialization;
 #[path = "runner/unmarked_uptodate_variants.rs"]
 mod unmarked_uptodate_variants;
+#[path = "runner/validation_edges/mod.rs"]
+mod validation_edges;
 pub(crate) use native_stream_registry::native_stream_case;
 #[path = "runner/import_production_materials.rs"]
 mod import_production_materials;
@@ -351,6 +355,3 @@ mod old_plate_grid;
 pub(super) mod safc_reference;
 #[path = "runner/spiral_transition_e_precision.rs"]
 mod spiral_transition_e_precision;
-
-#[path = "runner/validation_edges/mod.rs"]
-mod validation_edges;

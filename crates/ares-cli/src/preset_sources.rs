@@ -26,6 +26,7 @@ pub(super) use resolve::{load, sources_for_slice};
 pub(crate) struct ReadPresetFile {
     pub label: String,
     pub json: String,
+    pub original_json: String,
     pub source_identity: Option<SourceIdentity>,
 }
 
@@ -77,7 +78,11 @@ pub(super) fn user_preset_not_found(
 pub(crate) fn as_load_settings_files(files: &[ReadPresetFile]) -> Vec<LoadSettingsFile<'_>> {
     files
         .iter()
-        .map(ReadPresetFile::as_load_settings_file)
+        .map(|file| LoadSettingsFile {
+            label: &file.label,
+            json: &file.original_json,
+            source_identity: file.source_identity.as_ref(),
+        })
         .collect()
 }
 

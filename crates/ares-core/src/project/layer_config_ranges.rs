@@ -66,6 +66,7 @@ pub struct LayerConfigRange {
     max_z: f64,
     layer_height: Option<OrcaFloat>,
     region_overrides: RegionOptionOverrides,
+    other_options: BTreeMap<String, String>,
 }
 
 impl LayerConfigRange {
@@ -82,30 +83,43 @@ impl LayerConfigRange {
         }
         let mut layer_height = None;
         let mut region_overrides = RegionOptionOverrides::default();
+        let mut other_options = BTreeMap::new();
         for (key, value) in options {
-            let result = if key == "layer_height" {
+            if key == "layer_height" {
                 let mut object_overrides = ObjectOptionOverrides::default();
-                let result = deserialize_object_model_field(
+                if let Err(error) = deserialize_object_model_field(
                     key.clone(),
                     value.clone(),
                     &mut object_overrides,
                     &mut region_overrides,
                     substitutions.as_deref_mut(),
-                );
+                ) {
+                    if matches!(error, SliceError::ModelConfigParse(_)) {
+                        return Err(error);
+                    }
+                    return Err(SliceError::InvalidInput(format!(
+                        "Invalid value provided for parameter {key}: {value}"
+                    )));
+                }
                 layer_height = object_overrides.layer_height;
-                result
             } else {
-                deserialize_region_model_field(
+                match deserialize_region_model_field(
                     key.clone(),
                     value.clone(),
                     &mut region_overrides,
                     substitutions.as_deref_mut(),
-                )
-            };
-            if result.is_err() {
-                return Err(SliceError::InvalidInput(format!(
-                    "Invalid value provided for parameter {key}: {value}"
-                )));
+                ) {
+                    Ok(Some((key, value))) => {
+                        other_options.insert(key, value);
+                    }
+                    Ok(None) => {}
+                    Err(error @ SliceError::ModelConfigParse(_)) => return Err(error),
+                    Err(_) => {
+                        return Err(SliceError::InvalidInput(format!(
+                            "Invalid value provided for parameter {key}: {value}"
+                        )));
+                    }
+                }
             }
         }
         Ok(Self {
@@ -113,6 +127,7 @@ impl LayerConfigRange {
             max_z,
             layer_height,
             region_overrides,
+            other_options,
         })
     }
 
@@ -142,6 +157,11 @@ impl LayerConfigRange {
         &self,
     ) -> Result<BTreeMap<String, String>, crate::options::ConfigValueError> {
         let mut options = crate::options::collect_option_entries(&self.region_overrides)?;
+        options.extend(
+            self.other_options
+                .iter()
+                .map(|(key, value)| (key.clone(), value.clone())),
+        );
         if let Some(layer_height) = self.layer_height {
             options.insert(
                 "layer_height".to_owned(),
@@ -260,8 +280,12 @@ fn parse_ranges(
                     Ok((key, option.text()))
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            LayerConfigRange::decode(min_z, max_z, options, Some(substitutions))
-                .map_err(|error| invalid(bounded(&error.to_string(), 416)))
+            LayerConfigRange::decode(min_z, max_z, options, Some(substitutions)).map_err(|error| {
+                match error {
+                    SliceError::ModelConfigParse(_) => error,
+                    other => invalid(bounded(&other.to_string(), 416)),
+                }
+            })
         },
     ))
 }
@@ -292,8 +316,16 @@ pub(super) fn collect_decoded_ranges(
 fn parse_bound(range: &Node, name: &[u8]) -> Result<f64, SliceError> {
     let raw = range.attribute(name).map_err(invalid)?;
     let text = String::from_utf8_lossy(raw);
-    crate::project::official_attributes::ptree_f64(&text)
-        .map_err(|_| invalid("conversion of data to type \"double\" failed"))
+    match crate::project::official_attributes::ptree_f64(&text) {
+        Ok(value) => Ok(value),
+        Err(_) if text.trim().parse::<f64>().is_ok() => Err(invalid(format!(
+            "{} must be finite",
+            String::from_utf8_lossy(name)
+        ))),
+        Err(_) => Err(SliceError::ModelConfigParse(
+            "conversion of data to type \"double\" failed".to_owned(),
+        )),
+    }
 }
 
 fn invalid(reason: impl std::fmt::Display) -> SliceError {
