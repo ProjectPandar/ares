@@ -58,3 +58,15 @@ fn smoothed_infill_corners_use_five_micron_tolerance_floor() {
         "infill-corner-tolerance-",
     );
 }
+
+#[test]
+fn honeycomb_multiline_rejoins_clipped_outlines() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    compare_fixture(
+        &runner,
+        "tests/parity/internal-bridge-output/honeycomb-count2.3mf",
+        "honeycomb-multiline-outlines-",
+    );
+}
