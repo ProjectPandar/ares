@@ -8,7 +8,7 @@ use std::{
     process::Output,
 };
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::{
@@ -17,6 +17,11 @@ use crate::{
 };
 
 mod absent_self_index;
+mod cli_costrings;
+mod empty_bed_arrange;
+mod flow_spacing;
+mod legacy_array;
+mod load_settings_order;
 mod preset_array_export;
 mod preset_bed_variant_edges;
 mod preset_edge_values;
@@ -77,6 +82,14 @@ pub(super) fn rewrite_3mf_member(
         writer.finish().unwrap();
     }
     out
+}
+
+pub(super) fn edit_project_settings_json(base_bytes: &[u8], set: &[(&str, Value)]) -> Vec<u8> {
+    let mut map: Map<String, Value> = serde_json::from_slice(base_bytes).unwrap();
+    for (key, value) in set {
+        map.insert((*key).to_owned(), value.clone());
+    }
+    serde_json::to_vec_pretty(&Value::Object(map)).unwrap()
 }
 
 pub(super) fn run_both(

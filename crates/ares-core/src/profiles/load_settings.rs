@@ -88,7 +88,7 @@ fn parse_file(
             .map_err(|error| preset_error(error.to_string()))?;
     let fields =
         serde_json::to_value(&raw_fields).map_err(|error| preset_error(error.to_string()))?;
-    let (document, typed) = match metadata::parse_fields(fields, true)
+    let (mut document, typed) = match metadata::parse_fields(fields, true)
         .map_err(|error| preset_error(error.to_string()))?
     {
         metadata::ParsedPreset::Document(document, typed) => (document, typed),
@@ -99,6 +99,7 @@ fn parse_file(
             });
         }
     };
+    document.legacy_normalized = true;
     if !typed {
         let system = super::catalog::document_text(&document, "from") == "system";
         let kind = sources

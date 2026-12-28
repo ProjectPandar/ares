@@ -1,4 +1,4 @@
-use serde::{Deserialize, Deserializer, de::Error as _};
+use serde::Deserialize;
 
 use crate::{
     SliceError,
@@ -12,7 +12,7 @@ use super::{
 use crate::project::official_attributes::deserialize_u32;
 
 #[derive(Deserialize)]
-struct PartSettingsWire {
+pub(super) struct PartSettingsWire {
     #[serde(rename = "@id", default, deserialize_with = "deserialize_u32")]
     id: u32,
     #[serde(rename = "@subtype", default)]
@@ -31,26 +31,18 @@ enum PartChild {
     Other,
 }
 
-impl<'de> Deserialize<'de> for PartSettings {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        let PartSettingsWire {
-            id,
-            subtype,
-            children,
-        } = PartSettingsWire::deserialize(deserializer)?;
+impl PartSettingsWire {
+    pub(super) fn into_settings(self) -> Result<PartSettings, SliceError> {
         let mut metadata = Vec::new();
         let mut mesh_stat = None;
-        for child in children {
+        for child in self.children {
             match child {
                 PartChild::Metadata(entry) if !entry.key.is_empty() => metadata.push(entry),
                 PartChild::MeshStatistics(stat) => mesh_stat = Some(stat),
                 PartChild::Metadata(_) | PartChild::Other => {}
             }
         }
-        Self::from_ordered_metadata(id, subtype, metadata, mesh_stat).map_err(D::Error::custom)
+        PartSettings::from_ordered_metadata(self.id, self.subtype, metadata, mesh_stat)
     }
 }
 
