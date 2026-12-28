@@ -110,7 +110,7 @@ fn context(index: usize) -> ConfigRuleFacts {
         page: page(index / 3),
         mode: mode(index / 7),
         variant_index: (index % 4) as i32,
-        is_bbl_printer: index % 2 == 0,
+        is_bbl_printer: index.is_multiple_of(2),
     }
 }
 
