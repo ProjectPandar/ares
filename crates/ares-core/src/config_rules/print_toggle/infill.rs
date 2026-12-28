@@ -315,9 +315,9 @@ pub(super) fn run(t: &mut Toggle<'_>) {
     );
     t.field(
         "bottom_shell_thickness",
-        !has_spiral_vase && has_bottom_shell,
+        has_bottom_shell,
         -1,
-        "Disable spiral vase mode and set bottom shell layers above zero to edit bottom shell thickness.",
+        bottom_shell_reason,
     );
     t.field(
         "gap_infill_speed",

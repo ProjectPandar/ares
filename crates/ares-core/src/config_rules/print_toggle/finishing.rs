@@ -291,7 +291,7 @@ pub(super) fn run(t: &mut Toggle<'_>) {
             "Select the Lateral Lattice sparse infill pattern to use this setting.",
         );
     }
-    let lightning_options = t.enum_is("sparse_infill_pattern", "lightning");
+    let lightning_options = t.enum_is("sparse_infill_pattern", "lightning") && t.have_infill();
     for key in [
         "lightning_overhang_angle",
         "lightning_prune_angle",
