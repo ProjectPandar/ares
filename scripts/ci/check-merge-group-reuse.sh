@@ -122,14 +122,18 @@ if [ "$PR_TREE" != "$HEAD_TREE" ]; then
   fail_closed "tree-sha-mismatch"
 fi
 
-CHECKS_JSON="$(fetch_json checks "/repos/${REPO}/commits/${PR_HEAD_SHA}/check-runs?per_page=100")" || fail_closed "checks-api-error"
+# A complete suite reports more JSON than fits into one environment variable.
+CHECKS_FILE="$(mktemp)"
+trap 'rm -f "$CHECKS_FILE"' EXIT
+fetch_json checks "/repos/${REPO}/commits/${PR_HEAD_SHA}/check-runs?per_page=100" > "$CHECKS_FILE" || fail_closed "checks-api-error"
 
 RESULT="$(
-  CHECKS_JSON="$CHECKS_JSON" python3 - "$WORKFLOW" <<'PYEOF'
-import json, os, sys
+  python3 - "$WORKFLOW" "$CHECKS_FILE" <<'PYEOF'
+import json, sys
 
-workflow = sys.argv[1]
-raw = os.environ["CHECKS_JSON"].strip()
+workflow, checks_file = sys.argv[1:]
+with open(checks_file) as file:
+    raw = file.read().strip()
 # gh api --paginate concatenates JSON objects across pages.
 dec = json.JSONDecoder()
 pos = 0
