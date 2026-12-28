@@ -55,3 +55,10 @@
 
 - Repetition admission and duplication for saved BBL 3MF projects keep their
   existing path. Non-BBL fresh inputs continue to reject `--repetitions`.
+
+- `--export-stl` / `--export-stls` of an inch AMF keep the object at the file's
+  coordinates (no auto-arrange and no Z ground): the geometry loader carries
+  `use_inches` into the mesh's BBL-family flag so the arranged export chooses
+  `Placement::None` and preserves its raw pose, matching Native's
+  `need_arrange=false` load. Normal AMF inputs retain their existing arrange
+  path.
