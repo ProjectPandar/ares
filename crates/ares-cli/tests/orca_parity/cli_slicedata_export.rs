@@ -154,6 +154,47 @@ fn slicedata_export_support_layers_match_native() {
 }
 
 #[test]
+fn tree_support_raft_first_layer_is_not_dropped() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let fixture = "tests/parity/support-blocker-sliced/x1c-porch-support-enabled.3mf";
+    let root = case_root("tree-support-raft-first-layer");
+    let saved = save_project(&runner, &root, fixture);
+    let saved = with_settings(
+        &saved,
+        &[
+            ("enable_support", "1"),
+            ("support_type", "tree(auto)"),
+            ("support_style", "tree_slim"),
+            ("support_on_build_plate_only", "0"),
+            ("raft_layers", "3"),
+        ],
+    );
+    compare_saved_case(
+        &runner,
+        &Case {
+            name: "tree-support-raft-first-layer",
+            fixture,
+            args: &[
+                "--debug",
+                "0",
+                "--slice",
+                "0",
+                "--outputdir",
+                "out",
+                "saved.3mf",
+            ],
+            ares_prefix: &[],
+            exit: 0,
+            stderr: false,
+            prepare: &["out"],
+        },
+        &saved,
+    );
+}
+
+#[test]
 fn slicedata_export_all_plates_stops_at_failing_plate_like_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
