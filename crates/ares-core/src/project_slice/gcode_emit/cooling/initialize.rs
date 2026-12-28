@@ -201,6 +201,18 @@ impl CoolingState {
                         .map_or_else(InternalBridgeFanSpeed::fallback, |value| {
                             InternalBridgeFanSpeed::new(value.0.min(100) as u8)
                         }),
+                    support_interface: filament
+                        .support_material_interface_fan_speed
+                        .0
+                        .get(index)
+                        .or_else(|| filament.support_material_interface_fan_speed.0.first())
+                        .and_then(|value| (value.0 >= 0).then_some(value.0.min(100) as u8)),
+                    ironing: filament
+                        .ironing_fan_speed
+                        .0
+                        .get(index)
+                        .or_else(|| filament.ironing_fan_speed.0.first())
+                        .and_then(|value| (value.0 >= 0).then_some(value.0.min(100) as u8)),
                 })
                 .collect(),
             additional_speed: None,

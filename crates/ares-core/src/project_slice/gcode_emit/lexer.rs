@@ -44,19 +44,37 @@ enum Group {
     RegexReplacePattern,
 }
 
+/// `ascii_char_skipper_parser::parse` (`PlaceholderParser.cpp:2127-2147`).
+pub(crate) const NON_ASCII7_MESSAGE: &str = "Non-ASCII7 characters are only allowed inside text blocks and string literals, not inside code blocks.";
+
+#[derive(Debug)]
+pub(crate) enum LexError {
+    NonAscii7(usize),
+    Message(String),
+}
+
+impl From<String> for LexError {
+    fn from(message: String) -> Self {
+        Self::Message(message)
+    }
+}
+
 /// Tokens with the byte offset of each token in `input`.
-pub(crate) fn tokenize(input: &str) -> Result<(Vec<Token>, Vec<usize>), String> {
+pub(crate) fn tokenize(input: &str) -> Result<(Vec<Token>, Vec<usize>), LexError> {
     let mut tokens = Vec::new();
     let mut offsets = Vec::new();
     let mut groups = Vec::new();
     let mut rest = input;
     while let Some(character) = rest.chars().next() {
-        if character.is_whitespace() {
-            rest = &rest[character.len_utf8()..];
+        if matches!(character, ' ' | '\t' | '\r' | '\n') {
+            rest = &rest[1..];
             continue;
         }
         // Byte offset of the token being scanned within `input`.
         let offset = input.len() - rest.len();
+        if !character.is_ascii() {
+            return Err(LexError::NonAscii7(offset));
+        }
         let token = match character {
             '+' => {
                 rest = &rest[1..];
@@ -224,7 +242,11 @@ pub(crate) fn tokenize(input: &str) -> Result<(Vec<Token>, Vec<usize>), String> 
                     }
                 }
             }
-            _ => return Err(format!("invalid expression character: {character}")),
+            _ => {
+                return Err(LexError::Message(format!(
+                    "invalid expression character: {character}"
+                )));
+            }
         };
         tokens.push(token);
         offsets.push(offset);

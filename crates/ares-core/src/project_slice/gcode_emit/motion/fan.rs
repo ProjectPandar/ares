@@ -56,33 +56,25 @@ pub(super) fn update_for_variable_segment(
 }
 
 fn update_support_interface(output: &mut Vec<u8>, feature: &str, state: &mut EmitState) {
-    let speed = (feature == "Support interface")
-        .then_some(state.options.support_interface_fan_speed)
-        .flatten();
+    let active = feature == "Support interface" && state.options.support_interface_fan_enabled;
     let previous = state.support_interface_fan_marker_layer;
-    state.support_interface_fan_marker_layer = speed.map(|_| state.layer_chunk_index);
-    if (speed.is_some() && previous != Some(state.layer_chunk_index))
-        || (speed.is_none() && previous.is_some())
-    {
+    state.support_interface_fan_marker_layer = active.then_some(state.layer_chunk_index);
+    if (active && previous != Some(state.layer_chunk_index)) || (!active && previous.is_some()) {
         super::super::cooling::append_deferred_role_fan(
             output,
-            super::super::cooling::DeferredRoleFan::SupportInterface(speed),
+            super::super::cooling::DeferredRoleFan::SupportInterface(active),
         );
     }
 }
 
 fn update_ironing(output: &mut Vec<u8>, feature: &str, state: &mut EmitState) {
-    let speed = (feature == "Ironing")
-        .then_some(state.options.ironing_fan_speed)
-        .flatten();
+    let active = feature == "Ironing" && state.options.ironing_fan_enabled;
     let previous = state.ironing_fan_marker_layer;
-    state.ironing_fan_marker_layer = speed.map(|_| state.layer_chunk_index);
-    if (speed.is_some() && previous != Some(state.layer_chunk_index))
-        || (speed.is_none() && previous.is_some())
-    {
+    state.ironing_fan_marker_layer = active.then_some(state.layer_chunk_index);
+    if (active && previous != Some(state.layer_chunk_index)) || (!active && previous.is_some()) {
         super::super::cooling::append_deferred_role_fan(
             output,
-            super::super::cooling::DeferredRoleFan::Ironing(speed),
+            super::super::cooling::DeferredRoleFan::Ironing(active),
         );
     }
 }
