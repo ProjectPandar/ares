@@ -36,10 +36,6 @@ pub(crate) fn placed_stl_model(
         thumbnails: Vec::new(),
         cut_information: crate::project::cut_information::write(project.objects())?,
         cli_loaded_object_id: project.cli_loaded_object_id,
-        saved_plate_count: if project.documents().bbl_family_3mf {
-            project.documents().model_settings.plates.len() as u32
-        } else {
-            0
-        },
+        saved_plate_count: project.cli_saved_plate_count,
     })
 }

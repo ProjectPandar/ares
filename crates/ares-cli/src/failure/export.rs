@@ -51,6 +51,21 @@ impl CliFailure {
                 report,
             );
         }
+        if let ares_core::SliceError::ModelRead(inner) = &error
+            && let Some(input) = inputs.iter().find(|input| {
+                !matches!(
+                    crate::input_extension(input).as_deref(),
+                    Some("stl" | "oltp" | "3mf" | "obj" | "amf" | "drc")
+                )
+            })
+        {
+            return Self::invalid_model_input_detail(
+                input,
+                #[cfg(target_os = "linux")]
+                report,
+                inner.to_string(),
+            );
+        }
         if matches!(error, ares_core::SliceError::ModelRead(_))
             && let [input] = inputs
             && matches!(

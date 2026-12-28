@@ -33,6 +33,7 @@ pub struct CliUnsliced3mf<'a> {
     transforms: Vec<CliSavedProjectTransform>,
     ensure_on_bed: bool,
     model_metadata: Vec<(String, String)>,
+    plate: Option<u32>,
 }
 
 fn open_saved<'a>(
@@ -73,7 +74,14 @@ impl<'a> CliUnsliced3mf<'a> {
             transforms: Vec::new(),
             ensure_on_bed: false,
             model_metadata: Vec::new(),
+            plate: None,
         })
+    }
+
+    /// Filter a saved/plain 3MF like `Model::read_from_file(..., plate_id)`.
+    pub fn with_plate(mut self, plate: Option<u32>) -> Self {
+        self.plate = plate.filter(|&plate| plate > 0);
+        self
     }
 
     /// Merge several plain CLI inputs into one unsliced project.
@@ -119,6 +127,7 @@ impl<'a> CliUnsliced3mf<'a> {
             transforms: Vec::new(),
             ensure_on_bed: false,
             model_metadata: Vec::new(),
+            plate: None,
         })
     }
 
@@ -249,6 +258,7 @@ impl<'a> CliUnsliced3mf<'a> {
             transforms: &self.transforms,
             ensure_on_bed: self.ensure_on_bed,
             uptodate,
+            plate: self.plate,
         };
         let loaded = if let Some(many) = self.many.as_ref() {
             geometry::load_many_with_presets(many, options, &presets, overrides)?

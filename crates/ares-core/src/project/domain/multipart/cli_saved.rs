@@ -26,9 +26,14 @@ pub(super) fn apply_last_plates(
     instances: Vec<[u32; 3]>,
 ) {
     project.has_plate_records = last.has_records;
+    project.cli_plate_records_cleared = !last.has_records;
+    project.cli_saved_plate_count = if last.has_records {
+        last.plate_ids.len() as u32
+    } else {
+        0
+    };
     project.documents.model_settings.plates = last.settings;
     if !last.has_records || last.plate_ids.is_empty() {
-        project.plates.clear();
         project.initialize_plate(instances);
         return;
     }

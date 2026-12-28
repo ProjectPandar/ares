@@ -1,12 +1,10 @@
+use crate::{OrcaRunner, presets::VendorProfiles, runner::repo_root};
+use serde_json::{Value, json};
 use std::fs;
 use std::io::{Cursor, Read, Write};
 use std::path::Path;
 use std::process::Command;
-
-use serde_json::{Value, json};
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
-
-use crate::{OrcaRunner, presets::VendorProfiles, runner::repo_root};
 
 use super::export_3mf_model_settings::object_record_permutation;
 use parallel_members::{is_auxiliary, is_object_model, sort_aligned_span};
@@ -31,6 +29,9 @@ mod legacy_feature_filament;
 mod legacy_recursive_bookkeeping;
 #[path = "export_3mf/loaded_config.rs"]
 mod loaded_config;
+#[cfg(target_os = "linux")]
+#[path = "export_3mf/mixed_inputs.rs"]
+mod mixed_inputs;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/model_load_status.rs"]
 mod model_load_status;

@@ -221,3 +221,9 @@ mod plain_options;
 pub(crate) use {
     load::load_with_presets, many::load_many_with_presets, plain_options::PlainLoadOptions,
 };
+
+pub(super) fn unsupported_cli_format() -> SliceError {
+    SliceError::ModelRead(Box::new(SliceError::InvalidInput(
+        "Unknown file format: input file must have .stl, .obj, or .amf(.xml) extension.".to_owned(),
+    )))
+}
