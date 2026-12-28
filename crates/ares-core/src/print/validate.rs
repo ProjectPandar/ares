@@ -50,14 +50,8 @@ pub fn validate_print(settings: &ProjectSettings, bbl_printer: bool) -> Result<(
     extrusions::validate(settings, &usage.supported_used_filaments, 1)?;
     extrusion_width::flat_validate(settings, &usage, bbl_printer).map_err(into_validate)?;
     validate_layer_templates(settings, bbl_printer, 1).map_err(into_validate)?;
-    bed_filament::validate(
-        settings,
-        bbl_printer,
-        &usage.supported_used_filaments,
-        1,
-        &mut Vec::new(),
-    )
-    .map_err(|(kind, message)| validation_error(settings, kind, message, 1))
+    bed_filament::validate(settings, bbl_printer, &usage.supported_used_filaments, 1)
+        .map_err(|(kind, message)| validation_error(settings, kind, message, 1))
 }
 
 mod api;
@@ -209,7 +203,6 @@ pub(crate) fn validate_applied_project(
             bbl,
             &resolved.usage.supported_used_filaments,
             plate_number,
-            &mut warnings,
         )
         .map_err(|(kind, message)| validation_error(settings, kind, message, plate_number))?;
         if let Some(warning) = misc_warnings::precise_wall_warning(settings) {

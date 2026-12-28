@@ -269,19 +269,25 @@ fn printer_default_bed_type_follows_loaded_printer_when_bundle_exists() {
 }
 
 #[test]
-fn no_display_message_names_the_wayland_socket() {
-    let output = Command::new(env!("CARGO_BIN_EXE_ares"))
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .env_remove("WAYLAND_SOCKET")
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(1));
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        stderr
-            .starts_with("Neither DISPLAY nor a Wayland socket found, GUI mode not available.\n\n"),
-        "{stderr}"
-    );
-    assert!(!stderr.contains("WAYLAND_DISPLAY set"));
+fn no_action_message_is_printed_without_a_graphical_session() {
+    for display in [None, Some(":0")] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ares"));
+        command
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .env_remove("WAYLAND_SOCKET");
+        if let Some(display) = display {
+            command.env("DISPLAY", display);
+        }
+        let output = command.output().unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.starts_with(
+                "Neither DISPLAY nor a Wayland socket found, GUI mode not available.\n\n"
+            ),
+            "{stderr}"
+        );
+        assert!(!stderr.contains("WAYLAND_DISPLAY set"));
+    }
 }

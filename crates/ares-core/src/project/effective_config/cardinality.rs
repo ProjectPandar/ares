@@ -2,10 +2,6 @@ use crate::{ProjectSettings, SliceError};
 
 use super::{ValidatedMaterializedProject, invalid_option};
 
-// Check source entry ranges before materialization rewrites the slots. Upstream
-// assigns 1 to every logical entry once the refreshed machine has a single
-// extruder (OrcaSlicer.cpp:6973-6980), so that case is normalized rather than
-// refused. Length remains grow-only.
 pub(super) fn validate(
     settings: &ProjectSettings,
 ) -> Result<ValidatedMaterializedProject, SliceError> {

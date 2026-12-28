@@ -22,7 +22,7 @@ pub(crate) use cli_int_lists::{parse_cli_bool, parse_cli_float, parse_cli_int};
 pub(crate) use int_map::CliIntMap;
 pub(crate) use project_actions::ProjectActionArgs;
 pub(crate) use slice_args::SliceArgs;
-pub(crate) use support::{display_available, path_parser};
+pub(crate) use support::path_parser;
 
 pub(crate) fn parse() -> Cli {
     let command = print_options::command();

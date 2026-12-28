@@ -33,9 +33,8 @@ All citations are OrcaSlicer v2.5.5 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`)
   physical-extruder first-filament table is written only when its index is in
   range.
 - `OrcaSlicer.cpp:1269-1350,1520-1527`, `utils.cpp:399-427` (`3de99348`):
-  Wayland availability follows the socket that `wl_display_connect(NULL)`
-  would open, including `WAYLAND_SOCKET`, and the no-display message names the
-  Wayland socket.
+  the no-display message names the Wayland socket. Ares has no graphical
+  mode, so the command-line no-action path always prints this diagnostic.
 
 ## Ares destination boundary
 
@@ -53,8 +52,7 @@ All citations are OrcaSlicer v2.5.5 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`)
   `project_slice/state/manual_filament.rs` and
   `project_slice/gcode_emit/machine/first_filaments/remap.rs` own bounded map
   values and the manual-mode printability checks.
-- `crates/ares-cli/src/args/support.rs` owns Wayland socket detection and the
-  no-display message.
+- `crates/ares-cli/src/args/support.rs` owns the no-display message.
 
 ## Decision
 
@@ -79,10 +77,9 @@ All citations are OrcaSlicer v2.5.5 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`)
    maps longer than the filament list are truncated, and a filament omitted
    from the map is checked as nozzle 1. The manual-mode unprintable and
    `filament_printable` checks run before ordering at the same point as v2.5.5.
-7. Wayland is available when the `wl_display_connect(NULL)` socket exists
-   (`WAYLAND_SOCKET` descriptor, absolute socket, or `XDG_RUNTIME_DIR` socket);
-   the no-display diagnostic is `Neither DISPLAY nor a Wayland socket found,
-   GUI mode not available.`
+7. A command line without an action always prints `Neither DISPLAY nor a
+   Wayland socket found, GUI mode not available.` and exits 1, regardless of
+   `DISPLAY` or a Wayland socket.
 
 ## Relationship to earlier ARDs
 

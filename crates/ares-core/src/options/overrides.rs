@@ -112,13 +112,13 @@ impl ConfigOverrides {
         Ok(overrides)
     }
 
-    /// `OrcaSlicer.cpp:4035-4036,4246`: the input-loading technology state (`0` FFF, `1` SLA)
-    /// written into the print config after `:4157-4223` recorded the changed CLI values, so it
-    /// is not one of them.
     pub fn set_preset_bundle_available(&mut self, available: bool) {
         self.preset_bundle_available = available;
     }
 
+    /// `OrcaSlicer.cpp:4035-4036,4246`: the input-loading technology state (`0` FFF, `1` SLA)
+    /// written into the print config after `:4157-4223` recorded the changed CLI values, so it
+    /// is not one of them.
     pub fn with_printer_technology(mut self, technology: u8) -> Self {
         self.printer_technology_state = Some(technology);
         self
