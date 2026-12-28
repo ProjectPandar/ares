@@ -59,32 +59,14 @@ impl PlateList {
         Ok(self.plates[index].instances.contains(&key) && !self.outside(index, key, inputs)?)
     }
 
-    /// `contain_instance_totally` with the CLI `m_plater == nullptr` outside pass.
-    pub(in crate::plater) fn contains_totally_pass(
-        &self,
-        index: usize,
-        key: InstanceKey,
-        inputs: OutsideInputs<'_>,
-        cli: bool,
-    ) -> Result<bool, SliceError> {
-        let (project, config, _) = inputs;
-        let outside = if cli {
-            self.outside_cli(index, key, project, config)?
-        } else {
-            self.outside(index, key, inputs)?
-        };
-        Ok(self.plates[index].instances.contains(&key) && !outside)
-    }
-
-    pub(in crate::plater) fn contains_any_totally_pass(
+    pub(in crate::plater) fn contains_any_totally(
         &self,
         index: usize,
         object: usize,
         inputs: OutsideInputs<'_>,
-        cli: bool,
     ) -> Result<bool, SliceError> {
         for instance in 0..inputs.0.objects()[object].instances().len() {
-            if self.contains_totally_pass(index, (object, instance), inputs, cli)? {
+            if self.contains_totally(index, (object, instance), inputs)? {
                 return Ok(true);
             }
         }
@@ -100,23 +82,13 @@ impl PlateList {
         inputs: OutsideInputs<'_>,
         custom_gcode: bool,
     ) -> Result<Vec<i32>, SliceError> {
-        self.plate_extruders_pass(index, inputs, custom_gcode, false)
-    }
-
-    pub(in crate::plater) fn plate_extruders_pass(
-        &self,
-        index: usize,
-        inputs: OutsideInputs<'_>,
-        custom_gcode: bool,
-        cli: bool,
-    ) -> Result<Vec<i32>, SliceError> {
         let (project, config, _) = inputs;
         if project.objects().is_empty() {
             return Ok(Vec::new());
         }
         let mut objects = Vec::new();
         for object_index in 0..project.objects().len() {
-            if self.contains_any_totally_pass(index, object_index, inputs, cli)? {
+            if self.contains_any_totally(index, object_index, inputs)? {
                 objects.push(object_index);
             }
         }

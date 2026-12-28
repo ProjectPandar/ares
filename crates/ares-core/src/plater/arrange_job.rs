@@ -350,12 +350,7 @@ impl PlaterSession {
             return Err(error);
         }
         let plates_before = self.plates.plates.len();
-        self.finalize(
-            prepared,
-            current,
-            &uncompatible,
-            cli_global.then_some(&full),
-        )?;
+        self.finalize(prepared, current, &uncompatible, &full)?;
         if matches!(origin, ArrangeOrigin::Gui) {
             self.place_new_towers(&full, &mut positions, plates_before)?;
         }

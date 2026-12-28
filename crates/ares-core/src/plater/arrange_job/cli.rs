@@ -162,6 +162,7 @@ fn arrange_cli_all_impl(
     }
     let mut session = PlaterSession::with_project(Vec::new(), project);
     session.cli_arrange = true;
+    session.mark_command_line();
     let settings = cli_settings_with_options(&session, options);
     session.arrange_job(
         ArrangeScope::All,
@@ -281,6 +282,7 @@ pub(crate) fn arrange_cli_project_plate(
             project.duplicate_plate_instances(index, duplicate_count, skip_objects);
         }
         let mut session = PlaterSession::with_project(Vec::new(), project);
+        session.mark_command_line();
         if duplicate_count > 0 {
             let (x, y) = match session.project.settings().printer.gcode.printer_structure {
                 crate::options::PrinterStructure::I3 => (0.0, 250.0),

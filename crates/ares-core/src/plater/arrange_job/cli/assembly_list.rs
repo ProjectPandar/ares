@@ -21,6 +21,7 @@ pub(crate) fn place_cli_assembly_list(
     let fixed_position = fixed_tower_position(&project);
     project.place_fixed_assembly_plates(&placement.arranged);
     let mut session = PlaterSession::with_project(Vec::new(), project);
+    session.mark_command_line();
     let packing = (!placement.arranged.is_empty())
         .then(|| ListPacking::prepare(&session, options, preparation))
         .transpose()?;
@@ -164,7 +165,6 @@ fn assembly_list_tower(
         config,
         positions: (&positions.0, &positions.1),
         zones: &zones,
-        cli: false,
     };
     // The seed is indexed by plate, but the assembly packer works on bed zero.
     let (mut item, position, _) = towers.polygon((plate, plate), filament_count, true, None)?;

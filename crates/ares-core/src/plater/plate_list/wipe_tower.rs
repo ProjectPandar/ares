@@ -62,7 +62,6 @@ pub(in crate::plater) struct Towers<'a> {
     pub(in crate::plater) config: &'a DynamicPrintConfig,
     pub(in crate::plater) positions: (&'a [f64], &'a [f64]),
     pub(in crate::plater) zones: &'a [ImexZoneLayout],
-    pub(in crate::plater) cli: bool,
 }
 
 impl Towers<'_> {
@@ -76,7 +75,7 @@ impl Towers<'_> {
     ) -> Result<Footprint, SliceError> {
         let (plates, project, config) = (self.plates, self.project, self.config);
         let inputs = (project, config, self.zones);
-        let mut extruders = plates.plate_extruders_pass(index, inputs, true, self.cli)?;
+        let mut extruders = plates.plate_extruders(index, inputs, true)?;
         let mut id = 1;
         while extruders.len() < plate_extruder_size {
             if !extruders.contains(&id) {
@@ -121,9 +120,7 @@ impl Towers<'_> {
         let global_layer_height = config.option("layer_height").float();
         let (mut max_height, mut layer_height) = (0.0_f64, f64::MAX);
         for (object_index, object) in project.objects().iter().enumerate() {
-            if !use_global_objects
-                && !plates.contains_any_totally_pass(index, object_index, inputs, self.cli)?
-            {
+            if !use_global_objects && !plates.contains_any_totally(index, object_index, inputs)? {
                 continue;
             }
             max_height =
@@ -168,11 +165,10 @@ impl Towers<'_> {
         for instance in 0..self.project.objects()[object_index].instances().len() {
             let key = (object_index, instance);
             if use_global_objects
-                || self.plates.contains_totally_pass(
+                || self.plates.contains_totally(
                     index,
                     key,
                     (self.project, self.config, self.zones),
-                    self.cli,
                 )?
             {
                 let (min, max) = instance_bounding_box(self.project, key);

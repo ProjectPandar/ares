@@ -138,6 +138,11 @@ impl PlaterSession {
         Self::from_source(SessionInput::Bytes(input), project)
     }
 
+    /// Marks this session's plate list as the CLI `PartPlateList` (`m_plater == nullptr`).
+    pub(super) fn mark_command_line(&mut self) {
+        self.plates.mark_command_line();
+    }
+
     pub(super) fn from_source(input: SessionInput, project: Project) -> Self {
         let (size, height) = project.merged_saved_plate_size.map_or_else(
             || {
