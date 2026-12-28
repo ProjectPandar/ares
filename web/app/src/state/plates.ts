@@ -30,7 +30,7 @@ export async function selectPlate(index: number) {
   // The worker runs requests in order, so an arrange after this reads the new current plate.
   const layout = await plater.selectPlate(index);
   if (useApp.getState().plater !== plater) return;
-  applyLayout(layout, index);
+  applySelectedLayout(layout, index);
   if (sliced) setSliceResult(sliced, sliced.elapsedMs);
   else useApp.setState({ slice: useApp.getState().plateErrors[index] ?? { status: "idle" } });
 }
@@ -64,6 +64,21 @@ export function applyLayout(
   objects: readonly SceneObject[] = useApp.getState().scene!.objects,
   refreshed?: Scene,
 ) {
+  applyLayoutState(layout, currentPlate, objects, refreshed, true);
+}
+
+/** Plate selection keeps the other plates' cached slices. */
+function applySelectedLayout(layout: PlaterLayout, currentPlate: number) {
+  applyLayoutState(layout, currentPlate, useApp.getState().scene!.objects, undefined, false);
+}
+
+function applyLayoutState(
+  layout: PlaterLayout,
+  currentPlate: number,
+  objects: readonly SceneObject[],
+  refreshed: Scene | undefined,
+  invalidate: boolean,
+) {
   useApp.setState(({ scene, slice, wipeTowerNotices }) => ({
     scene: {
       ...(refreshed ?? scene!),
@@ -92,7 +107,7 @@ export function applyLayout(
     ...(layout.wipeTowerNotices?.length
       ? { wipeTowerNotices: mergeWipeTowerNotices(wipeTowerNotices, layout.wipeTowerNotices) }
       : {}),
-    ...invalidatedSlices(slice),
+    ...(invalidate ? invalidatedSlices(slice) : {}),
   }));
 }
 
