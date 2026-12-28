@@ -63,6 +63,7 @@ impl SpiralVaseFilter {
                     .use_relative_e_distances
                     .0,
                 high_precision: full.process.gcode.high_precision_gcode.0,
+                z_offset: full.printer.remaining.z_offset.0,
             }),
             enabled,
             skirt_height: usize::try_from(print.skirt_height.0)

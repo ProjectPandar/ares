@@ -20,6 +20,7 @@ pub(crate) struct ProjectSpiralVaseConfig {
     pub(crate) resolution: f64,
     pub(crate) relative_e: bool,
     pub(crate) high_precision: bool,
+    pub(crate) z_offset: f64,
 }
 
 impl ProjectSpiralVaseConfig {
@@ -53,9 +54,10 @@ pub(crate) struct ProjectSpiralVaseRunState {
 
 impl ProjectSpiralVaseRunState {
     pub(crate) fn new(config: ProjectSpiralVaseConfig) -> Self {
+        let reader = ReaderState::with_z_offset(config.z_offset);
         Self {
             config,
-            reader: ReaderState::default(),
+            reader,
             previous_layer: Vec::new(),
             vase_enabled: false,
         }

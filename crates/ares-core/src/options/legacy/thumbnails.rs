@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use super::super::typed_legacy::format_dimension;
 use crate::{GCodeThumbnailDefinition, ThumbnailParseError, parse_thumbnail_definitions};
 
 pub(super) fn normalize_legacy_thumbnails(
@@ -40,14 +41,6 @@ pub(crate) fn format_thumbnail_definitions(definitions: &[GCodeThumbnailDefiniti
         })
         .collect::<Vec<_>>()
         .join(", ")
-}
-
-fn format_dimension(value: f64) -> String {
-    if value.fract() == 0.0 {
-        format!("{}", value as u64)
-    } else {
-        value.to_string()
-    }
 }
 
 fn thumbnail_legacy_error(_error: ThumbnailParseError) -> &'static str {

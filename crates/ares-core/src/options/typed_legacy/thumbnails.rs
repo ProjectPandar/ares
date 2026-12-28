@@ -133,7 +133,7 @@ fn dimension_in_range(value: f64) -> bool {
     value.is_finite() && value > 0.0 && value < 1000.0
 }
 
-fn format_dimension(value: f64) -> String {
+pub(crate) fn format_dimension(value: f64) -> String {
     let scientific = format!("{value:.5e}");
     let (mantissa, exponent) = scientific.split_once('e').unwrap();
     let exponent: i32 = exponent.parse().unwrap();

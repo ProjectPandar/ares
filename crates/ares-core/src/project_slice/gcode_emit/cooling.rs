@@ -258,23 +258,30 @@ impl CoolingState {
         tool: usize,
         layer_time: f32,
     ) -> (u8, Vec<u8>) {
-        let part_speed = self
+        let fan_speed_new = self
             .ramp_for(tool, layer_index)
             .speed_for_layer_time(layer_index, Some(f64::from(layer_time)))
-            .unwrap_or(0);
-        let mut replacement =
-            if self.part_speed != Some(part_speed) || self.current_part_speed != Some(part_speed) {
-                let speed = clamped_part_speed(part_speed, self.part_cooling_fan_min_pwm);
-                let comment = match (self.gcode_comments, speed == 0) {
-                    (false, _) => "",
-                    (true, true) => " ; disable fan",
-                    (true, false) => " ; enable fan",
-                };
-                format!("M106 S{}{comment}\n", part_fan_pwm(speed)).into_bytes()
-            } else {
-                Vec::new()
+            .unwrap_or(0.0);
+        let part_speed = fan_speed_new as u8;
+        let emit_part = self
+            .part_speed
+            .is_none_or(|speed| f32::from(speed) != fan_speed_new)
+            || self
+                .current_part_speed
+                .is_none_or(|speed| f32::from(speed) != fan_speed_new);
+        let mut replacement = if emit_part {
+            let speed = clamped_part_speed(part_speed, self.part_cooling_fan_min_pwm);
+            let comment = match (self.gcode_comments, speed == 0) {
+                (false, _) => "",
+                (true, true) => " ; disable fan",
+                (true, false) => " ; enable fan",
             };
-        if !replacement.is_empty() {
+            format!("M106 S{}{comment}\n", part_fan_pwm(speed)).into_bytes()
+        } else {
+            Vec::new()
+        };
+        if emit_part {
+            self.part_speed = Some(part_speed);
             self.current_part_speed = Some(part_speed);
         }
         let additional_speed = if layer_index < self.ramp(tool).close_fan_first_layers() as usize {
@@ -309,7 +316,7 @@ impl CoolingState {
         self.part_speed = Some(
             self.ramp_for(end_tool, layer_index)
                 .speed_for_layer_time(layer_index, Some(f64::from(layer_time)))
-                .unwrap_or(0),
+                .unwrap_or(0.0) as u8,
         );
     }
 
