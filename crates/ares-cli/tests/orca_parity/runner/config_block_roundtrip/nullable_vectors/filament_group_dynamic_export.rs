@@ -182,3 +182,47 @@ fn dynamic_group_result_uses_planned_nozzle_list() {
         "Flush volumes matrix do not match to the correct size!",
     );
 }
+
+#[test]
+fn mixed_slot_grouping_checks_nozzle_inventory_first() {
+    let updates = json!({
+        "filament_colour": ["#884400", "#22CC44", "#00FF88", "#EE2222"],
+        "flush_volumes_matrix": [
+            "0", "79", "129", "181", "79", "0", "112", "174",
+            "129", "112", "0", "102", "181", "174", "102", "0",
+            "0", "153", "103", "123", "153", "0", "118", "120",
+            "103", "118", "0", "199", "123", "120", "199", "0"
+        ],
+        "flush_multiplier": ["0.20", "1.20"],
+        "prime_volume_mode": "Saving",
+        "enable_prime_tower": "1",
+        "filament_map": ["1", "1"],
+        "filament_volume_map": ["1", "1"],
+        "filament_nozzle_map": ["1", "0"],
+        "filament_extruder_compatibility": ["0", "3", "18", "19"],
+        "filament_printable": ["3", "3", "0", "3"],
+        "extruder_printable_height": ["325", "1"],
+        "extruder_printable_area": [
+            "0x0,256x0,256x256,0x256",
+            "0x0,10x0,10x10,0x10"
+        ],
+        "nozzle_volume_type": ["TPU High Flow", "TPU High Flow"],
+        "extruder_nozzle_stats": ["Extra High Flow#1", "Standard#1"],
+        "extruder_max_nozzle_count": ["5", "5"],
+        "extruder_ams_count": ["1#4", "1#2"],
+        "filament_map_mode": "Auto For Match",
+        "print_sequence": "by object",
+        "outer_wall_filament_id": "1",
+        "support_filament": "1",
+        "support_interface_filament": "2",
+        "first_layer_print_sequence": ["3", "2", "1", "4"],
+        "other_layers_print_sequence": ["2", "4", "4", "3", "1", "2"],
+        "other_layers_print_sequence_nums": "1",
+        "prime_tower_skip_points": "0"
+    });
+    export_failure(
+        "nozzle-reader-clearance/mixed.3mf",
+        &updates,
+        "No valid nozzle found. Please check nozzle count.",
+    );
+}
