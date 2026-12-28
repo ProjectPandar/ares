@@ -22,6 +22,20 @@ pub(crate) struct Member {
     pub(super) bytes: Vec<u8>,
 }
 
+fn duplicate_placeholder(length: usize, counter: usize) -> String {
+    let digits = format!("{counter:x}");
+    let width = length.saturating_sub(1);
+    let mut candidate = String::with_capacity(length);
+    candidate.push('~');
+    if digits.len() > width {
+        candidate.push_str(&digits[digits.len() - width..]);
+    } else {
+        candidate.push_str(&"~".repeat(width - digits.len()));
+        candidate.push_str(&digits);
+    }
+    candidate
+}
+
 pub(crate) fn read_members(path: &Path) -> Vec<Member> {
     struct Raw {
         name: String,
@@ -106,18 +120,7 @@ pub(crate) fn read_members(path: &Path) -> Vec<Member> {
             continue;
         }
         let placeholder = loop {
-            let digits = format!("{counter:x}");
-            let width = entry.name.len().saturating_sub(1);
-            let mut candidate = String::with_capacity(entry.name.len());
-            candidate.push('~');
-            if digits.len() > width {
-                candidate.push_str(&digits[digits.len() - width..]);
-            } else {
-                for _ in 0..width - digits.len() {
-                    candidate.push('~');
-                }
-                candidate.push_str(&digits);
-            }
+            let candidate = duplicate_placeholder(entry.name.len(), counter);
             counter += 1;
             if used.insert(candidate.clone()) {
                 break candidate;
