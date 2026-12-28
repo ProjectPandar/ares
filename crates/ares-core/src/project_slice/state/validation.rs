@@ -3,7 +3,7 @@ use crate::{Project, SliceError};
 use super::{Preparation, ProjectSliceState, apply_plate};
 
 pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
-    (project, fit_tower): (Project, bool),
+    (mut project, fit_tower): (Project, bool),
     (plate, selected_printer): (Option<u32>, Option<&str>),
     validation: PlateValidation,
     (preparation, report): (
@@ -17,6 +17,11 @@ pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
     ),
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
+    if validation.cli_selected_import
+        && let Some(plate) = plate.filter(|&plate| plate > 0)
+    {
+        project.prepare_import_scope(Some(plate));
+    }
     let project = crate::plater::initialize_slice_plates(project);
     let project = if fit_tower {
         crate::plater::fit_slice_wipe_tower(project, plate, preparation)?
@@ -61,4 +66,5 @@ pub(in crate::project_slice) struct PlateValidation {
     pub(in crate::project_slice) skip_objects: Vec<i32>,
     pub(in crate::project_slice) sliced_count: Option<u32>,
     pub(in crate::project_slice) cli_precheck: bool,
+    pub(in crate::project_slice) cli_selected_import: bool,
 }

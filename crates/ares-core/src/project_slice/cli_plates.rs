@@ -149,6 +149,9 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
             report(old, new);
         }
         crate::downward::check_project(&loaded.project, loaded.plate, downward);
+        if let Some(plate) = loaded.plate {
+            loaded.project.prepare_import_scope(Some(plate));
+        }
         loaded.project = crate::plater::initialize_slice_plates(loaded.project);
         let plates = loaded
             .project
