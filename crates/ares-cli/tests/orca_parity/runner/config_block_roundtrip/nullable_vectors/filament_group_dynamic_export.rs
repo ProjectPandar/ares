@@ -226,3 +226,12 @@ fn mixed_slot_grouping_checks_nozzle_inventory_first() {
         "No valid nozzle found. Please check nozzle count.",
     );
 }
+
+#[test]
+fn static_printable_check_precedes_config_export_matrix_refusal() {
+    export_failure(
+        "filament-group-flush-mechanisms/h2c_auto_flush_h2c_four_flush_split_defined_xy.3mf",
+        &h2c_four_updates("0"),
+        "Grouping error: PLA cannot be placed in the right nozzle",
+    );
+}
