@@ -15,10 +15,20 @@ use crate::{
 };
 
 pub(crate) fn project_for_3mf_export(
+    input: (&[u8], &LoadSettingsRequest<'_>, &ConfigOverrides),
+    loaded: Box<LoadedProfileProject>,
+    retained_refresh: Option<ProjectPresetRefresh<'_>>,
+    options: (Option<&PresetCatalogHandle>, bool, bool),
+) -> Result<(Project, PreparationContext), SliceError> {
+    project_for_3mf_export_with_plate(input, loaded, retained_refresh, options, None)
+}
+
+pub(crate) fn project_for_3mf_export_with_plate(
     (input, request, overrides): (&[u8], &LoadSettingsRequest<'_>, &ConfigOverrides),
     mut loaded: Box<LoadedProfileProject>,
     retained_refresh: Option<ProjectPresetRefresh<'_>>,
     (catalog, uptodate, enable_timelapse): (Option<&PresetCatalogHandle>, bool, bool),
+    plate: Option<u32>,
 ) -> Result<(Project, PreparationContext), SliceError> {
     let embedded_raw = loaded.take_embedded_raw();
     // Exact upstream `is_bbl_3mf` (`bbs_3mf.cpp:4171-4186`): system names are
@@ -109,7 +119,7 @@ pub(crate) fn project_for_3mf_export(
         (input, "", Some(loaded)),
         profile,
         overrides,
-        (None, &crate::plater::NO_EDITS),
+        (plate, &crate::plater::NO_EDITS),
         None,
     )?;
     Ok((project, preparation))
