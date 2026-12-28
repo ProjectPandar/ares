@@ -202,7 +202,8 @@ fn nozzle_variant_pick_matches_v2_5_5_preset_rules() {
     assert_eq!(variant("Mixed"), "0.4");
     assert_eq!(variant("No Variant"), "");
     assert_eq!(variant("ZZ User"), "0.8HF");
-    assert_eq!(printer_preset_variant_value(false, "0.4", &[1.2]), "0.4");
+    assert_eq!(printer_preset_variant_value(true, "0.4", &[1.2]), "0.4");
+    assert_eq!(printer_preset_variant_value(false, "0.4", &[0.8]), "0.8");
     assert_eq!(
         catalog.printer_preset_variant_with_nozzle_diameter("Custom", &[0.8]),
         Some("0.8".to_owned())
