@@ -37,9 +37,6 @@ impl fmt::Display for SliceError {
             Self::StlRepairCycle => f.write_str(
                 "STL import repair vertex fan cycle did not terminate",
             ),
-            Self::NonFiniteStlGeometry => f.write_str(
-                "STL import left non-finite vertex geometry after repair",
-            ),
             Self::FlowSpacing(error) => error.fmt(f),
             Self::HubAms(message) => write!(f, "--load-hub-ams: {message}"),
             Self::AssemblyArrangeFailed => {

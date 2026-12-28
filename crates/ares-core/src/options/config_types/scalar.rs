@@ -319,6 +319,20 @@ pub(crate) fn format_number(value: f64) -> String {
 }
 
 pub(crate) fn format_number_precision(value: f64, digits: usize) -> String {
+    if value.is_nan() {
+        return if value.is_sign_negative() {
+            "-nan".to_owned()
+        } else {
+            "nan".to_owned()
+        };
+    }
+    if value.is_infinite() {
+        return if value.is_sign_negative() {
+            "-inf".to_owned()
+        } else {
+            "inf".to_owned()
+        };
+    }
     if value == 0.0 {
         return if value.is_sign_negative() {
             "-0".to_owned()
