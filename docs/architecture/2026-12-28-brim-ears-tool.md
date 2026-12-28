@@ -8,7 +8,7 @@ boundary is OrcaSlicer v2.5.0 at `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`:
 `ModelObject::split` (`Model.cpp:2220-2347`). The core work lands in three
 slices: (a) core geometry and manual editing, WASM bindings and web state;
 (b) the gizmo panel, picking, rendering and gesture routing; (c) automatic
-generation. The toolbar button is enabled only after all three slices exist.
+generation. The toolbar button is enabled for a single full instance from slice (b); automatic generation stays disabled until slice (c).
 
 ## Merge rule correction
 
@@ -92,9 +92,9 @@ Default radius is `clamp(float(get_abs_value("initial_layer_line_width",
 nozzle_diameter) * 8.0), 0.1, 100.0)` using the edited printer's first nozzle
 and the edited print preset; the session applies its global process overrides.
 
-The web state module `web/app/src/state/brimEars.ts` owns the active target,
-selection actions, pending radius-change snapshot and drag snapshot; it calls
-the WASM session bindings and refreshes the scene/layout. The model-visible
+The web state module `web/app/src/viewport/brimEars/state.ts` owns the active
+target, selection actions, pending radius-change snapshot and drag snapshot; it
+calls the WASM session bindings and refreshes the scene/layout. The model-visible
 snapshot names and ranges are exactly:
 
 - `Add brim ear` once before a click adds a point (including a rejected
@@ -128,9 +128,12 @@ Parity tests in `crates/ares-cli/tests/orca_parity/brim_ears_geometry.rs` run
 at least 300 randomized scenes through the probe and the Ares core API,
 covering holes, thin walls, two volumes, a negative volume, rotation,
 mirroring, unequal scaling, points outside the first layer, chains of ears
-that validate one another, and radii 0.1 and 100. First-layer polygon
-topology and all other outputs are exact; Clipper2 closing-offset joins allow
-a one-coordinate-unit (1e-6 mm) rounding difference on a few rings. The probe binary path comes
+that validate one another, and radii 0.1 and 100. Every first-layer polygon, ear polygon, error flag and generated point matches
+the probe exactly. An exact identity instance/volume transform uses
+`TriangleMeshSlicer.cpp:2017-2022`'s single-precision `scaled<float>(p)`
+(`p / float(SCALING_FACTOR)`); the non-identity path prescales the transform
+in double precision (`:1978-1993`, `:2023-2026`), and the two paths differ by up to a quarter
+of a lattice unit before slicing on tie coordinates. The probe binary path comes
 from `ARES_ORCA_BRIM_EARS_BIN`; tests fail when `ARES_REQUIRE_ORCA=1` and the
 probe is missing. Additional tests at the end of the project use original
 GUI-saved project scenes supplied separately (TODO 668) to compare the
@@ -143,8 +146,10 @@ all manual add/select/drag/delete/radius operations, exact point persistence
 through `PlaterEdits`, WASM bindings and the pure web state module, the split
 points repair, and the brim-ears probe with randomized geometry tests.
 
-Slice (b) owns the panel, rendering, picking, drag/right-click/shift-alt/ctrl-
-wheel gesture routing, selection rectangle, warnings and toolbar enablement.
-Slice (c) owns automatic generation, the detection-radius slider maximum, and
-its per-area snapshots. Large-bed `1e-5` scaling is deferred; GUI-saved scene
-replay is deferred to TODO 668.
+Slice (b) adds the panel (`web/app/src/viewport/brimEars/BrimEarsPanel.tsx`),
+the three.js ear marks and selection rectangle (`overlay.ts`), picking and gesture routing
+(`tool.ts`), and the toolbar/keyboard entry for a single full instance. Its
+Auto-generate button is disabled until slice (c). Slice (c) owns automatic
+generation, the detection-radius slider maximum, and its per-area snapshots.
+Large-bed `1e-5` scaling is deferred; GUI-saved scene replay is deferred to
+TODO 668.

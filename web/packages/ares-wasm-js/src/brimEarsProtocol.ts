@@ -56,3 +56,11 @@ export interface BrimEarsResponse {
   layout?: PlaterLayout;
   dragMoved?: boolean;
 }
+
+export interface BrimEarsWorkerRequest {
+  id: number;
+  kind: "platerBrimEars";
+  sessionId: number;
+  operation: BrimEarsOperation;
+  globalOverrides?: Record<string, string | string[]>;
+}

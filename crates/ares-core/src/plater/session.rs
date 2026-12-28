@@ -9,6 +9,7 @@ use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintC
 use crate::{Project, SliceError, Transform3d};
 
 mod auto_orient;
+mod brim_ears;
 mod edit_state;
 mod import;
 mod plates;
@@ -253,38 +254,6 @@ impl PlaterSession {
 
     pub fn project(&self) -> &Project {
         &self.project
-    }
-
-    pub(crate) fn project_mut(&mut self) -> &mut Project {
-        &mut self.project
-    }
-
-    pub(crate) fn process_overrides(&self) -> &crate::ConfigOverrides {
-        &self.global_process_overrides
-    }
-
-    pub(crate) fn brim_ears_edit(&self) -> Option<&crate::brim_ears::BrimEarsEdit> {
-        self.brim_ears.as_ref()
-    }
-
-    pub(crate) fn brim_ears_edit_mut(&mut self) -> Option<&mut crate::brim_ears::BrimEarsEdit> {
-        self.brim_ears.as_mut()
-    }
-
-    pub(crate) fn take_brim_ears_edit(&mut self) -> Option<crate::brim_ears::BrimEarsEdit> {
-        self.brim_ears.take()
-    }
-
-    pub(crate) fn set_brim_ears_edit(&mut self, edit: crate::brim_ears::BrimEarsEdit) {
-        self.brim_ears = Some(edit);
-    }
-
-    pub(crate) fn brim_ears_prefs(&self) -> &crate::brim_ears::BrimEarsPrefs {
-        &self.brim_ears_prefs
-    }
-
-    pub(crate) fn set_brim_ears_prefs(&mut self, prefs: crate::brim_ears::BrimEarsPrefs) {
-        self.brim_ears_prefs = prefs;
     }
 
     /// `Plater::priv::load_files` (`Plater.cpp:9462-9481`): the loaded project config's

@@ -53,22 +53,109 @@ pub(crate) fn generate_points(
     points
 }
 
-fn make_expolygons(loops: &[Polygon]) -> Result<Vec<ExPolygon>, SliceError> {
+fn union_loops(loops: &[Polygon]) -> Result<Vec<ExPolygon>, SliceError> {
+    union_ex(loops, FillRule::NonZero).map_err(geometry_error)
+}
+
+fn closing_offset(union: &[ExPolygon]) -> Result<(Vec<ExPolygon>, Vec<ExPolygon>), SliceError> {
     let scale = CoordinateScale::Normal;
-    let union = union_ex(loops, FillRule::NonZero).map_err(geometry_error)?;
     let closing_radius = 0.1_f32;
     let extra_offset = 0.05_f32;
     let offset_out = (scale.scaled_delta(f64::from(closing_radius))) as f32;
     let offset_in = -(scale.scaled_delta(f64::from(closing_radius - extra_offset))) as f32;
     let offsetted =
-        offset2_ex(&union, offset_out, offset_in, JoinType::Miter, 3.0).map_err(geometry_error)?;
+        offset2_ex(union, offset_out, offset_in, JoinType::Miter, 3.0).map_err(geometry_error)?;
     let resolution = (0.01_f64 / SCALING_FACTOR) as f32 as f64;
     let mut simplified = Vec::new();
-    for expolygon in offsetted {
-        append_simplified_expolygon(expolygon, resolution, &mut simplified)
+    for expolygon in &offsetted {
+        append_simplified_expolygon(expolygon.clone(), resolution, &mut simplified)
             .map_err(geometry_error)?;
     }
-    Ok(simplified)
+    Ok((offsetted, simplified))
+}
+
+fn make_expolygons(loops: &[Polygon]) -> Result<Vec<ExPolygon>, SliceError> {
+    let union = union_loops(loops)?;
+    Ok(closing_offset(&union)?.1)
+}
+
+fn slice_volume_loops(
+    volume: &VolumeSlice<'_>,
+    scale: CoordinateScale,
+) -> Result<Option<Vec<Polygon>>, SliceError> {
+    if !matches!(
+        volume.volume_type,
+        ProjectVolumeType::ModelPart | ProjectVolumeType::NegativeVolume
+    ) || volume.indices.is_empty()
+    {
+        return Ok(None);
+    }
+    let transform = volume.instance.then(volume.volume);
+    let triangles = if transform.rotation_determinant() < 0.0 {
+        volume
+            .indices
+            .iter()
+            .map(|&[a, b, c]| [a, c, b])
+            .collect::<Vec<_>>()
+    } else {
+        volume.indices.to_vec()
+    };
+    let topology = index_mesh_edges(&triangles)?;
+    // TriangleMeshSlicer.cpp:2090-2102: an exact identity transform scales each coordinate
+    // with single-precision `scaled<float>(p)` (`p / float(SCALING_FACTOR)`), while the
+    // non-identity path prescales the transform in double precision.
+    let slicing_transform = transform.prescaled_xy(scale.factor());
+    let factor_f32 = scale.factor() as f32;
+    let vertices = volume
+        .vertices
+        .iter()
+        .map(|vertex| {
+            let transformed = if transform == Transform3d::IDENTITY {
+                [vertex[0] / factor_f32, vertex[1] / factor_f32, vertex[2]]
+            } else {
+                let point = crate::Point3d::new(
+                    f64::from(vertex[0]),
+                    f64::from(vertex[1]),
+                    f64::from(vertex[2]),
+                );
+                slicing_transform.transform_point_f32(point)
+            };
+            if transformed.iter().all(|value| value.is_finite()) {
+                Ok(transformed)
+            } else {
+                Err(SliceError::InvalidInput(
+                    "brim ears mesh coordinate is nonfinite".into(),
+                ))
+            }
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let plane_vertices = volume
+        .vertices
+        .iter()
+        .map(|vertex| {
+            let point = crate::Point3d::new(
+                f64::from(vertex[0]),
+                f64::from(vertex[1]),
+                f64::from(vertex[2]),
+            );
+            let transformed = transform.transform_point(point);
+            [transformed.x, transformed.y, transformed.z]
+        })
+        .collect::<Vec<_>>();
+    let coplanar = coplanar_edges(&plane_vertices, &triangles, &topology, scale.factor());
+    let canceled = CancelToken::new();
+    let layers = slice_mesh_on_planes(&vertices, &triangles, &[0.1_f32], &topology, &canceled)?;
+    let Some(lines) = layers.into_iter().next() else {
+        return Ok(None);
+    };
+    let max_gap = scale
+        .checked_scale(2.0)
+        .ok_or_else(|| SliceError::InvalidInput("brim ears loop gap overflow".into()))?;
+    let loops = make_loops(
+        chain_lines_by_triangle_connectivity(lines, &coplanar),
+        max_gap,
+    );
+    Ok(Some(loops.polygons().to_vec()))
 }
 
 pub(crate) fn first_layer(volumes: &[VolumeSlice<'_>]) -> Result<Vec<ExPolygon>, SliceError> {
@@ -76,71 +163,10 @@ pub(crate) fn first_layer(volumes: &[VolumeSlice<'_>]) -> Result<Vec<ExPolygon>,
     let mut parts = Vec::new();
     let mut negatives = Vec::new();
     for volume in volumes {
-        if !matches!(
-            volume.volume_type,
-            ProjectVolumeType::ModelPart | ProjectVolumeType::NegativeVolume
-        ) || volume.indices.is_empty()
-        {
-            continue;
-        }
-        let transform = volume.instance.then(volume.volume);
-        let triangles = if transform.rotation_determinant() < 0.0 {
-            volume
-                .indices
-                .iter()
-                .map(|&[a, b, c]| [a, c, b])
-                .collect::<Vec<_>>()
-        } else {
-            volume.indices.to_vec()
-        };
-        let topology = index_mesh_edges(&triangles)?;
-        let slicing_transform = transform.prescaled_xy(scale.factor());
-        let vertices = volume
-            .vertices
-            .iter()
-            .map(|vertex| {
-                let point = crate::Point3d::new(
-                    f64::from(vertex[0]),
-                    f64::from(vertex[1]),
-                    f64::from(vertex[2]),
-                );
-                let transformed = slicing_transform.transform_point_f32(point);
-                if transformed.iter().all(|value| value.is_finite()) {
-                    Ok(transformed)
-                } else {
-                    Err(SliceError::InvalidInput(
-                        "brim ears mesh coordinate is nonfinite".into(),
-                    ))
-                }
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        let plane_vertices = volume
-            .vertices
-            .iter()
-            .map(|vertex| {
-                let point = crate::Point3d::new(
-                    f64::from(vertex[0]),
-                    f64::from(vertex[1]),
-                    f64::from(vertex[2]),
-                );
-                let transformed = transform.transform_point(point);
-                [transformed.x, transformed.y, transformed.z]
-            })
-            .collect::<Vec<_>>();
-        let coplanar = coplanar_edges(&plane_vertices, &triangles, &topology, scale.factor());
-        let canceled = CancelToken::new();
-        let layers = slice_mesh_on_planes(&vertices, &triangles, &[0.1_f32], &topology, &canceled)?;
-        let Some(lines) = layers.into_iter().next() else {
+        let Some(loops) = slice_volume_loops(volume, scale)? else {
             continue;
         };
-        let max_gap = scale
-            .checked_scale(2.0)
-            .ok_or_else(|| SliceError::InvalidInput("brim ears loop gap overflow".into()))?;
-        let loops = make_loops(
-            chain_lines_by_triangle_connectivity(lines, &coplanar),
-            max_gap,
-        );
-        let layer = make_expolygons(loops.polygons())?;
+        let layer = make_expolygons(&loops)?;
         let target = if volume.volume_type == ProjectVolumeType::ModelPart {
             &mut parts
         } else {
