@@ -38,6 +38,8 @@ mod short_travel_acceleration;
 mod steep_overhang;
 #[path = "large_models/tree_lost_branch_message.rs"]
 mod tree_lost_branch_message;
+#[path = "large_models/vertical_shell_nearby_filter.rs"]
+mod vertical_shell_nearby_filter;
 
 /// Position of a preset in the list `preset_files` returns.
 #[derive(Clone, Copy, PartialEq)]
