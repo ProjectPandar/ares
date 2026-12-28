@@ -43,6 +43,8 @@ mod cli_slicedata_adaptive_hooks;
 mod cli_slicedata_export;
 #[path = "../cli_slicedata_fill_flow.rs"]
 mod cli_slicedata_fill_flow;
+#[path = "../cli_slicedata_ironing_order.rs"]
+mod cli_slicedata_ironing_order;
 #[path = "../cli_slicedata_load.rs"]
 mod cli_slicedata_load;
 #[path = "../cli_slicedata_thin_fills.rs"]
