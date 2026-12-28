@@ -127,7 +127,9 @@ impl CliSavedSlicedProject<'_> {
         let export_full = transformed.as_ref().unwrap_or(full);
         let mut scoped = export_full.copy_for_slice();
         scoped.prepare_import_scope(selected);
-        let repetitions = selected.and_then(|plate| Repetitions::new(&scoped, plate, &context));
+        let mut reloaded = scoped.copy_for_slice();
+        reloaded = crate::plater::reload_slice_plate_membership(reloaded);
+        let repetitions = selected.and_then(|plate| Repetitions::new(&reloaded, plate, &context));
         let plate_count = full.plates().len();
         let (volumes, _) = validate_saved_objects(&scoped, true).map_err(invalid)?;
         // The importer has allocated the objects and instances before it filters
