@@ -94,3 +94,15 @@ fn modifier_sparse_infill_flow_ratio_stays_on_its_fill() {
         "modifier-sparse-flow-ratio-",
     );
 }
+
+#[test]
+fn build_plate_only_support_trims_normal_enforcers() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    compare_fixture(
+        &runner,
+        "tests/parity/support-enforcer-buildplate-only/witness.3mf",
+        "support-enforcer-buildplate-only-",
+    );
+}
