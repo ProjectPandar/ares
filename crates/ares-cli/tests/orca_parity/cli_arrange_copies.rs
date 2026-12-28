@@ -3,12 +3,12 @@
 //! CLI project tower handling.
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
 use std::{
     collections::BTreeSet,
     fs,
     io::{Cursor, Read, Write},
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use serde_json::{Value, json};

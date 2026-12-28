@@ -1,10 +1,10 @@
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
 use std::{
     fs,
     io::{Cursor, Read},
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use super::export_3mf_sliced::compare_sliced_archives;

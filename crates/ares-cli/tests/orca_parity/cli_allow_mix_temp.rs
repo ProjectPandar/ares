@@ -1,6 +1,7 @@
 #![cfg(target_os = "linux")]
 
-use std::{fs, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{fs, path::Path};
 
 use crate::{cli_retained_input::normalize_generator, native_wall_clock::result_comparison_bytes};
 

@@ -1,11 +1,12 @@
 //! Slicedata cache reader fallback parity cases.
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
+use std::process::Output;
 use std::{
     collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
-    process::{Command, Output},
 };
 
 use serde_json::Value;
