@@ -23,7 +23,18 @@ pub(crate) struct Member {
 }
 
 pub(crate) fn read_members(path: &Path) -> Vec<Member> {
-    let archive = fs::read(path).unwrap();
+    struct Raw {
+        name: String,
+        compression: CompressionMethod,
+        central_header: [u8; 8],
+        local_header: [u8; 6],
+        attributes: [u8; 8],
+        extra: Vec<u8>,
+        comment: String,
+        central: usize,
+        local: usize,
+    }
+    let mut archive = fs::read(path).unwrap();
     let eocd = archive
         .windows(4)
         .rposition(|window| window == b"PK\x05\x06")
@@ -33,11 +44,11 @@ pub(crate) fn read_members(path: &Path) -> Vec<Member> {
     ));
     let mut central =
         u32::from_le_bytes(archive[eocd + 16..eocd + 20].try_into().unwrap()) as usize;
-    let mut stream = Cursor::new(archive.as_slice());
-    let mut members = Vec::with_capacity(count);
+    let mut raw = Vec::with_capacity(count);
+    let mut used: std::collections::HashSet<String> = std::collections::HashSet::new();
     for _ in 0..count {
         assert_eq!(&archive[central..central + 4], b"PK\x01\x02");
-        let method =
+        let compression =
             match u16::from_le_bytes(archive[central + 10..central + 12].try_into().unwrap()) {
                 0 => CompressionMethod::STORE,
                 8 => CompressionMethod::DEFLATE,
@@ -52,16 +63,16 @@ pub(crate) fn read_members(path: &Path) -> Vec<Member> {
         let comment_len = usize::from(u16::from_le_bytes(
             archive[central + 32..central + 34].try_into().unwrap(),
         ));
-        let local_offset =
+        let local =
             u32::from_le_bytes(archive[central + 42..central + 46].try_into().unwrap()) as usize;
         let name =
             String::from_utf8(archive[central + 46..central + 46 + name_len].to_vec()).unwrap();
+        used.insert(name.clone());
         let extra_start = central + 46 + name_len;
         let comment_start = extra_start + extra_len;
         let comment =
             String::from_utf8(archive[comment_start..comment_start + comment_len].to_vec())
                 .unwrap();
-        let local = local_offset;
         assert_eq!(&archive[local..local + 4], b"PK\x03\x04");
         let local_name_len = usize::from(u16::from_le_bytes(
             archive[local + 26..local + 28].try_into().unwrap(),
@@ -70,34 +81,83 @@ pub(crate) fn read_members(path: &Path) -> Vec<Member> {
             &archive[local + 30..local + 30 + local_name_len],
             name.as_bytes()
         );
-        let mut entry = zip::read::read_zipfile_from_stream(&mut stream)
-            .unwrap()
-            .expect("local ZIP member");
-        assert_eq!(entry.name_raw(), name.as_bytes());
-        assert_eq!(entry.compression(), method);
-        let mut bytes = Vec::new();
-        entry.read_to_end(&mut bytes).unwrap();
-        members.push(Member {
+        raw.push(Raw {
             name,
-            compression: method,
+            compression,
             central_header: archive[central + 4..central + 12].try_into().unwrap(),
             local_header: archive[local + 4..local + 10].try_into().unwrap(),
             attributes: archive[central + 34..central + 42].try_into().unwrap(),
             extra: archive[extra_start..extra_start + extra_len].to_vec(),
             comment,
-            bytes,
+            central,
+            local,
         });
         central += 46 + name_len + extra_len + comment_len;
     }
     assert!(
-        zip::read::read_zipfile_from_stream(&mut stream)
-            .unwrap()
-            .is_none()
-    );
-    assert!(
         !archive[central..].starts_with(b"PK\x01\x02"),
         "ZIP member omitted at the end of the central directory"
     );
+    let mut archived_names: Vec<String> = raw.iter().map(|entry| entry.name.clone()).collect();
+    let mut patched = std::collections::HashSet::new();
+    let mut counter = 0_usize;
+    for (index, entry) in raw.iter().enumerate() {
+        if patched.insert(entry.name.clone()) {
+            continue;
+        }
+        let placeholder = loop {
+            let digits = format!("{counter:x}");
+            let width = entry.name.len().saturating_sub(1);
+            let mut candidate = String::with_capacity(entry.name.len());
+            candidate.push('~');
+            if digits.len() > width {
+                candidate.push_str(&digits[digits.len() - width..]);
+            } else {
+                for _ in 0..width - digits.len() {
+                    candidate.push('~');
+                }
+                candidate.push_str(&digits);
+            }
+            counter += 1;
+            if used.insert(candidate.clone()) {
+                break candidate;
+            }
+        };
+        let name = &entry.name;
+        let name_len = name.len();
+        assert_eq!(name_len, placeholder.len());
+        let local_name = entry.local + 30;
+        assert_eq!(&archive[local_name..local_name + name_len], name.as_bytes());
+        archive[local_name..local_name + name_len].copy_from_slice(placeholder.as_bytes());
+        let central_name = entry.central + 46;
+        assert_eq!(
+            &archive[central_name..central_name + name_len],
+            name.as_bytes()
+        );
+        archive[central_name..central_name + name_len].copy_from_slice(placeholder.as_bytes());
+        archived_names[index] = placeholder;
+    }
+    let mut zip = ZipArchive::new(Cursor::new(archive)).unwrap();
+    assert_eq!(zip.len(), raw.len());
+    let members = (0..zip.len())
+        .map(|index| {
+            let mut file = zip.by_index(index).unwrap();
+            assert_eq!(file.name(), archived_names[index].as_str());
+            let mut bytes = Vec::new();
+            file.read_to_end(&mut bytes).unwrap();
+            let entry = &raw[index];
+            Member {
+                name: entry.name.clone(),
+                compression: entry.compression,
+                central_header: entry.central_header,
+                local_header: entry.local_header,
+                attributes: entry.attributes,
+                extra: entry.extra.clone(),
+                comment: entry.comment.clone(),
+                bytes,
+            }
+        })
+        .collect();
     members
 }
 
