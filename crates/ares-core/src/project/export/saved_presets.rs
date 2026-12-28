@@ -7,7 +7,7 @@ use crate::{
     NativeRefreshPresets, PresetCatalogHandle, SliceError, UpwardMachineSource,
     options::flush_matrix,
     profiles::ProjectPresetRefresh,
-    project::{ArchiveLimits, LoadedProfileProject, ProjectArchive},
+    project::{ArchiveLimits, LoadedProfileProject, PackagePath, ProjectArchive},
 };
 
 #[path = "saved_presets/options.rs"]
@@ -45,8 +45,8 @@ fn open_saved<'a>(
     let mut archive =
         ProjectArchive::open(input, ArchiveLimits::PROJECT).map_err(SliceError::model_read)?;
     let has_model_settings = archive
-        .paths()
-        .any(|path| path.as_str() == "Metadata/model_settings.config");
+        .locate(&PackagePath::entry(b"Metadata/model_settings.config")?)
+        .is_some();
     if !has_model_settings && !crate::project::is_bbl_family_3mf_input(input) {
         return Ok(None);
     }

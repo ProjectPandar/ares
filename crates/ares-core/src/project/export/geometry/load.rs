@@ -143,8 +143,8 @@ pub(crate) fn prepare_plain(input: &[u8], filename: &str) -> Result<PreparedPlai
     let mut archive =
         ProjectArchive::open(input, ArchiveLimits::PROJECT).map_err(SliceError::model_read)?;
     let has_model_settings = archive
-        .paths()
-        .any(|path| path.as_str() == "Metadata/model_settings.config");
+        .locate(&PackagePath::entry(b"Metadata/model_settings.config")?)
+        .is_some();
     let relationships = archive
         .read(&PackagePath::entry(b"_rels/.rels")?)
         .map_err(SliceError::model_read)?;
@@ -154,22 +154,14 @@ pub(crate) fn prepare_plain(input: &[u8], filename: &str) -> Result<PreparedPlai
             crate::project::xml::XmlRole::Relationships,
         )
         .map_err(SliceError::model_read)?;
-    if relationships
+    let root = PackagePath::root();
+    let model_path = relationships
         .resolve_required(
-            &PackagePath::root(),
+            &root,
             super::super::super::relationships::MODEL_RELATIONSHIP_TYPE,
         )
-        .map_err(SliceError::model_read)?
-        .as_str()
-        != MODEL
-    {
-        return Err(SliceError::model_read(invalid(
-            "expected one root model relationship",
-        )));
-    }
-    let model_bytes = archive
-        .read(&PackagePath::entry(MODEL.as_bytes())?)
         .map_err(SliceError::model_read)?;
+    let model_bytes = archive.read(&model_path).map_err(SliceError::model_read)?;
     // The shared model parse (`XmlRole::Model`) applies the `p:path`
     // literal-view mapping the loader reads (`bbs_3mf.cpp:327`,
     // `:4118-4134`); a bare reader parse would miss build-item paths.
@@ -202,8 +194,8 @@ pub(crate) fn prepare_plain(input: &[u8], filename: &str) -> Result<PreparedPlai
         .iter()
         .map(|entry| (entry.name.clone(), entry.value.clone()))
         .collect();
-    let embedded = if archive.paths().any(|path| path.as_str() == SETTINGS) {
-        let bytes = archive.read(&PackagePath::entry(SETTINGS.as_bytes())?)?;
+    let embedded = if let Some(bytes) = crate::project::load::read_optional(&mut archive, SETTINGS)?
+    {
         // bbs_3mf.cpp:2806-2810: a failed load_from_json records the error
         // and returns; the caller at :2042-2044 continues with the config
         // as it stands (empty here, completed from defaults downstream at

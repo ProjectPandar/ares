@@ -38,7 +38,7 @@ use super::{
     relationships::{MODEL_RELATIONSHIP_TYPE, Relationships},
     xml::{JsonRole, XmlRole, deserialize_xml},
 };
-use io::{read, read_json, read_xml};
+use io::{read_json, read_xml};
 
 const ROOT_RELATIONSHIPS_PATH: &str = "_rels/.rels";
 const MODEL_SETTINGS_PATH: &str = "Metadata/model_settings.config";
@@ -160,14 +160,8 @@ fn load_project_from_archive(
         .map_err(model_read)?;
     previews::validate_root_previews(&root_relationships)?;
 
-    let graph = graph::load(
-        archive,
-        &archive_paths,
-        root_model,
-        &root_relationships,
-        prefetched_root,
-    )
-    .map_err(model_read)?;
+    let graph = graph::load(archive, root_model, &root_relationships, prefetched_root)
+        .map_err(model_read)?;
 
     let generator_version = embedded_presets::generator_version(&graph);
     let project_presets =
@@ -190,7 +184,10 @@ fn load_project_from_archive(
         let path = format!("Metadata/plate_{}.json", plate.id());
         // OrcaSlicer only writes plate documents when saving a sliced plate;
         // CLI exports of unsliced projects omit them.
-        if archive_paths.contains(&PackagePath::root().resolve(&path)?) {
+        if archive
+            .locate(&PackagePath::root().resolve(&path)?)
+            .is_some()
+        {
             let document: PlateJson = read_json(archive, &path, JsonRole::Plate)?;
             metadata::validate_plate_document(&document)?;
             plate_documents.push(document);

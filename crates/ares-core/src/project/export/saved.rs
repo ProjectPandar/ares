@@ -4,7 +4,7 @@ use super::super::super::{
     model_xml::ModelDocument,
     relationships::{
         COVER_THUMBNAIL_MIDDLE_RELATIONSHIP_TYPE, COVER_THUMBNAIL_SMALL_RELATIONSHIP_TYPE,
-        Relationships,
+        MODEL_RELATIONSHIP_TYPE, Relationships,
     },
     xml::{XmlRole, deserialize_xml},
 };
@@ -84,26 +84,17 @@ pub(in crate::project::export) fn from_saved_selection(
         .collect();
 
     let additional = archive.paths().filter(|path| {
-        !paths.contains(path.as_str())
-            && !matches!(
-                path.as_str(),
-                MODEL
-                    | "3D/_rels/3dmodel.model.rels"
-                    | "_rels/.rels"
-                    | "[Content_Types].xml"
-                    | "Metadata/project_settings.config"
-                    | "Metadata/model_settings.config"
-                    | "Metadata/slice_info.config"
-                    | "Metadata/filament_sequence.json"
-                    | "Metadata/layer_heights_profile.txt"
-                    | "Metadata/brim_ear_points.txt"
-            )
-            && !(full_cli_slice && saved_assets::is_saved_sliced_member(path.as_str(), 1))
+        let name = path.as_str();
+        !paths
+            .iter()
+            .any(|source| source.eq_ignore_ascii_case(name))
+            && !is_loaded_member(name)
+            && !(full_cli_slice && saved_assets::is_saved_sliced_member(name, 1))
             // Regenerated from loaded ranges on the sliced route
             // (`bbs_3mf.cpp:7994-8048`); other routes keep refusing it
             // as an additional member via `saved_assets::load`.
-            && !(full_cli_slice && path.as_str() == "Metadata/layer_config_ranges.xml")
-            && !(path.as_str().starts_with("3D/") && path.as_str().ends_with(".svg"))
+            && !(full_cli_slice && name.eq_ignore_ascii_case("Metadata/layer_config_ranges.xml"))
+            && !(name.starts_with("3D/") && name.ends_with(".svg"))
     });
     let additional: Vec<_> = additional.cloned().collect();
     // bbs_3mf.cpp:1867-1953,6685,7360-7362: drop split members no build
@@ -126,7 +117,13 @@ pub(in crate::project::export) fn from_saved_selection(
             return Err(deferred("painted saved mesh"));
         }
     }
-    let model_bytes = archive.read(&PackagePath::entry(MODEL.as_bytes())?)?;
+    let root = PackagePath::root();
+    let root_rels: Relationships = deserialize_xml(
+        &archive.read(&root.resolve("_rels/.rels")?)?,
+        XmlRole::Relationships,
+    )?;
+    let model_path = root_rels.resolve_required(&root, MODEL_RELATIONSHIP_TYPE)?;
+    let model_bytes = archive.read(&model_path)?;
     let doc: ModelDocument =
         crate::project::xml::deserialize_xml(&model_bytes, crate::project::xml::XmlRole::Model)?;
     let documents = project.documents();
@@ -272,6 +269,23 @@ pub(in crate::project::export) fn from_saved_selection(
     ))
 }
 
+fn is_loaded_member(name: &str) -> bool {
+    [
+        MODEL,
+        "3D/_rels/3dmodel.model.rels",
+        "_rels/.rels",
+        "[Content_Types].xml",
+        "Metadata/project_settings.config",
+        "Metadata/model_settings.config",
+        "Metadata/slice_info.config",
+        "Metadata/filament_sequence.json",
+        "Metadata/layer_heights_profile.txt",
+        "Metadata/brim_ear_points.txt",
+    ]
+    .iter()
+    .any(|known| name.eq_ignore_ascii_case(known))
+}
+
 /// bbs_3mf.cpp:5160-5165,1967-1970: the root relationships' last cover
 /// thumbnails fill the absent `Thumbnail_*` model metadata items.
 fn cover_thumbnails(
@@ -279,7 +293,7 @@ fn cover_thumbnails(
     thumbnails: &mut Vec<Metadata>,
 ) -> Result<(), SliceError> {
     let path = PackagePath::entry(b"_rels/.rels")?;
-    if !archive.paths().any(|candidate| candidate == &path) {
+    if archive.locate(&path).is_none() {
         return Ok(());
     }
     let bytes = archive.read(&path)?;
