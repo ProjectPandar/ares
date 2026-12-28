@@ -39,7 +39,7 @@ local pre_push_steps = new Mapping<String, Step> {
     check = "bun scripts/ci/balance-web-shards.mjs verify --web-dir web --project desktop --total 4 && bash scripts/ci/balance-web-shards.test.sh"
   }
   ["ci-scripts-and-pins"] {
-    check = "bash -n scripts/ci/*.sh && bash scripts/ci/toolchain-image.sh verify-pins"
+    check = "bash -n scripts/ci/*.sh && bash scripts/ci/toolchain-image.sh verify-pins && bash scripts/ci/check-merge-group-reuse.test.sh"
   }
 }
 
