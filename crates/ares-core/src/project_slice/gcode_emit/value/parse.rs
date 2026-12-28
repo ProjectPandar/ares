@@ -96,7 +96,9 @@ fn parse_scalar(raw: &str, scalar: Scalar) -> Value {
         Scalar::Bool if matches!(raw, "0" | "1" | "false" | "true") => {
             Value::option_bool(matches!(raw, "1" | "true"))
         }
-        Scalar::Int => Value::Integer(raw.parse().unwrap()),
+        Scalar::Int => raw
+            .parse::<i64>()
+            .map_or_else(|_| untyped(raw), Value::Integer),
         Scalar::Float => raw
             .trim_end_matches('%')
             .parse()

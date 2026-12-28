@@ -66,7 +66,10 @@ pub(in crate::project_slice::gcode_emit::motion) fn rounded_acceleration(value: 
 /// entry at `extruder_id * 2`, returning `0.0` when `extruder_id` exceeds the
 /// available slots.
 pub(super) fn extruder_limit_float(values: &crate::OrcaFloats, extruder_id: usize) -> f64 {
-    values.0.get(extruder_id * 2).map_or(0.0, |value| value.0)
+    extruder_id
+        .checked_mul(2)
+        .and_then(|index| values.0.get(index))
+        .map_or(0.0, |value| value.0)
 }
 
 pub(in crate::project_slice::gcode_emit) fn nullable_float_at(

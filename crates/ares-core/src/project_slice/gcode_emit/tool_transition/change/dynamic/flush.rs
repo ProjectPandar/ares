@@ -53,9 +53,16 @@ pub(super) fn insert_flush(config: &mut Config, context: FlushContext<'_>) {
             let nozzle_nums = matrix.nozzle_diameter.0.len();
             let flush_matrix = if nozzle_nums > 1 {
                 let stride = values.len() / nozzle_nums;
-                values
-                    .get(stride * new_extruder..stride * (new_extruder + 1))
-                    .unwrap_or(&[])
+                let start = stride.checked_mul(new_extruder);
+                let end = new_extruder
+                    .checked_add(1)
+                    .and_then(|next| stride.checked_mul(next));
+                match (start, end) {
+                    (Some(start), Some(end)) if start <= end && end <= values.len() => {
+                        values.get(start..end).unwrap_or(&[])
+                    }
+                    _ => &[],
+                }
             } else {
                 values.as_slice()
             };

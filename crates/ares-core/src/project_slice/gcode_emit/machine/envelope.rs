@@ -17,10 +17,16 @@ pub(super) fn append_machine_envelope(
         used_filaments
             .iter()
             .filter_map(|&filament| {
-                let extruder = (filament_map[filament].0 - 1) as usize;
+                let extruder = filament_map
+                    .get(filament)
+                    .map_or(0, |id| id.0.wrapping_sub(1));
+                let slot = usize::try_from(extruder)
+                    .ok()
+                    .and_then(|id| id.checked_mul(2));
                 // Legacy Hybrid inventory can omit a used head's pair.
                 // Orca indexes past the vector in that case (GCode.cpp:5457).
-                values.0.get(extruder * 2).map(|value| value.0)
+                slot.and_then(|slot| values.0.get(slot))
+                    .map(|value| value.0)
             })
             .reduce(f64::max)
             .ok_or_else(|| {
