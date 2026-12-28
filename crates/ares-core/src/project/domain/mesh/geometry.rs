@@ -20,6 +20,7 @@ pub(in crate::project::domain) struct MeshGeometry {
     convex_hull: OnceLock<Option<ConvexHull3d>>,
     pre_center_hull: Option<PreCenterHull>,
     splittable: OnceLock<bool>,
+    local_bounds: OnceLock<Option<([f64; 3], [f64; 3])>>,
     raw_vertices: Option<Arc<[[f32; 3]]>>,
 }
 
@@ -63,6 +64,7 @@ impl MeshGeometry {
             convex_hull: OnceLock::new(),
             pre_center_hull: None,
             splittable: OnceLock::new(),
+            local_bounds: OnceLock::new(),
             raw_vertices: None,
         }
     }
@@ -84,6 +86,7 @@ impl MeshGeometry {
             convex_hull: OnceLock::new(),
             pre_center_hull: None,
             splittable: OnceLock::new(),
+            local_bounds: OnceLock::new(),
             raw_vertices: self.raw_vertices.clone(),
         }
     }
@@ -118,6 +121,7 @@ impl MeshGeometry {
         self.convex_hull = OnceLock::new();
         self.pre_center_hull = None;
         self.splittable = OnceLock::new();
+        self.local_bounds = OnceLock::new();
         &mut self.vertices
     }
 
@@ -125,6 +129,7 @@ impl MeshGeometry {
     /// left unchanged: a sharer without an own hull keeps it until its conversion visit.
     pub(in crate::project::domain) fn scale(&mut self, factor: f32) {
         self.splittable = OnceLock::new();
+        self.local_bounds = OnceLock::new();
         for vertex in &mut self.vertices {
             *vertex = Point3d::new(
                 f64::from(vertex.x as f32 * factor),
@@ -146,7 +151,25 @@ impl MeshGeometry {
         })
     }
 
-    /// `TriangleMesh::convex_hull_3d` of the float hull input; none for a flat or non-finite mesh.
+    /// Local f64 vertex bounds used for exact instance boxes
+    /// (`ModelObject::instance_bounding_box`, `Model.cpp:1778-1796`).
+    pub(super) fn local_bounds(&self) -> Option<([f64; 3], [f64; 3])> {
+        *self.local_bounds.get_or_init(|| {
+            let mut vertices = self.vertices.iter();
+            let first = vertices.next()?;
+            let mut min = [first.x, first.y, first.z];
+            let mut max = min;
+            for vertex in vertices {
+                for (axis, value) in [vertex.x, vertex.y, vertex.z].into_iter().enumerate() {
+                    min[axis] = min[axis].min(value);
+                    max[axis] = max[axis].max(value);
+                }
+            }
+            Some((min, max))
+        })
+    }
+
+    /// `TriangleMesh::convex_hull_3d` of the float vertices; none for a flat or non-finite mesh.
     pub(super) fn convex_hull_3d(&self) -> Option<&ConvexHull3d> {
         let pre_center = self.pre_center_hull.as_ref();
         self.convex_hull

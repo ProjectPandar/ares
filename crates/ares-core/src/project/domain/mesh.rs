@@ -190,6 +190,9 @@ impl ProjectMesh {
     pub fn is_splittable(&self) -> bool {
         self.geometry.is_splittable()
     }
+    pub(crate) fn local_bounds(&self) -> Option<([f64; 3], [f64; 3])> {
+        self.geometry.local_bounds()
+    }
     pub(crate) fn repair_statistics(&self) -> &MeshStatistics {
         self.geometry.repair_statistics()
     }
