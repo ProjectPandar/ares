@@ -291,6 +291,7 @@ fn obj(
         obj_offsets: true,
         source_origins: None,
         saved_count: 0,
+        ground_from: 0,
     })
 }
 
@@ -317,6 +318,7 @@ fn amf(
         obj_offsets: true,
         source_origins: None,
         saved_count: 0,
+        ground_from: 0,
     })
 }
 
@@ -342,6 +344,7 @@ fn drc(
         obj_offsets: true,
         source_origins: None,
         saved_count: 0,
+        ground_from: 0,
     })
 }
 
@@ -372,6 +375,7 @@ fn plain(
         obj_offsets: false,
         source_origins: None,
         saved_count: 0,
+        ground_from: 0,
     })
 }
 

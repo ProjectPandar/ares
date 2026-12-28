@@ -116,6 +116,7 @@ impl Project {
             .collect();
         let mut objects = std::mem::take(&mut project.objects);
         let mut trailing_saved = Vec::new();
+        let mut trailing_saved_spans = Vec::new();
         let mut clones = 0;
         let mut import_extra_ids = 0u32;
         for model in models {
@@ -134,10 +135,15 @@ impl Project {
                         settings: project.documents().model_settings.objects.clone(),
                     };
                     trailing_saved.push(source);
+                    let start = objects.len();
                     objects.extend(project.objects);
+                    trailing_saved_spans.push(start..objects.len());
                 }
                 model => model.append(&mut objects),
             }
+        }
+        for object in &mut objects {
+            object.backup_id = None;
         }
         // The saved project is the first positional archive (`OrcaSlicer.cpp:1724-1768`);
         // its loaded objects keep their archive roles while appended fresh models
@@ -179,7 +185,7 @@ impl Project {
             new_identities.push(identities);
         }
         let saved_count = saved_object_ids.len();
-        seed_trailing_sources(&mut objects, saved_count);
+        seed_trailing_sources(&mut objects, saved_count, &trailing_saved_spans);
         let mut next_mesh_key = 0_i32;
         let key_groups = std::iter::once(saved_mesh_keys)
             .chain(trailing_mesh_keys)
@@ -287,8 +293,18 @@ fn append_trailing_settings(
     }
 }
 
-fn seed_trailing_sources(objects: &mut [ProjectObject], saved_count: usize) {
-    for object in objects.iter_mut().skip(saved_count) {
+fn seed_trailing_sources(
+    objects: &mut [ProjectObject],
+    saved_count: usize,
+    trailing_saved_spans: &[std::ops::Range<usize>],
+) {
+    for (index, object) in objects.iter_mut().enumerate().skip(saved_count) {
+        if trailing_saved_spans
+            .iter()
+            .any(|span| span.contains(&index))
+        {
+            continue;
+        }
         let source_file = if object.source_model_path().is_empty() {
             object.name().to_owned()
         } else {

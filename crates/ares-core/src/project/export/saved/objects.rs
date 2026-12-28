@@ -37,7 +37,7 @@ pub(in crate::project::export) fn saved_model(
                     .collect(),
             });
     }
-    let backup_id_floor = if documents.bbl_family_3mf {
+    let backup_id_floor = if documents.bbl_family_3mf && !project.merged_saved_first {
         full_project
             .objects()
             .iter()
