@@ -86,3 +86,6 @@ mod t638_package;
 
 #[path = "damaged_projects/t638_relationships.rs"]
 mod t638_relationships;
+
+#[path = "damaged_projects/t638_version.rs"]
+mod t638_version;
