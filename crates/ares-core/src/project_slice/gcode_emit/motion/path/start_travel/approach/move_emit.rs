@@ -66,6 +66,15 @@ pub(super) fn emit_approach_move(
     let cancelled_lift = pending_target.is_none()
         && state.lifted_amount > 0.0
         && (state.layer_change_travel_pending || travel_will_move_z(state, leg_z));
+    let live_z = state.writer_z.unwrap_or(state.layer_z);
+    let xy_delta = ((travel_x - state.x).powi(2) + (travel_y - state.y).powi(2)).sqrt();
+    // `GCodeWriter::travel_to_xyz` (`GCodeWriter.cpp:1112-1139 (v2.5.5)`):
+    // a lifted nozzle that must end lower travels at the lifted height and
+    // descends only at the target, so it never sinks across the print.
+    let descend_after_xy = state.lifted_amount > travel::EPSILON
+        && leg_z < live_z - travel::EPSILON
+        && state.positioned
+        && xy_delta > travel::EPSILON;
     let rebase_lift = !lifted_for_travel
         && !cancelled_lift
         && pending_target.is_none()
@@ -141,7 +150,7 @@ pub(super) fn emit_approach_move(
                 first_travel_comment,
             );
         }
-    } else if layer_change_travel && state.extruder.retracted {
+    } else if layer_change_travel && state.extruder.retracted && !descend_after_xy {
         // With a hop actually deferred, the earlier `state.lifted_amount > 0.0`
         // branch emitted the ramp and the combined layer+hop travel;
         // with no hop in play (the enforce gate blocked the
@@ -158,6 +167,30 @@ pub(super) fn emit_approach_move(
             final_travel_feedrate(state, [travel_x, travel_y, leg_z]),
             first_travel_comment,
         );
+        travel_set_layer_z = true;
+    } else if descend_after_xy {
+        let feedrate = final_travel_feedrate(state, [travel_x, travel_y, leg_z]);
+        travel_emit::xy_with_comment(
+            output,
+            state,
+            (travel_x, travel_y),
+            feedrate,
+            (first_travel_comment, z_travel_precision.clone()),
+        );
+        state.x = travel_x;
+        state.y = travel_y;
+        let z_feedrate = travel::lift_z_feedrate_at(state, leg_z);
+        output.extend_from_slice(
+            format!(
+                "G1 Z{} F{}{first_travel_comment}\n",
+                z_travel_precision.axis(leg_z),
+                state.feedrate.format(z_feedrate)
+            )
+            .as_bytes(),
+        );
+        state.current_feedrate = z_feedrate;
+        state.record_z(leg_z);
+        state.template_lifted = false;
         travel_set_layer_z = true;
     } else if cancelled_lift && (state.positioned || state.belt.is_some()) {
         // GCodeWriter.cpp:997,1115–1139 uses regular travel speed here

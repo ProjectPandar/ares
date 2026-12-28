@@ -182,7 +182,7 @@
             },
             layer_tools,
         );
-        entry_builder.prepare_overhang(&entries, objects, state.options.nozzle_config_index);
+        entry_builder.prepare_overhang(&entries, objects);
         object_entry::prepare_spiral_layer(&mut spiral, traversal, &entries, objects);
         let mut by_tool = tool_buckets::build(tool_buckets::Input {
             traversal,

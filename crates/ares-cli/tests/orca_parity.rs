@@ -379,6 +379,8 @@ mod semantic;
 
 #[path = "orca_parity/case_support.rs"]
 mod case_support;
+#[path = "orca_parity/gcode_emission_255.rs"]
+mod gcode_emission_255;
 
 use std::collections::BTreeMap;
 

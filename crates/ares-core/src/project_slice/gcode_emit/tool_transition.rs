@@ -160,6 +160,12 @@ pub(super) fn set_extruder(
         state.current_hotend = state.placeholder_hotend_id(is_bbl, filament, layer_id);
         state.current_nozzle_id = state.placeholder_nozzle_id(filament, layer_id);
         state.bbl_init_pending = false;
+        let emitted =
+            motion::tool_selection::toolchange(output, state, context.traversal, filament, "");
+        motion::tool_selection::sync_active_extruder_config(state, context.traversal);
+        if emitted {
+            append_semm_temperature(output, state, context.traversal, filament);
+        }
         append_filament(
             output,
             state,
@@ -168,8 +174,6 @@ pub(super) fn set_extruder(
             context,
         )?;
         super::pressure_advance::append_selection(output, state, context.traversal, filament);
-        motion::tool_selection::toolchange(output, state, context.traversal, filament, "");
-        motion::tool_selection::sync_active_extruder_config(state, context.traversal);
         if let Some(before) = position_before_toolchange.as_ref() {
             motion::synchronize_toolchange_position(state, before, &output[output_start..]);
         }
@@ -207,43 +211,7 @@ pub(super) fn set_extruder(
     // `GCode.cpp:11399-11405` (`set_extruder` tail): SEMM without a prime
     // tower re-emits the nozzle temperature after every filament change —
     // initial-layer while `m_layer_index <= 0`, ordinary after.
-    if state.options.single_extruder_multi_material
-        && !context
-            .traversal
-            .resolved
-            .views
-            .full
-            .process
-            .print
-            .enable_prime_tower
-            .0
-    {
-        let filament_settings = &context.traversal.resolved.views.full.filament.print;
-        // `m_layer_index` is global across objects, so a later object's
-        // first layer takes the ordinary value; `layer_chunk_index` is
-        // that counter, unlike the per-object `layer_index`.
-        let (key, values) = if state.layer_chunk_index == 0 {
-            (
-                "nozzle_temperature_initial_layer",
-                &filament_settings.nozzle_temperature_initial_layer,
-            )
-        } else {
-            ("nozzle_temperature", &filament_settings.nozzle_temperature)
-        };
-        let new_fi = motion::tool_selection::active_filament_config_index(
-            state,
-            context.traversal,
-            filament,
-        );
-        let temperature = crate::options::vector_at::int_def(&values.0, new_fi, key);
-        super::temperature::append(
-            output,
-            context.traversal.resolved.views.runtime_gcode.gcode_flavor,
-            temperature as u32,
-            false,
-            None,
-        );
-    }
+    append_semm_temperature(output, state, context.traversal, filament);
     append_filament(
         output,
         state,
@@ -258,6 +226,47 @@ pub(super) fn set_extruder(
         motion::synchronize_toolchange_position(state, before, &output[output_start..]);
     }
     Ok(())
+}
+
+/// `GCode.cpp:11076-11081,11469-11476 (v2.5.5)`: after a tool command,
+/// single-extruder multi-material without a prime tower re-sets the nozzle
+/// temperature for firmware that changes it on T.
+pub(in crate::project_slice::gcode_emit) fn append_semm_temperature(
+    output: &mut Vec<u8>,
+    state: &motion::EmitState,
+    traversal: &crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
+    filament: usize,
+) {
+    if !state.options.single_extruder_multi_material
+        || traversal
+            .resolved
+            .views
+            .full
+            .process
+            .print
+            .enable_prime_tower
+            .0
+    {
+        return;
+    }
+    let filament_settings = &traversal.resolved.views.full.filament.print;
+    let (key, values) = if state.layer_chunk_index == 0 {
+        (
+            "nozzle_temperature_initial_layer",
+            &filament_settings.nozzle_temperature_initial_layer,
+        )
+    } else {
+        ("nozzle_temperature", &filament_settings.nozzle_temperature)
+    };
+    let new_fi = motion::tool_selection::active_filament_config_index(state, traversal, filament);
+    let temperature = crate::options::vector_at::int_def(&values.0, new_fi, key);
+    super::temperature::append(
+        output,
+        traversal.resolved.views.runtime_gcode.gcode_flavor,
+        temperature as u32,
+        false,
+        None,
+    );
 }
 
 enum FilamentTemplate {

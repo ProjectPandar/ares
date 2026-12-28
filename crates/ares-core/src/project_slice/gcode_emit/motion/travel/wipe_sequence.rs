@@ -79,19 +79,27 @@ pub(super) fn retract_and_wipe_impl(
         )
     };
     let has_wipe = wipe_eligible(state);
-    // `Extruder::retract` assigns `m_restart_extra` on every call
-    // (`Extruder.cpp:66,77`): the before-wipe call assigns
-    // `retract_before_wipe * extra`, the post-wipe `retract()` call
-    // reassigns the full `extra` (`GCodeWriter.cpp:1004-1011`).
-    if has_wipe {
-        state.extruder.restart_extra = state.options.retract_before_wipe * restart_extra;
-    } else if !suppressed_tail {
-        state.extruder.restart_extra = restart_extra;
-    }
     let wipe = wipe_moves(state);
     let retraction_distance = wipe.retraction_distance;
     let (override_length, during) =
         wipe_retraction_lengths(state, retraction_length, retraction_distance);
+    // `Extruder::retract` assigns `m_restart_extra` only when the
+    // effective retraction length is above EPSILON
+    // (`Extruder.cpp:105-116 (v2.5.5)`): the before-wipe call uses its
+    // override or `retract_before_wipe * length`; the post-wipe call uses
+    // the full length.
+    let before_length = if override_length > 1e-4 {
+        override_length
+    } else {
+        state.options.retract_before_wipe * retraction_length
+    };
+    if has_wipe {
+        if super::stores_restart_extra(state, before_length) {
+            state.extruder.restart_extra = state.options.retract_before_wipe * restart_extra;
+        }
+    } else if !suppressed_tail && super::stores_restart_extra(state, retraction_length) {
+        state.extruder.restart_extra = restart_extra;
+    }
     let requested_before = retraction_length * state.options.retract_before_wipe;
     let wipe_speed = if state.options.role_based_wipe_speed {
         state.extrusion_feedrate / 60.0
@@ -130,7 +138,7 @@ pub(super) fn retract_and_wipe_impl(
         // wipe carried less than the remaining distance
         // (`GCode.cpp:7664-7670`, `Extruder.cpp:75-84`). For the
         // suppressed tail the final call is skipped entirely.
-        if !suppressed_tail {
+        if !suppressed_tail && super::stores_restart_extra(state, retraction_length) {
             state.extruder.restart_extra = restart_extra;
         }
         if !suppressed_tail && state.options.use_firmware_retraction {
