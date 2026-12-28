@@ -71,6 +71,11 @@ pub(super) fn load_project_source(
             filename,
         ),
     )?;
+    if !source.cli {
+        crate::project::export::erase_private_print_host_fields(
+            &mut project.documents_mut().project_settings_raw,
+        );
+    }
     if let Some(report) = bed_reduction
         && let Some((old, new)) = project.pending_bed_reduction.take()
     {
