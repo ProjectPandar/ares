@@ -223,3 +223,6 @@ mod plater_split_auto_drop;
 
 #[path = "plater_split_flat.rs"]
 mod plater_split_flat;
+
+#[path = "browser_preset_bundle.rs"]
+mod browser_preset_bundle;
