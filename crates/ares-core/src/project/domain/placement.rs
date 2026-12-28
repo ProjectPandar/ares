@@ -65,6 +65,26 @@ impl Project {
         (min, max)
     }
 
+    /// `ModelObject::instance_bounding_box` (`Model.cpp:1607-1619`) merged
+    /// over the requested source objects' instances.
+    pub(crate) fn objects_world_bbox(&self, sources: &[usize]) -> Option<([f64; 3], [f64; 3])> {
+        let mut min = [f64::INFINITY; 3];
+        let mut max = [f64::NEG_INFINITY; 3];
+        for &source in sources {
+            let Some(object) = self.objects.get(source) else {
+                continue;
+            };
+            let points = object
+                .instances
+                .iter()
+                .flat_map(|instance| world_vertices(object, instance.transform()));
+            for point in points {
+                merge_bbox_point(&mut min, &mut max, point);
+            }
+        }
+        min[0].is_finite().then_some((min, max))
+    }
+
     /// `PartPlate::get_objects_bounding_box` (PartPlate.cpp:4741–4759) uses only
     /// the instances on that plate, from objects retained by the BBS importer.
     pub(crate) fn imported_plate_bbox(

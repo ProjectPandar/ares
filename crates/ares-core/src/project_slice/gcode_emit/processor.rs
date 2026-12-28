@@ -1,5 +1,6 @@
 mod analyze;
 mod arc_accounting;
+mod check_context;
 mod colors;
 mod delays;
 mod elegoo;
@@ -17,6 +18,7 @@ mod material_statistics;
 mod motion;
 mod motion_util;
 mod moves;
+mod post_export_check;
 mod pre_heating;
 mod printable_area_check;
 mod retraction;
@@ -28,6 +30,7 @@ mod stop_times;
 mod time;
 mod used_filaments;
 mod virtual_motion;
+use crate::gcode_processor::post_export;
 use crate::options::GCodeFlavor;
 pub(super) use analyze::analyze_final_gcode;
 pub(super) use colors::extruder_colors;
@@ -190,7 +193,7 @@ pub fn process_gcode(
             (0.0, 0.0),
         ),
         &limits.with_settings(settings).recording_moves(true),
-        (None, None, None, false),
+        (None, None, None, false, &[]),
         &mut out,
     )
     .expect("in-memory Vec<u8> GCodeSink cannot fail");
@@ -201,14 +204,16 @@ pub(super) fn process_to_sink<'a>(
     output: Vec<u8>,
     (post_process, machine_load_filament_time, tower_statistics): (bool, f64, (f64, f64)),
     config: &'a ProcessorConfig<'a>,
-    (printable_area_check, precomputed, diagnostics, allow_toolpath_outside): (
-        Option<&super::PreparedPostClassicTraversal>,
-        Option<PrecomputedPass1<'a>>,
-        Option<super::hybrid::ExportDiagnostics<'_>>,
-        bool,
-    ),
+    check: check_context::CheckContext<'a, '_>,
     sink: &mut dyn crate::GCodeSink,
 ) -> Result<crate::StreamedGCode, crate::SliceError> {
+    let (
+        printable_area_check,
+        precomputed,
+        diagnostics,
+        allow_toolpath_outside,
+        first_layer_filaments,
+    ) = check;
     let limits = config.limits;
     // The injector reads the moves and the line map.
     let record_moves = config.record_moves || config.pre_heating;
@@ -283,7 +288,6 @@ pub(super) fn process_to_sink<'a>(
                 }
             };
             let area_error = check.error_code;
-            limit_filament_maps = check.limit_filament_maps;
             let mass_error = estimated_stats::exceeds_printed_mass(
                 &print_statistics,
                 &estimate.print_statistics,
@@ -298,14 +302,16 @@ pub(super) fn process_to_sink<'a>(
                     error_code, gcode, traversal,
                 ));
             }
-            gcode_check_result = crate::gcode_processor::GCodeCheckResult {
-                error_code: u32::from(error_code),
-                print_area_error_infos: check.print_area_error_infos,
-                print_height_error_infos: check.print_height_error_infos,
-            };
+            let (check_result, maps) = post_export::check_result(error_code, check);
+            gcode_check_result = check_result;
+            limit_filament_maps = maps;
         }
         let (bytes_written, mut processor_result) = run_pass_two(&pass, config, recorder, sink)?;
-        processor_result.limit_filament_maps = limit_filament_maps;
+        post_export_check::finish(
+            &mut processor_result,
+            printable_area_check.map(|traversal| (traversal, first_layer_filaments)),
+            (limit_filament_maps, &mut gcode_check_result),
+        )?;
         processor_result.gcode_check_result = gcode_check_result;
         (bytes_written, processor_result, estimate, print_statistics)
     };

@@ -23,6 +23,7 @@ pub(in crate::project_slice::gcode_emit) struct InitialFilaments {
     initial_bed_temperature: i32,
     initial_nozzle_temperature: i32,
     first_layer_tools: Vec<usize>,
+    first_layer_filaments: Vec<usize>,
     non_support: usize,
     initial_hotend: i32,
     extruder_ids: Vec<i64>,
@@ -47,6 +48,7 @@ impl Default for InitialFilaments {
             initial_bed_temperature: 0,
             initial_nozzle_temperature: 0,
             first_layer_tools: Vec::new(),
+            first_layer_filaments: Vec::new(),
             non_support: 0,
             initial_hotend: 0,
             extruder_ids: Vec::new(),
@@ -100,6 +102,20 @@ impl InitialFilaments {
 
     pub(in crate::project_slice::gcode_emit) fn first_layer_tools(&self) -> &[usize] {
         &self.first_layer_tools
+    }
+
+    pub(in crate::project_slice::gcode_emit) fn record_first_layer_filament(
+        &mut self,
+        tool: usize,
+    ) {
+        if !self.first_layer_filaments.contains(&tool) {
+            self.first_layer_filaments.push(tool);
+            self.first_layer_filaments.sort_unstable();
+        }
+    }
+
+    pub(in crate::project_slice::gcode_emit) fn first_layer_filaments(&self) -> &[usize] {
+        &self.first_layer_filaments
     }
 
     pub(in crate::project_slice::gcode_emit) fn non_support(&self) -> usize {
@@ -351,6 +367,7 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
         initial_bed_temperature,
         initial_nozzle_temperature,
         first_layer_tools,
+        first_layer_filaments: Vec::new(),
         non_support,
         initial_nozzle: first_nozzle(initial),
         nozzle_ids,

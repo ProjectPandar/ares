@@ -175,6 +175,21 @@ impl MoveRecorder<'_> {
     /// move vertices are not recorded (`GCodeProcessor.cpp:5030-5050`).
     pub(super) fn tag_state(&mut self, source: usize, comment: &str, g1_line_id: usize) -> bool {
         let tags = self.tags;
+        let z_tag = comment.strip_prefix(" Z_HEIGHT:").or_else(|| {
+            self.belt_printer
+                .then_some(comment)
+                .and_then(|c| c.strip_prefix("Z:"))
+        });
+        if let Some(z) = z_tag {
+            if let Some(z) = z
+                .split_whitespace()
+                .next()
+                .and_then(|v| v.parse::<f32>().ok())
+            {
+                self.print_z = z;
+            }
+            return true;
+        }
         if let Some(role) = comment.strip_prefix(tags.role) {
             self.role = ExtrusionRole::from_name(role);
             self.processing_start_custom_gcode =
