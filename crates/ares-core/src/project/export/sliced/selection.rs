@@ -172,7 +172,7 @@ impl CliSavedSlicedProject<'_> {
             false,
         )?;
         let source_objects = scoped.objects().to_vec();
-        let mut original_objects = std::mem::take(&mut model.objects);
+        let original_objects = std::mem::take(&mut model.objects);
         let bbl_family = export_full.documents().bbl_family_3mf;
         let mut export_project = scoped;
         // bbs_3mf.cpp:1969-1970,6337-6341: loaded Thumbnail_* metadata wins;
@@ -251,9 +251,7 @@ impl CliSavedSlicedProject<'_> {
             }
             model.objects = organized;
             export_project = project.copy_for_slice();
-            export_project
-                .objects
-                .retain(|object| keep.contains(&object.id()));
+            export_project.retain_objects(&keep);
             let order: Vec<u32> = export_project
                 .objects()
                 .iter()
