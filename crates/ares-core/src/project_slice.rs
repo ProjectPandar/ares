@@ -308,9 +308,10 @@ fn slice_plate_to_sink(
         ordered,
         generation,
         (context, sink),
-        (&mut warnings, sliced_plate),
+        &mut warnings,
         archive,
     );
+    consume::report_warnings(&output, &warnings, sliced_plate);
     let mut output = output?;
     let export_warnings = context.pending_export_warnings().to_vec();
     output.warnings = warnings;

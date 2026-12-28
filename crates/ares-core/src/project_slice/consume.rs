@@ -28,18 +28,37 @@ pub(super) fn consume_post_island_print_order(
     mut prepared: island_print_order::PreparedPostIslandPrintOrder,
     generation: (GenerationMetadata, bool),
     (context, sink): (&mut crate::SlicerContext, &mut dyn crate::GCodeSink),
-    (warnings, report): (&mut Vec<crate::PrintWarning>, Option<&mut SlicedPlate>),
+    warnings: &mut Vec<crate::PrintWarning>,
     archive: Option<ArchiveSource>,
 ) -> Result<crate::StreamedGCode, SliceError> {
     let mut output = gcode_emit::emit_to_sink(
         &mut prepared,
         generation,
         (context, sink),
-        (warnings, report),
+        warnings,
         archive,
     )?;
     output.result.apply_filament_config(prepared.filament());
     Ok(output)
+}
+
+pub(super) fn report_warnings<T>(
+    result: &Result<T, SliceError>,
+    warnings: &[crate::PrintWarning],
+    report: Option<&mut SlicedPlate>,
+) {
+    let reported = result.is_ok()
+        || matches!(
+            result.as_ref(),
+            Err(SliceError::Slicing {
+                export_started: true,
+                ..
+            } | SliceError::SlicingWarningsRejected)
+        );
+    if reported && let Some(report) = report {
+        report.warnings.clear();
+        report.warnings.extend_from_slice(warnings);
+    }
 }
 
 pub(super) fn emit_loaded(
@@ -61,13 +80,11 @@ pub(super) fn emit_loaded(
         ordered,
         generation,
         (context, sink),
-        (&mut warnings, sliced_plate.as_deref_mut()),
+        &mut warnings,
         archive,
     );
+    report_warnings(&output, &warnings, sliced_plate);
     let mut output = output?;
-    if let Some(sliced_plate) = sliced_plate {
-        sliced_plate.warnings.clone_from(&warnings);
-    }
     output.warnings = warnings;
     Ok(output)
 }

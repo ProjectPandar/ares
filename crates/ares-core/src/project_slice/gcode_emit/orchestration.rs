@@ -10,31 +10,11 @@ use crate::{
     StreamedGCode, WarningLevel,
 };
 
-fn commit_warnings(report: &mut Option<&mut crate::SlicedPlate>, warnings: &[crate::PrintWarning]) {
-    if let Some(report) = report.as_deref_mut() {
-        report.warnings.clear();
-        report.warnings.extend_from_slice(warnings);
-    }
-}
-
-fn is_export_stage(error: &SliceError) -> bool {
-    matches!(
-        error,
-        SliceError::Slicing {
-            export_started: true,
-            ..
-        }
-    )
-}
-
 pub(in crate::project_slice) fn emit_to_sink(
     prepared: &mut PreparedPostIslandPrintOrder,
     (metadata, record_moves): (GenerationMetadata, bool),
     (context, sink): (&mut crate::SlicerContext, &mut dyn GCodeSink),
-    (warnings, mut report): (
-        &mut Vec<crate::PrintWarning>,
-        Option<&mut crate::SlicedPlate>,
-    ),
+    warnings: &mut Vec<crate::PrintWarning>,
     archive: Option<ArchiveSource>,
 ) -> Result<StreamedGCode, SliceError> {
     let record_moves = record_moves || context.export_statistics;
@@ -47,9 +27,6 @@ pub(in crate::project_slice) fn emit_to_sink(
         .predecessor
         .predecessor;
     if let Err(error) = super::nil_admission::check(traversal) {
-        if is_export_stage(&error) {
-            commit_warnings(&mut report, warnings);
-        }
         return Err(error);
     }
     let instances = layers::instances::collect(traversal);
@@ -61,15 +38,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         context.set_status(71, format_args!("Detect overhangs for auto-lift"), 0);
     }
     context.set_status(70, format_args!("Generating skirt & brim"), 0);
-    let mut schedule = match layers::build_schedule(prepared, instances, context) {
-        Ok(schedule) => schedule,
-        Err(error) => {
-            if is_export_stage(&error) {
-                commit_warnings(&mut report, warnings);
-            }
-            return Err(error);
-        }
-    };
+    let mut schedule = layers::build_schedule(prepared, instances, context)?;
     warnings.append(&mut schedule.warnings);
     prepared
         .predecessor
@@ -170,11 +139,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         &schedule,
         context,
     )?;
-    if let Err(error) = context.check_export_warnings(warnings) {
-        commit_warnings(&mut report, warnings);
-        return Err(error);
-    }
-    commit_warnings(&mut report, warnings);
+    context.check_export_warnings(warnings)?;
     context.set_status(80, format_args!("Generating G-code"), 0);
     if let Some(message) = precise_seam_warning {
         context.record_export_warning(PrintWarning {
