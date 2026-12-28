@@ -22,6 +22,32 @@ use crate::{
     project_slice::{ProjectInput, ProjectSource, cli_loaded_input, slice_saved_archive_plates},
 };
 
+fn source_index_for_copy(
+    object: &crate::ProjectObject,
+    sources: &[crate::ProjectObject],
+) -> Option<usize> {
+    sources.iter().position(|source| {
+        object
+            .name()
+            .strip_prefix(source.name())
+            .and_then(|rest| rest.strip_prefix('_'))
+            .is_some_and(|copy| !copy.is_empty() && copy.bytes().all(|byte| byte.is_ascii_digit()))
+            && source.source_model_path() == object.source_model_path()
+            && source.object_overrides() == object.object_overrides()
+            && source.region_overrides() == object.region_overrides()
+            && source.volumes().len() == object.volumes().len()
+            && source
+                .volumes()
+                .iter()
+                .zip(object.volumes())
+                .all(|(left, right)| {
+                    left.mesh().geometry_identity() == right.mesh().geometry_identity()
+                        && left.volume_type() == right.volume_type()
+                        && left.transform() == right.transform()
+                })
+    })
+}
+
 pub(super) type PlateWriter<'a> =
     &'a dyn Fn(u32, &[u8], Option<&[u8]>, &SlicedPlate) -> Result<(), SliceError>;
 
@@ -145,10 +171,10 @@ impl CliSavedSlicedProject<'_> {
             true,
             false,
         )?;
-        if let Some(copies) = &repetitions {
-            copies.append_to(&mut model);
-        }
-        let mut export_project = repetitions.map_or(scoped, |copies| copies.project);
+        let source_objects = scoped.objects().to_vec();
+        let mut original_objects = std::mem::take(&mut model.objects);
+        let bbl_family = export_full.documents().bbl_family_3mf;
+        let mut export_project = scoped;
         // bbs_3mf.cpp:1969-1970,6337-6341: loaded Thumbnail_* metadata wins;
         // cover relationships only fill absent items (already merged into
         // `model.thumbnails` by `cover_thumbnails`).
@@ -184,22 +210,51 @@ impl CliSavedSlicedProject<'_> {
         let mut stored_members = Vec::new();
         let mut mesh_resources = None;
         let placed = |project: &crate::Project| {
-            let existing: BTreeMap<u32, _> = export_project
-                .objects()
+            let original_ids: BTreeMap<u32, usize> = source_objects
                 .iter()
-                .map(crate::ProjectObject::id)
-                .zip(std::mem::take(&mut model.objects))
+                .enumerate()
+                .map(|(index, object)| (object.id(), index))
                 .collect();
-            let mut kept = Vec::with_capacity(project.objects().len());
+            let reset_restored = repetitions.is_some()
+                && project.cli_repetitions_arranged
+                && project.cli_sliced_count.is_none();
+            let mut organized = Vec::with_capacity(project.objects().len());
+            let mut keep = std::collections::BTreeSet::new();
             for object in project.objects() {
-                let Some(saved) = existing.get(&object.id()) else {
-                    return Err(invalid("arranged project has an unknown object"));
+                let Some(source) = original_ids
+                    .get(&object.id())
+                    .copied()
+                    .or_else(|| source_index_for_copy(object, &source_objects))
+                else {
+                    continue;
                 };
-                kept.push(saved.clone());
+                keep.insert(object.id());
+                let mut saved = original_objects[source].clone();
+                saved.name = object.name().to_owned();
+                if reset_restored {
+                    saved.backup_id = None;
+                    saved.backup_id_floor = 0;
+                } else {
+                    saved.backup_id = object.backup_id.filter(|_| bbl_family);
+                }
+                saved.instances = object
+                    .instances()
+                    .iter()
+                    .zip(&saved.instances)
+                    .map(|(instance, _)| crate::project::export::geometry::Instance {
+                        transform: instance.transform(),
+                        printable: instance.printable(),
+                        assemble: instance.assemble(),
+                    })
+                    .collect();
+                organized.push(saved);
             }
-            model.objects = kept;
+            model.objects = organized;
             export_project = project.copy_for_slice();
-            let order: Vec<u32> = project
+            export_project
+                .objects
+                .retain(|object| keep.contains(&object.id()));
+            let order: Vec<u32> = export_project
                 .objects()
                 .iter()
                 .map(crate::ProjectObject::id)

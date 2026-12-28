@@ -73,14 +73,16 @@ pub(super) fn write_members<W: Write + Seek>(
 fn unique_placeholder(length: usize, counter: usize) -> String {
     let digits = format!("{counter:x}");
     let width = length.saturating_sub(1);
-    let padded = if digits.len() >= width {
-        digits[digits.len() - width..].to_owned()
-    } else {
-        format!("{:~>width$}{digits}", "")
-    };
     let mut placeholder = String::with_capacity(length);
     placeholder.push('~');
-    placeholder.push_str(&padded);
+    if digits.len() > width {
+        placeholder.push_str(&digits[digits.len() - width..]);
+    } else {
+        for _ in 0..width - digits.len() {
+            placeholder.push('~');
+        }
+        placeholder.push_str(&digits);
+    }
     placeholder
 }
 
