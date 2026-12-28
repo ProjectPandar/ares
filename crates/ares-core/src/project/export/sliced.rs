@@ -35,7 +35,7 @@ mod options;
 mod package;
 use options::{PackageOptions, transformed_export_project};
 use package::write_sliced_3mf_package;
-use repetitions::{Repetitions, next_backup_id, sort_objects};
+use repetitions::{Repetitions, sort_objects};
 
 /// Single-open saved 3MF slice + export: opens the source archive once to validate
 /// the saved object layout, extract geometry for export, and slice plate 1; `min_save`
@@ -231,9 +231,6 @@ impl<'a> CliSavedSlicedProject<'a> {
                 .any(|path| super::saved_assets::is_saved_sliced_member(path.as_str(), 1));
         let repetitions = Repetitions::new(loaded.project(), 1, &context);
         let first_id = first_id + repetitions.as_ref().map_or(0, Repetitions::object_ids);
-        let copy_backup_id = repetitions
-            .as_ref()
-            .map(|_| next_backup_id(loaded.project()));
         let mut options = PackageOptions {
             min_save,
             full_saved_cli_slice,
@@ -310,12 +307,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             copies.append_to(&mut model);
         }
         if let Some(archive) = &processed.archive {
-            options.stored_members = sort_objects(
-                &mut placed,
-                &mut model,
-                &archive.model_order,
-                copy_backup_id,
-            )?;
+            options.stored_members = sort_objects(&mut placed, &mut model, &archive.model_order)?;
         }
         if full_saved_cli_slice {
             options.mesh_resources = MeshResources::for_project(&placed, true);
