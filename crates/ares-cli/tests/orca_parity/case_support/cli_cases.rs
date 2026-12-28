@@ -25,6 +25,8 @@ mod cli_early_report_channel;
 #[path = "../cli_min_save.rs"]
 mod cli_min_save;
 
+#[path = "../cli_failure_reports.rs"]
+mod cli_failure_reports;
 #[path = "../cli_help.rs"]
 mod cli_help;
 #[path = "../cli_info_export_combinations.rs"]
