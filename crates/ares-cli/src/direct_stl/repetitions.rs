@@ -9,8 +9,8 @@ pub(crate) fn active(count: Option<i32>) -> bool {
 pub(crate) fn admit(args: &mut DirectSliceArgs, output: &Path) -> Result<(), CliFailure> {
     #[cfg(not(target_os = "linux"))]
     let _ = output;
-    // OrcaSlicer.cpp:4938–4959 checks the selector before STL placement assigns plates.
-    if active(args.repetitions) {
+    // OrcaSlicer.cpp:4938–4959 checks the effective plate before STL placement assigns plates.
+    if active(args.repetitions) && args.plate_to_slice == 0 {
         args.diagnostics.error(format_args!(
             "Invalid params: can not set repetitions when slice all."
         ));
