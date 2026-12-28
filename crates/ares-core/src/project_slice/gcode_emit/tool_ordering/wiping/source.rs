@@ -71,7 +71,7 @@ pub(in crate::project_slice::gcode_emit) fn objects(
                     output[entry.region].infills.push(Collection {
                         id: CollectionId::Infill(entry.id),
                         tool: tool(
-                            entry.role,
+                            entry.surface_role,
                             entry.infill,
                             entry.solid,
                             &regions[entry.region].options,
