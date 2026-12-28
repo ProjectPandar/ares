@@ -6,7 +6,7 @@ use ares_core::{
 use super::super::options::ExportSliceOptions;
 use super::PlateGate;
 
-pub(super) fn stl_context<'a>(
+pub(in super::super) fn stl_context<'a>(
     arrange: &DirectArrangeArgs,
     slice_options: ExportSliceOptions<'_>,
     gate: &PlateGate<'_>,
@@ -35,7 +35,7 @@ pub(super) fn stl_context<'a>(
     }
 }
 
-pub(super) fn flush_fallbacks(
+pub(in super::super) fn flush_fallbacks(
     fallbacks: Vec<ares_core::SliceDataFallback>,
     log: &mut crate::diagnostics::DiagnosticLog,
 ) {
@@ -44,9 +44,9 @@ pub(super) fn flush_fallbacks(
     }
 }
 
-pub(super) fn stl_slice_request<'a>(
+pub(in super::super) fn stl_slice_request<'a>(
     filename: &'a str,
-    presets: LoadSettingsRequest<'a>,
+    presets: &LoadSettingsRequest<'a>,
     (placement, orient): (ares_core::Placement, bool),
     sliced_plate: &'a mut SlicedPlate,
     overrides: &'a ConfigOverrides,

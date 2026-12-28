@@ -27,19 +27,23 @@ pub(super) fn load_cli_models(
                         project.normalize_plain_3mf_for_assemble(filename);
                         CliModel::Plain(project, None)
                     }
+                    CliModel::Saved(mut project) => {
+                        project.normalize_saved_3mf_for_assemble(filename);
+                        CliModel::Saved(project)
+                    }
                     other => other,
                 }
             }
             Some(ext) if ext.eq_ignore_ascii_case("obj") => CliModel::obj(input, filename)?,
-            _ => {
-                let mut stl = crate::ImportedStl::read(input, filename)?;
-                if let Some(&slot) = load_filament_ids.get(index).filter(|&&id| id > 0) {
-                    stl = stl.with_cli_filament_slot(Some(slot));
-                }
-                stl.into()
-            }
+            Some(ext) if ext.eq_ignore_ascii_case("amf") => CliModel::amf(input, filename)?.0,
+            _ => crate::ImportedStl::read(input, filename)?.into(),
         };
-        models.push(model);
+        let slot = load_filament_ids.get(index).copied().filter(|&id| id > 0);
+        models.push(if slot.is_some() {
+            model.with_cli_filament_slot(slot)
+        } else {
+            model
+        });
     }
     Ok(models)
 }
@@ -51,6 +55,7 @@ pub(super) fn unsliced_settings(
     if request.saved_project || request.mixed_saved_project {
         let mut raw = project.documents().project_settings_raw.clone();
         crate::project::write_flush(&mut raw, project.settings(), project.settings());
+        raw.complete_filament_variant_defaults(false)?;
         project_settings::normalize_export_settings(&mut raw);
         write_project_settings_raw(&raw)
     } else {
@@ -112,11 +117,13 @@ fn build_part(volume: &ProjectVolume, fallback_name: &str) -> Result<geometry::P
     let mut part = geometry::model_part(volume);
     part.apply_loaded_source(&volume.source_provenance);
     part.strip_source_directory();
-    if part.source_file.is_empty() {
-        let raw = if volume.name().is_empty() {
-            fallback_name
-        } else {
+    if part.source_file.is_empty() && volume.volume_type() == crate::ProjectVolumeType::ModelPart {
+        let raw = if !volume.source_model_path().is_empty() {
+            volume.source_model_path()
+        } else if !volume.name().is_empty() {
             volume.name()
+        } else {
+            fallback_name
         };
         part.source_file = Path::new(raw)
             .file_name()
@@ -124,11 +131,13 @@ fn build_part(volume: &ProjectVolume, fallback_name: &str) -> Result<geometry::P
             .unwrap_or(raw)
             .to_owned();
     }
-    if part.source_object < 0 {
-        part.source_object = 0;
-    }
-    if part.source_volume < 0 {
-        part.source_volume = 0;
+    if !part.source_file.is_empty() {
+        if part.source_object < 0 {
+            part.source_object = 0;
+        }
+        if part.source_volume < 0 {
+            part.source_volume = 0;
+        }
     }
     if let [Some(x), Some(y), Some(z)] = volume.source_provenance.offset {
         part.mesh.source_offset = [x, y, z];
@@ -235,4 +244,76 @@ pub(super) fn collect_plate_records(project: &Project) -> Vec<PlateRecord> {
         records.push((String::new(), instances));
     }
     records
+}
+
+pub(super) fn saved_plates_for_unsliced(
+    project: &Project,
+    plate_records: Vec<PlateRecord>,
+    overrides: &crate::ConfigOverrides,
+) -> Vec<super::super::SavedPlate> {
+    let effective = super::super::EffectivePlate::for_project(project, overrides);
+    plate_records
+        .into_iter()
+        .enumerate()
+        .map(|(index, (name, instances))| {
+            let Some(plate) = effective.get(index) else {
+                return super::super::SavedPlate {
+                    instances,
+                    name,
+                    ..super::super::SavedPlate::plain(Vec::new())
+                };
+            };
+            super::super::SavedPlate {
+                instances,
+                bed_type: plate.bed_type.clone(),
+                name: if name.is_empty() {
+                    plate.name.clone()
+                } else {
+                    name
+                },
+                locked: plate.locked,
+                maps: plate.maps.clone(),
+                options: plate.options.clone(),
+                map_mode: plate.map_mode,
+            }
+        })
+        .collect()
+}
+
+pub(super) fn arrange_project(
+    project: Project,
+    req: &super::CliAssembleExportRequest<'_>,
+    saved_first: bool,
+    selected_plate: Option<u32>,
+    preparation: &crate::options::flush_matrix::PreparationContext,
+) -> Result<Project, SliceError> {
+    if saved_first && matches!(req.arrange, crate::CliArrangeMode::Force) {
+        if let Some(plate) = selected_plate {
+            Ok(crate::plater::arrange_cli_project_plate(
+                project,
+                plate,
+                (req.allow_rotations, None, req.align_to_y_axis),
+                (0, &[]),
+                (Some((preparation, req.overrides)), true),
+            )?
+            .0)
+        } else {
+            crate::plater::arrange_cli_saved_project(
+                project,
+                (req.allow_rotations, None, req.align_to_y_axis),
+                Some((preparation, req.overrides)),
+            )
+        }
+    } else {
+        Ok(crate::plater::arrange_cli_stl_with_options_prepared(
+            project,
+            crate::project::assembly::AssemblyArrangeOptions {
+                allow_rotations: req.allow_rotations,
+                align_to_y_axis: req.align_to_y_axis,
+                ..Default::default()
+            },
+            (preparation, req.overrides),
+        )?
+        .0)
+    }
 }

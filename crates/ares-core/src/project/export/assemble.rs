@@ -5,7 +5,8 @@ use std::{collections::BTreeMap, path::Path};
 
 mod package;
 use package::{
-    build_objects, collect_plate_records, load_cli_models, target_plates, unsliced_settings,
+    arrange_project, build_objects, collect_plate_records, load_cli_models,
+    saved_plates_for_unsliced, target_plates, unsliced_settings,
 };
 
 use crate::{
@@ -16,7 +17,7 @@ use crate::{
 };
 
 use super::{
-    EffectivePlate, SavedPlate, Sliced, invalid, project_settings, sliced, write_package,
+    EffectivePlate, Sliced, invalid, project_settings, sliced, write_package,
     write_project_settings_raw,
 };
 
@@ -42,6 +43,7 @@ pub struct CliAssembleExportRequest<'a> {
     pub preset_settings: &'a [LoadSettingsFile<'a>],
     pub preset_filaments: &'a [LoadSettingsFile<'a>],
     pub catalog: Option<&'a PresetCatalogHandle>,
+    pub refresh: Option<&'a crate::NativeRefreshPresets>,
     pub overrides: &'a ConfigOverrides,
     pub transforms: &'a [CliSavedProjectTransform],
     pub arrange: CliArrangeMode,
@@ -98,16 +100,34 @@ pub fn export_cli_assemble_3mf(
     let has_presets = !req.preset_settings.is_empty() || !req.preset_filaments.is_empty();
     let single_saved_bbl = saved_first && single_input && !has_presets;
     let mixed_saved_bbl = saved_first && !single_input && !has_presets;
-    let mut project = if saved_first && !has_presets {
+    let (mut project, preparation) = if saved_first && !has_presets {
         let mut project = merged;
-        if let Some(catalog) = req.catalog {
-            let (raw, retained_thumbnails) = catalog.refresh_direct(
-                &project.documents().project_settings_raw,
-                (false, single_saved_bbl),
-            )?;
-            project.apply_project_preset_refresh(raw, req.overrides, retained_thumbnails)?;
+        let preparation = crate::options::flush_matrix::PreparationContext::capture(
+            &project.documents().project_settings_raw,
+            req.overrides,
+            project.documents().bbl_family_3mf,
+        )?;
+        if let Some(refresh) = req.refresh {
+            crate::profiles::ProjectPresetRefresh::native(refresh, false).apply_to_project(
+                project,
+                preparation,
+                req.overrides,
+                (
+                    false,
+                    crate::profiles::RetainedConnectionFields::Preserve,
+                    req.inputs[0].1,
+                ),
+            )?
+        } else {
+            if let Some(catalog) = req.catalog {
+                let (raw, retained_thumbnails) = catalog.refresh_direct(
+                    &project.documents().project_settings_raw,
+                    (false, single_saved_bbl),
+                )?;
+                project.apply_project_preset_refresh(raw, req.overrides, retained_thumbnails)?;
+            }
+            (project, preparation)
         }
-        project
     } else {
         let unarranged = if saved_first {
             merged
@@ -138,10 +158,10 @@ pub fn export_cli_assemble_3mf(
             orient: false,
             sliced_plate: &mut Default::default(),
         };
-        crate::profiles::entry::load_settings::compose_project_for_model(
+        crate::profiles::entry::load_settings::compose_project_for_model_with_preparation(
             &unarranged,
             preset_request,
-            Ok,
+            |project, preparation| Ok((project, preparation)),
         )?
     };
     if project.cli_saved_bed.is_none() {
@@ -153,37 +173,10 @@ pub fn export_cli_assemble_3mf(
         project.repair_volumes()?;
     }
     if req.orient {
-        crate::plater::apply_cli_orientation(&mut project, None, None)?;
+        crate::plater::apply_cli_orientation(&mut project, None, context.orientation_diagnostic)?;
     }
-    let preparation = crate::options::flush_matrix::PreparationContext::capture(
-        &project.documents().project_settings_raw,
-        req.overrides,
-        project.documents().bbl_family_3mf,
-    )?;
     if will_arrange {
-        if saved_first && matches!(req.arrange, CliArrangeMode::Force) {
-            project = if let Some(plate) = selected_plate {
-                crate::plater::arrange_cli_project_plate(
-                    project,
-                    plate,
-                    (req.allow_rotations, None, req.align_to_y_axis),
-                    (0, &[]),
-                    (Some((&preparation, req.overrides)), true),
-                )?
-                .0
-            } else {
-                crate::plater::arrange_cli_saved_project(
-                    project,
-                    req.allow_rotations,
-                    None,
-                    Some((&preparation, req.overrides)),
-                )?
-            };
-        } else {
-            let (arranged, _) =
-                crate::plater::arrange_cli_stl(project, req.allow_rotations, req.align_to_y_axis)?;
-            project = arranged;
-        }
+        project = arrange_project(project, &req, saved_first, selected_plate, &preparation)?;
     }
     if req.ensure_on_bed {
         project.ensure_import_objects_on_bed();
@@ -226,14 +219,7 @@ pub fn export_assembled_project_3mf(
         &empty_metadata
     };
     let Some(selection) = request.selection else {
-        let saved_plates = plate_records
-            .into_iter()
-            .map(|(name, instances)| SavedPlate {
-                instances,
-                name,
-                ..SavedPlate::plain(Vec::new())
-            })
-            .collect();
+        let saved_plates = saved_plates_for_unsliced(project, plate_records, request.overrides);
         let settings = unsliced_settings(project, &request)?;
         return write_package(
             &objects,
@@ -354,8 +340,13 @@ pub fn export_assembled_project_3mf(
             } else if request.mixed_saved_project {
                 unsliced_settings(project, &request)?
             } else {
-                let mut raw = project_settings::direct_stl_settings(project);
+                let mut raw = project_settings::unsliced_stl_settings(
+                    project,
+                    request.uptodate,
+                    request.overrides,
+                )?;
                 raw.complete_filament_variant_defaults(false)?;
+                project_settings::normalize_export_settings(&mut raw);
                 write_project_settings_raw(&raw)?
             });
         }

@@ -31,6 +31,8 @@ mod overflow_new_towers;
 mod presets;
 #[path = "direct_stl_auto_arrange/rectilinear_cube.rs"]
 mod rectilinear_cube;
+#[path = "direct_stl_auto_arrange/saved_align_to_y_axis.rs"]
+mod saved_align_to_y_axis;
 #[path = "direct_stl_auto_arrange/single_stl.rs"]
 mod single_stl;
 #[path = "direct_stl_auto_arrange/stock_labels.rs"]
