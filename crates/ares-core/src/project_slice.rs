@@ -308,8 +308,7 @@ fn slice_plate_to_sink(
         ordered,
         generation,
         (context, sink),
-        &mut warnings,
-        sliced_plate.as_deref_mut(),
+        (&mut warnings, sliced_plate),
         archive,
     );
     let mut output = output?;
