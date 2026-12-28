@@ -104,33 +104,6 @@ impl Context {
             && mode == ProjectFilamentMapMode::AutoForFlush
             && heads > 1
             && !used.iter().any(|&id| mixed.bools().get(id) == Some(&true));
-        if multiple_nozzles
-            && mode == ProjectFilamentMapMode::AutoForMatch
-            && (input.is_bbl || heads == 1)
-        {
-            // FilamentGroup.cpp:1112–1127 flattens the usable per-head records.
-            let mut machine_filament_list = input.filaments_by_head.iter().copied().flatten();
-            if machine_filament_list.next().is_none() {
-                return Err(SliceError::slicing(
-                    settings,
-                    input.plate_index,
-                    "Empty ams filament in For-Match mode.",
-                    super::super::super::export_started(settings),
-                ));
-            }
-        }
-        if rejected_mixed_slots {
-            return Err(unsupported());
-        }
-        // ToolOrdering.cpp:1828–1841,1846–1855: a no-rack Match request
-        // enters before the multi-nozzle empty-AMS branch and keeps the
-        // automatic fallback without the outer master preference.
-        let supported = manual_multi_nozzle
-            || mode == ProjectFilamentMapMode::AutoForFlush
-            || (mode == ProjectFilamentMapMode::AutoForMatch && !multiple_nozzles);
-        if !supported {
-            return Err(unsupported());
-        }
         let nominal_volumes = std::array::from_fn(|head| {
             settings
                 .project
@@ -172,6 +145,27 @@ impl Context {
                 "No valid nozzle found. Please check nozzle count.",
                 super::super::super::export_started(settings),
             ));
+        }
+        if multiple_nozzles
+            && mode == ProjectFilamentMapMode::AutoForMatch
+            && (input.is_bbl || heads == 1)
+        {
+            // FilamentGroup.cpp:1112–1127 flattens the usable per-head records.
+            let mut machine_filament_list = input.filaments_by_head.iter().copied().flatten();
+            if machine_filament_list.next().is_none() {
+                return Err(SliceError::slicing(
+                    settings,
+                    input.plate_index,
+                    "Empty ams filament in For-Match mode.",
+                    super::super::super::export_started(settings),
+                ));
+            }
+        }
+        let supported = manual_multi_nozzle
+            || mode == ProjectFilamentMapMode::AutoForFlush
+            || (mode == ProjectFilamentMapMode::AutoForMatch && !multiple_nozzles);
+        if !supported {
+            return Err(unsupported());
         }
         let default_groups =
             crate::project_slice::gcode_emit::tool_ordering::nozzle_group::static_groups(settings);
