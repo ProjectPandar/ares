@@ -4,10 +4,7 @@ use std::{fs, process::Command};
 
 use crate::{
     OrcaRunner, golden,
-    runner::{
-        application,
-        stages::{self, Stage},
-    },
+    runner::stages::{self, Stage},
 };
 
 const PROJECT: &[u8] = include_bytes!(
@@ -83,5 +80,4 @@ fn plugins_and_pipeline_plugin_values_match_native() {
             assert_eq!(native, ares, "{flag}/{index}: settings differ at {root:?}");
         }
     }
-    let _ = application::cli_command;
 }
