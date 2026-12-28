@@ -196,6 +196,10 @@ if "measure-probe" not in v or f"{v['measure-probe']}/bin/measure-probe" not in 
     raise SystemExit("pinned oracle image is missing a verified measure-probe observer")
 env["ARES_ORCA_MEASURE_BIN"] = vpath("measure-probe", "bin/measure-probe")
 
+if "calibration" in v and f"{v['calibration']}/bin/calibration-probe" in checksums:
+    env["ARES_CALIBRATION_BIN"] = vpath("calibration", "bin/calibration-probe")
+
+
 if "brim-ears" not in v or f"{v['brim-ears']}/bin/brim-ears-probe" not in checksums:
     raise SystemExit("pinned oracle image is missing a verified brim-ears observer")
 env["ARES_ORCA_BRIM_EARS_BIN"] = vpath("brim-ears", "bin/brim-ears-probe")
@@ -287,6 +291,10 @@ if mode in ("official", "seeded"):
     if thumbnail_probe not in v or f"{v[thumbnail_probe]}/bin/gcode-thumbnail-observer" not in checksums:
         raise SystemExit("pinned oracle image is missing a verified gcode-thumbnails observer")
     env["ARES_GCODE_THUMBNAILS_BIN"] = vpath(thumbnail_probe, "bin/gcode-thumbnail-observer")
+    calibration_probe = "calibration"
+    if calibration_probe not in v or f"{v[calibration_probe]}/bin/calibration-probe" not in checksums:
+        raise SystemExit("pinned oracle image is missing a verified calibration observer")
+    env["ARES_CALIBRATION_BIN"] = vpath(calibration_probe, "bin/calibration-probe")
     env["ARES_GDB_BIN"] = vpath("gdb", "bin/gdb")
     env["ARES_PREHEAT_MOVE_DURATIONS_BIN"] = vpath("preheat-move-durations", "bin/orca-slicer")
 
@@ -319,8 +327,8 @@ elif mode == "web":
         env["ARES_ORCA_REFERENCE_BINARY"] = f"{appdir}/bin/orca-slicer"
         env["ARES_ORCA_RESOURCES_DIR"] = f"{appdir}/resources"
 
-if mode == "web" and ("split" not in v or "split-seeded" not in v or "center" not in v or "center-seeded" not in v or "drop" not in v or "drop-seeded" not in v or "center-multi" not in v or "center-multi-seeded" not in v or "align-front" not in v or "align-front-seeded" not in v or "align-back" not in v or "align-back-seeded" not in v or "align-left-right" not in v or "align-left-right-seeded" not in v or "align-center" not in v or "align-center-seeded" not in v or "distribute" not in v or "distribute-seeded" not in v or "align-z" not in v or "align-z-seeded" not in v or "extruder-clip" not in v or "extruder-clip-seeded" not in v or "align-cross-plate" not in v or "align-cross-plate-seeded" not in v or "align-centerz-distributez" not in v or "align-centerz-distributez-seeded" not in v or "align-to-plate" not in v or "align-to-plate-seeded" not in v or "printable-auto-drop" not in v or "printable-auto-drop-seeded" not in v or "clone-selection" not in v or "clone-selection-seeded" not in v or "export-stl" not in v or "export-stl-seeded" not in v or "export-3mf" not in v or "export-3mf-seeded" not in v):
-    raise SystemExit("pinned oracle image is missing split, center, drop, center-multi, align-front, align-back, align-left-right, align-center, distribute, align-z or extruder-clip or align-cross-plate or align-centerz-distributez or align-to-plate or printable-auto-drop or clone-selection or export-stl or export-3mf observers")
+if mode == "web" and ("calibration" not in v or "split" not in v or "split-seeded" not in v or "center" not in v or "center-seeded" not in v or "drop" not in v or "drop-seeded" not in v or "center-multi" not in v or "center-multi-seeded" not in v or "align-front" not in v or "align-front-seeded" not in v or "align-back" not in v or "align-back-seeded" not in v or "align-left-right" not in v or "align-left-right-seeded" not in v or "align-center" not in v or "align-center-seeded" not in v or "distribute" not in v or "distribute-seeded" not in v or "align-z" not in v or "align-z-seeded" not in v or "extruder-clip" not in v or "extruder-clip-seeded" not in v or "align-cross-plate" not in v or "align-cross-plate-seeded" not in v or "align-centerz-distributez" not in v or "align-centerz-distributez-seeded" not in v or "align-to-plate" not in v or "align-to-plate-seeded" not in v or "printable-auto-drop" not in v or "printable-auto-drop-seeded" not in v or "clone-selection" not in v or "clone-selection-seeded" not in v or "export-stl" not in v or "export-stl-seeded" not in v or "export-3mf" not in v or "export-3mf-seeded" not in v):
+    raise SystemExit("pinned oracle image is missing split, center, drop, center-multi, align-front, align-back, align-left-right, align-center, distribute, align-z or extruder-clip or align-cross-plate or align-centerz-distributez or align-to-plate or printable-auto-drop or clone-selection or export-stl or export-3mf or calibration observers")
 if "split" in v and "split-seeded" in v:
     env["ARES_ORCA_SPLIT_OFFICIAL_BIN"] = vpath("split", "bin/split-actions")
     env["ARES_ORCA_SPLIT_SEEDED_BIN"] = vpath("split-seeded", "bin/split-actions")

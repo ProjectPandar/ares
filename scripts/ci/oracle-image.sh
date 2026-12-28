@@ -116,6 +116,8 @@ compute_tag() {
           tools/chain-probe/config-rules.nix \
           tools/chain-probe/config-rules.cpp \
           tools/chain-probe/config-rules \
+          tools/chain-probe/calibration.nix \
+          tools/chain-probe/calibration.cpp \
           tools/chain-probe/measure-probe.nix \
           tools/chain-probe/measure-probe.cpp \
           tools/chain-probe/measure-probe-cut.py \
@@ -199,7 +201,7 @@ spec = json.loads(Path(variants_path).read_text())
 
 roots = []
 for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
-            "segment-colors", "preset-select", "three-mf-import", "triangle-paint", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "align-to-plate", "align-to-plate-seeded", "printable-auto-drop", "printable-auto-drop-seeded", "clone-selection", "clone-selection-seeded", "brim-ears", "gcode-thumbnails", "config-rules", "measure-probe", "export-stl", "export-stl-seeded", "export-3mf", "export-3mf-seeded",
+            "segment-colors", "preset-select", "three-mf-import", "triangle-paint", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "align-to-plate", "align-to-plate-seeded", "printable-auto-drop", "printable-auto-drop-seeded", "clone-selection", "clone-selection-seeded", "brim-ears", "gcode-thumbnails", "config-rules", "calibration", "measure-probe", "export-stl", "export-stl-seeded", "export-3mf", "export-3mf-seeded",
             "gdb", "patchelf", "glibcLocales"):
     if key in spec["variants"]:
         roots.append(spec["variants"][key])
@@ -306,6 +308,11 @@ for key, store_path in sorted(spec["variants"].items()):
         if not probe.is_file() or not os.access(probe, os.X_OK):
             raise SystemExit(f"incomplete gcode-thumbnails observer package: {base}")
         checksums[f"{store_path}/bin/gcode-thumbnail-observer"] = sha256_file(probe)
+    if key == "calibration":
+        probe = base / "bin/calibration-probe"
+        if not probe.is_file() or not os.access(probe, os.X_OK):
+            raise SystemExit(f"incomplete calibration observer package: {base}")
+        checksums[f"{store_path}/bin/calibration-probe"] = sha256_file(probe)
     if key == "brim-ears":
         probe = base / "bin/brim-ears-probe"
         support = base / "share/brim-ears-probe"
