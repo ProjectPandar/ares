@@ -7,6 +7,10 @@ use crate::project_slice::{
     support_material::InstalledSupportLayer,
 };
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "keeps layer tool-change inputs explicit"
+)]
 pub(super) fn prepare(
     state: &mut motion::EmitState,
     traversal: &PreparedPostClassicTraversal,
