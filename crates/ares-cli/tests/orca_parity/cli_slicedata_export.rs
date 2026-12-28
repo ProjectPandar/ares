@@ -63,7 +63,7 @@ fn slicedata_export_support_layers_match_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
-    let cases: [ExportCase; 6] = [
+    let cases: [ExportCase; 9] = [
         (
             "normal-support-compact",
             NORMAL_SUPPORT_FIXTURE,
@@ -98,6 +98,24 @@ fn slicedata_export_support_layers_match_native() {
             "normal-support-raft-compact",
             MK4,
             &[("raft_layers", "2")],
+            &["--debug", "0"],
+        ),
+        (
+            "belt-tree-hybrid-compact",
+            "tests/parity/belt-tree-support/hybrid-cantilever.3mf",
+            &[],
+            &["--debug", "0"],
+        ),
+        (
+            "belt-tree-slim-compact",
+            "tests/parity/belt-tree-support/slim-shelf.3mf",
+            &[],
+            &["--debug", "0"],
+        ),
+        (
+            "tower-support-smooth-raft-compact",
+            "tests/parity/support-continuity/raft28-type1-smooth-tower.3mf",
+            &[],
             &["--debug", "0"],
         ),
     ];
