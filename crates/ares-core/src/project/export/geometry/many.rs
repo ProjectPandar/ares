@@ -87,9 +87,6 @@ pub(crate) fn load_many_with_presets(
         if index > 0 && bbl_family {
             return Err(SliceError::FileListInvalidOrder);
         }
-        if index > 0 && has_model_settings {
-            return Err(super::super::deferred("multiple saved projects"));
-        }
         let count = project.objects().len();
         if index == 0 {
             embedded = item_embedded;
@@ -108,7 +105,7 @@ pub(crate) fn load_many_with_presets(
         spans.push(count);
         input_keys.push(object_sharing_keys(project.objects()));
         origins.extend((0..count).map(|offset| (filename.to_owned(), offset as i32)));
-        models.push(if index == 0 && has_model_settings {
+        models.push(if has_model_settings {
             crate::CliModel::Saved(Box::new(project))
         } else {
             crate::CliModel::Plain(Box::new(project), None)
