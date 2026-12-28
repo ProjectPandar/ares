@@ -1,4 +1,7 @@
-use clap::{ArgGroup, Parser};
+use clap::{
+    ArgGroup, Parser,
+    builder::{OsStringValueParser, TypedValueParser},
+};
 use std::path::{Path, PathBuf};
 
 use super::{ActionOrder, ProjectActionArgs, parse_cli_bool, parse_cli_int};
@@ -129,7 +132,7 @@ pub(crate) struct SliceArgs {
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = parse_cli_bool)]
     pub(crate) export_stl: Option<bool>,
     /// Write one binary STL per object under the supplied directory.
-    #[arg(long, value_name = "DIRECTORY")]
+    #[arg(long, value_name = "DIRECTORY", value_parser = OsStringValueParser::new().map(PathBuf::from))]
     pub(crate) export_stls: Option<PathBuf>,
     /// Apply exact mesh cleanup before STL export.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = parse_cli_bool)]
@@ -138,7 +141,7 @@ pub(crate) struct SliceArgs {
     #[arg(long, action = clap::ArgAction::Set, num_args = 0..=1, require_equals = true, default_value_t = false, default_missing_value = "1", value_parser = parse_cli_bool)]
     pub(crate) convert_unit: bool,
     /// Write plate_<n>.gcode in this directory for the --slice action or an export action.
-    #[arg(long, requires = "action")]
+    #[arg(long, requires = "action", value_parser = OsStringValueParser::new().map(PathBuf::from))]
     pub(crate) outputdir: Option<PathBuf>,
     #[arg(long)]
     pub(crate) min_save: Option<u32>,

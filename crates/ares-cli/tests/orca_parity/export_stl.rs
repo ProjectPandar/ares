@@ -39,6 +39,8 @@ mod nonfinite_support;
 mod open_retained;
 #[path = "export_stl/orient_repair.rs"]
 mod orient_repair;
+#[path = "export_stl/output_directory.rs"]
+mod output_directory;
 #[path = "export_stl/plain_arranged.rs"]
 mod plain_arranged;
 #[path = "export_stl/plain_arranged_convert_unit.rs"]

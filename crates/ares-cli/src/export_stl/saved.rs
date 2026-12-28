@@ -32,7 +32,8 @@ pub(super) fn export(
     };
     let input = &files[0].0;
     let followed = files.len() > 1;
-    let options = SavedStlExportOptions {
+    let skip_objects = args.skip_objects.clone();
+    let mut options = SavedStlExportOptions {
         repair: args.repair,
         orient: args.orient,
         // OrcaSlicer.cpp:1545,1768: only a run that ends with the BBL 3MF starts unarranged.
@@ -44,6 +45,10 @@ pub(super) fn export(
         align_to_y_axis: args.arrange_options.1,
         enable_timelapse: args.enable_timelapse,
         ensure_on_bed: args.ensure_on_bed,
+        plate: None,
+        repetitions: u32::try_from(args.repetitions.max(1)).unwrap_or(1),
+        skip_objects: &skip_objects,
+        arrange_forced: args.arrange.forced(),
     };
     let (settings, filaments) = loaded.map_or_else(Default::default, |loaded| {
         (
@@ -55,6 +60,21 @@ pub(super) fn export(
         Some(project) => project,
         None => CliPresetProject::open_3mf(Arc::clone(input), true, files[0].1).map_err(failed)?,
     };
+    if let Some(selection) = args.selection {
+        let plate = match project.validate_plate_selection(selection) {
+            Ok(plate) => plate,
+            Err(error) => {
+                if let SliceError::InvalidPlateSelection { selection, total } = &error {
+                    args.diagnostics.invalid_plate_selection(*selection, *total);
+                }
+                return Err(failed(error));
+            }
+        };
+        if plate > 0 && project.is_bbl_family_3mf() {
+            options.plate = Some(plate);
+            project.prepare_import_scope(plate);
+        }
+    }
     if followed {
         project.followed_by_input();
     }

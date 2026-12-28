@@ -2,7 +2,7 @@ use crate::{
     ImportedStl, LoadSettingsRequest, LoadSettingsSliceRequest, Placement, SliceError, SlicedPlate,
 };
 
-use super::helpers::{leaf_name, unsupported, write_binary};
+use super::helpers::{unsupported, write_binary};
 use super::{StlExport, geometry, repair_meshes};
 
 pub(super) struct ArrangedExportOptions<'a> {
@@ -66,9 +66,6 @@ pub(super) fn export_stls_arranged_inner<'a>(
     let mut models: Vec<crate::CliModel> = Vec::with_capacity(inputs.len());
     for (index, input) in inputs.into_iter().enumerate() {
         let filename = input.filename().to_owned();
-        if !leaf_name(&filename) {
-            return Err(unsupported("STL export requires a safe source filename"));
-        }
         let extension = filename.rsplit_once('.').map(|(_, ext)| ext);
         let is_stl = extension
             .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("oltp"));

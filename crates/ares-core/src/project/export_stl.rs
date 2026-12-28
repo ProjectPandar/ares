@@ -44,6 +44,10 @@ pub struct SavedStlExportOptions<'a> {
     pub align_to_y_axis: Option<bool>,
     pub enable_timelapse: bool,
     pub ensure_on_bed: bool,
+    pub plate: Option<u32>,
+    pub repetitions: u32,
+    pub skip_objects: &'a [i32],
+    pub arrange_forced: bool,
 }
 
 /// Export the objects of one STL or plain 3MF as ordered binary STL artifacts.
@@ -173,9 +177,6 @@ pub(super) fn export_models<'a>(
     let mut objects = Vec::new();
     let mut models = Vec::new();
     for (index, (input, filename)) in inputs.iter().enumerate() {
-        if !leaf_name(filename) {
-            return Err(unsupported("STL export requires a safe source filename"));
-        }
         let extension = filename.rsplit_once('.').map(|(_, ext)| ext);
         let is_stl = extension
             .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("oltp"));

@@ -136,6 +136,13 @@ impl CliPresetProject {
         project.validate_plate_selection(selection, self.is_bbl_family_3mf())
     }
 
+    /// Scope the loaded model to one saved plate (`bbs_3mf.cpp:2202-2222`).
+    pub fn prepare_import_scope(&mut self, plate: u32) {
+        if let Some(project) = self.project_mut() {
+            project.prepare_import_scope(Some(plate));
+        }
+    }
+
     /// `OrcaSlicer.cpp:4229-4240` over the loaded project's original filament count.
     pub fn check_mixed_filament_load(&self) -> Result<(), SliceError> {
         self.loaded

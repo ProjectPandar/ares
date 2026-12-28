@@ -137,6 +137,17 @@ impl CliFailure {
         )
     }
 
+    pub(crate) fn stl_export_output_directory(output: &Path) -> Self {
+        #[cfg(not(target_os = "linux"))]
+        let _ = output;
+        Self::export_failure(
+            #[cfg(target_os = "linux")]
+            output,
+            (-11, "Failed exporting STL files."),
+            "Could not create output directory for STL export\n".to_owned(),
+        )
+    }
+
     pub(crate) fn export_failure(
         #[cfg(target_os = "linux")] output: &Path,
         result: (i32, &'static str),
