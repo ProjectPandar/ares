@@ -233,12 +233,15 @@ fn pick_current_layer(
     let scale = traversal.scale;
     let scene = Scene::new(traversal, input.tower).ok()?;
     let (center, unplaceable, path_collision) = if by_object {
+        let layer_object = input
+            .current_object
+            .map(|object| object_exclusions::layer_object_index(traversal, object));
         let exclusions = ObjectExclusions::new(ExclusionSpec {
             traversal,
             xy_offset: input.xy_offset,
             clearance,
             object_list: input.printed_objects,
-            current_object: input.current_object,
+            current_object: layer_object,
             by_object: true,
             z_target: Some(input.layer_z as f32),
         })
@@ -273,7 +276,7 @@ fn pick_current_layer(
             xy_offset: input.xy_offset,
             clearance,
             object_list: subset,
-            current_object: input.current_object,
+            current_object: layer_object,
             by_object: true,
             z_target: Some(input.layer_z as f32),
         })
