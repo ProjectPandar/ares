@@ -60,6 +60,8 @@ pub struct PlaterSession {
     /// Components computed by the split-to-objects prompt query, reused by the
     /// split that follows when the source object is unchanged.
     pub(super) split_preview: Option<SplitPreview>,
+    /// Auxiliary archive files carried from the opened project.
+    pub(super) auxiliary: Vec<(String, Vec<u8>)>,
 }
 
 /// One plate of the session: its grid origin and instances.
@@ -131,11 +133,24 @@ impl PlaterSession {
         request: impl crate::ProfileRequest<'a>,
     ) -> Result<Self, SliceError> {
         let project = crate::profile_placed_project(&input, request).await?;
-        Ok(Self::with_project(input, project))
+        let auxiliary = match crate::InputFormat::detect(&input) {
+            crate::InputFormat::ThreeMf => crate::project::export::archive_auxiliaries(&input)?,
+            _ => Vec::new(),
+        };
+        Ok(Self::with_project(input, project).with_auxiliary(auxiliary))
     }
 
     pub(super) fn with_project(input: Vec<u8>, project: Project) -> Self {
         Self::from_source(SessionInput::Bytes(input), project)
+    }
+
+    pub(super) fn with_auxiliary(mut self, auxiliary: Vec<(String, Vec<u8>)>) -> Self {
+        self.auxiliary = auxiliary;
+        self
+    }
+
+    pub(super) fn auxiliary(&self) -> &[(String, Vec<u8>)] {
+        &self.auxiliary
     }
 
     pub(super) fn from_source(input: SessionInput, project: Project) -> Self {
@@ -225,6 +240,7 @@ impl PlaterSession {
             global_process_overrides: crate::ConfigOverrides::default(),
             spiral_vase_notices: Vec::new(),
             split_preview: None,
+            auxiliary: Vec::new(),
         }
     }
 

@@ -40,8 +40,9 @@ impl PlaterSession {
         Self::hold_import(imported, SessionInput::Bytes(Vec::new()))
     }
 
-    fn hold_import(imported: ThreeMfImport, input: SessionInput) -> Self {
-        let mut session = Self::from_source(input, imported.model);
+    fn hold_import(mut imported: ThreeMfImport, input: SessionInput) -> Self {
+        let auxiliary = std::mem::take(&mut imported.auxiliary);
+        let mut session = Self::from_source(input, imported.model).with_auxiliary(auxiliary);
         session.import_info = Some(imported.info);
         session.apply_on_project_load();
         session

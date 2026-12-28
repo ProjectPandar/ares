@@ -97,28 +97,12 @@ pub(in crate::project::export) fn from_saved_selection(
                     | "Metadata/layer_heights_profile.txt"
                     | "Metadata/brim_ear_points.txt"
             )
-            && !(full_cli_slice && saved_assets::is_saved_sliced_member(path.as_str(), 1))
-            // Regenerated from loaded ranges on the sliced route
-            // (`bbs_3mf.cpp:7994-8048`); other routes keep refusing it
-            // as an additional member via `saved_assets::load`.
-            && !(full_cli_slice && path.as_str() == "Metadata/layer_config_ranges.xml")
-            && !(path.as_str().starts_with("3D/") && path.as_str().ends_with(".svg"))
     });
     let additional: Vec<_> = additional.cloned().collect();
     // bbs_3mf.cpp:1867-1953,6685,7360-7362: drop split members no build
     // item reaches, plus the explained empty shared split.
     let additional = saved_assets::drop_unreachable_splits(&mut archive, full_project, additional)?;
-    let additional = if full_cli_slice {
-        additional
-    } else {
-        saved_assets::unsliced_admitted(additional.iter())?
-    };
-
-    let extras = if additional.is_empty() {
-        SavedArchiveExtras::default()
-    } else {
-        saved_assets::load(&mut archive, full_project, additional)?
-    };
+    let extras = saved_assets::load(&mut archive, full_project, additional)?;
     for path in paths {
         let bytes = archive.read(&PackagePath::entry(path.as_bytes())?)?;
         if has_painted_triangles(&bytes)? {
