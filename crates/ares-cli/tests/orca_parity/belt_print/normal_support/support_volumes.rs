@@ -183,7 +183,6 @@ mod unused_slot;
 fn support_volumes_reject_unwitnessed_active_modes() {
     for (volume, edits) in [
         (BLOCKER, MANUAL),
-        (BLOCKER, &[("support_style", "snug")]),
         (BLOCKER, &[("support_type", "tree(auto)")]),
         (
             BLOCKER,

@@ -3,9 +3,7 @@ use super::{painted_support, volume_admission};
 use crate::project_slice::belt::filament_admission::{
     admits_independent_heads, admits_multiple_filaments,
 };
-use crate::project_slice::belt::support_admission::{
-    admits_modifier_manual, admits_negative_manual, admits_support_style, tree_support_layouts,
-};
+use crate::project_slice::belt::support_admission::{admits_support_style, tree_support_layouts};
 use crate::{
     PrintValidationKind, ProcessBrimType, ProcessDraftShield, ProcessSupportStyle,
     ProcessSupportType, Project, ProjectVolumeType, SliceError,
@@ -132,21 +130,12 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
         }
         let (hybrid_landing_layout, organic_layout) =
             tree_support_layouts(resolved, object, source, placements);
-        // PrintObject.cpp:5095-5127 + PrintApply.cpp:1956-1959: per-PrintObject
-        // normal generation, no volume-count or style condition upstream.
-        let ordinary_multipart = options.support_type == ProcessSupportType::NormalAuto
-            && source.volumes().len() > 1
-            && source
-                .volumes()
-                .iter()
-                .all(|volume| volume.volume_type() == ProjectVolumeType::ModelPart);
-        let admits_manual_volume = admits_negative_manual(placements, options, source)
-            || admits_modifier_manual(placements, options, source);
+        // PrintObjectSlice.cpp:170-175,482-513 slices model parts, modifiers, and
+        // cutters before PrintObject.cpp:5088-5146 generates normal or tree support.
         if options.enable_support.0
             && !annotated
-            && (source.volumes().len() != 1 && !ordinary_multipart && !admits_manual_volume
-                || (options.support_type != ProcessSupportType::NormalManual
-                    && !admits_support_style(options, None, hybrid_landing_layout, organic_layout))
+            && ((options.support_type != ProcessSupportType::NormalManual
+                && !admits_support_style(options, None, hybrid_landing_layout, organic_layout))
                 || !painted_support::admits(
                     resolved,
                     object,

@@ -236,15 +236,14 @@ fn admits_two_part_filaments(
         });
     // Print.cpp:689–714 collects model and region selectors even when the
     // explicit feature assignments in PrintObject.cpp:4378–4417 use one tool.
+    // GCode.cpp:4641–4652,4710–4716, PrintObject.cpp:5088–5146, and
+    // BeltBrim.cpp:403–448 handle ByObject, support, and brim independently.
     resolved.logical_filament_count == 2
         && resolved.usage.supported_used_filaments == [0, 1]
-        && settings.process.print.print_sequence == ProcessPrintSequence::ByLayer
         && settings.project.print.nozzle_diameter.0.len() == 1
         && printer.belt_slice_rotation == crate::BeltRotationAxis::X
         && !printer.enable_belt_purge_tower.0
         && !object.object.belt_purge_tower_object.0
-        && !object.object.enable_support.0
-        && !super::brim::has_belt_brim(settings, &object.object)
         && (volumes.len() == 2 || has_seam_helper)
         && model_parts(source).count() == 2
         && !source.is_mm_painted(resolved.logical_filament_count)

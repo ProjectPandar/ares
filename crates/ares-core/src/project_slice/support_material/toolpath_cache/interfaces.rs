@@ -104,14 +104,19 @@ impl LayerCache<SupportExtrusionEntity> {
             && !base_interface.polygons_to_extrude(geometry).is_empty()
         {
             let parameters = input.parameters;
+            let base_interface_density = if top_interfaces || !bottom_interfaces {
+                parameters.top_interface_density
+            } else {
+                parameters.bottom_interface_density
+            };
             let height = base_interface.source.height_and_bridging(geometry).0 as f32;
             let plan = InterfaceFillPlan {
                 flow: parameters.base_flow.with_height(height)?,
                 role: ExtrusionRole::SupportMaterial,
                 angle: input.interface_angle,
-                density: parameters.top_interface_density,
+                density: base_interface_density,
                 spacing: parameters.interface_flow.spacing,
-                pattern: if parameters.top_interface_density > 0.95 || parameters.with_sheath {
+                pattern: if base_interface_density > 0.95 || parameters.with_sheath {
                     RaftFillPattern::Rectilinear
                 } else {
                     RaftFillPattern::SupportBase
