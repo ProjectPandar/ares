@@ -93,13 +93,35 @@ fn compare(
     input: (&str, &[u8]),
     extra: &[String],
 ) -> (Outcome, Outcome) {
+    compare_with_prefix(runner, name, input, extra, true)
+}
+
+fn compare_full(
+    runner: &OrcaRunner,
+    name: &str,
+    input: (&str, &[u8]),
+    args: &[String],
+) -> (Outcome, Outcome) {
+    compare_with_prefix(runner, name, input, args, false)
+}
+
+fn compare_with_prefix(
+    runner: &OrcaRunner,
+    name: &str,
+    input: (&str, &[u8]),
+    extra: &[String],
+    prepend_inspect: bool,
+) -> (Outcome, Outcome) {
     let root = tempfile::Builder::new()
         .prefix(&format!("inspect-mesh-{name}-"))
         .tempdir_in(artifacts::root_from_env().unwrap())
         .unwrap();
     let input_path: PathBuf = root.path().join(input.0);
     fs::write(&input_path, input.1).unwrap();
-    let mut args: Vec<OsString> = vec!["--inspect-mesh".into()];
+    let mut args: Vec<OsString> = Vec::new();
+    if prepend_inspect {
+        args.push("--inspect-mesh".into());
+    }
     args.extend(extra.iter().map(OsString::from));
     args.push(input_path.into());
     let native = run(runner.bin(), root.path(), "native", &args);
@@ -221,7 +243,7 @@ fn inspect_mesh_cube_plain_saved_and_amf_positions_match_native() {
             for (label, flags) in EXTENDED_FLAGS {
                 let extra: Vec<String> = flags.iter().map(|flag| (*flag).to_owned()).collect();
                 let name = format!("{format}-{}-{label}", filename.split('.').next().unwrap());
-                let (native, ares) = compare(&runner, &name, (filename, bytes), &extra);
+                let (native, ares) = compare_full(&runner, &name, (filename, bytes), &extra);
                 assert_eq!(native.code, Some(0), "{name}");
                 assert_same_for(&native, &ares, &name);
             }
@@ -234,7 +256,7 @@ fn inspect_mesh_overhang_rotate_x_number_format_matches_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
-    let (native, ares) = compare(
+    let (native, ares) = compare_full(
         &runner,
         "overhang-rotate-x",
         ("overhang.stl", OVERHANG),
