@@ -11,8 +11,7 @@ pub(super) fn path(
     end: [f32; 2],
     state: &motion::EmitState,
     context: timelapse::Context<'_>,
-    scale: CoordinateScale,
-    initial: [f32; 2],
+    (scale, initial): (CoordinateScale, [f32; 2]),
 ) -> Result<Vec<Point>, crate::SliceError> {
     // The change G-code only overwrites the axes it names; the rest keep the
     // last tracked head position (GCode.cpp:1500-1540, v2.5.5 ae457191).
