@@ -1,326 +1,334 @@
-use std::collections::BTreeSet;
-
 use crate::SliceError;
 
-use super::{
-    ArchiveLimits, PackagePath,
-    bytes::{
-        checked_offset, has_signature, read_u16, read_u32, read_u64, require_signature, slice,
-    },
-    invalid_archive, invalid_entry, invalid_entry_metadata,
-    local::{LocalExpectation, validate_local},
-};
+use super::{ArchiveLimits, PackagePath, invalid_archive};
 
 const CENTRAL_HEADER: &[u8; 4] = b"PK\x01\x02";
 const CENTRAL_HEADER_SIZE: usize = 46;
 const EOCD: &[u8; 4] = b"PK\x05\x06";
-const ZIP64_EOCD: &[u8; 4] = b"PK\x06\x06";
+const EOCD_SIZE: usize = 22;
 const ZIP64_LOCATOR: &[u8; 4] = b"PK\x06\x07";
+const ZIP64_LOCATOR_SIZE: usize = 20;
+const ZIP64_HEADER: &[u8; 4] = b"PK\x06\x06";
+const ZIP64_HEADER_SIZE: usize = 56;
 
-pub(super) struct EntryMetadata {
+pub(super) struct CentralEntry {
+    pub raw_name: Box<[u8]>,
     pub path: PackagePath,
-    pub compressed_size: u64,
-    pub size: u64,
-    pub crc32: u32,
+    pub is_directory: bool,
+    pub flags: u16,
     pub method: u16,
+    pub crc32: u32,
+    pub compressed_size: u64,
+    pub uncompressed_size: u64,
+    pub local_header_offset: u64,
 }
 
-pub(super) fn preflight(
+pub(super) fn read_central_directory(
     input: &[u8],
     limits: ArchiveLimits,
-) -> Result<Vec<EntryMetadata>, SliceError> {
-    let directory = find_directory(input)?;
-    if directory.count > limits.max_entries {
-        return Err(invalid_archive(format!(
-            "contains {} entries, above the {} entry limit",
-            directory.count, limits.max_entries
-        )));
-    }
-
-    let directory_size = directory.end - directory.start;
-    if directory_size > limits.max_directory_size {
-        return Err(invalid_archive(
-            "central directory exceeds the ZIP reader size limit",
-        ));
-    }
-    if directory.count > directory_size / CENTRAL_HEADER_SIZE {
-        return Err(invalid_archive(
-            "central directory is too small for its entry count",
-        ));
-    }
-
-    let mut cursor = directory.start;
-    let mut raw_names = BTreeSet::new();
-    let mut paths = BTreeSet::new();
-    let mut entries = Vec::with_capacity(directory.count);
-    for index in 0..directory.count {
-        require_signature(input, cursor, CENTRAL_HEADER, "central header")?;
-        let flags = read_u16(input, cursor, 8)?;
-        let method = read_u16(input, cursor, 10)?;
-        let crc32 = read_u32(input, cursor, 16)?;
-        let compressed32 = read_u32(input, cursor, 20)?;
-        let size32 = read_u32(input, cursor, 24)?;
-        let name_len = usize::from(read_u16(input, cursor, 28)?);
-        let extra_len = usize::from(read_u16(input, cursor, 30)?);
-        let comment_len = usize::from(read_u16(input, cursor, 32)?);
-        if read_u16(input, cursor, 34)? != 0 {
-            return Err(invalid_archive("multi-disk ZIP entries are unsupported"));
-        }
-        let offset32 = read_u32(input, cursor, 42)?;
-        let name_start = checked_offset(cursor, CENTRAL_HEADER_SIZE)?;
-        let extra_start = checked_offset(name_start, name_len)?;
-        let comment_start = checked_offset(extra_start, extra_len)?;
-        let end = checked_offset(comment_start, comment_len)?;
-        let raw_name = slice(input, name_start, name_len)?;
-        let extra = slice(input, extra_start, extra_len)?;
-        if !raw_names.insert(raw_name) {
-            return Err(invalid_archive(format!(
-                "entry {index} repeats an exact raw name"
-            )));
-        }
-
-        let path = PackagePath::zip_member(raw_name)
-            .map_err(|_| invalid_archive(format!("entry {index} has an invalid package path")))?;
-        let extra_fields = extra_fields(extra).map_err(|error| {
-            invalid_entry_metadata(&path, "central-directory extra field", error)
-        })?;
-        validate_unicode_alias(index, raw_name, &path, extra_fields.unicode_path)?;
-        if !paths.insert(path.clone()) {
-            return Err(invalid_entry(&path, "duplicates a normalized package path"));
-        }
-
-        let (size, compressed_size, local_offset, zip64_sizes) =
-            zip64_values(size32, compressed32, offset32, extra_fields.zip64).map_err(|error| {
-                invalid_entry_metadata(&path, "central-directory ZIP64 field", error)
-            })?;
-        if compressed_size == 0 && size != 0 {
-            return Err(invalid_entry(
-                &path,
-                "has zero compressed bytes for non-empty output",
-            ));
-        }
-        if flags & 1 != 0 {
-            return Err(invalid_entry(&path, "is encrypted"));
-        }
-        if !matches!(method, 0 | 8) {
-            return Err(invalid_entry(&path, "uses unsupported compression"));
-        }
-        validate_local(
-            input,
-            raw_name,
-            &path,
-            LocalExpectation {
-                flags,
-                method,
-                crc32,
-                compressed_size,
-                size,
-                offset: local_offset,
-                zip64_sizes,
-            },
-        )?;
-        entries.push(EntryMetadata {
-            path,
-            compressed_size,
-            size,
-            crc32,
-            method,
-        });
-        cursor = end;
-    }
-    if cursor != directory.end {
-        return Err(invalid_archive(
-            "central-directory size disagrees with its entries",
-        ));
-    }
-    Ok(entries)
-}
-
-#[derive(Clone, Copy)]
-struct Directory {
-    start: usize,
-    end: usize,
-    count: usize,
-}
-
-fn find_directory(input: &[u8]) -> Result<Directory, SliceError> {
-    if input.len() < 22 {
+) -> Result<Vec<CentralEntry>, SliceError> {
+    if input.len() < EOCD_SIZE {
         return Err(invalid_archive(
             "is missing an end-of-central-directory record",
         ));
     }
-    let search_start = input.len().saturating_sub(22 + usize::from(u16::MAX));
-    let eocd = (search_start..=input.len() - 22)
-        .rev()
-        .find(|&offset| {
-            has_signature(input, offset, EOCD)
-                && read_u16(input, offset, 20).ok().and_then(|length| {
-                    checked_offset(offset, 22)
-                        .and_then(|end| checked_offset(end, usize::from(length)))
-                        .ok()
-                }) == Some(input.len())
-        })
-        .ok_or_else(|| invalid_archive("is missing a valid end record"))?;
-    if read_u16(input, eocd, 4)? != 0 || read_u16(input, eocd, 6)? != 0 {
-        return Err(invalid_archive("multi-disk ZIP archives are unsupported"));
+    let eocd =
+        locate_eocd(input).ok_or_else(|| invalid_archive("is missing a valid end record"))?;
+    let mut total_files = u64::from(read_u16(input, eocd, 10)?);
+    let mut entries_on_disk = u64::from(read_u16(input, eocd, 8)?);
+    let mut cdir_size = u64::from(read_u32(input, eocd, 12)?);
+    let mut cdir_ofs = u64::from(read_u32(input, eocd, 16)?);
+    let mut num_this_disk = u32::from(read_u16(input, eocd, 4)?);
+    let mut cdir_disk_index = u32::from(read_u16(input, eocd, 6)?);
+
+    if eocd >= ZIP64_LOCATOR_SIZE + ZIP64_HEADER_SIZE {
+        let locator = eocd - ZIP64_LOCATOR_SIZE;
+        if read_u32(input, locator, 0)? == u32::from_le_bytes(*ZIP64_LOCATOR) {
+            let header_ofs = read_u64(input, locator, 8)?;
+            if header_ofs > (input.len() - ZIP64_HEADER_SIZE) as u64 {
+                return Err(invalid_archive("ZIP64 end offset is out of range"));
+            }
+            let header = slice(input, header_ofs as usize, ZIP64_HEADER_SIZE)?;
+            if &header[..4] == ZIP64_HEADER {
+                let record_size = u64::from_le_bytes(header[4..12].try_into().unwrap());
+                if record_size < (ZIP64_HEADER_SIZE - 12) as u64 {
+                    return Err(invalid_archive("invalid ZIP64 end record size"));
+                }
+                if read_u32(input, locator, 16)? != 1 {
+                    return Err(invalid_archive("multi-disk ZIP64 archives are unsupported"));
+                }
+                let total = read_u64(input, header_ofs as usize, 32)?;
+                let disk_total = read_u64(input, header_ofs as usize, 24)?;
+                if total > u64::from(u32::MAX) || disk_total > u64::from(u32::MAX) {
+                    return Err(invalid_archive("too many ZIP64 entries"));
+                }
+                let size = read_u64(input, header_ofs as usize, 40)?;
+                if size > u64::from(u32::MAX) {
+                    return Err(invalid_archive("unsupported ZIP64 central-directory size"));
+                }
+                total_files = total;
+                entries_on_disk = disk_total;
+                cdir_size = size;
+                num_this_disk = read_u32(input, header_ofs as usize, 16)?;
+                cdir_disk_index = read_u32(input, header_ofs as usize, 20)?;
+                cdir_ofs = read_u64(input, header_ofs as usize, 48)?;
+            }
+        }
     }
-    let count_on_disk = read_u16(input, eocd, 8)?;
-    let count = read_u16(input, eocd, 10)?;
-    let size = read_u32(input, eocd, 12)?;
-    let offset = read_u32(input, eocd, 16)?;
-    if count_on_disk != count {
+
+    if total_files != entries_on_disk {
         return Err(invalid_archive("central-directory counts conflict"));
     }
-    if count != u16::MAX && size != u32::MAX && offset != u32::MAX {
-        return checked_directory(offset.into(), size.into(), count.into(), eocd);
+    if (num_this_disk | cdir_disk_index) != 0 && (num_this_disk != 1 || cdir_disk_index != 1) {
+        return Err(invalid_archive("multi-disk ZIP archives are unsupported"));
     }
-    find_zip64_directory(input, eocd)
-}
-
-fn find_zip64_directory(input: &[u8], eocd: usize) -> Result<Directory, SliceError> {
-    let locator = eocd
-        .checked_sub(20)
-        .ok_or_else(|| invalid_archive("ZIP64 locator is missing"))?;
-    require_signature(input, locator, ZIP64_LOCATOR, "ZIP64 locator")?;
-    if read_u32(input, locator, 4)? != 0 || read_u32(input, locator, 16)? != 1 {
-        return Err(invalid_archive("multi-disk ZIP64 archives are unsupported"));
+    if cdir_size < total_files * CENTRAL_HEADER_SIZE as u64 {
+        return Err(invalid_archive(
+            "central directory is too small for its entry count",
+        ));
     }
-    let zip64 = usize::try_from(read_u64(input, locator, 8)?)
-        .map_err(|_| invalid_archive("ZIP64 end offset is too large"))?;
-    require_signature(input, zip64, ZIP64_EOCD, "ZIP64 end record")?;
-    if read_u32(input, zip64, 16)? != 0 || read_u32(input, zip64, 20)? != 0 {
-        return Err(invalid_archive("multi-disk ZIP64 archives are unsupported"));
-    }
-    let count_on_disk = read_u64(input, zip64, 24)?;
-    let count = read_u64(input, zip64, 32)?;
-    if count_on_disk != count {
-        return Err(invalid_archive("ZIP64 central-directory counts conflict"));
-    }
-    checked_directory(
-        read_u64(input, zip64, 48)?,
-        read_u64(input, zip64, 40)?,
-        count,
-        zip64,
-    )
-}
-
-fn checked_directory(
-    offset: u64,
-    size: u64,
-    count: u64,
-    end: usize,
-) -> Result<Directory, SliceError> {
-    let start =
-        usize::try_from(offset).map_err(|_| invalid_archive("directory offset is too large"))?;
-    let size = usize::try_from(size).map_err(|_| invalid_archive("directory size is too large"))?;
-    let count = usize::try_from(count).map_err(|_| invalid_archive("entry count is too large"))?;
-    if start.checked_add(size) != Some(end) {
+    if cdir_ofs
+        .checked_add(cdir_size)
+        .is_none_or(|end| end > input.len() as u64)
+    {
         return Err(invalid_archive("central-directory range is inconsistent"));
     }
-    Ok(Directory { start, end, count })
-}
-
-pub(super) struct ExtraFields<'a> {
-    pub(super) zip64: Option<&'a [u8]>,
-    unicode_path: Option<&'a [u8]>,
-}
-
-pub(super) fn extra_fields(mut extra: &[u8]) -> Result<ExtraFields<'_>, SliceError> {
-    let mut result = ExtraFields {
-        zip64: None,
-        unicode_path: None,
-    };
-    while !extra.is_empty() {
-        if extra.len() < 4 {
-            return Err(invalid_archive("an extra field is truncated"));
+    if total_files > limits.max_entries as u64 || cdir_size > limits.max_directory_size as u64 {
+        return Err(invalid_archive(
+            "central directory exceeds the reader limits",
+        ));
+    }
+    let total_files =
+        usize::try_from(total_files).map_err(|_| invalid_archive("entry count is too large"))?;
+    let cdir = slice(input, cdir_ofs as usize, cdir_size as usize)?;
+    let mut entries = Vec::with_capacity(total_files);
+    let mut offset = 0usize;
+    let mut remaining = cdir.len();
+    let mut zip64_extra_seen = false;
+    for index in 0..total_files {
+        if remaining < CENTRAL_HEADER_SIZE || &cdir[offset..offset + 4] != CENTRAL_HEADER {
+            return Err(invalid_archive(format!(
+                "entry {index} has an invalid central header"
+            )));
         }
-        let id = read_u16(extra, 0, 0)?;
-        let len = usize::from(read_u16(extra, 0, 2)?);
-        let end = checked_offset(4, len)?;
-        if extra.len() < end {
-            return Err(invalid_archive("an extra field length is invalid"));
+        let header = &cdir[offset..];
+        let flags = u16_at(header, 8)?;
+        let method = u16_at(header, 10)?;
+        let crc32 = u32_at(header, 16)?;
+        let compressed32 = u32_at(header, 20)?;
+        let uncompressed32 = u32_at(header, 24)?;
+        let name_len = usize::from(u16_at(header, 28)?);
+        let extra_len = usize::from(u16_at(header, 30)?);
+        let comment_len = usize::from(u16_at(header, 32)?);
+        let disk_index = u16_at(header, 34)?;
+        let external_attr = u32_at(header, 38)?;
+        let local32 = u32_at(header, 42)?;
+        let name_start = CENTRAL_HEADER_SIZE;
+        let extra_start = name_start + name_len;
+        let comment_start = extra_start + extra_len;
+        let total_header = comment_start + comment_len;
+        if total_header > remaining {
+            return Err(invalid_archive(format!(
+                "entry {index} header is truncated"
+            )));
         }
-        let value = slice(extra, 4, len)?;
-        let slot = match id {
-            0x0001 => Some(&mut result.zip64),
-            0x7075 => Some(&mut result.unicode_path),
-            _ => None,
-        };
-        if let Some(slot) = slot
-            && slot.replace(value).is_some()
+        let raw_name = header[name_start..extra_start].to_vec().into_boxed_slice();
+        let extra = &header[extra_start..comment_start];
+        let needs_zip64 =
+            compressed32 == u32::MAX || uncompressed32 == u32::MAX || local32 == u32::MAX;
+        let mut zip64 = None;
+        if needs_zip64 && !extra.is_empty() {
+            if let Some(field) = zip64_field(extra, index)? {
+                zip64_extra_seen = true;
+                zip64 = Some(parse_zip64_values(
+                    field,
+                    index,
+                    uncompressed32,
+                    compressed32,
+                    local32,
+                )?);
+            }
+        }
+        let _ = zip64_extra_seen;
+        let (uncompressed_size, compressed_size, local_header_offset) = zip64.unwrap_or((
+            u64::from(uncompressed32),
+            u64::from(compressed32),
+            u64::from(local32),
+        ));
+        if compressed32 != u32::MAX
+            && u64::from(local32) + 30 + u64::from(compressed32) > input.len() as u64
         {
-            return Err(invalid_archive("an extra field is repeated"));
+            return Err(invalid_archive(format!(
+                "entry {index} payload exceeds archive"
+            )));
         }
-        extra = slice(extra, end, extra.len() - end)?;
+        if method == 0 && uncompressed32 != compressed32 {
+            return Err(invalid_archive(format!(
+                "entry {index} stored sizes conflict"
+            )));
+        }
+        if uncompressed32 != 0 && compressed32 == 0 {
+            return Err(invalid_archive(format!(
+                "entry {index} has zero compressed bytes"
+            )));
+        }
+        if disk_index == u16::MAX || (u32::from(disk_index) != num_this_disk && disk_index != 1) {
+            return Err(invalid_archive(format!(
+                "entry {index} uses an unsupported disk"
+            )));
+        }
+        if flags & 0x2000 != 0 {
+            return Err(invalid_archive(format!(
+                "entry {index} is masked/encrypted"
+            )));
+        }
+        let path = PackagePath::member_stat(&raw_name)
+            .map_err(|_| invalid_archive(format!("entry {index} has an invalid name")))?;
+        let is_directory = raw_name.last() == Some(&b'/') || external_attr & 0x10 != 0;
+        entries.push(CentralEntry {
+            raw_name,
+            path,
+            is_directory,
+            flags,
+            method,
+            crc32,
+            compressed_size,
+            uncompressed_size,
+            local_header_offset,
+        });
+        offset += total_header;
+        remaining -= total_header;
     }
-    Ok(result)
+    Ok(entries)
 }
 
-pub(super) fn zip64_values(
-    size32: u32,
-    compressed32: u32,
-    offset32: u32,
-    zip64: Option<&[u8]>,
-) -> Result<(u64, u64, u64, bool), SliceError> {
-    let mut zip64 = zip64.unwrap_or_default();
-    let needs_size = size32 == u32::MAX;
-    let needs_compressed = compressed32 == u32::MAX;
-    let size = if needs_size {
-        take_u64(&mut zip64)?
-    } else {
-        size32.into()
-    };
-    let compressed = if needs_compressed {
-        take_u64(&mut zip64)?
-    } else {
-        compressed32.into()
-    };
-    let offset = if offset32 == u32::MAX {
-        take_u64(&mut zip64)?
-    } else {
-        offset32.into()
-    };
-    Ok((size, compressed, offset, needs_size || needs_compressed))
+fn zip64_field<'a>(extra: &'a [u8], index: usize) -> Result<Option<&'a [u8]>, SliceError> {
+    let mut rest = extra;
+    while !rest.is_empty() {
+        if rest.len() < 4 {
+            return Err(invalid_archive(format!(
+                "entry {index} has a truncated extra field"
+            )));
+        }
+        let id = u16::from_le_bytes([rest[0], rest[1]]);
+        let len = usize::from(u16::from_le_bytes([rest[2], rest[3]]));
+        if rest.len() < 4 + len {
+            return Err(invalid_archive(format!(
+                "entry {index} has an invalid extra field length"
+            )));
+        }
+        if id == 1 {
+            return Ok(Some(&rest[4..4 + len]));
+        }
+        rest = &rest[4 + len..];
+    }
+    Ok(None)
 }
 
-fn validate_unicode_alias(
+fn parse_zip64_values(
+    field: &[u8],
     index: usize,
-    raw_name: &[u8],
-    path: &PackagePath,
-    unicode: Option<&[u8]>,
-) -> Result<(), SliceError> {
-    let Some(unicode) = unicode else {
-        return Ok(());
-    };
-    if unicode.len() < 5 || unicode[0] != 1 || read_u32(unicode, 0, 1)? != crc32(raw_name) {
-        return Err(invalid_archive(format!(
-            "entry {index} has an invalid Unicode path alias"
-        )));
-    }
-    let alias_bytes = slice(unicode, 5, unicode.len() - 5)?;
-    let alias = PackagePath::entry(alias_bytes)
-        .map_err(|_| invalid_archive(format!("entry {index} has an invalid Unicode path alias")))?;
-    if &alias != path {
-        return Err(invalid_archive(format!(
-            "entry {index} has a conflicting Unicode path alias"
-        )));
-    }
-    Ok(())
-}
-
-fn take_u64(input: &mut &[u8]) -> Result<u64, SliceError> {
-    let value = read_u64(input, 0, 0)?;
-    *input = slice(input, 8, input.len() - 8)?;
-    Ok(value)
-}
-
-fn crc32(bytes: &[u8]) -> u32 {
-    let mut crc = u32::MAX;
-    for &byte in bytes {
-        crc ^= u32::from(byte);
-        for _ in 0..8 {
-            crc = (crc >> 1) ^ (0xedb8_8320 & 0u32.wrapping_sub(crc & 1));
+    uncompressed32: u32,
+    compressed32: u32,
+    local32: u32,
+) -> Result<(u64, u64, u64), SliceError> {
+    let mut position = 0usize;
+    let mut next = |raw: u32| -> Result<u64, SliceError> {
+        if raw != u32::MAX {
+            return Ok(u64::from(raw));
         }
+        if position + 8 > field.len() {
+            return Err(invalid_archive(format!(
+                "entry {index} ZIP64 field is truncated"
+            )));
+        }
+        let value = u64::from_le_bytes(field[position..position + 8].try_into().unwrap());
+        position += 8;
+        Ok(value)
+    };
+    let uncompressed = next(uncompressed32)?;
+    let compressed = next(compressed32)?;
+    let local = next(local32)?;
+    Ok((uncompressed, compressed, local))
+}
+
+fn locate_eocd(input: &[u8]) -> Option<usize> {
+    if input.len() < EOCD_SIZE {
+        return None;
     }
-    !crc
+    let mut current = input.len().saturating_sub(4096);
+    loop {
+        let end = (current + 4096).min(input.len());
+        let buffer = &input[current..end];
+        if buffer.len() >= 4 {
+            for index in (0..=buffer.len() - 4).rev() {
+                if &buffer[index..index + 4] == EOCD && input.len() - (current + index) >= EOCD_SIZE
+                {
+                    return Some(current + index);
+                }
+            }
+        }
+        if current == 0 || input.len() - current >= usize::from(u16::MAX) + EOCD_SIZE {
+            return None;
+        }
+        current = current.saturating_sub(4096 - 3);
+    }
+}
+
+fn slice(input: &[u8], offset: usize, len: usize) -> Result<&[u8], SliceError> {
+    input
+        .get(
+            offset
+                ..offset
+                    .checked_add(len)
+                    .ok_or_else(|| invalid_archive("metadata range overflows"))?,
+        )
+        .ok_or_else(|| invalid_archive("metadata byte range is truncated"))
+}
+
+fn read_u16(input: &[u8], base: usize, relative: usize) -> Result<u16, SliceError> {
+    let offset = base
+        .checked_add(relative)
+        .ok_or_else(|| invalid_archive("metadata offset overflows"))?;
+    Ok(u16::from_le_bytes(
+        slice(input, offset, 2)?.try_into().unwrap(),
+    ))
+}
+
+fn read_u32(input: &[u8], base: usize, relative: usize) -> Result<u32, SliceError> {
+    let offset = base
+        .checked_add(relative)
+        .ok_or_else(|| invalid_archive("metadata offset overflows"))?;
+    Ok(u32::from_le_bytes(
+        slice(input, offset, 4)?.try_into().unwrap(),
+    ))
+}
+
+fn read_u64(input: &[u8], base: usize, relative: usize) -> Result<u64, SliceError> {
+    let offset = base
+        .checked_add(relative)
+        .ok_or_else(|| invalid_archive("metadata offset overflows"))?;
+    Ok(u64::from_le_bytes(
+        slice(input, offset, 8)?.try_into().unwrap(),
+    ))
+}
+
+fn u16_at(input: &[u8], offset: usize) -> Result<u16, SliceError> {
+    Ok(u16::from_le_bytes(
+        input
+            .get(offset..offset + 2)
+            .ok_or_else(|| invalid_archive("central header is truncated"))?
+            .try_into()
+            .unwrap(),
+    ))
+}
+
+fn u32_at(input: &[u8], offset: usize) -> Result<u32, SliceError> {
+    Ok(u32::from_le_bytes(
+        input
+            .get(offset..offset + 4)
+            .ok_or_else(|| invalid_archive("central header is truncated"))?
+            .try_into()
+            .unwrap(),
+    ))
 }

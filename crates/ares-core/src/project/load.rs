@@ -24,8 +24,6 @@ pub(crate) use settings::{
 };
 pub(crate) use settings::{materialize_embedded, normalize_embedded};
 
-use std::collections::BTreeSet;
-
 use crate::{SliceError, profiles::RetainedConnectionFields};
 
 use super::{
@@ -143,8 +141,7 @@ fn load_project_from_archive(
     } else {
         (None, None)
     };
-    let archive_paths = archive.paths().cloned().collect::<BTreeSet<_>>();
-    let has_painted_layer_height_profile = archive_paths.iter().any(|path| {
+    let has_painted_layer_height_profile = archive.visible_entries().any(|(_, path)| {
         path.as_str()
             .eq_ignore_ascii_case(LAYER_HEIGHT_PROFILE_PATH)
     });
@@ -163,8 +160,7 @@ fn load_project_from_archive(
         .map_err(model_read)?;
 
     let generator_version = embedded_presets::generator_version(&graph);
-    let project_presets =
-        embedded_presets::load(archive, &archive_paths, generator_version.as_deref())?;
+    let project_presets = embedded_presets::load(archive, generator_version.as_deref())?;
     let mut model_settings = model_settings::load(archive)
         .map_err(model_read)?
         .unwrap_or_default();
@@ -271,12 +267,12 @@ fn load_project_from_archive(
     assemble::record_split_copies(&objects, &mut model_settings);
     super::domain::materialize_meshes(&mut objects);
     super::domain::normalize_volume_offsets(&mut objects);
-    super::cut_information::load(archive, &archive_paths, &mut objects)?;
-    super::layer_config_ranges::load(archive, &archive_paths, &mut objects, &mut substitutions)?;
+    super::cut_information::load(archive, &mut objects)?;
+    super::layer_config_ranges::load(archive, &mut objects, &mut substitutions)?;
     ConfigSubstitution::sort_remove_duplicates(&mut substitutions);
-    super::layer_height_profiles::load(archive, &archive_paths, &mut objects)?;
-    super::brim_ear_points::load(archive, &archive_paths, &mut objects).map_err(model_read)?;
-    let plates_custom_gcodes = super::plate_custom_gcodes::load(archive, &archive_paths)?;
+    super::layer_height_profiles::load(archive, &mut objects)?;
+    super::brim_ear_points::load(archive, &mut objects).map_err(model_read)?;
+    let plates_custom_gcodes = super::plate_custom_gcodes::load(archive)?;
     if check_version {
         super::preset_version::check_root_model_metadata(&graph.root().document.metadata)?;
     }

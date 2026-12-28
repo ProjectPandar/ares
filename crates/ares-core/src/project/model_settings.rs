@@ -114,6 +114,12 @@ impl ModelSettings {
         let normalized = crate::project::xml::normalize_xml(input, XmlRole::ModelSettings)?;
         let wire: ModelSettingsWire = deserialize_xml(input, XmlRole::ModelSettings)?;
         let mut settings = Self::from_wire(wire)?;
+        let mut ids = std::collections::BTreeSet::new();
+        if settings.objects.iter().any(|object| !ids.insert(object.id)) {
+            return Err(SliceError::InvalidInput(
+                "Duplicated object id in model_settings.config".to_owned(),
+            ));
+        }
         let payloads = parametric::parse(normalized.as_ref())?;
         parametric::attach(&mut settings, payloads, svg_files);
         Ok(settings)

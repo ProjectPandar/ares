@@ -4,10 +4,7 @@
 mod json;
 pub(super) mod save;
 
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fmt::Display,
-};
+use std::{collections::BTreeMap, fmt::Display};
 
 use crate::{
     SliceError,
@@ -15,7 +12,7 @@ use crate::{
 };
 
 use super::{
-    PackagePath, ProjectArchive,
+    ProjectArchive,
     domain::Project,
     property_tree::{Node, parse},
 };
@@ -44,21 +41,23 @@ pub struct CustomGCodeInfo {
 /// `Model.cpp:365-366` mode check.
 pub(crate) fn load(
     archive: &mut ProjectArchive<'_>,
-    archive_paths: &BTreeSet<PackagePath>,
 ) -> Result<BTreeMap<i32, CustomGCodeInfo>, SliceError> {
-    let mut paths = archive_paths.iter().filter(|path| {
-        path.as_str()
-            .eq_ignore_ascii_case(CUSTOM_GCODE_PER_PRINT_Z_FILE)
-    });
-    let Some(path) = paths.next().cloned() else {
-        return Ok(BTreeMap::new());
-    };
-    if paths.next().is_some() {
-        return Err(invalid(format_args!(
-            "ambiguous archive path {CUSTOM_GCODE_PER_PRINT_Z_FILE}"
-        )));
+    let mut plates = BTreeMap::new();
+    let mut loaded = false;
+    for path in archive.matching_entries(CUSTOM_GCODE_PER_PRINT_Z_FILE) {
+        let Ok(bytes) = archive.read_index(path) else {
+            continue;
+        };
+        if bytes.is_empty() {
+            continue;
+        }
+        loaded = true;
+        plates.clear();
+        plates.extend(extract(&bytes)?);
     }
-    let mut plates = extract(&archive.read(&path)?)?;
+    if !loaded {
+        return Ok(BTreeMap::new());
+    }
     for info in plates.values_mut() {
         check_mode_for_custom_gcode_per_print_z(info);
     }
