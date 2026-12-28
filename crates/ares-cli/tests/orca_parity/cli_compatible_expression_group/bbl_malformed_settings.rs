@@ -45,20 +45,25 @@ fn mixed_array_ends_settings_like_native() {
         &json!(["ok", 1]),
     );
     fs::copy(native.join("input.3mf"), ares.join("input.3mf")).unwrap();
-    for dir in [&native, &ares] {
-        stages::run_live(runner.bin(), EXPORT.map(str::to_owned), Stage::Export, dir)
-            .unwrap_or_else(|error| panic!("Native export: {error}; {dir:?}"));
-    }
+    stages::run_live(
+        runner.bin(),
+        EXPORT.map(str::to_owned),
+        Stage::Export,
+        &native,
+    )
+    .unwrap_or_else(|error| panic!("Native export: {error}; {native:?}"));
+    let output = Command::new(env!("CARGO_BIN_EXE_ares"))
+        .current_dir(&ares)
+        .args(EXPORT)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "Ares export: {output:?}; {ares:?}");
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
     let expected = read_json(&native.join("settings.json"));
     let actual = read_json(&ares.join("settings.json"));
     assert_eq!(expected["bottom_shell_layers"], "6");
     assert_eq!(expected["wall_loops"], "2");
     assert_eq!(expected, actual);
-    assert_eq!(
-        fs::read_to_string(ares.join("stderr")).unwrap(),
-        "",
-        "no substitution warning for rejected array"
-    );
 }
 
 #[test]
