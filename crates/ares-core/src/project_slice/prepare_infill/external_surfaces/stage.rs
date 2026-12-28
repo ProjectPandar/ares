@@ -1,8 +1,13 @@
 use crate::{
     CancelToken, SliceError,
-    geometry::ClipperError,
+    geometry::{ClipperError, ExPolygon, Polygon, intersection_ex},
     parallel::{par_for_each_mut_try, par_range_map_ordered_try},
-    project_slice::prepare_infill::horizontal_shell_propagation::PreparedPostHorizontalShellPropagation,
+    project_slice::{
+        perimeters::types::PerimeterInputRecord,
+        prepare_infill::horizontal_shell_propagation::PreparedPostHorizontalShellPropagation,
+        prepare_infill::surface_type_detection::types::PreparedSurfaceTypeRecord,
+        region_slices::RegionSurfaceKind,
+    },
 };
 
 use super::body_bounds::{BodyBounds, LayerBodyBounds};
@@ -114,10 +119,13 @@ fn process_records(
         let traversal = &traversal_objects[object_index];
         let prelude = &traversal.predecessor.predecessor.predecessor.predecessor;
         let (_, inputs) = prelude.object.as_parts();
+        let (_, lslices) = prelude.object.object.as_parts();
+        let other_anchors = object_other_anchors(&object.records, inputs, lslices)?;
         par_for_each_mut_try(&mut object.records, cancel, |index, record| {
             match (record, &inputs[index]) {
                 (Some(record), Some(input)) => {
                     let options = prelude.object.region_options(input);
+                    let anchors = record_anchors(record, &other_anchors[index]);
                     process_external_surfaces(
                         &mut record.fill_surfaces,
                         ProcessExternalSurfacesConfig {
@@ -134,6 +142,7 @@ fn process_records(
                             spiral_mode,
                             scale,
                         },
+                        anchors,
                     )
                     .map_err(geometry_error)?;
                 }
@@ -143,6 +152,64 @@ fn process_records(
             Ok(())
         })
     })
+}
+
+fn record_anchors<'a>(record: &PreparedSurfaceTypeRecord, other: &'a [Polygon]) -> &'a [Polygon] {
+    if record
+        .fill_surfaces
+        .iter()
+        .any(|surface| surface.as_parts().0 == RegionSurfaceKind::BottomBridge)
+    {
+        other
+    } else {
+        &[]
+    }
+}
+
+fn object_other_anchors(
+    records: &[Option<PreparedSurfaceTypeRecord>],
+    inputs: &[Option<PerimeterInputRecord>],
+    lslices: &[Vec<ExPolygon>],
+) -> Result<Vec<Vec<Polygon>>, SliceError> {
+    let mut output = vec![Vec::new(); records.len()];
+    for (index, input) in inputs.iter().enumerate() {
+        let Some(input) = input else {
+            continue;
+        };
+        let Some(lower_index) = input.lower_layer_index else {
+            continue;
+        };
+        let Some(lower) = lslices.get(lower_index) else {
+            continue;
+        };
+        let mut anchors = Vec::new();
+        for (other_index, other_input) in inputs.iter().enumerate() {
+            if other_index == index {
+                continue;
+            }
+            let Some(other_input) = other_input else {
+                continue;
+            };
+            if other_input.current.layer_index != input.current.layer_index {
+                continue;
+            }
+            let Some(other_record) = records[other_index].as_ref() else {
+                continue;
+            };
+            let slices = other_record
+                .slices
+                .iter()
+                .map(|surface| surface.as_parts().1.clone())
+                .collect::<Vec<_>>();
+            let clipped = intersection_ex(&slices, lower).map_err(geometry_error)?;
+            for expolygon in clipped {
+                anchors.push(expolygon.contour().clone());
+                anchors.extend(expolygon.holes().iter().cloned());
+            }
+        }
+        output[index] = anchors;
+    }
+    Ok(output)
 }
 
 fn geometry_error(error: ClipperError) -> SliceError {

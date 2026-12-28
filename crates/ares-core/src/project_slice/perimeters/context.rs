@@ -14,8 +14,12 @@ pub(in crate::project_slice) fn prepare_perimeter_contexts(
     objects: Vec<PostCompensationPrintObject>,
     flows: Vec<PreparedObjectFlows>,
     resolved_objects: &[ResolvedProjectObject],
-    (spiral_mode, reuse_shared): (bool, bool),
-    filament_map: &[crate::OrcaInt],
+    (spiral_mode, reuse_shared, scale, filament_map): (
+        bool,
+        bool,
+        crate::geometry::CoordinateScale,
+        &[crate::OrcaInt],
+    ),
 ) -> Result<Vec<PostPerimeterInputPrintObject>, crate::SliceError> {
     let layout = crate::project_slice::shared::SharedLayout::new(resolved_objects, reuse_shared);
     let contexts = resolved_objects
@@ -38,12 +42,15 @@ pub(in crate::project_slice) fn prepare_perimeter_contexts(
         .into_iter()
         .zip(flows)
         .zip(contexts)
-        .map(|((object, flows), (resolved, transform_index))| {
+        .map(|((mut object, flows), (resolved, transform_index))| {
+            super::anchor_bridges::apply(&mut object, &flows, scale)?;
             let records =
-                prepare_object_contexts(&object, flows, resolved, transform_index, spiral_mode);
+                prepare_object_contexts(&object, &flows, resolved, transform_index, spiral_mode);
             let (post_regions, _) = object.as_parts();
             let (plan, _, regions) = post_regions.as_parts();
-            let groups = super::groups::prepare(regions, plan.layers.len(), filament_map)?;
+            let mut groups = super::groups::prepare(regions, plan.layers.len(), filament_map)?;
+            super::groups::overhangs::apply(&object, &flows, scale, &mut groups)?;
+            super::groups::merge(regions, &mut groups)?;
             let mut record_groups = vec![None; records.len()];
             for (group_index, group) in groups.iter().enumerate() {
                 for member in &group.members {
@@ -63,7 +70,7 @@ pub(in crate::project_slice) fn prepare_perimeter_contexts(
 
 fn prepare_object_contexts(
     object: &PostCompensationPrintObject,
-    flows: PreparedObjectFlows,
+    flows: &PreparedObjectFlows,
     resolved: &ResolvedProjectObject,
     transform_index: usize,
     global_spiral_mode: bool,
@@ -73,7 +80,7 @@ fn prepare_object_contexts(
     assert_eq!(plan.source_object_index, resolved.source_object_index);
     assert_eq!(plan.transform_index, transform_index);
     assert_eq!(plan.layers.len() * regions.len(), flows.layers.len());
-    let mut flows = flows.layers.into_iter();
+    let mut flow_layers = flows.layers.iter();
     let mut records = Vec::with_capacity(plan.layers.len() * regions.len());
     for (region_index, region) in regions.iter().enumerate() {
         let (region_id, region_options, layers) = region.as_parts();
@@ -92,11 +99,11 @@ fn prepare_object_contexts(
             .layers
             .iter()
             .zip(layers)
-            .zip(flows.by_ref())
+            .zip(flow_layers.by_ref())
             .enumerate()
         {
             assert_eq!(flows.is_some(), !region_layer.surfaces().is_empty());
-            records.push(flows.map(|flows| {
+            records.push((*flows).map(|flows| {
                 let upper_layer_index =
                     (layer_index + 1 < plan.layers.len()).then_some(layer_index + 1);
                 let lower_same_region =
