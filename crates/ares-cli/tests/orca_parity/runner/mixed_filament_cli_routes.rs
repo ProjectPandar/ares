@@ -1,12 +1,12 @@
 //! Mixed-filament gate ordering, load routes and the general
 //! `inherits_group` warning (`OrcaSlicer.cpp:1854,4229-4240,6680-6721`).
 
+use crate::runner::native_command::Command;
 use std::{
     collections::BTreeMap,
     fs,
     io::{Cursor, Read, Write},
     path::Path,
-    process::Command,
 };
 
 use serde_json::{Value, json};

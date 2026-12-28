@@ -1,10 +1,11 @@
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
+use std::process::Output;
 use std::{
     fs,
     io::{Cursor, Read, Write},
     path::Path,
-    process::{Command, Output},
 };
 
 use super::OrcaRunner;

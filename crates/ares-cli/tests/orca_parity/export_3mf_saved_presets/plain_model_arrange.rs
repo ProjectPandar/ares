@@ -1,4 +1,5 @@
-use std::{fs, io::Write, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{fs, io::Write, path::Path};
 
 use zip::{ZipWriter, write::SimpleFileOptions};
 

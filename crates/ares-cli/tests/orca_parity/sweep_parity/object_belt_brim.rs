@@ -110,7 +110,7 @@ fn export_model_settings(bin: &Path, root: &Path, label: &str, input: &[u8]) -> 
     let cwd = root.join(label);
     fs::create_dir_all(&cwd).unwrap();
     fs::write(cwd.join("input.3mf"), input).unwrap();
-    let output = std::process::Command::new(bin)
+    let output = crate::runner::native_command::Command::new(bin)
         .current_dir(&cwd)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")

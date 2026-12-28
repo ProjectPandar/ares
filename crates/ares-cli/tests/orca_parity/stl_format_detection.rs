@@ -1,8 +1,8 @@
+use crate::runner::native_command::Command;
 use std::{
     fmt::Write,
     fs::{self, File},
     path::PathBuf,
-    process::Command,
 };
 
 use ares_core::load_model;

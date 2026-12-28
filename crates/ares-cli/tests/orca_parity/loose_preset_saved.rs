@@ -1,11 +1,11 @@
 //! Loose presets on saved projects (`OrcaSlicer.cpp:1819-1856,2205-2260`).
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
 use std::{
     fs,
     io::{Cursor, Read, Write},
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use serde_json::{Value, json};
