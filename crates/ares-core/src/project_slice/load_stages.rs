@@ -15,6 +15,7 @@ pub(super) fn prepare_post_closing(
 ) -> Result<PreparedPostClosing, SliceError> {
     let cancel = context.cancel_token();
     let reuse_shared = context.reuses_shared_clone_geometry();
+    let cli_precheck = context.cli_precheck_enabled();
     cancel.check()?;
     let state::ProjectSliceState {
         project,
@@ -52,7 +53,7 @@ pub(super) fn prepare_post_closing(
                 let bed_reduction = context.cli_bed_reduction();
                 state::prepare_project_source(
                     *source,
-                    (cli_manual_filament_check, reuse_shared),
+                    (cli_manual_filament_check, reuse_shared, cli_precheck),
                     &cancel,
                     super::slicedata::load::SliceDataAccess {
                         load: context.slicedata_load.as_mut(),

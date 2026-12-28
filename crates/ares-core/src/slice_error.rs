@@ -267,6 +267,8 @@ pub enum SliceError {
     /// `Slic3r::CanceledException` (`PrintBase.hpp:47-51`): cooperative cancellation
     /// requested through [`crate::CancelToken::cancel`].
     Canceled,
+    /// The multi-action CLI preparation pass completed before applying the plate.
+    CliPrecheckComplete,
     GcodePathConflict([String; 2]),
     /// The CLI warning check rejected export; the warnings are in the plate report.
     SlicingWarningsRejected,

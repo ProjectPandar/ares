@@ -359,7 +359,14 @@ fn export(
         )
     };
     if !artifacts.is_empty() {
-        fs::create_dir_all(&dir).map_err(|err| write_failed(&dir, err))?;
+        fs::create_dir_all(&dir).map_err(|_| {
+            CliFailure::export_failure(
+                #[cfg(target_os = "linux")]
+                &report_path,
+                (-11, "Failed exporting STL files."),
+                "Could not create output directory for STL export\n".to_owned(),
+            )
+        })?;
     }
     if let Some(reason) = artifacts
         .iter()

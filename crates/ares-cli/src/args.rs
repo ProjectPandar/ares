@@ -341,6 +341,8 @@ pub(crate) struct DirectSliceArgs {
     pub(crate) actions: ActionOrder,
     #[arg(skip)]
     pub(crate) orient_after_assemble: bool,
+    #[arg(skip)]
+    pub(crate) cli_precheck: bool,
     #[arg(required_unless_present_any = ["inspect_mesh", "inspect_paint", "info", "export_stl", "export_stls", "help", "strict", "load_assemble_list", "assemble"])]
     pub(crate) inputs: Vec<PathBuf>,
 }

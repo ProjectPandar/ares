@@ -58,6 +58,9 @@ pub(crate) fn slice_error_to_failure_staged(
         )
     };
     match error {
+        SliceError::CliPrecheckComplete => {
+            unreachable!("CLI precheck pass completes before failure mapping")
+        }
         SliceError::AssemblyArrangeFailed => family::assembly_arrange_failed(output, error),
         SliceError::FileVersionNotSupported => family(
             -24,

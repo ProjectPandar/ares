@@ -49,6 +49,8 @@ pub(super) fn loading(
     direct: &mut DirectSliceArgs,
     report: &Path,
     warnings: &mut crate::PositionalWarnings,
+    admission: &crate::first_3mf::Admission,
+    overrides: Option<&ares_core::ConfigOverrides>,
 ) -> Result<(), CliFailure> {
     let preset_count = crate::direct_stl::filament_ids::preset_count(direct);
     let first_3mf = direct.inputs.first().is_some_and(|input| {
@@ -103,7 +105,11 @@ pub(super) fn loading(
             Some(warnings),
         );
         crate::preset_sources::read_setting_files(&settings, &mut ctx)?;
-        let mut technology = None;
+        let mut technology = admission
+            .project()
+            .zip(overrides)
+            .and_then(|(project, overrides)| project.printer_technology(overrides))
+            .or_else(|| ares_core::cli_printer_technology(&direct.print_overrides));
         crate::preset_sources::read_filament_files(&filaments, &mut technology, &mut ctx)?;
     }
     direct.diagnostics.set_preset_files_reported();

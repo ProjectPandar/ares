@@ -86,11 +86,6 @@ pub(super) async fn slice_loaded_assembly(
         } else {
             None
         };
-    if let Some(dir) = outputdir
-        && !dir.exists()
-    {
-        fs::create_dir_all(dir)?;
-    }
     let mut completed = Vec::new();
     for plate_id in plate_ids {
         let plate_dest = outputdir
@@ -141,6 +136,11 @@ pub(super) async fn slice_loaded_assembly(
             )
             .with_upward_report(upward_report.clone())
         })?;
+        if let Some(dir) = outputdir
+            && !dir.exists()
+        {
+            fs::create_dir_all(dir)?;
+        }
         if outputdir.is_none() {
             fs::write(&plate_dest, output)?;
         } else if let Err(error) =

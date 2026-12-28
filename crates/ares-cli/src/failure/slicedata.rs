@@ -18,6 +18,16 @@ pub(crate) struct SliceOutcome {
 }
 
 impl SliceOutcome {
+    pub(crate) fn empty() -> Self {
+        Self::new(
+            Vec::new(),
+            #[cfg(target_os = "linux")]
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        )
+    }
+
     #[cfg(target_os = "linux")]
     pub(crate) fn new(
         completed: Vec<(u32, SlicedPlate)>,
@@ -79,10 +89,16 @@ impl CliFailure {
             output,
             String::new(),
         );
+        failure.with_slice_outcome(outcome)
+    }
+
+    pub(crate) fn with_slice_outcome(self, outcome: &SliceOutcome) -> Self {
         #[cfg(target_os = "linux")]
-        let mut failure = failure;
-        #[cfg(target_os = "linux")]
-        if let Self::Family(family) = &mut failure {
+        let result = {
+            let mut failure = self;
+            let Self::Family(family) = &mut failure else {
+                return failure;
+            };
             family.layer_height = outcome.layer_height;
             family.wall_loops = outcome.wall_loops;
             family.sparse_infill_density = outcome.sparse_infill_density;
@@ -100,16 +116,20 @@ impl CliFailure {
                     plate.warnings.clone(),
                 ));
             }
-        }
+            failure
+        };
         #[cfg(not(target_os = "linux"))]
-        let _ = (
-            &outcome.completed,
-            outcome.layer_height,
-            outcome.wall_loops,
-            outcome.sparse_infill_density,
-            &outcome.upward_machines,
-            &outcome.downward_machines,
-        );
-        failure
+        let result = {
+            let _ = (
+                &outcome.completed,
+                outcome.layer_height,
+                outcome.wall_loops,
+                outcome.sparse_infill_density,
+                &outcome.upward_machines,
+                &outcome.downward_machines,
+            );
+            self
+        };
+        result
     }
 }

@@ -29,6 +29,7 @@ pub(super) fn run(
     ),
     pipe: &crate::progress_pipe::ProgressPipe,
 ) -> Result<SliceOutcome, CliFailure> {
+    let cli_precheck = context.cli_precheck_enabled();
     let directory = args.directory;
     let result_path = directory.unwrap_or(Path::new(".")).join("plate_1.gcode");
     let debug_level = args.diagnostics.as_ref().map_or(0, |log| log.debug_level());
@@ -289,6 +290,14 @@ pub(super) fn run(
         (make_sink, on_complete),
     );
     if let Err(mut error) = result {
+        if cli_precheck
+            && matches!(
+                &error.kind,
+                CliPlateFailureKind::Slice(reason) if matches!(**reason, SliceError::CliPrecheckComplete)
+            )
+        {
+            return Ok(SliceOutcome::empty());
+        }
         let diagnostics = diagnostics.borrow_mut().take();
         if publish_failure.is_none()
             && let Some(io_error) = sink_error.borrow_mut().take()
@@ -326,6 +335,9 @@ pub(super) fn run(
         return Err(failure
             .with_upward_report(upward_report)
             .with_downward_report(downward_report));
+    }
+    if cli_precheck {
+        return Ok(SliceOutcome::empty());
     }
     Ok(publication::finish(
         (args.strict, selection),

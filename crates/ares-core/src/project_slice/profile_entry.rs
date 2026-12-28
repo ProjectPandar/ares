@@ -186,6 +186,7 @@ pub(super) fn prepare_profile_slice(
         (false, None, false),
         context.cli_bed_reduction(),
     )?;
+    let cli_precheck = context.cli_precheck_enabled();
     if let Some(report) = context.cli_bed_reduction()
         && let Some((old, new)) = loaded.pending_bed_reduction.take()
     {
@@ -207,6 +208,7 @@ pub(super) fn prepare_profile_slice(
             skip_objects: project.input.skip_objects().to_vec(),
             sliced_count: project.input.sliced_count(),
             arranged_without_rotations,
+            cli_precheck,
         },
         // The CLI prepares the loaded config before Print::apply (OrcaSlicer.cpp:3851-4023); the
         // plater applies full_fff_config as it holds it.

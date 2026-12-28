@@ -84,6 +84,7 @@ pub struct SlicerContext<'a> {
     pub(crate) cli_align_to_y_axis: Option<bool>,
     pub(crate) cli_arrange: CliArrangeMode,
     pub(crate) cli_load_placement: bool,
+    pub(crate) cli_precheck: bool,
     cli_bed_reduction: Option<&'a dyn Fn([i32; 3], [i32; 3])>,
     pub(crate) cli_saved_transforms: &'a [CliSavedProjectTransform],
     pub(crate) cli_skip_objects: &'a [i32],
@@ -133,6 +134,7 @@ impl<'a> SlicerContext<'a> {
             cli_align_to_y_axis: None,
             cli_arrange: CliArrangeMode::Auto,
             cli_load_placement: false,
+            cli_precheck: false,
             cli_bed_reduction: None,
             cli_saved_transforms: &[],
             cli_skip_objects: &[],
@@ -167,20 +169,6 @@ impl<'a> SlicerContext<'a> {
     #[must_use]
     pub fn with_slicedata_load(mut self, load: crate::SliceDataLoad) -> Self {
         self.slicedata_load = Some(load);
-        self
-    }
-
-    /// Sets the print's action-local `no_check` flag (OrcaSlicer.cpp:6988).
-    #[must_use]
-    pub fn with_no_check(mut self, no_check: bool) -> Self {
-        self.no_check = no_check;
-        self
-    }
-
-    /// Enables the saved-project CLI warning check between processing and export.
-    #[must_use]
-    pub fn with_cli_warning_admission(mut self, strict: bool) -> Self {
-        self.cli_warning_strict = Some(strict);
         self
     }
 

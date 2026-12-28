@@ -72,7 +72,6 @@ impl DirectSliceArgs {
             && !self.info
             && self.inspect_mesh.is_none()
             && self.inspect_paint.is_none()
-            && !self.help
             && !self.assemble
             && self.load_assemble_list.is_none()
     }
