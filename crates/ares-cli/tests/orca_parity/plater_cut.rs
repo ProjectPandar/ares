@@ -3,7 +3,7 @@
 //! `Cut::perform_with_plane` (`CutUtils.cpp:316-367`). Native slices the saved
 //! post-cut project; Ares slices the session edits from the original.
 
-use ares_core::{ConfigOverrides, PlaterSession, ProjectVolumeType, SliceError};
+use ares_core::{ConfigOverrides, PlaterSession, ProjectVolumeType};
 
 use super::super::plater_archive::rewrite_archive;
 use super::assert_oracle_like_native;
@@ -131,16 +131,79 @@ fn plater_cut_multivolume_drops_nonintersecting_modifier_like_native() {
     assert_oracle_like_native("cut-multivolume-dropped-modifier", &session, oracle, 1);
 }
 
+fn saved_model_entries(project: &[u8]) -> Vec<String> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(project)).unwrap();
+    (0..archive.len())
+        .filter_map(|index| {
+            let mut entry = archive.by_index(index).unwrap();
+            if !entry.name().starts_with("3D/Objects/") {
+                return None;
+            }
+            let mut text = String::new();
+            std::io::Read::read_to_string(&mut entry, &mut text).unwrap();
+            Some(text)
+        })
+        .collect()
+}
+
+fn painted_multivolume() -> Vec<u8> {
+    let input = read(MULTIVOLUME);
+    rewrite_archive(&input, |name, text| {
+        (name == "3D/Objects/cut-prism.stl_1.model").then(|| {
+            let from = "<triangle v1=\"0\" v2=\"1\" v3=\"2\"/>";
+            let to = "<triangle v1=\"0\" v2=\"1\" v3=\"2\" paint_seam=\"4\"/>";
+            assert!(text.contains(from), "prism mesh has no first triangle");
+            text.replacen(from, to, 1)
+        })
+    })
+}
+
 #[test]
-fn plater_cut_multi_instance_painted_refused() {
+fn plater_cut_multi_instance_painted_drops_paint_like_native() {
     let mut session = PlaterSession::load(painted_prism()).unwrap();
     session.increase_instances(0, 1).unwrap();
-    let error = session.cut((0, 0), 5.0, [true, true]).unwrap_err();
-    let message = error.to_string();
-    assert!(matches!(error, SliceError::InvalidInput(_)), "{error:?}");
-    assert!(message.contains("painting"), "{message}");
-    assert!(message.contains("CutUtils.cpp:293-305"), "{message}");
-    assert!(message.contains("Model.cpp:2179-2205"), "{message}");
+    session.cut((0, 0), 5.0, [true, true]).unwrap();
+
+    let objects = session.project().objects();
+    assert_eq!(objects.len(), 2);
+    for object in objects {
+        assert_eq!(object.instances().len(), 2);
+    }
+    for instance in 0..2 {
+        session
+            .translate_instance(1, instance, [-80.0, 0.0, 0.0])
+            .unwrap();
+    }
+    let oracle = session.save_project(&ConfigOverrides::default()).unwrap();
+    assert!(
+        saved_model_entries(&oracle)
+            .iter()
+            .all(|text| !text.contains(" paint_")),
+        "default keep_painting=false drops paint on a multi-instance cut"
+    );
+    assert_oracle_like_native("cut-multi-instance-painted", &session, oracle, 1);
+}
+
+#[test]
+fn plater_cut_multivolume_painted_modifier_drops_paint_like_native() {
+    let mut session = PlaterSession::load(painted_multivolume()).unwrap();
+    assert_eq!(session.project().objects()[0].volumes().len(), 2);
+    session.cut((0, 0), 5.0, [true, true]).unwrap();
+
+    let objects = session.project().objects();
+    assert_eq!(objects.len(), 2);
+    for object in objects {
+        assert_eq!(object.volumes().len(), 2);
+    }
+    session.translate_instance(1, 0, [80.0, 0.0, 0.0]).unwrap();
+    let oracle = session.save_project(&ConfigOverrides::default()).unwrap();
+    assert!(
+        saved_model_entries(&oracle)
+            .iter()
+            .all(|text| !text.contains(" paint_")),
+        "default keep_painting=false drops modifier paint on a multi-volume cut"
+    );
+    assert_oracle_like_native("cut-multivolume-painted-modifier", &session, oracle, 1);
 }
 
 #[test]
