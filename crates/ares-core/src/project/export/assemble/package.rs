@@ -72,19 +72,22 @@ pub(super) fn build_objects(project: &Project) -> Result<Vec<geometry::Object>, 
         .iter()
         .enumerate()
         .map(|(index, object)| {
-            let mut metadata = Vec::new();
-            metadata.extend(
-                project
-                    .object_metadata(index)
-                    .into_iter()
-                    .filter(|item| item.key != "extruder"),
-            );
+            let mut metadata = project
+                .object_metadata(index)
+                .into_iter()
+                .filter(|item| item.key != "extruder")
+                .map(|item| (item.key, item.value))
+                .collect::<std::collections::BTreeMap<_, _>>()
+                .into_iter()
+                .map(|(key, value)| Metadata { key, value })
+                .collect::<Vec<_>>();
             if let Some(extruder) = object.region_overrides().extruder {
                 metadata.push(Metadata {
                     key: "extruder".into(),
                     value: extruder.0.to_string(),
                 });
             }
+            metadata.sort_by(|left, right| left.key.cmp(&right.key));
             let parts = object
                 .volumes()
                 .iter()

@@ -44,7 +44,7 @@ impl LazyVendorSlot {
             let bytes = (self.load_file)(sub_path).map_err(SliceError::InvalidInput)?;
             let document =
                 ProfileDocument::from_catalog_vendor_file(&bytes, names.get(sub_path).copied())
-                    .map_err(|error| self.invalid_file_error(sub_path, &error))?;
+                    .map_err(|error| self.invalid_file_message(sub_path, &error))?;
             parsed.insert(sub_path.to_owned(), document);
         }
         Ok(VendorInput {
@@ -54,7 +54,7 @@ impl LazyVendorSlot {
         })
     }
 
-    fn invalid_file_error(&self, sub_path: &str, error: &serde_json::Error) -> SliceError {
+    fn invalid_file_message(&self, sub_path: &str, error: &str) -> SliceError {
         invalid(format!(
             "invalid vendor {} profile JSON ({sub_path}): {error}",
             self.id

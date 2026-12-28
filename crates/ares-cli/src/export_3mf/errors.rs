@@ -73,6 +73,8 @@ pub(super) fn map_export_error(err: SliceError, mut ctx: ExportErrorContext<'_>)
         ),
         SliceError::InvalidValuesInProject(_) if ctx.unsliced_export => {
             slice_failure(err, ctx.version_report, 0)
+                .with_upward_report(std::mem::take(&mut ctx.upward_report))
+                .with_downward_report(std::mem::take(&mut ctx.downward_report))
         }
         SliceError::InvalidValuesInProject(_) => slice_failure(err, ctx.output, 0)
             .with_upward_report(std::mem::take(&mut ctx.upward_report))

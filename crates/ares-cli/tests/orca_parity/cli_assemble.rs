@@ -12,6 +12,8 @@ mod assemble_drc_export;
 mod assemble_ground_stl;
 #[path = "cli_assemble/assemble_info_source.rs"]
 mod assemble_info_source;
+#[path = "cli_assemble/direct_model_export.rs"]
+mod direct_model_export;
 #[path = "cli_assemble/export_3mf_assemble.rs"]
 mod export_3mf_assemble;
 #[path = "cli_assemble/export_3mf_list.rs"]
@@ -20,6 +22,10 @@ mod export_3mf_list;
 mod fixture;
 #[path = "cli_assemble/ground_point_miss.rs"]
 mod ground_point_miss;
+#[path = "cli_assemble/json_order.rs"]
+mod json_order;
+#[path = "cli_assemble/json_stream.rs"]
+mod json_stream;
 #[path = "cli_assemble/list_arrange.rs"]
 mod list_arrange;
 #[path = "cli_assemble/list_calibration.rs"]

@@ -148,6 +148,12 @@ pub(super) async fn run(
             },
         )
     };
+    let context = crate::custom_gcodes::load(
+        context,
+        args.project_actions.load_custom_gcodes.as_deref(),
+        &output,
+        selection - 1,
+    )?;
     let presets = presets::load(&mut project, make_refresh(), files, &mut args.diagnostics)?;
     let targets = presets.downward_targets(&project, (args, &output))?;
     let plate = match project.validate_plate_selection(selection) {
@@ -205,14 +211,9 @@ pub(super) async fn run(
         .with_cli_load_placement(true);
     let load = crate::slice_cache::load_payload(args.slice_load_slicedata());
     let mut downward_machines = Vec::new();
-    let context = crate::custom_gcodes::load(
-        context
-            .with_slicedata_load(load)
-            .with_downward_check(&targets, &mut downward_machines),
-        args.project_actions.load_custom_gcodes.as_deref(),
-        &output,
-        plate as i32 - 1,
-    )?;
+    let context = context
+        .with_slicedata_load(load)
+        .with_downward_check(&targets, &mut downward_machines);
     let diagnostics = RefCell::new(context::take_diagnostics(&mut args.diagnostics));
     let mut log_validation_warning = |warning: &ares_core::ValidationWarning| {
         let warning = &warning.message;

@@ -333,6 +333,9 @@ async fn run_actions(
     if !report_written && slice_ran {
         write_deferred_slice_success(&direct, last_slice.as_ref(), warnings);
     } else if !report_written {
+        if upward.is_empty() && is_saved_3mf(&direct) {
+            upward = crate::compatible_machine::admitted_upward(admission)?;
+        }
         write_success(&direct, &upward, warnings);
     }
     Ok(())

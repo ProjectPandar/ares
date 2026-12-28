@@ -3,9 +3,11 @@ use super::plain_labels::{PlainLoad, arranged_plates};
 use super::*;
 
 mod build;
+mod cli_input;
 pub(super) use build::FinishPlainLoad;
 pub(super) use build::finish_plain_load;
 pub(crate) use build::plain_loaded_object;
+use cli_input::cli_input;
 
 pub(crate) struct PlainEmbedded {
     pub settings: Option<crate::project::raw_settings::ProjectSettingsRaw>,
@@ -277,7 +279,7 @@ fn obj(
     presets: &crate::LoadSettingsRequest<'_>,
     overrides: &crate::ConfigOverrides,
 ) -> Result<PlainLoad, SliceError> {
-    let model = crate::CliModel::obj(input, filename)?;
+    let model = cli_input(crate::CliModel::obj(input, filename)?, &options, 0);
     let project = crate::Project::from_cli_models(vec![model]);
     finish_plain_load(FinishPlainLoad {
         project,
@@ -303,6 +305,7 @@ fn amf(
     overrides: &crate::ConfigOverrides,
 ) -> Result<PlainLoad, SliceError> {
     let (model, _) = crate::CliModel::amf(input, filename)?;
+    let model = cli_input(model, &options, 0);
     let project = crate::Project::from_cli_models(vec![model]);
     finish_plain_load(FinishPlainLoad {
         project,
@@ -327,7 +330,7 @@ fn drc(
     presets: &crate::LoadSettingsRequest<'_>,
     overrides: &crate::ConfigOverrides,
 ) -> Result<PlainLoad, SliceError> {
-    let model = crate::CliModel::drc(input, filename)?;
+    let model = cli_input(crate::CliModel::drc(input, filename)?, &options, 0);
     let project = crate::Project::from_cli_models(vec![model]);
     finish_plain_load(FinishPlainLoad {
         project,

@@ -16,7 +16,7 @@ mod model;
 mod role;
 
 pub(crate) use attribute::is_xml_name;
-pub(crate) use role::{JsonRole, XmlRole};
+pub(crate) use role::XmlRole;
 
 const EXPAT_BUFFER_LIMIT: usize = i32::MAX as usize;
 
@@ -62,16 +62,6 @@ pub(crate) fn normalize_xml<'a>(
 pub(crate) fn normalize_xml_tolerant(input: &[u8], role: XmlRole) -> Vec<u8> {
     expat::normalize_tolerant(input, role)
 }
-
-pub(crate) fn deserialize_json<T: DeserializeOwned>(
-    input: &[u8],
-    role: JsonRole,
-) -> Result<T, SliceError> {
-    serde_json::from_slice(crate::profiles::without_utf8_bom(input)).map_err(|error| {
-        SliceError::InvalidInput(format!("invalid project {} JSON: {error}", role.name()))
-    })
-}
-
 pub(super) fn configured_reader(input: &[u8]) -> NsReader<&[u8]> {
     let mut reader = NsReader::from_reader(input);
     reader.config_mut().enable_all_checks(true);

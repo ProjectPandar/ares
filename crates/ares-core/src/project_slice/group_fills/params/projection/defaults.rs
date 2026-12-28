@@ -32,7 +32,6 @@ pub(in crate::project_slice::group_fills) fn source_defaults() -> SurfaceFillPar
             bridge: false,
             mm3_per_mm: 0.0,
         },
-        flow_ratio: 1.0,
         extrusion_role: ExtrusionRole::None,
         loop_clipping: 0,
         role_speed: 0.0,

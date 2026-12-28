@@ -219,6 +219,7 @@ pub fn export_assembled_project_3mf(
     } else {
         &empty_metadata
     };
+    let stored_members = crate::project::layer_height_profiles::stored_members(project.objects())?;
     let Some(selection) = request.selection else {
         let saved_plates = plate_records;
         let settings = unsliced_settings(project, &request)?;
@@ -231,7 +232,7 @@ pub fn export_assembled_project_3mf(
                 saved_plates,
                 None,
                 Vec::new(),
-                Vec::new(),
+                stored_members,
                 MeshResources::for_project(project, true),
                 None,
                 None,
@@ -376,7 +377,7 @@ pub fn export_assembled_project_3mf(
             Vec::new(),
             None,
             Vec::new(),
-            Vec::new(),
+            stored_members,
             None,
             None,
             None,

@@ -3,6 +3,32 @@ use super::{
     mapped_prime_tower, merged_profile_raw,
 };
 
+fn refresh_base(
+    embedded_raw: &crate::project::raw_settings::ProjectSettingsRaw,
+    profile: &super::SelectedProfile<'_>,
+) -> crate::project::raw_settings::ProjectSettingsRaw {
+    let mut base = embedded_raw.clone();
+    let filament_keys: std::collections::BTreeSet<&String> = profile
+        .filament_raws
+        .iter()
+        .flat_map(|raw| raw.entries().map(|(key, _)| key))
+        .collect();
+    for (key, value) in profile.profile_raw.entries() {
+        let dynamic = matches!(
+            key.as_str(),
+            "different_settings_to_system"
+                | "inherits_group"
+                | "compatible_machine_expression_group"
+                | "compatible_process_expression_group"
+        );
+        if filament_keys.contains(key) || dynamic {
+            continue;
+        }
+        base.insert(key.clone(), value.clone());
+    }
+    base
+}
+
 impl Project {
     /// 3MF selected-profile entry (`OrcaSlicer.cpp:1624-1640` loads the
     /// embedded config as the full-config base; `:2750-2812 update_full_config`
@@ -164,7 +190,13 @@ impl Project {
             .unwrap_or_default();
         let retained_refresh = retained_refresh.filter(|_| project.documents.bbl_family_3mf);
         let mut merge_base = match retained_refresh {
-            Some(refresh) => refresh.retained(&embedded_raw, settings)?,
+            // `update_full_config` (`OrcaSlicer.cpp:3243-3256, 3393-3406`)
+            // only reads the embedded+selected merge base when a retained
+            // system preset refresh actually runs.
+            Some(refresh) => {
+                let base = refresh_base(&embedded_raw, &profile);
+                refresh.retained(&base, settings)?
+            }
             None => embedded_raw.clone(),
         };
         // OrcaSlicer.cpp:1759,3168: load_project_preset only runs for non-empty
