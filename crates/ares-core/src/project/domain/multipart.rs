@@ -21,7 +21,8 @@ pub(super) fn stl_volume(
     if loaded.has_non_finite_vertex() {
         return Err(SliceError::NonFiniteStlGeometry);
     }
-    let volume = stl_model_volume(loaded.vertices, loaded.triangles, name, id);
+    let mut volume = stl_model_volume(loaded.vertices, loaded.triangles, name, id);
+    volume.set_stats_volume(loaded.volume);
     Ok((volume, Some(loaded.volume)))
 }
 
@@ -34,7 +35,8 @@ pub(super) fn stl_oltp_volume(
     if loaded.has_non_finite_vertex() {
         return Err(SliceError::NonFiniteStlGeometry);
     }
-    let volume = stl_model_volume(loaded.vertices, loaded.triangles, name, id);
+    let mut volume = stl_model_volume(loaded.vertices, loaded.triangles, name, id);
+    volume.set_stats_volume(loaded.volume);
     Ok((volume, Some(loaded.volume)))
 }
 
