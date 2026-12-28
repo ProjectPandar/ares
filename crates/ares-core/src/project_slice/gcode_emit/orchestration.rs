@@ -26,9 +26,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         .predecessor
         .predecessor
         .predecessor;
-    if let Err(error) = super::nil_admission::check(traversal) {
-        return Err(error);
-    }
+    super::nil_admission::check(traversal)?;
     let instances = layers::instances::collect(traversal);
     let farthest_object_targets =
         layers::farthest::ObjectTargets::capture(traversal, &prepared.objects, &instances);

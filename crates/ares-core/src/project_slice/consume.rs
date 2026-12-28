@@ -65,7 +65,7 @@ pub(super) fn emit_loaded(
     state: LoadedPlateState,
     generation: (GenerationMetadata, bool),
     (context, sink): (&mut crate::SlicerContext<'_>, &mut dyn crate::GCodeSink),
-    (mut sliced_plate, plate_custom_gcodes): (
+    (sliced_plate, plate_custom_gcodes): (
         Option<&mut SlicedPlate>,
         Option<&mut Vec<crate::gcode_processor::CustomGCodeItem>>,
     ),
