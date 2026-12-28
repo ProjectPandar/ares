@@ -1,7 +1,7 @@
 use std::io;
 use std::path::Path;
 
-use ares_core::{CliPresetProject, UpwardMachineInput, UpwardMachineSource};
+use ares_core::{CliPresetProject, SliceError, UpwardMachineInput, UpwardMachineSource};
 
 use crate::{
     args::DirectSliceArgs,
@@ -185,6 +185,16 @@ pub(super) fn admit_invalid_plate(
     let uptodate = refresh.0;
     let datadir = refresh.1.datadir;
     if files == (None, None) {
+        if !project.embedded_process_compatible() {
+            let upward = presets.upward_report(output)?;
+            return Err(slice_error_to_failure(
+                SliceError::ProcessNotCompatible,
+                output,
+                #[cfg(target_os = "linux")]
+                0,
+            )
+            .with_upward_report(upward));
+        }
         if let Err(mixed) = project.check_mixed_filament_load() {
             let upward = presets.upward_report(output)?;
             return Err(mixed_filament_load_failure(mixed, output, upward));
