@@ -259,9 +259,9 @@ fn interpolate_beading_at_radius(
     {
         return result;
     }
-    let adjusted_ratio = ((switching_radius - right.toolpath_locations[next_inset]) as f32
-        / (left.toolpath_locations[next_inset] - right.toolpath_locations[next_inset]) as f32
-        + 0.1)
-        .min(1.0);
+    // SkeletalTrapezoidation.cpp:1712-1713 promotes `new_ratio + 0.1` to double before narrowing.
+    let base_ratio = (switching_radius - right.toolpath_locations[next_inset]) as f32
+        / (left.toolpath_locations[next_inset] - right.toolpath_locations[next_inset]) as f32;
+    let adjusted_ratio = (f64::from(base_ratio) + 0.1).min(1.0) as f32;
     interpolate_beading(left, f64::from(adjusted_ratio), right)
 }
