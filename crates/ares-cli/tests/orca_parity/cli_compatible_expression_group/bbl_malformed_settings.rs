@@ -164,6 +164,7 @@ fn malformed_array_presets_match_native() {
             if kind == "filament" {
                 args.extend_from_slice(&["--load-filaments", file]);
             }
+            args.push("input.3mf");
             let native_dir = dir.join("native");
             let ares_dir = dir.join("ares");
             for d in [&native_dir, &ares_dir] {
