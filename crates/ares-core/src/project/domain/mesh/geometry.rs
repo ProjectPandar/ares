@@ -19,6 +19,7 @@ pub(in crate::project::domain) struct MeshGeometry {
     /// keeps the pre-conversion hull state until its own conversion visit.
     convex_hull: OnceLock<Option<ConvexHull3d>>,
     pre_center_hull: Option<PreCenterHull>,
+    splittable: OnceLock<bool>,
     raw_vertices: Option<Arc<[[f32; 3]]>>,
 }
 
@@ -61,6 +62,7 @@ impl MeshGeometry {
             repair_statistics,
             convex_hull: OnceLock::new(),
             pre_center_hull: None,
+            splittable: OnceLock::new(),
             raw_vertices: None,
         }
     }
@@ -81,6 +83,7 @@ impl MeshGeometry {
             repair_statistics: self.repair_statistics.clone(),
             convex_hull: OnceLock::new(),
             pre_center_hull: None,
+            splittable: OnceLock::new(),
             raw_vertices: self.raw_vertices.clone(),
         }
     }
@@ -114,12 +117,14 @@ impl MeshGeometry {
     pub(in crate::project::domain) fn vertices_mut(&mut self) -> &mut [Point3d] {
         self.convex_hull = OnceLock::new();
         self.pre_center_hull = None;
+        self.splittable = OnceLock::new();
         &mut self.vertices
     }
 
     /// `TriangleMesh::scale` on the shared float vertices. The cached hull is deliberately
     /// left unchanged: a sharer without an own hull keeps it until its conversion visit.
     pub(in crate::project::domain) fn scale(&mut self, factor: f32) {
+        self.splittable = OnceLock::new();
         for vertex in &mut self.vertices {
             *vertex = Point3d::new(
                 f64::from(vertex.x as f32 * factor),
@@ -131,6 +136,14 @@ impl MeshGeometry {
 
     pub(super) fn repair_statistics(&self) -> &MeshStatistics {
         &self.repair_statistics
+    }
+
+    /// `ModelVolume::is_splittable` (`Model.cpp:2703-2710`): a second disconnected patch in the
+    /// triangle topology, cached until triangle or vertex geometry is replaced.
+    pub(super) fn is_splittable(&self) -> bool {
+        *self.splittable.get_or_init(|| {
+            crate::mesh_slicer::has_second_patch(&self.triangles, self.vertices.len())
+        })
     }
 
     /// `TriangleMesh::convex_hull_3d` of the float hull input; none for a flat or non-finite mesh.

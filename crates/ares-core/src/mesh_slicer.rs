@@ -11,6 +11,7 @@ mod intersection;
 mod slabs;
 mod slicing_mode;
 mod topology;
+mod vertex_face;
 
 pub(crate) use chaining::{
     ChainedLayer, LoopedLayer, chain_lines_by_triangle_connectivity, make_loops,
@@ -21,7 +22,8 @@ pub(crate) use intersection::{
 };
 pub(crate) use slabs::{slice_bottom_slabs, slice_mesh_slabs};
 pub(crate) use slicing_mode::{SlicingMode, apply_slicing_mode};
-pub(crate) use topology::{MeshTopology, has_second_patch, index_mesh_edges};
+pub(crate) use topology::{MeshTopology, index_mesh_edges};
+pub(crate) use vertex_face::{has_second_patch, opposite_face_neighbors};
 
 #[derive(Clone, Copy)]
 struct MeshPlaneInput<'a> {
