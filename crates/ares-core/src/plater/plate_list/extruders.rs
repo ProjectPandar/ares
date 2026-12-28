@@ -1,14 +1,15 @@
 //! A plate's filaments and the instances it holds whole (`PartPlate.cpp` at v2.5.0-beta
-//! `345efec64`): `get_extruders(conside_custom_gcode, config, config)` (`:3075-3250`) with
+//! `345efec64`): `get_extruders(conside_custom_gcode, config, config)` (`:3075-3245`),
+//! `get_extruders_under_cli(conside_custom_gcode, full_config)` (`:3247-3417`),
 //! `ModelVolume::get_extruders` (`Model.cpp:2690-2740`), and `contain_instance_totally` /
 //! `contain_any_instance_totally` (`PartPlate.cpp:4494-4521`) over `check_outside` (`outside.rs`).
 
 use super::{InstanceKey, OutsideInputs, PlateList};
 use crate::gcode_processor::CustomGCodeType;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::{
-    expand_mixed_filaments, has_any_mixed_filament,
+    config::DynamicPrintConfig, expand_mixed_filaments, has_any_mixed_filament,
 };
-use crate::{ProjectObject, ProjectVolume, ProjectVolumeType, SliceError};
+use crate::{Project, ProjectObject, ProjectVolume, ProjectVolumeType, SliceError};
 
 /// `ModelVolume::get_extruders`: the painted filaments, then the volume's own one.
 pub(crate) fn volume_extruders(object: &ProjectObject, volume: &ProjectVolume) -> Vec<i32> {
@@ -73,56 +74,60 @@ impl PlateList {
         Ok(false)
     }
 
-    /// `get_extruders(custom_gcode, config, config)`: the 1-based filaments the plate's objects,
-    /// their supports and, with `custom_gcode` (`conside_custom_gcode`), its tool changes use,
-    /// mixed slots expanded.
+    /// `get_extruders(custom_gcode, config, config)` (`PartPlate.cpp:3076-3245`): the 1-based
+    /// filaments of objects wholly inside the plate, their supports and, with `custom_gcode`
+    /// (`conside_custom_gcode`), its tool changes, mixed slots expanded.
     pub(in crate::plater) fn plate_extruders(
         &self,
         index: usize,
         inputs: OutsideInputs<'_>,
         custom_gcode: bool,
     ) -> Result<Vec<i32>, SliceError> {
-        self.collect_plate_extruders(index, inputs, custom_gcode, false)
+        let (project, config, _) = inputs;
+        if project.objects().is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut objects = Vec::new();
+        for object_index in 0..project.objects().len() {
+            if self.contains_any_totally(index, object_index, inputs)? {
+                objects.push(object_index);
+            }
+        }
+        Ok(self.collect_extruders(index, (project, config), &objects, custom_gcode))
     }
 
-    /// `PartPlate::get_extruders_under_cli` (`PartPlate.cpp:3247-3355`): inspects printable
-    /// instances registered on `index` without requiring them to sit totally inside the bed.
+    /// `get_extruders_under_cli(custom_gcode, full_config)` (`PartPlate.cpp:3247-3417`): walks
+    /// `obj_to_instance_set`, skips unprintable instances, and counts printable instances even
+    /// when partially or wholly outside the plate.
     pub(in crate::plater) fn plate_extruders_under_cli(
         &self,
         index: usize,
-        inputs: OutsideInputs<'_>,
+        (project, config): (&Project, &DynamicPrintConfig),
         custom_gcode: bool,
-    ) -> Result<Vec<i32>, SliceError> {
-        self.collect_plate_extruders(index, inputs, custom_gcode, true)
-    }
-
-    fn has_printable_instance(
-        &self,
-        index: usize,
-        object_index: usize,
-        object: &ProjectObject,
-    ) -> bool {
-        self.plates[index].instances.iter().any(|&(obj, inst)| {
-            obj == object_index
-                && object
+    ) -> Vec<i32> {
+        let objects: Vec<usize> = self.plates[index]
+            .instances
+            .iter()
+            .filter_map(|&(object_index, instance_index)| {
+                let instance = project
+                    .objects()
+                    .get(object_index)?
                     .instances()
-                    .get(inst)
-                    .is_some_and(crate::ProjectInstance::printable)
-        })
+                    .get(instance_index)?;
+                instance.printable().then_some(object_index)
+            })
+            .collect();
+        self.collect_extruders(index, (project, config), &objects, custom_gcode)
     }
 
-    fn collect_plate_extruders(
+    fn collect_extruders(
         &self,
         index: usize,
-        inputs: OutsideInputs<'_>,
+        (project, config): (&Project, &DynamicPrintConfig),
+        objects: &[usize],
         custom_gcode: bool,
-        cli_mode: bool,
-    ) -> Result<Vec<i32>, SliceError> {
-        let (project, config, _) = inputs;
+    ) -> Vec<i32> {
         let mut extruders = Vec::new();
-        if project.objects().is_empty() {
-            return Ok(extruders);
-        }
         let global = |key: &str| config.option(key).int() as i32;
         let (mut outer_wall, mut inner_wall) = (
             global("outer_wall_filament_id"),
@@ -144,15 +149,8 @@ impl PlateList {
             id => id,
         };
         let support = config.option("enable_support").bool() || global("raft_layers") > 0;
-        for (object_index, object) in project.objects().iter().enumerate() {
-            let include = if cli_mode {
-                self.has_printable_instance(index, object_index, object)
-            } else {
-                self.contains_any_totally(index, object_index, inputs)?
-            };
-            if !include {
-                continue;
-            }
+        for &object_index in objects {
+            let object = &project.objects()[object_index];
             for volume in object.volumes() {
                 extruders.extend(volume_extruders(object, volume));
             }
@@ -237,6 +235,6 @@ impl PlateList {
                 .map(|id| id as i32 + 1)
                 .collect();
         }
-        Ok(extruders)
+        extruders
     }
 }

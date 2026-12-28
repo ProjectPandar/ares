@@ -201,6 +201,7 @@ pub(super) fn export(
             max_triangle_count: args.mtcpp.unwrap_or_default(),
             export_slicedata: export_slicedata.as_deref(),
             load_slicedata: load_slicedata.as_deref(),
+            export_statistics: args.export_statistics,
         },
         &targets,
         downward_report,
@@ -243,7 +244,7 @@ pub(super) fn export(
             upward,
         ),
         (selection, context, completed, overrides),
-        |id, bytes, plate| {
+        |id, bytes, statistics, plate| {
             super::archive::publish_plate(
                 (
                     args.outputdir.as_deref(),
@@ -252,6 +253,10 @@ pub(super) fn export(
                 ),
                 (id, bytes, plate),
                 (no_check, strict_mode),
+            )?;
+            crate::statistics::write_batch_plate_bytes(
+                (args.outputdir.as_deref(), id, statistics, plate),
+                &mut cache_failure.borrow_mut(),
             )?;
             crate::slice_cache::export_plate(
                 (

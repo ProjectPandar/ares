@@ -62,6 +62,10 @@ pub(super) fn plate_gcode_checksum_name(plate: u32) -> String {
     format!("Metadata/plate_{plate}.gcode.md5")
 }
 
+pub(super) fn plate_statistics_name(plate: u32) -> String {
+    format!("Metadata/plate_{plate}.statistics.json")
+}
+
 // Native rewrites these saved sliced members while exporting the selected plate.
 pub(super) fn is_saved_sliced_member(path: &str, plate: u32) -> bool {
     matches!(path, "Metadata/_rels/model_settings.config.rels")
@@ -69,6 +73,7 @@ pub(super) fn is_saved_sliced_member(path: &str, plate: u32) -> bool {
             plate_json_name(plate),
             plate_gcode_name(plate),
             plate_gcode_checksum_name(plate),
+            plate_statistics_name(plate),
         ]
         .iter()
         .any(|name| name == path)

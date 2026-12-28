@@ -98,22 +98,7 @@ pub(super) async fn run(
     }
     repetitions::admit(args, &output)?;
     if args.repair == Some(true) {
-        let repair_error = |error| {
-            slice_error_to_failure(
-                error,
-                &output,
-                #[cfg(target_os = "linux")]
-                0,
-            )
-        };
-        for model in &mut models {
-            if let ares_core::CliModel::Stl(stl) = model {
-                stl.repair_volume().map_err(repair_error)?;
-            }
-        }
-        if let Some(imported) = imported.as_mut() {
-            imported.repair_volume().map_err(repair_error)?;
-        }
+        inputs::repair_models(&mut models, &mut imported, &output)?;
     }
     let mut sliced_plate = SlicedPlate::default();
     let validation_warnings = context::ValidationWarnings::new();
