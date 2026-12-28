@@ -14,7 +14,9 @@ use crate::tokens::mode_token;
 const CHUNK: usize = 500;
 
 pub fn find_probe() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("ARES_CONFIG_RULES_PROBE") {
+    if let Some(path) = std::env::var_os("ARES_CONFIG_RULES_PROBE")
+        && !path.is_empty()
+    {
         return Some(PathBuf::from(path));
     }
     let candidate =
