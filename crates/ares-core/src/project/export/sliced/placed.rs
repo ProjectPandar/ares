@@ -125,10 +125,9 @@ pub(super) fn place_model(
         members,
         object_ids,
         arranged: project.cli_plate_placement == CliPlatePlacement::Arranged,
-        reload_offset: if project.cli_arranged_plate_reload {
-            reloaded_plate_object_offset(project.plates().len() as u32)
-        } else {
-            0
-        },
+        reload_offset: project.cli_arrange_retry_ids
+            + reloaded_plate_object_offset(
+                project.cli_arranged_plate_reloads * project.plates().len() as u32,
+            ),
     }
 }
