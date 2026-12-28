@@ -34,7 +34,7 @@ impl SkirtPlan {
             return Ok(None);
         }
         let per_object = print.skirt_type == crate::ProcessSkirtType::PerObject;
-        let skirt_emitting = generate_skirt && loops_count > 0;
+        let skirt_emitting = generate_skirt;
         let items = occupied::items(
             traversal,
             support,
@@ -142,7 +142,8 @@ impl SkirtPlan {
                 .iter()
                 .any(|group| group.members.len() > 1)
         {
-            return Err(SliceError::InvalidInput(
+            return Err(super::super::slicing_error(
+                traversal,
                 "Per-object skirts cannot fit between the objects in By object print sequence.\n\nMove the objects farther apart, reduce brim/skirt size, switch Skirt type to Combined, or switch Print sequence to By layer."
                     .to_owned(),
             ));

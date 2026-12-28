@@ -39,8 +39,11 @@ impl InstanceTour {
         {
             entries.sort_unstable_by_key(|entry| (entry.source.object_index, entry.instance.copy));
         }
+        let mut first = true;
         for mut entry in entries {
             entry.sublayer = Some(group.sublayer(entry.source.object_index, component));
+            entry.sublayer_start = first;
+            first = false;
             let island_count = entry
                 .body
                 .as_ref()
