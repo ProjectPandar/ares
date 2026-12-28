@@ -89,7 +89,7 @@ fn run(
             .arg("--load-filaments")
             .arg(filament);
     }
-    let output = cmd.output().unwrap();
+    let output = crate::runner::native_command::output(&mut cmd);
     let after = snapshot(&cwd);
     let files = after
         .into_iter()

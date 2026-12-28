@@ -151,11 +151,11 @@ fn exercise(label: &str, empty_inherits: bool) {
         serde_json::to_vec_pretty(&native_argv).unwrap(),
     )
     .unwrap();
-    let native = Command::new(&native_bin)
-        .args(&native_argv)
-        .current_dir(&root)
-        .output()
-        .unwrap();
+    let native = crate::runner::native_command::output(
+        Command::new(&native_bin)
+            .args(&native_argv)
+            .current_dir(&root),
+    );
     channels(&root, "native", &native);
     let native_report = fs::read(native_dir.join("result.json")).unwrap();
     let native_json: Value = serde_json::from_slice(&native_report).unwrap();

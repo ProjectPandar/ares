@@ -65,11 +65,8 @@ struct Outcome {
 
 fn run(bin: &Path, cwd: &Path, args: &[String]) -> Outcome {
     fs::create_dir_all(cwd.join("out")).unwrap();
-    let output = Command::new(bin)
-        .current_dir(cwd)
-        .args(args)
-        .output()
-        .unwrap();
+    let output =
+        crate::runner::native_command::output(Command::new(bin).current_dir(cwd).args(args));
     let mut files = Files::new();
     fn walk(root: &Path, dir: &Path, files: &mut Files) {
         for entry in fs::read_dir(dir).unwrap() {

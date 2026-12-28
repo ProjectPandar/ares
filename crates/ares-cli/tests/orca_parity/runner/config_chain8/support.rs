@@ -54,11 +54,8 @@ fn apply_edits(document: &mut Value, edits: &[(&str, Value)]) {
 
 fn run(bin: &Path, cwd: &Path, argv: &[&str]) -> Outcome {
     fs::create_dir_all(cwd.join("out")).unwrap();
-    let output = Command::new(bin)
-        .current_dir(cwd)
-        .args(argv)
-        .output()
-        .unwrap();
+    let output =
+        crate::runner::native_command::output(Command::new(bin).current_dir(cwd).args(argv));
     let mut out: Vec<String> = fs::read_dir(cwd.join("out"))
         .unwrap()
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())

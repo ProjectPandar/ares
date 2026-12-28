@@ -352,11 +352,8 @@ fn plate_mode_variant(project: &[u8], mode: &str) -> Vec<u8> {
 }
 
 fn slice(bin: &Path, cwd: &Path, producer: &str) -> String {
-    let output = Command::new(bin)
-        .args(ARGV)
-        .current_dir(cwd)
-        .output()
-        .unwrap();
+    let output =
+        crate::runner::native_command::output(Command::new(bin).args(ARGV).current_dir(cwd));
     fs::write(cwd.join(format!("{producer}.stdout")), &output.stdout).unwrap();
     fs::write(cwd.join(format!("{producer}.stderr")), &output.stderr).unwrap();
     assert!(

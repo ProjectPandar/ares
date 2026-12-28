@@ -54,21 +54,21 @@ fn run_native(runner: &OrcaRunner, root: &std::path::Path, project: &[u8]) -> Ru
     );
     let finish = fifo_case::start_progress_capture(fifo.clone());
     let appdir = orca_job_appdir::job_appdir(cwd.join("app"));
-    let output = Command::new(runner.bin())
-        .current_dir(&cwd)
-        .env("ORCA_JOB_APPDIR", &appdir)
-        .env("ORCA_250_JOB_APPDIR", &appdir)
-        .args([
-            "--slice",
-            "0",
-            "--outputdir",
-            "out",
-            "--pipe",
-            "progress.fifo",
-        ])
-        .arg(&input)
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(runner.bin())
+            .current_dir(&cwd)
+            .env("ORCA_JOB_APPDIR", &appdir)
+            .env("ORCA_250_JOB_APPDIR", &appdir)
+            .args([
+                "--slice",
+                "0",
+                "--outputdir",
+                "out",
+                "--pipe",
+                "progress.fifo",
+            ])
+            .arg(&input),
+    );
     let progress = finish();
     fs::write(cwd.join("progress.ndjson"), &progress).unwrap();
     finish_run(output, &out, &progress)

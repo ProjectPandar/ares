@@ -110,13 +110,13 @@ fn export_model_settings(bin: &Path, root: &Path, label: &str, input: &[u8]) -> 
     let cwd = root.join(label);
     fs::create_dir_all(&cwd).unwrap();
     fs::write(cwd.join("input.3mf"), input).unwrap();
-    let output = std::process::Command::new(bin)
-        .current_dir(&cwd)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args(["--arrange", "0", "--export-3mf", "out.3mf", "input.3mf"])
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        std::process::Command::new(bin)
+            .current_dir(&cwd)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(["--arrange", "0", "--export-3mf", "out.3mf", "input.3mf"]),
+    );
     assert!(
         output.status.success(),
         "{bin:?} failed in {cwd:?}: {}",

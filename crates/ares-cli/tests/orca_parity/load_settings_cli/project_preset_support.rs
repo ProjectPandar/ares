@@ -54,18 +54,18 @@ pub fn run(
         _ => PathBuf::from(env!("CARGO_BIN_EXE_ares")),
     };
     let appdir = root.join("app");
-    let output = Command::new(bin)
-        .current_dir(&cwd)
-        .env("TMPDIR", root.join("tmp"))
-        .env("ORCA_250_JOB_APPDIR", &appdir)
-        .env("ORCA_JOB_APPDIR", &appdir)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .env_remove("LD_LIBRARY_PATH")
-        .args(args)
-        .arg(input)
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(&cwd)
+            .env("TMPDIR", root.join("tmp"))
+            .env("ORCA_250_JOB_APPDIR", &appdir)
+            .env("ORCA_JOB_APPDIR", &appdir)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .env_remove("LD_LIBRARY_PATH")
+            .args(args)
+            .arg(input),
+    );
     fs::write(cwd.join("exit"), format!("{:?}\n", output.status.code())).unwrap();
     fs::write(cwd.join("stdout"), &output.stdout).unwrap();
     fs::write(cwd.join("stderr"), &output.stderr).unwrap();

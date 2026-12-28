@@ -29,14 +29,14 @@ fn run(bin: &Path, root: &Path, engine: &str, args: &[OsString]) -> Outcome {
     fs::create_dir_all(&cwd).unwrap();
     fs::create_dir_all(&tmp).unwrap();
     let appdir = crate::orca_job_appdir::job_appdir(work.join("app"));
-    let output = Command::new(bin)
-        .current_dir(&cwd)
-        .env("TMPDIR", tmp)
-        .env("ORCA_250_JOB_APPDIR", &appdir)
-        .env("ORCA_JOB_APPDIR", &appdir)
-        .args(args)
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(&cwd)
+            .env("TMPDIR", tmp)
+            .env("ORCA_250_JOB_APPDIR", &appdir)
+            .env("ORCA_JOB_APPDIR", &appdir)
+            .args(args),
+    );
     let result = fs::read(cwd.join("result.json"))
         .ok()
         .map(|bytes| result_comparison_bytes(&bytes).to_vec());

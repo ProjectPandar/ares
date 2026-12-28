@@ -130,12 +130,12 @@ fn collect_out(work: &Path) -> BTreeMap<String, Vec<u8>> {
 fn run_slice(binary: &Path, root: &Path, lane: &str, input: &Path, slice: &str) -> Outcome {
     let work = root.join(lane);
     fs::create_dir_all(work.join("out")).unwrap();
-    let output = Command::new(binary)
-        .current_dir(&work)
-        .args(["--debug", "0", "--slice", slice, "--outputdir", "out"])
-        .arg(input)
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(binary)
+            .current_dir(&work)
+            .args(["--debug", "0", "--slice", slice, "--outputdir", "out"])
+            .arg(input),
+    );
     Outcome {
         code: output.status.code(),
         stdout: output.stdout,
@@ -195,13 +195,13 @@ fn verify_slice(
 fn run_export(binary: &Path, root: &Path, lane: &str, input: &Path, args: &[&str]) -> Outcome {
     let work = root.join(lane);
     fs::create_dir_all(work.join("out")).unwrap();
-    let output = Command::new(binary)
-        .current_dir(&work)
-        .args(["--debug", "0"])
-        .args(args)
-        .arg(input)
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(binary)
+            .current_dir(&work)
+            .args(["--debug", "0"])
+            .args(args)
+            .arg(input),
+    );
     let result = fs::read(work.join("result.json")).ok();
     Outcome {
         code: output.status.code(),
@@ -267,26 +267,26 @@ fn run_stl(binary: &Path, root: &Path, lane: &str) -> Outcome {
         work.join("machine.json").display(),
         process_path.display()
     );
-    let output = Command::new(binary)
-        .current_dir(&work)
-        .args([
-            "--debug",
-            "0",
-            "--slice",
-            "0",
-            "--arrange",
-            "0",
-            "--outputdir",
-            "out",
-        ])
-        .args(["--load-settings", &settings])
-        .args([
-            "--load-filaments",
-            work.join("filament.json").to_str().unwrap(),
-        ])
-        .arg(work.join("cube10.stl"))
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(binary)
+            .current_dir(&work)
+            .args([
+                "--debug",
+                "0",
+                "--slice",
+                "0",
+                "--arrange",
+                "0",
+                "--outputdir",
+                "out",
+            ])
+            .args(["--load-settings", &settings])
+            .args([
+                "--load-filaments",
+                work.join("filament.json").to_str().unwrap(),
+            ])
+            .arg(work.join("cube10.stl")),
+    );
     Outcome {
         code: output.status.code(),
         stdout: output.stdout,

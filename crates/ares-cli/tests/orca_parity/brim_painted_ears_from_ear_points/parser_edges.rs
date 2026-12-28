@@ -130,16 +130,15 @@ fn non_numeric_version_header_fails_load_like_native() {
     fs::create_dir(&native_out).unwrap();
     fs::create_dir(&ares_out).unwrap();
 
-    let native_status = Command::new(runner.bin())
-        .args([
+    let native_status = crate::runner::native_command::output(
+        Command::new(runner.bin()).current_dir(&directory).args([
             "--slice",
             "0",
             "--outputdir",
             native_out.to_str().unwrap(),
             path.to_str().unwrap(),
-        ])
-        .output()
-        .unwrap();
+        ]),
+    );
     assert_eq!(
         native_status.status.code(),
         Some(250),

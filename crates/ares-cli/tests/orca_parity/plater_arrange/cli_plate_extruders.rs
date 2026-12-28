@@ -84,14 +84,14 @@ fn compare_slice_gcode(runner: &OrcaRunner, case: &str, project: &Path, extra_ar
     let native_dir = root.join("native");
     let ares_dir = root.join("ares");
     let run_one = |bin: &Path, dir: &Path| {
-        Command::new(bin)
-            .current_dir(dir)
-            .args(extra_args)
-            .arg("--outputdir")
-            .arg(dir)
-            .arg(project)
-            .output()
-            .unwrap()
+        crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(dir)
+                .args(extra_args)
+                .arg("--outputdir")
+                .arg(dir)
+                .arg(project),
+        )
     };
     let native = run_one(runner.bin(), &native_dir);
     let ares = run_one(Path::new(env!("CARGO_BIN_EXE_ares")), &ares_dir);

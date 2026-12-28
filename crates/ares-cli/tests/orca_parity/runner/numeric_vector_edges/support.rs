@@ -99,11 +99,11 @@ pub(super) fn compare_preset_slice(
         } else {
             Path::new(env!("CARGO_BIN_EXE_ares"))
         };
-        let output = Command::new(bin)
-            .current_dir(dir)
-            .args(preset_args(SLICE_0, with_filaments))
-            .output()
-            .unwrap();
+        let output = crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(dir)
+                .args(preset_args(SLICE_0, with_filaments)),
+        );
         assert_eq!(output.status.code(), Some(0), "{label} {dir:?}");
     }
     let read = |dir: &Path| {
@@ -133,11 +133,7 @@ pub(super) fn compare_cli_filament_map(
     args.extend_from_slice(route);
     args.push("input.3mf");
     let run = |dir: &Path, bin: &Path| {
-        Command::new(bin)
-            .current_dir(dir)
-            .args(&args)
-            .output()
-            .unwrap()
+        crate::runner::native_command::output(Command::new(bin).current_dir(dir).args(&args))
     };
     let native = run(&native_dir, runner.bin());
     let ares = run(&ares_dir, Path::new(env!("CARGO_BIN_EXE_ares")));
@@ -208,11 +204,11 @@ pub(super) fn check_native_abort_refusal(
         mutate_preset(dir, edits);
     }
     let args = preset_args(route, true);
-    let native = Command::new(runner.bin())
-        .current_dir(&native_dir)
-        .args(&args)
-        .output()
-        .unwrap();
+    let native = crate::runner::native_command::output(
+        Command::new(runner.bin())
+            .current_dir(&native_dir)
+            .args(&args),
+    );
     assert!(!native.status.success(), "{label} {native_dir:?}");
     assert!(
         String::from_utf8_lossy(&native.stderr).contains("Serializing NaN"),

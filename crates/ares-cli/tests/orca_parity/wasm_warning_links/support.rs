@@ -202,12 +202,9 @@ pub(super) fn native_outcome(path: &Path, plate: u32) -> Option<NativeOutcome> {
     if let Some(cpu) = allowed_cpu() {
         command.env("ORCA_REPLAY_CPU", cpu);
     }
-    let output = command
-        .arg("--slice")
-        .arg(plate.to_string())
-        .arg(path)
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        command.arg("--slice").arg(plate.to_string()).arg(path),
+    );
     let log = std::fs::read_to_string(cwd.join("00000.log")).unwrap_or_default();
     let validation = log
         .lines()

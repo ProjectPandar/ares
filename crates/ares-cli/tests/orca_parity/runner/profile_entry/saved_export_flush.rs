@@ -78,14 +78,14 @@ fn compare(case: &str, archive: &[u8], slots: usize, supplied: Option<Value>) {
         let tmp = work.join("tmp");
         fs::create_dir(&tmp).unwrap();
         let appdir = crate::orca_job_appdir::job_appdir(work.join("app"));
-        let output = Command::new(bin)
-            .current_dir(&work)
-            .env("TMPDIR", tmp)
-            .env("ORCA_250_JOB_APPDIR", &appdir)
-            .env("ORCA_JOB_APPDIR", &appdir)
-            .args(args)
-            .output()
-            .unwrap();
+        let output = crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(&work)
+                .env("TMPDIR", tmp)
+                .env("ORCA_250_JOB_APPDIR", &appdir)
+                .env("ORCA_JOB_APPDIR", &appdir)
+                .args(args),
+        );
         fs::write(work.join("stdout"), output.stdout).unwrap();
         fs::write(work.join("stderr"), output.stderr).unwrap();
         assert_eq!(output.status.code(), Some(0), "{work:?}");

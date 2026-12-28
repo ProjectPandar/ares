@@ -137,14 +137,14 @@ impl Fixtures {
         let run_one = |bin: &Path, lane: &str| {
             let cwd = self.root.join("run").join(label).join(lane);
             fs::create_dir_all(cwd.join("out")).unwrap();
-            let output = Command::new(bin)
-                .current_dir(&cwd)
-                .env("ORCA_JOB_APPDIR", &self.job)
-                .env("ORCA_250_JOB_APPDIR", &self.job)
-                .args(&owned)
-                .args(inputs)
-                .output()
-                .unwrap();
+            let output = crate::runner::native_command::output(
+                Command::new(bin)
+                    .current_dir(&cwd)
+                    .env("ORCA_JOB_APPDIR", &self.job)
+                    .env("ORCA_250_JOB_APPDIR", &self.job)
+                    .args(&owned)
+                    .args(inputs),
+            );
             let input = inputs.first().copied().unwrap_or_else(|| Path::new(""));
             (observation(&cwd, (&self.root, input), &output), cwd)
         };

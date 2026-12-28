@@ -113,12 +113,8 @@ fn native_warnings(fixture: &str) -> Option<NativeWarnings> {
     if let Some(cpu) = allowed_cpu() {
         command.env("ORCA_REPLAY_CPU", cpu);
     }
-    let output = command
-        .arg("--slice")
-        .arg("1")
-        .arg(&project)
-        .output()
-        .unwrap();
+    let output =
+        crate::runner::native_command::output(command.arg("--slice").arg("1").arg(&project));
     assert!(
         matches!(output.status.code(), Some(0 | 156)),
         "Native slice failed for {fixture}: {:?}\nstdout: {}\nstderr: {}\nartifacts: {:?}",

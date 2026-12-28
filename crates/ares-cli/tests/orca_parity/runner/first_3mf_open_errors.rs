@@ -179,16 +179,16 @@ fn observe_default_debug(
 ) -> (Option<i32>, Vec<String>, Vec<(String, String)>) {
     let cwd = root.join("run").join(fixture).join(route).join(lane);
     fs::create_dir_all(cwd.join("out")).unwrap();
-    let output = Command::new(bin)
-        .current_dir(&cwd)
-        .env("ORCA_JOB_APPDIR", job)
-        .env("ORCA_250_JOB_APPDIR", job)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args(args)
-        .arg(input)
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(&cwd)
+            .env("ORCA_JOB_APPDIR", job)
+            .env("ORCA_250_JOB_APPDIR", job)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(args)
+            .arg(input),
+    );
     let log = fs::read_to_string(cwd.join("00000.log")).unwrap_or_default();
     let lines = normalize_bytes(log.as_bytes(), &cwd, input, root)
         .lines()
@@ -246,16 +246,16 @@ pub(crate) fn observe_inputs(
     let input = inputs.first().copied().unwrap_or_else(|| Path::new(""));
     let cwd = root.join("run").join(fixture).join(route).join(lane);
     fs::create_dir_all(cwd.join("out")).unwrap();
-    let output = Command::new(bin)
-        .current_dir(&cwd)
-        .env("ORCA_JOB_APPDIR", job)
-        .env("ORCA_250_JOB_APPDIR", job)
-        .arg("--debug")
-        .arg("0")
-        .args(args)
-        .args(inputs)
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(&cwd)
+            .env("ORCA_JOB_APPDIR", job)
+            .env("ORCA_250_JOB_APPDIR", job)
+            .arg("--debug")
+            .arg("0")
+            .args(args)
+            .args(inputs),
+    );
     observation(&cwd, (root, input), &output)
 }
 

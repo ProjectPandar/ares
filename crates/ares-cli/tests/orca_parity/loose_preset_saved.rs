@@ -161,13 +161,13 @@ fn compare_route(label: &str, input: &[u8], preset: Option<(&str, &[u8])>, route
 
 fn run(bin: &Path, cwd: PathBuf, args: &[String]) -> PathBuf {
     fs::create_dir_all(cwd.join("out")).unwrap();
-    let output = Command::new(bin)
-        .current_dir(&cwd)
-        .args(args)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(&cwd)
+            .args(args)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY"),
+    );
     fs::write(cwd.join("exit"), format!("{:?}\n", output.status.code())).unwrap();
     fs::write(cwd.join("stdout"), &output.stdout).unwrap();
     fs::write(cwd.join("stderr"), &output.stderr).unwrap();

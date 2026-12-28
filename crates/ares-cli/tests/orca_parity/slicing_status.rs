@@ -66,14 +66,15 @@ fn native_statuses(name: &str, project: &[u8]) -> Option<Vec<Status>> {
     let input = directory.join("input.3mf");
     fs::write(&input, project).unwrap();
     let log = directory.join("orca.log");
-    let output = Command::new(bin)
-        .args(["--debug", "4", "--logfile"])
-        .arg(&log)
-        .args(["--slice", "1", "--outputdir"])
-        .arg(directory.join("native"))
-        .arg(&input)
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(&directory)
+            .args(["--debug", "4", "--logfile"])
+            .arg(&log)
+            .args(["--slice", "1", "--outputdir"])
+            .arg(directory.join("native"))
+            .arg(&input),
+    );
     fs::write(directory.join("native.stdout"), &output.stdout).unwrap();
     fs::write(directory.join("native.stderr"), &output.stderr).unwrap();
     assert!(

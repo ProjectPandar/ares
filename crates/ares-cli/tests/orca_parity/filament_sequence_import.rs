@@ -84,12 +84,13 @@ async fn optional_project_metadata_slices_like_native() {
         fs::create_dir(&folder).unwrap();
         let path = folder.join("input.3mf");
         fs::write(&path, &input).unwrap();
-        let output = Command::new(&bin)
-            .args(["--slice", "1", "--outputdir"])
-            .arg(&folder)
-            .arg(&path)
-            .output()
-            .unwrap();
+        let output = crate::runner::native_command::output(
+            Command::new(&bin)
+                .current_dir(&folder)
+                .args(["--slice", "1", "--outputdir"])
+                .arg(&folder)
+                .arg(&path),
+        );
         fs::write(folder.join("native.stdout"), &output.stdout).unwrap();
         fs::write(folder.join("native.stderr"), &output.stderr).unwrap();
         if name == "absent-project-settings" {

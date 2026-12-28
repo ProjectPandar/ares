@@ -19,11 +19,7 @@ const SAVED: &str = "tests/parity/orca_cli_ender3.3mf";
 
 fn run_cli(bin: &Path, cwd: &Path, argv: &[OsString]) -> std::process::Output {
     fs::create_dir_all(cwd.join("out")).unwrap();
-    Command::new(bin)
-        .current_dir(cwd)
-        .args(argv)
-        .output()
-        .unwrap()
+    crate::runner::native_command::output(Command::new(bin).current_dir(cwd).args(argv))
 }
 
 #[test]

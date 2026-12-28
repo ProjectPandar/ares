@@ -71,11 +71,13 @@ fn run(bin: &Path, root: &Path, case: &str, engine: &str, project: &[u8]) -> Out
     let cwd = root.join(case).join(engine);
     fs::create_dir_all(cwd.join("out")).unwrap();
     fs::write(cwd.join("input.3mf"), project).unwrap();
-    let output = Command::new(bin)
-        .current_dir(&cwd)
-        .args(["--slice", "1", "--outputdir", "out", "input.3mf"])
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(Command::new(bin).current_dir(&cwd).args([
+        "--slice",
+        "1",
+        "--outputdir",
+        "out",
+        "input.3mf",
+    ]));
     fs::write(cwd.join("stdout"), &output.stdout).unwrap();
     fs::write(cwd.join("stderr"), &output.stderr).unwrap();
     fs::write(cwd.join("argv"), b"--slice 1 --outputdir out input.3mf\n").unwrap();

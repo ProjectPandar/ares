@@ -166,7 +166,7 @@ fn run(root: &Path, side: &str, command: &mut Command) -> Output {
         serde_json::to_vec_pretty(&argv).unwrap(),
     )
     .unwrap();
-    let output = command.current_dir(root).output().unwrap();
+    let output = crate::runner::native_command::output(command.current_dir(root));
     fs::write(root.join(format!("{side}.stdout")), &output.stdout).unwrap();
     fs::write(root.join(format!("{side}.stderr")), &output.stderr).unwrap();
     fs::write(

@@ -77,14 +77,14 @@ fn run_engine(executable: &Path, row: &Row<'_>, base: &Path) -> (Output, PathBuf
     );
     argv.extend(row.extra.iter().map(|arg| (*arg).into()));
     argv.push(input.file_name().unwrap().into());
-    let output = Command::new(executable)
-        .current_dir(&cwd)
-        .env("ORCA_JOB_APPDIR", &appdir)
-        .env("ORCA_250_JOB_APPDIR", &appdir)
-        .env("TMPDIR", &tmpdir)
-        .args(argv)
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(executable)
+            .current_dir(&cwd)
+            .env("ORCA_JOB_APPDIR", &appdir)
+            .env("ORCA_250_JOB_APPDIR", &appdir)
+            .env("TMPDIR", &tmpdir)
+            .args(argv),
+    );
     (output, cwd)
 }
 

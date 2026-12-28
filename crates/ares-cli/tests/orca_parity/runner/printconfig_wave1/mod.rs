@@ -132,7 +132,7 @@ pub(super) fn run_both(
     let native_args = args_fn(&input, &native_out);
     let mut native_cmd = Command::new(runner.bin());
     native_cmd.args(&native_args).current_dir(&dir);
-    let native_output = native_cmd.output().unwrap();
+    let native_output = crate::runner::native_command::output(&mut native_cmd);
 
     let ares_args = args_fn(&input, &ares_out);
     let mut ares_cmd = Command::new(env!("CARGO_BIN_EXE_ares"));

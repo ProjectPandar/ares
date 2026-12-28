@@ -177,14 +177,14 @@ fn run(bin: &Path, root: &Path, engine: &str, argv: Vec<OsString>) -> Output {
     let tmp = work.join("tmp");
     fs::create_dir_all(&tmp).unwrap();
     let appdir = crate::orca_job_appdir::job_appdir(work.join("app"));
-    let output = Command::new(bin)
-        .current_dir(&cwd)
-        .env("TMPDIR", &tmp)
-        .env("ORCA_250_JOB_APPDIR", &appdir)
-        .env("ORCA_JOB_APPDIR", &appdir)
-        .args(&argv)
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(&cwd)
+            .env("TMPDIR", &tmp)
+            .env("ORCA_250_JOB_APPDIR", &appdir)
+            .env("ORCA_JOB_APPDIR", &appdir)
+            .args(&argv),
+    );
     fs::write(work.join("stdout"), &output.stdout).unwrap();
     fs::write(work.join("stderr"), &output.stderr).unwrap();
     output

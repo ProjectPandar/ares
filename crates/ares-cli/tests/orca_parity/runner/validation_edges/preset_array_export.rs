@@ -314,19 +314,19 @@ fn resave_with_native(
         )
         .unwrap();
     }
-    let output = Command::new(runner.bin())
-        .current_dir(&cwd)
-        .args([
-            "--load-settings",
-            "machine.json;process.json",
-            "--load-filaments",
-            "filament.json",
-            "--export-3mf",
-            "saved.3mf",
-        ])
-        .arg(stl_dir.join("cube10.stl"))
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(runner.bin())
+            .current_dir(&cwd)
+            .args([
+                "--load-settings",
+                "machine.json;process.json",
+                "--load-filaments",
+                "filament.json",
+                "--export-3mf",
+                "saved.3mf",
+            ])
+            .arg(stl_dir.join("cube10.stl")),
+    );
     if !output.status.success() {
         return None;
     }

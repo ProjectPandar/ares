@@ -216,7 +216,7 @@ fn run_bin(
         fs::write(&path, preset).unwrap();
         command.args(["--load-settings", "machine.json"]);
     }
-    let output = command.arg(&input_path).output().unwrap();
+    let output = crate::runner::native_command::output(command.arg(&input_path));
     assert_eq!(
         output.status.code(),
         Some(0),

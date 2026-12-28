@@ -151,17 +151,17 @@ fn two_tpu_and_mixed(project: &[u8]) -> Vec<u8> {
 fn run(binary: &Path, root: &Path, lane: &str, input: &Path, slice: &str) -> Outcome {
     let work = root.join(lane);
     fs::create_dir_all(work.join("out")).unwrap();
-    let output = Command::new(binary)
-        .current_dir(&work)
-        .arg("--debug")
-        .arg("0")
-        .arg("--slice")
-        .arg(slice)
-        .arg("--outputdir")
-        .arg("out")
-        .arg(input)
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(binary)
+            .current_dir(&work)
+            .arg("--debug")
+            .arg("0")
+            .arg("--slice")
+            .arg(slice)
+            .arg("--outputdir")
+            .arg("out")
+            .arg(input),
+    );
     let mut files = BTreeMap::new();
     for entry in fs::read_dir(work.join("out")).unwrap() {
         let path = entry.unwrap().path();

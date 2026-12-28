@@ -74,7 +74,7 @@ fn run_side(
         .env("ORCA_250_JOB_APPDIR", job)
         .args(args)
         .args(inputs);
-    let output = command.output().unwrap();
+    let output = crate::runner::native_command::output(&mut command);
     (
         output.status.code(),
         String::from_utf8_lossy(&output.stdout).into_owned(),

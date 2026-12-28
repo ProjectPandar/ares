@@ -184,12 +184,13 @@ fn expand_filament_arrays(cfg: &mut Map<String, Value>, count: usize) {
 
 fn slice_config_keys(bin: &Path, input: &Path, outdir: &Path) -> BTreeMap<String, String> {
     fs::create_dir_all(outdir).unwrap();
-    let output = Command::new(bin)
-        .args(["--slice", "1", "--outputdir"])
-        .arg(outdir)
-        .arg(input)
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(outdir)
+            .args(["--slice", "1", "--outputdir"])
+            .arg(outdir)
+            .arg(input),
+    );
     assert_eq!(
         output.status.code(),
         Some(0),

@@ -54,13 +54,13 @@ fn project_with(edits: &[(&str, Value)]) -> Vec<u8> {
 }
 
 fn run(bin: &Path, cwd: &Path, argv: &[&str]) -> std::process::Output {
-    Command::new(bin)
-        .current_dir(cwd)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args(argv)
-        .output()
-        .unwrap()
+    crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(cwd)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(argv),
+    )
 }
 
 fn assert_exit(native: &std::process::Output, ares: &std::process::Output, root: &Path) {
