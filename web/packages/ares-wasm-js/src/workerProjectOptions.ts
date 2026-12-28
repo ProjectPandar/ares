@@ -1,4 +1,5 @@
 import type { NozzleCountRequest } from "./nozzleCount.js";
+import { sessionFor } from "./platerEdit.js";
 import type { PlaterProjectOptionRequest } from "./purgeMode.js";
 import type { PlaterSession, PresetCatalog } from "./wasm/ares_wasm.js";
 import { catalogHandleFor } from "./workerCatalog.js";
@@ -21,7 +22,7 @@ export function handleProjectOption(
       return handleNozzleCount(request, sessions);
     case "platerFlushingVolumes": {
       const { sessionId, route } = request;
-      const session = sessions.get(sessionId)!;
+      const session = sessionFor(sessionId, sessions);
       const data =
         "overrides" in route
           ? session.flushingVolumes(JSON.stringify(route.overrides))

@@ -28,11 +28,13 @@ export class WorkerClient {
   readonly #worker: Worker;
   readonly #pending = new Map<number, Pending>();
   readonly #ready: Promise<void>;
+  readonly #onCrash: ((message: string) => void) | undefined;
   #nextId = 0;
   #crash: string | undefined;
 
   constructor({ worker, wasmUrl, jsRunnerUrl, onCrash }: AresSlicerOptions) {
     this.#worker = worker;
+    this.#onCrash = onCrash;
     worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
       // Statuses of a running request arrive before its response.
       if ("status" in data) {
@@ -40,10 +42,7 @@ export class WorkerClient {
         return;
       }
       if ("crash" in data) {
-        this.#crash = data.crash;
-        for (const pending of this.#pending.values()) pending.reject(new Error(data.crash));
-        this.#pending.clear();
-        onCrash?.(data.crash);
+        this.#failAll(data.crash, true);
         return;
       }
       const pending = this.#pending.get(data.id);
@@ -52,15 +51,22 @@ export class WorkerClient {
       else pending?.reject(new SliceFailureError(data.error, data.failure));
     };
     worker.onerror = (event) => {
-      const error = new Error(event.message || "Ares worker failed");
-      for (const pending of this.#pending.values()) pending.reject(error);
-      this.#pending.clear();
+      this.#failAll(event.message || "Ares worker failed", true);
     };
     this.#ready = this.send({
       kind: "init",
       wasmUrl: String(wasmUrl),
       jsRunnerUrl: jsRunnerUrl === undefined ? undefined : String(jsRunnerUrl),
     }).then(() => undefined);
+  }
+
+  #failAll(message: string, notifyCrash: boolean): void {
+    const first = this.#crash === undefined;
+    if (first) this.#crash = message;
+    const error = new Error(message);
+    for (const pending of this.#pending.values()) pending.reject(error);
+    this.#pending.clear();
+    if (notifyCrash && first) this.#onCrash?.(message);
   }
 
   ready(): Promise<void> {
@@ -87,11 +93,17 @@ export class WorkerClient {
     }
     return new Promise<T>((resolve, reject) => {
       this.#pending.set(id, { resolve: resolve as (value: unknown) => void, reject, onStatus });
-      this.#worker.postMessage(request, transfer);
+      try {
+        this.#worker.postMessage(request, transfer);
+      } catch (error) {
+        this.#pending.delete(id);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
     });
   }
 
   terminate(): void {
+    this.#failAll("Ares worker terminated", false);
     this.#worker.terminate();
   }
 }
