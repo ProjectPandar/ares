@@ -51,6 +51,8 @@ mod list_object_params;
 mod list_overflow;
 #[path = "cli_assemble/list_plate_params.rs"]
 mod list_plate_params;
+#[path = "cli_assemble/locked_plates.rs"]
+mod locked_plates;
 #[path = "cli_assemble/mixed_info.rs"]
 mod mixed_info;
 #[path = "cli_assemble/mixed_info_transforms.rs"]
