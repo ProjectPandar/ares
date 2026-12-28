@@ -21,6 +21,7 @@ pub(super) struct IndexedTriangleSet {
 const EPS: f32 = 0.015;
 type Strip = (usize, usize);
 
+#[derive(Clone, Copy)]
 pub(super) struct BranchExtrusion<'a> {
     pub(super) config: &'a TreeSettings,
     pub(super) slicing: &'a SlicingParameters,

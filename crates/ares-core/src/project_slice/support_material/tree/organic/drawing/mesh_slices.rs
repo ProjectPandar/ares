@@ -1,9 +1,9 @@
 //! Branch tube slicing, safety trimming and layer-range alignment.
 
+use super::super::super::model_volumes::{Fallible, Volumes};
 use super::super::{branch_mesh::IndexedTriangleSet, interface_placer::layer_z, layer_index};
-use super::{Branch, BranchSlices, Drawing, clipping, geometry_error};
+use super::{Branch, BranchSlices, Drawing, clipping};
 use crate::{
-    SliceError,
     geometry::{difference_polygons_paths, intersection_polygons_paths_with_safety_offset},
     mesh_slicer::{
         SlicingMode, apply_slicing_mode, chain_lines_by_triangle_connectivity, make_loops,
@@ -11,14 +11,14 @@ use crate::{
     },
 };
 
-impl Drawing<'_, '_> {
+impl<V: Volumes> Drawing<'_, V> {
     pub(super) fn slice_branch(
         &mut self,
         branch: &Branch,
         mesh: &mut IndexedTriangleSet,
         slice_z: &mut Vec<f32>,
         cancel: &crate::CancelToken,
-    ) -> Result<Option<BranchSlices>, SliceError> {
+    ) -> Result<Option<BranchSlices>, Fallible<V::Error>> {
         mesh.vertices.clear();
         mesh.indices.clear();
         let path: Vec<_> = branch.path.iter().map(|&node| self.element(node)).collect();
@@ -82,16 +82,14 @@ impl Drawing<'_, '_> {
             let collision = self
                 .volumes
                 .collision(0, begin + offset, true)
-                .map_err(geometry_error)?;
-            let clipped =
-                clipping::difference(loops.polygons(), collision, scale).map_err(geometry_error)?;
+                .map_err(Fallible::Volume)?;
+            let clipped = clipping::difference(loops.polygons(), collision, scale)?;
             let mut clipped = intersection_polygons_paths_with_safety_offset(
                 &clipped,
-                std::slice::from_ref(&self.volumes.bed_area),
-            )
-            .map_err(geometry_error)?;
-            if let Some(floor) = self.volumes.belt_floor.get(begin + offset) {
-                clipped = difference_polygons_paths(&clipped, floor).map_err(geometry_error)?;
+                std::slice::from_ref(self.volumes.bed_area()),
+            )?;
+            if let Some(floor) = self.volumes.belt_floor().get(begin + offset) {
+                clipped = difference_polygons_paths(&clipped, floor)?;
             }
             clipping::remove_small(&mut clipped, scale);
             polygons.push(clipped);
@@ -109,7 +107,7 @@ impl Drawing<'_, '_> {
         };
         if branch.has_root {
             self.root_contacts(branch, &mut slices, leading != 0)
-                .map_err(geometry_error)?;
+                .map_err(Fallible::Volume)?;
         }
         Ok(Some(slices))
     }

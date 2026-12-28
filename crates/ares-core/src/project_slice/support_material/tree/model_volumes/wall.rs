@@ -15,8 +15,7 @@ impl TreeModelVolumes<'_> {
         if layer == 0 {
             return self.collision(original_radius, layer, minimum_xy);
         }
-        let minimum_xy = minimum_xy && self.settings.xy_distance > self.settings.xy_min_distance;
-        let radius = self.radii.ceil(original_radius, true);
+        let (radius, minimum_xy) = self.wall_key(original_radius, minimum_xy);
         if self.wall_cache(minimum_xy).area(radius, layer).is_none() {
             self.calculate_wall_restrictions(radius, layer)?;
         }
@@ -24,6 +23,26 @@ impl TreeModelVolumes<'_> {
             .wall_cache(minimum_xy)
             .area(radius, layer)
             .expect("wall calculation inserted every requested layer"))
+    }
+
+    pub(super) fn cached_wall_restriction(
+        &self,
+        original_radius: Coord,
+        layer: usize,
+        minimum_xy: bool,
+    ) -> Option<&[Polygon]> {
+        if layer == 0 {
+            return self.cached_collision(original_radius, layer, minimum_xy);
+        }
+        let (radius, minimum_xy) = self.wall_key(original_radius, minimum_xy);
+        self.wall_cache(minimum_xy).area(radius, layer)
+    }
+
+    fn wall_key(&self, original_radius: Coord, minimum_xy: bool) -> (Coord, bool) {
+        (
+            self.radii.ceil(original_radius, true),
+            minimum_xy && self.settings.xy_distance > self.settings.xy_min_distance,
+        )
     }
 
     fn wall_cache(&self, minimum_xy: bool) -> &super::cache::RadiusLayerPolygonCache {

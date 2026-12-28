@@ -5,7 +5,7 @@ pub(super) mod raft_contact;
 
 use std::borrow::Cow;
 
-use super::super::model_volumes::{AvoidanceType, TreeModelVolumes};
+use super::super::model_volumes::{AvoidanceType, Volumes};
 use super::{
     TreeSettings,
     area_growth::{Expansion, safe_offset_inc},
@@ -21,13 +21,13 @@ pub(super) struct InitialAreas {
     pub(super) roofs: Vec<Polygon>,
 }
 
-pub(super) fn prepare_layer(
+pub(super) fn prepare_layer<V: Volumes>(
     raw_overhang: &[Polygon],
     layer_index: usize,
-    volumes: &mut TreeModelVolumes<'_>,
+    volumes: &mut V,
     config: &TreeSettings,
     scale: CoordinateScale,
-) -> Result<InitialAreas, ClipperError> {
+) -> Result<InitialAreas, V::Error> {
     let mesh = &config.mesh;
     let minimum_xy = config.xy_distance > config.xy_min_distance;
     let forbidden_raw = if config.support_rests_on_model {

@@ -136,7 +136,13 @@ pub(in crate::project_slice::support_material) fn generate(
         let mut graph = (0..layer_count)
             .map(|_| VecDeque::new())
             .collect::<Vec<_>>();
-        generation::generate(objects, &mut volumes, &mut interface, &mut graph).map_err(error)?;
+        generation::generate(
+            objects,
+            &mut volumes,
+            &mut interface,
+            &mut graph,
+            context.cancel_ref(),
+        )?;
         // `TreeSupport3D.cpp:3622`.
         context.set_status(60, format_args!("Generating support"), 0);
         context.check_canceled()?;
@@ -164,10 +170,10 @@ pub(in crate::project_slice::support_material) fn generate(
             &drawing::OrganicLayerContext {
                 config: &config,
                 slicing: input.slicing,
+                scale: input.scale,
             },
-            input.scale,
-        )
-        .map_err(error)?;
+            context.cancel_ref(),
+        )?;
         interfaces::generate(interface.roofs, input.counts, input.parameters, input.scale)
             .map_err(error)?;
     } else {
