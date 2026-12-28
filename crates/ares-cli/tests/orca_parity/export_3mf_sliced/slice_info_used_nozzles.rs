@@ -69,3 +69,8 @@ fn single_head_preserves_a_nonstandard_diameter() {
         1,
     );
 }
+
+#[test]
+fn manual_multi_nozzle_tpu_lists_its_assigned_nozzles() {
+    compare("bbl-type1-tower/h2c-0.8-right-tpu.3mf", 2);
+}
