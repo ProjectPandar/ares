@@ -13,8 +13,7 @@ import "./brimEars.css";
 
 /**
  * `GLGizmoBrimEars::on_render_input_window` (`GLGizmoBrimEars.cpp:704-834`): the radius,
- * max-angle and detection-radius sliders, Remove, the warning link and Done. Auto-generate is
- * added by the automatic-generation slice.
+ * max-angle and detection-radius sliders and number fields, Remove, the warning link and Done.
  */
 export function BrimEarsPanel({ onDone }: { onDone: () => void }) {
   const view = useBrimEars((state) => state.view);
@@ -23,6 +22,7 @@ export function BrimEarsPanel({ onDone }: { onDone: () => void }) {
   const invalid = view.invalidCount;
   const warning = `${invalid} invalid brim ear${invalid === 1 ? "" : "s"}`;
   const detectionMax = Math.max(0, view.detectionRadiusMax);
+  const detectionSliderMax = Math.trunc(detectionMax);
   return (
     <section className="popup brim-ears-panel" aria-label="Brim Ears">
       <header className="dialog-header">
@@ -69,7 +69,19 @@ export function BrimEarsPanel({ onDone }: { onDone: () => void }) {
             value={view.maxAngle}
             onInput={(event) => void setBrimEarMaxAngle(Number(event.currentTarget.value))}
           />
-          <span className="brim-ears-value">{view.maxAngle.toFixed(1)}</span>
+          <input
+            aria-label="Max angle value"
+            className="brim-ears-number"
+            type="number"
+            min={0}
+            max={180}
+            step={0.05}
+            value={Number(view.maxAngle.toFixed(2))}
+            onChange={(event) => {
+              const value = Number(event.target.value);
+              if (Number.isFinite(value) && value >= 0 && value <= 180) void setBrimEarMaxAngle(value);
+            }}
+          />
         </div>
         <div className="brim-ears-field">
           <label htmlFor="brim-ear-detection-radius">Detection radius</label>
@@ -77,12 +89,26 @@ export function BrimEarsPanel({ onDone }: { onDone: () => void }) {
             id="brim-ear-detection-radius"
             type="range"
             min={0}
-            max={detectionMax}
+            max={detectionSliderMax}
             step={0.1}
-            value={Math.min(view.detectionRadius, detectionMax)}
+            value={Math.min(view.detectionRadius, detectionSliderMax)}
             onInput={(event) => void setBrimEarDetectionRadius(Number(event.currentTarget.value))}
           />
-          <span className="brim-ears-value">{view.detectionRadius.toFixed(1)}</span>
+          <input
+            aria-label="Detection radius value"
+            className="brim-ears-number"
+            type="number"
+            min={0}
+            max={detectionMax}
+            step={0.05}
+            value={Number(view.detectionRadius.toFixed(2))}
+            onChange={(event) => {
+              const value = Number(event.target.value);
+              if (Number.isFinite(value) && value >= 0 && value <= detectionMax) {
+                void setBrimEarDetectionRadius(value);
+              }
+            }}
+          />
         </div>
         <div className="brim-ears-row">
           <span>Create</span>

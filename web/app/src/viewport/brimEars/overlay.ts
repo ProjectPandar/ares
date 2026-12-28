@@ -283,17 +283,43 @@ export class BrimEarsOverlay {
     return [local.x, local.y, local.z];
   }
 
+  #unobscured(instance: THREE.Object3D, local: THREE.Vector3): boolean {
+    const parts: THREE.Mesh[] = [];
+    instance.traverse((node) => {
+      if (node instanceof THREE.Mesh && node.userData.volumeType === "ModelPart") parts.push(node);
+    });
+    if (parts.length === 0) return true;
+    const world = local.clone().applyMatrix4(instance.matrixWorld);
+    this.#camera.updateMatrixWorld();
+    const toward = this.#camera.position.clone().sub(world);
+    const distance = toward.length();
+    if (distance === 0) return true;
+    const direction = toward.divideScalar(distance);
+    const origin = world.clone().addScaledVector(direction, 1e-4);
+    const raycaster = new THREE.Raycaster(origin, direction, 0, distance);
+    return raycaster.intersectObjects(parts, false).length === 0;
+  }
+
+  #visible(instance: THREE.Object3D, index: number): boolean {
+    const entry = this.#view?.entries[index];
+    if (!entry) return false;
+    const position = new THREE.Vector3(...entry.position);
+    if (this.#unobscured(instance, position)) return true;
+    return this.#unobscured(instance, position.clone().add(new THREE.Vector3(...entry.normal)));
+  }
+
   insideRectangle(rectangle: SelectionRectangle, index: number): boolean {
     const instance = this.#instanceGroup();
     const view = this.#view;
     if (!instance || !view) return false;
+    instance.updateWorldMatrix(true, true);
     const bounds = this.#container.getBoundingClientRect();
     const [x, y] = this.screen(new THREE.Vector3(...view.entries[index].position), instance, bounds);
     const left = Math.min(rectangle.x0, rectangle.x1) - bounds.left;
     const right = Math.max(rectangle.x0, rectangle.x1) - bounds.left;
     const top = Math.min(rectangle.y0, rectangle.y1) - bounds.top;
     const bottom = Math.max(rectangle.y0, rectangle.y1) - bounds.top;
-    return x >= left && x <= right && y >= top && y <= bottom;
+    return x >= left && x <= right && y >= top && y <= bottom && this.#visible(instance, index);
   }
 
   bounds(): DOMRect {
