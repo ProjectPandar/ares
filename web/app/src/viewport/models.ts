@@ -113,8 +113,8 @@ export function updateInstances(models: THREE.Group, scene: Scene): boolean {
   return true;
 }
 
-/** Color Painting's states: NONE, then filaments 1 to `EnforcerBlockerType::ExtruderMax` (16). */
-const PAINT_STATES = [...Array(17).keys()];
+/** Color Painting's states: NONE, then filaments 1 to `EnforcerBlockerType::ExtruderMax` (32). */
+const PAINT_STATES = [...Array(33).keys()];
 
 /**
  * Assigns each model mesh its geometry and material for the current selection and filament palette. A painted part
@@ -133,7 +133,7 @@ export function applySelectionMaterials(
     const selected = node.userData.objectId === objectId;
     const type = node.userData.volumeType as VolumeType;
     const filament = node.userData.filament as number;
-    const paint = type === "ModelPart" ? painted?.geometry(node) : undefined;
+    const paint = type === "ModelPart" ? painted?.geometry(node, "color") : undefined;
     const base = node.userData.baseGeometry as THREE.BufferGeometry;
     // The unpainted mesh stays for the press; its buffers are freed while the painting draws.
     if (paint && node.geometry === base) base.dispose();

@@ -9,6 +9,11 @@
     cursor: pointer;
     font-weight: 600;
   }
+  & .paint-notice {
+    margin: 8px 0;
+    color: var(--warning);
+    line-height: 1.35;
+  }
   & .paint-filaments,
   & .paint-tools,
   & .remap-filaments,

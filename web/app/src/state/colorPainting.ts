@@ -22,7 +22,12 @@ export async function paintPress({ object, volume, triangle, hit, erase }: Paint
   const { filament, tool } = useColorBrush.getState();
   takeSnapshot(erase ? "Remove painted color" : `Painted using: Filament ${filament - 1}`);
   try {
-    const layout = await plater.paintFacets(object, volume, { triangle, hit, tool, state: erase ? 0 : filament });
+    const layout = await plater.paintFacets(object, volume, "color", {
+      triangle,
+      hit,
+      tool,
+      state: erase ? 0 : filament,
+    });
     if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
   } catch (error) {
     if (useApp.getState().plater === plater) await discardSnapshot();
@@ -36,7 +41,7 @@ export async function eraseAllPaint(object: number) {
   if (!plater) return;
   takeSnapshot("Reset selection");
   try {
-    const layout = await plater.erasePaint(object);
+    const layout = await plater.erasePaint(object, "color");
     if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
   } catch (error) {
     if (useApp.getState().plater === plater) await discardSnapshot();

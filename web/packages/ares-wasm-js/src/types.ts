@@ -59,6 +59,15 @@ export interface FilamentTarget {
   volume?: number;
 }
 
+/** The four facet-painting channels (`GLGizmoPainterBase` subclasses). */
+export type PaintChannel = "color" | "support" | "seam" | "fuzzy";
+
+/** Each channel's painting timestamp, as `ModelVolume::paint_timestamp`. */
+export type PaintTimestamps = Record<PaintChannel, number>;
+
+/** Whether any model part of the object has painting on each channel. */
+export type PaintedChannels = Record<PaintChannel, boolean>;
+
 /** One whole model instance: `Scene.objects[object].instances[instance]`. */
 export type InstanceKey = readonly [number, number];
 
@@ -91,8 +100,8 @@ export interface SceneVolume {
   indexCount: number;
   /** `ModelVolume::is_splittable`: the mesh holds a second disconnected patch. */
   splittable: boolean;
-  /** The Color Painting's timestamp: 0 unpainted as loaded, and a new value each time the painting changes. */
-  paintTimestamp: number;
+  /** The painting's timestamp per channel: 0 unpainted as loaded, and a new value each time that channel changes. */
+  paintTimestamps: PaintTimestamps;
 }
 
 export interface SceneInstance {
@@ -114,8 +123,8 @@ export interface SceneObject {
   instances: SceneInstance[];
   /** Color Painting's used filaments: model part base filaments and painted ones (`update_used_filaments`). */
   usedFilaments: number[];
-  /** `ModelObject::is_mm_painted`: a model part has Color Painting. */
-  mmPainted: boolean;
+  /** `ModelObject::is_*_painted` per paint channel. */
+  painted: PaintedChannels;
   /** `ModelObject::is_cut`: valid cut information is attached. */
   isCut?: boolean;
 }
@@ -143,9 +152,9 @@ export interface PlaterLayout {
    */
   objects: (Pick<
     SceneObject,
-    "id" | "filament" | "instances" | "enableSupport" | "usedFilaments" | "mmPainted" | "options"
+    "id" | "filament" | "instances" | "enableSupport" | "usedFilaments" | "painted" | "options"
   > & {
-    volumes: Pick<SceneVolume, "id" | "filament" | "effectiveFilament" | "paintTimestamp">[];
+    volumes: Pick<SceneVolume, "id" | "filament" | "effectiveFilament" | "paintTimestamps">[];
   })[];
   plates: ScenePlate[];
   /** `[wipe_tower_x, wipe_tower_y]` of the project config: the prime tower position per plate. */

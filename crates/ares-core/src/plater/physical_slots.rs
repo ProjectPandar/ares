@@ -381,7 +381,10 @@ impl PlaterSession {
         for slot in self.filament_edits.values_mut().flatten() {
             *slot = change.assignment(*slot, 1);
         }
-        for paint in self.paint_edits.values_mut() {
+        for (key, paint) in &mut self.paint_edits {
+            if key.2 != crate::PaintChannel::Color {
+                continue;
+            }
             paint.remap_states(|state| {
                 u8::try_from(change.assignment(i32::from(state), 0)).unwrap_or_default()
             });
