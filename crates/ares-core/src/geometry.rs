@@ -184,7 +184,6 @@ const _: fn(&[ExPolygon]) -> Vec<usize> = chain_expolygons_order;
 const _: fn(Vec<ExPolygon>) -> Vec<ExPolygon> = chain_expolygons;
 const _: fn(&[Polygon], BoundingBox) -> Vec<Polygon> = clip_clipper_polygons_with_subject_bbox;
 const _: fn(&[ExPolygon], BoundingBox) -> Vec<Polygon> = clip_clipper_expolygons_with_subject_bbox;
-const _: fn(&crate::Point2dList) -> CoordinateScale = CoordinateScale::from_printable_area;
 const _: fn(CoordinateScale) -> f64 = CoordinateScale::factor;
 const _: fn(CoordinateScale, f64) -> Option<Coord> = CoordinateScale::checked_scale;
 const _: fn(CoordinateScale, Coord) -> f64 = CoordinateScale::unscale;

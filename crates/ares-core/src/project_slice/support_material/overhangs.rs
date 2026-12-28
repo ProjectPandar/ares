@@ -11,8 +11,8 @@ use crate::geometry::{
 };
 use crate::{FloatOrPercent, ObjectOptions, ProcessSupportType};
 
-// These upstream globals are initialized before a printer can switch
-// SCALING_FACTOR from SCALING_FACTOR_INTERNAL to its large-bed value.
+// These upstream globals are initialized on the single 1e-6 scale
+// (SCALING_FACTOR_INTERNAL; ARD-0130).
 pub(super) const LENGTH_THRESH_WELL_SUPPORTED: f64 = 6_000_000.0;
 const AREA_THRESH_WELL_SUPPORTED: f64 = LENGTH_THRESH_WELL_SUPPORTED * LENGTH_THRESH_WELL_SUPPORTED;
 
