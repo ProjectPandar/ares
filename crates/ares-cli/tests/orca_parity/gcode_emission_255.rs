@@ -2,9 +2,13 @@
 
 use std::{
     fs,
+    io::{Cursor, Read as _, Write as _},
     path::{Path, PathBuf},
     process::Command,
 };
+
+use serde_json::{Value, json};
+use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::runner::OrcaRunner;
 
@@ -15,9 +19,14 @@ fn fixture(rel: &str) -> PathBuf {
 }
 
 fn slice(binary: &Path, root: &Path, fixture_rel: &str, label: &str) -> String {
+    let bytes = fs::read(fixture(fixture_rel)).unwrap();
+    slice_bytes(binary, root, &bytes, label)
+}
+
+fn slice_bytes(binary: &Path, root: &Path, bytes: &[u8], label: &str) -> String {
     let dir = root.join(label);
     fs::create_dir_all(dir.join("in")).unwrap();
-    fs::copy(fixture(fixture_rel), dir.join("in/p.3mf")).unwrap();
+    fs::write(dir.join("in/p.3mf"), bytes).unwrap();
     fs::create_dir_all(dir.join("out")).unwrap();
     let output = Command::new(binary)
         .current_dir(&dir)
@@ -161,4 +170,198 @@ fn lifted_travel_descends_after_xy_at_the_target() {
     assert_eq!(without_estimate(&ares), without_estimate(&native));
     assert!(native.contains("G1 Z.6 F9000\nG1 X"));
     assert!(native.contains("\nG1 Z.2\n"));
+}
+
+#[test]
+fn overhang_speed_uses_the_geometric_layer_below() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::tempdir().unwrap();
+    let fixture_rel = "belt-placement/ir3-v2-single-part.3mf";
+    let native = slice(runner.bin(), root.path(), fixture_rel, "overhang-native");
+    let ares = slice(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        root.path(),
+        fixture_rel,
+        "overhang-ares",
+    );
+    let head = |gcode: &str| {
+        normalize(gcode)
+            .lines()
+            .take(120)
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    assert_eq!(head(&ares), head(&native));
+    assert!(native.contains("G1 F2700"));
+}
+
+fn mutate_settings(fixture_rel: &str, edits: &[(&str, Value)]) -> Vec<u8> {
+    let source = fs::read(fixture(fixture_rel)).unwrap();
+    let mut archive = ZipArchive::new(Cursor::new(source)).unwrap();
+    let mut out = Cursor::new(Vec::new());
+    {
+        let mut writer = ZipWriter::new(&mut out);
+        for index in 0..archive.len() {
+            let mut entry = archive.by_index(index).unwrap();
+            let name = entry.name().to_owned();
+            let mut data = Vec::new();
+            entry.read_to_end(&mut data).unwrap();
+            if name == "Metadata/project_settings.config" {
+                let mut settings: Value = serde_json::from_slice(&data).unwrap();
+                for (key, value) in edits {
+                    settings[*key] = value.clone();
+                }
+                data = serde_json::to_vec(&settings).unwrap();
+            }
+            writer
+                .start_file(name, SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(&data).unwrap();
+        }
+        writer.finish().unwrap();
+    }
+    out.into_inner()
+}
+
+fn filtered(gcode: &str, drop_prefixes: &[&str]) -> String {
+    normalize(gcode)
+        .lines()
+        .filter(|line| !drop_prefixes.iter().any(|prefix| line.starts_with(prefix)))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn staggered_inner_seams_hairpin_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::tempdir().unwrap();
+    let fixture_rel = "staggered-inner-seams/x1c-staggered-inner-seams.3mf";
+    let native = slice(runner.bin(), root.path(), fixture_rel, "seam-native");
+    let ares = slice(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        root.path(),
+        fixture_rel,
+        "seam-ares",
+    );
+    let body = |gcode: &str| filtered(gcode, &["M73", "; estimated", "; model printing"]);
+    assert_eq!(body(&ares), body(&native));
+}
+
+#[test]
+fn anycubic_klipper_pressure_advance_keeps_space_before_comment() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::tempdir().unwrap();
+    let fixture_rel = "imex-plate-routing/idex-copy-single-slot.3mf";
+    let native = slice(runner.bin(), root.path(), fixture_rel, "pa-native");
+    let ares = slice(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        root.path(),
+        fixture_rel,
+        "pa-ares",
+    );
+    let lines = |gcode: &str| {
+        gcode
+            .lines()
+            .filter(|line| line.starts_with("SET_PRESSURE_ADVANCE"))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(lines(&ares), lines(&native));
+    assert!(
+        native
+            .lines()
+            .any(|line| line.contains("EXTRUDER=extruder ; Override pressure advance value"))
+    );
+}
+
+#[test]
+fn by_object_travel_after_filament_change_keeps_lifted_height() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::tempdir().unwrap();
+    let fixture_rel = "sequential-fan-mover/small-seq-default.3mf";
+    let native = slice(runner.bin(), root.path(), fixture_rel, "seq-native");
+    let ares = slice(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        root.path(),
+        fixture_rel,
+        "seq-ares",
+    );
+    let body = |gcode: &str| {
+        filtered(
+            gcode,
+            &[
+                "M73",
+                "; estimated",
+                "; model printing",
+                "; small_support_perimeter_",
+            ],
+        )
+    };
+    assert_eq!(body(&ares), body(&native));
+}
+
+#[test]
+fn chamber_commands_require_printer_support() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::tempdir().unwrap();
+    let fixture_rel = "chamber-used-extruder/chamber-t1-equal.3mf";
+    let original = slice(runner.bin(), root.path(), fixture_rel, "chamber-on");
+    assert!(original.contains(";set chamber_temperature"));
+    let mutated = mutate_settings(fixture_rel, &[("support_chamber_temp_control", json!("0"))]);
+    let native = slice_bytes(runner.bin(), root.path(), &mutated, "chamber-native");
+    let ares = slice_bytes(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        root.path(),
+        &mutated,
+        "chamber-ares",
+    );
+    assert!(!native.contains(";set chamber_temperature"));
+    assert!(!ares.contains(";set chamber_temperature"));
+}
+
+#[test]
+fn zero_length_retraction_keeps_pending_restart_extra() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::tempdir().unwrap();
+    let mutated = mutate_settings(
+        "validation/bbl-toolchange-boundary.3mf",
+        &[
+            ("retraction_length", json!(["0"])),
+            ("retract_restart_extra", json!(["0.5"])),
+            ("retract_length_toolchange", json!(["0"])),
+            ("retract_restart_extra_toolchange", json!(["0.5"])),
+            ("disable_m73", json!("1")),
+            ("gcode_skip_config_block", json!("1")),
+        ],
+    );
+    let native = slice_bytes(runner.bin(), root.path(), &mutated, "restart-native");
+    let ares = slice_bytes(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        root.path(),
+        &mutated,
+        "restart-ares",
+    );
+    let body = |gcode: &str| {
+        filtered(
+            gcode,
+            &[
+                "; estimated",
+                "; model printing",
+                "; small_support_perimeter_",
+            ],
+        )
+    };
+    assert_eq!(body(&ares), body(&native));
 }
