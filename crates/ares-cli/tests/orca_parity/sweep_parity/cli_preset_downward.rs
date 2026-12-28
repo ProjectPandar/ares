@@ -7,6 +7,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use serde_json::{Value, json};
+
 use super::{compare_slice, temp_root};
 use crate::{
     case_support::cli_no_check::{inventory, run},
@@ -14,7 +16,7 @@ use crate::{
     runner::{OrcaRunner, repo_root},
 };
 
-fn profiles() -> PathBuf {
+pub(super) fn profiles() -> PathBuf {
     repo_root().join("OrcaSlicer/resources/profiles")
 }
 
@@ -49,11 +51,20 @@ fn assert_pair_parity(root: &Path, native: &std::process::Output, ares: &std::pr
         inventory(&native_out),
         "inventory at {root:?}"
     );
+    let (ares_result, native_result) =
+        (ares_out.join("result.json"), native_out.join("result.json"));
     assert_eq!(
-        result_comparison_bytes(&fs::read(ares_out.join("result.json")).unwrap()),
-        result_comparison_bytes(&fs::read(native_out.join("result.json")).unwrap()),
-        "result.json at {root:?}"
+        ares_result.exists(),
+        native_result.exists(),
+        "result.json existence at {root:?}"
     );
+    if ares_result.exists() {
+        assert_eq!(
+            result_comparison_bytes(&fs::read(ares_result).unwrap()),
+            result_comparison_bytes(&fs::read(native_result).unwrap()),
+            "result.json at {root:?}"
+        );
+    }
 }
 
 #[test]
@@ -148,4 +159,73 @@ fn downward_settings_valid_process_reports_zero_return_like_native() {
     let (native, ares) = run_pair(&runner, &root, &args, &input);
     assert_eq!(native.status.code(), Some(0));
     assert_pair_parity(&root, &native, &ares);
+}
+
+pub(super) const STOCK: &str = "tests/parity/adaptive-cubic-bodies/x1c-stock.3mf";
+
+pub(super) fn flat(root: &Path, name: &str, changes: Value) -> PathBuf {
+    let mut document = json!({
+        "type": "machine", "from": "system", "name": name,
+        "printable_area": ["0x0", "100x0", "100x100", "0x100"],
+        "printable_height": "120"
+    });
+    let fields = document.as_object_mut().unwrap();
+    for (key, value) in changes.as_object().unwrap() {
+        if value.is_null() {
+            fields.remove(key);
+        } else {
+            fields.insert(key.clone(), value.clone());
+        }
+    }
+    let path = root.join(format!("{name}.json"));
+    fs::write(&path, document.to_string()).unwrap();
+    path
+}
+
+pub(super) fn compare_case(
+    runner: &OrcaRunner,
+    label: &str,
+    prepare: impl FnOnce(&Path) -> (PathBuf, Vec<PathBuf>),
+) {
+    let root = temp_root(&format!("downward-{label}-"));
+    let (input, settings) = prepare(&root);
+    let list = settings
+        .iter()
+        .map(|path| path.to_str().unwrap())
+        .collect::<Vec<_>>()
+        .join(";");
+    let args: Vec<String> = [
+        "--debug",
+        "0",
+        "--outputdir",
+        "out",
+        "--downward-check",
+        "--downward-settings",
+        &list,
+        "--slice",
+        "1",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
+    let (native, ares) = run_pair(runner, &root, &args, &input);
+    assert_pair_parity(&root, &native, &ares);
+}
+
+pub(super) fn compare_settings(
+    runner: &OrcaRunner,
+    label: &str,
+    files: impl FnOnce(&Path) -> Vec<PathBuf>,
+) {
+    compare_case(runner, label, move |root| {
+        let input = root.join("input.3mf");
+        fs::copy(repo_root().join(STOCK), &input).unwrap();
+        (input, files(root))
+    });
+}
+
+pub(super) fn bad_json(root: &Path) -> PathBuf {
+    let path = root.join("bad.json");
+    fs::write(&path, r#"{"type": "machine", "from": "system", "#).unwrap();
+    path
 }
