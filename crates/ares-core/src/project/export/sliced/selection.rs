@@ -185,11 +185,25 @@ impl CliSavedSlicedProject<'_> {
         let mut stored_members = Vec::new();
         let mut mesh_resources = None;
         let placed = |project: &crate::Project| {
+            let existing: BTreeMap<u32, _> = export_project
+                .objects()
+                .iter()
+                .map(crate::ProjectObject::id)
+                .zip(std::mem::take(&mut model.objects))
+                .collect();
+            let mut kept = Vec::with_capacity(project.objects().len());
+            for object in project.objects() {
+                let Some(saved) = existing.get(&object.id()) else {
+                    return Err(invalid("arranged project has an unknown object"));
+                };
+                kept.push(saved.clone());
+            }
+            model.objects = kept;
+            export_project = project.copy_for_slice();
             let order: Vec<u32> = project
                 .objects()
                 .iter()
                 .map(crate::ProjectObject::id)
-                .filter(|id| export_project.objects().iter().any(|o| o.id() == *id))
                 .collect();
             stored_members = sort_objects(&mut export_project, &mut model, &order)?;
             mesh_resources = MeshResources::for_selection(&export_project);
