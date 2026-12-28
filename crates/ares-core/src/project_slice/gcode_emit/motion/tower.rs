@@ -38,6 +38,7 @@ pub(in crate::project_slice::gcode_emit) fn travel_to(
     point: [f32; 2],
     route: impl FnOnce(&EmitState) -> Result<Vec<[i64; 2]>, crate::SliceError>,
     geometry: LayerGeometry<'_>,
+    unretract_on_arrival: bool,
 ) -> Result<(), crate::SliceError> {
     state.use_external_mp_once = true;
     for [x, y] in route(state)? {
@@ -64,7 +65,9 @@ pub(in crate::project_slice::gcode_emit) fn travel_to(
         ),
     )?;
     travel::unlift(output, state);
-    travel::unretract(output, state);
+    if unretract_on_arrival {
+        travel::unretract(output, state);
+    }
     Ok(())
 }
 
@@ -116,10 +119,13 @@ pub(in crate::project_slice::gcode_emit) fn change_z(
     state: &mut EmitState,
     z: f64,
     comment: &str,
+    unretract_on_arrival: bool,
 ) {
     travel::plain_retract(output, state);
     writer_z(output, state, z, comment, false);
-    travel::unretract(output, state);
+    if unretract_on_arrival {
+        travel::unretract(output, state);
+    }
 }
 
 pub(in crate::project_slice::gcode_emit) fn restore_z(
