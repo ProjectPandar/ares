@@ -132,11 +132,12 @@ impl Project {
             }
             let mut identities = Vec::with_capacity(object.instances.len());
             for (i, instance) in object.instances.iter_mut().enumerate() {
-                // Every 3MF instance keeps the identifier it was saved with
-                // (`bbs_3mf.cpp:2498`, `Model.hpp:1437-1442`).
+                // Only the first plate record per object carries a loaded
+                // label (`bbs_3mf.cpp:5002`, applied at `:2498`); later
+                // instances use the merged model allocation.
                 let allocated = labels.add_instance();
                 let label = instance
-                    .saved_identify_id()
+                    .loaded_label_id()
                     .filter(|&id| id != 0)
                     .unwrap_or(allocated);
                 let identity = [object.id, i as u32, label];
