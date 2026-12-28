@@ -46,8 +46,14 @@ fn check_identity(identity: &ModelIdentity) -> Result<(), SliceError> {
     Ok(())
 }
 
+struct ParsedVersion<'a> {
+    core: (i32, i32, i32),
+    prerelease: Option<&'a str>,
+    metadata: Option<&'a str>,
+}
+
 // Semver.hpp::parse/to_string; deps_src/semver/semver.c::semver_parse_version.
-pub(crate) fn parse(value: &str) -> Option<String> {
+fn parse_parts(value: &str) -> Option<ParsedVersion<'_>> {
     if value.len() > 255
         || !value
             .bytes()
@@ -82,7 +88,20 @@ pub(crate) fn parse(value: &str) -> Option<String> {
     } else {
         parts[2]
     };
-    let mut result = format!("{}.{}.{}.{}", parts[0], parts[1], patch / 100, patch % 100);
+    Some(ParsedVersion {
+        core: (parts[0], parts[1], patch),
+        prerelease,
+        metadata,
+    })
+}
+
+pub(crate) fn parse(value: &str) -> Option<String> {
+    let ParsedVersion {
+        core: (major, minor, patch),
+        prerelease,
+        metadata,
+    } = parse_parts(value)?;
+    let mut result = format!("{major}.{minor}.{}.{}", patch / 100, patch % 100);
     if let Some(suffix) = prerelease {
         result.push('-');
         result.push_str(suffix);
@@ -94,31 +113,16 @@ pub(crate) fn parse(value: &str) -> Option<String> {
     Some(result)
 }
 
-/// Semver ordering for the legacy BBL wrapping-disable gate
-/// (`OrcaSlicer.cpp:1792`: `file_version < Semver(2, 2, 0)`).
+/// Semver ordering against a release `(major, minor, patch)`
+/// (`deps_src/semver/semver.c::semver_compare`; `OrcaSlicer.cpp:1781-1795`).
 pub(crate) fn older_than(value: &str, target: (i32, i32, i32)) -> bool {
-    let Some(normalized) = parse(value) else {
+    let Some(parsed) = parse_parts(value) else {
         return false;
     };
-    let number = normalized.split('+').next().unwrap_or(normalized.as_str());
-    let (core, prerelease) = match number.split_once('-') {
-        Some((core, _)) => (core, true),
-        None => (number, false),
-    };
-    let mut parts = core.split('.');
-    let parse_part = |part: Option<&str>| part.and_then(|value| value.parse::<i32>().ok());
-    let (Some(major), Some(minor), Some(patch)) = (
-        parse_part(parts.next()),
-        parse_part(parts.next()),
-        parse_part(parts.next()),
-    ) else {
-        return false;
-    };
-    (major, minor, patch) < target || ((major, minor, patch) == target && prerelease)
+    parsed.core < target || (parsed.core == target && parsed.prerelease.is_some())
 }
 
 fn major_minor(value: &str) -> Option<(i32, i32)> {
-    let normalized = parse(value)?;
-    let mut parts = normalized.split('.');
-    Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
+    let parsed = parse_parts(value)?;
+    Some((parsed.core.0, parsed.core.1))
 }

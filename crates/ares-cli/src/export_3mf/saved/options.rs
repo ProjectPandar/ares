@@ -17,7 +17,11 @@ pub(super) struct SavedContextOptions<'a> {
     pub(super) metadata: &'a [(String, String)],
     pub(super) no_check: bool,
     pub(super) strict: bool,
+    pub(super) allow_mix_temp: bool,
     pub(super) orient: bool,
+    pub(super) skip_objects: &'a [i32],
+    pub(super) repetitions: i32,
+    pub(super) ensure_on_bed: bool,
     pub(super) enable_timelapse: bool,
     pub(super) max_triangle_count: i32,
     pub(super) export_slicedata: Option<&'a Path>,
@@ -64,10 +68,14 @@ pub(super) fn apply_slice_options<'a>(
         .with_cli_allow_multicolor_oneplate(options.arrange.allow_multicolor_oneplate)
         .with_cli_manual_filament_check()
         .with_no_check(options.no_check)
+        .with_allow_mix_temp(options.allow_mix_temp)
         .with_cli_path_conflict_check()
         .with_cli_warning_admission(options.strict)
         .with_cli_align_to_y_axis(options.arrange.align_to_y_axis)
         .with_cli_orient(options.orient)
+        .with_cli_skip_objects(options.skip_objects)
+        .with_cli_repetitions(options.repetitions)
+        .with_cli_ensure_on_bed(options.ensure_on_bed)
         .with_cli_saved_transforms(options.transforms)
         .with_enable_timelapse(options.enable_timelapse)
         .with_model_metadata(options.metadata)

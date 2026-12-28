@@ -82,6 +82,9 @@ mod multi_second_routes;
 #[path = "obj_export_routes.rs"]
 mod obj_export_routes;
 #[cfg(target_os = "linux")]
+#[path = "object_options.rs"]
+mod object_options;
+#[cfg(target_os = "linux")]
 #[path = "option_matrix.rs"]
 mod option_matrix;
 #[cfg(target_os = "linux")]
@@ -96,6 +99,9 @@ mod plain_multi_support;
 #[cfg(target_os = "linux")]
 #[path = "plain_slice_routes.rs"]
 mod plain_slice_routes;
+#[cfg(target_os = "linux")]
+#[path = "plate_failures.rs"]
+mod plate_failures;
 #[cfg(target_os = "linux")]
 #[path = "route_regressions.rs"]
 mod route_regressions;

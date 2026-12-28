@@ -1,5 +1,7 @@
 use std::{fs, io::Write, path::Path};
 
+use ares_core::{SliceError, SlicedPlate};
+
 use crate::{CliFailure, diagnostics::DiagnosticLog};
 
 pub(super) fn destination(output: &Path, outputdir: Option<&Path>) -> std::path::PathBuf {
@@ -14,6 +16,26 @@ pub(super) fn destination(output: &Path, outputdir: Option<&Path>) -> std::path:
             path.into()
         },
     )
+}
+
+/// `OrcaSlicer.cpp:7141–7193`: log the plate's warnings, then leave its G-code beside the project.
+pub(super) fn publish_plate(
+    (directory, filename, log): (
+        Option<&Path>,
+        Option<&Result<String, String>>,
+        &mut DiagnosticLog,
+    ),
+    (id, gcode, report): (u32, &[u8], &SlicedPlate),
+    (no_check, strict): (bool, bool),
+) -> Result<(), SliceError> {
+    crate::failure::slicing::log_warnings((log, no_check, strict), (id, report));
+    let Some(directory) = directory else {
+        return Ok(());
+    };
+    let path = directory.join(format!("plate_{id}.gcode"));
+    let filename = filename.filter(|_| path.is_dir());
+    crate::gcode_file_sink::write_gcode(filename, &path, gcode, log)
+        .map_err(|error| crate::gcode_file_sink::export_error(error, id, report))
 }
 
 // bbs_3mf.cpp:6343–6355,6449–6466 stages the package beside its destination.

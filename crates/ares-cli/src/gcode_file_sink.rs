@@ -34,7 +34,6 @@ type PlateOpener<'a> = dyn Fn(&mut PathBuf) -> io::Result<(File, PathBuf)> + 'a;
 /// [`Self::commit`]; dropping without committing removes the staged file.
 pub(crate) struct AtomicFileSink<'a> {
     target: PathBuf,
-    prepare_parent: Option<&'a dyn Fn() -> io::Result<()>>,
     open_plate: Option<&'a PlateOpener<'a>>,
     state: SinkState,
     error_slot: Option<Rc<RefCell<Option<io::Error>>>>,
@@ -65,7 +64,6 @@ impl<'a> AtomicFileSink<'a> {
     pub(crate) fn new(target: PathBuf) -> Self {
         Self {
             target,
-            prepare_parent: None,
             open_plate: None,
             state: SinkState::Unopened,
             error_slot: None,
@@ -73,21 +71,15 @@ impl<'a> AtomicFileSink<'a> {
         }
     }
 
-    pub(crate) fn new_with_parent(
-        target: PathBuf,
-        error_slot: Option<Rc<RefCell<Option<io::Error>>>>,
-        prepare_parent: &'a dyn Fn() -> io::Result<()>,
-    ) -> Self {
-        let mut sink = Self::new(target);
-        sink.prepare_parent = Some(prepare_parent);
-        sink.error_slot = error_slot;
-        sink
-    }
-
     pub(crate) fn for_plate(target: PathBuf, open: &'a PlateOpener<'a>) -> Self {
         let mut sink = Self::new(target);
         sink.open_plate = Some(open);
         sink
+    }
+
+    pub(crate) fn with_error_slot(mut self, slot: Rc<RefCell<Option<io::Error>>>) -> Self {
+        self.error_slot = Some(slot);
+        self
     }
 
     pub(crate) fn take_error(&mut self) -> Option<io::Error> {
@@ -100,7 +92,6 @@ impl<'a> AtomicFileSink<'a> {
         }
         match std::mem::replace(&mut self.state, SinkState::Failed) {
             SinkState::Unopened => {
-                self.prepare_parent()?;
                 File::create(&self.target)?;
                 Ok(())
             }
@@ -136,10 +127,6 @@ impl<'a> AtomicFileSink<'a> {
         }
     }
 
-    fn prepare_parent(&self) -> io::Result<()> {
-        self.prepare_parent.map_or(Ok(()), |prepare| prepare())
-    }
-
     fn open_if_needed(&mut self) -> io::Result<()> {
         if !matches!(self.state, SinkState::Unopened) {
             return Ok(());
@@ -152,7 +139,6 @@ impl<'a> AtomicFileSink<'a> {
             };
             return Ok(());
         }
-        self.prepare_parent()?;
         let direct = match fs::symlink_metadata(&self.target) {
             Ok(meta) => !meta.is_file(),
             Err(_) => false,
@@ -307,16 +293,6 @@ pub(crate) fn write_gcode(
             Err(error) => Err(io::Error::other(error.to_string())),
         },
     }
-}
-
-pub(crate) fn write_loose_gcode(
-    filename: Option<&Result<String, String>>,
-    path: &Path,
-    bytes: &[u8],
-    (id, plate): (u32, &ares_core::SlicedPlate),
-    log: &mut crate::diagnostics::DiagnosticLog,
-) -> Result<(), SliceError> {
-    write_gcode(filename, path, bytes, log).map_err(|error| export_error(error, id, plate))
 }
 
 pub(crate) fn export_error(

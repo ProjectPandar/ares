@@ -122,9 +122,29 @@ pub(crate) fn check_direct(
     (plate_index, plate): (u32, &SlicedPlate),
     upward: &[String],
 ) -> Result<(), CliFailure> {
-    let mut pending = plate.warnings.as_slice();
-    while let Some((warning, remaining)) = pending.split_first() {
-        pending = remaining;
+    let Some(rejected) = log_warnings((diagnostics, no_check, strict), (plate_index, plate)) else {
+        return Ok(());
+    };
+    let failure = warning_failure(
+        #[cfg(target_os = "linux")]
+        output,
+        plate_index,
+        #[cfg(target_os = "linux")]
+        plate,
+        (&plate.warnings[rejected], false),
+    )
+    .with_upward_report(upward.to_vec());
+    #[cfg(target_os = "linux")]
+    let failure = failure.with_slicing_warnings(plate_index, plate.warnings[..=rejected].to_vec());
+    Err(failure)
+}
+
+/// Logs the plate's warnings up to the first one that rejects the export, and returns its index.
+pub(crate) fn log_warnings(
+    (diagnostics, no_check, strict): (&mut crate::diagnostics::DiagnosticLog, bool, bool),
+    (plate_index, plate): (u32, &SlicedPlate),
+) -> Option<usize> {
+    plate.warnings.iter().position(|warning| {
         match warning.level {
             WarningLevel::NonCritical => diagnostics.warning(format_args!(
                 "plate {plate_index}: found NON_CRITICAL slicing warnings: {}",
@@ -136,26 +156,8 @@ pub(crate) fn check_direct(
                 u8::from(no_check),
             )),
         }
-        if !warning.rejects_cli_export(no_check, strict) {
-            continue;
-        }
-        let failure = warning_failure(
-            #[cfg(target_os = "linux")]
-            output,
-            plate_index,
-            #[cfg(target_os = "linux")]
-            plate,
-            (warning, false),
-        )
-        .with_upward_report(upward.to_vec());
-        #[cfg(target_os = "linux")]
-        let failure = failure.with_slicing_warnings(
-            plate_index,
-            plate.warnings[..plate.warnings.len() - pending.len()].to_vec(),
-        );
-        return Err(failure);
-    }
-    Ok(())
+        warning.rejects_cli_export(no_check, strict)
+    })
 }
 
 pub(crate) fn selected_failure(
@@ -170,8 +172,8 @@ pub(crate) fn selected_failure(
     (filename, saved): (Option<&Result<String, String>>, bool),
 ) -> CliFailure {
     if directory.is_some_and(|directory| !directory.as_os_str().is_empty())
-        && matches!(error, SliceError::ToolpathOutsidePrintableArea { .. })
-        && let Some(write_error) = stage_retained_gcode(&error, filename, output, Some(diagnostics))
+        && let Some(write_error) =
+            super::plate::stage_retained_gcode(&error, filename, output, diagnostics)
     {
         error = write_error;
     }
@@ -185,11 +187,6 @@ pub(crate) fn selected_failure(
         #[cfg(target_os = "linux")]
         _report,
     ) {
-        return failure;
-    }
-    if directory.is_none_or(|directory| directory.as_os_str().is_empty())
-        && let Some(failure) = retained_without_gcode(&error, output)
-    {
         return failure;
     }
     #[cfg(target_os = "linux")]
@@ -208,84 +205,8 @@ pub(crate) fn selected_failure(
     failure
 }
 
-pub(crate) fn stage_retained_gcode(
-    error: &SliceError,
-    filename: Option<&Result<String, String>>,
-    output: &std::path::Path,
-    diagnostics: Option<&mut crate::diagnostics::DiagnosticLog>,
-) -> Option<SliceError> {
-    let SliceError::ToolpathOutsidePrintableArea {
-        gcode,
-        plate_index,
-        layer_height,
-        wall_loops,
-        sparse_infill_density,
-        ..
-    } = error
-    else {
-        return None;
-    };
-    let mut silent = crate::diagnostics::DiagnosticLog::silent();
-    let diagnostics = diagnostics.unwrap_or(&mut silent);
-    crate::gcode_file_sink::write_gcode(filename, output, gcode, diagnostics)
-        .err()
-        .map(|error| SliceError::Slicing {
-            message: error.to_string(),
-            plate_index: *plate_index,
-            layer_height: *layer_height,
-            wall_loops: *wall_loops,
-            sparse_infill_density: *sparse_infill_density,
-        })
-}
-
-pub(crate) fn retained_without_gcode(
-    error: &SliceError,
-    output: &std::path::Path,
-) -> Option<CliFailure> {
-    let SliceError::ToolpathOutsidePrintableArea {
-        #[cfg(target_os = "linux")]
-        plate_index,
-        #[cfg(target_os = "linux")]
-        layer_height,
-        #[cfg(target_os = "linux")]
-        wall_loops,
-        #[cfg(target_os = "linux")]
-        sparse_infill_density,
-        ..
-    } = error
-    else {
-        return None;
-    };
-    #[cfg(not(target_os = "linux"))]
-    let _ = output;
-    Some(CliFailure::Family(Box::new(FamilyFailure {
-        return_code: -102,
-        #[cfg(target_os = "linux")]
-        plate_index: *plate_index,
-        #[cfg(target_os = "linux")]
-        layer_height: *layer_height,
-        #[cfg(target_os = "linux")]
-        wall_loops: *wall_loops,
-        #[cfg(target_os = "linux")]
-        sparse_infill_density: *sparse_infill_density,
-        #[cfg(target_os = "linux")]
-        error_string: "Found G-code in unprintable area of multi-extruder printers after slicing. Please make sure the 3mf file can be successfully sliced in the latest Orca Slicer.".to_owned(),
-        upward_machines: Vec::new(),
-        downward_machines: Vec::new(),
-        #[cfg(target_os = "linux")]
-        warnings: Vec::new(),
-        #[cfg(target_os = "linux")]
-        plate_warning: None,
-        #[cfg(target_os = "linux")]
-        completed: Vec::new(),
-        stderr: String::new(),
-        #[cfg(target_os = "linux")]
-        output: output.to_owned(),
-    })))
-}
-
 #[cfg(target_os = "linux")]
-fn raw_validation_detail(error: &SliceError, no_check: bool) -> Option<String> {
+pub(super) fn raw_validation_detail(error: &SliceError, no_check: bool) -> Option<String> {
     if !no_check {
         return None;
     }
@@ -296,25 +217,6 @@ fn raw_validation_detail(error: &SliceError, no_check: bool) -> Option<String> {
         | SliceError::LayeredPrintCollision { message, .. } => Some(message.clone()),
         _ => None,
     }
-}
-
-pub(crate) fn all_plates_failure(
-    error: SliceError,
-    output: &std::path::Path,
-    #[cfg(target_os = "linux")] plate: u32,
-    _no_check: bool,
-) -> CliFailure {
-    #[cfg(target_os = "linux")]
-    let detail = raw_validation_detail(&error, _no_check);
-    let failure = super::slice_error_to_failure_staged(
-        error,
-        output,
-        #[cfg(target_os = "linux")]
-        plate,
-    );
-    #[cfg(target_os = "linux")]
-    let failure = failure.with_validation_detail(detail);
-    failure
 }
 
 pub(crate) fn path_conflict(
