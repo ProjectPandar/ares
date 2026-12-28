@@ -59,7 +59,6 @@ impl PlateList {
         Ok(self.plates[index].instances.contains(&key) && !self.outside(index, key, inputs)?)
     }
 
-    /// `contain_any_instance_totally`.
     pub(in crate::plater) fn contains_any_totally(
         &self,
         index: usize,
