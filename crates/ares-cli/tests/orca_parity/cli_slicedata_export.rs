@@ -66,7 +66,7 @@ fn slicedata_export_support_layers_match_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
-    let cases: [ExportCase; 6] = [
+    let cases: [ExportCase; 9] = [
         (
             "normal-support-compact",
             NORMAL_SUPPORT_FIXTURE,
@@ -103,6 +103,24 @@ fn slicedata_export_support_layers_match_native() {
             &[("raft_layers", "2")],
             &["--debug", "0"],
         ),
+        (
+            "belt-tree-hybrid-compact",
+            "tests/parity/belt-tree-support/hybrid-cantilever.3mf",
+            &[],
+            &["--debug", "0"],
+        ),
+        (
+            "belt-tree-slim-compact",
+            "tests/parity/belt-tree-support/slim-shelf.3mf",
+            &[],
+            &["--debug", "0"],
+        ),
+        (
+            "tower-support-smooth-raft-compact",
+            "tests/parity/support-continuity/raft28-type1-smooth-tower.3mf",
+            &[],
+            &["--debug", "0"],
+        ),
     ];
     for (name, fixture, edits, debug_args) in cases {
         let source_root = case_root(&format!("support-source-{name}"));
@@ -136,6 +154,47 @@ fn slicedata_export_support_layers_match_native() {
             &saved,
         );
     }
+}
+
+#[test]
+fn tree_support_raft_first_layer_is_not_dropped() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let fixture = "tests/parity/support-blocker-sliced/x1c-porch-support-enabled.3mf";
+    let root = case_root("tree-support-raft-first-layer");
+    let saved = save_project(&runner, &root, fixture);
+    let saved = with_settings(
+        &saved,
+        &[
+            ("enable_support", "1"),
+            ("support_type", "tree(auto)"),
+            ("support_style", "tree_slim"),
+            ("support_on_build_plate_only", "0"),
+            ("raft_layers", "3"),
+        ],
+    );
+    compare_saved_case(
+        &runner,
+        &Case {
+            name: "tree-support-raft-first-layer",
+            fixture,
+            args: &[
+                "--debug",
+                "0",
+                "--slice",
+                "0",
+                "--outputdir",
+                "out",
+                "saved.3mf",
+            ],
+            ares_prefix: &[],
+            exit: 0,
+            stderr: false,
+            prepare: &["out"],
+        },
+        &saved,
+    );
 }
 
 #[test]
