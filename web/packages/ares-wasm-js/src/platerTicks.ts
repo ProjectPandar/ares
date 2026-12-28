@@ -1,4 +1,4 @@
-import type { PlateSliderTicks, PlateTicks } from "./layerTicks.js";
+import type { PlateSliderTicks, PlateTicks, TickType } from "./layerTicks.js";
 import { PlaterPaintMethods } from "./platerPaint.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PlaterLayout } from "./types.js";
@@ -26,8 +26,8 @@ export class PlaterTicks extends PlaterPaintMethods {
    * Replaces that plate's custom G-codes with the slider's whole set, as its commit does
    * (`EVT_CUSTOMEVT_TICKSCHANGED`, Plater.cpp:8195-8215). Only that plate's slice result is dropped.
    */
-  async setPlateTicks(plate: number, ticks: PlateTicks): Promise<PlaterLayout> {
-    const edit = { op: "setPlateTicks", plate, ticks } as const;
+  async setPlateTicks(plate: number, ticks: PlateTicks, eventType?: TickType): Promise<PlaterLayout> {
+    const edit = { op: "setPlateTicks", plate, ticks, eventType } as const;
     return (await this.request({ kind: "platerEdit", sessionId: this.sessionId, edit })) as PlaterLayout;
   }
 }
