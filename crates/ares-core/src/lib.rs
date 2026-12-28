@@ -188,6 +188,7 @@ pub use profiles::{
     slice_with_profiles_processed_validated_with_custom_gcodes, slice_with_profiles_validated,
 };
 pub use project::is_bbl_family_3mf_input;
+pub use project::pretty_json_with_nlohmann_floats;
 pub use project::{
     AmfLoadError, AssembleExportRequest, CliAssembleExportRequest, CliModel, CliModelLoad,
     CliSavedSlicedProject, CliTransformTarget, CliUnsliced3mf, ConfigSubstitution, CustomGCodeInfo,

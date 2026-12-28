@@ -50,8 +50,9 @@ fn write_project_summary(project: &Project, sources: &[String]) -> Result<(), Cl
         "note": NOTE,
         "objects": objects,
     });
+    let bytes = ares_core::pretty_json_with_nlohmann_floats(&root, b"  ")?;
     let mut stdout = io::BufWriter::new(io::stdout().lock());
-    serde_json::to_writer_pretty(&mut stdout, &root)?;
+    stdout.write_all(&bytes)?;
     stdout.write_all(b"\n")?;
     stdout.flush()?;
     Ok(())
