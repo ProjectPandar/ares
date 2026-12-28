@@ -3,6 +3,23 @@ use crate::{
     positional_warnings::PositionalWarnings,
 };
 
+pub(super) fn write_success(
+    args: &DirectSliceArgs,
+    upward: &[String],
+    warnings: &mut PositionalWarnings,
+) {
+    #[cfg(not(target_os = "linux"))]
+    let _ = (args, upward, warnings);
+    #[cfg(target_os = "linux")]
+    crate::result_json::write_action_result(
+        &super::report_path(args),
+        (0, "Success."),
+        (0, args.strict_enabled()),
+        upward,
+        &warnings.take(),
+    );
+}
+
 #[cfg(target_os = "linux")]
 pub(super) fn write_deferred_slice_success(
     args: &DirectSliceArgs,

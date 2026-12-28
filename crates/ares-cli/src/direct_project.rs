@@ -192,13 +192,7 @@ pub(super) async fn run(
         && selection > 0
         && selection as usize > project.cli_plate_count()
     {
-        return Ok(SliceOutcome::new(
-            Vec::new(),
-            #[cfg(target_os = "linux")]
-            warnings.take(),
-            Vec::new(),
-            Vec::new(),
-        ));
+        return Ok(SliceOutcome::unreported(warnings));
     }
     let context = context
         .with_cli_manual_filament_check()
