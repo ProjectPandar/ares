@@ -44,14 +44,14 @@ impl PlaterSession {
         prepared: Prepared,
         current: Option<usize>,
         uncompatible: &[usize],
-        cli_config: Option<&DynamicPrintConfig>,
+        config: &DynamicPrintConfig,
     ) -> Result<(), SliceError> {
         let Prepared {
             mut selected,
             mut unprintable,
             mut locked,
         } = prepared;
-        if cli_config.is_none()
+        if !self.plates.is_command_line()
             && !selected.is_empty()
             && selected.iter().all(|(_, ap)| !ap.is_arranged())
         {
@@ -80,7 +80,10 @@ impl PlaterSession {
             self.plates.move_to_plate(ap, true);
             apply(self, *key, ap);
         }
-        self.rebuild_plates_after_arrangement(cli_config)?;
+        self.rebuild_plates_after_arrangement(
+            config,
+            self.plates.is_command_line() && current.is_none(),
+        )?;
         for &plate in uncompatible {
             self.plates.plates[plate].locked = false;
         }
@@ -91,7 +94,8 @@ impl PlaterSession {
     /// the objects sorted by their first instance's arrange order, then every plate reloaded.
     fn rebuild_plates_after_arrangement(
         &mut self,
-        cli_config: Option<&DynamicPrintConfig>,
+        config: &DynamicPrintConfig,
+        recycle: bool,
     ) -> Result<(), SliceError> {
         let order = |object: &crate::ProjectObject| {
             let first = object.instances()[0].instance_id();
@@ -110,8 +114,8 @@ impl PlaterSession {
         let ids: Vec<u32> = objects.into_iter().map(|(_, id)| id).collect();
         self.project.order_objects(&ids);
         self.plates
-            .reload_all_objects_for_arrangement(&mut self.project, cli_config)?;
-        if let Some(config) = cli_config {
+            .reload_all_objects_for_arrangement(&mut self.project, config)?;
+        if recycle {
             self.plates
                 .recycle_trailing_plates(&mut self.project, config)?;
         }

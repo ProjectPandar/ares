@@ -45,6 +45,7 @@ pub(crate) fn fit_slice_wipe_tower(
         return Ok(project);
     };
     let mut session = PlaterSession::with_project(Vec::new(), project);
+    session.mark_command_line();
     if let Some((x, y)) = session.fitted_positions(index, &config)? {
         session.project.apply_plater_edits(&PlaterEdits {
             wipe_tower: Some((x, y)),
@@ -64,12 +65,13 @@ pub(crate) fn cli_shrink_tower_bounds(
     let config = tower_config(&project, None)?;
     // OrcaSlicer.cpp:4303–4306: the enum alone does not enable smooth timelapse.
     let smooth_timelapse = enable_timelapse && config.option("timelapse_type").key() == "1";
-    let session = PlaterSession::from_source_with_grid(
+    let mut session = PlaterSession::from_source_with_grid(
         SessionInput::Bytes(Vec::new()),
         project,
         (width, depth),
         height,
     );
+    session.mark_command_line();
     let bounds = session.cli_tower_bounds(&config, bounds.iter().copied(), smooth_timelapse)?;
     Ok((session.project, bounds))
 }
