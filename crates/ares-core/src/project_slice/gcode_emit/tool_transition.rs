@@ -6,7 +6,7 @@ use crate::SliceError;
 mod change;
 pub(super) mod temperature;
 pub(super) use change::{
-    Context, bind_outgoing_nozzle_retraction, last_start_filament, sublayer, type1_config,
+    Context, bind_outgoing_nozzle_retraction, last_start_filament, type1_config,
 };
 
 pub(super) fn initial(
