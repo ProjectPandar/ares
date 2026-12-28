@@ -1,7 +1,10 @@
 mod backup_path;
 mod preset;
 mod refresh;
+mod reports;
 mod vendor;
+
+use reports::LoadingReports;
 
 use std::{cell::RefCell, ffi::OsString, fmt, fs, io::Write, path::Path};
 
@@ -30,7 +33,7 @@ pub(crate) struct DiagnosticLog {
     #[arg(skip)]
     startup_version_logged: bool,
     #[arg(skip)]
-    preset_files_reported: bool,
+    loading_reports: LoadingReports,
 }
 
 impl DiagnosticLog {
@@ -42,32 +45,19 @@ impl DiagnosticLog {
             bed_reduction_logged: false,
             embedded_settings_parse_error_logged: false,
             startup_version_logged: false,
-            preset_files_reported: false,
+            loading_reports: LoadingReports::Nothing,
         }
     }
 
     pub(crate) fn standard() -> Self {
         Self {
             debug: 1,
-            logfile: None,
-            file: RefCell::new(None),
-            bed_reduction_logged: false,
-            embedded_settings_parse_error_logged: false,
-            startup_version_logged: false,
-            preset_files_reported: false,
+            ..Self::silent()
         }
     }
 
     pub(crate) fn debug_level(&self) -> i32 {
         self.debug
-    }
-
-    pub(crate) fn preset_files_reported(&self) -> bool {
-        self.preset_files_reported
-    }
-
-    pub(crate) fn set_preset_files_reported(&mut self) {
-        self.preset_files_reported = true;
     }
 
     pub(crate) fn startup_version(&mut self) {

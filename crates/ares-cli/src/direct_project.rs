@@ -27,8 +27,13 @@ pub(super) async fn run(
     admission: &mut crate::first_3mf::Admission,
     pipe: &crate::progress_pipe::ProgressPipe,
 ) -> Result<SliceOutcome, CliFailure> {
+    let precheck = args.cli_precheck;
     crate::data_dir::ensure(args.datadir.as_deref());
-    let selection = guards::selection(args);
+    let selection = if precheck {
+        args.selection.unwrap_or(0)
+    } else {
+        guards::selection(args)
+    };
     let selected_plate = u32::try_from(selection).unwrap_or(0);
     let overrides = take_cli_config_overrides(args)?;
     let directory = args.outputdir.as_deref();
@@ -312,6 +317,14 @@ pub(super) async fn run(
                 streamed.map(|streamed| DirectOutcome::Streamed(streamed, sink))
             }
         }
+    };
+    let outcome = match outcome {
+        Err(SliceError::CliPrecheckComplete) if precheck => {
+            let mut log = diagnostics.borrow_mut();
+            std::mem::swap(&mut args.diagnostics, &mut *log);
+            return Ok(SliceOutcome::empty());
+        }
+        other => other,
     };
     #[cfg(target_os = "linux")]
     let report_only = matches!(&outcome, Ok(DirectOutcome::ReportOnly));

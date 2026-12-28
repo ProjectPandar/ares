@@ -2,6 +2,8 @@
 
 #[path = "cli_action_order/booleans.rs"]
 mod booleans;
+#[path = "cli_action_order/checks.rs"]
+mod checks;
 #[path = "cli_action_order/export_3mf.rs"]
 mod export_3mf;
 #[path = "cli_action_order/help.rs"]

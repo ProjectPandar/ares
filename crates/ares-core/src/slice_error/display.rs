@@ -147,6 +147,7 @@ impl fmt::Display for SliceError {
                 "Some filaments cannot be mapped to correct extruders for multi-extruder Printer.",
             ),
             Self::Canceled => f.write_str("Background processing has been canceled"),
+            Self::CliPrecheckComplete => f.write_str("CLI precheck complete"),
             Self::GcodePathConflict([first, second]) => {
                 write!(f, "Found gcode path conflicts between object {first} and {second}")
             }

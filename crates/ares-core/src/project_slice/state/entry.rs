@@ -7,7 +7,7 @@ use super::{
 
 pub(in crate::project_slice) fn prepare_project_source(
     source: super::super::ProjectSource<'_>,
-    (cli_manual_filament_check, reuse_shared): (bool, bool),
+    (cli_manual_filament_check, reuse_shared, cli_precheck): (bool, bool, bool),
     cancel: &crate::CancelToken,
     slicedata_load: super::super::slicedata::load::SliceDataAccess<'_>,
     bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
@@ -24,6 +24,7 @@ pub(in crate::project_slice) fn prepare_project_source(
         skip_fresh_stl: source.input.skip_fresh_stl(),
         skip_objects: source.input.skip_objects().to_vec(),
         sliced_count: source.input.sliced_count(),
+        cli_precheck,
         ..Default::default()
     };
     let overrides = source.overrides;

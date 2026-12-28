@@ -324,6 +324,9 @@ fn prepare_plates(
             project = crate::plater::fit_slice_wipe_tower(project, Some(plate), prep)?;
         }
     }
+    if context.cli_precheck_enabled() {
+        return Err(SliceError::CliPrecheckComplete);
+    }
     plates
         .into_iter()
         .map(|plate| {
@@ -340,6 +343,7 @@ fn prepare_plates(
                 skip_objects: context.cli_skip_objects.to_vec(),
                 sliced_count: (context.cli_repetitions > 1)
                     .then_some(context.cli_repetitions as u32),
+                cli_precheck: false,
                 ..Default::default()
             };
             let state = state::apply_plate(

@@ -34,6 +34,7 @@ pub(super) async fn run(
     pipe: &crate::progress_pipe::ProgressPipe,
     write_report: bool,
 ) -> Result<Option<SliceOutcome>, CliFailure> {
+    let precheck = args.cli_precheck;
     #[cfg(not(target_os = "linux"))]
     let _ = (pipe, write_report);
     let dir = args.outputdir.as_deref().unwrap_or_else(|| Path::new(""));
@@ -163,6 +164,9 @@ pub(super) async fn run(
                 )
                 .await
             };
+            if precheck && matches!(&processed, Err(SliceError::CliPrecheckComplete)) {
+                return Ok(None);
+            }
             validation_warnings.flush(&mut args.diagnostics);
             let processed = processed.map_err(|error| {
                 plates::slice_failure(
@@ -285,6 +289,9 @@ pub(super) async fn run(
                 )
                 .await
             };
+            if precheck && matches!(&processed, Err(SliceError::CliPrecheckComplete)) {
+                return Ok(None);
+            }
             validation_warnings.flush(&mut args.diagnostics);
             let processed = processed.map_err(|error| {
                 plates::slice_failure(
@@ -327,6 +334,9 @@ pub(super) async fn run(
             Vec::new()
         }
     };
+    if precheck {
+        return Ok(None);
+    }
     for plate in plates {
         plates::publish(
             (&args.inputs[0], &output),

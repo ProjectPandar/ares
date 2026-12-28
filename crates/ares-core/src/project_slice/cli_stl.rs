@@ -286,6 +286,9 @@ fn precheck(
             )?;
         }
     }
+    if context.cli_precheck_enabled() {
+        return Ok((Vec::new(), upward, None));
+    }
     let arranged_layout = if capture_layout && selection > 0 && project.plates().len() > 1 {
         Some(crate::project::export::ArrangedExportLayout {
             model: crate::project::export::placed_stl_model(&project, None, true)?,

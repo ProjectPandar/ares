@@ -14,6 +14,9 @@ impl DiagnosticLog {
         settings: &ares_core::CliPlatesSettings<'_>,
         (uptodate, resources): (bool, Option<&Path>),
     ) {
+        if self.loading_reported() {
+            return;
+        }
         use ares_core::CliPlatesSettings;
         match settings {
             CliPlatesSettings::Files {
@@ -51,6 +54,9 @@ impl DiagnosticLog {
         refresh: Option<&NativeRefreshPresets>,
         (settings, sources): (&[LoadSettingsFile<'_>], Option<&LoadedPresetSources>),
     ) {
+        if self.loading_reported() {
+            return;
+        }
         let (machine, process) =
             refresh.map_or((true, true), |refresh| refresh.missing_variant_config());
         let replaced = |kind: &str| {
@@ -87,6 +93,9 @@ impl DiagnosticLog {
         ),
         resources: Option<&Path>,
     ) {
+        if self.loading_reported() {
+            return;
+        }
         if let Some(source) = source {
             self.embedded_settings_type_errors(source.settings_type_errors());
         }

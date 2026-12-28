@@ -67,6 +67,10 @@ impl CliFailure {
         Self::project_export(destination, false, error.to_string())
     }
 
+    pub(crate) fn is_3mf_write_failure(&self) -> bool {
+        matches!(self, Self::Family(failure) if failure.return_code == -13)
+    }
+
     pub(crate) fn project_export(output: &Path, invalid_arguments: bool, detail: String) -> Self {
         let (return_code, message) = if invalid_arguments {
             (-2, "Invalid parameters to the slicer.")

@@ -189,7 +189,7 @@ fn cli_stl_export_rejects_deferred_actions_geometry_and_write_errors() {
         (
             &["--export-stls", "not-dir", "Valid.stl"][..],
             245,
-            "Failed exporting STL files.",
+            "Could not create output directory for STL export",
         ),
         (&["--export-stl", "Missing.stl"][..], 253, "No such file:"),
     ] {

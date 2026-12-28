@@ -32,6 +32,10 @@ pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
     } else {
         project
     };
+    if validation.cli_precheck {
+        let _ = project.select_plate(plate)?;
+        return Err(SliceError::CliPrecheckComplete);
+    }
     apply_plate(
         project.select_plate(plate)?,
         (selected_printer, slicedata_load),
@@ -55,4 +59,5 @@ pub(in crate::project_slice) struct PlateValidation {
     pub(in crate::project_slice) skip_fresh_stl: bool,
     pub(in crate::project_slice) skip_objects: Vec<i32>,
     pub(in crate::project_slice) sliced_count: Option<u32>,
+    pub(in crate::project_slice) cli_precheck: bool,
 }
