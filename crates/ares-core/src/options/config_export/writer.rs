@@ -26,9 +26,8 @@ pub(crate) fn write_config_block(
         views,
         raw_settings,
         plate_index,
-        (compat_temperatures, is_bbl),
+        (compat_temperatures, is_bbl, false),
         output,
-        false,
     )
 }
 
@@ -45,9 +44,8 @@ pub(crate) fn write_config_block_lenient(
         views,
         raw_settings,
         plate_index,
-        (compat_temperatures, is_bbl),
+        (compat_temperatures, is_bbl, true),
         output,
-        true,
     )
 }
 
@@ -65,9 +63,8 @@ fn write_config_block_inner(
     views: &ProjectConfigViews,
     raw_settings: (&ProjectSettingsRaw, ConfigComposer),
     plate_index: usize,
-    (compat_temperatures, is_bbl): (Option<(i32, i32)>, bool),
+    (compat_temperatures, is_bbl, lenient_matrix): (Option<(i32, i32)>, bool, bool),
     output: &mut Vec<u8>,
-    lenient_matrix: bool,
 ) -> Result<(), SliceError> {
     let scaled_flush = match scaled_flush_matrix(&views.full) {
         Ok(matrix) => matrix,
