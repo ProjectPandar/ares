@@ -154,6 +154,7 @@ pub(crate) fn build_plain_load(
         let mut object = Object {
             name: loaded_object.name().to_owned(),
             backup_id: None,
+            backup_id_floor: 0,
             creation_order: loaded_object.id(),
             instances,
             parts,

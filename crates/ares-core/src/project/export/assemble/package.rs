@@ -93,6 +93,7 @@ pub(super) fn build_objects(project: &Project) -> Result<Vec<geometry::Object>, 
             Ok(geometry::Object {
                 name: object.name().to_owned(),
                 backup_id: None,
+                backup_id_floor: 0,
                 creation_order: object.id(),
                 instances: object
                     .instances()
