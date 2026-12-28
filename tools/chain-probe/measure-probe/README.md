@@ -3,9 +3,11 @@
 Standalone driver around OrcaSlicer `src/libslic3r/Measure.cpp` and
 `src/libslic3r/Geometry/Circle.cpp` built by
 `tools/chain-probe/measure-probe.nix` (the OrcaSlicer source pin is defined
-only in that file). It compiles just those two upstream translation units and
-the probe's small `TriangleMesh` neighbour/normal shim with the release flags
-of the original build (`-std=c++17 -O3 -DNDEBUG`, clang, TBB, Eigen 5, Boost,
+only in that file). It compiles just those two upstream translation units plus
+neighbour/normal functions cut verbatim out of `src/libslic3r/TriangleMesh.cpp`
+and `src/libslic3r/MeshSplitImpl.hpp` by `measure-probe-cut.py` (which fails
+the build if its marker lines are missing) with the release flags of the
+original build (`-std=c++17 -O3 -DNDEBUG`, clang, TBB, Eigen 5, Boost,
 cereal), not the whole libslic3r.
 
 The probe prints exact double bit patterns (`0x%016llx`; floats `0x%08x`;

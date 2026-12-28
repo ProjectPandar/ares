@@ -49,8 +49,9 @@ pkgs.clangStdenv.mkDerivation ({
     $CXX $CXXFLAGS -c src/libslic3r/Measure.cpp -o Measure.o
     $CXX $CXXFLAGS -c src/libslic3r/Geometry/Circle.cpp -o Circle.o
     $CXX $CXXFLAGS -c ${./measure-probe.cpp} -o Probe.o
-    $CXX $CXXFLAGS -c ${./measure-probe-shim.cpp} -o Shim.o
-    $CXX -Wl,--gc-sections -o measure-probe Measure.o Circle.o Probe.o Shim.o -L${pkgs.onetbb}/lib -ltbb -pthread
+    ${pkgs.python312}/bin/python3 ${./measure-probe-cut.py} src/libslic3r/TriangleMesh.cpp src/libslic3r/MeshSplitImpl.hpp measure-probe-cut.cpp
+    $CXX $CXXFLAGS -I. -c measure-probe-cut.cpp -o Cut.o
+    $CXX -Wl,--gc-sections -o measure-probe Measure.o Circle.o Probe.o Cut.o -L${pkgs.onetbb}/lib -ltbb -pthread
     runHook postBuild
   '';
   doCheck = false;
