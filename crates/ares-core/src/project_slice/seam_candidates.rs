@@ -319,20 +319,18 @@ fn process_polygon(
             y: scale.unscale(point.y()) as f32,
             z,
         };
-        let index = start_index
-            + output.points[start_index..]
-                .iter()
-                .position(|candidate| candidate.position == position)
-                .expect("precise seam point is a candidate");
+        let mut index = None;
         for (offset, candidate) in output.points[start_index..].iter_mut().enumerate() {
-            if start_index + offset == index {
+            if candidate.position == position {
                 candidate.paint = PaintState::Enforced;
                 candidate.central_enforcer = true;
+                index = Some(start_index + offset);
             } else {
                 candidate.paint = PaintState::Blocked;
                 candidate.central_enforcer = false;
             }
         }
+        let index = index.expect("precise seam point is a candidate");
         PreciseSeamPoint { index, position }
     });
     output.perimeters.push(SeamPerimeter {
