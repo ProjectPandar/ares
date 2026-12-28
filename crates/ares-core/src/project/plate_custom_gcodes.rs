@@ -73,7 +73,9 @@ pub(crate) fn validate_for_slice(info: &CustomGCodeInfo) -> Result<(), SliceErro
             CustomGCodeType::ColorChange => {
                 item.extruder < 1 && info.mode != CustomGCodeMode::SingleExtruder
             }
-            CustomGCodeType::ToolChange => item.extruder < 1,
+            CustomGCodeType::ToolChange => {
+                item.extruder < 1 && info.mode != CustomGCodeMode::SingleExtruder
+            }
             _ => false,
         };
         if invalid {

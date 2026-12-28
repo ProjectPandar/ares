@@ -27,7 +27,6 @@ pub(super) enum Pass {
 #[derive(Clone)]
 pub(super) struct Entry {
     pub(super) sublayer: Option<Sublayer>,
-    pub(super) sublayer_start: bool,
     pub(super) volume_passes: Option<Vec<volume::Pass>>,
     pub(super) source: LayerToPrint,
     pub(super) instance: super::instances::Instance,
@@ -41,7 +40,6 @@ impl Entry {
     fn new(source: LayerToPrint, instance: super::instances::Instance) -> Self {
         Self {
             sublayer: None,
-            sublayer_start: false,
             volume_passes: None,
             source,
             instance,
