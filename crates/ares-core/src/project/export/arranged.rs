@@ -48,8 +48,7 @@ pub(crate) fn arranged_export_layout(
     let plates = arranged_plate_instances(project);
     if saved_project {
         let mesh_resources = MeshResources::for_project(project, true);
-        let mut model =
-            super::geometry::saved_model((project, project), filename, true, false, true)?;
+        let mut model = super::geometry::saved_model((project, project), filename, true, false)?;
         // Multi-input CLI loading into a fresh Model drops the leading project's root metadata
         // and restored object backup IDs.
         model.metadata.clear();
