@@ -41,9 +41,64 @@ fn spiral_vase_rejects_mixed_filament_from_loaded_settings_like_native() {
 }
 
 #[test]
-fn spiral_vase_rejects_incompatible_regions_like_native() {
+fn spiral_vase_accepts_incompatible_regions_like_native() {
     assert_eq!(super::sha256(TWO_REGION_INPUT), TWO_REGION_SHA256);
-    verify_rejection("two-region", TWO_REGION_INPUT, None);
+    let project = spiral_project(TWO_REGION_INPUT, None);
+    let directory = super::evidence_directory("spiral-vase-two-region-");
+    let path = directory.join("input.3mf");
+    fs::write(&path, &project).unwrap();
+    let oracle = OrcaRunner::from_env().unwrap().map(|runner| {
+        let output = directory.join("orca");
+        fs::create_dir(&output).unwrap();
+        stages::run(
+            runner.bin(),
+            [
+                "--slice".to_owned(),
+                "0".to_owned(),
+                "--outputdir".to_owned(),
+                output.to_str().unwrap().to_owned(),
+                path.to_str().unwrap().to_owned(),
+            ],
+            stages::Stage::Slice,
+            &directory,
+        )
+        .unwrap();
+        let gcode = fs::read(output.join("plate_1.gcode")).unwrap();
+        assert!(!gcode.is_empty());
+        json!({ "bytes": gcode.len() })
+    });
+    let validation = ares_core::validate_project_plate(&project, None, &ConfigOverrides::default());
+    assert!(
+        validation.is_ok(),
+        "validation must accept like Native: {validation:?}; {directory:?}"
+    );
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let sliced = runtime
+        .block_on(crate::runner::application::slice_project_plate_validated(
+            &project,
+            GenerationMetadata::default(),
+            None,
+            &ConfigOverrides::default(),
+            SlicerContext::new(0),
+        ))
+        .unwrap_or_else(|error| {
+            panic!("validated slice must accept like Native: {error:?}; {directory:?}")
+        });
+    assert!(!sliced.is_empty());
+    fs::write(directory.join("ares.gcode"), &sliced).unwrap();
+    fs::write(
+        directory.join("result.json"),
+        serde_json::to_vec_pretty(&json!({
+            "input_sha256": super::sha256(&project),
+            "label": "two-region",
+            "oracle": oracle,
+            "ares": { "bytes": sliced.len() },
+        }))
+        .unwrap(),
+    )
+    .unwrap();
 }
 
 #[test]
