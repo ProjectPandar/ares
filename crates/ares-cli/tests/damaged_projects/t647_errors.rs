@@ -6,10 +6,7 @@ fn push(
     cases: &mut Vec<Case>,
     label: &str,
     entries: &[E],
-    trailing: &[u8],
-    gap: &[u8],
-    prefix: &[u8],
-    delta: i32,
+    (trailing, gap, prefix, delta): (&[u8], &[u8], &[u8], i32),
     expected: [i32; 3],
 ) {
     cases.push((
@@ -35,10 +32,7 @@ pub(super) fn error_cases() -> Vec<Case> {
             &mut cases,
             &format!("{kind}-unread-sliceinfo"),
             &after("Metadata/slice_info.config"),
-            &[],
-            &[],
-            &[],
-            0,
+            (&[], &[], &[], 0),
             [0, 0, 0],
         );
         let mut unknown = base();
@@ -59,60 +53,42 @@ pub(super) fn error_cases() -> Vec<Case> {
             &mut cases,
             &format!("{kind}-unknown-unread"),
             &unknown,
-            &[],
-            &[],
-            &[],
-            0,
+            (&[], &[], &[], 0),
             [0, 0, 0],
         );
         push(
             &mut cases,
             &format!("{kind}-project-settings"),
             &after("Metadata/project_settings.config"),
-            &[],
-            &[],
-            &[],
-            0,
+            (&[], &[], &[], 0),
             [0, 205, 0],
         );
         push(
             &mut cases,
             &format!("{kind}-model-settings"),
             &after("Metadata/model_settings.config"),
-            &[],
-            &[],
-            &[],
-            0,
+            (&[], &[], &[], 0),
             [250, 250, 250],
         );
         push(
             &mut cases,
             &format!("{kind}-root-model"),
             &after("3D/3dmodel.model"),
-            &[],
-            &[],
-            &[],
-            0,
+            (&[], &[], &[], 0),
             [250, 250, 250],
         );
         push(
             &mut cases,
             &format!("{kind}-root-rels"),
             &after("_rels/.rels"),
-            &[],
-            &[],
-            &[],
-            0,
+            (&[], &[], &[], 0),
             [250, 250, 250],
         );
         push(
             &mut cases,
             &format!("{kind}-subrels"),
             &after("3D/_rels/3dmodel.model.rels"),
-            &[],
-            &[],
-            &[],
-            0,
+            (&[], &[], &[], 0),
             [0, 250, 0],
         );
         let mut optional = base();
@@ -146,10 +122,7 @@ pub(super) fn error_cases() -> Vec<Case> {
             &mut cases,
             &format!("{kind}-optional-sidecars"),
             &optional,
-            &[],
-            &[],
-            &[],
-            0,
+            (&[], &[], &[], 0),
             [0, 0, 0],
         );
     }

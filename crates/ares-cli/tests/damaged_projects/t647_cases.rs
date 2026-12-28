@@ -6,10 +6,7 @@ fn push(
     cases: &mut Vec<Case>,
     label: &str,
     entries: &[E],
-    trailing: &[u8],
-    gap: &[u8],
-    prefix: &[u8],
-    delta: i32,
+    (trailing, gap, prefix, delta): (&[u8], &[u8], &[u8], i32),
     expected: [i32; 3],
 ) {
     cases.push((
@@ -21,7 +18,13 @@ fn push(
 
 pub(super) fn archive_cases() -> Vec<Case> {
     let mut cases = Vec::new();
-    push(&mut cases, "baseline", &base(), &[], &[], &[], 0, [0, 0, 0]);
+    push(
+        &mut cases,
+        "baseline",
+        &base(),
+        (&[], &[], &[], 0),
+        [0, 0, 0],
+    );
     let mut active = base();
     let mut attrs = entry("Metadata/", &[]);
     attrs.vmade = (3 << 8) | 20;
@@ -36,10 +39,7 @@ pub(super) fn archive_cases() -> Vec<Case> {
         &mut cases,
         "directories",
         &active,
-        &[],
-        &[],
-        &[],
-        0,
+        (&[], &[], &[], 0),
         [0, 0, 0],
     );
     let names = [
@@ -63,40 +63,28 @@ pub(super) fn archive_cases() -> Vec<Case> {
         &mut cases,
         "ordinary-names",
         &ordinary,
-        &[],
-        &[],
-        &[],
-        0,
+        (&[], &[], &[], 0),
         [0, 0, 0],
     );
     push(
         &mut cases,
         "trailing-64",
         &base(),
-        &vec![0; 64],
-        &[],
-        &[],
-        0,
+        (&[0; 64], &[], &[], 0),
         [0, 0, 0],
     );
     push(
         &mut cases,
         "trailing-60000",
         &base(),
-        &vec![b'X'; 60000],
-        &[],
-        &[],
-        0,
+        (&vec![b'X'; 60000], &[], &[], 0),
         [0, 0, 0],
     );
     push(
         &mut cases,
         "trailing-70000",
         &base(),
-        &vec![b'X'; 70000],
-        &[],
-        &[],
-        0,
+        (&vec![b'X'; 70000], &[], &[], 0),
         [250, 250, 250],
     );
     let mut leading = base();
@@ -107,10 +95,7 @@ pub(super) fn archive_cases() -> Vec<Case> {
         &mut cases,
         "leading-slash-all",
         &leading,
-        &[],
-        &[],
-        &[],
-        0,
+        (&[], &[], &[], 0),
         [250, 250, 250],
     );
     let mut dup_settings = base();
@@ -121,10 +106,7 @@ pub(super) fn archive_cases() -> Vec<Case> {
         &mut cases,
         "dup-model-settings-case",
         &dup_settings,
-        &[],
-        &[],
-        &[],
-        0,
+        (&[], &[], &[], 0),
         [250, 250, 250],
     );
     let mut dup_custom = base();
@@ -139,10 +121,7 @@ pub(super) fn archive_cases() -> Vec<Case> {
         &mut cases,
         "dup-custom-gcode-case",
         &dup_custom,
-        &[],
-        &[],
-        &[],
-        0,
+        (&[], &[], &[], 0),
         [0, 0, 0],
     );
     let mut dup_ranges = base();
@@ -157,10 +136,7 @@ pub(super) fn archive_cases() -> Vec<Case> {
         &mut cases,
         "dup-layer-ranges-case",
         &dup_ranges,
-        &[],
-        &[],
-        &[],
-        0,
+        (&[], &[], &[], 0),
         [0, 0, 0],
     );
     let mut dup_extra = base();
@@ -170,10 +146,7 @@ pub(super) fn archive_cases() -> Vec<Case> {
         &mut cases,
         "dup-exact-unknown",
         &dup_extra,
-        &[],
-        &[],
-        &[],
-        0,
+        (&[], &[], &[], 0),
         [0, 0, 0],
     );
     let mut dup_root = base();
@@ -193,10 +166,7 @@ pub(super) fn archive_cases() -> Vec<Case> {
         &mut cases,
         "dup-root-model-case",
         &dup_root,
-        &[],
-        &[],
-        &[],
-        0,
+        (&[], &[], &[], 0),
         [0, 0, 0],
     );
     let mut dup_settings_raw = base();
@@ -206,10 +176,7 @@ pub(super) fn archive_cases() -> Vec<Case> {
         &mut cases,
         "dup-exact-model-settings",
         &dup_settings_raw,
-        &[],
-        &[],
-        &[],
-        0,
+        (&[], &[], &[], 0),
         [250, 250, 250],
     );
     push(
@@ -218,10 +185,7 @@ pub(super) fn archive_cases() -> Vec<Case> {
         &mutate("Metadata/project_settings.config", |e| {
             e.name = b"Metadata\\project_settings.config".to_vec();
         }),
-        &[],
-        &[],
-        &[],
-        0,
+        (&[], &[], &[], 0),
         [0, 0, 0],
     );
     let mut all_back = base();
@@ -236,10 +200,7 @@ pub(super) fn archive_cases() -> Vec<Case> {
         &mut cases,
         "all-backslash",
         &all_back,
-        &[],
-        &[],
-        &[],
-        0,
+        (&[], &[], &[], 0),
         [250, 250, 250],
     );
     let local = mutate("Metadata/project_settings.config", |e| {
@@ -253,30 +214,21 @@ pub(super) fn archive_cases() -> Vec<Case> {
         &mut cases,
         "local-header-differs",
         &local,
-        &[],
-        &[],
-        &[],
-        0,
+        (&[], &[], &[], 0),
         [0, 0, 0],
     );
     push(
         &mut cases,
         "count-plus-one",
         &base(),
-        &[],
-        &[],
-        &[],
-        1,
+        (&[], &[], &[], 1),
         [250, 250, 250],
     );
     push(
         &mut cases,
         "count-minus-one",
         &base(),
-        &[],
-        &[],
-        &[],
-        -1,
+        (&[], &[], &[], -1),
         [250, 250, 250],
     );
     let mut garbage = base();
@@ -285,30 +237,21 @@ pub(super) fn archive_cases() -> Vec<Case> {
         &mut cases,
         "garbage-between",
         &garbage,
-        &[],
-        &[],
-        &[],
-        0,
+        (&[], &[], &[], 0),
         [0, 0, 0],
     );
     push(
         &mut cases,
         "garbage-central",
         &base(),
-        &[],
-        b"GARBAGE",
-        &[],
-        0,
+        (&[], b"GARBAGE", &[], 0),
         [0, 0, 0],
     );
     push(
         &mut cases,
         "prefix-text",
         &base(),
-        &[],
-        &[],
-        b"not a zip preamble\n",
-        0,
+        (&[], &[], b"not a zip preamble\n", 0),
         [0, 0, 0],
     );
     cases

@@ -107,3 +107,6 @@ mod t647_errors;
 
 #[path = "damaged_projects/t647_archive.rs"]
 mod t647_archive;
+
+#[path = "damaged_projects/t647_followup.rs"]
+mod t647_followup;
