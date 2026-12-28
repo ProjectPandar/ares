@@ -24,34 +24,6 @@ pub(in crate::project_slice::gcode_emit) struct Context<'a> {
     pub(in crate::project_slice::gcode_emit) by_object: bool,
 }
 
-/// `GCode.cpp:7847`: the mixed-sublayer loop calls `set_extruder` again at
-/// the sublayer Z after the ordinary tool pass.
-pub(in crate::project_slice::gcode_emit) fn sublayer(
-    output: &mut Vec<u8>,
-    state: &mut motion::EmitState,
-    filament: usize,
-    context: timelapse::Context<'_>,
-    print_z: f64,
-) -> Result<(), SliceError> {
-    super::set_extruder(
-        output,
-        state,
-        filament,
-        Context {
-            traversal: context.traversal,
-            tool_ordering: Some(context.tool_ordering),
-            metadata: context.metadata,
-            first_layer_bounds: context.first_layer_bounds,
-            layer_num: context.layer.index as i64,
-            print_z,
-            max_z: context.layer.max_z,
-            temperature_override: None,
-            defer_temp_wait: false,
-            by_object: false,
-        },
-    )
-}
-
 /// `GCode.cpp:1377–1379,11240–11242`: publish the outgoing setting as a scalar.
 pub(in crate::project_slice::gcode_emit) fn bind_outgoing_nozzle_retraction(
     config: &mut value::Config,

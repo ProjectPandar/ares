@@ -291,7 +291,7 @@ pub(super) fn arrange_profile_loaded(
                 (allow_rotations, allow_multicolor_oneplate, align_to_y_axis),
                 Some((preparation, project.overrides)),
             )?,
-            false,
+            !allow_rotations,
         )),
         _ => Ok((loaded, placed_without_rotations)),
     }?;

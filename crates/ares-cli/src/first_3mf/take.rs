@@ -66,17 +66,21 @@ fn take_first_project(
         None
     };
     let upward = crate::compatible_machine::project_upward(&project, refresh.as_ref())?;
+    let plate = args
+        .selection
+        .and_then(|selection| u32::try_from(selection).ok())
+        .filter(|&plate| plate > 0);
     let loaded = match presets.filter(|_| !plain) {
         Some(presets) => {
             let settings = as_load_settings_files(&presets.settings);
             let filaments = as_load_settings_files(&presets.filaments);
             let request = presets.request(&settings, &filaments, &args.print_overrides);
             project
-                .into_refreshed_project(
+                .into_refreshed_project_with_plate(
                     &request,
                     refresh.as_ref(),
                     None,
-                    (args.uptodate, args.enable_timelapse),
+                    (args.uptodate, args.enable_timelapse, plate),
                 )
                 .map(Some)
         }
@@ -101,11 +105,11 @@ fn take_first_project(
                 overrides: &args.print_overrides,
             };
             project
-                .into_refreshed_project(
+                .into_refreshed_project_with_plate(
                     &request,
                     refresh.as_ref(),
                     catalog.as_ref(),
-                    (args.uptodate, args.enable_timelapse),
+                    (args.uptodate, args.enable_timelapse, plate),
                 )
                 .map(Some)
         }
