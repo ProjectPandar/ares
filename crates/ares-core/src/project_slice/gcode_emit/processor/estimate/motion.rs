@@ -17,7 +17,7 @@ impl<'a> EstimateSession<'a> {
         recorder: &mut MoveRecorder<'a>,
     ) {
         let command = command_word(code);
-        let is_vg1 = command == "VG1";
+        let is_vg1 = is_command(command, "VG1");
         if is_vg1 {
             self.g1_line_id += 1;
             self.saw_motion_command = true;
@@ -80,8 +80,8 @@ impl<'a> EstimateSession<'a> {
             recorder.set_feedrate(self.state.feedrate, arc);
         }
         let axis_home = is_command(command, "G0") || is_command(command, "G1");
-        let base_id =
-            self.g1_line_id + usize::from(axis_home || is_command(command, "G28") || arc_admitted);
+        let is_homing = is_command(command, "G28");
+        let base_id = self.g1_line_id + usize::from(axis_home || is_homing || arc_admitted);
         let mut start = line_start;
         let last_segment = self.motion_blocks.len().saturating_sub(1);
         let mut rewritten = None;
@@ -97,7 +97,7 @@ impl<'a> EstimateSession<'a> {
                     end_axis_known,
                     source: index + 1,
                     move_id: recorder.move_count(),
-                    homing: command == "G28",
+                    homing: is_homing,
                 },
             );
             let motion_rewrite = recorder.motion(RecordedMotion {
@@ -131,6 +131,6 @@ impl<'a> EstimateSession<'a> {
             self.seams.set_last_vertex_z(z);
         }
         self.g1_line_id = base_id + arc_internal.unwrap_or(0);
-        self.saw_motion_command |= matches!(command, "G0" | "G1" | "G2" | "G3");
+        self.saw_motion_command |= axis_home || arc;
     }
 }

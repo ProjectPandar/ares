@@ -1,7 +1,7 @@
 //! `GCodeProcessor::process_gcode_line:2911–2923` comment dispatch and
 //! `process_VG1:4237–4546` endpoint/block admission without a move vertex.
 use super::motion::{MotionBlock, MotionState};
-use super::motion_util::{MMMIN_TO_MMSEC, word};
+use super::motion_util::{MMMIN_TO_MMSEC, command_word, is_command, word};
 
 pub(super) fn command(line: &str) -> Option<&str> {
     let candidate = match line.strip_prefix(';') {
@@ -10,7 +10,7 @@ pub(super) fn command(line: &str) -> Option<&str> {
         None => line,
     };
     let code = candidate.split(';').next().unwrap_or_default().trim();
-    (code.split_whitespace().next() == Some("VG1")).then_some(code)
+    is_command(command_word(code), "VG1").then_some(code)
 }
 
 impl MotionState {

@@ -11,7 +11,7 @@ use crate::project_slice::gcode_emit::processor::elegoo;
 use crate::project_slice::gcode_emit::processor::exclusion_volume_check::ExclusionVolumePathChecker;
 use crate::project_slice::gcode_emit::processor::filament_change::FilamentChange;
 use crate::project_slice::gcode_emit::processor::motion::{IndexedMotion, MotionState};
-use crate::project_slice::gcode_emit::processor::motion_util::{command_word, word};
+use crate::project_slice::gcode_emit::processor::motion_util::{command_word, is_command, word};
 use crate::project_slice::gcode_emit::processor::moves::MoveRecorder;
 use crate::project_slice::gcode_emit::processor::moves::tags::ParsedLine;
 use crate::project_slice::gcode_emit::processor::schedule::{DelayTarget, PendingDelay};
@@ -175,8 +175,9 @@ impl<'a> EstimateSession<'a> {
         }
         let code = crate::project_slice::gcode_emit::processor::virtual_motion::command(line)
             .unwrap_or_else(|| line.split(';').next().unwrap_or_default().trim());
-        // GCodeProcessor.cpp:6719–6742: record M140/M190's greatest S value.
-        if matches!(code.split_ascii_whitespace().next(), Some("M140" | "M190"))
+        let command = command_word(code);
+        // GCodeProcessor.cpp:2871-2921,6728-6742: record M140/M190's greatest S value.
+        if (is_command(command, "M140") || is_command(command, "M190"))
             && let Some(temperature) = word(code, 'S')
         {
             self.highest_bed_temperature = self.highest_bed_temperature.max(temperature as i32);
@@ -197,12 +198,12 @@ impl<'a> EstimateSession<'a> {
             self.timing
                 .custom(self.g1_line_id, kind, self.state.klipper, recorder);
         }
-        if command_word(code) == "M622" && word(code, 'J').unwrap_or(0.0).round() == 1.0 {
+        if is_command(command, "M622") && word(code, 'J').unwrap_or(0.0).round() == 1.0 {
             self.measure_g29_time = true;
-        } else if command_word(code) == "M623" {
+        } else if is_command(command, "M623") {
             self.measure_g29_time = false;
         }
-        let is_g29 = command_word(code) == "G29";
+        let is_g29 = is_command(command, "G29");
         let g29_adds_time =
             is_g29 && (!self.limits.bbl_printer || self.measure_g29_time) && !self.g29_time_added;
         self.g29_time_added |= g29_adds_time;
