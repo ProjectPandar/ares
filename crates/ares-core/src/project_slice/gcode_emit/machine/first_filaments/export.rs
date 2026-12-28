@@ -27,7 +27,17 @@ impl InitialFilaments {
             "max_additional_fan",
             value::Value::number(self.max_additional_fan()),
         );
-        config.insert("is_extruder_used", self.used_extruders.clone());
+        if let Some(used) = &self.used_extruders {
+            config.insert("is_extruder_used", used.clone());
+        }
+        config.insert(
+            "has_tpu_in_first_layer",
+            value::Value::option_bool(self.has_tpu_in_first_layer),
+        );
+        config.insert(
+            "is_all_bbl_filament",
+            value::Value::option_bool(self.is_all_bbl_filament),
+        );
         config.insert(
             "nozzle_diameter_at_nozzle_id",
             value::Value::List(

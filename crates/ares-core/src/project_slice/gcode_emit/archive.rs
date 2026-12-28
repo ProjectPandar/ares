@@ -184,7 +184,7 @@ pub(super) fn facts(
     };
     // GCode.cpp:3284: the sequential by-object pass, only without a
     // wipe tower (mirrors the emission drive in layers.rs).
-    let by_object = sequential && schedule.tower.is_none();
+    let by_object = schedule.by_object_sequential;
     let (layer_filaments, filament_sequence) =
         super::layer_filaments::layer_filaments(schedule, by_object);
     // PrintApply.cpp:1389-1392,2273: the plate record is support-used when

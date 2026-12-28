@@ -122,10 +122,8 @@ pub(super) fn append(
     // (`bbs_3mf.cpp:3554-3560`, `GCode.cpp:5380/5403/5437`
     // `set_origin(unscale(instance.shift))`).
     // `GCode.cpp:3284`: the sequential by-object pass, only without a
-    // wipe tower.
-    let by_object = traversal.resolved.views.full.process.print.print_sequence
-        == crate::ProcessPrintSequence::ByObject
-        && schedule.tower.is_none();
+    // wipe tower; the schedule decides once before the tower moves out.
+    let by_object = schedule.by_object_sequential;
     let Schedule {
         merged,
         print_position,
@@ -135,10 +133,12 @@ pub(super) fn append(
         belt_brim,
         mut skirt_schedule,
         tool_ordering,
+        last_object_ordering,
         scoped_orderings,
         layer_count,
         ..
     } = schedule;
+    let drive_ordering = last_object_ordering.as_ref().unwrap_or(&tool_ordering);
     if !by_object {
         state.current_object = None;
         state.printed_objects.clear();
@@ -162,7 +162,7 @@ pub(super) fn append(
     // `ToolOrdering::cal_most_used_extruder` (`ToolOrdering.cpp:955-981`) —
     // consumed by the toolchange-boundary timelapse insert gate
     // (`GCode.cpp:5292-5297`).
-    state.most_used_extruder = tool_ordering.most_used_extruder(traversal);
+    state.most_used_extruder = drive_ordering.most_used_extruder(traversal);
     // `GCode.cpp:3284-3297`: by object, every object drives the layer
     // machinery with its own `ToolOrdering(object, final_extruder_id)`
     // (`ToolOrdering.cpp:396-436`), seeded with the previous object's
@@ -242,7 +242,7 @@ pub(super) fn append(
             copy: 0,
             copy_filter: None,
             merged: &merged,
-            tool_ordering: &tool_ordering,
+            tool_ordering: drive_ordering,
         }]
     };
 

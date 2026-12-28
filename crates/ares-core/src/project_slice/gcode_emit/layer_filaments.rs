@@ -59,7 +59,12 @@ pub(super) fn layer_filaments(schedule: &Schedule, by_object: bool) -> (LayerFil
             }
         }
     } else {
-        visit(&mut map, &mut index, &schedule.tool_ordering, &mut sequence);
+        visit(
+            &mut map,
+            &mut index,
+            schedule.export_ordering(),
+            &mut sequence,
+        );
     }
     let ranges = map
         .iter()

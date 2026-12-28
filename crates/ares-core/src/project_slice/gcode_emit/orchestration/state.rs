@@ -162,20 +162,24 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
             schedule,
             brim,
         )?,
-        wipe_tower: schedule
-            .tower
-            .take()
-            .map(|data| {
-                let overlap =
-                    super::tower::priming_overlaps(&data, traversal, prepared, schedule, skirt);
-                wipe_tower::Integration::new(
-                    data,
-                    traversal,
-                    &traversal.resolved.slice_used_filaments,
-                    overlap,
-                )
-            })
-            .transpose()?,
+        wipe_tower: if schedule.has_wipe_tower {
+            schedule
+                .tower
+                .take()
+                .map(|data| {
+                    let overlap =
+                        super::tower::priming_overlaps(&data, traversal, prepared, schedule, skirt);
+                    wipe_tower::Integration::new(
+                        data,
+                        traversal,
+                        &schedule.slice_used_filaments,
+                        overlap,
+                    )
+                })
+                .transpose()?
+        } else {
+            None
+        },
         auto_lift: motion::auto_lift::AutoLift::prepare(traversal, cancel)?,
         extruders,
         layered_group,
