@@ -1,7 +1,7 @@
 //! `--center` placement: `Model.cpp:704-722` (`center_instances_around_point`)
 //! and `OrcaSlicer.cpp:4378-4392` (Z ground drop after centering).
 
-use super::{Point3d, Project, ProjectObject, ProjectVolume};
+use super::{Point3d, Project, ProjectInstance, ProjectObject, ProjectVolume};
 use crate::plater::transformation::{rotation, with_rotation};
 
 /// `libslic3r.h:52`: the no-op threshold for centering shifts.
@@ -231,6 +231,67 @@ pub(super) fn rotate_volumes_and_recenter(volumes: &mut [ProjectVolume], delta: 
     for volume in &mut *volumes {
         volume.transform = volume.transform.pretranslated(shift);
     }
+}
+
+/// `ModelObject::instance_convex_hull_bounding_box` (`Model.cpp:1803-1813`):
+/// the model-part convex-hull box in world coordinates, starting from the
+/// default zero box when no model-part hull exists.
+pub(crate) fn instance_convex_hull_bbox(
+    object: &ProjectObject,
+    instance: &ProjectInstance,
+) -> crate::project::plate_bounds::BoundingBox {
+    let instance = instance.transform();
+    let mut bounds: crate::project::plate_bounds::BoundingBox = ([0.0; 3], [0.0; 3]);
+    let mut any = false;
+    for volume in object
+        .volumes()
+        .iter()
+        .filter(|volume| volume.volume_type() == super::ProjectVolumeType::ModelPart)
+    {
+        let Some(hull) = volume.mesh().convex_hull_3d() else {
+            continue;
+        };
+        for vertex in &hull.vertices {
+            let point = instance.transform_point(volume.transform().transform_point(Point3d::new(
+                f64::from(vertex[0]),
+                f64::from(vertex[1]),
+                f64::from(vertex[2]),
+            )));
+            if any {
+                merge_bbox_point(&mut bounds.0, &mut bounds.1, point);
+            } else {
+                bounds = ([point.x, point.y, point.z], [point.x, point.y, point.z]);
+                any = true;
+            }
+        }
+    }
+    bounds
+}
+
+/// First plate whose build volume intersects the instance's convex-hull box
+/// (`PartPlateList::reload_all_objects`, `PartPlate.cpp:7490-7544`).
+pub(crate) fn geometric_plate_index(
+    project: &Project,
+    object_index: usize,
+    instance_index: usize,
+) -> Option<usize> {
+    let object = project.objects().get(object_index)?;
+    let instance = object.instances().get(instance_index)?;
+    let bbox = instance_convex_hull_bbox(object, instance);
+    let plate_count = project.plates().len();
+    if plate_count == 0 {
+        return None;
+    }
+    let settings = project.settings();
+    let shape = crate::project::plate_bounds::shape(settings);
+    let size = crate::project::plate_bounds::dimensions(shape);
+    let cols = crate::project::compute_colum_count(plate_count);
+    let height = settings.printer.remaining.printable_height.0 as i32;
+    (0..plate_count).find(|&index| {
+        let (x, y) = crate::project::plate_origin_at(index, cols, size);
+        let volume = crate::project::plate_bounds::build_volume(shape, [x, y], height);
+        crate::project::plate_bounds::intersects(volume, &bbox)
+    })
 }
 
 /// `Model.cpp:1603-1618 instance_bounding_box`: model-part volume vertices

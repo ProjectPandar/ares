@@ -20,7 +20,7 @@ mod mesh;
 pub(crate) mod mixed_filament;
 mod mixed_slot;
 mod multipart;
-mod placement;
+pub(crate) mod placement;
 mod repair;
 mod shared_mesh;
 mod sharing;
