@@ -9,6 +9,8 @@ const MODEL: &str = "3D/Objects/cube10.stl_1.model";
 const MAIN: &str = "3D/3dmodel.model";
 const FOREIGN: &str = "xmlns:f=\"urn:ares:synthetic-foreign\"";
 
+#[path = "attributes/illegal_xml.rs"]
+mod illegal_xml;
 #[path = "attributes/layers.rs"]
 mod layers;
 #[path = "attributes/security.rs"]
