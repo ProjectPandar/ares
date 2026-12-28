@@ -35,7 +35,8 @@ pub(crate) fn emit_loops_in_band(
     min_length: f64,
     polylines_out: &mut Vec<Polyline>,
 ) {
-    debug_assert!(left < right);
+    // `FillBase.cpp:2237,2366-2369,2569-2577`: zero support spacing produces
+    // `left >= right`, which release builds trace without asserting.
     debug_assert_eq!(contour.len() + 1, contour_params.len());
     debug_assert!(contour.len() >= 3);
 

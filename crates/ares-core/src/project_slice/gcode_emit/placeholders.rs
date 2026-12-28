@@ -250,14 +250,13 @@ fn insert_runtime_placeholders(
             traversal.project.current_plate_index() + 1
         )),
     );
-    let model_name = traversal
-        .project
-        .objects()
-        .first()
-        .map_or_else(String::new, |object| object.name().to_owned());
-    config.insert("model_name", Value::String(model_name));
     config.insert("input_filename_base", Value::String(String::new()));
     insert_object_placeholders(config, &traversal.project, None);
+    let model_name = config
+        .get("first_object_name")
+        .cloned()
+        .unwrap_or_else(|| Value::String(String::new()));
+    config.insert("model_name", model_name);
     config.insert("zhop", Value::number(0.0));
     cut_retraction::insert(config, &traversal.resolved.views.runtime_gcode);
     refresh_filament_aliases(config, 0);
@@ -363,8 +362,15 @@ pub(super) fn insert_object_placeholders(
         }
         let Some(instance) = printable else { continue };
         first_name.get_or_insert(object.name());
-        if input_file.is_none() && !object.name().is_empty() {
-            input_file = Some(object.name());
+        if input_file.is_none() {
+            let candidate = if object.name().is_empty() {
+                object.source_model_path()
+            } else {
+                object.name()
+            };
+            if !candidate.is_empty() {
+                input_file = Some(candidate);
+            }
         }
         let [x, y, z] = crate::plater::transformation::scaling_factor(instance.transform())
             .map(|n| super::motion::format::ostream_with_precision(n * 100.0, 17));
