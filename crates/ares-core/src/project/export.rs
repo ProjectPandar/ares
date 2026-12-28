@@ -332,23 +332,26 @@ fn write_package(
     let auxiliary_at = entries.len();
     entries.push(("_rels/.rels".to_owned(), relationships.into_bytes()));
     if sliced_output {
-        let stream = members::write_members(
+        let (stream, renames) = members::write_members(
             ZipWriter::new_stream(Vec::new()),
             entries,
             auxiliary,
             auxiliary_at,
         )?;
         let mut bytes = stream.into_inner();
+        members::restore_duplicate_names(&mut bytes, &renames)?;
         zip_records::write_native_fields(&mut bytes)?;
         Ok(bytes)
     } else {
-        members::write_members(
+        let (cursor, renames) = members::write_members(
             ZipWriter::new(Cursor::new(Vec::new())),
             entries,
             auxiliary,
             auxiliary_at,
-        )
-        .map(Cursor::into_inner)
+        )?;
+        let mut bytes = cursor.into_inner();
+        members::restore_duplicate_names(&mut bytes, &renames)?;
+        Ok(bytes)
     }
 }
 
