@@ -12,6 +12,8 @@ mod drc_transforms_and_info;
 mod obj_info_and_nozzle_enum;
 #[path = "cli_route_options/print_options_matrix.rs"]
 mod print_options_matrix;
+#[path = "cli_route_options/saved_slice_presets.rs"]
+mod saved_slice_presets;
 #[path = "cli_route_options/support.rs"]
 mod support;
 #[path = "cli_route_options/transforms.rs"]

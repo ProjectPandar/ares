@@ -272,22 +272,20 @@ pub(in crate::project_slice::gcode_emit) fn build(
     // object's layers separately, so neighbouring copies keep their own Z.
     let by_object = settings.process.print.print_sequence == crate::ProcessPrintSequence::ByObject
         && tower.is_none();
-    let mut begin = 0;
-    while begin < merged.len() {
-        let minimum = merged[begin].0;
-        let object_index = merged[begin].1.object_index;
-        let mut end = begin + 1;
-        while end < merged.len()
-            && merged[end].0 <= minimum + EPSILON
-            && (!by_object || merged[end].1.object_index == object_index)
-        {
-            end += 1;
+    if !by_object {
+        let mut begin = 0;
+        while begin < merged.len() {
+            let minimum = merged[begin].0;
+            let mut end = begin + 1;
+            while end < merged.len() && merged[end].0 <= minimum + EPSILON {
+                end += 1;
+            }
+            let z = 0.5 * (minimum + merged[end - 1].0);
+            for entry in &mut merged[begin..end] {
+                entry.0 = z;
+            }
+            begin = end;
         }
-        let z = 0.5 * (minimum + merged[end - 1].0);
-        for entry in &mut merged[begin..end] {
-            entry.0 = z;
-        }
-        begin = end;
     }
     tool_ordering.assign_custom_gcodes(traversal);
     // The prepared tower moves into emission state before the by-object layer pass.
