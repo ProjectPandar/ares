@@ -317,6 +317,24 @@ pub(in crate::project::export) fn finish_plain_load(
         .transpose()?;
     let fresh = fresh.unwrap_or_else(|| fresh_volumes(project.objects()));
     let writer_members = PlainWriterMembers::from_project(&project)?;
+    if project.merged_saved_first {
+        let mut saved = super::super::saved_model((&project, &project), filename, false, true)?;
+        for object in &mut saved.objects {
+            object.backup_id = None;
+        }
+        let plates = super::super::saved_plates(&project).unwrap_or_default();
+        let mesh_resources = crate::project::export::MeshResources::for_project(&project, true);
+        let project_presets = project.documents().project_presets.clone();
+        return Ok(PlainLoad {
+            objects: saved.objects,
+            embedded,
+            settings,
+            mesh_resources,
+            plates,
+            project_presets,
+            writer_members,
+        });
+    }
     let mut loaded = build_plain_load(
         project,
         PlainBuildInputs {

@@ -18,6 +18,7 @@ mod orient;
 mod plates;
 #[path = "saved_presets/saved_export.rs"]
 mod saved_export;
+pub(in crate::project::export) use plates::saved_plates;
 pub(crate) use plates::sliced_plate_instances;
 pub(super) use plates::{assign_geometric, plate_maps};
 

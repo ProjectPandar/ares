@@ -60,6 +60,39 @@ impl Project {
         project.plates_custom_gcodes.clear();
         let count = models.len() as u32 + 1;
         let saved_object_ids: Vec<u32> = project.objects.iter().map(|object| object.id).collect();
+        let saved_volume_ids: Vec<Vec<u32>> = project
+            .objects
+            .iter()
+            .map(|object| object.volumes.iter().map(|volume| volume.id()).collect())
+            .collect();
+        let saved_mesh_keys: Vec<Vec<i32>> = project
+            .objects
+            .iter()
+            .map(|object| {
+                object
+                    .volumes
+                    .iter()
+                    .map(|volume| volume.mesh_sharing_key_value())
+                    .collect()
+            })
+            .collect();
+        let trailing_mesh_keys: Vec<Vec<Vec<i32>>> = models
+            .iter()
+            .map(|model| {
+                let mut objects = Vec::new();
+                model.clone().append(&mut objects);
+                objects
+                    .iter()
+                    .map(|object| {
+                        object
+                            .volumes()
+                            .iter()
+                            .map(|volume| volume.mesh_sharing_key_value())
+                            .collect()
+                    })
+                    .collect()
+            })
+            .collect();
         let saved_plates: Vec<Vec<[u32; 3]>> = project
             .plates
             .iter()
@@ -81,13 +114,13 @@ impl Project {
             project.import_skipped_ids.last().copied().unwrap_or(0) + import_extra_ids,
         );
         let mut new_identities = Vec::with_capacity(objects.len());
+        let mut mesh_object_index = 0_usize;
         let mut volume_id = 0;
         for (index, object) in objects.iter_mut().enumerate() {
             object.id = index as u32 + 1;
             labels.add_object_volumes(object.volumes.len());
             for volume in &mut object.volumes {
                 volume.id = volume_id;
-                volume.mesh_preparation.key = volume_id as i32;
                 volume_id += 1;
             }
             let mut identities = Vec::with_capacity(object.instances.len());
@@ -113,12 +146,65 @@ impl Project {
             new_identities.push(identities);
         }
         let saved_count = saved_object_ids.len();
+        for object in objects.iter_mut().skip(saved_count) {
+            let source_file = if object.source_model_path().is_empty() {
+                object.name().to_owned()
+            } else {
+                object.source_model_path().to_owned()
+            };
+            for (volume_index, volume) in object.volumes.iter_mut().enumerate() {
+                let source = &mut volume.source_provenance;
+                if source.input_file.is_empty() {
+                    source.input_file = source_file.clone();
+                    source.object_index = 0;
+                    source.volume_index = volume_index as i32;
+                }
+            }
+        }
+        let mut next_mesh_key = 0_i32;
+        for group in std::iter::once(saved_mesh_keys).chain(trailing_mesh_keys) {
+            for keys in group {
+                let object = &mut objects[mesh_object_index];
+                mesh_object_index += 1;
+                let mut input_keys = BTreeMap::new();
+                for (volume, old_key) in object.volumes.iter_mut().zip(keys) {
+                    let key = *input_keys.entry(old_key).or_insert_with(|| {
+                        let key = next_mesh_key;
+                        next_mesh_key += 1;
+                        key
+                    });
+                    volume.set_mesh_sharing_key(key);
+                }
+            }
+        }
         project.objects = objects;
         let old_to_new: BTreeMap<u32, usize> = saved_object_ids
             .iter()
             .enumerate()
             .map(|(index, &id)| (id, index))
             .collect();
+        let saved_parts: BTreeMap<(u32, u32), u32> = saved_object_ids
+            .iter()
+            .zip(&saved_volume_ids)
+            .flat_map(|(&old_object, old_volumes)| {
+                let object = &project.objects[old_to_new[&old_object]];
+                old_volumes
+                    .iter()
+                    .zip(&object.volumes)
+                    .map(move |(&old_volume, volume)| ((old_object, old_volume), volume.id()))
+            })
+            .collect();
+        for entry in &mut project.documents_mut().model_settings.objects {
+            let old_id = entry.id;
+            if let Some(&index) = old_to_new.get(&old_id) {
+                entry.id = index as u32 + 1;
+                for part in &mut entry.parts {
+                    if let Some(&id) = saved_parts.get(&(old_id, part.id)) {
+                        part.id = id;
+                    }
+                }
+            }
+        }
         let mut plates: Vec<Vec<[u32; 3]>> = saved_plates
             .iter()
             .map(|instances| {
