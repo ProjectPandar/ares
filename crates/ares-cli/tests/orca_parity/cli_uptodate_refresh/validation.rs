@@ -1,4 +1,5 @@
-use std::{fs, process::Command};
+use crate::runner::native_command::Command;
+use std::fs;
 
 use serde_json::Value;
 

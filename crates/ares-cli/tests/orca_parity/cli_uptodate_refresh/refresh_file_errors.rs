@@ -1,10 +1,8 @@
 //! Refresh-file loading order, missing files, manifest resolution and replacement gating
 //! (`OrcaSlicer.cpp:2121-2275,2539-2735`).
-use std::{
-    fs,
-    path::PathBuf,
-    process::{Command, Output},
-};
+use crate::runner::native_command::Command;
+use std::process::Output;
+use std::{fs, path::PathBuf};
 
 use serde_json::{Value, json};
 

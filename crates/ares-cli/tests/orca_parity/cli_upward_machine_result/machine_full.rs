@@ -1,7 +1,8 @@
 //! OrcaSlicer.cpp:2118–2123,2205–2263,2820–2842; flattened full-config resources.
 //! Failure modes: partial-profile rejection, accidental printer-only filtering,
 //! unknown-key retention, object-to-bool coercion, or resource values overlaying slicing.
-use std::{fs, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{fs, path::Path};
 
 use ares_core::{ProfileFragment, UpwardMachineInput, UpwardMachineSource};
 use serde_json::{Value, json};
