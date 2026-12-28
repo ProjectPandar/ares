@@ -188,3 +188,39 @@ fn bridge_in_another_filament_anchors_on_neighbours() {
         "bridge-neighbour-anchor-",
     );
 }
+
+#[test]
+fn bridge_anchor_rim_inside_0_3_stays_closed() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    compare_fixture(
+        &runner,
+        "tests/parity/bridge-anchor-rim-inside/witness.3mf",
+        "bridge-anchor-rim-inside-",
+    );
+}
+
+#[test]
+fn bridge_anchor_empty_above_support_stays_closed() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    compare_fixture(
+        &runner,
+        "tests/parity/bridge-anchor-empty-above/witness.3mf",
+        "bridge-anchor-empty-above-",
+    );
+}
+
+#[test]
+fn ring_classic_1_9_0_gap_fill_keeps_integer_overhang_width() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    compare_fixture(
+        &runner,
+        "tests/parity/bridge-anchor-ring-gap/witness.3mf",
+        "bridge-anchor-ring-gap-",
+    );
+}
