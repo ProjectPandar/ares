@@ -88,7 +88,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
     prepared: &mut crate::project_slice::island_print_order::PreparedPostIslandPrintOrder,
     instances: Vec<Vec<super::instances::Instance>>,
     context: &mut crate::SlicerContext<'_>,
-    mut sliced_plate: Option<&mut crate::project_slice::SlicedPlate>,
+    sliced_plate: Option<&mut crate::project_slice::SlicedPlate>,
 ) -> Result<Schedule, crate::SliceError> {
     let objects = &mut prepared.objects;
     let support = &mut prepared.support_layers;
@@ -138,7 +138,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
     empty_layers::check_print(traversal, &tool_ordering, belt_purge)?;
     tool_ordering.install_tower_support_layers(support);
     if context.capture_slicedata
-        && let Some(plate) = sliced_plate.as_deref_mut()
+        && let Some(plate) = sliced_plate
     {
         let captured = crate::project_slice::slicedata::capture_parts(original, objects, support)?;
         plate.set_slicedata(captured);

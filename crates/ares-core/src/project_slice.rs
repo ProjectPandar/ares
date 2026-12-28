@@ -312,8 +312,7 @@ fn slice_plate_to_sink(
         generation,
         (context, sink),
         &mut warnings,
-        archive,
-        sliced_plate.as_deref_mut(),
+        (archive, sliced_plate.as_deref_mut()),
     );
     if let Some(sliced_plate) = sliced_plate {
         sliced_plate.warnings.clone_from(&warnings);

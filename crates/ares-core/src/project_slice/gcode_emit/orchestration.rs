@@ -15,8 +15,10 @@ pub(in crate::project_slice) fn emit_to_sink(
     (metadata, record_moves): (GenerationMetadata, bool),
     (context, sink): (&mut crate::SlicerContext, &mut dyn GCodeSink),
     warnings: &mut Vec<crate::PrintWarning>,
-    archive: Option<ArchiveSource>,
-    sliced_plate: Option<&mut crate::project_slice::SlicedPlate>,
+    (archive, sliced_plate): (
+        Option<ArchiveSource>,
+        Option<&mut crate::project_slice::SlicedPlate>,
+    ),
 ) -> Result<StreamedGCode, SliceError> {
     let record_moves = record_moves || context.export_statistics;
     let traversal = &prepared
