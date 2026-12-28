@@ -375,6 +375,11 @@ impl ImportedStl {
         let matrix = self.volume.transform.to_column_major();
         let offset = Point3d::new(matrix[12], matrix[13], matrix[14]);
         self.volume.stl_conversion = Some((unit, self.volume.stl_source_offset()));
+        // Model.cpp:1010-1011,1037-1038 records unit conversion on ModelVolume::source.
+        match unit {
+            StlUnit::Meters => self.volume.source_provenance.converted_from_meters = true,
+            StlUnit::Inches => self.volume.source_provenance.converted_from_inches = true,
+        }
         let scale = f64::from(factor);
         self.volume.transform =
             self.volume
