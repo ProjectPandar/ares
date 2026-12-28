@@ -63,6 +63,7 @@ pub(crate) struct LoadedPresetNames {
     pub machine: Option<PresetDescriptor>,
     pub printer_model: String,
     pub machine_different: Option<String>,
+    pub machine_listed: Option<Vec<String>>,
     pub process: Option<PresetDescriptor>,
     pub process_different: Option<String>,
     /// The process file's own `different_settings_to_system`, when it carries one.
@@ -144,7 +145,7 @@ pub(crate) fn reject_incompatible_load_settings(
                 || process
                     .compatible_printers
                     .iter()
-                    .any(|entry| entry == new_printer_system_name)
+                    .any(|entry| entry.is_empty() || entry == new_printer_system_name)
         } else {
             machine_condition_compatible(
                 &process.compatible_printers_condition,
@@ -207,7 +208,10 @@ pub(crate) fn retained_process_compatible(
         .or_else(|| text_list(process, "print_compatible_printers"))
         .unwrap_or_default();
     if !printers.is_empty() {
-        return Ok(printer_name.is_empty() || printers.iter().any(|name| name == printer_name));
+        return Ok(printer_name.is_empty()
+            || printers
+                .iter()
+                .any(|name| name.is_empty() || name == printer_name));
     }
     let condition = process
         .get("compatible_printers_condition")
@@ -235,7 +239,7 @@ pub(crate) fn process_fits_printer(
             || process
                 .compatible_printers
                 .iter()
-                .any(|entry| entry == printer))
+                .any(|entry| entry.is_empty() || entry == printer))
     }
 }
 

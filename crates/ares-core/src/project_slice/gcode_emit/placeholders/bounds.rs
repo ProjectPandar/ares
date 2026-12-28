@@ -205,25 +205,28 @@ pub(super) fn insert_print_bed_bounds(config: &mut value::Config) {
             Some((x.parse::<f64>().ok()?, y.parse::<f64>().ok()?))
         })
         .collect::<Vec<_>>();
-    if corners.is_empty() {
-        return;
-    }
-    let min_x = corners
-        .iter()
-        .map(|(x, _)| *x)
-        .fold(f64::INFINITY, f64::min);
-    let min_y = corners
-        .iter()
-        .map(|(_, y)| *y)
-        .fold(f64::INFINITY, f64::min);
-    let max_x = corners
-        .iter()
-        .map(|(x, _)| *x)
-        .fold(f64::NEG_INFINITY, f64::max);
-    let max_y = corners
-        .iter()
-        .map(|(_, y)| *y)
-        .fold(f64::NEG_INFINITY, f64::max);
+    let (min_x, min_y, max_x, max_y) = if corners.is_empty() {
+        (0.0, 0.0, 0.0, 0.0)
+    } else {
+        (
+            corners
+                .iter()
+                .map(|(x, _)| *x)
+                .fold(f64::INFINITY, f64::min),
+            corners
+                .iter()
+                .map(|(_, y)| *y)
+                .fold(f64::INFINITY, f64::min),
+            corners
+                .iter()
+                .map(|(x, _)| *x)
+                .fold(f64::NEG_INFINITY, f64::max),
+            corners
+                .iter()
+                .map(|(_, y)| *y)
+                .fold(f64::NEG_INFINITY, f64::max),
+        )
+    };
     let point = |x: f64, y: f64| Value::List(vec![Value::number(x), Value::number(y)]);
     config.insert("print_bed_min", point(min_x, min_y));
     config.insert("print_bed_max", point(max_x, max_y));

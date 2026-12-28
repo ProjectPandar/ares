@@ -262,6 +262,7 @@ pub(crate) fn set_filament_dev_options<'a>(
 
 pub(crate) fn loaded_filament_ordinary_values(
     filaments: &[ProjectSettingsRaw],
+    base: &ProjectSettingsRaw,
 ) -> Result<ProjectSettingsRaw, SliceError> {
     use std::collections::{BTreeMap, btree_map::Entry};
 
@@ -298,7 +299,12 @@ pub(crate) fn loaded_filament_ordinary_values(
             })?;
             let values = match slots.entry(key.clone()) {
                 Entry::Occupied(entry) => entry.into_mut(),
-                Entry::Vacant(entry) => entry.insert(vector(&keys::default_value(key)?.unwrap())),
+                Entry::Vacant(entry) => entry.insert(vacant_slot_values(
+                    key,
+                    base,
+                    definition.kind,
+                    filaments.len(),
+                )?),
             };
             // OrcaSlicer.cpp:3770–3771; Config.hpp:450–473.
             if values.len() <= slot {
@@ -314,6 +320,36 @@ pub(crate) fn loaded_filament_ordinary_values(
             .map(|(key, values)| (key, RawConfigValue::List(values))),
     );
     Ok(raw)
+}
+
+fn vacant_slot_values(
+    key: &str,
+    base: &ProjectSettingsRaw,
+    kind: crate::OptionValueKind,
+    filament_count: usize,
+) -> Result<Vec<RawConfigValue>, SliceError> {
+    let mut defaults = match base.get(key) {
+        Some(RawConfigValue::List(values)) => values.clone(),
+        Some(RawConfigValue::Text(wire)) => {
+            let decoded = crate::options::json_deserialize::decode(kind, wire)
+                .map_err(SliceError::InvalidInput)?;
+            match decoded {
+                RawConfigValue::List(values) => values,
+                _ => Vec::new(),
+            }
+        }
+        _ => vector(&keys::default_value(key)?.unwrap()),
+    };
+    if defaults.is_empty() {
+        if matches!(key, "different_settings_to_system" | "inherits_group") {
+            defaults.resize(filament_count + 2, RawConfigValue::Text(String::new()));
+        } else {
+            return Err(SliceError::InvalidInput(
+                "ConfigOptionVector::set_at(): Assigning from an empty vector".to_owned(),
+            ));
+        }
+    }
+    Ok(defaults)
 }
 
 const SKIPPED_BY_SET_AT: &[&str] = &[

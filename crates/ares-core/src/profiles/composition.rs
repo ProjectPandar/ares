@@ -295,7 +295,7 @@ fn project_options(
     );
     if let Some(compatible_printers) = process
         .compatible_printers()
-        .filter(|values| values.iter().any(|value| !value.is_empty()))
+        .filter(|values| !values.is_empty())
     {
         project.preset.print_compatible_printers = OrcaStrings(compatible_printers.to_vec());
     }

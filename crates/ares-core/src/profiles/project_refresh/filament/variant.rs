@@ -57,15 +57,13 @@ pub(super) fn replace_variants(
         source.resize(new_count, pad_value);
     }
     if old.len() < start + old_count {
-        // `ConfigOptionVector::resize` (`Config.hpp:698-715`) extends with its own front value.
-        let pad = old
-            .first()
-            .cloned()
-            .or_else(|| source.first().cloned())
-            .ok_or_else(|| {
-                SliceError::InvalidInput(format!("filament preset {key} must not be empty"))
-            })?;
-        old.resize(start + old_count, pad);
+        if let Some(pad) = old.first().cloned().or_else(|| source.first().cloned()) {
+            old.resize(start + old_count, pad);
+        } else if old.len() < start {
+            return Err(SliceError::InvalidInput(format!(
+                "filament preset {key} must not be empty"
+            )));
+        }
     }
     let inserted = source
         .into_iter()
@@ -80,7 +78,8 @@ pub(super) fn replace_variants(
                 .unwrap_or(value)
         })
         .collect::<Vec<_>>();
-    old.splice(start..start + old_count, inserted);
+    let take = old_count.min(old.len().saturating_sub(start));
+    old.splice(start..start + take, inserted);
     Ok(old)
 }
 

@@ -28,6 +28,7 @@ pub(super) fn load_settings_preset_names(
     let mut machine_seen = false;
     let mut process_seen = false;
     let mut machine_different = None;
+    let mut machine_listed = None;
     let mut process_different = None;
     let mut process_listed = None;
     for file in request.settings {
@@ -52,6 +53,7 @@ pub(super) fn load_settings_preset_names(
                 machine_different = parent
                     .map(|parent| cli_different_settings(&document.fields, parent))
                     .transpose()?;
+                machine_listed = listed_different_settings(&document.fields)?;
                 machine = Some(descriptor(&document));
                 if let Some(RawConfigValue::Text(model)) = document.fields.get("printer_model") {
                     printer_model = model.clone();
@@ -83,22 +85,7 @@ pub(super) fn load_settings_preset_names(
                     preset.compatible_printers.clear();
                 }
                 process = Some(preset);
-                process_listed = document
-                    .fields
-                    .get("different_settings_to_system")
-                    .map(|value| match value {
-                        RawConfigValue::Text(wire) => {
-                            json_deserialize::decode(OptionValueKind::Strings, wire)
-                                .map_err(invalid)
-                        }
-                        value => Ok(value.clone()),
-                    })
-                    .transpose()?
-                    .map(|value| {
-                        (0..value.len())
-                            .filter_map(|index| value.element(index)?.token())
-                            .collect()
-                    });
+                process_listed = listed_different_settings(&document.fields)?;
                 process_different = parent
                     .map(|parent| cli_different_settings(&document.fields, parent))
                     .transpose()?;
@@ -110,6 +97,7 @@ pub(super) fn load_settings_preset_names(
         machine,
         printer_model,
         machine_different,
+        machine_listed,
         process,
         process_different,
         process_listed,
@@ -118,6 +106,25 @@ pub(super) fn load_settings_preset_names(
         filament_indices: Vec::new(),
         filament_different: Vec::new(),
     })
+}
+
+fn listed_different_settings(
+    fields: &std::collections::BTreeMap<String, RawConfigValue>,
+) -> Result<Option<Vec<String>>, SliceError> {
+    let value = fields
+        .get("different_settings_to_system")
+        .map(|value| match value {
+            RawConfigValue::Text(wire) => {
+                json_deserialize::decode(OptionValueKind::Strings, wire).map_err(invalid)
+            }
+            value => Ok(value.clone()),
+        })
+        .transpose()?;
+    Ok(value.map(|value| {
+        (0..value.len())
+            .filter_map(|index| value.element(index)?.token())
+            .collect()
+    }))
 }
 
 pub(super) fn descriptor(
@@ -142,7 +149,14 @@ pub(super) fn descriptor(
                         _ => String::new(),
                     })
                     .collect(),
-                RawConfigValue::Text(text) => vec![text.clone()],
+                RawConfigValue::Text(text) => {
+                    match json_deserialize::decode(OptionValueKind::Strings, text) {
+                        Ok(RawConfigValue::List(values)) => {
+                            values.into_iter().filter_map(|item| item.token()).collect()
+                        }
+                        _ => vec![text.clone()],
+                    }
+                }
                 _ => Vec::new(),
             })
             .unwrap_or_default(),
