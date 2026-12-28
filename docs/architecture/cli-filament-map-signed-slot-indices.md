@@ -50,7 +50,9 @@ OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19. Paths are relative to `src/
 
 The parity test `filament_map_signed_slots` mutates
 `Metadata/project_settings.config` `filament_map` and `filament_map_mode`
-and runs `--slice 0` against Native in both lanes. It covers the 14 rows
-whose Native run exits 0 (G-code must match) and representative out-of-range
-values that must not exit 101. The full 28-project, 7-value matrix is run as
-a manual sweep; no Ares exit 101 is allowed.
+and runs `--slice 0` against Native in both lanes. It covers the 14 A rows
+(G-code must match where Native exits 0; for `imex-copy` Manual `1,0`,
+where the local Native crash is tolerated, Ares must exit 0), plus
+representative out-of-range cases that must never exit 101. The full
+28-project, 7-value matrix is run as a manual sweep; no Ares exit 101 is
+allowed.

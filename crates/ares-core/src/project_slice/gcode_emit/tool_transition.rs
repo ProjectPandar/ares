@@ -352,16 +352,10 @@ fn append_filament(
         filament as i64
     } else {
         // End-template uses old physical extruder ID; start uses logical (`GCode.cpp:7770,8027`).
-        let map = &context
-            .traversal
-            .resolved
-            .views
-            .full
-            .project
-            .gcode
-            .filament_map
-            .0;
-        map.get(filament).map_or(0, |value| i64::from(value.0 - 1))
+        let full = &context.traversal.resolved.views.full;
+        let map = &full.project.gcode.filament_map.0;
+        map.get(filament)
+            .map_or(0, |value| i64::from(value.0.wrapping_sub(1)))
     };
     config.insert(
         "filament_extruder_id",

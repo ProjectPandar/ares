@@ -31,7 +31,15 @@ pub(super) fn apply(
     let maps = (0..count)
         .map(|id| {
             if bbl {
-                settings.project.gcode.filament_map.0[id].0 as usize - 1
+                settings
+                    .project
+                    .gcode
+                    .filament_map
+                    .0
+                    .get(id)
+                    .and_then(|value| value.0.checked_sub(1))
+                    .and_then(|slot| usize::try_from(slot).ok())
+                    .unwrap_or(0)
             } else {
                 0
             }
