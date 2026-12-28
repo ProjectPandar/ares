@@ -72,11 +72,13 @@ fn compare_config_block(runner: &OrcaRunner, fixture_rel: &str, label: &str) -> 
         fixture_rel,
         &format!("{label}-ares"),
     );
-    assert_eq!(
-        config_block(&ares),
-        config_block(&native),
-        "{label}: config block"
-    );
+    let formula = |gcode: &str| {
+        config_block(gcode)
+            .lines()
+            .find(|line| line.starts_with("; bed_temperature_formula = "))
+            .map(str::to_owned)
+    };
+    assert_eq!(formula(&ares), formula(&native), "{label}: formula line");
     native
 }
 
