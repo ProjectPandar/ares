@@ -4,7 +4,7 @@
 //! (`:4615-4621`). See `docs/architecture/web-plater-arrange-imex.md`, "A2b2" and "A2c2".
 
 use super::{BoundingBox, InstanceKey, OutsideInputs, PlateList};
-use crate::arrangement::imex_zones::{ImexZoneLayout, imex_hull_violates_zones};
+use crate::arrangement::imex_zones::imex_hull_violates_zones;
 use crate::bed_exclusion::intersection::{part_intersects, triangulated_prism_footprints, z_slab};
 use crate::bed_exclusion::{
     BedExcludeRegion, active_bed_exclude_volume_mode, get_bed_excluded_regions_by_extruder,
@@ -160,13 +160,16 @@ fn exclude_boxes(config: &DynamicPrintConfig, origin: [f64; 2]) -> Vec<Polygon> 
         .collect()
 }
 
-#[derive(Clone, Copy)]
-enum OutsidePass<'a> {
-    Plater(&'a ImexZoneLayout),
-    Cli,
-}
-
 impl PlateList {
+    /// Marks this list as the CLI `PartPlateList` (`m_plater == nullptr`).
+    pub(in crate::plater) fn mark_command_line(&mut self) {
+        self.command_line = true;
+    }
+
+    pub(in crate::plater) fn is_command_line(&self) -> bool {
+        self.command_line
+    }
+
     /// `PartPlate::contains(const BoundingBoxf3&)` (`PartPlate.cpp:5304-5315`): the plate shape's
     /// box in X and Y widened by `BedEpsilon`, any depth below the bed up to 1000 mm, and Y open
     /// on an infinite-Y belt (`open_belt_y`).
@@ -196,43 +199,16 @@ impl PlateList {
         (0..3).all(|axis| min[axis] <= bbox.0[axis] && bbox.1[axis] <= max[axis])
     }
 
-    /// `check_outside`.
+    /// `check_outside`: a CLI plate list (`m_plater == nullptr`) skips the resolved
+    /// config regions (`PartPlate.cpp:4562-4601`) and IMEX zones (`:829-837,4615-4621`),
+    /// using only the legacy exclusion boxes (`:4603-4612`); a plater list uses the
+    /// resolved regions and IMEX zones.
     pub(super) fn outside(
         &self,
         index: usize,
         key: InstanceKey,
         (project, config, zones): OutsideInputs<'_>,
     ) -> Result<bool, SliceError> {
-        self.outside_with(
-            index,
-            key,
-            (project, config),
-            OutsidePass::Plater(&zones[index]),
-        )
-    }
-
-    /// The CLI rebuild's `check_outside`: the CLI `PartPlateList` has no plater, so it skips
-    /// the resolved config regions (`PartPlate.cpp:4562-4601`), uses the legacy exclusion
-    /// boxes (`:4603-4612`), and has no IMEX zones (`:829-837`, `:4615-4621`).
-    pub(super) fn outside_cli(
-        &self,
-        index: usize,
-        key: InstanceKey,
-        project: &Project,
-        config: &DynamicPrintConfig,
-    ) -> Result<bool, SliceError> {
-        self.outside_with(index, key, (project, config), OutsidePass::Cli)
-    }
-
-    fn outside_with(
-        &self,
-        index: usize,
-        key: InstanceKey,
-        inputs: (&Project, &DynamicPrintConfig),
-        pass: OutsidePass<'_>,
-    ) -> Result<bool, SliceError> {
-        let (project, config) = inputs;
-        let config_regions = matches!(pass, OutsidePass::Plater(_));
         let mut hull = None::<Polygon>;
         let mut instance_hull = || {
             hull.get_or_insert_with(|| {
@@ -242,18 +218,14 @@ impl PlateList {
             .clone()
         };
         let origin = self.plates[index].origin;
-        if self.outside_plate_or_exclusions(
-            origin,
-            key,
-            (project, config, config_regions),
-            &mut instance_hull,
-        )? {
+        if self.outside_plate_or_exclusions(origin, key, (project, config), &mut instance_hull)? {
             return Ok(true);
         }
-        // `imex_hull_violates` (`:1174-1178`) on the plate's secondary zones and collision strips.
-        let OutsidePass::Plater(zones) = pass else {
+        if self.is_command_line() {
             return Ok(false);
-        };
+        }
+        // `imex_hull_violates` (`:1174-1178`) on the plate's secondary zones and collision strips.
+        let zones = &zones[index];
         if zones.secondary_zone_boxes.is_empty() && zones.collision_zones.is_empty() {
             return Ok(false);
         }
@@ -267,7 +239,7 @@ impl PlateList {
         &self,
         origin: [f64; 2],
         key: InstanceKey,
-        (project, config, config_regions): (&Project, &DynamicPrintConfig, bool),
+        (project, config): (&Project, &DynamicPrintConfig),
         instance_hull: &mut impl FnMut() -> Polygon,
     ) -> Result<bool, SliceError> {
         let instance = instance_bounding_box(project, key);
@@ -297,7 +269,7 @@ impl PlateList {
             config,
             instance,
         };
-        let resolved = config_regions
+        let resolved = (!self.is_command_line())
             .then(|| resolved_regions_outside(&context, instance_hull))
             .flatten();
         if let Some(hit) = resolved {
@@ -356,20 +328,19 @@ impl PlateList {
             .difference(&existing)
             .copied()
             .collect();
-        self.update_outside_cli(new_last, moved, project, config)?;
+        self.update_outside(new_last, moved, (project, config, &[]))?;
         Ok(index.saturating_sub(1))
     }
 
-    /// Applies the CLI `check_outside` to `keys`, replacing their membership in the outside set.
-    pub(super) fn update_outside_cli(
+    /// Applies `check_outside` to `keys`, replacing their membership in the outside set.
+    pub(super) fn update_outside(
         &mut self,
         index: usize,
         keys: impl IntoIterator<Item = InstanceKey>,
-        project: &Project,
-        config: &DynamicPrintConfig,
+        inputs: OutsideInputs<'_>,
     ) -> Result<(), SliceError> {
         for key in keys {
-            let outside = self.outside_cli(index, key, project, config)?;
+            let outside = self.outside(index, key, inputs)?;
             let outside_set = &mut self.plates[index].outside;
             if outside {
                 outside_set.insert(key);

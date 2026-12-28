@@ -57,6 +57,10 @@ pub(super) struct PlateList {
     /// The printable area's bounding box before the plate offset (`m_shape`).
     shape: Shape,
     cols: usize,
+    /// Whether this list is a command-line `PartPlateList` (`m_plater == nullptr`),
+    /// so `check_outside` uses the legacy exclusion boxes instead of the resolved
+    /// config regions and IMEX zones.
+    command_line: bool,
 }
 
 impl PlateList {
@@ -88,6 +92,7 @@ impl PlateList {
             height,
             shape,
             cols,
+            command_line: false,
         };
         list.unprintable.origin = list.origin_for_unprintable();
         list
