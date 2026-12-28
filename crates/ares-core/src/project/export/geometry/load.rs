@@ -101,9 +101,6 @@ pub(super) fn composed_settings(
 
 fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
     let loaded = crate::stl::load(input)?;
-    if loaded.has_non_finite_vertex() {
-        return Err(SliceError::NonFiniteStlGeometry);
-    }
     let mut mesh = Mesh {
         name: filename.to_owned(),
         vertices: loaded.vertices,
