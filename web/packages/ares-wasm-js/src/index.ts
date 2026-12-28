@@ -373,6 +373,30 @@ export class AresSlicer extends ConfigMethods {
     }));
   }
 
+  /** Starts `Plater::calib_temp`: prepared tower bytes with active calibration params. */
+  createTemperatureCalibrationSession(
+    input: Uint8Array,
+    filename: string,
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+    start: number,
+    end: number,
+    resize: boolean,
+    testModel = 0,
+  ): Promise<PlaterSession> {
+    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
+    return this.#openSession((sessionId) => ({
+      kind: "platerCreateTemperatureCalibration",
+      sessionId,
+      ...profilePayload(input, filename, ref, selection, options),
+      start,
+      end,
+      resize,
+      testModel,
+    }));
+  }
+
   /** Loads every named STL through the core's multipart load policy. */
   createPlaterSessionFromStlFiles(files: readonly StlFile[], choices: StlImportOptions): Promise<PlaterSession> {
     return this.#openSession((sessionId) => ({

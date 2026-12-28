@@ -2,6 +2,8 @@
 //! `Print.hpp:1348-1351,1588`, `Print.cpp:661-663`). They are caller state
 //! handed to one slice; they are never serialized into a project.
 
+pub(crate) mod temperature;
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum CalibMode {
     #[default]
@@ -21,20 +23,26 @@ pub enum CalibMode {
 }
 
 /// Only the temperature tower's fields exist in slice 1. Later calibration
-/// slices add their own fields alongside these.
+/// slices add their own fields alongside these (`calib.hpp:41-58` defaults).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CalibParams {
     pub mode: CalibMode,
+    pub extruder_id: i32,
     pub start: f64,
     pub end: f64,
+    pub test_model: i32,
+    pub nozzle_based_resize: bool,
 }
 
 impl Default for CalibParams {
     fn default() -> Self {
         Self {
             mode: CalibMode::None,
+            extruder_id: 0,
             start: 0.0,
             end: 1.0,
+            test_model: 0,
+            nozzle_based_resize: true,
         }
     }
 }

@@ -39,6 +39,7 @@ import { ModelFileQuestionDialog } from "./ModelFileQuestionDialog";
 import { RenameDialog } from "./RenameDialog";
 import { PlateNameDialog } from "./PlateNameDialog";
 import { ThreeMfImportDialog } from "./ThreeMfImportDialog";
+import { TemperatureCalibrationDialog } from "./TemperatureCalibrationDialog";
 import { TabBar, TitleBar } from "./TopBar";
 
 const SetupWizard = lazy(() => import("../wizard/SetupWizard").then((module) => ({ default: module.SetupWizard })));
@@ -56,6 +57,7 @@ export function Shell() {
   const primitiveMessage = useApp((state) => state.primitiveMessage);
   const partMessage = useApp((state) => state.partMessage);
   const renameMessage = useApp((state) => state.renameMessage);
+  const calibrationDialog = useApp((state) => state.calibrationDialog);
   const [dragging, setDragging] = useState(false);
   const [dropFile, setDropFile] = useState<File | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -213,6 +215,7 @@ export function Shell() {
       <EngineCrashDialog />
       <DiscardProcessDialog />
       <SpiralVaseDialog />
+      {calibrationDialog === "temperature" && <TemperatureCalibrationDialog />}
       <SplitAutoDropDialog />
       <SplitMessageDialog />
       <PrimitiveSizeDialog />

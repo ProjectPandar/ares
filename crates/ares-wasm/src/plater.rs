@@ -12,6 +12,7 @@ use crate::scene::{self, ScenePlate};
 
 mod assemble;
 mod brim_ears;
+mod calibration;
 mod clipboard;
 mod config_rules;
 mod custom_gcodes;
@@ -53,6 +54,7 @@ mod stl_files;
 mod transform;
 pub use import::{import_three_mf, import_three_mf_with_catalog};
 
+pub use calibration::create_temperature_calibration_session;
 pub use model_files::{
     create_plater_session_from_model_file_with_profiles, create_plater_session_from_model_files,
     create_plater_session_from_model_files_with_profiles,

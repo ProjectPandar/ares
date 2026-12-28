@@ -22,6 +22,9 @@ import type { ModelFileRequest, SetPartTypeRequest } from "./primitiveProtocol.j
 import type { PaintPress } from "./platerPaint.js";
 import type { AllPlatesInput } from "./toolpaths.js";
 import type { ConfigRuleWorkerRequest } from "./configRuleProtocol.js";
+import type { PlaterAlignEdit } from "./alignProtocol.js";
+import type { TemperatureCalibrationRequest } from "./calibrationProtocol.js";
+type Vec3 = [number, number, number];
 
 import type { MeasureWorkerRequest } from "./measureProtocol.js";
 import type { PlaterFixModelRequest } from "./fixModelProtocol.js";
@@ -304,6 +307,7 @@ export type WorkerRequest =
       selection: string;
       options: string;
     }
+  | TemperatureCalibrationRequest
   | { id: number; kind: "platerCreateFromStlFiles"; sessionId: number; inputs: Uint8Array[]; batch: string }
   | {
       id: number;

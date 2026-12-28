@@ -52,6 +52,34 @@ impl Project {
         ))
     }
 
+    /// DRC model bytes with the selected profiles (`Format/DRC.cpp:104-121`,
+    /// `Model.cpp:462-463`): the DRC reader already flips negative volumes and
+    /// centers the volume like `ModelObject::add_volume`.
+    pub(crate) fn from_drc_with_profiles(
+        input: &[u8],
+        filename: &str,
+        profile: SelectedProfile<'_>,
+        overrides: &crate::ConfigOverrides,
+    ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
+        let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides)?;
+        let volume = crate::project::drc::read(input, filename).map_err(SliceError::model_read)?;
+        let transform = volume.on_bed_transform();
+        Ok((
+            Self::from_model_part(
+                volume,
+                ModelPartInstance {
+                    transform,
+                    filament_slot: None,
+                    printable: true,
+                    auto_drop: true,
+                },
+                settings,
+                raw,
+            ),
+            preparation,
+        ))
+    }
+
     pub(crate) fn from_imported_stl_with_profiles(
         imported: &crate::ImportedStl,
         profile: SelectedProfile<'_>,

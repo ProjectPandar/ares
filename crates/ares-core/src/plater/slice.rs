@@ -23,6 +23,18 @@ pub struct PlaterSlice<'a> {
     pub validate_print: bool,
 }
 
+fn with_session_calibration<'a>(
+    session: &PlaterSession,
+    mut context: SlicerContext<'a>,
+) -> SlicerContext<'a> {
+    if context.calibration.is_none()
+        && let Some(params) = session.calibration
+    {
+        context = context.with_calibration_params(params);
+    }
+    context
+}
+
 /// Slices a session plate with the project's own presets.
 pub async fn slice_plater_plate(
     session: &PlaterSession,
@@ -64,7 +76,7 @@ pub async fn slice_plater_plate(
         },
         metadata,
         true,
-        context,
+        with_session_calibration(session, context),
         Some(ArchiveSource::saved(SavedArchiveConfig::Secure)),
     )
 }
@@ -83,8 +95,29 @@ pub async fn slice_plater_with_profiles<'a>(
         placement: crate::Placement::None,
         ..request.request()
     };
-    let context = context.with_gui_toolpath_outside_ok(true);
+    let context = with_session_calibration(session, context).with_gui_toolpath_outside_ok(true);
     let edits = session.edits_with_reloaded_towers()?;
+    if session.calibration_project {
+        // The prepared calibration project already carries the composed
+        // project settings; keep them while using the project-refresh path
+        // that a reopened project takes instead of reselecting presets over
+        // them.
+        let request = ProfileSliceRequest {
+            selection_json: r#"{"from_project":true,"uptodate":false}"#,
+            ..request
+        };
+        return crate::profiles::with_edited_profile_source(
+            session.source(),
+            (request, composition),
+            &edits,
+            |mut source| {
+                source.validate_print = validate_print;
+                source.validate_post_process = validate_print && source.input.has_embedded_3mf();
+                source.validate_config = false;
+                slice_source(source, metadata, true, context)
+            },
+        );
+    }
     let request = (request, composition);
     crate::profiles::with_edited_profile_source(session.source(), request, &edits, |mut source| {
         source.validate_print = validate_print;

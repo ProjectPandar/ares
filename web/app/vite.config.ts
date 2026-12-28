@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync } from "node:fs";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 // @ts-expect-error untyped build script
@@ -6,6 +6,27 @@ import { ensureOpenScadLibraries } from "./scripts/pack-scad-libs.mjs";
 
 // The release version: package.json's, which every batch release bumps.
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
+
+// resources/calib is the single source of the calibration models; copy it next to the built page
+// so the browser fetches only the model of the calibration the user starts (never in the WASM bundle).
+function calibrationAssets(): Plugin {
+  const source = new URL("../../OrcaSlicer/resources/calib/", import.meta.url);
+  return {
+    name: "ares-calibration-assets",
+    configureServer(server) {
+      server.middlewares.use("/calib", (request, response, next) => {
+        const relative = decodeURIComponent((request.url ?? "").split("?")[0]).replace(/^\/+/, "");
+        const file = new URL(relative, source);
+        if (!file.pathname.startsWith(source.pathname) || !existsSync(file)) return next();
+        response.setHeader("Content-Type", "application/octet-stream");
+        response.end(readFileSync(file));
+      });
+    },
+    closeBundle() {
+      if (existsSync(source)) cpSync(source, new URL("./dist/calib/", import.meta.url), { recursive: true });
+    },
+  };
+}
 
 function openScadLibraries(): Plugin {
   return {
@@ -24,7 +45,7 @@ const isolationHeaders = {
 
 export default defineConfig({
   base: "./",
-  plugins: [react(), openScadLibraries()],
+  plugins: [react(), openScadLibraries(), calibrationAssets()],
   define: { ARES_VERSION: JSON.stringify(version) },
   worker: { format: "es" },
   // The lazily loaded Three.js viewport chunk is ~590 kB; the slicer itself ships as .wasm.

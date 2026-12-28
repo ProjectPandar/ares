@@ -131,20 +131,29 @@ pub(super) fn load_with_profile_preparation(
         super::ProjectInput::Bytes(bytes)
         | super::ProjectInput::ReplacementCliBytes { bytes, .. }
         | super::ProjectInput::SavedCliBytes { bytes, .. } => {
-            let imported = match crate::InputFormat::detect(bytes) {
-                crate::InputFormat::Step => Project::from_step_with_profiles(
-                    bytes,
-                    profile.filename,
-                    crate::CadImportOptions::default(),
-                    selected,
-                    project.overrides,
-                ),
-                _ => Project::from_stl_with_profiles(
+            let imported = if profile.filename.to_ascii_lowercase().ends_with(".drc") {
+                Project::from_drc_with_profiles(
                     bytes,
                     profile.filename,
                     selected,
                     project.overrides,
-                ),
+                )
+            } else {
+                match crate::InputFormat::detect(bytes) {
+                    crate::InputFormat::Step => Project::from_step_with_profiles(
+                        bytes,
+                        profile.filename,
+                        crate::CadImportOptions::default(),
+                        selected,
+                        project.overrides,
+                    ),
+                    _ => Project::from_stl_with_profiles(
+                        bytes,
+                        profile.filename,
+                        selected,
+                        project.overrides,
+                    ),
+                }
             };
             imported.map(|(mut loaded, preparation)| {
                 loaded.apply_plater_edits(project.edits);

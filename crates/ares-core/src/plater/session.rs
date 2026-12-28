@@ -25,7 +25,7 @@ mod measure;
 pub(super) use input::SessionInput;
 
 pub struct PlaterSession {
-    input: SessionInput,
+    pub(super) input: SessionInput,
     import_info: Option<crate::ThreeMfImportInfo>,
     /// The presets selected when the project opened (`load_config_model`).
     opened_selection: Option<crate::profiles::OpenedSelection>,
@@ -79,6 +79,13 @@ pub struct PlaterSession {
     pub(crate) brim_ears: Option<crate::brim_ears::BrimEarsEdit>,
     pub(crate) brim_ears_prefs: crate::brim_ears::BrimEarsPrefs,
     pub(super) measure: measure::MeasureState,
+    /// `Print::m_calib_params` (`Print.hpp:1588`, `Print.cpp:661-663`): the
+    /// execution-local calibration of this session's next slice.
+    pub(super) calibration: Option<crate::CalibParams>,
+    /// The session is a calibration project prepared by `calibrate_temperature`;
+    /// slicing and saving use its edited project rather than re-composing the
+    /// selected presets over the original DRC bytes.
+    pub(super) calibration_project: bool,
 }
 
 /// One plate of the session: its grid origin and instances.
@@ -267,6 +274,8 @@ impl PlaterSession {
             brim_ears: None,
             brim_ears_prefs: crate::brim_ears::BrimEarsPrefs::default(),
             measure: measure::MeasureState::default(),
+            calibration: None,
+            calibration_project: false,
         }
     }
 

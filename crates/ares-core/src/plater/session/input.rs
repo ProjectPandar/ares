@@ -36,6 +36,11 @@ impl PlaterSession {
         &self,
         request: impl ProfileRequest<'a>,
     ) -> Result<ProfileSettings, SliceError> {
+        if self.calibration_project {
+            return Ok(ProfileSettings(
+                self.project.documents().project_settings_raw.clone(),
+            ));
+        }
         crate::profiles::with_edited_profile_source(
             self.source(),
             (request.request(), request.composition()),

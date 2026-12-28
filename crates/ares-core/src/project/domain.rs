@@ -3,6 +3,7 @@ mod assemble;
 pub(crate) mod assembly;
 mod auto_orient;
 mod cad;
+mod calibration;
 mod cli_transform;
 mod clipboard_object;
 mod clone_object;
