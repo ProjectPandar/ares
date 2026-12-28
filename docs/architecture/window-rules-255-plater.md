@@ -58,10 +58,3 @@ only shows their results.
   removed plate's entry with its plate. The tower position removal was already ported.
 - **Included:** deleting a plate and undo/redo of it. **Deferred:** `move_plate_to_index`
   and its web menu entry; the web app has no move-plate action yet.
-
-## Bed axes length
-
-- **Upstream:** `Bed3D::set_shape` (`GUI/3DBed.cpp:348-352`) sets the axis stem to
-  `0.1 * min(plate_size.x(), plate_size.y())` instead of the longest printable volume edge.
-- **Ares:** `web/app/src/viewport/bed.ts` uses the short plate edge for `buildAxes`.
-- **Included:** the stem length. **Deferred:** none.
