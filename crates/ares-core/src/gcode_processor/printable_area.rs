@@ -18,7 +18,6 @@ pub(crate) struct PrintableAreaTracker {
     z_offset: f32,
     machine_frame: MachineFrameTransform,
     belt_printer: bool,
-    max_tag_z: Option<f32>,
 }
 
 struct Group {
@@ -51,7 +50,6 @@ impl PrintableAreaTracker {
             z_offset: settings.printer.remaining.z_offset.0 as f32,
             machine_frame: MachineFrameTransform::from_printer(&settings.printer.remaining),
             belt_printer: settings.printer.remaining.belt_printer.0,
-            max_tag_z: None,
         }
     }
 
@@ -91,37 +89,6 @@ impl PrintableAreaTracker {
             .and_then(|v| v.parse::<f32>().ok())
             .unwrap_or(0.0);
         self.print_z = z;
-        if self.belt_printer {
-            self.max_tag_z = Some(self.max_tag_z.map_or(z, |max| max.max(z)));
-        }
-    }
-
-    /// Belt per-layer print Z (`m_belt_layer_zs`, `GCodeViewer.cpp:1633-1645`).
-    pub(crate) fn max_tag_z(&self) -> Option<f32> {
-        self.max_tag_z
-    }
-
-    /// Belt ToolpathOutside uses the back-transformed path box against the bed bounding box
-    /// offset by 1 mm (`GCodeViewer.cpp:1681-1688`), not `BuildVolume::all_paths_inside`.
-    pub(crate) fn belt_bounds_inside(&self, settings: &ProjectSettings) -> bool {
-        let printer = &settings.printer.remaining;
-        let plate = polygon(&printer.printable_area.0);
-        let Some(bounds) = BoundingBox::from_polygon(&plate) else {
-            return true;
-        };
-        let offset = Point::new(scale(self.xy_offset[0]), scale(self.xy_offset[1]));
-        let bed = translated(bounds, offset).inflated(scale(1.0));
-        if printer.printable_height.0 > 0.0
-            && self
-                .groups
-                .values()
-                .any(|group| f64::from(group.max_print_z) > printer.printable_height.0 + 1.0)
-        {
-            return false;
-        }
-        self.groups
-            .values()
-            .all(|group| contains(bed, group.bounds))
     }
 
     pub(crate) fn motion(&mut self, delta: [f64; 4], end: [f64; 4], wiping: bool, filament: usize) {

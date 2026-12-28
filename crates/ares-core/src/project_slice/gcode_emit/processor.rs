@@ -1,4 +1,5 @@
 mod arc_accounting;
+mod check_context;
 mod colors;
 mod delays;
 mod elegoo;
@@ -15,6 +16,7 @@ mod material_statistics;
 mod motion;
 mod motion_util;
 mod moves;
+mod post_export_check;
 mod pre_heating;
 mod retraction;
 pub(super) use retraction::RetractionValues;
@@ -177,7 +179,7 @@ pub fn process_gcode(
             (0.0, 0.0),
         ),
         &limits.with_settings(settings).recording_moves(true),
-        (None, None, None, false),
+        (None, None, None, false, &[]),
         &mut out,
     )
     .expect("in-memory Vec<u8> GCodeSink cannot fail");
@@ -188,14 +190,16 @@ pub(super) fn process_to_sink<'a>(
     output: Vec<u8>,
     (post_process, machine_load_filament_time, tower_statistics): (bool, f64, (f64, f64)),
     config: &'a ProcessorConfig<'a>,
-    (printable_area_check, precomputed, diagnostics, allow_toolpath_outside): (
-        Option<&super::PreparedPostClassicTraversal>,
-        Option<PrecomputedPass1<'a>>,
-        Option<super::hybrid::ExportDiagnostics<'_>>,
-        bool,
-    ),
+    check: check_context::CheckContext<'a, '_>,
     sink: &mut dyn crate::GCodeSink,
 ) -> Result<crate::StreamedGCode, crate::SliceError> {
+    let (
+        printable_area_check,
+        precomputed,
+        diagnostics,
+        allow_toolpath_outside,
+        first_layer_filaments,
+    ) = check;
     let limits = config.limits;
     // The injector reads the moves and the line map.
     let record_moves = config.record_moves || config.pre_heating;
@@ -271,16 +275,11 @@ pub(super) fn process_to_sink<'a>(
             limit_filament_maps = maps;
         }
         let (bytes_written, mut processor_result) = run_pass_two(&pass, config, recorder, sink)?;
-        processor_result.limit_filament_maps = limit_filament_maps;
-        if let Some(traversal) = printable_area_check {
-            crate::gcode_processor::post_export::finalize(
-                &processor_result,
-                &traversal.project,
-                &traversal.resolved.views.full,
-                &estimate.printable_area,
-                &mut gcode_check_result,
-            )?;
-        }
+        post_export_check::finish(
+            &mut processor_result,
+            printable_area_check.map(|traversal| (traversal, first_layer_filaments)),
+            (limit_filament_maps, &mut gcode_check_result),
+        )?;
         processor_result.gcode_check_result = gcode_check_result;
         (bytes_written, processor_result, estimate, print_statistics)
     };

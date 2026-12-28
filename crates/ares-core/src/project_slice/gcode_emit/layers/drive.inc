@@ -189,6 +189,11 @@
             objects,
             support: support_layers,
         });
+        for (tool, tour) in &by_tool {
+            if first_layer && tour.has_object_or_support() {
+                state.initial_filaments.record_first_layer_filament(*tool);
+            }
+        }
         // GCode.cpp:5139-5144 unions the actual filament instance lists.
         // Build membership before the existing tracked layer-start insertion.
         if state.tags.is_bbl() {

@@ -36,7 +36,8 @@ impl PrintVolume {
             BedShape::Circle(circle) => {
                 let factor = CoordinateScale::Normal.factor() as f32;
                 let center = circle.center.map(|c| c as f32 * factor);
-                let radius = (circle.radius + BED_EPSILON) as f32 * factor;
+                let radius =
+                    (circle.radius * CoordinateScale::Normal.factor() + BED_EPSILON) as f32;
                 let r2 = radius * radius;
                 moves.iter().filter(|m| valid(m)).all(|m| {
                     let dx = m.position[0] - center[0];

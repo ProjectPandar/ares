@@ -86,11 +86,21 @@ pub(super) struct MoveRecorder<'a> {
     pressure_advance: f32,
     /// `GCodeProcessorResult::belt_tilt_angle` (`GCodeProcessor.hpp:369-371`).
     belt_tilt_angle: f32,
+    belt_z_origin: f32,
+    belt_printer: bool,
+    print_z: f32,
     /// `m_in_config_block` (`GCodeProcessor.cpp:4465-4472`).
     in_config_block: bool,
 }
 
 impl<'a> MoveRecorder<'a> {
+    /// `GCodeProcessor.cpp:6555-6556`: record the belt machine-Z origin at `G92 Z`.
+    pub(super) fn record_g92_belt_z_origin(&mut self, origin_z: f64) {
+        if self.belt_tilt_angle != 0.0 {
+            self.belt_z_origin = origin_z as f32;
+        }
+    }
+
     /// Normal-mode machine state at the start of the next input line.
     #[inline(always)]
     pub(super) fn machine(&mut self, state: &MotionState) {
@@ -330,6 +340,7 @@ impl<'a> MoveRecorder<'a> {
             time: 0.0,
             layer_id: self.layer_id.max(1) - 1,
             internal_only: false,
+            print_z: self.print_z,
         };
         self.options_z.vertex(&vertex);
         self.moves.push(vertex);
@@ -369,6 +380,7 @@ impl<'a> MoveRecorder<'a> {
             },
             spiral_vase_mode: self.spiral_vase_mode,
             belt_tilt_angle: self.belt_tilt_angle,
+            belt_z_origin: self.belt_z_origin,
             ..Default::default()
         }
     }

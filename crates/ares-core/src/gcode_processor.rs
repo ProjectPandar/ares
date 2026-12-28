@@ -66,6 +66,8 @@ pub struct MoveVertex {
     pub layer_id: u32,
     /// Actual-speed vertex inserted by `calculate_time` (`:5962-5997`).
     pub internal_only: bool,
+    /// `MoveVertex::print_z` (`GCodeProcessor.hpp:266`) from `;Z:` / `; Z_HEIGHT:`.
+    pub print_z: f32,
 }
 
 impl Default for MoveVertex {
@@ -93,6 +95,7 @@ impl Default for MoveVertex {
             time: 0.0,
             layer_id: 0,
             internal_only: false,
+            print_z: 0.0,
         }
     }
 }
@@ -240,6 +243,9 @@ pub struct GCodeProcessorResult {
     /// `GCodeProcessorResult::belt_tilt_angle` (`GCodeProcessor.hpp:369-371`):
     /// absolute `belt_slice_rotation_angle` header value, or zero without one.
     pub belt_tilt_angle: f32,
+    /// `GCodeProcessorResult::belt_z_origin` (`GCodeProcessor.hpp:376`):
+    /// belt machine-Z origin left by a `G92 Z` after the belt header.
+    pub belt_z_origin: f32,
     /// Exclusion-volume path check result (`GCodeProcessor.hpp:343-356`).
     pub exclusion_volume_path_checked: bool,
     pub exclusion_volume_path_conflict: bool,

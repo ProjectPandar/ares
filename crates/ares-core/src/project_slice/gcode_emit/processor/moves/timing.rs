@@ -119,6 +119,9 @@ impl<'a> MoveRecorder<'a> {
             machine: PreviewMachine::default(),
             pressure_advance: 0.0,
             belt_tilt_angle: 0.0,
+            belt_z_origin: 0.0,
+            belt_printer: settings.printer.remaining.belt_printer.0,
+            print_z: 0.0,
             in_config_block: false,
         }
     }

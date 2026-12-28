@@ -1,6 +1,6 @@
 //! BeltTransformPipeline and belt print admission.
 
-pub(super) mod back_transform;
+pub(crate) mod back_transform;
 pub(super) mod kinematics;
 
 use crate::{

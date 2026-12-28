@@ -98,6 +98,11 @@ impl MachineFrameTransform {
         self.matrices.is_some()
     }
 
+    /// The inverse transform matrix (`MachineFrameTransform.cpp:82-87`).
+    pub(crate) fn inverse_transform(self) -> Option<Transform3d> {
+        self.matrices.map(|(_, inverse)| inverse)
+    }
+
     /// `MachineFrameTransform.cpp:82-87`: undo only the final machine frame, not remap.
     pub(crate) fn apply_inverse(&self, pos: Point3d) -> Point3d {
         self.matrices
