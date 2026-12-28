@@ -18,6 +18,8 @@ mod argv_case_support;
 mod cli_no_input_option_value;
 #[path = "load_settings_cli/direct_stl_compatibility.rs"]
 mod direct_stl_compatibility;
+#[path = "load_settings_cli/export_settings_stdout_routes.rs"]
+mod export_settings_stdout_routes;
 #[path = "load_settings_cli/filament_colour_cli_palette.rs"]
 mod filament_colour_cli_palette;
 #[path = "load_settings_cli/first_layer_center.rs"]
