@@ -37,6 +37,7 @@ fn actual_speed_view_types_expose_processor_values_and_ranges() {
             "PressureAdvance",
             "Acceleration",
             "Jerk",
+            "Tool",
         ]
     );
     let at = |move_type, x, actual_feedrate| MoveVertex {
@@ -105,4 +106,10 @@ fn actual_speed_view_types_expose_processor_values_and_ranges() {
         .collect();
     let exact: Vec<f64> = values.iter().map(|&v| f64::from(v as f32)).collect();
     assert_eq!(values, exact, "color range values carry exact f32");
+
+    vertices
+        .prepare_vertex_colors("Tool", ALL_ROLES, 0)
+        .unwrap();
+    assert_eq!(vertices.color_range("Tool").unwrap(), "null");
+    assert_eq!(vertices.vertex_colors_range(0, 1).unwrap(), [255, 48, 48]);
 }

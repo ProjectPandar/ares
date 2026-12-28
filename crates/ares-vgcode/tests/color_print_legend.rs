@@ -103,7 +103,7 @@ fn partial_records_keep_pause_and_trailing_print_separate_from_layer_brackets() 
             Some(300.0)
         ]
     );
-    assert_eq!(rows[0].color1, [48; 3]);
+    assert_eq!(rows[0].color1, [51; 3]);
     assert_eq!(rows[1].color2, [255, 0, 0]);
     assert_eq!(rows[6].color1, [0, 0, 255]);
     assert_eq!((rows[6].duration, rows[6].remaining), (40.0, 40.0));

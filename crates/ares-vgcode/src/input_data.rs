@@ -1,13 +1,13 @@
 // Ports rendering-neutral data from AGPL-licensed OrcaSlicer `src/libvgcode/include/GCodeInputData.hpp` and `include/ColorPrint.hpp`.
 
-use crate::{Palette, PathVertex, TimeMode};
+use crate::{PaletteWithAlpha, PathVertex, TimeMode};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GCodeInputData {
     pub spiral_vase_mode: bool,
     pub vertices: Vec<PathVertex>,
-    pub tools_colors: Palette,
-    pub color_print_colors: Palette,
+    pub tools_colors: PaletteWithAlpha,
+    pub color_print_colors: PaletteWithAlpha,
 }
 
 #[derive(Clone, Debug, PartialEq)]
