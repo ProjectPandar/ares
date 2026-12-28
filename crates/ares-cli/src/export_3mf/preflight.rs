@@ -38,6 +38,7 @@ pub(super) fn admit_clones(args: &mut DirectSliceArgs, report: &Path) -> Result<
 /// The bytes and names of the admitted positional inputs.
 pub(super) fn admitted_models<'a>(
     inputs: &'a [PathBuf],
+    report: &Path,
     output: &Path,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<Vec<NamedInput<'a>>, CliFailure> {
@@ -49,7 +50,12 @@ pub(super) fn admitted_models<'a>(
                 .file_name()
                 .and_then(|name| name.to_str())
                 .ok_or_else(|| {
-                    CliFailure::project_export(output, false, "invalid source filename".to_owned())
+                    CliFailure::project_export_with_destination(
+                        report,
+                        output,
+                        false,
+                        "invalid source filename".to_owned(),
+                    )
                 })?;
             Ok((input.bytes, filename))
         })

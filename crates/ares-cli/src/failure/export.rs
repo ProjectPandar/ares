@@ -15,8 +15,12 @@ impl CliFailure {
         destination: &Path,
         #[cfg(target_os = "linux")] report: &Path,
     ) -> Self {
+        #[cfg(target_os = "linux")]
+        let report_path = report;
+        #[cfg(not(target_os = "linux"))]
+        let report_path = destination;
         if matches!(error, ares_core::SliceError::FileListInvalidOrder) {
-            return CliFailure::invalid_file_list_order(destination);
+            return CliFailure::invalid_file_list_order(report_path);
         }
         if matches!(
             error,
@@ -24,7 +28,7 @@ impl CliFailure {
         ) {
             return crate::failure::slice_error_to_failure(
                 error,
-                destination,
+                report_path,
                 #[cfg(target_os = "linux")]
                 0,
             );
@@ -77,14 +81,21 @@ impl CliFailure {
                 report,
             );
         }
-        Self::project_export(destination, false, error.to_string())
+        Self::project_export_with_destination(report_path, destination, false, error.to_string())
     }
 
     pub(crate) fn is_3mf_write_failure(&self) -> bool {
         matches!(self, Self::Family(failure) if failure.return_code == -13)
     }
 
-    pub(crate) fn project_export(output: &Path, invalid_arguments: bool, detail: String) -> Self {
+    pub(crate) fn project_export_with_destination(
+        report: &Path,
+        destination: &Path,
+        invalid_arguments: bool,
+        detail: String,
+    ) -> Self {
+        #[cfg(not(target_os = "linux"))]
+        let _ = report;
         let (return_code, message) = if invalid_arguments {
             (-2, "Invalid parameters to the slicer.")
         } else {
@@ -95,23 +106,29 @@ impl CliFailure {
         } else {
             format!(
                 "Project export to {} failed\n{message} {detail}\n",
-                output.display()
+                destination.display()
             )
         };
         Self::export_failure(
             #[cfg(target_os = "linux")]
-            output,
+            report,
             (return_code, message),
             stderr,
         )
     }
 
-    pub(crate) fn project_export_empty(output: &Path) -> Self {
+    pub(crate) fn project_export(report: &Path, invalid_arguments: bool, detail: String) -> Self {
+        Self::project_export_with_destination(report, report, invalid_arguments, detail)
+    }
+
+    pub(crate) fn project_export_empty(report: &Path, destination: &Path) -> Self {
+        #[cfg(not(target_os = "linux"))]
+        let _ = report;
         Self::export_failure(
             #[cfg(target_os = "linux")]
-            output,
+            report,
             (-13, "Failed exporting 3mf files."),
-            format!("Project export to {} failed\n", output.display()),
+            format!("Project export to {} failed\n", destination.display()),
         )
     }
 
