@@ -4,7 +4,10 @@
 use super::{
     super::{
         exclusion_volume_check::ExclusionRecordedMotion,
-        motion::arc::{admits, center_from_radius, sweep},
+        motion::{
+            SmoothArc,
+            arc::{admits, center_from_radius, smooth_tangent, sweep},
+        },
         motion_util::MMMIN_TO_MMSEC,
         moves::RecordedMotion,
         used_filaments::UsedFilaments,
@@ -182,6 +185,16 @@ pub(super) fn try_record<'a>(
         arc_discretization_steps(radius, sweep.abs(), 0.0125).max(1)
     };
     let arc_internal = segments - 1;
+    let smooth =
+        (ctx.state.bbl_printer && ctx.state.gcode_flavor != GCodeFlavor::Klipper).then(|| {
+            SmoothArc {
+                radius: radius as f32,
+                start_tangent: smooth_tangent(is_g2, start_radius),
+                end_tangent: smooth_tangent(is_g2, end_radius),
+                first_chord: true,
+                last_chord: false,
+            }
+        });
     let base_id = *ctx.g1_line_id + 1;
     let mut prev = [start[0], start[1], start[2], start_e];
     let mut seam_pos = start;
@@ -196,9 +209,14 @@ pub(super) fn try_record<'a>(
             end[3] - prev[3],
         ];
         prev = end;
-        let Some(block) = ctx.state.segment_block(delta) else {
+        let Some(mut block) = ctx.state.segment_block(delta) else {
             return;
         };
+        block.smooth_arc = smooth.map(|mut smooth| {
+            smooth.first_chord = seg_idx == 0;
+            smooth.last_chord = seg_idx == arc_internal;
+            smooth
+        });
         ctx.exclusion.check_recorded(
             &*ctx.state,
             &*ctx.filaments,

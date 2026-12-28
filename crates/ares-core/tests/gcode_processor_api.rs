@@ -2,7 +2,7 @@
 //! Failure inventory before exposure: missing public entry, different processor
 //! accounting, dropped moves/settings, or an unnecessary G-code rewrite.
 
-use ares_core::{GCodeFlavor, ProjectSettings, gcode_processor};
+use ares_core::{GCodeFlavor, OrcaFloat, OrcaInt, ProjectSettings, gcode_processor};
 
 #[test]
 fn public_processor_delegates_handwritten_relative_extrusion() {
@@ -74,6 +74,113 @@ fn public_processor_keeps_classic_jerk_for_nonpositive_live_junction_deviation()
             format!("{:.6}", output.result.print_statistics.normal_time),
             "2.082810",
             "M205 J{junction_deviation}"
+        );
+    }
+}
+
+#[test]
+fn public_processor_resets_pressure_advance_without_a_command() {
+    let settings = ProjectSettings::default();
+    let square = "M83\nG90\nG1 X10 Y10 Z0.2 F12000\nG1 X50 Y10 E2 F3000\nG1 X50 Y50 E2\nG1 X10 Y50 E2\nG1 X10 Y10 E2\n";
+    let with_pa =
+        gcode_processor::process_gcode(&format!("M900 K0.05\n{square}"), &settings, false, false);
+    assert!(with_pa.result.moves.iter().any(|vertex| {
+        vertex.move_type == gcode_processor::EMoveType::Extrude
+            && (vertex.pressure_advance - 0.05).abs() < 1e-6
+    }));
+    let without_pa = gcode_processor::process_gcode(square, &settings, false, false);
+    assert!(
+        without_pa
+            .result
+            .moves
+            .iter()
+            .filter(|vertex| vertex.move_type == gcode_processor::EMoveType::Extrude)
+            .all(|vertex| vertex.pressure_advance == 0.0)
+    );
+}
+
+#[test]
+fn reprapfirmware_g10_sets_preview_temperature() {
+    let mut settings = ProjectSettings::default();
+    settings.printer.gcode.gcode_flavor = GCodeFlavor::RepRapFirmware;
+    let input = "M104 S210 T0\nG10 P0 S200\nG90\nM83\nG1 X10 Y10 Z0.2 F3000\nG1 X20 Y10 E1 F1200\nG10 P0 S0\nG1 X30 Y10 E1 F1200\nG10 P0 S190\nG1 X40 Y10 E1 F1200\n";
+    let output = gcode_processor::process_gcode(input, &settings, false, false);
+    let temperatures: Vec<f32> = output
+        .result
+        .moves
+        .iter()
+        .filter(|vertex| vertex.move_type == gcode_processor::EMoveType::Extrude)
+        .map(|vertex| vertex.temperature)
+        .collect();
+    assert!(!temperatures.is_empty());
+    for expected in [0.0_f32, 190.0] {
+        assert!(
+            temperatures
+                .iter()
+                .any(|temperature| (temperature - expected).abs() < 1e-3),
+            "{expected}: {temperatures:?}"
+        );
+    }
+}
+
+fn extrusion_temperatures(gcode: &str, filaments: usize, bbl: bool, imex: bool) -> Vec<f32> {
+    let mut settings = ProjectSettings::default();
+    settings.printer.gcode.gcode_flavor = GCodeFlavor::MarlinFirmware;
+    settings.filament.gcode.filament_diameter.0 = vec![OrcaFloat(1.75); filaments];
+    settings.filament.gcode.filament_density.0 = vec![OrcaFloat(1.24); filaments];
+    settings.project.gcode.filament_map.0 = vec![OrcaInt(1); filaments];
+    settings.printer.gcode.is_imex.0 = imex;
+    let output = gcode_processor::process_gcode(gcode, &settings, bbl, false);
+    output
+        .result
+        .moves
+        .iter()
+        .filter(|vertex| vertex.move_type == gcode_processor::EMoveType::Extrude)
+        .map(|vertex| vertex.temperature)
+        .collect()
+}
+
+#[test]
+fn nozzle_temperature_t_word_follows_selected_tool() {
+    let extrude = "G90\nM83\nG1 X10 Y10 Z0.2 F3000\nG1 X20 Y10 E1 F1200\n";
+    for off in ["M104 S0 T1\n", "M109 S0 T1\n", "M109 R0 T1\n"] {
+        let temperatures =
+            extrusion_temperatures(&format!("M104 S210 T0\n{off}{extrude}"), 1, false, false);
+        assert!(
+            temperatures
+                .last()
+                .is_some_and(|temperature| (temperature - 210.0).abs() < 1e-3),
+            "{off}: {temperatures:?}"
+        );
+    }
+    let temperatures =
+        extrusion_temperatures(&format!("T1\nM109 T1 S215\n{extrude}"), 1, false, false);
+    assert!(
+        temperatures
+            .last()
+            .is_some_and(|temperature| (temperature - 215.0).abs() < 1e-3),
+        "{temperatures:?}"
+    );
+    let temperatures = extrusion_temperatures(
+        &format!("T0\nM104 S200\nM104 S230 T1\n{extrude}T1\nG1 X30 Y10 E1 F1200\n"),
+        2,
+        false,
+        false,
+    );
+    assert!(temperatures.len() >= 2, "{temperatures:?}");
+    assert!((temperatures[0] - 200.0).abs() < 1e-3, "{temperatures:?}");
+    assert!(
+        (temperatures.last().unwrap() - 230.0).abs() < 1e-3,
+        "{temperatures:?}"
+    );
+    for (bbl, imex) in [(true, false), (false, true)] {
+        let temperatures =
+            extrusion_temperatures(&format!("T0\nM104 S220 T1\n{extrude}"), 2, bbl, imex);
+        assert!(
+            temperatures
+                .last()
+                .is_some_and(|temperature| (temperature - 220.0).abs() < 1e-3),
+            "bbl={bbl} imex={imex}: {temperatures:?}"
         );
     }
 }
