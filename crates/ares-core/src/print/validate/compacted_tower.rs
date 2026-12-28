@@ -71,11 +71,12 @@ pub(super) fn validate(
             if instance.points().is_empty() {
                 continue;
             }
-            let allowed = geometry::allowed_rise(&zone, &instance, top, scale)?;
-            if top > allowed + EPSILON {
-                offenders += 1;
-                link = offender_link(offenders, source, source_instance);
+            let clearance = geometry::clearance(&zone, &instance, top, scale)?;
+            if !clearance.near_nozzle && !clearance.near_body {
+                continue;
             }
+            offenders += 1;
+            link = offender_link(offenders, source, source_instance);
         }
     }
     if offenders == 0 {
