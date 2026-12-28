@@ -1,5 +1,7 @@
 //! Print.cpp:5333; WipeTower.cpp:2208,3985,5296,1355–1365; GCode.cpp:1652–1657.
 //! Complete first tower departure wipe block parity, not whole-stream parity.
+#[path = "type1_tower_departure_wipe/filament_wipe_guard.rs"]
+mod filament_wipe_guard;
 use crate::runner::{OrcaRunner, application, native_api_cli::NativeCase};
 use serde_json::json;
 use std::{

@@ -1,6 +1,9 @@
 //! GCode.cpp:9224-9246: after a layer change, `_extrude` travels to the first
 //! point even when the nozzle already stands on it.
 
+#[path = "change_layer_travel/final_feedrate.rs"]
+mod final_feedrate;
+
 #[test]
 fn change_layer_travel_restates_the_first_point_like_native() {
     crate::runner::native_stream_case::check(

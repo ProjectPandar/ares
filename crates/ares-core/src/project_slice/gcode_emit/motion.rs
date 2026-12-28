@@ -236,6 +236,16 @@ fn emit_variable_width_entity(
                 role: crate::project_slice::perimeters::classic::chained_loops::ExtrusionLoopRole::Internal,
                 print_after_infill: false,
             };
+            if state.spiral_vase {
+                // `GCode.cpp:8528-8536`: force non-hole loops to match
+                // `wall_direction` in spiral vase mode before splitting at `last_pos`.
+                crate::project_slice::perimeters::classic::entity_collections::orient_loop(
+                    &mut loop_,
+                    state.options.wall_direction,
+                    true,
+                    false,
+                );
+            }
             crate::project_slice::seam_placement::place_nearest_projection(
                 &mut loop_,
                 crate::project_slice::perimeters::classic::materialize::Point3 {

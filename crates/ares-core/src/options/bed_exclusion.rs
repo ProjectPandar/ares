@@ -12,6 +12,7 @@ mod filament_map;
 pub(crate) mod intersection;
 mod model;
 
+pub(crate) use api::get_bed_excluded_area_at;
 pub use api::{
     active_bed_exclude_volume_mode, has_bed_exclude_volumes, is_valid_bed_exclude_volumes_string,
 };

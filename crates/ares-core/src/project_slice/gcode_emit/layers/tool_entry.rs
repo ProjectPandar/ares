@@ -36,6 +36,7 @@ pub(super) struct Input<'a, 'b> {
     pub(super) chunk_perimeter_spacing: f64,
     pub(super) brim: &'a [Option<BrimPlan>],
     pub(super) belt_band: Option<&'a crate::project_slice::belt::brim::Band>,
+    pub(super) active_layer: &'a mut Option<[usize; 2]>,
     pub(super) skirt: &'a Option<super::super::skirt::SkirtPlan>,
     pub(super) object_skirt_done: &'a mut [(usize, f64)],
     pub(super) spiral: &'a mut spiral_vase::SpiralVaseFilter,
@@ -70,6 +71,7 @@ pub(super) fn emit(
         chunk_perimeter_spacing,
         brim,
         belt_band,
+        active_layer,
         skirt,
         object_skirt_done,
         spiral,
@@ -132,18 +134,25 @@ pub(super) fn emit(
     }
     let shift = bucket.instance.shift;
     if let Some(band) = belt_band {
-        let layer = entry
-            .object_layer
-            .expect("coincident belt brim has an object layer");
-        let geometry = entry_builder.geometry(object_index, layer, chunk_perimeter_spacing);
-        belt_brim::emit_coincident(
+        let active = (*active_layer).map(|index| {
+            (
+                index,
+                entry_builder.geometry(index[0], index[1], chunk_perimeter_spacing),
+            )
+        });
+        belt_brim::emit_coincident_with_layer(
             output,
             state,
             timelapse_context,
             band,
-            (shift, [object_index, layer], &geometry),
+            (
+                shift,
+                object_index,
+                active.as_ref().map(|(index, geometry)| (*index, geometry)),
+            ),
         )?;
     }
+    *active_layer = entry.object_layer.map(|layer| [object_index, layer]);
     // `set_origin(unscale(offset))` (`GCode.cpp:7643`): the global instance shift; the writer
     // subtracts the plate origin.
     motion::set_origin(

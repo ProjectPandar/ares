@@ -57,6 +57,16 @@ impl Transform3d {
             + a[2] * (b[0] * c[1] - b[1] * c[0])
     }
 
+    /// Determinant of Eigen's `Transform::rotation()` (`Transform.h:1052-1068`),
+    /// extracted via `compute_rotation_scaling`.
+    pub(crate) fn rotation_determinant(self) -> f64 {
+        let linear = std::array::from_fn(|r| std::array::from_fn(|c| self.0[r][c]));
+        let (rot, _) = crate::geometry::compute_rotation_scaling(linear);
+        rot[0][0] * (rot[1][1] * rot[2][2] - rot[1][2] * rot[2][1])
+            - rot[0][1] * (rot[1][0] * rot[2][2] - rot[1][2] * rot[2][0])
+            + rot[0][2] * (rot[1][0] * rot[2][1] - rot[1][1] * rot[2][0])
+    }
+
     pub(crate) fn try_inverse_affine(self) -> Option<Self> {
         let m = self.0;
         let cofactor = |i: usize, j: usize| {

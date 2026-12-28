@@ -116,6 +116,18 @@ pub(super) fn emit_explicit_waypoints(
     }
 }
 
+/// `GCodeWriter::travel_to_xyz` final-branch speed
+/// (`GCodeWriter.cpp:995-999,1115-1139`, `GCodeWriter.hpp:223-230`):
+/// pointwise first-layer travel speed when a belt point test is installed
+/// (`GCode.cpp:3483`), raw `travel_speed` otherwise.
+pub(super) fn final_travel_feedrate(state: &EmitState, point: [f64; 3]) -> f64 {
+    if state.belt.is_some() {
+        state.pointwise_travel_feedrate(point)
+    } else {
+        state.options.travel_feedrate
+    }
+}
+
 fn emit_travel_to_xyz(
     output: &mut Vec<u8>,
     state: &mut EmitState,
@@ -143,7 +155,7 @@ fn emit_travel_to_xyz(
         state.current_feedrate = feedrate;
         return;
     }
-    let feedrate = state.pointwise_travel_feedrate([point.x, point.y, z]);
+    let feedrate = final_travel_feedrate(state, [point.x, point.y, z]);
     state.lifted = false;
     state.lifted_amount = 0.0;
     state.template_lifted = false;
@@ -207,9 +219,8 @@ pub(super) fn emit_detour_waypoints(
             } else {
                 (z - live_z).abs() < 1e-4
             };
-            let point_z = if no_z_move { live_z } else { z };
-            let feedrate = state.pointwise_travel_feedrate([point.x, point.y, point_z]);
             if no_z_move {
+                let feedrate = state.pointwise_travel_feedrate([point.x, point.y, live_z]);
                 output.extend_from_slice(
                     format!(
                         "G1 {} F{}\n",
@@ -219,6 +230,7 @@ pub(super) fn emit_detour_waypoints(
                     .as_bytes(),
                 );
             } else {
+                let feedrate = final_travel_feedrate(state, [point.x, point.y, z]);
                 output.extend_from_slice(
                     format!(
                         "G1 {} F{}{route_comment}\n",

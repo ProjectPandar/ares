@@ -107,9 +107,11 @@ impl Generator<'_> {
                 crate::Nullable::Value(value) if value.0 as f32 > 1e-4
             );
         let config = &self.settings.process.print;
-        let ironing = config.prime_tower_flat_ironing.0
-            && config.prime_tower_skip_points.0
-            && (!solid || !config.enable_tower_interface_features.0);
+        // `WipeTower.hpp:597` (`m_contact_ironing = false`) and
+        // `WipeTower.cpp:4255-4261`: contact layers disable both flat and
+        // line entry ironing unconditionally.
+        let ironing =
+            config.prime_tower_flat_ironing.0 && config.prime_tower_skip_points.0 && !solid;
         let left = bounds.lower[0];
         let right = bounds.upper[0];
         let step = if solid || self.first_layer() {
@@ -143,10 +145,7 @@ impl Generator<'_> {
                 writer.gcode.push_str("; LAYER_HEIGHT: 0.200000\n");
             }
             let end_x = if self.left_to_right { right } else { left };
-            if index == 0
-                && config.prime_tower_skip_points.0
-                && (!solid || !config.enable_tower_interface_features.0)
-            {
+            if index == 0 && config.prime_tower_skip_points.0 && !solid {
                 entry(
                     writer,
                     filament,
