@@ -24,7 +24,7 @@ Destination boundary:
 - Otherwise (general rotation with two or more non-zero coefficients in a row)
   the original vertex loop runs unchanged, so the result is exact for every
   transform and equals `ModelObject::instance_bounding_box`. Empty vertices
-  contribute nothing; the empty-volume sentinel `([f64::MAX;3],[f64::MIN;3])`
+  contribute nothing; the empty-volume sentinel `([f64::MIN;3],[f64::MAX;3])`
   is preserved.
 
 Included: exact f64 instance box for every transform, cached local bounds fast
