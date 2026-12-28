@@ -74,7 +74,7 @@ fn object_empty_key_face_count_complete_parity() {
 }
 
 #[test]
-fn part_and_plate_missing_metadata_keys_still_reject() {
+fn part_and_plate_missing_metadata_keys_complete_parity() {
     const MEMBER: &str = "Metadata/model_settings.config";
     let mut archive = zip::ZipArchive::new(Cursor::new(CONTROL)).unwrap();
     let mut xml = String::new();
@@ -83,7 +83,7 @@ fn part_and_plate_missing_metadata_keys_still_reject() {
         .unwrap()
         .read_to_string(&mut xml)
         .unwrap();
-    for parent in ["part", "plate"] {
+    for (parent, label) in [("part", "part-missing-key"), ("plate", "plate-missing-key")] {
         let closing = format!("</{parent}>");
         assert!(xml.contains(&closing));
         let changed = xml.replacen(
@@ -91,17 +91,7 @@ fn part_and_plate_missing_metadata_keys_still_reject() {
             &format!("<metadata face_count=\"12\"/>{closing}"),
             1,
         );
-        let project = replace_member(MEMBER, &changed);
-        let error = ares_core::load_project(&project).unwrap_err().to_string();
-        assert_eq!(
-            error,
-            "invalid project model settings XML: missing field `@key`"
-        );
-        assert!(
-            ares_core::UpwardMachineSource::from_project(&project)
-                .unwrap()
-                .is_some()
-        );
+        check_project(label, replace_member(MEMBER, &changed), true);
     }
 }
 

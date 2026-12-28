@@ -168,7 +168,6 @@ fn two_region_empty_lists_match_native_or_refuse_only_crash_and_panic_keys() {
         "filament_cooling_moves",
         "filament_end_gcode",
         "filament_is_support",
-        "filament_ramming_parameters",
         "filament_soluble",
         "filament_start_gcode",
         "filament_tower_interface_print_temp",
@@ -248,11 +247,6 @@ fn empty_vector_read_conditions_match_native() {
             "support-single-filament",
             ender3,
             vec![("filament_is_support", json!([]))],
-        ),
-        (
-            "ramming-type1-tower",
-            two_categories,
-            vec![("filament_ramming_parameters", json!([]))],
         ),
         (
             "soluble-and-wipe-single-filament",

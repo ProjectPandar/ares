@@ -1,6 +1,6 @@
 //! Ignored attributes still cross the public XML validation boundary.
 
-use super::{MODEL, OrcaRunner, fs, sha, with_attributes};
+use super::{MODEL, OrcaRunner, check, fs, sha, with_attributes};
 use crate::runner::stages;
 
 #[test]
@@ -78,25 +78,20 @@ fn ignored_attribute_cannot_hide_duplicate_raw_attribute() {
 }
 
 #[test]
-fn ares_attribute_count_input_bound_is_enforced() {
-    let attributes = (0..1_025)
+fn many_ignored_attributes_load_like_native() {
+    let attributes = (0..5_000)
         .map(|index| format!("future:noise{index}=\"ignored\""))
         .collect::<Vec<_>>()
         .join(" ");
-    rejects("attribute-count", &attributes);
+    check(
+        "many-ignored-attributes",
+        &with_attributes(&[(MODEL, "triangle", attributes)]),
+    );
 }
 
 #[test]
 fn ignored_attribute_cannot_hide_unescaped_ampersand() {
     native_rejects("unescaped-ampersand", "future:noise=\"a&b\"");
-}
-
-fn rejects(label: &str, attributes: &str) {
-    check_rejection(
-        label,
-        with_attributes(&[(MODEL, "triangle", attributes)]),
-        "invalid project model XML:",
-    );
 }
 
 pub(super) fn check_rejection(
@@ -126,7 +121,6 @@ pub(super) fn check_rejection(
         root.join("rejection.json"),
         serde_json::to_vec_pretty(&serde_json::json!({
             "case": label, "api_error": api_error, "cli_exit": cli.status.code(),
-            "ares_only_input_bound": label == "attribute-count",
         }))
         .unwrap(),
     )

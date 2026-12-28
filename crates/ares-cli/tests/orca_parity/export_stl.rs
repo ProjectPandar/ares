@@ -189,7 +189,7 @@ fn cli_stl_export_rejects_deferred_actions_geometry_and_write_errors() {
             "unexpected argument '--export-3mf'",
         ),
         (
-            &["--export-stls", "not-dir", "Valid.stl"][..],
+            &["--export-stls", "not-dir/x", "Valid.stl"][..],
             245,
             "Could not create output directory for STL export",
         ),
