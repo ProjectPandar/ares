@@ -1,5 +1,6 @@
+use crate::runner::native_command::Command;
 #[cfg(target_os = "linux")]
-use std::{fs, path::Path, process::Command};
+use std::{fs, path::Path};
 
 use ares_core::GenerationMetadata;
 use serde_json::json;

@@ -1,3 +1,4 @@
+use crate::runner::native_command::Command;
 use crate::{
     cli_retained_input::normalize_generator, native_wall_clock::result_comparison_bytes,
     runner::OrcaRunner,
@@ -5,7 +6,6 @@ use crate::{
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use super::stage_installed_cli;

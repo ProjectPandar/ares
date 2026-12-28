@@ -1,4 +1,5 @@
-use std::{fs, process::Command};
+use crate::runner::native_command::Command;
+use std::fs;
 
 use super::super::direct_stl_slice::{inventory, normalized_report};
 use super::{OrcaRunner, artifacts, json, normalized_gcode, presets, square_stl, success};
