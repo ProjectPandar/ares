@@ -285,10 +285,6 @@ fn slice_plate_to_sink(
     contour_z::observe(&filled, context)?;
     let mut warnings = support_material::check_necessity(&filled, context)?;
     context.check_canceled()?;
-    if let Some(sliced_plate) = sliced_plate.as_deref_mut() {
-        // CLI:7150-7160 records warnings before export; a later error keeps them.
-        sliced_plate.warnings.clone_from(&warnings);
-    }
     let support_layers = support_material::generate(&filled, context)?;
     context.check_canceled()?;
     support_material::observe(&filled, &support_layers, context)?;
@@ -313,9 +309,7 @@ fn slice_plate_to_sink(
         &mut warnings,
         (archive, sliced_plate.as_deref_mut()),
     );
-    if let Some(sliced_plate) = sliced_plate {
-        sliced_plate.warnings.clone_from(&warnings);
-    }
+    consume::report_warnings(&output, &warnings, sliced_plate);
     let mut output = output?;
     let export_warnings = context.pending_export_warnings().to_vec();
     output.warnings = warnings;
