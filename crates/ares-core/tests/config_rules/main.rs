@@ -17,6 +17,7 @@ fn print_toggle_rules_match_the_real_probe() {
         "options without an alternative value: {skipped:?}"
     );
     let default_cases = cases::default_cases();
+    let v255_cases = cases::v255_cases();
     let random_count = std::env::var("ARES_CONFIG_RULES_RANDOM")
         .ok()
         .and_then(|value| value.parse().ok())
@@ -26,6 +27,7 @@ fn print_toggle_rules_match_the_real_probe() {
     let mut failures = Vec::new();
     for (name, cases) in [
         ("default", default_cases.as_slice()),
+        ("v2.5.5", v255_cases.as_slice()),
         ("single", single_cases.as_slice()),
         ("random", random_cases.as_slice()),
     ] {
