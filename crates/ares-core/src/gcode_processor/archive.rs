@@ -76,6 +76,14 @@ pub(crate) struct PlateInstance {
     pub(crate) skipped: bool,
 }
 
+impl SlicedArchive {
+    pub fn repair_id_offset(&self) -> u32 {
+        self.stl_model
+            .as_ref()
+            .map_or(0, |model| model.cli_repair_id_offset)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct SlicedArchive {
     pub objects: Vec<SlicedArchiveObject>,

@@ -71,11 +71,12 @@ impl Project {
     ) -> Self {
         let transform = imported.ground_transform();
         let source_offset = imported.cli_source_offset();
+        let repair_id_offset = imported.cli_repair_id_offset();
         let mut volume = imported.volume;
         if let Some(offset) = source_offset {
             volume.source_provenance.offset = offset.map(|value| Some(f64::from(value)));
         }
-        Self::from_model_part(
+        let mut project = Self::from_model_part(
             volume,
             ModelPartInstance {
                 transform,
@@ -85,7 +86,9 @@ impl Project {
             },
             settings,
             raw,
-        )
+        );
+        project.cli_repair_id_offset = repair_id_offset;
+        project
     }
 
     pub(crate) fn from_obj_with_profiles(

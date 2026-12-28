@@ -5,7 +5,6 @@ use crate::{SliceError, project::domain::ImportedStl};
 pub struct CliModelLoad {
     pub first: bool,
     pub selection: Option<u32>,
-    pub repair: bool,
     pub ensure_on_bed: bool,
     pub skip_fresh_stl: bool,
     pub slot: Option<i32>,
@@ -42,11 +41,6 @@ impl CliModel {
                     .to_owned(),
             ))));
         };
-        if opts.repair {
-            let mut model = model;
-            model.repair_volumes()?;
-            return Ok(model);
-        }
         Ok(model)
     }
 }

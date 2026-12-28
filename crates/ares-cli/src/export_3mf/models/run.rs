@@ -76,7 +76,6 @@ pub(crate) fn run_models(run: ModelRun<'_>) -> Result<Result<Vec<u8>, SliceError
     } else {
         None
     };
-    let repair = args.repair == Some(true);
     let mut cli_models = Vec::with_capacity(inputs.len());
     for (index, (bytes, filename)) in inputs.iter().enumerate() {
         let clones = clone_objects::count(
@@ -95,7 +94,6 @@ pub(crate) fn run_models(run: ModelRun<'_>) -> Result<Result<Vec<u8>, SliceError
             CliModelLoad {
                 first: index == 0,
                 selection,
-                repair,
                 ensure_on_bed,
                 skip_fresh_stl: skip,
                 slot,
@@ -176,7 +174,6 @@ pub(crate) fn run_models(run: ModelRun<'_>) -> Result<Result<Vec<u8>, SliceError
                 .with_min_save(args.min_save)
                 .with_enable_timelapse(args.enable_timelapse)
                 .with_model_metadata(&args.model_metadata())
-                .with_volume_repair(args.repair == Some(true))
                 .with_object_options(
                     args.saved_transform.ordered().to_vec(),
                     args.ensure_on_bed == Some(true),

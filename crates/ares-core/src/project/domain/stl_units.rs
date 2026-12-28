@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use super::{
-    Point3d, Project, ProjectMesh, ProjectVolume, Transform3d,
+    Point3d, Project, ProjectVolume, Transform3d,
     cli_transform::{cli_rotation_delta, cli_scale_factor},
     placement::rotate_volumes_and_recenter,
     shared_mesh::MeshPreparation,
@@ -71,6 +71,7 @@ pub struct ImportedStl {
     pub(super) extra_instance_auto_drop: Vec<bool>,
     pub(crate) cli_ensure_on_bed: bool,
     pub(crate) cli_skip_fresh_stl: bool,
+    pub(super) cli_repair_id_offset: u32,
 }
 
 impl ImportedStl {
@@ -129,7 +130,12 @@ impl ImportedStl {
             extra_instance_auto_drop: Vec::new(),
             cli_ensure_on_bed: false,
             cli_skip_fresh_stl: false,
+            cli_repair_id_offset: 0,
         }
+    }
+
+    pub(super) fn cli_repair_id_offset(&self) -> u32 {
+        self.cli_repair_id_offset
     }
 
     pub fn volume(&self) -> &ProjectVolume {
@@ -241,12 +247,13 @@ impl ImportedStl {
         transform: CliSavedProjectTransform,
     ) -> Result<(), SliceError> {
         use CliSavedProjectTransform::{
-            Assemble, ConvertUnit, Ground, RotateX, RotateY, RotateZ, Scale,
+            Assemble, ConvertUnit, Ground, Orient, Repair, RotateX, RotateY, RotateZ, Scale,
         };
         let (axis, degrees) = match transform {
             Scale(ratio) => return self.scale_cli_volume(ratio),
             // The ordered route calls Project::assemble_cli after loading these models.
-            Assemble => return Ok(()),
+            Assemble | Orient(_) => return Ok(()),
+            Repair => return self.repair_volume(),
             RotateX(degrees) => (0, degrees),
             RotateY(degrees) => (1, degrees),
             RotateZ(degrees) => (2, degrees),
@@ -280,35 +287,6 @@ impl ImportedStl {
             return None;
         }
         StlUnit::infer_from_solid_volume(self.solid_volume?)
-    }
-
-    /// Replace the volume mesh after export repair while keeping the loaded
-    /// volume offset and instance grounding (`OrcaSlicer.cpp:5246-5258`).
-    pub(crate) fn replace_volume_mesh(&mut self, vertices: &[[f32; 3]], faces: &[[usize; 3]]) {
-        let vertices = vertices
-            .iter()
-            .map(|point| {
-                Point3d::new(
-                    f64::from(point[0]),
-                    f64::from(point[1]),
-                    f64::from(point[2]),
-                )
-            })
-            .collect();
-        let triangles = faces
-            .iter()
-            .map(|face| {
-                face.map(|index| {
-                    u32::try_from(index).expect("STL export mesh vertex index fits in u32")
-                })
-            })
-            .collect();
-        self.volume.mesh = ProjectMesh::new(vertices, triangles, Vec::new());
-        self.volume.mesh_preparation = MeshPreparation::new(
-            &self.volume.mesh,
-            self.volume.transform,
-            self.volume.id as i32,
-        );
     }
 
     /// Scale the imported mesh and its offset, recording its source unit.

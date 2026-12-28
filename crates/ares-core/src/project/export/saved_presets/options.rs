@@ -9,13 +9,6 @@ impl CliUnsliced3mf<'_> {
         self
     }
 
-    /// Repair the composed saved project's volumes before orientation and arrangement.
-    #[must_use]
-    pub fn with_volume_repair(mut self, repair: bool) -> Self {
-        self.repair = repair;
-        self
-    }
-
     /// Omit the model members from an unsliced export (`--min-save`).
     #[must_use]
     pub fn with_min_save(mut self, min_save: bool) -> Self {

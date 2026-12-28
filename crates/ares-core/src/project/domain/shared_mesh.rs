@@ -55,11 +55,6 @@ impl ProjectVolume {
         [x, y, z]
     }
 
-    pub(crate) fn init_mesh_center_shift(&self) -> [f64; 3] {
-        let Point3d { x, y, z } = self.mesh_preparation.init_shift;
-        [x, y, z]
-    }
-
     pub(in crate::project) fn mesh_sharing_key(&self) -> u32 {
         self.mesh_preparation.key as u32
     }

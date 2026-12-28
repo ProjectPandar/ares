@@ -67,10 +67,6 @@ impl MeshGeometry {
         }
     }
 
-    pub(super) fn raw_vertices(&self) -> Option<Arc<[[f32; 3]]>> {
-        self.raw_vertices.clone()
-    }
-
     pub(super) fn set_raw_vertices(&mut self, vertices: Vec<[f32; 3]>) {
         self.raw_vertices = Some(Arc::from(vertices));
     }

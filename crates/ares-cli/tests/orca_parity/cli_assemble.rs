@@ -4,12 +4,22 @@
 mod amf_export;
 #[path = "cli_assemble/amf_info.rs"]
 mod amf_info;
+#[path = "cli_assemble/assemble_arrange_plate.rs"]
+mod assemble_arrange_plate;
+#[path = "cli_assemble/assemble_drc_export.rs"]
+mod assemble_drc_export;
+#[path = "cli_assemble/assemble_ground_stl.rs"]
+mod assemble_ground_stl;
+#[path = "cli_assemble/assemble_info_source.rs"]
+mod assemble_info_source;
 #[path = "cli_assemble/export_3mf_assemble.rs"]
 mod export_3mf_assemble;
 #[path = "cli_assemble/export_3mf_list.rs"]
 mod export_3mf_list;
 #[path = "cli_assemble/fixture.rs"]
 mod fixture;
+#[path = "cli_assemble/ground_point_miss.rs"]
+mod ground_point_miss;
 #[path = "cli_assemble/list_arrange.rs"]
 mod list_arrange;
 #[path = "cli_assemble/list_calibration.rs"]
@@ -34,16 +44,24 @@ mod list_overflow;
 mod list_plate_params;
 #[path = "cli_assemble/mixed_info.rs"]
 mod mixed_info;
+#[path = "cli_assemble/mixed_info_transforms.rs"]
+mod mixed_info_transforms;
 #[path = "cli_assemble/multifilament_export.rs"]
 mod multifilament_export;
 #[path = "cli_assemble/ordinary_arrange_modifiers.rs"]
 mod ordinary_arrange_modifiers;
+#[path = "cli_assemble/orient_candidate_order.rs"]
+mod orient_candidate_order;
 #[path = "cli_assemble/orient_export.rs"]
 mod orient_export;
+#[path = "cli_assemble/orient_marks.rs"]
+mod orient_marks;
 #[path = "cli_assemble/out_of_range_export.rs"]
 mod out_of_range_export;
 #[path = "cli_assemble/plate_settings_export.rs"]
 mod plate_settings_export;
+#[path = "cli_assemble/repair_order.rs"]
+mod repair_order;
 #[path = "cli_assemble/route_actions.rs"]
 mod route_actions;
 #[path = "cli_assemble/route_harness.rs"]
@@ -52,6 +70,8 @@ mod route_harness;
 mod saved_assemble;
 #[path = "cli_assemble/saved_metadata_and_provenance.rs"]
 mod saved_metadata_and_provenance;
+#[path = "cli_assemble/saved_transform.rs"]
+mod saved_transform;
 #[path = "cli_assemble/scene_shared_mesh.rs"]
 mod scene_shared_mesh;
 #[path = "cli_assemble/shared_mesh.rs"]

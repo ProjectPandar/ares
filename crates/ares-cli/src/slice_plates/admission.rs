@@ -29,9 +29,6 @@ pub(super) fn admit(
         }
     };
     admitted.check_post_process(context).map_err(map_err)?;
-    if args.repair {
-        admitted.repair_volumes().map_err(map_err)?;
-    }
     crate::failure::reject_technology_mismatch(&admitted, overrides, args.input, result_path)?;
     let uptodate = args.uptodate || args.replacement_refresh_settings.is_some();
     admitted

@@ -19,7 +19,7 @@ In `OrcaSlicer/src/OrcaSlicer.cpp`, `CLI::setup` (`:8203-8252`) and `CLI::run` (
   - `crates/ares-core/src/profiles/entry/cli_presets/export.rs`, `crates/ares-core/src/profiles/load_settings/project.rs`: forward `ConfigOverrides`, `--uptodate` refresh, and `enable_timelapse` through `into_refreshed_project` / `project_for_3mf_export` so `Project::from_3mf_with_profiles` runs upstream bed adaptation (`shrink_to_new_bed` / `translate_models`) and config validation.
   - `crates/ares-cli/src/export_stl.rs`, `crates/ares-cli/src/inspect_load.rs`, `crates/ares-cli/src/cli_info.rs`, `crates/ares-core/src/project/export_stl/geometry/saved.rs`, `crates/ares-core/src/project_slice/inspect_project.rs`: route saved 3MF inputs through the refreshed, bed-adapted project path rather than bypassing overrides, `--uptodate`, or bed translation.
 - **CLI transform execution and `--info` on mesh inputs (`crates/ares-cli/src/export_stl.rs`, `crates/ares-cli/src/cli_info.rs`, `crates/ares-core/src/project/export_stl.rs`)**:
-  - Apply `saved_transform.ordered()` (`--rotate*`, `--scale`, `--ground-*`, `--convert-unit`) in argv order, plus `--orient`, `--repair`, and `--ensure-on-bed`, across `--export-stl`, `--export-stls`, and `--info` on saved 3MF, plain 3MF, STL, OBJ, and AMF inputs, printing `[filename]` per object via `ProjectObject::print_info_for_source`.
+  - Apply `saved_transform.ordered()` (`--rotate*`, `--scale`, `--ground-*`, `--convert-unit`, `--repair`) in argv order, plus `--orient` and `--ensure-on-bed`, across `--export-stl`, `--export-stls`, and `--info` on saved 3MF, plain 3MF, STL, OBJ, and AMF inputs, printing `[filename]` per object via `ProjectObject::print_info_for_source`.
 
 ## Included vs Deferred Behavior
 

@@ -7,14 +7,12 @@ mod rng;
 mod status;
 mod tree_support;
 mod validation;
+use crate::{GroundFace, SliceError, ThumbnailData, plugin::PluginSliceSession};
 pub use cli_arrange::CliArrangeMode;
 pub(crate) use cli_arrange::CliLoadPlacement;
 pub(crate) use rng::Mt19937;
 pub use slicedata::SliceDataFallback;
 pub use status::SlicingStatus;
-
-use crate::{GroundFace, SliceError, ThumbnailData, plugin::PluginSliceSession};
-
 #[derive(Clone, Copy)]
 pub(crate) enum PathConflictMode {
     TowerOnly,
@@ -32,6 +30,8 @@ pub enum CliSavedProjectTransform {
     Ground(GroundFace),
     ConvertUnit,
     Assemble,
+    Repair,
+    Orient(bool),
 }
 
 /// Errors encountered while generating and processing saved project G-code.

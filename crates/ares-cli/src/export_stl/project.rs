@@ -24,7 +24,6 @@ pub(super) fn export_transformed_inputs(
         align_to_y_axis: args.arrange_options.1,
         orient: args.orient,
         ensure_on_bed: args.ensure_on_bed,
-        repair: args.repair,
         enable_timelapse: args.enable_timelapse,
         saved_refreshed: false,
         preloaded: None,

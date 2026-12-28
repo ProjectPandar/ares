@@ -10,7 +10,6 @@ use crate::project::{Project, ProjectVolumeType};
 use crate::{ImportedStl, LoadSettingsRequest, SliceError};
 
 pub(super) struct ExportFlags<'a> {
-    pub(super) repair: bool,
     pub(super) orient: Option<crate::OrientationDiagnostic<'a>>,
 }
 
@@ -24,11 +23,10 @@ pub struct StlExport {
     pub settings_parse_error: Option<String>,
 }
 
-/// CLI orientation, repair and arrangement options for arranged STL export.
+/// CLI orientation and arrangement options for arranged STL export.
 #[derive(Clone, Copy)]
 pub struct StlArrangeOptions<'a> {
     pub orient: Option<crate::OrientationDiagnostic<'a>>,
-    pub repair: bool,
     pub allow_rotations: bool,
     pub align_to_y_axis: Option<bool>,
 }
@@ -36,7 +34,6 @@ pub struct StlArrangeOptions<'a> {
 /// Transform options for saved-project STL export.
 #[derive(Clone, Copy, Default)]
 pub struct SavedStlExportOptions<'a> {
-    pub repair: bool,
     pub orient: Option<crate::OrientationDiagnostic<'a>>,
     pub arrange: bool,
     pub allow_rotations: bool,
@@ -59,25 +56,33 @@ pub fn export_stl(
     filename: &str,
     repair: bool,
 ) -> Result<Vec<StlExport>, SliceError> {
-    export_models(
-        [(input, filename)],
+    if !repair {
+        return export_models([(input, filename)], &[], ExportFlags { orient: None }, None);
+    }
+    let transforms = [crate::CliSavedProjectTransform::Repair];
+    let options = crate::CliInspectOptions {
+        transforms: &transforms,
+        arrange: Some(crate::CliArrangeMode::Disable),
+        ..crate::CliInspectOptions::default()
+    };
+    let overrides = crate::ConfigOverrides::default();
+    let project = crate::load_cli_inspect_project_with_options(
+        &[(input, filename)],
         &[],
-        ExportFlags {
-            repair,
-            orient: None,
-        },
-        None,
-    )
+        &[],
+        &overrides,
+        options,
+    )?;
+    export_project_stls(&project, filename)
 }
 
 /// Apply the explicit printer's bed geometry to saved projects before STL export.
 pub fn export_stls_with_presets<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     presets: &LoadSettingsRequest<'_>,
-    repair: bool,
     orient: Option<crate::OrientationDiagnostic<'_>>,
 ) -> Result<Vec<StlExport>, SliceError> {
-    export_models(inputs, &[], ExportFlags { repair, orient }, Some(presets))
+    export_models(inputs, &[], ExportFlags { orient }, Some(presets))
 }
 
 /// Whether the input is a saved-project 3MF (its archive carries
@@ -152,9 +157,7 @@ fn finish_saved_meshes(meshes: Vec<geometry::Mesh>) -> Result<Vec<StlExport>, Sl
 mod source_paths;
 pub use source_paths::{
     export_stls_arranged_cli_with_source_paths, export_stls_arranged_from_imported,
-    export_stls_arranged_with_source_paths,
-    export_stls_arranged_with_unit_conversion_and_source_paths, export_stls_with_source_paths,
-    export_stls_with_unit_conversion_and_source_paths,
+    export_stls_with_source_paths,
 };
 
 pub(super) fn export_models<'a>(
@@ -163,10 +166,7 @@ pub(super) fn export_models<'a>(
     flags: ExportFlags<'_>,
     presets: Option<&LoadSettingsRequest<'_>>,
 ) -> Result<Vec<StlExport>, SliceError> {
-    let ExportFlags {
-        repair,
-        orient: diagnostic,
-    } = flags;
+    let ExportFlags { orient: diagnostic } = flags;
     let orient = diagnostic.is_some();
     let inputs: Vec<(&[u8], &str)> = inputs.into_iter().collect();
     // OrcaSlicer.cpp:8332 loops over m_models, which :1724 leaves empty for
@@ -184,12 +184,8 @@ pub(super) fn export_models<'a>(
             // One parse feeds both the export mesh and the orientation
             // model, as upstream reads each STL once.
             let loaded = geometry::load_orient_model(input, filename)?;
-            let mut mesh = geometry::mesh_from_model(&loaded, filename)?;
-            let mut imported = ImportedStl::from_model(&loaded, filename);
-            if repair {
-                repair_raw_mesh(&mut mesh.vertices, &mut mesh.faces)?;
-                imported.replace_volume_mesh(&mesh.vertices, &mesh.faces);
-            }
+            let mesh = geometry::mesh_from_model(&loaded, filename)?;
+            let imported = ImportedStl::from_model(&loaded, filename);
             objects.push(mesh);
             models.push(imported);
         } else if orient {
@@ -211,14 +207,11 @@ pub(super) fn export_models<'a>(
             if meshes.iter().any(|mesh| mesh.from_saved_project) {
                 return Err(unsupported("saved STL export does not support orientation"));
             }
-            if repair {
-                repair_meshes(&mut meshes)?;
-            }
             geometry::set_source_path(&mut meshes, input_paths.get(index).map(String::as_str));
             models.extend(meshes.iter().map(geometry::orientation_model));
             objects.extend(meshes);
         } else {
-            let mut meshes = geometry::load(input, filename, repair, presets)?;
+            let mut meshes = geometry::load(input, filename, false, presets)?;
             geometry::set_source_path(&mut meshes, input_paths.get(index).map(String::as_str));
             objects.extend(meshes);
         }
@@ -255,10 +248,7 @@ pub(super) fn export_models<'a>(
     objects
         .into_iter()
         .enumerate()
-        .map(|(index, mut mesh)| {
-            if repair && !orient && !mesh.from_saved_project {
-                repair_raw_mesh(&mut mesh.vertices, &mut mesh.faces)?;
-            }
+        .map(|(index, mesh)| {
             let filename = mesh.output_filename(index);
             let (vertices, faces) = if orient {
                 let mut vertices = Vec::new();
@@ -280,20 +270,4 @@ pub(super) fn export_models<'a>(
             })
         })
         .collect()
-}
-
-pub(super) fn repair_meshes(meshes: &mut [geometry::Mesh]) -> Result<(), SliceError> {
-    for mesh in meshes {
-        repair_raw_mesh(&mut mesh.vertices, &mut mesh.faces)?;
-    }
-    Ok(())
-}
-
-fn repair_raw_mesh(vertices: &mut Vec<Vertex>, faces: &mut Vec<Face>) -> Result<(), SliceError> {
-    match repair::repair_volume(vertices, faces) {
-        // OrcaSlicer.cpp:5246-5258 continues with the original volume.
-        // Its warning is silent at the default log level.
-        Ok(_) | Err(repair::Failure::NoVolume) => Ok(()),
-        Err(repair::Failure::Unsupported(error)) => Err(error),
-    }
 }

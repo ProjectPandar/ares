@@ -344,18 +344,16 @@ pub(crate) struct DirectSliceArgs {
     #[arg(skip)]
     pub(crate) actions: ActionOrder,
     #[arg(skip)]
-    pub(crate) orient_after_assemble: bool,
-    #[arg(skip)]
     pub(crate) cli_precheck: bool,
     #[arg(required_unless_present_any = ["inspect_mesh", "inspect_paint", "info", "export_stl", "export_stls", "export_settings", "export_3mf", "help", "strict", "load_assemble_list", "assemble"], value_parser = path_parser())]
     pub(crate) inputs: Vec<PathBuf>,
 }
 
 impl DirectSliceArgs {
-    /// `--orient 1` only applies to an assembled object when placed after `--assemble`
-    /// (`OrcaSlicer.cpp:4909-4936,4988-4996,8221-8226`).
+    /// `--orient 1` requests orientation; per-object marks decide which objects
+    /// the ordered transform loop leaves required (`OrcaSlicer.cpp:4973-5003,5270-5288`).
     pub(crate) fn effective_orient(&self) -> bool {
-        self.orient == Some(1) && (!self.assemble || self.orient_after_assemble)
+        self.orient == Some(1)
     }
 
     /// Whether any `CLITransformConfigDef` option (`PrintConfig.cpp:12896-13044`)

@@ -20,9 +20,6 @@ mod inspection;
 #[path = "saved/instances.rs"]
 mod instances;
 use inspection::has_painted_triangles;
-
-#[path = "saved/transform.rs"]
-mod transform;
 pub(crate) fn load_saved(input: &[u8], source_filename: &str) -> Result<SavedModel, SliceError> {
     let (project, _) = crate::project::load_project_with_preparation(
         input,
@@ -182,8 +179,8 @@ pub(in crate::project::export) fn from_saved_selection(
                 .ok_or_else(|| deferred("expected saved object settings"))?;
             let saved_instances = instances
                 .iter()
-                .map(|instance| instances::saved_instance(instance, (object, settings)))
-                .collect::<Result<Vec<_>, SliceError>>()?;
+                .map(instances::saved_instance)
+                .collect::<Vec<_>>();
             let mut options = settings.overrides.serialized_options()?;
             options.extend(settings.region_overrides.serialized_options()?);
             for entry in &settings.options {
@@ -221,6 +218,21 @@ pub(in crate::project::export) fn from_saved_selection(
                     Ok(part)
                 })
                 .collect::<Result<_, SliceError>>()?;
+            let mut metadata: Vec<Metadata> = options
+                .into_iter()
+                .map(|(key, value)| Metadata { key, value })
+                .collect();
+            // bbs_3mf.cpp:8319-8321 writes the module name after the object
+            // name and before its config keys.
+            if !settings.module.is_empty() {
+                metadata.insert(
+                    0,
+                    Metadata {
+                        key: "module".into(),
+                        value: settings.module.clone(),
+                    },
+                );
+            }
             Ok(Object {
                 name: object.name().to_owned(),
                 creation_order: 0,
@@ -236,10 +248,7 @@ pub(in crate::project::export) fn from_saved_selection(
                 instances: saved_instances,
                 // bbs_3mf.cpp:8324-8326 writes each object's own config
                 // keys with the typed values re-serialized, sorted.
-                metadata: options
-                    .into_iter()
-                    .map(|(key, value)| Metadata { key, value })
-                    .collect(),
+                metadata,
                 // bbs_3mf.cpp:4502 reads the object flag and :8313 writes it back.
                 auto_drop: if instances.is_empty() {
                     settings.auto_drop.as_deref().is_none_or(|v| v != "0")
@@ -267,6 +276,7 @@ pub(in crate::project::export) fn from_saved_selection(
             thumbnails,
             cut_information: crate::project::cut_information::write(project.objects())?,
             cli_loaded_object_id: project.cli_loaded_object_id,
+            cli_repair_id_offset: project.cli_repair_id_offset,
             saved_plate_count: project.cli_saved_plate_count,
         },
         extras,

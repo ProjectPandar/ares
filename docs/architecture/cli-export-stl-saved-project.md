@@ -47,7 +47,7 @@ The CLI applies transform options to the loaded model before STL export:
   scale the qualifying objects (`OrcaSlicer.cpp:4961-4972`,
   `Model.cpp:978-1041`). The conversion uses the existing saved-project unit
   inference and scale routine shared with 3MF export.
-- `repair`: repair each volume before orientation (`OrcaSlicer.cpp:5246-5258`).
+- `repair`: repair each volume at its argv position in the ordered transform loop (`OrcaSlicer.cpp:5246-5258`).
 - `orient`: orient every loaded object (`OrcaSlicer.cpp:5268-5288`), reusing
   `apply_cli_orientation` on the saved project.
 - `arrange`: an explicit forced arrange (`--arrange 1`) applies the saved
