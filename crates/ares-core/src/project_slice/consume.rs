@@ -59,9 +59,6 @@ pub(super) fn emit_loaded(
         *custom_gcodes = ordered.plate_custom_gcodes();
     }
     let mut warnings = Vec::new();
-    if let Some(sliced_plate) = sliced_plate.as_deref_mut() {
-        sliced_plate.warnings.clone_from(&warnings);
-    }
     let output = consume_post_island_print_order(
         ordered,
         generation,
@@ -70,10 +67,10 @@ pub(super) fn emit_loaded(
         sliced_plate.as_deref_mut(),
         archive,
     );
+    let mut output = output?;
     if let Some(sliced_plate) = sliced_plate {
         sliced_plate.warnings.clone_from(&warnings);
     }
-    let mut output = output?;
     output.warnings = warnings;
     Ok(output)
 }
