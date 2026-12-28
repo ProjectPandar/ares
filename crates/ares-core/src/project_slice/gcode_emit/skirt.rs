@@ -17,7 +17,6 @@ use crate::project_slice::perimeters::flow::build_nonbridging_flow;
 
 mod generate;
 mod geometry;
-mod groups;
 mod loop_generation;
 mod member_groups;
 mod occupied;

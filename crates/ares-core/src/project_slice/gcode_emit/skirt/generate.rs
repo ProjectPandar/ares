@@ -183,26 +183,15 @@ impl SkirtPlan {
             if !generate_skirt {
                 continue;
             }
-            let occupied_groups = if loops_count == 0 && per_object {
-                groups::merge(
-                    hulls.clone(),
-                    checked_scale(scale, print.skirt_distance.0)? as f32,
+            occupied_hull.extend(
+                offset_paths(
+                    std::slice::from_ref(&group.hull),
+                    distance + 0.5_f32 * scaled_spacing,
+                    JoinType::Round,
                     arc_tolerance,
-                )?
-            } else {
-                vec![group.hull]
-            };
-            for hull in occupied_groups {
-                occupied_hull.extend(
-                    offset_paths(
-                        std::slice::from_ref(&hull),
-                        distance + 0.5_f32 * scaled_spacing,
-                        JoinType::Round,
-                        arc_tolerance,
-                    )
-                    .map_err(occupied_error)?,
-                );
-            }
+                )
+                .map_err(occupied_error)?,
+            );
         }
 
         let layer_count = if loops.is_empty() { 0 } else { layer_limit };
