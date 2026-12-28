@@ -63,10 +63,15 @@ through `sendBlocker` and `sendPlate`.
 
 - `ToolHeightOutside`: `has_data() && !is_machine_frame_transform_active()
   && get_layers_zs()[max_z_layer] - get_max_print_height() >= 1e-6`
-  (`GLCanvas3D.cpp:12325-12328`). Non-belt layer Z comes from the preview's
-  extrusion layer values; belt layer Z comes from `;Z:` print Z
-  (`GCodeViewer.cpp:1633-1645`). Belt printers with an active post-gcode
-  machine-frame transform suppress the warning.
+  (`GLCanvas3D.cpp:12325-12328`). `max_z_layer` is
+  `get_layers_z_range().back()`, the last layer in print order, not the
+  highest layer. A viewer layer's Z is the Z of its last non-custom extrusion
+  (`libvgcode/src/Layers.cpp:27-51`). For belts, `m_belt_layer_zs` stores the
+  `MoveVertex::print_z` of each printed layer from `;Z:`/`; Z_HEIGHT:`
+  (`GCodeViewer.cpp:1633-1645`); it is used only when its length matches the
+  viewer layer count and otherwise falls back to the viewer layers. Belt
+  printers with an active post-gcode machine-frame transform suppress the
+  warning.
 - `ToolpathOutside`: `has_data() && !is_contained_in_bed() &&
   get_max_print_height() - get_layers_zs()[max_z_layer] >= 1e-6`
   (`GLCanvas3D.cpp:12331-12334`). Non-belt containment is
@@ -74,26 +79,43 @@ through `sendBlocker` and `sendPlate`.
   extrusion moves (`type == Extrude`, role != Custom, width/height != 0)
   with `BedEpsilon = 3e-4` for Rectangle/Circle and the exact bed convex hull
   for Convex/Custom; Rectangle/Circle treat `printable_height == 0` as
-  unbounded. Belt printers compare the back-transformed path bounding box
-  against the bed bounding box offset by 1 mm (`GCodeViewer.cpp:1677-1690`).
-- `FilamentUnPrintableOnFirstLayer`: the G-code result records the first-layer
-  extruder ids and the selected bed's first-layer temperature key
-  (`GCode.cpp:3011-3021`); an empty temperature (`0`) is a conflict. The web
-  message is shown and print admission is blocked even though
-  `gcode_check_result.error_code` is zero.
+  unbounded. For Circle the epsilon is added after unscaling the radius
+  (`unscaled(radius) + epsilon`, `BuildVolume.cpp:553-556`). Belt printers
+  use the designed view: `BeltTransformPipeline::build_gcode_back_transform`
+  (`BeltTransform.cpp:48-79`), minus `belt_z_origin` from G92 Z, then anchored
+  by the minimum corner to the upright model-instance bounding box
+  (`GCodeViewer.cpp:1424-1518`); the transformed path extrusion bounding box
+  (including path-start vertices) is compared against the bed bounding box
+  offset by 1 mm in X, Y and Z (`GCodeViewer.cpp:1677-1690`).
+- `FilamentUnPrintableOnFirstLayer`: `m_initial_layer_extruders`
+  (`GCode.cpp:3011-3021,8165-8170`) contains filaments that print object or
+  support on the first layer (`layer.id() == 0 && bottom_z == 0`) of every
+  object, including the first layer of every object in by-object printing.
+  It does not come from scanning moves at `layer_id == 0`: tower-only priming
+  or purging (Type 2 priming) is excluded. The selected bed's
+  `*_plate_temp_initial_layer` temperatures are read for those filament ids;
+  `0` is a conflict. The web message is shown and print admission is blocked
+  even though `gcode_check_result.error_code` is zero.
 
-Witness fixtures (generated from `tests/parity/config-float-header/class.3mf`
-in the browser E2E suite):
+Witness fixtures (Rust integration tests in
+`crates/ares-core/tests/gcode_check_warnings.rs`, built from
+`tests/parity/config-float-header/class.3mf`, `endpoint-contact.3mf` and
+`ir3-v2-single-part.3mf`; the circle epsilon is checked directly in
+`all_paths.rs`):
 
 | Warning | Change | Expected |
 | --- | --- | --- |
-| ToolpathOutside | move object 1 to x=6,y=6 (skirt 1.4 mm outside, < 2 mm check tolerance) | slice completes, `errorCode == 0`, plate-boundary warning |
-| ToolHeightOutside | `printable_height=9.99995` (last layer 10.0, inside the validation tolerance 1e-4 but above the 1e-6 warning threshold) | slice completes, max-height warning |
-| FilamentUnPrintableOnFirstLayer | `cool_plate_temp_initial_layer=["0","60"]`, both objects on filament 1 | slice completes, filament 1 warning, Print plate disabled |
+| by-object last layer | high object first, low 5 mm object last; `printable_height=9.99995`; low object's skirt outside | `toolHeightOutside=false`, `toolpathOutside=true` |
+| by-object first-layer filaments | second object uses filament 2 whose bed temperature is 0 | conflict `[1]` |
+| primed unused filament | filament 2 is only Type-2-primed at layer 1, used from z=5 | no filament conflict |
+| long belt object | 100 mm Y object at y=300, belt angle 30°; slicing Y > 300 while last print Z < 250 | `toolpathOutside=false` |
+| circle bed | point at radius 55.0002 on a radius-55 bed | inside (`BedEpsilon=3e-4`) |
 
-The saved-project fixture (`tests/parity/cli-saved-unsliced-overrides/saved.3mf`)
-also triggers `ToolpathOutside` and bit 2 because its retained skirt extends
-outside the plate boundary.
+The browser E2E suite contains the original `class.3mf` cases for the plate
+boundary, max-height and first-layer warnings. The saved-project fixture
+(`tests/parity/cli-saved-unsliced-overrides/saved.3mf`) also triggers
+`ToolpathOutside` and bit 2 because its retained skirt extends outside the
+plate boundary.
 
 ## Deferred slice: error object marking and wiki links
 
