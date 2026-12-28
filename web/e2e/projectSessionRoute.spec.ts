@@ -136,8 +136,8 @@ test("opening a project whose stored prime tower no longer fits reloads the fitt
   const exported = platerExport(selection, fixture, `${directory}plater.3mf`);
   const entries = unzipSync(readFileSync(exported));
   const config = JSON.parse(strFromU8(entries[PROJECT_CONFIG])) as Record<string, unknown>;
-  config.wipe_tower_x = towers[0].map((value) => String(Number(value.toPrecision(6))));
-  config.wipe_tower_y = towers[1].map((value) => String(Number(value.toPrecision(6))));
+  config.wipe_tower_x = towers[0].map((value) => String(value));
+  config.wipe_tower_y = towers[1].map((value) => String(value));
   entries[PROJECT_CONFIG] = strToU8(JSON.stringify(config));
   writeFileSync(exported, zipSync(entries));
   const work = `${mkdtempSync(`${tmpdir()}/ares-web-session-tower-`)}/`;
