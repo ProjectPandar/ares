@@ -9,6 +9,8 @@ use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintC
 use crate::{Project, SliceError, Transform3d};
 
 mod auto_orient;
+mod axis;
+pub(super) use axis::check_axis;
 mod edit_state;
 mod import;
 mod plates;
@@ -373,14 +375,6 @@ impl PlaterSession {
             .ok_or_else(|| {
                 SliceError::InvalidInput(format!("no instance {instance} of object {object}"))
             })
-    }
-}
-
-pub(super) fn check_axis(axis: usize) -> Result<usize, SliceError> {
-    if axis < 3 {
-        Ok(axis)
-    } else {
-        Err(SliceError::InvalidInput(format!("no axis {axis}")))
     }
 }
 
