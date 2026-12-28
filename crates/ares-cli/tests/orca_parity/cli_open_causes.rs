@@ -237,10 +237,10 @@ fn archive_members(path: &Path) -> BTreeMap<String, Vec<u8>> {
         if name.ends_with(".md5") && out.contains_key(&name[..name.len() - 4]) {
             continue;
         }
-        if name.ends_with(".json") {
-            if let Ok(value) = serde_json::from_slice::<serde_json::Value>(&body) {
-                body = serde_json::to_vec(&value).unwrap();
-            }
+        if name.ends_with(".json")
+            && let Ok(value) = serde_json::from_slice::<serde_json::Value>(&body)
+        {
+            body = serde_json::to_vec(&value).unwrap();
         }
         out.insert(name, body);
     }
