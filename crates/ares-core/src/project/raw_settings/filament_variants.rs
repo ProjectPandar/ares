@@ -192,24 +192,47 @@ impl ProjectSettingsRaw {
         let definition = crate::option_definition("filament_colour")
             .expect("filament_colour has a definition default");
         let mut values = match self.get("filament_colour") {
-            None => {
-                let default = crate::options::json_deserialize::decode(
-                    definition.kind,
-                    definition.default_wire_value,
-                )
-                .map_err(SliceError::InvalidInput)?;
-                Self::colour_tokens(&default)?
-            }
-            Some(RawConfigValue::Text(token)) => {
-                let decoded = crate::options::json_deserialize::decode(definition.kind, token)
-                    .map_err(SliceError::InvalidInput)?;
-                Self::colour_tokens(&decoded)?
-            }
-            Some(value) => Self::colour_tokens(value)?,
+            None => Self::decoded_colours(definition.default_wire_value)?,
+            Some(value) => Self::colours(value)?,
         };
         values.resize(filament_count, "#FFFFFF".to_owned());
         self.insert_strings("filament_colour", &values);
         Ok(())
+    }
+
+    /// `OrcaSlicer.cpp:3850-3923`: the colours of the command line replace the
+    /// palette entry by entry. An empty one keeps the palette's colour, and those
+    /// past the palette are dropped. A palette that is missing with no filament to
+    /// size it takes the list as it is (`:3866,4168`).
+    pub(crate) fn merge_filament_colours(&mut self, colours: &[String]) -> Result<(), SliceError> {
+        self.grow_filament_colour_palette()?;
+        let palette = match self.get("filament_colour") {
+            None => colours.to_vec(),
+            Some(value) => {
+                let mut palette = Self::colours(value)?;
+                let merged = palette.iter_mut().zip(colours);
+                for (slot, colour) in merged.filter(|(_, colour)| !colour.is_empty()) {
+                    slot.clone_from(colour);
+                }
+                palette
+            }
+        };
+        self.insert_strings("filament_colour", &palette);
+        Ok(())
+    }
+
+    fn colours(value: &RawConfigValue) -> Result<Vec<String>, SliceError> {
+        match value {
+            RawConfigValue::Text(token) => Self::decoded_colours(token),
+            value => Self::colour_tokens(value),
+        }
+    }
+
+    fn decoded_colours(token: &str) -> Result<Vec<String>, SliceError> {
+        let decoded =
+            crate::options::json_deserialize::decode(crate::OptionValueKind::Strings, token)
+                .map_err(SliceError::InvalidInput)?;
+        Self::colour_tokens(&decoded)
     }
 
     fn colour_tokens(value: &RawConfigValue) -> Result<Vec<String>, SliceError> {
@@ -249,7 +272,8 @@ impl ProjectSettingsRaw {
     /// (`OrcaSlicer.cpp:4168,4226`): clone this documents raw before the
     /// recording override apply, complete missing defaults and insert the
     /// override entries on the clone, run the caller's post-processing on
-    /// both maps, and copy the recorded dirty columns into the clone.
+    /// both maps, and copy the recorded dirty columns and the merged palette
+    /// (`:3866-3923`) into the clone.
     /// Upstream records `different_settings_to_system` into
     /// `m_print_config` itself (`OrcaSlicer.cpp:4170-4223`), the single
     /// map later serialized; Ares keeps the documents raw separate from
@@ -269,8 +293,10 @@ impl ProjectSettingsRaw {
         overrides.apply(self)?;
         post(self)?;
         post(&mut materialized)?;
-        if let Some(columns) = self.get("different_settings_to_system") {
-            materialized.insert("different_settings_to_system".to_owned(), columns.clone());
+        for key in ["different_settings_to_system", "filament_colour"] {
+            if let Some(value) = self.get(key) {
+                materialized.insert(key.to_owned(), value.clone());
+            }
         }
         Ok(materialized)
     }

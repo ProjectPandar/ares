@@ -35,6 +35,7 @@ default-filter = '''
     test(=case_support::cli_repair_sliced::cli_repair_fuzzy_painted_duplicate_seeded_matches_native) |
     test(=case_support::cli_repair_sliced::cli_repair_fuzzy_painted_degenerate_seeded_matches_native) |
     test(=case_support::cli_repair_sliced::cli_repair_fuzzy_and_seam_painted_duplicate_seeded_matches_native) |
+    test(=case_support::cli_cases::cli_filament_colour_list::seeded_slice_drops_colours_past_the_only_filament_of_two_extruders) |
     test(=runner::template_rng::bare_uptodate_admits_a_bed_wider_than_the_system_preset) |
     test(=runner::template_rng::seeded_template_file_start_draws_from_the_shared_stream) |
     test(=runner::template_rng::seeded_template_flashforge_04) |

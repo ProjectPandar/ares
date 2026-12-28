@@ -21,6 +21,9 @@ pub(crate) mod smoke_overrides;
 pub(crate) mod vendor_inventory;
 
 #[cfg(target_os = "linux")]
+#[path = "avoid_crossing_collinear.rs"]
+mod avoid_crossing_collinear;
+#[cfg(target_os = "linux")]
 #[path = "cli_arrange_copies.rs"]
 mod cli_arrange_copies;
 #[cfg(target_os = "linux")]
