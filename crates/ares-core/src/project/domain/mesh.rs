@@ -43,6 +43,11 @@ impl ProjectVolume {
     pub(crate) fn set_stats_volume(&mut self, volume: f32) {
         self.mesh.stats_volume = Some(volume);
     }
+
+    pub(crate) fn use_centered_convex_hull(&mut self) {
+        self.mesh.clear_pre_center_hull();
+        self.mesh.clear_own_hull();
+    }
 }
 
 impl ProjectMesh {
@@ -55,6 +60,14 @@ impl ProjectMesh {
 
     pub(crate) fn set_raw_vertices(&mut self, vertices: Vec<[f32; 3]>) {
         Arc::make_mut(&mut self.geometry).set_raw_vertices(vertices);
+    }
+
+    pub(crate) fn set_pre_center_hull(&mut self, vertices: Vec<[f32; 3]>, shift: [f32; 3]) {
+        Arc::make_mut(&mut self.geometry).set_pre_center_hull(vertices, shift);
+    }
+
+    pub(crate) fn clear_pre_center_hull(&mut self) {
+        Arc::make_mut(&mut self.geometry).clear_pre_center_hull();
     }
     pub(crate) fn new(
         vertices: Vec<Point3d>,

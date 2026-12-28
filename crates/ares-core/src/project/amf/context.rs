@@ -348,6 +348,7 @@ impl<'a> Context<'a> {
             &volume.name,
             0,
         );
+        built.use_centered_convex_hull();
         let matrix = built.transform().to_column_major();
         built.source_provenance.offset = [Some(matrix[12]), Some(matrix[13]), Some(matrix[14])];
         let fail = self.fail();
