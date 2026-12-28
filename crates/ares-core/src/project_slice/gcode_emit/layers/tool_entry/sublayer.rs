@@ -1,6 +1,7 @@
 //! Mixed-color sublayer instance emission (`GCode.cpp:8045-8122`): emit object
 //! islands first, then shared support inside the same sublayer state.
 
+use super::super::super::tool_transition;
 use super::super::{
     super::{
         SliceError, motion, object::ObjectLabels, spiral_vase, timelapse,
@@ -21,6 +22,7 @@ use crate::{
 
 pub(super) struct Context<'a, 'b> {
     pub(super) sublayer: Sublayer,
+    pub(super) tool: usize,
     pub(super) body: &'a mut Option<OrderedExtrusionLayer>,
     pub(super) volume_passes: Option<&'a mut [tool_buckets::volume::Pass]>,
     pub(super) visit: &'a InstanceVisit,
@@ -49,6 +51,7 @@ pub(super) fn emit(
 ) -> Result<(), SliceError> {
     let Context {
         sublayer,
+        tool,
         body,
         volume_passes,
         visit,
@@ -73,6 +76,25 @@ pub(super) fn emit(
     state.mixed_sublayer = Some(sublayer);
     state.layer_z = sublayer.print_z;
     state.layer_change_travel_pending = true;
+    if !state.extruder_selected || state.extruders.active_id() != tool {
+        tool_transition::set_extruder(
+            output,
+            state,
+            tool,
+            tool_transition::Context {
+                traversal,
+                tool_ordering: Some(timelapse_context.tool_ordering),
+                metadata: timelapse_context.metadata,
+                first_layer_bounds: timelapse_context.first_layer_bounds,
+                layer_num: timelapse_context.layer.index as i64,
+                print_z: sublayer.print_z,
+                max_z: timelapse_context.layer.max_z,
+                temperature_override: None,
+                defer_temp_wait: false,
+                by_object: false,
+            },
+        )?;
+    }
     let has_volume_passes = volume_passes.is_some();
     let has_object = object_layer.is_some() && body.is_some();
     let mut result = Ok(());

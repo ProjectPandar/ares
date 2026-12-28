@@ -45,6 +45,23 @@ pub(super) use wait_position::insert as insert_wait_position;
 mod wipe;
 mod writer;
 
+pub(super) const TOOLCHANGE_MISMATCH: &str =
+    "Error: WipeTowerIntegration::append_tcr was asked to do a toolchange it didn't expect.";
+pub(super) const MISSING_TOWER_RESULT: &str =
+    "Wipe tower generation failed, possibly due to empty first layer.";
+
+pub(super) fn slicing_error(
+    traversal: &crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
+    message: &str,
+) -> crate::SliceError {
+    crate::SliceError::slicing(
+        &traversal.resolved.views.full,
+        traversal.project.first_plate_id(),
+        message,
+        true,
+    )
+}
+
 /// `WipeTower2::wait_for_temp_enabled` (`WipeTower2.cpp:1038–1043`).
 pub(super) fn wait_for_temp_enabled(settings: &crate::ProjectSettings) -> bool {
     settings.printer.remaining.wait_for_temp_on_wipe_tower.0
