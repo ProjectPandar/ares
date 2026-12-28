@@ -65,12 +65,22 @@ pub(super) struct LayerTools {
     pub(super) wipe_tower_partitions: usize,
     pub(super) has_wipe_tower: bool,
     pub(super) wipe_tower_layer_height: f64,
+    /// `ToolOrdering.hpp:187-194` (v2.5.5 135f383e): print_z of the tower
+    /// layer this layer's tool changes print on; a layer too thin to be its
+    /// own tower layer joins the one below.
+    pub(super) wipe_tower_print_z: f64,
+    /// Whether this layer finishes its wipe tower layer.
+    pub(super) wipe_tower_layer_ends: bool,
     pub(super) wiping: wiping::WipingExtrusions,
     /// `LayerTools::custom_gcode` (`ToolOrdering.hpp:168`).
     pub(super) custom_gcode: Option<crate::gcode_processor::CustomGCodeItem>,
 }
 
 impl LayerTools {
+    pub(super) fn joins_wipe_tower_layer_below(&self) -> bool {
+        self.has_wipe_tower && self.wipe_tower_print_z != self.print_z
+    }
+
     /// `ToolOrdering.cpp:122-178`: zero-based slot from a 1-based region value, override first.
     pub(super) fn slot_tool(&self, filament: i32) -> usize {
         self.extruder_override.unwrap_or_else(|| {
