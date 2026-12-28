@@ -65,11 +65,7 @@ pub fn random_value(rng: &mut Rng, key: &str) -> Option<String> {
                 return None;
             }
             let token = candidates[(rng.next() % candidates.len() as u64) as usize];
-            if def.kind == OptionValueKind::Enum || def.kind == OptionValueKind::EnumsNullable {
-                Some(token.to_owned())
-            } else {
-                Some(token.to_owned())
-            }
+            Some(token.to_owned())
         }
         OptionValueKind::String => Some(format!("rule{}", rng.next() % 7)),
         OptionValueKind::Strings => Some(format!("rule{},other", rng.next() % 7)),
