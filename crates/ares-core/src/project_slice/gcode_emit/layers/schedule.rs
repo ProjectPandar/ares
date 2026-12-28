@@ -29,6 +29,8 @@ pub(in crate::project_slice::gcode_emit) struct Schedule {
     /// `GCode.cpp:3650,4639`: objects print one after the other, unless the ordering in
     /// scope prints the planned tower.
     pub(in crate::project_slice::gcode_emit) by_object: bool,
+    pub(in crate::project_slice::gcode_emit) has_wipe_tower: bool,
+    pub(in crate::project_slice::gcode_emit) slice_used_filaments: Vec<usize>,
     pub(in crate::project_slice::gcode_emit) merged: Vec<(f64, LayerToPrint)>,
     pub(super) print_position: Vec<usize>,
     pub(in crate::project_slice::gcode_emit) instances: Vec<Vec<super::instances::Instance>>,
@@ -320,7 +322,9 @@ pub(in crate::project_slice::gcode_emit) fn build(
         }
     }
     tool_ordering.assign_custom_gcodes(traversal);
-    let layer_lists = (!sequential).then(|| {
+    let (slice_used_filaments, slice_first_layer_filaments) = if sequential {
+        super::super::tool_ordering::slice_filament_sets(traversal, objects, support, &instances)?
+    } else {
         (
             tool_ordering.all_extruders().to_vec(),
             tool_ordering
@@ -329,7 +333,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
                 .map(|layer| layer.extruders.clone())
                 .unwrap_or_default(),
         )
-    });
+    };
     let resolved = &mut original
         .predecessor
         .predecessor
@@ -338,10 +342,9 @@ pub(in crate::project_slice::gcode_emit) fn build(
         .predecessor
         .predecessor
         .resolved;
-    if let Some((used, first)) = layer_lists {
-        resolved.slice_used_filaments = used;
-        resolved.slice_first_layer_filaments = first;
-    }
+    resolved.slice_used_filaments = slice_used_filaments.clone();
+    resolved.slice_first_layer_filaments = slice_first_layer_filaments.clone();
+    let has_wipe_tower = tower.is_some() && !by_object;
     Ok(Schedule {
         warnings,
         tower,
@@ -349,6 +352,8 @@ pub(in crate::project_slice::gcode_emit) fn build(
         scoped_orderings,
         export_ordering,
         by_object,
+        has_wipe_tower,
+        slice_used_filaments,
         merged,
         print_position,
         instances,
