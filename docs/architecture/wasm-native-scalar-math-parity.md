@@ -73,7 +73,7 @@ low part of `1 - x^2/2` (`scalar_math/sin_f64/accurate.rs`). Against an MPFR
 256-bit reference rounded to binary64 (not glibc) at 500,000 arguments in
 `[2^-26, 2^-16]` and 2,000,000 random arguments in `[-100, 100]` (pairs for
 `atan2`), `sin_f64`, `cos_f64` and `atan2_f64` all have 0 differing results
-(`~/ares-evidence/w38/todo624/probe-math/mpfr-proof.txt`, `mpfr_probe.rs`).
+(proof in `mpfr_probe.rs`).
 
 Included: the crosshatch and arc/timing differences from TODO 614 (the 26
 native-vs-browser jobs). Deferred: other platform trig call sites that do not
