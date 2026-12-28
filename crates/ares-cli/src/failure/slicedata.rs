@@ -15,6 +15,7 @@ pub(crate) struct SliceOutcome {
     pub(crate) sparse_infill_density: f64,
     pub(crate) upward_machines: Vec<String>,
     pub(crate) downward_machines: Vec<String>,
+    pub(crate) report_written: bool,
 }
 
 impl SliceOutcome {
@@ -26,6 +27,20 @@ impl SliceOutcome {
             Vec::new(),
             Vec::new(),
         )
+    }
+
+    pub(crate) fn unreported(warnings: &mut crate::PositionalWarnings) -> Self {
+        #[cfg(not(target_os = "linux"))]
+        let _ = warnings;
+        let mut outcome = Self::new(
+            Vec::new(),
+            #[cfg(target_os = "linux")]
+            warnings.take(),
+            Vec::new(),
+            Vec::new(),
+        );
+        outcome.report_written = false;
+        outcome
     }
 
     #[cfg(target_os = "linux")]
@@ -51,6 +66,7 @@ impl SliceOutcome {
             sparse_infill_density,
             upward_machines,
             downward_machines,
+            report_written: true,
         }
     }
 
@@ -75,6 +91,7 @@ impl SliceOutcome {
             sparse_infill_density,
             upward_machines,
             downward_machines,
+            report_written: true,
         }
     }
 }
