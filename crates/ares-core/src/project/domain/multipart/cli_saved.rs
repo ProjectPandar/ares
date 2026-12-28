@@ -86,26 +86,12 @@ impl Project {
             .collect();
         let trailing_mesh_keys: Vec<Vec<Vec<i32>>> = models
             .iter()
-            .map(|model| {
-                let keys = |objects: &[ProjectObject]| {
-                    objects
-                        .iter()
-                        .map(|object| {
-                            object
-                                .volumes()
-                                .iter()
-                                .map(|volume| volume.mesh_sharing_key_value())
-                                .collect()
-                        })
-                        .collect::<Vec<Vec<i32>>>()
-                };
-                match model {
-                    CliModel::Saved(project) => keys(&project.objects),
-                    model => {
-                        let mut objects = Vec::new();
-                        model.clone().append(&mut objects);
-                        keys(&objects)
-                    }
+            .map(|model| match model {
+                CliModel::Saved(project) => mesh_keys(&project.objects),
+                model => {
+                    let mut objects = Vec::new();
+                    model.clone().append(&mut objects);
+                    mesh_keys(&objects)
                 }
             })
             .collect();
@@ -255,6 +241,19 @@ struct TrailingSaved {
     object_ids: Vec<u32>,
     volume_ids: Vec<Vec<u32>>,
     settings: Vec<ObjectSettings>,
+}
+
+fn mesh_keys(objects: &[ProjectObject]) -> Vec<Vec<i32>> {
+    objects
+        .iter()
+        .map(|object| {
+            object
+                .volumes()
+                .iter()
+                .map(|volume| volume.mesh_sharing_key_value())
+                .collect()
+        })
+        .collect()
 }
 
 fn append_trailing_settings(
