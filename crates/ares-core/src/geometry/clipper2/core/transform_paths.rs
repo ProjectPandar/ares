@@ -35,10 +35,33 @@ where
     }
 }
 
+#[cfg(any(test, all(target_arch = "x86_64", not(target_feature = "sse4.1"))))]
+#[inline]
+fn nearbyint_f64_two52(x: f64) -> f64 {
+    const TWO_52: f64 = 4_503_599_627_370_496.0;
+    let abs = x.abs();
+    if abs < TWO_52 {
+        ((abs + TWO_52) - TWO_52).copysign(x)
+    } else {
+        x
+    }
+}
+
 /// `clipper.engine.cpp:120–127`: inputs are finite engine slopes/displacements.
+/// On `x86_64` without SSE4.1 `roundsd`, `f64::round_ties_even` calls glibc `rint`;
+/// the IEEE-754 `2^52` formula stays inline in SSE2 registers and is bit-identical
+/// to `f64::round_ties_even` for all `f64` values (preserving `-0.0`, ties-to-even,
+/// `|x| >= 2^52`, `±inf`, and `NaN`).
 #[inline]
 pub fn nearbyint_f64(x: f64) -> f64 {
-    x.round_ties_even()
+    #[cfg(all(target_arch = "x86_64", not(target_feature = "sse4.1")))]
+    {
+        nearbyint_f64_two52(x)
+    }
+    #[cfg(not(all(target_arch = "x86_64", not(target_feature = "sse4.1"))))]
+    {
+        x.round_ties_even()
+    }
 }
 
 /// Get the sign of the cross product of vectors (pt1->pt2) and (pt2->pt3)
@@ -164,4 +187,60 @@ where
         return 0.0;
     }
     sqr(a * d - c * b) / (c * c + d * d)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::nearbyint_f64_two52;
+
+    #[test]
+    fn nearbyint_two52_matches_round_ties_even_bit_for_bit() {
+        const TWO_52: f64 = 4_503_599_627_370_496.0;
+        let cases = [
+            0.0,
+            -0.0,
+            f64::from_bits(1),
+            -f64::from_bits(1),
+            f64::MIN_POSITIVE,
+            -f64::MIN_POSITIVE,
+            0.5_f64.next_down(),
+            -0.5_f64.next_down(),
+            0.5,
+            -0.5,
+            0.5_f64.next_up(),
+            -0.5_f64.next_up(),
+            1.5,
+            -1.5,
+            2.5,
+            -2.5,
+            3.5,
+            -3.5,
+            123_456_789.5,
+            -123_456_789.5,
+            123_456_788.5,
+            -123_456_788.5,
+            TWO_52 - 1.5,
+            -(TWO_52 - 1.5),
+            TWO_52 - 1.0,
+            -(TWO_52 - 1.0),
+            TWO_52 - 0.5,
+            -(TWO_52 - 0.5),
+            TWO_52,
+            -TWO_52,
+            TWO_52 + 1.0,
+            -(TWO_52 + 1.0),
+            1e20,
+            -1e20,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+        ];
+        for x in cases {
+            assert_eq!(
+                nearbyint_f64_two52(x).to_bits(),
+                x.round_ties_even().to_bits(),
+                "bit mismatch for {x:?}"
+            );
+        }
+        assert!(nearbyint_f64_two52(f64::NAN).is_nan());
+    }
 }
