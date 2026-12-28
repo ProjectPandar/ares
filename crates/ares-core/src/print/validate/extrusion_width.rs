@@ -89,20 +89,22 @@ pub(super) fn applied(
                 )?;
             }
         }
-        for region in &object.all_regions {
-            if region.sparse_infill_pattern == crate::ProcessInfillPattern::LockedZag {
-                for (value, key) in locked_zag_widths(region)
-                    .into_iter()
-                    .zip(LOCKED_ZAG_WIDTH_KEYS)
-                {
-                    width(
-                        value,
-                        object.object.layer_height.0,
-                        nozzles,
-                        &context,
-                        Some(key),
-                    )?;
-                }
+        for region in object
+            .all_regions
+            .iter()
+            .filter(|region| region.sparse_infill_pattern == crate::ProcessInfillPattern::LockedZag)
+        {
+            for (value, key) in locked_zag_widths(region)
+                .into_iter()
+                .zip(LOCKED_ZAG_WIDTH_KEYS)
+            {
+                width(
+                    value,
+                    object.object.layer_height.0,
+                    nozzles,
+                    &context,
+                    Some(key),
+                )?;
             }
         }
         bridge_widths(

@@ -329,6 +329,10 @@ fn resolve_with_observer(
     })
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "keeps the materialized project resolution inputs explicit"
+)]
 fn resolve_candidates(
     pass: CandidatePass,
     settings: &ProjectSettings,

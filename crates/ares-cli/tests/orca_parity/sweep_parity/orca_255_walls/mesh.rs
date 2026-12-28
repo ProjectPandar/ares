@@ -100,6 +100,10 @@ pub(crate) fn append_mesh(
     );
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the witness box takes its three extents directly"
+)]
 pub(crate) fn box_mesh(
     x0: f32,
     y0: f32,
@@ -161,6 +165,10 @@ pub(crate) fn grid_prism(
     (vertices, triangles)
 }
 
+#[expect(
+    clippy::excessive_precision,
+    reason = "keeps the upstream witness coordinates exact"
+)]
 pub(crate) const NOTCHED_STRIP: &[(f32, f32)] = &[
     (7.087503, -23.391709),
     (7.087132, -20.561941),

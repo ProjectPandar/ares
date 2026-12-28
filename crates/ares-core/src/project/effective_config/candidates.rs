@@ -98,6 +98,10 @@ fn homogeneous_representative_source(print_objects: &[ResolvedPrintObjectConfig]
         .then_some(first)
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "keeps the resolved candidate inputs explicit"
+)]
 pub(crate) fn resolve_project_candidates(
     settings: &ProjectSettings,
     validated: ValidatedMaterializedProject,

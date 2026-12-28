@@ -62,9 +62,11 @@ impl<'a> TopRegion<'a> {
             .flat_map(|polygon| std::iter::once(polygon.contour()).chain(polygon.holes()))
             .cloned()
             .collect::<Vec<Polygon>>();
-        Ok(intersection_open_polylines(&[centerline.clone()], &clip)?
-            .iter()
-            .map(Polyline::length)
-            .sum())
+        Ok(
+            intersection_open_polylines(std::slice::from_ref(centerline), &clip)?
+                .iter()
+                .map(Polyline::length)
+                .sum(),
+        )
     }
 }
