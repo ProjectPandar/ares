@@ -44,7 +44,6 @@ pub(crate) fn plain_loaded_object(
 pub(crate) struct PlainBuildInputs<'a> {
     pub(crate) filename: &'a str,
     pub(crate) ground: bool,
-    pub(crate) ground_items: bool,
     pub(crate) published: bool,
     pub(crate) fresh: std::collections::BTreeSet<(u32, usize)>,
     pub(crate) embedded: Option<PlainEmbedded>,
@@ -75,7 +74,6 @@ pub(crate) fn build_plain_load(
     let PlainBuildInputs {
         filename,
         ground,
-        ground_items,
         published,
         fresh,
         embedded,
@@ -136,11 +134,7 @@ pub(crate) fn build_plain_load(
             .instances
             .into_iter()
             .map(|instance| Instance {
-                transform: if ground_items && !saved_object {
-                    PlainBuildTransform::ground(instance.transform, &parts)
-                } else {
-                    instance.transform
-                },
+                transform: instance.transform,
                 printable: instance.printable,
                 assemble: None,
             })
@@ -269,8 +263,7 @@ pub(in crate::project::export) fn finish_plain_load(
         project.repair_volumes()?;
     }
     // OrcaSlicer.cpp:1969-1978 grounds the objects at load, before the transforms.
-    let ground_items = ground && options.transforms.is_empty();
-    if ground && !ground_items {
+    if ground {
         project.ensure_import_objects_on_bed();
     }
     if !options.transforms.is_empty() {
@@ -320,7 +313,6 @@ pub(in crate::project::export) fn finish_plain_load(
         PlainBuildInputs {
             filename,
             ground,
-            ground_items,
             published,
             fresh,
             embedded,
