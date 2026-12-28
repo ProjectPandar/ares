@@ -31,6 +31,8 @@ mod filament_gap_fill_wall;
 mod filament_group_support_bowden_count;
 #[path = "filament_group_switcher_capacity.rs"]
 mod filament_group_switcher_capacity;
+#[path = "filament_map_signed_slots.rs"]
+mod filament_map_signed_slots;
 #[path = "filament_map_value_compat.rs"]
 mod filament_map_value_compat;
 #[path = "filament_variant_retraction.rs"]
