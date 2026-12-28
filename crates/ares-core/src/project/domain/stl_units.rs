@@ -103,12 +103,13 @@ impl ImportedStl {
     /// Build from an already-parsed model, for callers that parse each
     /// STL once and feed both the export mesh and the orientation model.
     pub(crate) fn from_model(loaded: &crate::stl::LoadedStl, filename: &str) -> Self {
-        let volume = super::multipart::stl_model_volume(
+        let mut volume = super::multipart::stl_model_volume(
             loaded.vertices.clone(),
             loaded.triangles.clone(),
             filename,
             0,
         );
+        volume.set_stats_volume(loaded.volume);
         Self::from_volume(volume, Some(loaded.volume))
     }
 

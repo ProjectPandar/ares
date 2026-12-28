@@ -340,6 +340,7 @@ impl<'a> Context<'a> {
         super::super::indexed_winding::flip_if_negative(&vertices, &mut triangles, |index| {
             index as usize
         });
+        let loaded_volume = crate::its_volume::its_volume(&vertices, triangles.iter().copied());
         let object_index = self.current_object.ok_or_else(|| self.fail())?;
         let mut built = ProjectVolume::indexed_model_part_named(
             vertices,
@@ -348,6 +349,7 @@ impl<'a> Context<'a> {
             &volume.name,
             0,
         );
+        built.set_stats_volume(loaded_volume);
         built.use_centered_convex_hull();
         let matrix = built.transform().to_column_major();
         built.source_provenance.offset = [Some(matrix[12]), Some(matrix[13]), Some(matrix[14])];
