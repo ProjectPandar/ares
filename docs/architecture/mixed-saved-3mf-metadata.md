@@ -11,6 +11,7 @@
 - `crates/ares-core/src/project/export/saved_presets.rs`: mixed saved routes carry the same stored-members value into `write_package`.
 
 ## Included and Deferred Behavior
+- **Included:** Saved instances keep only loaded plate identify ids from the first object record; later instances receive the merged model allocation when an extra input is appended.
 - **Included:** Saved + STL, saved + OBJ and plain 3MF + STL with and without `--slice 0` and `--arrange 1`; object, volume and plate config keys, per-volume source fields, and arranged saved build transforms (including nested external components) match Native.
 - **Deferred:** Native build-item `p:path` admission and empty-mesh STL export.
 
