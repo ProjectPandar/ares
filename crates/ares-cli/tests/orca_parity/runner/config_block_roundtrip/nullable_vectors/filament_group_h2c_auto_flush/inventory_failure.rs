@@ -167,16 +167,20 @@ fn grouping_nozzle_error_precedes_empty_ams_error() {
 
 #[test]
 fn grouping_empty_ams_error_precedes_matrix_size_error() {
-    let project = settings_variant(
-        THIRTEEN_PROJECT,
-        json!({
-            "prime_volume_mode": "Fast",
-            "filament_map_mode": "Auto For Match",
-            "prime_tower_skip_points": "0",
-        })
-        .as_object()
-        .unwrap(),
-    );
+    let project = rewrite_archive(THIRTEEN_PROJECT, |name, text| match name {
+        "Metadata/project_settings.config" => {
+            let mut settings: serde_json::Value = serde_json::from_str(text).unwrap();
+            settings["prime_volume_mode"] = json!("Fast");
+            settings["filament_map_mode"] = json!("Auto For Match");
+            settings["prime_tower_skip_points"] = json!("0");
+            Some(settings.to_string())
+        }
+        "Metadata/model_settings.config" => Some(text.replace(
+            r#"<metadata key="filament_map_mode" value="Auto For Flush" />"#,
+            r#"<metadata key="filament_map_mode" value="Auto For Match" />"#,
+        )),
+        _ => None,
+    });
     compare_slicing_failure(
         &project,
         "grouping-empty-ams-before-matrix-",
