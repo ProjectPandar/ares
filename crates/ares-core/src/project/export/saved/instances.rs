@@ -1,7 +1,16 @@
 use super::super::super::super::Transform3d;
 use super::super::Instance;
 
-pub(super) fn saved_instance(instance: &crate::ProjectInstance) -> Instance {
+use super::super::super::super::Transform3d;
+use super::super::Instance;
+use crate::SliceError;
+use crate::project::model_settings::ObjectSettings;
+
+pub(super) fn saved_instance(
+    instance: &crate::ProjectInstance,
+    (_object, _settings): (&crate::ProjectObject, &ObjectSettings),
+    _allow_build_transform: bool,
+) -> Result<Instance, SliceError> {
     let transform = instance.transform();
     let translation_only = transform.without_translation() == Transform3d::IDENTITY;
     let mut saved = if translation_only {
@@ -19,5 +28,5 @@ pub(super) fn saved_instance(instance: &crate::ProjectInstance) -> Instance {
     // (bbs_3mf.cpp:7425,7875).
     saved.printable = instance.printable();
     saved.assemble = instance.assemble();
-    saved
+    Ok(saved)
 }
