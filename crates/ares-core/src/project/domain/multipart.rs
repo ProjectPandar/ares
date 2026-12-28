@@ -65,6 +65,7 @@ impl ProjectVolume {
         id: u32,
     ) -> Self {
         // Model.cpp:2793–2809 centers a fresh volume and retains its offset.
+        let pre_center = vertices.clone();
         let mut min = [f64::INFINITY; 3];
         let mut max = [f64::NEG_INFINITY; 3];
         for vertex in &vertices {
@@ -89,6 +90,9 @@ impl ProjectVolume {
         let mut mesh = ProjectMesh::new(vertices, triangles, Vec::new());
         if let Some(raw_vertices) = raw_vertices {
             mesh.set_raw_vertices(raw_vertices);
+        }
+        if center_f32 != [0.0; 3] && mesh.triangles().len() > 1 {
+            mesh.set_pre_center_hull(pre_center, center_f32);
         }
         let mut volume = ProjectVolume::new(
             source_model_path.to_owned(),

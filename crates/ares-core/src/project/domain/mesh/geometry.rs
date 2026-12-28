@@ -18,7 +18,22 @@ pub(in crate::project::domain) struct MeshGeometry {
     /// drops it; `scale` changes the vertices but keeps it, so a sharer without an own hull
     /// keeps the pre-conversion hull state until its own conversion visit.
     convex_hull: OnceLock<Option<ConvexHull3d>>,
+    pre_center_hull: Option<PreCenterHull>,
     raw_vertices: Option<Arc<[[f32; 3]]>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct PreCenterHull {
+    vertices: Arc<[[f32; 3]]>,
+    shift: [f32; 3],
+}
+
+fn shift_hull(hull: &mut ConvexHull3d, shift: [f32; 3]) {
+    for vertex in &mut hull.vertices {
+        for (axis, value) in vertex.iter_mut().enumerate() {
+            *value -= shift[axis];
+        }
+    }
 }
 
 impl PartialEq for MeshGeometry {
@@ -27,6 +42,7 @@ impl PartialEq for MeshGeometry {
             && self.triangles == other.triangles
             && self.face_properties == other.face_properties
             && self.repair_statistics == other.repair_statistics
+            && self.pre_center_hull == other.pre_center_hull
             && self.raw_vertices == other.raw_vertices
     }
 }
@@ -44,6 +60,7 @@ impl MeshGeometry {
             face_properties,
             repair_statistics,
             convex_hull: OnceLock::new(),
+            pre_center_hull: None,
             raw_vertices: None,
         }
     }
@@ -63,6 +80,7 @@ impl MeshGeometry {
             face_properties,
             repair_statistics: self.repair_statistics.clone(),
             convex_hull: OnceLock::new(),
+            pre_center_hull: None,
             raw_vertices: self.raw_vertices.clone(),
         }
     }
@@ -71,12 +89,31 @@ impl MeshGeometry {
         self.raw_vertices = Some(Arc::from(vertices));
     }
 
+    /// `ModelVolume(ModelObject*, const TriangleMesh&)` computes the hull
+    /// on the mesh before `center_geometry_after_creation`, then translates
+    /// the cached hull by the float centering shift (`Model.cpp:2793-2804`).
+    pub(super) fn set_pre_center_hull(&mut self, vertices: Vec<[f32; 3]>, shift: [f32; 3]) {
+        self.pre_center_hull = Some(PreCenterHull {
+            vertices: Arc::from(vertices),
+            shift,
+        });
+        self.convex_hull = OnceLock::new();
+    }
+
+    /// AMF and 3MF recalculate the hull from the centered mesh
+    /// (`bbs_3mf.cpp:5364,5573`, `AMF.cpp:677`).
+    pub(in crate::project::domain) fn clear_pre_center_hull(&mut self) {
+        self.pre_center_hull = None;
+        self.convex_hull = OnceLock::new();
+    }
+
     pub(in crate::project::domain) fn vertices(&self) -> &[Point3d] {
         &self.vertices
     }
 
     pub(in crate::project::domain) fn vertices_mut(&mut self) -> &mut [Point3d] {
         self.convex_hull = OnceLock::new();
+        self.pre_center_hull = None;
         &mut self.vertices
     }
 
@@ -96,10 +133,16 @@ impl MeshGeometry {
         &self.repair_statistics
     }
 
-    /// `TriangleMesh::convex_hull_3d` of the float vertices; none for a flat or non-finite mesh.
+    /// `TriangleMesh::convex_hull_3d` of the float hull input; none for a flat or non-finite mesh.
     pub(super) fn convex_hull_3d(&self) -> Option<&ConvexHull3d> {
+        let pre_center = self.pre_center_hull.as_ref();
         self.convex_hull
             .get_or_init(|| {
+                if let Some(pre_center) = pre_center {
+                    let mut hull = convex_hull_3d(&pre_center.vertices)?;
+                    shift_hull(&mut hull, pre_center.shift);
+                    return Some(hull);
+                }
                 let points: Vec<_> = self
                     .vertices
                     .iter()
