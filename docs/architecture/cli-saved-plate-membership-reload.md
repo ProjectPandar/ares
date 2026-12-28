@@ -44,6 +44,10 @@ Upstream paths below are relative to `src/` unless listed.
 
 ## Deferred
 
+- An assembled CLI project (`--assemble`) keeps the plate list rebuilt by
+  `assemble_loaded_archive`; `initialize_slice_plates` returns it unchanged so
+  the later geometry reload does not move the assembled object off its owner
+  plate before arrange/slice.
 - No change to single-plate or unresolved-identity reloads; they already went
   through `reload_membership`.
 - No change to the GUI's retained session membership.
