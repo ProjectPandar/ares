@@ -53,6 +53,18 @@ pub(crate) fn parse() -> Cli {
     cli.direct.export_stl = given("export_stl");
     cli.direct.assemble = given("assemble");
     cli.direct.convert_unit = given("convert_unit");
+    for values in [
+        &mut cli.direct.load_settings,
+        &mut cli.direct.load_filaments,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        *values = values
+            .iter()
+            .flat_map(|value| crate::split_native_list(value))
+            .collect();
+    }
     cli.direct.actions = actions;
     for list in [
         &mut cli.direct.load_settings,
@@ -302,9 +314,9 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, value_parser = parse_cli_bool)]
     pub(crate) repair: Option<bool>,
     // Config.cpp:1864–1894 appends the decoded list from each occurrence.
-    #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';')]
+    #[arg(long, action = clap::ArgAction::Append, allow_hyphen_values = true)]
     pub(crate) load_settings: Option<Vec<String>>,
-    #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';')]
+    #[arg(long, action = clap::ArgAction::Append, allow_hyphen_values = true)]
     pub(crate) load_filaments: Option<Vec<String>>,
     /// One signed filament slot per STL input. Positive slots are one-based.
     #[arg(long = "load-filament-ids", allow_hyphen_values = true)]

@@ -109,16 +109,8 @@ fn changing_the_explicit_flows_rebuilds_the_flush_matrix() {
 }
 
 #[test]
-fn short_nozzle_volume_list_is_rejected_before_slicing() {
-    let root = project_folder(MIXED_FLOW);
-    let result = ares_slice(&root, &["--nozzle-volume-type", "Standard"]);
-    assert!(!result.status.success(), "{root:?}");
-    let stderr = String::from_utf8_lossy(&result.stderr);
-    assert!(
-        stderr.contains("nozzle_volume_type: expected at least 2 entries"),
-        "{stderr}; {root:?}"
-    );
-    assert!(!root.join("ares/plate_1.gcode").exists(), "{root:?}");
+fn short_nozzle_volume_list_matches_native() {
+    compare_plate(MIXED_FLOW, &["--nozzle-volume-type", "High Flow"], &[]);
 }
 
 #[test]

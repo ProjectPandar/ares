@@ -8,6 +8,7 @@ use crate::failure::CliFailure;
 pub(super) fn load(
     (args, output, admitted): (&PlateOptions<'_>, &Path, &CliPresetProject),
     (source, input): (&Option<UpwardMachineSource>, UpwardMachineInput<'_>),
+    warnings: &mut crate::PositionalWarnings,
 ) -> Result<Vec<DownwardMachine>, CliFailure> {
     let identity = admitted.saved_printer_identity();
     let mut machine = None;
@@ -32,5 +33,6 @@ pub(super) fn load(
         output,
         (identity.as_ref(), args.resources_dir),
         (source, input),
+        warnings,
     )
 }

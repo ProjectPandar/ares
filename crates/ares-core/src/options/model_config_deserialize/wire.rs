@@ -223,7 +223,7 @@ pub(crate) fn decode_scalar_string(value: &str) -> Result<String, String> {
     Ok(output)
 }
 
-pub(crate) fn decode_string_vector(value: &str) -> Result<Vec<String>, String> {
+pub fn decode_string_vector(value: &str) -> Result<Vec<String>, String> {
     let (output, error) = decode_string_vector_prefix(value);
     error.map_or(Ok(output), Err)
 }
