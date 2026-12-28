@@ -50,7 +50,7 @@ fn snapshot_inputs(root: &Path) -> BTreeMap<String, Vec<u8>> {
 
 fn restore_inputs(root: &Path, snapshot: &BTreeMap<String, Vec<u8>>) {
     for (rel, bytes) in snapshot {
-        fs::write(root.join("input").join(rel), bytes).unwrap();
+        fs::write(root.join(rel), bytes).unwrap();
     }
 }
 
