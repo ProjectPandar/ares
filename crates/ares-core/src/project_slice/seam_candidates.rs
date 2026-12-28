@@ -2,7 +2,7 @@ mod angles;
 use super::seam_placement::paint::{SeamPaint, paint_candidates};
 use super::seam_placement::precise_seam::{
     PreciseSeamWarnings, StrongModifier, WeakModifier, WeakModifierSegment, apply_weak_zones,
-    prepare_precise_polygon,
+    normalize_precise_polygon, prepare_precise_polygon,
 };
 use crate::{
     SliceError,
@@ -231,6 +231,11 @@ fn process_polygon(
         warnings,
     } = *input;
     let mut points = source.points;
+    // SeamPlacer.cpp:524-533: extract_perimeter_polygons normalizes the
+    // polygon before process_perimeter_polygon reverses clockwise loops.
+    if !strong.is_empty() || !weak.is_empty() {
+        normalize_precise_polygon(&mut points);
+    }
     let was_clockwise = signed_area(&points) < 0.0;
     if was_clockwise {
         points.reverse();
