@@ -158,6 +158,41 @@ fn amf_inch_export_stl_keeps_file_placement() {
     }
 }
 
+#[test]
+fn amf_inch_two_objects_orient_slice_one_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let inch2 = include_bytes!("../fixtures/inch2.amf");
+    let zipped = zip_amf(std::str::from_utf8(inch2).unwrap());
+    for (format, bytes) in [("plain", inch2.as_slice()), ("zip", zipped.as_slice())] {
+        let name = format!("orient-{format}");
+        let root = new_root(&name);
+        let presets = presets(&root, "presets", "Creality", "Creality Ender-3 0.4 nozzle");
+        let arguments = [
+            "--load-settings",
+            &presets.settings,
+            "--load-filaments",
+            &presets.filaments,
+            "--orient",
+            "1",
+            "--slice",
+            "1",
+            "--outputdir",
+            "out",
+        ];
+        let invocation = invoke(
+            &runner,
+            &root,
+            &[("inch2.amf", bytes)],
+            &arguments,
+            &["inch2.amf"],
+        );
+        assert_eq!(invocation.native.status.code(), Some(206), "{name}");
+        assert_cli_equal(&name, &invocation);
+    }
+}
+
 fn zip_amf(xml: &str) -> Vec<u8> {
     let mut cursor = Cursor::new(Vec::new());
     {
