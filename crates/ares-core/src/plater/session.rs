@@ -57,6 +57,8 @@ pub struct PlaterSession {
     pub(super) global_process_overrides: crate::ConfigOverrides,
     /// Moved-object spiral-vase notices waiting for the web layer.
     pub(super) spiral_vase_notices: Vec<super::SpiralVaseNotice>,
+    /// Prime-tower relocation notices waiting for the next layout snapshot.
+    pub(super) tower_move_notices: Vec<TowerMoveNotice>,
     /// Components computed by the split-to-objects prompt query, reused by the
     /// split that follows when the source object is unchanged.
     pub(super) split_preview: Option<SplitPreview>,
@@ -78,6 +80,14 @@ pub struct PlaterPlate {
     pub spiral_mode: Option<bool>,
     /// `PartPlate::is_locked` (`bbs_3mf.cpp:8445`).
     pub locked: bool,
+}
+
+/// One `GLCanvas3D.cpp:3647-3661` prime-tower relocation notice, queued for the web layer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TowerMoveNotice {
+    /// 1-based plate number (`plate_id + 1`).
+    pub plate: u32,
+    pub overlaps_objects: bool,
 }
 
 pub(super) struct Model<'a>(pub(super) &'a mut Project);
@@ -131,7 +141,9 @@ impl PlaterSession {
         request: impl crate::ProfileRequest<'a>,
     ) -> Result<Self, SliceError> {
         let project = crate::profile_placed_project(&input, request).await?;
-        Ok(Self::with_project(input, project))
+        let mut session = Self::with_project(input, project);
+        session.reload_wipe_tower_positions()?;
+        Ok(session)
     }
 
     pub(super) fn with_project(input: Vec<u8>, project: Project) -> Self {
@@ -224,6 +236,7 @@ impl PlaterSession {
             split_objects: Vec::new(),
             global_process_overrides: crate::ConfigOverrides::default(),
             spiral_vase_notices: Vec::new(),
+            tower_move_notices: Vec::new(),
             split_preview: None,
         }
     }

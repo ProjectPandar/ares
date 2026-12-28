@@ -11,12 +11,14 @@ import { usePlacedScene } from "../viewport/usePlacedScene";
 import { AboutDialog } from "./AboutDialog";
 import { cmdDown, isShortcut } from "./keys";
 import { LoadWarning } from "./LoadWarning";
+import { TowerNotices } from "./TowerNotices";
 import { MultipartDialog } from "./MultipartDialog";
 import { CloudSignInDialog, PrintHostSendDialog } from "./PrintHostDialogs";
 import { DiscardProcessDialog } from "./DiscardProcessDialog";
 import { EngineCrashDialog } from "./EngineCrashDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { SliceConflictNotice } from "./SliceConflictNotice";
+import { SliceCheckNotice } from "./SliceCheckNotice";
 import { SpiralVaseDialog } from "./SpiralVaseDialog";
 import { SliceWarnings } from "./SliceWarnings";
 import { StatusBar } from "./StatusBar";
@@ -130,8 +132,10 @@ export function Shell() {
         {pathname === "/devices" && <DevicesPage />}
         <div className="notifications">
           <LoadWarning />
+          <TowerNotices />
           <SliceWarnings />
           <SliceConflictNotice />
+          <SliceCheckNotice />
         </div>
         {dragging && (
           <div className="drop-overlay" data-testid="drop-overlay">

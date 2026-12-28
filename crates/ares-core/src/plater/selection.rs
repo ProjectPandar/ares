@@ -244,8 +244,17 @@ pub(super) fn instance_bounding_box(project: &Project, key: InstanceKey) -> Boun
     let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
     for volume in model_parts(project, key.0) {
         let matrix = transform.then(volume.transform());
-        for vertex in volume.mesh().vertices() {
-            merge(&mut bbox, matrix.transform_point(*vertex));
+        if let Some(hull) = volume.mesh().convex_hull_3d() {
+            for &[x, y, z] in &hull.vertices {
+                merge(
+                    &mut bbox,
+                    matrix.transform_point(Point3d::new(f64::from(x), f64::from(y), f64::from(z))),
+                );
+            }
+        } else {
+            for vertex in volume.mesh().vertices() {
+                merge(&mut bbox, matrix.transform_point(*vertex));
+            }
         }
     }
     bbox

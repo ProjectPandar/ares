@@ -12,8 +12,8 @@ use crate::SliceError;
 use crate::arrangement::imex_zones::ImexZoneLayout;
 use crate::arrangement::{ArrangeParams, ArrangePolygon};
 use crate::options::{ProcessPrintSequence, ProcessTimelapseType};
-use crate::plater::PlaterSession;
 use crate::plater::plate_list::{Relocation, Towers, tower_seed_position};
+use crate::plater::{PlaterSession, TowerMoveNotice};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::auto_brim_by_height;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::{DynamicPrintConfig, get_at};
 
@@ -186,10 +186,11 @@ impl PlaterSession {
     }
 
     /// The towers `reload_scene` shows, per plate, after it re-clamps each stored position.
-    pub(super) fn shown_towers(
+    pub(in crate::plater) fn shown_towers(
         &self,
         (config, zones): (&DynamicPrintConfig, &[ImexZoneLayout]),
         positions: &mut TowerPositions,
+        mut notices: Option<&mut Vec<TowerMoveNotice>>,
     ) -> Result<Vec<Option<ShownTower>>, SliceError> {
         let count = self.plates.plates.len();
         let mut shown = vec![None; count];
@@ -232,11 +233,20 @@ impl PlaterSession {
             let mut relocation = Relocation::default();
             let (_, clamped, _) =
                 towers.polygon((plate, plate), 0, false, Some(&mut relocation))?;
-            if f64::from((x - clamped[0] as f32).abs()) > EPSILON
-                || f64::from((y - clamped[1] as f32).abs()) > EPSILON
-            {
+            let changed = f64::from((x - clamped[0] as f32).abs()) > EPSILON
+                || f64::from((y - clamped[1] as f32).abs()) > EPSILON;
+            if changed {
                 set_at(&mut positions.0, plate, f64::from(clamped[0] as f32));
                 set_at(&mut positions.1, plate, f64::from(clamped[1] as f32));
+            }
+            if changed
+                && relocation.moved
+                && let Some(notices) = notices.as_deref_mut()
+            {
+                notices.push(TowerMoveNotice {
+                    plate: plate as u32 + 1,
+                    overlaps_objects: relocation.overlaps_objects,
+                });
             }
             let size = (
                 footprint.width as f32,

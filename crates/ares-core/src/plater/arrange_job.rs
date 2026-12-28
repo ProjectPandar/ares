@@ -239,7 +239,7 @@ impl PlaterSession {
         let (mut unselected, mut cli_tower_updated) = if cli_tower_loop {
             (Vec::new(), false)
         } else {
-            let shown = self.shown_towers((&full, &zones), &mut positions)?;
+            let shown = self.shown_towers((&full, &zones), &mut positions, None)?;
             let unselected = match current {
                 None => {
                     self.prepare_wipe_tower((&full, &zones), (&positions, &shown), &params, &aps)?

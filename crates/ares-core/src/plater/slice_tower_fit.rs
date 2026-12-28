@@ -5,7 +5,7 @@
 use super::arrange_job::{TowerPositions, plate_sequence, set_at};
 use super::plate_list::{BoundingBox, Relocation, Towers};
 use super::session::SessionInput;
-use super::{PlaterEdits, PlaterSession};
+use super::{PlaterEdits, PlaterSession, TowerMoveNotice};
 use crate::options::{ProcessPrintSequence, flush_matrix::PreparationContext};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::{DynamicPrintConfig, get_at};
 use crate::{ConfigOverrides, Project, ProjectSettings, SliceError};
@@ -173,6 +173,55 @@ impl PlaterSession {
             || config.option("print_sequence").key() == "by object",
             |sequence| sequence == ProcessPrintSequence::ByObject,
         )
+    }
+
+    /// `GLCanvas3D::reload_scene` (`GLCanvas3D.cpp:3597-3664`): refit every plate's stored
+    /// tower position in the session's project config when the scene is loaded or changes.
+    pub fn reload_wipe_tower_positions(&mut self) -> Result<(), SliceError> {
+        let settings = self.project.settings();
+        let filaments = settings.filament.gcode.filament_colour.0.len();
+        let need = settings.process.print.timelapse_type == crate::ProcessTimelapseType::Smooth
+            || settings.process.gcode.enable_wrapping_detection.0;
+        if settings.printer.remaining.belt_printer.0
+            || !settings.process.print.enable_prime_tower.0
+            || !(need || filaments > 1)
+        {
+            return Ok(());
+        }
+        let mut notices = Vec::new();
+        let fitted = self.reloaded_tower_positions_inner(Some(&mut notices))?;
+        if fitted != self.tower_positions() {
+            self.wipe_tower = Some(fitted);
+        }
+        self.tower_move_notices.extend(notices);
+        Ok(())
+    }
+
+    fn reloaded_tower_positions_inner(
+        &self,
+        notices: Option<&mut Vec<crate::plater::TowerMoveNotice>>,
+    ) -> Result<TowerPositions, SliceError> {
+        let config = tower_config(&self.project, None)?;
+        let zones = self.plates.imex_zones(&self.project, &config);
+        let mut positions = self.tower_positions();
+        self.shown_towers((&config, &zones), &mut positions, notices)?;
+        Ok(positions)
+    }
+
+    /// Drains prime-tower relocation notices queued by the last reload.
+    pub fn take_tower_move_notices(&mut self) -> Vec<TowerMoveNotice> {
+        std::mem::take(&mut self.tower_move_notices)
+    }
+
+    /// Edits for a session slice/save, carrying the reload-fitted tower positions.
+    pub(in crate::plater) fn edits_with_reloaded_towers(&self) -> Result<PlaterEdits, SliceError> {
+        let mut edits = self.edits();
+        let base = self.tower_positions();
+        let fitted = self.reloaded_tower_positions_inner(None)?;
+        if fitted != base {
+            edits.wipe_tower = Some(fitted);
+        }
+        Ok(edits)
     }
 
     /// The `wipe_tower_x`/`wipe_tower_y` vectors with the plate's entry fitted, or `None` for a

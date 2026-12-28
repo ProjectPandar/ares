@@ -199,9 +199,12 @@ pub(super) fn refresh(
             ]
             .into_iter()
             .any(|kind| super::preset_owns_option(kind, key))
-            && let Some(value) = super::project_refresh::keys::default_value(key)?
         {
-            result.insert(key.clone(), value);
+            if let Some(value) = super::project_refresh::keys::full_config_value(key)? {
+                result.insert(key.clone(), value);
+            } else {
+                result.remove(key);
+            }
         }
     }
     super::full_fff_config::full_fff_config(

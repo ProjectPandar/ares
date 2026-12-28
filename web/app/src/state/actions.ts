@@ -166,12 +166,18 @@ export async function importFile(file: File, strategy = 30) {
       overrides: geometry ? useApp.getState().overrides : {},
       slice: { status: "idle" },
       loadWarning,
+      wipeTowerNotices: [],
     });
     pending = null;
     // Any other file keeps the edited printer's nozzle stats.
     await handOffPreviousSession(plater, previous, Boolean(selection && !projectPresets));
     if (!isCurrent()) return;
     if (plater) await loadArrangeSettings(plater);
+    if (!isCurrent()) return;
+    if (plater) {
+      const { selectPlate } = await import("./plates");
+      await selectPlate(0);
+    }
     if (!isCurrent()) return;
     // A model file keeps the selection, and its filament count can add slots.
     if (projectPresets) await selectPrinter(null);
