@@ -20,19 +20,24 @@ pub(super) fn warnings(resolved: &BoundedResolvedProjectConfig) -> Option<Valida
     let used = &resolved.usage.supported_used_filaments;
     let last_used = *used.last()?;
     let model_values = &filament.adaptive_pressure_advance_model.0;
-    let pa_columns = model_values.len().max(last_used + 1);
+    let pa_columns = model_values.len().max(last_used.saturating_add(1));
     let self_index = &settings.project.preset.filament_self_index.0;
-    for column in 0..pa_columns {
-        // `ConfigOptionInts` values are 1-based here; `filament_self_index`
-        // maps a column to its filament once filament arrays hold variants.
-        let filament_id = if self_index.len() == pa_columns {
-            self_index[column].0.wrapping_sub(1) as u32 as usize
-        } else {
-            column
-        };
-        if used.binary_search(&filament_id).is_err() {
-            continue;
-        }
+    let columns: Vec<usize> = if self_index.len() == pa_columns {
+        (0..pa_columns)
+            .filter(|&column| {
+                let filament_id = self_index[column].0.wrapping_sub(1) as u32 as usize;
+                used.binary_search(&filament_id).is_ok()
+            })
+            .collect()
+    } else {
+        // The binary search only accepts a column when its filament id is in `used`;
+        // iterating `used` avoids a 2^32-column loop for the wrapped ToolChange sentinel.
+        used.iter()
+            .copied()
+            .filter(|&slot| slot < pa_columns)
+            .collect()
+    };
+    for column in columns {
         let adaptive =
             get_at(&filament.adaptive_pressure_advance.0, column).is_some_and(|value| value.0);
         let enabled =

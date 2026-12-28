@@ -163,8 +163,8 @@ pub fn sanitize_preset_document(
     json: &str,
 ) -> Result<SanitizedPresetDocument, PresetDocumentError> {
     let json = json.strip_prefix('\u{feff}').unwrap_or(json);
-    let root: RawConfigValue = crate::profiles::parse_single_json(json)
-        .map_err(|error| PresetDocumentError::Document(error.to_string()))?;
+    let root: RawConfigValue = crate::nlohmann_json::parse_prefer_serde(json.as_bytes())
+        .map_err(PresetDocumentError::Document)?;
     let RawConfigValue::Object(raw_fields) = root else {
         return Ok(SanitizedPresetDocument {
             json: json.to_owned(),

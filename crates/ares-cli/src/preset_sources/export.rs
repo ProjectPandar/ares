@@ -331,12 +331,12 @@ fn read_files(
             .unwrap_or(&file.json)
             .to_owned();
         if !label.is_empty()
-            && let Err(error) = ares_core::parse_preset_json(&json)
+            && let Err(error) = ares_core::nlohmann_json::parse_stream(json.as_bytes())
         {
             if let Some(log) = ctx.log.as_deref_mut()
                 && !log.preset_files_reported()
             {
-                log.malformed_setting_file(label, &parse_error_reason(&json, &error));
+                log.malformed_setting_file(label, &error.to_string());
             }
             return Err(CliFailure::invalid_preset_file(ctx.report));
         }
@@ -356,40 +356,7 @@ fn read_files(
     Ok(files)
 }
 
-/// nlohmann's `parse_error::what()` for the measured case: input ends where an object key is
-/// expected. Other syntax errors keep serde_json's description.
-fn parse_error_reason(json: &str, error: &serde_json::Error) -> String {
-    let rest = json.trim_end();
-    if error.classify() != serde_json::error::Category::Eof
-        || !(rest.ends_with(',') || rest.ends_with('{'))
-        || !innermost_is_object(rest)
-    {
-        return error.to_string();
-    }
-    let line = json.matches('\n').count() + 1;
-    let column = json.len() - json.rfind('\n').map_or(0, |at| at + 1) + 1;
-    format!(
-        "[json.exception.parse_error.101] parse error at line {line}, column {column}: syntax error while parsing object key - unexpected end of input; expected string literal"
-    )
-}
-
-fn innermost_is_object(json: &str) -> bool {
-    let (mut open, mut string, mut escaped) = (Vec::new(), false, false);
-    for byte in json.bytes() {
-        match (string, escaped, byte) {
-            (true, true, _) => escaped = false,
-            (true, false, b'\\') => escaped = true,
-            (_, _, b'"') => string = !string,
-            (false, _, b'{' | b'[') => open.push(byte),
-            (false, _, b'}' | b']') => {
-                open.pop();
-            }
-            _ => {}
-        }
-    }
-    !string && open.last() == Some(&b'{')
-}
-
+/// Directory diagnostic used when a preset path cannot be enumerated.
 pub(super) fn directory_error(label: &str, directory: &Path, error: io::Error) -> String {
     let code = error.raw_os_error().unwrap_or_default();
     let message = error.to_string();
