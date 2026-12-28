@@ -344,11 +344,13 @@ pub(super) fn append_completion_controls(
     temperature::append_chamber_shutdown(output, traversal, state.extruders.ids());
     exhaust_fan::append_print_end(output, traversal, state);
 }
-/// `GCode.cpp:4468–4490` emits during-print exhaust before the writer preamble.
+/// `GCode.cpp:4468–4490,8444–8455`: emits during-print exhaust and the writer
+/// preamble, then runs the silent `travel_to_z(z_offset)` and active-extruder
+/// `reset_e(true)` before any initial `set_extruder` call (`:4520`).
 pub(super) fn append_exhaust_and_preamble(
     output: &mut Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
-    state: &motion::EmitState,
+    state: &mut motion::EmitState,
 ) {
     use crate::options::GCodeFlavor;
     exhaust_fan::append_print_start(output, traversal, state);
@@ -373,6 +375,20 @@ pub(super) fn append_exhaust_and_preamble(
                 output.extend_from_slice(b" ; reset extrusion distance");
             }
             output.push(b'\n');
+            // `GCodeWriter::reset_e(true)` (`GCodeWriter.cpp:303,733-737`) clears
+            // active E only once an extruder is selected (BBL runs `init_extruder`
+            // at `:4418`; non-BBL selects later inside `set_extruder`).
+            if state.extruder_selected {
+                state.extruder.e_position = 0.0;
+            }
         }
+    }
+    // `GCode::preamble` silent `travel_to_z(z_offset)` (`GCode.cpp:8452`):
+    // sub-EPSILON deltas keep any start-template `position[2]` write-back.
+    let current = state.writer_z.unwrap_or(0.0);
+    if (state.options.z_offset - current).abs() >= 1e-4 {
+        state.writer_z = Some(state.options.z_offset);
+    } else if state.writer_z.is_none() {
+        state.writer_z = Some(0.0);
     }
 }
