@@ -1,6 +1,7 @@
 #![cfg(target_os = "linux")]
 
 use std::{
+    collections::BTreeMap,
     ffi::OsString,
     fs,
     path::{Path, PathBuf},
@@ -14,12 +15,42 @@ const CUBE10: &[u8] =
 const BBL1: &[u8] =
     include_bytes!("../../../../tests/parity/bbl-jerk-tail-precision/stock-control.3mf");
 const BBL2: &[u8] = include_bytes!("../../../../tests/parity/validation/print-bed-two-plates.3mf");
+const OVERHANG: &[u8] = include_bytes!("../../../../tests/parity/overhang.stl");
+const PLAIN_ORIGIN: &[u8] =
+    include_bytes!("../../../../tests/parity/inspect-mesh-cube-extended/plain_origin.3mf");
+const PLAIN_OFFSET: &[u8] =
+    include_bytes!("../../../../tests/parity/inspect-mesh-cube-extended/plain_offset.3mf");
+const SAVED_ORIGIN: &[u8] =
+    include_bytes!("../../../../tests/parity/inspect-mesh-cube-extended/saved_origin.3mf");
+const SAVED_OFFSET: &[u8] =
+    include_bytes!("../../../../tests/parity/inspect-mesh-cube-extended/saved_offset.3mf");
+const AMF_ORIGIN: &[u8] =
+    include_bytes!("../../../../tests/parity/inspect-mesh-cube-extended/cube_origin.amf");
+const AMF_OFFSET: &[u8] =
+    include_bytes!("../../../../tests/parity/inspect-mesh-cube-extended/cube_offset.amf");
 
 struct Outcome {
     code: Option<i32>,
     stdout: Vec<u8>,
     stderr: Vec<u8>,
     result: Option<Vec<u8>>,
+    files: BTreeMap<String, Vec<u8>>,
+}
+
+fn collect_files(root: &Path, dir: &Path, files: &mut BTreeMap<String, Vec<u8>>) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let entry = entry.unwrap();
+        let path = entry.path();
+        if path.is_dir() {
+            collect_files(root, &path, files);
+            continue;
+        }
+        let relative = path.strip_prefix(root).unwrap().to_string_lossy();
+        if relative == "result.json" || relative.ends_with(".log") {
+            continue;
+        }
+        files.insert(relative.into_owned(), fs::read(&path).unwrap());
+    }
 }
 
 fn run(bin: &Path, root: &Path, engine: &str, args: &[OsString]) -> Outcome {
@@ -45,11 +76,14 @@ fn run(bin: &Path, root: &Path, engine: &str, args: &[OsString]) -> Outcome {
         .replace(&cwd.to_string_lossy().into_owned(), "<CWD>")
         .replace(&root.to_string_lossy().into_owned(), "<ROOT>")
         .into_bytes();
+    let mut files = BTreeMap::new();
+    collect_files(&cwd, &cwd, &mut files);
     Outcome {
         code: output.status.code(),
         stdout: output.stdout,
         stderr,
         result,
+        files,
     }
 }
 
@@ -79,10 +113,23 @@ fn compare(
 }
 
 fn assert_same(native: &Outcome, ares: &Outcome) {
-    assert_eq!(ares.code, native.code);
-    assert_eq!(ares.stdout, native.stdout);
-    assert_eq!(ares.stderr, native.stderr);
-    assert_eq!(ares.result, native.result);
+    assert_same_for(native, ares, "inspect");
+}
+
+fn assert_same_for(native: &Outcome, ares: &Outcome, name: &str) {
+    assert_eq!(ares.code, native.code, "{name}");
+    assert_eq!(
+        String::from_utf8_lossy(&ares.stdout),
+        String::from_utf8_lossy(&native.stdout),
+        "{name} stdout"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ares.stderr),
+        String::from_utf8_lossy(&native.stderr),
+        "{name} stderr"
+    );
+    assert_eq!(ares.result, native.result, "{name} result");
+    assert_eq!(ares.files, native.files, "{name} files");
 }
 
 #[test]
@@ -128,4 +175,75 @@ fn inspect_mesh_saved_projects_with_presets_match_native() {
         assert_eq!(native.code, Some(0), "{name}");
         assert_same(&native, &ares);
     }
+}
+
+const EXTENDED_FLAGS: [(&str, &[&str]); 8] = [
+    ("inspect", &["--inspect-mesh"]),
+    ("scale", &["--scale", "1.5", "--inspect-mesh"]),
+    ("rotate-x", &["--rotate-x", "30", "--inspect-mesh"]),
+    ("repair", &["--repair", "--inspect-mesh"]),
+    ("convert-unit", &["--convert-unit", "--inspect-mesh"]),
+    ("orient", &["--orient", "1", "--inspect-mesh"]),
+    ("ground-info", &["--ground-largest-face", "--info"]),
+    ("ground-export", &["--ground-largest-face", "--export-stl"]),
+];
+
+#[test]
+fn inspect_mesh_cube_plain_saved_and_amf_positions_match_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let formats: [(&str, [(&str, &[u8]); 2]); 3] = [
+        (
+            "plain",
+            [
+                ("plain_origin.3mf", PLAIN_ORIGIN),
+                ("plain_offset.3mf", PLAIN_OFFSET),
+            ],
+        ),
+        (
+            "saved",
+            [
+                ("saved_origin.3mf", SAVED_ORIGIN),
+                ("saved_offset.3mf", SAVED_OFFSET),
+            ],
+        ),
+        (
+            "amf",
+            [
+                ("cube_origin.amf", AMF_ORIGIN),
+                ("cube_offset.amf", AMF_OFFSET),
+            ],
+        ),
+    ];
+    for (format, files) in formats {
+        for (filename, bytes) in files {
+            for (label, flags) in EXTENDED_FLAGS {
+                let extra: Vec<String> = flags.iter().map(|flag| (*flag).to_owned()).collect();
+                let name = format!("{format}-{}-{label}", filename.split('.').next().unwrap());
+                let (native, ares) = compare(&runner, &name, (filename, bytes), &extra);
+                assert_eq!(native.code, Some(0), "{name}");
+                assert_same_for(&native, &ares, &name);
+            }
+        }
+    }
+}
+
+#[test]
+fn inspect_mesh_overhang_rotate_x_number_format_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let (native, ares) = compare(
+        &runner,
+        "overhang-rotate-x",
+        ("overhang.stl", OVERHANG),
+        &[
+            "--inspect-mesh".to_owned(),
+            "--rotate-x".to_owned(),
+            "30".to_owned(),
+        ],
+    );
+    assert_eq!(native.code, Some(0));
+    assert_same_for(&native, &ares, "overhang-rotate-x");
 }
