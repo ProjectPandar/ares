@@ -208,12 +208,7 @@ fn auxiliary_group(name: &str) -> Option<usize> {
         {
             Some(0)
         }
-        "Model Pictures" | "Profile Pictures"
-            if !file.contains('/')
-                && file
-                    .strip_suffix(".webp")
-                    .is_some_and(|stem| !stem.is_empty()) =>
-        {
+        "Model Pictures" | "Profile Pictures" if !file.is_empty() && !file.contains('/') => {
             Some(if group == "Model Pictures" { 1 } else { 2 })
         }
         _ => None,

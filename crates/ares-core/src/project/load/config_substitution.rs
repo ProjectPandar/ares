@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use crate::SliceError;
 use crate::project::{ArchiveLimits, ProjectArchive};
 
@@ -44,7 +42,6 @@ pub fn project_config_substitutions(
     input: impl AsRef<[u8]>,
 ) -> Result<Vec<ConfigSubstitution>, SliceError> {
     let mut archive = ProjectArchive::open(input.as_ref(), ArchiveLimits::PROJECT)?;
-    let archive_paths = archive.paths().cloned().collect::<BTreeSet<_>>();
     let (mut raw, mut substitutions) =
         settings::read_project_settings(&mut archive)?.unwrap_or_default();
     settings::normalize_embedded(&mut raw, &mut substitutions);
@@ -56,11 +53,7 @@ pub fn project_config_substitutions(
             }
         }
     }
-    super::super::layer_config_ranges::read_substitutions(
-        &mut archive,
-        &archive_paths,
-        &mut substitutions,
-    )?;
+    super::super::layer_config_ranges::read_substitutions(&mut archive, &mut substitutions)?;
     ConfigSubstitution::sort_remove_duplicates(&mut substitutions);
     Ok(substitutions)
 }
