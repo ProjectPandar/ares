@@ -23,6 +23,10 @@ impl InitialFilaments {
         ] {
             config.insert(name, value::Value::Integer(id));
         }
+        config.insert(
+            "max_additional_fan",
+            value::Value::number(self.max_additional_fan()),
+        );
         config.insert("is_extruder_used", self.used_extruders.clone());
         config.insert(
             "nozzle_diameter_at_nozzle_id",

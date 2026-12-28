@@ -22,7 +22,7 @@ use crate::{
     geometry::support_grid::SupportGridParams,
     project::effective_config::usage::has_brim,
     project_slice::{
-        extruders::collect_project_object_extruders,
+        extruders::collect_object_filaments,
         fill_entities::PreparedPostFillEntities,
         perimeters::{flow::resolve_support_flows, types::RegionLayerIndex},
     },
@@ -35,7 +35,7 @@ pub(in crate::project_slice) fn generate(
 ) -> Result<Vec<Vec<InstalledSupportLayer>>, SliceError> {
     let horizontal = &prepared.predecessor.predecessor.predecessor.predecessor;
     let traversal = &horizontal.predecessor;
-    let original_extruders = collect_project_object_extruders(
+    let original_extruders = collect_object_filaments(
         traversal.project.objects(),
         &traversal.resolved.objects,
         traversal.resolved.logical_filament_count,

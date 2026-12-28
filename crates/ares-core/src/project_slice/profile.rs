@@ -72,7 +72,7 @@ fn profile_slicing_parameters(
         .ok_or_else(|| {
             SliceError::InvalidInput(format!("project object {object_index} is not printable"))
         })?;
-    let object_extruders = extruders::collect_project_object_extruders(
+    let object_extruders = extruders::collect_object_filaments(
         project.objects(),
         &resolved.objects,
         resolved.logical_filament_count,

@@ -18,8 +18,7 @@ use crate::{
     options::bed_exclusion::is_auto_filament_map_mode,
     project::raw_settings::RawConfigValue,
     project_slice::{
-        centering, extruders::collect_project_object_extruders,
-        gcode_emit::wipe_tower_estimate::expand_mixed_filaments,
+        centering, gcode_emit::wipe_tower_estimate::expand_mixed_filaments,
         perimeters::classic::traversal::PreparedPostClassicTraversal,
     },
 };
@@ -313,29 +312,15 @@ impl SupportExclusionContext {
 }
 
 fn collect_print_extruders(traversal: &PreparedPostClassicTraversal) -> Vec<u32> {
-    let mut extruders: Vec<u32> = collect_project_object_extruders(
+    crate::project_slice::extruders::print_extruders(
         traversal.project.objects(),
         &traversal.resolved.objects,
+        &traversal.resolved.views.full,
         traversal.resolved.logical_filament_count,
     )
     .into_iter()
-    .flatten()
     .map(|id| id as u32)
-    .collect();
-    for resolved in &traversal.resolved.objects {
-        let obj = &resolved.object;
-        if obj.enable_support.0 || obj.enforce_support_layers.0 > 0 || obj.raft_layers.0 > 0 {
-            extruders.extend(
-                [obj.support_filament.0, obj.support_interface_filament.0]
-                    .into_iter()
-                    .filter(|&configured| configured > 0)
-                    .map(|configured| (configured - 1) as u32),
-            );
-        }
-    }
-    extruders.sort_unstable();
-    extruders.dedup();
-    extruders
+    .collect()
 }
 
 fn z_ranges_overlap(first: (f64, f64), second: (f64, f64)) -> bool {

@@ -165,7 +165,7 @@ pub(super) fn retract_for_timelapse(output: &mut Vec<u8>, state: &mut EmitState)
     reset_e(output, state, false);
     // GCode.cpp:7674-7704 lifts even when retraction is already complete.
     let needs_lift = state.options.retraction_length > 0.0 || state.options.use_firmware_retraction;
-    if needs_lift && lift::is_allowed_at(state, state.writer_z.unwrap_or(state.layer_z)) {
+    if needs_lift && lift::enforce_allows_lift(state) {
         lift::append_eager(output, state, false);
     }
 }
@@ -189,7 +189,7 @@ pub(super) fn retract_for_wrapping(output: &mut Vec<u8>, state: &mut EmitState) 
     // `needs_lift` requires a nonzero retraction length or firmware
     // retraction, and `can_lift` honors `retract_lift_enforce`.
     let needs_lift = state.options.retraction_length > 0.0 || state.options.use_firmware_retraction;
-    if needs_lift && lift::is_allowed_at(state, state.writer_z.unwrap_or(state.layer_z)) {
+    if needs_lift && lift::enforce_allows_lift(state) {
         lift::append_eager(output, state, false);
     }
 }

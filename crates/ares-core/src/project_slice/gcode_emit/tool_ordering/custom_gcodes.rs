@@ -4,7 +4,7 @@ use crate::{
     CustomGCodeMode,
     gcode_processor::CustomGCodeType,
     project_slice::{
-        extruders::collect_project_object_extruders,
+        extruders::collect_print_object_filaments,
         perimeters::classic::traversal::PreparedPostClassicTraversal,
     },
 };
@@ -130,26 +130,10 @@ impl ToolOrdering {
 /// `Print::object_extruders().size()` (`Print.cpp:451-483`): region and
 /// volume extruders plus the layer-range `extruder` values above 0.
 fn object_extruder_count(traversal: &PreparedPostClassicTraversal) -> usize {
-    let mut extruders = collect_project_object_extruders(
+    collect_print_object_filaments(
         traversal.project.objects(),
         &traversal.resolved.objects,
         traversal.resolved.logical_filament_count,
     )
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>();
-    for resolved in &traversal.resolved.objects {
-        let source = &traversal.project.objects()[resolved.source_object_index];
-        extruders.extend(
-            source
-                .layer_config_ranges()
-                .iter()
-                .filter_map(|range| range.region_overrides().extruder)
-                .filter(|value| value.0 > 0)
-                .map(|value| value.0 as usize - 1),
-        );
-    }
-    extruders.sort_unstable();
-    extruders.dedup();
-    extruders.len()
+    .len()
 }

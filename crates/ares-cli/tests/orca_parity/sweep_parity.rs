@@ -212,6 +212,21 @@ mod model_settings_element_order;
 #[path = "sweep_parity/scarf_z_contoured_length.rs"]
 mod scarf_z_contoured_length;
 
+#[path = "sweep_parity/painted_used_filament_extruders.rs"]
+mod painted_used_filament_extruders;
+
+#[path = "sweep_parity/object_filament_extruders.rs"]
+mod object_filament_extruders;
+
+#[path = "sweep_parity/mixed_sublayer_emitted_flow.rs"]
+mod mixed_sublayer_emitted_flow;
+
+#[path = "sweep_parity/travel_lift_band_restore.rs"]
+mod travel_lift_band_restore;
+
+#[path = "sweep_parity/additional_fan_tool_ordering.rs"]
+mod additional_fan_tool_ordering;
+
 #[path = "sweep_parity/lightning_off_origin_peak.rs"]
 mod lightning_off_origin_peak;
 

@@ -47,10 +47,9 @@ pub(super) fn geometric_unprintables(
         .map(|points| difference_polygons_ex(std::slice::from_ref(&bed), &[polygon(points)]))
         .collect::<Result<Vec<_>, _>>()
         .map_err(geometry_error)?;
-    let tools = crate::project_slice::extruders::collect_project_object_extruders(
+    let has_brim = crate::project_slice::extruders::print_has_brim(
         traversal.project.objects(),
         &traversal.resolved.objects,
-        traversal.resolved.logical_filament_count,
     );
     for (index, prepared) in traversal.objects.iter().enumerate() {
         let input = &prepared
@@ -62,31 +61,12 @@ pub(super) fn geometric_unprintables(
         let (source_index, _) = input.identity();
         let source = &traversal.project.objects()[source_index];
         let (resolved, print_object) = traversal.print_object_config(index);
-        let resolved_index = traversal
-            .resolved
-            .objects
-            .iter()
-            .position(|candidate| candidate.source_object_index == source_index)
-            .unwrap();
-        let mut printing = tools[resolved_index].clone();
-        let object = &resolved.object;
-        if object.enable_support.0
-            || object.enforce_support_layers.0 > 0
-            || object.raft_layers.0 > 0
-        {
-            printing.extend(
-                [
-                    object.support_filament.0,
-                    object.support_interface_filament.0,
-                ]
-                .into_iter()
-                .filter(|id| *id > 0)
-                .map(|id| (id as usize - 1).min(traversal.resolved.logical_filament_count - 1)),
-            );
-        }
-        if printing.is_empty() {
-            printing.push(0);
-        }
+        let printing = crate::project_slice::extruders::printing_filaments(
+            source,
+            resolved,
+            has_brim,
+            traversal.resolved.logical_filament_count,
+        );
         for (head, regions) in exclusions.iter().enumerate() {
             let collision = exclusion_collision(source, &print_object.instance_indices, regions);
             if collision {

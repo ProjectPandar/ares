@@ -253,12 +253,12 @@ pub(crate) fn validate_spiral_copies(
             Some(WarningLink::option("spiral_mode")),
         ));
     }
-    let extruders = crate::project_slice::extruders::collect_project_object_extruders(
+    let extruders = crate::project_slice::extruders::collect_object_filaments(
         project.objects(),
         &resolved.objects,
         resolved.logical_filament_count,
     );
-    // `collect_project_object_extruders` yields zero-based logical slot
+    // `collect_object_filaments` yields zero-based logical slot
     // indices; upstream indexes `filament_is_mixed[ext]` directly.
     let raw = &project.documents().project_settings_raw;
     let uses_mixed_filament = extruders

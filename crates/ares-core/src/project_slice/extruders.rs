@@ -1,121 +1,133 @@
 use crate::{
-    ProjectObject, ProjectVolumeType, RegionOptions,
-    project::effective_config::{types::ResolvedProjectObject, usage::has_brim},
+    ProjectObject, ProjectSettings,
+    project::effective_config::{
+        types::ResolvedProjectObject,
+        usage::{
+            append_object_filaments, append_print_object_filaments, append_printing_filaments,
+            has_brim, has_support_material, has_wipe_tower, object_usage_input,
+        },
+    },
 };
 
-/// Zero-based logical filament slot indices for each resolved print object
-/// (`Print.cpp:696-727`); callers index `filament_is_mixed` with them directly.
-pub(crate) fn collect_project_object_extruders(
+/// `Print::has_brim` (`Print.cpp:852-854`) across every resolved print object.
+pub(crate) fn print_has_brim(
     source_objects: &[ProjectObject],
     resolved_objects: &[ResolvedProjectObject],
-    logical_filament_count: usize,
-) -> Vec<Vec<usize>> {
-    let has_brim = resolved_objects.iter().any(|resolved| {
+) -> bool {
+    resolved_objects.iter().any(|resolved| {
         has_brim(
             &resolved.object,
             source_objects[resolved.source_object_index].has_brim_points(),
         )
-    });
+    })
+}
 
+/// `PrintObject::object_extruders` (**B**, `PrintObject.cpp:4565-4584`) for one
+/// object, sorted and deduplicated.
+pub(crate) fn object_filaments(
+    source: &ProjectObject,
+    resolved: &ResolvedProjectObject,
+    has_brim: bool,
+    logical_filament_count: usize,
+) -> Vec<usize> {
+    let input = object_usage_input(source, resolved);
+    let mut extruders = Vec::new();
+    append_object_filaments(&mut extruders, &input, has_brim, logical_filament_count);
+    extruders.sort_unstable();
+    extruders.dedup();
+    extruders
+}
+
+/// **B** for every resolved print object, in resolved object order.
+pub(crate) fn collect_object_filaments(
+    source_objects: &[ProjectObject],
+    resolved_objects: &[ResolvedProjectObject],
+    logical_filament_count: usize,
+) -> Vec<Vec<usize>> {
+    let has_brim = print_has_brim(source_objects, resolved_objects);
     resolved_objects
         .iter()
         .map(|resolved| {
-            let mut extruders = Vec::new();
-            // Print.cpp:696-727 collects object extruders from each model object's
-            // own regions, including shared print objects' own raw ranges.
-            for region in &resolved.own_regions {
-                append_region_extruders(&mut extruders, region, has_brim, logical_filament_count);
-            }
-
             let source = &source_objects[resolved.source_object_index];
-            let object_extruder = source.region_overrides().extruder;
-            for volume in source.volumes().iter().filter(|volume| {
-                // Precise-seam helpers are non-printing (`Model.cpp:2719`):
-                // they contribute no extruder (`PrintObjectSlice.cpp:173`).
-                volume.precise_seam().is_none()
-                    && matches!(
-                        volume.volume_type(),
-                        ProjectVolumeType::ModelPart | ProjectVolumeType::ParameterModifier
-                    )
-            }) {
-                // `Model.cpp:2690-2701,2738-2740` (`ModelVolume::extruder_id`): only
-                // absent or `0` falls back to the object extruder; non-positive IDs
-                // are skipped when collecting used extruders.
-                let volume_extruder = volume.region_overrides().extruder;
-                let selected = match volume_extruder {
-                    Some(value) if value.0 != 0 => value.0,
-                    _ => object_extruder.map_or(1, |value| value.0),
-                };
-                if selected > 0 {
-                    extruders.push(selected as usize - 1);
-                }
-            }
-
-            extruders.sort_unstable();
-            extruders.dedup();
-            extruders
+            object_filaments(source, resolved, has_brim, logical_filament_count)
         })
         .collect()
 }
 
-fn append_region_extruders(
-    output: &mut Vec<usize>,
-    region: &RegionOptions,
+/// `PrintObject::printing_extruders` (**C**, `PrintObject.cpp:4586-4602`).
+pub(crate) fn printing_filaments(
+    source: &ProjectObject,
+    resolved: &ResolvedProjectObject,
     has_brim: bool,
     logical_filament_count: usize,
-) {
-    if region.wall_loops.0 > 0 || has_brim {
-        append_region_selector(
-            output,
-            region.outer_wall_filament_id.0,
-            logical_filament_count,
-        );
-    }
-    if region.wall_loops.0 > 1 {
-        append_region_selector(
-            output,
-            region.inner_wall_filament_id.0,
-            logical_filament_count,
-        );
-    }
-    if region.sparse_infill_density.0 > 0.0 {
-        append_region_selector(
-            output,
-            region.sparse_infill_filament_id.0,
-            logical_filament_count,
-        );
-    }
-    if region.sparse_infill_density.0 > 0.0
-        || region.top_shell_layers.0 > 0
-        || region.bottom_shell_layers.0 > 0
-    {
-        append_region_selector(
-            output,
-            region.internal_solid_filament_id.0,
-            logical_filament_count,
-        );
-    }
-    if region.top_shell_layers.0 > 0 {
-        append_region_selector(
-            output,
-            region.top_surface_filament_id.0,
-            logical_filament_count,
-        );
-    }
-    if region.bottom_shell_layers.0 > 0 {
-        append_region_selector(
-            output,
-            region.bottom_surface_filament_id.0,
-            logical_filament_count,
-        );
-    }
+) -> Vec<usize> {
+    let input = object_usage_input(source, resolved);
+    let mut extruders = Vec::new();
+    append_printing_filaments(&mut extruders, &input, has_brim, logical_filament_count);
+    extruders
 }
 
-fn append_region_selector(output: &mut Vec<usize>, selector: i32, logical_count: usize) {
-    let normalized = selector.saturating_sub(1).max(0) as usize;
-    output.push(if normalized >= logical_count {
-        0
-    } else {
-        normalized
-    });
+/// `Print::object_extruders` (**A**, `Print.cpp:689-727`) for the whole print.
+pub(crate) fn collect_print_object_filaments(
+    source_objects: &[ProjectObject],
+    resolved_objects: &[ResolvedProjectObject],
+    logical_filament_count: usize,
+) -> Vec<usize> {
+    let has_brim = print_has_brim(source_objects, resolved_objects);
+    let inputs = resolved_objects
+        .iter()
+        .map(|resolved| object_usage_input(&source_objects[resolved.source_object_index], resolved))
+        .collect::<Vec<_>>();
+    let mut extruders = Vec::new();
+    append_print_object_filaments(&mut extruders, &inputs, has_brim, logical_filament_count);
+    extruders
+}
+
+/// `Print::extruders(false)` (`Print.cpp:730-805`): A plus print-level support
+/// material extruders and the wipe-tower selector.
+pub(crate) fn print_extruders(
+    source_objects: &[ProjectObject],
+    resolved_objects: &[ResolvedProjectObject],
+    settings: &ProjectSettings,
+    logical_filament_count: usize,
+) -> Vec<usize> {
+    let object_tools =
+        collect_print_object_filaments(source_objects, resolved_objects, logical_filament_count);
+    let mut support_tools = Vec::new();
+    let mut support_uses_current = false;
+    for resolved in resolved_objects {
+        let options = &resolved.object;
+        if !has_support_material(options) {
+            continue;
+        }
+        for id in [
+            options.support_filament.0,
+            options.support_interface_filament.0,
+        ] {
+            if id == 0 {
+                support_uses_current = true;
+                continue;
+            }
+            let slot = (id as usize).saturating_sub(1);
+            support_tools.push(if slot >= logical_filament_count {
+                0
+            } else {
+                slot
+            });
+        }
+    }
+    if support_uses_current {
+        support_tools.extend_from_slice(&object_tools);
+    }
+    let mut tools = object_tools;
+    tools.extend(support_tools);
+    if has_wipe_tower(settings, logical_filament_count)
+        && settings.process.print.wipe_tower_filament.0 != 0
+        && tools.len() > 1
+    {
+        tools.push(settings.process.print.wipe_tower_filament.0 as usize - 1);
+    }
+    tools.sort_unstable();
+    tools.dedup();
+    tools
 }
