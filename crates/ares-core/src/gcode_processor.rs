@@ -4,6 +4,7 @@
 
 mod archive;
 mod chunked_moves;
+pub(crate) mod post_export;
 pub(crate) mod printable_area;
 mod statistics;
 pub(crate) use archive::{
@@ -65,6 +66,8 @@ pub struct MoveVertex {
     pub layer_id: u32,
     /// Actual-speed vertex inserted by `calculate_time` (`:5962-5997`).
     pub internal_only: bool,
+    /// `MoveVertex::print_z` (`GCodeProcessor.hpp:266`) from `;Z:` / `; Z_HEIGHT:`.
+    pub print_z: f32,
 }
 
 impl Default for MoveVertex {
@@ -92,6 +95,7 @@ impl Default for MoveVertex {
             time: 0.0,
             layer_id: 0,
             internal_only: false,
+            print_z: 0.0,
         }
     }
 }
@@ -205,6 +209,14 @@ pub struct GCodeCheckResult {
     pub print_area_error_infos: BTreeMap<i32, Vec<[i32; 2]>>,
     /// `extruder_id (0-based) -> [(filament_id (0-based), object_label_id)]`.
     pub print_height_error_infos: BTreeMap<i32, Vec<[i32; 2]>>,
+    /// `GCodeViewer::is_contained_in_bed` / `BuildVolume::all_paths_inside` result, with the
+    /// original ToolpathOutside height guard already applied.
+    pub toolpath_outside: bool,
+    /// `GLCanvas3D.cpp:12325` ToolHeightOutside condition.
+    pub tool_height_outside: bool,
+    /// First-layer filament ids whose selected bed has first-layer temperature 0
+    /// (`GCode.cpp:3010-3021`, `FilamentUnPrintableOnFirstLayer`).
+    pub filament_printable_conflict: Vec<i32>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -247,6 +259,9 @@ pub struct GCodeProcessorResult {
     /// `GCodeProcessorResult::belt_tilt_angle` (`GCodeProcessor.hpp:369-371`):
     /// absolute `belt_slice_rotation_angle` header value, or zero without one.
     pub belt_tilt_angle: f32,
+    /// `GCodeProcessorResult::belt_z_origin` (`GCodeProcessor.hpp:376`):
+    /// belt machine-Z origin left by a `G92 Z` after the belt header.
+    pub belt_z_origin: f32,
     /// Exclusion-volume path check result (`GCodeProcessor.hpp:343-356`).
     pub exclusion_volume_path_checked: bool,
     pub exclusion_volume_path_conflict: bool,

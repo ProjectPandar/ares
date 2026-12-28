@@ -25,6 +25,7 @@ impl Default for GCodeProcessorResult {
             object_masses: Vec::new(),
             limit_filament_maps: Vec::new(),
             belt_tilt_angle: 0.0,
+            belt_z_origin: 0.0,
             exclusion_volume_path_checked: false,
             exclusion_volume_path_conflict: false,
             exclusion_volume_travel_conflict: false,

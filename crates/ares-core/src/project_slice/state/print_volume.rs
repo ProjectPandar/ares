@@ -1,6 +1,7 @@
 //! `BuildVolume` print-volume gate (`BuildVolume.cpp:12-65,377-430`,
 //! `BuildVolume.hpp:15-30,91-106`; `Model.cpp:692-702,2370-2379,3423-3469`).
 
+mod all_paths;
 mod bounds;
 mod circle;
 mod convex;
