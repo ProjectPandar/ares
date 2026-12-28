@@ -223,32 +223,26 @@ fn convert_unit_and_rotate_orders_match_native() {
 }
 
 #[test]
-fn single_3mf_stl_export_transforms_are_refused() {
-    for flags in [
-        &["--export-stl", "--outputdir", "out", "--scale", "20"],
-        &["--export-stl", "--outputdir", "out", "--rotate", "30"],
-        &["--export-stl", "--outputdir", "out", "--rotate-x", "90"],
+fn single_3mf_stl_export_transforms_match_native() {
+    for (label, flags) in [
+        (
+            "scale",
+            &["--export-stl", "--outputdir", "out", "--scale", "20"][..],
+        ),
+        (
+            "rotate",
+            &["--export-stl", "--outputdir", "out", "--rotate", "30"],
+        ),
+        (
+            "rotate-x",
+            &["--export-stl", "--outputdir", "out", "--rotate-x", "90"],
+        ),
     ] {
-        let root = tempfile::Builder::new()
-            .prefix("cli-convert-unit-refusal-")
-            .tempdir_in(artifacts::root_from_env().unwrap())
-            .unwrap()
-            .keep();
-        let cwd = root.join("ares");
-        fs::create_dir_all(cwd.join("out")).unwrap();
-        for (name, bytes) in FIXTURES {
-            fs::write(cwd.join(name), bytes).unwrap();
-        }
-        let argv: Vec<&str> = ["--debug", "0"]
-            .into_iter()
-            .chain(flags.iter().copied())
-            .chain(["saved.3mf"])
-            .collect();
-        let code = super::invoke_cli(Path::new(env!("CARGO_BIN_EXE_ares")), &cwd, &argv);
-        assert_eq!(code, Some(2), "{flags:?} at {root:?}");
-        assert!(
-            !cwd.join("out/stl/obj_1_two-region-prism.stl").exists(),
-            "{flags:?} at {root:?}"
+        compare_case(
+            &format!("single-3mf-export-stl-{label}"),
+            &["saved.3mf"],
+            flags,
+            false,
         );
     }
 }

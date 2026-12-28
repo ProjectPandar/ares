@@ -1,18 +1,19 @@
 //! GCode.cpp:2585-2601,5139-5203: global inventory and live layer skip sets.
 
+#[cfg(target_os = "linux")]
 use std::{
     fs,
     io::{Cursor, Read, Write},
 };
 
+#[cfg(target_os = "linux")]
 use ares_core::GenerationMetadata;
+#[cfg(target_os = "linux")]
 use serde_json::{Value, json};
 
-use crate::{
-    OrcaRunner,
-    native_wall_clock::result_comparison_bytes,
-    runner::{application, native_api_cli::NativeCase, native_stream_case},
-};
+use crate::runner::{native_api_cli::NativeCase, native_stream_case};
+#[cfg(target_os = "linux")]
+use crate::{OrcaRunner, native_wall_clock::result_comparison_bytes, runner::application};
 
 #[test]
 fn two_object_inventory_and_layer_envelopes() {
@@ -174,6 +175,7 @@ fn decode_mask(text: &str) -> u64 {
     u64::from_le_bytes(bytes.try_into().unwrap())
 }
 
+#[cfg(target_os = "linux")]
 fn with_project_settings(fixture: &[u8], edits: &[(&str, &str)]) -> Vec<u8> {
     let mut input = zip::ZipArchive::new(Cursor::new(fixture)).unwrap();
     let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -196,6 +198,7 @@ fn with_project_settings(fixture: &[u8], edits: &[(&str, &str)]) -> Vec<u8> {
     output.finish().unwrap().into_inner()
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn bbl_btt_thumbnail_gates_exclude_object_and_label_inventory() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {

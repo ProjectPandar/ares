@@ -88,12 +88,19 @@ fn run(binary: &Path, root: &Path, lane: &str, case: &Case) -> Captured {
             other => other.to_owned(),
         })
         .collect();
-    let output = Command::new(binary)
+    let mut command = Command::new(binary);
+    command
         .current_dir(&work)
         .args(["--debug", "0"])
-        .args(&args)
-        .output()
-        .unwrap();
+        .args(&args);
+    let output = if super::native_command::is_native(binary) {
+        super::native_command::run(
+            &mut command,
+            &root.join("capture").join(case.label).join(lane),
+        )
+    } else {
+        command.output().unwrap()
+    };
     (
         output.status.code(),
         normalize_work(&output.stdout, &work),
