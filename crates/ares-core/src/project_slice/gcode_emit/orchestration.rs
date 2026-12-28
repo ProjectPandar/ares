@@ -31,7 +31,10 @@ pub(in crate::project_slice) fn emit_to_sink(
     prepared: &mut PreparedPostIslandPrintOrder,
     (metadata, record_moves): (GenerationMetadata, bool),
     (context, sink): (&mut crate::SlicerContext, &mut dyn GCodeSink),
-    (warnings, mut report): (&mut Vec<crate::PrintWarning>, Option<&mut SlicedPlate>),
+    (warnings, mut report): (
+        &mut Vec<crate::PrintWarning>,
+        Option<&mut crate::SlicedPlate>,
+    ),
     archive: Option<ArchiveSource>,
 ) -> Result<StreamedGCode, SliceError> {
     let record_moves = record_moves || context.export_statistics;
