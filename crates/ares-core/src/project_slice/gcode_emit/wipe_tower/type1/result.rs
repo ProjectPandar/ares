@@ -65,6 +65,7 @@ impl Result {
                 wipe_path: writer.wipe_path,
                 contact: false,
                 force_travel: false,
+                unretract_on_arrival: true,
             },
             finish_first: finish,
             tool_change: false,

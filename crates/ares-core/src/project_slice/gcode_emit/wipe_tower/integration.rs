@@ -26,6 +26,8 @@ pub(in crate::project_slice::gcode_emit) struct Integration {
     change: usize,
     last_z: f64,
     first_print: bool,
+    layer_joined: bool,
+    z_offset: f64,
     extra_wall: bool,
 }
 
@@ -128,6 +130,8 @@ impl Integration {
             layer: None,
             change: 0,
             first_print: true,
+            layer_joined: false,
+            z_offset: settings.printer.remaining.z_offset.0,
             extra_wall: settings.process.print.timelapse_type
                 == crate::ProcessTimelapseType::Smooth
                 || (settings.process.gcode.enable_wrapping_detection.0
@@ -142,6 +146,21 @@ impl Integration {
         self.layer = Some(self.layer.map_or(0, |layer| layer + 1));
         self.change = 0;
         self.first_print = true;
+        self.layer_joined = false;
+    }
+
+    /// `WipeTowerIntegration::join_layer` (v2.5.5 135f383e): continue the
+    /// current tower layer for a joined layer; do not reset the change index
+    /// or the first-print state.
+    pub(in crate::project_slice::gcode_emit) fn join_layer(&mut self) {
+        self.layer_joined = true;
+    }
+
+    fn joined_tower_z(&self, layer: usize) -> Option<f64> {
+        let changes = self.data.changes.get(layer)?;
+        changes
+            .first()
+            .map(|change| f64::from(change.print_z) + self.z_offset)
     }
 
     /// `GCode.cpp:2142–2166`.
@@ -178,14 +197,20 @@ impl Integration {
             return None;
         }
         let ignore = layer_is_sparse(changes);
-        let z = self.no_sparse.then(|| {
-            self.last_z
-                + if ignore {
-                    0.0
-                } else {
-                    f64::from(changes[0].layer_height)
-                }
-        });
+        let z = if self.no_sparse {
+            Some(
+                self.last_z
+                    + if ignore {
+                        0.0
+                    } else {
+                        f64::from(changes[0].layer_height)
+                    },
+            )
+        } else if self.layer_joined {
+            self.joined_tower_z(layer)
+        } else {
+            None
+        };
         self.change += 1;
         self.first_print = false;
         Some((layer, z))
@@ -215,14 +240,20 @@ impl Integration {
         if ignore {
             return Ok(None);
         }
-        let z = self.no_sparse.then(|| {
-            self.last_z
-                + if self.change == 0 {
-                    f64::from(changes[0].layer_height)
-                } else {
-                    0.0
-                }
-        });
+        let z = if self.no_sparse {
+            Some(
+                self.last_z
+                    + if self.change == 0 {
+                        f64::from(changes[0].layer_height)
+                    } else {
+                        0.0
+                    },
+            )
+        } else if self.layer_joined {
+            self.joined_tower_z(layer)
+        } else {
+            None
+        };
         let change = self.change;
         self.change += 1;
         self.last_z = z.unwrap_or(-1.0);

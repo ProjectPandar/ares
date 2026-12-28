@@ -147,6 +147,87 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     Ok((ordering, pass.scoped_orderings))
 }
 
+fn filament_usage_types(
+    traversal: &crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
+) -> Vec<filament_group::FilamentUsageType> {
+    use filament_group::FilamentUsageType;
+    let raw = &traversal.project.documents().project_settings_raw;
+    let token = |value: Option<&crate::project::raw_settings::RawConfigValue>| {
+        value
+            .into_iter()
+            .flat_map(|value| {
+                (0..value.len()).map(move |index| {
+                    value
+                        .element(index)
+                        .and_then(|v| v.token())
+                        .unwrap_or_default()
+                })
+            })
+            .collect::<Vec<_>>()
+    };
+    let mixed: Vec<bool> = token(raw.get("filament_is_mixed"))
+        .iter()
+        .map(|flag| matches!(flag.as_str(), "1" | "true"))
+        .collect();
+    let components = token(raw.get("filament_mixed_components"));
+    let expand = |filaments: Vec<usize>| -> Vec<usize> {
+        let ids = filaments.iter().map(|&id| id as u32).collect::<Vec<_>>();
+        crate::project_slice::gcode_emit::wipe_tower_estimate::expand_mixed_filaments(
+            &ids,
+            &mixed,
+            &components,
+        )
+        .into_iter()
+        .map(|id| id as usize)
+        .collect()
+    };
+    let logical = traversal.resolved.logical_filament_count;
+    let object_filaments = crate::project_slice::extruders::collect_object_filaments(
+        traversal.project.objects(),
+        &traversal.resolved.objects,
+        logical,
+    );
+    let mut model = std::collections::BTreeSet::new();
+    let mut support = std::collections::BTreeSet::new();
+    for (index, objects) in object_filaments.into_iter().enumerate() {
+        model.extend(expand(objects));
+        if let Some(resolved) = traversal.resolved.objects.get(index) {
+            let selectors = [
+                resolved.object.support_filament.0,
+                resolved.object.support_interface_filament.0,
+            ];
+            let ids = selectors
+                .into_iter()
+                .filter(|&id| id >= 1)
+                .map(|id| (id - 1) as usize)
+                .collect();
+            support.extend(expand(ids));
+        }
+    }
+    let total = traversal
+        .resolved
+        .views
+        .full
+        .filament
+        .gcode
+        .filament_colour
+        .0
+        .len();
+    (0..total)
+        .map(|index| {
+            let is_model = model.contains(&index);
+            let is_support = support.contains(&index);
+            if is_model && is_support {
+                FilamentUsageType::Hybrid
+            } else if is_support {
+                FilamentUsageType::SupportOnly
+            } else {
+                FilamentUsageType::ModelOnly
+            }
+        })
+        .collect()
+}
+
 fn apply_automatic(
     horizontal: &mut PreparedPostHorizontalShellPropagation,
     grouping_layers: &[LayerTools],
@@ -165,6 +246,7 @@ fn apply_automatic(
     )?;
     let geometry =
         geometric_unprintables(&horizontal.objects, traversal, context.objects, &config)?;
+    let usage_types = filament_usage_types(traversal);
     let sequential_dynamic = sequential && dynamic_enabled;
     result.sequential_dynamic_multi = sequential_dynamic && traversal.objects.len() > 1;
     let applied = if sequential_dynamic {
@@ -180,6 +262,7 @@ fn apply_automatic(
                     plate_index: traversal.project.first_plate_id(),
                     is_bbl: context.is_bbl,
                     filaments_by_head: &[],
+                    usage_types: &usage_types,
                 },
                 &traversal.resolved.filament_variant_checkpoint,
                 geometry.clone(),
@@ -198,6 +281,7 @@ fn apply_automatic(
                 // The headless producer has no usable tray records
                 // (OrcaSlicer.cpp:6937–6969, FilamentGroupUtils.cpp:106–155).
                 filaments_by_head: &[],
+                usage_types: &usage_types,
             },
             (
                 grouping_layers,
@@ -216,6 +300,7 @@ fn apply_automatic(
                 plate_index: traversal.project.first_plate_id(),
                 is_bbl: context.is_bbl,
                 filaments_by_head: &[],
+                usage_types: &usage_types,
             },
             (
                 grouping_layers,
