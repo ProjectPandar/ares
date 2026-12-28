@@ -183,16 +183,12 @@ fn loaded_arranged_input(
     first_mesh: usize,
 ) -> ArrangedInputResult {
     let mut model = apply_cli_options(model, slot, clone_count as i32);
+    if repair {
+        model.repair_volume()?;
+    }
     let mut input_objects = vec![geometry::load_imported_stl(&model, filename)?];
     for mesh in &mut input_objects {
         mesh.input_file = input_path.to_owned();
-    }
-    if repair {
-        repair_meshes(&mut input_objects)?;
-        let mesh = input_objects
-            .first()
-            .ok_or_else(|| unsupported("arranged STL export placement"))?;
-        model.replace_volume_mesh(&mesh.vertices, &mesh.faces);
     }
     let slots = std::iter::repeat_n(first_mesh, clone_count).collect();
     Ok((
