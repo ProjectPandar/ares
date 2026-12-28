@@ -37,9 +37,12 @@ pub(crate) fn read_members(path: &Path) -> Vec<Member> {
     let mut members = Vec::with_capacity(count);
     for _ in 0..count {
         assert_eq!(&archive[central..central + 4], b"PK\x01\x02");
-        let method = CompressionMethod::from_u16(u16::from_le_bytes(
-            archive[central + 10..central + 12].try_into().unwrap(),
-        ));
+        let method =
+            match u16::from_le_bytes(archive[central + 10..central + 12].try_into().unwrap()) {
+                0 => CompressionMethod::STORE,
+                8 => CompressionMethod::DEFLATE,
+                method => panic!("unsupported ZIP compression method {method}"),
+            };
         let name_len = usize::from(u16::from_le_bytes(
             archive[central + 28..central + 30].try_into().unwrap(),
         ));
