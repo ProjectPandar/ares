@@ -26,8 +26,8 @@ pub(super) use plugin::observe;
 pub use plugin::{ObservedBrim, ObservedSkirtBrim, SkirtBrimGroup};
 
 use crate::geometry::convex_hull;
-pub(in crate::project_slice::gcode_emit) use geometry::split_at_nearest;
 use geometry::{closed_length, find_start_point};
+pub(in crate::project_slice::gcode_emit) use geometry::{orient_for_spiral, split_at_nearest};
 
 struct SkirtGroup {
     members: Vec<(usize, usize)>,
@@ -157,7 +157,12 @@ impl SkirtPlan {
             }
         };
         for loop_points in loops {
-            let mut split = split_at_nearest(loop_points, seam_target)
+            let oriented = if state.spiral_vase {
+                orient_for_spiral(loop_points, state.options.wall_direction)
+            } else {
+                std::borrow::Cow::Borrowed(loop_points.as_slice())
+            };
+            let mut split = split_at_nearest(&oriented, seam_target)
                 .into_iter()
                 .map(|point| (point.x(), point.y()))
                 .collect::<Vec<_>>();

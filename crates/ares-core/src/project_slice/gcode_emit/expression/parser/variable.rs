@@ -140,7 +140,7 @@ impl<'a> Parser<'a> {
                 .all(|item| matches!(item, Value::Number(_) | Value::Nil))
         };
         if supported {
-            let index = if values.len() == 1 { 0 } else { self.filament };
+            let index = if values.len() == 1 { 0 } else { *self.filament };
             let element = values
                 .get(index)
                 .or_else(|| values.first())
@@ -192,7 +192,7 @@ impl<'a> Parser<'a> {
         offset: usize,
         value: &Value,
     ) -> Result<Value, String> {
-        match resolve_scalar_variable(self.config, name, value, self.filament) {
+        match resolve_scalar_variable(self.config, name, value, *self.filament) {
             Ok(value) => Ok(value),
             Err(ResolveError::Placeholder(message)) => {
                 self.scalar_failure = Some((offset, message));
@@ -209,7 +209,7 @@ impl<'a> Parser<'a> {
         value: &Value,
         index: usize,
     ) -> Result<Value, String> {
-        match resolve_vector_element(self.config, name, value, index, self.filament) {
+        match resolve_vector_element(self.config, name, value, index, *self.filament) {
             Ok(value) => Ok(value),
             Err(ResolveError::Placeholder(message)) => {
                 self.scalar_failure = Some((offset, message));

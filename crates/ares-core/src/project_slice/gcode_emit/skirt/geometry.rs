@@ -1,4 +1,32 @@
-use crate::geometry::{Line, Point};
+use std::borrow::Cow;
+
+use crate::ProcessWallDirection;
+use crate::geometry::{Line, Point, Polygon};
+
+/// `GCode.cpp:8530-8536`: normalize non-hole loop winding to `wall_direction`
+/// in spiral vase mode before splitting at the nearest point.
+pub(in crate::project_slice::gcode_emit) fn orient_for_spiral(
+    points: &[Point],
+    direction: ProcessWallDirection,
+) -> Cow<'_, [Point]> {
+    let closed = points.len() >= 2 && points.first() == points.last();
+    let edge_count = points.len() - usize::from(closed);
+    if edge_count < 3 {
+        return Cow::Borrowed(points);
+    }
+    let is_ccw = Polygon::new(points[..edge_count].to_vec()).is_counter_clockwise();
+    let want_ccw = direction == ProcessWallDirection::CounterClockwise;
+    if is_ccw == want_ccw {
+        return Cow::Borrowed(points);
+    }
+    let mut reversed = points.to_vec();
+    if closed {
+        reversed.reverse();
+    } else {
+        reversed[1..edge_count].reverse();
+    }
+    Cow::Owned(reversed)
+}
 
 pub(super) fn closed_length(points: &[Point]) -> f64 {
     (0..points.len())

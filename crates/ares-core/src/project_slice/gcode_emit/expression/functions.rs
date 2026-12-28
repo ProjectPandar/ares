@@ -6,13 +6,14 @@ use super::{Config, Value};
 /// `format` fails symbol resolution in `resolve_variable` (`:989-1002`,
 /// "Not a variable name") with its line/caret instead of entering
 /// function-argument evaluation.
-const FUNCTION_KEYWORDS: [&str; 15] = [
+const FUNCTION_KEYWORDS: [&str; 16] = [
     "min",
     "max",
     "random",
     "filament_change",
     "digits",
     "zdigits",
+    "regex_replace",
     "int",
     "round",
     "ceil",

@@ -65,7 +65,7 @@ impl PathError {
 pub(crate) fn evaluate_value(
     input: &str,
     config: &Config,
-    filament: usize,
+    filament: &mut usize,
 ) -> Result<Value, PathError> {
     operand(input, config, filament).map(|operand| operand.value)
 }
@@ -75,7 +75,7 @@ pub(crate) fn evaluate_value(
 pub(crate) fn evaluate_condition(
     input: &str,
     config: &Config,
-    filament: usize,
+    filament: &mut usize,
 ) -> Result<bool, PathError> {
     let operand = operand(input, config, filament)?;
     type_check::condition(&operand).map_err(type_failure)?;
@@ -87,7 +87,7 @@ pub(crate) fn evaluate_condition(
 pub(crate) fn evaluate_assigned(
     input: &str,
     config: &Config,
-    filament: usize,
+    filament: &mut usize,
     variable: &Value,
 ) -> Result<Value, PathError> {
     let operand = operand(input, config, filament)?;
@@ -98,7 +98,7 @@ pub(crate) fn evaluate_assigned(
 pub(crate) fn evaluate_operand(
     input: &str,
     config: &Config,
-    filament: usize,
+    filament: &mut usize,
 ) -> Result<Operand, PathError> {
     operand(input, config, filament)
 }
@@ -123,7 +123,11 @@ fn type_failure((offset, message): type_check::Failure) -> PathError {
     PathError::Parse(ParseFailure::evaluation(offset, message))
 }
 
-fn operand(input: &str, config: &Config, filament: usize) -> Result<deferred::Operand, PathError> {
+fn operand(
+    input: &str,
+    config: &Config,
+    filament: &mut usize,
+) -> Result<deferred::Operand, PathError> {
     let (tokens, offsets) = tokenize(input).map_err(PathError::Other)?;
     let mut parser = Parser::new(tokens, offsets, config, filament);
     match parser.parse_or() {
@@ -151,7 +155,11 @@ fn operand(input: &str, config: &Config, filament: usize) -> Result<deferred::Op
 }
 
 /// Evaluates the index of an assigned vector element under the brace variable semantics.
-pub(crate) fn evaluate(input: &str, config: &Config, filament: usize) -> Result<Value, String> {
+pub(crate) fn evaluate(
+    input: &str,
+    config: &Config,
+    filament: &mut usize,
+) -> Result<Value, String> {
     let (tokens, offsets) = tokenize(input)?;
     let mut parser = Parser::new(tokens, offsets, config, filament);
     let value = parser.parse_or()?.value;
