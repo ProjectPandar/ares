@@ -188,12 +188,15 @@ const EXTENDED_FLAGS: [(&str, &[&str]); 8] = [
     ("ground-export", &["--ground-largest-face", "--export-stl"]),
 ];
 
+type NamedBytes = (&'static str, &'static [u8]);
+type FormatFiles = (&'static str, [NamedBytes; 2]);
+
 #[test]
 fn inspect_mesh_cube_plain_saved_and_amf_positions_match_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
-    let formats: [(&str, [(&str, &[u8]); 2]); 3] = [
+    let formats: [FormatFiles; 3] = [
         (
             "plain",
             [
