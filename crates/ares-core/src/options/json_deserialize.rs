@@ -8,7 +8,7 @@ pub(crate) mod with_overrides;
 use preset_decode::decode_preset_values;
 
 pub(crate) use substitutions::{
-    EmbeddedLoadError, bool_vector_wire_error, load_embedded_values,
+    EmbeddedLoadError, bool_vector_wire_error, load_embedded_values, non_nullable_vector_nil_error,
     normalize_unknown_wire_substitutions, normalize_wire_entry, substitute_wire_value,
 };
 
