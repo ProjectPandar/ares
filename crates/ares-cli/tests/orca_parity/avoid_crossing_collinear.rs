@@ -49,6 +49,15 @@ fn per_object_skirt_uses_external_boundary_matches_native() {
     ));
 }
 
+/// A single-region layer keeps its `Layer::lslices` hole/notch geometry for
+/// `get_boundary`; uniting those slices again changes the detour contour.
+#[test]
+fn aligned_template_single_region_boundary_matches_native() {
+    matches_native(include_bytes!(
+        "../../../../tests/parity/aligned-template-identity/aligned-global45-local45.3mf"
+    ));
+}
+
 #[test]
 fn belt_negative_volume_safe_zone_matches_native() {
     matches_native(include_bytes!(
