@@ -43,6 +43,13 @@ fn raft_with_support_boundary_matches_native() {
 }
 
 #[test]
+fn per_object_skirt_uses_external_boundary_matches_native() {
+    matches_native(include_bytes!(
+        "../../../../tests/parity/per-object-skirt-brim-types/outer-only.3mf"
+    ));
+}
+
+#[test]
 fn belt_negative_volume_safe_zone_matches_native() {
     matches_native(include_bytes!(
         "../../../../tests/parity/belt-placement/ir3-v2-negative-volume.3mf"
