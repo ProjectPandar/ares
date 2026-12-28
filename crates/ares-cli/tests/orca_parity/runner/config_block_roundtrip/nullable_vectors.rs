@@ -28,6 +28,8 @@ mod filament_group_flush_restriction_pairs;
 mod filament_group_flush_unused;
 #[path = "nullable_vectors/filament_group_h2c_auto_flush.rs"]
 mod filament_group_h2c_auto_flush;
+#[path = "nullable_vectors/filament_group_manual_plate_map.rs"]
+mod filament_group_manual_plate_map;
 #[path = "nullable_vectors/filament_group_nozzle_carry.rs"]
 mod filament_group_nozzle_carry;
 #[path = "nullable_vectors/filament_group_scoped_sequence.rs"]
