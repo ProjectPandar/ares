@@ -10,6 +10,8 @@ mod orca_job_appdir;
 mod self_index_column_mapping;
 #[path = "orca_parity/standalone_thin_gap_fill.rs"]
 mod standalone_thin_gap_fill;
+#[path = "orca_parity/tree_support_hole_propagation.rs"]
+mod tree_support_hole_propagation;
 #[path = "orca_parity/zero_feedrate_timing.rs"]
 mod zero_feedrate_timing;
 
