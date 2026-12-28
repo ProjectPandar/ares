@@ -133,7 +133,22 @@ impl<'a> SparseVariants<'a> {
         variants: &[RawConfigValue],
     ) {
         if let Some(value) = loaded.get(key) {
-            Self::replace_present(values, slot, value);
+            let fallback;
+            let effective = if value.len() == 0
+                && matches!(
+                    key,
+                    "filament_retract_lift_enforce" | "filament_z_hop_types"
+                )
+                && let Some(definition) = crate::options::registry::option_definition(key)
+            {
+                fallback = RawConfigValue::List(vec![RawConfigValue::Text(
+                    definition.default_value.to_owned(),
+                )]);
+                &fallback
+            } else {
+                value
+            };
+            Self::replace_present(values, slot, effective);
             return;
         }
         if values.len() < slot.end {

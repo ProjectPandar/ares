@@ -25,7 +25,7 @@ impl SystemNames {
                 .map(|value| match value {
                     RawConfigValue::Text(name) => {
                         match wire::decode(OptionValueKind::String, name)
-                            .map_err(SliceError::InvalidInput)?
+                            .map_err(|error| SliceError::InvalidInput(error.to_string()))?
                         {
                             WireValue::Scalar(name) => Ok(name),
                             WireValue::Sequence(_) => {
@@ -40,7 +40,7 @@ impl SystemNames {
                 .collect::<Result<Vec<_>, _>>()?,
             Some(RawConfigValue::Text(token)) => {
                 match wire::decode(OptionValueKind::Strings, token)
-                    .map_err(SliceError::InvalidInput)?
+                    .map_err(|error| SliceError::InvalidInput(error.to_string()))?
                 {
                     WireValue::Sequence(values) => values,
                     WireValue::Scalar(_) => unreachable!("Strings decoder returns a sequence"),

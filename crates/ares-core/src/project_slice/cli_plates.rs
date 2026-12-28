@@ -144,17 +144,21 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 profile,
                 Some(upward_report),
                 (false, None, false),
+                context.cli_bed_reduction(),
             )?
         } else {
-            state::load_project_source(ProjectSource {
-                max_triangle_count: 0,
-                upward: Some(CliUpwardMachine {
-                    source,
-                    input: upward_input,
-                    report: upward_report,
-                }),
-                ..source_input
-            })?
+            state::load_project_source(
+                ProjectSource {
+                    max_triangle_count: 0,
+                    upward: Some(CliUpwardMachine {
+                        source,
+                        input: upward_input,
+                        report: upward_report,
+                    }),
+                    ..source_input
+                },
+                context.cli_bed_reduction(),
+            )?
         };
         crate::downward::check_project(&loaded.project, loaded.plate, downward);
         loaded.project = crate::plater::initialize_slice_plates(loaded.project);

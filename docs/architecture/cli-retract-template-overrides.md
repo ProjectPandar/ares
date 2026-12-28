@@ -22,9 +22,15 @@ config value.
 ## Ares destination
 
 - `crates/ares-core/src/project_slice/gcode_emit/placeholders/retraction.rs`:
-  compare each runtime retraction value with the default
+  compare each runtime retraction config value with the default
   `ProjectSettings`/`GCodeOptions` value and skip inserting it into the
   placeholder config when equal, leaving the config block's machine value.
+  `retract_length` is not a config key: `GCode.cpp:3830` always sets
+  `placeholder_parser().set("retract_length", print.config().retraction_length)`,
+  so Ares inserts `retract_length` unconditionally from the effective runtime
+  value (a filament override equal to its own default still changes
+  `retract_length`, while the gated `retraction_length` placeholder keeps the
+  machine/config-block value).
 
 ## Deferred
 

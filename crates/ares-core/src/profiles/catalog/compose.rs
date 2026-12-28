@@ -257,6 +257,7 @@ impl Catalog {
                 std::mem::take(&mut defaults),
                 layer.preserve_default_thumbnails,
                 cli_overlay.as_deref_mut(),
+                &layer.source_label,
             )?;
             runtime.overlay(project);
             let mut authored = ProjectSettingsRaw::default();

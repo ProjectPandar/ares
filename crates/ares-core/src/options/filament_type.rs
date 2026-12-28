@@ -21,11 +21,9 @@ impl SliceOptions {
     }
 
     pub fn filament_type_display(&self, id: usize) -> Result<FilamentTypeDisplay, SliceError> {
-        let Some(filament_type) =
+        let filament_type =
             optional_string_get_at(self.values().get("filament_type"), "filament_type", id)?
-        else {
-            return Ok(display("", ""));
-        };
+                .unwrap_or_else(|| "PLA".to_owned());
 
         let is_support = optional_bool_get_at(
             self.values().get("filament_is_support"),
@@ -54,7 +52,6 @@ impl SliceOptions {
             _ => display(&filament_type, &filament_type),
         })
     }
-
 }
 
 fn first_string_entry(value: Option<&Value>, key: &str) -> Result<String, SliceError> {

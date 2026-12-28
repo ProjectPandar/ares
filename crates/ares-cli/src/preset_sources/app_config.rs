@@ -4,6 +4,8 @@ use std::{fs, path::Path};
 
 use serde_json::Value;
 
+mod parse;
+
 pub(super) fn preset_folder(datadir: &Path) -> Result<String, Box<dyn std::error::Error>> {
     let path = datadir.join("OrcaSlicer.conf");
     if !path.is_file() {
@@ -23,11 +25,7 @@ pub(super) fn preset_folder(datadir: &Path) -> Result<String, Box<dyn std::error
 }
 
 fn parse(bytes: &[u8]) -> Option<Value> {
-    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-    let mut values = serde_json::Deserializer::from_slice(bytes)
-        .into_iter::<Value>()
-        .map(Result::ok);
-    let value = values.next()??;
+    let value = parse::parse_first_value(bytes)?;
     valid(&value).then_some(value)
 }
 

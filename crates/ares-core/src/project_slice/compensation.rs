@@ -168,6 +168,7 @@ pub(super) fn prepare_post_compensation<'a>(
 ) -> Result<PreparedPostCompensation, SliceError> {
     let cancel = context.cancel_token();
     let reuse_shared = context.reuses_shared_clone_geometry();
+    let bed_reduction = context.cli_bed_reduction();
     let PreparedPostRegions {
         mut project,
         resolved,
@@ -185,6 +186,7 @@ pub(super) fn prepare_post_compensation<'a>(
             load: context.slicedata_load.as_mut(),
             fallback: context.cli_slicedata_fallback,
         },
+        bed_reduction,
     )?;
     if loaded.is_some() {
         cancel.check()?;

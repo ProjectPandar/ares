@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use crate::options::collect_config_entries;
+use crate::options::collect_config_entries_tolerant;
 use crate::{OptionValueKind, ProjectSettings, SliceError, decode_config_value, option_definition};
 
 /// One option's value (`ConfigOption`), by its declared kind.
@@ -112,7 +112,7 @@ pub struct DynamicPrintConfig {
 
 impl DynamicPrintConfig {
     pub(crate) fn new(settings: &ProjectSettings) -> Result<Self, SliceError> {
-        let tokens = collect_config_entries(settings)
+        let tokens = collect_config_entries_tolerant(settings)
             .map_err(|error| SliceError::InvalidInput(error.to_string()))?
             .into_iter()
             .map(|entry| (entry.key, entry.token))

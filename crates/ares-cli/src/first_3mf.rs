@@ -99,10 +99,21 @@ impl Admission {
     }
 
     pub(super) fn take_models(&mut self, report: &Path) -> Result<Vec<CliModel>, CliFailure> {
+        self.take_models_with_first(None, report)
+    }
+
+    pub(super) fn take_models_with_first(
+        &mut self,
+        first_model: Option<CliModel>,
+        report: &Path,
+    ) -> Result<Vec<CliModel>, CliFailure> {
         let mut models = Vec::with_capacity(self.inputs.len());
         let project = self.project.take();
         let mut inputs = self.take_inputs().into_iter();
-        if let Some(project) = project {
+        if let Some(model) = first_model {
+            let _ = inputs.next();
+            models.push(model);
+        } else if let Some(project) = project {
             let Some(first) = inputs.next() else {
                 return Ok(models);
             };

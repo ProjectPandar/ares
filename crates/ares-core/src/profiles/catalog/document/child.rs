@@ -13,6 +13,7 @@ pub(in crate::profiles) struct ProfileDocument {
     pub instantiation: Option<String>,
     pub includes: Vec<String>,
     pub preserve_default_thumbnails: bool,
+    pub source_label: String,
     pub fields: BTreeMap<String, RawConfigValue>,
 }
 
@@ -61,6 +62,7 @@ impl RawProfileDocument {
             instantiation: self.instantiation.flatten(),
             includes: self.includes,
             preserve_default_thumbnails: false,
+            source_label: String::new(),
             fields: self.fields,
         })
     }

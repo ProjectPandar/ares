@@ -13,16 +13,17 @@ use super::{
         transform_obsolete,
     },
 };
-use crate::SliceError;
+use crate::{ConfigSubstitution, SliceError};
 
 pub(crate) fn deserialize_object_model_field(
     key: String,
     value: String,
     object: &mut ObjectOptionOverrides,
     region: &mut RegionOptionOverrides,
+    substitutions: Option<&mut Vec<ConfigSubstitution>>,
 ) -> Result<Option<(String, String)>, SliceError> {
     Ok(
-        deserialize_model_field(key, value, Owners::Object { object, region })?
+        deserialize_model_field(key, value, Owners::Object { object, region }, substitutions)?
             .map(|field| (field.key, field.value)),
     )
 }
@@ -32,10 +33,13 @@ pub(crate) fn deserialize_region_model_field(
     key: String,
     value: String,
     region: &mut RegionOptionOverrides,
+    substitutions: Option<&mut Vec<ConfigSubstitution>>,
 ) -> Result<Option<(String, String)>, SliceError> {
-    Ok(deserialize_model_field(key, value, Owners::Region(region))?
-        .filter(|field| !field.assigned)
-        .map(|field| (field.key, field.value)))
+    Ok(
+        deserialize_model_field(key, value, Owners::Region(region), substitutions)?
+            .filter(|field| !field.assigned)
+            .map(|field| (field.key, field.value)),
+    )
 }
 
 struct ModelField {
@@ -56,15 +60,15 @@ fn deserialize_model_field(
     source: String,
     value: String,
     mut owners: Owners<'_>,
+    substitutions: Option<&mut Vec<ConfigSubstitution>>,
 ) -> Result<Option<ModelField>, SliceError> {
     let Some((target, value)) = normalize_model_field(&source, value)? else {
         return Ok(None);
     };
-    // The upstream bool substitution (`Config.cpp:668-681`,
-    // `:690-694`) runs before the typed assignment, so the
-    // substituted wire feeds both the override and the retained
-    // pair below.
-    let value = substitute_model_bool_value(target, value);
+    // `Config.cpp:668-709`: under `ForwardCompatibilitySubstitutionRule::Enable`
+    // (3MF load), unrecognized enum/bool wires substitute before typed assignment
+    // and record `ConfigSubstitution`; `None` keeps GUI/plater edits strict.
+    let value = substitute_model_wire(target, value, substitutions);
 
     let assigned = match &mut owners {
         Owners::Object { object, region } => object
@@ -94,11 +98,24 @@ fn deserialize_model_field(
     }))
 }
 
-fn substitute_model_bool_value(target: &str, value: String) -> String {
+fn substitute_model_wire(
+    target: &str,
+    value: String,
+    substitutions: Option<&mut Vec<ConfigSubstitution>>,
+) -> String {
+    let Some(substitutions) = substitutions else {
+        return value;
+    };
     let Some(definition) = option_definition(target) else {
         return value;
     };
-    crate::options::json_deserialize::substitute_bool_wire(definition, &value).unwrap_or(value)
+    match crate::options::json_deserialize::substitute_wire_value(definition, &value) {
+        Some((new_value, record)) => {
+            substitutions.push(record);
+            new_value
+        }
+        None => value,
+    }
 }
 
 fn normalize_model_field(
@@ -159,8 +176,8 @@ pub(crate) fn validate_model_config_value(
         )
         .map_err(|error| invalid_value(key, value, &error.to_string()))?,
         kind => {
-            let decoded =
-                wire::decode(kind, value).map_err(|reason| invalid_value(key, value, &reason))?;
+            let decoded = wire::decode(kind, value)
+                .map_err(|reason| invalid_value(key, value, &reason.to_string()))?;
             validate_project_value(key, decoded)
                 .map_err(|error| invalid_value(key, value, &error.to_string()))?
         }
@@ -175,7 +192,7 @@ pub(crate) fn validate_model_config_value(
 }
 
 pub(crate) fn decode_wire(kind: OptionValueKind, value: &str) -> Result<WireValue, String> {
-    wire::decode(kind, value)
+    wire::decode(kind, value).map_err(|error| error.to_string())
 }
 
 fn validate_project_value(key: &str, value: WireValue) -> Result<bool, ValueError> {

@@ -88,15 +88,26 @@ pub(super) fn insert(
     if !state.extruder_selected {
         config.insert("old_filament_temp", Value::Integer(210));
     }
-    let temps = if state.on_first_layer {
-        &filament.print.nozzle_temperature_initial_layer.0
+    let (temp_key, temps) = if state.on_first_layer {
+        (
+            "nozzle_temperature_initial_layer",
+            &filament.print.nozzle_temperature_initial_layer.0,
+        )
     } else {
-        &filament.print.nozzle_temperature.0
+        ("nozzle_temperature", &filament.print.nozzle_temperature.0)
     };
     let interface = &filament.gcode;
-    let temperature = at(&interface.filament_tower_interface_print_temp.0, tool).0;
+    let temperature = crate::options::vector_at::int_def(
+        &interface.filament_tower_interface_print_temp.0,
+        tool,
+        "filament_tower_interface_print_temp",
+    );
     let temperature = if temperature == -1 {
-        at(&filament.print.nozzle_temperature_range_high.0, tool).0
+        crate::options::vector_at::int_def(
+            &filament.print.nozzle_temperature_range_high.0,
+            tool,
+            "nozzle_temperature_range_high",
+        )
     } else {
         temperature
     };
@@ -106,7 +117,7 @@ pub(super) fn insert(
         Value::Integer(i64::from(if contact {
             temperature
         } else {
-            at(temps, tool).0
+            crate::options::vector_at::int_def(temps, tool, temp_key)
         })),
     );
     if contact {
