@@ -19,7 +19,6 @@ mod inspection;
 #[path = "saved/instances.rs"]
 mod instances;
 use inspection::has_painted_triangles;
-use inspection::has_painted_triangles;
 
 #[path = "saved/objects.rs"]
 mod objects;
