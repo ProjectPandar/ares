@@ -67,6 +67,16 @@ fn cli_top_level_export_stl_plain_printable_zero_arranged_matches_native() {
 }
 
 #[test]
+fn cli_top_level_export_stls_plain_printable_zero_arranged_matches_native() {
+    compare_plain_route(
+        "plain-printable0-arranged-plural",
+        &[("printable.3mf", cube_3mf(r#"printable="0""#, None))],
+        (true, ARRANGED),
+        &["obj_1_cube.stl"],
+    );
+}
+
+#[test]
 fn cli_top_level_export_stl_plain_printable_zero_orient_matches_native() {
     compare_plain_route(
         "plain-printable0-orient",

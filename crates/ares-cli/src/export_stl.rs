@@ -1,4 +1,4 @@
-use std::{fs, io::Write, path::Path};
+use std::path::Path;
 
 use ares_core::{ConfigOverrides, SliceError};
 
@@ -10,6 +10,7 @@ use crate::{
 };
 
 mod inputs;
+mod output;
 mod project;
 mod routes;
 mod saved;
@@ -60,6 +61,7 @@ pub(super) fn run(
             warnings,
             inputs: &args.inputs,
             outputdir,
+            selection: args.selection,
             export_stls: args.export_stls.as_deref(),
             datadir: args.datadir.as_deref(),
             repair: args.repair.unwrap_or_default(),
@@ -75,6 +77,8 @@ pub(super) fn run(
             allow_multicolor_oneplate: args.allow_multicolor_oneplate,
             clone_objects,
             load_filament_ids,
+            repetitions: 1,
+            skip_objects: Vec::new(),
             allow_newer_file: args.allow_newer_file,
             enable_timelapse: false,
             skip_modified_gcodes: args.project_actions.skip_modified_gcodes,
@@ -352,42 +356,7 @@ fn export(
         .export_stls
         .filter(|path| !path.as_os_str().is_empty())
         .map_or_else(|| args.outputdir.join("stl"), Path::to_path_buf);
-    let write_failed = |path: &Path, err| {
-        failure(
-            StlExportFailure::Output,
-            format!("Model export to {} failed: {err}", path.display()),
-        )
-    };
-    if !artifacts.is_empty() {
-        fs::create_dir_all(&dir).map_err(|_| {
-            CliFailure::export_failure(
-                #[cfg(target_os = "linux")]
-                &report_path,
-                (-11, "Failed exporting STL files."),
-                "Could not create output directory for STL export\n".to_owned(),
-            )
-        })?;
-    }
-    if let Some(reason) = artifacts
-        .iter()
-        .find_map(|artifact| artifact.settings_parse_error.as_deref())
-    {
-        args.diagnostics.embedded_settings_parse_error(reason);
-    }
-    for artifact in artifacts {
-        let path = dir.join(artifact.filename);
-        // Format/STL.cpp:43–56 ignores the binary writer's failed open.
-        let Ok(mut file) = fs::File::create(&path) else {
-            let filename = path.strip_prefix(".").unwrap_or(&path);
-            args.diagnostics.error(format_args!(
-                "its_write_stl_binary: Couldn't open {} for writing",
-                filename.display()
-            ));
-            continue;
-        };
-        file.write_all(&artifact.bytes)
-            .map_err(|err| write_failed(&path, err))?;
-    }
+    output::write_artifacts(&dir, artifacts, &report_path, &mut *args.diagnostics)?;
     validate::write_report(
         &report_path,
         &upward_machines,

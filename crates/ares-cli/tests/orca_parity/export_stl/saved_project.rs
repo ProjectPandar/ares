@@ -29,12 +29,18 @@ mod multi_plate;
 mod multi_volume;
 #[path = "saved_project/non_part_volumes.rs"]
 mod non_part_volumes;
+#[path = "saved_project/object_names.rs"]
+mod object_names;
 #[path = "saved_project/open_fans.rs"]
 mod open_fans;
 #[path = "saved_project/painted.rs"]
 mod painted;
 #[path = "saved_project/repair.rs"]
 mod repair;
+#[path = "saved_project/repetitions.rs"]
+mod repetitions;
+#[path = "saved_project/slice_selection.rs"]
+mod slice_selection;
 #[path = "saved_project/split_shells.rs"]
 mod split_shells;
 #[path = "saved_project/unchanged.rs"]
