@@ -91,13 +91,25 @@ pub(super) async fn dispatch_none(
             || direct.export_settings.is_some()
             || direct.export_stls.is_some()
         {
-            print_info_only(&mut direct, warnings, admission)?;
+            // The export prints the orientations itself.
+            let (text, _) = info_text(&mut direct, warnings, admission, &|_| {})?;
             warnings.seal();
             direct.info = false;
+            let result = run_action(direct, warnings, admission).await;
+            print_text(&text)?;
+            return result;
         } else {
             return run(direct, warnings, admission);
         }
     }
+    run_action(direct, warnings, admission).await
+}
+
+async fn run_action(
+    mut direct: DirectSliceArgs,
+    warnings: &mut crate::PositionalWarnings,
+    admission: &mut crate::first_3mf::Admission,
+) -> Result<(), CliFailure> {
     match direct.export_3mf.clone().as_deref() {
         Some(output) => {
             crate::export_3mf::run_direct(&mut direct, output, warnings, admission).await
@@ -110,11 +122,18 @@ fn info_text(
     args: &mut DirectSliceArgs,
     warnings: &mut crate::PositionalWarnings,
     admission: &mut crate::first_3mf::Admission,
+    orient: ares_core::OrientationDiagnostic<'_>,
 ) -> Result<(String, Vec<String>), CliFailure> {
     let output = args.outputdir.clone().unwrap_or_default();
     let report = output.join("result.json");
     admission.record_warnings(&report, warnings);
     let upward_report = crate::compatible_machine::admitted_upward(admission)?;
+    if args.orient == Some(1) && crate::direct_stl::info::all_stl(args) {
+        let text = crate::direct_stl::info::oriented_text(args, orient)?;
+        crate::failure::technology_without_presets(args, &report)?;
+        crate::direct_stl::repetitions::admit(args, &report)?;
+        return Ok((text, upward_report));
+    }
     let with_upward = |failure: CliFailure| failure.with_upward_report(upward_report.clone());
     let presets =
         crate::inspect_load::load_optional_presets_with_warnings(args, &report, Some(warnings))?;
@@ -130,19 +149,20 @@ fn info_text(
             ))
         })?;
     }
+    let filenames: Vec<String> = args
+        .inputs
+        .iter()
+        .map(|input_path| {
+            input_path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("input.stl")
+                .to_owned()
+        })
+        .collect();
     let mut infos = Vec::new();
-    for (model, input_path) in models.iter().zip(&args.inputs) {
-        let filename = input_path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("input.stl");
-        infos.extend(object_infos(model, filename, args).map_err(|error| {
-            info_failure(
-                error,
-                #[cfg(target_os = "linux")]
-                &report,
-            )
-        })?);
+    for (model, filename) in models.iter().zip(&filenames) {
+        infos.extend(object_infos(model, filename, args, orient, &report)?);
     }
     crate::failure::technology_without_presets(args, &report)?;
     crate::direct_stl::repetitions::admit(args, &report)?;
@@ -154,18 +174,41 @@ fn info_text(
 fn object_infos(
     model: &CliModel,
     filename: &str,
-    args: &DirectSliceArgs,
-) -> Result<Vec<String>, SliceError> {
-    let transforms = args.saved_transform.ordered();
-    let (CliModel::Saved(project) | CliModel::Plain(project, _)) = model else {
-        return model.object_infos(filename);
+    args: &mut DirectSliceArgs,
+    orient: ares_core::OrientationDiagnostic<'_>,
+    report: &Path,
+) -> Result<Vec<String>, CliFailure> {
+    #[cfg(not(target_os = "linux"))]
+    let _ = report;
+    let info_err = |error| {
+        info_failure(
+            error,
+            #[cfg(target_os = "linux")]
+            report,
+        )
     };
+    let (CliModel::Saved(project) | CliModel::Plain(project, _)) = model else {
+        return model.object_infos(filename).map_err(info_err);
+    };
+    if args.orient == Some(1) {
+        let oriented = crate::inspect_load::load_oriented(args, orient)?;
+        return oriented
+            .objects()
+            .iter()
+            .map(|object| object.print_info_for_source(filename).map_err(info_err))
+            .collect();
+    }
+    let transforms = args.saved_transform.ordered();
     if transforms.is_empty() {
-        return model.object_infos(filename);
+        return model.object_infos(filename).map_err(info_err);
     }
     let mut project = project.clone();
-    project.apply_cli_saved_transforms(None, transforms)?;
-    CliModel::Saved(project).object_infos(filename)
+    project
+        .apply_cli_saved_transforms(None, transforms)
+        .map_err(info_err)?;
+    CliModel::Saved(project)
+        .object_infos(filename)
+        .map_err(info_err)
 }
 
 /// The info text of every object, in the order the action finds them.
@@ -197,6 +240,7 @@ pub(super) fn arranged_text(
             &output.join("result.json"),
             models,
             presets,
+            None,
         )?,
         None => crate::inspect_load::load_models(args, output, models)?,
     };
@@ -207,25 +251,19 @@ pub(super) fn arranged_text(
         .collect())
 }
 
-pub(super) fn print_info_only(
-    args: &mut DirectSliceArgs,
-    warnings: &mut crate::PositionalWarnings,
-    admission: &mut crate::first_3mf::Admission,
-) -> Result<(), CliFailure> {
-    let (text, _) = info_text(args, warnings, admission)?;
-    print_text(&text)
-}
-
 pub(super) fn run_export_stl_with_info(
     args: &mut DirectSliceArgs,
     warnings: &mut crate::PositionalWarnings,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
-    if args.info {
-        print_info_only(args, warnings, admission)?;
+    let deferred_info = if args.info {
+        let (text, _) = info_text(args, warnings, admission, &|_| {})?;
         warnings.seal();
         args.info = false;
-    }
+        Some(text)
+    } else {
+        None
+    };
     if let Some(destination) = args.export_settings.clone() {
         let input = args.inputs[0].clone();
         let overrides = crate::preset_sources::take_cli_config_overrides(args)?;
@@ -237,7 +275,11 @@ pub(super) fn run_export_stl_with_info(
             admission,
         )?;
     }
-    crate::export_stl::run_direct(args, warnings, admission)
+    let result = crate::export_stl::run_direct(args, warnings, admission);
+    if let Some(text) = deferred_info {
+        print_text(&text)?;
+    }
+    result
 }
 
 pub(super) fn run(
@@ -247,7 +289,8 @@ pub(super) fn run(
 ) -> Result<(), CliFailure> {
     #[cfg(target_os = "linux")]
     let pipe = crate::progress_pipe::ProgressPipe::start_project(&args);
-    let (text, upward_report) = info_text(&mut args, warnings, admission)?;
+    let (text, upward_report) =
+        info_text(&mut args, warnings, admission, &crate::orientation::print)?;
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
     print_text(&text)?;

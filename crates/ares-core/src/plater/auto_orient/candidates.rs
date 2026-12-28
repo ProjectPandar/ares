@@ -1,8 +1,8 @@
 use super::mesh::{Facet, Mesh};
 use crate::geometry::mesh_normals::{dot, sub};
-use std::collections::HashMap;
+use crate::geometry::{GccHashKey, GccHashMap, fixed_gcc_sort_by};
 
-/// `Orient.cpp:281-344`; insertion-order groups and stable ranking per the ARD.
+/// `Orient.cpp:281-344`; libstdc++ unordered_map iteration and sort order.
 pub(super) fn directions(mesh: &Mesh) -> Vec<[f32; 3]> {
     let mut directions = vec![[0., 0., -1.]];
     add_groups(&mut directions, &mesh.facets, 10);
@@ -46,22 +46,60 @@ pub(super) fn directions(mesh: &Mesh) -> Vec<[f32; 3]> {
         .map(|direction| direction.map(|v| -v))
         .collect()
 }
+
+/// Quantized normal key (`quantize_vec3f`, `Orient.cpp:131-136`): the quantized
+/// floats are equal exactly when the integer floor values are equal.
+#[derive(Clone, Copy, Default, PartialEq)]
+struct NormalKey([i32; 3]);
+
+impl GccHashKey for NormalKey {
+    fn gcc_hash(&self) -> u64 {
+        let hash = |key: i32| {
+            let quantized = key as f32 / 1000.0;
+            (quantized * 100.0 + 100.0) as i32 as i64 as u64
+        };
+        hash(self.0[0])
+            .wrapping_add(hash(self.0[1]).wrapping_mul(101))
+            .wrapping_add(hash(self.0[2]).wrapping_mul(10221))
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct Group {
+    max_area: f32,
+    total_area: f32,
+    normal: [f32; 3],
+}
+
 fn add_groups(directions: &mut Vec<[f32; 3]>, facets: &[Facet], count: usize) {
-    let mut indices = HashMap::new();
-    let mut groups: Vec<(f32, f32, [f32; 3])> = Vec::new();
+    let mut alignments: GccHashMap<NormalKey, Group> = GccHashMap::default();
+    let quantized = |normal: [f32; 3]| NormalKey(normal.map(|v| (v * 1000.).floor() as i32));
+    // `Orient.cpp:287-289`: insertion loop first, then accumulation
+    // (`:292-297`) in facet order.
     for facet in facets {
-        let key = facet.normal.map(|v| (v * 1000.).floor() as i32);
-        let index = *indices.entry(key).or_insert_with(|| {
-            groups.push((0., 0., [0.; 3]));
-            groups.len() - 1
-        });
-        let group = &mut groups[index];
-        group.0 += facet.area;
-        if facet.area > group.1 {
-            group.1 = facet.area;
-            group.2 = facet.normal;
+        let key = quantized(facet.normal);
+        if alignments.get(&key).is_none() {
+            alignments.insert(key, Group::default());
         }
     }
-    groups.sort_by(|a, b| b.0.total_cmp(&a.0));
-    directions.extend(groups.into_iter().take(count).map(|group| group.2));
+    for facet in facets {
+        let key = quantized(facet.normal);
+        let group = alignments.get_mut(&key).unwrap();
+        group.total_area += facet.area;
+        if facet.area > group.max_area {
+            group.normal = facet.normal;
+            group.max_area = facet.area;
+        }
+    }
+    let mut align_counts: Vec<_> = alignments
+        .iter()
+        .map(|(&key, &group)| (key, group))
+        .collect();
+    fixed_gcc_sort_by(&mut align_counts, |a, b| a.1.total_area > b.1.total_area);
+    directions.extend(
+        align_counts
+            .into_iter()
+            .take(count)
+            .map(|(_, group)| group.normal),
+    );
 }

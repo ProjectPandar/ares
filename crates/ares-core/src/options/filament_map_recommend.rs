@@ -27,7 +27,13 @@ pub(crate) fn apply_recommended_filament_map(
     settings: &mut ProjectSettings,
     extruder_count: usize,
 ) {
-    if extruder_count != 1 {
+    // ToolOrdering.cpp:1770-1794 returns before the master-seeded map in manual modes.
+    if extruder_count != 1
+        || matches!(
+            settings.project.gcode.filament_map_mode,
+            ProjectFilamentMapMode::Manual | ProjectFilamentMapMode::NozzleManual
+        )
+    {
         return;
     }
     let filament_count = settings.filament.gcode.filament_colour.0.len().max(1);

@@ -51,7 +51,7 @@ pub(super) fn export(
     });
     let mut project = match admission.take() {
         Some(project) => project,
-        None => CliPresetProject::open_3mf(Arc::clone(input), true).map_err(failed)?,
+        None => CliPresetProject::open_3mf(Arc::clone(input), true, files[0].1).map_err(failed)?,
     };
     if followed {
         project.followed_by_input();

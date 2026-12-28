@@ -1,11 +1,12 @@
 //! `Orient.cpp:346-373,402-510`: float projection, feature extraction and scoring.
-use super::{OrientParams, mesh::Mesh};
+use super::{OrientParams, OrientationCost, mesh::Mesh};
 use crate::geometry::mesh_normals::dot;
 
 pub(super) struct Scored {
     pub score: f32,
     pub direction: [f32; 3],
     pub cooling: Vec<f32>,
+    pub costs: OrientationCost,
 }
 pub(super) fn evaluate(
     mesh: &Mesh,
@@ -114,6 +115,19 @@ pub(super) fn evaluate(
         score,
         direction,
         cooling: cooling_areas,
+        costs: OrientationCost {
+            direction,
+            overhang,
+            bottom: bottom_area,
+            bottom_hull,
+            contour,
+            area_laf: laf,
+            // `Orient.cpp:55` initializes `area_projected` to 0 and `Orient.cpp`
+            // never assigns it; `get_features` leaves it unchanged from the
+            // default `CostItems()`.
+            area_projected: 0.0,
+            unprintability: score,
+        },
     }
 }
 

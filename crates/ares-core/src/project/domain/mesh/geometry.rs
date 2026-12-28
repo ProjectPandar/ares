@@ -1,7 +1,7 @@
 //! Mesh data shared by the volumes cloned from one source, with the convex hull derived from
 //! its vertices (`ModelVolume::m_convex_hull`, `Model.cpp:2811-2815,2846-2894`).
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use crate::{
     geometry::{ConvexHull3d, convex_hull_3d},
@@ -17,6 +17,7 @@ pub(in crate::project::domain) struct MeshGeometry {
     /// Hull of `vertices`, computed on first use. `vertices_mut` is the only way to change
     /// them and drops it.
     convex_hull: OnceLock<Option<ConvexHull3d>>,
+    raw_vertices: Option<Arc<[[f32; 3]]>>,
 }
 
 impl PartialEq for MeshGeometry {
@@ -25,6 +26,7 @@ impl PartialEq for MeshGeometry {
             && self.triangles == other.triangles
             && self.face_properties == other.face_properties
             && self.repair_statistics == other.repair_statistics
+            && self.raw_vertices == other.raw_vertices
     }
 }
 
@@ -41,6 +43,7 @@ impl MeshGeometry {
             face_properties,
             repair_statistics,
             convex_hull: OnceLock::new(),
+            raw_vertices: None,
         }
     }
 
@@ -53,12 +56,22 @@ impl MeshGeometry {
         triangles: Vec<[u32; 3]>,
         face_properties: Vec<Box<str>>,
     ) -> Self {
-        Self::new(
+        Self {
             vertices,
             triangles,
             face_properties,
-            self.repair_statistics.clone(),
-        )
+            repair_statistics: self.repair_statistics.clone(),
+            convex_hull: OnceLock::new(),
+            raw_vertices: self.raw_vertices.clone(),
+        }
+    }
+
+    pub(super) fn raw_vertices(&self) -> Option<Arc<[[f32; 3]]>> {
+        self.raw_vertices.clone()
+    }
+
+    pub(super) fn set_raw_vertices(&mut self, vertices: Vec<[f32; 3]>) {
+        self.raw_vertices = Some(Arc::from(vertices));
     }
 
     pub(in crate::project::domain) fn vertices(&self) -> &[Point3d] {

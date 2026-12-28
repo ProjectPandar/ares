@@ -17,7 +17,7 @@ pub(super) fn saved_print_object_id(
     let split_extra: u32 = project
         .objects()
         .iter()
-        .map(crate::project::ProjectObject::split_allocation_extra)
+        .filter_map(|object| object.split_allocation)
         .sum();
     Ok(print_object_id_for_plates(
         project.objects().len() as u32,
@@ -62,19 +62,10 @@ pub(super) fn validate_saved_objects(
 }
 
 /// The CLI's first `PrintObject` ID after loading `objects` model objects with `volumes` volumes.
-pub fn print_object_id(
-    objects: u32,
-    volumes: u32,
-    saved: bool,
-    arrange_original_model: bool,
-) -> u32 {
-    // Direct paths carry one instance per object. The count includes the
-    // `Model original_model` default-constructed at OrcaSlicer.cpp:5619-5621
-    // in the `else if (need_arrange)` branch; when arrange does not run, its
-    // Model and ModelWipeTower members (two ObjectBase IDs, Model.hpp:1704,1753)
-    // are not allocated, independent of object or instance count.
-    print_object_id_for_plates(objects, volumes, objects, u32::from(saved))
-        - if arrange_original_model { 0 } else { 2 }
+pub fn print_object_id(objects: u32, volumes: u32, arranged: bool) -> u32 {
+    // Direct paths carry one instance per object and no saved plate.
+    print_object_id_for_plates(objects, volumes, objects, 0)
+        + arranged_plate_object_offset(arranged)
 }
 
 pub(super) fn print_object_id_for_plates(
@@ -96,11 +87,7 @@ pub(super) fn print_object_id_for_plates(
     let model_moves = 2;
     let print = 1 + model; // PrintBase and its private model (PrintBase.hpp:390,561).
     let initial_list = 3 + print; // PartPlateList and two PartPlates (PartPlate.cpp:5966–5995).
-    let plate_preparation = if saved_plates == 0 {
-        2 // Two more model allocations are avoided when no saved plate is restored.
-    } else {
-        saved_plates * (1 + print) // Replacement PartPlate + Print (PartPlate.cpp:6589–6605).
-    };
+    let plate_preparation = saved_plates * (1 + print); // Replacement PartPlate + Print (PartPlate.cpp:6589–6605).
     let slice_copy = model; // Default construct before copying IDs (OrcaSlicer.cpp:6466–6470).
     let print_object = 1; // Print::apply (PrintApply.cpp:1977).
     input + model_moves + initial_list + plate_preparation + slice_copy + print_object

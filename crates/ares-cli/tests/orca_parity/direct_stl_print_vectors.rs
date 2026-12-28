@@ -277,12 +277,9 @@ pub(super) fn rejects(actions: &[&str], diagnostic: Option<&str>) {
             inventory(&root.join("native/cwd/out")).is_empty(),
             "{root:?}"
         );
-    } else if diagnostic == Some("print options require one STL") {
-        assert_eq!(result.status.code(), Some(2), "setup rejection at {root:?}");
-        assert!(
-            String::from_utf8_lossy(&result.stderr).contains("print options require one STL"),
-            "route rejection at {root:?}"
-        );
+    } else if diagnostic == Some("No such file:") {
+        super::direct_stl_print_scalar_bools::assert_missing_input_parity(root, &native, &result);
+        return;
     } else {
         panic!(
             "unexpected Native outcome at {root:?}: status {:?}, stderr {native_stderr:?}",

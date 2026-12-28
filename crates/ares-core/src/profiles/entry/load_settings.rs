@@ -2,18 +2,19 @@ use super::Placement;
 use crate::{
     GenerationMetadata, SliceError, SlicerContext,
     profiles::{
-        ProjectPresetPolicy, ProjectPresetRefresh,
-        load_settings::{LoadSettingsFile, LoadSettingsRequest, compose_project_load_settings},
+        ProjectPresetRefresh,
+        load_settings::{LoadSettingsFile, LoadSettingsRequest},
     },
     project_slice::{
-        ArchiveSource, ProfileInput, ProjectInput, ProjectSource, slice_source,
-        slice_source_with_archive,
+        ArchiveSource, ProjectInput, ProjectSource, slice_source, slice_source_with_archive,
     },
 };
 mod assembly;
 mod compose;
+mod source;
 pub use assembly::slice_assembly;
 pub(crate) use compose::compose_project_for_model;
+pub(crate) use source::with_load_settings_source;
 
 /// Model identity and preset files supplied by the native
 /// `--load-settings`/`--load-filaments` CLI lists.
@@ -39,8 +40,7 @@ pub fn export_stl_settings(
     filename: &str,
     presets: LoadSettingsRequest<'_>,
 ) -> Result<Vec<u8>, SliceError> {
-    let model =
-        crate::ImportedStl::read(input.as_ref(), filename).map_err(SliceError::model_read)?;
+    let input = input.as_ref();
     let has_presets = !presets.settings.is_empty() || !presets.filaments.is_empty();
     let request = LoadSettingsSliceRequest {
         filename,
@@ -55,13 +55,45 @@ pub fn export_stl_settings(
         orient: false,
         sliced_plate: &mut Default::default(),
     };
-    with_load_settings_source(
-        (ProjectInput::ImportedStl(&model), &[], None),
-        request,
-        None,
-        false,
-        |source| compose::export_stl_settings_project(&source, has_presets),
-    )
+    let extension = std::path::Path::new(filename)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(str::to_ascii_lowercase);
+    match extension.as_deref() {
+        Some("obj") => {
+            let volume =
+                crate::project::obj::read(input, filename).map_err(SliceError::model_read)?;
+            with_load_settings_source(
+                (ProjectInput::ImportedObj(&volume), &[], None),
+                request,
+                None,
+                false,
+                |source| compose::export_stl_settings_project(&source, has_presets),
+            )
+        }
+        Some("amf") => {
+            let (model, _) = crate::CliModel::amf(input, filename)?;
+            let project = crate::Project::from_cli_models(vec![model]);
+            with_load_settings_source(
+                (ProjectInput::Model(&project), &[], None),
+                request,
+                None,
+                false,
+                |source| compose::export_stl_settings_project(&source, has_presets),
+            )
+        }
+        _ => {
+            let model =
+                crate::ImportedStl::read(input, filename).map_err(SliceError::model_read)?;
+            with_load_settings_source(
+                (ProjectInput::ImportedStl(&model), &[], None),
+                request,
+                None,
+                false,
+                |source| compose::export_stl_settings_project(&source, has_presets),
+            )
+        }
+    }
 }
 
 /// Export the effective Orca CLI settings of loaded non-project CLI models
@@ -287,101 +319,4 @@ pub async fn slice_obj_with_load_settings_processed(
         false,
         |source| slice_source(source, metadata, record_moves, context),
     )
-}
-
-pub(crate) fn with_load_settings_source<T>(
-    (input, bytes, embedded_raw): (
-        ProjectInput<'_>,
-        &[u8],
-        Option<&crate::project::raw_settings::ProjectSettingsRaw>,
-    ),
-    request: LoadSettingsSliceRequest<'_>,
-    refresh: Option<ProjectPresetRefresh<'_>>,
-    stl_slice: bool,
-    body: impl FnOnce(ProjectSource<'_>) -> Result<T, SliceError>,
-) -> Result<T, SliceError> {
-    let LoadSettingsSliceRequest {
-        filename,
-        catalog_json,
-        loaded_sources,
-        uptodate,
-        settings,
-        filaments,
-        plate,
-        overrides,
-        placement,
-        orient,
-        sliced_plate,
-    } = request;
-    // Model input carries its own geometry; byte loaders need the filename.
-    if filename.is_empty() && !matches!(&input, ProjectInput::Model(_)) {
-        return Err(SliceError::InvalidInput(
-            "model filename is required".to_owned(),
-        ));
-    }
-    let request = LoadSettingsRequest {
-        loaded_sources,
-        settings,
-        filaments,
-        overrides,
-    };
-    let overlay = stl_slice && !uptodate && overrides.is_empty();
-    let format = input.format();
-    let (composed, load_names) =
-        compose_project_load_settings((format, bytes, embedded_raw), &request, overlay)?;
-    // A retained system catalog can supply missing options without --uptodate.
-    let refresh = refresh.map(|refresh| refresh.with_cli_uptodate(uptodate));
-    let catalog = catalog_json
-        .map(crate::profiles::project_selection::loaded_catalog)
-        .transpose()?;
-    // STEP keeps its existing validation policy.
-    let step_input = format == crate::InputFormat::Step;
-    body(ProjectSource {
-        filename,
-        loaded: None,
-        input,
-        plate,
-        profile: Some(ProfileInput {
-            filename,
-            composed: &composed.profile,
-            raw: &composed.raw,
-            filament_raws: &composed.filament_raws,
-            full_fff_config: None,
-            load_names: Some(&load_names),
-            retained_refresh: refresh.or_else(|| {
-                catalog
-                    .as_ref()
-                    .map(|catalog| crate::profiles::ProjectPresetRefresh {
-                        source: crate::profiles::project_refresh::RefreshSource::Catalog {
-                            catalog,
-                            skip_modified_gcodes: false,
-                        },
-                        policy: ProjectPresetPolicy::Cli { uptodate },
-                        placement,
-                        opened: None,
-                    })
-            }),
-            placement,
-            enable_timelapse: false,
-        }),
-        refresh: None,
-        system_catalog: None,
-        overrides,
-        validate_print: !step_input,
-        validate_post_process: input.has_embedded_3mf(),
-        validate_config: true,
-        validate_loaded_config: !step_input,
-        skip_modified_gcodes: false,
-        allow_mix_temp: false,
-        cli: true,
-        cli_mixed_filament_checks: true,
-        orient,
-        upward: None,
-        sliced_plate: Some(sliced_plate),
-        max_triangle_count: 0,
-        custom_gcodes: None,
-        downward: None,
-        hub_ams: None,
-        edits: &crate::plater::NO_EDITS,
-    })
 }

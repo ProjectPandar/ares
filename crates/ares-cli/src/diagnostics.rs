@@ -1,8 +1,11 @@
+mod backup_path;
 mod preset;
 mod refresh;
 mod vendor;
 
-use std::{ffi::OsString, fmt, fs, io::Write, path::Path};
+use std::{cell::RefCell, ffi::OsString, fmt, fs, io::Write, path::Path};
+
+use backup_path::settings_backup_path;
 
 #[derive(clap::Args)]
 pub(crate) struct DiagnosticLog {
@@ -18,7 +21,7 @@ pub(crate) struct DiagnosticLog {
     #[arg(long, allow_hyphen_values = true, value_name = "FILE")]
     logfile: Option<OsString>,
     #[arg(skip)]
-    file: Option<fs::File>,
+    file: RefCell<Option<fs::File>>,
     #[arg(skip)]
     bed_reduction_logged: bool,
 }
@@ -28,7 +31,7 @@ impl DiagnosticLog {
         Self {
             debug: 0,
             logfile: None,
-            file: None,
+            file: RefCell::new(None),
             bed_reduction_logged: false,
         }
     }
@@ -37,7 +40,7 @@ impl DiagnosticLog {
         Self {
             debug: 1,
             logfile: None,
-            file: None,
+            file: RefCell::new(None),
             bed_reduction_logged: false,
         }
     }
@@ -310,6 +313,12 @@ impl DiagnosticLog {
         }
     }
 
+    pub(crate) fn error_ref(&self, message: fmt::Arguments<'_>) {
+        if self.debug != 0 {
+            self.record(message);
+        }
+    }
+
     pub(crate) fn embedded_settings_parse_error(&mut self, reason: &str) {
         let path = settings_backup_path();
         self.error(format_args!(
@@ -341,11 +350,12 @@ impl DiagnosticLog {
         }
     }
 
-    fn record(&mut self, message: fmt::Arguments<'_>) {
-        if self.file.is_none() {
-            self.file = self.open_file();
+    fn record(&self, message: fmt::Arguments<'_>) {
+        let mut file = self.file.borrow_mut();
+        if file.is_none() {
+            *file = self.open_file();
         }
-        if let Some(file) = &mut self.file {
+        if let Some(file) = file.as_mut() {
             let _ = writeln!(file, "{message}");
         }
     }
@@ -366,9 +376,6 @@ impl DiagnosticLog {
         fs::File::create(path).ok()
     }
 }
-
-mod backup_path;
-use backup_path::settings_backup_path;
 
 /// Writes tree-support warnings to stdout in native emission order.
 pub(crate) fn tree_support_diagnostic(event: ares_core::TreeSupportDiagnostic) {

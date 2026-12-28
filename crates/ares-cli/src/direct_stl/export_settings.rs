@@ -40,14 +40,39 @@ pub(super) fn settings_failure(
     }
 }
 
-pub(super) fn admit_export_input(args: &DirectSliceArgs) -> bool {
-    !args.inputs.is_empty()
+/// Writes the settings after the orientations of `--orient 1`.
+pub(crate) fn write_oriented(
+    args: &mut DirectSliceArgs,
+    destination: &Path,
+    json: &[u8],
+) -> Result<(), CliFailure> {
+    if args.orient == Some(1) {
+        crate::inspect_load::load_oriented(args, &crate::orientation::print)?;
+    }
+    crate::settings_export::write(destination, json, Some(&args.diagnostics))
+}
+
+pub(super) fn admit_export_input(args: &DirectSliceArgs) -> Result<(), CliFailure> {
+    crate::export_stl::reject_unloadable_inputs(
+        &args.inputs,
+        args.outputdir.as_deref().unwrap_or(Path::new("")),
+    )?;
+    let accepted = !args.inputs.is_empty()
         && args.inputs.iter().all(|input| {
             matches!(
                 crate::input_extension(input).as_deref(),
                 Some("3mf" | "stl" | "obj" | "amf" | "drc")
             )
-        })
+        });
+    if accepted {
+        Ok(())
+    } else {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "--export-settings requires a 3MF project or STL, OBJ or AMF input",
+        )
+        .into())
+    }
 }
 
 pub(crate) fn reject_stdout_conflicts(

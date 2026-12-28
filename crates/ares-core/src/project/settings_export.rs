@@ -33,8 +33,11 @@ impl SettingsArrange {
         raw: &mut ProjectSettingsRaw,
         preparation: (&flush_matrix::PreparationContext, &ConfigOverrides),
     ) -> Result<(), SliceError> {
+        let project = crate::plater::initialize_slice_plates(super::Project::merge_saved_project(
+            project, self.later,
+        ));
         let arranged = crate::plater::arrange_cli_saved_project(
-            super::Project::merge_saved_project(project, self.later),
+            project,
             self.allow_rotations,
             self.allow_multicolor_oneplate,
             Some(preparation),
@@ -67,7 +70,7 @@ fn export_saved_settings(
     input: &[u8],
     catalog: Option<&PresetCatalogHandle>,
 ) -> Result<Vec<u8>, SliceError> {
-    let (project, preparation) = load_project_for_profiles(input)?;
+    let (project, preparation) = load_project_for_profiles(input, "")?;
     export_loaded_project_settings(project, preparation, catalog, None)
 }
 

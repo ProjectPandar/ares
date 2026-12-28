@@ -1,24 +1,11 @@
-//! `bbs_3mf.cpp` unversioned instance splitting; `Model.cpp:626–655` copy defaults.
+//! `bbs_3mf.cpp:2376–2402` object and volume extruder defaults.
 
-use std::collections::BTreeMap;
-
-use super::{ProjectModel, ProjectObject, instance_split::split_third_party_copies};
+use super::ProjectObject;
 use crate::OrcaInt;
 
-pub(crate) fn finish_bambu_import(
-    models: &mut [ProjectModel],
-    objects: &mut Vec<ProjectObject>,
-    split: Option<(&str, &BTreeMap<u32, String>)>,
-    max_filament_id: i32,
-) {
+pub(crate) fn finish_bambu_import(objects: &mut [ProjectObject], max_filament_id: i32) {
     for object in objects.iter_mut() {
         object.region_overrides.extruder.get_or_insert(OrcaInt(1));
-    }
-    if let Some((stem, xml_names)) = split {
-        let _ = split_third_party_copies(models, objects, stem, xml_names);
-    }
-    for object in objects.iter_mut() {
-        object.import_instances = object.instances.clone();
     }
     normalize_extruders(objects, max_filament_id);
 }
