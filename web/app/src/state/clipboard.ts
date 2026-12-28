@@ -2,7 +2,7 @@ import type { InstanceKey } from "@ares-slicer/wasm";
 import type { FilamentSelection } from "./filamentAssignment";
 import { applyLayout } from "./plates";
 import { useApp, type AppState } from "./store";
-import { takeSnapshot } from "./undoRedo";
+import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
 /**
  * The selected whole instances as `(object, instance)` pairs in scene order. An object row
@@ -94,17 +94,24 @@ export function copyObjects(selection?: readonly InstanceKey[]) {
 export function cutObjects(selection?: readonly InstanceKey[]) {
   return serialize(async () => {
     const state = useApp.getState();
+    const { plater, currentPlate } = state;
     const keys = selection ?? selectedInstanceKeys(state);
-    if (!state.plater || state.slice.status === "slicing" || keys.length === 0) return;
+    if (!plater || state.slice.status === "slicing" || keys.length === 0) return;
     takeSnapshot("Cut Selected Objects");
-    const layout = await state.plater.cutSelection(keys);
-    useApp.setState({
-      clipboardFilled: true,
-      selectedObject: null,
-      selectedInstance: null,
-      filamentSelection: [],
-    });
-    applyLayout(layout, state.currentPlate);
+    try {
+      const layout = await plater.cutSelection(keys);
+      if (useApp.getState().plater !== plater) return;
+      useApp.setState({
+        clipboardFilled: true,
+        selectedObject: null,
+        selectedInstance: null,
+        filamentSelection: [],
+      });
+      applyLayout(layout, currentPlate);
+    } catch (error) {
+      if (useApp.getState().plater === plater) await discardSnapshot();
+      throw error;
+    }
   });
 }
 
@@ -116,10 +123,16 @@ export function pasteClipboard() {
     const { plater, scene, currentPlate } = state;
     const before = new Set(scene?.objects.map(({ id }) => id) ?? []);
     takeSnapshot("Paste From Clipboard");
-    const layout = await plater!.pasteClipboard();
-    const refreshed = await plater!.scene();
-    applyLayout(layout, currentPlate, refreshed.objects, refreshed);
-    selectObjects(refreshed.objects.filter(({ id }) => !before.has(id)).map(({ id }) => id));
+    try {
+      const layout = await plater!.pasteClipboard();
+      const refreshed = await plater!.scene();
+      if (useApp.getState().plater !== plater) return;
+      applyLayout(layout, currentPlate, refreshed.objects, refreshed);
+      selectObjects(refreshed.objects.filter(({ id }) => !before.has(id)).map(({ id }) => id));
+    } catch (error) {
+      if (useApp.getState().plater === plater) await discardSnapshot();
+      throw error;
+    }
   });
 }
 
@@ -131,13 +144,20 @@ export function cloneObjects(selection?: readonly InstanceKey[], count = 1, arra
     const { plater, currentPlate, arrange, scene, slice } = state;
     if (!plater || !scene || slice.status === "slicing" || keys.length === 0) return;
     const settings = arrange?.settings ?? (await plater.arrangeSettings()).defaults;
+    if (useApp.getState().plater !== plater) return;
     const before = new Set(scene.objects.map(({ id }) => id));
     takeSnapshot("Selection-clone");
-    const layout = await plater.cloneObjects(keys, count, arrangeAfter, settings);
-    const refreshed = await plater.scene();
-    applyLayout(layout, currentPlate, refreshed.objects, refreshed);
-    useApp.setState({ clipboardFilled: true });
-    selectObjects(refreshed.objects.filter(({ id }) => !before.has(id)).map(({ id }) => id));
+    try {
+      const layout = await plater.cloneObjects(keys, count, arrangeAfter, settings);
+      const refreshed = await plater.scene();
+      if (useApp.getState().plater !== plater) return;
+      applyLayout(layout, currentPlate, refreshed.objects, refreshed);
+      useApp.setState({ clipboardFilled: true });
+      selectObjects(refreshed.objects.filter(({ id }) => !before.has(id)).map(({ id }) => id));
+    } catch (error) {
+      if (useApp.getState().plater === plater) await discardSnapshot();
+      throw error;
+    }
   });
 }
 
@@ -151,8 +171,14 @@ export function deleteSelection() {
     const selection = selectedInstanceKeys(state);
     if (selection.length === 0) return;
     takeSnapshot("Delete selected");
-    const layout = await plater.deleteSelection(selection);
-    useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] });
-    applyLayout(layout, currentPlate);
+    try {
+      const layout = await plater.deleteSelection(selection);
+      if (useApp.getState().plater !== plater) return;
+      useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] });
+      applyLayout(layout, currentPlate);
+    } catch (error) {
+      if (useApp.getState().plater === plater) await discardSnapshot();
+      throw error;
+    }
   });
 }

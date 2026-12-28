@@ -170,7 +170,9 @@ impl ViewerImpl {
         self.update_view_full_range();
         self.view_range
             .set_visible_interval(self.view_range.get_enabled());
-        self.settings.update_enabled_entities = true;
+        // ViewerImpl.cpp:1289-1295: populate ranges, colors, and enabled entities on load.
+        self.update_colors();
+        self.update_enabled_entities();
     }
 
     /// `load` (ViewerImpl.cpp:1189-1213): fills any layer with no vertex of its
@@ -251,7 +253,10 @@ impl ViewerImpl {
     pub fn get_marker_time(&self, window_vertex: usize) -> crate::MarkerTime {
         crate::MarkerTime {
             elapsed_seconds: self.get_estimated_time_at(window_vertex),
-            vertex_seconds: self.vertices[window_vertex].times[self.settings.time_mode.index()],
+            vertex_seconds: self
+                .vertices
+                .get(window_vertex)
+                .map_or(0.0, |v| v.times[self.settings.time_mode.index()]),
         }
     }
 

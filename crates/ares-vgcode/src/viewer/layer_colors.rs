@@ -52,6 +52,9 @@ impl ViewerImpl {
 
     /// `ViewerImpl::set_dim_previous_layers_brightness` (`ViewerImpl.cpp:1602-1607`).
     pub fn set_dim_previous_layers_brightness(&mut self, value: f32) {
+        if value.is_nan() {
+            return;
+        }
         let clamped = value.clamp(0.0, 1.0);
         if self.settings.dim_previous_layers_brightness == clamped {
             return;

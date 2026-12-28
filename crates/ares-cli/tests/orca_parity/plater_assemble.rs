@@ -110,3 +110,11 @@ fn assembling_a_modifier_outside_the_parts_slices_like_native_on_the_saved_proje
     assert_eq!([matrix[12], matrix[13], matrix[14]], [95.0, 71.5, 2.5]);
     assert_saved_like_native("assemble-modifier-bounds", &session, 1);
 }
+
+#[test]
+fn assembling_two_objects_slices_live_like_native() {
+    let mut session = load(TWO_OBJECTS);
+    session.assemble(&[0, 1], &[]).unwrap();
+    let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+    assert_oracle_like_native("assemble-two-objects-live", &session, saved, 1);
+}

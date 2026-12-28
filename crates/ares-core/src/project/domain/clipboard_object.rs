@@ -54,6 +54,7 @@ impl Project {
         let first_volume_id = self.allocate_volume_ids(clone.volumes.len());
         for (index, volume) in clone.volumes.iter_mut().enumerate() {
             volume.id = first_volume_id.saturating_add(index as u32);
+            volume.reset_live_mesh_preparation();
         }
         clone.id = object_id;
         clone.instances = clone

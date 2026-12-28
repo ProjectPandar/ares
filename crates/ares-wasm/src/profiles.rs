@@ -124,27 +124,33 @@ pub fn slice_with_profiles_processed(
     selection_json: String,
     options_json: String,
 ) -> Result<crate::SliceOutput, JsValue> {
-    let output = crate::poll_ready(slice_with_profiles_processed_bytes(
-        input,
-        &filename,
-        catalog.catalog_json(),
-        &selection_json,
-        &options_json,
-    ))
-    .map_err(SliceFailure::from)
-    .and_then(|res| res)
-    .map_err(|error| error.js_value())?;
-    Ok(crate::SliceOutput::from_processed(output))
+    let (output, custom_gcodes) =
+        crate::poll_ready(slice_with_profiles_processed_with_custom_gcodes_bytes(
+            input,
+            &filename,
+            catalog.catalog_json(),
+            &selection_json,
+            &options_json,
+        ))
+        .map_err(SliceFailure::from)
+        .and_then(|res| res)
+        .map_err(|error| error.js_value())?;
+    Ok(crate::SliceOutput::from_processed(output).with_custom_gcodes(&custom_gcodes))
 }
 
-/// Returns the core processed output; palettes derive from its metadata.
-pub async fn slice_with_profiles_processed_bytes(
+async fn slice_with_profiles_processed_with_custom_gcodes_bytes(
     input: Vec<u8>,
     filename: &str,
     catalog_json: &str,
     selection_json: &str,
     options_json: &str,
-) -> Result<ares_core::gcode_processor::ProcessedGCode, SliceFailure> {
+) -> Result<
+    (
+        ares_core::gcode_processor::ProcessedGCode,
+        Vec<ares_core::gcode_processor::CustomGCodeItem>,
+    ),
+    SliceFailure,
+> {
     let options = ProfileSliceOptions::parse(options_json).map_err(SliceFailure::from)?;
     let overrides = options.overrides();
     let request = ares_core::GuiProfileSliceRequest(ares_core::ProfileSliceRequest {
@@ -156,7 +162,7 @@ pub async fn slice_with_profiles_processed_bytes(
         placement: options.placement(),
     });
     let (collected, mut collect) = crate::warnings::ValidationCollector::new();
-    ares_core::slice_with_profiles_processed_validated(
+    ares_core::slice_with_profiles_processed_validated_with_custom_gcodes(
         input,
         request,
         ares_core::GenerationMetadata::default(),

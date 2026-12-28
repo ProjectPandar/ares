@@ -26,7 +26,9 @@ export function openStlSession(
   }
   // A request for the same inputs while they are still opening takes that opening.
   if (inFlight && sameInputs(inFlight, file, selection, sources)) return inFlight.placed;
-  const opening = { file, selection, sources, placed: openSession(file, scene, selection, sources) };
+  const token = ++nextOpening;
+  const isCurrent = () => token === nextOpening && useApp.getState().file === file;
+  const opening = { file, selection, sources, placed: openSession(file, scene, selection, sources, isCurrent) };
   inFlight = opening;
   // Plater::load_files places a loaded model before the plate is ready to slice; the status waits for
   // the first session of a file.
@@ -62,6 +64,7 @@ let stlSessionOpening: Promise<unknown> = Promise.resolve();
 let openedSession: (SessionInputs & { plater: PlaterSession; placed: Scene }) | null = null;
 /** The opening still running and its inputs. */
 let inFlight: (SessionInputs & { placed: Promise<Scene> }) | null = null;
+let nextOpening = 0;
 
 export function stlSessionOpened(): Promise<unknown> {
   return stlSessionOpening;
@@ -72,6 +75,7 @@ async function openSession(
   scene: Scene,
   selection: PresetSelection,
   sources: CatalogSources,
+  isCurrent: () => boolean,
 ): Promise<Scene> {
   const { selection: profiles, options } = await profileRequest(scene, selection);
   const catalog = await presetCatalog();
@@ -88,11 +92,19 @@ async function openSession(
             options,
           )
         : await slicer.createPlaterSessionWithProfiles(file.bytes, file.name, catalog, profiles, options);
-  await plater.setInstalledVendors(catalog);
-  const held = openedSession;
-  if (held?.file === file && useApp.getState().plater === held.plater) await plater.inheritPurgeMode(held.plater);
-  const placed = await plater.scene();
-  if (useApp.getState().file !== file) {
+  let placed: Scene;
+  try {
+    await plater.setInstalledVendors(catalog);
+    const held = openedSession;
+    if (isCurrent() && held?.file === file && useApp.getState().plater === held.plater) {
+      await plater.inheritPurgeMode(held.plater);
+    }
+    placed = await plater.scene();
+  } catch (error) {
+    void plater.free();
+    throw error;
+  }
+  if (!isCurrent()) {
     void plater.free();
     return placed;
   }
