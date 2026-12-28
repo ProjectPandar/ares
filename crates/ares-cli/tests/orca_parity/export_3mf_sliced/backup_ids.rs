@@ -87,14 +87,14 @@ fn saved_sliced_plate_missing_backup_id_starts_after_full_project_max() {
                 ("native", runner.bin().as_path()),
                 ("ares", Path::new(env!("CARGO_BIN_EXE_ares"))),
             ] {
-                let cwd = root.join(name);
+                let cwd = root.join(name).join("cwd");
                 fs::create_dir_all(cwd.join("out")).unwrap();
                 fs::write(cwd.join("saved.3mf"), &input).unwrap();
                 assert_eq!(invoke(bin, &cwd, &argv), Some(0), "{}", cwd.display());
             }
             compare_sliced_archives(
-                &root.join("native/export.3mf"),
-                &root.join("ares/export.3mf"),
+                &root.join("native/cwd/export.3mf"),
+                &root.join("ares/cwd/export.3mf"),
             );
         }
     }
@@ -138,14 +138,14 @@ fn saved_sliced_repetitions_number_missing_ids_in_write_order() {
             ("native", runner.bin().as_path()),
             ("ares", Path::new(env!("CARGO_BIN_EXE_ares"))),
         ] {
-            let cwd = root.join(name);
+            let cwd = root.join(name).join("cwd");
             fs::create_dir_all(cwd.join("out")).unwrap();
             fs::write(cwd.join("saved.3mf"), &input).unwrap();
             assert_eq!(invoke(bin, &cwd, &argv), Some(0), "{}", cwd.display());
         }
         compare_sliced_archives(
-            &root.join("native/export.3mf"),
-            &root.join("ares/export.3mf"),
+            &root.join("native/cwd/export.3mf"),
+            &root.join("ares/cwd/export.3mf"),
         );
     }
 }
