@@ -3,7 +3,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use ares_core::{DownwardMachine, SavedPrinterIdentity, UpwardMachineInput, UpwardMachineSource};
+use ares_core::{
+    DownwardMachine, DownwardMachineLoad, SavedPrinterIdentity, UpwardMachineInput,
+    UpwardMachineSource,
+};
 
 use crate::{SliceArgs, args::ProjectActionArgs, failure::CliFailure};
 
@@ -26,15 +29,11 @@ pub(super) fn load(
         let Some(identity) = identity else {
             return Ok(Vec::new());
         };
-        return default_targets(identity, resources_dir)?
-            .iter()
-            .map(|path| load_one(path, output))
-            .collect();
+        let paths = default_targets(identity, resources_dir)?;
+        return load_files(&paths, output);
     }
-    explicit
-        .into_iter()
-        .map(|path| load_one(Path::new(path), output))
-        .collect()
+    let paths: Vec<PathBuf> = explicit.into_iter().map(PathBuf::from).collect();
+    load_files(&paths, output)
 }
 
 /// Validates explicit `--downward-settings` on STL/plain inputs and refuses
@@ -140,13 +139,45 @@ pub(super) fn report(
     ))
 }
 
-fn load_one(path: &Path, output: &Path) -> Result<DownwardMachine, CliFailure> {
-    let bytes = fs::read(path).map_err(|error| {
-        if error.kind() == std::io::ErrorKind::NotFound {
-            CliFailure::downward_missing(path, output)
+fn load_files(paths: &[PathBuf], output: &Path) -> Result<Vec<DownwardMachine>, CliFailure> {
+    for path in paths {
+        if !path.exists() {
+            return Err(CliFailure::downward_missing(path, output));
+        }
+    }
+    let labels: Vec<String> = paths
+        .iter()
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect();
+    let read = crate::preset_sources::read_preset_files(&labels).map_err(|failure| {
+        if paths.iter().any(|path| !path.exists()) {
+            let missing = paths.iter().find(|path| !path.exists()).unwrap();
+            CliFailure::downward_missing(missing, output)
         } else {
-            CliFailure::downward_config(output)
+            failure
         }
     })?;
-    DownwardMachine::from_machine_json(&bytes).map_err(|_| CliFailure::downward_config(output))
+    let files = crate::preset_sources::as_load_settings_files(&read);
+    let sources = crate::preset_sources::load(None, files.iter().copied()).map_err(|error| {
+        match error.downcast::<ares_core::SliceError>() {
+            Ok(error) => crate::failure::slice_error_to_failure(
+                *error,
+                output,
+                #[cfg(target_os = "linux")]
+                0,
+            ),
+            Err(_) => CliFailure::downward_config(output),
+        }
+    })?;
+    let mut machines = Vec::with_capacity(files.len());
+    for file in &files {
+        match ares_core::load_downward_machine(file, Some(&sources)) {
+            Ok(DownwardMachineLoad::Machine(machine)) => machines.push(machine),
+            Ok(DownwardMachineLoad::InvalidTypeOrFrom) => {
+                return Err(CliFailure::downward_invalid_type(output));
+            }
+            Err(_) => return Err(CliFailure::downward_config(output)),
+        }
+    }
+    Ok(machines)
 }

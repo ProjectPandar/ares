@@ -66,6 +66,77 @@ fn parse_file(
     file: &LoadSettingsFile<'_>,
     sources: Option<&LoadedPresetSources>,
 ) -> Result<(String, ProfileDocument), SliceError> {
+    let (kind, document, _) = parse_file_typed(file, sources)?;
+    Ok((kind, document))
+}
+
+/// Result of one CLI `load_config_file`-equivalent read.
+pub(crate) struct ResolvedCliPreset {
+    pub kind: String,
+    pub from: String,
+    pub name: String,
+    pub settings: Option<crate::ProjectSettings>,
+}
+
+/// Reads one preset file through the CLI preset loader (`OrcaSlicer.cpp:2205-2275`):
+/// inheritance and untyped probing use the same catalog as `--load-settings`,
+/// while a typed file without `inherits` keeps its own options.
+pub(crate) fn resolve_cli_preset(
+    file: &LoadSettingsFile<'_>,
+    sources: Option<&LoadedPresetSources>,
+) -> Result<ResolvedCliPreset, SliceError> {
+    let (kind, document, typed) = parse_file_typed(file, sources)?;
+    let from = super::catalog::document_text(&document, "from");
+    let inherits = document
+        .inherits
+        .as_deref()
+        .is_some_and(|value| !value.is_empty());
+    let name = document.name.clone();
+    if kind != "machine" && !(!typed || inherits) {
+        return Ok(ResolvedCliPreset {
+            kind,
+            from,
+            name,
+            settings: None,
+        });
+    }
+    let request = LoadSettingsRequest {
+        loaded_sources: sources,
+        settings: std::slice::from_ref(file),
+        filaments: &[],
+        overrides: &crate::ConfigOverrides::default(),
+    };
+    let mut catalog = loaded_catalog(&request)?;
+    let profile_kind = ProfileKind::parse(&kind)?;
+    let (document, _) =
+        catalog.admit_document(profile_kind, document, file.label, file.source_identity)?;
+    let name = document.name.clone();
+    catalog.push_import_with_identity(document, file.source_identity, file.label)?;
+    let selection = match kind.as_str() {
+        "machine" => ProfileSelection::for_project_without_filaments(None, Some(name.clone()))?,
+        "process" => ProfileSelection::for_project_without_filaments(Some(name.clone()), None)?,
+        _ => {
+            return Ok(ResolvedCliPreset {
+                kind,
+                from,
+                name,
+                settings: None,
+            });
+        }
+    };
+    let composed = catalog.compose(&selection)?;
+    Ok(ResolvedCliPreset {
+        settings: (kind == "machine").then(|| composed.profile.settings().clone()),
+        kind,
+        from,
+        name,
+    })
+}
+
+fn parse_file_typed(
+    file: &LoadSettingsFile<'_>,
+    sources: Option<&LoadedPresetSources>,
+) -> Result<(String, ProfileDocument, bool), SliceError> {
     let (document, typed) = match metadata::parse(file.json).map_err(|error| {
         SliceError::InvalidPresetFile(crate::PresetFileFailure::Message(format!(
             "Loading setting file \"{}\" failed: {error}",
@@ -93,7 +164,7 @@ fn parse_file(
                     reason,
                 })
             })?;
-        return Ok((kind.to_owned(), document));
+        return Ok((kind.to_owned(), document, false));
     }
     if !matches!(document.kind.as_str(), "machine" | "process" | "filament") {
         let message = if document.inherits.as_deref().is_none_or(str::is_empty) {
@@ -111,7 +182,7 @@ fn parse_file(
             crate::PresetFileFailure::Message(message),
         ));
     }
-    Ok((document.kind.clone(), document))
+    Ok((document.kind.clone(), document, true))
 }
 
 /// Admit resolved presets for STL export without requiring a slicing selection.

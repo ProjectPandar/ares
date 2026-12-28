@@ -42,7 +42,9 @@ pub use step::{StepImportOptions, load_step_model, load_step_project, step_trian
 
 pub use geometry::{ConvexHull3d, convex_hull_3d};
 
-pub use downward::{DownwardMachine, compatible_downward_machines};
+pub use downward::{
+    DownwardMachine, DownwardMachineLoad, compatible_downward_machines, load_downward_machine,
+};
 pub use extrusion_entity::ExtrusionRole;
 pub(crate) use gcode_processor::LayerFilaments;
 pub use gcode_processor::{

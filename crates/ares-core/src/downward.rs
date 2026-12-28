@@ -1,6 +1,4 @@
-use serde_json::Value;
-
-use crate::SliceError;
+use crate::{Nullable, Point2d, ProjectSettings, SliceError};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DownwardMachine {
@@ -10,82 +8,124 @@ pub struct DownwardMachine {
     pub printable_height: i32,
     pub exclude_width: i32,
     pub exclude_depth: i32,
+    pub exclude_x: i32,
+    pub exclude_y: i32,
     pub wrapping_width: i32,
     pub wrapping_depth: i32,
+    pub wrapping_x: i32,
+    pub wrapping_y: i32,
+}
+
+pub enum DownwardMachineLoad {
+    Machine(DownwardMachine),
+    InvalidTypeOrFrom,
+}
+
+/// Resolves one downward machine preset through the CLI preset loader and
+/// builds its printable shape (`OrcaSlicer.cpp:4736-4800`). Core stays free of
+/// filesystem access: the CLI only reads the preset files and sources.
+pub fn load_downward_machine(
+    file: &crate::LoadSettingsFile<'_>,
+    sources: Option<&crate::LoadedPresetSources>,
+) -> Result<DownwardMachineLoad, SliceError> {
+    let resolved = crate::profiles::resolve_cli_preset(file, sources)?;
+    if resolved.kind != "machine" || resolved.from != "system" {
+        return Ok(DownwardMachineLoad::InvalidTypeOrFrom);
+    }
+    let settings = resolved.settings.ok_or_else(|| {
+        SliceError::InvalidInput("resolved downward machine preset has no settings".to_owned())
+    })?;
+    Ok(DownwardMachineLoad::Machine(
+        DownwardMachine::from_settings(&resolved.name, &settings),
+    ))
 }
 
 impl DownwardMachine {
-    /// Parses one system machine preset JSON for downward-compatibility checks
-    /// (`OrcaSlicer.cpp` `--downward-settings` machine loader).
-    pub fn from_machine_json(bytes: &[u8]) -> Result<Self, SliceError> {
-        let invalid = || SliceError::InvalidInput("invalid downward machine JSON".to_owned());
-        let value: Value = serde_json::from_slice(bytes).map_err(|_| invalid())?;
-        if value.get("type").and_then(Value::as_str) != Some("machine")
-            || value.get("from").and_then(Value::as_str) != Some("system")
-        {
-            return Err(invalid());
-        }
-        let name = value
-            .get("name")
-            .and_then(Value::as_str)
-            .ok_or_else(invalid)?;
-        let printable_area = area_required(value.get("printable_area"))?;
-        let printable_height = value
-            .get("printable_height")
-            .and_then(number)
-            .ok_or_else(invalid)?;
-        let exclude_area = area_optional(value.get("bed_exclude_area"))?;
-        let wrapping_area = area_optional(value.get("wrapping_exclude_area"))?;
-        Ok(Self {
+    fn from_settings(name: &str, settings: &ProjectSettings) -> Self {
+        let printer = &settings.printer;
+        let mut machine = Self {
             name: name.to_owned(),
-            printable_width: printable_area.0 as i32,
-            printable_depth: printable_area.1 as i32,
-            printable_height: printable_height as i32,
-            exclude_width: exclude_area.map_or(0, |area| area.0 as i32),
-            exclude_depth: exclude_area.map_or(0, |area| area.1 as i32),
-            wrapping_width: wrapping_area.map_or(0, |area| area.0 as i32),
-            wrapping_depth: wrapping_area.map_or(0, |area| area.1 as i32),
-        })
+            printable_width: 0,
+            printable_depth: 0,
+            printable_height: 0,
+            exclude_width: 0,
+            exclude_depth: 0,
+            exclude_x: 0,
+            exclude_y: 0,
+            wrapping_width: 0,
+            wrapping_depth: 0,
+            wrapping_x: 0,
+            wrapping_y: 0,
+        };
+        let area = &printer.remaining.printable_area.0;
+        if area.len() >= 4 {
+            if let Some((min, max)) = point_box(area) {
+                machine.printable_width = (max[0] - min[0]) as i32;
+                machine.printable_depth = (max[1] - min[1]) as i32;
+                machine.printable_height = printer.remaining.printable_height.0 as i32;
+            }
+        }
+        if let Some((min, max)) = rect(printer.remaining.bed_exclude_area.0.as_slice()) {
+            machine.exclude_x = min[0] as i32;
+            machine.exclude_y = min[1] as i32;
+            machine.exclude_width = (max[0] - min[0]) as i32;
+            machine.exclude_depth = (max[1] - min[1]) as i32;
+        }
+        if let Some((min, max)) = rect(printer.gcode.wrapping_exclude_area.0.as_slice()) {
+            machine.wrapping_x = min[0] as i32;
+            machine.wrapping_y = min[1] as i32;
+            machine.wrapping_width = (max[0] - min[0]) as i32;
+            machine.wrapping_depth = (max[1] - min[1]) as i32;
+        }
+        let areas = &printer.remaining.extruder_printable_area.0;
+        let heights = &printer.remaining.extruder_printable_height.0;
+        if !areas.is_empty() && heights.len() == areas.len() {
+            let mut min = [0.0_f64, 0.0];
+            let mut max = [
+                f64::from(machine.printable_width),
+                f64::from(machine.printable_depth),
+            ];
+            let mut height = f64::from(machine.printable_height);
+            for (area, height_value) in areas.iter().zip(heights) {
+                let (area_min, area_max) = point_box(area).unwrap_or(([0.0; 2], [0.0; 2]));
+                for axis in 0..2 {
+                    min[axis] = min[axis].max(area_min[axis]);
+                    max[axis] = max[axis].min(area_max[axis]);
+                }
+                if let Nullable::Value(value) = height_value
+                    && height > value.0
+                {
+                    height = value.0;
+                }
+            }
+            machine.printable_width = (max[0] - min[0]) as i32;
+            machine.printable_depth = (max[1] - min[1]) as i32;
+            machine.printable_height = height as i32;
+        }
+        machine
     }
 }
 
-fn area_required(value: Option<&Value>) -> Result<(f64, f64), SliceError> {
-    area_optional(value)?
-        .ok_or_else(|| SliceError::InvalidInput("invalid downward machine JSON".to_owned()))
-}
-
-fn area_optional(value: Option<&Value>) -> Result<Option<(f64, f64)>, SliceError> {
-    let invalid = || SliceError::InvalidInput("invalid downward machine JSON".to_owned());
-    let Some(values) = value else {
-        return Ok(None);
-    };
-    let Some(values) = values.as_array() else {
-        return Err(invalid());
-    };
-    if values.is_empty() {
-        return Ok(None);
+fn point_box(points: &[Point2d]) -> Option<([f64; 2], [f64; 2])> {
+    let first = points.first()?;
+    let mut min = [first.x, first.y];
+    let mut max = min;
+    for point in &points[1..] {
+        min[0] = min[0].min(point.x);
+        min[1] = min[1].min(point.y);
+        max[0] = max[0].max(point.x);
+        max[1] = max[1].max(point.y);
     }
-    if values.len() < 4 {
-        return Err(invalid());
+    Some((min, max))
+}
+
+fn rect(points: &[Point2d]) -> Option<([f64; 2], [f64; 2])> {
+    if points.len() < 4 {
+        return None;
     }
-    let first = point(&values[0])?;
-    let third = point(&values[2])?;
-    Ok(Some((third.0 - first.0, third.1 - first.1)))
-}
-
-fn point(value: &Value) -> Result<(f64, f64), SliceError> {
-    let invalid = || SliceError::InvalidInput("invalid downward machine JSON".to_owned());
-    let text = value.as_str().ok_or_else(invalid)?;
-    let (x, y) = text.split_once('x').ok_or_else(invalid)?;
-    let x = x.parse::<f64>().map_err(|_| invalid())?;
-    let y = y.parse::<f64>().map_err(|_| invalid())?;
-    Ok((x, y))
-}
-
-fn number(value: &Value) -> Option<f64> {
-    value
-        .as_f64()
-        .or_else(|| value.as_str().and_then(|value| value.parse().ok()))
+    let first = points[0];
+    let third = points[2];
+    Some(([first.x, first.y], [third.x, third.y]))
 }
 
 pub fn compatible_downward_machines(
@@ -110,7 +150,7 @@ pub(crate) fn check_project(
     let Some((machines, report)) = check else {
         return;
     };
-    let sizes = project.imported_plate_sizes(selection);
+    let sizes = plate_sizes(project, selection);
     let wrapping_enabled = project.settings().process.gcode.enable_wrapping_detection.0;
     report.extend(
         machines
@@ -122,6 +162,41 @@ pub(crate) fn check_project(
             })
             .map(|machine| machine.name.clone()),
     );
+}
+
+/// `plate_obj_size_infos[index].obj_bbox.size()` (`OrcaSlicer.cpp:4414-4713`,
+/// `:4823-4894`): every saved plate contributes; a printable wipe tower is
+/// merged with its brim into the plate bounding box before sizing.
+fn plate_sizes(project: &crate::Project, selection: Option<u32>) -> Vec<[f64; 3]> {
+    let selected = selection.and_then(|id| project.plates().iter().find(|plate| plate.id() == id));
+    let object_bounds: Vec<_> = project
+        .plates()
+        .iter()
+        .map(|plate| project.imported_plate_bbox(plate, selected))
+        .collect();
+    let (width, depth) = crate::project::plate_dimensions(project.settings());
+    let height = project.settings().printer.remaining.printable_height.0 as i32;
+    let bounds = match crate::plater::cli_shrink_tower_bounds(
+        project.copy_for_slice(),
+        [width, depth, height],
+        &object_bounds,
+        false,
+    ) {
+        Ok((_, towers)) => object_bounds
+            .into_iter()
+            .zip(towers)
+            .map(|(objects, tower)| tower.or(objects))
+            .collect::<Vec<_>>(),
+        Err(_) => object_bounds,
+    };
+    bounds
+        .into_iter()
+        .map(|bounds| {
+            bounds.map_or([0.0; 3], |(min, max)| {
+                [max[0] - min[0], max[1] - min[1], max[2] - min[2]]
+            })
+        })
+        .collect()
 }
 
 fn fits(size: [f64; 3], machine: &DownwardMachine, wrapping_enabled: bool) -> bool {
