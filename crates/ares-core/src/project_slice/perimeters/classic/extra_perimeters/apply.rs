@@ -36,7 +36,7 @@ pub(in crate::project_slice::perimeters::classic) fn context<'a>(
     {
         return None;
     }
-    traversal.lower_slices(index)?;
+    record.lower_layer_index?;
     let options = &prepared
         .predecessor
         .resolved
