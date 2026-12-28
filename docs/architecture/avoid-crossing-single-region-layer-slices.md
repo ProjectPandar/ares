@@ -2,19 +2,20 @@
 
 ## Upstream boundary
 
-`PrintObjectSlice.cpp:1458-1507` builds `Layer::lslices` from the layer's
-region slices. A single-region layer keeps its region slices as the ordered
-`ExPolygon` list (`PrintObjectSlice.cpp:1463-1466`,
-`Layer.cpp:56-84::make_slices`); multi-region layers unite the region paths
-with `union_safety_offset_ex` (`PrintObjectSlice.cpp:1490-1507`,
-`Layer.cpp:62-67`). `AvoidCrossingPerimeters.cpp:1099-1134::get_boundary`
+`PrintObjectSlice.cpp:1463-1502` keeps a single-region layer's region
+slices; `PrintObjectSlice.cpp:1557-1558` then calls
+`Layer::make_slices` (`Layer.cpp:56-84`). A single-region layer takes the
+ordered `ExPolygon` list directly (`Layer.cpp:59-61`), while multi-region
+layers unite the region paths with `union_safety_offset_ex`
+(`Layer.cpp:62-67`). `AvoidCrossingPerimeters.cpp:1122-1127::get_boundary`
 passes `layer.lslices` directly to `inner_offset` and only unites the
 offset results afterwards.
 
 The slice can contain a tiny hole touching its contour, for example after
-modifier partitioning and `closing_ex` on a sloped model surface. In the
-single-region path that hole survives in `Layer::lslices`; Ares's
-`inner_offset` (`AvoidCrossingPerimeters.cpp:1014-1098`) then removes holes
+modifier partitioning and `closing_ex` (`PrintObjectSlice.cpp:540-541`) on
+a sloped model surface. In the single-region path that hole survives in
+`Layer::lslices`; Ares's `inner_offset`
+(`AvoidCrossingPerimeters.cpp:1013-1116`) then removes holes
 that collapse under the `scale_(0.1f)` probe before the variable inward
 offset. A boolean union of the already-built `lslices` is not part of this
 upstream path: it turns a boundary-touching hole into an open notch and
