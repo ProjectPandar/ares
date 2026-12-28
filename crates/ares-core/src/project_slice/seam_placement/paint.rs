@@ -18,7 +18,9 @@ use super::{
 };
 
 pub(super) use samples::OVERSAMPLING;
-pub(in crate::project_slice) use samples::paint_candidates;
+pub(in crate::project_slice) use samples::{
+    PaintCandidates, paint_candidates, select_central_enforcer,
+};
 
 fn painted_volumes(object: &ProjectObject) -> impl Iterator<Item = &ProjectVolume> {
     object.volumes().iter().filter(|volume| {

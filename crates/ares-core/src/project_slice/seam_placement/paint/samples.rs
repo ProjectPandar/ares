@@ -13,6 +13,14 @@ use super::{
 };
 
 pub(in crate::project_slice::seam_placement) const OVERSAMPLING: f32 = 0.2;
+const SHARP_ANGLE_THRESHOLD: f32 = 55.0 * std::f32::consts::PI / 180.0;
+
+pub(in crate::project_slice) struct PaintCandidates {
+    pub(in crate::project_slice) points: Vec<SeamCandidate>,
+    pub(in crate::project_slice) ends: ExactPaintEnds,
+    pub(in crate::project_slice) interval_middles: Vec<(SeamCandidatePosition, f64)>,
+    pub(in crate::project_slice) some_point_enforced: bool,
+}
 
 pub(in crate::project_slice) fn paint_candidates(
     paint: &SeamPaint,
@@ -20,7 +28,7 @@ pub(in crate::project_slice) fn paint_candidates(
     xy: &[[f64; 2]],
     width: f32,
     normalize_full_paint: bool,
-) -> Result<(Vec<SeamCandidate>, ExactPaintEnds), SliceError> {
+) -> Result<PaintCandidates, SliceError> {
     let loop_arc = ArcLoop::new(xy, vertices[0].position.z);
     let length = loop_arc.length();
     let green = loop_arc.intervals(width, &paint.enforcers.contour);
@@ -63,6 +71,21 @@ pub(in crate::project_slice) fn paint_candidates(
         }
     }
     marks.truncate(kept);
+    let interval_middles = green
+        .iter()
+        .map(|range| {
+            let middle = (0.5 * (range.begin + range.end)) % length;
+            let point = loop_arc.point_at(middle);
+            (
+                SeamCandidatePosition {
+                    x: point.x,
+                    y: point.y,
+                    z: point.z,
+                },
+                range.end - range.begin,
+            )
+        })
+        .collect::<Vec<_>>();
 
     let classify = |point, at| {
         if includes(&red, at, length) && paint.blockers.near(point, width) {
@@ -114,8 +137,15 @@ pub(in crate::project_slice) fn paint_candidates(
             });
         }
     }
-    select_center(&mut points, &loop_arc, &green);
-    Ok((points, ends))
+    let some_point_enforced = points
+        .iter()
+        .any(|point| point.paint == PaintState::Enforced);
+    Ok(PaintCandidates {
+        points,
+        ends,
+        interval_middles,
+        some_point_enforced,
+    })
 }
 
 /// SeamPlacer.cpp:557–595: prove complete paint coverage before sampling.
@@ -223,55 +253,95 @@ fn oversample(paint: &SeamPaint, start: Vec3, length: f32, mut emit: impl FnMut(
     }
 }
 
-fn select_center(points: &mut [SeamCandidate], loop_arc: &ArcLoop<'_>, green: &[Interval]) {
-    let count = points.len();
-    let mut longest = (0, 0);
+/// Mark the middle candidate of the longest enforced patch (or its
+/// middle sharp-angle candidate) as central enforcer, preferring the
+/// middle of the longest exact paint range when one is present
+/// (`SeamPlacer.cpp:896-958`).
+pub(in crate::project_slice) fn select_central_enforcer(
+    candidates: &mut [SeamCandidate],
+    interval_middles: &[(SeamCandidatePosition, f64)],
+) {
+    let count = candidates.len();
+    if count == 0 {
+        return;
+    }
+    let enforced_at = |idx: usize| candidates[idx].paint == PaintState::Enforced;
+    let mut patches: Vec<usize> = Vec::new();
     for i in 0..count {
-        let start = (i + 1) % count;
-        if points[i].paint == PaintState::Enforced || points[start].paint != PaintState::Enforced {
-            continue;
-        }
-        let len = (0..count)
-            .take_while(|offset| points[(start + offset) % count].paint == PaintState::Enforced)
-            .count();
-        if len > longest.1 {
-            longest = (start, len);
+        let next = (i + 1) % count;
+        if enforced_at(i) != enforced_at(next) {
+            patches.push(next);
         }
     }
-    let (start, len) = longest;
-    if len == 0 {
+    // Empty means the whole perimeter is enforced (or none is): no
+    // patch boundary exists and nothing is selected.
+    if patches.is_empty() {
         return;
     }
-    let patch = (0..len).map(|offset| (start + offset) % count);
-    let sharp = patch
-        .clone()
-        .filter(|&i| points[i].local_ccw_angle.abs() > 55.0 * std::f32::consts::PI / 180.0)
-        .collect::<Vec<_>>();
-    if !sharp.is_empty() {
-        points[sharp[sharp.len() / 2]].central_enforcer = true;
+    // A first transition into a non-enforced point marks a patch
+    // end; rotate it to the end so patches start enforced.
+    let start_on_second = !enforced_at(patches[0]);
+    if start_on_second {
+        let first = patches[0];
+        patches.push(first);
+    }
+    let patch_len = |start: usize, end: usize| {
+        if end < start {
+            count - (start - end)
+        } else {
+            end - start
+        }
+    };
+    let mut longest_patch = (0_usize, 0_usize);
+    let mut patch_idx = if start_on_second { 1 } else { 0 };
+    while patch_idx + 1 < patches.len() {
+        let current = (patches[patch_idx], patches[patch_idx + 1]);
+        if patch_len(current.0, current.1) > patch_len(longest_patch.0, longest_patch.1) {
+            longest_patch = current;
+        }
+        patch_idx += 2;
+    }
+    let mut viable: Vec<usize> = Vec::new();
+    let mut sharp: Vec<usize> = Vec::new();
+    let mut idx = longest_patch.0;
+    while idx != longest_patch.1 {
+        viable.push(idx);
+        if candidates[idx].local_ccw_angle.abs() > SHARP_ANGLE_THRESHOLD {
+            sharp.push(idx);
+        }
+        idx = (idx + 1) % count;
+    }
+    if viable.is_empty() {
         return;
     }
-    let middles = green
-        .iter()
-        .map(|range| {
-            (
-                loop_arc.point_at((0.5 * (range.begin + range.end)) % loop_arc.length()),
-                range.end - range.begin,
-            )
-        })
-        .collect::<Vec<_>>();
-    let mut central = (start + len / 2) % count;
-    let mut longest = -1.0;
-    for i in patch {
-        let position = as_vec(points[i].position);
-        for &(middle, length) in &middles {
-            if length > longest && f64::from((position - middle).norm()) <= TOLERANCE {
-                central = i;
+    let central = if sharp.is_empty() {
+        let mut central = viable[viable.len() / 2];
+        let mut longest = -1.0_f64;
+        for &idx in &viable {
+            let position = as_vec(candidates[idx].position);
+            if let Some(length) = best_middle(position, interval_middles, longest) {
+                central = idx;
                 longest = length;
             }
         }
-    }
-    points[central].central_enforcer = true;
+        central
+    } else {
+        sharp[sharp.len() / 2]
+    };
+    candidates[central].central_enforcer = true;
+}
+fn best_middle(
+    position: Vec3,
+    interval_middles: &[(SeamCandidatePosition, f64)],
+    longest: f64,
+) -> Option<f64> {
+    interval_middles
+        .iter()
+        .filter(|&&(middle, length)| {
+            length > longest && f64::from((position - as_vec(middle)).norm()) <= TOLERANCE
+        })
+        .map(|&(_, length)| length)
+        .max_by(f64::total_cmp)
 }
 
 fn as_vec(point: SeamCandidatePosition) -> Vec3 {

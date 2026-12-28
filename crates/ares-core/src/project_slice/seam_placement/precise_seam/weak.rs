@@ -26,8 +26,6 @@ use super::{
 
 /// `SeamPlacer.hpp:150` — enforced-edge subdivision step (mm).
 const ENFORCER_OVERSAMPLING_MM: f64 = 0.2;
-/// `SeamPlacer.hpp:141` — sharp-angle threshold for central picks.
-const SHARP_ANGLE_THRESHOLD: f32 = 55.0 * std::f32::consts::PI / 180.0;
 
 /// One weak zone on a perimeter (`PreciseSeam.hpp:143-154`).
 /// Positions are source-perimeter provenance for preparation only.

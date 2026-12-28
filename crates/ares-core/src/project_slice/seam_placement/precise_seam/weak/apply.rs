@@ -4,7 +4,7 @@ use crate::{
 };
 
 use super::super::PreciseSeamWarnings;
-use super::{SHARP_ANGLE_THRESHOLD, WeakModifierSegment};
+use super::WeakModifierSegment;
 
 /// Retype the candidates inside each zone in application order
 /// (`PreciseSeam.cpp:968-1026`). Boundary lookup compares unscaled
@@ -14,16 +14,20 @@ pub(super) fn apply_weak_modifiers_to_perimeter(
     candidates: &mut [SeamCandidate],
     scale: CoordinateScale,
     warnings: &PreciseSeamWarnings,
-) {
+) -> bool {
     if candidates.is_empty() {
-        return;
+        return false;
     }
+    let mut enforced = false;
     let z = candidates[0].position.z;
     let count = candidates.len();
     for segment in segments {
         if segment.whole_perimeter {
             for candidate in candidates.iter_mut() {
                 candidate.paint = segment.paint;
+            }
+            if segment.paint == PaintState::Enforced {
+                enforced = true;
             }
             continue;
         }
@@ -41,23 +45,25 @@ pub(super) fn apply_weak_modifiers_to_perimeter(
             }
             idx = (idx + 1) % count;
         }
+        if segment.paint == PaintState::Enforced {
+            enforced = true;
+        }
     }
     let Some(last_whole) = segments
         .iter()
         .rev()
         .find(|segment| segment.whole_perimeter)
     else {
-        return;
+        return enforced;
     };
-    if last_whole.paint != PaintState::Blocked {
-        return;
-    }
-    if candidates
-        .iter()
-        .all(|candidate| candidate.paint == PaintState::Blocked)
+    if last_whole.paint == PaintState::Blocked
+        && candidates
+            .iter()
+            .all(|candidate| candidate.paint == PaintState::Blocked)
     {
         warnings.mark_fully_blocked(last_whole.modifier);
     }
+    enforced
 }
 
 fn find_candidate(
@@ -75,92 +81,16 @@ fn find_candidate(
     })
 }
 
-/// Clear paint centrals, retype the zones, and reselect the
-/// central enforcer over the final typing
-/// (`SeamPlacer.cpp:882-962`).
+/// Retype the zones in application order
+/// (`SeamPlacer.cpp:882-958`); central selection runs once afterwards.
 pub(in crate::project_slice) fn apply_weak_zones(
     segments: &[WeakModifierSegment],
     candidates: &mut [SeamCandidate],
     scale: CoordinateScale,
     warnings: &PreciseSeamWarnings,
-) {
+) -> bool {
     if segments.is_empty() {
-        return;
+        return false;
     }
-    for candidate in candidates.iter_mut() {
-        candidate.central_enforcer = false;
-    }
-    apply_weak_modifiers_to_perimeter(segments, candidates, scale, warnings);
-    if candidates
-        .iter()
-        .any(|candidate| candidate.paint == PaintState::Enforced)
-    {
-        select_central_enforcer(candidates);
-    }
-}
-
-/// Mark the middle candidate of the longest enforced patch (or its
-/// middle sharp-angle candidate) as central enforcer
-/// (`SeamPlacer.cpp:888-962`, without the exact-paint-interval
-/// middle refinement). Callers clear previous central flags first.
-pub(super) fn select_central_enforcer(candidates: &mut [SeamCandidate]) {
-    let count = candidates.len();
-    if count == 0 {
-        return;
-    }
-    let enforced_at = |idx: usize| candidates[idx].paint == PaintState::Enforced;
-    let mut patches: Vec<usize> = Vec::new();
-    for i in 0..count {
-        let next = (i + 1) % count;
-        if enforced_at(i) != enforced_at(next) {
-            patches.push(next);
-        }
-    }
-    // Empty means the whole perimeter is enforced (or none is): no
-    // patch boundary exists and nothing is selected.
-    if patches.is_empty() {
-        return;
-    }
-    // A first transition into a non-enforced point marks a patch
-    // end; rotate it to the end so patches start enforced.
-    let start_on_second = !enforced_at(patches[0]);
-    if start_on_second {
-        let first = patches[0];
-        patches.push(first);
-    }
-    let patch_len = |start: usize, end: usize| {
-        if end < start {
-            count - (start - end)
-        } else {
-            end - start
-        }
-    };
-    let mut longest_patch = (0_usize, 0_usize);
-    let mut patch_idx = if start_on_second { 1 } else { 0 };
-    while patch_idx + 1 < patches.len() {
-        let current = (patches[patch_idx], patches[patch_idx + 1]);
-        if patch_len(current.0, current.1) > patch_len(longest_patch.0, longest_patch.1) {
-            longest_patch = current;
-        }
-        patch_idx += 2;
-    }
-    let mut viable: Vec<usize> = Vec::new();
-    let mut sharp: Vec<usize> = Vec::new();
-    let mut idx = longest_patch.0;
-    while idx != longest_patch.1 {
-        viable.push(idx);
-        if candidates[idx].local_ccw_angle.abs() > SHARP_ANGLE_THRESHOLD {
-            sharp.push(idx);
-        }
-        idx = (idx + 1) % count;
-    }
-    if viable.is_empty() {
-        return;
-    }
-    let central = if sharp.is_empty() {
-        viable[viable.len() / 2]
-    } else {
-        sharp[sharp.len() / 2]
-    };
-    candidates[central].central_enforcer = true;
+    apply_weak_modifiers_to_perimeter(segments, candidates, scale, warnings)
 }

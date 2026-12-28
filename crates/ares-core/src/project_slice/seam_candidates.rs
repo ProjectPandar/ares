@@ -1,5 +1,7 @@
 mod angles;
-use super::seam_placement::paint::{SeamPaint, paint_candidates};
+use super::seam_placement::paint::{
+    PaintCandidates, SeamPaint, paint_candidates, select_central_enforcer,
+};
 use super::seam_placement::precise_seam::{
     PreciseSeamWarnings, StrongModifier, WeakModifier, WeakModifierSegment, apply_weak_zones,
     normalize_precise_polygon, prepare_precise_polygon,
@@ -270,7 +272,8 @@ fn process_polygon(
     // `SeamPlacer.cpp:739-961`: facet paint sampling runs for normal
     // perimeters; a strong precise point only disables full-paint
     // normalization and retypes the resulting candidates below.
-    let exact_paint_ends = if let Some(paint) = paint {
+    let mut interval_middles = Vec::new();
+    let (exact_paint_ends, mut some_point_enforced) = if let Some(paint) = paint {
         let xy = points
             .iter()
             .map(|point| [scale.unscale(point.x()), scale.unscale(point.y())])
@@ -278,7 +281,12 @@ fn process_polygon(
         // `ignore_full_paint` eligibility (`SeamPlacer.cpp:754-755`):
         // full-paint normalization requires !inserted_seam_position
         // && weak_segments.empty().
-        let (samples, exact) = paint_candidates(
+        let PaintCandidates {
+            points: samples,
+            ends: exact,
+            interval_middles: middles,
+            some_point_enforced: enforced,
+        } = paint_candidates(
             paint,
             candidates,
             &xy,
@@ -286,20 +294,24 @@ fn process_polygon(
             precise_point.is_none() && weak_segments.is_empty(),
         )?;
         output.points.extend(samples);
-        Some(exact)
+        interval_middles = middles;
+        (Some(exact), enforced)
     } else {
         output.points.extend(candidates);
-        None
+        (None, false)
     };
     // Weak zones retype candidates after paint sampling
-    // (`SeamPlacer.cpp:882-962`).
+    // (`SeamPlacer.cpp:882-958`).
     if precise_point.is_none() && !weak_segments.is_empty() {
-        apply_weak_zones(
+        some_point_enforced |= apply_weak_zones(
             &weak_segments,
             &mut output.points[start_index..],
             scale,
             warnings,
         );
+    }
+    if some_point_enforced {
+        select_central_enforcer(&mut output.points[start_index..], &interval_middles);
     }
     let precise_seam = precise_point.map(|point| {
         let position = SeamCandidatePosition {
