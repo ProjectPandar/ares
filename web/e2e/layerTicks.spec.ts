@@ -270,7 +270,7 @@ test("a saved filament change shows again, and Delete Filament Change removes it
   await topThumb(page).press("PageDown");
   await expect(topThumb(page)).toHaveAttribute("aria-valuenow", String(layer));
   await topThumb(page).click({ button: "right" });
-  await expect(menuItem(page, "Change Filament")).toHaveCount(0);
+  await expect(menuItem(page, "Change Filament")).toHaveCount(1);
   await menuItem(page, "Delete Filament Change").click();
   expect(await unsliced(page)).toEqual([1, 2]);
 
@@ -316,6 +316,39 @@ test("Change Filament is disabled while the plate prints with both filaments", a
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
   await expect(markers(page)).toHaveCount(0);
+});
+
+test("the add menu has Pause, Custom G-code and Jump to layer", async ({ page }) => {
+  test.setTimeout(600_000);
+  await openProject(page, SOURCE);
+  await action(page, "Slice plate").click();
+  await expect(status(page)).toContainText("Slice complete", { timeout: 300_000 });
+  await page.getByRole("link", { name: "Preview", exact: true }).click();
+  await expect(page.getByTestId("toolpaths-pending")).toHaveCount(0);
+  await topThumb(page).focus();
+  await topThumb(page).click({ button: "right" });
+  for (const name of ["Add Pause", "Add Custom G-code", "Jump to layer"]) {
+    await expect(menuItem(page, name)).toBeVisible();
+  }
+  await menuItem(page, "Jump to layer").click();
+  const jump = page.getByRole("dialog", { name: "Jump to layer", exact: true });
+  await expect(jump).toBeVisible();
+  await expect(jump).toContainText("Please enter the layer number. (1 -");
+  await jump.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(jump).toHaveCount(0);
+  await topThumb(page).click({ button: "right" });
+  await menuItem(page, "Add Custom G-code").click();
+  const custom = page.getByRole("dialog", { name: "Custom G-code", exact: true });
+  await expect(custom).toContainText("Enter Custom G-code used on current layer:");
+  await expect(custom.getByRole("button", { name: "OK", exact: true })).toBeDisabled();
+  await custom.getByRole("textbox").fill("M400");
+  await custom.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(custom).toHaveCount(0);
+  await expect(page.getByRole("img", { name: /^Custom at layer \d+$/ })).toBeVisible();
+  await page.keyboard.press("Shift+G");
+  await expect(page.getByRole("dialog", { name: "Jump to layer", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Jump to layer", exact: true })).toHaveCount(0);
 });
 
 test("ticks loaded from a project show at their layers with their labels", async ({ page }) => {
