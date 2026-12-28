@@ -3,14 +3,23 @@
 //! decides whether the planned prime tower is printed. A printed tower makes all copies
 //! of the object share their layers.
 
-use std::io::{Cursor, Read, Write};
+use std::{
+    ffi::OsString,
+    fs,
+    io::{Cursor, Read, Write},
+    path::Path,
+};
 
 use ares_core::GenerationMetadata;
 use serde_json::json;
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
+use super::cli_no_check::{inventory, run};
 use super::tool_change_override_wiping::patch_project;
-use crate::{OrcaRunner, runner::native_api_cli::NativeCase};
+use crate::{
+    OrcaRunner, artifacts, native_environment, native_wall_clock::result_comparison_bytes,
+    runner::native_api_cli::NativeCase,
+};
 
 const TOOL_CHANGE: &str = concat!(
     "<custom_gcodes_per_layer><plate><plate_info id=\"1\"/>",
@@ -109,4 +118,50 @@ fn compare(project: &[u8], label: &str, inspect: impl FnOnce(&str)) {
     let case = NativeCase::slice(&runner, project, &format!("by-object-tower-{label}-"));
     inspect(&case.native);
     case.compare(GenerationMetadata::deterministic(2026, 12, 29, 0, 0, 0));
+}
+
+#[test]
+fn by_object_planned_tower_on_object_conflict_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        native_environment::skipped("CLI path conflict Native unavailable");
+        return;
+    };
+    let project = patch_project(
+        "tests/parity/by-object-prime-tower/tower-on-object.3mf",
+        &[
+            ("print_sequence", json!("by object")),
+            ("enable_prime_tower", json!("1")),
+            ("wipe_tower_x", json!(["105.0"])),
+            ("wipe_tower_y", json!(["107.0"])),
+        ],
+        None,
+    );
+    let root = tempfile::Builder::new()
+        .prefix("by-object-tower-on-object-")
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let input = root.join("tower-on-object.3mf");
+    fs::write(&input, &project).unwrap();
+    let mut argv: Vec<OsString> = ["--debug", "2", "--outputdir", "out", "--slice", "0"]
+        .into_iter()
+        .map(OsString::from)
+        .collect();
+    argv.push(input.into_os_string());
+    let native = run(runner.bin(), &root, "native", &argv);
+    let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
+    let native_cwd = root.join("native/cwd");
+    let ares_cwd = root.join("ares/cwd");
+    let native_report = fs::read(native_cwd.join("out/result.json")).unwrap();
+    assert_eq!(native.status.code(), Some(155), "{root:?}");
+    assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
+    assert_eq!(ares.stdout, native.stdout, "{root:?}");
+    assert_eq!(ares.stderr, native.stderr, "{root:?}");
+    assert_eq!(inventory(&ares_cwd), inventory(&native_cwd), "{root:?}");
+    let ares_report = fs::read(ares_cwd.join("out/result.json")).unwrap();
+    assert_eq!(
+        result_comparison_bytes(&ares_report),
+        result_comparison_bytes(&native_report),
+        "complete report differs: {root:?}"
+    );
 }
