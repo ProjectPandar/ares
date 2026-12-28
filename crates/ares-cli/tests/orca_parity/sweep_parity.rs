@@ -30,8 +30,19 @@ mod cli_preset_downward_routes;
 #[path = "sweep_parity/cli_preset_flush_table.rs"]
 mod cli_preset_flush_table;
 
+#[path = "sweep_parity/adaptive_pa_loop_tags.rs"]
+mod adaptive_pa_loop_tags;
+
+#[path = "sweep_parity/gyroid_arc_rounding.rs"]
+mod gyroid_arc_rounding;
+
+#[path = "sweep_parity/hilbert_scaled_bounds.rs"]
+mod hilbert_scaled_bounds;
+
 #[path = "sweep_parity/large_models.rs"]
 mod large_models;
+#[path = "sweep_parity/witness.rs"]
+mod witness;
 
 #[path = "sweep_parity/a1_timelapse_toolchange.rs"]
 mod a1_timelapse_toolchange;

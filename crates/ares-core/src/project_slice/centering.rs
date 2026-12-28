@@ -7,6 +7,7 @@ use crate::{
 
 use super::belt::BeltSlice;
 mod rotation;
+pub(in crate::project_slice) use rotation::rotation_diff_z;
 
 pub(super) fn center(
     source: &ProjectObject,

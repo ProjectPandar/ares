@@ -5,7 +5,7 @@
 // columns flipped to the maximum-trace candidate); Geometry.cpp:754-780 z-diff.
 use crate::Transform3d;
 
-pub(super) fn rotation_diff_z(from: Transform3d, to: Transform3d) -> f64 {
+pub(in crate::project_slice) fn rotation_diff_z(from: Transform3d, to: Transform3d) -> f64 {
     let from = crate::plater::transformation::rotation(from);
     let to = crate::plater::transformation::rotation(to);
     let axis = |angle: f64, index: usize| {
