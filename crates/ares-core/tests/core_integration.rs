@@ -63,6 +63,8 @@ mod gcode_thumbnail_images;
 mod gcode_thumbnail_render;
 #[path = "installed_printers.rs"]
 mod installed_printers;
+#[path = "instance_bounds_cache.rs"]
+mod instance_bounds_cache;
 #[path = "k2_legacy_alias.rs"]
 mod k2_legacy_alias;
 #[path = "lay_on_face.rs"]
