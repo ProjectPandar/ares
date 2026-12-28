@@ -155,7 +155,7 @@ pub(super) fn resolve_filament_indices(
                 .ok()
                 .and_then(|id| id.checked_sub(1))
                 .filter(|&index| index < count)
-                .ok_or_else(|| invalid("filament_map"))?;
+                .unwrap_or(0);
             let variant = filament_variant(
                 source,
                 (physical_index, logical_index),
