@@ -24,43 +24,75 @@ pub(crate) struct Member {
 
 pub(crate) fn read_members(path: &Path) -> Vec<Member> {
     let archive = fs::read(path).unwrap();
-    let mut zip = ZipArchive::new(Cursor::new(&archive)).unwrap();
-    // ZipArchive indexes by name and would silently collapse duplicates.
-    let mut next_central = zip.central_directory_start() as usize;
-    let members = (0..zip.len())
-        .map(|index| {
-            let mut entry = zip.by_index(index).unwrap();
-            let mut bytes = Vec::new();
-            entry.read_to_end(&mut bytes).unwrap();
-            let central = entry.central_header_start() as usize;
-            assert_eq!(central, next_central, "ZIP member omitted or out of order");
-            next_central = central
-                + 46
-                + [28, 30, 32]
-                    .into_iter()
-                    .map(|offset| {
-                        usize::from(u16::from_le_bytes(
-                            archive[central + offset..central + offset + 2]
-                                .try_into()
-                                .unwrap(),
-                        ))
-                    })
-                    .sum::<usize>();
-            let local = entry.header_start() as usize;
-            Member {
-                name: entry.name().to_owned(),
-                compression: entry.compression(),
-                central_header: archive[central + 4..central + 12].try_into().unwrap(),
-                local_header: archive[local + 4..local + 10].try_into().unwrap(),
-                attributes: archive[central + 34..central + 42].try_into().unwrap(),
-                extra: entry.extra_data().unwrap_or_default().to_vec(),
-                comment: entry.comment().to_owned(),
-                bytes,
-            }
-        })
-        .collect();
+    let eocd = archive
+        .windows(4)
+        .rposition(|window| window == b"PK\x05\x06")
+        .expect("ZIP end of central directory");
+    let count = usize::from(u16::from_le_bytes(
+        archive[eocd + 10..eocd + 12].try_into().unwrap(),
+    ));
+    let mut central =
+        u32::from_le_bytes(archive[eocd + 16..eocd + 20].try_into().unwrap()) as usize;
+    let mut stream = Cursor::new(archive.as_slice());
+    let mut members = Vec::with_capacity(count);
+    for _ in 0..count {
+        assert_eq!(&archive[central..central + 4], b"PK\x01\x02");
+        let method = CompressionMethod::from_u16(u16::from_le_bytes(
+            archive[central + 10..central + 12].try_into().unwrap(),
+        ));
+        let name_len = usize::from(u16::from_le_bytes(
+            archive[central + 28..central + 30].try_into().unwrap(),
+        ));
+        let extra_len = usize::from(u16::from_le_bytes(
+            archive[central + 30..central + 32].try_into().unwrap(),
+        ));
+        let comment_len = usize::from(u16::from_le_bytes(
+            archive[central + 32..central + 34].try_into().unwrap(),
+        ));
+        let local_offset =
+            u32::from_le_bytes(archive[central + 42..central + 46].try_into().unwrap()) as usize;
+        let name =
+            String::from_utf8(archive[central + 46..central + 46 + name_len].to_vec()).unwrap();
+        let extra_start = central + 46 + name_len;
+        let comment_start = extra_start + extra_len;
+        let comment =
+            String::from_utf8(archive[comment_start..comment_start + comment_len].to_vec())
+                .unwrap();
+        let local = local_offset;
+        assert_eq!(&archive[local..local + 4], b"PK\x03\x04");
+        let local_name_len = usize::from(u16::from_le_bytes(
+            archive[local + 26..local + 28].try_into().unwrap(),
+        ));
+        assert_eq!(
+            &archive[local + 30..local + 30 + local_name_len],
+            name.as_bytes()
+        );
+        let mut entry = zip::read::read_zipfile_from_stream(&mut stream)
+            .unwrap()
+            .expect("local ZIP member");
+        assert_eq!(entry.name_raw(), name.as_bytes());
+        assert_eq!(entry.compression(), method);
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).unwrap();
+        members.push(Member {
+            name,
+            compression: method,
+            central_header: archive[central + 4..central + 12].try_into().unwrap(),
+            local_header: archive[local + 4..local + 10].try_into().unwrap(),
+            attributes: archive[central + 34..central + 42].try_into().unwrap(),
+            extra: archive[extra_start..extra_start + extra_len].to_vec(),
+            comment,
+            bytes,
+        });
+        central += 46 + name_len + extra_len + comment_len;
+    }
     assert!(
-        !archive[next_central..].starts_with(b"PK\x01\x02"),
+        zip::read::read_zipfile_from_stream(&mut stream)
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        !archive[central..].starts_with(b"PK\x01\x02"),
         "ZIP member omitted at the end of the central directory"
     );
     members
