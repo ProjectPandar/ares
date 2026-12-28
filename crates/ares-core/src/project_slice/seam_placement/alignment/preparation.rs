@@ -189,7 +189,7 @@ fn layer_regions<'a>(
                     IslandPrintEntity::Perimeter(collection) => Some(collection),
                     IslandPrintEntity::Fill(_)
                     | IslandPrintEntity::FillCollection(_)
-                    | IslandPrintEntity::Thin(_) => None,
+                    | IslandPrintEntity::Thin { .. } => None,
                 })
                 .zip(&island.perimeter_regions)
         })

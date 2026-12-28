@@ -187,7 +187,7 @@ fn entity_kind(entity: &IslandPrintEntity) -> (ExtrusionRole, bool, bool) {
             let usage = fill_collection_usage(collection);
             return (usage.role, usage.has_infill, usage.has_solid_infill);
         }
-        IslandPrintEntity::Thin(entity) => gap_role(entity),
+        IslandPrintEntity::Thin { simplified, .. } => gap_role(simplified),
         IslandPrintEntity::Perimeter(_) => unreachable!("wall dispatch uses collection roles"),
     };
     (role, role.is_infill(), role.is_solid_infill())
