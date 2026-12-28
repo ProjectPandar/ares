@@ -29,7 +29,7 @@ struct Owner<'a> {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct MeshResources {
+pub(crate) struct MeshResources {
     objects: Vec<Vec<Slot>>,
 }
 
