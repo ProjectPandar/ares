@@ -14,8 +14,8 @@ use ares_core::GenerationMetadata;
 use serde_json::json;
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
-use super::cli_no_check::{inventory, run};
 use super::tool_change_override_wiping::patch_project;
+use crate::case_support::cli_no_check::{inventory, run};
 use crate::{
     OrcaRunner, artifacts, native_environment, native_wall_clock::result_comparison_bytes,
     runner::native_api_cli::NativeCase,
