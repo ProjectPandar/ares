@@ -27,6 +27,7 @@ pub(crate) struct BrimPlan {
     pub(crate) instance_areas: Vec<InstanceArea>,
     pub(crate) paths: Vec<Vec<Point>>,
     pub(crate) covered_hull: Vec<Point>,
+    pub(crate) filament_id: usize,
     pub(crate) width: f32,
     pub(crate) spacing: f32,
     pub(crate) height: f32,

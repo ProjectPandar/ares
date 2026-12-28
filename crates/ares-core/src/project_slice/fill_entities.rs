@@ -132,22 +132,25 @@ fn prepare_object_layers<const FINISH: bool>(
     else {
         unreachable!("fill object retains its resolved configuration");
     };
-    // Fill.cpp:1224/1237 -> PrintObject::bounding_box, once per object.
-    // Grid multiline reads this box; other generators keep their adapters.
-    let grid_bounds = resolved
-        .all_regions
-        .iter()
-        .any(|region| {
-            region.sparse_infill_pattern == crate::ProcessInfillPattern::Grid
-                && region.fill_multiline.0 > 1
-        })
-        .then(|| {
-            object_bounds::object(
-                &traversal.project.objects()[plan.source_object_index],
-                resolved.print_objects[plan.transform_index].transform,
-                traversal.scale,
-            )
-        });
+    // Fill.cpp:1224/1237, 1792/1805 -> PrintObject::bounding_box, once per object.
+    // Grid multiline and zag ironing read this box; other generators keep their adapters.
+    let any_ironing = FINISH
+        && resolved
+            .all_regions
+            .iter()
+            .any(|region| region.ironing_type != crate::ProcessIroningType::NoIroning);
+    let needs_grid = resolved.all_regions.iter().any(|region| {
+        region.sparse_infill_pattern == crate::ProcessInfillPattern::Grid
+            && region.fill_multiline.0 > 1
+    });
+    let object_bounds = (needs_grid || any_ironing).then(|| {
+        object_bounds::object(
+            &traversal.project.objects()[plan.source_object_index],
+            resolved.print_objects[plan.transform_index].transform,
+            traversal.scale,
+        )
+    });
+    let grid_bounds = if needs_grid { object_bounds } else { None };
     // `prepare_lightning_infill_data` — reuse the generator built
     // in `bridge_over_infill` on the expanded surfaces
     // (`PrintObject.cpp:2711` builds it once, `make_fills` reuses).
@@ -173,24 +176,23 @@ fn prepare_object_layers<const FINISH: bool>(
                 grid_bounds,
             ),
         )?;
-        if FINISH {
+        if any_ironing {
             finish::layer(
                 &mut output,
                 external,
                 (object_index, layer_index),
                 prelude,
-                &resolved.object,
+                (
+                    &resolved.object,
+                    object_bounds.expect("ironing computes object bounds"),
+                ),
             )?;
         }
         Ok(output)
     };
     let lightning_ref = lightning_generator.map(std::sync::Arc::as_ref);
-    let any_ironing = FINISH
-        && resolved
-            .all_regions
-            .iter()
-            .any(|region| region.ironing_type != crate::ProcessIroningType::NoIroning);
     if !uses_random_rotate_template && any_ironing {
+        let ironing_bounds = object_bounds.expect("ironing computes object bounds");
         let layer_count = plan.layers.len();
         let mut combined = crate::parallel::par_range_map_try(2 * layer_count, cancel, |task| {
             if task < layer_count {
@@ -210,7 +212,7 @@ fn prepare_object_layers<const FINISH: bool>(
                     external,
                     (object_index, task - layer_count),
                     prelude,
-                    &resolved.object,
+                    (&resolved.object, ironing_bounds),
                 )
             }
         })?;
