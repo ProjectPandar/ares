@@ -85,7 +85,7 @@ fn compare_route(native_bin: &Path, root: &Path, fixture: &Path, plural: bool, a
         } else {
             command.arg("--export-stl");
         }
-        let output = command.arg("../input.3mf").output().unwrap();
+        let output = crate::runner::native_command::output(command.arg("../input.3mf"));
         (cwd, output)
     };
     let (native_cwd, native) = run("native", native_bin);
@@ -138,26 +138,26 @@ fn compare_route(native_bin: &Path, root: &Path, fixture: &Path, plural: bool, a
     }
 }
 
-fn normalize_log(cwd: &Path, log: &str) -> String {
-    let temp = cwd.join("tmp");
+fn normalize_log(_cwd: &Path, log: &str) -> String {
     let mut normalized = log.to_owned();
     if let Some((prefix, rest)) = normalized.split_once("load_from_json: parse ")
         && let Some((path, suffix)) = rest.split_once(" got a nlohmann::detail::parse_error")
     {
         let path = Path::new(path);
-        let relative = path
-            .strip_prefix(&temp)
-            .expect("parse path is under the run-local TMPDIR");
-        let components: Vec<_> = relative.components().collect();
-        assert_eq!(components.len(), 5, "unexpected temp path shape: {path:?}");
-        assert!(
-            components[0]
-                .as_os_str()
-                .to_string_lossy()
-                .starts_with("orcaslicer_")
-        );
-        assert_eq!(components[1].as_os_str(), "orcaslicer_model");
-        assert_eq!(components[4].as_os_str(), "_temp_3.config");
+        let components: Vec<_> = path.components().collect();
+        let start = components
+            .iter()
+            .position(|component| {
+                component
+                    .as_os_str()
+                    .to_string_lossy()
+                    .starts_with("orcaslicer_")
+            })
+            .expect("parse path has a run-local temp directory");
+        let relative = &components[start..];
+        assert_eq!(relative.len(), 5, "unexpected temp path shape: {path:?}");
+        assert_eq!(relative[1].as_os_str(), "orcaslicer_model");
+        assert_eq!(relative[4].as_os_str(), "_temp_3.config");
         normalized = format!(
             "{prefix}load_from_json: parse <RUN-LOCAL>/orcaslicer_model/<RUN>/_temp_3.config got a nlohmann::detail::parse_error{suffix}"
         );

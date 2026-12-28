@@ -64,7 +64,7 @@ fn compare_route(native_bin: &Path, root: &Path, fixture: &Path, plural: bool, a
         } else {
             command.arg("--export-stl");
         }
-        let output = command.arg("../input.3mf").output().unwrap();
+        let output = crate::runner::native_command::output(command.arg("../input.3mf"));
         (cwd, output)
     };
     let (native_cwd, native) = run("native", native_bin);

@@ -59,20 +59,20 @@ fn build_saved_project(native_bin: &Path, root: &Path, structure: &str) -> OsStr
         prism.into_os_string(),
         cube.into_os_string(),
     ]);
-    let status = Command::new(native_bin)
-        .current_dir(root)
-        .args(&argv)
-        .status()
-        .unwrap();
+    let status = crate::runner::native_command::output(
+        Command::new(native_bin).current_dir(root).args(&argv),
+    )
+    .status;
     assert_eq!(status.code(), Some(0), "export raw.3mf at {root:?}");
     let saved = root.join("saved.3mf");
-    let status = Command::new(native_bin)
-        .current_dir(root)
-        .args(["--arrange", "0", "--export-3mf"])
-        .arg(&saved)
-        .arg(&raw)
-        .status()
-        .unwrap();
+    let status = crate::runner::native_command::output(
+        Command::new(native_bin)
+            .current_dir(root)
+            .args(["--arrange", "0", "--export-3mf"])
+            .arg(&saved)
+            .arg(&raw),
+    )
+    .status;
     assert_eq!(status.code(), Some(0), "export saved.3mf at {root:?}");
     saved.into_os_string()
 }
@@ -140,12 +140,12 @@ fn compare_export_3mf(structure: &str, flag: &str, aligned: bool) {
         let dir = root.join(name);
         let out = dir.join("out");
         fs::create_dir_all(&out).unwrap();
-        let output = Command::new(runner.bin())
-            .current_dir(&dir)
-            .args(["--arrange", "0", "--slice", "1", "--outputdir", "out"])
-            .arg(archive)
-            .output()
-            .unwrap();
+        let output = crate::runner::native_command::output(
+            Command::new(runner.bin())
+                .current_dir(&dir)
+                .args(["--arrange", "0", "--slice", "1", "--outputdir", "out"])
+                .arg(archive),
+        );
         assert_eq!(output.status.code(), Some(0), "{dir:?}");
         fs::read(out.join("plate_1.gcode")).unwrap()
     };

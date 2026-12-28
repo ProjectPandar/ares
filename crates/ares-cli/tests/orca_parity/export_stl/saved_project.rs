@@ -226,11 +226,11 @@ fn compare_export(runner: &OrcaRunner, args: &[&str], payload: &str, repair: boo
         if repair {
             command.arg("--repair");
         }
-        let output = command
-            .args(args)
-            .args(["--outputdir", "out", "../saved.3mf"])
-            .output()
-            .unwrap();
+        let output = crate::runner::native_command::output(command.args(args).args([
+            "--outputdir",
+            "out",
+            "../saved.3mf",
+        ]));
         fs::write(dir.with_extension("stdout"), output.stdout).unwrap();
         fs::write(dir.with_extension("stderr"), &output.stderr).unwrap();
         assert_eq!(

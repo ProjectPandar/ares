@@ -140,13 +140,13 @@ fn cli_slice_zero_printable_zero_twice_reports_unrotated_empty_volume_like_nativ
         fs::create_dir_all(dir.join("out")).unwrap();
         write_native_presets(&dir);
         fs::write(dir.join("printable.3mf"), &input).unwrap();
-        let output = Command::new(bin)
-            .current_dir(&dir)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(args)
-            .output()
-            .unwrap();
+        let output = crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(&dir)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(args),
+        );
         outputs.push((dir, output));
     }
     let (native_dir, native) = &outputs[0];

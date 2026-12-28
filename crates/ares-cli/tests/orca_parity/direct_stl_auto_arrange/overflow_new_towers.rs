@@ -109,26 +109,26 @@ fn cli_overflow_arrange_does_not_append_new_plate_tower_positions_like_native() 
     );
     let box_arg = box_stl.to_string_lossy().into_owned();
     let run_one = |bin: &Path, dir: &Path| {
-        Command::new(bin)
-            .current_dir(dir)
-            .args([
-                "--load-settings",
-                &settings,
-                "--load-filaments",
-                &filaments,
-                "--load-filament-ids=1,2",
-                "--clone-objects=5,4",
-                "--enable-prime-tower=1",
-                "--arrange",
-                "1",
-                "--slice",
-                "0",
-                "--outputdir",
-            ])
-            .arg(dir)
-            .args([&box_arg, &box_arg])
-            .output()
-            .unwrap()
+        crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(dir)
+                .args([
+                    "--load-settings",
+                    &settings,
+                    "--load-filaments",
+                    &filaments,
+                    "--load-filament-ids=1,2",
+                    "--clone-objects=5,4",
+                    "--enable-prime-tower=1",
+                    "--arrange",
+                    "1",
+                    "--slice",
+                    "0",
+                    "--outputdir",
+                ])
+                .arg(dir)
+                .args([&box_arg, &box_arg]),
+        )
     };
     let native_dir = root.join("native");
     let ares_dir = root.join("ares");
