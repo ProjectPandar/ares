@@ -1,15 +1,10 @@
-use std::fs;
-use std::io::{Cursor, Read, Write};
-use std::path::Path;
-use std::process::Command;
-
-use serde_json::{Value, json};
-use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
-
-use crate::{OrcaRunner, presets::VendorProfiles, runner::repo_root};
-
 use super::export_3mf_model_settings::object_record_permutation;
+use crate::{OrcaRunner, presets::VendorProfiles, runner::repo_root};
 use parallel_members::{is_auxiliary, is_object_model, sort_aligned_span};
+use serde_json::{Value, json};
+use std::io::{Cursor, Read, Write};
+use std::{fs, path::Path, process::Command};
+use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 #[path = "export_3mf/comparison_tests.rs"]
 mod comparison_tests;
 #[path = "export_3mf/custom_gcodes.rs"]
@@ -78,6 +73,8 @@ mod plain_reqext;
 mod plain_slash;
 #[path = "export_3mf/plain_slic3r_pe.rs"]
 mod plain_slic3r_pe;
+#[path = "export_3mf/plain_stored_members.rs"]
+mod plain_stored_members;
 #[path = "export_3mf/plain_type.rs"]
 mod plain_type;
 #[path = "export_3mf/plate_membership.rs"]
