@@ -339,8 +339,8 @@ fn write_package(
             auxiliary_at,
         )?;
         let mut bytes = stream.into_inner();
-        members::restore_duplicate_names(&mut bytes, &renames)?;
         zip_records::write_native_fields(&mut bytes)?;
+        members::restore_duplicate_names(&mut bytes, &renames)?;
         Ok(bytes)
     } else {
         let (cursor, renames) = members::write_members(
