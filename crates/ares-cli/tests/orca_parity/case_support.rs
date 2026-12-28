@@ -45,6 +45,7 @@ mod cli_filament_map_mode;
 #[cfg(target_os = "linux")]
 #[path = "cli_layered_tower_clearance.rs"]
 mod cli_layered_tower_clearance;
+#[cfg(target_os = "linux")]
 #[path = "cli_model_file_formats.rs"]
 mod cli_model_file_formats;
 #[cfg(target_os = "linux")]
