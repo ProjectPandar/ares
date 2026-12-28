@@ -1,10 +1,10 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use crate::SliceError;
 
 use super::super::{
     domain::PlateMetadata,
-    model_settings::{Metadata, ModelSettings},
+    model_settings::{self, Metadata, ModelSettings},
     plate::PlateJson,
 };
 use super::volume_metadata;
@@ -34,12 +34,14 @@ pub(super) fn index(settings: &ModelSettings) -> Result<MetadataIndex, SliceErro
         }
     }
 
-    let mut plates = Vec::with_capacity(settings.plates.len());
-    let mut plate_ids = BTreeSet::new();
+    // `bbs_3mf.cpp:1719-1725,2424-2430,4969`: `m_plater_data.emplace` keeps the
+    // first plate for each `plater_id`, ordered ascending, then requires every key
+    // to lie in `1..=m_plater_data.size()` or fails 3MF loading.
+    let mut plate_map: BTreeMap<i32, Vec<[u32; 3]>> = BTreeMap::new();
     for plate in &settings.plates {
-        let id = parse_u32(required_value(&plate.metadata, "plater_id")?, "plate ID")?;
-        if id == 0 || !plate_ids.insert(id) {
-            return Err(invalid(format!("invalid or repeated plate ID {id}")));
+        let id = model_settings::plate_id(plate);
+        if plate_map.contains_key(&id) {
+            continue;
         }
         let mut instances = Vec::with_capacity(plate.model_instances.len());
         for instance in &plate.model_instances {
@@ -57,12 +59,19 @@ pub(super) fn index(settings: &ModelSettings) -> Result<MetadataIndex, SliceErro
             )?;
             instances.push([object_id, instance_id, identify_id]);
         }
-        plates.push(PlateMetadata::new(id, instances));
+        plate_map.insert(id, instances);
     }
-    // Upstream's plate list is indexed sequentially by plate id
-    // (`PartPlateList` inserts in id order; the grid position is the list
-    // index), regardless of the XML document order.
-    plates.sort_by_key(|plate| plate.id());
+    let plate_count = plate_map.len();
+    if plate_map
+        .keys()
+        .any(|&id| id <= 0 || id as usize > plate_count)
+    {
+        return Err(SliceError::model_read(invalid("invalid plate index")));
+    }
+    let plates: Vec<PlateMetadata> = plate_map
+        .into_iter()
+        .map(|(id, instances)| PlateMetadata::new(id as u32, instances))
+        .collect();
     Ok(MetadataIndex {
         saved_labels: index_labels(&plates),
         plates,

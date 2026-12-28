@@ -15,7 +15,13 @@ impl EmptyVectorReads {
     fn new(project: &crate::Project) -> Result<Self, SliceError> {
         let settings = project.settings();
         let raw = &project.documents().project_settings_raw;
-        let filament_count = settings.filament.gcode.filament_diameter.0.len();
+        let filament_count = settings
+            .filament
+            .gcode
+            .filament_diameter
+            .0
+            .len()
+            .max(settings.project.preset.filament_settings_id.0.len());
         let tower =
             crate::project::effective_config::usage::has_wipe_tower(settings, filament_count);
         let is_bbl = crate::print::validate::project_is_bbl(settings, raw, None)?;

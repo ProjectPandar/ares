@@ -103,10 +103,23 @@ impl ProjectSettingsRaw {
         ) {
             return Ok(());
         }
-        let count = self.decoded_vector_len("filament_diameter");
-        if count == 0 || self.get("filament_diameter").is_none() {
+        let diameter_count = self.decoded_vector_len("filament_diameter");
+        if diameter_count == 0 || self.get("filament_diameter").is_none() {
             return Ok(());
         }
+        let count = match self_index_rule {
+            // `OrcaSlicer.cpp:1823,1893,3516-3548`: CLI refresh counts authored
+            // `filament_settings_id` slots rather than `filament_diameter`.
+            SelfIndexRule::Refresh => {
+                let authored = self.decoded_vector_len("filament_settings_id");
+                if authored > 0 {
+                    authored
+                } else {
+                    diameter_count
+                }
+            }
+            SelfIndexRule::PresetBundleLoad => diameter_count,
+        };
         match self_index_rule {
             SelfIndexRule::Refresh => self.resize_refreshed_self_index(count),
             SelfIndexRule::PresetBundleLoad => self.resize_loaded_self_index(count),

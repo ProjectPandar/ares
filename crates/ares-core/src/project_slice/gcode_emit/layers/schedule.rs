@@ -234,6 +234,8 @@ pub(in crate::project_slice::gcode_emit) fn build(
         .collect();
     let label_inventory = super::super::object::LabelInventory::new(
         instances.iter().flatten().map(|instance| instance.label_id),
+        super::super::tags::Tags::of(traversal).is_bbl()
+            && super::super::header::enabled(traversal),
     );
     let labels = (0..object_count)
         .map(|index| {

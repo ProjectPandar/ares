@@ -236,7 +236,7 @@ pub(super) fn facts(
         filament_id: setting("filament_ids"),
         nozzle_diameter,
         json_bed_type: crate::project::export::json_bed_type(settings.project.print.curr_bed_type),
-        label_object_enabled: bbl || settings.process.print.exclude_object.0,
+        label_object_enabled: super::object::bbl_exclude_object_enabled(traversal, bbl),
         enable_filament_dynamic_map: layered_group.is_some(),
         gcode_object_names: use_gcode_name,
         support_used,
