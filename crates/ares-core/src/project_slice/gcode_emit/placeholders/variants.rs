@@ -29,6 +29,9 @@ const FILAMENT_KEYS: [&str; 21] = [
 /// one value per `filament_type` entry, read from that filament's variant column.
 pub(super) fn remap_by_filament(config: &mut Config, resolved: &BoundedResolvedProjectConfig) {
     let count = resolved.views.full.filament.gcode.filament_type.0.len();
+    if count == 0 {
+        return;
+    }
     let columns: Vec<_> = (0..count)
         .map(|filament| resolved.filament_config_index(filament))
         .collect();

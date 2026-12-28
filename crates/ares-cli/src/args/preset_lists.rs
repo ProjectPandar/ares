@@ -31,6 +31,8 @@ pub(super) fn command() -> Command {
 }
 
 pub(super) fn resolve(args: &mut DirectSliceArgs, matches: &ArgMatches) {
+    super::strings::decode_list_operands(&mut args.load_settings, "load-settings");
+    super::strings::decode_list_operands(&mut args.load_filaments, "load-filaments");
     // The shared refresh and downward readers still take one semicolon list.
     let list = |id| {
         matches
