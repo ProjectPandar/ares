@@ -4,6 +4,7 @@ use super::{compare_sliced_archives, invoke, write_saved_input};
 use crate::{
     OrcaRunner,
     case_support::export_3mf_sliced_rejection::{multiobject_project, rewrite_project},
+    runner::repo_root,
 };
 
 #[test]
@@ -50,4 +51,51 @@ fn compare_with_backup_ids(ids: [Option<u32>; 2]) {
         assert_eq!(invoke(bin, cwd, &argv), Some(0), "{}", cwd.display());
     }
     compare_sliced_archives(&native.join("export.3mf"), &ares.join("export.3mf"));
+}
+
+#[test]
+fn saved_sliced_plate_missing_backup_id_starts_after_full_project_max() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let saved =
+        fs::read(repo_root().join("tests/parity/custom-gcode-overview/two-plates.3mf")).unwrap();
+    for (label, removed, slice) in [
+        ("plate1-missing", "00000001", "1"),
+        ("plate2-missing", "00000003", "2"),
+    ] {
+        let input = rewrite_project(&saved, |member, xml| {
+            if member != "3D/3dmodel.model" {
+                return xml.to_owned();
+            }
+            let attr = format!(" p:UUID=\"{removed}-61cb-4c03-9d28-80fed5dfa1dc\"");
+            assert_eq!(xml.matches(&attr).count(), 1);
+            xml.replace(&attr, "")
+        });
+        for arrange in ["0", "1"] {
+            let root = runner.work_dir().join(format!("{label}-arrange-{arrange}"));
+            let argv = [
+                "--slice",
+                slice,
+                "--arrange",
+                arrange,
+                "--export-3mf",
+                "export.3mf",
+                "saved.3mf",
+            ];
+            for (name, bin) in [
+                ("native", runner.bin().as_path()),
+                ("ares", Path::new(env!("CARGO_BIN_EXE_ares"))),
+            ] {
+                let cwd = root.join(name);
+                fs::create_dir_all(cwd.join("out")).unwrap();
+                fs::write(cwd.join("saved.3mf"), &input).unwrap();
+                assert_eq!(invoke(bin, &cwd, &argv), Some(0), "{}", cwd.display());
+            }
+            compare_sliced_archives(
+                &root.join("native/export.3mf"),
+                &root.join("ares/export.3mf"),
+            );
+        }
+    }
 }
