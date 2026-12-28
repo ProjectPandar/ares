@@ -8,7 +8,11 @@ pub(in crate::project_slice::gcode_emit) fn unlift(output: &mut Vec<u8>, state: 
 
 pub(in crate::project_slice::gcode_emit) fn retract(output: &mut Vec<u8>, state: &mut EmitState) {
     travel::retract_and_wipe(output, state);
-    travel::schedule_normal(state);
+    if state.spiral_vase {
+        travel::append_spiral_vase(output, state);
+    } else {
+        travel::schedule_normal(state);
+    }
     state.extruder.retracted = true;
 }
 
@@ -268,7 +272,11 @@ pub(in crate::project_slice::gcode_emit) fn change_layer(
     state.pending_layer_retract = false;
     if state.options.retract_when_changing_layer && will_move {
         travel::retract_and_wipe(output, state);
-        travel::defer_layer_change_lift(state);
+        if state.spiral_vase {
+            travel::append_spiral_vase(output, state);
+        } else {
+            travel::defer_layer_change_lift(state);
+        }
         state.extruder.retracted = true;
     }
     super::append_exclude_end(output, state);
