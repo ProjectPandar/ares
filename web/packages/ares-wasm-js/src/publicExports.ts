@@ -3,6 +3,13 @@ export { ProjectSliceSession, type ProjectSessionSliceResult } from "./projectSl
 export { PlaterSession } from "./platerSession.js";
 export { PlaterGroupingMethods, type PlateFilamentGrouping } from "./platerGrouping.js";
 export { PlaterPaintMethods, type PaintedFacets, type PaintPress } from "./platerPaint.js";
+export type {
+  BrimEarEntry,
+  BrimEarExPolygon,
+  BrimEarsOperation,
+  BrimEarsResponse,
+  BrimEarsView,
+} from "./brimEarsProtocol.js";
 export { PlaterSequenceMethods, type LayerSequence, type PlateFilamentSequences } from "./platerSequences.js";
 export { PlaterSpiralVaseMethods } from "./platerSpiralVase.js";
 export { PresetCatalog } from "./presetCatalog.js";

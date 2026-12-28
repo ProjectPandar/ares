@@ -22,10 +22,13 @@ import type { ExtruderSwitchRequest } from "./extruderSwitch.js";
 import type { NozzleCountRequest } from "./nozzleCount.js";
 import type { PlaterProjectOptionRequest } from "./purgeMode.js";
 import type { PlaterAlignEdit } from "./alignProtocol.js";
+import type { BrimEarsOperation } from "./brimEarsProtocol.js";
+
 type Vec3 = [number, number, number];
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
 export type { PlaterAlignEdit } from "./alignProtocol.js";
+export type { BrimEarsOperation } from "./brimEarsProtocol.js";
 export type { DropEdit } from "./dropProtocol.js";
 /** One plater session edit; `object` and `instance` index `Scene.objects` and its `instances`. */
 export type PlaterEdit =
@@ -312,6 +315,13 @@ export type WorkerRequest =
   | { id: number; kind: "platerScene"; sessionId: number }
   | { id: number; kind: "platerLayOnFacePlanes"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
+  | {
+      id: number;
+      kind: "platerBrimEars";
+      sessionId: number;
+      operation: BrimEarsOperation;
+      globalOverrides?: Record<string, string | string[]>;
+    }
   | { id: number; kind: "platerPlateTicks"; sessionId: number; plate: number }
   | {
       id: number;

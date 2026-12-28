@@ -83,6 +83,15 @@ impl PlaterSession {
                 .cloned()
                 .collect(),
             layer_height_profiles: self.layer_height_profiles(),
+            brim_points: self
+                .project
+                .objects()
+                .iter()
+                .enumerate()
+                .map(|(index, object)| {
+                    (object.id(), self.project.object_brim_points(index).to_vec())
+                })
+                .collect(),
             object_config: self
                 .project
                 .objects()
