@@ -125,6 +125,7 @@ export function PlaterToolbar({
     ({ plater, loadingFile, arranging, orienting }) => !plater || loadingFile || arranging || orienting,
   );
   const [popup, setPopup] = useState<"arrange" | "layerHeight" | null>(null);
+  const selectedInstance = useApp((state) => state.selectedInstance);
   const input = useRef<HTMLInputElement>(null);
   const index = scene?.objects.findIndex(({ id }) => id === selected) ?? -1;
   const canEditLayerHeight = index >= 0 && !slicing && !layerHeightBlocked;
@@ -137,7 +138,13 @@ export function PlaterToolbar({
   const canSplitParts = !!split?.toParts;
   const cut = splitReady ? cutAvailability(scene ?? null, selected, selection) : null;
   const canCut = cut !== null;
-  const canBrimEars = index >= 0 && !slicing && !!selectedObject && selectedObject.instances.length === 1;
+  const canBrimEars =
+    index >= 0 &&
+    !slicing &&
+    !!selectedObject &&
+    (selectedInstance === null
+      ? selectedObject.instances.length === 1
+      : selectedInstance >= 0 && selectedInstance < selectedObject.instances.length);
   const edits = instanceEdits(selectedObject);
   const plates = scene?.plates.length ?? 0;
   const gizmos =
