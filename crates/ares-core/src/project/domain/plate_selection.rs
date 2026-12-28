@@ -76,15 +76,6 @@ impl Project {
             overrides,
             new_extruder_count,
         )?;
-        if overrides.cli_print_options {
-            let filament_count = self.cli_filament_count();
-            let project = &mut self.settings.project;
-            crate::options::normalize_cli_filament_map(
-                &mut project.gcode.filament_map,
-                filament_count,
-                new_extruder_count == 1,
-            );
-        }
         Ok(())
     }
 
