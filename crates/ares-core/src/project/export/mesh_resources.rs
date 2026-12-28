@@ -4,7 +4,7 @@ use super::geometry::{Object, Part};
 use crate::project::facets_annotation::FacetsAnnotation;
 use crate::{Project, ProjectVolume};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Slot {
     offset: u32,
     fresh: bool,
@@ -28,6 +28,7 @@ struct Owner<'a> {
     offset: u32,
 }
 
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct MeshResources {
     objects: Vec<Vec<Slot>>,
 }

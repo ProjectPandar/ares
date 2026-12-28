@@ -209,7 +209,11 @@ mod saved;
 mod saved_part;
 pub(super) use part::Part;
 
-pub(super) use saved::{from_saved_project_with_extras, from_saved_selection, load_saved};
+pub(super) use super::saved_presets::saved_plates;
+pub(super) use plain_labels::PlainWriterMembers;
+pub(super) use saved::{
+    from_saved_project_with_extras, from_saved_selection, load_saved, saved_model,
+};
 pub(super) use saved_part::{model_part, volume_config_metadata};
 
 #[path = "source_offsets.rs"]

@@ -24,7 +24,9 @@ pub(in crate::project::export) struct PlainWriterMembers {
 }
 
 impl PlainWriterMembers {
-    pub(super) fn from_project(project: &crate::Project) -> Result<Self, crate::SliceError> {
+    pub(in crate::project::export) fn from_project(
+        project: &crate::Project,
+    ) -> Result<Self, crate::SliceError> {
         let raw = &project.documents().project_settings_raw;
         Ok(Self {
             stored_members: crate::project::layer_height_profiles::stored_members(
