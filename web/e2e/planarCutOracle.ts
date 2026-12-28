@@ -7,7 +7,7 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import { runOrcaPlate } from "./platerOracle";
 
-const sourcePin = "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19";
+const sourcePin = "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a";
 export const sha1 = (bytes: Uint8Array) => createHash("sha1").update(bytes).digest("hex");
 
 export type PublicScene = Omit<Scene, "positions" | "indices"> & { positions: number[]; indices: number[] };
