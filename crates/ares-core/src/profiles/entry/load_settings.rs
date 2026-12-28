@@ -39,6 +39,7 @@ pub fn export_stl_settings(
     input: impl AsRef<[u8]>,
     filename: &str,
     presets: LoadSettingsRequest<'_>,
+    fit_tower: bool,
 ) -> Result<Vec<u8>, SliceError> {
     let input = input.as_ref();
     let has_presets = !presets.settings.is_empty() || !presets.filaments.is_empty();
@@ -68,7 +69,7 @@ pub fn export_stl_settings(
                 request,
                 None,
                 false,
-                |source| compose::export_stl_settings_project(&source, has_presets),
+                |source| compose::export_stl_settings_project(&source, has_presets, fit_tower),
             )
         }
         Some("amf") => {
@@ -79,7 +80,7 @@ pub fn export_stl_settings(
                 request,
                 None,
                 false,
-                |source| compose::export_stl_settings_project(&source, has_presets),
+                |source| compose::export_stl_settings_project(&source, has_presets, fit_tower),
             )
         }
         _ => {
@@ -90,7 +91,7 @@ pub fn export_stl_settings(
                 request,
                 None,
                 false,
-                |source| compose::export_stl_settings_project(&source, has_presets),
+                |source| compose::export_stl_settings_project(&source, has_presets, fit_tower),
             )
         }
     }
@@ -101,7 +102,7 @@ pub fn export_cli_stl_settings(
     models: Vec<crate::CliModel>,
     filename: &str,
     presets: LoadSettingsRequest<'_>,
-    (placement, orient, arrange): (Placement, bool, (bool, Option<bool>)),
+    (placement, orient, arrange, fit_tower): (Placement, bool, (bool, Option<bool>), bool),
     transforms: &[crate::CliSavedProjectTransform],
 ) -> Result<Vec<u8>, SliceError> {
     let has_presets = !presets.settings.is_empty() || !presets.filaments.is_empty();
@@ -126,7 +127,7 @@ pub fn export_cli_stl_settings(
         false,
         |mut source| {
             source.transforms = transforms.to_vec();
-            compose::export_cli_stl_settings_project(&source, has_presets, arrange)
+            compose::export_cli_stl_settings_project(&source, has_presets, arrange, fit_tower)
         },
     )
 }

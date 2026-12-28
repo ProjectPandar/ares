@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use serde_json::Value;
+
 use crate::SliceError;
 
 use super::super::SliceOptions;
@@ -49,7 +51,10 @@ impl SliceOptions {
         &self,
     ) -> Result<BTreeMap<String, String>, SliceError> {
         let mut errors = BTreeMap::new();
-        let filament_flow_ratio = self.numeric_vector_or_default("filament_flow_ratio")?;
+        let filament_flow_ratio = match self.values.get("filament_flow_ratio") {
+            Some(Value::Array(values)) if values.is_empty() => Vec::new(),
+            _ => self.numeric_vector_or_default("filament_flow_ratio")?,
+        };
 
         if filament_flow_ratio.iter().any(|value| *value <= 0.0) {
             errors.insert(

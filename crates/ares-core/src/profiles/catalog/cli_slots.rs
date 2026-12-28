@@ -28,17 +28,65 @@ pub(super) fn merge_dense_variants(
         }
     }
     let ownership = vector(raw, SELF_INDEX)?;
+    let mut self_index: Vec<OrcaInt> = if old_variant_widths(&ownership, filaments.len()).is_some()
+    {
+        ownership
+            .iter()
+            .map(|owner| {
+                owner
+                    .token()
+                    .and_then(|token| token.parse::<i32>().ok())
+                    .map_or(OrcaInt(1), OrcaInt)
+            })
+            .collect()
+    } else {
+        (1..=filaments.len())
+            .map(|slot| OrcaInt(slot as i32))
+            .collect()
+    };
     let (mut merged, widths) = prepare_old_variants(raw, filaments, ownership)?;
-    let mut self_index = Vec::new();
-    for (slot, (source, width)) in filaments.iter().zip(widths).enumerate() {
-        let start = self_index.len();
+    let mut new_counts = Vec::with_capacity(filaments.len());
+    let mut start = 0usize;
+    for (source, width) in filaments.iter().zip(widths) {
         let old = start..start + width;
-        let kept = kept_variant_indices(&mut merged, source, old.clone(), count)?;
+        let source_variants = if source.contains_key(VARIANT) {
+            vector(source, VARIANT)?
+        } else {
+            vec![RawConfigValue::Text(STANDARD.to_owned())]
+        };
+        let new_count = source_variants.len();
+        let kept = kept_variant_indices(&mut merged, &source_variants, old.clone(), count)?;
+        let padded: Vec<usize> = kept
+            .iter()
+            .map(|index| index.unwrap_or(old.start))
+            .collect();
         for &key in filament_options_with_variant() {
-            splice_dense_variants(&mut merged, source, key, old.clone(), &kept)?;
+            splice_dense_variants(&mut merged, source, key, (old.clone(), &kept, &padded))?;
         }
-        self_index.extend(std::iter::repeat_n(OrcaInt((slot + 1) as i32), kept.len()));
+        new_counts.push(new_count);
+        start += new_count;
     }
+    if let Some(variants) = merged.get(VARIANT) {
+        self_index.resize(variants.len(), OrcaInt(1));
+        let owners = new_counts
+            .into_iter()
+            .enumerate()
+            .flat_map(|(slot, count)| std::iter::repeat_n(OrcaInt((slot + 1) as i32), count));
+        for (entry, owner) in self_index.iter_mut().zip(owners) {
+            *entry = owner;
+        }
+    }
+    merged.insert(
+        SELF_INDEX.to_owned(),
+        RawConfigValue::List(
+            self_index
+                .iter()
+                .map(|index| RawConfigValue::Text(index.0.to_string()))
+                .collect(),
+        ),
+    );
+    merged.normalize_filament_values_to_variants();
+    merged.remove(SELF_INDEX);
     raw.extend_raw(&merged);
     crate::profiles::set_filament_dev_options(raw, filaments.iter().map(Some), None)?;
     raw.insert(
@@ -50,9 +98,12 @@ pub(super) fn merge_dense_variants(
                 .collect(),
         ),
     );
-    let (_, _, options, _) = deserialize_config_values(merged.into_object())
+    raw.normalize_filament_values_to_variants();
+    let (printer, process, options, _) = deserialize_config_values(raw.clone().into_object())
         .map_err(SliceError::InvalidInput)?
         .into_profile_parts();
+    printer.apply_present(&mut composed.settings.printer);
+    process.apply_present(&mut composed.settings.process);
     options.apply_present(&mut composed.settings.filament);
     composed.settings.project.preset.filament_self_index.0 = self_index;
     if !filaments.is_empty() {
@@ -106,33 +157,27 @@ fn old_variant_widths(ownership: &[RawConfigValue], count: usize) -> Option<Vec<
 
 fn kept_variant_indices(
     merged: &mut ProjectSettingsRaw,
-    source: &ProjectSettingsRaw,
+    source_variants: &[RawConfigValue],
     old: Range<usize>,
     count: usize,
-) -> Result<Vec<usize>, SliceError> {
+) -> Result<Vec<Option<usize>>, SliceError> {
     // OrcaSlicer.cpp:3625–3648 fills missing names with Standard after normalization.
     let mut names = vector(merged, VARIANT)?;
-    let grow = names.len() < count;
-    if grow {
+    if names.len() < count {
         names.resize(count, RawConfigValue::Text(STANDARD.to_owned()));
+        merged.insert(VARIANT.to_owned(), RawConfigValue::List(names.clone()));
     }
-    let new = vector(source, VARIANT)?;
-    let mut kept = Vec::with_capacity(new.len().max(1));
-    for name in new {
-        let offset = names
-            .iter()
-            .skip(old.start)
-            .take(old.len())
-            .position(|previous| *previous == name)
-            .unwrap_or(0);
-        kept.push(old.start + offset);
-    }
-    if kept.is_empty() {
-        kept.push(old.start);
-    }
-    if grow {
-        merged.insert(VARIANT.to_owned(), RawConfigValue::List(names));
-    }
+    let kept = source_variants
+        .iter()
+        .map(|name| {
+            names
+                .iter()
+                .skip(old.start)
+                .take(old.len())
+                .position(|previous| previous == name)
+                .map(|offset| old.start + offset)
+        })
+        .collect();
     Ok(kept)
 }
 
@@ -140,16 +185,30 @@ fn splice_dense_variants(
     merged: &mut ProjectSettingsRaw,
     source: &ProjectSettingsRaw,
     key: &str,
-    old: Range<usize>,
-    kept: &[usize],
+    (old, kept, padded): (Range<usize>, &[Option<usize>], &[usize]),
 ) -> Result<(), SliceError> {
     let mut destination = vector(merged, key)?;
     let replacement = if source.contains_key(key) {
         let mut values = vector(source, key)?;
-        let Some(first) = values.first().cloned() else {
+        if kept.is_empty() {
+            let end = old.end.min(destination.len());
+            let start = old.start.min(end);
+            destination.splice(start..end, []);
+            merged.insert(key.to_owned(), RawConfigValue::List(destination));
             return Ok(());
-        };
-        // Config.hpp:542–581 replaces the old interval at the declared width.
+        }
+        if key != VARIANT
+            && (values.is_empty()
+                || (option_definition(key)
+                    .is_some_and(|definition| definition.kind != crate::OptionValueKind::Strings)
+                    && matches!(values.first(), Some(RawConfigValue::Text(text)) if text.is_empty())))
+        {
+            return Ok(());
+        }
+        let first = values
+            .first()
+            .cloned()
+            .unwrap_or_else(|| RawConfigValue::Text(String::new()));
         if destination.len() < old.end {
             let seed = destination
                 .first()
@@ -161,7 +220,8 @@ fn splice_dense_variants(
         values
     } else if destination.len() >= old.end {
         // OrcaSlicer.cpp:3775–3792 keeps matching old values, or the old first.
-        kept.iter()
+        padded
+            .iter()
             .map(|&index| destination[index].clone())
             .collect()
     } else {

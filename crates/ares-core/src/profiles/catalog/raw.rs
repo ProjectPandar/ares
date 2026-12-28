@@ -31,12 +31,25 @@ pub(in crate::profiles) fn applies(kind: ProfileKind, key: &str) -> bool {
     // Legacy rule sources have no option definition, but the typed
     // resolution consumes them from the raw view (`handle_legacy` runs per
     // loaded key upstream, PrintConfig.cpp:8033); admitting them keeps
-    // alias/new coexistence resolvable downstream.
-    if find_explicit_rule(key).is_some() {
-        return true;
-    }
-    let Some(definition) = option_definition(key) else {
-        return false;
+    // alias/new coexistence resolvable downstream. Defined keys still follow
+    // the filament kind filter below, even when they carry a legacy rewrite.
+    let definition = match option_definition(key) {
+        Some(definition) => definition,
+        None => {
+            if find_explicit_rule(key).is_none() {
+                return false;
+            }
+            let mut target = key.to_owned();
+            let mut value = String::new();
+            crate::options::legacy::handle_legacy_scalar(&mut target, &mut value);
+            if target.is_empty() {
+                return true;
+            }
+            let Some(definition) = option_definition(&target) else {
+                return true;
+            };
+            definition
+        }
     };
     if kind != ProfileKind::Filament {
         return true;
@@ -66,4 +79,34 @@ pub(in crate::profiles) fn applies(kind: ProfileKind, key: &str) -> bool {
         | OptionValueKind::Points
         | OptionValueKind::PointsGroups => key != "filament_settings_id",
     }
+}
+
+/// Native bookkeeping writes after preset JSON load (`OrcaSlicer.cpp:3203-3204,
+/// 3228-3231, 3377-3380, 3603`): machine/process groups keep the vector length
+/// of the loaded source, with the process system column and the first loaded
+/// filament column cleared.
+pub(in crate::profiles) fn normalize_inherits_group(
+    kind: ProfileKind,
+    raw: &mut crate::project::raw_settings::ProjectSettingsRaw,
+) {
+    use crate::project::raw_settings::RawConfigValue;
+    let Some(RawConfigValue::List(values)) = raw.get("inherits_group").cloned() else {
+        return;
+    };
+    let adjusted: Vec<RawConfigValue> = match kind {
+        ProfileKind::Machine => vec![RawConfigValue::Text(String::new()); values.len()],
+        ProfileKind::Process => values
+            .into_iter()
+            .enumerate()
+            .map(|(index, value)| {
+                if index == 1 {
+                    RawConfigValue::Text(String::new())
+                } else {
+                    value
+                }
+            })
+            .collect(),
+        ProfileKind::Filament => return,
+    };
+    raw.insert("inherits_group".to_owned(), RawConfigValue::List(adjusted));
 }
