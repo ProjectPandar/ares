@@ -83,3 +83,6 @@ mod review_e;
 
 #[path = "damaged_projects/t638_package.rs"]
 mod t638_package;
+
+#[path = "damaged_projects/t638_relationships.rs"]
+mod t638_relationships;
