@@ -27,7 +27,7 @@ fn compare_context_field(key: &str, field: &str) {
     fs::write(
         artifacts.join("comparison.json"),
         serde_json::to_vec_pretty(&json!({
-            "source": "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19",
+            "source": "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a",
             "key": key, "field": field,
             "expected": source_entry[field], "actual": public_entry[field],
         }))

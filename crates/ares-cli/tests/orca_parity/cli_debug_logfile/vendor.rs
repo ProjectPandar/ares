@@ -178,7 +178,7 @@ fn check_log(native: &Path, ares: &Path, flags: &[&str], names: &[&str]) {
     let verbose = flags.windows(2).any(|pair| pair == ["--debug", "2"]);
     let mut prefix = String::new();
     if verbose {
-        prefix.push_str("cli mode, Current OrcaSlicer Version 2.5.0\n");
+        prefix.push_str("cli mode, Current OrcaSlicer Version 2.5.5\n");
     }
     for (i, name) in names.iter().enumerate() {
         prefix.push_str(&format!("{ERROR}{name}\n"));
