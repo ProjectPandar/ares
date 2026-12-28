@@ -1,9 +1,8 @@
 use crate::{
     ProcessExtraBridgeLayer, SliceError,
     geometry::{
-        CoordinateScale, ExPolygon, JoinType, difference_ex_with_safety_offset,
-        intersection_ex_with_safety_offset, opening_ex, union_expolygons,
-        union_safety_offset_expolygons,
+        ClipperError, CoordinateScale, ExPolygon, JoinType, difference_ex_with_safety_offset,
+        intersection_ex_with_safety_offset, offset_expolygons, union_safety_offset_expolygons,
     },
     project_slice::{
         perimeters::types::PerimeterInputRecord,
@@ -20,6 +19,11 @@ struct Cache {
     polygons: Vec<ExPolygon>,
     angle: f64,
     offset: f32,
+}
+
+fn shrink_then_expand(polygons: &[ExPolygon], delta: f32) -> Result<Vec<ExPolygon>, ClipperError> {
+    let shrunk = offset_expolygons(polygons, -delta, JoinType::Miter, 3.0)?;
+    offset_expolygons(&shrunk, delta, JoinType::Miter, 3.0)
 }
 
 pub(super) fn prepare(predecessor: &mut PreparedPostExternalSurfaces) -> Result<(), SliceError> {
@@ -42,9 +46,17 @@ pub(super) fn prepare(predecessor: &mut PreparedPostExternalSurfaces) -> Result<
             .predecessor
             .predecessor
             .predecessor;
-        let (_, inputs) = prelude.object.as_parts();
-        let caches = collect(&horizontal.objects[object_index].records, inputs, scale)?;
-        apply(&mut horizontal.objects[object_index].records, &caches)?;
+        let (compensated, inputs) = prelude.object.as_parts();
+        let (post_regions, _) = compensated.as_parts();
+        let (plan, _, regions) = post_regions.as_parts();
+        let dims = (plan.layers.len(), regions.len());
+        let caches = collect(
+            &horizontal.objects[object_index].records,
+            inputs,
+            dims,
+            scale,
+        )?;
+        apply(&mut horizontal.objects[object_index].records, &caches, dims)?;
     }
     Ok(())
 }
@@ -52,57 +64,79 @@ pub(super) fn prepare(predecessor: &mut PreparedPostExternalSurfaces) -> Result<
 fn collect(
     records: &[Option<PreparedSurfaceTypeRecord>],
     inputs: &[Option<PerimeterInputRecord>],
+    (layer_count, region_count): (usize, usize),
     scale: CoordinateScale,
 ) -> Result<Vec<Option<Cache>>, SliceError> {
-    records
+    if layer_count < 2 || region_count == 0 {
+        return Ok(Vec::new());
+    }
+    inputs
         .iter()
-        .zip(inputs)
-        .map(|(record, input)| match (record, input) {
-            (Some(record), Some(input)) => {
-                let mut polygons = Vec::new();
-                let mut angle = 0.0;
-                for surface in &record.fill_surfaces {
-                    let (kind, expolygon, _, _, bridge_angle, _) = surface.as_parts();
-                    if kind == RegionSurfaceKind::InternalBridge {
-                        polygons.push(expolygon.clone());
-                        angle = bridge_angle;
-                    }
-                }
-                if polygons.is_empty() {
-                    return Ok(None);
-                }
-                let offset = scale
-                    .checked_scale(f64::from(input.solid_infill_flow.width))
-                    .expect("validated solid-infill width is in the coordinate range")
-                    as f32;
-                let polygons =
-                    opening_ex(&polygons, offset, JoinType::Miter, 3.0).map_err(geometry_error)?;
-                Ok((!polygons.is_empty()).then_some(Cache {
-                    polygons,
-                    angle,
-                    offset,
-                }))
-            }
-            (None, None) => Ok(None),
-            _ => unreachable!("extra-bridge cache records remain aligned"),
+        .take(layer_count - 1)
+        .enumerate()
+        .map(|(layer_index, input)| {
+            collect_layer(
+                records,
+                input.as_ref(),
+                (layer_index, layer_count, region_count),
+                scale,
+            )
         })
         .collect()
+}
+
+fn collect_layer(
+    records: &[Option<PreparedSurfaceTypeRecord>],
+    first_region_input: Option<&PerimeterInputRecord>,
+    (layer_index, layer_count, region_count): (usize, usize, usize),
+    scale: CoordinateScale,
+) -> Result<Option<Cache>, SliceError> {
+    let mut polygons = Vec::new();
+    let mut angle = 0.0;
+    for region_index in 0..region_count {
+        let Some(record) = &records[region_index * layer_count + layer_index] else {
+            continue;
+        };
+        for surface in &record.fill_surfaces {
+            let (kind, expolygon, _, _, bridge_angle, _) = surface.as_parts();
+            if kind == RegionSurfaceKind::InternalBridge {
+                polygons.push(expolygon.clone());
+                angle = bridge_angle;
+            }
+        }
+    }
+    if polygons.is_empty() {
+        return Ok(None);
+    }
+    let offset = first_region_input.map_or(0.0, |input| {
+        input.solid_infill_flow.scaled_width(scale) as f32
+    });
+    let polygons = shrink_then_expand(&polygons, offset).map_err(geometry_error)?;
+    Ok((!polygons.is_empty()).then_some(Cache {
+        polygons,
+        angle,
+        offset,
+    }))
 }
 
 fn apply(
     records: &mut [Option<PreparedSurfaceTypeRecord>],
     caches: &[Option<Cache>],
+    (layer_count, region_count): (usize, usize),
 ) -> Result<(), SliceError> {
-    for layer_index in 0..records.len().saturating_sub(1) {
-        let Some(cache) = &caches[layer_index] else {
-            continue;
-        };
-        let Some(upper) = &mut records[layer_index + 1] else {
+    for (layer_index, cache) in caches.iter().enumerate() {
+        let Some(cache) = cache else {
             continue;
         };
         let union = union_safety_offset_expolygons(&cache.polygons).map_err(geometry_error)?;
-        upper.fill_surfaces =
-            rewrite_surfaces(std::mem::take(&mut upper.fill_surfaces), &union, cache)?;
+        for region_index in 0..region_count {
+            let slot = region_index * layer_count + (layer_index + 1);
+            let Some(upper) = &mut records[slot] else {
+                continue;
+            };
+            upper.fill_surfaces =
+                rewrite_surfaces(std::mem::take(&mut upper.fill_surfaces), &union, cache)?;
+        }
     }
     Ok(())
 }
@@ -112,25 +146,24 @@ fn rewrite_surfaces(
     bridge_union: &[ExPolygon],
     cache: &Cache,
 ) -> Result<Vec<RegionSurface>, SliceError> {
-    let mut output = Vec::new();
-    for surface in surfaces {
-        let (kind, expolygon, _, _, _, _) = surface.as_parts();
-        if !matches!(
-            kind,
+    let (mut keep_surfaces, internals): (Vec<_>, Vec<_>) = surfaces.into_iter().partition(|s| {
+        !matches!(
+            s.as_parts().0,
             RegionSurfaceKind::Internal | RegionSurfaceKind::InternalSolid
-        ) {
-            output.push(surface);
-            continue;
-        }
+        )
+    });
+    let mut next_new_surfaces = Vec::new();
+    for surface in internals {
+        let expolygon = surface.as_parts().1;
         let overlap =
             intersection_ex_with_safety_offset(std::slice::from_ref(expolygon), bridge_union)
-                .and_then(|overlap| opening_ex(&overlap, cache.offset, JoinType::Miter, 3.0))
+                .and_then(|overlap| shrink_then_expand(&overlap, cache.offset))
                 .map_err(geometry_error)?;
         if overlap.is_empty() {
-            output.push(surface);
+            keep_surfaces.push(surface);
             continue;
         }
-        output.extend(overlap.into_iter().map(|expolygon| {
+        next_new_surfaces.extend(overlap.into_iter().map(|expolygon| {
             let mut bridge = surface.clone_with_expolygon(expolygon);
             bridge.retag(RegionSurfaceKind::InternalBridge);
             bridge.set_bridge_angle(cache.angle + std::f64::consts::FRAC_PI_2);
@@ -138,14 +171,17 @@ fn rewrite_surfaces(
         }));
         let leftover =
             difference_ex_with_safety_offset(std::slice::from_ref(expolygon), bridge_union)
-                .and_then(|leftover| opening_ex(&leftover, cache.offset, JoinType::Miter, 3.0))
-                .and_then(|leftover| union_expolygons(&leftover, &[]))
+                .and_then(|leftover| shrink_then_expand(&leftover, cache.offset))
                 .map_err(geometry_error)?;
-        output.extend(
-            leftover
-                .into_iter()
-                .map(|expolygon| surface.clone_with_expolygon(expolygon)),
-        );
+        if !leftover.is_empty() {
+            let unified = union_safety_offset_expolygons(&leftover).map_err(geometry_error)?;
+            next_new_surfaces.extend(
+                unified
+                    .into_iter()
+                    .map(|expolygon| surface.clone_with_expolygon(expolygon)),
+            );
+        }
     }
-    Ok(output)
+    keep_surfaces.extend(next_new_surfaces);
+    Ok(keep_surfaces)
 }

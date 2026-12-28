@@ -57,9 +57,9 @@ Both Auto and Manual reach those real generators. Normal Snug separately uses
   algorithm.
 - `FillBase.cpp::could_take_*/take_limited/take_next`, overlapping marking and
   cap emission consume `libslic3r.h::EPSILON/SCALED_EPSILON` through
-  `fill/base_support/{connect,link,take,mark,caps}.rs`. Pass epsilon scaled into
-  the selected coordinate lattice (normal 100, large-bed 10), not fixed 16 or
-  a normal-only constant. Availability uses the current arc endpoint before
+  `fill/base_support/{connect,link,take,mark,caps}.rs`. Pass epsilon in the single 1e-6 coordinate lattice
+  (`SCALED_EPSILON` = 100 units; ARD-0130), not fixed 16 or a normal-only
+  constant. Availability uses the current arc endpoint before
   resolving the neighboring endpoint passed to take_next.
 
 ## Painted support and canonical regions

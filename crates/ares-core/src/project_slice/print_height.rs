@@ -30,9 +30,7 @@ pub(crate) fn validate(
             return Ok(());
         }
     }
-    let scale = crate::geometry::CoordinateScale::from_printable_area(
-        &settings.printer.remaining.printable_area,
-    );
+    let scale = crate::geometry::CoordinateScale::Normal;
     let mut variable_organic_profile = false;
     let objects = super::planning::plan_project(
         project,
