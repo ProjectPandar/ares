@@ -21,9 +21,9 @@ pub(super) fn run(
     let output = output.as_path();
     #[cfg(target_os = "linux")]
     let report = output.join("result.json");
-    let (project, sources) = crate::inspect_load::load(&mut args, output, admission)?;
     #[cfg(target_os = "linux")]
-    let upward_machines = project.upward_compatible_machine().to_vec();
+    let upward = crate::compatible_machine::admitted_upward(admission)?;
+    let (project, sources) = crate::inspect_load::load(&mut args, output, admission)?;
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
     crate::direct_stl::repetitions::admit(&mut args, &output.join("result.json"))?;
@@ -33,7 +33,7 @@ pub(super) fn run(
         &report,
         (0, "Success."),
         (0, args.strict_enabled()),
-        &upward_machines,
+        &upward,
         &[],
     );
     #[cfg(target_os = "linux")]

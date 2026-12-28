@@ -43,10 +43,21 @@ impl PreparationContext {
     pub(crate) fn capture(
         raw: &ProjectSettingsRaw,
         overrides: &ConfigOverrides,
+        bbl_family_3mf: bool,
     ) -> Result<Self, SliceError> {
+        if !bbl_family_3mf {
+            return Ok(Self::without_saved_project(overrides));
+        }
         let loaded = LoadedNozzles::read(raw)?;
         let count = loaded.nozzle_diameter.map_or(1, |values| values.len());
         Ok(Self::new(count, loaded.nozzle_volume_type, overrides))
+    }
+
+    /// Old-side context for inputs without a saved project: Native starts
+    /// `current_extruder_count` at 1 and leaves the volume types empty
+    /// (`OrcaSlicer.cpp:1544,3439-3441`).
+    pub(crate) fn without_saved_project(overrides: &ConfigOverrides) -> Self {
+        Self::new(1, Vec::new(), overrides)
     }
 
     /// Captures the pre-CLI-extra nozzle count (`OrcaSlicer.cpp:3337`) from

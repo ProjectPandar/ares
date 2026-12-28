@@ -18,7 +18,7 @@ pub(crate) fn project_for_3mf_export(
     (input, request, overrides): (&[u8], &LoadSettingsRequest<'_>, &ConfigOverrides),
     mut loaded: Box<LoadedProfileProject>,
     retained_refresh: Option<ProjectPresetRefresh<'_>>,
-    catalog: Option<&PresetCatalogHandle>,
+    (catalog, uptodate): (Option<&PresetCatalogHandle>, bool),
 ) -> Result<(Project, PreparationContext), SliceError> {
     let embedded_raw = loaded.take_embedded_raw();
     // Exact upstream `is_bbl_3mf` (`bbs_3mf.cpp:4171-4186`): system names are
@@ -34,6 +34,7 @@ pub(crate) fn project_for_3mf_export(
                 machine_different: None,
                 process: None,
                 process_different: None,
+                process_listed: None,
                 embedded: Some(match &embedded_raw {
                     Some(raw) => raw.clone(),
                     None => read_embedded_project_settings(input)?,
@@ -44,8 +45,11 @@ pub(crate) fn project_for_3mf_export(
             },
         )
     } else {
-        let (composed, names) =
-            super::compose_project_load_settings((input, embedded_raw.as_ref()), request, false)?;
+        let (composed, names) = super::compose_project_load_settings(
+            (InputFormat::detect(input), input, embedded_raw.as_ref()),
+            request,
+            false,
+        )?;
         (Some(composed), names)
     };
     // Plain tagged saved route: complement-fill machine/process/filaments
@@ -54,7 +58,10 @@ pub(crate) fn project_for_3mf_export(
     // already runs.
     let catalog_refresh;
     let retained_refresh = if composed.is_none() && retained_refresh.is_none() && root_tagged {
-        catalog_refresh = catalog.map(ProjectPresetRefresh::catalog_retained_handle);
+        let cli_bbl_3mf = loaded.project().documents().cli_bbl_3mf;
+        catalog_refresh = catalog.map(|catalog| {
+            ProjectPresetRefresh::saved_catalog(catalog, cli_bbl_3mf).with_cli_uptodate(uptodate)
+        });
         catalog_refresh
     } else {
         retained_refresh
@@ -108,11 +115,10 @@ pub(crate) fn project_for_3mf_export(
 }
 
 pub(super) fn retained_config(
-    (input, embedded_raw): (&[u8], Option<&ProjectSettingsRaw>),
+    (format, input, embedded_raw): (InputFormat, &[u8], Option<&ProjectSettingsRaw>),
     request: &LoadSettingsRequest<'_>,
 ) -> Result<Option<ProjectSettingsRaw>, SliceError> {
-    if InputFormat::detect(input) != InputFormat::ThreeMf
-        || !request.filaments.iter().all(|file| file.json.is_empty())
+    if format != InputFormat::ThreeMf || !request.filaments.iter().all(|file| file.json.is_empty())
     {
         return Ok(None);
     }

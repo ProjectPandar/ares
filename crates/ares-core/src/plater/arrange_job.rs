@@ -255,7 +255,7 @@ impl PlaterSession {
         unselected.extend(exclusion_items(project_settings, &full, beds, 0));
         if cli_tower_loop {
             let (towers, updated) =
-                self.cli_project_wipe_towers((&full, &zones), &mut positions, saved_project)?;
+                self.cli_project_wipe_towers((&full, &zones), &mut positions)?;
             cli_tower_updated = updated;
             unselected.extend(towers);
         }
