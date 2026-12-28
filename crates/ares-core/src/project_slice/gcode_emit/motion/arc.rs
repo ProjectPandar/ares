@@ -237,7 +237,8 @@ fn relative_difference(left: f64, right: f64) -> f64 {
 }
 
 fn polar_scaled(center: [i64; 2], point: [i64; 2]) -> f64 {
-    let mut radians = ((point[1] - center[1]) as f64).atan2((point[0] - center[0]) as f64);
+    let mut radians =
+        crate::scalar_math::atan2_f64((point[1] - center[1]) as f64, (point[0] - center[0]) as f64);
     if radians < 0.0 {
         radians += std::f64::consts::TAU;
     }

@@ -190,7 +190,7 @@ pub fn process_gcode(
             (0.0, 0.0),
         ),
         &limits.with_settings(settings).recording_moves(true),
-        (None, None, None),
+        (None, None, None, false),
         &mut out,
     )
     .expect("in-memory Vec<u8> GCodeSink cannot fail");
@@ -201,10 +201,11 @@ pub(super) fn process_to_sink<'a>(
     output: Vec<u8>,
     (post_process, machine_load_filament_time, tower_statistics): (bool, f64, (f64, f64)),
     config: &'a ProcessorConfig<'a>,
-    (printable_area_check, precomputed, diagnostics): (
+    (printable_area_check, precomputed, diagnostics, allow_toolpath_outside): (
         Option<&super::PreparedPostClassicTraversal>,
         Option<PrecomputedPass1<'a>>,
         Option<super::hybrid::ExportDiagnostics<'_>>,
+        bool,
     ),
     sink: &mut dyn crate::GCodeSink,
 ) -> Result<crate::StreamedGCode, crate::SliceError> {
@@ -258,6 +259,7 @@ pub(super) fn process_to_sink<'a>(
             model_time,
         };
         let mut limit_filament_maps = Vec::new();
+        let mut gcode_check_result = crate::gcode_processor::GCodeCheckResult::default();
         if let Some(traversal) = printable_area_check {
             let settings = &traversal.resolved.views.full;
             let (origin_x, origin_y) = traversal.project.plate_origin();
@@ -280,25 +282,31 @@ pub(super) fn process_to_sink<'a>(
                     )?
                 }
             };
-            limit_filament_maps = check.limit_filament_maps;
             let area_error = check.error_code;
+            limit_filament_maps = check.limit_filament_maps;
             let mass_error = estimated_stats::exceeds_printed_mass(
                 &print_statistics,
                 &estimate.print_statistics,
                 &config.writer_extruders,
                 config.settings,
             );
-            let error_code = u16::from(area_error) | (u16::from(mass_error) << 11);
-            if error_code != 0 {
+            let error_code = area_error | (u16::from(mass_error) << 11);
+            if error_code != 0 && !allow_toolpath_outside {
                 let mut gcode = Vec::new();
                 run_pass_two(&pass, config, recorder, &mut gcode)?;
                 return Err(super::retained_output::outside_printable_area(
                     error_code, gcode, traversal,
                 ));
             }
+            gcode_check_result = crate::gcode_processor::GCodeCheckResult {
+                error_code: u32::from(error_code),
+                print_area_error_infos: check.print_area_error_infos,
+                print_height_error_infos: check.print_height_error_infos,
+            };
         }
         let (bytes_written, mut processor_result) = run_pass_two(&pass, config, recorder, sink)?;
         processor_result.limit_filament_maps = limit_filament_maps;
+        processor_result.gcode_check_result = gcode_check_result;
         (bytes_written, processor_result, estimate, print_statistics)
     };
     drop(output);

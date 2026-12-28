@@ -53,6 +53,7 @@ type GCodeFilename<'a> = (
 );
 
 /// Execution-local state for one project slice.
+mod gui_flags;
 pub struct SlicerContext<'a> {
     seed: u32,
     rng: Mt19937,
@@ -78,6 +79,9 @@ pub struct SlicerContext<'a> {
     pub(crate) no_check: bool,
     cli_warning_strict: Option<bool>,
     pub(crate) path_conflict_mode: PathConflictMode,
+    /// The GUI keeps the exported G-code when only the post-export printable-area check
+    /// fails (`GLCanvas3D` warning); the CLI rejects that result (`OrcaSlicer.cpp:7199`).
+    pub(crate) gui_toolpath_outside_ok: bool,
     pub(crate) cli_manual_filament_check: bool,
     pub(crate) cli_arrange_rotations: bool,
     pub(crate) cli_allow_multicolor_oneplate: Option<bool>,
@@ -128,6 +132,7 @@ impl<'a> SlicerContext<'a> {
             no_check: false,
             cli_warning_strict: None,
             path_conflict_mode: PathConflictMode::TowerOnly,
+            gui_toolpath_outside_ok: false,
             cli_manual_filament_check: false,
             cli_arrange_rotations: false,
             cli_allow_multicolor_oneplate: None,

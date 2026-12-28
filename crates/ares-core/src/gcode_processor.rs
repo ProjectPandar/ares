@@ -15,6 +15,8 @@ pub use chunked_moves::ChunkedMoves;
 pub(crate) use statistics::density;
 pub use statistics::{GCodeStatistics, ObjectMass};
 
+use std::collections::BTreeMap;
+
 use crate::ExtrusionRole;
 pub use crate::project_slice::gcode_emit::processor::process_gcode;
 
@@ -192,8 +194,23 @@ pub struct PathConflict {
     pub bottom_z_mm: f32,
 }
 
+/// `GCodeProcessor.hpp:176-185` `GCodeCheckResult`: bit meanings match the original
+/// `error_code` (bit 0 multi-extruder printable area, bit 1 multi-extruder printable height,
+/// bit 2 plate printable area, bit 3 plate printable height, bit 11 printed-mass limit).
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GCodeCheckResult {
+    pub error_code: u32,
+    /// `extruder_id (0-based) -> [(filament_id (0-based), object_label_id)]`.
+    pub print_area_error_infos: BTreeMap<i32, Vec<[i32; 2]>>,
+    /// `extruder_id (0-based) -> [(filament_id (0-based), object_label_id)]`.
+    pub print_height_error_infos: BTreeMap<i32, Vec<[i32; 2]>>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct GCodeProcessorResult {
+    /// `GCodeProcessorResult::gcode_check_result` (`GCodeProcessor.hpp:178-185`).
+    pub gcode_check_result: GCodeCheckResult,
     pub moves: ChunkedMoves,
     pub path_conflict: Option<PathConflict>,
     pub spiral_vase_mode: bool,
