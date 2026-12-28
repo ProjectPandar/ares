@@ -16,7 +16,6 @@ use crate::{
 
 pub(super) struct NativeEvidence {
     pub(super) code: Option<i32>,
-    pub(super) stdout: Vec<u8>,
     pub(super) stderr: Vec<u8>,
     pub(super) inventory: Vec<String>,
     pub(super) report: Value,
@@ -84,6 +83,7 @@ pub(super) fn compare_argv(
         String::from_utf8_lossy(&native.stderr),
         String::from_utf8_lossy(&ares.stderr)
     );
+    assert_eq!(ares.stdout, native.stdout, "stdout differs: {root:?}");
     assert_eq!(
         ares.stderr,
         native.stderr,
@@ -126,7 +126,6 @@ pub(super) fn compare_argv(
     }
     NativeEvidence {
         code: native.status.code(),
-        stdout: native.stdout,
         stderr: native.stderr,
         inventory: native_inventory,
         report,
