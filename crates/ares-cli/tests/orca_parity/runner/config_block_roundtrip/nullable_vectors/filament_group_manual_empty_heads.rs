@@ -93,11 +93,9 @@ fn empty_nozzle_manual_group_clears_shared_head_map() {
     }
     let normalize = |path: &std::path::Path| {
         let mut value: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-        if let Some(plates) = value["sliced_plates"].as_array_mut() {
-            for plate in plates {
-                for key in ["sliced_time", "sliced_time_with_cache"] {
-                    plate[key] = json!(0);
-                }
+        for plate in value["sliced_plates"].as_array_mut().into_iter().flatten() {
+            for key in ["sliced_time", "sliced_time_with_cache"] {
+                plate[key] = json!(0);
             }
         }
         for key in ["prepare_time", "export_time"] {
