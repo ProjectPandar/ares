@@ -60,7 +60,6 @@ pub(super) fn try_record<'a>(
     ];
     ctx.recorder.machine(ctx.state);
     let first_layer = ctx.recorder.is_first_layer();
-    ctx.filaments.observe_non_tool_line(line);
     let start_axis_known = ctx.state.axis_position_known;
     let motion_block = ctx.state.linear_motion(words);
     if words.f.is_some() {

@@ -159,7 +159,6 @@ pub(super) fn try_record<'a>(
     let mut rec_start = [start[0], start[1], start[2], start_e];
     ctx.recorder.machine(ctx.state);
     let first_layer = ctx.recorder.is_first_layer();
-    ctx.filaments.observe_non_tool_line(line);
 
     if let Some(value) = words.f {
         ctx.state.feedrate = f64::from(value as f32 * MMMIN_TO_MMSEC);

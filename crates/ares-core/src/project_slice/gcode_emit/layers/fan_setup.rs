@@ -4,7 +4,9 @@ use crate::GCodeFlavor;
 use crate::project_slice::gcode_emit::fan_mover::FanMover;
 use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 
-pub(super) fn gate(traversal: &PreparedPostClassicTraversal) -> Option<FanMover> {
+pub(in crate::project_slice::gcode_emit) fn gate(
+    traversal: &PreparedPostClassicTraversal,
+) -> Option<FanMover> {
     let gcode = &traversal.resolved.views.full.printer.gcode;
     let speedup_time = gcode.fan_speedup_time.0;
     let kickstart = gcode.fan_kickstart.0;
