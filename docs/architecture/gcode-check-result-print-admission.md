@@ -32,10 +32,16 @@ it to the preview.
 `SliceCheckNotice` renders the original `GLCanvas3D` warning texts next to
 `SliceConflictNotice`:
 
-- bit 0: `Filament(s) N is/are placed in the Tool E, but the generated G-code
-  path exceeds the printable range of the Tool E.` per extruder entry;
+- bit 0: `Filament(s) N is/are placed in the E, but the generated G-code
+  path exceeds the printable range of the E.` per extruder entry; Bambu
+  printers name the extruder `left nozzle` / `right nozzle`
+  (`extruder_name_list`), other vendors use `Tool E`; singular/plural by the
+  number of entries (a filament used by two objects contributes two entries
+  and is repeated in the list);
 - bit 1: the corresponding printable-height text, with
-  `Open wiki for more information.` after it;
+  `Open wiki for more information.` after it; every vendor names the nozzle
+  `left nozzle` / `right nozzle`, and singular/plural is by the number of
+  distinct filaments, not entries;
 - `toolpathOutside`: `A G-code path goes beyond plate boundaries.`
   (`EWarning::ToolpathOutside`, `GLCanvas3D.cpp:12331-12334`);
 - `toolHeightOutside`: `A G-code path goes beyond the max print height.`
@@ -88,3 +94,25 @@ in the browser E2E suite):
 The saved-project fixture (`tests/parity/cli-saved-unsliced-overrides/saved.3mf`)
 also triggers `ToolpathOutside` and bit 2 because its retained skirt extends
 outside the plate boundary.
+
+## Deferred slice: error object marking and wiki links
+
+The original also marks the objects named by the error and treats two warning
+texts as links. That is a separate slice; it needs:
+
+- `slice_error` and `selected` on the matching `GLVolume`s
+  (`GLCanvas3D.cpp:12426-12442` for area errors, `:12473-12501` for height
+  errors). The core result already carries `object_label_id` per
+  `(filament, object)` entry; the web scene exposes each instance's
+  `[object_id, instance_id, loaded_label_id]` identity (`SceneInstance.id`),
+  so the slice needs to map `object_label_id` to matching instances, add a
+  per-volume `slice_error` state to `SceneObject`/the viewport, and select
+  those objects when the error appears, clearing both on the next slice or
+  scene reload. `sliceCheck` itself has no scene access today.
+- clickable wiki actions for `Open wiki for more information.` (height
+  warning) and `Click Wiki for help.` (PLA/PETG mixture warning). Today
+  `SliceCheckNotice` renders plain text `<p>` lines; the slice needs
+  structured notification lines with link targets (localized Bambu wiki URL
+  for PLA/PETG; the height warning link target must be confirmed from
+  `NotificationManager`/the help URL), an external-open handler, and a
+  hyperlink/button affordance instead of plain text.
