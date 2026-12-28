@@ -317,7 +317,7 @@ fn closest_point(feature: &SurfaceFeature, point: Vec3) -> Vec3 {
         SurfaceFeatureType::Plane => {
             let (_idx, normal, origin) = feature.get_plane();
             let n = normal.normalized();
-            origin.plus(n.scale(point.minus(origin).dot(n)))
+            point.minus(n.scale(point.minus(origin).dot(n)))
         }
         _ => feature.get_point(),
     }
