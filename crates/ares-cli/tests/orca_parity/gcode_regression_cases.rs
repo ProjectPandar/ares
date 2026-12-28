@@ -58,6 +58,12 @@ mod by_object_wipe_tower;
 #[path = "by_object_painted_extruders.rs"]
 mod by_object_painted_extruders;
 
+#[path = "by_object_mixed_extruders.rs"]
+mod by_object_mixed_extruders;
+
+#[path = "by_object_skirt_refusal.rs"]
+mod by_object_skirt_refusal;
+
 #[path = "by_object_first_layer_order.rs"]
 mod by_object_first_layer_order;
 
