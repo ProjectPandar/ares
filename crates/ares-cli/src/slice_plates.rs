@@ -171,7 +171,9 @@ pub(super) fn run(
     )?;
     let mut completed = Vec::new();
     let mut timer = crate::direct_stl::time_limit::SliceTimer::start(args.time_limit);
-    let (mut publish_failure, mut time_limit_failure, mut warning_prefix_len) = (None, false, 0);
+    let (mut publish_failure, mut time_limit_failure) = (None, false);
+    let warning_prefix_len = Rc::new(RefCell::new(None));
+    let warning_limit = Rc::clone(&warning_prefix_len);
     let diagnostics = RefCell::new(args.diagnostics);
     let log = options::SliceLog {
         diagnostics: &diagnostics,
@@ -253,19 +255,23 @@ pub(super) fn run(
                     report,
                 )
                 .map(|(failure, index)| {
-                    warning_prefix_len = index;
+                    *warning_limit.borrow_mut() = Some(index);
                     failure
                 })
             },
             |diagnostics| {
-                crate::failure::slicing::check_direct(
+                let error = crate::failure::slicing::check_direct(
                     (diagnostics, args.no_check, args.strict),
                     #[cfg(target_os = "linux")]
                     &result_path,
                     (plate, report),
                     &[],
                 )
-                .err()
+                .err();
+                if error.is_some() {
+                    *warning_limit.borrow_mut() = Some(0);
+                }
+                error
             },
         );
         if let Some(failure) = warning_failure {
@@ -332,7 +338,9 @@ pub(super) fn run(
         let failure = match (publish_failure, error.kind) {
             (Some(failure), _) => {
                 // Direct admission already attached its consumed warnings to the failure.
-                error.report.warnings.truncate(warning_prefix_len);
+                if let Some(limit) = *warning_prefix_len.borrow() {
+                    error.report.warnings.truncate(limit);
+                }
                 #[cfg(target_os = "linux")]
                 let failure = if time_limit_failure {
                     failure
