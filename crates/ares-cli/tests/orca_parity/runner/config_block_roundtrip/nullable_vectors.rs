@@ -6,6 +6,8 @@ mod bridge_fan_requests;
 mod defaults_nil;
 #[path = "nullable_vectors/filament_group_by_object_check.rs"]
 mod filament_group_by_object_check;
+#[path = "nullable_vectors/filament_group_cli_matrix.rs"]
+mod filament_group_cli_matrix;
 #[path = "nullable_vectors/filament_group_empty_ams.rs"]
 mod filament_group_empty_ams;
 #[path = "nullable_vectors/filament_group_flush.rs"]
