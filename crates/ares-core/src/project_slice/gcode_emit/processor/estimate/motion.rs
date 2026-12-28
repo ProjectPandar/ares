@@ -73,7 +73,10 @@ impl<'a> EstimateSession<'a> {
         let end_axis_known = self.state.axis_known_after(arc, start_axis_known);
         let is_retract = is_command(command, "G10") || is_command(command, "G11");
         let is_restore_move = self.state.gcode_flavor == crate::options::GCodeFlavor::Klipper
-            && crate::project_slice::gcode_emit::processor::motion::klipper_restore_move(code);
+            && crate::project_slice::gcode_emit::processor::motion::klipper_restore_move(
+                code,
+                &self.state.klipper_states,
+            );
         if is_retract || ((!arc || arc_admitted) && word(code, 'F').is_some()) {
             recorder.set_feedrate(self.state.feedrate, arc);
         }
@@ -138,6 +141,9 @@ impl<'a> EstimateSession<'a> {
                 recorder,
             );
             start = motion.end;
+        }
+        if is_restore_move {
+            recorder.set_feedrate(self.state.feedrate, false);
         }
         if let Some(z) = rewritten {
             self.state.position[2] = z;
