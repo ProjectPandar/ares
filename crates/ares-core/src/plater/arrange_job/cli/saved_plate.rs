@@ -91,7 +91,7 @@ impl PlaterSession {
         let (keys, mut unprintable): (Vec<_>, Vec<_>) = prepared.unprintable.into_iter().unzip();
         arrange(&mut unprintable, &[], &bed, &params);
         prepared.unprintable = keys.into_iter().zip(unprintable).collect();
-        self.finalize(prepared, Some(plate), &[], None)?;
+        self.finalize(prepared, Some(plate), &[], &full)?;
 
         let instances = self.plates.plates[plate]
             .instances
