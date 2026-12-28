@@ -53,15 +53,14 @@ impl Generator<'_> {
             self.change(&mut writer, tool, wait);
             self.load(&mut writer, bounds);
             if index + 1 == tools.len() {
-                // No color transition exists for a single primed tool. The source
-                // indexes tools[-1] here; do not reproduce that out-of-bounds read.
-                let previous = tools[index.saturating_sub(1)];
-                self.wipe(
-                    &mut writer,
-                    bounds,
-                    self.wipe_volumes[previous][tool],
-                    (false, true, false),
-                );
+                // `WipeTower2.cpp:1290-1292` (v2.5.5 888e3151): one primed
+                // tool has no previous tool and wipes with volume 0.
+                let wipe_volume = if index == 0 {
+                    0.0
+                } else {
+                    self.wipe_volumes[tools[index - 1]][tool]
+                };
+                self.wipe(&mut writer, bounds, wipe_volume, (false, true, false));
             } else {
                 self.wipe(&mut writer, bounds, 20.0, (false, true, false));
                 let mut unload_box = bounds;
