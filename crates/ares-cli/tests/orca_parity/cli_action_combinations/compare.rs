@@ -30,7 +30,7 @@ fn inventory(dir: &Path) -> BTreeMap<String, Vec<u8>> {
     out
 }
 
-fn run(bin: &Path, cwd: &Path, args: &[String], native_rerun: bool) -> Output {
+fn run(bin: &Path, cwd: &Path, args: &[String], native: bool) -> Output {
     fs::create_dir_all(cwd.join("out/cache")).unwrap();
     fs::create_dir_all(cwd.join("tmp")).unwrap();
     let mut command = Command::new(bin);
@@ -41,7 +41,7 @@ fn run(bin: &Path, cwd: &Path, args: &[String], native_rerun: bool) -> Output {
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
         .args(args);
-    let result = if native_rerun {
+    let result = if native {
         crate::runner::native_command::run(&mut command, &cwd.with_extension("capture"))
     } else {
         command.output().unwrap()
@@ -183,7 +183,7 @@ pub(crate) fn compare_case(
     root: &Path,
     args: &[String],
 ) -> Result<(), String> {
-    compare_case_with(runner, root, args, (false, false))
+    compare_case_with(runner, root, args, false)
 }
 
 pub(crate) fn compare_case_ignoring_orientation_stdout(
@@ -191,25 +191,17 @@ pub(crate) fn compare_case_ignoring_orientation_stdout(
     root: &Path,
     args: &[String],
 ) -> Result<(), String> {
-    compare_case_with(runner, root, args, (true, false))
-}
-
-pub(crate) fn compare_case_ignoring_orientation_stdout_native_rerun(
-    runner: &crate::runner::OrcaRunner,
-    root: &Path,
-    args: &[String],
-) -> Result<(), String> {
-    compare_case_with(runner, root, args, (true, true))
+    compare_case_with(runner, root, args, true)
 }
 
 fn compare_case_with(
     runner: &crate::runner::OrcaRunner,
     root: &Path,
     args: &[String],
-    (ignore_orientation_stdout, native_rerun): (bool, bool),
+    ignore_orientation_stdout: bool,
 ) -> Result<(), String> {
     let ares = Path::new(env!("CARGO_BIN_EXE_ares"));
-    let native_out = run(runner.bin(), &root.join("native"), args, native_rerun);
+    let native_out = run(runner.bin(), &root.join("native"), args, true);
     let ares_out = run(ares, &root.join("ares"), args, false);
     if native_out.0 != ares_out.0 {
         return Err(format!(
