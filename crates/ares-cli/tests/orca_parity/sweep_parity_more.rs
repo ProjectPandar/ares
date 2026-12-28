@@ -118,6 +118,9 @@ mod cli_preset_downward_cases;
 #[path = "sweep_parity/cli_preset_downward_routes.rs"]
 mod cli_preset_downward_routes;
 
+#[path = "sweep_parity/cli_preset_handwritten.rs"]
+mod cli_preset_handwritten;
+
 #[path = "sweep_parity/cli_preset_flush_table.rs"]
 mod cli_preset_flush_table;
 
