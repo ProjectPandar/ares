@@ -199,6 +199,14 @@ impl ProjectMesh {
         }
     }
 
+    pub(crate) fn clear_painted_facets(&mut self) {
+        self.supported_facets = crate::project::facets_annotation::FacetsAnnotation::default();
+        self.mmu_segmentation_facets =
+            crate::project::facets_annotation::FacetsAnnotation::default();
+        self.fuzzy_skin_facets = crate::project::facets_annotation::FacetsAnnotation::default();
+        self.seam_facets = crate::project::facets_annotation::FacetsAnnotation::default();
+    }
+
     pub fn triangles(&self) -> &[[u32; 3]] {
         &self.geometry.triangles
     }
