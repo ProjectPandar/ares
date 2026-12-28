@@ -166,12 +166,8 @@ fn malformed_array_presets_match_native() {
             args.push("input.3mf");
             let native_dir = dir.join("native");
             let ares_dir = dir.join("ares");
-            for d in [&native_dir, &ares_dir] {
-                fs::create_dir(d).unwrap();
-                for n in ["input.3mf", file, "machine.json", "process.json"] {
-                    fs::copy(dir.join(n), d.join(n)).unwrap();
-                }
-            }
+            copy_case_files(&dir, &native_dir, file);
+            copy_case_files(&dir, &ares_dir, file);
             let native_rc = match stages::run_live(
                 runner.bin(),
                 args.iter().copied().map(str::to_owned),
@@ -372,4 +368,11 @@ fn rewrite_option(carrier: &Path, dest: &Path, key: &str, value: &Value) {
     }
     output.finish().unwrap();
     assert!(edited, "embedded settings: {carrier:?}");
+}
+
+fn copy_case_files(source: &Path, target: &Path, file: &str) {
+    fs::create_dir(target).unwrap();
+    for name in ["input.3mf", file, "machine.json", "process.json"] {
+        fs::copy(source.join(name), target.join(name)).unwrap();
+    }
 }
