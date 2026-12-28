@@ -80,3 +80,6 @@ mod review_d;
 
 #[path = "damaged_projects/review_e.rs"]
 mod review_e;
+
+#[path = "damaged_projects/t638_package.rs"]
+mod t638_package;
