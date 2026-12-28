@@ -102,8 +102,7 @@ pub fn export_cli_stl_settings(
     filename: &str,
     presets: LoadSettingsRequest<'_>,
     (placement, orient, arrange): (Placement, bool, (bool, Option<bool>)),
-    transforms: &[crate::CliSavedProjectTransform],
-    uptodate: bool,
+    (transforms, uptodate): (&[crate::CliSavedProjectTransform], bool),
 ) -> Result<Vec<u8>, SliceError> {
     let has_presets = !presets.settings.is_empty() || !presets.filaments.is_empty();
     let request = LoadSettingsSliceRequest {
