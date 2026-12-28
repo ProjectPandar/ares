@@ -8,12 +8,10 @@ use crate::arrangement::{
     update_arrange_params, update_selected_items_axis_align, update_selected_items_inflation,
     update_unselected_items_inflation,
 };
-use crate::options::flush_matrix::PreparationContext;
+use crate::options::flush_matrix::{PreparationContext, Prepared};
 use crate::plater::session::Model;
 use crate::project::assembly::AssemblyArrangeOptions;
 use crate::{ConfigOverrides, Project, SliceError};
-
-type Prepared<'a> = Option<(&'a PreparationContext, &'a ConfigOverrides)>;
 
 fn cli_settings(session: &PlaterSession) -> ArrangeSettings {
     ArrangeSettings {

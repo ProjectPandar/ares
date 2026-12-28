@@ -1,8 +1,7 @@
 use crate::{
     ProjectSettings,
     options::{
-        GCodeOptions, OrcaFloats, RetractLiftEnforce, ZHopType,
-        project_config_views::ProjectConfigViews,
+        GCodeOptions, OrcaFloats, RetractLiftEnforce, project_config_views::ProjectConfigViews,
     },
 };
 
@@ -137,22 +136,7 @@ pub(super) fn insert(config: &mut Config, views: &ProjectConfigViews) {
                     .z_hop_types
                     .0
                     .iter()
-                    .map(|value| {
-                        let index = match value {
-                            ZHopType::Auto => 0,
-                            ZHopType::Normal => 1,
-                            ZHopType::Slope => 2,
-                            ZHopType::Spiral => 3,
-                        };
-                        Value::Enum {
-                            index,
-                            text: super::super::value::option_enum_text(
-                                "z_hop_types",
-                                index as usize,
-                            )
-                            .to_owned(),
-                        }
-                    })
+                    .map(|value| super::super::value::z_hop_type_value(*value))
                     .collect(),
             ),
         );
@@ -172,14 +156,7 @@ pub(super) fn insert(config: &mut Config, views: &ProjectConfigViews) {
                             RetractLiftEnforce::BottomOnly => 2,
                             RetractLiftEnforce::TopAndBottom => 3,
                         };
-                        Value::Enum {
-                            index,
-                            text: super::super::value::option_enum_text(
-                                "retract_lift_enforce",
-                                index as usize,
-                            )
-                            .to_owned(),
-                        }
+                        super::super::value::option_enum_value("retract_lift_enforce", index)
                     })
                     .collect(),
             ),

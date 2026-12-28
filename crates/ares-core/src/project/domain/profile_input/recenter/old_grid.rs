@@ -40,10 +40,7 @@ pub(super) fn apply_if_needed(
     translate_old: bool,
     (old, dimensions): ([i32; 3], [i32; 3]),
     (plate, exclusion_changed, enable_timelapse): (Option<u32>, bool, bool),
-    preparation: Option<(
-        &crate::options::flush_matrix::PreparationContext,
-        &crate::ConfigOverrides,
-    )>,
+    preparation: crate::options::flush_matrix::Prepared<'_>,
 ) -> Result<(Project, Option<PreTranslatedBounds>), SliceError> {
     if !translate_old {
         return Ok((project, None));

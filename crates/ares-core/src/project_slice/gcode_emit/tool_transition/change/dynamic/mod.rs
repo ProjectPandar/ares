@@ -179,22 +179,7 @@ pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
         .z_hop_types
         .0
         .iter()
-        .map(|value| {
-            let index = match value {
-                crate::ZHopType::Auto => 0,
-                crate::ZHopType::Normal => 1,
-                crate::ZHopType::Slope => 2,
-                crate::ZHopType::Spiral => 3,
-            };
-            Value::Enum {
-                index,
-                text: crate::project_slice::gcode_emit::value::option_enum_text(
-                    "z_hop_types",
-                    index as usize,
-                )
-                .to_owned(),
-            }
-        })
+        .map(|value| crate::project_slice::gcode_emit::value::z_hop_type_value(*value))
         .collect();
     config.insert("z_hop_types", Value::List(z_hop_types));
     insert_flush(

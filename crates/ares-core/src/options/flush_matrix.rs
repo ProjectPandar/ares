@@ -8,6 +8,9 @@ mod table;
 
 pub(crate) use calculation::initialize_slot;
 pub(crate) use context::PreparationContext;
+
+/// Optional prepared flush-matrix context paired with the overrides that feed it.
+pub(crate) type Prepared<'a> = Option<(&'a PreparationContext, &'a crate::ConfigOverrides)>;
 pub(crate) use preparation::{
     prepare, prepare_palette, prepare_stl_settings_export, rebuild_matrix, recoloured,
 };

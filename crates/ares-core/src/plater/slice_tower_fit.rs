@@ -6,9 +6,9 @@ use super::arrange_job::{TowerPositions, plate_sequence, set_at};
 use super::plate_list::{BoundingBox, Relocation, Towers};
 use super::session::SessionInput;
 use super::{PlaterEdits, PlaterSession};
-use crate::options::{ProcessPrintSequence, flush_matrix::PreparationContext};
+use crate::options::{ProcessPrintSequence, flush_matrix::Prepared};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::{DynamicPrintConfig, get_at};
-use crate::{ConfigOverrides, Project, ProjectSettings, SliceError};
+use crate::{Project, ProjectSettings, SliceError};
 
 /// `EPSILON` (`libslic3r.h`).
 const EPSILON: f64 = 1e-4;
@@ -17,7 +17,7 @@ const EPSILON: f64 = 1e-4;
 /// slice-time fit and the CLI arranger.
 pub(in crate::plater) fn prepared_tower_config(
     project: &Project,
-    preparation: Option<(&PreparationContext, &ConfigOverrides)>,
+    preparation: Prepared<'_>,
 ) -> Result<DynamicPrintConfig, SliceError> {
     let prepared = preparation
         .map(|(context, overrides)| {
@@ -32,7 +32,7 @@ pub(in crate::plater) fn prepared_tower_config(
 pub(crate) fn fit_slice_wipe_tower(
     project: Project,
     plate: Option<u32>,
-    preparation: Option<(&PreparationContext, &ConfigOverrides)>,
+    preparation: Prepared<'_>,
 ) -> Result<Project, SliceError> {
     let settings = project.settings();
     if settings.printer.remaining.belt_printer.0 || !settings.process.print.enable_prime_tower.0 {
@@ -60,10 +60,7 @@ pub(crate) fn cli_shrink_tower_bounds(
     [width, depth, height]: [i32; 3],
     bounds: &[Option<BoundingBox>],
     enable_timelapse: bool,
-    preparation: Option<(
-        &crate::options::flush_matrix::PreparationContext,
-        &ConfigOverrides,
-    )>,
+    preparation: Prepared<'_>,
 ) -> Result<(Project, Vec<Option<BoundingBox>>), SliceError> {
     let config = prepared_tower_config(&project, preparation)?;
     // OrcaSlicer.cpp:4303–4306: the enum alone does not enable smooth timelapse.

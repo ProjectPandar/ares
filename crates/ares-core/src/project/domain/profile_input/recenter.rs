@@ -32,10 +32,7 @@ fn recenter_changed_bed(
     (enable_timelapse, plate, preparation): (
         bool,
         Option<u32>,
-        Option<(
-            &crate::options::flush_matrix::PreparationContext,
-            &crate::ConfigOverrides,
-        )>,
+        crate::options::flush_matrix::Prepared<'_>,
     ),
 ) -> Result<Project, SliceError> {
     project.cli_plate_placement = CliPlatePlacement::Translated;
@@ -94,10 +91,7 @@ fn recenter_shrunk_bed(
     (enable_timelapse, pre_bounds, preparation): (
         bool,
         Option<old_grid::PreTranslatedBounds>,
-        Option<(
-            &crate::options::flush_matrix::PreparationContext,
-            &crate::ConfigOverrides,
-        )>,
+        crate::options::flush_matrix::Prepared<'_>,
     ),
 ) -> Result<Project, SliceError> {
     // `PartPlateList::load_from_3mf_structure` reloads membership under the

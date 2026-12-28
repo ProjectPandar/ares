@@ -27,10 +27,7 @@ impl Project {
         mut self,
         plate: Option<u32>,
         enable_timelapse: bool,
-        preparation: Option<(
-            &crate::options::flush_matrix::PreparationContext,
-            &crate::ConfigOverrides,
-        )>,
+        preparation: crate::options::flush_matrix::Prepared<'_>,
     ) -> Result<Self, SliceError> {
         let Some(bed) = self.cli_saved_bed.take() else {
             return Ok(self);
@@ -98,10 +95,7 @@ impl SavedCliBed {
         mut project: Project,
         plate: Option<u32>,
         enable_timelapse: bool,
-        preparation: Option<(
-            &crate::options::flush_matrix::PreparationContext,
-            &crate::ConfigOverrides,
-        )>,
+        preparation: crate::options::flush_matrix::Prepared<'_>,
     ) -> Result<Project, SliceError> {
         crate::project::load::supply_wipe_tower_defaults(
             &mut project.documents.project_settings_raw,

@@ -23,6 +23,23 @@ pub(in crate::project_slice::gcode_emit) fn option_enum_text(
         .copied()
         .unwrap_or("")
 }
+pub(in crate::project_slice::gcode_emit) fn option_enum_value(key: &str, index: i64) -> Value {
+    Value::Enum {
+        index,
+        text: option_enum_text(key, index as usize).to_owned(),
+    }
+}
+
+pub(in crate::project_slice::gcode_emit) fn z_hop_type_value(value: crate::ZHopType) -> Value {
+    let index = match value {
+        crate::ZHopType::Auto => 0,
+        crate::ZHopType::Normal => 1,
+        crate::ZHopType::Slope => 2,
+        crate::ZHopType::Spiral => 3,
+    };
+    option_enum_value("z_hop_types", index)
+}
+
 use variables::{Scope, Variable, Variables, VectorKind};
 
 // PlaceholderParser.hpp:16-26: config copies share the execution context.
