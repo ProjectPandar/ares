@@ -99,6 +99,7 @@ fn export(
 ) -> Result<(), CliFailure> {
     let report_path = args.outputdir.join("result.stl");
     let failure = |kind, detail| stl_failure(&report_path, kind, detail);
+    admission.record_warnings(&report_path, args.warnings);
     let inputs::ReadInputs { files, models } =
         inputs::take_inputs(args.inputs, &report_path, admission)?;
     std::mem::replace(&mut args.technology, Ok(()))?;
