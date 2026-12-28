@@ -257,6 +257,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             .as_ref()
             .map_or(loaded.project(), |copies| &copies.project)
             .copy_for_slice();
+        let backup_id_floor = geometry::backup_id_floor(loaded.project());
         let saved_model = geometry::from_saved_project_with_extras(
             archive,
             transformed.as_ref().unwrap_or(loaded.project()),
@@ -303,6 +304,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             )
         });
         let (mut model, extras) = saved_model?;
+        model.set_backup_id_floor(backup_id_floor);
         if let Some(copies) = &repetitions {
             copies.append_to(&mut model);
         }
