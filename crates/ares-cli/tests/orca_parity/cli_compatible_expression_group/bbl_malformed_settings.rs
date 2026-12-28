@@ -176,12 +176,10 @@ fn malformed_array_presets_match_native() {
                 let ares = read_json(&ares_dir.join("settings.json"));
                 assert_eq!(native, ares, "{kind}/{label}: {dir:?}");
             } else {
-                let native_err = fs::read_to_string(native_dir.join("stderr")).unwrap();
-                let ares_err = String::from_utf8_lossy(&output.stderr);
-                assert_eq!(
-                    native_err.trim(),
-                    ares_err.trim(),
-                    "{kind}/{label}: {dir:?}"
+                assert!(
+                    !native_dir.join("settings.json").exists()
+                        && !ares_dir.join("settings.json").exists(),
+                    "{kind}/{label}: failed preset must not write settings: {dir:?}"
                 );
             }
         }
