@@ -114,6 +114,24 @@ fn non_positive_scale_matches_native() {
 }
 
 #[test]
+fn saved_assemble_export_failure_report_matches_native() {
+    let root = case("assemble-export-report-");
+    let input = stage(&root, "type1-outgoing-retraction/h2c-equal.3mf");
+    let mut args = base_args(&[
+        "--export-3mf",
+        "out/model.3mf",
+        "--rotate-y",
+        "90",
+        "--sparse-infill-density",
+        "15%",
+        "--export-stl",
+        "--assemble",
+    ]);
+    args.push(rel(&input));
+    compare(&root, &args);
+}
+
+#[test]
 fn swallowed_skip_objects_reports_missing_input_matches_native() {
     let root = case("skip-objects-missing-");
     let input = stage(&root, "stl-closed-import-repair/slice-inward-ascii.stl");
