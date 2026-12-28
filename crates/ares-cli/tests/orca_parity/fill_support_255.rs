@@ -66,7 +66,7 @@ fn honeycomb_multiline_rejoins_clipped_outlines() {
     };
     compare_fixture(
         &runner,
-        "tests/parity/internal-bridge-output/honeycomb-count2.3mf",
+        "tests/parity/multiline-infill-joined-outlines/witness.3mf",
         "honeycomb-multiline-outlines-",
     );
 }
