@@ -38,6 +38,8 @@ mod timelapse_picker_remainder;
 mod timelapse_tower_keepout;
 #[path = "timelapse_type2_tower_keepout.rs"]
 mod timelapse_type2_tower_keepout;
+#[path = "type1_change_travel_start.rs"]
+mod type1_change_travel_start;
 #[path = "type1_fast_purge_multiplier.rs"]
 mod type1_fast_purge_multiplier;
 #[path = "type2_tower_approach_feedrate.rs"]
