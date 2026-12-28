@@ -22,6 +22,8 @@ struct MetaLayerContext<'a> {
     pub(super) object_height: f64,
     /// `object->config().layer_height`.
     pub(super) layer_height: f64,
+    /// `object->slicing_parameters().object_print_z_min` (raft height).
+    pub(super) print_z_offset: f64,
     /// `object->print()->default_region_config().{bottom,top}_shell_layers`
     /// (`Fill.cpp:125-127`): the print-level process values, never the
     /// current region (which may carry object/modifier overrides).
@@ -48,6 +50,7 @@ pub(in crate::project_slice) fn template_rotation_angle(
             layers,
             object_height: layers[layers.len() - 1].print_z - bottom_z(&layers[0]),
             layer_height: object.layer_height.0,
+            print_z_offset: bottom_z(&layers[0]),
             bottom_shell_layers: f64::from(default_region.bottom_shell_layers.0),
             top_shell_layers: f64::from(default_region.top_shell_layers.0),
         };
@@ -202,7 +205,7 @@ fn meta_rotation_angle(template: &str, context: &MetaLayerContext<'_>, layer_id:
 
     for (i, layer) in layers.iter().enumerate().take(layer_id + 1) {
         let fill_z = bottom_z(layer);
-        if state.limit_fill_z < layer.slice_z {
+        if state.limit_fill_z < layer.slice_z + context.print_z_offset {
             if state.repeats > 0 {
                 // `Fill.cpp:88-91`: extend the window, consume one repeat.
                 state.limit_fill_z += state.limit_fill_z - state.start_fill_z;
