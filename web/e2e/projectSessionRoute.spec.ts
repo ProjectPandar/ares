@@ -5,8 +5,8 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { normalize } from "./orcaGcode";
-import { platerExport, withoutCliGroups } from "./platerExport";
-import { orcaPlateReference, probedTowers, runOrcaPlate, withGuiConfig } from "./platerOracle";
+import { platerExport, probedTowers, withoutCliGroups } from "./platerExport";
+import { orcaPlateReference, runOrcaPlate, withGuiConfig } from "./platerOracle";
 import { exportGcode } from "./presetSliceHelpers";
 import { nativeSelection, presetSelectProbe, PROJECT_CONFIG } from "./presetSelectOracle";
 
@@ -53,55 +53,6 @@ async function installBambuLab(page: Page) {
   await expect(wizard).toHaveCount(0, { timeout: 60_000 });
 }
 
-async function installVendor(page: Page, label: string) {
-  await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
-  await combo(page, "Printer preset").click();
-  await page.getByRole("option", { name: "Select/Remove printers (system presets)" }).click();
-  const wizard = page.getByRole("dialog", { name: "Printer Selection" });
-  await wizard.getByRole("checkbox", { name: label, exact: true }).check();
-  await wizard.getByRole("button", { name: "Confirm" }).click();
-  await expect(wizard).toHaveCount(0, { timeout: 60_000 });
-}
-
-async function expectSessionSliceMatchesPlater(
-  page: Page,
-  info: { outputPath: (name: string) => string },
-  fixture: string,
-  vendor: string,
-) {
-  const probe = presetSelectProbe();
-  const oracle = orcaPlateReference(REFERENCE);
-  if (!probe || !oracle) return;
-  test.setTimeout(900_000);
-  const directory = `${info.outputPath("")}/`;
-  mkdirSync(directory, { recursive: true });
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  const selection = nativeSelection(probe, `${directory}selection/`, fixture, [vendor]);
-  const exported = platerExport(selection, fixture, `${directory}plater.3mf`);
-  const work = `${mkdtempSync(`${tmpdir()}/ares-web-session-`)}/`;
-  runOrcaPlate(exported, PLATE, REFERENCE, work);
-  const nativeGcode = readFileSync(`${work}plate_${PLATE}.gcode`, "utf8");
-  const native = withGuiConfig(
-    withoutCliGroups(normalize(nativeGcode, "OrcaSlicer"), selection),
-    selection,
-    exported,
-    REFERENCE,
-  );
-  writeFileSync(`${directory}native.gcode`, native);
-
-  await installVendor(page, vendor === "BBL" ? "All Bambu Lab models" : "All Creality models");
-  await page.getByTestId("import-input").setInputFiles(fixture);
-  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
-  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
-  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 300_000 });
-  const web = normalize(readFileSync(await exportGcode(page, directory), "utf8"), "Ares");
-  writeFileSync(`${directory}browser.gcode`, web);
-  expect(differingLines(native, web), "browser equals the original plater slice").toEqual([]);
-  expect(errors).toEqual([]);
-}
-
 test("opening a project whose stored prime tower no longer fits reloads the fitted tower into the scene and slice", async ({
   page,
 }, info) => {
@@ -138,12 +89,7 @@ test("opening a project whose stored prime tower no longer fits reloads the fitt
   const work = `${mkdtempSync(`${tmpdir()}/ares-web-session-tower-`)}/`;
   runOrcaPlate(exported, PLATE, REFERENCE, work);
   const nativeGcode = readFileSync(`${work}plate_${PLATE}.gcode`, "utf8");
-  const native = withGuiConfig(
-    withoutCliGroups(normalize(nativeGcode, "OrcaSlicer"), selection),
-    selection,
-    exported,
-    REFERENCE,
-  );
+  const native = withGuiConfig(withoutCliGroups(normalize(nativeGcode, "OrcaSlicer")), selection, exported, REFERENCE);
   writeFileSync(`${directory}native.gcode`, native);
 
   await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
