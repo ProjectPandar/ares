@@ -82,16 +82,31 @@ pub struct VertexBuffers {
     pub(crate) sequential_view: SequentialView,
     move_type_counts: Vec<u32>,
     tool_colors: Vec<u8>,
+    tool_colors_rgba: Vec<u8>,
     color_print_colors: Vec<u8>,
+    color_print_colors_rgba: Vec<u8>,
     layer_zs: Vec<f32>,
     pub(crate) filament_legend: FilamentLegend,
 }
 
 impl VertexBuffers {
-    fn from_viewer(
-        mut viewer: ViewerImpl,
-        (spiral_vase_mode, tool_colors, color_print_colors): (bool, Vec<u8>, Vec<u8>),
-    ) -> Self {
+    fn from_viewer(mut viewer: ViewerImpl, spiral_vase_mode: bool) -> Self {
+        let tool_colors: Vec<u8> = viewer
+            .get_tool_colors()
+            .iter()
+            .flat_map(|c| [c[0], c[1], c[2]])
+            .collect();
+        let tool_colors_rgba: Vec<u8> = viewer.get_tool_colors().iter().flat_map(|c| *c).collect();
+        let color_print_colors: Vec<u8> = viewer
+            .get_color_print_colors()
+            .iter()
+            .flat_map(|c| [c[0], c[1], c[2]])
+            .collect();
+        let color_print_colors_rgba: Vec<u8> = viewer
+            .get_color_print_colors()
+            .iter()
+            .flat_map(|c| *c)
+            .collect();
         // GCodeViewer::load_as_gcode (GCodeViewer.cpp:1128-1131) with the
         // `seq_top_layer_only` default "1" (AppConfig.cpp:202-203).
         viewer.toggle_top_layer_only_view_range();
@@ -99,7 +114,9 @@ impl VertexBuffers {
             count: viewer.vertices().len(),
             spiral_vase_mode,
             tool_colors,
+            tool_colors_rgba,
             color_print_colors,
+            color_print_colors_rgba,
             layer_zs: viewer.layers().get_zs(),
             moves_slider: MovesSlider::new(&viewer),
             viewer,
@@ -158,10 +175,20 @@ impl VertexBuffers {
     pub fn take_tool_colors(&mut self) -> Vec<u8> {
         std::mem::take(&mut self.tool_colors)
     }
+    /// Uint8Array RGBA quadruples.
+    #[wasm_bindgen(js_name = takeToolColorsRgba)]
+    pub fn take_tool_colors_rgba(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.tool_colors_rgba)
+    }
     /// Uint8Array RGB triples.
     #[wasm_bindgen(js_name = takeColorPrintColors)]
     pub fn take_color_print_colors(&mut self) -> Vec<u8> {
         std::mem::take(&mut self.color_print_colors)
+    }
+    /// Uint8Array RGBA quadruples.
+    #[wasm_bindgen(js_name = takeColorPrintColorsRgba)]
+    pub fn take_color_print_colors_rgba(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.color_print_colors_rgba)
     }
     /// libvgcode `ViewerImpl` view range after `set_visibility` and
     /// `set_layers_view_range(min_layer, max_layer)`, as GCodeViewer toggles the

@@ -156,12 +156,11 @@ impl ViewerImpl {
         if self.settings.update_colors {
             self.update_colors();
         }
-        if !self.colors_top_layer_only() {
+        let state = self.layer_colors_state();
+        if state.dim_brightness < 0.0 && state.grey_below_layer <= 0 {
             return self.vertices_colors[range].to_vec();
         }
-        let top_layer_id = self.layers.get_view_range()[1];
-        let enabled_first = self.view_range.get_enabled()[0];
-        let spiral_vase_mode = self.settings.spiral_vase_mode;
+        // Shaders.hpp:70-80 (`decode_color`): dim or grey layers outside lit_layers / kept_vertex.
         range
             .clone()
             .zip(
@@ -169,14 +168,28 @@ impl ViewerImpl {
                     .iter()
                     .zip(&self.vertices_colors[range]),
             )
-            .map(|(i, (v, &color))| {
-                if (v.layer_id as usize) < top_layer_id && (!spiral_vase_mode || i != enabled_first)
-                {
-                    [DUMMY_COLOR[0], DUMMY_COLOR[1], DUMMY_COLOR[2], color[3]]
-                } else {
-                    color
-                }
-            })
+            .map(|(i, (v, &color))| project_layer_color(state, i as i32, v.layer_id as i32, color))
             .collect()
     }
+}
+
+/// `Shaders.hpp:70-80` (`decode_color`): dim or grey vertices outside
+/// `kept_vertex` and `lit_layers`, preserving alpha.
+fn project_layer_color(
+    state: LayerColorsState,
+    id: i32,
+    layer: i32,
+    color: ColorWithAlpha,
+) -> ColorWithAlpha {
+    if id == state.kept_vertex || layer == state.lit_layers[0] || layer == state.lit_layers[1] {
+        return color;
+    }
+    if state.dim_brightness >= 0.0 {
+        let dim = |c: u8| (f32::from(c) * state.dim_brightness).floor() as u8;
+        return [dim(color[0]), dim(color[1]), dim(color[2]), color[3]];
+    }
+    if layer < state.grey_below_layer {
+        return [DUMMY_COLOR[0], DUMMY_COLOR[1], DUMMY_COLOR[2], color[3]];
+    }
+    color
 }
