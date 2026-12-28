@@ -358,9 +358,7 @@ fn export(
             format!("Model export to {} failed: {err}", path.display()),
         )
     };
-    if !artifacts.is_empty() {
-        fs::create_dir_all(&dir).map_err(|err| write_failed(&dir, err))?;
-    }
+    fs::create_dir_all(&dir).map_err(|err| write_failed(&dir, err))?;
     if let Some(reason) = artifacts
         .iter()
         .find_map(|artifact| artifact.settings_parse_error.as_deref())

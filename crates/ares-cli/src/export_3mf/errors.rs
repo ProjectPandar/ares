@@ -14,7 +14,7 @@ pub(super) struct ExportErrorContext<'a> {
     pub(super) stl: bool,
     pub(super) stl_selected: bool,
     pub(super) saved_zero: bool,
-    pub(super) plain_sliced: bool,
+    pub(super) fresh_sliced: bool,
     pub(super) unsliced_export: bool,
     pub(super) upward_report: Vec<String>,
     pub(super) downward_report: Vec<String>,
@@ -36,7 +36,7 @@ pub(super) fn map_export_error(err: SliceError, mut ctx: ExportErrorContext<'_>)
         | SliceError::NoSuitableObjects(_)
         | SliceError::EmptySelectedPlate
             if ctx.sliced
-                && ((ctx.stl && !ctx.stl_selected) || ctx.plain_sliced || ctx.saved_zero) =>
+                && ((ctx.stl && !ctx.stl_selected) || ctx.fresh_sliced || ctx.saved_zero) =>
         {
             // OrcaSlicer.cpp:6572,7050 records the active plate (`index + 1`).
             slice_failure(err, ctx.output, 1)

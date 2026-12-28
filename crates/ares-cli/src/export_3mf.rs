@@ -345,7 +345,9 @@ pub(super) async fn run_direct(
                 stl,
                 stl_selected,
                 saved_zero,
-                plain_sliced: plain_3mf && !plain_range_unsliced,
+                fresh_sliced: (plain_3mf && !plain_range_unsliced)
+                    || amf_sliced
+                    || plain_multi_sliced,
                 unsliced_export,
                 upward_report: std::mem::take(&mut upward_report),
                 downward_report: std::mem::take(&mut downward_report),
