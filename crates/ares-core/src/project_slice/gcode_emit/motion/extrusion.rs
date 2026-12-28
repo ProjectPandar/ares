@@ -53,7 +53,6 @@ pub(super) fn extrude_to_xyz(
     output.extend_from_slice(&buf[..pos + tail.len()]);
     state.x = end.x;
     state.y = end.y;
-    state.scarf_z = Some(z);
     // `m_pos = point`: raw position advances even with an omitted Z word.
     state.record_z(z);
     state.wipe_start = Some(end);
