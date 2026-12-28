@@ -61,8 +61,9 @@ pub(super) fn wipe_moves(state: &EmitState) -> WipePath {
     // `scale_(x)` is plain division (`libslic3r.h:93`); assigned to
     // `double wipe_dist` upstream so no int truncation applies.
     let configured_distance = state.options.wipe_distance / state.scale_factor;
-    // GCode.cpp:578,581 caps the budget at the same column as the clip below.
-    let retraction_distance = total_length.min(configured_distance) * state.scale_factor;
+    // GCode.cpp:578,581 caps the budget at extruder->config_index().
+    let retraction_cap = state.options.wipe_retraction_distance / state.scale_factor;
+    let retraction_distance = total_length.min(retraction_cap) * state.scale_factor;
     let mut clip = total_length - configured_distance;
     // Upstream `Polyline::clip_end` math: squared comparison, sqrt divisor,
     // truncating cast (`Polyline.cpp:52-72`); the loop guard keeps the last

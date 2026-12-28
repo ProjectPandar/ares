@@ -29,8 +29,8 @@ pub(in crate::project_slice::gcode_emit) fn select(
     publish_head(state, traversal, filament);
 }
 
-/// `GCode.cpp:6633`: the active filament may move to a head with other process
-/// settings without a filament change.
+/// `GCode.cpp:6633-6637`: the active filament may move to a head with other
+/// process or filament-variant settings without a filament change.
 pub(in crate::project_slice::gcode_emit) fn enter_config_layer(
     state: &mut EmitState,
     traversal: &PreparedPostClassicTraversal,
@@ -38,12 +38,34 @@ pub(in crate::project_slice::gcode_emit) fn enter_config_layer(
 ) {
     state.config_layer = layer_id;
     let filament = state.extruders.active_id();
-    if active_nozzle_config_index(state, traversal, filament) != state.options.nozzle_config_index {
+    let fi = active_filament_config_index(state, traversal, filament);
+    if state.extruder_selected {
+        state.extruders.set_active_config_index(fi);
+    }
+    if active_nozzle_config_index(state, traversal, filament) != state.options.nozzle_config_index
+        || fi != state.options.filament_config_index
+        || state.extruders.active_config_index() != state.options.extruder_config_index
+    {
         apply_options(state, traversal, filament);
     }
 }
 
-/// `GCode::update_layer_related_config` (`GCode.cpp:10900-10918`).
+/// `GCode.cpp:11052,11386`: `set_extruder` updates the active `Extruder`'s
+/// `m_config_index` (`append_tcr` calls `GCodeWriter::toolchange` without it).
+pub(in crate::project_slice::gcode_emit) fn sync_active_extruder_config(
+    state: &mut EmitState,
+    traversal: &PreparedPostClassicTraversal,
+) {
+    let filament = state.extruders.active_id();
+    let fi = active_filament_config_index(state, traversal, filament);
+    state.extruders.set_active_config_index(fi);
+    if fi != state.options.extruder_config_index {
+        apply_options(state, traversal, filament);
+    }
+}
+
+/// `GCode::update_layer_related_config` + `update_placeholder_parser_with_variant_params`
+/// (`GCode.cpp:6733-6734,10900-10988`).
 pub(in crate::project_slice::gcode_emit) fn install_layer_heads(
     state: &mut EmitState,
     traversal: &PreparedPostClassicTraversal,
@@ -54,6 +76,9 @@ pub(in crate::project_slice::gcode_emit) fn install_layer_heads(
         apply_options(state, traversal, state.extruders.active_id());
         apply_offset(state, traversal);
     }
+    if let (Some(group), Some(variants)) = (&state.layered_group, &state.variant_placeholders) {
+        state.variant_placeholders = Some(variants.for_layer(traversal, group, state.config_layer));
+    }
 }
 
 fn apply_offset(state: &mut EmitState, traversal: &PreparedPostClassicTraversal) {
@@ -63,6 +88,41 @@ fn apply_offset(state: &mut EmitState, traversal: &PreparedPostClassicTraversal)
         state.origin.0 - state.extruder_offset.0,
         state.origin.1 - state.extruder_offset.1,
     );
+}
+
+/// `GCode::get_filament_config_index` (`GCode.cpp:5067-5081`, `Print.cpp:5074-5145`).
+pub(in crate::project_slice::gcode_emit) fn filament_config_index(
+    traversal: &PreparedPostClassicTraversal,
+    group: Option<&LayeredNozzleGroupResult>,
+    filament: usize,
+    layer_id: usize,
+) -> usize {
+    let Some(group) = group else {
+        return filament;
+    };
+    let layer_id = i32::try_from(layer_id).unwrap_or(i32::MAX);
+    group
+        .nozzle_for_filament(filament, layer_id)
+        .map_or(0, |nozzle| {
+            crate::options::process_filament_config_index(
+                &traversal.resolved.views.full,
+                nozzle.process(),
+                filament,
+            )
+        })
+}
+
+pub(in crate::project_slice::gcode_emit) fn active_filament_config_index(
+    state: &EmitState,
+    traversal: &PreparedPostClassicTraversal,
+    filament: usize,
+) -> usize {
+    filament_config_index(
+        traversal,
+        state.layered_group.as_ref(),
+        filament,
+        state.config_layer,
+    )
 }
 
 /// `GCode::get_nozzle_config_index` (`GCode.cpp:5083`, `Print.cpp:5155-5190`).
@@ -102,6 +162,8 @@ fn active_nozzle_config_index(
 fn apply_options(state: &mut EmitState, traversal: &PreparedPostClassicTraversal, filament: usize) {
     let heads = HeadSlots {
         process: active_nozzle_config_index(state, traversal, filament),
+        filament: active_filament_config_index(state, traversal, filament),
+        extruder: state.extruders.active_config_index(),
         live: state.extruders.active_physical(),
         travel: state.travel_head,
     };
