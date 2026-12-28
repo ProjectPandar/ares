@@ -15,10 +15,9 @@ pub(super) struct LoadedProjectData {
 
 type PrefetchedRoot = (Option<Vec<u8>>, Option<(PackagePath, Vec<u8>)>);
 
-/// Reads `_rels/.rels` and the root model once before full package parsing to
-/// reject unsupported newer application versions early while returning both
-/// buffers for reuse.
-pub(super) fn prefetch_and_check_version(
+/// Reads `_rels/.rels` and the root model once before full package parsing so
+/// both buffers are reused by the model loader.
+pub(super) fn prefetch_root(
     archive: &mut ProjectArchive<'_>,
 ) -> Result<PrefetchedRoot, SliceError> {
     let root = PackagePath::root();
@@ -37,11 +36,6 @@ pub(super) fn prefetch_and_check_version(
     let Ok(model_bytes) = archive.read(&model_path) else {
         return Ok((Some(rels_bytes), None));
     };
-    if let Err(error @ SliceError::FileVersionNotSupported) =
-        super::super::preset_version::check_root_model_bytes(&model_bytes)
-    {
-        return Err(error);
-    }
     Ok((Some(rels_bytes), Some((model_path, model_bytes))))
 }
 

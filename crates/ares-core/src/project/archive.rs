@@ -59,9 +59,13 @@ impl<'a> ProjectArchive<'a> {
     }
 
     pub(crate) fn read(&mut self, path: &PackagePath) -> Result<Vec<u8>, SliceError> {
+        let located = self
+            .locate(path)
+            .cloned()
+            .ok_or_else(|| invalid_entry(path, "is missing"))?;
         let &(index, declared_size) = self
             .entries
-            .get(path)
+            .get(&located)
             .ok_or_else(|| invalid_entry(path, "is missing"))?;
         let file = self
             .archive
@@ -87,6 +91,20 @@ impl<'a> ProjectArchive<'a> {
 
     pub(crate) fn paths(&self) -> impl Iterator<Item = &PackagePath> {
         self.entries.keys()
+    }
+
+    /// `mz_zip_reader_locate_file(..., flags = 0)` (`deps_src/miniz/miniz.c:4248-4257,4316-4387`)
+    /// resolves package members ASCII case-insensitively, keeping the exact spelling
+    /// when both spellings exist.
+    pub(crate) fn locate(&self, path: &PackagePath) -> Option<&PackagePath> {
+        self.entries
+            .get_key_value(path)
+            .map(|(found, _)| found)
+            .or_else(|| {
+                self.entries
+                    .keys()
+                    .find(|candidate| candidate.as_str().eq_ignore_ascii_case(path.as_str()))
+            })
     }
 
     pub(crate) fn entry_index(&self, path: &PackagePath) -> usize {

@@ -171,11 +171,10 @@ pub(super) fn ground_object(object: &mut super::ProjectObject) {
     let Some(first) = object.instances.first() else {
         return;
     };
-    let mut min_z = f64::INFINITY;
-    for point in world_vertices(object, first.transform) {
-        min_z = min_z.min(point.z);
-    }
-    if !min_z.is_finite() {
+    let min_z = world_vertices(object, first.transform)
+        .map(|point| point.z)
+        .fold(f64::MAX, f64::min);
+    if min_z == 0.0 {
         return;
     }
     for instance in object

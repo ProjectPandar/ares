@@ -9,7 +9,7 @@ pub(in crate::project) fn read_optional(
     path: &str,
 ) -> Result<Option<Vec<u8>>, SliceError> {
     let path = PackagePath::entry(path.as_bytes())?;
-    if archive.paths().any(|entry| entry == &path) {
+    if archive.locate(&path).is_some() {
         archive.read(&path).map(Some)
     } else {
         Ok(None)
