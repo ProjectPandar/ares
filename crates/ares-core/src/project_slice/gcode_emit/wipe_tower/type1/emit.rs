@@ -202,8 +202,7 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
                 change_start,
                 state,
                 context,
-                geometry.scale,
-                position_before_change_gcode,
+                (geometry.scale, position_before_change_gcode),
             )?
         } else {
             vec![motion::tower::object_point_grid(
