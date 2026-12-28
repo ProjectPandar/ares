@@ -1,9 +1,16 @@
-use std::io::{Cursor, Write};
+use std::{
+    fs,
+    io::{Cursor, Write},
+    process::Command,
+};
 
 use zip::{ZipWriter, write::SimpleFileOptions};
 
+use super::default_placement::{inventory, report};
 use super::plain_raw::compare_plain_route;
 use super::raw_single_matrix::cuboid;
+use super::write_native_presets;
+use crate::OrcaRunner;
 
 const RAW: &[&str] = &["--arrange", "0"];
 const ARRANGED: &[&str] = &["--arrange", "1"];
@@ -102,6 +109,56 @@ fn cli_top_level_export_stl_plain_auto_drop_zero_orient_matches_native() {
         )],
         (false, ORIENT),
         &["obj_1_cube.stl"],
+    );
+}
+
+#[test]
+fn cli_slice_zero_printable_zero_twice_reports_unrotated_empty_volume_like_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir().join("plain-printable0-twice");
+    let input = cube_3mf(r#"printable="0""#, None);
+    let args = [
+        "--load-settings",
+        "machine.json;process.json",
+        "--load-filaments",
+        "filament.json",
+        "--slice",
+        "0",
+        "--outputdir",
+        "out",
+        "printable.3mf",
+        "printable.3mf",
+    ];
+    let mut outputs = Vec::new();
+    for (side, bin) in [
+        ("native", runner.bin().as_path()),
+        ("ares", std::path::Path::new(env!("CARGO_BIN_EXE_ares"))),
+    ] {
+        let dir = root.join(side);
+        fs::create_dir_all(dir.join("out")).unwrap();
+        write_native_presets(&dir);
+        fs::write(dir.join("printable.3mf"), &input).unwrap();
+        let output = Command::new(bin)
+            .current_dir(&dir)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(args)
+            .output()
+            .unwrap();
+        outputs.push((dir, output));
+    }
+    let (native_dir, native) = &outputs[0];
+    let (ares_dir, ares) = &outputs[1];
+    assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
+    assert_eq!(ares.stdout, native.stdout, "{root:?}");
+    assert_eq!(ares.stderr, native.stderr, "{root:?}");
+    assert_eq!(inventory(ares_dir), inventory(native_dir), "{root:?}");
+    assert_eq!(
+        report(&fs::read(ares_dir.join("out/result.json")).unwrap()),
+        report(&fs::read(native_dir.join("out/result.json")).unwrap()),
+        "{root:?}"
     );
 }
 
