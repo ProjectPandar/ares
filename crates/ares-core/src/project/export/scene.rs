@@ -101,6 +101,7 @@ pub(crate) fn write(
             Ok(geometry::Object {
                 name: object.name().to_owned(),
                 backup_id: None,
+                backup_id_floor: 0,
                 creation_order: 0,
                 instances: object
                     .instances()
