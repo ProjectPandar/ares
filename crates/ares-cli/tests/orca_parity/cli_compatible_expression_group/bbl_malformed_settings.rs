@@ -157,7 +157,7 @@ fn malformed_array_presets_match_native() {
             ) {
                 Ok(()) => 0,
                 Err(error) if error.kind == stages::FailureKind::Process => {
-                    error.captured.unwrap().code.unwrap()
+                    error.captured.unwrap().code
                 }
                 Err(error) => panic!("Native preset {kind}/{label}: {error}; {dir:?}"),
             };
@@ -166,12 +166,8 @@ fn malformed_array_presets_match_native() {
                 .args(&args)
                 .output()
                 .unwrap();
-            assert_eq!(
-                Some(native_rc),
-                output.status.code(),
-                "{kind}/{label}: {dir:?}"
-            );
-            if native_rc == 0 {
+            assert_eq!(native_rc, output.status.code(), "{kind}/{label}: {dir:?}");
+            if native_rc == Some(0) {
                 let native = read_json(&native_dir.join("settings.json"));
                 let ares = read_json(&ares_dir.join("settings.json"));
                 assert_eq!(native, ares, "{kind}/{label}: {dir:?}");
