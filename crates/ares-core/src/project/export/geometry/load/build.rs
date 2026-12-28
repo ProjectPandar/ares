@@ -106,7 +106,9 @@ pub(crate) fn build_plain_load(
             let mut part = model_part(volume);
             part.mesh.paint_seam = volume.mesh().seam_facets.clone();
             part.mesh.paint_fuzzy_skin = volume.mesh().fuzzy_skin_facets.clone();
-            if fresh.contains(&(loaded_object.id(), index)) {
+            let amf_provenance_offset =
+                use_provenance && volume.source_provenance.offset != [None, None, None];
+            if fresh.contains(&(loaded_object.id(), index)) || amf_provenance_offset {
                 part.mesh.source_offset = source_offset(volume, obj_offsets);
             }
             part.metadata
