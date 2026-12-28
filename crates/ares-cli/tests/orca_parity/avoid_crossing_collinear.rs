@@ -58,6 +58,15 @@ fn aligned_template_single_region_boundary_matches_native() {
     ));
 }
 
+/// The layer-start wipe-tower travel reuses the previous layer's cached
+/// boundary until `init_layer` runs in the instance loop.
+#[test]
+fn layer_start_travel_reuses_previous_layer_boundary_matches_native() {
+    matches_native(include_bytes!(
+        "../../../../tests/parity/summary/wipe-tower.3mf"
+    ));
+}
+
 #[test]
 fn belt_negative_volume_safe_zone_matches_native() {
     matches_native(include_bytes!(
