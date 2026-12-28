@@ -49,8 +49,8 @@ pub(crate) fn write_config_block(
             &normalized_raw,
             raw_settings.1,
             views.applied_filament_map.as_ref(),
+            is_bbl,
         ),
-        is_bbl,
         &mut scratch,
     )?;
     write_runtime_tail(compat_temperatures, is_bbl, &entries, &mut scratch);

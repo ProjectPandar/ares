@@ -280,7 +280,7 @@ fn staggered_seam(
     }
     let length = length as f32;
     if length > 0.0 {
-        depth = depth % length;
+        depth %= length;
     }
     while depth > 0.0 {
         let mut next = next_loop_point(loop_, &point);
