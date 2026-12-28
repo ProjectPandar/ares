@@ -195,19 +195,6 @@ pub(super) async fn run(
         }
         crate::downward::reject_stl_targets(&args.project_actions, &output)?;
         if let Some(destination) = args.export_settings.clone() {
-            if args.inputs.is_empty() && destination != Path::new("-") {
-                #[cfg(target_os = "linux")]
-                if write_report {
-                    crate::result_json::write_plate_batch(
-                        &output,
-                        (0, strict_mode),
-                        warnings.take(),
-                        (&[], &[]),
-                        &[],
-                    );
-                }
-                return Ok(None);
-            }
             let placement = args.arrange.placement(true);
             let load_request = LoadSettingsRequest {
                 loaded_sources: Some(&loaded_sources),
