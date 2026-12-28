@@ -13,12 +13,71 @@ use crate::geometry::{
 
 // Layer, area kind/index, and hole index survive growth of the hole vector.
 type HoleId = (usize, AreaKind, usize, usize);
+type VectorKey = (usize, AreaKind, usize);
 
 #[derive(Clone, Copy)]
 struct PropagationInfo {
     depth: i32,
     direction: Point,
     far_point: Point,
+}
+
+/// Pointer-keyed `holePropagationInfos` entry tied to one holes-vector storage
+/// generation: growing the vector changes element addresses and invalidates it.
+#[derive(Clone, Copy)]
+struct PropagationEntry {
+    info: PropagationInfo,
+    generation: u64,
+}
+
+/// `std::vector<Polygon>` storage state for one `ExPolygon::holes`.
+#[derive(Clone, Copy)]
+struct VectorState {
+    capacity: usize,
+    generation: u64,
+}
+
+struct PropagationState {
+    entries: HashMap<HoleId, PropagationEntry>,
+    vectors: HashMap<VectorKey, VectorState>,
+    next_generation: u64,
+}
+
+impl PropagationState {
+    fn new() -> Self {
+        Self {
+            entries: HashMap::new(),
+            vectors: HashMap::new(),
+            next_generation: 0,
+        }
+    }
+
+    fn generation(&self, key: &VectorKey) -> Option<u64> {
+        self.vectors.get(key).map(|state| state.generation)
+    }
+
+    fn lookup(&self, key: &VectorKey, id: &HoleId) -> Option<PropagationInfo> {
+        let generation = self.generation(key)?;
+        self.entries
+            .get(id)
+            .filter(|entry| entry.generation == generation)
+            .map(|entry| entry.info)
+    }
+
+    /// Records one `holes.push_back` (`hole_index` is the size before the push),
+    /// advancing the storage generation on `std::vector` growth (`size + max(size, 1)`).
+    fn record_push(&mut self, key: VectorKey, hole_index: usize) -> u64 {
+        let state = self
+            .vectors
+            .get_mut(&key)
+            .expect("every area group has vector state");
+        if hole_index == state.capacity {
+            state.capacity = hole_index + hole_index.max(1);
+            state.generation = self.next_generation;
+            self.next_generation += 1;
+        }
+        state.generation
+    }
 }
 
 pub(super) struct HolePropagation<'a> {
@@ -31,7 +90,28 @@ pub(super) struct HolePropagation<'a> {
 
 impl HolePropagation<'_> {
     pub(super) fn run(&mut self, layers: &mut [LayerAreas]) -> Result<(), ClipperError> {
-        let mut infos = HashMap::new();
+        let mut state = PropagationState::new();
+        // The map keys are element addresses; start from each holes vector's
+        // reserved capacity, mirroring `std::vector<Polygon>` before propagation.
+        for (layer_index, layer) in layers.iter_mut().enumerate() {
+            let groups: Vec<_> = layer
+                .groups
+                .iter()
+                .map(|group| (group.kind, group.index))
+                .collect();
+            for (kind, index) in groups {
+                let capacity = area_mut(layer, kind, index).holes_mut().capacity();
+                let generation = state.next_generation;
+                state.next_generation += 1;
+                state.vectors.insert(
+                    (layer_index, kind, index),
+                    VectorState {
+                        capacity,
+                        generation,
+                    },
+                );
+            }
+        }
         for layer in (1..self.contacts.layers.len()).rev() {
             if self.contacts.layers[layer].is_empty()
                 || layers[layer].height < 0.0001
@@ -49,7 +129,7 @@ impl HolePropagation<'_> {
             self.propagate_layer(
                 (layer, &mut above[0]),
                 (lower, &mut below[lower]),
-                &mut infos,
+                &mut state,
             )?;
         }
         Ok(())
@@ -59,7 +139,7 @@ impl HolePropagation<'_> {
         &mut self,
         current: (usize, &mut LayerAreas),
         lower: (usize, &mut LayerAreas),
-        infos: &mut HashMap<HoleId, PropagationInfo>,
+        state: &mut PropagationState,
     ) -> Result<(), ClipperError> {
         let (layer, current) = current;
         let (lower_layer, lower) = lower;
@@ -69,7 +149,7 @@ impl HolePropagation<'_> {
             }
             for (hole_index, hole) in current.base[group.index].holes().iter().enumerate() {
                 let id = (layer, group.kind, group.index, hole_index);
-                self.propagate_hole(hole, id, (lower_layer, lower), infos)?;
+                self.propagate_hole(hole, id, (lower_layer, lower), state)?;
                 expand_roof_first(
                     hole,
                     &mut current.roof_first,
@@ -87,9 +167,10 @@ impl HolePropagation<'_> {
         hole: &Polygon,
         id: HoleId,
         lower: (usize, &mut LayerAreas),
-        infos: &mut HashMap<HoleId, PropagationInfo>,
+        state: &mut PropagationState,
     ) -> Result<(), ClipperError> {
         let (lower_layer, lower) = lower;
+        let upper_key = (id.0, id.1, id.2);
         // TreeSupport.cpp:2767 tests the current group, not the lower group.
         for group_index in 0..lower.groups.len() {
             let group = &lower.groups[group_index];
@@ -116,15 +197,17 @@ impl HolePropagation<'_> {
                     -self.line_width_scaled / 4.0,
                 ))
             } else {
-                continued_propagation(infos.get(&id).copied(), area, self.line_width_scaled)
+                continued_propagation(state.lookup(&upper_key, &id), area, self.line_width_scaled)
             };
             let Some((info, offset)) = propagation else {
                 continue;
             };
             if let Some(hole_index) = append_hole(hole, area, offset, info)? {
-                infos
+                let generation = state.record_push((lower_layer, kind, index), hole_index);
+                state
+                    .entries
                     .entry((lower_layer, kind, index, hole_index))
-                    .or_insert(info);
+                    .or_insert(PropagationEntry { info, generation });
             }
             break;
         }
