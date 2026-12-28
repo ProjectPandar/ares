@@ -20,7 +20,8 @@ pub(crate) struct ObjectUsageInput<'a> {
     pub(crate) object: &'a ObjectOptions,
     pub(crate) regions: &'a [RegionOptions],
     pub(crate) object_extruder: Option<i32>,
-    pub(crate) volumes: &'a [ProjectVolume],
+    /// `None` models the single default model part of a project without a loaded object.
+    pub(crate) volumes: Option<&'a [ProjectVolume]>,
     pub(crate) layer_range_extruders: Vec<i32>,
     pub(crate) has_brim_points: bool,
 }
@@ -57,7 +58,7 @@ pub(crate) fn object_usage_input<'a>(
         // schedule data is shared with an earlier representative.
         regions: &resolved.own_regions,
         object_extruder: object.region_overrides().extruder.map(|value| value.0),
-        volumes: object.volumes(),
+        volumes: Some(object.volumes()),
         layer_range_extruders: object
             .layer_config_ranges()
             .iter()
@@ -76,7 +77,11 @@ pub(crate) fn append_object_filaments(
     for region in input.regions {
         append_region_filaments(output, region, has_brim, logical_filament_count);
     }
-    for volume in input.volumes {
+    let Some(volumes) = input.volumes else {
+        append_positive(output, input.object_extruder.unwrap_or(1));
+        return;
+    };
+    for volume in volumes {
         if volume.precise_seam().is_some()
             || !matches!(
                 volume.volume_type(),
