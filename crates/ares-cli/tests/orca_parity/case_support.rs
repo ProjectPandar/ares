@@ -346,6 +346,9 @@ mod spiral_byobject_transition;
 #[path = "brim_auto_group_clamp.rs"]
 mod brim_auto_group_clamp;
 
+#[path = "sunken_saved_roundtrip.rs"]
+mod sunken_saved_roundtrip;
+
 include!("case_support_more.rs");
 
 #[cfg(target_os = "linux")]

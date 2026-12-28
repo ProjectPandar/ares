@@ -1,7 +1,5 @@
 use crate::SliceError;
 
-use super::super::SavedPlate;
-
 /// Requested, disabled, rotations and multicolor plates.
 pub(super) type ArrangeFlags = (bool, bool, bool, Option<bool>);
 
@@ -49,18 +47,13 @@ pub(super) fn apply(
         &crate::options::flush_matrix::PreparationContext,
         &crate::ConfigOverrides,
     ),
-) -> Result<(crate::Project, Option<Vec<SavedPlate>>), SliceError> {
+) -> Result<crate::Project, SliceError> {
     if orient.is_some() && !orient_supported(&project) {
         return Err(refusal("--orient"));
     }
     if arrange.0 && !arrange_supported(&project) {
         return Err(refusal("--arrange"));
     }
-    let saved_plates = if orient.is_some() && !arrange.0 {
-        super::plates::saved_plates(&project)
-    } else {
-        None
-    };
     if orient.is_some() {
         crate::plater::apply_cli_orientation(&mut project, None, orient)?;
     }
@@ -72,5 +65,5 @@ pub(super) fn apply(
             Some(preparation),
         )?;
     }
-    Ok((project, saved_plates))
+    Ok(project)
 }

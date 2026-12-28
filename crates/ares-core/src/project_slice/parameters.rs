@@ -90,10 +90,9 @@ pub(crate) fn slicing_parameters(
         layer_height
     };
     require_positive("initial_layer_print_height", first_height)?;
-    if !object_height.is_finite() || object_height <= 0.0 {
+    if !object_height.is_finite() {
         return Err(SliceError::InvalidInput(
-            "project-object Z bounds require finite model-part vertices and a positive maximum Z"
-                .to_owned(),
+            "project-object Z bounds require finite model-part vertices".to_owned(),
         ));
     }
 
