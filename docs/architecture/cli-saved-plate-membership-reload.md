@@ -31,6 +31,15 @@ Upstream paths below are relative to `src/` unless listed.
   build items swapped between plate 1 and plate 2, the fit now sees the tall
   `neck.stl` on plate 1 and short `notched-90.stl` on plate 2, matching the
   original's tower clamp and successful slice.
+- On the command line the selected-plate import scope
+  (`prepare_import_scope(Some(plate))`, `bbs_3mf.cpp:2202-2221`) is applied
+  before the membership reload, matching the original importer restricting the
+  model before `PartPlate.cpp:8690`: `cli_plates.rs` and
+  `cli_plates/archive.rs` scope when `--slice N` selected a plate, and
+  `state/validation.rs` scopes CLI saved-project requests (`--slice N`, `N > 0`)
+  marked by `cli_selected_import`. `--slice 0` keeps every loaded object and
+  its plate records. Direct project bytes (the web app) keep the whole model
+  and its session membership (`cli_selected_import` is false).
 
 ## Deferred
 
