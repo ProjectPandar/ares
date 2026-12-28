@@ -17,7 +17,7 @@ pub use sanitize::{PresetDocumentError, SanitizedPresetDocument, sanitize_preset
 mod vendor;
 pub use vendor::{PresetVendorMiss, ProjectPresetLookup};
 mod project;
-pub(crate) use project::project_for_3mf_export;
+pub(crate) use project::{project_for_3mf_export, project_for_3mf_export_with_plate};
 
 use self::preset_names::load_settings_preset_names;
 use super::catalog::{Catalog, ComposedSelection, LoadedPresetSources, ProfileDocument};

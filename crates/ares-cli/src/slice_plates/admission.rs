@@ -3,7 +3,7 @@ use std::{path::Path, sync::Arc};
 use ares_core::{CliPresetProject, ConfigOverrides, SlicerContext};
 
 use super::PlateOptions;
-use crate::failure::CliFailure;
+use crate::failure::{CliFailure, mixed_filament_load_failure};
 
 pub(super) fn admit(
     args: &PlateOptions<'_>,
@@ -38,6 +38,22 @@ pub(super) fn admit(
             args.load_filaments.is_some(),
         ))
         .map_err(map_err)?;
+    if let Some(project) = admitted.project()
+        && let Err(error) = project.validate_loaded_config()
+    {
+        let upward = crate::compatible_machine::project_upward(&admitted, None)?;
+        return Err(crate::failure::slice_error_to_failure(
+            error,
+            result_path,
+            #[cfg(target_os = "linux")]
+            args.report_plate,
+        )
+        .with_upward_report(upward));
+    }
+    if let Err(error) = admitted.check_mixed_filament_load() {
+        let upward = crate::compatible_machine::project_upward(&admitted, None)?;
+        return Err(mixed_filament_load_failure(error, result_path, upward));
+    }
     Ok(admitted)
 }
 
