@@ -6,31 +6,35 @@ use crate::project::effective_config::types::BoundedResolvedProjectConfig;
 pub(super) fn insert_maps(
     config: &mut Config,
     resolved: &BoundedResolvedProjectConfig,
-    layers_active: bool,
+    filament_map_layers: bool,
 ) {
     if resolved.views.full.project.gcode.filament_map_mode
         != crate::ProjectFilamentMapMode::NozzleManual
     {
         return;
     }
-    if let Some(maps) = resolved.published_maps.as_ref() {
-        if maps.extruders.0.is_empty() && !layers_active {
-            return;
+    let Some(maps) = resolved.published_maps.as_ref() else {
+        return;
+    };
+    if maps.extruders.0.is_empty() {
+        if filament_map_layers {
+            config.insert("filament_map", Value::List(Vec::new()));
         }
-        for (name, map) in [
-            ("filament_map", &maps.extruders),
-            ("filament_volume_map", &maps.volumes),
-            ("filament_nozzle_map", &maps.nozzles),
-        ] {
-            config.insert(
-                name,
-                Value::List(
-                    map.0
-                        .iter()
-                        .map(|id| Value::Integer(i64::from(id.0)))
-                        .collect(),
-                ),
-            );
-        }
+        return;
+    }
+    for (name, map) in [
+        ("filament_map", &maps.extruders),
+        ("filament_volume_map", &maps.volumes),
+        ("filament_nozzle_map", &maps.nozzles),
+    ] {
+        config.insert(
+            name,
+            Value::List(
+                map.0
+                    .iter()
+                    .map(|id| Value::Integer(i64::from(id.0)))
+                    .collect(),
+            ),
+        );
     }
 }

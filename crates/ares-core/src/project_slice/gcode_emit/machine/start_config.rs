@@ -28,6 +28,7 @@ pub(super) fn self_start_config(
             state.total_layer_count,
             state.writer_temperatures,
             state.initial_filaments.non_support(),
+            state.filament_map_layers,
         ),
     )?;
     super::super::motion::refresh_writer_state(&mut config, state);

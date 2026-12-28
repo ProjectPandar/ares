@@ -63,7 +63,6 @@ impl Default for OriginBoundary {
         }
     }
 }
-
 #[derive(Default)]
 pub(in crate::project_slice::gcode_emit) struct EmitState {
     pub(in crate::project_slice::gcode_emit) path_scratch: PathScratch,
@@ -117,6 +116,7 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     pub(in crate::project_slice::gcode_emit) layered_group:
         Option<super::super::tool_ordering::layered_group::LayeredNozzleGroupResult>,
     pub(in crate::project_slice::gcode_emit) installed_layer_heads: Option<i32>,
+    pub(in crate::project_slice::gcode_emit) filament_map_layers: bool,
     pub(in crate::project_slice::gcode_emit) offset: (f64, f64),
     /// `GCode::point_to_gcode` (`GCode.cpp:8124-8127`) evaluates
     /// `unscale(point) + m_origin - extruder_offset` strictly left-to-right;
