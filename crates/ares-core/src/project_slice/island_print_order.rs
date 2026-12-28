@@ -17,7 +17,10 @@ pub(in crate::project_slice) enum IslandPrintEntity {
     Perimeter(ExtrusionEntityCollection),
     Fill(FillExtrusionEntity),
     FillCollection(FillExtrusionCollection),
-    Thin(GapFillEntity),
+    Thin {
+        raw: GapFillEntity,
+        simplified: GapFillEntity,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -255,7 +258,10 @@ pub(in crate::project_slice) fn order_island(
         IslandInfillEntity::FillCollection(collection) => {
             IslandPrintEntity::FillCollection(collection)
         }
-        IslandInfillEntity::Thin(entity) => IslandPrintEntity::Thin(entity),
+        IslandInfillEntity::Thin(entity) => IslandPrintEntity::Thin {
+            raw: entity.clone(),
+            simplified: entity,
+        },
     };
     if !first_layer && infill_first {
         for (region, collection, entity) in infills {
@@ -290,7 +296,7 @@ impl ChainEntity for IslandPrintEntity {
     fn is_loop(&self) -> bool {
         match self {
             Self::Fill(entity) => entity.is_loop(),
-            Self::Thin(entity) => entity.is_loop(),
+            Self::Thin { simplified, .. } => simplified.is_loop(),
             _ => false,
         }
     }
@@ -299,7 +305,7 @@ impl ChainEntity for IslandPrintEntity {
         match self {
             Self::Fill(entity) => entity.first_point(),
             Self::FillCollection(collection) => collection.first_point(),
-            Self::Thin(entity) => entity.first_point(),
+            Self::Thin { simplified, .. } => simplified.first_point(),
             Self::Perimeter(_) => unreachable!("only infill entities are chained"),
         }
     }
@@ -308,7 +314,7 @@ impl ChainEntity for IslandPrintEntity {
         match self {
             Self::Fill(entity) => entity.last_point(),
             Self::FillCollection(collection) => collection.last_point(),
-            Self::Thin(entity) => entity.last_point(),
+            Self::Thin { simplified, .. } => simplified.last_point(),
             Self::Perimeter(_) => unreachable!("only infill entities are chained"),
         }
     }
@@ -317,7 +323,7 @@ impl ChainEntity for IslandPrintEntity {
         match self {
             Self::Fill(entity) => entity.can_reverse(),
             Self::FillCollection(collection) => !collection.no_sort,
-            Self::Thin(entity) => ChainEntity::can_reverse(entity),
+            Self::Thin { simplified, .. } => ChainEntity::can_reverse(simplified),
             Self::Perimeter(_) => unreachable!("only infill entities are chained"),
         }
     }
@@ -326,7 +332,7 @@ impl ChainEntity for IslandPrintEntity {
         match self {
             Self::Fill(entity) => entity.reverse(),
             Self::FillCollection(collection) => collection.reverse(),
-            Self::Thin(entity) => entity.reverse(),
+            Self::Thin { simplified, .. } => simplified.reverse(),
             Self::Perimeter(_) => unreachable!("only infill entities are chained"),
         }
     }

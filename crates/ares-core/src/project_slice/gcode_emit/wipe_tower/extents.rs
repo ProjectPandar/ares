@@ -88,7 +88,7 @@ impl Extents {
                     self.fill(fill, scale);
                 }
             }
-            IslandPrintEntity::Thin(gap) => self.gap(gap, scale),
+            IslandPrintEntity::Thin { simplified, .. } => self.gap(simplified, scale),
         }
     }
     fn perimeter(&mut self, entity: &ExtrusionEntity, scale: CoordinateScale) {
