@@ -87,6 +87,15 @@ impl CliFailure {
     }
 
     pub(crate) fn project_export(output: &Path, invalid_arguments: bool, detail: String) -> Self {
+        Self::project_export_to(output, output, invalid_arguments, detail)
+    }
+
+    pub(crate) fn project_export_to(
+        destination: &Path,
+        report: &Path,
+        invalid_arguments: bool,
+        detail: String,
+    ) -> Self {
         let (return_code, message) = if invalid_arguments {
             (-2, "Invalid parameters to the slicer.")
         } else {
@@ -95,25 +104,26 @@ impl CliFailure {
         let stderr = if invalid_arguments {
             format!("{message} {detail}\n")
         } else {
-            format!(
-                "Project export to {} failed\n{message} {detail}\n",
-                output.display()
-            )
+            format!("Project export to {} failed\n", destination.display())
         };
         Self::export_failure(
             #[cfg(target_os = "linux")]
-            output,
+            report,
             (return_code, message),
             stderr,
         )
     }
 
     pub(crate) fn project_export_empty(output: &Path) -> Self {
+        Self::project_export_empty_to(output, output)
+    }
+
+    pub(crate) fn project_export_empty_to(destination: &Path, report: &Path) -> Self {
         Self::export_failure(
             #[cfg(target_os = "linux")]
-            output,
+            report,
             (-13, "Failed exporting 3mf files."),
-            format!("Project export to {} failed\n", output.display()),
+            format!("Project export to {} failed\n", destination.display()),
         )
     }
 

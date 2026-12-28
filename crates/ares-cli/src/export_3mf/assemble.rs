@@ -159,8 +159,9 @@ pub(super) async fn run_direct(
                 Some(&mut args.diagnostics),
             );
         }
-        CliFailure::project_export(
+        CliFailure::project_export_to(
             output,
+            &version_report,
             false,
             format!("Failed exporting 3mf files. {error}"),
         )

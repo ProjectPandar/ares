@@ -106,7 +106,7 @@ pub(super) fn map_export_error(err: SliceError, mut ctx: ExportErrorContext<'_>)
             0,
         ),
         SliceError::InvalidInput(detail) if detail == "unsupported 3MF export option --orient" => {
-            CliFailure::project_export(ctx.output, true, detail)
+            CliFailure::project_export_to(ctx.output, ctx.version_report, true, detail)
         }
         SliceError::GroundFacePointMiss => crate::direct_stl::ground::point_miss_failure(
             ctx.version_report,

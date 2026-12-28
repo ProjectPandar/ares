@@ -57,7 +57,7 @@ pub(super) async fn run_direct(
     let input_paths = args.inputs.clone();
     let models = admitted_models(&input_paths, &output, admission)?;
     let technology = crate::failure::technology_without_presets(args, &output);
-    let failed = |detail| CliFailure::project_export(&output, false, detail);
+    let failed = |detail| CliFailure::project_export_to(&output, &version_report, false, detail);
     if args.inputs.len() != 1 && !multi {
         let presets = crate::inspect_load::load_optional_presets(args, &version_report)?;
         if admission.project().is_some() {
@@ -65,7 +65,10 @@ pub(super) async fn run_direct(
         }
         repetitions::admit(args, &version_report)?;
         if args.inputs.is_empty() {
-            return Err(CliFailure::project_export_empty(&output));
+            return Err(CliFailure::project_export_empty_to(
+                &output,
+                &version_report,
+            ));
         }
         return Err(failed(
             "3MF export requires exactly one input model".to_owned(),
