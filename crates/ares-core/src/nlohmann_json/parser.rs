@@ -97,6 +97,7 @@ impl Parser<'_, '_> {
                     Token::ValueSeparator => {
                         self.get_token();
                         *state = State::Value;
+                        stack.push(Frame::Array(items));
                         Ok(Attached::NextValue)
                     }
                     Token::EndArray => Ok(Attached::Value(Value::Array(items))),
@@ -109,6 +110,7 @@ impl Parser<'_, '_> {
                     Token::ValueSeparator => {
                         self.get_token();
                         *state = State::ObjectKey;
+                        stack.push(Frame::Object { map, key: None });
                         Ok(Attached::NextValue)
                     }
                     Token::EndObject => Ok(Attached::Value(Value::Object(map))),

@@ -95,15 +95,7 @@ impl ProfileDocument {
         bytes: &[u8],
         row_name: Option<&str>,
     ) -> Result<Self, String> {
-        if let Ok(document) = serde_json::from_slice::<RawProfileDocument>(bytes) {
-            return document
-                .bind(row_name)
-                .map_err(|error: serde_json::Error| error.to_string());
-        }
-        let value =
-            crate::nlohmann_json::parse_to_serde(bytes).map_err(|error| error.to_string())?;
-        let document: RawProfileDocument =
-            serde_json::from_value(value).map_err(|error| error.to_string())?;
+        let document: RawProfileDocument = crate::nlohmann_json::parse_prefer_serde(bytes)?;
         document
             .bind(row_name)
             .map_err(|error: serde_json::Error| error.to_string())

@@ -234,6 +234,16 @@ pub fn parse_to_serde(bytes: &[u8]) -> Result<serde_json::Value, Error> {
     parse_stream(bytes).map(|value| serde_value(&value))
 }
 
+/// Fast serde parse for stock files, with the nlohmann stream reader as the
+/// fallback (BOM, trailing bytes, deep nesting, stream-only forms).
+pub fn parse_prefer_serde<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
+    if let Ok(value) = serde_json::from_slice::<T>(bytes) {
+        return Ok(value);
+    }
+    let value = parse_to_serde(bytes).map_err(|error| error.to_string())?;
+    serde_json::from_value(value).map_err(|error| error.to_string())
+}
+
 /// `istream >> json`: skip a UTF-8 BOM, parse one value, ignore trailing bytes.
 pub fn parse_stream(bytes: &[u8]) -> Result<Value, Error> {
     let mut lexer = Lexer::new(bytes);

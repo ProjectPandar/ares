@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use ares_core::nlohmann_json::{Error, parse_stream};
+use ares_core::nlohmann_json::parse_prefer_serde;
 use ares_core::{LoadedPresetSources, PresetFileFailure, SliceError, VendorManifest};
 
 const INVALID_ITERATOR_207: &str =
@@ -101,11 +101,8 @@ pub(super) fn add_vendor(
                 json_path.display()
             ))
         })?;
-        if serde_json::from_slice::<serde::de::IgnoredAny>(&bytes).is_err()
-            && let Err(error) = parse_stream(&bytes)
-        {
-            return Err(parse_error_101(&json_path, &error, root));
-        }
+        parse_prefer_serde::<serde::de::IgnoredAny>(&bytes)
+            .map_err(|message| parse_error_message(&json_path, message, root))?;
         let manifest = VendorManifest::parse(id, &bytes).map_err(|error| match error {
             SliceError::VendorVersionInvalid { vendor, version } => VendorLoadError::with_clean(
                 format!("Vendor {vendor}'s config version: {version} invalid"),
@@ -183,10 +180,10 @@ pub(super) fn add_vendor(
     Ok(0)
 }
 
-fn parse_error_101(path: &Path, error: &Error, root: &Path) -> VendorLoadError {
+fn parse_error_message(path: &Path, message: String, root: &Path) -> VendorLoadError {
     VendorLoadError::with_clean(
         format!(
-            "Failed loading configuration file {}: {error}",
+            "Failed loading configuration file {}: {message}",
             path.display()
         ),
         root,
@@ -201,14 +198,8 @@ fn failed_loading(path: &Path, root: &Path) -> VendorLoadError {
 }
 
 fn validate_model_subfile(path: &Path, bytes: &[u8], root: &Path) -> Result<(), VendorLoadError> {
-    let value: serde_json::Value = match serde_json::from_slice(bytes) {
-        Ok(value) => value,
-        Err(_) => {
-            let parsed =
-                parse_stream(bytes).map_err(|error| parse_error_101(path, &error, root))?;
-            ares_core::nlohmann_json::serde_value(&parsed)
-        }
-    };
+    let value: serde_json::Value =
+        parse_prefer_serde(bytes).map_err(|message| parse_error_message(path, message, root))?;
     if value.is_null() || matches!(&value, serde_json::Value::Array(items) if items.is_empty()) {
         return Ok(());
     }
@@ -243,13 +234,8 @@ fn serde_json_type_name(value: &serde_json::Value) -> &'static str {
 
 fn validate_preset_subfile(path: &Path, bytes: &[u8], root: &Path) -> Result<(), VendorLoadError> {
     let text = std::str::from_utf8(bytes).map_err(|_| failed_loading(path, root))?;
-    let value: serde_json::Value = match serde_json::from_str(text) {
-        Ok(value) => value,
-        Err(_) => {
-            let parsed = parse_stream(bytes).map_err(|_| failed_loading(path, root))?;
-            ares_core::nlohmann_json::serde_value(&parsed)
-        }
-    };
+    let value: serde_json::Value =
+        parse_prefer_serde(bytes).map_err(|_| failed_loading(path, root))?;
     let Some(fields) = value.as_object() else {
         return Err(failed_loading(path, root));
     };
@@ -299,12 +285,8 @@ pub(super) fn system_message(reason: &str, label: &str) -> SliceError {
 }
 
 pub(super) fn has_type_and_inherits(json: &str) -> bool {
-    let value: serde_json::Value = match serde_json::from_str(json) {
-        Ok(value) => value,
-        Err(_) => match parse_stream(json.as_bytes()) {
-            Ok(parsed) => ares_core::nlohmann_json::serde_value(&parsed),
-            Err(_) => return false,
-        },
+    let Ok(value) = parse_prefer_serde::<serde_json::Value>(json.as_bytes()) else {
+        return false;
     };
     let Some(fields) = value.as_object() else {
         return false;
