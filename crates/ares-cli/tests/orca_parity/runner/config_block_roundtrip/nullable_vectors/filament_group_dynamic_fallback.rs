@@ -9,7 +9,7 @@ use crate::OrcaRunner;
 use crate::runner::repo_root;
 
 fn compare_case(fixture: &str, updates: &Value) {
-    let Some(runner) = OrcaRunner::from_env() else {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
     let root = tempfile::Builder::new()

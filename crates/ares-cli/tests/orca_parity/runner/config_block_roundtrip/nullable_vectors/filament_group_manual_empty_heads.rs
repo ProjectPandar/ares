@@ -32,7 +32,7 @@ fn patch_support_off(source: &[u8]) -> Vec<u8> {
 
 #[test]
 fn empty_nozzle_manual_group_clears_shared_head_map() {
-    let Some(runner) = OrcaRunner::from_env() else {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
     let root = tempfile::Builder::new()
