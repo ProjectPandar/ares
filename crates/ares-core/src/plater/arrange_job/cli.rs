@@ -229,6 +229,9 @@ fn restore_without_fit(
     }
     original.cli_repetitions_arranged = true;
     original.cli_sliced_count = None;
+    for object in &mut original.objects {
+        object.backup_id = None;
+    }
     original
 }
 

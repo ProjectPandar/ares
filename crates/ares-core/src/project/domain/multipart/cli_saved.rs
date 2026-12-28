@@ -87,18 +87,26 @@ impl Project {
         let trailing_mesh_keys: Vec<Vec<Vec<i32>>> = models
             .iter()
             .map(|model| {
-                let mut objects = Vec::new();
-                model.clone().append(&mut objects);
-                objects
-                    .iter()
-                    .map(|object| {
-                        object
-                            .volumes()
-                            .iter()
-                            .map(|volume| volume.mesh_sharing_key_value())
-                            .collect()
-                    })
-                    .collect()
+                let keys = |objects: &[ProjectObject]| {
+                    objects
+                        .iter()
+                        .map(|object| {
+                            object
+                                .volumes()
+                                .iter()
+                                .map(|volume| volume.mesh_sharing_key_value())
+                                .collect()
+                        })
+                        .collect::<Vec<Vec<i32>>>()
+                };
+                match model {
+                    CliModel::Saved(project) => keys(&project.objects),
+                    model => {
+                        let mut objects = Vec::new();
+                        model.clone().append(&mut objects);
+                        keys(&objects)
+                    }
+                }
             })
             .collect();
         let saved_plates: Vec<Vec<[u32; 3]>> = project
