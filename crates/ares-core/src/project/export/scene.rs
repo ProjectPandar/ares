@@ -117,8 +117,8 @@ pub(crate) fn write(
                 metadata,
                 auto_drop: object
                     .instances()
-                    .first()
-                    .is_none_or(crate::ProjectInstance::auto_drop),
+                    .iter()
+                    .all(crate::ProjectInstance::auto_drop),
             })
         })
         .collect::<Result<Vec<_>, SliceError>>()?;

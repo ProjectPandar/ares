@@ -104,10 +104,7 @@ pub(super) fn build_objects(project: &Project) -> Result<Vec<geometry::Object>, 
                     .collect(),
                 parts,
                 metadata,
-                auto_drop: object
-                    .instances()
-                    .first()
-                    .is_none_or(ProjectInstance::auto_drop),
+                auto_drop: object.instances().iter().all(ProjectInstance::auto_drop),
             })
         })
         .collect()
