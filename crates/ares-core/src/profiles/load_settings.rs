@@ -13,7 +13,7 @@
 mod metadata;
 mod preset_names;
 mod sanitize;
-pub use sanitize::{SanitizedPresetDocument, sanitize_preset_document};
+pub use sanitize::{PresetDocumentError, SanitizedPresetDocument, sanitize_preset_document};
 mod vendor;
 pub use vendor::{PresetVendorMiss, ProjectPresetLookup};
 mod project;
@@ -72,14 +72,15 @@ fn parse_file(
             file.label
         )))
     };
-    let sanitized = sanitize::sanitize_preset_document(file.json).map_err(|error| {
-        SliceError::InvalidPresetFile(crate::PresetFileFailure::PresetOption(
-            crate::PresetOptionFailure {
+    let sanitized = sanitize::sanitize_preset_document(file.json).map_err(|error| match error {
+        PresetDocumentError::Document(reason) => preset_error(reason.trim().replace("\n - ", ": ")),
+        PresetDocumentError::OptionValue(reason) => SliceError::InvalidPresetFile(
+            crate::PresetFileFailure::PresetOption(crate::PresetOptionFailure {
                 key: String::new(),
                 file: file.label.to_owned(),
-                error: crate::options::LexicalError::Invalid(error),
-            },
-        ))
+                error: crate::options::LexicalError::Invalid(reason),
+            }),
+        ),
     })?;
     let raw_fields: crate::project::raw_settings::RawConfigValue =
         super::parse_single_json(&sanitized.json)

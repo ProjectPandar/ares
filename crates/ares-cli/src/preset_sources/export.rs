@@ -278,11 +278,11 @@ fn sanitize_read_file(
     }
     let sanitized = match ares_core::sanitize_preset_document(json) {
         Ok(sanitized) => sanitized,
-        Err(reason) => {
+        Err(error) => {
             if let Some(log) = ctx.log.as_deref_mut()
                 && !log.preset_files_reported()
             {
-                log.preset_generic_error(label, &reason);
+                log.preset_generic_error(label, &error.to_string());
             }
             return Err(CliFailure::invalid_preset_file(ctx.report));
         }

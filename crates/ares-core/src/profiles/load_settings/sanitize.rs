@@ -12,6 +12,21 @@ pub struct SanitizedPresetDocument {
     pub root_non_object: bool,
 }
 
+/// Why `ConfigBase::load_from_json` rejects one preset document.
+pub enum PresetDocumentError {
+    /// Malformed JSON, or a thumbnail list checked after every option has loaded.
+    Document(String),
+    /// One option's value.
+    OptionValue(String),
+}
+
+impl std::fmt::Display for PresetDocumentError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (Self::Document(reason) | Self::OptionValue(reason)) = self;
+        f.write_str(reason)
+    }
+}
+
 fn preset_metadata_key(key: &str) -> bool {
     [
         "version",
@@ -139,10 +154,12 @@ fn load_field(
 
 /// Runs the preset `load_from_json` scalar boundary in one pass, returning the
 /// normalized JSON for the core loader plus warnings/log events for the CLI.
-pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, String> {
+pub fn sanitize_preset_document(
+    json: &str,
+) -> Result<SanitizedPresetDocument, PresetDocumentError> {
     let json = json.strip_prefix('\u{feff}').unwrap_or(json);
-    let root: RawConfigValue =
-        crate::profiles::parse_single_json(json).map_err(|error| error.to_string())?;
+    let root: RawConfigValue = crate::profiles::parse_single_json(json)
+        .map_err(|error| PresetDocumentError::Document(error.to_string()))?;
     let RawConfigValue::Object(raw_fields) = root else {
         return Ok(SanitizedPresetDocument {
             json: json.to_owned(),
@@ -188,7 +205,8 @@ pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, S
                 else {
                     continue;
                 };
-                let (key, value) = load_field(target_key, value, &mut substitutions)?;
+                let (key, value) = load_field(target_key, value, &mut substitutions)
+                    .map_err(PresetDocumentError::OptionValue)?;
                 fields.insert(key, value);
             }
             RawConfigValue::Text(text) => {
@@ -200,7 +218,8 @@ pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, S
                 if let Some((target_key, value)) =
                     legacy_preset_field((key, RawConfigValue::Text(text)))
                 {
-                    let (key, value) = load_field(target_key, value, &mut substitutions)?;
+                    let (key, value) = load_field(target_key, value, &mut substitutions)
+                        .map_err(PresetDocumentError::OptionValue)?;
                     fields.insert(key, value);
                 }
             }
@@ -221,9 +240,10 @@ pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, S
         );
     }
     if let Some(reason) = thumbnail_error(&fields) {
-        return Err(reason);
+        return Err(PresetDocumentError::Document(reason));
     }
-    let json = serde_json::to_string(&fields).map_err(|error| error.to_string())?;
+    let json = serde_json::to_string(&fields)
+        .map_err(|error| PresetDocumentError::Document(error.to_string()))?;
     Ok(SanitizedPresetDocument {
         json,
         substitutions,
