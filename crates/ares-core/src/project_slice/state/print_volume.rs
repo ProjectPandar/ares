@@ -124,23 +124,27 @@ impl PrintVolume {
         }
     }
 
-    /// `BuildVolume::volume_state_bbox` (`BuildVolume.cpp:412-421`): bbox
-    /// containment with `SceneEpsilon` inflation. The bbox is computed from
-    /// the transformed vertices (not transforming the model bbox), so
-    /// rotated instances are handled correctly.
+    /// `BuildVolume::volume_state_bbox` (`BuildVolume.cpp:429-440`): bbox
+    /// containment with `SceneEpsilon` inflation, `m_max_print_height == 0.0`
+    /// raising the ceiling to `DBL_MAX`, `ignore_bottom` lowering `min.z` to
+    /// `-DBL_MAX`, and `:437` testing `build_volume.max.z() <= -SceneEpsilon`.
     fn volume_state_bbox(&self, vertices: &[Point3d], min: [f64; 2], max: [f64; 2]) -> ObjectState {
         let inflated = [
             [min[0] - SCENE_EPSILON, min[1] - SCENE_EPSILON],
             [max[0] + SCENE_EPSILON, max[1] + SCENE_EPSILON],
         ];
-        let z_max = self.max_z + SCENE_EPSILON;
+        let z_max = if self.max_z == f64::MAX {
+            f64::MAX
+        } else {
+            self.max_z + SCENE_EPSILON
+        };
         let bbox_min = vertices.iter().fold([f64::INFINITY; 3], |acc, v| {
             [acc[0].min(v.x), acc[1].min(v.y), acc[2].min(v.z)]
         });
         let bbox_max = vertices.iter().fold([f64::NEG_INFINITY; 3], |acc, v| {
             [acc[0].max(v.x), acc[1].max(v.y), acc[2].max(v.z)]
         });
-        if bbox_max[2] <= -SCENE_EPSILON {
+        if z_max <= -SCENE_EPSILON {
             return ObjectState::Below;
         }
         let contains = bbox_min[0] >= inflated[0][0]

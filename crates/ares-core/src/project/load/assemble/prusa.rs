@@ -4,7 +4,6 @@ use super::super::{graph::ModelGraph, mesh_prepare};
 use crate::options::RegionOptionOverrides;
 use crate::project::{
     PackagePath, ProjectArchive, ProjectInstance, ProjectModel, ProjectObject, ProjectVolume,
-    ProjectVolumeType,
     model_settings::MeshStatistics,
     model_xml::{Mesh, ModelUnit, Triangle, Triangles, Vertex, Vertices},
     xml::{XmlRole, deserialize_xml},
@@ -13,7 +12,7 @@ use crate::{OrcaInt, Point3d, SliceError, Transform3d};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod config;
-use config::{PrusaConfig, PrusaObject, PrusaVolume, value};
+use config::{PrusaConfig, PrusaObject, PrusaVolume, resolve_volume_type, value};
 
 type Instances = BTreeMap<(PackagePath, u32), Vec<(Transform3d, bool)>>;
 
@@ -35,9 +34,13 @@ pub(in crate::project::load) fn prusa_domain(
     version: u32,
 ) -> Result<(Vec<ProjectModel>, Vec<ProjectObject>), SliceError> {
     validate_component_identities(graph).map_err(|_| failed())?;
-    let config_path = PackagePath::entry(b"Metadata/Slic3r_PE_model.config")?;
-    let config: PrusaConfig = if paths.contains(&config_path) {
-        deserialize_xml(&archive.read(&config_path)?, XmlRole::ModelSettings)?
+    // `Format/3mf.cpp:842`: case-insensitive `Metadata/Slic3r_PE_model.config` lookup.
+    let config_path = paths.iter().find(|path| {
+        path.as_str()
+            .eq_ignore_ascii_case("Metadata/Slic3r_PE_model.config")
+    });
+    let config: PrusaConfig = if let Some(config_path) = config_path {
+        deserialize_xml(&archive.read(config_path)?, XmlRole::ModelSettings)?
     } else {
         PrusaConfig {
             objects: Vec::new(),
@@ -184,11 +187,24 @@ fn make_object(
         .map(|config| config.volumes.as_slice())
         .unwrap_or(&[]);
     let mut volumes = Vec::new();
+    let mut renamed_volumes_count = 0usize;
     if ranges.is_empty() {
-        volumes.push(make_volume(geometry, name, None, transform)?);
+        volumes.push(make_volume(
+            geometry,
+            name,
+            None,
+            transform,
+            &mut renamed_volumes_count,
+        )?);
     } else {
         for range in ranges {
-            volumes.push(make_volume(geometry, name, Some(range), transform)?);
+            volumes.push(make_volume(
+                geometry,
+                name,
+                Some(range),
+                transform,
+                &mut renamed_volumes_count,
+            )?);
         }
     }
     let instance = ProjectInstance::unassigned(
@@ -224,6 +240,7 @@ fn make_volume(
     object_name: &str,
     range: Option<&PrusaVolume>,
     transform: Transform3d,
+    renamed_volumes_count: &mut usize,
 ) -> Result<ProjectVolume, SliceError> {
     let ObjectSource {
         path,
@@ -296,26 +313,24 @@ fn make_volume(
         MeshStatistics::default(),
     );
     let metadata = range.map_or(&[][..], |range| range.metadata.as_slice());
+    // `Format/3mf.cpp:2284-2289`: deduplicate unnamed volumes as `name`, `name_2`, ...
     let name = value(metadata, "volume", "name")
-        .unwrap_or(object_name)
-        .to_owned();
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| {
+            *renamed_volumes_count += 1;
+            ProjectVolume::default_name(object_name, *renamed_volumes_count)
+        });
     let extruder = value(metadata, "volume", "extruder")
         .map(|value| value.parse::<i32>().map(OrcaInt))
         .transpose()
         .map_err(|_| failed())?;
-    let volume_type = match value(metadata, "volume", "volume_type").unwrap_or("model_part") {
-        "model_part" => ProjectVolumeType::ModelPart,
-        "negative_volume" => ProjectVolumeType::NegativeVolume,
-        "parameter_modifier" => ProjectVolumeType::ParameterModifier,
-        "support_enforcer" => ProjectVolumeType::SupportEnforcer,
-        "support_blocker" => ProjectVolumeType::SupportBlocker,
-        _ => return Err(failed()),
-    };
+    let (volume_type, precise_seam) = resolve_volume_type(metadata);
     let source_transform = value(metadata, "volume", "matrix")
         .map(Transform3d::parse_row_major)
         .transpose()?
         .unwrap_or(Transform3d::IDENTITY);
-    Ok(ProjectVolume::new(
+    let mut volume = ProjectVolume::new(
         path.as_str().to_owned(),
         id,
         prepared.mesh,
@@ -329,7 +344,9 @@ fn make_volume(
             },
             source_transform,
         ),
-    ))
+    );
+    volume.set_precise_seam(precise_seam);
+    Ok(volume)
 }
 
 fn validate_component_identities(graph: &ModelGraph) -> Result<(), SliceError> {

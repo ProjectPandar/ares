@@ -26,18 +26,17 @@ pub(super) fn object_height(object: &ProjectObject) -> Result<f64, SliceError> {
         }
     }
 
+    // PrintObject.cpp:4467 passes model_object()->max_z() without rejecting
+    // sunken objects (max_z <= 0.0), so PrintObjectSlice.cpp:958-960 reports
+    // "No layers were detected." when no slices survive above the bed.
     let Some((_min_z, max_z)) = bounds else {
         return invalid_bounds();
     };
-    if max_z <= 0.0 {
-        return invalid_bounds();
-    }
     Ok(max_z)
 }
 
 fn invalid_bounds<T>() -> Result<T, SliceError> {
     Err(SliceError::InvalidInput(
-        "project-object Z bounds require finite model-part vertices and a positive maximum Z"
-            .to_owned(),
+        "project-object Z bounds require finite model-part vertices".to_owned(),
     ))
 }
