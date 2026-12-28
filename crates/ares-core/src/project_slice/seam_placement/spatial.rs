@@ -1,6 +1,6 @@
 mod bvh;
 
-pub(super) use bvh::{Hit, TriangleBvh};
+pub(super) use bvh::{FirstHitScratch, Hit, TriangleBvh};
 
 use super::mesh::Vec3;
 

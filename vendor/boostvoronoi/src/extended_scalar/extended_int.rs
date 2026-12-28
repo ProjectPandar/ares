@@ -6,7 +6,7 @@
 // Distributed under the Boost Software License, Version 1.0.
 //    (See accompanying file LICENSE_1_0.txt or copy at
 //          http://www.boost.org/LICENSE_1_0.txt)
-//
+
 // Ported from C++ boost 1.76.0 to Rust in 2020/2021 by Eadf (github.com/eadf)
 
 //! Utilities for big integers. Supports next set of arithmetic operations: +, -, *.
@@ -14,19 +14,18 @@
 use crate::cast;
 use num_traits::{One, PrimInt as InputType, Zero};
 use smallvec::SmallVec;
-use std::cmp;
 
+mod arith;
 #[cfg(test)]
 mod extendedint_tests;
 mod ops;
 
-/// Inline limb capacity in 64-bit words (`16 * 64 = 1024` bits, equivalent to
-/// 32 upstream 32-bit limbs in `boost::polygon::detail::extended_int<N>`).
-/// Fits 64-bit coordinate `eval4` intermediates inline without zeroing unused
-/// stack space, while spilling cleanly to the heap beyond 1024 bits.
-const INLINE_LIMBS: usize = 16;
+/// Inline limb capacity in 64-bit words (`6 * 64 = 384` bits, packing
+/// `ExtendedInt` into a single 64-byte cache line while spilling cleanly to
+/// the heap beyond 384 bits).
+pub(super) const INLINE_LIMBS: usize = 6;
 
-/// Stack-allocated big integer class with heap spillover beyond 1024 bits.
+/// Stack-allocated big integer class with heap spillover beyond 384 bits.
 /// Supports next set of arithmetic operations: +, -, *.
 /// Ported from `voronoi_ctypes.hpp` (`boost::polygon::detail::extended_int<N>`).
 #[derive(Clone)]
@@ -50,7 +49,7 @@ impl<I: InputType> From<I> for ExtendedInt {
         let that = cast::<I, i64>(that);
         let mut rv = Self::zero();
         if that != 0 {
-            rv.chunks_.push(that.unsigned_abs());
+            rv.chunks_ = SmallVec::from_slice(&[that.unsigned_abs()]);
             rv.count_ = if that > 0 { 1 } else { -1 };
         }
         rv
@@ -82,6 +81,7 @@ impl Zero for ExtendedInt {
 impl ExtendedInt {
     /// Return the mantissa and exponent components of this integer.
     /// `value` ≈ `mantissa` * 2^`exponent`, bit-identical to upstream 32-bit chunk `p()`.
+    #[inline]
     pub fn p(&self) -> (f64, i32) {
         const SEP: f64 = 0x1_0000_0000_u64 as f64;
         let s = self.chunks_.as_slice();
@@ -147,12 +147,12 @@ impl ExtendedInt {
     /// this method assumes self is an empty object
     pub(super) fn add_others(&mut self, e1: &Self, e2: &Self) {
         if e1.count_ == 0 {
-            self.chunks_.extend_from_slice(&e2.chunks_);
+            self.chunks_ = e2.chunks_.clone();
             self.count_ = e2.count_;
             return;
         }
         if e2.count_ == 0 {
-            self.chunks_.extend_from_slice(&e1.chunks_);
+            self.chunks_ = e1.chunks_.clone();
             self.count_ = e1.count_;
             return;
         }
@@ -169,12 +169,12 @@ impl ExtendedInt {
     /// this method assumes self is an empty object
     pub(super) fn dif_other(&mut self, e1: &Self, e2: &Self) {
         if e1.count_ == 0 {
-            self.chunks_.extend_from_slice(&e2.chunks_);
+            self.chunks_ = e2.chunks_.clone();
             self.count_ = -e2.count_;
             return;
         }
         if e2.count_ == 0 {
-            self.chunks_.extend_from_slice(&e1.chunks_);
+            self.chunks_ = e1.chunks_.clone();
             self.count_ = e1.count_;
             return;
         }
@@ -186,78 +186,6 @@ impl ExtendedInt {
         if e1.count_ < 0 {
             self.count_ = -self.count_;
         }
-    }
-
-    fn add_slice(&mut self, c1: &[u64], c2: &[u64]) {
-        let (big, small) = if c1.len() >= c2.len() {
-            (c1, c2)
-        } else {
-            (c2, c1)
-        };
-        let sz1 = big.len();
-        let sz2 = small.len();
-        self.chunks_.reserve(sz1 + 1);
-        let mut carry = 0_u64;
-        for i in 0..sz2 {
-            let (s1, ov1) = big[i].overflowing_add(small[i]);
-            let (s2, ov2) = s1.overflowing_add(carry);
-            self.chunks_.push(s2);
-            carry = u64::from(ov1 || ov2);
-        }
-        for &limb in &big[sz2..sz1] {
-            let (s, ov) = limb.overflowing_add(carry);
-            self.chunks_.push(s);
-            carry = u64::from(ov);
-        }
-        if carry != 0 {
-            self.chunks_.push(carry);
-        }
-        self.count_ = self.chunks_.len() as i32;
-    }
-
-    fn dif_slice(&mut self, c1: &[u64], c2: &[u64]) {
-        let (big, small, n, neg) = match c1.len().cmp(&c2.len()) {
-            cmp::Ordering::Greater => (c1, c2, c1.len(), false),
-            cmp::Ordering::Less => (c2, c1, c2.len(), true),
-            cmp::Ordering::Equal => {
-                let mut idx = c1.len();
-                let mut ord = cmp::Ordering::Equal;
-                while idx > 0 {
-                    idx -= 1;
-                    ord = c1[idx].cmp(&c2[idx]);
-                    if ord != cmp::Ordering::Equal {
-                        break;
-                    }
-                }
-                match ord {
-                    cmp::Ordering::Equal => {
-                        self.count_ = 0;
-                        return;
-                    }
-                    cmp::Ordering::Greater => (c1, c2, idx + 1, false),
-                    cmp::Ordering::Less => (c2, c1, idx + 1, true),
-                }
-            }
-        };
-        let m = small.len().min(n);
-        self.chunks_.reserve(n);
-        let mut borrow = 0_u64;
-        for i in 0..m {
-            let (d1, b1) = big[i].overflowing_sub(small[i]);
-            let (d2, b2) = d1.overflowing_sub(borrow);
-            self.chunks_.push(d2);
-            borrow = u64::from(b1 || b2);
-        }
-        for &limb in &big[m..n] {
-            let (d, b) = limb.overflowing_sub(borrow);
-            self.chunks_.push(d);
-            borrow = u64::from(b);
-        }
-        while self.chunks_.last() == Some(&0) {
-            let _ = self.chunks_.pop();
-        }
-        let len = self.chunks_.len() as i32;
-        self.count_ = if neg { -len } else { len };
     }
 
     pub(super) fn mul_other(&mut self, e1: &Self, e2: &Self) {
@@ -280,58 +208,5 @@ impl ExtendedInt {
         if (e1.count_ < 0) ^ rhs_neg {
             self.count_ = -self.count_;
         }
-    }
-
-    #[inline]
-    fn mul_slice_u64(&mut self, c1: &[u64], rhs: u64) {
-        self.chunks_.reserve(c1.len() + 1);
-        let r = u128::from(rhs);
-        let mut carry = 0_u128;
-        for &limb in c1 {
-            let prod = u128::from(limb) * r + carry;
-            self.chunks_.push(prod as u64);
-            carry = prod >> 64;
-        }
-        if carry != 0 {
-            self.chunks_.push(carry as u64);
-        }
-        self.count_ = self.chunks_.len() as i32;
-    }
-
-    fn mul_slice(&mut self, c1: &[u64], c2: &[u64]) {
-        let sz1 = c1.len();
-        let sz2 = c2.len();
-        if sz1 == 1 {
-            self.mul_slice_u64(c2, c1[0]);
-            return;
-        }
-        if sz2 == 1 {
-            self.mul_slice_u64(c1, c2[0]);
-            return;
-        }
-        self.chunks_.resize(sz1 + sz2, 0);
-        let dst = self.chunks_.as_mut_slice();
-        let a0 = u128::from(c1[0]);
-        let mut carry = 0_u128;
-        for (j, &c2_j) in c2.iter().enumerate() {
-            let prod = a0 * u128::from(c2_j) + carry;
-            dst[j] = prod as u64;
-            carry = prod >> 64;
-        }
-        dst[sz2] = carry as u64;
-        for (i, &c1_i) in c1.iter().enumerate().skip(1) {
-            let ai = u128::from(c1_i);
-            let mut carry = 0_u128;
-            for (j, &c2_j) in c2.iter().enumerate() {
-                let sum = ai * u128::from(c2_j) + u128::from(dst[i + j]) + carry;
-                dst[i + j] = sum as u64;
-                carry = sum >> 64;
-            }
-            dst[i + sz2] = carry as u64;
-        }
-        while self.chunks_.last() == Some(&0) {
-            let _ = self.chunks_.pop();
-        }
-        self.count_ = self.chunks_.len() as i32;
     }
 }

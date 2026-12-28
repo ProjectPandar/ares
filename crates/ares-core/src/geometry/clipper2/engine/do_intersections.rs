@@ -2,14 +2,21 @@
 // BSL-1.0. Rust seed by MatterHackers.
 // Derived from clipper2-rust 2f5e9d4249bc4d624773094ff6164335d9ff6ae7.
 // See ../LICENSE-Boost-1.0 and ../SOURCE.md for pinned source authority.
+use super::intersections::ScanbeamIntersections;
 use super::*;
 
 impl ClipperBase {
-    /// `clipper.engine.cpp:2373–2380`.
-    pub(crate) fn do_intersections(&mut self, top_y: i64) {
-        if self.build_intersect_list(top_y) {
-            self.process_intersect_list();
-            self.intersect_nodes.clear();
+    /// `clipper.engine.cpp:2373–2380`. Returns `true` when `curr_x` for every
+    /// active edge is already exact at `top_y` with no intersections processed.
+    pub(crate) fn do_intersections(&mut self, top_y: i64) -> bool {
+        match self.build_intersect_list(top_y) {
+            ScanbeamIntersections::NoneSkipped => false,
+            ScanbeamIntersections::NoneCurrXValid => true,
+            ScanbeamIntersections::Found => {
+                self.process_intersect_list();
+                self.intersect_nodes.clear();
+                false
+            }
         }
     }
 
@@ -45,17 +52,19 @@ impl ClipperBase {
     }
 
     /// `clipper.engine.cpp:2734–2768`: keep the live next edge after each update.
-    pub(crate) fn do_top_of_scanbeam(&mut self, y: i64) {
+    pub(crate) fn do_top_of_scanbeam(&mut self, y: i64, curr_x_valid: bool) {
         self.sel = OptIdx::NONE;
         let mut current = self.actives;
         while let Some(edge) = current.get() {
-            current = self.advance_scanbeam_edge(edge, y);
+            current = self.advance_scanbeam_edge(edge, y, curr_x_valid);
         }
     }
 
-    fn advance_scanbeam_edge(&mut self, edge: usize, y: i64) -> OptIdx {
+    fn advance_scanbeam_edge(&mut self, edge: usize, y: i64, curr_x_valid: bool) -> OptIdx {
         if self.active_arena[edge].top.y != y {
-            self.active_arena[edge].curr_x = top_x(&self.active_arena[edge], y);
+            if !curr_x_valid {
+                self.active_arena[edge].curr_x = top_x(&self.active_arena[edge], y);
+            }
             return self.active_arena[edge].next_in_ael;
         }
         self.active_arena[edge].curr_x = self.active_arena[edge].top.x;

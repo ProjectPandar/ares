@@ -218,20 +218,23 @@ impl OutRec {
     }
 }
 
-/// Active edge in the sweep line (hot scanbeam/SEL/AEL fields packed into the
-/// first 64 bytes, with immutable `polytype`/`is_open` cached inline).
+/// Active edge in the sweep line (scanbeam-hot fields `next_in_ael..top.{x,y}`
+/// packed into the first 64 bytes; cold SEL links and flags in bytes 64..112).
 /// Direct port from clipper.engine.h line 104
+#[repr(C)]
 #[derive(Debug, Clone)]
 pub struct Active {
+    pub next_in_ael: OptIdx,
+    pub prev_in_ael: OptIdx,
     pub curr_x: i64,
     pub dx: f64,
-    pub prev_in_ael: OptIdx,
-    pub next_in_ael: OptIdx,
+    pub bot: Point64,
+    pub top: Point64,
+    pub outrec: OptIdx,
+    pub vertex_top: u32,
     pub prev_in_sel: OptIdx,
     pub next_in_sel: OptIdx,
     pub jump: OptIdx,
-    pub outrec: OptIdx,
-    pub vertex_top: u32,
     pub local_min: u32,
     pub wind_dx: i32,
     pub wind_cnt: i32,
@@ -240,22 +243,22 @@ pub struct Active {
     pub join_with: JoinWith,
     pub polytype: PathType,
     pub is_open: bool,
-    pub bot: Point64,
-    pub top: Point64,
 }
 
 impl Active {
     pub fn new() -> Self {
         Self {
+            next_in_ael: OptIdx::NONE,
+            prev_in_ael: OptIdx::NONE,
             curr_x: 0,
             dx: 0.0,
-            prev_in_ael: OptIdx::NONE,
-            next_in_ael: OptIdx::NONE,
+            bot: Point64::new(0, 0),
+            top: Point64::new(0, 0),
+            outrec: OptIdx::NONE,
+            vertex_top: NONE,
             prev_in_sel: OptIdx::NONE,
             next_in_sel: OptIdx::NONE,
             jump: OptIdx::NONE,
-            outrec: OptIdx::NONE,
-            vertex_top: NONE,
             local_min: NONE,
             wind_dx: 1,
             wind_cnt: 0,
@@ -264,8 +267,6 @@ impl Active {
             join_with: JoinWith::NoJoin,
             polytype: PathType::Subject,
             is_open: false,
-            bot: Point64::new(0, 0),
-            top: Point64::new(0, 0),
         }
     }
 }

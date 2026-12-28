@@ -9,16 +9,13 @@ use crate::extended_scalar::extended_int as ei;
 
 #[allow(unused_imports)]
 use crate::{t, tln};
-use num_traits::Zero;
 
 /// Evaluates expression (re = 4 EPS):
 /// A\[0\] * sqrt(B\[0\]).
+#[inline]
 pub(crate) fn eval1(a: &[ei::ExtendedInt], b: &[ei::ExtendedInt]) -> ef::ExtendedExponentFpt {
     let a = ef::ExtendedExponentFpt::from(&a[0]);
     let b = ef::ExtendedExponentFpt::from(&b[0]);
-    //tln!("eval1:");
-    //tln!(" a:{:.0}", a.d());
-    //tln!(" b:{:.0}", b.d());
     a * (b.sqrt())
 }
 
@@ -56,13 +53,11 @@ pub fn eval3(a: &[ei::ExtendedInt], b: &[ei::ExtendedInt]) -> ef::ExtendedExpone
     {
         return ra + rb;
     }
-    let mut ta = [ei::ExtendedInt::zero(), ei::ExtendedInt::zero()];
-    let mut tb = [ei::ExtendedInt::zero(), ei::ExtendedInt::zero()];
-
-    ta[0] = &a[0] * &a[0] * &b[0] + &a[1] * &a[1] * &b[1] - &a[2] * &a[2] * &b[2];
-    tb[0] = ei::ExtendedInt::from(1);
-    ta[1] = &a[0] * &a[1] * &ei::ExtendedInt::from(2_i32);
-    tb[1] = &b[0] * &b[1];
+    let ta = [
+        &a[0] * &a[0] * &b[0] + &a[1] * &a[1] * &b[1] - &a[2] * &a[2] * &b[2],
+        (&a[0] * &a[1]).shl1_signed(false),
+    ];
+    let tb = [ei::ExtendedInt::from(1), &b[0] * &b[1]];
 
     let nom = eval2(&ta[..], &tb[..]);
     let div = ra - rb;
@@ -83,25 +78,14 @@ pub fn eval4(a: &[ei::ExtendedInt], b: &[ei::ExtendedInt]) -> ef::ExtendedExpone
     {
         return ra + rb;
     }
-    let mut ta = [
-        ei::ExtendedInt::zero(),
-        ei::ExtendedInt::zero(),
-        ei::ExtendedInt::zero(),
+    let ta = [
+        &a[0] * &a[0] * &b[0] + &a[1] * &a[1] * &b[1]
+            - &a[2] * &a[2] * &b[2]
+            - &a[3] * &a[3] * &b[3],
+        (&a[0] * &a[1]).shl1_signed(false),
+        (&a[2] * &a[3]).shl1_signed(true),
     ];
-    let mut tb = [
-        ei::ExtendedInt::zero(),
-        ei::ExtendedInt::zero(),
-        ei::ExtendedInt::zero(),
-    ];
-
-    ta[0] = &a[0] * &a[0] * &b[0] + &a[1] * &a[1] * &b[1]
-        - &a[2] * &a[2] * &b[2]
-        - &a[3] * &a[3] * &b[3];
-    tb[0] = ei::ExtendedInt::from(1_i32);
-    ta[1] = &a[0] * &a[1] * &ei::ExtendedInt::from(2_i32);
-    tb[1] = &b[0] * &b[1];
-    ta[2] = &a[2] * &a[3] * &ei::ExtendedInt::from(-2_i32);
-    tb[2] = &b[2] * &b[3];
+    let tb = [ei::ExtendedInt::from(1_i32), &b[0] * &b[1], &b[2] * &b[3]];
     eval3(&ta, &tb) / (ra - rb)
 }
 
@@ -113,9 +97,6 @@ pub(crate) fn sqrt_expr_evaluator_pss3(
     A: &[ei::ExtendedInt],
     B: &[ei::ExtendedInt],
 ) -> ef::ExtendedExponentFpt {
-    let mut cA: [ei::ExtendedInt; 2] = [ei::ExtendedInt::zero(), ei::ExtendedInt::zero()];
-    let mut cB: [ei::ExtendedInt; 2] = [ei::ExtendedInt::zero(), ei::ExtendedInt::zero()];
-
     let lh = eval2(A, B);
     let rh = eval2(&A[2..], &B[2..]);
 
@@ -126,12 +107,13 @@ pub(crate) fn sqrt_expr_evaluator_pss3(
     {
         return lh + rh;
     }
-    cA[0] = &A[0] * &A[0] * &B[0] + &A[1] * &A[1] * &B[1]
-        - &A[2] * &A[2]
-        - &A[3] * &A[3] * &B[0] * &B[1];
-    cB[0] = ei::ExtendedInt::from(1);
-    cA[1] = (&A[0] * &A[1] - &A[2] * &A[3]) * &ei::ExtendedInt::from(2_i32);
-    cB[1] = B[3].clone();
+    let cA = [
+        &A[0] * &A[0] * &B[0] + &A[1] * &A[1] * &B[1]
+            - &A[2] * &A[2]
+            - &A[3] * &A[3] * &B[0] * &B[1],
+        (&A[0] * &A[1] - &A[2] * &A[3]).shl1_signed(false),
+    ];
+    let cB = [ei::ExtendedInt::from(1), B[3].clone()];
     let numer = eval2(&cA, &cB);
     let divisor = lh - rh;
     numer / divisor
@@ -144,25 +126,14 @@ pub(crate) fn sqrt_expr_evaluator_pss4(
     A: &[ei::ExtendedInt],
     B: &[ei::ExtendedInt],
 ) -> ef::ExtendedExponentFpt {
-    let mut cA: [ei::ExtendedInt; 4] = [
-        ei::ExtendedInt::zero(),
-        ei::ExtendedInt::zero(),
-        ei::ExtendedInt::zero(),
-        ei::ExtendedInt::zero(),
-    ];
-    let mut cB: [ei::ExtendedInt; 4] = [
-        ei::ExtendedInt::zero(),
-        ei::ExtendedInt::zero(),
-        ei::ExtendedInt::zero(),
-        ei::ExtendedInt::zero(),
-    ];
     if A[3].is_zero() {
         let lh = eval2(A, B);
-        cA[0] = ei::ExtendedInt::from(1);
-        cB[0] = &B[0] * &B[1];
-        cA[1] = B[2].clone();
-        cB[1] = ei::ExtendedInt::from(1);
-        let rh = eval1(&A[2..], &B[3..]) * eval2(&cA, &cB).sqrt();
+        let rh = eval1(&A[2..], &B[3..])
+            * eval2(
+                &[ei::ExtendedInt::from(1), B[2].clone()],
+                &[&B[0] * &B[1], ei::ExtendedInt::from(1)],
+            )
+            .sqrt();
         if lh.is_zero()
             || rh.is_zero()
             || (!lh.is_neg() && !rh.is_neg())
@@ -170,26 +141,25 @@ pub(crate) fn sqrt_expr_evaluator_pss4(
         {
             return lh + rh;
         }
-        cA[0] = &A[0] * &A[0] * &B[0] + &A[1] * &A[1] * &B[1] - &A[2] * &A[2] * &B[3] * &B[2];
-        cB[0] = ei::ExtendedInt::from(1_i32);
-        cA[1] = &A[0] * &A[1] * &ei::ExtendedInt::from(2_i32) - &A[2] * &A[2] * &B[3];
-        cB[1] = &B[0] * &B[1];
+        let cA = [
+            &A[0] * &A[0] * &B[0] + &A[1] * &A[1] * &B[1] - &A[2] * &A[2] * &B[3] * &B[2],
+            (&A[0] * &A[1]).shl1_signed(false) - &A[2] * &A[2] * &B[3],
+        ];
+        let cB = [ei::ExtendedInt::from(1_i32), &B[0] * &B[1]];
         let numer = eval2(&cA, &cB);
 
         return numer / (lh - rh);
     }
-    cA[0] = ei::ExtendedInt::from(1);
-    cB[0] = &B[0] * &B[1];
-    cA[1] = B[2].clone();
-    cB[1] = ei::ExtendedInt::from(1);
-    let rh = eval1(&A[2..], &B[3..]) * (eval2(&cA, &cB).sqrt());
-    cA[0] = A[0].clone();
-    cB[0] = B[0].clone();
-    cA[1] = A[1].clone();
-    cB[1] = B[1].clone();
-    cA[2] = A[3].clone();
-    cB[2] = ei::ExtendedInt::from(1);
-    let lh = eval3(&cA, &cB);
+    let rh = eval1(&A[2..], &B[3..])
+        * eval2(
+            &[ei::ExtendedInt::from(1), B[2].clone()],
+            &[&B[0] * &B[1], ei::ExtendedInt::from(1)],
+        )
+        .sqrt();
+    let lh = eval3(
+        &[A[0].clone(), A[1].clone(), A[3].clone()],
+        &[B[0].clone(), B[1].clone(), ei::ExtendedInt::from(1)],
+    );
 
     if lh.is_zero()
         || rh.is_zero()
@@ -198,12 +168,19 @@ pub(crate) fn sqrt_expr_evaluator_pss4(
     {
         return lh + rh;
     }
-    cA[0] = &A[3] * &A[0] * &ei::ExtendedInt::from(2_i32);
-    cA[1] = &A[3] * &A[1] * &ei::ExtendedInt::from(2_i32);
-    cA[2] = &A[0] * &A[0] * &B[0] + &A[1] * &A[1] * &B[1] + &A[3] * &A[3]
-        - &A[2] * &A[2] * &B[2] * &B[3];
-    cA[3] = &A[0] * &A[1] * &ei::ExtendedInt::from(2_i32) - &A[2] * &A[2] * &B[3];
-    cB[3] = &B[0] * &B[1];
+    let cA = [
+        (&A[3] * &A[0]).shl1_signed(false),
+        (&A[3] * &A[1]).shl1_signed(false),
+        &A[0] * &A[0] * &B[0] + &A[1] * &A[1] * &B[1] + &A[3] * &A[3]
+            - &A[2] * &A[2] * &B[2] * &B[3],
+        (&A[0] * &A[1]).shl1_signed(false) - &A[2] * &A[2] * &B[3],
+    ];
+    let cB = [
+        B[0].clone(),
+        B[1].clone(),
+        ei::ExtendedInt::from(1),
+        &B[0] * &B[1],
+    ];
     let numer = sqrt_expr_evaluator_pss3(&cA, &cB);
 
     numer / (lh - rh)
@@ -380,5 +357,34 @@ mod test {
 
         let a = super::eval4(&ca[..], &cb[..]);
         approx::assert_ulps_eq!(a.d().floor(), 3537324513.0);
+    }
+
+    #[test]
+    fn shl1_and_eval_inline_to_spill() {
+        let huge = ei::ExtendedInt::from(i64::MAX);
+        let mut x = huge.clone();
+        for step in 0..8 {
+            assert_eq!(x.shl1_signed(false).p(), (&x + &x).p());
+            assert_eq!(x.shl1_signed(true).p(), (-(&x + &x)).p());
+            if step == 2 || step == 7 {
+                let a3 = [x.clone(), x.clone(), (-x.clone()) * 2_i32];
+                let b3 = [
+                    ei::ExtendedInt::from(1_i32),
+                    ei::ExtendedInt::from(1_i32),
+                    ei::ExtendedInt::from(1_i32),
+                ];
+                assert!(super::eval3(&a3, &b3).is_zero());
+                let a4 = [x.clone(), x.clone(), -x.clone(), -x.clone()];
+                let b4 = [
+                    ei::ExtendedInt::from(4_i32),
+                    ei::ExtendedInt::from(9_i32),
+                    ei::ExtendedInt::from(4_i32),
+                    ei::ExtendedInt::from(9_i32),
+                ];
+                assert!(super::eval4(&a4, &b4).is_zero());
+            }
+            x = &x * &huge;
+        }
+        assert!(x.size() > 6);
     }
 }
