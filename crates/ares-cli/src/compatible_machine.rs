@@ -27,6 +27,30 @@ pub(super) fn prepare_replacement_upward(
     Ok(())
 }
 
+/// `OrcaSlicer.cpp:2820-2842` reads the original printer file only for a run whose
+/// last input is this BBL-family 3MF; otherwise the archive's own list stays.
+pub(super) fn project_upward(
+    project: &ares_core::CliPresetProject,
+    refresh: Option<&ares_core::NativeRefreshPresets>,
+) -> Result<Vec<String>, CliFailure> {
+    let source = project.upward_source().map_err(io::Error::other)?;
+    match source {
+        Some(source) if !project.is_cli_bbl_3mf() => Ok(source
+            .select(ares_core::UpwardMachineInput::Embedded)
+            .map_err(io::Error::other)?),
+        source => export_upward(source, refresh),
+    }
+}
+
+/// The upward list of the first saved project, for actions that do not refresh it.
+pub(super) fn admitted_upward(
+    admission: &crate::first_3mf::Admission,
+) -> Result<Vec<String>, CliFailure> {
+    admission
+        .project()
+        .map_or_else(|| Ok(Vec::new()), |project| project_upward(project, None))
+}
+
 // OrcaSlicer.cpp:2557,2643,2820–2842 takes the upward list from the
 // refresh file when supplied, otherwise from the original saved printer.
 pub(super) fn export_upward(

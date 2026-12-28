@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 mod export;
+mod several_inputs;
 
 use super::{
     CliProfileSliceRequest, LoadSettingsSliceRequest, load_settings, slice_cli_profile_source,
@@ -10,7 +11,7 @@ use crate::{
     NativeRefreshPresets, PresetCatalogHandle, ProcessedGCode, Project, SliceError, SlicerContext,
     UpwardMachineSource,
     project::{
-        LoadedProfileProject, SelectedProfile, export_loaded_project_settings,
+        LoadedProfileProject, SelectedProfile, SettingsArrange, export_loaded_project_settings,
         export_prepared_settings,
     },
 };
@@ -19,6 +20,7 @@ use crate::{
 pub struct CliPresetProject {
     input: Arc<Vec<u8>>,
     loaded: Option<Box<LoadedProfileProject>>,
+    arrange: Option<SettingsArrange>,
 }
 
 impl CliPresetProject {
@@ -36,6 +38,7 @@ impl CliPresetProject {
             Ok(Self {
                 input,
                 loaded: None,
+                arrange: None,
             })
         }
     }
@@ -59,6 +62,7 @@ impl CliPresetProject {
         Ok(Self {
             input,
             loaded: Some(Box::new(loaded)),
+            arrange: None,
         })
     }
 
@@ -74,6 +78,7 @@ impl CliPresetProject {
         Ok(Self {
             input,
             loaded: None,
+            arrange: None,
         })
     }
 

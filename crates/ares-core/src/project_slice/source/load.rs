@@ -160,6 +160,7 @@ impl<'a> ProjectInput<'a> {
                     let preparation = crate::options::flush_matrix::PreparationContext::capture(
                         &model.documents().project_settings_raw,
                         overrides,
+                        model.documents().bbl_family_3mf,
                     )?;
                     refresh.with_opened(opened).apply_to_project(
                         model.copy_for_slice(),
@@ -185,6 +186,7 @@ impl<'a> ProjectInput<'a> {
                 let mut preparation = crate::options::flush_matrix::PreparationContext::capture(
                     &model.documents().project_settings_raw,
                     overrides,
+                    model.documents().bbl_family_3mf,
                 )?;
                 preparation.bind_loaded_nozzle_count(&model.documents().project_settings_raw)?;
                 let mut project = model.copy_for_slice();

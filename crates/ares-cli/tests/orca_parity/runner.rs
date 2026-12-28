@@ -260,6 +260,7 @@ pub(crate) mod stages;
 mod user_overrides;
 
 include!("runner/test_modules.rs");
+include!("runner/test_modules_more.rs");
 
 use stages::{FailureKind, Stage, StageError};
 #[path = "runner/environment.rs"]

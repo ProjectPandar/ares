@@ -41,7 +41,7 @@ setting; a non-BBL 3MF never takes this branch.
   `< 2.2.0` predicate.
 - `crates/ares-core/src/project/domain.rs`:
   `Project::apply_legacy_bbl_wrapping_disable` checks
-  `documents().bbl_family_3mf` and treats an absent or unparseable
+  `documents().cli_bbl_3mf` ([one flag per run](cli-last-input-bbl-flag.md)) and treats an absent or unparseable
   `documents().preset_file_version` as the default 0.0.0, so the `< 2.2.0`
   predicate is true for a BBL-family file with no readable version. On a true
   predicate it sets the typed `enable_wrapping_detection` to false and the raw

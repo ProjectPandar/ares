@@ -1,6 +1,7 @@
-use super::{LoadSettingsRequest, parse_file};
+use super::{LoadSettingsRequest, invalid, parse_file};
 use crate::{
-    ProfileKind, SliceError,
+    OptionValueKind, ProfileKind, SliceError,
+    options::json_deserialize,
     profiles::{
         catalog::{Catalog, ProfileDocument},
         project_selection::cli_different_settings,
@@ -28,6 +29,7 @@ pub(super) fn load_settings_preset_names(
     let mut process_seen = false;
     let mut machine_different = None;
     let mut process_different = None;
+    let mut process_listed = None;
     for file in request.settings {
         let (kind, document) = parse_file(file, request.loaded_sources)?;
         let (document, parent) = catalog.admit_document(
@@ -81,6 +83,22 @@ pub(super) fn load_settings_preset_names(
                     preset.compatible_printers.clear();
                 }
                 process = Some(preset);
+                process_listed = document
+                    .fields
+                    .get("different_settings_to_system")
+                    .map(|value| match value {
+                        RawConfigValue::Text(wire) => {
+                            json_deserialize::decode(OptionValueKind::Strings, wire)
+                                .map_err(invalid)
+                        }
+                        value => Ok(value.clone()),
+                    })
+                    .transpose()?
+                    .map(|value| {
+                        (0..value.len())
+                            .filter_map(|index| value.element(index)?.token())
+                            .collect()
+                    });
                 process_different = parent
                     .map(|parent| cli_different_settings(&document.fields, parent))
                     .transpose()?;
@@ -94,6 +112,7 @@ pub(super) fn load_settings_preset_names(
         machine_different,
         process,
         process_different,
+        process_listed,
         embedded: None,
         direct_stl_machine,
         filament_indices: Vec::new(),

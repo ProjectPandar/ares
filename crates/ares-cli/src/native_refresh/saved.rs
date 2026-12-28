@@ -31,15 +31,17 @@ pub(crate) fn load_for_explicit_saved(
 /// application keeps its own gate in core.
 pub(crate) fn load_for_saved_export(
     args: &SavedExport<'_>,
-    source: Option<&UpwardMachineSource>,
+    (source, cli_bbl_3mf): (Option<&UpwardMachineSource>, bool),
     presets: &LoadSettingsRequest<'_>,
     log: Option<&mut DiagnosticLog>,
 ) -> Result<(Option<NativeRefreshPresets>, Option<PresetCatalogHandle>), CliFailure> {
-    if !args.uptodate && !args.actions.skip_modified_gcodes {
+    // CLI:2539,2793: a later input keeps the refresh files and filament slots unread.
+    if !cli_bbl_3mf || (!args.uptodate && !args.actions.skip_modified_gcodes) {
         if !presets.filaments.is_empty() {
             // OrcaSlicer.cpp:2789-2814 refreshes the unloaded BBL filament
             // slots even without --uptodate when explicit filaments replace
-            // some slots; the resolver miss keeps the project slot.
+            // some slots; the resolver miss keeps the project slot. The machine and
+            // process values are completed after a later input too (:3197-3200).
             let Some(source) = source else {
                 return Ok((None, None));
             };
@@ -52,7 +54,11 @@ pub(crate) fn load_for_saved_export(
             return Ok((
                 Some(NativeRefreshPresets {
                     system_catalog: Some(catalog),
-                    replaced_filaments: replacement_mask(presets.filaments),
+                    replaced_filaments: if cli_bbl_3mf {
+                        replacement_mask(presets.filaments)
+                    } else {
+                        vec![true; source.system_filaments().len()]
+                    },
                     ..Default::default()
                 }),
                 None,
@@ -91,7 +97,7 @@ pub(crate) fn load_for_saved_export(
 pub(crate) fn load_for_explicit_export(
     bbl: bool,
     request: &SavedExport<'_>,
-    source: Option<&UpwardMachineSource>,
+    (source, cli_bbl_3mf): (Option<&UpwardMachineSource>, bool),
     presets: &LoadSettingsRequest<'_>,
     log: Option<&mut DiagnosticLog>,
 ) -> Result<(Option<NativeRefreshPresets>, Option<PresetCatalogHandle>), CliFailure> {
@@ -101,5 +107,5 @@ pub(crate) fn load_for_explicit_export(
             None,
         ));
     }
-    load_for_saved_export(request, source, presets, log)
+    load_for_saved_export(request, (source, cli_bbl_3mf), presets, log)
 }

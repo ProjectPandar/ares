@@ -1,7 +1,4 @@
-use crate::{
-    SliceError, options::flush_matrix::PreparationContext,
-    project::raw_settings::ProjectSettingsRaw,
-};
+use crate::{SliceError, options::flush_matrix::PreparationContext};
 
 use super::{LoadSettingsSliceRequest, with_load_settings_source};
 
@@ -40,7 +37,7 @@ pub(super) fn export_stl_settings_project(
         let project = crate::project_slice::load_profile_project(source)?;
         (
             project,
-            PreparationContext::capture(&ProjectSettingsRaw::default(), source.overrides)?,
+            PreparationContext::without_saved_project(source.overrides),
         )
     };
     project.settings().validate_loaded_config(

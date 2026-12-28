@@ -17,6 +17,7 @@ pub(super) fn selects_single_stl(args: &DirectSliceArgs) -> bool {
 
 pub(super) fn slice_selection(
     args: &DirectSliceArgs,
+    project: Option<&ares_core::CliPresetProject>,
     output: &Path,
 ) -> Result<u32, (CliFailure, Option<i32>)> {
     if args.selection.is_some() && args.datadir.is_some() {
@@ -35,31 +36,22 @@ pub(super) fn slice_selection(
     #[cfg(not(target_os = "linux"))]
     let _ = output;
     let selection = args.selection.unwrap_or_default();
-    let all_stl = args
-        .inputs
-        .iter()
-        .all(|path| crate::input_extension(path).as_deref() == Some("stl"));
     match u32::try_from(selection) {
         Ok(selection) => Ok(selection),
         Err(_) => {
-            if all_stl {
-                Err((
-                    CliFailure::invalid_slice_selection(
-                        #[cfg(target_os = "linux")]
-                        output,
-                    ),
-                    Some(selection),
-                ))
-            } else {
-                Err((
-                    io::Error::new(
-                        io::ErrorKind::InvalidInput,
-                        "expected a nonnegative --slice",
-                    )
-                    .into(),
-                    None,
-                ))
+            let mut failure = CliFailure::invalid_slice_selection(
+                #[cfg(target_os = "linux")]
+                output,
+            );
+            if let Some(project) =
+                project.filter(|_| args.load_settings.is_none() && args.load_filaments.is_none())
+            {
+                failure = failure.with_upward_report(
+                    crate::compatible_machine::project_upward(project, None)
+                        .map_err(|error| (error, None))?,
+                );
             }
+            Err((failure, Some(selection)))
         }
     }
 }
@@ -123,9 +115,7 @@ pub(super) fn load_models(
     let needs_import = plate_batch || stl_actions || loaded_stl;
     let mut loaded_inputs = loaded_inputs.into_iter();
     // Model.cpp:357–360,467–472 reads each input before the action selects plates.
-    let fresh = !args.info
-        && args.selection.is_some()
-        && args.load_settings.is_some() == args.load_filaments.is_some();
+    let fresh = args.selection.is_some();
     let model_loading = fresh || args.convert_unit;
     let mut models = Vec::new();
     let mut imported = None;
@@ -133,6 +123,15 @@ pub(super) fn load_models(
     let mut stl_models = Vec::new();
     let mut single_input = Arc::new(Vec::new());
     let mut filename = String::new();
+    let counts = args.clone_objects.clone();
+    let prepare = |model: ares_core::CliModel,
+                   index,
+                   diagnostics: &mut crate::diagnostics::DiagnosticLog|
+     -> Result<_, CliFailure> {
+        let slot = filament_ids.slot(index, output)?;
+        let count = super::clone_objects::count((&counts, index), diagnostics, output)?;
+        Ok(model.with_cli_objects(slot, count))
+    };
     for (index, path) in args.inputs.iter().enumerate() {
         let ext = crate::input_extension(path);
         if path
@@ -163,7 +162,7 @@ pub(super) fn load_models(
             && !read_drc
             && !read_archive
             && !read_amf
-            && !matches!(ext.as_deref(), Some("stl" | "step" | "stp"))
+            && !matches!(ext.as_deref(), Some("stl" | "oltp" | "step" | "stp"))
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -206,7 +205,6 @@ pub(super) fn load_models(
                 output,
             )?;
         }
-        let cli_slot = filament_ids.slot(index, output)?;
         if read_archive {
             let selection = args.selection.and_then(|plate| u32::try_from(plate).ok());
             let archive = match loaded_model {
@@ -229,7 +227,11 @@ pub(super) fn load_models(
                 }
                 error => io::Error::other(error).into(),
             })?;
-            staged.push(StagedModel::Ready(archive.with_cli_filament_slot(cli_slot)));
+            staged.push(StagedModel::Ready(prepare(
+                archive,
+                index,
+                &mut args.diagnostics,
+            )?));
         } else if read_obj {
             let model = match loaded_model {
                 Some(model) => model,
@@ -246,13 +248,21 @@ pub(super) fn load_models(
                     .with_stderr(format!("{}: {error}\n", path.display()))
                 })?,
             };
-            staged.push(StagedModel::Ready(model.with_cli_filament_slot(cli_slot)));
+            staged.push(StagedModel::Ready(prepare(
+                model,
+                index,
+                &mut args.diagnostics,
+            )?));
         } else if read_amf {
             let model = match loaded_model {
                 Some(model) => model,
                 None => load_amf(&bytes, name, (path, output), &mut args.diagnostics)?,
             };
-            staged.push(StagedModel::Ready(model.with_cli_filament_slot(cli_slot)));
+            staged.push(StagedModel::Ready(prepare(
+                model,
+                index,
+                &mut args.diagnostics,
+            )?));
         } else if read_drc {
             let model = match loaded_model {
                 Some(model) => model,
@@ -265,7 +275,11 @@ pub(super) fn load_models(
                     .with_stderr(format!("{}: {error}\n", path.display()))
                 })?,
             };
-            staged.push(StagedModel::Ready(model));
+            staged.push(StagedModel::Ready(prepare(
+                model,
+                index,
+                &mut args.diagnostics,
+            )?));
         } else if !is_cad && needs_import {
             let mut model = match loaded_model {
                 Some(ares_core::CliModel::Stl(stl)) => convert_loaded_stl(*stl, args.convert_unit),
@@ -273,10 +287,10 @@ pub(super) fn load_models(
             }
             .with_cli_ensure_on_bed(ensure_on_bed)
             .with_cli_skip_fresh_stl(skip_fresh_stl)
-            .with_cli_filament_slot(cli_slot);
+            .with_cli_filament_slot(filament_ids.slot(index, output)?);
             if plate_batch {
                 model = model.with_cli_clone_count(super::clone_objects::count(
-                    (&args.clone_objects, index),
+                    (&counts, index),
                     &mut args.diagnostics,
                     output,
                 )?);
@@ -320,7 +334,8 @@ pub(super) fn load_models(
             [ares_core::CliModel::Obj(..)
                 | ares_core::CliModel::Drc(..)
                 | ares_core::CliModel::Amf(..)
-                | ares_core::CliModel::Plain(..)]
+                | ares_core::CliModel::Plain(..)
+                | ares_core::CliModel::Prepared(..)]
         ),
         models,
         imported,
