@@ -24,7 +24,6 @@ pub(super) fn export_raw_transformed<'a>(
         presets,
         ares_core::StlArrangeOptions {
             orient: args.orient,
-            repair: args.repair,
             allow_rotations: args.arrange_options.0,
             align_to_y_axis: args.arrange_options.1,
         },
@@ -99,7 +98,6 @@ pub(crate) fn run_direct_with_report(
             selection: args.selection,
             export_stls: args.export_stls.as_deref(),
             datadir: args.datadir.as_deref(),
-            repair: args.repair == Some(true),
             convert_unit: args.convert_unit,
             orient: crate::orientation::diagnostic(orient),
             ensure_on_bed: args.ensure_on_bed == Some(true),

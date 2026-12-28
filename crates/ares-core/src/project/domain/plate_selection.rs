@@ -336,6 +336,8 @@ impl Project {
             cli_loaded_object_id: self.cli_loaded_object_id,
             cli_saved_plate_count: self.cli_saved_plate_count,
             cli_plate_records_cleared: self.cli_plate_records_cleared,
+            cli_orient_marks: self.cli_orient_marks.clone(),
+            cli_repair_id_offset: self.cli_repair_id_offset,
             cli_assembled_plate_entries: self.cli_assembled_plate_entries.clone(),
             import_skipped_ids: self.import_skipped_ids.clone(),
             plate_origin: if self.plate_view {

@@ -33,15 +33,13 @@ pub(super) fn saved_project(
     repair: bool,
     presets: Option<&crate::LoadSettingsRequest<'_>>,
 ) -> Result<Vec<Mesh>, SliceError> {
+    let transforms = [crate::CliSavedProjectTransform::Repair];
     saved_export(
         input,
         presets,
         filename,
-        SavedStlExportOptions {
-            repair,
-            ..SavedStlExportOptions::default()
-        },
-        &[],
+        SavedStlExportOptions::default(),
+        if repair { &transforms } else { &[] },
     )
 }
 
@@ -75,9 +73,6 @@ pub(crate) fn saved_export_from_project(
         .settings()
         .validate_loaded_config(&project.documents().project_settings_raw, true)?;
     project.apply_cli_transforms(transforms)?;
-    if options.repair {
-        project.repair_volumes()?;
-    }
     if options.orient.is_some() {
         crate::plater::apply_cli_orientation(&mut project, None, options.orient)?;
     }

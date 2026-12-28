@@ -72,7 +72,6 @@ pub(super) fn load_models(
         || ensure_on_bed
         || !transforms.is_empty()
         || args.ground.requested()
-        || args.repair == Some(true)
         || super::repetitions::active(args.repetitions)
         || filament_ids.requested()
         || skip_fresh_stl;
@@ -334,26 +333,4 @@ pub(super) fn read_presets(
         &mut ctx,
     )?;
     Ok((settings, filaments, ctx.into_sources()))
-}
-
-pub(super) fn repair_models(
-    models: &mut [ares_core::CliModel],
-    imported: &mut Option<ImportedStl>,
-    output: &Path,
-) -> Result<(), CliFailure> {
-    let repair_error = |error| {
-        crate::failure::slice_error_to_failure(
-            error,
-            output,
-            #[cfg(target_os = "linux")]
-            0,
-        )
-    };
-    for model in models {
-        model.repair_volumes().map_err(repair_error)?;
-    }
-    if let Some(imported) = imported.as_mut() {
-        imported.repair_volume().map_err(repair_error)?;
-    }
-    Ok(())
 }

@@ -100,7 +100,7 @@ pub(super) fn apply_object_options(
 }
 
 pub(super) async fn export_stl(
-    (filename, mut models, repair): (&str, Vec<ImportedStl>, bool),
+    (filename, models): (&str, Vec<ImportedStl>),
     (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
     (selection, placement, orient, arrange, uptodate, enable_timelapse): (
         Option<i32>,
@@ -127,13 +127,6 @@ pub(super) async fn export_stl(
         slice_options.actions.skip_modified_gcodes,
     )?;
     crate::downward::reject_stl_targets(slice_options.actions, slice_options.report)?;
-    if repair {
-        for model in &mut models {
-            if let Err(error) = model.repair_volume() {
-                return Ok(Err(error));
-            }
-        }
-    }
     if let Some(selection) = selection
         && selection < 0
     {
@@ -276,7 +269,12 @@ pub(super) async fn export_stl(
         slice_options.tab_slicedata,
     )?;
     slice_options.pipe.plate_finished();
-    let first_object_id = ares_core::print_object_id(1, 1, placement != ares_core::Placement::None);
+    let repair_offset = processed
+        .archive
+        .as_ref()
+        .map_or(0, |archive| archive.repair_id_offset());
+    let first_object_id =
+        ares_core::print_object_id(1, 1, placement != ares_core::Placement::None) + repair_offset;
     Ok(ares_core::export_sliced_3mf(
         &[],
         filename,

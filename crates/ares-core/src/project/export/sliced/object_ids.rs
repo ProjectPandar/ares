@@ -24,7 +24,7 @@ pub(super) fn saved_print_object_id(
         volumes,
         instances + split_extra,
         project.plates().len() as u32,
-    ))
+    ) + project.cli_repair_id_offset)
 }
 
 pub(super) fn validate_saved_objects(

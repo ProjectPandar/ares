@@ -3,6 +3,7 @@
 //! (`OrcaSlicer.cpp:6335-6340`, `Model.cpp:2564-2603`) and records success.
 
 mod log;
+mod saved_header;
 
 use std::{collections::BTreeMap, io, io::Write, path::Path};
 
@@ -199,17 +200,26 @@ fn info_text(
         args.inputs.as_slice(),
         [path] if matches!(crate::input_extension(path).as_deref(), Some("obj" | "amf" | "drc"))
     );
-    let merge_inspect = all_stl(args)
-        || single_mesh
-        || (args.assemble
-            && args.inputs.len() > 1
-            && args.inputs.iter().all(|path| {
-                matches!(
-                    crate::input_extension(path).as_deref(),
-                    Some("stl" | "3mf" | "obj" | "amf")
-                )
-            }));
+    let assembled = args
+        .saved_transform
+        .ordered()
+        .iter()
+        .any(|transform| matches!(transform, ares_core::CliSavedProjectTransform::Assemble));
+    let merge_inspect = all_stl(args) || args.inputs.len() > 1 || single_mesh;
     if merge_inspect {
+        let saved_first_count = match models.first() {
+            Some(ares_core::CliModel::Saved(project)) if args.inputs.len() > 1 => {
+                Some(project.objects().len())
+            }
+            _ => None,
+        };
+        let first_input = args
+            .inputs
+            .first()
+            .and_then(|path| path.file_name())
+            .and_then(|name| name.to_str())
+            .unwrap_or("input.stl")
+            .to_owned();
         let (mut project, _) = match presets.as_ref() {
             Some(presets) => {
                 crate::inspect_load::load_models_with(args, &report, models, presets, Some(orient))?
@@ -220,13 +230,20 @@ fn info_text(
             args.diagnostics.bed_reduction(old, new);
         }
         project.add_default_instances();
-        let single_source = single_mesh.then(|| {
+        let single_source = (single_mesh && !assembled).then(|| {
             args.inputs[0]
                 .file_name()
                 .and_then(|name| name.to_str())
                 .unwrap_or("input.stl")
         });
-        let text = merged_info_text(&project, single_source, &report)?;
+        let text = match (single_source, saved_first_count) {
+            (Some(source), _) => merged_info_text(&project, Some(source), &report)?,
+            (None, Some(count)) => {
+                let source = if assembled { "" } else { first_input.as_str() };
+                saved_header::merged_info_text_saved(&project, count, source, &report)?
+            }
+            (None, None) => merged_info_text(&project, None, &report)?,
+        };
         crate::failure::technology_without_presets(args, &report)?;
         crate::direct_stl::repetitions::admit(args, &report)?;
         return Ok((text, upward_report));
@@ -242,11 +259,6 @@ fn info_text(
                 .to_owned()
         })
         .collect();
-    let assembled = args
-        .saved_transform
-        .ordered()
-        .iter()
-        .any(|transform| matches!(transform, ares_core::CliSavedProjectTransform::Assemble));
     let mut infos = Vec::new();
     for (model, filename) in models.iter().zip(&filenames) {
         let source = if assembled { "" } else { filename.as_str() };
@@ -301,21 +313,17 @@ fn object_infos(
     orient_diagnostic: ares_core::OrientationDiagnostic<'_>,
 ) -> Result<Vec<String>, SliceError> {
     let transforms = args.saved_transform.ordered();
-    let repair = args.repair == Some(true);
     let orient = args.effective_orient();
     let ensure_on_bed = args.ensure_on_bed == Some(true);
     let (CliModel::Saved(project) | CliModel::Plain(project, _)) = model else {
         return model.object_infos(filename);
     };
-    if transforms.is_empty() && !repair && !orient && !ensure_on_bed {
+    if transforms.is_empty() && !orient && !ensure_on_bed {
         return model.object_infos(filename);
     }
     let mut project = project.clone();
     if !transforms.is_empty() {
         project.apply_cli_saved_transforms(None, transforms)?;
-    }
-    if repair {
-        project.repair_volumes()?;
     }
     if orient {
         project.apply_cli_orientation(Some(orient_diagnostic))?;

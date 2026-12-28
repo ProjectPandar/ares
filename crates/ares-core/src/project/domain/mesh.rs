@@ -53,10 +53,6 @@ impl ProjectMesh {
         std::ptr::from_ref(self.geometry.as_ref()) as usize
     }
 
-    pub(crate) fn raw_vertices(&self) -> Option<Arc<[[f32; 3]]>> {
-        self.geometry.raw_vertices()
-    }
-
     pub(crate) fn set_raw_vertices(&mut self, vertices: Vec<[f32; 3]>) {
         Arc::make_mut(&mut self.geometry).set_raw_vertices(vertices);
     }

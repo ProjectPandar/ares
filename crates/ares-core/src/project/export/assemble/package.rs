@@ -36,6 +36,7 @@ pub(super) fn load_cli_models(
             }
             Some(ext) if ext.eq_ignore_ascii_case("obj") => CliModel::obj(input, filename)?,
             Some(ext) if ext.eq_ignore_ascii_case("amf") => CliModel::amf(input, filename)?.0,
+            Some(ext) if ext.eq_ignore_ascii_case("drc") => CliModel::drc(input, filename)?,
             _ => crate::ImportedStl::read(input, filename)?.into(),
         };
         let slot = load_filament_ids.get(index).copied().filter(|&id| id > 0);

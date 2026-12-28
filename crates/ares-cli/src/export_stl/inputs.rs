@@ -44,10 +44,9 @@ pub(super) fn export_loaded_stls(
     (models, files): LoadedStlInputs<'_>,
     source_paths: &[String],
     presets: ares_core::LoadSettingsRequest<'_>,
-    (arrange, orient, repair, arrange_options): (
+    (arrange, orient, arrange_options): (
         ares_core::CliArrangeMode,
         Option<ares_core::OrientationDiagnostic<'_>>,
-        bool,
         (bool, Option<bool>),
     ),
     ((clones, filament_ids), transforms): (
@@ -71,7 +70,6 @@ pub(super) fn export_loaded_stls(
             arrange,
             ares_core::StlArrangeOptions {
                 orient,
-                repair,
                 allow_rotations: arrange_options.0,
                 align_to_y_axis: arrange_options.1,
             },

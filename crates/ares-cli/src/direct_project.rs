@@ -77,7 +77,6 @@ pub(super) async fn run(
                 uptodate_filaments: args.uptodate_filaments.as_deref(),
                 replacement_refresh_settings,
                 orient: args.effective_orient(),
-                repair: args.repair == Some(true),
                 allow_newer_file: args.allow_newer_file,
                 no_check,
                 strict: args.strict_enabled(),
@@ -127,9 +126,6 @@ pub(super) async fn run(
     }
     let orient = args.effective_orient();
     project.check_post_process(&context).map_err(map_err)?;
-    if args.repair == Some(true) {
-        project.repair_volumes().map_err(map_err)?;
-    }
     crate::failure::reject_technology_mismatch(&project, &overrides, input, &output)?;
     project
         .apply_uptodate_unmarked((

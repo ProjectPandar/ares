@@ -51,7 +51,6 @@ pub struct CliAssembleExportRequest<'a> {
     pub align_to_y_axis: Option<bool>,
     pub orient: bool,
     pub ensure_on_bed: bool,
-    pub repair: bool,
     pub selection: Option<i32>,
     pub min_save: bool,
     pub uptodate: bool,
@@ -169,11 +168,13 @@ pub fn export_cli_assemble_3mf(
     }
     project = project.recenter_cli_once(None, false)?;
     project.apply_cli_saved_transforms(None, req.transforms)?;
-    if req.repair {
-        project.repair_volumes()?;
-    }
     if req.orient {
         crate::plater::apply_cli_orientation(&mut project, None, context.orientation_diagnostic)?;
+    }
+    if !will_arrange && !saved_first && req.selection.is_none() {
+        for index in 0..project.plates().len() {
+            project.replace_plate_instances(index, Vec::new());
+        }
     }
     if will_arrange {
         project = arrange_project(project, &req, saved_first, selected_plate, &preparation)?;
@@ -255,14 +256,14 @@ pub fn export_assembled_project_3mf(
         .flat_map(|plate| plate.instances.iter().map(|(_, _, id)| *id))
         .max()
         .unwrap_or(0);
-    let mut next_print_object_id = if request.is_list {
+    let mut next_print_object_id = (if request.is_list {
         max_ident + 10 + 4 * plate_count as u32
     } else {
         max_ident
             + 4
             + sliced::arranged_plate_object_offset(request.arranged)
             + if request.single_3mf_input { 2 } else { 0 }
-    };
+    }) + project.cli_repair_id_offset;
     let targets = target_plates(selection, plate_count, &plate_records);
     let mut members = Vec::with_capacity(targets.len());
     let mut settings = None;

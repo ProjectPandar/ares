@@ -354,7 +354,6 @@ fn inspect_options<'a>(
         align_to_y_axis: args.arrange.align_to_y_axis,
         orient,
         ensure_on_bed: args.ensure_on_bed == Some(true),
-        repair: args.repair == Some(true),
         enable_timelapse: args.enable_timelapse,
         saved_refreshed,
         preloaded,

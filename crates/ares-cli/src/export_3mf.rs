@@ -142,7 +142,6 @@ pub(super) async fn run_direct(
                 .with_min_save(args.min_save)
                 .with_enable_timelapse(args.enable_timelapse)
                 .with_model_metadata(&args.model_metadata())
-                .with_volume_repair(args.repair == Some(true))
                 .with_object_options(transforms, args.ensure_on_bed == Some(true)),
         )
     } else if saved_input && let Some(project) = admission.project() {
@@ -237,7 +236,7 @@ pub(super) async fn run_direct(
                         .variant_misses(None, (presets.settings, presets.loaded_sources));
                 }
                 stl::export_stl(
-                    (filename, imported, args.repair == Some(true)),
+                    (filename, imported),
                     (presets, &overrides),
                     (
                         args.selection,
