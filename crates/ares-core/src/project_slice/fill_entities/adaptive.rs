@@ -13,7 +13,7 @@ pub(in crate::project_slice) use preparation::{
 };
 
 use crate::{
-    Point3d, ProjectObject, ProjectVolumeType, SliceError, Transform3d,
+    Point3d, ProjectObject, SliceError, Transform3d,
     fill::adaptive::{OctreeKind, filler, octree},
     geometry::CoordinateScale,
     project::effective_config::types::ResolvedPrintObjectConfig,
@@ -148,10 +148,9 @@ pub(super) fn append(
     Ok(())
 }
 
-/// `PrintObject.cpp:984` — `to_octree * trafo_centered` over the object's
-/// ModelPart volumes, then the octree build (`FillAdaptive.cpp:1483`).
-/// `PrintObject.cpp:984` — one per-slice octree per object and pattern kind.
-/// `FillAdaptive.cpp:314-354` supplies the object-averaged spacing.
+/// `PrintObject.cpp:1169-1217` — one per-slice octree per object, spacing,
+/// and pattern kind in the centered `PrintObject` frame (`trafo_sliced()`).
+/// `FillAdaptive.cpp:314-354` supplies the per-region spacing.
 fn octree_for(
     traversal: &PreparedPostClassicTraversal,
     object_index: usize,
@@ -166,9 +165,7 @@ fn octree_for(
     let key = (object_index, line_spacing.to_bits(), kind);
     match kind {
         OctreeKind::Adaptive => traversal.adaptive_octrees.get_or_try_build(key, || {
-            let (source, group) = object_input(traversal, object_index);
-            let transform = centered_transform(source, group, traversal.scale)?;
-            Ok(build_in_frame(source, transform, line_spacing, kind, &[]))
+            build_object_octree(traversal, object_index, line_spacing, kind, &[])
         }),
         // PrintObject.cpp:2735 builds the Support tree before anchoring/rewrite.
         OctreeKind::Support => Ok(traversal.adaptive_octrees.get(key)),
@@ -197,15 +194,16 @@ fn build_object_octree(
     line_spacing: f64,
     kind: OctreeKind,
     overhang_triangles: &[[f64; 3]],
-) -> octree::Octree {
+) -> Result<octree::Octree, SliceError> {
     let (source, group) = object_input(traversal, object_index);
-    build_in_frame(
+    let transform = centered_transform(source, group, traversal.scale)?;
+    Ok(build_in_frame(
         source,
-        group.transform,
+        transform,
         line_spacing,
         kind,
         overhang_triangles,
-    )
+    ))
 }
 
 fn object_input(
@@ -242,85 +240,21 @@ fn build_in_frame(
     kind: OctreeKind,
     overhang_triangles: &[[f64; 3]],
 ) -> octree::Octree {
-    let mut world: Vec<[f64; 3]> = Vec::new();
-    let mut triangles: Vec<[u32; 3]> = Vec::new();
-    for volume in source
-        .volumes()
-        .iter()
-        .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
-    {
-        let transform = object_transform.then(volume.transform());
-        let base = world.len() as u32;
-        for &vertex in volume.mesh().vertices() {
-            let point = transform.transform_point(vertex);
-            world.push([point.x, point.y, point.z]);
-        }
-        for triangle in volume.mesh().triangles() {
-            triangles.push([base + triangle[0], base + triangle[1], base + triangle[2]]);
-        }
-    }
-    let center_offset = match kind {
-        // FillAdaptive.cpp:1472-1480,1524-1526 rotates back into the
-        // centered PrintObject frame; do not restore its consumed XY offset.
-        OctreeKind::Adaptive => [0.0; 3],
-        OctreeKind::Support => {
-            let mut min = [f64::INFINITY; 2];
-            let mut max = [f64::NEG_INFINITY; 2];
-            for vertex in &world {
-                for k in 0..2 {
-                    min[k] = min[k].min(vertex[k]);
-                    max[k] = max[k].max(vertex[k]);
-                }
-            }
-            [0.5 * (min[0] + max[0]), 0.5 * (min[1] + max[1]), 0.0]
-        }
-    };
+    // PrintObject.cpp:1191-1211: transform the mesh with `to_octree * trafo_sliced()`
+    // into `Vec3f` vertices for both kinds; overhang triangles already enter from
+    // `raw_intersections` in the centered `PrintObject` frame and stay `f64`.
+    let mesh = body_mesh::Mesh::rotated(source, object_transform);
     let rotation = octree::octree_rotation_to_octree();
-    let rotated: Vec<[f64; 3]> = world
+    let overhangs: Vec<[f64; 3]> = overhang_triangles
         .iter()
-        .map(|vertex| {
-            let point = octree::rotate_point(
-                rotation,
-                [
-                    vertex[0] - center_offset[0],
-                    vertex[1] - center_offset[1],
-                    vertex[2],
-                ],
-            );
-            // PrintObject.cpp:984 / FillAdaptive.cpp:1514-1516: source
-            // indexed_triangle_set stores Vec3f; bridge payload stays Vec3d.
-            match kind {
-                OctreeKind::Adaptive => point,
-                OctreeKind::Support => point.map(|value| f64::from(value as f32)),
-            }
-        })
+        .map(|&point| octree::rotate_point(rotation, point))
         .collect();
-    let mesh = octree::OctreeMesh {
-        vertices: &rotated,
-        triangles: &triangles,
-    };
-    match kind {
-        OctreeKind::Adaptive => octree::build_adaptive_octree(mesh, line_spacing, center_offset),
-        OctreeKind::Support => {
-            // Ares surface coordinates include the XY object translation.
-            // PrintObject.cpp:995-998 uses centered surfaces, then to_octree;
-            // keep this payload double rather than casting it with the mesh.
-            let overhangs: Vec<_> = overhang_triangles
-                .iter()
-                .map(|point| {
-                    octree::rotate_point(
-                        rotation,
-                        [
-                            point[0] - center_offset[0],
-                            point[1] - center_offset[1],
-                            point[2],
-                        ],
-                    )
-                })
-                .collect();
-            octree::build_octree(mesh, &overhangs, line_spacing, true, center_offset)
-        }
-    }
+    octree::build_octree(
+        mesh.input(),
+        &overhangs,
+        line_spacing,
+        kind == OctreeKind::Support,
+    )
 }
 
 fn octree_kind(pattern: crate::project_slice::group_fills::SurfaceFillPattern) -> OctreeKind {

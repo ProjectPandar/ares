@@ -184,7 +184,6 @@ fn build_tree(
         &overhangs[body],
         spacing,
         support,
-        [0.0; 3],
     ))
 }
 
