@@ -28,8 +28,9 @@ export async function selectPlate(index: number) {
   if (useApp.getState().plater !== plater) return;
   useApp.setState({ currentPlate: index });
   // The worker runs requests in order, so an arrange after this reads the new current plate.
-  await plater.selectPlate(index);
+  const layout = await plater.selectPlate(index);
   if (useApp.getState().plater !== plater) return;
+  applyLayout(layout, index);
   if (sliced) setSliceResult(sliced, sliced.elapsedMs);
   else useApp.setState({ slice: useApp.getState().plateErrors[index] ?? { status: "idle" } });
 }
