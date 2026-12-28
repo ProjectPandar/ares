@@ -131,13 +131,6 @@ pub(super) fn export(
     let selection = args.selection.unwrap();
     let custom_gcodes =
         options::load_custom_gcodes(args, version_report, project.is_bbl_family_3mf(), selection)?;
-    *upward_report = match source.as_ref() {
-        Some(source) => match source.select(upward_input()) {
-            Ok(report) => report,
-            Err(error) => return Ok(Err(error)),
-        },
-        None => Vec::new(),
-    };
     let targets = crate::downward::load_with_upward(
         &args.project_actions,
         version_report,
