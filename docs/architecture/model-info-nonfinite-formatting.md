@@ -7,7 +7,10 @@
 
 ## Rust Destination Boundary
 
-- `crates/ares-core/src/project/domain/print_info.rs` (`raw_mesh_print_info_text`): the fixed-six-decimal fields `size_*`, `min_*`, `max_*`, and `volume` format non-finite values with the sign-preserving `nan` / `-nan` / `inf` / `-inf` spelling instead of Rust's `NaN`.
+- `crates/ares-core/src/project/domain/print_info.rs` (`raw_mesh_print_info_text`):
+  - the fixed-six-decimal fields `size_*`, `min_*`, `max_*`, and `volume` format non-finite values with the sign-preserving `nan` / `-nan` / `inf` / `-inf` spelling instead of Rust's `NaN`;
+  - bounds follow `TriangleMesh.hpp:392-405` (`cwiseMin`/`cwiseMax` from the first vertex, keeping NaN) instead of Rust's NaN-ignoring `f64::min`/`f64::max`;
+  - `--info` prints the same statistics for collapsed/degenerate facets instead of refusing before computing them.
 
 ## Included Behavior
 
