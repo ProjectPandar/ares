@@ -132,6 +132,11 @@ fn info_text(
             &refresh_args,
             &mut args.diagnostics,
         )?;
+        let upward = if upward.is_empty() {
+            initial_upward.clone()
+        } else {
+            upward
+        };
         let refreshed = refreshed
             .prepare_cli_saved(args.enable_timelapse)
             .map_err(|error| {
