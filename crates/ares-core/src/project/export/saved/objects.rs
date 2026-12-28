@@ -9,6 +9,7 @@ pub(in crate::project::export) fn saved_model(
     source_filename: &str,
     full_cli_slice: bool,
     seed_unsliced_source_offsets: bool,
+    allow_build_transform: bool,
 ) -> Result<SavedModel, SliceError> {
     let offset_seeds = source_offsets::seeds(project, full_cli_slice, seed_unsliced_source_offsets);
     let documents = project.documents();
@@ -59,8 +60,10 @@ pub(in crate::project::export) fn saved_model(
                 .ok_or_else(|| deferred("expected saved object settings"))?;
             let saved_instances = instances
                 .iter()
-                .map(instances::saved_instance)
-                .collect::<Vec<_>>();
+                .map(|instance| {
+                    instances::saved_instance(instance, (object, settings), allow_build_transform)
+                })
+                .collect::<Result<Vec<_>, SliceError>>()?;
             let mut options = settings.overrides.serialized_options()?;
             options.extend(settings.region_overrides.serialized_options()?);
             for entry in &settings.options {
