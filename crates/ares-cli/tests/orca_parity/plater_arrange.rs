@@ -20,6 +20,8 @@ mod arranged;
 mod bed_exclusion;
 #[path = "plater_arrange/calibration_region.rs"]
 mod calibration_region;
+#[path = "plater_arrange/cli_plate_extruders.rs"]
+mod cli_plate_extruders;
 #[path = "plater_arrange/current_plate.rs"]
 mod current_plate;
 #[path = "plater_arrange/hull_projection.rs"]

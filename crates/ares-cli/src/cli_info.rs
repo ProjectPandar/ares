@@ -64,6 +64,7 @@ fn info_text(
     admission: &mut crate::first_3mf::Admission,
     orient: ares_core::OrientationDiagnostic<'_>,
 ) -> Result<(String, Vec<String>), CliFailure> {
+    args.diagnostics.startup_version();
     let output = args.outputdir.clone().unwrap_or_default();
     let report = output.join("result.json");
     admission.record_warnings(&report, warnings);
@@ -83,6 +84,17 @@ fn info_text(
     let presets =
         crate::inspect_load::load_optional_presets_with_warnings(args, &report, Some(warnings))
             .map_err(with_initial)?;
+    if presets.is_none()
+        && let Some(project) = admission.project()
+        && let Err(error) = project.check_saved_process()
+    {
+        return Err(slice_error_to_failure(
+            error,
+            &report,
+            #[cfg(target_os = "linux")]
+            0,
+        ));
+    }
     let (mut models, upward_report) = if admission
         .project()
         .is_some_and(|project| !project.is_plain_3mf())

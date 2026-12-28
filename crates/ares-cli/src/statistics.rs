@@ -24,8 +24,17 @@ pub(super) fn write_sidecar(
     plate: u32,
     report: &SlicedPlate,
 ) -> Result<(), CliFailure> {
-    let path = output.with_extension("statistics.json");
     let bytes = result.statistics().to_json_bytes()?;
+    write_sidecar_bytes(output, &bytes, plate, report)
+}
+
+pub(super) fn write_sidecar_bytes(
+    output: &Path,
+    bytes: &[u8],
+    plate: u32,
+    report: &SlicedPlate,
+) -> Result<(), CliFailure> {
+    let path = output.with_extension("statistics.json");
     fs::write(&path, bytes).map_err(|_| {
         CliFailure::statistics_write(
             plate,
@@ -34,6 +43,29 @@ pub(super) fn write_sidecar(
             output,
         )
     })?;
+    Ok(())
+}
+
+pub(super) fn write_batch_plate_bytes(
+    (directory, plate, bytes, report): (Option<&Path>, u32, Option<&[u8]>, &SlicedPlate),
+    publish_failure: &mut Option<CliFailure>,
+) -> Result<(), SliceError> {
+    let (Some(directory), Some(bytes)) =
+        (directory.filter(|path| !path.as_os_str().is_empty()), bytes)
+    else {
+        return Ok(());
+    };
+    if let Err(failure) = write_sidecar_bytes(
+        &directory.join(format!("plate_{plate}.gcode")),
+        bytes,
+        plate,
+        report,
+    ) {
+        *publish_failure = Some(failure);
+        return Err(SliceError::InvalidInput(
+            "statistics export failed".to_owned(),
+        ));
+    }
     Ok(())
 }
 

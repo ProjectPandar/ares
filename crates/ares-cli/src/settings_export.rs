@@ -36,6 +36,11 @@ pub(super) fn run(
         .join("result.json");
     #[cfg(not(target_os = "linux"))]
     let _ = write_report;
+    crate::preset_sources::apply_default_filament(
+        &mut args.load_filaments,
+        args.load_defaultfila,
+        &report,
+    )?;
     let request = SavedExport {
         input,
         followed: args.inputs.len() > 1,
@@ -261,6 +266,7 @@ fn settings_export_failure(
         }
         SliceError::PresetAdmission(_)
         | SliceError::ProcessNotCompatible
+        | SliceError::MachineSwitchDefaultProcess { .. }
         | SliceError::InvalidValuesInProject(_)
         | SliceError::InvalidPresetFile(_)
         | SliceError::FilamentSupportCount { .. }
@@ -271,12 +277,18 @@ fn settings_export_failure(
             {
                 log.process_not_compatible();
             }
+            let upward = if matches!(error, SliceError::MachineSwitchDefaultProcess { .. }) {
+                upward
+            } else {
+                Vec::new()
+            };
             slice_error_to_failure(
                 error,
                 request.report,
                 #[cfg(target_os = "linux")]
                 0,
             )
+            .with_upward_report(upward)
         }
         other => io::Error::other(other).into(),
     }

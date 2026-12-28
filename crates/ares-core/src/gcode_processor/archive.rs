@@ -121,4 +121,5 @@ pub struct SlicedArchive {
         String,
         String,
     ),
+    pub(crate) statistics: Option<Vec<u8>>,
 }
