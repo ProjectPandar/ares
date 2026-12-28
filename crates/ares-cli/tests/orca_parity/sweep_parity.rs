@@ -41,6 +41,8 @@ mod hilbert_scaled_bounds;
 
 #[path = "sweep_parity/large_models.rs"]
 mod large_models;
+#[path = "sweep_parity/perobject_draft_skirt.rs"]
+mod perobject_draft_skirt;
 #[path = "sweep_parity/witness.rs"]
 mod witness;
 
