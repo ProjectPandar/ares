@@ -157,18 +157,10 @@ impl CliModel {
         }
     }
 
-    /// Plate records of a plain 3MF; no other fresh model has any.
+    /// Plate records of a 3MF input; no other fresh model has any.
     pub(super) fn plain_plates(&self) -> Option<super::cli_saved::LastThreeMfPlates> {
         match self {
-            Self::Plain(project, _) => Some(super::cli_saved::LastThreeMfPlates {
-                has_records: project.has_plate_records,
-                plate_ids: project
-                    .plates
-                    .iter()
-                    .map(super::PlateMetadata::id)
-                    .collect(),
-                settings: project.documents.model_settings.plates.clone(),
-            }),
+            Self::Plain(project, _) | Self::Saved(project) => Some(last_three_mf_plates(project)),
             Self::Prepared(prepared) => prepared.plates.clone(),
             _ => None,
         }
@@ -195,6 +187,18 @@ impl CliModel {
             }) => *extra_ids,
             _ => 0,
         }
+    }
+}
+
+fn last_three_mf_plates(project: &Project) -> super::cli_saved::LastThreeMfPlates {
+    super::cli_saved::LastThreeMfPlates {
+        has_records: project.has_plate_records,
+        plate_ids: project
+            .plates
+            .iter()
+            .map(super::PlateMetadata::id)
+            .collect(),
+        settings: project.documents.model_settings.plates.clone(),
     }
 }
 

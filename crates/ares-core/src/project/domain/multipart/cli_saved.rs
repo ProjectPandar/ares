@@ -74,12 +74,29 @@ impl Project {
             .map(|plate| plate.instances().to_vec())
             .collect();
         let mut objects = std::mem::take(&mut project.objects);
+        let mut trailing_saved = Vec::new();
         let mut clones = 0;
         let mut import_extra_ids = 0u32;
         for model in models {
             clones += model.cli_clones();
             import_extra_ids += model.import_extra_ids();
-            model.append(&mut objects);
+            match model {
+                CliModel::Saved(project) => {
+                    let project = *project;
+                    let source = TrailingSaved {
+                        object_ids: project.objects.iter().map(|object| object.id).collect(),
+                        volume_ids: project
+                            .objects
+                            .iter()
+                            .map(|object| object.volumes.iter().map(|volume| volume.id()).collect())
+                            .collect(),
+                        settings: project.documents().model_settings.objects.clone(),
+                    };
+                    trailing_saved.push(source);
+                    objects.extend(project.objects);
+                }
+                model => model.append(&mut objects),
+            }
         }
         // The saved project is the first positional archive (`OrcaSlicer.cpp:1724-1768`);
         // its loaded objects keep their archive roles while appended fresh models
@@ -126,7 +143,6 @@ impl Project {
         for object in &mut objects {
             remap_mesh_keys(object, &mut next_mesh_key);
         }
-        project.objects = objects;
         let old_to_new: BTreeMap<u32, usize> = saved_object_ids
             .iter()
             .enumerate()
@@ -136,16 +152,23 @@ impl Project {
             .iter()
             .zip(&saved_volume_ids)
             .flat_map(|(&old_object, old_volumes)| {
-                let object = &project.objects[old_to_new[&old_object]];
+                let object = &objects[old_to_new[&old_object]];
                 old_volumes
                     .iter()
                     .zip(&object.volumes)
                     .map(move |(&old_volume, volume)| ((old_object, old_volume), volume.id()))
             })
             .collect();
-        for entry in &mut project.documents_mut().model_settings.objects {
-            remap_settings_ids(entry, &old_to_new, &saved_parts);
+        {
+            let documents = project.documents_mut();
+            let mut settings = std::mem::take(&mut documents.model_settings.objects);
+            for entry in &mut settings {
+                remap_settings_ids(entry, &old_to_new, &saved_parts);
+            }
+            append_trailing_settings(&objects, &mut settings, trailing_saved, saved_count);
+            documents.model_settings.objects = settings;
         }
+        project.objects = objects;
         let mut plates: Vec<Vec<[u32; 3]>> = saved_plates
             .iter()
             .map(|instances| {
@@ -175,6 +198,48 @@ impl Project {
         labels.finish_merged_loaded(count, Some(0));
         project.cli_loaded_object_id = labels.value();
         project
+    }
+}
+
+struct TrailingSaved {
+    object_ids: Vec<u32>,
+    volume_ids: Vec<Vec<u32>>,
+    settings: Vec<ObjectSettings>,
+}
+
+fn append_trailing_settings(
+    objects: &[ProjectObject],
+    entries: &mut Vec<ObjectSettings>,
+    trailing: Vec<TrailingSaved>,
+    saved_count: usize,
+) {
+    let mut offset = saved_count;
+    for source in trailing {
+        let old_to_new: BTreeMap<u32, usize> = source
+            .object_ids
+            .iter()
+            .enumerate()
+            .map(|(index, &id)| (id, offset + index))
+            .collect();
+        let parts: BTreeMap<(u32, u32), u32> = source
+            .object_ids
+            .iter()
+            .zip(&source.volume_ids)
+            .flat_map(|(&old_object, old_volumes)| {
+                let object = &objects[old_to_new[&old_object]];
+                old_volumes
+                    .iter()
+                    .zip(&object.volumes)
+                    .map(move |(&old_volume, volume)| ((old_object, old_volume), volume.id()))
+            })
+            .collect();
+        for mut entry in source.settings {
+            if old_to_new.contains_key(&entry.id) {
+                remap_settings_ids(&mut entry, &old_to_new, &parts);
+                entries.push(entry);
+            }
+        }
+        offset += source.object_ids.len();
     }
 }
 
