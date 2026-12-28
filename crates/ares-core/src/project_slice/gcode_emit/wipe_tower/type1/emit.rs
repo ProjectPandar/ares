@@ -135,17 +135,14 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
         std::str::from_utf8(&retract).expect("writer G-code is UTF-8"),
     );
     let plate_origin = state.xy_offset_f32();
-    let position_before_change_gcode = std::array::from_fn(|axis| {
-        let coordinate = match axis {
-            0 => geometry.scale.unscale(state.last_scaled_position.0),
-            _ => geometry.scale.unscale(state.last_scaled_position.1),
-        };
-        (coordinate + state.origin.0 * f64::from(axis == 0)
-            - state.extruder_offset.0 * f64::from(axis == 0)
-            + state.origin.1 * f64::from(axis != 0)
-            - state.extruder_offset.1 * f64::from(axis != 0)
-            - f64::from(plate_origin[axis])) as f32
-    });
+    let position_before_change_gcode = [
+        (geometry.scale.unscale(state.last_scaled_position.0) + state.origin.0
+            - state.extruder_offset.0
+            - f64::from(plate_origin[0])) as f32,
+        (geometry.scale.unscale(state.last_scaled_position.1) + state.origin.1
+            - state.extruder_offset.1
+            - f64::from(plate_origin[1])) as f32,
+    ];
     let source = &context
         .traversal
         .resolved

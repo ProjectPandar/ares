@@ -18,7 +18,7 @@ pub(super) use raw_options::apply_raw_options;
 
 use crate::project_slice::gcode_emit::tool_ordering::NozzleGroup;
 
-pub(super) struct Context {
+pub(crate) struct Context {
     pub total: usize,
     pub used: Vec<usize>,
     pub layers: Vec<Vec<usize>>,
@@ -49,20 +49,6 @@ impl Context {
         self.master.unwrap_or(0)
     }
 
-    pub(super) fn support_preference_reward(&self, map: &[usize]) -> usize {
-        let mut reward = 0;
-        for (group, nozzle) in self.nozzle_groups.iter().enumerate() {
-            if self.prefer_non_model.get(nozzle.extruder) == Some(&true)
-                && self.used.iter().any(|&id| {
-                    map[id] == group
-                        && self.usage_types.get(id) == Some(&FilamentUsageType::SupportOnly)
-                })
-            {
-                reward += 100;
-            }
-        }
-        reward
-    }
     pub(super) fn build_filament_group_context(
         input: &Input<'_>,
         checkpoint: &ProjectSettings,
