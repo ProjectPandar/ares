@@ -49,7 +49,7 @@ fn labels(gcode: &[u8]) -> Vec<String> {
     let mut found: Vec<_> = String::from_utf8_lossy(gcode)
         .lines()
         .filter_map(|line| {
-            line.strip_prefix("start printing object, unique label id: ")
+            line.strip_prefix("; start printing object, unique label id: ")
                 .map(str::to_owned)
         })
         .collect();
@@ -154,12 +154,7 @@ fn retargeting_a_saved_plate_grid_keeps_every_object_like_native() {
             "{label}; {:?}",
             case.root
         );
-        assert_eq!(
-            labels(&ares_gcode).len(),
-            if label == "larger" { 2 } else { 2 },
-            "{label}; {:?}",
-            case.root
-        );
+        assert_eq!(labels(&ares_gcode).len(), 2, "{label}; {:?}", case.root);
     }
 }
 
