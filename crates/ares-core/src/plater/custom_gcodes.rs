@@ -17,6 +17,9 @@ use crate::{
 pub struct LayerSliderMode {
     pub mode: CustomGCodeMode,
     pub can_change_colour: bool,
+    pub only_extruder: i32,
+    pub sequential: bool,
+    pub spiral_vase: bool,
 }
 
 impl PlaterSession {
@@ -47,6 +50,9 @@ impl PlaterSession {
                 CustomGCodeMode::SingleExtruder
             },
             can_change_colour: can_change_colour && !spiral_vase && !by_object,
+            only_extruder: only_extruder.unwrap_or(-1),
+            sequential: by_object,
+            spiral_vase,
         })
     }
 
