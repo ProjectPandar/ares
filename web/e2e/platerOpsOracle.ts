@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Scene, SceneVolume } from "@ares-slicer/wasm";
+import type { PaintedChannels, Scene, SceneVolume } from "@ares-slicer/wasm";
 import { expect, type Page } from "@playwright/test";
 import { build, preview, type PreviewServer } from "vite";
 import { shownTab } from "./shownTab";
@@ -33,7 +33,7 @@ export interface ProbeScene {
     enableSupport: boolean | null;
     options: Record<string, string>;
     usedFilaments: number[];
-    mmPainted: boolean;
+    painted: PaintedChannels;
     isCut: boolean;
     instances: { id: number[]; printable: boolean; auto_drop: boolean; matrix: number[] }[];
     volumes: ProbeVolume[];
@@ -123,7 +123,7 @@ export function probeFromScene(scene: CoreScene): ProbeScene {
       enableSupport: object.enableSupport ?? null,
       options: object.options ?? {},
       usedFilaments: [...object.usedFilaments],
-      mmPainted: object.mmPainted,
+      painted: object.painted,
       isCut: object.isCut === true,
       instances: object.instances.map((instance) => ({
         id: [...instance.id],
