@@ -278,7 +278,12 @@ fn read_archive(
             ThreeMfImportDecision::Geometry => Default::default(),
         },
         preset_selection: None,
-        config_composer: ConfigComposer::CliRun,
+        // Plater.cpp:9451-9622: a geometry load composes the current preset selection
+        // through Composition::Gui, so its groups keep full_fff_config semantics.
+        config_composer: match info.effective_strategy {
+            ThreeMfImportDecision::Project => ConfigComposer::CliRun,
+            ThreeMfImportDecision::Geometry => ConfigComposer::FullFffConfig,
+        },
         project_presets,
     };
     let mut model = Project::new(models, objects, metadata.plates, settings, documents);
