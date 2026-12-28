@@ -96,8 +96,7 @@ pub(crate) use rotation_scaling::{
     Matrix3, compute_rotation_scaling, jacobi_svd, multiply_transpose,
 };
 pub(crate) use simplification::{
-    append_simplified_expolygon, douglas_peucker, simplify_closed_points,
-    simplify_expolygon_polygons,
+    append_simplified_expolygon, simplify_closed_points, simplify_expolygon_polygons,
 };
 
 type DetectBridgingDirection = fn(&[Line], &[Polygon], CoordinateScale) -> ((f64, f64), f64);
