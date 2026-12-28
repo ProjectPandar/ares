@@ -62,19 +62,11 @@ pub(super) fn sort_objects(
     placed: &mut Project,
     model: &mut SavedModel,
     order: &[u32],
-    first_copy_backup_id: Option<i32>,
 ) -> Result<Vec<(String, Vec<u8>)>, SliceError> {
     let ids = placed.objects().iter().map(crate::ProjectObject::id);
     let mut objects: Vec<_> = ids.zip(std::mem::take(&mut model.objects)).collect();
     objects.sort_by_key(|(id, _)| order.iter().position(|sorted| sorted == id));
     model.objects = objects.into_iter().map(|(_, object)| object).collect();
-    // `Model.cpp:747-760` numbers the copies when they are written.
-    if let Some(first) = first_copy_backup_id {
-        let copies = model.objects.iter_mut().filter(|o| o.backup_id.is_none());
-        for (object, id) in copies.zip(first..) {
-            object.backup_id = Some(id);
-        }
-    }
     placed.order_objects(order);
     let objects = placed.objects();
     model.cut_information = crate::project::cut_information::write(objects)?;
@@ -84,18 +76,4 @@ pub(super) fn sort_objects(
     members.extend(crate::project::layer_config_ranges::write(objects)?);
     members.extend(crate::project::brim_ear_points::write(objects));
     Ok(members)
-}
-
-/// The first backup id after those of all loaded objects.
-pub(super) fn next_backup_id(project: &Project) -> i32 {
-    let loaded = project
-        .objects()
-        .iter()
-        .filter_map(|object| object.backup_id);
-    let missing = project
-        .objects()
-        .iter()
-        .filter(|object| object.backup_id.is_none())
-        .count();
-    loaded.max().unwrap_or(0).max(0) + 1 + missing as i32
 }
