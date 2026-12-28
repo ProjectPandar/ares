@@ -31,9 +31,11 @@ impl PlaterSession {
             }
         }
         let printer = &self.project.settings().printer.remaining;
-        let bed_box = self
-            .plates
-            .shared_build_volume(self.current_plate, &printer.extruder_printable_area.0)?;
+        let bed_box = self.plates.shared_build_volume(
+            self.current_plate,
+            &printer.extruder_printable_area.0,
+            &printer.printable_area.0,
+        );
         let origin = self.plates.plates[self.current_plate].origin;
         let excludes = exclude_boxes(&printer.bed_exclude_area.0, origin);
         let print_volumes = if excludes.is_empty() {

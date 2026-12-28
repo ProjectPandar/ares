@@ -1,6 +1,6 @@
 //! The arrange parameters and print config the job reads: `init_arrange_params`
 //! (`ArrangeJob.cpp:989-1043` at v2.5.0-beta `345efec64`), `get_bed_shape(cfg, true)`
-//! (`PrintConfig.cpp:13812-13864`) and `get_real_skirt_dist` (`:14405-14438`).
+//! (`PrintConfig.cpp:13861-13917`, v2.5.5) and `get_real_skirt_dist` (`:14452-14485`, v2.5.5).
 
 use super::ArrangeSettings;
 use crate::SliceError;
@@ -84,7 +84,7 @@ pub(in crate::plater) fn arrange_params(
     params
 }
 
-/// `to_points` (`PrintConfig.cpp:13812-13818`): each point scaled and truncated.
+/// `to_points` (`PrintConfig.cpp:13853-13859`, v2.5.5): each point scaled and truncated.
 fn to_points(points: &[crate::options::Point2d]) -> Vec<Point> {
     points
         .iter()
@@ -92,40 +92,56 @@ fn to_points(points: &[crate::options::Point2d]) -> Vec<Point> {
         .collect()
 }
 
-/// `get_bed_shape(cfg, true)` (`PrintConfig.cpp:13837-13864`): the nozzle areas' shared polygon,
-/// otherwise the printable area turned counter-clockwise.
-fn bed_shape(settings: &ProjectSettings) -> Result<Vec<Point>, SliceError> {
+/// `get_bed_shape(cfg, true)` (`PrintConfig.cpp:13894-13909`, v2.5.5): the nozzle areas' shared polygon,
+/// otherwise the whole printable area turned counter-clockwise.
+fn bed_shape(settings: &ProjectSettings) -> Vec<Point> {
     let printer = &settings.printer.remaining;
-    match printer.extruder_printable_area.0.as_slice() {
-        [] => {
-            let mut area = printer.printable_area.0.clone();
-            if !Polygon::new(to_points(&area)).is_counter_clockwise() {
-                area.reverse();
-            }
-            Ok(to_points(&area))
-        }
-        [first, rest @ ..] => shared_poly(first, rest),
+    let shared = shared_poly(
+        &printer.extruder_printable_area.0,
+        &printer.printable_area.0,
+    );
+    if shared.is_empty() {
+        return counter_clockwise_points(&printer.printable_area.0);
     }
+    shared
 }
 
-/// `get_shared_poly` (`PrintConfig.cpp:13820-13835`): the first area, intersected with each next
-/// one as `intersection(next, result)`, keeping each intersection's first polygon. Upstream indexes
-/// the first polygon of an empty intersection, which is undefined behaviour; the port refuses it.
-pub(in crate::plater) fn shared_poly(
-    first: &[crate::options::Point2d],
-    rest: &[Vec<crate::options::Point2d>],
-) -> Result<Vec<Point>, SliceError> {
-    let mut result = Polygon::new(to_points(first));
-    for area in rest {
-        result = intersection_polygons_paths(&[Polygon::new(to_points(area))], &[result])
-            .expect("nozzle area intersection")
-            .into_iter()
-            .next()
-            .ok_or_else(|| {
-                SliceError::InvalidInput("the nozzle areas share no printable area".to_owned())
-            })?;
+fn counter_clockwise_points(area: &[crate::options::Point2d]) -> Vec<Point> {
+    let mut points = to_points(area);
+    if !Polygon::new(points.clone()).is_counter_clockwise() {
+        points.reverse();
     }
-    Ok(result.points().to_vec())
+    points
+}
+
+/// `get_shared_poly` (`PrintConfig.cpp:13861-13879`, v2.5.5): the area every extruder reaches. An area
+/// with fewer than three points leaves its extruder the whole bed; no limited area returns the
+/// bed; disjoint areas return empty.
+pub(in crate::plater) fn shared_poly(
+    extruder_polys: &[Vec<crate::options::Point2d>],
+    bed: &[crate::options::Point2d],
+) -> Vec<Point> {
+    let mut result: Option<Polygon> = None;
+    for area in extruder_polys {
+        if area.len() < 3 {
+            continue;
+        }
+        let polygon = Polygon::new(to_points(area));
+        let Some(current) = result.take() else {
+            result = Some(polygon);
+            continue;
+        };
+        let shared =
+            intersection_polygons_paths(&[polygon], &[current]).expect("nozzle area intersection");
+        let Some(first) = shared.into_iter().next() else {
+            return Vec::new();
+        };
+        result = Some(first);
+    }
+    result.map_or_else(
+        || counter_clockwise_points(bed),
+        |polygon| polygon.points().to_vec(),
+    )
 }
 
 /// `get_real_skirt_dist`: the skirt distance and loops' width when the print has a skirt or a
@@ -141,21 +157,31 @@ fn real_skirt_distance(settings: &ProjectSettings) -> f64 {
     if draft_shield && loops == 0 {
         loops = 1;
     }
-    let raw = |value: FloatOrPercent| match value {
-        FloatOrPercent::Float(value) => value as f32,
-        FloatOrPercent::Percent(value) => value.0 as f32,
+    let nozzle = settings
+        .project
+        .print
+        .nozzle_diameter
+        .0
+        .iter()
+        .map(|n| n.0)
+        .fold(f64::MIN, f64::max);
+    let nozzle = if settings.project.print.nozzle_diameter.0.is_empty() {
+        0.4f32
+    } else {
+        nozzle as f32
     };
-    let mut width = raw(print.initial_layer_line_width);
+    let line_width = |value: FloatOrPercent| -> f32 {
+        match value {
+            FloatOrPercent::Float(value) => value as f32,
+            FloatOrPercent::Percent(value) => (f64::from(nozzle) * value.0 / 100.0) as f32,
+        }
+    };
+    let mut width = line_width(print.initial_layer_line_width);
     if width <= 0.0 {
-        width = raw(settings.process.object.line_width);
+        width = line_width(settings.process.object.line_width);
     }
     if width <= 0.0 {
-        let nozzles = &settings.project.print.nozzle_diameter.0;
-        width = if nozzles.is_empty() {
-            0.4
-        } else {
-            nozzles.iter().map(|n| n.0).fold(f64::MIN, f64::max) as f32
-        };
+        width = nozzle;
     }
     f64::from(distance + loops as f32 * width)
 }
@@ -165,7 +191,7 @@ pub(in crate::plater) fn arrange_config(
     settings: &ProjectSettings,
 ) -> Result<ArrangeConfig, SliceError> {
     Ok(ArrangeConfig {
-        bed_shape: bed_shape(settings)?,
+        bed_shape: bed_shape(settings),
         real_skirt_distance: real_skirt_distance(settings),
     })
 }

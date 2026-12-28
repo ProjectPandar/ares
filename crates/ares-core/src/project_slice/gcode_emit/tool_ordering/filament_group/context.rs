@@ -233,7 +233,7 @@ impl Context {
                 *value = (*value).max(total);
             }
         }
-        let custom = custom_sequences(settings, layers, input.plate_index)?;
+        let custom = custom_sequences(settings, layers)?;
         Ok(Self {
             total,
             used,
@@ -316,9 +316,12 @@ fn prepare_flush_matrices(
 fn custom_sequences(
     settings: &ProjectSettings,
     layers: &[LayerTools],
-    plate_index: u32,
 ) -> Result<BTreeMap<usize, Vec<usize>>, SliceError> {
-    let rows = print_sequence::rows(settings, plate_index)?;
+    let print = &settings.project.print;
+    let rows = print_sequence::rows(
+        print.other_layers_print_sequence_nums.0,
+        &print.other_layers_print_sequence.0,
+    );
     let mut custom = BTreeMap::new();
     for (index, layer) in layers.iter().enumerate() {
         let layer_number = index as i32 + 1;
