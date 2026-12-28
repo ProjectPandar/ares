@@ -45,6 +45,43 @@ pub(in crate::project_slice) fn chain_and_reorder_entities_const<T: ChainEntity 
         })
 }
 
+/// Const chaining over references; only entities reversed by the chain are
+/// cloned (`ShortestPath.cpp:1513–1528`).
+pub(in crate::project_slice) fn chain_and_reorder_references<'a, T: ChainEntity + Clone>(
+    entities: &[&'a T],
+    start_near: Point,
+    scale: crate::geometry::CoordinateScale,
+) -> impl Iterator<Item = Cow<'a, T>> {
+    struct Reference<'a, T>(&'a T);
+    impl<T: ChainEntity> ChainEntity for Reference<'_, T> {
+        fn first_point(&self) -> Point {
+            self.0.first_point()
+        }
+        fn last_point(&self) -> Point {
+            self.0.last_point()
+        }
+        fn can_reverse(&self) -> bool {
+            self.0.can_reverse()
+        }
+        fn reverse(&mut self) {}
+        fn is_loop(&self) -> bool {
+            self.0.is_loop()
+        }
+    }
+    let references = entities.iter().copied().map(Reference).collect::<Vec<_>>();
+    entity_chain(&references, Some(start_near), Some(scale))
+        .into_iter()
+        .map(move |(index, reverse)| {
+            if reverse {
+                let mut entity = (*entities[index]).clone();
+                entity.reverse();
+                Cow::Owned(entity)
+            } else {
+                Cow::Borrowed(entities[index])
+            }
+        })
+}
+
 pub(in crate::project_slice) fn chain_and_reorder_entities_with_optional_start<T: ChainEntity>(
     entities: &mut Vec<T>,
     start_near: Option<Point>,
