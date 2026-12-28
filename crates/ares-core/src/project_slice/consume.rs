@@ -29,6 +29,7 @@ pub(super) fn consume_post_island_print_order(
     generation: (GenerationMetadata, bool),
     (context, sink): (&mut crate::SlicerContext, &mut dyn crate::GCodeSink),
     warnings: &mut Vec<crate::PrintWarning>,
+    report: Option<&mut SlicedPlate>,
     archive: Option<ArchiveSource>,
 ) -> Result<crate::StreamedGCode, SliceError> {
     let mut output = gcode_emit::emit_to_sink(
@@ -36,6 +37,7 @@ pub(super) fn consume_post_island_print_order(
         generation,
         (context, sink),
         warnings,
+        report,
         archive,
     )?;
     output.result.apply_filament_config(prepared.filament());
@@ -65,6 +67,7 @@ pub(super) fn emit_loaded(
         generation,
         (context, sink),
         &mut warnings,
+        sliced_plate.as_deref_mut(),
         archive,
     );
     if let Some(sliced_plate) = sliced_plate {
