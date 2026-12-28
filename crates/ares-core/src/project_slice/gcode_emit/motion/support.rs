@@ -113,9 +113,23 @@ fn emit_entity(
         }
         SupportExtrusionEntity::MultiPath(paths) => {
             let speed = short_paths.select(entity.role(), || paths.iter().map(path_length).sum());
+            if state.options.adaptive_pa.enabled {
+                let mut weighted = 0.0;
+                let mut total = 0.0;
+                for path in paths {
+                    let length = path_length(path) * geometry.scale.factor();
+                    weighted += path.mm3_per_mm * length;
+                    total += length;
+                }
+                state.adaptive_pa_flow = (total > 0.0).then(|| weighted / total);
+                state.adaptive_pa_emitted = false;
+            }
             for path in paths {
                 emit_path(output, path, geometry, state, (false, speed))?;
+                state.adaptive_pa_emitted = true;
             }
+            state.adaptive_pa_flow = None;
+            state.adaptive_pa_emitted = false;
             if state.options.wipe {
                 let mut wipe = Vec::new();
                 for path in paths {

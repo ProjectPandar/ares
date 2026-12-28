@@ -66,6 +66,7 @@ pub(super) fn emit(
                 speed_for_path(&path.path),
                 super::path::WipeMode::Discard,
             )?;
+            state.adaptive_pa_emitted = true;
         }
         state.adaptive_pa_flow = None;
         state.adaptive_pa_emitted = false;
@@ -142,6 +143,7 @@ pub(super) fn emit(
             speed_for_path(path),
             super::path::WipeMode::AppendLoop,
         )?;
+        state.adaptive_pa_emitted = true;
     }
     state.adaptive_pa_flow = None;
     state.adaptive_pa_emitted = false;
