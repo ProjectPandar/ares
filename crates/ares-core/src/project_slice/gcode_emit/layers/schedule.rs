@@ -51,6 +51,26 @@ impl Schedule {
     pub(in crate::project_slice::gcode_emit) fn object_layer_counts(&self) -> &[usize] {
         &self.object_layer_counts
     }
+
+    /// `Print.cpp:3789-3819`: resolved 0-based first-layer extruders for brim generation.
+    pub(in crate::project_slice::gcode_emit) fn brim_print_extruders(&self) -> Vec<usize> {
+        let Some(&(first_z, _)) = self.merged.first() else {
+            return Vec::new();
+        };
+        if self.scoped_orderings.is_empty() {
+            if self.tool_ordering.layers.is_empty() {
+                return Vec::new();
+            }
+            return self.tool_ordering.tools_for_layer(first_z).to_vec();
+        }
+        let mut extruders = Vec::new();
+        for ordering in &self.scoped_orderings {
+            if ordering.first_extruder.is_some() && !ordering.layers.is_empty() {
+                extruders.extend_from_slice(ordering.tools_for_layer(first_z));
+            }
+        }
+        extruders
+    }
 }
 
 pub(in crate::project_slice::gcode_emit) fn build(
