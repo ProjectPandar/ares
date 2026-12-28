@@ -37,6 +37,20 @@ impl Project {
         )
     }
 
+    pub(crate) fn prepare_cli_flush_matrix_before_recenter(
+        &mut self,
+        context: &crate::options::flush_matrix::PreparationContext,
+        overrides: &crate::ConfigOverrides,
+    ) -> Result<(), SliceError> {
+        let raw = &self.documents().project_settings_raw;
+        let prepare =
+            !raw.contains_key("flush_volumes_matrix") && raw.contains_key("filament_colour");
+        if prepare {
+            self.prepare_cli_flush_matrix(context, overrides)?;
+        }
+        Ok(())
+    }
+
     /// `physical_filament_config_indices` (`libslic3r/PresetBundle.cpp:4488-4495`).
     fn physical_slots(&self) -> Vec<usize> {
         self.filament_slots()
