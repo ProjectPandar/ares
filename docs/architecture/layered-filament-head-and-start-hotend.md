@@ -19,14 +19,17 @@ Ares used the print-wide head for both. This slice ports the writer's head and t
 | `GCode.cpp:1278,1295-1298,11167,11232-11237` | `old_extruder_variant` and the flush volumes compare the writer's old head with the print-wide new head | `tool_transition/change/dynamic/` |
 | `GCode.cpp:7517,7550,8219,9979` | the photo-head checks keep the print-wide head | `tool_transition.rs`, `emit_helpers.rs`, `layers/farthest.rs` |
 | `GCode.cpp:1395-1407,11283-11302,11433-11452` | a tower interface temperature replaces the incoming filament's entry in `temperature`, `nozzle_temperature`, `first_layer_temperature` and `nozzle_temperature_initial_layer`; the Type1 change template gets only `temperature` and `first_layer_temperature`. The lists have one value for each filament, also when the project saves fewer | `tool_transition/temperature.rs`, `wipe_tower/type1/dynamic.rs` |
+| `GCode.cpp:5083,6188,6633`, `Print.cpp:5155-5190` | the process setting columns (speeds, accelerations, jerks, flow ratios) follow the nozzle of the filament on the layer with the id of the first object layer, or of the first support layer; a belt brim band uses layer 0. The ids start again with each object of a sequential print | `motion/tool_selection.rs`, `layers/cooling_result.rs` |
+| `GCodeWriter.cpp:810,1674`, `PrintConfig.cpp:140` | the travel speeds use the writer's head at the last filament change, also when the filament moves later without a change | `motion/tool_selection.rs`, `motion/options/build.rs` |
+| `Extruder.cpp:256`, `GCode.cpp:2183,8561,11646` | travel slope, nozzle diameter and extruder offset use the writer's head | `motion/options/build/`, `offset.rs` |
 
-`LayeredNozzleGroupResult` (`tool_ordering/layered_group.rs`) is the only source for a head or nozzle on a layer. Without a per-layer plan the writer's heads never change, so other prints keep their output.
+`LayeredNozzleGroupResult` (`tool_ordering/layered_group.rs`) is the only source for a head or nozzle on a layer. Without a per-layer plan the writer's heads never change. One difference remains for other prints: after a filament change within a layer Ares kept the travel speed of the previous head, so a print with two heads and different travel speeds changes.
 
 ## Deferred
 
-- Setting columns selected per layer (`Print.cpp:5074-5190`): temperatures, speeds, retraction settings, travel slope, extruder offset and acceleration limits still use the print-wide head or nozzle.
+- Filament setting columns selected per layer (`Print.cpp:5074-5136`): temperatures, retraction and flow settings of a filament that prints with two nozzle types.
 - The per-layer plan for multi-head printers other than Bambu Lab (`GCode/ToolOrdering.cpp:1799-1805`).
 
 ## Verification
 
-The tests slice saved projects through the public API and the CLI with Native in both comparison modes and compare the complete G-code. Every custom G-code setting prints the values above. The interface temperature and the start hotend of a generic two-head printer are also compared without the option, and the interface temperature on single-head printers with both tower types and one saved temperature for three filaments.
+The tests slice saved projects through the public API and the CLI with Native in both comparison modes and compare the complete G-code. Every custom G-code setting prints the values above. The process settings, travel speeds, extruder offsets and travel slopes have a different value for each column or head. The interface temperature and the start hotend of a generic two-head printer are also compared without the option, and the interface temperature on single-head printers with both tower types and one saved temperature for three filaments.

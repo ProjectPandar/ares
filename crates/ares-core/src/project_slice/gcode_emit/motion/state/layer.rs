@@ -16,6 +16,16 @@ pub(in crate::project_slice::gcode_emit) struct LayerBegin {
     pub(in crate::project_slice::gcode_emit) second_layer_reset: bool,
 }
 
+impl EmitState {
+    pub(in crate::project_slice::gcode_emit) fn refresh_travel_feedrate(&mut self) {
+        self.travel_feedrate = if self.writer_first_layer {
+            self.options.first_layer_travel_feedrate
+        } else {
+            self.options.travel_feedrate
+        };
+    }
+}
+
 pub(in crate::project_slice::gcode_emit) fn begin_layer(
     output: &mut Vec<u8>,
     state: &mut EmitState,
@@ -41,11 +51,8 @@ pub(in crate::project_slice::gcode_emit) fn begin_layer(
     // (`m_writer.set_is_first_layer(first_layer)`, `GCode.cpp:4590`,
     // `GCodeWriter.cpp:699`): under sequential printing every object's
     // layer 0 travels at the initial-layer speed again.
-    state.travel_feedrate = if first_layer {
-        state.options.first_layer_travel_feedrate
-    } else {
-        state.options.travel_feedrate
-    };
+    state.writer_first_layer = first_layer;
+    state.refresh_travel_feedrate();
     // `GCode.cpp:4764-4776, 4794-4797`: the first-layer acceleration emit
     // and the second-layer reset are both gated on `default_acceleration > 0`
     // AND `initial_layer_acceleration > 0`; without both, no M204 is emitted
