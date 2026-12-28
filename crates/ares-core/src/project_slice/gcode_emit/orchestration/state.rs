@@ -213,12 +213,9 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
     Ok(state)
 }
 
-pub(super) fn uses_adaptive_pa(
-    traversal: &PreparedPostClassicTraversal,
-    state: &motion::EmitState,
-) -> bool {
+pub(super) fn uses_adaptive_pa(traversal: &PreparedPostClassicTraversal) -> bool {
     !traversal.resolved.views.full.process.print.spiral_mode.0
-        && adaptive_pa::any_enabled(&traversal.resolved.views.full, state.extruders.ids())
+        && adaptive_pa::any_enabled(&traversal.resolved.views.full)
 }
 
 pub(super) fn apply_adaptive_pa(

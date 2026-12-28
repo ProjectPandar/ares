@@ -1,6 +1,6 @@
 //! `TimelapsePosPicker.cpp:63–138`: bed, exclusion and per-extruder printable areas.
 
-use crate::bed_exclusion::get_bed_excluded_regions_at;
+use crate::bed_exclusion::get_bed_excluded_area_at;
 use crate::geometry::{
     self, BoundingBox, ClipperError, CoordinateScale, ExPolygon, FillRule, Point, Polygon,
 };
@@ -9,8 +9,6 @@ use crate::{DynamicPrintConfig, ProcessPrintSequence, SliceError};
 
 use super::{expand_object_projection, scale_round, scale_trunc};
 use crate::project_slice::gcode_emit::wipe_tower;
-
-const EPSILON: f64 = 1.0e-4;
 
 pub(super) struct Scene {
     bed: Polygon,
@@ -43,16 +41,7 @@ impl Scene {
             .ok_or_else(|| SliceError::InvalidInput("printable area is empty".into()))?;
         let plate_height = scale.unscale(bounds.max().y()) as i32;
         let plate_width = scale.unscale(bounds.max().x()) as i32;
-        let mut exclude_polygons = Vec::new();
-        for region in get_bed_excluded_regions_at(&config, scale) {
-            if region.has_z_range && region.z_min > EPSILON {
-                continue;
-            }
-            if region.z_max <= EPSILON {
-                continue;
-            }
-            exclude_polygons.push(region.polygon);
-        }
+        let exclude_polygons = get_bed_excluded_area_at(&config, scale);
         let excluded = geometry::union_ex_at(&exclude_polygons, FillRule::NonZero, scale)
             .map_err(slice_error)?;
         let bed_ex = [ExPolygon::new(bed.clone(), Vec::new())];

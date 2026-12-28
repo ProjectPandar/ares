@@ -1,6 +1,6 @@
 use crate::{
     GCodeFlavor, ProjectBedType,
-    project_slice::{extruders, perimeters::classic::traversal::PreparedPostClassicTraversal},
+    project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
 };
 
 use super::super::{motion::EmitState, temperature::append_logical as append_nozzle_temperature};
@@ -305,18 +305,9 @@ pub(super) fn append_nozzle_temperatures(
 }
 
 fn used_filaments(traversal: &PreparedPostClassicTraversal) -> Vec<usize> {
-    let mut used = extruders::collect_project_object_extruders(
-        traversal.project.objects(),
-        &traversal.resolved.objects,
-        traversal.resolved.logical_filament_count,
-    )
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>();
+    let mut used = super::super::tool_ordering::print_extruders(traversal);
     if used.is_empty() {
         used.push(0);
     }
-    used.sort_unstable();
-    used.dedup();
     used
 }
