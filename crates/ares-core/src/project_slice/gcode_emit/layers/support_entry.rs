@@ -125,20 +125,10 @@ pub(super) fn emit(
     }
     let phase = motion::EmissionPhase {
         geometry: motion_geometry,
-        reversal: state.reversal_scope(
-            traversal,
-            object_index,
-            motion::SharedLayerId::Support(layer.id),
-        ),
     };
     let saved_bands = state.belt_bands;
     state.belt_bands = super::boundary::belt::bands(traversal, object_index, layer.print_z);
-    let emitted = motion::emit_support(
-        output,
-        (&mut layer.support_fills, selected_role),
-        phase,
-        state,
-    );
+    let emitted = motion::emit_support(output, (&layer.support_fills, selected_role), phase, state);
     state.belt_bands = saved_bands;
     emitted?;
     if position != Position::BeforeObject {

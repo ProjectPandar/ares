@@ -23,14 +23,15 @@ pub(in crate::project_slice::gcode_emit) struct LayerAreas<'a> {
 
 pub(in crate::project_slice::gcode_emit) fn emit(
     output: &mut Vec<u8>,
-    (entities, selected_role): (&mut Vec<SupportExtrusionEntity>, ExtrusionRole),
+    (entities, selected_role): (&[SupportExtrusionEntity], ExtrusionRole),
     phase: super::shared_reversals::EmissionPhase<'_>,
     state: &mut EmitState,
 ) -> Result<(), crate::SliceError> {
     let geometry = phase.geometry;
     let short_paths = ShortPathSpeeds::new(&state.options, geometry.scale);
-    let (selected, mut remaining): (Vec<_>, Vec<_>) =
-        std::mem::take(entities).into_iter().partition(|entity| {
+    let selected: Vec<_> = entities
+        .iter()
+        .filter(|entity| {
             let role = entity.role();
             role == selected_role
                 || (selected_role == ExtrusionRole::Mixed && role != ExtrusionRole::Ironing)
@@ -38,7 +39,9 @@ pub(in crate::project_slice::gcode_emit) fn emit(
                     selected_role,
                     ExtrusionRole::Mixed | ExtrusionRole::SupportMaterialInterface
                 ) && role == ExtrusionRole::Ironing)
-        });
+        })
+        .cloned()
+        .collect();
     let (mut ordinary, mut ironing): (Vec<_>, Vec<_>) = selected
         .into_iter()
         .partition(|entity| entity.role() != ExtrusionRole::Ironing);
@@ -47,13 +50,9 @@ pub(in crate::project_slice::gcode_emit) fn emit(
         (&mut ordinary, selected_role),
         (&mut ironing, ExtrusionRole::Ironing),
     ] {
-        // GCode.cpp:6199-6201 — extrude_support chains the SHARED
-        // support_fills entities in place (no_sort false), so reversals
-        // persist to later islands/instances of the same source object.
-        state.shared_reversals.chain_support(
-            phase.reversal,
+        crate::project_slice::perimeters::classic::shortest_path::chain_and_reorder_entities_flips(
             group,
-            local_cursor(state, geometry),
+            Some(local_cursor(state, geometry)),
             geometry.scale,
         );
         // GCode::extrude_support (GCode.cpp:9036–9040) also scopes the
@@ -75,8 +74,6 @@ pub(in crate::project_slice::gcode_emit) fn emit(
         result?;
     }
     ordinary.append(&mut ironing);
-    ordinary.append(&mut remaining);
-    *entities = ordinary;
     Ok(())
 }
 
