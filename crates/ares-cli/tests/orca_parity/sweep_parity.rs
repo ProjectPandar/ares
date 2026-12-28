@@ -47,6 +47,8 @@ mod large_models;
 mod perobject_draft_skirt;
 #[path = "sweep_parity/perobject_draft_skirt_flow.rs"]
 mod perobject_draft_skirt_flow;
+#[path = "sweep_parity/perobject_draft_skirt_travel.rs"]
+mod perobject_draft_skirt_travel;
 #[path = "sweep_parity/witness.rs"]
 mod witness;
 
