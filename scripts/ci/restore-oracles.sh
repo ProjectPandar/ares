@@ -188,6 +188,10 @@ env = {
     "ARES_ORCA_CUT_GROOVE_BIN": vpath("cut-groove", "bin/cut-groove"),
 }
 
+if "brim-ears" not in v or f"{v['brim-ears']}/bin/brim-ears-probe" not in checksums:
+    raise SystemExit("pinned oracle image is missing a verified brim-ears observer")
+env["ARES_ORCA_BRIM_EARS_BIN"] = vpath("brim-ears", "bin/brim-ears-probe")
+
 if mode in ("official", "seeded"):
     probe = "three-mf-import"
     if probe not in v or f"{v[probe]}/bin/{probe}" not in checksums:
