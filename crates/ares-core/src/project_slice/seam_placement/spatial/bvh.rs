@@ -64,12 +64,25 @@ impl TriangleBvh {
         Self { nodes, triangles }
     }
 
+    #[cfg(test)]
     #[inline]
     pub(in crate::project_slice::seam_placement) fn first_hit(
+        &self,
+        mesh: &TriangleMesh,
+        origin: Vec3,
+        direction: Vec3,
+    ) -> Option<usize> {
+        let mut scratch = FirstHitScratch::new();
+        self.first_hit_with_scratch(mesh, origin, direction, &mut scratch)
+    }
+
+    #[inline]
+    pub(in crate::project_slice::seam_placement) fn first_hit_with_scratch(
         &self,
         _mesh: &TriangleMesh,
         origin: Vec3,
         direction: Vec3,
+        scratch: &mut FirstHitScratch,
     ) -> Option<usize> {
         if self.nodes.is_empty() {
             return None;
@@ -78,7 +91,7 @@ impl TriangleBvh {
         self.nodes[0]
             .bounds
             .conservative_near(&ray, f64::INFINITY)?;
-        let mut state = FirstHitState::new();
+        let mut state = FirstHitState::new(&mut scratch.stack);
         let mut current = 0_usize;
         loop {
             if let Some(child) = self.step_first_hit_node(current, &ray, &mut state) {
@@ -97,7 +110,7 @@ impl TriangleBvh {
         &self,
         current: usize,
         ray: &ray::Ray,
-        state: &mut FirstHitState,
+        state: &mut FirstHitState<'_>,
     ) -> Option<usize> {
         let node = &self.nodes[current];
         if node.count > 0 {
@@ -154,24 +167,37 @@ pub(in crate::project_slice::seam_placement) struct Hit {
     rank: u32,
 }
 
-struct FirstHitState {
+pub(in crate::project_slice::seam_placement) struct FirstHitScratch {
+    stack: [(u32, f64); 96],
+}
+
+impl FirstHitScratch {
+    #[inline]
+    pub(in crate::project_slice::seam_placement) fn new() -> Self {
+        Self {
+            stack: [(0, 0.0); 96],
+        }
+    }
+}
+
+struct FirstHitState<'a> {
     best_dist: f32,
     best_rank: u32,
     best_tri: u32,
     prune_limit: f64,
-    stack: [(u32, f64); 96],
+    stack: &'a mut [(u32, f64); 96],
     stack_len: usize,
 }
 
-impl FirstHitState {
+impl<'a> FirstHitState<'a> {
     #[inline]
-    fn new() -> Self {
+    fn new(stack: &'a mut [(u32, f64); 96]) -> Self {
         Self {
             best_dist: f32::INFINITY,
             best_rank: u32::MAX,
             best_tri: 0,
             prune_limit: f64::INFINITY,
-            stack: [(0, 0.0); 96],
+            stack,
             stack_len: 0,
         }
     }
