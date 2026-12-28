@@ -311,6 +311,7 @@ fn prepare_flush_matrices(
                 .map(|row| {
                     (0..total)
                         .map(|col| {
+                            // The export validates the matrix size; a short matrix reads zero here.
                             let raw = print
                                 .flush_volumes_matrix
                                 .0

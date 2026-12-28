@@ -98,7 +98,7 @@ pub(super) fn plan(
         index = end + 1;
     }
     let custom_rows = print_sequence::rows(input.settings, input.plate_index)?;
-    let global_custom = custom_sequences(layers, input.settings, &custom_rows, false, seeded);
+    let global_custom = custom_sequences(layers, input.settings, &custom_rows, seeded);
     let mut fil_nozzle_map = vec![-1_i32; context.total];
     let mut fil_first_nozzle = BTreeMap::<usize, i32>::new();
     let mut used_filaments = BTreeSet::new();

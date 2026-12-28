@@ -66,7 +66,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     apply_reorder(
         &mut layers,
         &horizontal.predecessor,
-        (false, false),
+        false,
         pass.dynamic_for_global(),
     )?;
     let max_height = max_layer_height(
@@ -86,7 +86,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         apply_reorder(
             &mut layers,
             &horizontal.predecessor,
-            (false, false),
+            false,
             pass.dynamic_for_global(),
         )?;
         let max_height = max_layer_height(

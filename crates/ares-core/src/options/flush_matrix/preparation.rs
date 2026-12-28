@@ -278,24 +278,6 @@ pub(crate) fn rebuild_matrix(
     Ok(())
 }
 
-pub(super) fn loaded_support(raw: &ProjectSettingsRaw) -> Option<Vec<crate::OrcaBool>> {
-    let flag = |token: &str| matches!(token.trim(), "1" | "true");
-    match raw.get("filament_is_support")? {
-        RawConfigValue::List(values) => Some(
-            values
-                .iter()
-                .map(|value| crate::OrcaBool(value.token().is_some_and(|token| flag(&token))))
-                .collect(),
-        ),
-        RawConfigValue::Text(text) => Some(
-            text.split(',')
-                .map(|token| crate::OrcaBool(flag(token)))
-                .collect(),
-        ),
-        _ => None,
-    }
-}
-
 /// `OrcaSlicer.cpp:3982-3989`: CLI `m_extra_config` wins over `m_print_config`
 /// as a whole option; indices past the stored vector length are not mixed.
 fn mixed_slots(raw: &ProjectSettingsRaw, overrides: &crate::ConfigOverrides) -> Vec<bool> {

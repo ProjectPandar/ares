@@ -9,7 +9,7 @@ use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTra
 pub(super) fn apply_reorder(
     layers: &mut [LayerTools],
     traversal: &PreparedPostClassicTraversal,
-    (scoped, seeded): (bool, bool),
+    seeded: bool,
     dynamic: Option<&[Vec<usize>]>,
 ) -> Result<(), crate::SliceError> {
     if let Some(sequences) = dynamic {
@@ -18,7 +18,7 @@ pub(super) fn apply_reorder(
         }
         mixed::enforce_component_order(layers);
     } else {
-        reorder::apply(layers, traversal, scoped, seeded)?;
+        reorder::apply(layers, traversal, seeded)?;
     }
     Ok(())
 }
@@ -56,18 +56,18 @@ pub(super) fn finalize_ordering(
 pub(super) fn finish_layers(
     traversal: &PreparedPostClassicTraversal,
     collected: CollectedLayers,
-    (scoped, seeded): (bool, bool),
+    seeded: bool,
     dynamic: Option<&[Vec<usize>]>,
 ) -> Result<ToolOrdering, crate::SliceError> {
     let mut layers = collected.layers;
     let object_bottom_z = collected.object_bottom_z;
-    apply_reorder(&mut layers, traversal, (scoped, seeded), dynamic)?;
+    apply_reorder(&mut layers, traversal, seeded, dynamic)?;
     let settings = &traversal.resolved.views.full;
     let max_height = max_layer_height(settings, collected.max_object_layer_height);
     partitions::fill(&mut layers, settings, object_bottom_z, max_height);
     if partitions::insert_extruder(&mut layers, settings) {
         if dynamic.is_none() {
-            reorder::apply(&mut layers, traversal, scoped, seeded)?;
+            reorder::apply(&mut layers, traversal, seeded)?;
         }
         partitions::fill(&mut layers, settings, object_bottom_z, max_height);
     }

@@ -3,7 +3,7 @@
 use serde::Deserialize;
 
 use crate::project::raw_settings::ProjectSettingsRaw;
-use crate::{ConfigOverrides, NozzleVolumeType, OrcaFloat, ProjectSettings, SliceError};
+use crate::{ConfigOverrides, NozzleVolumeType, OrcaBools, OrcaFloat, ProjectSettings, SliceError};
 
 #[derive(Debug)]
 pub(crate) struct PreparationContext {
@@ -21,12 +21,17 @@ struct LoadedNozzles {
     nozzle_diameter: Option<Vec<OrcaFloat>>,
     #[serde(default)]
     nozzle_volume_type: Vec<NozzleVolumeType>,
+    filament_is_support: Option<OrcaBools>,
 }
 
 impl LoadedNozzles {
     fn read(raw: &ProjectSettingsRaw) -> Result<Self, SliceError> {
         let mut nozzle_raw = ProjectSettingsRaw::default();
-        for key in ["nozzle_diameter", "nozzle_volume_type"] {
+        for key in [
+            "nozzle_diameter",
+            "nozzle_volume_type",
+            "filament_is_support",
+        ] {
             if let Some(value) = raw.get(key) {
                 nozzle_raw.insert(key.to_owned(), value.clone());
             }
@@ -50,10 +55,14 @@ impl PreparationContext {
         if !bbl_family_3mf {
             return Ok(Self::without_saved_project(overrides));
         }
-        let loaded = LoadedNozzles::read(raw)?;
-        let count = loaded.nozzle_diameter.map_or(1, |values| values.len());
-        let mut context = Self::new(count, loaded.nozzle_volume_type, overrides);
-        context.loaded_support = super::preparation::loaded_support(raw);
+        let LoadedNozzles {
+            nozzle_diameter,
+            nozzle_volume_type,
+            filament_is_support,
+        } = LoadedNozzles::read(raw)?;
+        let count = nozzle_diameter.map_or(1, |values| values.len());
+        let mut context = Self::new(count, nozzle_volume_type, overrides);
+        context.loaded_support = filament_is_support.map(|values| values.0);
         Ok(context)
     }
 
@@ -94,7 +103,10 @@ impl PreparationContext {
         self
     }
 
-    pub(crate) fn current(settings: &ProjectSettings, raw: &ProjectSettingsRaw) -> Self {
+    pub(crate) fn current(
+        settings: &ProjectSettings,
+        raw: &ProjectSettingsRaw,
+    ) -> Result<Self, SliceError> {
         let mut context = Self::new(
             settings.project.print.nozzle_diameter.0.len(),
             if raw.contains_key("nozzle_volume_type") {
@@ -104,8 +116,10 @@ impl PreparationContext {
             },
             &ConfigOverrides::default(),
         );
-        context.loaded_support = super::preparation::loaded_support(raw);
-        context
+        context.loaded_support = LoadedNozzles::read(raw)?
+            .filament_is_support
+            .map(|values| values.0);
+        Ok(context)
     }
 
     fn new(count: usize, mut types: Vec<NozzleVolumeType>, overrides: &ConfigOverrides) -> Self {
