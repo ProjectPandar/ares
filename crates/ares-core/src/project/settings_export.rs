@@ -312,7 +312,9 @@ pub(crate) fn element(kind: Kind, value: &RawConfigValue) -> Result<String, Stri
             .token()
             .ok_or_else(|| "expected a config option".to_owned())?,
     };
-    if text == "nil" || text.is_empty() {
+    if !matches!(kind, Kind::Point | Kind::Points | Kind::PointsGroups)
+        && (text == "nil" || text.is_empty())
+    {
         return Ok(text);
     }
     match kind {

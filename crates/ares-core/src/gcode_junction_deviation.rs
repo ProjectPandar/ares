@@ -11,7 +11,9 @@ pub(crate) fn junction_deviation_command(
     comments: bool,
 ) -> String {
     if flavor != GCodeFlavor::MarlinFirmware
+        || max_junction_deviation.is_nan()
         || max_junction_deviation <= 0.0
+        || junction_deviation.is_nan()
         || junction_deviation <= 0.0
     {
         return String::new();

@@ -60,9 +60,10 @@ impl OrcaFloatsNullable {
 
     // Config.hpp:676-682 and ConfigOptionFloatsNullable's NaN sentinel.
     pub(crate) fn get_at(&self, index: usize) -> f64 {
-        match self.0.get(index).unwrap_or(&self.0[0]) {
-            Nullable::Value(value) => value.0,
-            Nullable::Nil => f64::NAN,
+        match self.0.get(index).or_else(|| self.0.first()) {
+            Some(Nullable::Value(value)) => value.0,
+            Some(Nullable::Nil) => f64::NAN,
+            None => 0.0,
         }
     }
 }
@@ -70,10 +71,10 @@ impl OrcaFloatsNullable {
 impl OrcaBoolsNullable {
     // Config.hpp:1992: the nil byte is nonzero, not an inferred false.
     pub(crate) fn get_at(&self, index: usize) -> bool {
-        !matches!(
-            self.0.get(index).unwrap_or(&self.0[0]),
-            Nullable::Value(OrcaBool(false))
-        )
+        match self.0.get(index).or_else(|| self.0.first()) {
+            Some(value) => !matches!(value, Nullable::Value(OrcaBool(false))),
+            None => false,
+        }
     }
 
     // PrintConfig.hpp:887-890 includes nil in any_enabled.
@@ -118,14 +119,17 @@ impl OrcaFloatOrPercentsNullable {
     }
 
     pub(crate) fn get_at(&self, index: usize) -> FloatOrPercent {
+        if self.0.is_empty() {
+            return FloatOrPercent::Percent(Percent(100.0));
+        }
         self.value_at(index)
             .unwrap_or(FloatOrPercent::Float(f64::NAN))
     }
 
     pub(crate) fn value_at(&self, index: usize) -> Option<FloatOrPercent> {
-        match self.0.get(index).unwrap_or(&self.0[0]) {
-            Nullable::Value(value) => Some(*value),
-            Nullable::Nil => None,
+        match self.0.get(index).or_else(|| self.0.first()) {
+            Some(Nullable::Value(value)) => Some(*value),
+            Some(Nullable::Nil) | None => None,
         }
     }
 }

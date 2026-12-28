@@ -90,6 +90,50 @@ fn invalid_profile(error: serde_json::Error) -> SliceError {
     SliceError::InvalidInput(format!("profile JSON is invalid: {error}"))
 }
 
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum CompatList {
+    One(String),
+    Many(Vec<String>),
+}
+
+impl CompatList {
+    fn into_vec(self) -> Vec<String> {
+        match self {
+            Self::One(value) => match crate::options::json_deserialize::decode(
+                crate::options::registry::OptionValueKind::Strings,
+                &value,
+            ) {
+                Ok(crate::project::raw_settings::RawConfigValue::List(values)) => values
+                    .into_iter()
+                    .filter_map(|value| match value {
+                        crate::project::raw_settings::RawConfigValue::Text(text) => Some(text),
+                        _ => None,
+                    })
+                    .collect(),
+                _ => vec![value],
+            },
+            Self::Many(values) => values,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum CompatText {
+    One(String),
+    Many(Vec<String>),
+}
+
+impl CompatText {
+    fn into_string(self) -> String {
+        match self {
+            Self::One(value) => value,
+            Self::Many(values) => values.join(","),
+        }
+    }
+}
+
 #[derive(Default)]
 struct RawMetadata {
     kind: Option<String>,
@@ -103,10 +147,10 @@ struct RawMetadata {
     url: Option<String>,
     renamed_from: Option<String>,
     filament_id: Option<String>,
-    compatible_printers: Option<Vec<String>>,
-    compatible_printers_condition: Option<String>,
-    compatible_prints: Option<Vec<String>>,
-    compatible_prints_condition: Option<String>,
+    compatible_printers: Option<CompatList>,
+    compatible_printers_condition: Option<CompatText>,
+    compatible_prints: Option<CompatList>,
+    compatible_prints_condition: Option<CompatText>,
 }
 
 impl RawMetadata {
@@ -125,7 +169,11 @@ impl RawMetadata {
                 "profile name must not be empty".to_owned(),
             ));
         }
-        self.validate_ownership(kind)?;
+        if kind != ProfileKind::Filament && self.filament_id.is_some() {
+            return Err(SliceError::InvalidInput(
+                "profile filament_id belongs only to filament profiles".to_owned(),
+            ));
+        }
         if self.inherits.as_deref() == Some("") {
             self.inherits = None;
         }
@@ -145,38 +193,16 @@ impl RawMetadata {
             },
             config: ProfileConfigMetadataPatch {
                 inherits: self.inherits,
-                compatible_printers: self.compatible_printers,
-                compatible_printers_condition: self.compatible_printers_condition,
-                compatible_prints: self.compatible_prints,
-                compatible_prints_condition: self.compatible_prints_condition,
+                compatible_printers: self.compatible_printers.map(CompatList::into_vec),
+                compatible_printers_condition: self
+                    .compatible_printers_condition
+                    .map(CompatText::into_string),
+                compatible_prints: self.compatible_prints.map(CompatList::into_vec),
+                compatible_prints_condition: self
+                    .compatible_prints_condition
+                    .map(CompatText::into_string),
             },
         })
-    }
-
-    fn validate_ownership(&self, kind: ProfileKind) -> Result<(), SliceError> {
-        if kind != ProfileKind::Filament && self.filament_id.is_some() {
-            return Err(SliceError::InvalidInput(
-                "profile filament_id belongs only to filament profiles".to_owned(),
-            ));
-        }
-        if kind == ProfileKind::Machine
-            && (self.compatible_printers.is_some()
-                || self.compatible_printers_condition.is_some()
-                || self.compatible_prints.is_some()
-                || self.compatible_prints_condition.is_some())
-        {
-            return Err(SliceError::InvalidInput(
-                "profile compatibility metadata is not valid for machine profiles".to_owned(),
-            ));
-        }
-        if kind == ProfileKind::Process
-            && (self.compatible_prints.is_some() || self.compatible_prints_condition.is_some())
-        {
-            return Err(SliceError::InvalidInput(
-                "profile print compatibility belongs only to filament profiles".to_owned(),
-            ));
-        }
-        Ok(())
     }
 }
 
