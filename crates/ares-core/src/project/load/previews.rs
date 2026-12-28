@@ -18,7 +18,7 @@ pub(super) fn validate_root_previews(relationships: &Relationships) -> Result<()
                 | COVER_THUMBNAIL_SMALL_RELATIONSHIP_TYPE
         )
     }) {
-        PackagePath::root().resolve(&relationship.target)?;
+        PackagePath::entry(relationship.target.as_bytes())?;
     }
     Ok(())
 }
