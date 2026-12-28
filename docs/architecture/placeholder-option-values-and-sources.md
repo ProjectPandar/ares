@@ -34,8 +34,10 @@ text. Included: all full-config members including the 20 keys omitted from the
 config block, `compatible_printers`, `extruder_colour`, the full-config
 `filament_map_2` value (the per-slot derivation stays a print-config diagnostic),
 unscaled `flush_volumes_matrix`, project filament maps sized to the saved
-filament count, and the saved `wipe_tower_x/y` snapshot rather than the
-plate-fit copy. The base configuration stays shared and cached per slice.
+filament count, and the `wipe_tower_x/y` values moved with the applied
+configuration. The private print-host fields (`print_host`, `printhost_*`)
+stay in the full config used by placeholders when present; only project export
+removes them. The base configuration stays shared and cached per slice.
 `insert_omitted_nullable` and the config-block text parse path are removed.
 
 Deferred: none beyond Slice 1; Native's config-block diagnostic text is
