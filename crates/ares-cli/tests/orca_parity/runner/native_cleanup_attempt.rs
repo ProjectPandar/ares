@@ -320,6 +320,7 @@ fn parse_outputs(args: &[OsString]) -> Result<Vec<ParsedOutput>, String> {
                 | "--export-stls"
                 | "--export-3mf"
                 | "--export-settings"
+                | "--export-slicedata"
                 | "--logfile"
                 | "--dump-moves"
                 | "--dump-color-change"
@@ -350,10 +351,8 @@ fn parse_outputs(args: &[OsString]) -> Result<Vec<ParsedOutput>, String> {
             "--export-stl" | "--min-save" | "--export-statistics"
         ) {
             // No-path output modifiers; handled by caller scanning the arguments.
-        } else if matches!(
-            flag.as_str(),
-            "--output" | "-o" | "--pipe" | "--export-slicedata"
-        ) || flag.starts_with("--export-")
+        } else if matches!(flag.as_str(), "--output" | "-o" | "--pipe")
+            || flag.starts_with("--export-")
             || flag.starts_with("--dump-")
         {
             return Err(format!(

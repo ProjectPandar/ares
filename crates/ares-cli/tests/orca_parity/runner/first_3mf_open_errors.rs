@@ -246,16 +246,20 @@ pub(crate) fn observe_inputs(
     let input = inputs.first().copied().unwrap_or_else(|| Path::new(""));
     let cwd = root.join("run").join(fixture).join(route).join(lane);
     fs::create_dir_all(cwd.join("out")).unwrap();
-    let output = Command::new(bin)
+    let mut command = Command::new(bin);
+    command
         .current_dir(&cwd)
         .env("ORCA_JOB_APPDIR", job)
         .env("ORCA_250_JOB_APPDIR", job)
         .arg("--debug")
         .arg("0")
         .args(args)
-        .args(inputs)
-        .output()
-        .unwrap();
+        .args(inputs);
+    let output = if crate::runner::native_command::is_native(bin) {
+        crate::runner::native_command::run(&mut command, &cwd.with_extension("oracle"))
+    } else {
+        command.output().unwrap()
+    };
     observation(&cwd, (root, input), &output)
 }
 
@@ -370,11 +374,7 @@ fn normalize_bytes(bytes: &[u8], cwd: &Path, input: &Path, root: &Path) -> Strin
 
 fn normalize_value(value: Value, cwd: &Path, input: &Path, root: &Path) -> Value {
     match value {
-        Value::String(text) => {
-            let text = text.replace(&input.to_string_lossy().to_string(), "<INPUT>");
-            let text = text.replace(&root.to_string_lossy().to_string(), "<ROOT>");
-            Value::String(text.replace(&cwd.to_string_lossy().to_string(), "<CWD>"))
-        }
+        Value::String(text) => Value::String(normalize_bytes(text.as_bytes(), cwd, input, root)),
         Value::Array(items) => Value::Array(
             items
                 .into_iter()

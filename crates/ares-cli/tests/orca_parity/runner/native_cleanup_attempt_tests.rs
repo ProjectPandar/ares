@@ -48,6 +48,8 @@ fn relative_outputs_keep_spelling_and_inputs_resolve_canonically() {
         "logs/run.log",
         "--export-stls",
         "meshes",
+        "--export-slicedata",
+        "cache",
         "--dump-moves",
         "moves.csv",
         "--dump-color-change",
@@ -90,6 +92,7 @@ fn relative_outputs_keep_spelling_and_inputs_resolve_canonically() {
         ("settings.json", b"settings".as_slice()),
         ("logs/run.log", b"run log".as_slice()),
         ("meshes/obj.stl", b"mesh".as_slice()),
+        ("cache/1/obj.json", b"cache".as_slice()),
         ("moves.csv", b"moves".as_slice()),
         ("colors.json", b"colors".as_slice()),
         ("dynamics.json", b"dynamics".as_slice()),
@@ -216,11 +219,10 @@ fn unsupported_output_flags_fail_loudly() {
     let source = temp.path().join("cwd");
     fs::create_dir_all(&source).unwrap();
     fs::write(source.join("input.3mf"), b"input").unwrap();
-    let cases: [(&str, &[&str]); 6] = [
+    let cases: [(&str, &[&str]); 5] = [
         ("--output", &["--output", "g.gcode"]),
         ("-o", &["-o", "g.gcode"]),
         ("--pipe", &["--pipe", "p"]),
-        ("--export-slicedata", &["--export-slicedata", "data"]),
         ("--export-obj", &["--export-obj", "m.obj"]),
         ("--dump-other", &["--dump-other", "x"]),
     ];
