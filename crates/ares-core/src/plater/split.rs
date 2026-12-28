@@ -45,16 +45,22 @@ impl PlaterSession {
                 continue;
             }
             for result in 0..replacements.len() {
-                self.plates.plates[index]
-                    .instances
-                    .extend(members.iter().map(|&instance| (first + result, instance)));
+                self.plates.plates[index].instances.extend(
+                    members
+                        .iter()
+                        .copied()
+                        .filter(|&instance| instance != 0)
+                        .map(|instance| (first + result, instance)),
+                );
             }
         }
         for result in 0..replacements.len() {
             self.plates.unprintable.instances.extend(
                 unprintable
                     .iter()
-                    .map(|&instance| (first + result, instance)),
+                    .copied()
+                    .filter(|&instance| instance != 0)
+                    .map(|instance| (first + result, instance)),
             );
         }
         Ok(())

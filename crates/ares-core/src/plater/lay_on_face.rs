@@ -112,7 +112,7 @@ pub fn lay_on_face_planes(
             .collect();
         let polygon = plane_outline(polygon);
         let area = polygon_area(&polygon);
-        if area < 5. || has_sharp_angle(&polygon) {
+        if !area.is_finite() || area < 5. || has_sharp_angle(&polygon) {
             candidates.swap_remove(polygon_id);
             continue;
         }
@@ -128,7 +128,8 @@ pub fn lay_on_face_planes(
         });
         polygon_id += 1;
     }
-    // LayOnFace.cpp:156 sorts the reverse range with `a.area < b.area`.
+    // LayOnFace.cpp:156 sorts the reverse range with `a.area < b.area`;
+    // every retained plane has a finite area from the guard above.
     planes.reverse();
     fixed_gcc_sort_by(&mut planes, |a, b| a.area < b.area);
     planes.reverse();
@@ -243,6 +244,9 @@ fn bounds_size(points: &[Point3d]) -> [f64; 2] {
 fn plane_outline(mut points: Vec<Point3d>) -> Vec<Point3d> {
     // LayOnFace.cpp:113–118 stores the normalization factor as float.
     let [width, height] = bounds_size(&points);
+    if !width.is_finite() || !height.is_finite() || width <= 0. || height <= 0. {
+        return Vec::new();
+    }
     let scale = f64::from((1. / width).min(1. / height) as f32);
     for point in &mut points {
         point.x *= scale;
@@ -263,6 +267,10 @@ fn plane_outline(mut points: Vec<Point3d>) -> Vec<Point3d> {
 
 fn convex_hull_2d(points: &mut [Point3d]) -> Vec<Point3d> {
     use crate::arrangement::SCALING_FACTOR;
+
+    if points.len() < 3 {
+        return points.to_vec();
+    }
 
     points.sort_by(|a, b| {
         let equal = std::cmp::Ordering::Equal;
@@ -295,6 +303,9 @@ fn convex_hull_2d(points: &mut [Point3d]) -> Vec<Point3d> {
 }
 
 fn polygon_area(points: &[Point3d]) -> f32 {
+    if points.len() < 3 {
+        return 0.0;
+    }
     // LayOnFace.cpp:121-125 accumulates each shoelace term into a float.
     let mut area = 0.0_f32;
     for (index, point) in points.iter().enumerate() {
