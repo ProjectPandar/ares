@@ -111,15 +111,23 @@ export async function updateCompatible(project?: Partial<FilamentSlotState>, sti
       .filterCompatible(selection.printer, selection.process)
       .finally(() => performance.measure("ares:filter-compatible-presets", { start }));
     // PresetComboBoxes.cpp:1216-1226: each filament's type and vendor for the combo's grouping.
-    const values = await catalog.presetValues("filament", presets.filaments, ["filament_type", "filament_vendor"]);
+    const values = await catalog.presetValues("filament", presets.filaments, [
+      "filament_type",
+      "filament_vendor",
+      "filament_is_support",
+    ]);
     const filamentInfo = new Map(
-      presets.filaments.map((name, index) => [
-        name,
-        {
-          type: firstString(values[index], "filament_type") ?? "",
-          vendor: firstString(values[index], "filament_vendor") ?? "",
-        },
-      ]),
+      presets.filaments.map((name, index) => {
+        const support = firstString(values[index], "filament_is_support");
+        return [
+          name,
+          {
+            type: firstString(values[index], "filament_type") ?? "",
+            vendor: firstString(values[index], "filament_vendor") ?? "",
+            isSupport: support === "1" || support?.toLowerCase() === "true",
+          },
+        ];
+      }),
     );
     const { scene, installedFilaments } = useApp.getState();
     const selected = await catalog.selectCompatibleFilaments(

@@ -8,6 +8,7 @@ import init, {
   decodeConfigValuesJson,
   encodeConfigValuesJson,
   exportPlateSlicedFile,
+  filamentTypeDisplay,
   guideModels,
   loadScene,
   orcaSlicerVersion,
@@ -78,6 +79,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     }
     case "resolveDefaultBedType":
       return [resolveDefaultBedType(request.hint, request.modelId), []];
+    case "filamentTypeDisplay":
+      return [filamentTypeDisplay(request.config, request.slot), []];
     case "orcaSlicerVersion":
       return [orcaSlicerVersion(), []];
     case "cadTriangleCount":

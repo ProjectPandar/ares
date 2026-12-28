@@ -1,7 +1,7 @@
 use super::{NO_EDITS, PlaterSession};
 use crate::project::Project;
 use crate::project::export::write_plater_project;
-use crate::project::raw_settings::ProjectSettingsRaw;
+use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 use crate::{ConfigOverrides, Placement, ProfileRequest, ProfileSliceRequest, SliceError};
 
 impl PlaterSession {
@@ -23,6 +23,18 @@ impl PlaterSession {
     }
 
     fn save_with_config(&self, mut raw: ProjectSettingsRaw) -> Result<Vec<u8>, SliceError> {
+        let count = match raw.get("filament_colour") {
+            Some(RawConfigValue::List(values)) => values.len(),
+            _ => self
+                .project()
+                .settings()
+                .filament
+                .gcode
+                .filament_colour
+                .0
+                .len(),
+        };
+        crate::options::clamp_raw_filament_selectors(&mut raw, count);
         if let Some((x, y)) = &self.wipe_tower {
             for (key, list) in [("wipe_tower_x", x), ("wipe_tower_y", y)] {
                 let values = list

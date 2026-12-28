@@ -13,6 +13,7 @@ mod documents;
 mod facet_paint;
 mod filament;
 mod filament_remap;
+mod filament_selectors;
 mod flushing_volumes;
 mod layer_height_profile;
 mod mesh;

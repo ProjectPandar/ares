@@ -33,43 +33,41 @@ export function activeFilamentNames(selection: PresetSelection | null, scene: Sc
  * the flushing volumes, WipeTowerDialog.cpp:273-290; Add/Edit Mixed, Plater.cpp:5042-5343), so none is an undo step.
  */
 export async function editFilamentSlots(edit: FilamentSlotEdit) {
-  const { plater, currentPlate, scene } = useApp.getState();
+  const { plater, currentPlate, scene, presetSelection, processBaseValues } = useApp.getState();
   if (!plater) return;
-  const baseValues = scene?.settings ? { ...scene.settings.project, ...scene.settings.process } : {};
+  const presetDraft = Boolean(presetSelection?.process);
+  const baseValues = presetDraft
+    ? processBaseValues && presetSelection?.process && processBaseValues.process === presetSelection.process
+      ? processBaseValues.values
+      : {}
+    : scene?.settings
+      ? { ...scene.settings.project, ...scene.settings.process }
+      : {};
   const layout = await plater.editFilamentSlots(edit);
   if (useApp.getState().plater !== plater) return;
   applyLayout(layout, currentPlate);
   const removedSlot = edit.kind === "delete" ? edit.slot : edit.kind === "merge" ? edit.source : undefined;
-  reconcileFilamentMap(
-    baseValues,
-    layout.filamentSlots.slots,
-    removedSlot,
-    Boolean(useApp.getState().presetSelection?.process),
-    baseValues,
-  );
+  reconcileFilamentMap(baseValues, layout.filamentSlots.slots, removedSlot, presetDraft);
 }
 
 /**
  * Recomputes the active selector overrides after a slot edit or a preset/count change.
  * Project tabs normalize against the project process config; preset edits normalize against
- * the fetched preset values and reset invalid values to the project value or zero.
+ * the chosen preset's composed values (`ProcessSettings`'s `values`).
  */
 function reconcileFilamentMap(
   baseValues: Record<string, unknown>,
   slots: readonly ({ isMixed: boolean } | { mixed: boolean })[],
   removedSlot: number | undefined,
   presetDraft: boolean,
-  projectValues: Record<string, unknown> | null,
 ) {
   const state = useApp.getState();
   const active = (presetDraft ? state.processDraft : state.overrides) as Record<string, unknown>;
   const result = reconcileFilamentSelectors({
     overrides: active,
     baseValues,
-    projectValues,
     slots,
     removedSlot,
-    preserveOverrides: presetDraft && removedSlot !== undefined,
   });
   if (!result.changed) return;
   const overrides = result.overrides as Record<string, OptionValue>;
@@ -77,19 +75,12 @@ function reconcileFilamentMap(
   else useApp.setState({ overrides });
 }
 
-/** Reset out-of-range or physical-mixed selector overrides against the current slot list. */
+/** Reset invalid/mixed selector overrides against the current slot list. */
 export function normalizeFilamentSelectors(
   baseValues: Record<string, unknown>,
-  projectValues: Record<string, unknown> | null,
   slots: readonly ({ isMixed: boolean } | { mixed: boolean })[],
 ) {
-  reconcileFilamentMap(
-    baseValues,
-    slots,
-    undefined,
-    Boolean(useApp.getState().presetSelection?.process),
-    projectValues,
-  );
+  reconcileFilamentMap(baseValues, slots, undefined, Boolean(useApp.getState().presetSelection?.process));
 }
 
 /** Color Painting's Remap (`remap_filament_assignments`) under its one snapshot. */

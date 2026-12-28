@@ -163,6 +163,18 @@ pub fn orca_slicer_version() -> String {
     ares_core::ORCA_SLICER_COMPATIBILITY_VERSION.to_owned()
 }
 
+/// `DynamicPrintConfig::get_filament_type` (`PrintConfig.cpp:10696`) display text for slot `id`.
+/// `options_json` is the serialized option map with `filament_type`,
+/// `filament_is_support` and `filament_id` vectors.
+#[wasm_bindgen(js_name = filamentTypeDisplay)]
+pub fn filament_type_display(options_json: &str, id: usize) -> Result<String, JsValue> {
+    let options = parse_options(options_json).map_err(|error| JsValue::from_str(&error))?;
+    options
+        .filament_type_display(id)
+        .map(|display| display.displayed)
+        .map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
 /// Decodes a `ConfigOption::serialize()`-form string (as stored in 3MF /
 /// presets) for option `key` into typed JSON text. Nullable `nil` elements
 /// decode to `null`. Throws on unknown key or a malformed value.

@@ -38,6 +38,11 @@ export class ConfigMethods extends ViewerMethods {
     });
   }
 
+  /** `DynamicPrintConfig::get_filament_type` displayed type for one filament slot. */
+  filamentTypeDisplay(config: Record<string, unknown>, slot: number): Promise<string> {
+    return this.#client.call({ kind: "filamentTypeDisplay", config: JSON.stringify(config), slot });
+  }
+
   /** The print tab's extruder switch tags and slots (Tab.cpp:8937–9097, 9279–9363). */
   processExtruderSwitch(input: ProcessExtruderSwitchInput): Promise<ProcessExtruderSwitch> {
     return this.#client.call({ kind: "processExtruderSwitch", config: JSON.stringify(input) });

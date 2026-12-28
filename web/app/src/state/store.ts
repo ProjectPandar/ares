@@ -10,6 +10,7 @@ import type {
   InstanceKey,
   InstalledPrinters,
   NozzleCountState,
+  OptionMap,
   ParsedPresetBundle,
   SliceResult,
   PlaterSession,
@@ -181,6 +182,8 @@ export interface AppState {
   /** Process option edits on top of the project config. */
   overrides: ConfigOverrides;
   processDraft: ConfigOverrides;
+  /** The chosen process preset's composed values shown by `ProcessSettings`. */
+  processBaseValues: { process: string; values: OptionMap } | null;
   confirmProcessDiscard: ((discard: boolean) => void) | null;
   /** Pending Split to objects Auto Drop question; true is Yes (keep Z), false No/close. */
   splitAutoDropPrompt: ((keepZ: boolean) => void) | null;
@@ -276,6 +279,7 @@ export const useApp = create<AppState>(() => ({
   cloneDialog: null,
   overrides: {},
   processDraft: {},
+  processBaseValues: null,
   confirmProcessDiscard: null,
   splitAutoDropPrompt: null,
   splitMessage: null,

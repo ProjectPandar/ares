@@ -58,11 +58,6 @@ function slotValue({ values, slot }: RowContext, def: ConfigOptionDef, index?: n
   return at === undefined ? value : value[at];
 }
 
-/** Effective option map: this tab's base values with its current edits on top. */
-function effectiveValues(context: RowContext): Record<string, unknown> {
-  return { ...context.values, ...(context.overrides ?? {}) };
-}
-
 function optionLocked(def: ConfigOptionDef, values: Record<string, unknown>): boolean {
   return isFilamentSelectorKey(def.key) && !filamentOptionEditable(def.key, values);
 }
@@ -70,10 +65,12 @@ function optionLocked(def: ConfigOptionDef, values: Record<string, unknown>): bo
 function Row({
   row,
   context,
+  values,
   defs,
 }: {
   row: LayoutRow;
   context: RowContext;
+  values: Record<string, unknown>;
   defs: ReadonlyMap<string, ConfigOptionDef>;
 }) {
   const readOnly = !context.overrides;
@@ -82,7 +79,6 @@ function Row({
       return <hr className="optgroup-separator" />;
     case "line": {
       const options = row.options.filter(({ key }) => key in context.values);
-      const values = effectiveValues(context);
       return (
         <div className="option-row option-line" data-testid={`line-${row.label}`}>
           <span className="option-label">{row.label}</span>
@@ -109,7 +105,6 @@ function Row({
     }
     default: {
       const def = defs.get(row.key)!;
-      const values = effectiveValues(context);
       return (
         <OptionField
           def={def}
@@ -131,16 +126,17 @@ const rowKeys = (row: LayoutRow) =>
 function Group({
   group,
   context,
+  values,
   mode,
   focusKey,
 }: {
   group: LayoutGroup;
   context: RowContext;
+  values: Record<string, unknown>;
   mode: ViewMode;
   focusKey?: string;
 }) {
   const defs = useApp((state) => state.configDefs);
-  const values = effectiveValues(context);
   // Lines hidden by the mode, dependency rules or missing config keys are skipped.
   const rows = group.rows.filter(
     (row) =>
@@ -160,7 +156,7 @@ function Group({
       </div>
       <div className="frame-content">
         {rows.map((row, index) => (
-          <Row key={index} row={row} context={context} defs={defs} />
+          <Row key={index} row={row} context={context} values={values} defs={defs} />
         ))}
       </div>
     </div>
@@ -188,6 +184,9 @@ export function SettingsPages({
 }) {
   const defs = useApp((state) => state.configDefs);
   const mode = useApp((state) => state.mode);
+  const baseValues = context?.values;
+  const overrides = context?.overrides;
+  const values = useMemo(() => (baseValues ? { ...baseValues, ...(overrides ?? {}) } : {}), [baseValues, overrides]);
   const [title, setTitle] = useState(pages[0].title);
   // Until the engine has loaded PrintConfigDef the (empty) tab lists every page.
   const shown = useMemo(
@@ -250,7 +249,7 @@ export function SettingsPages({
       {context && switched(current) && switcher}
       {context &&
         current.groups.map((group, index) => (
-          <Group key={index} group={group} context={context} mode={mode} focusKey={focusKey} />
+          <Group key={index} group={group} context={context} values={values} mode={mode} focusKey={focusKey} />
         ))}
     </>
   );
