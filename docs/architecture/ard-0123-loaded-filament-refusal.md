@@ -28,10 +28,14 @@ on allocator state, so it is not ported.
 
 ## Decision
 
-Ares refuses deterministically when:
+Ares refuses deterministically on the slice route when:
 
 - loaded filament files exceed the embedded `filament_count`, or
 - a gap list's last targeted slot is at or beyond the embedded count.
+
+The saved-project `--assemble --export-3mf` route is the exception described in
+ARD-0139: it keeps the embedded settings and reproduces the reference binary's
+observed overflow layout so the exported archive matches Native.
 
 The refusal is the typed `SliceError::LoadedFilamentsExceedProject { loaded, embedded }`
 with the message:
