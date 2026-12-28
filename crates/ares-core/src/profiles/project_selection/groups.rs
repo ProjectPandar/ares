@@ -236,13 +236,21 @@ pub(in crate::profiles) fn dirty_options(
     Ok(entry(parent.dirty(edited)?.1))
 }
 
-/// OrcaSlicer.cpp:2192–2202: common typed keys before the project overlay.
+/// OrcaSlicer.cpp:2192–2202,2260,2345: common typed keys after `normalize_fdm()`
+/// before the project overlay.
 pub(in crate::profiles) fn cli_different_settings(
     resolved: &std::collections::BTreeMap<String, RawConfigValue>,
     parent: &ProjectSettingsRaw,
 ) -> Result<String, SliceError> {
+    let mut normalized = ProjectSettingsRaw::default();
+    normalized.extend(
+        resolved
+            .iter()
+            .map(|(key, value)| (key.clone(), value.clone())),
+    );
+    crate::options::project_fdm_normalization::normalize_fdm(&mut normalized);
     let mut keys = Vec::new();
-    for (key, value) in resolved {
+    for (key, value) in normalized.entries() {
         if IGNORED.contains(&key.as_str())
             || matches!(
                 key.as_str(),

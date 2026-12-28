@@ -4,8 +4,16 @@ use super::session::{Model, PlaterSession, SessionInput};
 
 pub(crate) fn initialize_slice_plates(mut project: Project) -> Project {
     if !project.plates().is_empty() {
-        // Saved plate records do not name the copies the importer split off.
-        return if project.objects().iter().any(ProjectObject::is_split_copy) {
+        // Saved plate records do not name the copies the importer split off,
+        // and loaded plates without <model_instance> entries still run
+        // reload_all_objects() so plate bounds and tower fitting see them
+        // (PartPlate.cpp:8562-8693).
+        let is_split_copy = project.objects().iter().any(ProjectObject::is_split_copy);
+        let all_empty = project
+            .plates()
+            .iter()
+            .all(|plate| plate.instances().is_empty());
+        return if is_split_copy || all_empty {
             reload_membership(PlaterSession::with_project(Vec::new(), project))
         } else {
             project
