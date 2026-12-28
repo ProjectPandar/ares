@@ -225,6 +225,7 @@ pub(in crate::project_slice::gcode_emit) fn reset_e(
         return;
     }
     state.extruder.e_position = 0.0;
+    state.extruder.private_e_position = 0.0;
     if !state.options.use_relative_e_distances {
         let comment = gcode_comment(state, " ; reset extrusion distance");
         output.extend_from_slice(format!("G92 E0{comment}\n").as_bytes());
