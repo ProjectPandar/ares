@@ -25,6 +25,8 @@ mod auto_orientation_geometry;
 mod auto_orientation_instance;
 #[path = "bed_exclusion.rs"]
 mod bed_exclusion;
+#[path = "cached_mesh_splittable.rs"]
+mod cached_mesh_splittable;
 #[path = "cad_step_import.rs"]
 mod cad_step_import;
 #[path = "cancel_slice.rs"]
