@@ -20,3 +20,9 @@
 ## Deferred Adjacent Behavior
 
 - AMF `unit="inch"` flag propagation is covered by the separate AMF inch slice.
+
+- `--export-3mf` merging an AMF constellation with another input keeps each AMF
+  volume's `source_provenance.offset` even when its constellation clone shares
+  the source mesh key; Native `ModelObject` copies retain every volume's
+  `source.mesh_offset` (`Model.cpp:2793-2808`), so all constellation parts emit
+  their original `source_offset_x/y/z` rather than zero.
