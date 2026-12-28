@@ -8,7 +8,6 @@ use std::{
 #[path = "native_cleanup_attempt.rs"]
 mod attempt;
 pub(crate) use attempt::AttemptPlan;
-
 const ABORT_EXCEPTION_LINE: &[u8] =
     b"terminate called after throwing an instance of 'boost::filesystem::filesystem_error'";
 const ABORT_MESSAGE_LINE: &[u8] =
@@ -211,7 +210,8 @@ pub(crate) fn exhausted_panic<T>(
         exit_code: last.exit_code,
         leftover_backup_path: leftover.as_deref().map(Path::new),
     });
-    panic!("{line} marker={}", marker.display());
+    let stderr = String::from_utf8_lossy(&last.stderr);
+    panic!("{line} marker={} stderr={stderr}", marker.display());
 }
 
 fn persist_attempt<T>(root: &Path, attempt: usize, run: &AttemptResult<T>) -> Result<(), String> {

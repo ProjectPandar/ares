@@ -4,7 +4,7 @@ use std::fs;
 
 use super::transform_assemble::args;
 use super::transform_convert_unit::{
-    Case, compare_cases, compare_cases_ignoring_orientation_stdout,
+    Case, compare_cases, compare_cases_ignoring_orientation_stdout_native_rerun,
 };
 use super::transform_fixtures::{
     box_dims, icosphere_stl, plain_two_object_last_two_volumes_3mf, prism_stl,
@@ -132,5 +132,5 @@ fn transform_orientation_candidates_with_equal_area_faces_match_native() {
         presets: true,
     })
     .collect();
-    compare_cases_ignoring_orientation_stdout(&cases);
+    compare_cases_ignoring_orientation_stdout_native_rerun(&cases);
 }
