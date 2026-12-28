@@ -99,6 +99,9 @@ mod option_matrix;
 #[path = "option_rows.rs"]
 mod option_rows;
 #[cfg(target_os = "linux")]
+#[path = "plain_bbl_grounding.rs"]
+mod plain_bbl_grounding;
+#[cfg(target_os = "linux")]
 #[path = "plain_multi_routes.rs"]
 mod plain_multi_routes;
 #[cfg(target_os = "linux")]

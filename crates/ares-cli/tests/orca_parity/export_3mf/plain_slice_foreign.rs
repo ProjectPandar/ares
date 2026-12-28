@@ -144,3 +144,78 @@ fn normalized_archive(path: &Path) -> Vec<(String, Vec<u8>)> {
     }
     members
 }
+
+#[test]
+fn foreign_project_settings_unsliced_export_matches_native() {
+    run_unsliced_cases(&[]);
+}
+
+#[test]
+fn foreign_project_settings_unsliced_export_arrange_min_save_matches_native() {
+    run_unsliced_cases(&["--arrange", "1", "--min-save"]);
+}
+
+fn run_unsliced_cases(extra: &[&str]) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir().join("plain-unsliced-foreign");
+    let fixture_dir = repo_root().join("tests/parity/three-mf-geometry-import");
+    let presets = repo_root().join("tests/parity/cli-explicit-machine-limits");
+    let settings = format!(
+        "{};{}",
+        presets.join("machine.json").display(),
+        presets.join("process.json").display()
+    );
+    let filament = presets.join("filament.json").display().to_string();
+    for fixture in FIXTURES {
+        let input = fs::read(fixture_dir.join(fixture)).unwrap();
+        let mut argv = vec![
+            "--load-settings",
+            settings.as_str(),
+            "--load-filaments",
+            filament.as_str(),
+        ];
+        argv.extend(extra);
+        argv.extend(["--export-3mf", "out.3mf", "input.3mf"]);
+        let label = format!(
+            "{fixture}-{}",
+            if extra.is_empty() {
+                "auto"
+            } else {
+                "arrange-min"
+            }
+        );
+        let base = root.join(label);
+        let files: &[(&str, &[u8])] = &[("input.3mf", input.as_slice())];
+        let (native, native_dir) = export(&base, "native", runner.bin(), &argv, files);
+        assert!(
+            native.status.success(),
+            "Native {fixture}: {}",
+            String::from_utf8_lossy(&native.stderr)
+        );
+        let (ares, ares_dir) = export(
+            &base,
+            "ares",
+            Path::new(env!("CARGO_BIN_EXE_ares")),
+            &argv,
+            files,
+        );
+        assert_eq!(
+            ares.status.code(),
+            Some(0),
+            "Ares {fixture}: {}",
+            String::from_utf8_lossy(&ares.stderr)
+        );
+        assert_eq!(
+            result_comparison_bytes(&fs::read(ares_dir.join("result.json")).unwrap()),
+            result_comparison_bytes(&fs::read(native_dir.join("result.json")).unwrap()),
+            "result.json differs for {fixture}"
+        );
+        compare_archive_members(
+            &archive_members(&native_dir.join("out.3mf")),
+            &archive_members(&ares_dir.join("out.3mf")),
+            &ares_dir.join("out.3mf"),
+        );
+    }
+}
