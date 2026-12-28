@@ -1,7 +1,7 @@
+use crate::runner::native_command::Command;
 use std::{
     fs,
     io::{Cursor, Write},
-    process::Command,
 };
 
 use zip::{ZipWriter, write::SimpleFileOptions};
