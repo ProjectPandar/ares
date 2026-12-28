@@ -40,6 +40,7 @@ pub fn input(large: bool) -> ProcessedGCode {
             time: 0.125,
             layer_id: index % 3,
             internal_only: index % 13 == 0,
+            print_z: 0.0,
         }))
         .collect();
     ProcessedGCode {

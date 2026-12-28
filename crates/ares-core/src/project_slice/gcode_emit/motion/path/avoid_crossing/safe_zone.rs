@@ -84,14 +84,12 @@ impl SafeZone {
         let _ = self
             .grid
             .visit_cells_intersecting_line(start, end, |_, _, edges| {
-                for &edge in edges {
+                let hit = edges.iter().any(|&edge| {
                     let (segment_start, segment_end) = self.grid.segment(edge);
-                    if super::segments_intersect(segment_start, segment_end, start, end) {
-                        intersects = true;
-                        return false;
-                    }
-                }
-                true
+                    super::segments_intersect(segment_start, segment_end, start, end)
+                });
+                intersects |= hit;
+                !hit
             });
         if intersects {
             return false;
