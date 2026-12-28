@@ -7,6 +7,7 @@ use super::super::{
     filament::at,
 };
 use super::{filament::Filament, plan::Plan};
+use crate::options::flush_matrix::FlushTable;
 use crate::project_slice::{
     extrusion_islands::PreparedPostExtrusionIslands,
     gcode_emit::tool_ordering::NozzleStatusRecorder,
@@ -36,15 +37,8 @@ pub(in crate::project_slice::gcode_emit) fn prepare(
     let nozzle_count = print.nozzle_diameter.0.len();
     let raw_matrix = &print.flush_volumes_matrix.0;
     // PrintConfig.hpp:2133–2140: contiguous matrix per physical nozzle.
-    let matrix_size = raw_matrix.len() / nozzle_count;
-    let matrices = raw_matrix
-        .chunks_exact(matrix_size)
-        .map(|matrix| {
-            matrix
-                .iter()
-                .map(|&volume| volume as f32)
-                .collect::<Vec<_>>()
-        })
+    let matrices = (0..nozzle_count)
+        .map(|head| FlushTable::head(raw_matrix, nozzle_count, head, count))
         .collect::<Vec<_>>();
     let soluble = (0..count)
         .map(|i| {
@@ -97,11 +91,9 @@ pub(in crate::project_slice::gcode_emit) fn prepare(
             && next as i32 != previous
             && let Ok(extruder) = usize::try_from(extruder_id)
             && let Ok(previous) = usize::try_from(previous)
-            && let Some(&flush) = matrices
-                .get(extruder)
-                .and_then(|matrix| matrix.get(previous * count + next))
+            && let Some(matrix) = matrices.get(extruder)
         {
-            purge = Some((extruder, flush));
+            purge = Some((extruder, matrix.cell_f32(previous, next)));
         }
         nozzle_recorder.set_nozzle_status(nozzle_id, next as i32, extruder_id);
         purge
@@ -137,7 +129,7 @@ pub(in crate::project_slice::gcode_emit) fn prepare(
                     .get(&nozzle)
                     .copied()
                     .filter(|&previous| previous != next)
-                    .map(|previous| (head, matrices[head][previous * count + next]))
+                    .map(|previous| (head, flush_volume(&matrices, head, previous, next)))
             };
             let mut purge = 0.0;
             if let Some((extruder, flush)) = pending {
@@ -206,6 +198,12 @@ pub(in crate::project_slice::gcode_emit) fn prepare(
         used: used.into_iter().collect(),
         has_filament_switcher: super::has_filament_switcher(traversal),
     }
+}
+
+fn flush_volume(matrices: &[FlushTable<'_>], head: usize, previous: usize, next: usize) -> f32 {
+    matrices
+        .get(head)
+        .map_or(0.0, |matrix| matrix.cell_f32(previous, next))
 }
 
 fn scaled_purge(settings: &ProjectSettings, nozzle: usize, volume: f32) -> f32 {

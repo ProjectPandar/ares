@@ -11,6 +11,7 @@
 //! `wipe_avoid_perimeter=false` and `wipe_avoid_pos_x=110` (`:7895-7897`).
 
 use super::{Config, Value, extruder_of, old_extruder, travel::travel_points};
+use crate::options::flush_matrix::FlushTable;
 use crate::project_slice::{
     gcode_emit::motion, perimeters::classic::traversal::PreparedPostClassicTraversal,
 };
@@ -49,21 +50,13 @@ pub(super) fn insert_flush(config: &mut Config, context: FlushContext<'_>) {
             // and `GCode::set_extruder` (`GCode.cpp:11184-11192`) falls back to
             // `0.f` when `flush_idx >= flush_matrix.size()`.
             let matrix = &full.project.print;
-            let values = &matrix.flush_volumes_matrix.0;
-            let nozzle_nums = matrix.nozzle_diameter.0.len();
-            let flush_matrix = if nozzle_nums > 1 {
-                let stride = values.len() / nozzle_nums;
-                values
-                    .get(stride * new_extruder..stride * (new_extruder + 1))
-                    .unwrap_or(&[])
-            } else {
-                values.as_slice()
-            };
-            let cell = |from: usize, to: usize| {
-                flush_matrix
-                    .get(from * filament_count + to)
-                    .map_or(0.0_f32, |&value| value as f32)
-            };
+            let table = FlushTable::head(
+                &matrix.flush_volumes_matrix.0,
+                matrix.nozzle_diameter.0.len(),
+                new_extruder,
+                filament_count,
+            );
+            let cell = |from: usize, to: usize| table.cell_f32(from, to);
             let volume = if old_extruder(state, map, old_filament) != new_extruder {
                 // `GCode.cpp:11178-11187`: filament last loaded in the new
                 // extruder, or 0 when it was never used.
