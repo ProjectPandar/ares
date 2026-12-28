@@ -91,12 +91,12 @@ impl Context {
             .collect::<Vec<_>>();
         used.sort_unstable();
         used.dedup();
-        if rejects_mixed_slots(settings, mixed.bools(), layers)
-            || (!multiple_nozzles && maxima.iter().any(|&count| count != 1))
+        if (!multiple_nozzles && maxima.iter().any(|&count| count != 1))
             || !(heads == 2 || (heads == 1 && multiple_nozzles))
         {
             return Err(unsupported());
         }
+        let rejected_mixed_slots = rejects_mixed_slots(settings, mixed.bools(), layers);
         // Print.cpp:5057–5072: the selector is active only for Auto For Flush
         // on a multi-head machine without mixed slots.
         let dynamic = config.option("enable_filament_dynamic_map").bool()
@@ -159,6 +159,9 @@ impl Context {
                     super::super::super::export_started(settings),
                 ));
             }
+        }
+        if rejected_mixed_slots {
+            return Err(unsupported());
         }
         let supported = manual_multi_nozzle
             || mode == ProjectFilamentMapMode::AutoForFlush
