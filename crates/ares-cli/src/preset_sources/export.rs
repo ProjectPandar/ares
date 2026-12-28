@@ -5,11 +5,13 @@ use ares_core::{
 };
 
 use super::{ReadPresetFile, as_load_settings_files, read_preset_source, resolve::PresetResolver};
+mod filament;
 use crate::{
     args::DirectSliceArgs,
     diagnostics::DiagnosticLog,
     failure::{CliFailure, slice_error_to_failure},
 };
+use filament::{check_filament_type, file_technology};
 
 pub(crate) struct PresetReadContext<'a> {
     pub(crate) report: &'a Path,
@@ -170,33 +172,6 @@ pub(crate) fn read_setting_files(
     read_files(labels, ctx, |_, _, _, _| Ok(()))
 }
 
-/// Reads `--load-filaments` files and rejects any explicit or resolved non-filament type.
-fn check_filament_type(
-    label: &str,
-    json: &str,
-    resolved_kind: Option<&str>,
-    ctx: &mut PresetReadContext<'_>,
-) -> Result<(), CliFailure> {
-    let explicit = file_config_type(json);
-    let Some(kind) = resolved_kind.or(explicit.as_deref()) else {
-        return Ok(());
-    };
-    if kind == "filament" {
-        return Ok(());
-    }
-    if super::typed_user_inherited(json) {
-        return Err(super::user_preset_not_found(
-            #[cfg(target_os = "linux")]
-            ctx.report,
-            label,
-        ));
-    }
-    if let Some(log) = ctx.log.as_deref_mut() {
-        log.unknown_config_type_in_filaments(kind, label);
-    }
-    Err(CliFailure::invalid_preset_file(ctx.report))
-}
-
 /// The `--load-filaments` loop: each file is read like `read_setting_files`, then
 /// `OrcaSlicer.cpp:2436-2443` compares its known `printer_technology` with `technology`
 /// (adopting it while unknown) before the next file is read.
@@ -244,28 +219,6 @@ pub(crate) fn read_stl_preset_files(
         *overrides = std::mem::take(overrides).with_printer_technology(state);
     }
     Ok((settings_files, filaments))
-}
-
-fn file_config_type(json: &str) -> Option<String> {
-    let value = serde_json::from_str::<serde_json::Value>(json).ok()?;
-    let object = value.as_object()?;
-    object
-        .iter()
-        .find(|(key, _)| key.eq_ignore_ascii_case("type"))
-        .and_then(|(_, value)| value.as_str())
-        .map(str::to_owned)
-}
-
-fn file_technology(json: &str) -> Option<u8> {
-    let json = json.strip_prefix('\u{feff}').unwrap_or(json);
-    #[derive(serde::Deserialize)]
-    struct Technology {
-        printer_technology: Option<serde_json::Value>,
-    }
-    let value = serde_json::from_str::<Technology>(json)
-        .ok()?
-        .printer_technology?;
-    ares_core::printer_technology_byte(value.as_str()?)
 }
 
 fn sanitize_read_file(

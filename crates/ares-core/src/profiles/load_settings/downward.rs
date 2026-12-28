@@ -1,6 +1,4 @@
-use super::{
-    LoadSettingsFile, LoadSettingsRequest, LoadedPresetSources, parse_file_typed_for_downward,
-};
+use super::{LoadSettingsFile, LoadSettingsRequest, LoadedPresetSources, parse_file_typed};
 use crate::{
     SliceError,
     profiles::{ProfileKind, ProfileSelection},
@@ -23,7 +21,7 @@ pub(crate) fn resolve_cli_preset(
     file: &LoadSettingsFile<'_>,
     sources: Option<&LoadedPresetSources>,
 ) -> Result<ResolvedCliPreset, SliceError> {
-    let (kind, document, typed) = parse_file_typed_for_downward(file, sources)?;
+    let (kind, document, typed) = parse_file_typed(file, sources)?;
     let from = super::super::catalog::document_text(&document, "from");
     let inherits = document
         .inherits
