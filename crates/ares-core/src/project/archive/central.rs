@@ -34,47 +34,25 @@ pub(super) fn read_central_directory(
     }
     let eocd =
         locate_eocd(input).ok_or_else(|| invalid_archive("is missing a valid end record"))?;
-    let mut total_files = u64::from(read_u16(input, eocd, 10)?);
-    let mut entries_on_disk = u64::from(read_u16(input, eocd, 8)?);
-    let mut cdir_size = u64::from(read_u32(input, eocd, 12)?);
-    let mut cdir_ofs = u64::from(read_u32(input, eocd, 16)?);
-    let mut num_this_disk = u32::from(read_u16(input, eocd, 4)?);
-    let mut cdir_disk_index = u32::from(read_u16(input, eocd, 6)?);
-
-    if eocd >= ZIP64_LOCATOR_SIZE + ZIP64_HEADER_SIZE {
-        let locator = eocd - ZIP64_LOCATOR_SIZE;
-        if read_u32(input, locator, 0)? == u32::from_le_bytes(*ZIP64_LOCATOR) {
-            let header_ofs = read_u64(input, locator, 8)?;
-            if header_ofs > (input.len() - ZIP64_HEADER_SIZE) as u64 {
-                return Err(invalid_archive("ZIP64 end offset is out of range"));
-            }
-            let header = slice(input, header_ofs as usize, ZIP64_HEADER_SIZE)?;
-            if &header[..4] == ZIP64_HEADER {
-                let record_size = u64::from_le_bytes(header[4..12].try_into().unwrap());
-                if record_size < (ZIP64_HEADER_SIZE - 12) as u64 {
-                    return Err(invalid_archive("invalid ZIP64 end record size"));
-                }
-                if read_u32(input, locator, 16)? != 1 {
-                    return Err(invalid_archive("multi-disk ZIP64 archives are unsupported"));
-                }
-                let total = read_u64(input, header_ofs as usize, 32)?;
-                let disk_total = read_u64(input, header_ofs as usize, 24)?;
-                if total > u64::from(u32::MAX) || disk_total > u64::from(u32::MAX) {
-                    return Err(invalid_archive("too many ZIP64 entries"));
-                }
-                let size = read_u64(input, header_ofs as usize, 40)?;
-                if size > u64::from(u32::MAX) {
-                    return Err(invalid_archive("unsupported ZIP64 central-directory size"));
-                }
-                total_files = total;
-                entries_on_disk = disk_total;
-                cdir_size = size;
-                num_this_disk = read_u32(input, header_ofs as usize, 16)?;
-                cdir_disk_index = read_u32(input, header_ofs as usize, 20)?;
-                cdir_ofs = read_u64(input, header_ofs as usize, 48)?;
-            }
-        }
-    }
+    let facts = match zip64_directory(input, eocd)? {
+        Some(facts) => facts,
+        None => DirectoryFacts {
+            total_files: u64::from(read_u16(input, eocd, 10)?),
+            entries_on_disk: u64::from(read_u16(input, eocd, 8)?),
+            cdir_size: u64::from(read_u32(input, eocd, 12)?),
+            cdir_ofs: u64::from(read_u32(input, eocd, 16)?),
+            num_this_disk: u32::from(read_u16(input, eocd, 4)?),
+            cdir_disk_index: u32::from(read_u16(input, eocd, 6)?),
+        },
+    };
+    let DirectoryFacts {
+        total_files,
+        entries_on_disk,
+        cdir_size,
+        cdir_ofs,
+        num_this_disk,
+        cdir_disk_index,
+    } = facts;
 
     if total_files != entries_on_disk {
         return Err(invalid_archive("central-directory counts conflict"));
@@ -104,7 +82,6 @@ pub(super) fn read_central_directory(
     let mut entries = Vec::with_capacity(total_files);
     let mut offset = 0usize;
     let mut remaining = cdir.len();
-    let mut zip64_extra_seen = false;
     for index in 0..total_files {
         if remaining < CENTRAL_HEADER_SIZE || &cdir[offset..offset + 4] != CENTRAL_HEADER {
             return Err(invalid_archive(format!(
@@ -137,19 +114,18 @@ pub(super) fn read_central_directory(
         let needs_zip64 =
             compressed32 == u32::MAX || uncompressed32 == u32::MAX || local32 == u32::MAX;
         let mut zip64 = None;
-        if needs_zip64 && !extra.is_empty() {
-            if let Some(field) = zip64_field(extra, index)? {
-                zip64_extra_seen = true;
-                zip64 = Some(parse_zip64_values(
-                    field,
-                    index,
-                    uncompressed32,
-                    compressed32,
-                    local32,
-                )?);
-            }
+        if needs_zip64
+            && !extra.is_empty()
+            && let Some(field) = zip64_field(extra, index)?
+        {
+            zip64 = Some(parse_zip64_values(
+                field,
+                index,
+                uncompressed32,
+                compressed32,
+                local32,
+            )?);
         }
-        let _ = zip64_extra_seen;
         let (uncompressed_size, compressed_size, local_header_offset) = zip64.unwrap_or((
             u64::from(uncompressed32),
             u64::from(compressed32),
@@ -162,14 +138,13 @@ pub(super) fn read_central_directory(
                 "entry {index} payload exceeds archive"
             )));
         }
-        if method == 0 && uncompressed32 != compressed32 {
+        if compressed32 != u32::MAX
+            && uncompressed32 != u32::MAX
+            && ((method == 0 && uncompressed32 != compressed32)
+                || (uncompressed32 != 0 && compressed32 == 0))
+        {
             return Err(invalid_archive(format!(
-                "entry {index} stored sizes conflict"
-            )));
-        }
-        if uncompressed32 != 0 && compressed32 == 0 {
-            return Err(invalid_archive(format!(
-                "entry {index} has zero compressed bytes"
+                "entry {index} has invalid stored sizes"
             )));
         }
         if disk_index == u16::MAX || (u32::from(disk_index) != num_this_disk && disk_index != 1) {
@@ -182,8 +157,7 @@ pub(super) fn read_central_directory(
                 "entry {index} is masked/encrypted"
             )));
         }
-        let path = PackagePath::member_stat(&raw_name)
-            .map_err(|_| invalid_archive(format!("entry {index} has an invalid name")))?;
+        let path = PackagePath::member_stat(&raw_name);
         let is_directory = raw_name.last() == Some(&b'/') || external_attr & 0x10 != 0;
         entries.push(CentralEntry {
             raw_name,
@@ -202,7 +176,60 @@ pub(super) fn read_central_directory(
     Ok(entries)
 }
 
-fn zip64_field<'a>(extra: &'a [u8], index: usize) -> Result<Option<&'a [u8]>, SliceError> {
+#[derive(Clone, Copy)]
+struct DirectoryFacts {
+    total_files: u64,
+    entries_on_disk: u64,
+    cdir_size: u64,
+    cdir_ofs: u64,
+    num_this_disk: u32,
+    cdir_disk_index: u32,
+}
+
+fn zip64_directory(input: &[u8], eocd: usize) -> Result<Option<DirectoryFacts>, SliceError> {
+    if eocd < ZIP64_LOCATOR_SIZE + ZIP64_HEADER_SIZE {
+        return Ok(None);
+    }
+    let locator = eocd - ZIP64_LOCATOR_SIZE;
+    if read_u32(input, locator, 0)? != u32::from_le_bytes(*ZIP64_LOCATOR) {
+        return Ok(None);
+    }
+    let header_ofs = read_u64(input, locator, 8)?;
+    if header_ofs > (input.len() - ZIP64_HEADER_SIZE) as u64 {
+        return Err(invalid_archive("ZIP64 end offset is out of range"));
+    }
+    let header = slice(input, header_ofs as usize, ZIP64_HEADER_SIZE)?;
+    if &header[..4] != ZIP64_HEADER {
+        return Ok(None);
+    }
+    let record_size = u64::from_le_bytes(header[4..12].try_into().unwrap());
+    if record_size < (ZIP64_HEADER_SIZE - 12) as u64 {
+        return Err(invalid_archive("invalid ZIP64 end record size"));
+    }
+    if read_u32(input, locator, 16)? != 1 {
+        return Err(invalid_archive("multi-disk ZIP64 archives are unsupported"));
+    }
+    let at = header_ofs as usize;
+    let total_files = read_u64(input, at, 32)?;
+    let entries_on_disk = read_u64(input, at, 24)?;
+    if total_files > u64::from(u32::MAX) || entries_on_disk > u64::from(u32::MAX) {
+        return Err(invalid_archive("too many ZIP64 entries"));
+    }
+    let cdir_size = read_u64(input, at, 40)?;
+    if cdir_size > u64::from(u32::MAX) {
+        return Err(invalid_archive("unsupported ZIP64 central-directory size"));
+    }
+    Ok(Some(DirectoryFacts {
+        total_files,
+        entries_on_disk,
+        cdir_size,
+        cdir_ofs: read_u64(input, at, 48)?,
+        num_this_disk: read_u32(input, at, 16)?,
+        cdir_disk_index: read_u32(input, at, 20)?,
+    }))
+}
+
+fn zip64_field(extra: &[u8], index: usize) -> Result<Option<&[u8]>, SliceError> {
     let mut rest = extra;
     while !rest.is_empty() {
         if rest.len() < 4 {
@@ -259,20 +286,26 @@ fn locate_eocd(input: &[u8]) -> Option<usize> {
     let mut current = input.len().saturating_sub(4096);
     loop {
         let end = (current + 4096).min(input.len());
-        let buffer = &input[current..end];
-        if buffer.len() >= 4 {
-            for index in (0..=buffer.len() - 4).rev() {
-                if &buffer[index..index + 4] == EOCD && input.len() - (current + index) >= EOCD_SIZE
-                {
-                    return Some(current + index);
-                }
-            }
+        if let Some(offset) = find_eocd(&input[current..end], current, input.len()) {
+            return Some(offset);
         }
         if current == 0 || input.len() - current >= usize::from(u16::MAX) + EOCD_SIZE {
             return None;
         }
         current = current.saturating_sub(4096 - 3);
     }
+}
+
+fn find_eocd(buffer: &[u8], current: usize, total: usize) -> Option<usize> {
+    if buffer.len() < 4 {
+        return None;
+    }
+    for index in (0..=buffer.len() - 4).rev() {
+        if &buffer[index..index + 4] == EOCD && total - (current + index) >= EOCD_SIZE {
+            return Some(current + index);
+        }
+    }
+    None
 }
 
 fn slice(input: &[u8], offset: usize, len: usize) -> Result<&[u8], SliceError> {

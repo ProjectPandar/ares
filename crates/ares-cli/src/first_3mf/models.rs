@@ -192,11 +192,39 @@ pub(super) fn open_3mf_failure(
         );
     }
     match error {
-        SliceError::ModelRead(_) if !legacy_model_read => CliFailure::invalid_model_input(
+        SliceError::ModelRead(inner) if !legacy_model_read => {
+            if matches!(inner.as_ref(), SliceError::EmptyInput) {
+                CliFailure::invalid_model_input_detail(
+                    first,
+                    #[cfg(target_os = "linux")]
+                    path,
+                    "The supplied file couldn't be read because it's empty.".to_owned(),
+                )
+            } else {
+                CliFailure::invalid_model_input(
+                    first,
+                    #[cfg(target_os = "linux")]
+                    path,
+                )
+            }
+        }
+        SliceError::EmbeddedPresetIni(detail) => CliFailure::invalid_model_input_detail(
             first,
             #[cfg(target_os = "linux")]
             path,
+            detail,
         ),
+        error if CliFailure::custom_gcode_xml_detail(&error).is_some() => {
+            let detail = CliFailure::custom_gcode_xml_detail(&error)
+                .unwrap()
+                .to_owned();
+            CliFailure::invalid_model_input_detail(
+                first,
+                #[cfg(target_os = "linux")]
+                path,
+                detail,
+            )
+        }
         SliceError::FileVersionNotSupported
             if ares_core::saved_project_is_empty(bytes, filename) =>
         {

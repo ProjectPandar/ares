@@ -32,7 +32,29 @@ impl<'a> ProjectArchive<'a> {
         self.read_index(index)
     }
 
+    pub(crate) fn read_member(&mut self, path: &PackagePath) -> Result<Vec<u8>, SliceError> {
+        let index = self
+            .member_index(path)
+            .ok_or_else(|| invalid_entry(path, "is missing"))?;
+        self.read_index(index)
+    }
+
+    pub(crate) fn read_asset(&mut self, path: &PackagePath) -> Result<Vec<u8>, SliceError> {
+        let index = self
+            .member_index(path)
+            .ok_or_else(|| invalid_entry(path, "is missing"))?;
+        self.read_index_with_crc(index, false)
+    }
+
     pub(crate) fn read_index(&mut self, index: usize) -> Result<Vec<u8>, SliceError> {
+        self.read_index_with_crc(index, true)
+    }
+
+    fn read_index_with_crc(
+        &mut self,
+        index: usize,
+        check_crc: bool,
+    ) -> Result<Vec<u8>, SliceError> {
         let entry = self
             .entries
             .get(index)
@@ -82,7 +104,9 @@ impl<'a> ProjectArchive<'a> {
                     "expanded size differs from metadata",
                 ));
             }
-            verify_crc(entry, &bytes)?;
+            if check_crc {
+                verify_crc(entry, &bytes)?;
+            }
             return Ok(bytes);
         }
         if entry.uncompressed_size != entry.compressed_size {
@@ -92,8 +116,22 @@ impl<'a> ProjectArchive<'a> {
             ));
         }
         let bytes = self.input[data_start..data_end].to_vec();
-        verify_crc(entry, &bytes)?;
+        if check_crc {
+            verify_crc(entry, &bytes)?;
+        }
         Ok(bytes)
+    }
+
+    pub(crate) fn declared_size(&self, index: usize) -> u64 {
+        self.entries[index].uncompressed_size
+    }
+
+    pub(crate) fn entry_is_directory(&self, index: usize) -> bool {
+        self.entries[index].is_directory
+    }
+
+    pub(crate) fn raw_entry_name(&self, index: usize) -> String {
+        String::from_utf8_lossy(&self.entries[index].raw_name).into_owned()
     }
 
     pub(crate) fn paths(&self) -> impl Iterator<Item = &PackagePath> {
@@ -116,7 +154,7 @@ impl<'a> ProjectArchive<'a> {
             .iter()
             .enumerate()
             .filter(|(_, entry)| {
-                visible(&entry.path, entry.is_directory)
+                !has_traversal(entry.path.as_str())
                     && entry.path.as_str().eq_ignore_ascii_case(name)
             })
             .map(|(index, _)| index)
@@ -130,7 +168,7 @@ impl<'a> ProjectArchive<'a> {
             .map(|index| &self.entries[index].path)
     }
 
-    fn locate_index(&self, path: &PackagePath) -> Option<usize> {
+    pub(crate) fn locate_index(&self, path: &PackagePath) -> Option<usize> {
         let query = path.as_str().as_bytes();
         let mut low = 0i64;
         let mut high = self.sorted.len() as i64 - 1;
@@ -150,19 +188,12 @@ impl<'a> ProjectArchive<'a> {
         None
     }
 
-    pub(crate) fn entry_index(&self, path: &PackagePath) -> usize {
-        self.entries
-            .iter()
-            .position(|entry| &entry.path == path)
-            .expect("archive path exists")
+    fn member_index(&self, path: &PackagePath) -> Option<usize> {
+        self.entries.iter().position(|entry| &entry.path == path)
     }
 
-    pub(crate) fn entry_name(&mut self, path: &PackagePath) -> Result<String, SliceError> {
-        let index = self.entry_index(path);
-        let entry = &self.entries[index];
-        std::str::from_utf8(&entry.raw_name)
-            .map(str::to_owned)
-            .map_err(|_| invalid_entry(path, "does not have a UTF-8 name"))
+    pub(crate) fn entry_index(&self, path: &PackagePath) -> usize {
+        self.member_index(path).expect("archive path exists")
     }
 }
 
@@ -173,12 +204,13 @@ fn verify_crc(entry: &CentralEntry, bytes: &[u8]) -> Result<(), SliceError> {
     Ok(())
 }
 
+fn has_traversal(name: &str) -> bool {
+    name == ".." || name.starts_with("../") || name.contains("/../") || name.ends_with("/..")
+}
+
 fn visible(path: &PackagePath, is_directory: bool) -> bool {
     let name = path.as_str();
-    if is_directory || name.is_empty() || name == ".." || name.starts_with("../") {
-        return false;
-    }
-    !(name.contains("/../") || name.ends_with("/.."))
+    !is_directory && !name.is_empty() && !has_traversal(name)
 }
 
 fn sort_entries(entries: &[CentralEntry]) -> Vec<usize> {

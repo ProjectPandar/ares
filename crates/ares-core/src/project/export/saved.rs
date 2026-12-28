@@ -101,14 +101,14 @@ pub(in crate::project::export) fn from_saved_selection(
     let additional = saved_assets::drop_unreachable_splits(&mut archive, full_project, additional)?;
     let extras = saved_assets::load(&mut archive, full_project, additional)?;
     for path in paths {
-        let bytes = archive.read(&PackagePath::entry(path.as_bytes())?)?;
+        let bytes = archive.read(&PackagePath::entry(path.as_bytes()))?;
         if has_painted_triangles(&bytes)? {
             return Err(deferred("painted saved mesh"));
         }
     }
     let root = PackagePath::root();
     let root_rels: Relationships = deserialize_xml(
-        &archive.read(&root.resolve("_rels/.rels")?)?,
+        &archive.read(&PackagePath::entry(b"_rels/.rels"))?,
         XmlRole::Relationships,
     )?;
     let model_path = root_rels.resolve_required(&root, MODEL_RELATIONSHIP_TYPE)?;
@@ -169,7 +169,7 @@ fn cover_thumbnails(
     archive: &mut ProjectArchive<'_>,
     thumbnails: &mut Vec<Metadata>,
 ) -> Result<(), SliceError> {
-    let path = PackagePath::entry(b"_rels/.rels")?;
+    let path = PackagePath::entry(b"_rels/.rels");
     if archive.locate(&path).is_none() {
         return Ok(());
     }

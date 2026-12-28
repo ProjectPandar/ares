@@ -75,8 +75,13 @@ fn read_archive(
         XmlRole::Relationships,
     )?;
     let root = relationships.resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)?;
-    let graph =
-        graph::load(&mut archive, root, &relationships, None).map_err(|_| model_failure())?;
+    let graph = graph::load(&mut archive, root, &relationships, None).map_err(|error| {
+        if matches!(error, SliceError::EmptyInput) {
+            error
+        } else {
+            model_failure()
+        }
+    })?;
     if request.is_none()
         && strategy.contains(LoadStrategy::LOAD_CONFIG)
         && is_bbl_family_metadata(&graph.root().document.metadata)
@@ -90,7 +95,7 @@ fn read_archive(
     // runs `PrusaFileParser`.
     let detector = request.is_some()
         && archive
-            .locate(&PackagePath::entry(b"3D/_rels/3dmodel.model.rels")?)
+            .locate(&PackagePath::entry(b"3D/_rels/3dmodel.model.rels"))
             .is_none();
     let identity = ArchiveIdentity::from_metadata(&graph.root().document.metadata, detector);
     if identity.origin == ThreeMfOrigin::Prusa && identity.format_version > 1 {
@@ -120,8 +125,13 @@ fn read_archive(
         .flatten()
         .collect::<BTreeMap<_, _>>();
     let info = identity.info(strategy, config_loaded);
+    let root_is_bbl_family = is_bbl_family_metadata(&graph.root().document.metadata);
     let mut model_settings = if identity.origin != ThreeMfOrigin::Prusa {
-        super::model_settings::load(&mut archive)?.unwrap_or_default()
+        match super::model_settings::load(&mut archive) {
+            Ok(settings) => settings.unwrap_or_default(),
+            Err(error) if root_is_bbl_family => return Err(error),
+            Err(_) => ModelSettings::default(),
+        }
     } else {
         ModelSettings::default()
     };

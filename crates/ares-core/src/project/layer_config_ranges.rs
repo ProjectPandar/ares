@@ -200,12 +200,12 @@ pub(crate) fn read_substitutions(
 fn read_documents(archive: &mut ProjectArchive<'_>) -> Result<Vec<Document>, SliceError> {
     let mut documents = Vec::new();
     for path in archive.matching_entries(LAYER_CONFIG_RANGES_PATH) {
+        if archive.declared_size(path) == 0 {
+            continue;
+        }
         let Ok(bytes) = archive.read_index(path) else {
             continue;
         };
-        if bytes.is_empty() {
-            continue;
-        }
         documents.push(parse(&bytes).map_err(invalid)?);
     }
     Ok(documents)

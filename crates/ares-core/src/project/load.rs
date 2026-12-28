@@ -12,7 +12,6 @@ mod io;
 mod mesh_prepare;
 mod metadata;
 mod model_settings;
-mod previews;
 mod profile_project;
 mod settings;
 mod volume_metadata;
@@ -33,7 +32,7 @@ use super::{
     model_settings::ModelSettings,
     raw_settings::ProjectSettingsRaw,
     relationships::{MODEL_RELATIONSHIP_TYPE, Relationships},
-    xml::{XmlRole, deserialize_xml},
+    xml::{JsonRole, XmlRole, deserialize_json, deserialize_xml},
 };
 use io::read_xml;
 
@@ -154,17 +153,18 @@ fn load_project_from_archive(
     let root_model = root_relationships
         .resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)
         .map_err(model_read)?;
-    previews::validate_root_previews(&root_relationships)?;
 
     let graph = graph::load(archive, root_model, &root_relationships, prefetched_root)
         .map_err(model_read)?;
 
     let generator_version = embedded_presets::generator_version(&graph);
     let project_presets = embedded_presets::load(archive, generator_version.as_deref())?;
-    let mut model_settings = model_settings::load(archive)
-        .map_err(model_read)?
-        .unwrap_or_default();
-    previews::validate_plate_previews(&model_settings)?;
+    let root_is_bbl_family = is_bbl_family_metadata(&graph.root().document.metadata);
+    let mut model_settings = match model_settings::load(archive) {
+        Ok(settings) => settings.unwrap_or_default(),
+        Err(_) if !root_is_bbl_family => ModelSettings::default(),
+        Err(error) => return Err(model_read(error)),
+    };
     let metadata = metadata::index(&model_settings)?;
     let saved_plate_count = metadata.plates.len() as u32;
     let filament_sequences = read_optional(archive, FILAMENT_SEQUENCE_PATH)?
@@ -174,9 +174,30 @@ fn load_project_from_archive(
         .transpose()?
         .unwrap_or_default();
 
+    let mut plate_documents = Vec::with_capacity(metadata.plates.len());
+    for plate in &metadata.plates {
+        let path = format!("Metadata/plate_{}.json", plate.id());
+        // OrcaSlicer only writes plate documents when saving a sliced plate;
+        // CLI exports of unsliced projects omit them, and the original loader
+        // never fails on an unreadable or malformed optional plate document.
+        for index in archive.matching_entries(&path) {
+            let Ok(bytes) = archive.read_index(index) else {
+                continue;
+            };
+            if bytes.is_empty() {
+                continue;
+            }
+            let Ok(document) = deserialize_json::<PlateJson>(&bytes, JsonRole::Plate) else {
+                continue;
+            };
+            if metadata::validate_plate_document(&document).is_ok() {
+                plate_documents.push(document);
+                break;
+            }
+        }
+    }
     // bbs_3mf.cpp:4160-4187: a parsed root OrcaSlicer tag sets the same bit as
     // a BBL Application prefix, independently of version admission.
-    let root_is_bbl_family = is_bbl_family_metadata(&graph.root().document.metadata);
     let embedded = settings::read_project_settings(archive)?;
     let project_settings_present = embedded.is_some();
     let (mut project_settings_raw, mut substitutions) = embedded.unwrap_or_default();
