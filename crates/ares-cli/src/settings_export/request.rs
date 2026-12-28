@@ -43,6 +43,7 @@ pub(crate) struct SavedExport<'a> {
     pub enable_timelapse: bool,
     pub overrides: &'a ConfigOverrides,
     pub transforms: &'a [ares_core::CliSavedProjectTransform],
+    pub selection: Option<i32>,
 }
 
 pub(crate) fn saved_export<'a>(
@@ -71,5 +72,6 @@ pub(crate) fn saved_export<'a>(
         enable_timelapse: args.enable_timelapse,
         overrides,
         transforms: args.saved_transform.ordered(),
+        selection: args.selection,
     }
 }

@@ -62,6 +62,7 @@ pub(super) fn run(
         enable_timelapse: args.enable_timelapse,
         overrides,
         transforms: args.saved_transform.ordered(),
+        selection: args.selection,
     };
     let preloaded = admission.take();
     // OrcaSlicer.cpp:1545,1768: only a run that ends with the BBL 3MF starts unarranged.
@@ -144,6 +145,20 @@ fn export_json(
     };
     if request.followed {
         opened.followed_by_input();
+    }
+    if let Some(selection) = request.selection
+        && let Some(project) = opened.project_mut()
+    {
+        project
+            .prepare_cli_plate_scope(selection)
+            .map_err(|error| {
+                slice_error_to_failure(
+                    error,
+                    request.report,
+                    #[cfg(target_os = "linux")]
+                    0,
+                )
+            })?;
     }
     if let Some(arrange) = arrange {
         opened.arrange_for_settings(arrange);

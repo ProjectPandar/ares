@@ -3,6 +3,7 @@
 //! (`OrcaSlicer.cpp:6335-6340`, `Model.cpp:2564-2603`) and records success.
 
 mod log;
+mod preparation;
 mod saved_header;
 
 use std::{collections::BTreeMap, io, io::Write, path::Path};
@@ -126,6 +127,7 @@ fn info_text(
             uptodate_filaments: args.uptodate_filaments.as_deref(),
             enable_timelapse: args.enable_timelapse,
             skip_modified_gcodes: args.project_actions.skip_modified_gcodes,
+            selection: args.selection,
         };
         let (refreshed, upward) = crate::native_refresh::refresh_saved_project(
             preloaded,
@@ -166,6 +168,7 @@ fn info_text(
         )
     };
     let with_upward = |failure: CliFailure| failure.with_upward_report(upward_report.clone());
+    preparation::scope_model(&mut models, args, &report, &upward_report)?;
     if let Some(CliModel::Saved(project)) = models.first_mut() {
         project.validate_loaded_config().map_err(|error| {
             crate::preset_sources::log_preset_option_failure(&error, Some(&mut args.diagnostics));
