@@ -29,6 +29,8 @@ mod legacy_feature_filament;
 mod legacy_recursive_bookkeeping;
 #[path = "export_3mf/loaded_config.rs"]
 mod loaded_config;
+#[path = "export_3mf/mixed_saved_metadata.rs"]
+mod mixed_saved_metadata;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/mixed_inputs.rs"]
 mod mixed_inputs;
