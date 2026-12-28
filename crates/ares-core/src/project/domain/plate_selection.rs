@@ -327,6 +327,7 @@ impl Project {
             cli_clearance_changed: self.cli_clearance_changed,
             cli_sliced_count: self.cli_sliced_count,
             cli_repetitions_arranged: self.cli_repetitions_arranged,
+            cli_arranged_plate_reload: self.cli_arranged_plate_reload,
             pending_bed_reduction: self.pending_bed_reduction,
             cli_saved_bed: self.cli_saved_bed.clone(),
             embedded_config_nonempty: self.embedded_config_nonempty,

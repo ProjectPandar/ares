@@ -233,6 +233,7 @@ fn restore_without_fit(
     }
     original.cli_repetitions_arranged = true;
     original.cli_sliced_count = None;
+    original.cli_arranged_plate_reload = true;
     original.clear_object_backup_ids();
     original
 }
