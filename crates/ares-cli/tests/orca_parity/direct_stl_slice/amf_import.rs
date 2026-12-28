@@ -53,7 +53,7 @@ fn slice_argv(root: &Path, (settings, filaments): (&str, &str), filename: &str) 
     .collect()
 }
 
-fn slice_outputs_match(runner: &OrcaRunner, root: &Path, argv: &[OsString], inch_comments: bool) {
+fn slice_outputs_match(runner: &OrcaRunner, root: &Path, argv: &[OsString]) {
     let native = run(runner.bin(), root, "native", argv);
     let native_cwd = root.join("native/cwd");
     assert_eq!(
@@ -82,38 +82,10 @@ fn slice_outputs_match(runner: &OrcaRunner, root: &Path, argv: &[OsString], inch
     );
     let native_gcode = normalized_gcode(&native_cwd.join("out/plate_1.gcode"));
     let ares_gcode = normalized_gcode(&ares_cwd.join("out/plate_1.gcode"));
-    let expected = if inch_comments {
-        normalize_inch_comments(native_gcode)
-    } else {
-        native_gcode
-    };
     assert_eq!(
-        ares_gcode, expected,
+        ares_gcode, native_gcode,
         "normalized G-code differs at {root:?}"
     );
-}
-
-fn normalize_inch_comments(bytes: Vec<u8>) -> Vec<u8> {
-    let text = String::from_utf8(bytes).unwrap();
-    let mut different_settings = 0;
-    let mut upward_machine = 0;
-    let mut compared = String::with_capacity(text.len());
-    for line in text.split_inclusive('\n') {
-        match line {
-            "; different_settings_to_system = enable_prime_tower;;\n" => {
-                different_settings += 1;
-                compared.push_str("; different_settings_to_system = ;;\n");
-            }
-            "; upward_compatible_machine = \n" => upward_machine += 1,
-            _ => compared.push_str(line),
-        }
-    }
-    assert_eq!(
-        (different_settings, upward_machine),
-        (1, 1),
-        "documented AMF inch comment deltas changed"
-    );
-    compared.into_bytes()
 }
 
 fn compare_output_files(native_cwd: &Path, ares_cwd: &Path, root: &Path) {
@@ -132,11 +104,11 @@ fn compare_output_files(native_cwd: &Path, ares_cwd: &Path, root: &Path) {
     );
 }
 
-fn compare_slice(case: &str, filename: &str, input: &[u8], inch_comments: bool) {
+fn compare_slice(case: &str, filename: &str, input: &[u8]) {
     let (runner, root, settings, filaments) = case_root(case);
     fs::write(root.join(filename), input).unwrap();
     let argv = slice_argv(&root, (&settings, &filaments), filename);
-    slice_outputs_match(&runner, &root, &argv, inch_comments);
+    slice_outputs_match(&runner, &root, &argv);
 }
 
 fn compare_load_failure(case: &str, filename: &str, input: &[u8]) {
@@ -154,12 +126,11 @@ fn compare_load_failure(case: &str, filename: &str, input: &[u8]) {
 
 #[test]
 fn amf_xml_and_zip_slices_match_native_gcode() {
-    compare_slice("plain", "cube.amf", &fixture::plain(), false);
+    compare_slice("plain", "cube.amf", &fixture::plain());
     compare_slice(
         "named",
         "cube_named.amf",
         &fixture::document("millimeter", &[("0", Some("Probe Cube"), [0.0; 3])], &[]),
-        false,
     );
     compare_slice(
         "multi",
@@ -172,7 +143,6 @@ fn amf_xml_and_zip_slices_match_native_gcode() {
             ],
             &[],
         ),
-        false,
     );
     compare_slice(
         "constellation",
@@ -191,14 +161,8 @@ fn amf_xml_and_zip_slices_match_native_gcode() {
                 ),
             ],
         ),
-        false,
     );
-    compare_slice(
-        "zip",
-        "cube_zip.amf",
-        &fixture::zipped(&fixture::plain()),
-        false,
-    );
+    compare_slice("zip", "cube_zip.amf", &fixture::zipped(&fixture::plain()));
 }
 
 #[test]
@@ -207,7 +171,6 @@ fn amf_inch_slices_match_native_toolpaths() {
         "inch",
         "cube_inch.amf",
         &fixture::document("inch", &[("0", None, [0.0; 3])], &[]),
-        true,
     );
 }
 
@@ -224,7 +187,6 @@ fn amf_constellation_transforms_match_native_gcode() {
                 "<deltax>200</deltax><scalex>1.5</scalex><mirrorx>-1</mirrorx>",
             )],
         ),
-        false,
     );
     compare_slice(
         "rotation",
@@ -237,7 +199,6 @@ fn amf_constellation_transforms_match_native_gcode() {
                 "<deltax>5</deltax><deltay>10</deltay><rz>1.5707964</rz>",
             )],
         ),
-        false,
     );
     compare_slice(
         "printable-only-instance",
@@ -250,7 +211,6 @@ fn amf_constellation_transforms_match_native_gcode() {
                 ("0", "<printable>1</printable>"),
             ],
         ),
-        false,
     );
 }
 
