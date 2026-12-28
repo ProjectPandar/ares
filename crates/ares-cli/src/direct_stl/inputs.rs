@@ -333,12 +333,25 @@ pub(super) fn read_presets(
     args: &mut DirectSliceArgs,
     output: &Path,
     warnings: &mut crate::PositionalWarnings,
-) -> Result<(Vec<ReadPresetFile>, Vec<ReadPresetFile>), CliFailure> {
-    let mut ctx = PresetReadContext::new(output, Some(&mut args.diagnostics), Some(warnings));
-    read_stl_preset_files(
+) -> Result<
+    (
+        Vec<ReadPresetFile>,
+        Vec<ReadPresetFile>,
+        ares_core::LoadedPresetSources,
+    ),
+    CliFailure,
+> {
+    let mut ctx = PresetReadContext::new(
+        args.datadir.as_deref(),
+        output,
+        Some(&mut args.diagnostics),
+        Some(warnings),
+    );
+    let (settings, filaments) = read_stl_preset_files(
         args.load_settings.as_deref().unwrap_or_default(),
         args.load_filaments.as_deref().unwrap_or_default(),
         &mut args.print_overrides,
         &mut ctx,
-    )
+    )?;
+    Ok((settings, filaments, ctx.into_sources()))
 }

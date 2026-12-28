@@ -4,7 +4,7 @@ use ares_core::{
     ConfigOverrides, LoadSettingsFile, LoadSettingsRequest, LoadedPresetSources, SliceError,
 };
 
-use super::{ReadPresetFile, as_load_settings_files, read_preset_source, sources_for_slice};
+use super::{ReadPresetFile, as_load_settings_files, read_preset_source, resolve::PresetResolver};
 use crate::{
     args::DirectSliceArgs,
     diagnostics::DiagnosticLog,
@@ -15,10 +15,12 @@ pub(crate) struct PresetReadContext<'a> {
     pub(crate) report: &'a Path,
     pub(crate) log: Option<&'a mut DiagnosticLog>,
     pub(crate) warnings: Option<&'a mut crate::PositionalWarnings>,
+    resolver: PresetResolver<'a>,
 }
 
 impl<'a> PresetReadContext<'a> {
     pub(crate) fn new(
+        datadir: Option<&'a Path>,
         report: &'a Path,
         log: Option<&'a mut DiagnosticLog>,
         warnings: Option<&'a mut crate::PositionalWarnings>,
@@ -27,7 +29,18 @@ impl<'a> PresetReadContext<'a> {
             report,
             log,
             warnings,
+            resolver: PresetResolver::new(datadir),
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn with_plate(mut self, plate: u32) -> Self {
+        self.resolver = self.resolver.with_plate(plate);
+        self
+    }
+
+    pub(crate) fn into_sources(self) -> LoadedPresetSources {
+        self.resolver.into_sources()
     }
 }
 
@@ -39,32 +52,8 @@ pub(crate) struct ExportPresets {
 }
 
 impl ExportPresets {
-    fn from_read(
-        datadir: Option<&Path>,
-        settings: Vec<ReadPresetFile>,
-        filaments: Vec<ReadPresetFile>,
-        ctx: &mut PresetReadContext<'_>,
-    ) -> Result<Self, CliFailure> {
-        let sources = sources_for_slice(
-            datadir,
-            (
-                &as_load_settings_files(&settings),
-                &as_load_settings_files(&filaments),
-            ),
-            ctx.log.as_deref_mut(),
-            ctx.report,
-            #[cfg(target_os = "linux")]
-            0,
-        )?;
-        Ok(Self {
-            settings,
-            filaments,
-            sources,
-        })
-    }
-
     pub(crate) fn load(
-        datadir: Option<&Path>,
+        _datadir: Option<&Path>,
         settings: &[impl AsRef<str>],
         filaments: &[impl AsRef<str>],
         ctx: &mut PresetReadContext<'_>,
@@ -72,7 +61,12 @@ impl ExportPresets {
         let settings = read_setting_files(settings, ctx)?;
         let mut technology = None;
         let filaments = read_filament_files(filaments, &mut technology, ctx)?;
-        Self::from_read(datadir, settings, filaments, ctx)
+        let sources = ctx.resolver.take_sources();
+        Ok(Self {
+            settings,
+            filaments,
+            sources,
+        })
     }
 
     pub(crate) fn load_stl(
@@ -82,21 +76,35 @@ impl ExportPresets {
     ) -> Result<Self, CliFailure> {
         let settings = args.load_settings.as_deref().unwrap_or_default();
         let filaments = args.load_filaments.as_deref().unwrap_or_default();
-        let mut ctx = PresetReadContext::new(report, Some(&mut args.diagnostics), warnings);
+        let mut ctx = PresetReadContext::new(
+            args.datadir.as_deref(),
+            report,
+            Some(&mut args.diagnostics),
+            warnings,
+        );
         let (settings, filaments) =
             read_stl_preset_files(settings, filaments, &mut args.print_overrides, &mut ctx)?;
-        Self::from_read(args.datadir.as_deref(), settings, filaments, &mut ctx)
+        Ok(Self {
+            settings,
+            filaments,
+            sources: ctx.into_sources(),
+        })
     }
 
     pub(crate) fn load_stl_files(
-        datadir: Option<&Path>,
+        _datadir: Option<&Path>,
         settings: &[impl AsRef<str>],
         filaments: &[impl AsRef<str>],
         overrides: &mut ConfigOverrides,
         ctx: &mut PresetReadContext<'_>,
     ) -> Result<Self, CliFailure> {
         let (settings, filaments) = read_stl_preset_files(settings, filaments, overrides, ctx)?;
-        Self::from_read(datadir, settings, filaments, ctx)
+        let sources = ctx.resolver.take_sources();
+        Ok(Self {
+            settings,
+            filaments,
+            sources,
+        })
     }
 
     pub(crate) fn request<'a>(
@@ -158,23 +166,25 @@ pub(crate) fn read_setting_files(
     labels: &[impl AsRef<str>],
     ctx: &mut PresetReadContext<'_>,
 ) -> Result<Vec<ReadPresetFile>, CliFailure> {
-    read_files(labels, ctx, |_, _, _| Ok(()))
+    read_files(labels, ctx, |_, _, _, _| Ok(()))
 }
 
-/// Reads `--load-filaments` files and rejects any explicit non-filament type.
+/// Reads `--load-filaments` files and rejects any explicit or resolved non-filament type.
 fn check_filament_type(
     label: &str,
     json: &str,
+    resolved_kind: Option<&str>,
     ctx: &mut PresetReadContext<'_>,
 ) -> Result<(), CliFailure> {
-    let Some(kind) = file_config_type(json) else {
+    let explicit = file_config_type(json);
+    let Some(kind) = resolved_kind.or(explicit.as_deref()) else {
         return Ok(());
     };
     if kind == "filament" {
         return Ok(());
     }
     if let Some(log) = ctx.log.as_deref_mut() {
-        log.unknown_config_type_in_filaments(&kind, label);
+        log.unknown_config_type_in_filaments(kind, label);
     }
     Err(CliFailure::invalid_preset_file(ctx.report))
 }
@@ -187,8 +197,8 @@ pub(crate) fn read_filament_files(
     technology: &mut Option<u8>,
     ctx: &mut PresetReadContext<'_>,
 ) -> Result<Vec<ReadPresetFile>, CliFailure> {
-    read_files(labels, ctx, |label, json, ctx| {
-        check_filament_type(label, json, ctx)?;
+    read_files(labels, ctx, |label, json, resolved_kind, ctx| {
+        check_filament_type(label, json, resolved_kind, ctx)?;
         let Some(other) = file_technology(json) else {
             return Ok(());
         };
@@ -255,9 +265,9 @@ fn sanitize_read_file(
     file: &mut ReadPresetFile,
     json: &str,
     ctx: &mut PresetReadContext<'_>,
-) -> Result<(), CliFailure> {
+) -> Result<Vec<ares_core::ConfigSubstitution>, CliFailure> {
     if label.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let ares_core::SanitizedPresetDocument {
         json: sanitized_json,
@@ -281,23 +291,19 @@ fn sanitize_read_file(
             log.preset_invalid_json_array(label, &key);
         }
     }
-    if !substitutions.is_empty() {
-        eprint!(
-            "{}",
-            crate::failure::substitution_warnings(label, &substitutions)
-        );
-        if let Some(warnings) = ctx.warnings.as_deref_mut() {
-            warnings.record_substitutions(label, ctx.report, &substitutions);
-        }
-    }
     file.json = sanitized_json;
-    Ok(())
+    Ok(substitutions)
 }
 
 fn read_files(
     labels: &[impl AsRef<str>],
     ctx: &mut PresetReadContext<'_>,
-    mut check: impl FnMut(&str, &str, &mut PresetReadContext<'_>) -> Result<(), CliFailure>,
+    mut check: impl FnMut(
+        &str,
+        &str,
+        Option<&str>,
+        &mut PresetReadContext<'_>,
+    ) -> Result<(), CliFailure>,
 ) -> Result<Vec<ReadPresetFile>, CliFailure> {
     let mut files = Vec::with_capacity(labels.len());
     for label in labels {
@@ -324,8 +330,22 @@ fn read_files(
             }
             return Err(CliFailure::invalid_preset_file(ctx.report));
         }
-        sanitize_read_file(label, &mut file, &json, ctx)?;
-        check(label, &file.json, ctx)?;
+        let substitutions = sanitize_read_file(label, &mut file, &json, ctx)?;
+        // `OrcaSlicer.cpp:2238-2264`: resolve_preset runs before cli_report_config_substitutions.
+        let resolved_kind = ctx
+            .resolver
+            .resolve_file(file.as_load_settings_file(), ctx.report)?;
+        if !substitutions.is_empty() {
+            if let Some(warnings) = ctx.warnings.as_deref_mut() {
+                warnings.record_preset(label, ctx.report, &substitutions);
+            } else {
+                eprint!(
+                    "{}",
+                    crate::failure::substitution_warnings(label, &substitutions)
+                );
+            }
+        }
+        check(label, &file.json, resolved_kind.as_deref(), ctx)?;
         files.push(file);
     }
     Ok(files)
