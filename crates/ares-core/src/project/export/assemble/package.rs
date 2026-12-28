@@ -152,10 +152,16 @@ fn build_part(volume: &ProjectVolume, fallback_name: &str) -> Result<geometry::P
             part.source_volume = 0;
         }
     }
-    if let [Some(x), Some(y), Some(z)] = volume.source_provenance.offset {
-        part.mesh.source_offset = [x, y, z];
-    } else {
-        part.mesh.source_offset = volume.stl_source_offset().map(f64::from);
+    if volume.volume_type() == crate::ProjectVolumeType::ModelPart {
+        part.mesh.source_offset = volume.local_mesh_center_shift();
+    }
+    for (offset, loaded) in part
+        .mesh
+        .source_offset
+        .iter_mut()
+        .zip(volume.source_provenance.offset)
+    {
+        *offset = loaded.unwrap_or(*offset);
     }
     let mut config_meta = geometry::volume_config_metadata(volume)?;
     for entry in &mut config_meta {

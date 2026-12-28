@@ -44,21 +44,18 @@ impl Project {
         let plate_count = self.plates.len().max(1);
         let owner_index = match self.import_scope {
             super::super::ImportScope::Plate(id) if (1..=plate_count as u32).contains(&id) => {
-                (id - 1) as usize
+                Some((id - 1) as usize)
             }
             _ => super::super::placement::geometric_plate_index(self, 0, 0)
-                .filter(|&index| index < plate_count)
-                .or_else(|| {
-                    (0..self.plates.len())
-                        .find(|&index| self.plate_entries(index).contains(&(0, 0)))
-                })
-                .unwrap_or(0),
+                .filter(|&index| index < plate_count),
         };
-        let owner_plate = owner_index as u32 + 1;
+        let owner_plate = owner_index.map(|index| index as u32 + 1);
         // `OrcaSlicer.cpp:4911-4935` keeps `partplate_list`'s pre-assemble
         // `obj_to_instance_set`, which `PartPlate::duplicate_all_instance`
         // (`PartPlate.cpp:4785-4821`) iterates under `--repetitions`.
-        self.cli_assembled_plate_entries = self.plate_entries(owner_index);
+        self.cli_assembled_plate_entries = owner_index
+            .map(|index| self.plate_entries(index))
+            .unwrap_or_default();
         let mut volumes = Vec::new();
         for source in std::mem::take(&mut self.objects) {
             let extruder = source.region_overrides.extruder.map_or(0, |value| value.0);
@@ -99,7 +96,7 @@ impl Project {
             .map(|id| {
                 super::super::PlateMetadata::new(
                     id,
-                    if id == owner_plate {
+                    if Some(id) == owner_plate {
                         vec![identity]
                     } else {
                         Vec::new()
