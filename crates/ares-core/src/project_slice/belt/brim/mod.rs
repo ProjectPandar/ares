@@ -110,11 +110,17 @@ pub(super) fn admits_placements<'a>(
     if objects.clone().any(|owner| owner.object.enable_support.0) {
         return false;
     }
+    // BeltBrim.cpp:507–595 generates OuterOnly, InnerOnly, OuterAndInner, and AutoBrim uniformly.
     (two_slot_outer_brim || idle_slot_auto_brim)
         && objects.all(|owner| {
             let options = &owner.object;
-            let allowed_type = options.brim_type == ProcessBrimType::OuterOnly
-                || (idle_slot_auto_brim && options.brim_type == ProcessBrimType::AutoBrim);
+            let allowed_type = matches!(
+                options.brim_type,
+                ProcessBrimType::OuterOnly
+                    | ProcessBrimType::OuterAndInner
+                    | ProcessBrimType::InnerOnly
+                    | ProcessBrimType::AutoBrim
+            );
             allowed_type
                 && options.brim_width.0 > 0.0
                 && has_belt_brim(settings, options)
@@ -128,20 +134,22 @@ pub(super) fn admits_support_brim<'a>(
 ) -> bool {
     let settings = &resolved.views.full;
     let printer = &settings.printer.remaining;
-    let Some(owner) = owners.next() else {
+    let Some(first) = owners.next() else {
         return false;
     };
-    let options = &owner.object;
-    // BeltBrim.cpp:403–435 clips against installed support fills regardless of style or layout.
-    // BeltBrim.cpp:438–448 uses the tilted floor; has_belt_brim checks the tilt range.
+    let admits_owner = |owner: &ResolvedProjectObject| {
+        let options = &owner.object;
+        has_belt_brim(settings, options)
+            && options.brim_width.0 > 0.0
+            && options.enable_support.0
+            && options.enforce_support_layers.0 == 0
+    };
+    // BeltBrim.cpp:391–448 clips each object's brim against all objects' layers
+    // and its own installed support fills regardless of object or slot count.
     has_tilted_belt(settings)
-        && owners.next().is_none()
-        && resolved.usage.supported_used_filaments == [0]
         && !printer.enable_belt_purge_tower.0
-        && has_belt_brim(settings, options)
-        && options.brim_width.0 > 0.0
-        && options.enable_support.0
-        && options.enforce_support_layers.0 == 0
+        && admits_owner(first)
+        && owners.all(admits_owner)
 }
 
 fn brim_filament(regions: &[RegionOptions]) -> usize {

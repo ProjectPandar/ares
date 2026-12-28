@@ -2,6 +2,8 @@
 
 #[path = "belt_print/active_purge.rs"]
 mod active_purge;
+#[path = "belt_print/admission_parity.rs"]
+mod admission_parity;
 #[path = "belt_print/admission_remainder.rs"]
 mod admission_remainder;
 #[path = "belt_print/arrangement.rs"]

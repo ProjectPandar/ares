@@ -370,6 +370,11 @@ pub(in crate::project_slice) fn generate(
                         1.0 / scale.factor(),
                     )
                 },
+                exclusion: super::exclusion_volumes::SupportExclusionContext::new(
+                    traversal,
+                    index,
+                    frame.offset(),
+                )?,
                 scale,
             },
             context.cancel_ref(),

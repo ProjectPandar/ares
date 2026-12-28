@@ -1,4 +1,4 @@
-use super::{brim, model_parts};
+use super::brim;
 use crate::{
     BeltRotationAxis, ObjectOptions, ProcessPrintSequence, ProcessSupportStyle, ProcessSupportType,
     ProjectObject, ProjectSettings, ProjectVolumeType, Transform3d,
@@ -23,7 +23,8 @@ pub(super) fn tree_support_layouts(
             && slots == 1
             && uses_first_filament
             && owner.print_objects.len() == placements
-            && lateral_placement_frame(source, printer.belt_slice_rotation, placements).is_some()
+            && (lateral_placement_frame(source, printer.belt_slice_rotation, placements).is_some()
+                || admits_distinct_xy_copies(source, placements))
     };
     let hybrid_single_landing = placements == 1 && (slots == 1 || slots == 2);
     let hybrid_landing = hybrid_single_landing
@@ -128,44 +129,6 @@ pub(super) fn admits_lateral_enforcer_pair(source: &ProjectObject, axis: BeltRot
     hi_a < lo_b || hi_b < lo_a
 }
 
-/// PrintObjectSlice.cpp:170-175,497-513 slices negative volumes through
-/// the shared belt transform and subtracts them from the model regions,
-/// independently of manual support: one cutter beside the model part on
-/// one placement is admitted beside the single-volume shape.
-pub(super) fn admits_negative_manual(
-    placements: usize,
-    options: &ObjectOptions,
-    source: &ProjectObject,
-) -> bool {
-    placements == 1
-        && options.support_type == ProcessSupportType::NormalManual
-        && source.volumes().len() == 2
-        && model_parts(source).count() == 1
-        && source
-            .volumes()
-            .iter()
-            .any(|volume| volume.volume_type() == ProjectVolumeType::NegativeVolume)
-}
-
-/// PrintObjectSlice.cpp:170-175,482-496 slices modifier volumes through
-/// the shared belt transform and partitions the model regions by them,
-/// independently of manual support: one modifier beside the model part
-/// on one placement is admitted beside the single-volume shape.
-pub(super) fn admits_modifier_manual(
-    placements: usize,
-    options: &ObjectOptions,
-    source: &ProjectObject,
-) -> bool {
-    placements == 1
-        && options.support_type == ProcessSupportType::NormalManual
-        && source.volumes().len() == 2
-        && model_parts(source).count() == 1
-        && source
-            .volumes()
-            .iter()
-            .any(|volume| volume.volume_type() == ProjectVolumeType::ParameterModifier)
-}
-
 pub(super) fn admits_support(
     settings: &ProjectSettings,
     object: &ObjectOptions,
@@ -180,7 +143,9 @@ pub(super) fn admits_support(
             .volumes()
             .iter()
             .all(|volume| volume.mesh().supported_facets.mapping.is_empty())
-        && (annotation.is_none() || !brim::has_belt_brim(settings, object))
+        // BeltBrim.cpp:403-448 clips belt brim against installed enforcer support fills.
+        && (annotation != Some(ProjectVolumeType::SupportBlocker)
+            || !brim::has_belt_brim(settings, object))
 }
 
 pub(super) fn admits_support_style(
@@ -192,15 +157,21 @@ pub(super) fn admits_support_style(
     match (annotation, object.support_type, object.support_style) {
         (Some(_), _, _) if !object.enable_support.0 => true,
         (None, ProcessSupportType::TreeAuto, _) if organic_layout => true,
+        // Support/SupportMaterial.cpp:923-936,1592-1597 subtracts blockers for Grid/Snug.
         (
             Some(ProjectVolumeType::SupportBlocker),
             ProcessSupportType::NormalAuto,
-            ProcessSupportStyle::Grid,
+            ProcessSupportStyle::Grid | ProcessSupportStyle::Default | ProcessSupportStyle::Snug,
         )
         | (
             Some(ProjectVolumeType::SupportEnforcer),
             ProcessSupportType::NormalManual,
             ProcessSupportStyle::Grid,
+        )
+        | (
+            Some(ProjectVolumeType::SupportEnforcer),
+            ProcessSupportType::TreeManual,
+            ProcessSupportStyle::Organic | ProcessSupportStyle::Default,
         )
         | (
             None,
@@ -211,13 +182,15 @@ pub(super) fn admits_support_style(
         (
             None,
             ProcessSupportType::TreeAuto,
-            ProcessSupportStyle::Organic
-            | ProcessSupportStyle::Default
-            | ProcessSupportStyle::TreeStrong,
+            ProcessSupportStyle::Organic | ProcessSupportStyle::Default,
         ) => object.support_on_build_plate_only.0,
         // Support/TreeSupport.cpp:2980–3029,2408–2524 shares model groups and
-        // contact bands between Slim and Hybrid when build-plate-only is disabled.
-        (None, ProcessSupportType::TreeAuto, ProcessSupportStyle::TreeSlim) => true,
+        // contact bands across Slim, Strong, and Hybrid when build-plate-only is disabled.
+        (
+            None,
+            ProcessSupportType::TreeAuto,
+            ProcessSupportStyle::TreeSlim | ProcessSupportStyle::TreeStrong,
+        ) => true,
         (None, ProcessSupportType::TreeAuto, ProcessSupportStyle::TreeHybrid) => {
             object.support_on_build_plate_only.0 || hybrid_landing_layout
         }
