@@ -60,7 +60,7 @@ fn help_after_failed_slice_and_info_order_match_native() {
         assert_eq!(
             ares.stdout
                 .windows(11)
-                .any(|window| window == b"Usage: ares"),
+                .any(|window| window == b"Usage: orca-slicer"),
             expect_help,
             "{name}"
         );

@@ -242,6 +242,8 @@ mod cli_new_options;
 mod cli_no_check_support_warning;
 #[path = "cli_non_bbl_3mf.rs"]
 pub(crate) mod cli_non_bbl_3mf;
+#[path = "cli_open_causes.rs"]
+mod cli_open_causes;
 #[path = "cli_ordered_slicing_warnings.rs"]
 mod cli_ordered_slicing_warnings;
 #[path = "cli_orient_3mf_slice.rs"]
