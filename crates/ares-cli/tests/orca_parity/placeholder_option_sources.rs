@@ -11,6 +11,8 @@ const BELT_COMPATIBLE: &[u8] =
     include_bytes!("../../../../tests/parity/belt-brim-fallback/auto-brim-adaptive-pa.3mf");
 const SCALED_FLUSH: &[u8] =
     include_bytes!("../../../../tests/parity/ordered-brim-owner/plate2-tower-brim.3mf");
+const SAVED_HOST: &[u8] =
+    include_bytes!("../../../../tests/parity/saved-many-plates/two-objects.3mf");
 
 const SCALAR_KEYS: &[&str] = &[
     "farthest_point_timelapse",
@@ -101,6 +103,19 @@ fn wipe_tower_positions_use_unpadded_full_config_like_native() {
         }
     });
     compare(&project, "slice2-wipe-tower-");
+}
+
+#[test]
+fn saved_print_host_stays_in_slice_config_like_native() {
+    let body = ";print_host={print_host}\nG90\nM83\n";
+    let encoded = encode_cstyle(body);
+    let project = rewrite(SAVED_HOST, |config| {
+        config["print_host"] = json!("http://saved.invalid:7125");
+        for hook in ["machine_start_gcode", "machine_end_gcode"] {
+            config[hook] = json!(encoded);
+        }
+    });
+    compare(&project, "slice2-print-host-");
 }
 
 #[test]

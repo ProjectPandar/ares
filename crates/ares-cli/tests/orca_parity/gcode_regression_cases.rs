@@ -260,6 +260,8 @@ mod placeholder_filename_context;
 mod placeholder_option_sources;
 #[path = "placeholder_option_values.rs"]
 mod placeholder_option_values;
+#[path = "placeholder_recenter_tower.rs"]
+mod placeholder_recenter_tower;
 #[path = "placeholder_runtime_values.rs"]
 mod placeholder_runtime_values;
 #[path = "processor_nonfinite_motion.rs"]
