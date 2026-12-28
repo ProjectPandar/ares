@@ -1,9 +1,6 @@
 use std::collections::BTreeMap;
 
-use super::{
-    MODEL,
-    geometry::{Object, Part},
-};
+use super::geometry::{Object, Part};
 use crate::project::facets_annotation::FacetsAnnotation;
 use crate::{Project, ProjectVolume};
 
@@ -117,7 +114,7 @@ impl MeshResources {
             let mut slots = Vec::with_capacity(object.volumes().len());
             let mut next_offset = 0;
             for volume in object.volumes() {
-                let slot = match slot_for(volume, index, next_offset, &mut owners, route) {
+                let slot = match slot_for(volume, index, next_offset, &mut owners) {
                     Some(slot) => slot,
                     None if route == Route::Selection => Slot::fresh(next_offset),
                     None => return None,
@@ -137,11 +134,7 @@ fn slot_for<'a>(
     object_index: usize,
     offset: u32,
     owners: &mut BTreeMap<u32, Owner<'a>>,
-    route: Route,
 ) -> Option<Slot> {
-    if !is_shareable_part(volume, route) {
-        return None;
-    }
     let key = volume.mesh_sharing_key();
     let facets = facets(volume);
     let geometry = volume.mesh().geometry_identity();
@@ -184,11 +177,6 @@ fn facets(volume: &ProjectVolume) -> [&FacetsAnnotation; 4] {
         &mesh.mmu_segmentation_facets,
         &mesh.fuzzy_skin_facets,
     ]
-}
-
-fn is_shareable_part(volume: &ProjectVolume, route: Route) -> bool {
-    // Plain components reference meshes in the start part itself.
-    route == Route::Plain || volume.source_model_path() != MODEL
 }
 
 struct Resource {
