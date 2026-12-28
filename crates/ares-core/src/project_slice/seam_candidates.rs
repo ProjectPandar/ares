@@ -262,12 +262,10 @@ fn process_polygon(
             central_enforcer: false,
         })
         .collect::<Vec<_>>();
-    // Precise seam is authoritative over facet paint for this perimeter
-    // (`SeamPlacer.cpp:965-980`): a strong hit skips paint sampling and
-    // retypes every candidate below.
-    let exact_paint_ends = if precise_point.is_none()
-        && let Some(paint) = paint
-    {
+    // `SeamPlacer.cpp:739-961`: facet paint sampling runs for normal
+    // perimeters; a strong precise point only disables full-paint
+    // normalization and retypes the resulting candidates below.
+    let exact_paint_ends = if let Some(paint) = paint {
         let xy = points
             .iter()
             .map(|point| [scale.unscale(point.x()), scale.unscale(point.y())])
