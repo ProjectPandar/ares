@@ -92,3 +92,6 @@ mod t638_version;
 
 #[path = "damaged_projects/t638_cycles.rs"]
 mod t638_cycles;
+
+#[path = "damaged_projects/t638_plates.rs"]
+mod t638_plates;
