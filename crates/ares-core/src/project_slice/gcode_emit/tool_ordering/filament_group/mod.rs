@@ -74,6 +74,7 @@ pub(super) fn check_scope(
         && !(multiple_nozzles
             && (mode == ProjectFilamentMapMode::AutoForFlush
                 || mode == ProjectFilamentMapMode::AutoForMatch
+                || mode == ProjectFilamentMapMode::Manual
                 || single_extruder));
     if multiple_nozzles
         && !manual
