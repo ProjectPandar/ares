@@ -54,6 +54,9 @@ pub(crate) fn slice_saved_archive_plates<P>(
     };
     crate::downward::check_project(&loaded.project, loaded.plate, downward);
     let selected = loaded.plate;
+    if let Some(plate) = selected {
+        loaded.project.prepare_import_scope(Some(plate));
+    }
     loaded.project = crate::plater::initialize_slice_plates(loaded.project);
     let placed = placed(&loaded.project)?;
     let plates: Vec<_> = loaded
