@@ -26,6 +26,8 @@ mod fast_purge_temperature;
 mod other_layers_print_sequence;
 #[path = "outer_brim_width_quantization.rs"]
 mod outer_brim_width_quantization;
+#[path = "per_object_skirt_hull.rs"]
+mod per_object_skirt_hull;
 #[path = "sequential_fan_mover.rs"]
 mod sequential_fan_mover;
 #[path = "timelapse_photo_head_count.rs"]

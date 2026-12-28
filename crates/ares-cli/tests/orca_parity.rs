@@ -1,3 +1,10 @@
+//! OrcaSlicer parity suite: slices vendor printer profiles with both the
+//! OrcaSlicer 2.4.2 CLI and Ares using the shared generator-only strict byte
+//! comparator. Equality of supplied streams does not establish inventory coverage.
+//!
+//! Environment-gated: runs only when `ARES_ORCA_BIN` (or the repository
+//! wrapper `scripts/orca-parity.sh`) names a working OrcaSlicer CLI.
+
 #[path = "orca_parity/gcode_regression_cases.rs"]
 mod gcode_regression_cases;
 #[path = "../../../tests/support/native_environment.rs"]
@@ -6,8 +13,6 @@ mod native_environment;
 mod object_emission_cases;
 #[path = "support/orca_job_appdir.rs"]
 mod orca_job_appdir;
-#[path = "orca_parity/per_object_skirt_hull.rs"]
-mod per_object_skirt_hull;
 #[path = "orca_parity/standalone_thin_gap_fill.rs"]
 mod standalone_thin_gap_fill;
 
