@@ -13,6 +13,12 @@ pub use model_file::scene_from_bytes_named;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
+mod paint;
+use paint::PaintTimestamps;
+pub(crate) use paint::{
+    PaintedChannels, SceneVolumeFilaments, painted_channels, used_filaments, volume_filaments,
+};
+
 #[derive(Serialize)]
 struct SceneMetadata<'a> {
     format: &'static str,
@@ -40,9 +46,8 @@ struct SceneObject<'a> {
     instances: Vec<SceneInstance>,
     #[serde(rename = "usedFilaments")]
     used_filaments: Vec<i32>,
-    /// `ModelObject::is_mm_painted`: a model part has Color Painting.
-    #[serde(rename = "mmPainted")]
-    mm_painted: bool,
+    /// `ModelObject::is_*_painted` per paint channel.
+    painted: PaintedChannels,
     /// `ModelObject::is_cut`: valid cut information is attached.
     #[serde(rename = "isCut")]
     is_cut: bool,
@@ -64,31 +69,6 @@ struct SceneVolume<'a> {
     index_count: usize,
     /// `ModelVolume::is_splittable` (Model.cpp:2703-2710).
     splittable: bool,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct SceneVolumeFilaments {
-    pub(crate) filament: Option<i32>,
-    pub(crate) effective_filament: i32,
-    /// The Color Painting's timestamp, to redraw changed paint (`GLVolume::simple_render`).
-    pub(crate) paint_timestamp: u64,
-}
-
-/// Color Painting's used filaments (`update_used_filaments`) below the project's filament count.
-pub(crate) fn used_filaments(project: &Project, object: &ProjectObject) -> Vec<i32> {
-    object.used_filaments(project.settings().filament.gcode.filament_colour.0.len())
-}
-
-pub(crate) fn volume_filaments(
-    object: &ProjectObject,
-    volume: &ares_core::ProjectVolume,
-) -> SceneVolumeFilaments {
-    SceneVolumeFilaments {
-        filament: volume.filament(),
-        effective_filament: volume.effective_filament(object),
-        paint_timestamp: volume.mmu_segmentation_timestamp(),
-    }
 }
 
 #[derive(Serialize)]
@@ -265,7 +245,7 @@ pub(super) fn pack_project_scene(
                 options: project.object_options(index),
                 instances: scene_instances(object),
                 used_filaments: used_filaments(project, object),
-                mm_painted: object.volumes().iter().any(|volume| volume.is_mm_painted()),
+                painted: painted_channels(object),
                 is_cut: object.is_cut(),
             }
         })
@@ -349,7 +329,7 @@ pub(super) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
                 filaments: SceneVolumeFilaments {
                     filament: None,
                     effective_filament: 1,
-                    paint_timestamp: 0,
+                    paint_timestamps: PaintTimestamps::default(),
                 },
                 matrix: identity,
                 vertex_offset: 0,
@@ -365,7 +345,7 @@ pub(super) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
                 matrix: identity,
             }],
             used_filaments: vec![1],
-            mm_painted: false,
+            painted: PaintedChannels::default(),
             is_cut: false,
         }],
         plates: Vec::new(),

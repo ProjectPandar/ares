@@ -1,7 +1,7 @@
-//! Color Painting's brush on the model (`GLGizmoMmuSegmentation.cpp` at v2.5.0 `40ecc66f7`): a press's
-//! `update_model_object` (`:699-721`) and "Erase all" (`:666-683`).
+//! Facet-painting brush edits per channel (`GLGizmoPainterBase` subclasses at
+//! v2.5.0 `40ecc66f7`): one press's `update_model_object` and "Erase all".
 
-use super::{Project, ProjectVolume, ProjectVolumeType};
+use super::{PaintChannel, Project, ProjectVolume, ProjectVolumeType};
 use crate::{
     SliceError,
     plater::PaintEdits,
@@ -9,30 +9,39 @@ use crate::{
 };
 
 impl ProjectVolume {
-    /// `ModelVolume::is_mm_painted` (Model.hpp:1155).
-    pub fn is_mm_painted(&self) -> bool {
-        !self.mesh.mmu_segmentation_facets.mapping.is_empty()
+    /// `ModelVolume::is_*_painted` (`Model.hpp:1153-1156`).
+    pub fn is_painted(&self, channel: PaintChannel) -> bool {
+        !self.mesh.paint_annotation(channel).mapping.is_empty()
     }
 
     /// `ModelVolume::is_mm_painted_everywhere` (Model.cpp:3180-3186).
     pub(crate) fn is_mm_painted_everywhere(&self) -> bool {
-        self.mesh.mmu_segmentation_facets.mapping.len() == self.mesh.triangles().len()
-            && !self.mesh.mmu_segmentation_facets.used_states()[0]
+        let paint = self.mesh.paint_annotation(PaintChannel::Color);
+        paint.mapping.len() == self.mesh.triangles().len() && !paint.used_states()[0]
     }
 
-    /// The painting's `ObjectWithTimestamp::timestamp`: it changes with the painting.
+    /// The channel painting's `ObjectWithTimestamp::timestamp`.
+    pub fn paint_timestamp(&self, channel: PaintChannel) -> u64 {
+        self.mesh.paint_annotation(channel).timestamp()
+    }
+
+    /// `ModelVolume::is_mm_painted` (Model.hpp:1155).
+    pub fn is_mm_painted(&self) -> bool {
+        self.is_painted(PaintChannel::Color)
+    }
     pub fn mmu_segmentation_timestamp(&self) -> u64 {
-        self.mesh.mmu_segmentation_facets.timestamp()
+        self.paint_timestamp(PaintChannel::Color)
     }
 }
 
 impl Project {
     /// One press on mesh triangle `triangle` of model part `volume` at `hit` in the part's mesh coordinates:
     /// `bucket_fill_select_triangles` (propagating with a `fill` angle), `seed_fill_apply_on_triangles(state)`
-    /// and `FacetsAnnotation::set`. A changed painting is recorded in the edits a reload replays.
+    /// and `FacetsAnnotation::set` on `channel`. A changed painting is recorded in the edits a reload replays.
     pub(crate) fn paint_facets(
         &mut self,
         (object, volume, triangle): (u32, u32, usize),
+        channel: PaintChannel,
         (hit, fill, state): ([f32; 3], Option<f32>, u8),
         paint_edits: &mut PaintEdits,
     ) -> Result<(), SliceError> {
@@ -51,19 +60,25 @@ impl Project {
         if triangle >= part.mesh.triangles().len() {
             return Err(SliceError::InvalidInput("No such mesh triangle".into()));
         }
+        let annotation = part.mesh.paint_annotation(channel);
         let mut selector =
-            FacetSelector::deserialize(&part.mesh, &part.mesh.mmu_segmentation_facets)?;
+            FacetSelector::deserialize_limited(&part.mesh, annotation, channel.max_state())?;
         selector.paint((triangle, hit), (fill, state));
-        let paint = &mut part.mesh.mmu_segmentation_facets;
+        let paint = part.mesh.paint_annotation_mut(channel);
         if paint.set(selector.serialize()) {
-            paint_edits.insert((object, volume), paint.clone());
+            paint_edits.insert((object, volume, channel), paint.clone());
         }
         Ok(())
     }
 
-    /// "Erase all": every model part's selector reset, then `update_model_object` (`:699-721`) `set`s each part's
-    /// painting; a changed painting is recorded.
-    pub(crate) fn erase_paint(&mut self, id: u32, paint_edits: &mut PaintEdits) {
+    /// "Erase all": every model part's selector reset on `channel`, then `update_model_object` `set`s each
+    /// part's painting; a changed painting is recorded.
+    pub(crate) fn erase_paint(
+        &mut self,
+        id: u32,
+        channel: PaintChannel,
+        paint_edits: &mut PaintEdits,
+    ) {
         let Some(object) = self.objects.iter_mut().find(|object| object.id == id) else {
             return;
         };
@@ -73,9 +88,9 @@ impl Project {
             .filter(|volume| volume.volume_type == ProjectVolumeType::ModelPart)
         {
             // A reset `TriangleSelector` serializes to an empty painting.
-            let paint = &mut volume.mesh.mmu_segmentation_facets;
+            let paint = volume.mesh.paint_annotation_mut(channel);
             if paint.set(FacetsAnnotation::default()) {
-                paint_edits.insert((id, volume.id), paint.clone());
+                paint_edits.insert((id, volume.id, channel), paint.clone());
             }
         }
     }
