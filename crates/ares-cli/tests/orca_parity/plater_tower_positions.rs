@@ -275,7 +275,7 @@ fn plater_added_plate_echoes_its_own_tower_position_like_native() {
 
 #[test]
 fn plater_tower_stays_at_the_stored_position_on_a_centred_bed_like_native() {
-    // The bed spans -110..110 in X and Y; a tower stored at (0, 0) is inside the
+    // The bed spans -220..220 in X and Y; a tower stored at (0, 0) is inside the
     // clamp, not moved to the old 0-based margin (`PartPlate.cpp:4116-4131` at v2.5.5).
     let input = std::fs::read(repo_root().join(TWO_FILAMENTS)).unwrap();
     let centred = rewrite_archive(&input, |name, text| {

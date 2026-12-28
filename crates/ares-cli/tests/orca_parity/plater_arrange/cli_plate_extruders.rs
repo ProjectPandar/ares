@@ -25,6 +25,28 @@ const NON_BBL: &str = "tests/parity/bbl-layer-object-labels/non-bbl.3mf";
 const TWO_OBJECT: &str = "tests/parity/bbl-layer-object-labels/two-object.3mf";
 const OBJ2_ORIGINAL: &str = r#"1 0 0 0 1 0 0 0 1 110 104 5" printable="1""#;
 
+fn native_plate_filaments(gcode: &[u8]) -> Vec<i32> {
+    let mut tools = std::collections::BTreeSet::new();
+    for line in std::str::from_utf8(gcode).unwrap().lines() {
+        let line = line.split(';').next().unwrap().trim();
+        let Some(rest) = line.strip_prefix('T') else {
+            continue;
+        };
+        let Some(token) = rest.split_whitespace().next() else {
+            continue;
+        };
+        if let Ok(tool) = token.parse::<u32>() {
+            if tool < 16 {
+                tools.insert(tool as i32 + 1);
+            }
+        }
+    }
+    if tools.is_empty() {
+        tools.insert(1);
+    }
+    tools.into_iter().collect()
+}
+
 fn case_root(prefix: &str) -> PathBuf {
     let root = tempfile::Builder::new()
         .prefix(prefix)
@@ -251,7 +273,6 @@ fn gui_plate_extruders_include_a_part_feature_filament_like_native() {
     let bytes = fs::read(&fixture).unwrap();
     let session = PlaterSession::load(bytes.clone()).unwrap();
     let grouping = session.plate_filament_grouping(0).unwrap();
-    assert_eq!(grouping.used, vec![1, 2]);
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -259,11 +280,60 @@ fn gui_plate_extruders_include_a_part_feature_filament_like_native() {
         .fixture_case("plater/modifier-feature-filament", bytes)
         .unwrap();
     let case = runner.slice_selected_plate_case(&exported, 1).unwrap();
-    let gcode = String::from_utf8(case.reference).unwrap();
-    assert!(
-        gcode
-            .lines()
-            .any(|line| line.split_whitespace().next() == Some("T1")),
-        "Native prints the modifier feature filament with T1"
-    );
+    assert_eq!(grouping.used, native_plate_filaments(&case.reference));
+}
+
+#[test]
+fn gui_plate_extruders_resolve_a_stale_object_filament_for_parts() {
+    let input =
+        fs::read(repo_root().join("tests/parity/modifier-feature-filament/control.3mf")).unwrap();
+    for zero_part in [false, true] {
+        let bytes = super::super::plater_archive::rewrite_archive(&input, |name, text| {
+            if name == "Metadata/project_settings.config" {
+                let mut settings: Value = serde_json::from_str(text).unwrap();
+                settings["filament_colour"] = json!(["#111111", "#222222", "#333333", "#444444"]);
+                Some(settings.to_string())
+            } else if name == "Metadata/model_settings.config" {
+                let mut edited = text.to_owned();
+                if zero_part {
+                    edited = edited.replacen(
+                        r#"<part id="1" subtype="normal_part">"#,
+                        r#"<part id="1" subtype="modifier_part">"#,
+                        1,
+                    );
+                }
+                Some(edited)
+            } else {
+                None
+            }
+        });
+        let mut session = PlaterSession::load(bytes).unwrap();
+        session
+            .set_filament(
+                &[ares_core::FilamentTarget {
+                    object: 2,
+                    volume: None,
+                }],
+                (5, 5),
+            )
+            .unwrap();
+        assert_eq!(session.project().objects()[0].filament(), Some(5));
+        if zero_part {
+            session
+                .set_filament(
+                    &[ares_core::FilamentTarget {
+                        object: 2,
+                        volume: Some(1),
+                    }],
+                    (0, 4),
+                )
+                .unwrap();
+            assert_eq!(
+                session.project().objects()[0].volumes()[0].filament(),
+                Some(0)
+            );
+        }
+        let grouping = session.plate_filament_grouping(0).unwrap();
+        assert_eq!(grouping.used, vec![1], "zero_part {zero_part}");
+    }
 }
