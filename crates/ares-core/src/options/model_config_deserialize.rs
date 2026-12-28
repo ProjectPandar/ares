@@ -62,6 +62,8 @@ fn deserialize_model_field(
     mut owners: Owners<'_>,
     substitutions: Option<&mut Vec<ConfigSubstitution>>,
 ) -> Result<Option<ModelField>, SliceError> {
+    let for_three_mf = substitutions.is_some();
+    let raw_value = value.clone();
     let Some((target, value)) = normalize_model_field(&source, value)? else {
         return Ok(None);
     };
@@ -69,7 +71,21 @@ fn deserialize_model_field(
     // (3MF load), unrecognized enum/bool wires substitute before typed assignment
     // and record `ConfigSubstitution`; `None` keeps GUI/plater edits strict.
     let value = substitute_model_wire(target, value, substitutions);
+    if for_three_mf && has_non_nullable_vector_nil(target, &value) {
+        return Err(SliceError::ModelConfigParse(
+            "Deserializing nil into a non-nullable object".to_owned(),
+        ));
+    }
 
+    let map_error = |error| {
+        if for_three_mf {
+            SliceError::ModelConfigParse(format!(
+                "Invalid value provided for parameter {source}: {raw_value}"
+            ))
+        } else {
+            legacy_error(&source, target, error)
+        }
+    };
     let assigned = match &mut owners {
         Owners::Object { object, region } => object
             .deserialize_known_field(target, &value)
@@ -82,20 +98,38 @@ fn deserialize_model_field(
             }),
         Owners::Region(region) => region.deserialize_known_field(target, &value),
     }
-    .map_err(|error| legacy_error(&source, target, error))?;
+    .map_err(map_error)?;
 
     if !assigned {
         if option_definition(target).is_none() {
             return Ok(None);
         }
-        validate_model_config_value(target, &value)
-            .map_err(|error| legacy_error(&source, target, error))?;
+        validate_model_config_value(target, &value).map_err(map_error)?;
     }
     Ok(Some(ModelField {
         key: target.to_owned(),
         value,
         assigned,
     }))
+}
+
+/// `Config.hpp:946,1085,1897,2276-2282`: non-nullable vector options reject
+/// `"nil"` with `ConfigurationError("Deserializing nil into a non-nullable object")`.
+fn has_non_nullable_vector_nil(target: &str, value: &str) -> bool {
+    let Some(definition) = option_definition(target) else {
+        return false;
+    };
+    matches!(
+        definition.kind,
+        OptionValueKind::Enums
+            | OptionValueKind::Bools
+            | OptionValueKind::Floats
+            | OptionValueKind::Ints
+            | OptionValueKind::Percents
+    ) && value
+        .split_terminator(',')
+        .map(str::trim)
+        .any(|element| element == "nil")
 }
 
 fn substitute_model_wire(
@@ -188,6 +222,52 @@ pub(crate) fn validate_model_config_value(
 
     validate_registry_only(key, definition.kind, value)
         .map_err(|reason| invalid_value(key, value, &reason))?;
+    Ok(ModelConfigValueDestination::RegistryOnly)
+}
+
+/// Validates an already-decoded CLI/programmatic override value without
+/// re-parsing wire delimiters or C-style string escapes (`Config.cpp:1873-1918`).
+pub(crate) fn validate_decoded_model_config_value(
+    key: &str,
+    decoded: &WireValue,
+) -> Result<ModelConfigValueDestination, SliceError> {
+    let definition = option_definition(key).ok_or_else(|| {
+        SliceError::InvalidInput(format!("unknown model config option {}", bounded(key, 96)))
+    })?;
+    let display = || match decoded {
+        WireValue::Scalar(value) => value.clone(),
+        WireValue::Sequence(values) => {
+            let sep = match definition.kind {
+                OptionValueKind::Strings => ";",
+                OptionValueKind::PointsGroups => "#",
+                _ => ",",
+            };
+            values.join(sep)
+        }
+    };
+    let handled = match decoded {
+        WireValue::Scalar(value) => ProjectSettingsBuilder::validate_known_value(
+            key,
+            StrDeserializer::<ValueError>::new(value),
+        ),
+        WireValue::Sequence(values) => ProjectSettingsBuilder::validate_known_value(
+            key,
+            SeqDeserializer::new(values.iter().map(String::as_str)),
+        ),
+    }
+    .map_err(|error| invalid_value(key, &display(), &error.to_string()))?;
+    if handled {
+        return Ok(ModelConfigValueDestination::ProjectSettings);
+    }
+
+    if !matches!(
+        definition.kind,
+        OptionValueKind::String | OptionValueKind::Strings
+    ) {
+        let wire = display();
+        validate_registry_only(key, definition.kind, &wire)
+            .map_err(|reason| invalid_value(key, &wire, &reason))?;
+    }
     Ok(ModelConfigValueDestination::RegistryOnly)
 }
 

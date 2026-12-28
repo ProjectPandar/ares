@@ -279,6 +279,9 @@ mod cooling_feedrate_atoi;
 
 #[path = "layer_height_f32_subtraction.rs"]
 mod layer_height_f32_subtraction;
+
+#[path = "cli_no_suitable_objects_summary.rs"]
+mod cli_no_suitable_objects_summary;
 #[path = "processor_nonfinite_motion.rs"]
 mod processor_nonfinite_motion;
 
