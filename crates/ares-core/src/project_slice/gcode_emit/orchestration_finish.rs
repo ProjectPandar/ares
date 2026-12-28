@@ -226,6 +226,7 @@ pub(super) fn finish_to_sink<'a>(
                 precomputed,
                 diagnostics,
                 context.gui_toolpath_outside_ok,
+                state.initial_filaments.first_layer_filaments(),
             ),
             &mut pristine,
         )?;
@@ -252,6 +253,7 @@ pub(super) fn finish_to_sink<'a>(
                 precomputed,
                 diagnostics,
                 context.gui_toolpath_outside_ok,
+                state.initial_filaments.first_layer_filaments(),
             ),
             sink,
         )?

@@ -108,7 +108,12 @@ export interface FilamentLegend {
     visible: boolean;
     extruders: {
       extruderId: number;
-      segments: { colorId: number; layerId: number; times: [number, number]; color: Rgb }[];
+      segments: {
+        colorId: number;
+        layerId: number;
+        times: [number, number];
+        color: Rgb;
+      }[];
       ranges: { color: Rgb; z: [number, number] }[];
     }[];
     partialUsage:
@@ -344,6 +349,12 @@ export interface GCodeCheckResult {
   /** extruder id (0-based) -> `[filament id (0-based), object label id]` pairs. */
   printAreaErrorInfos: Record<string, [number, number][]>;
   printHeightErrorInfos: Record<string, [number, number][]>;
+  /** `GCodeViewer::is_contained_in_bed` with the ToolpathOutside height guard. */
+  toolpathOutside: boolean;
+  /** `GLCanvas3D.cpp:12325` ToolHeightOutside. */
+  toolHeightOutside: boolean;
+  /** First-layer filament ids whose selected bed first-layer temperature is 0. */
+  filamentPrintableConflict: number[];
 }
 
 export interface SliceResult {

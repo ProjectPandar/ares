@@ -1,7 +1,9 @@
 //! `BeltTransformPipeline` forward rotation (`BeltTransform.{hpp,cpp}`) and
 //! `BeltBackTransform` (`GCode/BeltBackTransform.{hpp,cpp}`).
 
-use crate::{BeltRotationAxis, Point3d, options::PrinterRemainingOptions, project::Transform3d};
+use crate::{
+    BeltRotationAxis, Point3d, RemapAxis, options::PrinterRemainingOptions, project::Transform3d,
+};
 
 use super::EPSILON;
 
@@ -15,7 +17,7 @@ pub(super) fn deg2rad(angle_deg: f64) -> f64 {
 }
 
 /// Eigen `Transform3d::isApprox(Transform3d::Identity())` Frobenius-norm check.
-pub(super) fn is_approx_identity(transform: Transform3d) -> bool {
+pub(crate) fn is_approx_identity(transform: Transform3d) -> bool {
     let matrix = transform.as_matrix();
     let mut diff_sq = 0.0;
     let mut norm_sq = 0.0;
@@ -98,4 +100,60 @@ impl BeltBackTransform {
         self.inverse
             .map_or(pos, |inverse| inverse.transform_point(pos))
     }
+}
+
+/// `BeltTransformPipeline::build_gcode_back_transform` (`BeltTransform.cpp:48-79`):
+/// the inverse of the G-code forward pipeline `MachineFrame(AxisRemap(model))`.
+pub(crate) fn build_gcode_back_transform(printer: &PrinterRemainingOptions) -> Transform3d {
+    if !printer.belt_printer.0 {
+        return Transform3d::IDENTITY;
+    }
+    let mf_inv = super::kinematics::MachineFrameTransform::from_printer(printer)
+        .inverse_transform()
+        .unwrap_or(Transform3d::IDENTITY);
+    let remap_code = |axis: RemapAxis| match axis {
+        RemapAxis::PosX => 0,
+        RemapAxis::PosY => 1,
+        RemapAxis::PosZ => 2,
+        RemapAxis::NegX => 3,
+        RemapAxis::NegY => 4,
+        RemapAxis::NegZ => 5,
+        RemapAxis::RevX => 6,
+        RemapAxis::RevY => 7,
+        RemapAxis::RevZ => 8,
+    };
+    let rr = [
+        remap_code(printer.gcode_remap_x),
+        remap_code(printer.gcode_remap_y),
+        remap_code(printer.gcode_remap_z),
+    ];
+    if rr == [0, 1, 2] {
+        return mf_inv;
+    }
+    let (max_x, max_y) = printer
+        .printable_area
+        .0
+        .iter()
+        .fold((f64::NEG_INFINITY, f64::NEG_INFINITY), |(x, y), p| {
+            (x.max(p.x), y.max(p.y))
+        });
+    let vmax = [max_x, max_y, printer.printable_height.0];
+    let mut ar = Transform3d::IDENTITY.as_matrix().to_owned();
+    ar[0] = [0.0; 4];
+    ar[1] = [0.0; 4];
+    ar[2] = [0.0; 4];
+    for (output, &code) in rr.iter().enumerate() {
+        let axis = (code % 3) as usize;
+        if code < 3 {
+            ar[output][axis] = 1.0;
+        } else if code < 6 {
+            ar[output][axis] = -1.0;
+        } else {
+            ar[output][axis] = -1.0;
+            ar[output][3] = vmax[axis];
+        }
+    }
+    let ar = Transform3d::from_rows(ar);
+    let ar_inv = ar.try_inverse_affine().unwrap_or(Transform3d::IDENTITY);
+    ar_inv.then(mf_inv)
 }
