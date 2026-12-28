@@ -53,7 +53,7 @@ fn nonfinite_ascii_infinite_facet_removed_slice_matches_native() {
 }
 
 #[test]
-fn nonfinite_surviving_infinite_vertex_is_refused_typed() {
+fn nonfinite_surviving_infinite_vertex_loads_like_native() {
     let input = overflow_ascii_stl();
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
@@ -71,10 +71,9 @@ fn nonfinite_surviving_infinite_vertex_is_refused_typed() {
         "Native overflow outcome changed: {}",
         String::from_utf8_lossy(&native.stderr)
     );
-    let error = ares_core::ImportedStl::read(&input, "model.stl").unwrap_err();
     assert!(
-        error.to_string().contains("non-finite"),
-        "expected typed non-finite refusal, got {error}"
+        ares_core::ImportedStl::read(&input, "model.stl").is_ok(),
+        "Ares refused an infinite vertex Native keeps"
     );
 }
 

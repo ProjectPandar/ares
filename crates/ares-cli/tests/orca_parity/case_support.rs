@@ -45,6 +45,8 @@ mod cli_filament_map_mode;
 #[cfg(target_os = "linux")]
 #[path = "cli_layered_tower_clearance.rs"]
 mod cli_layered_tower_clearance;
+#[path = "cli_model_file_formats.rs"]
+mod cli_model_file_formats;
 #[cfg(target_os = "linux")]
 #[path = "cli_non_bbl_multi_extruder_trivial_map.rs"]
 mod cli_non_bbl_multi_extruder_trivial_map;
