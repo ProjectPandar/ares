@@ -4,13 +4,14 @@
 use crate::runner::application::{cli_command, slice_project_plate_validated};
 use crate::{golden, native_environment};
 
+use crate::runner::native_command::Command;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use std::process::Output;
 use std::{
     fs,
     io::{Cursor, Read, Write},
     path::{Path, PathBuf},
-    process::{Command, Output},
 };
 
 const INPUT: &[u8] =
@@ -94,6 +95,7 @@ fn native_case(master: &str) -> Option<(PathBuf, Vec<u8>, Output)> {
     )
     .unwrap();
     let output = Command::new(bin)
+        .current_dir(&directory)
         .args(["--slice", "0", "--outputdir"])
         .arg(&output_dir)
         .arg(&input)

@@ -1,7 +1,8 @@
 //! Slicedata load warning and partial-cache parity (`Print.cpp:3383-3414,6948-7118`).
 #![cfg(target_os = "linux")]
 
-use std::{fs, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{fs, path::Path};
 
 use serde_json::Value;
 

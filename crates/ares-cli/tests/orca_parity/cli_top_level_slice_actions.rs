@@ -2,11 +2,11 @@
 //! `--export-stl` with `--slice`, plus the mapped `slice` subcommand route.
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
 use std::{
     collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use crate::{

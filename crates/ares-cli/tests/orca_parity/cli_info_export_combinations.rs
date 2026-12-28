@@ -2,11 +2,11 @@
 //! export action own output files, result reporting, and exit status.
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
 use std::{
     collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use super::export_3mf::{archive_members, compare_archive_members};

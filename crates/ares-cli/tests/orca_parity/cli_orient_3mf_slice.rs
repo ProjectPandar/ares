@@ -2,11 +2,11 @@
 //! `--orient` on a plain or non-Bambu 3MF with `--slice`: every loaded object is
 //! oriented whatever the input type (`OrcaSlicer.cpp:4987-4996,5270-5285`).
 
+use crate::runner::native_command::Command;
 use std::{
     fs,
     io::{Cursor, Write},
     path::Path,
-    process::Command,
 };
 
 use super::{cli_non_bbl_3mf::without_generator_tags, export_stl::write_native_presets};

@@ -3,11 +3,11 @@
 //! word, empty input words, boolean `=` and the empty command line.
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
 use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use crate::{

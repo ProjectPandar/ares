@@ -1,7 +1,8 @@
 //! Native retained-machine printable-size admission (`OrcaSlicer.cpp:2563-2600`).
 #![cfg(target_os = "linux")]
 
-use std::{fs, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{fs, path::Path};
 
 use serde_json::{Value, json};
 
