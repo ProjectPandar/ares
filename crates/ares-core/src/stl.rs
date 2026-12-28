@@ -2,7 +2,6 @@ mod ascii;
 mod repair;
 
 use crate::{InputFormat, Model, Point3, SliceError, Triangle};
-pub(crate) use repair::index_vertices;
 use repair::{Facet, ReadStats};
 
 pub(crate) struct LoadedStl {

@@ -1,4 +1,7 @@
-use std::{io, path::Path};
+use std::{
+    io,
+    path::{Path, PathBuf},
+};
 
 use crate::failure::{CliFailure, slice_error_to_failure};
 
@@ -82,4 +85,14 @@ pub(crate) fn ensure_supported_input(path: &Path) -> Result<(), io::Error> {
             "unsupported input extension: expected .3mf, .stl, .step, or .stp",
         )),
     }
+}
+
+/// The first STL input that cannot be read. Native loads the inputs one after
+/// another and names that file (`OrcaSlicer.cpp:1999-2002`).
+pub(crate) fn unreadable_stl(inputs: &[PathBuf]) -> Option<&Path> {
+    inputs.iter().map(PathBuf::as_path).find(|input| {
+        crate::input_extension(input).as_deref() == Some("stl")
+            && std::fs::read(input)
+                .is_ok_and(|bytes| ares_core::ImportedStl::read(&bytes, "input.stl").is_err())
+    })
 }

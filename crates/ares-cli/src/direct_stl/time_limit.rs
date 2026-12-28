@@ -11,16 +11,6 @@ use crate::{
 use ares_core::SlicedPlate;
 
 pub(crate) fn resolve_actions(args: &mut DirectSliceArgs) {
-    if !args.mstpp.is_empty()
-        && !super::inputs::selects_single_stl(args)
-        && !crate::args::saved_transform::supports_saved_slice(args)
-    {
-        clap::Error::raw(
-            clap::error::ErrorKind::ArgumentConflict,
-            "--mstpp requires single direct STL or saved project slicing",
-        )
-        .exit();
-    }
     // OrcaSlicer.cpp:6297,6394–6397: limits apply only after their action.
     if !args.actions.before_slice(Action::Mtcpp) {
         args.mtcpp = None;

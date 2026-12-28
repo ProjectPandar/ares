@@ -6,7 +6,7 @@ use super::{
 };
 use crate::profiles::entry::load_settings::with_load_settings_source;
 use crate::project_slice::{
-    ProjectInput, load_and_place_export_models, load_and_place_with_arrange_options,
+    ProjectInput, ProjectSource, load_and_place_export_models, load_and_place_with_arrange_options,
 };
 use crate::{
     ConfigOverrides, ImportedStl, LoadSettingsRequest, LoadSettingsSliceRequest, Placement,
@@ -19,7 +19,7 @@ pub fn export_imported_stl_3mf(
     presets: LoadSettingsRequest<'_>,
     placement: Placement,
 ) -> Result<Vec<u8>, SliceError> {
-    export_imported_stl_3mf_with_orientation(model, presets, placement, false)
+    export_imported_stl_3mf_with_orientation(model, presets, placement, None)
 }
 
 /// Export an imported STL, optionally applying object Auto Orient before placement.
@@ -27,7 +27,7 @@ pub fn export_imported_stl_3mf_with_orientation(
     model: &ImportedStl,
     presets: LoadSettingsRequest<'_>,
     placement: Placement,
-    orient: bool,
+    orient: Option<crate::OrientationDiagnostic<'_>>,
 ) -> Result<Vec<u8>, SliceError> {
     export_imported_stl_3mf_with_refresh(model, presets, placement, orient, false)
 }
@@ -37,7 +37,7 @@ pub fn export_imported_stl_3mf_with_refresh(
     model: &ImportedStl,
     presets: LoadSettingsRequest<'_>,
     placement: Placement,
-    orient: bool,
+    orient: Option<crate::OrientationDiagnostic<'_>>,
     uptodate: bool,
 ) -> Result<Vec<u8>, SliceError> {
     export_imported_stl_3mf_with_overrides(
@@ -52,7 +52,7 @@ pub fn export_imported_stl_3mf_with_refresh(
 pub fn export_imported_stl_3mf_with_overrides(
     model: &ImportedStl,
     presets: LoadSettingsRequest<'_>,
-    (placement, orient, uptodate): (Placement, bool, bool),
+    (placement, orient, uptodate): (Placement, Option<crate::OrientationDiagnostic<'_>>, bool),
     overrides: &ConfigOverrides,
 ) -> Result<Vec<u8>, SliceError> {
     export_imported_stl_3mf_with_arrange_options(
@@ -115,7 +115,7 @@ pub fn validate_stl_preset_stages(
 pub fn export_imported_stl_3mf_with_arrange_options(
     model: &ImportedStl,
     presets: (LoadSettingsRequest<'_>, &ConfigOverrides),
-    modes: (Placement, bool, bool),
+    modes: (Placement, Option<crate::OrientationDiagnostic<'_>>, bool),
     arrange: (bool, Option<bool>, bool, Option<bool>),
     min_save: bool,
 ) -> Result<Vec<u8>, SliceError> {
@@ -133,7 +133,7 @@ pub fn export_imported_stl_3mf_with_arrange_options(
 pub fn export_imported_stl_models_3mf(
     models: &[ImportedStl],
     presets: (LoadSettingsRequest<'_>, &ConfigOverrides),
-    modes: (Placement, bool, bool),
+    modes: (Placement, Option<crate::OrientationDiagnostic<'_>>, bool),
     arrange: (bool, Option<bool>, bool, Option<bool>),
     (min_save, model_metadata): (bool, &[(String, String)]),
 ) -> Result<Vec<u8>, SliceError> {
@@ -151,7 +151,7 @@ pub fn export_imported_stl_models_3mf(
 pub fn export_imported_stl_models_3mf_with_custom_gcodes(
     models: &[ImportedStl],
     (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
-    (placement, orient, uptodate): (Placement, bool, bool),
+    (placement, orient, uptodate): (Placement, Option<crate::OrientationDiagnostic<'_>>, bool),
     arrange: (bool, Option<bool>, bool, Option<bool>),
     (min_save, model_metadata, custom_gcodes): (
         bool,
@@ -177,7 +177,7 @@ pub fn export_imported_stl_models_3mf_with_custom_gcodes(
         plate: None,
         overrides,
         placement,
-        orient,
+        orient: orient.is_some(),
         sliced_plate: &mut Default::default(),
     };
     // Model.cpp:2793–2808 records the import centering offset separately from pose.
@@ -185,7 +185,7 @@ pub fn export_imported_stl_models_3mf_with_custom_gcodes(
         .then(|| {
             models[0]
                 .cli_source_offset()
-                .or_else(|| orient.then(|| models[0].volume().stl_source_offset()))
+                .or_else(|| orient.map(|_| models[0].volume().stl_source_offset()))
         })
         .and_then(|offset| offset);
     let base = (!single).then(|| crate::Project::from_cli_stl_models(models.to_vec()));
@@ -195,6 +195,10 @@ pub fn export_imported_stl_models_3mf_with_custom_gcodes(
         ProjectInput::Model(base.as_ref().unwrap())
     };
     with_load_settings_source((input, &[], None), request, None, false, |source| {
+        let source = ProjectSource {
+            orientation_diagnostic: orient,
+            ..source
+        };
         let profile = source.profile.expect("loaded settings profile");
         let mut project = if single {
             load_and_place_with_arrange_options(&source, profile, arrange)?

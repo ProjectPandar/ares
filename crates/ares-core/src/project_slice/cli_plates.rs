@@ -133,6 +133,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
             custom_gcodes,
             downward: None,
             hub_ams,
+            orientation_diagnostic: context.orientation_diagnostic,
             ..source_input
         };
         let selected_printer = source_input

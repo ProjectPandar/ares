@@ -95,16 +95,16 @@ impl CliModel {
                 crate::project::load::read_cli_geometry(input, name, first, selection)?;
                 return Err(SliceError::FileListInvalidOrder);
             }
-            let (mut project, _) =
-                crate::project::load_project_for_profiles(input).map_err(SliceError::model_read)?;
+            let (mut project, _) = crate::project::load_project_for_profiles(input, name)
+                .map_err(SliceError::model_read)?;
             if let Some(plate) = selection.filter(|&plate| plate > 0) {
                 project.prepare_import_scope(Some(plate));
             }
             return Ok(Self::Saved(Box::new(project)));
         }
         if first {
-            let (mut project, _) =
-                crate::project::load_project_for_profiles(input).map_err(SliceError::model_read)?;
+            let (mut project, _) = crate::project::load_project_for_profiles(input, name)
+                .map_err(SliceError::model_read)?;
             project.ensure_import_objects_on_bed();
             if let Some(plate) = selection.filter(|&plate| plate > 0) {
                 project.prepare_import_scope(Some(plate));
@@ -158,6 +158,17 @@ impl CliModel {
             Self::Plain(project, _) => Some((project.has_plate_records, project.plates.len())),
             Self::Prepared(prepared) => prepared.plates,
             _ => None,
+        }
+    }
+
+    pub(in crate::project) fn split_allocations(&self) -> u32 {
+        match self {
+            Self::Plain(project, _) => project
+                .objects
+                .iter()
+                .filter_map(|object| object.split_allocation)
+                .sum(),
+            _ => 0,
         }
     }
 
@@ -273,7 +284,7 @@ impl Project {
 
     pub(crate) fn from_cli_models_with_splits(
         mut models: Vec<CliModel>,
-        split_copies: u32,
+        split_allocations: u32,
     ) -> Self {
         if matches!(models.first(), Some(CliModel::Saved(_))) {
             let CliModel::Saved(project) = models.remove(0) else {
@@ -323,7 +334,7 @@ impl Project {
             labels
         } else {
             let mut labels = ObjectIdCounter::cli_merge(count, &objects, clones, first_archive);
-            labels.add_import_skips(split_copies.saturating_mul(4));
+            labels.add_import_skips(split_allocations);
             labels
         };
         let mut instances = Vec::with_capacity(objects.len());

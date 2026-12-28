@@ -56,6 +56,7 @@ pub async fn slice_plater_plate(
             downward: None,
             hub_ams: None,
             edits: &edits,
+            orientation_diagnostic: None,
         },
         metadata,
         true,

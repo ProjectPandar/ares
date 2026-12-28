@@ -30,10 +30,11 @@ impl CliPresetProject {
     pub fn open(
         input: impl Into<Arc<Vec<u8>>>,
         allow_newer_file: bool,
+        filename: &str,
     ) -> Result<Self, SliceError> {
         let input = input.into();
         if InputFormat::detect(input.as_slice()) == InputFormat::ThreeMf {
-            Self::open_3mf(input, allow_newer_file)
+            Self::open_3mf(input, allow_newer_file, filename)
         } else {
             Ok(Self {
                 input,
@@ -47,37 +48,13 @@ impl CliPresetProject {
     pub fn open_3mf(
         input: impl Into<Arc<Vec<u8>>>,
         allow_newer_file: bool,
-    ) -> Result<Self, SliceError> {
-        Self::open_3mf_named(input, allow_newer_file, "")
-    }
-
-    pub fn open_3mf_named(
-        input: impl Into<Arc<Vec<u8>>>,
-        allow_newer_file: bool,
         filename: &str,
     ) -> Result<Self, SliceError> {
         let input = input.into();
-        let loaded =
-            LoadedProfileProject::open_named(input.as_slice(), !allow_newer_file, filename)?;
+        let loaded = LoadedProfileProject::open(input.as_slice(), !allow_newer_file, filename)?;
         Ok(Self {
             input,
             loaded: Some(Box::new(loaded)),
-            arrange: None,
-        })
-    }
-
-    pub fn open_named(
-        input: impl Into<Arc<Vec<u8>>>,
-        allow_newer_file: bool,
-        filename: &str,
-    ) -> Result<Self, SliceError> {
-        let input = input.into();
-        if InputFormat::detect(input.as_slice()) == InputFormat::ThreeMf {
-            return Self::open_3mf_named(input, allow_newer_file, filename);
-        }
-        Ok(Self {
-            input,
-            loaded: None,
             arrange: None,
         })
     }
@@ -87,8 +64,9 @@ impl CliPresetProject {
     pub fn admit(
         input: impl Into<Arc<Vec<u8>>>,
         context: &SlicerContext<'_>,
+        filename: &str,
     ) -> Result<Self, SliceError> {
-        let project = Self::open(input, true)?;
+        let project = Self::open(input, true, filename)?;
         project.check_post_process(context)?;
         Ok(project)
     }

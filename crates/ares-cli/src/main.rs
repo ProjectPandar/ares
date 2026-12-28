@@ -21,6 +21,7 @@ mod load_settings;
 mod mesh_inspect;
 mod moves_csv;
 mod native_refresh;
+mod orientation;
 mod paint_inspect;
 mod plugin;
 mod positional_warnings;

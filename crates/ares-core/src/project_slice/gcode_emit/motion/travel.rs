@@ -19,6 +19,7 @@ pub(in crate::project_slice::gcode_emit) use wipe_sequence::{
 use wipe_sequence::{retract_and_wipe_with, retract_sequence_due, wipe_eligible};
 
 use super::{EmitState, arc};
+pub(in crate::project_slice::gcode_emit) use lift::auto_lift_type;
 pub(in crate::project_slice::gcode_emit) use lift::schedule_retract_tail;
 pub(in crate::project_slice::gcode_emit) use lift::z_feedrate_at as lift_z_feedrate_at;
 pub(super) use lift::{
@@ -68,7 +69,7 @@ pub(in crate::project_slice::gcode_emit) fn retract_for_type1(
     wipe_sequence::retract_and_wipe_impl(output, state, true, suppressed_tail, toolchange);
     state.extruder.retracted = state.extruder.retracted_amount > 0.0;
     if lift::enforce_allows_lift(state) {
-        lift::append_eager(output, state, false, toolchange);
+        lift::append_eager(output, state, toolchange);
     }
 }
 
@@ -112,7 +113,11 @@ pub(in crate::project_slice::gcode_emit) fn retract_for_custom_toolchange(
     wipe_sequence::retract_and_wipe_impl(output, state, false, suppressed_tail, false);
     state.extruder.retracted = state.extruder.retracted_amount > 0.0;
     if lift::enforce_allows_lift(state) {
-        lift::append_eager(output, state, true, false);
+        // `GCode.cpp:11348`: the custom change retract prepends SpiralLift
+        // regardless of the outgoing filament's configured hop.
+        let previous = state.outgoing_lift_mode.replace(super::LiftMode::Spiral);
+        lift::append_eager(output, state, false);
+        state.outgoing_lift_mode = previous;
     }
 }
 
@@ -150,7 +155,7 @@ pub(super) fn retract_for_timelapse(output: &mut Vec<u8>, state: &mut EmitState)
     // GCode.cpp:7674-7704 lifts even when retraction is already complete.
     let needs_lift = state.options.retraction_length > 0.0 || state.options.use_firmware_retraction;
     if needs_lift && lift::is_allowed_at(state, state.writer_z.unwrap_or(state.layer_z)) {
-        lift::append_eager(output, state, false, false);
+        lift::append_eager(output, state, false);
     }
 }
 
@@ -174,7 +179,7 @@ pub(super) fn retract_for_wrapping(output: &mut Vec<u8>, state: &mut EmitState) 
     // retraction, and `can_lift` honors `retract_lift_enforce`.
     let needs_lift = state.options.retraction_length > 0.0 || state.options.use_firmware_retraction;
     if needs_lift && lift::is_allowed_at(state, state.writer_z.unwrap_or(state.layer_z)) {
-        lift::append_eager(output, state, false, false);
+        lift::append_eager(output, state, false);
     }
 }
 
@@ -278,7 +283,7 @@ fn flush_pending_retract_eager_with(output: &mut Vec<u8>, state: &mut EmitState,
     // for the layer's first travel.
     state.pending_lift = None;
     if state.extruder.retracted && lift::enforce_allows_lift(state) {
-        lift::append_eager(output, state, false, false);
+        lift::append_eager(output, state, false);
     }
 }
 

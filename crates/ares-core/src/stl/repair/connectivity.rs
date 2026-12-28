@@ -1,7 +1,7 @@
 use std::collections::{HashMap, hash_map::Entry};
 
 use super::{Neighbors, OPEN_EDGE, State, coordinates, repeated_corner, span};
-use crate::{Point3, Triangle};
+use crate::Point3;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Edge {
@@ -72,26 +72,6 @@ pub(super) fn link(neighbors: &mut [Neighbors], previous: Edge, edge: Edge) {
     neighbors[edge.facet].vnot[edge.slot] = (previous.slot + 2) % 3 + direction;
     neighbors[previous.facet].facet[previous.slot] = edge.facet;
     neighbors[previous.facet].vnot[previous.slot] = (edge.slot + 2) % 3 + direction;
-}
-
-// Non-linked fallback used by plain mesh loaders that only hold a triangle soup.
-pub(super) fn fan_neighbors(facets: &[Triangle]) -> Vec<Neighbors> {
-    let mut neighbors = vec![
-        Neighbors {
-            facet: [OPEN_EDGE; 3],
-            vnot: [0; 3],
-        };
-        facets.len()
-    ];
-    connect_exact_edges(
-        facets.iter().enumerate().filter_map(|(index, facet)| {
-            let points = *facet.vertices();
-            (!repeated_corner(&points)).then_some((index, points))
-        }),
-        |_, _| {},
-        |previous, edge| link(&mut neighbors, previous, edge),
-    );
-    neighbors
 }
 
 fn connect_exact_edges(

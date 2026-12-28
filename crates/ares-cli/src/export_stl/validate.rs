@@ -8,7 +8,7 @@ const UNKNOWN_FORMAT: &str =
     "Unknown file format: input file must have .stl, .obj, or .amf(.xml) extension.";
 const LOAD_FAILED: &str = "Loading of a model file failed.";
 
-pub(super) fn reject_unloadable_inputs(
+pub(crate) fn reject_unloadable_inputs(
     inputs: &[PathBuf],
     outputdir: &Path,
 ) -> Result<(), CliFailure> {
@@ -79,7 +79,7 @@ pub(super) struct ExportRequest<'a> {
     pub(super) export_stls: Option<&'a Path>,
     pub(super) repair: bool,
     pub(super) convert_unit: bool,
-    pub(super) orient: bool,
+    pub(super) orient: Option<ares_core::OrientationDiagnostic<'static>>,
     pub(super) arrange: ares_core::CliArrangeMode,
     pub(super) arrange_options: (bool, Option<bool>),
     pub(super) allow_multicolor_oneplate: Option<bool>,

@@ -6,7 +6,8 @@
 mod auto_orient;
 pub(crate) use auto_orient::apply_cli_orientation;
 pub use auto_orient::{
-    CoolingOrientation, OrientMesh, OrientParams, Orientation, auto_orient, auto_orient_mesh,
+    CoolingOrientation, OrientMesh, OrientParams, Orientation, OrientationCost,
+    OrientationDiagnostic, OrientationReport, auto_orient, auto_orient_mesh,
 };
 pub use auto_orient::{auto_orient_instance, auto_orient_object};
 mod align;

@@ -34,14 +34,8 @@ pub(super) fn prepare(
     indexed_winding::flip_if_negative(&vertices, &mut triangles, |index| index as usize);
 
     let shift = center_shift(&vertices);
-    if shift.x != 0.0 || shift.y != 0.0 || shift.z != 0.0 {
-        for vertex in &mut vertices {
-            vertex[0] += -(shift.x as f32);
-            vertex[1] += -(shift.y as f32);
-            vertex[2] += -(shift.z as f32);
-        }
-    }
-
+    let shift_f32 = [shift.x as f32, shift.y as f32, shift.z as f32];
+    let raw_vertices = crate::project::domain::center_vertices(&mut vertices, shift_f32);
     let mut mesh = ProjectMesh::new_with_repair_statistics(
         vertices
             .into_iter()
@@ -62,6 +56,9 @@ pub(super) fn prepare(
             .collect(),
         repair_statistics,
     );
+    if let Some(raw_vertices) = raw_vertices {
+        mesh.set_raw_vertices(raw_vertices);
+    }
     mesh.supported_facets = crate::project::facets_annotation::FacetsAnnotation::from_triangles(
         source
             .triangles
