@@ -4,8 +4,11 @@ mod metadata;
 
 use super::{ImportScope, Project};
 use crate::options::json_deserialize::with_overrides::deserialize_config_values_ref_with_overrides;
-use crate::project::plate_bounds;
-use crate::{ConfigOverrides, ProjectSettings, SliceError};
+pub(crate) use crate::project::plate_bounds::{
+    compute_colum_count, plate_dimensions, plate_origin_at,
+};
+use crate::project::raw_settings::ProjectSettingsRaw;
+use crate::{ConfigOverrides, SliceError};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum CliPlatePlacement {
@@ -39,6 +42,22 @@ impl Project {
             return Err(SliceError::InvalidPlateSelection { selection, total });
         }
         Ok(selection as u32)
+    }
+
+    /// Evaluates downward targets against imported plates (`OrcaSlicer.cpp:4823-4894`).
+    pub fn check_downward(
+        &self,
+        selection: i32,
+        machines: &[crate::DownwardMachine],
+    ) -> Vec<String> {
+        let selected = u32::try_from(selection).ok().filter(|&id| id != 0);
+        let mut report = Vec::new();
+        crate::downward::check_project(
+            self,
+            selected,
+            (!machines.is_empty()).then_some((machines, &mut report)),
+        );
+        report
     }
 
     pub(crate) fn apply_fresh_plate_map_mode(&mut self) {
@@ -83,8 +102,25 @@ impl Project {
         deserialize_config_values_ref_with_overrides(&values, overrides)
             .map_err(SliceError::InvalidInput)?
             .apply_present(&mut self.settings);
-        self.documents.project_settings_raw.extend(values);
+        for (key, value) in values {
+            let raw = &mut self.documents.project_settings_raw;
+            let global = raw.get(&key).cloned();
+            raw.insert(key.clone(), value);
+            self.cli_plate_replaced.push((key, global));
+        }
         Ok(())
+    }
+
+    /// The settings of the whole project, without the values of the sliced plate.
+    pub(crate) fn cli_global_settings_raw(&self) -> ProjectSettingsRaw {
+        let mut raw = self.documents.project_settings_raw.clone();
+        for (key, global) in &self.cli_plate_replaced {
+            match global {
+                Some(value) => raw.insert(key.clone(), value.clone()),
+                None => raw.remove(key),
+            }
+        }
+        raw
     }
 
     pub(crate) fn apply_assembly_plate_settings(
@@ -278,6 +314,9 @@ impl Project {
             wrapping_removed: self.wrapping_removed,
             merged_saved_first: self.merged_saved_first,
             merged_saved_plate_size: self.merged_saved_plate_size,
+            cli_loaded_object_id: self.cli_loaded_object_id,
+            cli_saved_plate_count: self.cli_saved_plate_count,
+            cli_assembled_plate_entries: self.cli_assembled_plate_entries.clone(),
             import_skipped_ids: self.import_skipped_ids.clone(),
             plate_origin: if self.plate_view {
                 self.plate_origin
@@ -296,6 +335,7 @@ impl Project {
             next_volume_id: self.next_volume_id,
             cli_used_filaments: self.cli_used_filaments.clone(),
             cli_filament_count: self.cli_filament_count,
+            cli_plate_replaced: self.cli_plate_replaced.clone(),
         })
     }
 
@@ -328,33 +368,4 @@ impl Project {
         }
         objects
     }
-}
-
-/// `compute_colum_count` (`PartPlate.hpp:38-48`), ported verbatim: the
-/// float `sqrt`/`round` comparison decides the column count, not an f64
-/// `ceil`, so boundary counts match upstream exactly.
-pub(crate) fn compute_colum_count(count: usize) -> usize {
-    let value = (count as f32).sqrt();
-    let round_value = value.round();
-    if value > round_value {
-        (round_value + 1.0) as usize
-    } else {
-        round_value as usize
-    }
-}
-
-pub(crate) fn plate_dimensions(settings: &ProjectSettings) -> (i32, i32) {
-    plate_bounds::dimensions(plate_bounds::shape(settings))
-}
-
-/// `PartPlateList::compute_origin` / `compute_shape_position`
-/// (`PartPlate.cpp:3915-3962`) with the 1/5 gap of `plate_stride_x/y`
-/// (`:4836-4849`).
-pub(crate) fn plate_origin_at(index: usize, cols: usize, (width, depth): (i32, i32)) -> (f64, f64) {
-    let row = index / cols;
-    let col = index % cols;
-    (
-        col as f64 * f64::from(width) * 1.2,
-        -(row as f64) * f64::from(depth) * 1.2,
-    )
 }

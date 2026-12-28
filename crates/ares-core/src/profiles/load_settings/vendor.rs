@@ -1,9 +1,10 @@
 use serde_json::Value;
 
-use super::{LoadSettingsFile, LoadedPresetSources, parse_file};
+use super::{LoadSettingsFile, LoadedPresetSources, parse_file, preset_names};
 use crate::{
     NativeRefreshPresets, UpwardMachineSource,
     profiles::project_selection::filament_name_conversion,
+    project_slice::compatibility::process_fits_printer,
 };
 
 /// A resource vendor search exhausted during saved project refresh, before any
@@ -116,6 +117,29 @@ impl UpwardMachineSource {
         if let Some(miss) = process {
             visit(ProjectPresetLookup::VendorMiss(miss));
         }
+    }
+
+    /// Whether the process fits the printer the project keeps (`OrcaSlicer.cpp:2922-3004`).
+    pub fn keeps_compatible_process(
+        &self,
+        settings: &[LoadSettingsFile<'_>],
+        sources: Option<&LoadedPresetSources>,
+    ) -> bool {
+        let mut compatible = self.process_compatible;
+        for file in settings {
+            match parse_file(file, sources) {
+                Ok((kind, document)) if kind == "process" => {
+                    compatible = process_fits_printer(
+                        &preset_names::descriptor(&document),
+                        &self.settings,
+                        self.system_printer(),
+                    )
+                    .unwrap_or(true);
+                }
+                _ => return true,
+            }
+        }
+        compatible
     }
 
     fn retained_filaments<'a>(

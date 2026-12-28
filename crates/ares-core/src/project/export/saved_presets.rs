@@ -1,13 +1,11 @@
 use std::collections::BTreeMap;
 
-use super::saved_assets::{ImageChanges, PlateImages};
-use super::{
-    MeshResources, SavedPlate, deferred, geometry, invalid, project_settings, write_package,
-};
+use super::saved_assets::ImageChanges;
+use super::{deferred, geometry, invalid, project_settings, write_package};
 use crate::{
     CliSavedProjectTransform, ConfigOverrides, ConfigSubstitution, LoadSettingsRequest,
     NativeRefreshPresets, PresetCatalogHandle, SliceError, UpwardMachineSource,
-    options::flush_matrix::{self, PreparationContext},
+    options::flush_matrix,
     profiles::ProjectPresetRefresh,
     project::{ArchiveLimits, LoadedProfileProject, ProjectArchive},
 };
@@ -18,6 +16,8 @@ mod options;
 mod orient;
 #[path = "saved_presets/plates.rs"]
 mod plates;
+#[path = "saved_presets/saved_export.rs"]
+mod saved_export;
 pub(crate) use plates::sliced_plate_instances;
 pub(super) use plates::{assign_geometric, plate_maps};
 
@@ -29,9 +29,29 @@ pub struct CliUnsliced3mf<'a> {
     many: Option<Vec<(&'a [u8], &'a str)>>,
     repair: bool,
     min_save: bool,
+    enable_timelapse: bool,
     transforms: Vec<CliSavedProjectTransform>,
     ensure_on_bed: bool,
     model_metadata: Vec<(String, String)>,
+}
+
+fn open_saved<'a>(
+    input: &'a [u8],
+    filename: &'a str,
+) -> Result<Option<(ProjectArchive<'a>, Box<LoadedProfileProject>)>, SliceError> {
+    if !filename.to_ascii_lowercase().ends_with(".3mf") {
+        return Ok(None);
+    }
+    let mut archive =
+        ProjectArchive::open(input, ArchiveLimits::PROJECT).map_err(SliceError::model_read)?;
+    if !archive
+        .paths()
+        .any(|path| path.as_str() == "Metadata/model_settings.config")
+    {
+        return Ok(None);
+    }
+    let loaded = LoadedProfileProject::open_for_export(&mut archive, filename)?;
+    Ok(Some((archive, Box::new(loaded))))
 }
 
 impl<'a> CliUnsliced3mf<'a> {
@@ -41,18 +61,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 "export requires a source filename without a directory",
             ));
         }
-        let mut saved = None;
-        if filename.to_ascii_lowercase().ends_with(".3mf") {
-            let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)
-                .map_err(SliceError::model_read)?;
-            if archive
-                .paths()
-                .any(|path| path.as_str() == "Metadata/model_settings.config")
-            {
-                let loaded = LoadedProfileProject::open_for_export(&mut archive, filename)?;
-                saved = Some((archive, Box::new(loaded)));
-            }
-        }
+        let saved = open_saved(input, filename)?;
         Ok(Self {
             input,
             filename,
@@ -60,6 +69,7 @@ impl<'a> CliUnsliced3mf<'a> {
             many: None,
             repair: false,
             min_save: false,
+            enable_timelapse: false,
             transforms: Vec::new(),
             ensure_on_bed: false,
             model_metadata: Vec::new(),
@@ -77,17 +87,22 @@ impl<'a> CliUnsliced3mf<'a> {
                     "export requires a source filename without a directory",
                 ));
             }
-            if !filename.to_ascii_lowercase().ends_with(".3mf") {
+            let lower = filename.to_ascii_lowercase();
+            if !lower.ends_with(".3mf") && !lower.ends_with(".stl") {
                 return Err(deferred("expected an STL or a plain 3MF"));
             }
         }
+        // OrcaSlicer.cpp:1767-1896 captures the first 3MF's embedded config and
+        // system preset names even when trailing STL/plain inputs follow.
+        let saved = open_saved(inputs[0].0, inputs[0].1)?;
         Ok(Self {
             input: &[],
             filename: "",
-            saved: None,
+            saved,
             many: Some(inputs.to_vec()),
             repair: false,
             min_save: false,
+            enable_timelapse: false,
             transforms: Vec::new(),
             ensure_on_bed: false,
             model_metadata: Vec::new(),
@@ -139,7 +154,7 @@ impl<'a> CliUnsliced3mf<'a> {
 
     /// Apply explicit CLI config overrides after saved preset composition.
     pub fn export_with_refresh_and_overrides(
-        self,
+        mut self,
         (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
         refresh: Option<&NativeRefreshPresets>,
         catalog: Option<&PresetCatalogHandle>,
@@ -153,13 +168,14 @@ impl<'a> CliUnsliced3mf<'a> {
         let catalog = catalog.filter(|_| {
             refresh.is_none() && presets.settings.is_empty() && presets.filaments.is_empty()
         });
-        if let Some((archive, mut loaded)) = self.saved {
-            let loaded_filament_count = presets
-                .filaments
-                .iter()
-                .filter(|file| !file.json.is_empty())
-                .count();
-            if uptodate && !loaded.is_bbl_family_3mf() {
+        let loaded_filament_count = presets
+            .filaments
+            .iter()
+            .filter(|file| !file.json.is_empty())
+            .count();
+        let saved_settings = if let Some((archive, mut loaded)) = self.saved.take() {
+            let is_bbl_family = loaded.is_bbl_family_3mf();
+            if uptodate && !is_bbl_family {
                 loaded.apply_unmarked_uptodate_fields(
                     presets.settings.is_empty(),
                     presets.filaments.is_empty(),
@@ -171,53 +187,38 @@ impl<'a> CliUnsliced3mf<'a> {
                 ProjectPresetRefresh::native(presets, skip_modified_gcodes)
                     .with_cli_uptodate(uptodate)
             });
-            let bbl_family = loaded.is_bbl_family_3mf();
-            let (mut project, preparation) = crate::profiles::project_for_3mf_export(
-                (self.input, &presets, overrides),
+            let first_input = self
+                .many
+                .as_ref()
+                .and_then(|many| many.first())
+                .map_or(self.input, |(bytes, _)| *bytes);
+            let (project, preparation) = crate::profiles::project_for_3mf_export(
+                (first_input, &presets, overrides),
                 loaded,
                 retained,
-                (catalog, uptodate),
+                (catalog, uptodate, self.enable_timelapse),
             )?;
-            if !bbl_family {
-                // OrcaSlicer.cpp:1967-1979 grounds non-BBL 3MF objects onto the bed at load.
-                project.ensure_import_objects_on_bed();
+            if self.many.is_none() {
+                return self.finish_single_saved(
+                    (archive, project, is_bbl_family),
+                    &preparation,
+                    (overrides, loaded_filament_count),
+                    (orient, arrange, recoloured, regenerate_thumbnails),
+                );
             }
-            if self.repair {
-                project.repair_volumes()?;
-            }
-            if !self.model_metadata.is_empty() {
-                project
-                    .documents_mut()
-                    .model_metadata
-                    .extend(self.model_metadata.iter().cloned());
-            }
-            project.apply_cli_saved_transforms(None, &self.transforms)?;
-            let image_changes = ImageChanges {
-                selected: None,
-                oriented: orient.is_some(),
-                arranged: arrange.0,
-                recoloured,
-                regenerate_thumbnails,
-            };
-            let (mut project, saved_plates) =
-                orient::apply(project, orient, arrange, (&preparation, overrides))?;
-            if self.ensure_on_bed {
-                project.ensure_import_objects_on_bed();
-            }
-            return export_saved(
-                archive,
-                self.filename,
-                (&project, saved_plates),
+            // OrcaSlicer.cpp:1767-1896,3167-3200: a leading saved 3MF supplies
+            // the composed project settings and system-preset fills even when
+            // trailing STL/plain inputs follow.
+            let raw = project_settings::saved_settings(
+                &project,
                 &preparation,
-                SavedExportContext {
-                    mesh_metadata: &self.model_metadata,
-                    overrides,
-                    image_changes,
-                    min_save: self.min_save,
-                    loaded_filament_count,
-                },
-            );
-        }
+                overrides,
+                loaded_filament_count,
+            )?;
+            Some(project_settings::write_raw(&raw)?)
+        } else {
+            None
+        };
         let filename = self
             .many
             .as_ref()
@@ -225,8 +226,10 @@ impl<'a> CliUnsliced3mf<'a> {
             .map_or(self.filename, |(_, name)| *name);
         let options = geometry::PlainLoadOptions {
             allow_rotations: arrange.2,
+            arrange_forced: arrange.0,
             arrange_disabled: arrange.1,
             align_to_y_axis: None,
+            allow_multicolor_oneplate: arrange.3,
             orient,
             repair: self.repair,
             transforms: &self.transforms,
@@ -244,51 +247,25 @@ impl<'a> CliUnsliced3mf<'a> {
         // from defaults (OrcaSlicer.cpp:4255-4256 after the bbs_3mf.cpp:2042
         // branch is skipped); supplied presets and STL inputs keep the
         // CLI-preset path below.
+        let has_3mf = self.many.as_ref().map_or_else(
+            || filename.to_ascii_lowercase().ends_with(".3mf"),
+            |many| {
+                many.iter()
+                    .any(|(_, name)| name.to_ascii_lowercase().ends_with(".3mf"))
+            },
+        );
         let defaults = embedded.is_none()
             && presets.settings.is_empty()
             && presets.filaments.is_empty()
-            && filename.to_ascii_lowercase().ends_with(".3mf");
-        let loaded_filament_count = presets
-            .filaments
-            .iter()
-            .filter(|file| !file.json.is_empty())
-            .count();
-        let mut loaded_metadata = BTreeMap::new();
-        let settings = match embedded {
-            Some(embedded) => {
-                loaded_metadata = embedded.metadata;
-                match embedded.settings {
-                    Some(settings) => project_settings::write_embedded(
-                        settings,
-                        embedded.bbl_family,
-                        overrides,
-                        loaded_filament_count,
-                        uptodate,
-                    )?,
-                    // No settings member was loaded (bbs_3mf.cpp:2042 branch
-                    // skipped): the empty config is completed from defaults
-                    // (OrcaSlicer.cpp:4255-4256) unless preset files were
-                    // supplied, which keep the CLI-preset path.
-                    None if presets.settings.is_empty() && presets.filaments.is_empty() => {
-                        project_settings::write_embedded(
-                            crate::project::raw_settings::ProjectSettingsRaw::default(),
-                            embedded.bbl_family,
-                            overrides,
-                            0,
-                            uptodate,
-                        )?
-                    }
-                    None => project_settings::write(&presets)?,
-                }
-            }
-            None if defaults => project_settings::write_embedded(
-                crate::project::raw_settings::ProjectSettingsRaw::default(),
-                false,
-                overrides,
-                0,
-                uptodate,
+            && has_3mf;
+        let (settings, mut loaded_metadata) = match saved_settings {
+            Some(settings) => (settings, BTreeMap::new()),
+            None => resolve_plain_settings(
+                embedded,
+                defaults,
+                (&presets, overrides),
+                (loaded_filament_count, uptodate),
             )?,
-            None => project_settings::write(&presets)?,
         };
         loaded_metadata.extend(self.model_metadata.iter().cloned());
         let saved_plates = loaded.plates;
@@ -311,85 +288,101 @@ impl<'a> CliUnsliced3mf<'a> {
             (None, self.min_save),
         )
     }
-}
 
-struct SavedExportContext<'a> {
-    mesh_metadata: &'a [(String, String)],
-    overrides: &'a ConfigOverrides,
-    image_changes: ImageChanges,
-    min_save: bool,
-    loaded_filament_count: usize,
-}
-
-fn export_saved(
-    archive: ProjectArchive<'_>,
-    filename: &str,
-    (project, saved_plates): (&crate::Project, Option<Vec<SavedPlate>>),
-    preparation: &PreparationContext,
-    context: SavedExportContext<'_>,
-) -> Result<Vec<u8>, SliceError> {
-    let raw = &project.documents().project_settings_raw;
-    project.settings().validate_loaded_config(raw, true)?;
-    let objects = project.objects();
-    let refuse =
-        || deferred("expected at least one saved plate and at least one ordinary part per object");
-    if objects.is_empty() {
-        return Err(refuse());
-    }
-    let (saved, extras) =
-        geometry::from_saved_project_with_extras(archive, project, filename, false, true)?;
-    let previews = PlateImages::keep(
-        extras.previews,
-        project.plates().len(),
-        context.image_changes,
-    );
-    let auxiliary = extras.auxiliary;
-    let raw = project_settings::saved_settings(
-        project,
-        preparation,
-        context.overrides,
-        context.loaded_filament_count,
-    )?;
-    let settings = project_settings::write_raw(&raw)?;
-    // Without a loaded ID the writer uses the instance's ObjectBase ID
-    // (bbs_3mf.cpp:8596–8601): the allocated label the importer counter
-    // assigns in build order (ObjectIdCounter::model_read starts at 4, each
-    // object adds 3, Model.hpp:582–588; the first instance allocates 8).
-    // Only the first entry per object per plate carries a loaded label
-    // upstream (`obj_inst_map.emplace`, bbs_3mf.cpp:5002, applied at
-    // :2498; the loader mirrors this), so later instances of one object
-    // emit their allocated label here too, not the saved identify ID.
-    let saved_plates = match saved_plates {
-        Some(saved_plates) => saved_plates,
-        None => plates::saved_plates(project).ok_or_else(refuse)?,
-    };
-    // Regenerated from the loaded entries, as on the scene route
-    // (`bbs_3mf.cpp:9079-9126`): pause/template strings come from the
-    // composed raw config.
-    let custom_gcodes = crate::project::plate_custom_gcodes::save::write(
-        project.plates_custom_gcodes(),
-        &crate::project::plate_custom_gcodes::save::TickGCodes {
-            pause: super::scene::text(&raw, "machine_pause_gcode"),
-            template: super::scene::text(&raw, "template_custom_gcode"),
-        },
-    );
-    let stored_members = crate::project::layer_height_profiles::stored_members(project.objects())?;
-    write_package(
-        &saved.objects,
-        (settings, context.mesh_metadata),
-        None,
-        (
-            &project.documents().model_metadata,
-            saved_plates,
-            Some(previews),
-            auxiliary,
-            stored_members,
-            MeshResources::for_project(project, true),
-            None,
-            custom_gcodes,
-            project.documents().project_presets.clone(),
-            saved.cut_information,
+    fn finish_single_saved(
+        &self,
+        (archive, mut project, is_bbl_family): (ProjectArchive<'a>, crate::Project, bool),
+        preparation: &crate::options::flush_matrix::PreparationContext,
+        (overrides, loaded_filament_count): (&ConfigOverrides, usize),
+        (orient, arrange, recoloured, regenerate_thumbnails): (
+            Option<crate::OrientationDiagnostic<'_>>,
+            orient::ArrangeFlags,
+            bool,
+            bool,
         ),
-        (None, context.min_save),
-    )
+    ) -> Result<Vec<u8>, SliceError> {
+        if !is_bbl_family {
+            // OrcaSlicer.cpp:1978 grounds non-BBL 3MF objects onto the bed at load.
+            project.ensure_import_objects_on_bed();
+        }
+        if self.repair {
+            project.repair_volumes()?;
+        }
+        if !self.model_metadata.is_empty() {
+            project
+                .documents_mut()
+                .model_metadata
+                .extend(self.model_metadata.iter().cloned());
+        }
+        project.apply_cli_saved_transforms(None, &self.transforms)?;
+        let image_changes = ImageChanges {
+            selected: None,
+            oriented: orient.is_some(),
+            arranged: arrange.0,
+            recoloured,
+            regenerate_thumbnails,
+        };
+        let (mut project, saved_plates) =
+            orient::apply(project, orient, arrange, (preparation, overrides))?;
+        if self.ensure_on_bed {
+            project.ensure_import_objects_on_bed();
+        }
+        saved_export::export_saved(
+            (archive, self.filename),
+            (&project, saved_plates),
+            preparation,
+            saved_export::SavedExportContext {
+                mesh_metadata: &self.model_metadata,
+                overrides,
+                image_changes,
+                min_save: self.min_save,
+                loaded_filament_count,
+            },
+        )
+    }
+}
+
+fn resolve_plain_settings(
+    embedded: Option<geometry::load::PlainEmbedded>,
+    defaults: bool,
+    (presets, overrides): (&LoadSettingsRequest<'_>, &ConfigOverrides),
+    (loaded_filament_count, uptodate): (usize, bool),
+) -> Result<(Vec<u8>, BTreeMap<String, String>), SliceError> {
+    let Some(embedded) = embedded else {
+        let settings = if defaults {
+            project_settings::write_embedded(
+                crate::project::raw_settings::ProjectSettingsRaw::default(),
+                false,
+                overrides,
+                0,
+                uptodate,
+            )?
+        } else {
+            project_settings::write(presets)?
+        };
+        return Ok((settings, BTreeMap::new()));
+    };
+    let settings = match embedded.settings {
+        Some(settings) => project_settings::write_embedded(
+            settings,
+            embedded.bbl_family,
+            overrides,
+            loaded_filament_count,
+            uptodate,
+        )?,
+        // No settings member was loaded (bbs_3mf.cpp:2042 branch skipped):
+        // the empty config is completed from defaults (OrcaSlicer.cpp:4255-4256)
+        // unless preset files were supplied, which keep the CLI-preset path.
+        None if presets.settings.is_empty() && presets.filaments.is_empty() => {
+            project_settings::write_embedded(
+                crate::project::raw_settings::ProjectSettingsRaw::default(),
+                embedded.bbl_family,
+                overrides,
+                0,
+                uptodate,
+            )?
+        }
+        None => project_settings::write(presets)?,
+    };
+    Ok((settings, embedded.metadata))
 }

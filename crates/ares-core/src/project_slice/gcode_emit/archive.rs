@@ -154,7 +154,7 @@ pub(super) fn facts(
         // bbs_3mf.cpp:8198-8204 writes the loaded config; options outside
         // FullPrintConfig stay absent unless a preset load supplied them.
         ArchiveSource::Saved { config, .. } => {
-            let mut raw = raw.clone();
+            let mut raw = traversal.project.cli_global_settings_raw();
             if !matches!(config, SavedArchiveConfig::Secure) {
                 crate::project::write_flush(&mut raw, settings, traversal.project.settings());
                 // OrcaSlicer.cpp:4250-4259 completes absent filament variant
@@ -334,6 +334,10 @@ pub(super) fn sliced_archive(
         json_bed_type: facts.json_bed_type,
         label_object_enabled: facts.label_object_enabled,
         gcode_object_names: facts.gcode_object_names,
+        timelapse_type: match settings.process.print.timelapse_type {
+            crate::ProcessTimelapseType::Traditional => 0,
+            crate::ProcessTimelapseType::Smooth => 1,
+        },
         support_used: facts.support_used,
         bbl_printer: facts.bbl_printer,
         saved_single_nozzle_filament_map: facts.saved_single_nozzle_filament_map,

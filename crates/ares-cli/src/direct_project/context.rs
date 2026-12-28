@@ -27,30 +27,6 @@ pub(super) enum DirectOutcome<'a> {
     ReportOnly,
 }
 
-#[cfg(target_os = "linux")]
-pub(super) fn write_success(
-    args: &DirectSliceArgs,
-    output: &std::path::Path,
-    (plate, sliced_plate): (u32, ares_core::SlicedPlate),
-    (upward_machines, downward_machines): (&[String], &[String]),
-    (warnings, report_only): (&mut crate::PositionalWarnings, bool),
-) {
-    let success = crate::result_json::Success {
-        strict_mode: args.strict_enabled(),
-        output,
-        plate,
-        plate_index: plate,
-        sliced_plate,
-        upward_machines,
-        downward_machines,
-    };
-    if report_only {
-        success.write_report_only(warnings.take());
-    } else {
-        success.write(warnings.take());
-    }
-}
-
 pub(super) fn take_diagnostics(
     diagnostics: &mut crate::diagnostics::DiagnosticLog,
 ) -> crate::diagnostics::DiagnosticLog {

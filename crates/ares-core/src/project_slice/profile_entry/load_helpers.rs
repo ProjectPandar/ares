@@ -29,20 +29,19 @@ pub(crate) fn validate_profile_source(
 /// arrange decision when the direct route marked load placement.
 pub(crate) fn cli_loaded_input<'a>(
     bytes: &'a [u8],
-    mode: Option<(crate::CliArrangeMode, bool, Option<bool>)>,
-    transforms: &'a [crate::CliSavedProjectTransform],
+    mode: Option<(crate::CliArrangeMode, bool, Option<bool>, Option<bool>)>,
     skip_objects: &'a [i32],
     repetitions: i32,
 ) -> crate::project_slice::ProjectInput<'a> {
     match mode {
-        Some((arrange, allow_rotations, align_to_y_axis)) => {
+        Some((arrange, allow_rotations, allow_multicolor_oneplate, align_to_y_axis)) => {
             crate::project_slice::ProjectInput::ReplacementCliBytes {
                 bytes,
                 arrange,
                 allow_rotations,
+                allow_multicolor_oneplate,
                 align_to_y_axis,
                 plain_load: true,
-                transforms,
                 ensure_on_bed: false,
                 skip_objects,
                 repetitions,
@@ -162,22 +161,24 @@ pub(super) fn arrange_profile_loaded(
     project: &crate::project_slice::ProjectSource<'_>,
     profile: &crate::project_slice::ProfileInput<'_>,
     preparation: &crate::options::flush_matrix::PreparationContext,
-    (
-        allow_rotations,
-        align_to_y_axis,
-        plain_cli_input,
-        bbl_family,
-        plain_model,
-        placed_without_rotations,
-    ): (bool, Option<bool>, bool, bool, bool, bool),
+    (allow_rotations, align_to_y_axis, plain_cli_input, bbl_family, placed_without_rotations): (
+        bool,
+        Option<bool>,
+        bool,
+        bool,
+        bool,
+    ),
 ) -> Result<(Project, bool), crate::SliceError> {
     let placement = profile.placement;
     let replacement_arrange = match project.input {
         crate::project_slice::ProjectInput::ReplacementCliBytes { arrange, .. } => Some(arrange),
         _ => None,
     };
-    let plain_arranger =
-        plain_cli_input && (!bbl_family || (plain_model && project.plate.is_none()));
+    // OrcaSlicer.cpp:1926,2042-2046,5687,6016-6034: non-BBL inputs reset
+    // plate_to_slice to 0 and always use the global arranger; BBL inputs use
+    // the global arranger for --slice 0 (plate == None) and single-plate
+    // arrange_cli_project_plate for --slice N (plate > 0).
+    let plain_arranger = plain_cli_input && (!bbl_family || project.plate.is_none());
     let arrange_plain = plain_arranger
         && match replacement_arrange {
             Some(crate::CliArrangeMode::Force) => true,
@@ -197,7 +198,10 @@ pub(super) fn arrange_profile_loaded(
                     .is_some_and(|plate| plate > 0 && prints_by_object(&loaded, plate))));
     let mut arranged_without_rotations = false;
     if let crate::project_slice::ProjectInput::ReplacementCliBytes {
-        allow_rotations, ..
+        allow_rotations,
+        allow_multicolor_oneplate,
+        align_to_y_axis,
+        ..
     } = project.input
         && arrange_project
         && let Some(plate) = project.plate.filter(|&plate| plate > 0)
@@ -205,7 +209,7 @@ pub(super) fn arrange_profile_loaded(
         let (arranged_project, arranged) = crate::plater::arrange_cli_project_plate(
             loaded,
             plate,
-            (allow_rotations, None, None),
+            (allow_rotations, allow_multicolor_oneplate, align_to_y_axis),
             (
                 project.input.duplicate_count(),
                 project.input.skip_objects(),
@@ -231,6 +235,7 @@ pub(super) fn arrange_profile_loaded(
                 !placement.arranged.is_empty() && !assembly.arrange_options.allow_rotations,
             )),
             crate::project::assembly::AssemblySource::Model(_)
+            | crate::project::assembly::AssemblySource::Archive(_)
                 if placement == crate::profiles::Placement::Arrange =>
             {
                 crate::plater::arrange_cli_assembly(
@@ -269,13 +274,18 @@ pub(super) fn arrange_profile_loaded(
             )
         }
         crate::project_slice::ProjectInput::ReplacementCliBytes {
-            allow_rotations: plain_rotations,
-            align_to_y_axis: plain_align,
+            allow_rotations,
+            allow_multicolor_oneplate,
+            align_to_y_axis,
             ..
         } if arrange_plain => crate::plater::arrange_cli_plain_project(
             loaded,
-            plain_rotations,
-            plain_align,
+            crate::project::assembly::AssemblyArrangeOptions {
+                allow_rotations,
+                align_to_y_axis,
+                allow_multicolor_oneplate,
+                ..crate::project::assembly::AssemblyArrangeOptions::default()
+            },
             Some((preparation, project.overrides)),
         ),
         _ => Ok((loaded, placed_without_rotations)),

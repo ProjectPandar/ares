@@ -157,24 +157,16 @@ impl Admission {
     ) -> Result<Vec<CliModel>, CliFailure> {
         let mut models = Vec::with_capacity(self.inputs.len());
         let project = self.project.take();
-        let mut inputs = self.take_inputs().into_iter();
+        let mut inputs = self.take_inputs().into_iter().enumerate();
         if let Some(model) = first_model {
             let _ = inputs.next();
             models.push(model);
-        } else if let Some(project) = project {
-            let Some(first) = inputs.next() else {
-                return Ok(models);
-            };
-            let plain = project.is_plain_3mf();
-            let filename = first.filename;
-            let project = models::take_first_project(project, &first.path, args, report, presets)?;
-            models.push(if plain {
-                CliModel::plain_from_project(project, &filename)
-            } else {
-                CliModel::Saved(Box::new(project))
-            });
+        } else if let Some((_, first)) = inputs.next() {
+            models.push(models::take_first_model(
+                project, first, args, report, presets,
+            )?);
         }
-        for input in inputs {
+        for (_, input) in inputs {
             models.push(input.into_model(report)?);
         }
         Ok(models)
@@ -212,7 +204,7 @@ pub(super) fn admit_direct(args: &mut DirectSliceArgs) -> Result<Admission, CliF
         if args.inputs[0].exists() {
             crate::direct_stl::clone_objects::reject_first_3mf(args, &report)?;
         }
-        admit_first(
+        let admitted = admit_first(
             &args.inputs,
             (
                 args.allow_newer_file,
@@ -221,7 +213,16 @@ pub(super) fn admit_direct(args: &mut DirectSliceArgs) -> Result<Admission, CliF
             ),
             Some(&report),
             Some(&mut args.diagnostics),
-        )?
+        )?;
+        if let Some(project) = admitted.project() {
+            crate::failure::reject_technology_mismatch(
+                project,
+                &args.print_overrides,
+                &args.inputs[0],
+                &report,
+            )?;
+        }
+        admitted
     } else {
         Admission::none()
     };
@@ -313,11 +314,7 @@ fn admit_first(
     let Some(first) = inputs.first() else {
         return Ok(Admission::none());
     };
-    if !first
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
-    {
+    if crate::input_extension(first).as_deref() != Some("3mf") {
         return Ok(Admission::none());
     }
     let bytes = match std::fs::read(first) {

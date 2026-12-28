@@ -12,7 +12,11 @@ pub struct CliInspectOptions<'a> {
     pub orient: Option<crate::OrientationDiagnostic<'a>>,
     pub ensure_on_bed: bool,
     pub repair: bool,
+    pub enable_timelapse: bool,
+    pub saved_refreshed: bool,
     pub preloaded: Option<Project>,
+    pub clone_objects: &'a [i32],
+    pub load_filament_ids: &'a [i32],
 }
 
 /// Loads one or more direct inputs for CLI inspection without slicing them:
@@ -85,7 +89,16 @@ pub fn load_cli_inspect_project_with_options(
                 }
             }
             Some(ext) if ext.eq_ignore_ascii_case("obj") => crate::CliModel::obj(input, filename)?,
-            _ => crate::ImportedStl::read(input, filename)?.into(),
+            _ => {
+                let mut stl = crate::ImportedStl::read(input, filename)?;
+                if let Some(&slot) = options.load_filament_ids.get(index).filter(|&&id| id > 0) {
+                    stl = stl.with_cli_filament_slot(Some(slot));
+                }
+                if let Some(&count) = options.clone_objects.get(index).filter(|&&count| count > 1) {
+                    stl = stl.with_cli_clone_count(count as u16);
+                }
+                stl.into()
+            }
         };
         models.push(model);
     }
@@ -114,6 +127,23 @@ pub fn load_cli_inspect_project_from_models(
     if models.is_empty() {
         return Err(SliceError::EmptyInput);
     }
+    let models = models
+        .into_iter()
+        .enumerate()
+        .map(|(index, model)| match model {
+            crate::CliModel::Stl(stl_model) => {
+                let mut stl = *stl_model;
+                if let Some(&slot) = options.load_filament_ids.get(index).filter(|&&id| id > 0) {
+                    stl = stl.with_cli_filament_slot(Some(slot));
+                }
+                if let Some(&count) = options.clone_objects.get(index).filter(|&&count| count > 1) {
+                    stl = stl.with_cli_clone_count(count as u16);
+                }
+                crate::CliModel::Stl(Box::new(stl))
+            }
+            model => model,
+        })
+        .collect();
     build_inspect_project(
         models,
         filenames,
@@ -136,6 +166,9 @@ fn build_inspect_project(
     let loaded_sources = options.loaded_sources;
     let merged = Project::from_cli_models(models);
     let saved_first = merged.merged_saved_first || merged.documents().bbl_family_3mf;
+    let saved_bed = saved_first
+        .then(|| merged.capture_cli_refresh_bed(&merged.documents().project_settings_raw))
+        .flatten();
     // The caller has merged the loaded presets into a saved first project.
     let mut project = if saved_first {
         merged
@@ -165,7 +198,10 @@ fn build_inspect_project(
             Ok,
         )?
     };
-    project = project.recenter_cli_once(None, false)?;
+    if project.cli_saved_bed.is_none() {
+        project.cli_saved_bed = saved_bed;
+    }
+    project = project.recenter_cli_once(None, options.enable_timelapse)?;
     crate::ProjectSettings::validate_loaded_config(
         project.settings(),
         &project.documents().project_settings_raw,

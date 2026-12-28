@@ -24,6 +24,8 @@ mod no_check_validation;
 mod parent;
 #[path = "cli_debug_logfile/retained_write_stage.rs"]
 mod retained_write_stage;
+#[path = "cli_debug_logfile/route_messages.rs"]
+mod route_messages;
 #[path = "cli_debug_logfile/saved_template.rs"]
 mod saved_template;
 #[path = "cli_debug_logfile/saved_validation.rs"]

@@ -7,6 +7,7 @@ use std::{fs, path::Path};
 use serde::Serialize;
 
 /// One entry of `sliced_info.warnings` (`cli_record_warning`, `OrcaSlicer.cpp:505-518`).
+#[derive(Clone)]
 pub(super) enum CliWarning {
     /// `cli_report_config_substitutions` (`:520-534`): a value the 3MF load replaced.
     ConfigValueSubstituted {

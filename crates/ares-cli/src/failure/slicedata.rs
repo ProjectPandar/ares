@@ -2,48 +2,77 @@ use ares_core::SlicedPlate;
 
 use super::CliFailure;
 
-#[cfg(target_os = "linux")]
-fn completed_entries(
-    plate: u32,
-    report: &SlicedPlate,
-    completed: &[(u32, SlicedPlate)],
-) -> Vec<crate::result_json::SlicedPlateEntry> {
-    if completed.is_empty() {
-        return vec![crate::result_json::SlicedPlateEntry::from_plate(
-            plate, report,
-        )];
-    }
-    completed
-        .iter()
-        .map(|(id, plate)| crate::result_json::SlicedPlateEntry::from_plate(*id, plate))
-        .collect()
+/// What a successful slice action produced, kept in memory for later
+/// `--load-slicedata`/`--export-slicedata` conflict failures instead of
+/// parsing result.json back from disk.
+#[derive(Default)]
+pub(crate) struct SliceOutcome {
+    pub(crate) completed: Vec<(u32, SlicedPlate)>,
+    #[cfg(target_os = "linux")]
+    pub(crate) warnings: Vec<crate::result_json::CliWarning>,
+    pub(crate) layer_height: f64,
+    pub(crate) wall_loops: i32,
+    pub(crate) sparse_infill_density: f64,
+    pub(crate) upward_machines: Vec<String>,
+    pub(crate) downward_machines: Vec<String>,
 }
 
-#[cfg(target_os = "linux")]
-fn completed_warnings(
-    plate: u32,
-    report: &SlicedPlate,
-    completed: &[(u32, SlicedPlate)],
-) -> Vec<crate::result_json::CliWarning> {
-    if completed.is_empty() {
-        return crate::result_json::slicing_warnings(plate, report.warnings.clone()).collect();
+impl SliceOutcome {
+    #[cfg(target_os = "linux")]
+    pub(crate) fn new(
+        completed: Vec<(u32, SlicedPlate)>,
+        warnings: Vec<crate::result_json::CliWarning>,
+        upward_machines: Vec<String>,
+        downward_machines: Vec<String>,
+    ) -> Self {
+        let (layer_height, wall_loops, sparse_infill_density) =
+            completed.last().map_or((0.0, 0, 0.0), |(_, plate)| {
+                (
+                    plate.layer_height,
+                    plate.wall_loops,
+                    plate.sparse_infill_density,
+                )
+            });
+        Self {
+            completed,
+            warnings,
+            layer_height,
+            wall_loops,
+            sparse_infill_density,
+            upward_machines,
+            downward_machines,
+        }
     }
-    let mut warnings = Vec::new();
-    for (id, plate) in completed {
-        warnings.extend(crate::result_json::slicing_warnings(
-            *id,
-            plate.warnings.clone(),
-        ));
+
+    #[cfg(not(target_os = "linux"))]
+    pub(crate) fn new(
+        completed: Vec<(u32, SlicedPlate)>,
+        upward_machines: Vec<String>,
+        downward_machines: Vec<String>,
+    ) -> Self {
+        let (layer_height, wall_loops, sparse_infill_density) =
+            completed.last().map_or((0.0, 0, 0.0), |(_, plate)| {
+                (
+                    plate.layer_height,
+                    plate.wall_loops,
+                    plate.sparse_infill_density,
+                )
+            });
+        Self {
+            completed,
+            layer_height,
+            wall_loops,
+            sparse_infill_density,
+            upward_machines,
+            downward_machines,
+        }
     }
-    warnings
 }
 
 impl CliFailure {
     pub(crate) fn slicedata_conflict_after_slice(
         #[cfg(target_os = "linux")] output: &std::path::Path,
-        plate: u32,
-        report: &SlicedPlate,
-        completed: Vec<(u32, SlicedPlate)>,
+        outcome: &SliceOutcome,
     ) -> Self {
         let failure = Self::invalid_parameters(
             #[cfg(target_os = "linux")]
@@ -54,18 +83,33 @@ impl CliFailure {
         let mut failure = failure;
         #[cfg(target_os = "linux")]
         if let Self::Family(family) = &mut failure {
-            family.layer_height = report.layer_height;
-            family.wall_loops = report.wall_loops;
-            family.sparse_infill_density = report.sparse_infill_density;
-            family
-                .completed
-                .extend(completed_entries(plate, report, &completed));
-            family
-                .warnings
-                .extend(completed_warnings(plate, report, &completed));
+            family.layer_height = outcome.layer_height;
+            family.wall_loops = outcome.wall_loops;
+            family.sparse_infill_density = outcome.sparse_infill_density;
+            family.upward_machines = outcome.upward_machines.clone();
+            family.downward_machines = outcome.downward_machines.clone();
+            family.completed.extend(
+                outcome.completed.iter().map(|(id, plate)| {
+                    crate::result_json::SlicedPlateEntry::from_plate(*id, plate)
+                }),
+            );
+            family.warnings.extend(outcome.warnings.clone());
+            for (id, plate) in &outcome.completed {
+                family.warnings.extend(crate::result_json::slicing_warnings(
+                    *id,
+                    plate.warnings.clone(),
+                ));
+            }
         }
         #[cfg(not(target_os = "linux"))]
-        let _ = (plate, report, completed);
+        let _ = (
+            &outcome.completed,
+            outcome.layer_height,
+            outcome.wall_loops,
+            outcome.sparse_infill_density,
+            &outcome.upward_machines,
+            &outcome.downward_machines,
+        );
         failure
     }
 }

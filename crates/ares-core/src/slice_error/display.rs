@@ -17,6 +17,8 @@ impl fmt::Display for SliceError {
             Self::ColoredObjFilamentColourOverride => {
                 f.write_str("filament_colour should not be set when loading colored obj")
             }
+            Self::InvalidScaleRatio(ratio) => write!(f, "invalid scale ratio {ratio}"),
+            Self::InvalidRotationAngle(degrees) => write!(f, "invalid rotation angle {degrees}"),
             Self::GroundFacePointMiss => f.write_str(
                 "Invalid parameters: no face of any object contains the requested point",
             ),
@@ -75,7 +77,6 @@ impl fmt::Display for SliceError {
                 f,
                 "filament_is_support's count {support_count} not equal to filament_colour's size {palette_count}"
             ),
-            Self::InvalidScaleRatio(ratio) => write!(f, "invalid scale ratio {ratio}"),
             Self::InvalidPrinterTechnology => f.write_str("invalid printer_technology"),
             Self::PostProcessNotSupported => {
                 f.write_str("post_process is not supported under CLI.")

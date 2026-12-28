@@ -91,12 +91,6 @@ impl Action {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum ConflictTiming {
-    BeforeSlice,
-    AfterSlice,
-}
-
 #[derive(Clone, Default)]
 pub(crate) struct ActionOrder {
     positions: [Option<usize>; Action::ALL.len()],
@@ -182,37 +176,6 @@ impl ActionOrder {
         };
         self.position(Action::Slice)
             .is_none_or(|slice| position < slice)
-    }
-
-    pub(crate) fn help_between_info_and_slice(&self) -> bool {
-        let Some(help) = self.position(Action::Help) else {
-            return false;
-        };
-        let info_before = self.position(Action::Info).is_some_and(|info| info < help);
-        let slice_after = self
-            .position(Action::Slice)
-            .is_some_and(|slice| help < slice);
-        info_before && slice_after
-    }
-
-    pub(crate) fn slicedata_conflict(&self, repetitions: bool) -> Option<ConflictTiming> {
-        let load = self.position(Action::LoadSlicedata);
-        let export = self.position(Action::ExportSlicedata);
-        let position = match (load, export) {
-            (Some(load), Some(export)) => {
-                if repetitions && load < export {
-                    load
-                } else {
-                    load.max(export)
-                }
-            }
-            (Some(load), None) if repetitions => load,
-            _ => return None,
-        };
-        Some(match self.position(Action::Slice) {
-            Some(slice) if slice < position => ConflictTiming::AfterSlice,
-            _ => ConflictTiming::BeforeSlice,
-        })
     }
 }
 

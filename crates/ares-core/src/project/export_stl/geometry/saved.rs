@@ -1,7 +1,7 @@
 use crate::project::ProjectVolumeType;
 
 use super::super::{SavedStlExportOptions, invalid};
-use super::{Face, Mesh, SliceError, StlUnit, Vertex, leaf_name, unsupported};
+use super::{Face, Mesh, SliceError, Vertex, leaf_name, unsupported};
 use crate::project::{ArchiveLimits, ProjectArchive};
 
 const MODEL_SETTINGS: &str = "Metadata/model_settings.config";
@@ -30,15 +30,9 @@ pub(crate) fn is_empty_saved_project(input: &[u8], filename: &str) -> bool {
 pub(super) fn saved_project(
     input: &[u8],
     filename: &str,
-    unit: Option<StlUnit>,
     repair: bool,
     presets: Option<&crate::LoadSettingsRequest<'_>>,
 ) -> Result<Vec<Mesh>, SliceError> {
-    if unit.is_some() {
-        return Err(unsupported(
-            "saved STL export does not support unit conversion",
-        ));
-    }
     saved_export(
         input,
         presets,
@@ -47,6 +41,7 @@ pub(super) fn saved_project(
             repair,
             ..SavedStlExportOptions::default()
         },
+        &[],
     )
 }
 
@@ -55,17 +50,19 @@ pub(crate) fn saved_export(
     presets: Option<&crate::LoadSettingsRequest<'_>>,
     input_path: &str,
     options: SavedStlExportOptions<'_>,
+    transforms: &[crate::CliSavedProjectTransform],
 ) -> Result<Vec<Mesh>, SliceError> {
-    let project = load_project(input, presets, input_path)?;
-    saved_export_from_project(project, input_path, options)
+    let project = load_project(input, presets, input_path, options.enable_timelapse)?;
+    saved_export_from_project(project, input_path, options, transforms)
 }
 
 pub(crate) fn saved_export_from_project(
     mut project: crate::Project,
     input_path: &str,
     options: SavedStlExportOptions<'_>,
+    transforms: &[crate::CliSavedProjectTransform],
 ) -> Result<Vec<Mesh>, SliceError> {
-    project = project.recenter_cli_once(None, false)?;
+    project = project.recenter_cli_once(None, options.enable_timelapse)?;
     if project.objects().is_empty() {
         return Err(invalid(EMPTY_MESSAGE));
     }
@@ -77,11 +74,7 @@ pub(crate) fn saved_export_from_project(
     project
         .settings()
         .validate_loaded_config(&project.documents().project_settings_raw, true)?;
-    // OrcaSlicer.cpp applies convert_unit before repair, orient and arrange.
-    if options.convert_unit {
-        project
-            .apply_cli_saved_transforms(None, &[crate::CliSavedProjectTransform::ConvertUnit])?;
-    }
+    project.apply_cli_transforms(transforms)?;
     if options.repair {
         project.repair_volumes()?;
     }
@@ -102,6 +95,9 @@ pub(crate) fn saved_export_from_project(
             Some((&preparation, &overrides)),
         )?;
     }
+    if options.ensure_on_bed {
+        project.ensure_import_objects_on_bed();
+    }
     saved_meshes(&project, input_path)
 }
 
@@ -109,6 +105,7 @@ fn load_project(
     input: &[u8],
     presets: Option<&crate::LoadSettingsRequest<'_>>,
     filename: &str,
+    enable_timelapse: bool,
 ) -> Result<crate::Project, SliceError> {
     if let Some(presets) = presets {
         // Preset replacement translates instances to the new bed before export.
@@ -119,10 +116,10 @@ fn load_project(
             return Err(invalid(EMPTY_MESSAGE));
         }
         crate::profiles::project_for_3mf_export(
-            (input, presets, &crate::ConfigOverrides::default()),
+            (input, presets, presets.overrides),
             Box::new(loaded),
             None,
-            (None, false),
+            (None, false, enable_timelapse),
         )
         .map(|(project, _)| project)
     } else {
@@ -135,7 +132,10 @@ fn load_project(
     }
 }
 
-fn saved_meshes(project: &crate::Project, input_path: &str) -> Result<Vec<Mesh>, SliceError> {
+pub(crate) fn saved_meshes(
+    project: &crate::Project,
+    input_path: &str,
+) -> Result<Vec<Mesh>, SliceError> {
     let mut meshes = Vec::with_capacity(project.objects().len());
     for object in project.objects() {
         let name = object.name().to_owned();
@@ -158,9 +158,61 @@ fn saved_meshes(project: &crate::Project, input_path: &str) -> Result<Vec<Mesh>,
             faces,
             center: [0.0; 3],
             offset: [0.0; 3],
-            unit_converted: false,
             plain_instances: Vec::new(),
             format: None,
+            input_file: input_path.to_owned(),
+            from_saved_project: true,
+            bbl_family: false,
+            settings_parse_error: None,
+        });
+    }
+    Ok(meshes)
+}
+
+pub(crate) fn saved_arranged_meshes(
+    project: &crate::Project,
+    input_path: &str,
+) -> Result<Vec<Mesh>, SliceError> {
+    let mut meshes = Vec::with_capacity(project.objects().len());
+    for object in project.objects() {
+        let name = object.name().to_owned();
+        if !name.is_empty() && !leaf_name(&name) {
+            return Err(unsupported("saved STL export requires a named object"));
+        }
+        let volume = object
+            .volumes()
+            .iter()
+            .find(|volume| {
+                volume.volume_type() == ProjectVolumeType::ModelPart
+                    && volume.precise_seam().is_none()
+            })
+            .ok_or_else(|| invalid("empty saved STL export mesh"))?;
+        let vertices: Vec<Vertex> = volume
+            .mesh()
+            .vertices()
+            .iter()
+            .map(|point| [point.x as f32, point.y as f32, point.z as f32])
+            .collect();
+        let faces: Vec<Face> = volume
+            .mesh()
+            .triangles()
+            .iter()
+            .map(|triangle| triangle.map(|index| index as usize))
+            .collect();
+        if vertices.is_empty() || faces.is_empty() {
+            return Err(invalid("empty saved STL export mesh"));
+        }
+        meshes.push(Mesh {
+            name,
+            vertices,
+            faces,
+            center: [0.0; 3],
+            offset: [0.0; 3],
+            plain_instances: Vec::new(),
+            format: Some(crate::project::export_stl::geometry::FormatMesh {
+                volume: volume.transform(),
+                instances: Vec::new(),
+            }),
             input_file: input_path.to_owned(),
             from_saved_project: true,
             bbl_family: false,
@@ -199,7 +251,6 @@ fn append_volume(
         faces: part_faces,
         center: [0.0; 3],
         offset: [0.0; 3],
-        unit_converted: false,
         plain_instances: Vec::new(),
         format: None,
         input_file: String::new(),

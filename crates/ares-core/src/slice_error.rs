@@ -38,6 +38,11 @@ pub enum SliceError {
     /// `bbs_3mf.cpp:2067-2069,2846` legacy `print_setting_N.config` INI parse
     /// or value failure (`Config.cpp:1175-1191`); Native returns CLI_DATA_FILE_ERROR.
     EmbeddedPresetIni(String),
+    /// `OrcaSlicer.cpp:5142-5148`: scale ratio after the f32 narrowing is non-finite or <= 0.
+    InvalidScaleRatio(f32),
+    /// A rotation angle that overflows to a non-finite radian value.
+    InvalidRotationAngle(f64),
+
     /// STL import repair vertex-fan walk cycled without returning (`admesh/connect.cpp:340-407`).
     StlRepairCycle,
     /// A repaired STL mesh retains a non-finite coordinate; downstream geometry is undefined (`stlinit.cpp:297-308`, ARD-0120).
@@ -81,8 +86,6 @@ pub enum SliceError {
         support_count: usize,
         palette_count: usize,
     },
-    /// A `--scale` factor that is not positive (`OrcaSlicer.cpp:5143-5149`).
-    InvalidScaleRatio(f32),
     /// Resolved non-FFF technology (`OrcaSlicer.cpp:3619,3627-3633`).
     InvalidPrinterTechnology,
     /// `CLI_POSTPROCESS_NOT_SUPPORTED` (`Utils.hpp:44`): a 3MF whose
