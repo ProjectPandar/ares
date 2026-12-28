@@ -12,8 +12,7 @@ pub(crate) use self::statics::{
     align_ceil, auto_brim_by_height, limit_depth_by_height, nozzle_change_perimeter_width,
 };
 use crate::geometry::{
-    ExPolygon, FillRule, Point, Polygon, convex_hull, difference_ex_polygons, point_in_polygon,
-    union_ex,
+    ExPolygon, FillRule, Point, Polygon, convex_hull, difference_ex_polygons, union_ex,
 };
 
 /// `EPSILON` (`libslic3r.h`).
@@ -191,15 +190,6 @@ fn to_lines(shape: &ExPolygon) -> Vec<(Point, Point)> {
         .collect()
 }
 
-/// `ExPolygon::contains(point)`: inside or on the contour, not strictly inside a hole.
-fn expolygon_contains(shape: &ExPolygon, point: Point) -> bool {
-    point_in_polygon(point, shape.contour().points()) != 0
-        && shape
-            .holes()
-            .iter()
-            .all(|hole| point_in_polygon(point, hole.points()) != 1)
-}
-
 /// `nearest_clear_wipe_tower_anchor` (`:247-285`): the anchor in `anchor_bounds` nearest
 /// `target` that puts `footprint` on no obstacle.
 pub(crate) fn nearest_clear_anchor(
@@ -241,7 +231,7 @@ pub(crate) fn nearest_clear_anchor(
     let mut nearest = None;
     let mut nearest_distance = f64::MAX;
     for region in &clear {
-        if expolygon_contains(region, target) {
+        if region.contains(&target) {
             return Some(target);
         }
         for edge in to_lines(region) {

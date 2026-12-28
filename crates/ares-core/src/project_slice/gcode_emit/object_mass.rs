@@ -65,10 +65,7 @@ impl Layer<'_> {
             if !bounds.contains(point) {
                 continue;
             }
-            if !crowded
-                || slice.contour().contains(&point)
-                    && !slice.holes().iter().any(|hole| hole.contains(&point))
-            {
+            if !crowded || slice.contains(&point) {
                 return (true, 0.0);
             }
             let gap = slice

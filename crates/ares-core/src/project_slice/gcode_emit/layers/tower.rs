@@ -16,7 +16,7 @@ pub(super) struct Input<'a, 'b> {
     pub(super) builder: &'a mut EntryBuilder<'b>,
     pub(super) support: Option<&'a InstalledSupportLayer>,
     pub(super) chunk_slices: &'a std::rc::Rc<[ExPolygon]>,
-    pub(super) spacing: f64,
+    pub(super) spacing: f32,
 }
 
 pub(super) fn emit(
