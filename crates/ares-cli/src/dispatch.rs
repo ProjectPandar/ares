@@ -356,7 +356,7 @@ pub(super) async fn run(
     crate::assembly::check_direct_list_conflict(&mut direct, &report)?;
     direct.diagnostics.startup_version();
     let pipe = crate::progress_pipe::ProgressPipe::start_project(&direct);
-    *admission = crate::first_3mf::admit_direct(&mut direct)?;
+    *admission = crate::first_3mf::admit_direct(&mut direct, warnings)?;
     admission.record_warnings(&report, warnings);
     let overrides = if admission.project().is_some()
         && (direct.load_settings.is_some() || direct.load_filaments.is_some())

@@ -20,6 +20,7 @@ use models::{input_name, is_unopenable_3mf, log_loaded_diagnostics, read_input, 
 pub(super) struct Admission {
     project: Option<CliPresetProject>,
     inputs: Vec<LoadedInput>,
+    first_recorded: bool,
 }
 
 impl Admission {
@@ -27,6 +28,7 @@ impl Admission {
         Self {
             project: None,
             inputs: Vec::new(),
+            first_recorded: false,
         }
     }
 
@@ -51,7 +53,8 @@ impl Admission {
     /// `OrcaSlicer.cpp:1724-1998`: report every admitted positional 3MF's load
     /// substitutions in argument order before presets or actions run.
     pub(super) fn record_warnings(&self, report: &Path, warnings: &mut crate::PositionalWarnings) {
-        for (index, input) in self.inputs.iter().enumerate() {
+        let skipped = usize::from(self.first_recorded);
+        for (index, input) in self.inputs.iter().enumerate().skip(skipped) {
             let substitutions = if index == 0 {
                 self.project
                     .as_ref()
@@ -186,7 +189,10 @@ impl Admission {
 /// normative post_process are checked before the `inherits_group` warning,
 /// and the mixed-slot gate runs after the later inputs are loaded and before
 /// any transform, action or plate pick.
-pub(super) fn admit_direct(args: &mut DirectSliceArgs) -> Result<Admission, CliFailure> {
+pub(super) fn admit_direct(
+    args: &mut DirectSliceArgs,
+    warnings: &mut crate::PositionalWarnings,
+) -> Result<Admission, CliFailure> {
     let report = args
         .outputdir
         .as_deref()
@@ -226,6 +232,10 @@ pub(super) fn admit_direct(args: &mut DirectSliceArgs) -> Result<Admission, CliF
     } else {
         Admission::none()
     };
+    if let Some(project) = admission.project() {
+        warnings.record(&args.inputs[0], &report, project.substitutions());
+        admission.first_recorded = true;
+    }
     let selection = args
         .selection
         .and_then(|selection| u32::try_from(selection).ok());
@@ -387,5 +397,6 @@ fn admit_first(
     Ok(Admission {
         project: Some(project),
         inputs: Vec::new(),
+        first_recorded: false,
     })
 }
