@@ -68,7 +68,9 @@ fn append_generated(
 ) -> Result<bool, SliceError> {
     let has_labels = state.layer_object_labels.is_some();
     if let Some(labels) = &state.layer_object_labels {
-        labels.append_start(output, context.layer.index + 1);
+        labels
+            .append_start(output, context.layer.index + 1)
+            .map_err(|error| super::slicing_error(context.traversal, error.message().into()))?;
     }
     let generated = append(output, state, context, skip_pos_pick)?;
     if let Some(last_z) = generated {

@@ -120,6 +120,16 @@ fn compare(count: usize, project: bool, unwritable: bool) {
     if let Some(expected) = expected {
         let actual = statistics(&ares, concat!("Ares ", env!("CARGO_PKG_VERSION")));
         assert!(actual == expected, "complete statistics differ at {root:?}");
+        let native_order = feature_key_orders(&native);
+        let ares_order = feature_key_orders(&ares);
+        assert!(
+            native_order.len() > 1 && native_order[0].len() > 2,
+            "expected multi-feature summary and layers at {root:?}"
+        );
+        assert_eq!(
+            ares_order, native_order,
+            "statistics feature key order differs from Native ExtrusionRole order at {root:?}"
+        );
         let (control, status) = run(cli, "ares-no-statistics", false);
         assert_eq!(status, Some(0), "{root:?}");
         assert!(
@@ -151,4 +161,49 @@ fn statistics(dir: &Path, identity: &str) -> Value {
     assert_eq!(value["generator"], identity, "{dir:?}");
     value.as_object_mut().unwrap().remove("generator");
     value
+}
+
+struct OrderedKeys(Vec<String>);
+
+struct KeysVisitor;
+
+impl<'de> serde::de::Visitor<'de> for KeysVisitor {
+    type Value = OrderedKeys;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("a JSON object")
+    }
+
+    fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+        let mut keys = Vec::new();
+        while let Some((key, _)) = map.next_entry::<String, serde::de::IgnoredAny>()? {
+            keys.push(key);
+        }
+        Ok(OrderedKeys(keys))
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for OrderedKeys {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_map(KeysVisitor)
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct StatsOrder {
+    summary: FeaturesHolder,
+    layers: Vec<FeaturesHolder>,
+}
+
+#[derive(serde::Deserialize)]
+struct FeaturesHolder {
+    features: OrderedKeys,
+}
+
+fn feature_key_orders(dir: &Path) -> Vec<Vec<String>> {
+    let parsed: StatsOrder =
+        serde_json::from_slice(&fs::read(dir.join("plate_1.statistics.json")).unwrap()).unwrap();
+    std::iter::once(parsed.summary.features.0)
+        .chain(parsed.layers.into_iter().map(|layer| layer.features.0))
+        .collect()
 }
