@@ -254,6 +254,8 @@ pub(super) fn append<'a>(
         },
         (!belt_prologue, layer_tools.has_wipe_tower),
     )?;
+    let upstream_layer_index = state.layer_chunk_index + 1;
+    super::super::calibration::append_layer(output, state, traversal, upstream_layer_index);
 
     // The BBL first-layer-inspection scan (`GCode.cpp:4780-4790`) opens
     // between the layer-change gcode and the acceleration reset, so it

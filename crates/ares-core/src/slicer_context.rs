@@ -7,6 +7,7 @@ mod rng;
 mod status;
 mod tree_support;
 mod validation;
+use crate::CalibParams;
 use crate::{GroundFace, SliceError, ThumbnailData, plugin::PluginSliceSession};
 pub use cli_arrange::CliArrangeMode;
 pub(crate) use cli_arrange::CliLoadPlacement;
@@ -103,6 +104,8 @@ pub struct SlicerContext<'a> {
     skip_modified_gcodes: bool,
     allow_mix_temp: bool,
     model_metadata: &'a [(String, String)],
+    /// `Print::set_calib_params` (`Print.cpp:661-663`): execution-local, never saved.
+    pub(crate) calibration: Option<CalibParams>,
 }
 
 impl<'a> SlicerContext<'a> {
@@ -154,6 +157,7 @@ impl<'a> SlicerContext<'a> {
             skip_modified_gcodes: false,
             allow_mix_temp: false,
             model_metadata: &[],
+            calibration: None,
         }
     }
 

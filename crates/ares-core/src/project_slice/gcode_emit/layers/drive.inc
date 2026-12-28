@@ -1,14 +1,10 @@
     while phase_index < phases.len() {
         let merged: &[(f64, schedule::LayerToPrint)] = phases[phase_index].merged;
         let phase = &phases[phase_index];
-        if by_object && active_phase != Some(phase_index) {
-            state.current_object = Some(phase.object); state.printed_objects.push(phase.object); active_phase = Some(phase_index);
-        }
+        if by_object && active_phase != Some(phase_index) { state.current_object = Some(phase.object); state.printed_objects.push(phase.object); active_phase = Some(phase_index); }
         state.layer_object_labels = None;
         let tool_ordering: &super::tool_ordering::ToolOrdering = phases[phase_index].tool_ordering;
-        if by_object && group_start == 0 {
-            state.most_used_extruder = tool_ordering.most_used_extruder(traversal);
-        }
+        if by_object && group_start == 0 { state.most_used_extruder = tool_ordering.most_used_extruder(traversal); }
         if group_start >= merged.len() {
             phase_index += 1; group_start = 0; status_layer = 0;
             if let Some(phase) = phases.get(phase_index) {
@@ -44,8 +40,7 @@
             continue;
         }
         let group_z = merged[group_start].0;
-        let mut group_end = group_start;
-        while group_end < merged.len() && merged[group_end].0 == group_z { group_end += 1; }
+        let mut group_end = group_start; while group_end < merged.len() && merged[group_end].0 == group_z { group_end += 1; }
         let mut entries: Vec<schedule::LayerToPrint> = merged[group_start..group_end]
             .iter()
             .map(|&(_, entry)| entry)
@@ -179,7 +174,7 @@
         }
         // GCode.cpp:5139-5144 unions the actual filament instance lists.
         // Build membership before the existing tracked layer-start insertion.
-        if state.tags.is_bbl() {
+        if state.tags.is_bbl() && !super::calibration::is_active(traversal) {
             state.layer_object_labels = label_inventory.layer(
                 by_tool
                     .iter()
