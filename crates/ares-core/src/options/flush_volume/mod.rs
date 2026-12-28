@@ -43,8 +43,10 @@ pub(super) fn calculate(minimum: i32, dataset: i32, from: [u8; 4], to: [u8; 4]) 
     } else {
         geometric_volume(from, to)
     } as f32;
-    let from_lumi = luminance(from.map(|x| f32::from(x) / 255.0));
-    let to_lumi = luminance(to.map(|x| f32::from(x) / 255.0));
+    // FlushVolCalc.cpp:122-127 passes raw u8 channels (0..255) into
+    // get_luminance before comparing against 180/255 and 75/255.
+    let from_lumi = luminance(from.map(f32::from));
+    let to_lumi = luminance(to.map(f32::from));
     if dataset != 0 && from_lumi > 180.0 / 255.0 && to_lumi < 75.0 / 255.0 {
         volume = (f64::from(volume) * 1.3) as f32;
     }

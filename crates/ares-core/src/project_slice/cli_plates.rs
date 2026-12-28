@@ -336,7 +336,7 @@ fn prepare_plates(
         .map(|plate| {
             progress(plate, None);
             let state = state::apply_plate(
-                project.plate_view(plate, loaded.plate.is_some())?,
+                project.cli_plate_view(plate, loaded.plate.is_some())?,
                 (
                     selected_printer,
                     super::slicedata::load::SliceDataAccess::none(),

@@ -34,6 +34,11 @@ plain_defaults_case!(
     "three-mf-geometry-import",
     "other-absent.3mf"
 );
+plain_defaults_case!(
+    unsliced_plain_defaults_plain_extruder2_matches_native,
+    "two-loaded-filament-arrange",
+    "plain-extruder2.3mf"
+);
 
 fn compare_plain_defaults(dir_name: &str, file: &str) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {

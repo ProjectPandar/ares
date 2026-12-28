@@ -201,7 +201,7 @@ fn own_print_sequence(
 }
 
 /// `bed_type_to_gcode_string` (`PrintConfig.hpp:702-730`).
-fn json_bed_type(bed_type: crate::ProjectBedType) -> &'static str {
+pub(crate) fn json_bed_type(bed_type: crate::ProjectBedType) -> &'static str {
     match bed_type {
         crate::ProjectBedType::SupertackPlate => "supertack_plate",
         crate::ProjectBedType::CoolPlate => "cool_plate",
