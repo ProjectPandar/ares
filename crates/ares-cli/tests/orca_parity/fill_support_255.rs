@@ -106,3 +106,15 @@ fn build_plate_only_support_trims_normal_enforcers() {
         "support-enforcer-buildplate-only-",
     );
 }
+
+#[test]
+fn organic_tree_support_keeps_first_layer_roof_tips() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    compare_fixture(
+        &runner,
+        "tests/parity/organic-first-layer-roof-tips/witness.3mf",
+        "organic-first-layer-roof-tips-",
+    );
+}
