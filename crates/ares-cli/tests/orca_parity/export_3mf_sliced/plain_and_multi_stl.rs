@@ -1,4 +1,10 @@
-use std::{fs, path::Path};
+use std::{
+    fs,
+    io::{Cursor, Read, Write},
+    path::Path,
+};
+
+use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use super::super::super::direct_stl_slice::{inventory, normalized_gcode, normalized_report};
 use super::super::{GCODE, OrcaRunner, compare_sliced_archives, invoke, read_members};
@@ -184,6 +190,43 @@ fn run_failure(
         result_comparison_bytes(&fs::read(ares.join("out/result.json")).unwrap()),
         "failure report differs at {}",
         root.display()
+    );
+}
+
+fn root_model_with_settings_3mf() -> Vec<u8> {
+    let bytes = fs::read(repo_root().join("tests/parity/convert-unit-inputs/tiny.3mf")).unwrap();
+    let mut source = ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut out = ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..source.len() {
+        let mut entry = source.by_index(index).unwrap();
+        let name = entry.name().to_owned();
+        let mut body = Vec::new();
+        entry.read_to_end(&mut body).unwrap();
+        out.start_file(name, SimpleFileOptions::default()).unwrap();
+        out.write_all(&body).unwrap();
+    }
+    out.start_file(
+        "Metadata/model_settings.config",
+        SimpleFileOptions::default(),
+    )
+    .unwrap();
+    out.write_all(
+        br#"<config><object id="1"><metadata key="name" value="tiny"/></object></config>"#,
+    )
+    .unwrap();
+    out.finish().unwrap().into_inner()
+}
+
+#[test]
+fn bbl_plain_3mf_with_model_settings_slice_zero_matches_native() {
+    run_success(
+        |dir| {
+            fs::write(dir.join("tiny.3mf"), root_model_with_settings_3mf()).unwrap();
+        },
+        &["--slice", "0"],
+        &["tiny.3mf"],
+        true,
+        0,
     );
 }
 
