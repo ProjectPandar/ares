@@ -6,6 +6,7 @@ pub mod bed_exclusion;
 mod config_export;
 pub(crate) mod flush_matrix;
 mod flush_volume;
+pub(crate) mod nozzle_types;
 pub(crate) use config_export::{
     ConfigValueError, collect_config_entries, collect_config_entries_tolerant,
     collect_option_entries, config_block_with_compat_temperatures, escape_scalar_string,

@@ -373,8 +373,9 @@ pub(super) async fn run(
         && !direct.assemble
         && direct.load_assemble_list.is_none()
         && !direct.project_actions.downward_check
+        && !crate::args::display_available()
     {
-        eprintln!("Neither DISPLAY nor WAYLAND_DISPLAY set, GUI mode not available.\n");
+        eprintln!("Neither DISPLAY nor a Wayland socket found, GUI mode not available.\n");
         crate::args::print_help();
         std::process::exit(1);
     }

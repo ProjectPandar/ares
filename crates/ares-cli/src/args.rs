@@ -22,7 +22,7 @@ pub(crate) use cli_int_lists::{parse_cli_bool, parse_cli_float, parse_cli_int};
 pub(crate) use int_map::CliIntMap;
 pub(crate) use project_actions::ProjectActionArgs;
 pub(crate) use slice_args::SliceArgs;
-pub(crate) use support::path_parser;
+pub(crate) use support::{display_available, path_parser};
 
 pub(crate) fn parse() -> Cli {
     let command = print_options::command();
@@ -116,6 +116,13 @@ pub(crate) fn parse() -> Cli {
         preset_lists::resolve(&mut cli.direct, &matches);
     }
     cli.direct.print_overrides = print_options::resolve(&cli, &matches);
+    let preset_bundle_available = cli.direct.datadir.as_deref().map_or_else(
+        || std::path::Path::new("system").is_dir(),
+        |dir| dir.join("system").is_dir(),
+    );
+    cli.direct
+        .print_overrides
+        .set_preset_bundle_available(preset_bundle_available);
     saved_transform::resolve_route(&mut cli, &matches);
     crate::direct_stl::clone_objects::resolve_route(&cli.direct);
     crate::direct_stl::filament_ids::resolve_route(&cli.direct);

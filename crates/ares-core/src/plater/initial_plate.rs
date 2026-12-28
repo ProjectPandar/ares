@@ -42,6 +42,7 @@ pub(crate) fn reload_plate_membership_with_grid(
     project: Project,
     size: (i32, i32),
     height: i32,
+    shape: crate::project::plate_bounds::Shape,
 ) -> Project {
     if project.plates().is_empty() {
         return initialize_slice_plates(project);
@@ -51,6 +52,7 @@ pub(crate) fn reload_plate_membership_with_grid(
         project,
         size,
         height,
+        shape,
     ))
 }
 
