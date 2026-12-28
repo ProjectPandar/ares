@@ -1,11 +1,15 @@
 //! bbs_3mf.cpp:3582-3593,4142-4160: metadata may surround structural children.
 
+use std::collections::HashSet;
+
 use serde::{
     Deserialize, Deserializer,
-    de::{Error as _, IgnoredAny},
+    de::{Error, IgnoredAny},
 };
 
-use super::{Build, BuildTransform, ModelDocument, ModelMetadata, ModelUnit, Resources};
+use super::{
+    Build, BuildTransform, ModelDocument, ModelMetadata, ModelObject, ModelUnit, Resources,
+};
 
 #[derive(Deserialize)]
 #[serde(bound(deserialize = "B: Deserialize<'de>"))]
@@ -19,6 +23,7 @@ struct DocumentWire<B> {
 }
 
 #[derive(Deserialize)]
+#[serde(bound(deserialize = "B: Deserialize<'de>"))]
 enum DocumentChild<B> {
     #[serde(rename = "metadata")]
     Metadata(ModelMetadata),
@@ -30,27 +35,87 @@ enum DocumentChild<B> {
     Other,
 }
 
-fn read_document<'de, D, B>(deserializer: D) -> Result<ModelDocument<Option<B>>, D::Error>
+trait MergeBuild {
+    fn merge(&mut self, other: Self);
+
+    fn collect_metadata(&self, _metadata: &mut Vec<ModelMetadata>) {}
+
+    /// First item whose object is not among the objects read before it
+    /// (`_create_object_instance`, bbs_3mf.cpp:4361-4392).
+    fn unknown_object(&self, _objects: &[ModelObject]) -> Option<u32> {
+        None
+    }
+}
+
+fn collect_groups<'a>(
+    groups: impl IntoIterator<Item = &'a super::MetadataGroup>,
+    metadata: &mut Vec<ModelMetadata>,
+) {
+    for group in groups {
+        metadata.extend(group.metadata.iter().cloned());
+    }
+}
+
+impl<T: BuildTransform> MergeBuild for Build<T> {
+    fn merge(&mut self, other: Self) {
+        self.items.extend(other.items);
+    }
+
+    fn collect_metadata(&self, metadata: &mut Vec<ModelMetadata>) {
+        collect_groups(
+            self.items.iter().flat_map(|item| &item.metadata_groups),
+            metadata,
+        );
+    }
+
+    fn unknown_object(&self, objects: &[ModelObject]) -> Option<u32> {
+        let known: HashSet<u32> = objects.iter().map(|object| object.id).collect();
+        self.items
+            .iter()
+            .filter(|item| item.path.is_none())
+            .map(|item| item.object_id)
+            .find(|id| !known.contains(id))
+    }
+}
+
+impl MergeBuild for Option<IgnoredAny> {
+    fn merge(&mut self, other: Self) {
+        if self.is_none() {
+            *self = other;
+        }
+    }
+}
+
+fn read_document<'de, D, B>(deserializer: D) -> Result<ModelDocument<B>, D::Error>
 where
     D: Deserializer<'de>,
-    B: Deserialize<'de>,
+    B: Deserialize<'de> + Default + MergeBuild,
 {
     let wire = DocumentWire::<B>::deserialize(deserializer)?;
     let mut metadata = Vec::new();
-    let mut resources = None;
-    let mut build = None;
+    let mut resources = Resources::default();
+    let mut build = B::default();
     for child in wire.children {
         match child {
             DocumentChild::Metadata(entry) => metadata.push(entry),
             DocumentChild::Resources(value) => {
-                if resources.replace(value).is_some() {
-                    return Err(D::Error::duplicate_field("resources"));
-                }
+                collect_groups(
+                    value
+                        .objects
+                        .iter()
+                        .flat_map(|object| &object.metadata_groups),
+                    &mut metadata,
+                );
+                resources.merge(value);
             }
             DocumentChild::Build(value) => {
-                if build.replace(value).is_some() {
-                    return Err(D::Error::duplicate_field("build"));
+                if let Some(id) = value.unknown_object(&resources.objects) {
+                    return Err(D::Error::custom(format_args!(
+                        "can not find object id {id} to builditem"
+                    )));
                 }
+                value.collect_metadata(&mut metadata);
+                build.merge(value);
             }
             DocumentChild::Other => {}
         }
@@ -59,7 +124,7 @@ where
         unit: wire.unit,
         required_extensions: wire.required_extensions,
         metadata,
-        resources: resources.unwrap_or_default(),
+        resources,
         build,
     })
 }
@@ -69,13 +134,7 @@ impl<'de, T: BuildTransform> Deserialize<'de> for ModelDocument<Build<T>> {
     where
         D: Deserializer<'de>,
     {
-        read_document::<D, Build<T>>(deserializer).map(|document| Self {
-            unit: document.unit,
-            required_extensions: document.required_extensions,
-            metadata: document.metadata,
-            resources: document.resources,
-            build: document.build.unwrap_or_default(),
-        })
+        read_document::<D, Build<T>>(deserializer)
     }
 }
 
@@ -85,6 +144,6 @@ impl<'de> Deserialize<'de> for ModelDocument<Option<IgnoredAny>> {
         D: Deserializer<'de>,
     {
         // ObjectImporter ignores resource-document build/item payloads.
-        read_document::<D, IgnoredAny>(deserializer)
+        read_document::<D, Option<IgnoredAny>>(deserializer)
     }
 }

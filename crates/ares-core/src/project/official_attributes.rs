@@ -16,13 +16,10 @@ pub(crate) fn attribute_float(value: Option<&str>) -> f32 {
     let Some(text) = value else {
         return 0.0;
     };
-    if let Some(value) = prefix_float(text) {
-        return value as f32;
-    }
-    0.0
+    prefix_float(text).unwrap_or(0.0)
 }
 
-fn prefix_float(text: &str) -> Option<f64> {
+fn prefix_float(text: &str) -> Option<f32> {
     let bytes = text.as_bytes();
     let mut index = 0;
     let negative = if bytes.first() == Some(&b'-') {
@@ -34,14 +31,13 @@ fn prefix_float(text: &str) -> Option<f64> {
     let rest = &text[index..];
     let lower = rest.to_ascii_lowercase();
     if lower.starts_with("nan") {
-        let _ = negative;
-        return Some(f64::NAN);
+        return Some(f32::NAN);
     }
     if lower.starts_with("inf") {
         return Some(if negative {
-            f64::NEG_INFINITY
+            f32::NEG_INFINITY
         } else {
-            f64::INFINITY
+            f32::INFINITY
         });
     }
     let mut end = index;
@@ -85,17 +81,31 @@ pub(crate) fn attribute_int(value: Option<&str>) -> i32 {
         return 0;
     };
     let bytes = text.as_bytes();
-    let mut end = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
-    let start = end;
-    while bytes.get(end).is_some_and(u8::is_ascii_digit) {
+    let (negative, start) = match bytes.first() {
+        Some(b'-') => (true, 1),
+        Some(b'+') => (false, 1),
+        _ => (false, 0),
+    };
+    let mut end = start;
+    let mut value: i32 = 0;
+    while let Some(digit) = bytes.get(end).filter(|byte| byte.is_ascii_digit()) {
+        let digit = i32::from(*digit - b'0');
+        let next = if negative {
+            value
+                .checked_mul(10)
+                .and_then(|value| value.checked_sub(digit))
+        } else {
+            value
+                .checked_mul(10)
+                .and_then(|value| value.checked_add(digit))
+        };
+        let Some(next) = next else {
+            break;
+        };
+        value = next;
         end += 1;
     }
-    if end == start {
-        return 0;
-    }
-    text[..end].parse::<i128>().map_or(0, |value| {
-        value.clamp(i32::MIN as i128, i32::MAX as i128) as i32
-    })
+    if end == start { 0 } else { value }
 }
 
 pub(crate) fn attribute_bool(value: Option<&str>) -> bool {
@@ -103,33 +113,19 @@ pub(crate) fn attribute_bool(value: Option<&str>) -> bool {
 }
 
 pub(crate) fn transform_from_3mf_specs_string(value: &str) -> Transform3d {
-    if value.is_empty() {
+    let Some(values) = parse_specs_tokens::<12>(value) else {
         return Transform3d::IDENTITY;
-    }
-    let mut collapsed = String::with_capacity(value.len());
-    let mut previous_space = false;
-    for character in value.chars() {
-        if character == ' ' {
-            if !previous_space {
-                collapsed.push(' ');
-            }
-            previous_space = true;
-        } else {
-            collapsed.push(character);
-            previous_space = false;
-        }
-    }
-    let tokens: Vec<&str> = collapsed.split(' ').collect();
-    if tokens.len() != 12 {
-        return Transform3d::IDENTITY;
-    }
-    let values = std::array::from_fn(|index| atof(tokens[index]));
+    };
     Transform3d::from_3mf_values(values)
 }
 
 pub(crate) fn offset_from_3mf_specs_string(value: &str) -> [f64; 3] {
+    parse_specs_tokens::<3>(value).unwrap_or([0.0; 3])
+}
+
+fn parse_specs_tokens<const N: usize>(value: &str) -> Option<[f64; N]> {
     if value.is_empty() {
-        return [0.0; 3];
+        return None;
     }
     let mut collapsed = String::with_capacity(value.len());
     let mut previous_space = false;
@@ -145,16 +141,10 @@ pub(crate) fn offset_from_3mf_specs_string(value: &str) -> [f64; 3] {
         }
     }
     let tokens: Vec<&str> = collapsed.split(' ').collect();
-    if tokens.len() != 3 {
-        return [0.0; 3];
+    if tokens.len() != N {
+        return None;
     }
-    std::array::from_fn(|index| atof(tokens[index]))
-}
-
-pub(crate) fn ptree_string(value: Option<&str>) -> Result<String, String> {
-    value
-        .map(str::to_owned)
-        .ok_or_else(|| "missing value".to_owned())
+    Some(std::array::from_fn(|index| atof(tokens[index])))
 }
 
 pub(crate) fn ptree_i32(value: &str) -> Result<i32, String> {
@@ -249,19 +239,4 @@ pub(crate) fn deserialize_optional_bool_text<'de, D: Deserializer<'de>>(
         }
         .to_owned(),
     ))
-}
-
-pub(crate) fn ptree_i32_attr<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i32, D::Error> {
-    let text = String::deserialize(deserializer)?;
-    ptree_i32(&text).map_err(serde::de::Error::custom)
-}
-
-pub(crate) fn ptree_u64_attr<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {
-    let text = String::deserialize(deserializer)?;
-    ptree_u64(&text).map_err(serde::de::Error::custom)
-}
-
-pub(crate) fn ptree_f32_attr<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
-    let text = String::deserialize(deserializer)?;
-    ptree_f32(&text).map_err(serde::de::Error::custom)
 }

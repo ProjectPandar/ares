@@ -44,19 +44,13 @@ pub(super) fn index(settings: &ModelSettings) -> Result<MetadataIndex, SliceErro
         }
         let mut instances = Vec::with_capacity(plate.model_instances.len());
         for instance in &plate.model_instances {
-            let object_id = parse_u32(
-                required_value(&instance.metadata, "object_id")?,
-                "plate object ID",
-            )?;
-            let instance_id = parse_u32(
-                required_value(&instance.metadata, "instance_id")?,
-                "plate instance ID",
-            )?;
-            let identify_id = parse_u32(
-                required_value(&instance.metadata, "identify_id")?,
-                "loaded label ID",
-            )?;
-            instances.push([object_id, instance_id, identify_id]);
+            let object_id = metadata_atoi(&instance.metadata, "object_id", -1);
+            let instance_id = metadata_atoi(&instance.metadata, "instance_id", -1);
+            if object_id == -1 || instance_id == -1 {
+                continue;
+            }
+            let identify_id = metadata_atoi(&instance.metadata, "identify_id", 0);
+            instances.push([object_id as u32, instance_id as u32, identify_id as u32]);
         }
         plate_map.insert(id, instances);
     }
@@ -113,26 +107,12 @@ fn index_labels(plates: &[PlateMetadata]) -> BTreeMap<(u32, u32), SavedLabel> {
     labels
 }
 
-fn required_value<'a>(entries: &'a [Metadata], key: &str) -> Result<&'a str, SliceError> {
-    optional_value(entries, key)?.ok_or_else(|| invalid(format!("missing metadata {key:?}")))
-}
-
-fn optional_value<'a>(entries: &'a [Metadata], key: &str) -> Result<Option<&'a str>, SliceError> {
-    let mut values = entries
-        .iter()
-        .filter(|entry| entry.key == key)
-        .map(|entry| entry.value.as_str());
-    let value = values.next();
-    if values.next().is_some() {
-        return Err(invalid(format!("repeated metadata {key:?}")));
+fn metadata_atoi(entries: &[Metadata], key: &str, default: i32) -> i32 {
+    let mut value = None;
+    for entry in entries.iter().filter(|entry| entry.key == key) {
+        value = Some(crate::project::numeric::atoi(&entry.value));
     }
-    Ok(value)
-}
-
-fn parse_u32(value: &str, name: &str) -> Result<u32, SliceError> {
-    value
-        .parse()
-        .map_err(|_| invalid(format!("{name} {value:?} is invalid")))
+    value.unwrap_or(default)
 }
 
 fn invalid(reason: impl std::fmt::Display) -> SliceError {

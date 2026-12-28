@@ -1,37 +1,5 @@
-use quick_xml::{
-    events::{BytesStart, attributes::Attribute},
-    name::QName,
-};
-
-use super::XmlRole;
-
-pub(super) fn literal_view<'a>(role: XmlRole, element: &'a BytesStart<'_>) -> BytesStart<'a> {
-    if !element.contains(&b':') {
-        return element.borrow();
-    }
-    let mut selected = element.to_owned();
-    selected.clear_attributes();
-    for attribute in element.attributes() {
-        let attribute = attribute.expect("attributes were validated before field selection");
-        let name = attribute.key.as_ref();
-        if role == XmlRole::Model
-            && matches!(element.name().as_ref(), b"component" | b"item")
-            && name == b"p:path"
-        {
-            // Serde preserves xml:* names but strips other prefixes. Input xml:path is ignored.
-            selected.push_attribute(Attribute {
-                key: QName(b"xml:path"),
-                value: attribute.value,
-            });
-        } else if name == b"xmlns" || name.starts_with(b"xmlns:") || !name.contains(&b':') {
-            selected.push_attribute(attribute);
-        }
-    }
-    selected
-}
-
 // XML 1.0 [4]/[4a]/[5]: non-namespace-aware Expat validates the complete Name.
-pub(super) fn is_xml_name(name: &str) -> bool {
+pub(crate) fn is_xml_name(name: &str) -> bool {
     let mut characters = name.chars();
     characters.next().is_some_and(is_name_start)
         && characters.all(|character| {

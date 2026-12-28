@@ -250,7 +250,6 @@ pub(super) async fn run(
         open_plate(path, name.as_ref(), &mut diagnostics.borrow_mut())
     };
     let mut sliced_plate = SlicedPlate::default();
-    outcome::fill_report_config(&project, &mut sliced_plate);
     let mut upward_machines = Vec::new();
     let timer = time_limit::start(args.mstpp.last().copied().unwrap_or_default());
     let outcome = match presets {

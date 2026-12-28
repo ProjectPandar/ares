@@ -11,7 +11,15 @@ pub(in crate::project) fn atoi(text: &str) -> i32 {
     if end == start {
         return 0;
     }
-    text[..end].parse().unwrap_or(0)
+    let value = text[..end].parse::<i128>().unwrap_or_else(|_| {
+        if text.starts_with('-') {
+            i128::from(i64::MIN)
+        } else {
+            i128::from(i64::MAX)
+        }
+    });
+    let narrowed = value.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64;
+    narrowed as i32
 }
 
 pub(in crate::project) fn atof(text: &str) -> f64 {
