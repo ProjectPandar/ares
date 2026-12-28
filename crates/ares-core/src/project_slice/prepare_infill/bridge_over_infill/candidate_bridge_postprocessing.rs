@@ -34,7 +34,8 @@ pub(in crate::project_slice) fn postprocess_candidate_bridge(
             expansion_area,
         });
     }
-    let opening_delta = (sampling.spacing as f64 * 0.75_f64) as f32;
+    // PrintObject.cpp:3996: `flow.scaled_spacing() * 0.75f`.
+    let opening_delta = (sampling.spacing as f32) * 0.75_f32;
     let closing_delta = sampling.spacing as f32;
 
     let bridging_area = opening_paths(

@@ -1,4 +1,4 @@
-use crate::geometry::{Line, LineDistanceTree, Point, Polygon, fixed_msvc_sort_by};
+use crate::geometry::{Line, LineDistanceTree, Point, Polygon, fixed_gcc_sort_by};
 
 use super::BridgeSampling;
 
@@ -74,7 +74,8 @@ fn order_sections(sections: &mut Vec<Line>) {
 }
 
 fn sort_sections(sections: &mut [Line]) {
-    fixed_msvc_sort_by(sections, |left, right| {
+    // PrintObject.cpp:3657-3661: match Linux libstdc++ `std::sort`.
+    fixed_gcc_sort_by(sections, |left, right| {
         left != right && left.a.y() < right.b.y()
     });
 }
