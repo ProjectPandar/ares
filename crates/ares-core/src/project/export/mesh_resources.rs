@@ -222,11 +222,17 @@ pub(super) fn object_entries<'a>(
     });
     let mut next_id = 1;
     let restored_id = |object: &Object| object.backup_id.map(i64::from);
+    let backup_id_floor = objects
+        .iter()
+        .map(|object| object.backup_id_floor)
+        .max()
+        .unwrap_or(0);
     let mut next_backup_id = objects
         .iter()
         .filter_map(restored_id)
         .max()
         .unwrap_or(0)
+        .max(backup_id_floor)
         .max(0)
         + 1;
     // bbs_3mf.cpp:7365-7400: reuse consumes no resource ID; the parent follows the meshes.

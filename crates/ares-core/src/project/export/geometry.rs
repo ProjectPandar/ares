@@ -29,6 +29,7 @@ pub(super) struct Mesh {
 pub(crate) struct Object {
     pub name: String,
     pub(super) backup_id: Option<i32>,
+    pub(super) backup_id_floor: i64,
     /// CLI model creation order (`ProjectObject::id`) used for Native's
     /// pointer-order `model_settings.config` object stream.
     pub(super) creation_order: u32,
@@ -149,6 +150,7 @@ impl Object {
         Ok(Self {
             name: object.name().to_owned(),
             backup_id: None,
+            backup_id_floor: 0,
             creation_order: object.id(),
             instances,
             metadata: options
@@ -166,6 +168,7 @@ impl Object {
         Self {
             name: mesh.name.clone(),
             backup_id: None,
+            backup_id_floor: 0,
             creation_order: 0,
             instances: vec![instance],
             metadata: cli_object_metadata(),
