@@ -1,5 +1,6 @@
 mod arachne;
 pub mod arrangement;
+pub mod brim_ears;
 mod brims;
 mod cad;
 mod downward;
@@ -193,6 +194,7 @@ pub use profiles::{
     slice_cli_with_profiles_validated, slice_with_profiles_processed_validated,
     slice_with_profiles_processed_validated_with_custom_gcodes, slice_with_profiles_validated,
 };
+pub use project::BrimPoint;
 pub use project::is_bbl_family_3mf_input;
 pub use project::pretty_json_with_nlohmann_floats;
 pub use project::{
