@@ -1,6 +1,7 @@
+use crate::runner::native_command::Command;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -26,7 +27,6 @@ fn run_engine(executable: &Path, spec: RunSpec<'_>, root: &Path) -> Output {
     Command::new(executable)
         .current_dir(root)
         .env("ORCA_JOB_APPDIR", appdir)
-        .env("TMPDIR", tmpdir)
         .args([
             "--slice",
             spec.selection,

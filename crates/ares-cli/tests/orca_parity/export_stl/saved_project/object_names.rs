@@ -1,8 +1,8 @@
+use crate::runner::native_command::Command;
 use std::{
     fs,
     io::{Cursor, Read, Write},
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
@@ -58,14 +58,19 @@ fn run_side(
     let log = root.join(format!("{label}-{side}.log"));
     command
         .current_dir(&dir)
-        .env("TMPDIR", dir.join("tmp"))
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
         .arg("--logfile")
         .arg(&log)
         .args(args)
         .arg(input_arg);
-    let (code, stderr) = run_inputs(&mut command, &dir, side, &[input_arg], &dir.join("tmp"));
+    let (code, stderr) = run_inputs(
+        command.as_std_mut(),
+        &dir,
+        side,
+        &[input_arg],
+        &dir.join("tmp"),
+    );
     let stdout = fs::read(dir.with_extension("stdout")).unwrap();
     let files = inventory(&dir);
     let open_log = fs::read_to_string(log)

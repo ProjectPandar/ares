@@ -1,11 +1,11 @@
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
 use std::{
     fmt::Write as _,
     fs,
     io::{Cursor, Read, Write},
     path::PathBuf,
-    process::Command,
 };
 
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
@@ -175,7 +175,6 @@ fn compare(runner: &OrcaRunner, name: &str, bytes: &[u8]) -> bool {
         let appdir = crate::orca_job_appdir::job_appdir(work.join("app"));
         let output = Command::new(bin)
             .current_dir(&cwd)
-            .env("TMPDIR", tmp)
             .env("ORCA_250_JOB_APPDIR", &appdir)
             .env("ORCA_JOB_APPDIR", &appdir)
             .args(["--inspect-mesh", input.to_str().unwrap()])

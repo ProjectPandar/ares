@@ -1,6 +1,7 @@
 #![cfg(target_os = "linux")]
 
-use std::{fs, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{fs, path::Path};
 
 use serde_json::{Value, json};
 
@@ -80,7 +81,6 @@ fn compare(case: &str, archive: &[u8], slots: usize, supplied: Option<Value>) {
         let appdir = crate::orca_job_appdir::job_appdir(work.join("app"));
         let output = Command::new(bin)
             .current_dir(&work)
-            .env("TMPDIR", tmp)
             .env("ORCA_250_JOB_APPDIR", &appdir)
             .env("ORCA_JOB_APPDIR", &appdir)
             .args(args)

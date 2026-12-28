@@ -123,7 +123,7 @@ fn run_maybe_native(command: &mut Command, root: &Path, label: &str) -> Output {
             "{}.{label}.oracle",
             root.file_name().unwrap().to_string_lossy()
         ));
-        crate::runner::native_command::run(command, &capture)
+        crate::runner::native_command::run(command.as_std_mut(), &capture)
     } else {
         command.output().unwrap()
     }

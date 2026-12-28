@@ -87,8 +87,8 @@ fn child() {
         .stdin(std::process::Stdio::null())
         .arg("-c")
         .arg("exit 0");
-    let child = passthrough.spawn().unwrap();
-    assert!(child.wait_with_output().unwrap().status.success());
+    let output = passthrough.output().unwrap();
+    assert!(output.status.success());
 }
 
 #[test]

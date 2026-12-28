@@ -99,9 +99,8 @@ pub(super) fn run_side(bin: &Path, cwd: &Path, args: &[&str], prepare: &dyn Fn(&
     let before = snapshot(cwd);
     let tmp = cwd.join("tmp");
     fs::create_dir_all(&tmp).unwrap();
-    let result: Output = std::process::Command::new(bin)
+    let result: Output = crate::runner::native_command::Command::new(bin)
         .current_dir(cwd)
-        .env("TMPDIR", &tmp)
         .env("LC_ALL", "C")
         .args(args)
         .output()

@@ -2,7 +2,7 @@ use std::{
     ffi::{OsStr, OsString},
     io,
     path::{Path, PathBuf},
-    process::{Child, Command as StdCommand, ExitStatus, Output, Stdio},
+    process::{Command as StdCommand, ExitStatus, Output, Stdio},
 };
 
 use super::native_cleanup_abort::{self, AttemptPlan, AttemptResult, RunConfig, RunError};
@@ -68,20 +68,6 @@ pub(crate) struct Command {
 impl std::fmt::Debug for Command {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         self.inner.fmt(formatter)
-    }
-}
-
-impl std::ops::Deref for Command {
-    type Target = StdCommand;
-
-    fn deref(&self) -> &StdCommand {
-        &self.inner
-    }
-}
-
-impl std::ops::DerefMut for Command {
-    fn deref_mut(&mut self) -> &mut StdCommand {
-        &mut self.inner
     }
 }
 
@@ -151,6 +137,10 @@ impl Command {
         self
     }
 
+    pub(crate) fn as_std_mut(&mut self) -> &mut StdCommand {
+        &mut self.inner
+    }
+
     pub(crate) fn get_program(&self) -> &OsStr {
         self.inner.get_program()
     }
@@ -184,10 +174,6 @@ impl Command {
         } else {
             self.inner.status()
         }
-    }
-
-    pub(crate) fn spawn(&mut self) -> io::Result<Child> {
-        self.inner.spawn()
     }
 }
 
