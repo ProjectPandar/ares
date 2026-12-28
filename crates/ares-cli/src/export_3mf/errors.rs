@@ -39,27 +39,29 @@ pub(super) fn map_export_error(err: SliceError, mut ctx: ExportErrorContext<'_>)
                 && ((ctx.stl && !ctx.stl_selected) || ctx.plain_sliced || ctx.saved_zero) =>
         {
             // OrcaSlicer.cpp:6572,7050 records the active plate (`index + 1`).
-            slice_failure(err, ctx.output, 1)
+            slice_failure(err, ctx.version_report, 1)
         }
         SliceError::MissingProjectPlate(_) | SliceError::InvalidPlateSelection { .. } => {
-            slice_failure(err, ctx.output, 0)
+            slice_failure(err, ctx.version_report, 0)
                 .with_upward_report(std::mem::take(&mut ctx.upward_report))
                 .with_downward_report(std::mem::take(&mut ctx.downward_report))
         }
         SliceError::Validate { .. } => crate::failure::slice_error_to_failure_staged(
             err,
-            ctx.output,
+            ctx.version_report,
             #[cfg(target_os = "linux")]
             1,
         ),
         SliceError::InvalidValuesInProject(_) if ctx.unsliced_export => {
             slice_failure(err, ctx.version_report, 0)
         }
-        SliceError::InvalidValuesInProject(_) => slice_failure(err, ctx.output, 0)
+        SliceError::InvalidValuesInProject(_) => slice_failure(err, ctx.version_report, 0)
             .with_upward_report(std::mem::take(&mut ctx.upward_report))
             .with_downward_report(std::mem::take(&mut ctx.downward_report)),
-        SliceError::NoPrintableObjectsAfterSkip { .. } => slice_failure(err, ctx.output, 1),
-        SliceError::PartlyOutside(_) => slice_failure(err, ctx.output, u32::from(ctx.sliced)),
+        SliceError::NoPrintableObjectsAfterSkip { .. } => slice_failure(err, ctx.version_report, 1),
+        SliceError::PartlyOutside(_) => {
+            slice_failure(err, ctx.version_report, u32::from(ctx.sliced))
+        }
         SliceError::InvalidScaleRatio(_) => {
             ctx.args
                 .diagnostics
@@ -85,7 +87,7 @@ pub(super) fn map_export_error(err: SliceError, mut ctx: ExportErrorContext<'_>)
             0,
         ),
         SliceError::InvalidInput(detail) if detail == "unsupported 3MF export option --orient" => {
-            CliFailure::project_export(ctx.output, true, detail)
+            CliFailure::project_export(ctx.version_report, true, detail)
         }
         SliceError::GroundFacePointMiss => crate::direct_stl::ground::point_miss_failure(
             ctx.version_report,

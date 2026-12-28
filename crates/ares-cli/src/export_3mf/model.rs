@@ -26,6 +26,7 @@ pub(super) fn import_error(
     output: &Path,
     version_report: &Path,
 ) -> CliFailure {
+    #[cfg(not(target_os = "linux"))]
     let _ = version_report;
     CliFailure::import_or_export_error(
         error,

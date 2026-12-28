@@ -20,11 +20,11 @@ pub(super) async fn run_direct(
     admission: &mut crate::first_3mf::Admission,
     pipe: &crate::progress_pipe::ProgressPipe,
 ) -> Result<(), CliFailure> {
-    crate::settings_export::reject_export_stdout_conflicts(args, output)?;
-    args.diagnostics.startup_version();
     let version_report = model::version_report(args);
+    crate::settings_export::reject_export_stdout_conflicts(args, &version_report)?;
+    args.diagnostics.startup_version();
     let input_paths = args.inputs.clone();
-    let models = preflight::admitted_models(&input_paths, output, admission)?;
+    let models = preflight::admitted_models(&input_paths, &version_report, output, admission)?;
     crate::preset_sources::apply_default_filament(
         &mut args.load_filaments,
         args.load_defaultfila,
@@ -154,7 +154,8 @@ pub(super) async fn run_direct(
         },
     )
     .map_err(|error| {
-        CliFailure::project_export(
+        CliFailure::project_export_with_destination(
+            &version_report,
             output,
             false,
             format!("Failed exporting 3mf files. {error}"),
