@@ -22,8 +22,6 @@ use inspection::has_painted_triangles;
 
 #[path = "saved/objects.rs"]
 mod objects;
-#[path = "saved/transform.rs"]
-mod transform;
 pub(in crate::project::export) use objects::saved_model;
 pub(crate) fn load_saved(input: &[u8], source_filename: &str) -> Result<SavedModel, SliceError> {
     let (project, _) = crate::project::load_project_with_preparation(
@@ -145,7 +143,6 @@ pub(in crate::project::export) fn from_saved_selection(
         source_filename,
         full_cli_slice,
         seed_unsliced_source_offsets,
-        false,
     )?;
     model.thumbnails = thumbnails;
     Ok((model, extras))
