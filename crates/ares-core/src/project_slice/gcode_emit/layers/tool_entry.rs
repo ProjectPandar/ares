@@ -80,17 +80,6 @@ pub(super) fn emit(
     if bucket.sublayer.is_some() && pass == tool_buckets::Pass::Wiping {
         return Ok(());
     }
-    if bucket.sublayer_start
-        && let Some(sublayer) = bucket.sublayer
-    {
-        super::super::tool_transition::sublayer(
-            output,
-            state,
-            extruder_id,
-            timelapse_context,
-            sublayer.print_z,
-        )?;
-    }
     let body = match pass {
         tool_buckets::Pass::Wiping => &mut bucket.wipe_body,
         tool_buckets::Pass::Normal => &mut bucket.body,
