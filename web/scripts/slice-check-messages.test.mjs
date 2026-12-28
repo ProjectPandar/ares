@@ -5,6 +5,9 @@ const result = (overrides) => ({
   errorCode: 0,
   printAreaErrorInfos: {},
   printHeightErrorInfos: {},
+  toolpathOutside: false,
+  toolHeightOutside: false,
+  filamentPrintableConflict: [],
   ...overrides,
 });
 
