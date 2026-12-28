@@ -60,6 +60,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         instances,
         is_bbl,
         multiple_nozzles,
+        used_mixed: &collected.used_mixed_filaments,
     };
     let mut layers = collected.layers;
     let mut pass = group_pass::run(horizontal, &layers, &context, false)?;
@@ -243,6 +244,7 @@ fn apply_automatic(
         &traversal.project.documents().project_settings_raw,
         config,
         &result.used,
+        context.used_mixed,
     )?;
     let geometry =
         geometric_unprintables(&horizontal.objects, traversal, context.objects, &config)?;

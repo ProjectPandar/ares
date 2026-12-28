@@ -7,7 +7,8 @@ mod kmedoids;
 mod preference;
 mod sequence;
 mod sequential;
-pub(super) use dynamic::update_dynamic_options;
+pub(super) use context::validate_auto_nozzle_inventory;
+pub(super) use dynamic::{is_dynamic_requested, update_dynamic_options};
 pub(super) use preference::apply_master_extruder_preference;
 pub(super) use sequential::plan as plan_sequential;
 
