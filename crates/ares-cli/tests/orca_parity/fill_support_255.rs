@@ -130,3 +130,15 @@ fn tree_support_interface_ironing_matches_native() {
         "tree-support-interface-ironing-",
     );
 }
+
+#[test]
+fn bridge_in_another_filament_anchors_on_neighbours() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    compare_fixture(
+        &runner,
+        "tests/parity/bridge-neighbour-anchor/witness.3mf",
+        "bridge-neighbour-anchor-",
+    );
+}
