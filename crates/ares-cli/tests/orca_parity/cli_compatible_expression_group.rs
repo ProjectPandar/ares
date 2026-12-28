@@ -224,6 +224,18 @@ mod bbl_settings_export;
 mod printer_settings_id_override;
 
 #[cfg(unix)]
+#[path = "cli_compatible_expression_group/todo649_support.rs"]
+mod todo649_support;
+
+#[cfg(unix)]
+#[path = "cli_compatible_expression_group/todo649_reader.rs"]
+mod todo649_reader;
+
+#[cfg(unix)]
+#[path = "cli_compatible_expression_group/todo649_empty_bed.rs"]
+mod todo649_empty_bed;
+
+#[cfg(unix)]
 fn run_installed_pair(
     prepare: impl FnOnce(&Path, &OrcaRunner),
     argv: &[&str],
