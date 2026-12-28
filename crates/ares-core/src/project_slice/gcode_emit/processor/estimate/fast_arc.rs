@@ -217,12 +217,12 @@ pub(super) fn try_record<'a>(
         if extruding || (ctx.used_filaments.tracks_retraction() && block.delta[3] != 0.0) {
             ctx.used_filaments
                 .motion(block.delta, false, ctx.state.wiping, ctx.filaments);
-            if extruding {
-                if let Some(tracker) = ctx.printable_area.as_mut() {
-                    tracker.motion(block.delta, segment_start, end, ctx.filaments.selection().1);
-                }
-                record_extruding_pa_bounds(ctx, end, has_xy);
+        }
+        if extruding {
+            if let Some(tracker) = ctx.printable_area.as_mut() {
+                tracker.motion(block.delta, segment_start, end, ctx.filaments.selection().1);
             }
+            record_extruding_pa_bounds(ctx, end, has_xy);
         }
         let seam_end = [
             seam_pos[0] + block.delta[0],

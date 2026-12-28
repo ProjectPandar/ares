@@ -176,11 +176,7 @@ impl<'a> UsedFilaments<'a> {
         {
             if !self.flushing && delta[3] != 0.0 {
                 let accounted = tracking.apply(volume, active, area);
-                if accounted > 0.0 {
-                    self.pending[self.bucket] += accounted;
-                    self.total += accounted;
-                    self.role_cache += accounted;
-                }
+                self.add_accounted(accounted);
                 return;
             }
             if wiping
@@ -231,6 +227,14 @@ impl<'a> UsedFilaments<'a> {
             self.update_flush(previous, remaining);
             self.update_flush(active, volume - remaining);
             self.remaining[physical] = 0.0;
+        }
+    }
+
+    fn add_accounted(&mut self, volume: f64) {
+        if volume > 0.0 {
+            self.pending[self.bucket] += volume;
+            self.total += volume;
+            self.role_cache += volume;
         }
     }
 
