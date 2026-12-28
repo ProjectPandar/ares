@@ -121,10 +121,10 @@ fn normalize_file(name: &str, bytes: &[u8]) -> Vec<u8> {
     if name.ends_with(".3mf") {
         return normalize_archive(bytes);
     }
-    if name.ends_with("result.json") || name.ends_with("project_settings.config") {
-        if let Ok(value) = serde_json::from_slice::<Value>(bytes) {
-            return serde_json::to_vec(&strip_json(value)).unwrap();
-        }
+    if (name.ends_with("result.json") || name.ends_with("project_settings.config"))
+        && let Ok(value) = serde_json::from_slice::<Value>(bytes)
+    {
+        return serde_json::to_vec(&strip_json(value)).unwrap();
     }
     bytes.to_vec()
 }
