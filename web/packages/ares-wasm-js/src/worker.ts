@@ -391,5 +391,6 @@ async function processMessage(request: WorkerRequest): Promise<void> {
 }
 
 self.onmessage = ({ data: request }: MessageEvent<WorkerRequest>) => {
-  messageQueue = messageQueue.then(() => processMessage(request));
+  // After a trap the earlier promise never settles; answer the new request directly.
+  messageQueue = crash === undefined ? messageQueue.then(() => processMessage(request)) : processMessage(request);
 };
