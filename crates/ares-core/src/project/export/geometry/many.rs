@@ -62,13 +62,13 @@ pub(crate) fn load_many_with_presets(
             if index > 0 && use_inches {
                 return Err(SliceError::FileListInvalidOrder);
             }
-            let crate::CliModel::Amf(ref amf_objects, _, _, _) = model else {
+            let crate::CliModel::Amf { ref objects, .. } = model else {
                 unreachable!();
             };
-            let count = amf_objects.len();
+            let count = objects.len();
             last_bbl_family = false;
             spans.push(count);
-            input_keys.push(object_sharing_keys(amf_objects));
+            input_keys.push(object_sharing_keys(objects));
             origins.extend((0..count).map(|offset| (filename.to_owned(), offset as i32)));
             models.push(model);
             continue;

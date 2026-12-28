@@ -194,7 +194,13 @@ pub(super) fn run_mixed_sliced(
         };
         cli_models.push(model);
     }
-    let bbl_like = matches!(cli_models.last(), Some(CliModel::Amf(_, _, _, true)));
+    let bbl_like = matches!(
+        cli_models.last(),
+        Some(CliModel::Amf {
+            use_inches: true,
+            ..
+        })
+    );
     repetitions::admit_model(args, version_report, bbl_like && args.selection == Some(1))?;
     let result = export_sliced_models(
         (inputs[0].1, cli_models, inputs.len()),

@@ -318,20 +318,27 @@ pub(crate) fn format_number(value: f64) -> String {
     format_number_precision(value, 6)
 }
 
-pub(crate) fn format_number_precision(value: f64, digits: usize) -> String {
+pub(crate) fn nonfinite_number(value: f64) -> Option<&'static str> {
     if value.is_nan() {
-        return if value.is_sign_negative() {
-            "-nan".to_owned()
+        return Some(if value.is_sign_negative() {
+            "-nan"
         } else {
-            "nan".to_owned()
-        };
+            "nan"
+        });
     }
     if value.is_infinite() {
-        return if value.is_sign_negative() {
-            "-inf".to_owned()
+        return Some(if value.is_sign_negative() {
+            "-inf"
         } else {
-            "inf".to_owned()
-        };
+            "inf"
+        });
+    }
+    None
+}
+
+pub(crate) fn format_number_precision(value: f64, digits: usize) -> String {
+    if let Some(text) = nonfinite_number(value) {
+        return text.to_owned();
     }
     if value == 0.0 {
         return if value.is_sign_negative() {
