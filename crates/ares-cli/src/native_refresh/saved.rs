@@ -22,6 +22,7 @@ pub(crate) struct SavedProjectRefresh<'a> {
     pub uptodate_filaments: Option<&'a str>,
     pub enable_timelapse: bool,
     pub skip_modified_gcodes: bool,
+    pub selection: Option<i32>,
 }
 
 /// Compose an admitted saved 3MF with CLI overrides, explicit presets, and
@@ -63,7 +64,7 @@ pub(crate) fn refresh_saved_project(
         enable_timelapse: args.enable_timelapse,
         overrides: presets.overrides,
         transforms: &[],
-        selection: None,
+        selection: args.selection,
     };
     let (refresh, catalog) = load_for_explicit_export(
         project.is_bbl_family_3mf(),
@@ -79,12 +80,16 @@ pub(crate) fn refresh_saved_project(
         (refresh.as_ref(), catalog.as_ref(), args.uptodate),
         None,
     );
+    let plate = args
+        .selection
+        .and_then(|selection| u32::try_from(selection).ok())
+        .filter(|&plate| plate > 0);
     let refreshed = project
-        .into_refreshed_project(
+        .into_refreshed_project_with_plate(
             presets,
             refresh.as_ref(),
             catalog.as_ref(),
-            (args.uptodate, args.enable_timelapse),
+            (args.uptodate, args.enable_timelapse, plate),
         )
         .map_err(|error| match error {
             ares_core::SliceError::MixedFilamentInvalid { .. } => {

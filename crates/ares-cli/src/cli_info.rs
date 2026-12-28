@@ -127,6 +127,7 @@ fn info_text(
             uptodate_filaments: args.uptodate_filaments.as_deref(),
             enable_timelapse: args.enable_timelapse,
             skip_modified_gcodes: args.project_actions.skip_modified_gcodes,
+            selection: args.selection,
         };
         let (refreshed, upward) = crate::native_refresh::refresh_saved_project(
             preloaded,
