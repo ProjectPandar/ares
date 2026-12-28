@@ -48,3 +48,9 @@
 
 - Other per-plate errors outside the fresh sliced routes keep their existing
   export mappings; no change to DRC or AMF geometry parsing.
+
+- `--assemble` with an empty model (for example `nomesh.amf`) still creates the
+  Native `Assembly` object with no volumes; the following slice reaches the
+  print-volume gate and reports exit 206/-50 plate 1. The assemble path must
+  not substitute `--assemble needs at least one input model` for a model with
+  objects but zero volumes.
