@@ -34,8 +34,16 @@ pub(in crate::project_slice::gcode_emit) fn emit_brim_loop(
             .iter()
             .map(|&(x, y)| Point::new(x + offset.0, y + offset.1))
             .collect::<Vec<_>>();
+        let oriented = if state.spiral_vase {
+            crate::project_slice::gcode_emit::skirt::orient_for_spiral(
+                &plate,
+                state.options.wall_direction,
+            )
+        } else {
+            std::borrow::Cow::Borrowed(plate.as_slice())
+        };
         let mut split =
-            crate::project_slice::gcode_emit::skirt::split_at_nearest(&plate, plate_target)
+            crate::project_slice::gcode_emit::skirt::split_at_nearest(&oriented, plate_target)
                 .iter()
                 .map(|point| (point.x(), point.y()))
                 .collect::<Vec<_>>();

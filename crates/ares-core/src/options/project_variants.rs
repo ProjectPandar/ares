@@ -124,6 +124,7 @@ pub(crate) fn refresh_filament_map(
         checkpoint,
         filament_map,
         current,
+        raw,
         &NozzleInventory::read(raw),
     )
 }
@@ -132,6 +133,7 @@ pub(crate) fn refresh_filament_variants(
     checkpoint: &ProjectSettings,
     filament_map: &OrcaInts,
     current: &ProjectSettings,
+    raw: &ProjectSettingsRaw,
     inventory: &NozzleInventory,
 ) -> Result<ProjectConfigViews, SliceError> {
     // Print.cpp:3171-3175 assigns the recommendation without CLI-entry growth.
@@ -147,7 +149,7 @@ pub(crate) fn refresh_filament_variants(
         remap_filament_self_index(&mut refreshed, checkpoint, &filament_indices);
     }
     // Print.cpp:3193-3195 applies the newly computed retract overrides last.
-    crate::options::project_config_views::resolve_project_config_views(refreshed)
+    crate::options::project_config_views::resolve_project_config_views(refreshed, raw)
 }
 
 // Print.cpp:5008-5015,5153-5155: without a layered grouping producer,

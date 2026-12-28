@@ -40,6 +40,8 @@ enum Group {
     Ordinary,
     OneOfSubject,
     OneOfPatterns,
+    RegexReplaceSubject,
+    RegexReplacePattern,
 }
 
 /// Tokens with the byte offset of each token in `input`.
@@ -75,7 +77,11 @@ pub(crate) fn tokenize(input: &str) -> Result<(Vec<Token>, Vec<usize>), String> 
             {
                 Token::Regex(read_regex(&mut rest)?)
             }
-            '/' if groups.last() == Some(&Group::OneOfPatterns) => {
+            '/' if matches!(
+                groups.last(),
+                Some(Group::OneOfPatterns | Group::RegexReplacePattern)
+            ) =>
+            {
                 Token::PatternRegex(read_regex(&mut rest)?)
             }
             '/' => {
@@ -90,6 +96,9 @@ pub(crate) fn tokenize(input: &str) -> Result<(Vec<Token>, Vec<usize>), String> 
                 rest = &rest[1..];
                 let group = match tokens.last() {
                     Some(Token::Ident(name, _)) if name == "one_of" => Group::OneOfSubject,
+                    Some(Token::Ident(name, _)) if name == "regex_replace" => {
+                        Group::RegexReplaceSubject
+                    }
                     _ => Group::Ordinary,
                 };
                 groups.push(group);
@@ -112,9 +121,12 @@ pub(crate) fn tokenize(input: &str) -> Result<(Vec<Token>, Vec<usize>), String> 
             }
             ',' => {
                 rest = &rest[1..];
-                // Only the call's own comma starts `one_of_list` (`PlaceholderParser.cpp:2508-2519`).
-                if let Some(group @ Group::OneOfSubject) = groups.last_mut() {
-                    *group = Group::OneOfPatterns;
+                // Advance argument-position regex states (`PlaceholderParser.cpp:2489,2508-2519`).
+                match groups.last_mut() {
+                    Some(group @ Group::OneOfSubject) => *group = Group::OneOfPatterns,
+                    Some(group @ Group::RegexReplaceSubject) => *group = Group::RegexReplacePattern,
+                    Some(group @ Group::RegexReplacePattern) => *group = Group::Ordinary,
+                    _ => {}
                 }
                 Token::Comma
             }
