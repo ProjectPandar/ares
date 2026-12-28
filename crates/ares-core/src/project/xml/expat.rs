@@ -22,7 +22,9 @@ pub(crate) fn normalize<'a>(
     match super::encoding::decode(input)? {
         Cow::Borrowed(bytes) => {
             let text = std::str::from_utf8(bytes).map_err(|error| error.to_string())?;
-            match normalize_line_endings(text) {
+            let line = normalize_line_endings(text);
+            reject_illegal_characters(line.as_ref())?;
+            match line {
                 Cow::Borrowed(text) => run(text, role, backup_ids, false),
                 Cow::Owned(text) => {
                     let result = run(&text, role, backup_ids, false)?;
@@ -33,6 +35,7 @@ pub(crate) fn normalize<'a>(
         Cow::Owned(bytes) => {
             let text = std::str::from_utf8(&bytes).map_err(|error| error.to_string())?;
             let line = normalize_line_endings(text);
+            reject_illegal_characters(line.as_ref())?;
             let result = run(line.as_ref(), role, backup_ids, false)?;
             Ok(Cow::Owned(result.into_owned()))
         }
@@ -47,9 +50,30 @@ pub(crate) fn normalize_tolerant(input: &[u8], role: XmlRole) -> Vec<u8> {
         return Vec::new();
     };
     let line = normalize_line_endings(text);
-    run(line.as_ref(), role, None, true)
+    let end = illegal_position(line.as_bytes()).unwrap_or(line.len());
+    run(&line[..end], role, None, true)
         .map(Cow::into_owned)
         .unwrap_or_default()
+}
+
+fn reject_illegal_characters(text: &str) -> Result<(), String> {
+    match illegal_position(text.as_bytes()) {
+        Some(position) => Err(format!("illegal XML character at byte {position}")),
+        None => Ok(()),
+    }
+}
+
+fn illegal_position(bytes: &[u8]) -> Option<usize> {
+    for (index, &byte) in bytes.iter().enumerate() {
+        if (byte < 0x20 && !matches!(byte, b'\t' | b'\n' | b'\r'))
+            || (byte == 0xEF
+                && bytes.get(index + 1) == Some(&0xBF)
+                && matches!(bytes.get(index + 2), Some(&0xBE) | Some(&0xBF)))
+        {
+            return Some(index);
+        }
+    }
+    None
 }
 
 fn run<'a>(
