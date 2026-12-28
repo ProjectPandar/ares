@@ -187,7 +187,7 @@ fn compare(
         fs::write(cwd.join("input.3mf"), input).unwrap();
         let mut argv = args.to_vec();
         argv.extend(["--export-3mf", "export.3mf", "input.3mf"]);
-        let result = std::process::Command::new(bin)
+        let result = crate::runner::native_command::Command::new(bin)
             .current_dir(&cwd)
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
@@ -208,7 +208,7 @@ fn compare(
 }
 
 fn run_native(runner: &OrcaRunner, cwd: &Path, args: &[&str]) {
-    let result = std::process::Command::new(runner.bin())
+    let result = crate::runner::native_command::Command::new(runner.bin())
         .current_dir(cwd)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")

@@ -1,9 +1,9 @@
 //! A saved project whose config has no `filament_settings_id` keeps zero
 //! filaments on re-export (`OrcaSlicer.cpp:1823,1893,2528-2529,3202-3205`).
 
+use crate::runner::native_command::Command;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 use super::{archive_members, compare_archive_members};
 use crate::{OrcaRunner, runner::repo_root};

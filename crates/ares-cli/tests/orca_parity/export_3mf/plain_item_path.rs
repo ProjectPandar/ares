@@ -1,9 +1,9 @@
+use crate::runner::native_command::Command;
 use std::{
     fmt::Write as _,
     fs,
     io::{Cursor, Write},
     path::Path,
-    process::Command,
 };
 
 use super::{OrcaRunner, archive_members, compare_archive_members, geometry_3mf};

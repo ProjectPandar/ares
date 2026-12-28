@@ -70,7 +70,7 @@ fn export(root: &Path, label: &str, bin: &Path, input: &[u8]) -> Vec<(String, Ve
     let cwd = root.join(label);
     fs::create_dir_all(&cwd).unwrap();
     fs::write(cwd.join("input.3mf"), input).unwrap();
-    let result = std::process::Command::new(bin)
+    let result = crate::runner::native_command::Command::new(bin)
         .current_dir(&cwd)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
