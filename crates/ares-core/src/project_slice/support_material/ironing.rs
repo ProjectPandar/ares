@@ -45,20 +45,11 @@ impl IroningSurface {
                 crate::SliceError::InvalidInput(format!("support ironing upper trim: {error:?}"))
             })?;
         }
-        append_regions(output, regions, self.angle, input)
+        append_support_ironing(output, regions, self.angle, input)
     }
 }
 
 pub(super) fn append_support_ironing(
-    output: &mut Vec<SupportExtrusionEntity>,
-    regions: Vec<ExPolygon>,
-    angle: f32,
-    input: &IroningInput<'_>,
-) -> Result<(), crate::SliceError> {
-    append_regions(output, regions, angle, input)
-}
-
-fn append_regions(
     output: &mut Vec<SupportExtrusionEntity>,
     regions: Vec<ExPolygon>,
     angle: f32,

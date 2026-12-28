@@ -10,10 +10,11 @@ use super::super::{
     types::PostPerimeterInputPrintObject,
 };
 use crate::{
-    SliceError,
+    CancelToken, SliceError,
     geometry::{
         ClipperError, CoordinateScale, Point, Polygon, Polyline, difference_open_polylines,
     },
+    parallel::par_for_each_mut_try,
 };
 
 const EPSILON_MM: f64 = 1e-4;
@@ -23,33 +24,38 @@ pub(in crate::project_slice::perimeters) fn apply(
     output: &mut PreparedLayerRegionPerimeterObject,
     scale: CoordinateScale,
 ) -> Result<(), SliceError> {
-    let scaled_epsilon = scale.scaled_delta(EPSILON_MM) as f32;
+    let scaled_epsilon = scale.scaled_delta(EPSILON_MM);
+    let mut areas: Vec<Option<Vec<Polygon>>> = vec![None; output.records.len()];
     for group in &source.groups {
         if group.clipped.is_empty() {
             continue;
         }
         let slot = source.region_layer_record_index(group.owner);
-        let Some(record) = output.records[slot].as_mut() else {
-            continue;
-        };
         let mut area = Vec::new();
         for expolygon in &group.clipped {
             area.push(expolygon.contour().clone());
             area.extend(expolygon.holes().iter().cloned());
         }
-        remove_from_perimeters(&mut record.perimeters, &area, scale, scaled_epsilon)
-            .map_err(geometry_error)?;
-        remove_from_gaps(&mut record.thin_fills, &area, scale, scaled_epsilon)
-            .map_err(geometry_error)?;
+        areas[slot] = Some(area);
     }
-    Ok(())
+    let cancel = CancelToken::new();
+    par_for_each_mut_try(&mut output.records, &cancel, |slot, record| {
+        let (Some(record), Some(area)) = (record, &areas[slot]) else {
+            return Ok(());
+        };
+        remove_from_perimeters(&mut record.perimeters, area, scale, scaled_epsilon)
+            .map_err(geometry_error)?;
+        remove_from_gaps(&mut record.thin_fills, area, scale, scaled_epsilon)
+            .map_err(geometry_error)?;
+        Ok(())
+    })
 }
 
 fn remove_from_perimeters(
     perimeters: &mut Vec<ExtrusionEntityCollection>,
     area: &[Polygon],
     scale: CoordinateScale,
-    scaled_epsilon: f32,
+    scaled_epsilon: f64,
 ) -> Result<(), ClipperError> {
     let old = std::mem::take(perimeters);
     for mut collection in old {
@@ -70,7 +76,7 @@ fn remove_from_gaps(
     gaps: &mut Vec<GapFillEntity>,
     area: &[Polygon],
     scale: CoordinateScale,
-    scaled_epsilon: f32,
+    scaled_epsilon: f64,
 ) -> Result<(), ClipperError> {
     let old = std::mem::take(gaps);
     for entity in old {
@@ -83,12 +89,18 @@ fn remove_from_gaps(
                 false,
             )? {
                 None => gaps.push(GapFillEntity::Path(path)),
-                Some(runs) => gaps.extend(runs.into_iter().flatten().map(GapFillEntity::Path)),
+                Some(runs) => gaps.extend(build_gap_entities(runs)),
             },
             GapFillEntity::Loop(paths) => {
                 match clip_runs(&paths, area, scale, scaled_epsilon, true)? {
                     None => gaps.push(GapFillEntity::Loop(paths)),
-                    Some(runs) => gaps.extend(runs.into_iter().flatten().map(GapFillEntity::Path)),
+                    Some(runs) => gaps.extend(build_gap_entities(runs)),
+                }
+            }
+            GapFillEntity::MultiPath(paths) => {
+                match clip_runs(&paths, area, scale, scaled_epsilon, false)? {
+                    None => gaps.push(GapFillEntity::MultiPath(paths)),
+                    Some(runs) => gaps.extend(build_gap_entities(runs)),
                 }
             }
         }
@@ -96,11 +108,23 @@ fn remove_from_gaps(
     Ok(())
 }
 
+fn build_gap_entities(runs: Vec<Vec<ExtrusionPath>>) -> Vec<GapFillEntity> {
+    runs.into_iter()
+        .map(|mut run| {
+            if run.len() == 1 {
+                GapFillEntity::Path(run.pop().unwrap())
+            } else {
+                GapFillEntity::MultiPath(run)
+            }
+        })
+        .collect()
+}
+
 fn clip_entity(
     entity: ExtrusionEntity,
     area: &[Polygon],
     scale: CoordinateScale,
-    scaled_epsilon: f32,
+    scaled_epsilon: f64,
 ) -> Result<Vec<ExtrusionEntity>, ClipperError> {
     match entity {
         ExtrusionEntity::Loop(ordered) => {
@@ -123,16 +147,19 @@ fn clip_entity(
                 Some(runs) => Ok(build_entities(runs, inset)),
             }
         }
-        ExtrusionEntity::Path(path) => match clip_runs(
-            std::slice::from_ref(&path),
-            area,
-            scale,
-            scaled_epsilon,
-            false,
-        )? {
-            None => Ok(vec![ExtrusionEntity::Path(path)]),
-            Some(runs) => Ok(build_entities(runs, -1)),
-        },
+        ExtrusionEntity::Path(path) => {
+            let inset = path.inset_idx;
+            match clip_runs(
+                std::slice::from_ref(&path),
+                area,
+                scale,
+                scaled_epsilon,
+                false,
+            )? {
+                None => Ok(vec![ExtrusionEntity::Path(path)]),
+                Some(runs) => Ok(build_entities(runs, inset)),
+            }
+        }
     }
 }
 
@@ -140,7 +167,9 @@ fn build_entities(runs: Vec<Vec<ExtrusionPath>>, inset: i32) -> Vec<ExtrusionEnt
     let mut output = Vec::new();
     for mut run in runs {
         if run.len() == 1 {
-            output.push(ExtrusionEntity::Path(run.pop().unwrap()));
+            let mut path = run.pop().unwrap();
+            path.inset_idx = inset;
+            output.push(ExtrusionEntity::Path(path));
         } else {
             output.push(ExtrusionEntity::MultiPath(ExtrusionMultiPath {
                 paths: run,
@@ -155,7 +184,7 @@ fn clip_runs(
     paths: &[ExtrusionPath],
     area: &[Polygon],
     scale: CoordinateScale,
-    scaled_epsilon: f32,
+    scaled_epsilon: f64,
     is_loop: bool,
 ) -> Result<Option<Vec<Vec<ExtrusionPath>>>, ClipperError> {
     let original_length: f64 = paths.iter().map(path_length).sum();
@@ -179,7 +208,7 @@ fn clip_runs(
             }
         }
     }
-    if paths.is_empty() || (length - original_length).abs() < f64::from(scaled_epsilon) {
+    if paths.is_empty() || (length - original_length).abs() < scaled_epsilon {
         return Ok(None);
     }
     if is_loop && runs.len() > 1 {
@@ -215,12 +244,12 @@ fn clip_runs(
 fn runs_outside(
     polyline: &Polyline,
     area: &[Polygon],
-    scaled_epsilon: f32,
+    scaled_epsilon: f64,
 ) -> Result<Vec<Polyline>, ClipperError> {
     let whole = difference_open_polylines(std::slice::from_ref(polyline), area)?;
     if whole.is_empty()
         || (whole.iter().map(Polyline::length).sum::<f64>() - polyline.length()).abs()
-            < f64::from(scaled_epsilon)
+            < scaled_epsilon
     {
         return Ok(if whole.is_empty() {
             Vec::new()
@@ -256,20 +285,24 @@ fn runs_outside(
             left_dot.total_cmp(&right_dot)
         });
         for piece in pieces {
-            let connects = runs
-                .last()
-                .is_some_and(|last| last.points().last() == piece.points().first());
-            if connects {
-                let last_point = *piece.points().last().unwrap();
-                runs.last_mut()
-                    .unwrap()
-                    .append_points(std::iter::once(last_point));
-            } else {
-                runs.push(piece);
-            }
+            append_piece(&mut runs, piece);
         }
     }
     Ok(runs)
+}
+
+fn append_piece(runs: &mut Vec<Polyline>, piece: Polyline) {
+    let Some(run) = runs
+        .last_mut()
+        .filter(|last| last.points().last() == piece.points().first())
+    else {
+        runs.push(piece);
+        return;
+    };
+    let last_point = *piece.points().last().unwrap();
+    if run.points().last() != Some(&last_point) {
+        run.append_points(std::iter::once(last_point));
+    }
 }
 
 fn path_xy(path: &ExtrusionPath) -> Polyline {

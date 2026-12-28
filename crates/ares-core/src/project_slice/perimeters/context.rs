@@ -102,8 +102,12 @@ fn prepare_object_contexts(
             .zip(flow_layers.by_ref())
             .enumerate()
         {
-            assert_eq!(flows.is_some(), !region_layer.surfaces().is_empty());
-            records.push((*flows).map(|flows| {
+            if region_layer.surfaces().is_empty() {
+                records.push(None);
+                continue;
+            }
+            let flow = (*flows).expect("nonempty region layer has perimeter flows");
+            records.push(Some({
                 let upper_layer_index =
                     (layer_index + 1 < plan.layers.len()).then_some(layer_index + 1);
                 let lower_same_region =
@@ -140,10 +144,10 @@ fn prepare_object_contexts(
                     }),
                     lower_same_region,
                     layer_height: layer.height,
-                    perimeter_flow: flows.perimeter_flow,
-                    ext_perimeter_flow: flows.ext_perimeter_flow,
-                    overhang_flow: flows.overhang_flow,
-                    solid_infill_flow: flows.solid_infill_flow,
+                    perimeter_flow: flow.perimeter_flow,
+                    ext_perimeter_flow: flow.ext_perimeter_flow,
+                    overhang_flow: flow.overhang_flow,
+                    solid_infill_flow: flow.solid_infill_flow,
                     spiral_mode,
                     model_rotation_rad,
                     dispatch,

@@ -226,11 +226,15 @@ fn rewrite_surfaces(
                 .and_then(|leftover| shrink_then_expand(&leftover, cache.offset))
                 .map_err(geometry_error)?;
         if is_solid {
-            let scaled_epsilon = scale.scaled_delta(1e-4) as f32;
-            let bridge_grown =
-                offset_expolygons(&overlap, 2.0 * scaled_epsilon, JoinType::Miter, 3.0)
-                    .map_err(geometry_error)?;
-            let min_contact = 0.5 * f64::from(cache.offset) * 2.0 * f64::from(scaled_epsilon);
+            let scaled_epsilon = scale.scaled_delta(1e-4);
+            let bridge_grown = offset_expolygons(
+                &overlap,
+                (2.0 * scaled_epsilon) as f32,
+                JoinType::Miter,
+                3.0,
+            )
+            .map_err(geometry_error)?;
+            let min_contact = 0.5 * f64::from(cache.offset) * 2.0 * scaled_epsilon;
             let without_overlap =
                 difference_ex(std::slice::from_ref(expolygon), &overlap).map_err(geometry_error)?;
             let candidates = difference_ex(&without_overlap, &leftover).map_err(geometry_error)?;

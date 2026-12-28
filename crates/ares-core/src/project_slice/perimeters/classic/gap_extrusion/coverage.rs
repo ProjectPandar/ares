@@ -1,6 +1,6 @@
 use crate::geometry::{ClipperError, CoordinateScale, JoinType, Point, Polygon, offset_open_paths};
 
-use super::{ExtrusionPath, GapFillCollection, GapFillEntity};
+use super::{ExtrusionPath, GapFillCollection};
 
 pub(in crate::project_slice) fn covered_polygons(
     collection: &GapFillCollection,
@@ -8,13 +8,8 @@ pub(in crate::project_slice) fn covered_polygons(
 ) -> Result<Vec<Polygon>, ClipperError> {
     let mut output = Vec::new();
     for entity in &collection.entities {
-        match entity {
-            GapFillEntity::Path(path) => output.append(&mut covered_path(path, scale)?),
-            GapFillEntity::Loop(paths) => {
-                for path in paths {
-                    output.append(&mut covered_path(path, scale)?);
-                }
-            }
+        for path in entity.paths() {
+            output.append(&mut covered_path(path, scale)?);
         }
     }
     Ok(output)

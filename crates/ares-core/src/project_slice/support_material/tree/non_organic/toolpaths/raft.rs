@@ -35,7 +35,7 @@ pub(super) fn fill_prefix(
     let expansion = input.object.raft_first_layer_expansion.0;
     let areas = offset_expolygons(
         &areas,
-        (scale.scaled_delta(expansion) as i64) as f32,
+        scale.scaled_delta(expansion) as f32,
         JoinType::Miter,
         3.0,
     )
@@ -47,7 +47,7 @@ pub(super) fn fill_prefix(
         let mut regions = offset_expolygons(
             &areas,
             if index == 0 {
-                (scale.scaled_delta(expansion) as i64) as f32
+                scale.scaled_delta(expansion) as f32
             } else {
                 0.0
             },
@@ -164,7 +164,7 @@ pub(super) fn fill_prefix(
         if ironing {
             let expanded_object = offset_expolygons(
                 input.first_object_slices,
-                (scale.scaled_delta(input.object.raft_first_layer_expansion.0) as i64) as f32,
+                scale.scaled_delta(input.object.raft_first_layer_expansion.0) as f32,
                 JoinType::Miter,
                 3.0,
             )

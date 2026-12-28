@@ -13,18 +13,19 @@ use super::super::model_volumes::{
     Fallible, SliceLoopItem, TreeModelVolumes, Volumes, run_slice_items,
 };
 use super::{
-    TreeSettings,
+    SUPPORT_TREE_CIRCLE_RESOLUTION, TreeSettings,
     branch_mesh::{BranchExtrusion, IndexedTriangleSet},
     interface_placer::InterfacePlacer,
     make_circle_num_segments,
+    single_area::diff_clipped,
     smoothing::organic_smooth_branches_avoid_collisions,
     support_element::SupportElement,
 };
 use crate::{
     SliceError,
     geometry::{
-        ClipperError, CoordinateScale, Point, Polygon, difference_polygons_paths,
-        intersection_polygons_paths, union_polygons_paths,
+        ClipperError, CoordinateScale, Point, Polygon, intersection_polygons_paths,
+        union_polygons_paths,
     },
 };
 
@@ -155,7 +156,8 @@ pub(super) fn draw_branch_slices(
             if radius <= 0 {
                 continue;
             }
-            let tip = make_circle_num_segments(radius as f64, 25);
+            let tip =
+                make_circle_num_segments(radius as f64, SUPPORT_TREE_CIRCLE_RESOLUTION as usize);
             tips.push(Polygon::new(
                 tip.into_points()
                     .into_iter()
@@ -164,7 +166,7 @@ pub(super) fn draw_branch_slices(
             ));
         }
         if !tips.is_empty() {
-            append_first_layer_tips(&mut combined, volumes, &bed, tips)?;
+            append_first_layer_tips(&mut combined, volumes, &bed, tips, scale)?;
         }
     }
     Ok(combined)
@@ -175,13 +177,14 @@ fn append_first_layer_tips(
     volumes: &mut TreeModelVolumes<'_>,
     bed: &Polygon,
     tips: Vec<Polygon>,
+    scale: CoordinateScale,
 ) -> Result<(), SliceError> {
     let collision = volumes
         .collision(0, 0, true)
         .map_err(geometry_error)?
         .to_vec();
     let mut tips = union_polygons_paths(&tips).map_err(geometry_error)?;
-    tips = difference_polygons_paths(&tips, &collision).map_err(geometry_error)?;
+    tips = diff_clipped(&tips, &collision, scale).map_err(geometry_error)?;
     tips = intersection_polygons_paths(&tips, std::slice::from_ref(bed)).map_err(geometry_error)?;
     if tips.is_empty() {
         return Ok(());

@@ -2,11 +2,14 @@
 
 use super::PerimeterGroup;
 use crate::{
-    SliceError,
+    CancelToken, SliceError,
     geometry::{
         ClipperError, CoordinateScale, ExPolygon, JoinType, Polygon, difference_ex,
-        difference_ex_polygons, intersection_ex, offset_expolygons, opening_ex, union_expolygons,
+        difference_ex_polygons, difference_polygons_ex, intersection_ex_polygons,
+        intersection_polygons_paths, offset_expolygons_paths, opening_ex, union_expolygons,
+        union_polygons_paths_pair,
     },
+    parallel::par_for_each_mut_try,
     project_slice::{
         compensation::PostCompensationPrintObject,
         perimeters::types::PreparedObjectFlows,
@@ -26,15 +29,17 @@ pub(in crate::project_slice::perimeters) fn apply(
     let (post, lslices) = object.as_parts();
     let (plan, _, regions) = post.as_parts();
     let layer_count = plan.layers.len();
-    for group in groups {
+    let cancel = CancelToken::new();
+    par_for_each_mut_try(groups, &cancel, |_, group| {
         let Some(first) = group.members.first() else {
-            continue;
+            group.clipped.clear();
+            return Ok(());
         };
         let layer_index = first.layer_index;
         let front = first.region_index;
         let Some(front_flow) = flows.layers[front * layer_count + layer_index] else {
             group.clipped.clear();
-            continue;
+            return Ok(());
         };
         let wall_loops = regions[front].options.wall_loops.0;
         let mut clipped = if layer_index == 0 || wall_loops <= 0 {
@@ -58,8 +63,8 @@ pub(in crate::project_slice::perimeters) fn apply(
             }
         }
         group.clipped = union_expolygons(&clipped, &[]).map_err(geometry_error)?;
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
 fn neighbours_along_overhangs(
@@ -82,11 +87,11 @@ fn neighbours_along_overhangs(
     if others.is_empty() {
         return Ok(Vec::new());
     }
-    let wall_width = front_flow.ext_perimeter_flow.scaled_width(scale) as f32;
+    let wall_width = front_flow.ext_perimeter_flow.scaled_width(scale);
     let lower = &lslices[layer_index - 1];
     let overhangs = opening_ex(
         &difference_ex(&own, lower)?,
-        wall_width,
+        wall_width as f32,
         JoinType::Miter,
         MITER_LIMIT,
     )?;
@@ -94,31 +99,33 @@ fn neighbours_along_overhangs(
         return Ok(Vec::new());
     }
     let wall_loops = regions[members[0].region_index].options.wall_loops.0;
-    let spacing = front_flow.perimeter_flow.scaled_spacing(scale) as f32;
-    let walls = wall_width + wall_loops as f32 * spacing;
-    let margin = scale.scaled_delta(EXTERNAL_INFILL_MARGIN_MM) as f32;
-    let mut out = intersection_ex(
-        &others,
-        &offset_expolygons(
-            &overhangs,
-            walls + wall_width + margin,
-            JoinType::Miter,
-            MITER_LIMIT,
-        )?,
+    let spacing = front_flow.perimeter_flow.scaled_spacing(scale);
+    let walls = (wall_width + wall_loops as i64 * spacing) as f32;
+    let outer_reach =
+        walls + (wall_width as f64 + scale.scaled_delta(EXTERNAL_INFILL_MARGIN_MM)) as f32;
+    let offset = offset_expolygons_paths(&overhangs, outer_reach, JoinType::Miter, MITER_LIMIT)?;
+    let mut out = intersection_ex_polygons(&others, &offset)?;
+    let along = offset_expolygons_paths(
+        &overhangs,
+        (2 * wall_width) as f32,
+        JoinType::Miter,
+        MITER_LIMIT,
     )?;
-    let along = offset_expolygons(&overhangs, 2.0 * wall_width, JoinType::Miter, MITER_LIMIT)?;
     let mut kept = Vec::with_capacity(out.len());
     for expolygon in out {
-        if !intersection_ex(&along, std::slice::from_ref(&expolygon))?.is_empty() {
+        let expolygon_polygons = flatten_expolygons(std::slice::from_ref(&expolygon));
+        if !intersection_polygons_paths(&along, &expolygon_polygons)?.is_empty() {
             kept.push(expolygon);
         }
     }
     out = kept;
     if !out.is_empty() {
-        let offset_out = offset_expolygons(&out, walls, JoinType::Miter, MITER_LIMIT)?;
-        let offset_own = offset_expolygons(&own, wall_width / 2.0, JoinType::Miter, MITER_LIMIT)?;
-        let union = union_expolygons(&lslices[layer_index], &offset_own)?;
-        out.extend(difference_ex(&offset_out, &union)?);
+        let offset_out = offset_expolygons_paths(&out, walls, JoinType::Miter, MITER_LIMIT)?;
+        let offset_own =
+            offset_expolygons_paths(&own, (wall_width / 2) as f32, JoinType::Miter, MITER_LIMIT)?;
+        let layer_polygons = flatten_expolygons(&lslices[layer_index]);
+        let union = union_polygons_paths_pair(&layer_polygons, &offset_own)?;
+        out.extend(difference_polygons_ex(&offset_out, &union)?);
     }
     Ok(out)
 }
@@ -134,6 +141,15 @@ fn flatten_surfaces(surfaces: &[RegionSurface]) -> Vec<Polygon> {
     let mut polygons = Vec::new();
     for surface in surfaces {
         let expolygon = surface.as_parts().1;
+        polygons.push(expolygon.contour().clone());
+        polygons.extend(expolygon.holes().iter().cloned());
+    }
+    polygons
+}
+
+fn flatten_expolygons(expolygons: &[ExPolygon]) -> Vec<Polygon> {
+    let mut polygons = Vec::new();
+    for expolygon in expolygons {
         polygons.push(expolygon.contour().clone());
         polygons.extend(expolygon.holes().iter().cloned());
     }
