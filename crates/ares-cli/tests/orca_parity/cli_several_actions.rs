@@ -357,3 +357,32 @@ fn assembled_slice_export_keeps_direct_slice_geometry() {
         0,
     );
 }
+
+#[test]
+fn info_before_slice_refusal_prints_model_info() {
+    for (case, input) in [
+        (
+            "info-first-empty-bed-mk4",
+            "tests/parity/adaptive-supportcubic-offset/mk4-supportcubic-d40.3mf",
+        ),
+        (
+            "info-first-empty-bed-x1c",
+            "tests/parity/wall-generator-arachne/x1c-wall-generator-arachne.3mf",
+        ),
+    ] {
+        compare_case_code(
+            case,
+            &["--info", "--slice", "1", "--printable-area", "0x0"],
+            input,
+            false,
+            206,
+        );
+        compare_case_code(
+            &format!("{case}-reverse"),
+            &["--slice", "1", "--info", "--printable-area", "0x0"],
+            input,
+            false,
+            206,
+        );
+    }
+}
