@@ -79,6 +79,8 @@ mod plain_reqext;
 mod plain_slash;
 #[path = "export_3mf/plain_slic3r_pe.rs"]
 mod plain_slic3r_pe;
+#[path = "export_3mf/plain_stored_members.rs"]
+mod plain_stored_members;
 #[path = "export_3mf/plain_type.rs"]
 mod plain_type;
 #[path = "export_3mf/plate_membership.rs"]
