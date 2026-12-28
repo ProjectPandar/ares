@@ -143,13 +143,22 @@ pub(in crate::profiles) fn apply(
         "filament_self_index".to_owned(),
         RawConfigValue::List(self_index),
     );
+    // OrcaSlicer.cpp:3616-3622 + Config.hpp:687-717: option("filament_ids", true)
+    // creates `[""]` when absent and `resize` duplicates `values.front()` when non-empty.
     for (slot, filament_id) in filament_ids.iter().enumerate() {
         let Some(filament_id) = filament_id else {
             continue;
         };
-        let mut values = result.get("filament_ids").map(vector).unwrap_or_default();
+        let mut values = result
+            .get("filament_ids")
+            .map(vector)
+            .unwrap_or_else(|| vec![RawConfigValue::Text(String::new())]);
         if values.len() < count {
-            values.resize(count, RawConfigValue::Text(filament_id.clone()));
+            let fill = values
+                .first()
+                .cloned()
+                .unwrap_or_else(|| RawConfigValue::Text(filament_id.clone()));
+            values.resize(count, fill);
         }
         values[slot] = RawConfigValue::Text(filament_id.clone());
         result.insert("filament_ids".to_owned(), RawConfigValue::List(values));

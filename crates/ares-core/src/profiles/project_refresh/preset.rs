@@ -253,8 +253,19 @@ pub(super) fn refresh(
         RefreshScope::Filaments(Some(loaded)) => loaded.saved,
         _ => project,
     };
-    let filament_ids = (0..filaments.len())
-        .map(|slot| lookup.filament_id(slot).map(str::to_owned))
+    // OrcaSlicer.cpp:2793-2818: system-refreshed project filaments carry their
+    // saved slot's `filament_ids` entry (or `""` when shorter than the count).
+    let project_ids = strings(project, "filament_ids");
+    let filament_ids = filaments
+        .iter()
+        .enumerate()
+        .map(|(slot, refreshed)| {
+            lookup.filament_id(slot).map(str::to_owned).or_else(|| {
+                refreshed
+                    .is_some()
+                    .then(|| project_ids.get(slot).cloned().unwrap_or_default())
+            })
+        })
         .collect::<Vec<_>>();
     filament::apply(
         &mut result,

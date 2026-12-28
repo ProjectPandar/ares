@@ -94,13 +94,15 @@ pub(super) async fn dispatch_none(
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
     if direct.help && direct.help_only() {
+        let report = direct
+            .outputdir
+            .clone()
+            .unwrap_or_default()
+            .join("result.json");
+        crate::direct_stl::repetitions::admit(&mut direct, &report)?;
         #[cfg(target_os = "linux")]
         crate::result_json::write_action_result(
-            &direct
-                .outputdir
-                .clone()
-                .unwrap_or_default()
-                .join("result.json"),
+            &report,
             (0, "Success."),
             (0, direct.strict_enabled()),
             &[],
@@ -318,6 +320,7 @@ fn info_text(
         }
     }
     crate::failure::technology_without_presets(args, &report)?;
+    crate::direct_stl::repetitions::admit(args, &report)?;
     Ok((text, upward_report))
 }
 
