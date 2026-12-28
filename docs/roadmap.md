@@ -99,74 +99,67 @@ Each line names a closed source-bounded slice, its Ares destination module (with
 
 ## Open
 
-Remaining gaps are ordered by the ranked gap inventory. Every open item keeps the future-milestone gate: spec first with the named upstream boundary and Ares destination, then a public parity test against Native, then the bounded implementation.
+Remaining gaps keep the future-milestone gate: spec first with the named upstream boundary and Ares destination, then a public parity test against Native, then the bounded implementation.
 
-### P0 known gap: `--repair --export-3mf`
-- **Upstream boundary:** `MeshRepair.cpp` repair transform (`repair_its`) behind the Native repair/export route; routes in `docs/architecture/cli-repair-multi-shell.md`.
-- **Ares destination:** `crates/ares-cli/src/export_3mf`, `crates/ares-core/src/project/domain/repair.rs`, and the CLI repair action.
-- **Exit criteria:** port the shared repair transform or return a typed refusal until ported; add a public parity or refusal test for `--repair --export-3mf`; remove the silent no-op; unchanged exact-single-shell repair behavior; formatting, Clippy all targets, and CI parity lanes pass.
+### Repair export and mesh repair
+- **Upstream boundary:** `MeshRepair.cpp` repair transform (`repair_its`), open/holed shell, local self-intersection, multi-shell and CGAL orient fallback paths; route order in `docs/architecture/cli-repair-soup-order.md` and `docs/architecture/cli-repair-multi-shell.md`.
+- **Ares destination:** `crates/ares-cli/src/export_3mf`, `crates/ares-core/src/project/domain/repair.rs`, `crates/ares-core/src/stl/repair.rs` and `crates/ares-core/src/project/export_stl/repair/`.
+- **Exit criteria:** port the shared repair stages and `--repair --export-3mf` transform beyond the exact single-shell branch, or return a typed refusal until ported; add public broken-STL and parity/refusal fixtures; remove the silent no-op; match Native repaired output or typed refusals exactly; no heuristic replacement.
 
-### P1: 3MF Save writer
-- **Upstream boundary:** `Format/bbs_3mf.cpp` `_BBS_3MF_Exporter` (`:6171,6292,6318,6418,6912`) and `Plater.cpp:9126-9240`.
+### 3MF Save writer
+- **Upstream boundary:** `Format/bbs_3mf.cpp` `_BBS_3MF_Exporter` and `Plater.cpp:9126-9240`.
 - **Ares destination:** `crates/ares-core/src/project/export/` (`saved.rs`, `saved_assets.rs`, `geometry/`, `package.rs`) and the web/plater Save route plus `--export-3mf`.
 - **Exit criteria:** save layer ranges, brim ear points, modifier/negative/enforcer/blocker volumes, painted facets, and partial cut families through the source-cited exporter; add public saved-3MF complete-output parity tests for each admitted shape; preserve current `--export-3mf` controls; no Ares-owned scene-writer abstraction remains.
 
-### P1: Mesh repair
-- **Upstream boundary:** `MeshRepair.cpp` repair pipeline (`repair_its` and open/holed shell, local self-intersection, multi-shell, CGAL orient fallback paths at `:255-263,850-948,1083-1180`); order in `docs/architecture/cli-repair-soup-order.md`.
-- **Ares destination:** `crates/ares-core/src/stl/repair.rs`, `crates/ares-core/src/project/domain/repair.rs`, and `crates/ares-core/src/project/export_stl/repair/`.
-- **Exit criteria:** port the named repair stages beyond the exact single-shell branch; add public fixtures for broken downloaded STL shapes and repair controls; match Native repaired output or typed refused contracts exactly; no heuristic replacement.
-
-### P1: Filament grouping contexts
+### Filament grouping contexts
 - **Upstream boundary:** `FilamentGroup.cpp:1053-1268,1094,1342`, `MultiNozzleUtils.*`, `ToolOrdering.cpp:1799-1916`, and `Print.cpp:170-216,3700-3711`.
 - **Ares destination:** `crates/ares-core/src/options/filament_map_recommend.rs`, `crates/ares-core/src/project_slice/gcode_emit/tool_ordering/`, and the layered nozzle-group modules.
 - **Exit criteria:** port dynamic map, filament switcher, more than two nozzle diameters, TPU policy, by-object auto grouping, dynamic/layered multi-nozzle grouping, and AMS preload; public parity tests for each context; stock H2D/H2C-class cases pass whole-output official/seeded lanes; deferred contexts remain explicit typed refusals.
 
-### P2: Wipe tower remainder
-- **Upstream boundary:** `GCode/WipeTower2.cpp:576-1231`, `Print.cpp:1499-1584,3639,1697-1726,2443-2447`, `WipeTower.cpp:5563-5565`, `MultiNozzleUtils.cpp:380-464`, and `GCode.cpp:1785`.
-- **Ares destination:** `crates/ares-core/src/project_slice/gcode_emit/wipe_tower/` (`type1/`, `type2/`, `emit.rs`, `plan.rs`).
-- **Exit criteria:** port the timing counter, compacted tower and post-plan clearance from actual extrusions, clearance warnings, mixed-filament footprint, Type1 per-layer nozzle grouping, and the second `travel_to_tower_gap` call site; public complete-output tests cover timer, compacted, warning, mixed, and Type1 cases; existing Type1/Type2 controls unchanged.
-
-### P2: G-code processor writer remainder
-- **Upstream boundary:** `GCodeProcessor.cpp:682-960,1951,1992,2164-2189,6367-6375`, `GCode.cpp:2392-2430,2502-2504,3342-3345`, `PlaceholderParser.cpp:1188-1310,1361,1830-1840,2343-2345`, and `GCode/TimelapsePosPicker.cpp:42,585-683`.
-- **Ares destination:** `crates/ares-core/src/gcode_processor.rs`, `crates/ares-core/src/project_slice/gcode_emit/processor/`, and `crates/ares-core/src/project_slice/gcode_emit/placeholders.rs`.
-- **Exit criteria:** port stealth times and M73 silent values, VM104/VM109 and `skippable_part_time`, exact-word G29 dispatch, per-extruder printable-height checks, hotend preheat and switcher target cap, by-object layer-count dedupe, instance tie order beyond 16, per-object `cal_most_used_extruder`, placeholder parser gaps, and the timelapse position picker cases; each receives public Native parity tests; finite/zero controls keep exact bytes.
-
-### P2: Plater/model ops and CLI transforms
-- **Upstream boundary:** `CutUtils.cpp`, `ModelArrange.cpp:77-106`, `GLGizmoAlignment.cpp`, and `OrcaSlicer.cpp` action handlers for `--cut*`, `--align-xy`, `--copy`, `--scale-to-fit`, `--export-obj`, and `--export-amf`.
-- **Ares destination:** `crates/ares-core/src/project/domain/` (`cut.rs`, `instance_split.rs`, `placement.rs`, `assembly.rs`) and `crates/ares-cli/src/args/` plus action dispatch.
-- **Exit criteria:** confirm what Native v2.5.0 executes for each action; port cut/split on multi-volume objects, fill bed, align in parts mode, and the named CLI transforms with public Native parity or typed-refusal tests; unsupported actions never silently succeed.
-
-### P2: Support remainder
-- **Upstream boundary:** `TreeSupport3D.cpp:2386-2391`, `TreeSupport.cpp:2343-2585`, `Fill.cpp`, and `Print.cpp:2337-2345`.
-- **Ares destination:** `crates/ares-core/src/project_slice/support_material/tree/` and `crates/ares-core/src/fill/`.
-- **Exit criteria:** port organic merge parallel scheduling, tree roof `roof_base_areas`/`first_base_roof_area`, spiral-vase multi-material per-object check, and native Fill exception-to-exit-code mapping; public complete-output tests for each; thread-count-independent or native-matched scheduling result recorded; no comparator relaxation.
-
-### P2: Slicedata
-- **Upstream boundary:** `Print.cpp:6760-6820` (`support_layers`), `Print.cpp:6209-6220` (`unsupported_bridge_edges`), and multi-object cache loads.
+### Slicedata export
+- **Upstream boundary:** `Print.cpp:6760-6820` (`support_layers`) and `Print.cpp:6209-6220` (`unsupported_bridge_edges`).
 - **Ares destination:** `crates/ares-core/src/project_slice/slicedata/` (`capture.rs`, `json.rs`, `load.rs`, `model.rs`).
-- **Exit criteria:** export non-empty support layers and unsupported bridge edges, support multi-object and shared-object cache loads and zero-layer caches; public slicedata parity/refusal tests; existing single-object and populated-cache controls unchanged.
+- **Exit criteria:** export non-empty support layers and unsupported bridge edges; add public slicedata parity/refusal tests; keep cache-load and populated-cache controls unchanged.
 
-### P3: Adaptive volumetric speed and PA calibration (partial roadmap carryovers)
-- **Upstream boundary:** `GCode.cpp:9180,9569-9574` (`calc_max_volumetric_speed` and fitted/user cap) for adaptive volumetric fit; `GCode.cpp:3431,3892,6722-6742`, `Print.cpp:423-426`, `calib.hpp`, `calib.cpp` for PA calibration and `is_pa_calib` exemption.
-- **Ares destination:** `crates/ares-core/src/project_slice/gcode_emit/motion/path.rs` and speed option builders; `crates/ares-core/src/project_slice/gcode_emit/wipe_tower/` plus a new source-cited PA calibration module.
-- **Exit criteria:** adaptive volumetric fit remains partial until the fitted cap intersects the user cap in emission and `option_coverage/adaptive_volumetric_coverage.rs` exercises real effects; PA calibration remains partial until `calib_mode`/Line/Pattern/Tower modes and the `is_pa_calib` exemption are ported; public Native complete-output tests for both; `docs/architecture/adaptive-pa-deferred-r2-spec.md` stubs close with the implementation.
+### 3MF non-finite component transforms
+- **Upstream boundary:** `Format/bbs_3mf.cpp:1881-1950,4118-4134` component transform parsing and model assembly.
+- **Ares destination:** `crates/ares-core/src/project/model_xml.rs` and `crates/ares-core/src/project/export/geometry/`.
+- **Exit criteria:** match Native `--info` and slicing behavior for non-finite component transforms and add a public parity test; keep valid component imports unchanged.
 
-### P3: Belt printers
-- **Upstream boundary:** `BeltTransform.cpp:48-84`, `BeltSliceStrategy.cpp`, `BeltBrim.cpp`, `BeltPurge.cpp`, `BeltGCode`, `BeltKinematics.hpp:23-27`, and `calib.cpp:891-904`.
-- **Ares destination:** `crates/ares-core/src/project_slice/belt/` (`brim`, `kinematics`, `volume_admission`, G-code preview back-transform).
-- **Exit criteria:** close the admitted belt admission gaps, arrangement (`prepare_belt_regions`, `is_belt`, `project_bed_material_keepouts`), preview back-transform, multi-placement support/brim, spiral vase with support, adaptive layer height, and belt PA calibration; public belt complete-output tests cover each machine profile; no unsupported layout silently succeeds.
+### Calibration menu: temperature tower and remaining calibration prints
+- **Goal:** port the Calibration menu's preparation and active-session G-code behaviour so the browser can run calibration prints and match OrcaSlicer's prepared project and complete G-code.
+- **Upstream boundary:** `src/libslic3r/calib.hpp`, `calib.cpp`, `Print.hpp/Print.cpp` (`set_calib_params`), the calibration hooks in `GCode.cpp`, and the exact preparation routines and dialog texts in `src/slic3r/GUI/Plater.cpp`, `CalibUtils.cpp`, `calib_dlg.cpp` and `MainFrame.cpp`; each slice records its exact lines in its architecture record.
+- **Ares destination:** `crates/ares-core/src/calibration/`, `crates/ares-core/src/project_slice/gcode_emit/calibration/`, `crates/ares-core/src/plater/calibration.rs`, `crates/ares-wasm/src/plater/calibration.rs`, the web menu/dialogs and lazily loaded model files, and `tools/chain-probe/calibration.nix`.
+- **Order:** shared state/probe + temperature tower (upright, then belt sectioned/overhang) → pressure advance tower → pattern → line → flow ratio → max volumetric speed → retraction → VFA → input shaping frequency and damping → cornering. Device/`Auto_PA_Line` workflows are deferred.
+- **Exit criteria:** each slice has an architecture record, prepared settings/placement compared with original-derived values, complete-G-code parity in official and seeded lanes, browser e2e for its menu/dialog, no output change without calibration, and all Tier-1 checks pass.
 
-### P3: Formats and GUI-model features
-- **Upstream boundary:** `Format/bbs_3mf.cpp:1881-1950,4118-4134`, `Format/STEP.cpp`, and the Emboss/CutSurface/Texture*/CAD/Measure/MeshBoolean upstream areas.
-- **Ares destination:** `crates/ares-core/src/project/export/geometry/`, `crates/ares-core/src/project/model_xml.rs`, `crates/ares-core/src/cad/`, and the web model-operation surfaces.
-- **Exit criteria:** port production-extension sub-models, external component targets, build-item `p:path`, per-triangle material indices, 3MF object types, non-finite component transforms, STEP colours/materials/PMI, and the named GUI-model features in separate source-cited slices; each slice carries public parity or typed-refusal tests; no large-bang GUI abstraction.
-
-### P3: Config
-- **Upstream boundary:** `PresetCacheFormat.cpp`, `PublishSettings`, `Config.cpp:994-998`, `GCode.cpp:6609`, and the user/subscribed bundle and per-layer config-column paths.
-- **Ares destination:** `crates/ares-core/src/options/`, `crates/ares-core/src/profiles/`, and `crates/ares-core/src/project/`.
-- **Exit criteria:** port the binary preset cache, publish settings, user/subscribed bundles, mixed-type array handling, legacy cumulative keys where impact is real, and per-layer config columns after per-layer nozzle grouping; public parity/refusal tests for each admitted key; existing preset loading controls unchanged.
-
-### Global acceptance exit (roadmap carryover)
+### Global acceptance exit
 - **Upstream boundary:** all source-owned domains across OrcaSlicer v2.5.0 (`40ecc66f7`).
 - **Ares destination:** the complete `orca_parity` official and seeded CI lanes plus the stock/Option inventory audits.
 - **Exit criteria:** range min/max/interior and active-dependency coverage have their complete source-owned witnesses; a fresh non-empty all-PASS full inventory passes unchanged complete comparators and Tier-1 verification; raw Native errors, crashes, and incomplete domains are not counted as PASS; completed individual closures do not substitute for this global exit.
+
+### Not reachable from the command line or web app
+- **Wipe tower timing counter:** `WipeTower2.cpp:1015` only copies `elapsed_time` into the tower result; no CLI/web consumer reads it.
+- **Stealth times and M73 silent values:** `GCodeProcessor.cpp:798-810,1413-1414,2827-2828` never enable the Stealth time mode.
+- **`skippable_part_time`:** `GCodeProcessor.cpp:644-647` records that it has no G-code-emitting consumer.
+- **Switcher target cap:** `GCodeProcessor.cpp:2168-2190,3168-3169` gates on a value absent from the static config path; the CLI flag does not reach the branch.
+- **STEP colours, materials and PMI:** `Format/STEP.cpp:503-522,556-680` reads names and meshes only; no colour/material/PMI model or output path exists.
+- **Emboss:** `GLGizmosManager.cpp:255` registers `GLGizmoEmboss`; the web toolbar only lists it as disabled (`web/app/src/viewport/PlaterToolbar.tsx:19-45`) and no CLI option exists.
+- **CutSurface:** `libslic3r/CutSurface.cpp:561` is called only from Emboss GUI jobs (`GUI/Jobs/EmbossJob.cpp:497,519`); the web toolbar does not open it.
+- **Texture displacement/painting/colour:** `GLGizmosManager.cpp:254` registers the GUI gizmo; `web/app/src/viewport/PlaterToolbar.tsx:19-45` keeps it outside the six implemented web modes.
+- **CAD design:** `SLIC3R_CAD` gates the preference (`Preferences.cpp:1839-1843`) and design panel (`Plater.cpp:10294-10302`); no CLI action or web design surface exists.
+- **Measure:** `GLGizmosManager.cpp:257` registers `GLGizmoMeasure`; `web/app/src/viewport/PlaterToolbar.tsx:19-45` does not implement it and no CLI option exists.
+- **Mesh Boolean:** `GLGizmosManager.cpp:248` registers `GLGizmoMeshBoolean`; `web/app/src/viewport/PlaterToolbar.tsx:19-45` does not implement it and no CLI option exists.
+- **Publish settings:** `MainFrame.cpp:2014` and `Tab.cpp:6350` are GUI-only publish/allowlist consumers; no CLI/web publish dialog exists.
+
+### Closed by this audit
+- Wipe tower remainder: compacted/post-plan clearance, warnings, mixed footprint, Type 1 grouping, second gap travel and controls verified by `print_validation::compacted_tower_post_plan`, `print_validation/tower_clearance_warnings.rs`, the H2C layered Type 1 test, `wipe_tower2_gap_travel.rs` and the paired fixture runs.
+- G-code processor remainder: VM104/VM109 and exact G29 (`runner/processor_exact_dispatch.rs`), preheat (`runner/h2d_cross_head.rs`), by-object layer counts, `cal_most_used_extruder`, placeholders and timelapse picker (`smoke/custom_gcode_timelapse.rs`, `timelapse_picker_remainder.rs`); the two missing public tests are `gcode_printable_area.rs::extruder_printable_height_rejects_like_native` and `print_order_as_obj_list.rs::seventeen_instances_no_check_match_native`.
+- Plater/model operations: multi-volume cut/split, fill bed, parts align and web bindings (`plater_cut.rs`, `plater_split`, `plater_fill_bed.rs`, `plater_align_parts.rs`, `plater_web_bindings.rs`) and typed unknown-old-transform refusal (`cli_unknown_option::native_transform_flags_are_unknown_options`).
+- Support remainder: organic scheduling affinity check, tree roof areas, spiral-vase object rejection and Fill exit mapping (`tree_support/roof_layers.rs`, `print_validation/spiral_vase.rs`, `sweep_parity/large_models`, and the single-vs-four-CPU equal-hash run).
+- Slicedata cache loads: multi-object, shared-object, zero-layer, object-form and refusal tests under `cli_slicedata_load`.
+- Adaptive volumetric speed: fitted/user cap emission and real-effect coverage verified by `option_coverage/adaptive_volumetric_coverage.rs` and the on/off Native run.
+- Belt printers: admission, arrangement keep-outs, preview back-transform (`ea83f26018`), support/brim, spiral rejection, adaptive layers and profile outputs verified by `belt_print/*`, `belt_printable_area.rs` and the paired belt runs.
+- 3MF production import (except non-finite component transforms listed above): production-extension sub-models, external components, build-item `p:path`, per-triangle materials and object types verified by `runner/import_production_materials.rs` and the paired fixture runs.
+- Config: binary preset cache, user/subscribed bundles, legacy cumulative keys and per-layer columns verified by `cli_export_user_presets`, the layered H2C test and `project_scalar_string_arrays.rs`; mixed-array cutoff, presets and store-only `--plugins`/`--slicing-pipeline-plugin` verified by `project_scalar_string_arrays.rs::mixed_array_variants_end_settings_like_native`, `bbl_malformed_settings.rs::mixed_array_ends_settings_like_native`, `bbl_malformed_settings.rs::malformed_array_presets_match_native` and `cli_plugin_values.rs::plugins_and_pipeline_plugin_values_match_native`.
+- Preset loading controls and processor finite/zero controls remain unchanged, verified by the same preset/slicedata tests and the paired zero/finite runs.

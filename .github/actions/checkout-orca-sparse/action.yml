@@ -10,6 +10,7 @@ inputs:
     required: false
     default: |
       resources/profiles
+      resources/calib
       resources/printers
       resources/handy_models
       tests/data/test_stl/ASCII
