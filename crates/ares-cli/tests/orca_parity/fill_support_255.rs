@@ -82,3 +82,15 @@ fn extra_bridge_keeps_solid_infill_along_its_edge() {
         "extra-bridge-solid-edge-",
     );
 }
+
+#[test]
+fn modifier_sparse_infill_flow_ratio_stays_on_its_fill() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    compare_fixture(
+        &runner,
+        "tests/parity/modifier-sparse-flow-ratio/witness.3mf",
+        "modifier-sparse-flow-ratio-",
+    );
+}
