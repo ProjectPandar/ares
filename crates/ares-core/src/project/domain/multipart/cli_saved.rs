@@ -5,7 +5,7 @@ use super::{
     cli_stl::{CliModel, cli_used_filaments},
 };
 use crate::project::{
-    domain::{ProjectObject, ProjectVolume, object_id::ObjectIdCounter},
+    domain::{ProjectObject, ProjectVolume, object_id::ObjectIdCounter, shared_key},
     model_settings::{ObjectSettings, PlateSettings},
 };
 
@@ -68,34 +68,6 @@ impl Project {
             .iter()
             .map(|object| object.volumes.iter().map(|volume| volume.id()).collect())
             .collect();
-        let saved_mesh_keys: Vec<Vec<i32>> = project
-            .objects
-            .iter()
-            .map(|object| {
-                object
-                    .volumes
-                    .iter()
-                    .map(|volume| volume.mesh_sharing_key_value())
-                    .collect()
-            })
-            .collect();
-        let trailing_mesh_keys: Vec<Vec<Vec<i32>>> = models
-            .iter()
-            .map(|model| {
-                let mut objects = Vec::new();
-                model.clone().append(&mut objects);
-                objects
-                    .iter()
-                    .map(|object| {
-                        object
-                            .volumes()
-                            .iter()
-                            .map(|volume| volume.mesh_sharing_key_value())
-                            .collect()
-                    })
-                    .collect()
-            })
-            .collect();
         let saved_plates: Vec<Vec<[u32; 3]>> = project
             .plates
             .iter()
@@ -151,11 +123,8 @@ impl Project {
         let saved_count = saved_object_ids.len();
         seed_trailing_sources(&mut objects, saved_count);
         let mut next_mesh_key = 0_i32;
-        let key_groups = std::iter::once(saved_mesh_keys)
-            .chain(trailing_mesh_keys)
-            .flatten();
-        for (object, keys) in objects.iter_mut().zip(key_groups) {
-            remap_mesh_keys(object, keys, &mut next_mesh_key);
+        for object in &mut objects {
+            remap_mesh_keys(object, &mut next_mesh_key);
         }
         project.objects = objects;
         let old_to_new: BTreeMap<u32, usize> = saved_object_ids
@@ -231,22 +200,13 @@ fn seed_trailing_source(volume: &mut ProjectVolume, source_file: &str, volume_in
     }
 }
 
-fn remap_mesh_keys(object: &mut ProjectObject, keys: Vec<i32>, next_key: &mut i32) {
+fn remap_mesh_keys(object: &mut ProjectObject, next_key: &mut i32) {
     let mut input_keys = BTreeMap::new();
-    for (volume, old_key) in object.volumes.iter_mut().zip(keys) {
+    for volume in &mut object.volumes {
+        let old_key = volume.mesh_sharing_key_value();
         let key = shared_key(&mut input_keys, next_key, old_key);
         volume.set_mesh_sharing_key(key);
     }
-}
-
-fn shared_key(keys: &mut BTreeMap<i32, i32>, next_key: &mut i32, old_key: i32) -> i32 {
-    if let Some(&key) = keys.get(&old_key) {
-        return key;
-    }
-    let key = *next_key;
-    *next_key += 1;
-    keys.insert(old_key, key);
-    key
 }
 
 fn remap_settings_ids(

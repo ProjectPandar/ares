@@ -3,6 +3,7 @@ use super::saved_presets::assign_geometric;
 use super::{
     EffectivePlate, MeshResources, SavedPlate, Sliced, SlicedMembers, invalid, write_package, xml,
 };
+use crate::project::domain::shared_key;
 use crate::{PresetCatalogHandle, SliceError};
 
 /// Full multi-plate STL model and per-plate geometric instance lists captured
@@ -345,18 +346,4 @@ fn plate_object_ids(
                 })
         })
         .collect()
-}
-
-fn shared_key(
-    keys: &mut std::collections::BTreeMap<(String, String, i32, i32), i32>,
-    next_key: &mut i32,
-    old_key: (String, String, i32, i32),
-) -> i32 {
-    if let Some(&key) = keys.get(&old_key) {
-        return key;
-    }
-    let key = *next_key;
-    *next_key += 1;
-    keys.insert(old_key, key);
-    key
 }

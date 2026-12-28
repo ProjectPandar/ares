@@ -1,6 +1,7 @@
 use super::PlainLoadOptions;
 use super::load::{PreparedPlain, finish_plain_load, prepare_plain};
 use super::plain_labels::PlainLoad;
+use crate::project::domain::shared_key;
 use crate::{ConfigOverrides, ImportedStl, LoadSettingsRequest, SliceError};
 
 /// Merge several CLI `.3mf`/`.stl` inputs into one model before placement
@@ -141,7 +142,7 @@ pub(crate) fn load_many_with_presets(
             let object = &mut project.objects_mut()[object_index];
             object_index += 1;
             for (volume, &old_key) in object.volumes_mut().iter_mut().zip(keys_in_object) {
-                let key = remap_sharing_key(&mut remap, &mut next_key, old_key);
+                let key = shared_key(&mut remap, &mut next_key, old_key);
                 volume.set_mesh_sharing_key(key);
             }
         }
@@ -174,20 +175,6 @@ fn object_sharing_keys(objects: &[crate::ProjectObject]) -> Vec<Vec<i32>> {
                 .collect()
         })
         .collect()
-}
-
-fn remap_sharing_key(
-    remap: &mut std::collections::BTreeMap<i32, i32>,
-    next_key: &mut i32,
-    old_key: i32,
-) -> i32 {
-    if let Some(&key) = remap.get(&old_key) {
-        return key;
-    }
-    let key = *next_key;
-    *next_key += 1;
-    remap.insert(old_key, key);
-    key
 }
 
 fn seed_trailing_object(

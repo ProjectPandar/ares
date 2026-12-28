@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use super::{Project, ProjectObject, ProjectVolume};
 
 impl Project {
@@ -33,4 +35,18 @@ impl ProjectVolume {
             |(_, offset)| offset,
         )
     }
+}
+
+pub(in crate::project) fn shared_key<K: Ord>(
+    keys: &mut BTreeMap<K, i32>,
+    next_key: &mut i32,
+    old_key: K,
+) -> i32 {
+    if let Some(&key) = keys.get(&old_key) {
+        return key;
+    }
+    let key = *next_key;
+    *next_key += 1;
+    keys.insert(old_key, key);
+    key
 }

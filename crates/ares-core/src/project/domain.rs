@@ -47,6 +47,7 @@ pub(crate) use plate_selection::{
     CliPlatePlacement, compute_colum_count, plate_dimensions, plate_origin_at,
 };
 mod mesh_keys;
+pub(in crate::project) use mesh_keys::shared_key;
 mod precise_seam;
 pub use precise_seam::PreciseSeamType;
 mod preset_refresh;
