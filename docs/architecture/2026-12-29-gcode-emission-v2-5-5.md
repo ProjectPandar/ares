@@ -42,7 +42,9 @@ sliver-layer hunks in `GCode.cpp` stay with package C.
   `motion/path/start_travel/approach/move_emit.rs` (descend after XY
   when the lifted nozzle ends lower with a known position and an XY move).
 - Included: a lifted nozzle keeps its height over a detour and only
-  descends at the target; the Z move is timed from the target XY.
+  descends at the target; the Z move is timed from the target XY. The
+  descent also takes precedence over a forced layer-change travel
+  (`layer_change_travel && retracted`), as in `travel_to_xyz`.
 - Deferred: none.
 
 ## `ba381234` — overhang speeds measured against the layer below
