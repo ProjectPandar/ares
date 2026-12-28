@@ -23,7 +23,7 @@ impl CliFailure {
     /// Downward type/from rejection after `load_config_file` succeeded:
     /// upstream records the error text with the zero return code
     /// (`OrcaSlicer.cpp:4745-4750`).
-    pub(crate) fn downward_invalid_type(output: &Path) -> Self {
+    pub(crate) fn downward_invalid_type(_output: &Path) -> Self {
         Self::Family(Box::new(FamilyFailure {
             return_code: 0,
             #[cfg(target_os = "linux")]
@@ -34,6 +34,7 @@ impl CliFailure {
             wall_loops: 0,
             #[cfg(target_os = "linux")]
             sparse_infill_density: 0.0,
+            #[cfg(target_os = "linux")]
             error_string: "The input preset file is invalid and can not be parsed.".to_owned(),
             upward_machines: Vec::new(),
             downward_machines: Vec::new(),
@@ -45,7 +46,7 @@ impl CliFailure {
             completed: Vec::new(),
             stderr: String::new(),
             #[cfg(target_os = "linux")]
-            output: output.to_owned(),
+            output: _output.to_owned(),
         }))
     }
 }
