@@ -83,7 +83,7 @@ fn slicedata_shared_export_skips_shared_objects_like_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
-    let cases: [(&str, &str, &[&str]); 4] = [
+    let cases: [(&str, &str, &[&str]); 5] = [
         (
             "explicit-shared",
             "tests/parity/shared-mesh-centering/explicit-shared.3mf",
@@ -103,6 +103,11 @@ fn slicedata_shared_export_skips_shared_objects_like_native() {
             "rotated-duplicate",
             "tests/parity/saved-affine-instances/rotated-duplicate.3mf",
             &["obj_14.json", "obj_9.json"],
+        ),
+        (
+            "transform-group-ranges",
+            "tests/parity/object-layer-profiles/transform-group-ranges.3mf",
+            &["obj_14.json", "obj_15.json"],
         ),
     ];
     let mut failures = Vec::new();
@@ -179,6 +184,10 @@ fn slicedata_loaded_shared_objects_match_native() {
         (
             "rotated-duplicate",
             "tests/parity/saved-affine-instances/rotated-duplicate.3mf",
+        ),
+        (
+            "transform-group-ranges",
+            "tests/parity/object-layer-profiles/transform-group-ranges.3mf",
         ),
     ];
     let mut failures = Vec::new();

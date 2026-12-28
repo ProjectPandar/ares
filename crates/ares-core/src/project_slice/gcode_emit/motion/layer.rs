@@ -284,8 +284,8 @@ fn emit_infills(
                     emit_fill_entity(output, entity, geometry, state)?;
                 }
             }
-            IslandPrintEntity::Thin(entity) => {
-                emit_variable_width_entity(output, entity, geometry, state)?;
+            IslandPrintEntity::Thin { simplified, .. } => {
+                emit_variable_width_entity(output, simplified, geometry, state)?;
             }
             IslandPrintEntity::Perimeter(_) => {
                 unreachable!("infill phase contains only infill entities")
@@ -302,6 +302,6 @@ fn is_ironing_entity(entity: &IslandPrintEntity) -> bool {
         IslandPrintEntity::FillCollection(collection) => {
             collection.entities.first().is_some_and(path_is_ironing)
         }
-        IslandPrintEntity::Perimeter(_) | IslandPrintEntity::Thin(_) => false,
+        IslandPrintEntity::Perimeter(_) | IslandPrintEntity::Thin { .. } => false,
     }
 }

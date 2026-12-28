@@ -108,7 +108,6 @@ fn redirect_for(
     let representative_group = &representative_object.print_objects[representative.1];
     if representative_group.representative != representative
         || group.transform != representative_group.transform
-        || !same_geometry_inputs(object, representative_object)
     {
         return None;
     }
@@ -136,16 +135,6 @@ fn assign_slots(
         geometry_index += 1;
     }
     (kept, owners, slots)
-}
-
-fn same_geometry_inputs(
-    object: &ResolvedProjectObject,
-    representative: &ResolvedProjectObject,
-) -> bool {
-    object.object == representative.object
-        && object.layer_candidates == representative.layer_candidates
-        && object.gradient_volume_slots == representative.gradient_volume_slots
-        && object.all_regions == representative.all_regions
 }
 
 fn expand<T: Clone>(values: &mut Vec<T>, owners: &[usize]) {

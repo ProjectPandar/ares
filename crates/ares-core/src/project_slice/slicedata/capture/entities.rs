@@ -121,16 +121,11 @@ fn collect_island<'a>(
                 infill_index += 1;
                 insert_fill_collection(fills, region, source, collection);
             }
-            IslandPrintEntity::Thin(thin) => {
+            IslandPrintEntity::Thin { raw, simplified } => {
                 let region = island.infill_regions[infill_index];
                 let source = island.infill_collections[infill_index];
                 infill_index += 1;
-                insert_thin(
-                    fills,
-                    thin_fills,
-                    (region, source),
-                    (&thin.current, &thin.original),
-                );
+                insert_thin(fills, thin_fills, region, source, (simplified, raw));
             }
         }
     }
@@ -181,13 +176,14 @@ fn insert_fill_collection<'a>(
 fn insert_thin<'a>(
     fills: &mut [BTreeMap<usize, FillGroup<'a>>],
     thin_fills: &mut [BTreeMap<usize, &'a GapFillEntity>],
-    (region, source): (usize, usize),
-    (fill, thin): (&'a GapFillEntity, &'a GapFillEntity),
+    region: usize,
+    source: usize,
+    (simplified, raw): (&'a GapFillEntity, &'a GapFillEntity),
 ) {
     if let Some(region_thin) = thin_fills.get_mut(region) {
-        region_thin.insert(source, thin);
+        region_thin.insert(source, raw);
     }
     if let Some(region_fills) = fills.get_mut(region) {
-        region_fills.insert(source, FillGroup::Thin(fill));
+        region_fills.insert(source, FillGroup::Thin(simplified));
     }
 }
