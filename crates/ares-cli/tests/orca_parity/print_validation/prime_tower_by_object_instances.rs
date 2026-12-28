@@ -213,10 +213,6 @@ fn run_pair(
     cli.args(["--slice", "0", "--outputdir"])
         .arg(&ares_dir)
         .arg(&project);
-    if let Some(supply) = crate::runner::application::project_supply().unwrap() {
-        cli.arg("--project-preset-catalog")
-            .arg(&supply.catalog_path);
-    }
     let ares = cli.current_dir(&root).output().unwrap();
     (root, native, ares)
 }

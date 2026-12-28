@@ -61,10 +61,6 @@ fn run_pair(label: &str, input: &[u8]) -> (std::path::PathBuf, Value, Value) {
     cli.args(["--slice", "0", "--export-statistics", "--outputdir"])
         .arg(&ares_dir)
         .arg(&project);
-    if let Some(supply) = crate::runner::application::project_supply().unwrap() {
-        cli.arg("--project-preset-catalog")
-            .arg(&supply.catalog_path);
-    }
     let ares = cli.current_dir(&root).output().unwrap();
     assert_eq!(
         ares.status.code(),
