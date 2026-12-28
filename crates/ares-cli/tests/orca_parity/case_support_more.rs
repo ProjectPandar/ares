@@ -24,6 +24,8 @@ mod fan_mover_split_flush_remainder;
 mod fast_purge_temperature;
 #[path = "filament_group_switcher_capacity.rs"]
 mod filament_group_switcher_capacity;
+#[path = "filament_map_signed_slots.rs"]
+mod filament_map_signed_slots;
 #[path = "filament_map_value_compat.rs"]
 mod filament_map_value_compat;
 #[path = "filament_variant_retraction.rs"]
