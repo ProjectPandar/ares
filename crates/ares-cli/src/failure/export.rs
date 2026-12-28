@@ -114,10 +114,6 @@ impl CliFailure {
         )
     }
 
-    pub(crate) fn project_export_empty(output: &Path) -> Self {
-        Self::project_export_empty_to(output, output)
-    }
-
     pub(crate) fn project_export_empty_to(destination: &Path, report: &Path) -> Self {
         Self::export_failure(
             #[cfg(target_os = "linux")]
