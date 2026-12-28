@@ -50,6 +50,9 @@ mod by_object_filament_maps;
 #[path = "by_object_slice_used_filaments.rs"]
 mod by_object_slice_used_filaments;
 
+#[path = "by_object_prime_tower.rs"]
+mod by_object_prime_tower;
+
 #[path = "by_object_first_layer_order.rs"]
 mod by_object_first_layer_order;
 
