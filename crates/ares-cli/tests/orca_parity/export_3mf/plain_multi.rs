@@ -107,6 +107,9 @@ mod plain_multi_routes;
 #[path = "plain_multi_support.rs"]
 mod plain_multi_support;
 #[cfg(target_os = "linux")]
+#[path = "plain_slice_foreign.rs"]
+mod plain_slice_foreign;
+#[cfg(target_os = "linux")]
 #[path = "plain_slice_routes.rs"]
 mod plain_slice_routes;
 #[cfg(target_os = "linux")]
