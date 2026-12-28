@@ -126,6 +126,22 @@ impl Project {
         self.objects.len() - 1
     }
 
+    /// `PartPlate::duplicate_all_instance` for a selected saved plate before
+    /// actions that observe the duplicated model (e.g. `--info`).
+    pub fn duplicate_cli_selected_plate(
+        &mut self,
+        plate: u32,
+        repetitions: i32,
+        skip_objects: &[i32],
+    ) {
+        if repetitions <= 1 {
+            return;
+        }
+        if let Some(index) = self.plates.iter().position(|p| p.id() == plate) {
+            self.duplicate_plate_instances(index, (repetitions - 1) as u32, skip_objects);
+        }
+    }
+
     /// `PartPlate::duplicate_all_instance` (`PartPlate.cpp:4785-4849`):
     /// duplicates the selected plate's instances `duplicate_count` times and
     /// gives every printable plate instance a fresh loaded label. Returns the source object

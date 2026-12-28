@@ -57,6 +57,17 @@ impl Project {
         ids
     }
 
+    /// `OrcaSlicer.cpp:5291-5299`: validate the signed CLI plate selection and
+    /// scope a saved BBL-family model to its selected plate before model actions.
+    pub fn prepare_cli_plate_scope(&mut self, selection: i32) -> Result<(), crate::SliceError> {
+        let bbl_family = self.documents.bbl_family_3mf;
+        let plate = self.validate_plate_selection(selection, bbl_family)?;
+        if plate > 0 && bbl_family {
+            self.prepare_import_scope(Some(plate));
+        }
+        Ok(())
+    }
+
     /// Scope the loaded model before profile placement; retain full grid metadata.
     pub(crate) fn prepare_import_scope(&mut self, plate: Option<u32>) {
         // Invalid plate errors stay at the existing final selection boundary;

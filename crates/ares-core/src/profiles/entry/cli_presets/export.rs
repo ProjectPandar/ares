@@ -17,7 +17,22 @@ impl CliPresetProject {
         request: &LoadSettingsRequest<'_>,
         refresh: Option<&NativeRefreshPresets>,
         catalog: Option<&PresetCatalogHandle>,
-        (uptodate, enable_timelapse): (bool, bool),
+        options: (bool, bool),
+    ) -> Result<Project, SliceError> {
+        self.into_refreshed_project_with_plate(
+            request,
+            refresh,
+            catalog,
+            (options.0, options.1, None),
+        )
+    }
+
+    pub fn into_refreshed_project_with_plate(
+        self,
+        request: &LoadSettingsRequest<'_>,
+        refresh: Option<&NativeRefreshPresets>,
+        catalog: Option<&PresetCatalogHandle>,
+        (uptodate, enable_timelapse, plate): (bool, bool, Option<u32>),
     ) -> Result<Project, SliceError> {
         let mut loaded = self
             .loaded
@@ -32,11 +47,12 @@ impl CliPresetProject {
             crate::profiles::ProjectPresetRefresh::native(presets, false)
                 .with_cli_uptodate(uptodate)
         });
-        let (project, _) = crate::profiles::project_for_3mf_export(
+        let (project, _) = crate::profiles::project_for_3mf_export_with_plate(
             (self.input.as_slice(), request, request.overrides),
             loaded,
             retained,
             (catalog, uptodate, enable_timelapse),
+            plate,
         )?;
         project
             .settings()
