@@ -24,6 +24,8 @@
   entries whose ZIP member names repeat, writes each through a same-length
   unique placeholder, and `restore_duplicate_names` rewrites local and central
   headers back to the repeated name after the archive is complete.
+  `zip_records::write_native_fields` runs while the placeholders are unique so
+  its ZIP central/local header pass visits every duplicate record.
 - `crates/ares-core/src/project/export/mesh_resources.rs::ObjectEntry` keeps
   each object's restored `backup_id`; the shared mesh planner records the first
   owner's path and lets later objects share the same resource path without
