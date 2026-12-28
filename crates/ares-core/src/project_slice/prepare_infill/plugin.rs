@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use crate::{
     CancelToken, SliceError,
     geometry::{ExPolygon, Point, Polygon, union_expolygons},
@@ -56,7 +58,7 @@ pub(in crate::project_slice) fn run(
                 HookEdit::ReplaceSlices(_)
                 | HookEdit::ReplacePerimeters(_)
                 | HookEdit::ReplaceGCode(_) => Err(PluginError::InvalidEdit(
-                    "slice edit is invalid at the prepare-infill step",
+                    "prepare-infill hook requires a prepared fill replacement",
                 )),
                 HookEdit::ReplacePreparedFill(edits) => {
                     apply_edits(object, prelude, &plan.layers, edits)
@@ -113,21 +115,37 @@ fn apply_edits(
     edits: Vec<PreparedFillEdit>,
 ) -> Result<(), PluginError> {
     let (_, _, regions) = prelude.object.as_parts().0.as_parts();
+    let invalid_slot = PluginError::InvalidEdit("no prepared fill for that layer and region");
+    let mut seen = BTreeSet::new();
+    let mut replacements = Vec::with_capacity(edits.len());
     for edit in edits {
-        let invalid_slot = PluginError::InvalidEdit("no prepared fill for that layer and region");
         if edit.layer >= layers.len() || edit.region >= regions.len() {
             return Err(invalid_slot);
+        }
+        if !seen.insert((edit.region, edit.layer)) {
+            return Err(PluginError::InvalidEdit(
+                "prepared fill slot is edited more than once",
+            ));
         }
         let slot = prelude.region_layer_record_index(RegionLayerIndex {
             region_index: edit.region,
             layer_index: edit.layer,
         });
-        let record = object.records[slot].as_mut().ok_or(invalid_slot)?;
-        record.fill_surfaces = edit
+        if object.records[slot].is_none() {
+            return Err(invalid_slot);
+        }
+        let surfaces = edit
             .surfaces
             .into_iter()
             .map(|surface| checked_surface(surface, &layers[..=edit.layer]))
-            .collect::<Result<_, _>>()?;
+            .collect::<Result<Vec<_>, _>>()?;
+        replacements.push((slot, surfaces));
+    }
+    for (slot, surfaces) in replacements {
+        object.records[slot]
+            .as_mut()
+            .expect("validated prepared fill record exists")
+            .fill_surfaces = surfaces;
     }
     Ok(())
 }
@@ -159,7 +177,7 @@ fn checked_surface(
             "invalid prepared fill bridge angle",
         ));
     }
-    validate_polygon(&surface.geometry)?;
+    validate_polygon(&surface.geometry, "invalid prepared fill polygon")?;
     let mut result = RegionSurface::new(surface.kind, surface.geometry);
     result.set_thickness(surface.thickness.unwrap_or(-1.0));
     result.set_thickness_layers(surface.thickness_layers);
@@ -167,8 +185,11 @@ fn checked_surface(
     Ok(result)
 }
 
-fn validate_polygon(geometry: &ExPolygon) -> Result<(), PluginError> {
-    let invalid = PluginError::InvalidEdit("invalid prepared fill polygon");
+pub(in crate::project_slice) fn validate_polygon(
+    geometry: &ExPolygon,
+    message: &'static str,
+) -> Result<(), PluginError> {
+    let invalid = PluginError::InvalidEdit(message);
     let normalized =
         union_expolygons(std::slice::from_ref(geometry), &[]).map_err(|_| invalid.clone())?;
     let [normalized] = normalized.as_slice() else {

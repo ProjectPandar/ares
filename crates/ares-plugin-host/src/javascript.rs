@@ -23,6 +23,15 @@ pub fn load_js_gcode_plugin(
     load_javascript(runner, source, declaration, Entry::GCode)
 }
 
+/// Validate a UTF-8 JSON plugin declaration for a JavaScript attachment.
+///
+/// # Errors
+/// Rejects declarations that exceed the size limit, fail JSON parsing,
+/// or declare duplicate or invalid options.
+pub fn validate_js_declaration(declaration_json: &[u8]) -> Result<(), LoadError> {
+    PluginDeclaration::parse(declaration_json).map(|_| ())
+}
+
 /// Attach JavaScript to the step named in its declaration (final G-code by default).
 ///
 /// # Errors
