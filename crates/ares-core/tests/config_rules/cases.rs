@@ -215,3 +215,67 @@ pub fn random_cases(count: usize) -> Vec<Case> {
     }
     cases
 }
+
+pub fn v255_cases() -> Vec<Case> {
+    let mut cases = Vec::new();
+    for (label, config, printer) in [
+        (
+            "spiral bottom_shell_thickness with layers",
+            vec![("spiral_mode", "1"), ("bottom_shell_layers", "1")],
+            profile(0),
+        ),
+        (
+            "spiral bottom_shell_thickness zero layers",
+            vec![("spiral_mode", "1"), ("bottom_shell_layers", "0")],
+            profile(0),
+        ),
+        (
+            "prime_volume type 1",
+            vec![
+                ("enable_prime_tower", "1"),
+                ("purge_in_prime_tower", "0"),
+                ("single_extruder_multi_material", "0"),
+            ],
+            profile(1),
+        ),
+        (
+            "prime_volume type 2",
+            vec![
+                ("enable_prime_tower", "1"),
+                ("purge_in_prime_tower", "0"),
+                ("single_extruder_multi_material", "0"),
+            ],
+            profile(2),
+        ),
+        (
+            "lightning without infill",
+            vec![
+                ("sparse_infill_pattern", "lightning"),
+                ("sparse_infill_density", "0"),
+            ],
+            profile(0),
+        ),
+        (
+            "lightning with infill",
+            vec![
+                ("sparse_infill_pattern", "lightning"),
+                ("sparse_infill_density", "20"),
+            ],
+            profile(0),
+        ),
+    ] {
+        let mut facts = context(0);
+        facts.printer = printer;
+        facts.is_bbl_printer = false;
+        facts.page = ConfigRulePage::Global;
+        cases.push(Case {
+            label: format!("v2.5.5 {label}"),
+            config: config
+                .into_iter()
+                .map(|(key, value)| (key, value.to_owned()))
+                .collect(),
+            facts,
+        });
+    }
+    cases
+}
