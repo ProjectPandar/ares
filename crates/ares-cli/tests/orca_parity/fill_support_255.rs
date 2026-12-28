@@ -34,3 +34,15 @@ fn combine_infill_with_raft_first_object_layer() {
         "combine-infill-raft-",
     );
 }
+
+#[test]
+fn hybrid_tree_first_layer_expansion_stays_on_bed() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    compare_fixture(
+        &runner,
+        "tests/parity/tree-hybrid-bed-expansion/witness.3mf",
+        "tree-hybrid-bed-expansion-",
+    );
+}
