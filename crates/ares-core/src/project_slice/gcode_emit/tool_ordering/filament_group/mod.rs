@@ -20,12 +20,20 @@ use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintC
 use crate::{AmsTray, OrcaInt, OrcaInts, ProjectFilamentMapMode, ProjectSettings, SliceError};
 use std::collections::{BTreeMap, BTreeSet};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum FilamentUsageType {
+    SupportOnly,
+    ModelOnly,
+    Hybrid,
+}
+
 pub(super) struct Input<'a> {
     pub(super) settings: &'a ProjectSettings,
     pub(super) raw: &'a ProjectSettingsRaw,
     pub(super) plate_index: u32,
     pub(super) is_bbl: bool,
     pub(super) filaments_by_head: &'a [&'a [AmsTray]],
+    pub(super) usage_types: &'a [FilamentUsageType],
 }
 
 #[derive(Default)]
@@ -337,7 +345,20 @@ fn apply_master_extruder_preference(context: &context::Context, result: &mut [us
     });
     let size_ok = |counts: [usize; 2]| (0..2).all(|head| counts[head] <= context.capacity[head]);
     let capacity_swap = !size_ok(occupancy) || size_ok([occupancy[1], occupancy[0]]);
-    if occupancy[other] > occupancy[master] && printable_swap && capacity_swap {
+    // ToolOrdering.cpp:1803-1812: keep a support-only filament on Bowden.
+    let holds_preferred_support = |head: usize| {
+        context.prefer_non_model.get(head) == Some(&true)
+            && context.used.iter().any(|&id| {
+                context.nozzle_groups[result[id]].extruder == head
+                    && context.usage_types.get(id) == Some(&FilamentUsageType::SupportOnly)
+            })
+    };
+    if occupancy[other] > occupancy[master]
+        && !holds_preferred_support(master)
+        && !holds_preferred_support(other)
+        && printable_swap
+        && capacity_swap
+    {
         let mut next = [0; 2];
         for &id in &context.used {
             let head = 1 - context.nozzle_groups[result[id]].extruder;

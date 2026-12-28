@@ -106,7 +106,7 @@ pub(super) fn fill(
         let changes = !layers[index].extruders.is_empty()
             && (current_extruder.is_none()
                 || layers[index].extruders.len() > 1
-                || layers[index].extruders.front().copied() != current_extruder);
+                || layers[index].extruders.first().copied() != current_extruder);
         if let Some(&last) = layers[index].extruders.last() {
             current_extruder = Some(last);
         }

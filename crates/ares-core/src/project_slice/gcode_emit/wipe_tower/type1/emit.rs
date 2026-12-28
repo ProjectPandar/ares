@@ -315,6 +315,7 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
             state,
             current_z,
             "Travel back up to the topmost object layer.",
+            true,
         );
     } else {
         // GCode.cpp:1652-1657 prepares the future wipe only on the same Z.

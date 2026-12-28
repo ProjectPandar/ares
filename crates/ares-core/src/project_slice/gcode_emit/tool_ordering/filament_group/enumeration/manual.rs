@@ -66,8 +66,8 @@ pub(in super::super) fn solve(context: &Context) -> Result<Vec<usize>, SliceErro
         if !seen.insert(key) {
             continue;
         }
-        // Manual dispatch removes capacity limits; source usage is ModelOnly/BestCost.
-        let preference = placeable * 10000 + 5000;
+        // Manual dispatch removes capacity limits; source strategy is BestCost.
+        let preference = placeable * 10000 + 5000 + context.support_preference_reward(&full);
         let mut score = sequence::score_multi_nozzle(context, &full);
         if context.master.is_some_and(|master| {
             occupancy
