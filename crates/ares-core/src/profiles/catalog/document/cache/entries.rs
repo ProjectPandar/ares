@@ -102,6 +102,7 @@ pub(super) fn add_entries(
             instantiation: (!entry.instantiation.is_empty()).then_some(entry.instantiation),
             includes: entry.includes,
             preserve_default_thumbnails: false,
+            legacy_normalized: false,
             source_label: String::new(),
             fields,
         };
