@@ -38,9 +38,9 @@ impl WipeInwardSupport {
         &mut self,
         entity: &ExtrusionEntity,
     ) {
-        let printed = lines(&entity.as_polyline());
+        let printed = lines(&entity.wipe_polyline());
         if !self.inner_lines_complete && is_inner(entity) {
-            self.inner_lines.extend(lines(&entity.wipe_polyline()));
+            self.inner_lines.extend_from_slice(&printed);
         }
         self.printed_lines.extend(printed);
     }
