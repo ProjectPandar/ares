@@ -31,6 +31,7 @@ pub(crate) fn load_with_presets(
             mesh_resources: None,
             plates: Vec::new(),
             project_presets: Vec::new(),
+            writer_members: super::plain_labels::PlainWriterMembers::default(),
         });
     }
     if filename.to_ascii_lowercase().ends_with(".obj") {
