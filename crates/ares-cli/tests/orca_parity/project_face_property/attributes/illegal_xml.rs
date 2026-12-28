@@ -1,11 +1,11 @@
 //! Expat rejects literal XML 1.0 illegal characters anywhere in a strict member;
 //! sub-model relationships keep entries read before the first illegal character.
 
+use crate::runner::native_command::Command;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Cursor, Read, Write};
 use std::path::Path;
-use std::process::Command;
 
 use super::OrcaRunner;
 
@@ -208,7 +208,6 @@ fn run(bin: &Path, base: &Path, side: &str) -> (Option<i32>, bool) {
         .current_dir(&cwd)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
-        .env("TMPDIR", &tmp)
         .env("ORCA_250_JOB_APPDIR", &app)
         .env("ORCA_JOB_APPDIR", &app)
         .args(["--export-3mf", "out.3mf", "input.3mf"])

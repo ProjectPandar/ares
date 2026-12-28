@@ -164,11 +164,10 @@ fn compare(runner: &OrcaRunner, root: &Path, presets: &[OsString], input: &Path,
     let run = |side: &str, bin: &Path| {
         let dir = root.join(side);
         fs::create_dir_all(dir.join("tmp")).unwrap();
-        let output = std::process::Command::new(bin)
+        let output = crate::runner::native_command::Command::new(bin)
             .current_dir(&dir)
             .arg("--logfile")
             .arg(root.join(format!("{side}.log")))
-            .env("TMPDIR", dir.join("tmp"))
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
             .args(&argv)

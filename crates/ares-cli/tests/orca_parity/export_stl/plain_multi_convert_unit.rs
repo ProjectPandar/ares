@@ -1,8 +1,8 @@
+use crate::runner::native_command::Command;
 use std::{
     fs,
     io::{Cursor, Write},
     path::Path,
-    process::Command,
 };
 
 use zip::{ZipWriter, write::SimpleFileOptions};
@@ -105,7 +105,6 @@ fn compare_plain_multi_convert_unit(label: &str, objects: &[PlainObject<'_>], st
         fs::create_dir_all(dir.join("tmp")).unwrap();
         command
             .current_dir(&dir)
-            .env("TMPDIR", dir.join("tmp"))
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
             .args(["--outputdir", "report", "--export-stl"])
@@ -117,7 +116,7 @@ fn compare_plain_multi_convert_unit(label: &str, objects: &[PlainObject<'_>], st
                 "../filament.json",
                 "../Plain.3mf",
             ]);
-        let (status, stderr) = super::run_process(&mut command, &dir);
+        let (status, stderr) = super::run_process(command.as_std_mut(), &dir);
         assert_eq!(
             status,
             Some(0),

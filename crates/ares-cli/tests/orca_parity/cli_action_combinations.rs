@@ -9,11 +9,11 @@ pub(crate) mod rework;
 #[path = "cli_action_combinations/same_names.rs"]
 mod same_names;
 
+use crate::runner::native_command::Command;
 use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use crate::{cli_retained_input::normalize_generator, native_wall_clock::result_comparison_bytes};
@@ -102,7 +102,6 @@ fn run(bin: &Path, cwd: &Path, args: &[String]) -> RunResult {
     fs::create_dir_all(cwd.join("tmp")).unwrap();
     let result = Command::new(bin)
         .current_dir(cwd)
-        .env("TMPDIR", cwd.join("tmp"))
         .env("LC_ALL", "C")
         .args(args)
         .output()

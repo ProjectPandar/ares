@@ -1,9 +1,9 @@
+use crate::runner::native_command::Command;
 use std::{
     collections::BTreeMap,
     fs,
     io::{Cursor, Read, Write},
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use regex::Regex;
@@ -56,7 +56,6 @@ pub fn run(
     let appdir = root.join("app");
     let output = Command::new(bin)
         .current_dir(&cwd)
-        .env("TMPDIR", root.join("tmp"))
         .env("ORCA_250_JOB_APPDIR", &appdir)
         .env("ORCA_JOB_APPDIR", &appdir)
         .env_remove("DISPLAY")

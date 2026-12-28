@@ -1,11 +1,12 @@
 //! Shared 3MF/preset fixture builders and Native-vs-Ares runner for `--info`
 //! substitution parity tests.
 
+use crate::runner::native_command::Command;
+use std::process::Output;
 use std::{
     fs,
     io::{Cursor, Read, Write},
     path::{Path, PathBuf},
-    process::{Command, Output},
 };
 
 use serde_json::{Value, json};
@@ -168,7 +169,6 @@ fn run_side(base: &Path, side: &str, bin: &Path, args: &[String]) -> (Output, Pa
     fs::create_dir_all(cwd.join("out")).unwrap();
     let output = Command::new(bin)
         .current_dir(&cwd)
-        .env("TMPDIR", &tmp)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
         .env("ORCA_250_JOB_APPDIR", &appdir)

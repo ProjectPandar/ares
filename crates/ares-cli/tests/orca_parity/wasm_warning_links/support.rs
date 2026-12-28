@@ -1,9 +1,9 @@
 //! Public WASM validation failures carry the Native link target and the
 //! warnings collected before the first error (`Plater.cpp:11519-11521,
 //! 22931-22932`; `Print.cpp:1972-1985`).
+use crate::runner::native_command::Command;
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use ares_wasm::{SliceFailure, slice_project_plate_processed_with_catalog_failure_bytes};
 use serde_json::Value;
@@ -192,7 +192,6 @@ pub(super) fn native_outcome(path: &Path, plate: u32) -> Option<NativeOutcome> {
         .current_dir(&cwd)
         .env("ORCA_JOB_APPDIR", &appdir)
         .env("ORCA_250_JOB_APPDIR", &appdir)
-        .env("TMPDIR", root.join("tmp"))
         .env("ORCA_REPLAY_SEED", "0")
         .env("LC_ALL", "C")
         .arg("--debug")
