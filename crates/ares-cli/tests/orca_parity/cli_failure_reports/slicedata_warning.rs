@@ -1,7 +1,5 @@
 #![cfg(target_os = "linux")]
 
-use serde_json::json;
-
 use super::helpers::{base_argv, compare_argv, fixture, temp_root, write_project};
 use crate::runner::OrcaRunner;
 
@@ -68,7 +66,13 @@ fn slicedata_failure_keeps_plate_warnings() {
             assert!(!warnings.is_empty(), "{root:?}");
             assert_eq!(evidence.report["strict_mode"], true, "{root:?}");
         } else {
-            assert_eq!(evidence.report["warnings"], json!([]), "{root:?}");
+            assert_eq!(evidence.code, Some(203), "{root:?}");
+            assert_eq!(evidence.report["return_code"], -53, "{root:?}");
+            assert_eq!(
+                evidence.report["warnings"].as_array().unwrap().len(),
+                1,
+                "{root:?}"
+            );
         }
     }
 
