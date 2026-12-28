@@ -127,26 +127,42 @@ impl SupportExclusionContext {
         }))
     }
 
+    /// `SupportCommon.cpp:104-139::support_exclusion_areas_for_layers`.
+    pub(super) fn excluded_for_ranges(
+        &self,
+        object: &ObjectOptions,
+        z_ranges: &[(f64, f64)],
+        interface_material: bool,
+    ) -> Result<Vec<Vec<Polygon>>, SliceError> {
+        let filaments = self.support_exclusion_filaments(object, interface_material);
+        let extruders = self.physical_extruders(&filaments);
+        z_ranges
+            .iter()
+            .map(|&range| self.excluded_for_z_range(range, &extruders))
+            .collect()
+    }
+
     pub(super) fn trim_geometry(
         &self,
         object: &ObjectOptions,
         geometry: &mut GeneratedSupportGeometry,
     ) -> Result<(), SliceError> {
-        let base_filaments = self.support_exclusion_filaments(object, false);
-        let interface_filaments = self.support_exclusion_filaments(object, true);
+        let base = self.physical_extruders(&self.support_exclusion_filaments(object, false));
+        let iface = self.physical_extruders(&self.support_exclusion_filaments(object, true));
         for layer in &mut geometry.rafts {
-            let filaments = if matches!(layer.layer_type, RaftLayerType::Interface) {
-                &interface_filaments
+            let ext = if matches!(layer.layer_type, RaftLayerType::Interface) {
+                &iface
             } else {
-                &base_filaments
+                &base
             };
-            let excluded = self.excluded_for_layer(layer.print_z, layer.height, filaments)?;
+            let excluded =
+                self.excluded_for_z_range((layer.print_z - layer.height, layer.print_z), ext)?;
             trim_polygons(&mut layer.polygons, &excluded)?;
             trim_opt(&mut layer.contact_polygons, &excluded)?;
         }
         for layer in &mut geometry.tops {
             let excluded =
-                self.excluded_for_layer(layer.print_z, layer.height, &interface_filaments)?;
+                self.excluded_for_z_range((layer.print_z - layer.height, layer.print_z), &iface)?;
             trim_polygons(&mut layer.polygons, &excluded)?;
             trim_opt(&mut layer.contact_polygons, &excluded)?;
             trim_opt(&mut layer.overhang_polygons, &excluded)?;
@@ -154,20 +170,22 @@ impl SupportExclusionContext {
         }
         for layer in &mut geometry.bottoms {
             let excluded =
-                self.excluded_for_layer(layer.print_z, layer.height, &interface_filaments)?;
+                self.excluded_for_z_range((layer.print_z - layer.height, layer.print_z), &iface)?;
             trim_polygons(&mut layer.polygons, &excluded)?;
         }
         for layer in &mut geometry.bases {
-            let excluded = self.excluded_for_layer(layer.print_z, layer.height, &base_filaments)?;
+            let excluded =
+                self.excluded_for_z_range((layer.print_z - layer.height, layer.print_z), &base)?;
             trim_polygons(&mut layer.polygons, &excluded)?;
         }
         for layer in &mut geometry.interfaces {
             let excluded =
-                self.excluded_for_layer(layer.print_z, layer.height, &interface_filaments)?;
+                self.excluded_for_z_range((layer.print_z - layer.height, layer.print_z), &iface)?;
             trim_polygons(&mut layer.polygons, &excluded)?;
         }
         for layer in &mut geometry.base_interfaces {
-            let excluded = self.excluded_for_layer(layer.print_z, layer.height, &base_filaments)?;
+            let excluded =
+                self.excluded_for_z_range((layer.print_z - layer.height, layer.print_z), &base)?;
             trim_polygons(&mut layer.polygons, &excluded)?;
         }
         Ok(())
@@ -191,17 +209,14 @@ impl SupportExclusionContext {
         }
     }
 
-    fn excluded_for_layer(
+    fn excluded_for_z_range(
         &self,
-        print_z: f64,
-        height: f64,
-        filaments: &[u32],
+        (z_min, z_max): (f64, f64),
+        extruders: &[usize],
     ) -> Result<Vec<Polygon>, SliceError> {
-        let z_max = print_z + self.z_offset;
-        let z_min = (print_z - height) + self.z_offset;
-        let physical_extruders = self.physical_extruders(filaments);
+        let range = (z_min + self.z_offset, z_max + self.z_offset);
         let footprints = self
-            .active_footprints_for_object(&physical_extruders, (z_min, z_max))
+            .active_footprints_for_object(extruders, range)
             .map_err(exclusion_error)?;
         Ok(expolygons_to_polygons(footprints))
     }

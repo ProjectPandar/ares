@@ -95,16 +95,11 @@ fn stage_object(
     let (compensated, _) = input_object.as_parts();
     let (post_region, _) = compensated.as_parts();
     let (plan, _, regions) = post_region.as_parts();
-    // `PrintObject.cpp:1952`: the vase bottom ends at region 0's setting in every region.
+    // `PrintObject.cpp:1952`: the vase bottom ends at region 0's setting in every region,
+    // counted over object layers `m_layers` (excluding raft layers).
     let bottom_shell_layers = usize::try_from(regions[0].options.bottom_shell_layers.0)
         .expect("normalized bottom_shell_layers is non-negative");
-    let layer_count = input_object
-        .records
-        .iter()
-        .flatten()
-        .map(|record| record.layer_id + 1)
-        .max()
-        .unwrap_or(0);
+    let layer_count = plan.layers.len();
     let mut records = par_range_map_ordered_try(object.records.len(), cancel, |index| {
         match (&object.records[index], &input_object.records[index]) {
             (Some(output), Some(input)) => {
@@ -180,7 +175,7 @@ fn stage_record(
     context: StageRecordContext,
 ) -> Result<StagedRecord, SliceError> {
     let source = object.current_surfaces(input);
-    let slices = match spiral_surface_kind(input.layer_id, context) {
+    let slices = match spiral_surface_kind(input.planned_layer_index, context) {
         Some(kind) => source
             .iter()
             .map(|surface| surface.clone_with_kind(kind))
@@ -240,14 +235,17 @@ fn detect_surface_types(
 
 /// `PrintObject.cpp:1969-1975` and `:2222-2228`: a vase detects surface types only below its last
 /// bottom layer. That layer becomes a top surface as a whole, every layer above it internal.
-fn spiral_surface_kind(layer_id: usize, context: StageRecordContext) -> Option<RegionSurfaceKind> {
+fn spiral_surface_kind(
+    layer_index: usize,
+    context: StageRecordContext,
+) -> Option<RegionSurfaceKind> {
     if !context.spiral_mode {
         return None;
     }
     let base_layer_count = context.bottom_shell_layers.min(context.layer_count);
-    if layer_id >= base_layer_count {
+    if layer_index >= base_layer_count {
         Some(RegionSurfaceKind::Internal)
-    } else if base_layer_count > 1 && layer_id + 1 == base_layer_count {
+    } else if base_layer_count > 1 && layer_index + 1 == base_layer_count {
         Some(RegionSurfaceKind::Top)
     } else {
         None

@@ -23,6 +23,7 @@ use crate::{
     ObjectOptions, RegionOptions, SliceError,
     geometry::{
         ClipperError, Coord, CoordinateScale, ExPolygon, JoinType, Point, Polygon, offset_paths,
+        union_polygons_paths,
     },
     print::nozzle_diameters::NozzleDiameters,
     project_slice::{
@@ -32,6 +33,7 @@ use crate::{
         perimeters::flow::SupportFlows,
         support_material::{
             adhesion::{AdhesionInput, generate_raft_base},
+            exclusion_volumes::SupportExclusionContext,
             grid_generation::GeneratedSupportGeometry,
             install_layers::generate_support_layers,
             interface_counts::InterfaceCounts,
@@ -62,6 +64,7 @@ pub(in crate::project_slice::support_material) struct TreeInput<'a> {
     pub(in crate::project_slice::support_material) extrusion_width: f64,
     pub(in crate::project_slice::support_material) bed: Polygon,
     pub(in crate::project_slice::support_material) has_brim: bool,
+    pub(in crate::project_slice::support_material) exclusion: Option<SupportExclusionContext>,
     pub(in crate::project_slice::support_material) scale: CoordinateScale,
 }
 
@@ -84,6 +87,7 @@ pub(in crate::project_slice::support_material) fn generate(
         input.slicing.zero_gap_interface_top,
         input.scale,
     );
+    let exclusion_areas = exclusion_areas(input, &config)?;
     let tree_support_diagnostic = context.tree_support_diagnostic();
     let mut volumes = TreeModelVolumes::new(
         &config,
@@ -92,6 +96,7 @@ pub(in crate::project_slice::support_material) fn generate(
         input.bed.clone(),
         input.scale,
     )
+    .and_then(|volumes| volumes.with_additional_excluded_areas(exclusion_areas))
     .map_err(error)?
     .with_tree_support_diagnostic(tree_support_diagnostic);
     if let Some(floor) = input.floor {
@@ -203,10 +208,45 @@ pub(in crate::project_slice::support_material) fn generate(
         &mut geometry.bases,
     )
     .map_err(error)?;
+    if let Some(exclusion) = &input.exclusion {
+        exclusion.trim_geometry(input.object, &mut geometry)?;
+    }
     geometry.support_layers = generate_support_layers(&mut geometry);
     output::clip_to_build_surface(&mut geometry, &input.bed, input.floor, input.scale)
         .map_err(error)?;
     Ok(geometry)
+}
+
+/// `TreeSupport3D.cpp:3488-3516`: per-layer exclusion areas for tree planning.
+fn exclusion_areas(
+    input: &TreeInput<'_>,
+    config: &TreeSettings,
+) -> Result<Vec<Vec<Polygon>>, SliceError> {
+    let Some(exclusion) = &input.exclusion else {
+        return Ok(Vec::new());
+    };
+    let mut ranges = Vec::with_capacity(config.raft_layers.len() + input.planned.len());
+    let mut previous_z = 0.0;
+    for &print_z in &config.raft_layers {
+        ranges.push((previous_z, print_z));
+        previous_z = print_z;
+    }
+    for layer in input.planned {
+        ranges.push((layer.print_z - layer.height, layer.print_z));
+    }
+    let mut areas = exclusion.excluded_for_ranges(input.object, &ranges, false)?;
+    let uses_interface =
+        !config.raft_layers.is_empty() || input.counts.top > 0 || input.counts.bottom > 0;
+    if uses_interface {
+        let interface = exclusion.excluded_for_ranges(input.object, &ranges, true)?;
+        for (base, iface) in areas.iter_mut().zip(interface) {
+            base.extend(iface);
+            if !base.is_empty() {
+                *base = union_polygons_paths(base).map_err(error)?;
+            }
+        }
+    }
+    Ok(areas)
 }
 
 fn detect(
