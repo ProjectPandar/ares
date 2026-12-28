@@ -68,14 +68,14 @@ fn measure_session_selects_measures_units_resets_and_releases() {
     assert!(!second["rows"].as_array().unwrap().is_empty());
     let inches: Value = serde_json::from_str(&session.measure_set_inches(true)).unwrap();
     assert_eq!(inches["units"], " in");
-    assert_eq!(inches["useInches"], true);
+    assert!(inches["useInches"].as_bool().unwrap());
     let reset: Value = serde_json::from_str(&session.measure_reset(2)).unwrap();
     assert_eq!(reset["selection"][1], Value::Null);
     let escape: Value = serde_json::from_str(&session.measure_escape()).unwrap();
-    assert_eq!(escape["handled"], true);
+    assert!(escape["handled"].as_bool().unwrap());
     assert_eq!(escape["state"]["selection"][0], Value::Null);
     let escape: Value = serde_json::from_str(&session.measure_escape()).unwrap();
-    assert_eq!(escape["handled"], false);
+    assert!(!escape["handled"].as_bool().unwrap());
     session.measure_close();
     let closed: Value = serde_json::from_str(&session.measure_state()).unwrap();
     assert_eq!(closed["selection"], serde_json::json!([null, null]));
