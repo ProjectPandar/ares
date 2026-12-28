@@ -13,6 +13,7 @@ pub(crate) struct PreparationContext {
     pub(super) current_volume_types: Vec<NozzleVolumeType>,
     pub(crate) sparse_filament_slots: bool,
     pub(super) filament_count: Option<usize>,
+    pub(super) loaded_support: Option<Vec<crate::OrcaBool>>,
 }
 
 #[derive(Deserialize)]
@@ -51,7 +52,9 @@ impl PreparationContext {
         }
         let loaded = LoadedNozzles::read(raw)?;
         let count = loaded.nozzle_diameter.map_or(1, |values| values.len());
-        Ok(Self::new(count, loaded.nozzle_volume_type, overrides))
+        let mut context = Self::new(count, loaded.nozzle_volume_type, overrides);
+        context.loaded_support = super::preparation::loaded_support(raw);
+        Ok(context)
     }
 
     /// Old-side context for inputs without a saved project: Native starts
@@ -92,7 +95,7 @@ impl PreparationContext {
     }
 
     pub(crate) fn current(settings: &ProjectSettings, raw: &ProjectSettingsRaw) -> Self {
-        Self::new(
+        let mut context = Self::new(
             settings.project.print.nozzle_diameter.0.len(),
             if raw.contains_key("nozzle_volume_type") {
                 settings.project.gcode.nozzle_volume_type.0.clone()
@@ -100,7 +103,9 @@ impl PreparationContext {
                 Vec::new()
             },
             &ConfigOverrides::default(),
-        )
+        );
+        context.loaded_support = super::preparation::loaded_support(raw);
+        context
     }
 
     fn new(count: usize, mut types: Vec<NozzleVolumeType>, overrides: &ConfigOverrides) -> Self {
@@ -114,6 +119,7 @@ impl PreparationContext {
             current_volume_types: types,
             sparse_filament_slots: false,
             filament_count: None,
+            loaded_support: None,
         }
     }
 }
