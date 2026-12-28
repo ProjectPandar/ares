@@ -21,6 +21,16 @@
   (`restore_without_fit`), so the writer allocates identifiers in write order.
 - `crates/ares-core/src/project/domain/plater_edits.rs` provides
   `clear_object_backup_ids` and `retain_objects` for the arranged export model.
+- `Project::cli_arranged_plate_reload` records the restored row's
+  `partplate_list.load_from_3mf_structure()` call (`OrcaSlicer.cpp:6100-6140`,
+  `PartPlate.cpp:8537-8605,6577-6605`), and
+  `sliced::object_ids::reloaded_plate_object_offset` charges the recreated
+  plate and `Print` IDs to the exported print-object numbering.
+- `project/domain/clone_object.rs::duplicate_plate_instance` keeps each source
+  instance's `assemble` initialized frame on its copies (the Native
+  `ModelObject::new_clone` copy preserves `m_assemble_initialized`), so the
+  exported `assemble` block stays empty for originals without an assemble
+  frame.
 - `crates/ares-core/src/project/export/sliced/selection.rs::export_selection`
   maps arranged objects and copies back to their source saved object via
   `source_index_for_copy`, retains only the objects present in the sliced
