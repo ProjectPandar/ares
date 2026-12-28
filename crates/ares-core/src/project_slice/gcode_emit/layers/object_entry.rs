@@ -22,7 +22,7 @@ pub(super) struct Input<'a, 'b> {
     pub(super) starts_after_support: bool,
     pub(super) has_trailing_support: bool,
     pub(super) spiral_scope: bool,
-    pub(super) chunk_perimeter_spacing: f64,
+    pub(super) chunk_perimeter_spacing: f32,
     pub(super) labels: Option<&'a ObjectLabels>,
     pub(super) emit_labels: bool,
     pub(super) traditional_interlude: bool,

@@ -33,7 +33,7 @@ pub(super) fn emit(
     object_layer: Option<usize>,
     entry_builder: &mut EntryBuilder<'_>,
     chunk_slices: &std::rc::Rc<[crate::geometry::ExPolygon]>,
-    chunk_perimeter_spacing: f64,
+    chunk_perimeter_spacing: f32,
     labels: Option<&ObjectLabels>,
     emit_labels: bool,
     position: Position,

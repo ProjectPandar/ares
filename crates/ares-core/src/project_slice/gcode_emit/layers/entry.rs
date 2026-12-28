@@ -17,7 +17,7 @@ pub(super) struct EntryGeometry<'a> {
     /// The chunk-wide slice list and cross-object average spacing for the
     /// external motion planner (`get_boundary_external`).
     pub(super) chunk_slices: std::rc::Rc<[ExPolygon]>,
-    pub(super) chunk_perimeter_spacing: f64,
+    pub(super) chunk_perimeter_spacing: f32,
 }
 
 impl EntryGeometry<'_> {

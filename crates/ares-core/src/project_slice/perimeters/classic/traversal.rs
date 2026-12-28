@@ -257,9 +257,9 @@ impl PostClassicTraversalPrintObject {
         &self,
         layer_index: usize,
         scale: crate::geometry::CoordinateScale,
+        mut total: f32,
     ) -> (f32, usize) {
         let prelude = &self.predecessor.predecessor.predecessor.predecessor;
-        let mut total = 0.0_f32;
         let mut count = 0usize;
         for record in prelude
             .object

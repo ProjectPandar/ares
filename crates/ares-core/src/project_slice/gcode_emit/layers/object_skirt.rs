@@ -21,7 +21,7 @@ pub(super) struct Input<'a, 'b> {
     pub(super) builder: &'a mut EntryBuilder<'b>,
     pub(super) traversal: &'a PreparedPostClassicTraversal,
     pub(super) slices: &'a std::rc::Rc<[ExPolygon]>,
-    pub(super) spacing: f64,
+    pub(super) spacing: f32,
     pub(super) support_layers: &'a [Vec<InstalledSupportLayer>],
     pub(super) support_layer: Option<usize>,
     pub(super) print_z: f64,

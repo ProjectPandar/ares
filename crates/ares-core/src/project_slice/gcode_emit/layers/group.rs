@@ -107,19 +107,19 @@ pub(super) fn spacing(
     traversal: &PreparedPostClassicTraversal,
     print_z: f64,
     fallback_object: usize,
-) -> f64 {
+) -> f32 {
     let mut spacing = 0.0_f32;
     let mut count = 0usize;
     for (object_index, index, _) in layers_at_print_z(traversal, print_z) {
         let object = &traversal.objects[object_index];
-        let (sum, regions) = object.perimeter_spacing_sum_count(index, traversal.scale);
-        spacing += sum;
+        let (next, regions) = object.perimeter_spacing_sum_count(index, traversal.scale, spacing);
+        spacing = next;
         count += regions;
     }
     if count > 0 {
-        f64::from(spacing / count as f32)
+        spacing / count as f32
     } else {
-        f64::from(default_perimeter_spacing_scaled(traversal, fallback_object))
+        default_perimeter_spacing_scaled(traversal, fallback_object)
     }
 }
 
@@ -245,7 +245,7 @@ pub(super) fn origin_boundary(
     traversal: &PreparedPostClassicTraversal,
     entries: &[LayerToPrint],
     slices: &std::rc::Rc<[ExPolygon]>,
-    chunk_spacing: f64,
+    chunk_spacing: f32,
 ) -> super::super::motion::OriginBoundary {
     let layer_spacing = entries
         .iter()

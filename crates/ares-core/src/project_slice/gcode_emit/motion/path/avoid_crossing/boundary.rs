@@ -44,12 +44,11 @@ impl Boundary {
     /// radius so endpoint-leaving travels stay inside the grid.
     pub(in crate::project_slice::gcode_emit) fn build_external(
         chunk_slices: &[ExPolygon],
-        scaled_spacing_mm: f64,
+        scaled_spacing: f32,
         scale: CoordinateScale,
         endpoints: [Point; 2],
     ) -> Result<BuildResult, ClipperError> {
         let unit = |millimetres: f64| scale.checked_scale(millimetres);
-        let scaled_spacing = scaled_spacing_mm as f32;
         // CW holes reversed to CCW before the positive offset
         // (`polygons_reverse(holes_per_obj)`). Keep the plate/world frame
         // (`AvoidCrossingPerimeters.cpp:1189-1210`) so routing matches

@@ -39,7 +39,7 @@ pub(super) struct Context<'a, 'b> {
     pub(super) last_layer: bool,
     pub(super) entry_builder: &'a mut EntryBuilder<'b>,
     pub(super) chunk_slices: &'a std::rc::Rc<[ExPolygon]>,
-    pub(super) chunk_perimeter_spacing: f64,
+    pub(super) chunk_perimeter_spacing: f32,
     pub(super) spiral: &'a mut spiral_vase::SpiralVaseFilter,
     pub(super) spiral_scope: bool,
     pub(super) layer_output_start: usize,
