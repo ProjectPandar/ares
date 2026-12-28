@@ -18,8 +18,8 @@ pub(super) fn merged_info_text_saved(
         )
     };
     let mut out = String::new();
-    for (index, object) in project.objects().iter().enumerate() {
-        let text = if index < saved_count {
+    for object in project.objects() {
+        let text = if object.id() as usize <= saved_count {
             object.print_info_for_source(saved_source)
         } else {
             object.print_info_text()
