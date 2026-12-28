@@ -230,7 +230,6 @@ pub(crate) fn normalize_cli_filament_map(
     if map.0.len() < filament_count {
         map.0.resize(filament_count, OrcaInt(1));
     }
-    map.0.truncate(filament_count);
     if single_head {
         map.0.fill(OrcaInt(1));
     }
