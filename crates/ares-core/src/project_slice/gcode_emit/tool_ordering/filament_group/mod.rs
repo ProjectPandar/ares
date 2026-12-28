@@ -194,11 +194,12 @@ fn apply_with(
     }
     // ToolOrdering.cpp:1859–1880,1901–1916: single-nozzle results index
     // the default list even when a physical head had no matching volume.
-    let result_groups = if context.manual_multi_nozzle || context.auto_multi_nozzle {
-        context.nozzle_groups
-    } else {
-        super::super::nozzle_group::static_groups(current)
-    };
+    let result_groups =
+        if context.manual_multi_nozzle || context.auto_multi_nozzle || dynamic_order.is_some() {
+            context.nozzle_groups
+        } else {
+            super::super::nozzle_group::static_groups(current)
+        };
     let mut refreshed = current.clone();
     let mut heads = sized_seed(&current.project.gcode.filament_map, context.total, 1);
     let mut volumes = sized_seed(&current.project.gcode.filament_volume_map, context.total, 0);
