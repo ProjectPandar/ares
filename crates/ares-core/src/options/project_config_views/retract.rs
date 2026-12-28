@@ -3,6 +3,12 @@ use crate::SliceError;
 
 const ENABLE_FILAMENT_LONG_RETRACTION: i32 = 2;
 
+#[derive(Clone, Copy)]
+enum FallbackMap<'a> {
+    FilamentMap(&'a [OrcaInt]),
+    MachineSlots(&'a [usize]),
+}
+
 macro_rules! overlay {
     ($machine:expr, $filament:expr, $map:expr, $key:literal) => {
         apply_nullable(&mut $machine.0, $filament, $map)
@@ -13,7 +19,30 @@ pub(super) fn apply(
     runtime: &mut ProjectSettings,
     full: &ProjectSettings,
 ) -> Result<(), SliceError> {
-    let map = &full.project.gcode.filament_map.0;
+    apply_mapped(
+        runtime,
+        full,
+        FallbackMap::FilamentMap(&full.project.gcode.filament_map.0),
+    )
+}
+
+pub(super) fn apply_with_slots(
+    runtime: &mut ProjectSettings,
+    full: &ProjectSettings,
+    slot_machine_indices: &[usize],
+) -> Result<(), SliceError> {
+    apply_mapped(
+        runtime,
+        full,
+        FallbackMap::MachineSlots(slot_machine_indices),
+    )
+}
+
+fn apply_mapped(
+    runtime: &mut ProjectSettings,
+    full: &ProjectSettings,
+    map: FallbackMap<'_>,
+) -> Result<(), SliceError> {
     let overrides = &full.filament.retract_overrides;
 
     overlay!(
@@ -147,7 +176,7 @@ pub(super) fn apply(
 }
 
 pub(crate) fn effective_retraction(settings: &ProjectSettings) -> [super::super::OrcaFloats; 4] {
-    let map = &settings.project.gcode.filament_map.0;
+    let map = FallbackMap::FilamentMap(&settings.project.gcode.filament_map.0);
     let overrides = &settings.filament.retract_overrides;
     let mut values = [
         settings.project.gcode.retraction_length.clone(),
@@ -170,19 +199,17 @@ pub(crate) fn effective_retraction(settings: &ProjectSettings) -> [super::super:
     values
 }
 
-fn apply_nullable<T: Clone>(
-    machine: &mut Vec<T>,
-    filament: &[Nullable<T>],
-    filament_map: &[OrcaInt],
-) {
+fn apply_nullable<T: Clone>(machine: &mut Vec<T>, filament: &[Nullable<T>], map: FallbackMap<'_>) {
     if machine.is_empty() || filament.is_empty() {
         return;
     }
     let defaults = machine.clone();
-    machine.resize(filament_map.len(), defaults[0].clone());
-    for (index, (target, OrcaInt(mapped_extruder))) in
-        machine.iter_mut().zip(filament_map).enumerate()
-    {
+    let len = match map {
+        FallbackMap::FilamentMap(filament_map) => filament_map.len(),
+        FallbackMap::MachineSlots(_) => filament.len(),
+    };
+    machine.resize(len, defaults[0].clone());
+    for (index, target) in machine.iter_mut().enumerate() {
         let override_value = filament
             .get(index)
             .or_else(|| filament.first())
@@ -190,12 +217,21 @@ fn apply_nullable<T: Clone>(
         *target = match override_value {
             Nullable::Value(value) => value.clone(),
             Nullable::Nil => {
-                let index = mapped_extruder
-                    .checked_sub(1)
-                    .and_then(|index| usize::try_from(index).ok())
-                    .filter(|&index| index < defaults.len())
-                    .unwrap_or(0);
-                defaults[index].clone()
+                let default_index = match map {
+                    FallbackMap::FilamentMap(filament_map) => filament_map[index]
+                        .0
+                        .checked_sub(1)
+                        .and_then(|slot| usize::try_from(slot).ok())
+                        .filter(|&slot| slot < defaults.len())
+                        .unwrap_or(0),
+                    // Config.hpp:806-809: 0-based machine slots with get_at-style clamp.
+                    FallbackMap::MachineSlots(slots) => slots
+                        .get(index)
+                        .copied()
+                        .filter(|&slot| slot < defaults.len())
+                        .unwrap_or_else(|| index.min(defaults.len() - 1)),
+                };
+                defaults[default_index].clone()
             }
         };
     }

@@ -51,11 +51,16 @@ pub(in crate::project_slice::gcode_emit) fn refresh_writer_state(
         Value::option_bool(state.hold_chamber_temp_for_flat_print),
     );
     config.share(&state.first_layer_hull_placeholder);
+    if let Some(variants) = &state.variant_placeholders {
+        config.share_variants(&variants.entries);
+    }
     if let Some(tower) = &state.wipe_tower {
         tower.insert_placeholders(config);
     }
-    if let Some(group) = &state.layered_group {
-        let layer_id = i32::try_from(state.layer_chunk_index).unwrap_or(i32::MAX);
+    // `GCode.cpp:3562,4129,6733-6734,10969`: `apply_print_config` restores
+    // `print.config().filament_map` before print start; layer-keyed updates
+    // take effect once `update_layer_related_config` runs after `change_layer`.
+    if let (Some(group), Some(layer_id)) = (&state.layered_group, state.installed_layer_heads) {
         config.insert(
             "filament_map",
             Value::List(
@@ -73,7 +78,13 @@ pub(in crate::project_slice::gcode_emit) fn refresh_writer_state(
         // may hold a different registered Extruder after the lower-bound
         // lookup (`GCodeWriter.cpp:803-806`).
         let requested = state.extruders.requested_id();
-        crate::project_slice::gcode_emit::placeholders::refresh_filament_aliases(config, requested);
+        let fi = state
+            .variant_placeholders
+            .as_ref()
+            .map_or(requested, |variants| variants.index_for(requested));
+        crate::project_slice::gcode_emit::placeholders::refresh_filament_aliases(
+            config, requested, fi,
+        );
         if state.bbl_init_pending {
             // GCode.cpp:4418 leaves the persistent parser seeded with the
             // initial filament (`:3760-3764`) until the first set_extruder
@@ -114,6 +125,13 @@ pub(in crate::project_slice::gcode_emit) fn refresh_writer_state(
                 Value::Integer(i64::from(state.current_hotend)),
             );
         }
+    } else if let Some(variants) = &state.variant_placeholders {
+        let initial = state.initial_filaments.initial();
+        crate::project_slice::gcode_emit::placeholders::refresh_filament_aliases(
+            config,
+            initial,
+            variants.index_for(initial),
+        );
     }
     config.insert(
         "position",

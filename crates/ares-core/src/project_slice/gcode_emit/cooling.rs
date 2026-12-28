@@ -45,6 +45,7 @@ pub(super) fn append_deferred_role_fan(output: &mut Vec<u8>, target: DeferredRol
 
 pub(super) struct CoolingState {
     pub(super) hybrid: super::hybrid::HybridLookups,
+    variant_fans: Option<initialize::VariantFanLookup>,
     part_speed: Option<u8>,
     /// CoolingBuffer::m_current_fan_speed: requested percent before PWM clamping.
     current_part_speed: Option<u8>,
@@ -84,7 +85,7 @@ impl CoolingState {
         self.hybrid.begin_layer();
         self.pending_layer_index = Some(layer_index);
         self.provisional_part_speed = self
-            .ramp(self.feedrate.current_tool())
+            .ramp_for(self.feedrate.current_tool(), layer_index)
             .speed_for_layer_time(layer_index, Some(0.0))
             .unwrap_or(0);
         output.extend_from_slice(PART_FAN_MARKER);
@@ -246,7 +247,7 @@ impl CoolingState {
         layer_time: f32,
     ) -> (u8, Vec<u8>) {
         let part_speed = self
-            .ramp(tool)
+            .ramp_for(tool, layer_index)
             .speed_for_layer_time(layer_index, Some(f64::from(layer_time)))
             .unwrap_or(0);
         let mut replacement =
@@ -267,11 +268,7 @@ impl CoolingState {
         let additional_speed = if layer_index < self.ramp(tool).close_fan_first_layers() as usize {
             0
         } else {
-            self.additional_fan_speed
-                .get(tool)
-                .or_else(|| self.additional_fan_speed.first())
-                .copied()
-                .unwrap_or(0)
+            self.additional_speed_for(tool, layer_index)
         };
         if self.auxiliary_fan && self.additional_speed != Some(additional_speed) {
             self.additional_speed = Some(additional_speed);
@@ -298,7 +295,7 @@ impl CoolingState {
             .finish_cooling(self.equalized_layer_result.is_some());
         let end_tool = self.feedrate.current_tool();
         self.part_speed = Some(
-            self.ramp(end_tool)
+            self.ramp_for(end_tool, layer_index)
                 .speed_for_layer_time(layer_index, Some(f64::from(layer_time)))
                 .unwrap_or(0),
         );
@@ -340,6 +337,30 @@ impl CoolingState {
             .get(tool)
             .or_else(|| self.part_fan_ramp.first())
             .expect("fan ramps are built for at least one filament")
+    }
+
+    /// `CoolingBuffer.cpp:768-770,808`: `fan_min_speed` and `fan_max_speed`
+    /// follow the filament's per-layer variant column.
+    fn ramp_for(&self, tool: usize, layer_index: usize) -> PartCoolingFanRamp {
+        let ramp = *self.ramp(tool);
+        match &self.variant_fans {
+            Some(variants) => {
+                let (min, max) = variants.speeds(tool, layer_index);
+                ramp.with_speeds(min, max)
+            }
+            None => ramp,
+        }
+    }
+
+    fn additional_speed_for(&self, tool: usize, layer_index: usize) -> u8 {
+        if let Some(variants) = &self.variant_fans {
+            return variants.additional_speed(tool, layer_index);
+        }
+        self.additional_fan_speed
+            .get(tool)
+            .or_else(|| self.additional_fan_speed.first())
+            .copied()
+            .unwrap_or(0)
     }
 }
 

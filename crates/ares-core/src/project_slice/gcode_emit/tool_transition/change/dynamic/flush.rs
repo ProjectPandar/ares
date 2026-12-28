@@ -140,9 +140,11 @@ pub(super) fn insert_flush(config: &mut Config, context: FlushContext<'_>) {
         "filament_tower_interface_print_temp",
     );
     if interface_temp == -1 {
+        let new_fi =
+            motion::tool_selection::active_filament_config_index(state, traversal, filament);
         interface_temp = crate::options::vector_at::int_def(
             &full.filament.print.nozzle_temperature_range_high.0,
-            filament,
+            new_fi,
             "nozzle_temperature_range_high",
         );
     }

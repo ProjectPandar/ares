@@ -11,10 +11,12 @@ pub(super) use scan::sets_temperature;
 // GCode.cpp:6906–6942: parallel heads always receive an explicit heater address.
 pub(super) fn append_imex_layer_two(
     output: &mut Vec<u8>,
-    settings: &crate::ProjectSettings,
-    mode: &super::template::ImexMode,
+    traversal: &PreparedPostClassicTraversal,
+    state: &EmitState,
     printing_filament: Option<usize>,
 ) {
+    let settings = &traversal.resolved.views.full;
+    let mode = state.template_context.imex_mode();
     let printer = &settings.printer.gcode;
     let map = &printer.physical_extruder_map.0;
     let printing_head = printing_filament.and_then(|slot| mode.physical_head(map, slot));
@@ -26,9 +28,12 @@ pub(super) fn append_imex_layer_two(
             mode.filament_for_head(map, head)
         };
         if let Some(slot) = slot.filter(|&slot| slot < loaded) {
+            let fi = super::super::motion::tool_selection::active_filament_config_index(
+                state, traversal, slot,
+            );
             let temperature = filament_int(
                 &settings.filament.print.nozzle_temperature,
-                slot,
+                fi,
                 "nozzle_temperature",
             );
             if temperature > 0 {
@@ -257,9 +262,14 @@ pub(super) fn append_nozzle_temperatures(
     let multiple_extruders = state.extruders.multiple() && !single_extruder_multi_material;
     let initial_extruder = state.initial_filaments.initial();
     if single_extruder_multi_material {
+        let fi = super::super::motion::tool_selection::active_filament_config_index(
+            state,
+            traversal,
+            initial_extruder,
+        );
         let temperature = filament_int(
             &settings.filament.print.nozzle_temperature_initial_layer,
-            initial_extruder,
+            fi,
             "nozzle_temperature_initial_layer",
         );
         if temperature > 0 {
@@ -274,9 +284,12 @@ pub(super) fn append_nozzle_temperatures(
         return;
     }
     for tool in used_filaments(traversal) {
+        let fi = super::super::motion::tool_selection::active_filament_config_index(
+            state, traversal, tool,
+        );
         let temperature = filament_int(
             &settings.filament.print.nozzle_temperature_initial_layer,
-            tool,
+            fi,
             "nozzle_temperature_initial_layer",
         );
         if temperature > 0 {

@@ -69,6 +69,11 @@ pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
         "relative_e_axis",
         Value::OptionBool(runtime.use_relative_e_distances.0),
     );
+    let old_fi = old.map(|id| {
+        motion::tool_selection::active_filament_config_index(state, context.traversal, id)
+    });
+    let new_fi =
+        motion::tool_selection::active_filament_config_index(state, context.traversal, filament);
     for (name, number) in [
         ("layer_z", context.print_z),
         ("toolchange_z", context.print_z),
@@ -78,20 +83,20 @@ pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
         ("z_after_toolchange", state.writer_z.unwrap_or(0.0)),
         (
             "old_retract_length",
-            old.map_or(0.0, |id| {
-                float(&runtime.retraction_length, id, "retraction_length")
+            old_fi.map_or(0.0, |fi| {
+                float(&runtime.retraction_length, fi, "retraction_length")
             }),
         ),
         (
             "new_retract_length",
-            float(&runtime.retraction_length, filament, "retraction_length"),
+            float(&runtime.retraction_length, new_fi, "retraction_length"),
         ),
         (
             "old_retract_length_toolchange",
-            old.map_or(0.0, |id| {
+            old_fi.map_or(0.0, |fi| {
                 float(
                     &runtime.retract_length_toolchange,
-                    id,
+                    fi,
                     "retract_length_toolchange",
                 )
             }),
@@ -100,7 +105,7 @@ pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
             "new_retract_length_toolchange",
             float(
                 &runtime.retract_length_toolchange,
-                filament,
+                new_fi,
                 "retract_length_toolchange",
             ),
         ),
@@ -126,14 +131,14 @@ pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
     };
     config.insert(
         "old_filament_temp",
-        Value::Integer(old.map_or(0, |id| {
-            i64::from(vector_at::int_def(&temps.0, id, temp_key))
+        Value::Integer(old_fi.map_or(0, |fi| {
+            i64::from(vector_at::int_def(&temps.0, fi, temp_key))
         })),
     );
     config.insert(
         "new_filament_temp",
         Value::Integer(context.temperature_override.map_or_else(
-            || i64::from(vector_at::int_def(&new_temps.0, filament, new_temp_key)),
+            || i64::from(vector_at::int_def(&new_temps.0, new_fi, new_temp_key)),
             i64::from,
         )),
     );
@@ -144,23 +149,23 @@ pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
         .unwrap_or(&runtime.filament_diameter.0[0])
         .0;
     let area = (std::f64::consts::FRAC_PI_4 * diameter.powi(2)) as f32;
-    let speed = |id| {
+    let speed = |fi| {
         let maximum = &full.filament.gcode.filament_max_volumetric_speed.0;
-        let speed = (60.0 * maximum.get(id).unwrap_or(&maximum[0]).0 / f64::from(area)) as i64;
+        let speed = (60.0 * maximum.get(fi).unwrap_or(&maximum[0]).0 / f64::from(area)) as i64;
         if speed == 0 { 100 } else { speed }
     };
     config.insert(
         "old_filament_e_feedrate",
-        Value::Integer(old.map_or(200, speed)),
+        Value::Integer(old_fi.map_or(200, speed)),
     );
-    config.insert("new_filament_e_feedrate", Value::Integer(speed(filament)));
+    config.insert("new_filament_e_feedrate", Value::Integer(speed(new_fi)));
     // `GCode.cpp:11212,11219`: keyed on the new filament, overriding the
     // persistent placeholder for this render.
     let volumetric = placeholders::outer_wall_volumetric_speed(
         context.traversal,
         (
             filament,
-            context.traversal.resolved.filament_config_index(filament),
+            new_fi,
             crate::options::mapped_extruder_id(full, filament),
         ),
     )?;
@@ -199,10 +204,13 @@ pub(super) fn insert_retractions(
     context: Context<'_>,
 ) {
     let filament_config = &context.traversal.resolved.views.full.filament;
+    let old_fi = old.map(|id| {
+        motion::tool_selection::active_filament_config_index(state, context.traversal, id)
+    });
     super::super::bind_outgoing_nozzle_retraction(
         config,
         &filament_config.gcode.filament_retract_length_nc,
-        old,
+        old_fi,
     );
     config.insert(
         "new_extruder_retracted_length",

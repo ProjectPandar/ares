@@ -30,6 +30,8 @@ pub(in crate::project_slice::gcode_emit) struct MotionOptions {
     pub(in crate::project_slice::gcode_emit) adaptive_pa: super::super::adaptive_pa::Options,
     pub(in crate::project_slice::gcode_emit) filament_area: f64,
     pub(in crate::project_slice::gcode_emit) nozzle_config_index: usize,
+    pub(in crate::project_slice::gcode_emit) filament_config_index: usize,
+    pub(in crate::project_slice::gcode_emit) extruder_config_index: usize,
     /// `filament_density` g/cc for the `extruded_weight`
     /// placeholders (`Extruder.cpp:133-135`).
     pub(in crate::project_slice::gcode_emit) filament_density: f64,
@@ -160,6 +162,7 @@ pub(in crate::project_slice::gcode_emit) struct MotionOptions {
     pub(in crate::project_slice::gcode_emit) retraction_during_wipe_speed: f64,
     pub(in crate::project_slice::gcode_emit) wipe: bool,
     pub(in crate::project_slice::gcode_emit) wipe_distance: f64,
+    pub(in crate::project_slice::gcode_emit) wipe_retraction_distance: f64,
     pub(in crate::project_slice::gcode_emit) retraction_minimum_travel: f64,
     /// `EXTRUDER_CONFIG(retraction_minimum_travel)` for short-travel acceleration and jerk
     /// (`GCode.cpp:10386`), read at the physical index.
