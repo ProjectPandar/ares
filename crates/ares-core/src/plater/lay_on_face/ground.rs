@@ -1,10 +1,7 @@
 use crate::{Point3d, Project, Transform3d};
 
 use super::super::selection;
-use super::{
-    LayOnFacePlane, Matrix3Ext, dot, lay_on_face_planes, lay_on_face_rotation, normal_matrix,
-    normalize,
-};
+use super::{LayOnFacePlane, dot, lay_on_face_planes, lay_on_face_rotation};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum GroundFace {
@@ -127,20 +124,20 @@ fn select_plane(
 ) -> Option<usize> {
     match selection {
         GroundFace::Largest => {
-            let largest = planes.first()?.area;
-            planes
-                .iter()
-                .enumerate()
-                .filter(|(_, plane)| plane.area >= largest * 0.999)
-                .min_by(|(_, left), (_, right)| {
-                    let left =
-                        normalize(normal_matrix(instance_matrix_no_offset).map_vector(left.normal));
-                    let right = normalize(
-                        normal_matrix(instance_matrix_no_offset).map_vector(right.normal),
-                    );
-                    left[2].total_cmp(&right[2])
-                })
-                .map(|(index, _)| index)
+            let front = planes.first()?.area;
+            let mut best = None;
+            let mut best_downward = f64::NEG_INFINITY;
+            for (index, plane) in planes.iter().enumerate() {
+                if plane.area < front * (1. - 1e-3) {
+                    break;
+                }
+                let downward = -plane.to_plane_frame.as_matrix()[2][2];
+                if best.is_none() || downward > best_downward {
+                    best = Some(index);
+                    best_downward = downward;
+                }
+            }
+            best
         }
         GroundFace::Normal(direction) => {
             let length = dot(direction, direction).sqrt();

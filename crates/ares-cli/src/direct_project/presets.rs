@@ -189,6 +189,18 @@ pub(super) fn admit_invalid_plate(
             let upward = presets.upward_report(output)?;
             return Err(mixed_filament_load_failure(mixed, output, upward));
         }
+        if let Some(loaded) = project.project()
+            && let Err(error) = loaded.validate_loaded_config()
+        {
+            let upward = presets.upward_report(output)?;
+            return Err(slice_error_to_failure(
+                error,
+                output,
+                #[cfg(target_os = "linux")]
+                0,
+            )
+            .with_upward_report(upward));
+        }
         return presets.invalid_plate((diagnostics, uptodate), (invalid, repetitions), output);
     }
     let loaded = {

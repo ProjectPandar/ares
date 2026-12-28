@@ -1,6 +1,7 @@
 //! ToolOrdering.cpp:1477–1672,1750–1853: static physical-nozzle grouping context.
 use super::super::super::{LayerTools, print_sequence};
 use super::Input;
+use crate::options::flush_matrix::FlushTable;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{
     ProcessPrintSequence, ProjectFilamentMapMode, ProjectPrimeVolumeMode, ProjectSettings,
@@ -57,18 +58,6 @@ impl Context {
         let total = settings.filament.gcode.filament_colour.0.len();
         let print = &settings.project.print;
         let heads = print.nozzle_diameter.0.len();
-        // get_flush_volumes_matrix splits the supplied matrix into one block per
-        // physical head; each block must hold a complete total * total table.
-        let matrix_len = print.flush_volumes_matrix.0.len();
-        let valid_matrix = matrix_len >= heads * total * total;
-        if !valid_matrix {
-            return Err(SliceError::slicing(
-                settings,
-                input.plate_index,
-                "Flush volumes matrix do not match to the correct size!",
-                super::super::super::export_started(settings),
-            ));
-        }
         apply_raw_options(input.raw, &mut config)?;
         let maxima = config
             .option("extruder_max_nozzle_count")
@@ -305,16 +294,16 @@ fn prepare_flush_matrices(
     } else {
         &print.flush_multiplier.0
     };
+    let values = &print.flush_volumes_matrix.0;
     (0..heads)
         .map(|head| {
             let multiplier = multipliers.get(head).map_or(1.0, |v| v.0);
+            let table = FlushTable::head(values, heads, head, total);
             (0..total)
                 .map(|row| {
                     (0..total)
                         .map(|col| {
-                            let raw = print.flush_volumes_matrix.0
-                                [head * total * total + row * total + col]
-                                as f32;
+                            let raw = table.cell(row, col) as f32;
                             (f64::from(raw) * multiplier) as f32
                         })
                         .collect()
