@@ -255,7 +255,9 @@ pub(super) fn arrange_profile_loaded(
                     (allow_rotations, None, align_to_y_axis),
                     Some((preparation, project.overrides)),
                 )?,
-                false,
+                // OrcaSlicer.cpp:6013 records the arrange pass's rotation flag for
+                // the pre-apply empty-volume reason.
+                !allow_rotations,
             ))
         }
         crate::project_slice::ProjectInput::Model(_)

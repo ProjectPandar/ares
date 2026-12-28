@@ -9,8 +9,13 @@ pub(crate) type BoundingBox = ([f64; 3], [f64; 3]);
 pub(crate) const SCENE_EPSILON: f64 = 1e-4;
 
 pub(crate) fn shape(settings: &ProjectSettings) -> Shape {
-    let (mut min, mut max) = ([f64::MAX; 2], [f64::MIN; 2]);
-    for point in &settings.printer.remaining.printable_area.0 {
+    let Some(first) = settings.printer.remaining.printable_area.0.first() else {
+        // `get_extents` on an empty point set keeps `BoundingBoxBase`'s default
+        // undefined box at min == max == 0 (`BoundingBox.hpp:24,98-112`).
+        return ([0.0; 2], [0.0; 2]);
+    };
+    let (mut min, mut max) = ([first.x, first.y], [first.x, first.y]);
+    for point in &settings.printer.remaining.printable_area.0[1..] {
         min = [min[0].min(point.x), min[1].min(point.y)];
         max = [max[0].max(point.x), max[1].max(point.y)];
     }

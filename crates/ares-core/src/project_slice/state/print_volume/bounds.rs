@@ -4,8 +4,12 @@ use crate::{Point3d, Transform3d, geometry::ConvexHull3d};
 
 use super::{BedShape, ObjectState, PrintVolume, SCENE_EPSILON};
 
-/// `BuildVolume.cpp:30-32`: printable-area xy extents.
+/// `BuildVolume.cpp:30-32`: printable-area xy extents. The empty point set
+/// keeps `BoundingBoxBase`'s default undefined box at zero (`BoundingBox.hpp:24,98-112`).
 pub(super) fn extents(area: &[crate::Point2d]) -> ([f64; 2], [f64; 2]) {
+    if area.is_empty() {
+        return ([0.0; 2], [0.0; 2]);
+    }
     let min = [
         area.iter().map(|p| p.x).fold(f64::INFINITY, f64::min),
         area.iter().map(|p| p.y).fold(f64::INFINITY, f64::min),
