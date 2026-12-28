@@ -2,7 +2,8 @@
 
 use crate::ValidationWarning;
 use crate::{
-    FloatOrPercent, GCodeFlavor, options::ProcessObjectSourceOptions,
+    FloatOrPercent, GCodeFlavor,
+    options::{ProcessObjectSourceOptions, vector_at::fop_at},
     project::effective_config::types::BoundedResolvedProjectConfig,
 };
 
@@ -46,7 +47,7 @@ fn acceleration_values(options: &ProcessObjectSourceOptions) -> [(&'static str, 
         (
             "bridge_acceleration",
             abs_or_percent(
-                options.bridge_acceleration.get_at(0),
+                fop_at(&options.bridge_acceleration, 0, "bridge_acceleration"),
                 options.outer_wall_acceleration.get_at(0),
             ),
         ),
@@ -56,12 +57,23 @@ fn acceleration_values(options: &ProcessObjectSourceOptions) -> [(&'static str, 
         ),
         (
             "sparse_infill_acceleration",
-            abs_or_percent(options.sparse_infill_acceleration.get_at(0), default),
+            abs_or_percent(
+                fop_at(
+                    &options.sparse_infill_acceleration,
+                    0,
+                    "sparse_infill_acceleration",
+                ),
+                default,
+            ),
         ),
         (
             "internal_solid_infill_acceleration",
             abs_or_percent(
-                options.internal_solid_infill_acceleration.get_at(0),
+                fop_at(
+                    &options.internal_solid_infill_acceleration,
+                    0,
+                    "internal_solid_infill_acceleration",
+                ),
                 default,
             ),
         ),

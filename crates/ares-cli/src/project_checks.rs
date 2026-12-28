@@ -11,6 +11,9 @@ pub(crate) fn substitutions(input: &[u8]) -> Vec<ares_core::ConfigSubstitution> 
 
 /// Splits one native coStrings CLI value (`"a;b;c"`, `PrintConfig.cpp:10890-10901`).
 pub(crate) fn split_native_list(value: &str) -> Vec<&str> {
+    if value.is_empty() {
+        return Vec::new();
+    }
     value.split(';').collect()
 }
 

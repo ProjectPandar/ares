@@ -308,9 +308,9 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = parse_cli_bool)]
     pub(crate) repair: Option<bool>,
     // Config.cpp:1864–1894 appends the decoded list from each occurrence.
-    #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';', allow_hyphen_values = true)]
+    #[arg(long, action = clap::ArgAction::Append, allow_hyphen_values = true)]
     pub(crate) load_settings: Option<Vec<String>>,
-    #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';', allow_hyphen_values = true)]
+    #[arg(long, action = clap::ArgAction::Append, allow_hyphen_values = true)]
     pub(crate) load_filaments: Option<Vec<String>>,
     /// One signed filament slot per STL input. Positive slots are one-based.
     #[arg(long = "load-filament-ids", allow_hyphen_values = true)]

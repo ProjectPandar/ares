@@ -40,7 +40,8 @@ fn allows_empty_vector(key: &str) -> bool {
                 | OptionValueKind::Points
                 | OptionValueKind::Enums
                 | OptionValueKind::EnumsNullable
-        )
+        ) || (definition.kind == OptionValueKind::FloatsOrPercents
+            && key != "internal_bridge_speed")
     })
 }
 

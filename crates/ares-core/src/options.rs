@@ -82,6 +82,11 @@ use defaults::*;
 pub use encode::{encode_config_value, encode_config_value_by_key};
 pub use model_config_deserialize::wire::{decode_float_or_percent_vector, decode_numeric_vector};
 
+/// Native `ConfigOptionStrings::deserialize` (`Config.cpp:173-176`, `Config.hpp:1225-1229`).
+pub fn decode_string_vector(value: &str) -> Result<Vec<String>, String> {
+    model_config_deserialize::wire::decode_string_vector(value)
+}
+
 pub(crate) use infill::ExtraSolidInfills;
 pub(crate) use legacy::handle_legacy;
 pub use legacy::{cli_scalar_uses_legacy, normalize_cli_scalar_operand};
