@@ -359,6 +359,7 @@ pub(crate) fn slice_error_to_failure_staged(
         SliceError::EmptyInput
         | SliceError::InvalidInput(_)
         | SliceError::LoadedFilamentsExceedProject { .. }
+        | SliceError::DownwardCheckRequiresSavedPlates
         | SliceError::EmbeddedFilamentPresetEmptyId
         | SliceError::EmbeddedPresetIni(_)
         | SliceError::StlRepairCycle

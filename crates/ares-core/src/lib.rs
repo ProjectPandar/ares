@@ -195,9 +195,9 @@ pub use project::{
     export_arranged_sliced_3mf, export_imported_stl_3mf,
     export_imported_stl_3mf_with_arrange_options, export_imported_stl_3mf_with_orientation,
     export_imported_stl_3mf_with_overrides, export_imported_stl_3mf_with_refresh,
-    export_imported_stl_models_3mf, export_project_3mf, export_project_settings,
-    export_project_settings_with_catalog, export_saved_sliced_3mf,
-    export_saved_sliced_3mf_with_gcode, export_saved_stl_project,
+    export_imported_stl_models_3mf, export_imported_stl_models_3mf_with_custom_gcodes,
+    export_project_3mf, export_project_settings, export_project_settings_with_catalog,
+    export_saved_sliced_3mf, export_saved_sliced_3mf_with_gcode, export_saved_stl_project,
     export_saved_stl_project_from_project, export_sliced_3mf, export_stl,
     export_stls_arranged_from_imported, export_stls_arranged_with_source_paths,
     export_stls_arranged_with_unit_conversion_and_source_paths, export_stls_with_presets,
@@ -210,7 +210,7 @@ pub use project::{
 pub use project_slice::{
     CliPlateFailure, CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings,
     CliProjectSliceRequest, CliUpwardMachine, DirectProjectSliceRequest, ResidentProjectOutput,
-    ResidentProjectSlice, SliceDataError, SliceDataLoad, SlicedPlate, probe_slicedata_load,
+    ResidentProjectSlice, SliceDataError, SliceDataLoad, SlicedPlate,
     slice_cli_project_plate_validated, slice_cli_project_plate_validated_to_sink,
     slice_cli_project_plate_validated_with_catalog,
     slice_cli_project_plate_validated_with_catalog_to_sink, slice_cli_project_plate_with_refresh,
@@ -231,8 +231,8 @@ pub use slice_error::{
     PrintValidationKind, SliceError, ValidationData,
 };
 pub use slicer_context::{
-    CancelToken, CliArrangeMode, CliSavedProjectTransform, GCodeDiagnostic, SlicerContext,
-    SlicingStatus, TreeSupportDiagnostic,
+    CancelToken, CliArrangeMode, CliSavedProjectTransform, GCodeDiagnostic, SliceDataFallback,
+    SlicerContext, SlicingStatus, TreeSupportDiagnostic,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

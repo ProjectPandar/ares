@@ -364,7 +364,10 @@ fn prepare_plates(
             progress(plate, None);
             let state = state::apply_plate(
                 project.plate_view(plate, loaded.plate.is_some())?,
-                (selected_printer, context.slicedata_load.as_ref()),
+                (
+                    selected_printer,
+                    super::slicedata::load::SliceDataAccess::none(),
+                ),
                 state::PlateValidation {
                     print: true,
                     cli: true,

@@ -172,6 +172,13 @@ impl SliceArgs {
             .flatten()
     }
 
+    pub(crate) fn slice_load_slicedata(&self) -> Option<&std::path::Path> {
+        self.actions
+            .before_slice(Action::LoadSlicedata)
+            .then_some(self.load_slicedata.as_deref())
+            .flatten()
+    }
+
     pub(crate) fn slicedata_conflict(&self) -> Option<ConflictTiming> {
         self.actions.slicedata_conflict(false)
     }

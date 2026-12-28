@@ -9,6 +9,7 @@ use crate::{
 };
 
 mod archive;
+mod errors;
 mod model;
 mod options;
 mod plain;
@@ -19,7 +20,7 @@ mod saved;
 mod stl;
 
 use model::version_report;
-use options::unsupported_option;
+use options::{ExportReports, ExportSliceOptions, unsupported_option};
 use preflight::admitted_models;
 
 pub(super) async fn run_direct(
@@ -108,6 +109,7 @@ pub(super) async fn run_direct(
     let plain_input = plain_3mf || plain_multi || obj_unsliced;
     let saved_zero = saved_input && args.selection == Some(0);
     let mut upward_report = Vec::new();
+    let mut downward_report = Vec::new();
     let unsliced_project = if !stl
         && (!sliced || plain_range_unsliced || plain_multi_unsliced || obj_unsliced)
         && !models.is_empty()
@@ -159,6 +161,7 @@ pub(super) async fn run_direct(
     let mut sliced_plate = ares_core::SlicedPlate::default();
     let mut completed = Vec::new();
     let archive = if plain_3mf && sliced && !plain_range_unsliced {
+        crate::slice_order::before_slice(args, &version_report)?;
         let (bytes, filename) = models.into_iter().next().unwrap();
         let filename = filename.to_owned();
         plain::export(
@@ -169,6 +172,9 @@ pub(super) async fn run_direct(
             &version_report,
         )?
     } else if stl {
+        if sliced {
+            crate::slice_order::before_slice(args, &version_report)?;
+        }
         let catalog = if sliced && !stl_selected {
             let resources = crate::installed_resources::resolve(None)?;
             crate::project_presets::sliced_export_catalog(&resources, None, None)?
@@ -184,6 +190,9 @@ pub(super) async fn run_direct(
         }
         let filename = models[0].1;
         let metadata = args.model_metadata();
+        let export_slicedata = args.slice_export_slicedata().map(Path::to_path_buf);
+        let load_slicedata = args.slice_load_slicedata().map(Path::to_path_buf);
+        let tab_slicedata = args.diagnostics.debug_level() >= 4;
         match stl::import_models(
             models,
             args.convert_unit,
@@ -208,9 +217,18 @@ pub(super) async fn run_direct(
                         loose_gcode.as_deref(),
                         &mut args.diagnostics,
                     ),
-                    (args.min_save, catalog.as_ref(), &metadata),
+                    ExportSliceOptions {
+                        actions: &args.project_actions,
+                        report: &version_report,
+                        export_slicedata: export_slicedata.as_deref(),
+                        load_slicedata: load_slicedata.as_deref(),
+                        tab_slicedata,
+                        min_save: args.min_save,
+                        catalog: catalog.as_ref(),
+                        model_metadata: &metadata,
+                    },
                 )
-                .await
+                .await?
             }
             Err(error) => Err(error),
         }
@@ -272,93 +290,54 @@ pub(super) async fn run_direct(
             (&bytes, &filename),
             presets,
             (warnings, &version_report),
-            (&mut upward_report, &mut completed, &overrides, &pipe),
+            (
+                ExportReports {
+                    upward: &mut upward_report,
+                    downward: &mut downward_report,
+                    completed: &mut completed,
+                },
+                &overrides,
+                &pipe,
+            ),
         )?
     }
     .map_err(|err| {
-        use ares_core::SliceError;
-        let slice_failure = |error, output: &Path, _plate_index: u32| {
-            crate::failure::slice_error_to_failure(
-                error,
-                output,
-                #[cfg(target_os = "linux")]
-                _plate_index,
-            )
-        };
-        match err {
-            SliceError::EmptyVolumeAfterUnrotatedArrange { .. }
-            | SliceError::EmptyVolumeBeforeApply
-            | SliceError::NoSuitableObjects(_)
-            | SliceError::EmptySelectedPlate
-                if sliced && ((stl && !stl_selected) || saved_zero) =>
-            {
-                slice_failure(err, &output, u32::from(!stl))
-            }
-            SliceError::MissingProjectPlate(_) | SliceError::InvalidPlateSelection { .. } => {
-                slice_failure(err, &output, 0)
-                    .with_upward_report(std::mem::take(&mut upward_report))
-            }
-            SliceError::Slicing { .. } | SliceError::WipeTowerOutsidePrintableArea { .. }
-                if args.outputdir.is_some() && (plain_input || publish_stl_gcode) =>
-            {
-                slice_failure(err, &output, 0)
-            }
-            SliceError::Validate { .. } => crate::failure::slice_error_to_failure_staged(
-                err,
-                &output,
-                #[cfg(target_os = "linux")]
-                1,
-            ),
-            SliceError::ToolpathOutsidePrintableArea { .. } => {
-                stl::retained_gcode_failure(err, loose_gcode.as_deref(), &version_report)
-            }
-            SliceError::InvalidValuesInProject(_) if unsliced_export => {
-                slice_failure(err, &version_report, 0)
-            }
-            SliceError::InvalidValuesInProject(_) if sliced && !stl => {
-                slice_failure(err, &version_report, 0)
-                    .with_upward_report(std::mem::take(&mut upward_report))
-            }
-            SliceError::PartlyOutside(_) => slice_failure(err, &output, u32::from(stl)),
-            SliceError::InvalidPrinterTechnology => slice_failure(err, &output, 0),
-            SliceError::ProcessNotCompatible => {
-                args.diagnostics.process_not_compatible();
-                slice_failure(err, &output, 0)
-            }
-            SliceError::FilamentSupportCount {
-                support_count,
-                palette_count,
-            }
-            | SliceError::FilamentSupportPaletteMismatch {
-                support_count,
-                palette_count,
-            } => {
-                args.diagnostics
-                    .filament_support_palette_mismatch(support_count, palette_count);
-                slice_failure(err, &output, 0)
-            }
-            SliceError::PresetAdmission(_)
-            | SliceError::FileVersionNotSupported
-            | SliceError::PostProcessNotSupported
-            | SliceError::UnsupportedPresetSource { .. } => crate::failure::slice_error_to_failure(
-                err,
-                &version_report,
-                #[cfg(target_os = "linux")]
-                0,
-            ),
-            SliceError::InvalidInput(detail)
-                if detail == "unsupported 3MF export option --orient"
-                    || detail == "unsupported 3MF export option --arrange" =>
-            {
-                CliFailure::project_export(&output, true, detail)
-            }
-            SliceError::GroundFacePointMiss => crate::direct_stl::ground::point_miss_failure(
-                &version_report,
-                Some(&mut args.diagnostics),
-            ),
-            other => import_error(other, &args.inputs),
-        }
+        errors::map_export_error(
+            err,
+            errors::ExportErrorContext {
+                args,
+                output: &output,
+                version_report: &version_report,
+                loose_gcode: loose_gcode.as_deref(),
+                sliced,
+                stl,
+                stl_selected,
+                saved_zero,
+                plain_input,
+                publish_stl_gcode,
+                unsliced_export,
+                upward_report: std::mem::take(&mut upward_report),
+                downward_report: std::mem::take(&mut downward_report),
+            },
+        )
     })?;
+    if sliced && !unsliced_export {
+        let (plate, last_report) = completed.last().map_or_else(
+            || {
+                (
+                    args.selection.unwrap_or(1).max(1) as u32,
+                    sliced_plate.clone(),
+                )
+            },
+            |(id, report)| (*id, report.clone()),
+        );
+        crate::slice_order::after_slice(args, &version_report, plate, &last_report, &mut completed)
+            .map_err(|failure| {
+                failure
+                    .with_upward_report(std::mem::take(&mut upward_report))
+                    .with_downward_report(std::mem::take(&mut downward_report))
+            })?;
+    }
     if !sliced || stl || plain_input {
         pipe.loading_finished();
     }
@@ -367,9 +346,9 @@ pub(super) async fn run_direct(
         if sliced && !stl_selected && (plain_input || (stl && !arranged_stl)) {
             completed.push((1, sliced_plate));
         }
-        return Err(
-            archive::failure(&output, &version_report, completed).with_upward_report(upward_report)
-        );
+        return Err(archive::failure(&output, &version_report, completed)
+            .with_upward_report(upward_report)
+            .with_downward_report(downward_report));
     }
     #[cfg(target_os = "linux")]
     model::finish_success(
@@ -383,7 +362,12 @@ pub(super) async fn run_direct(
             plain_input,
             unsliced_export,
         ),
-        (&upward_report, sliced_plate, &completed),
+        options::ExportSuccessReports {
+            upward: &upward_report,
+            downward: &downward_report,
+            sliced_plate,
+            completed: &completed,
+        },
     );
     pipe.finish_project();
     Ok(())

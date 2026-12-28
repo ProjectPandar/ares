@@ -57,7 +57,7 @@ pub(super) fn prepare_post_painted(
     project: PlateInput<'_>,
     cancel: &crate::CancelToken,
     reuse_shared: bool,
-    slicedata_load: Option<&crate::SliceDataLoad>,
+    slicedata_load: super::super::slicedata::load::SliceDataAccess<'_>,
 ) -> Result<PreparedPostRegions, SliceError> {
     let mut prepared =
         super::prepare_post_conical_overhang(project, cancel, reuse_shared, slicedata_load)?;
