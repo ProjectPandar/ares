@@ -115,8 +115,8 @@ impl<'a> UsedFilaments<'a> {
     }
 
     pub(super) fn tool_change(&mut self, physical: usize, filament: usize) {
-        // ToolChange flushes model/support/total, not the wipe-tower cache.
         self.flush_model_support_total(filament);
+        self.flush_wipe_tower(filament);
         if let Some(tracking) = &mut self.retraction {
             tracking.on_toolchange();
         }
