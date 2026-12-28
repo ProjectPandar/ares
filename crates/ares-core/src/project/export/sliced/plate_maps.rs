@@ -23,7 +23,14 @@ pub(super) fn plate_maps(
                 | crate::ProjectFilamentMapMode::AutoForMatch
         );
         if automatic || record.is_some_and(|p| p.manual_head) {
-            maps.0 = Some(archive.resolved_filament_map.clone());
+            maps.0 = Some(if automatic {
+                archive.resolved_filament_map.clone()
+            } else {
+                archive
+                    .saved_filament_maps
+                    .clone()
+                    .unwrap_or_else(|| archive.resolved_filament_map.clone())
+            });
         }
         if automatic || record.is_some_and(|p| p.manual_volume) {
             maps.1 = Some(map_values(&archive.resolved_volume_map));

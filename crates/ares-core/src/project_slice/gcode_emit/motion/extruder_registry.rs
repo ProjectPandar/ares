@@ -174,9 +174,9 @@ impl ExtruderRegistry {
     ) {
         let old = self.active_physical();
         for &id in &self.ids {
-            if let Some(nozzle) = group.nozzle_for_filament(id, layer_id) {
-                self.physical[id] = nozzle.extruder;
-            }
+            self.physical[id] = group
+                .nozzle_for_filament(id, layer_id)
+                .map_or(0, |nozzle| nozzle.extruder);
         }
         let new = self.active_physical();
         if sharing && new != old {
