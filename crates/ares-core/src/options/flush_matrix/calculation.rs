@@ -26,7 +26,7 @@ pub(crate) fn initialize_slot(
     let support = &filament.filament_is_support.0;
     let count = colours.len();
     for nozzle in 0..settings.project.print.flush_multiplier.0.len() {
-        let dataset = dataset(settings, raw, nozzle).unwrap_or_default();
+        let dataset = dataset(settings, raw, nozzle);
         let minima = minimum_volumes(settings, raw, nozzle);
         let segment = &mut settings.project.print.flush_volumes_matrix.0
             [nozzle * count * count..(nozzle + 1) * count * count];
@@ -65,11 +65,7 @@ fn at<T>(values: &[T], index: usize) -> &T {
     values.get(index).unwrap_or(&values[0])
 }
 
-pub(super) fn dataset(
-    settings: &ProjectSettings,
-    raw: &ProjectSettingsRaw,
-    nozzle: usize,
-) -> Option<i32> {
+pub(super) fn dataset(settings: &ProjectSettings, raw: &ProjectSettingsRaw, nozzle: usize) -> i32 {
     let printer = &settings.printer.gcode;
     let mut values = printer.nozzle_flush_dataset.0.clone();
     let has_variants = raw.contains_key("printer_extruder_variant");
@@ -105,20 +101,25 @@ pub(super) fn dataset(
         } else {
             &[]
         };
-        project_variants::get_index_for_extruder(
+        // OrcaSlicer.cpp:3951, PrintConfig.cpp:10832: a nozzle with no
+        // matching variant keeps the initial 0.
+        let Some(index) = project_variants::get_index_for_extruder(
             ((nozzle + 1) as i32, &variant),
             Some(&printer.printer_extruder_id.0),
             &printer.printer_extruder_variant.0,
             groups,
             1,
-        )?
+        ) else {
+            return 0;
+        };
+        index
     } else {
         0
     };
-    Some(match values[index] {
+    match values[index] {
         Nullable::Value(value) => value.0,
         Nullable::Nil => i32::MAX,
-    })
+    }
 }
 
 // Pure extraction of Plater.cpp:1251–1314. CLI deliberately calls this for

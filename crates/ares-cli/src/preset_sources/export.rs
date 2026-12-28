@@ -335,15 +335,10 @@ fn read_files(
         let resolved_kind = ctx
             .resolver
             .resolve_file(file.as_load_settings_file(), ctx.report)?;
-        if !substitutions.is_empty() {
-            if let Some(warnings) = ctx.warnings.as_deref_mut() {
-                warnings.record_preset(label, ctx.report, &substitutions);
-            } else {
-                eprint!(
-                    "{}",
-                    crate::failure::substitution_warnings(label, &substitutions)
-                );
-            }
+        if !substitutions.is_empty()
+            && let Some(warnings) = ctx.warnings.as_deref_mut()
+        {
+            warnings.record_preset(label, ctx.report, &substitutions);
         }
         check(label, &file.json, resolved_kind.as_deref(), ctx)?;
         files.push(file);

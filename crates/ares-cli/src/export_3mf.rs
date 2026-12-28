@@ -135,6 +135,9 @@ pub(super) async fn run_direct(
                 .with_volume_repair(args.repair == Some(true))
                 .with_object_options(transforms, args.ensure_on_bed == Some(true)),
         )
+    } else if saved_input && let Some(project) = admission.project() {
+        warnings.record(&args.inputs[0], &version_report, project.substitutions());
+        None
     } else {
         None
     };
@@ -299,7 +302,7 @@ pub(super) async fn run_direct(
             args,
             (&bytes, &filename),
             presets,
-            (warnings, &version_report),
+            &version_report,
             (
                 ExportReports {
                     upward: &mut upward_report,

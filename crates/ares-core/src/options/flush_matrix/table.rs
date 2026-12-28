@@ -21,7 +21,7 @@ pub(crate) fn default_matrix(
     physical: &[usize],
 ) -> Vec<f64> {
     let filament = &settings.filament.gcode;
-    let dataset = dataset(settings, raw, nozzle).unwrap_or_default();
+    let dataset = dataset(settings, raw, nozzle);
     let minima = minimum_volumes(settings, raw, nozzle);
     // `is_support_filament` is false past the slots (`GUI_App.cpp:10491-10496`).
     let is_support = |slot: usize| {
@@ -64,6 +64,6 @@ pub(crate) fn min_flush_volume(
         .into_iter()
         .min()
         .unwrap_or(i32::MAX);
-    let from_data = minimum_volume(dataset(settings, raw, nozzle).unwrap_or_default());
+    let from_data = minimum_volume(dataset(settings, raw, nozzle));
     from_nozzle.min(from_data)
 }

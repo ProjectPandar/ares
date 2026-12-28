@@ -225,28 +225,16 @@ pub(crate) fn normalize_unknown_wire_substitutions(
         let Some(definition) = option_definition(key) else {
             continue;
         };
-        let wire = match (definition.kind, &*value) {
-            (OptionValueKind::Bool | OptionValueKind::Enum, RawConfigValue::Text(text)) => {
-                text.clone()
-            }
-            (
-                OptionValueKind::Bools
-                | OptionValueKind::BoolsNullable
-                | OptionValueKind::Enums
-                | OptionValueKind::EnumsNullable,
-                RawConfigValue::Text(text),
-            ) => text.clone(),
-            (
-                OptionValueKind::Bools
-                | OptionValueKind::BoolsNullable
-                | OptionValueKind::Enums
-                | OptionValueKind::EnumsNullable,
-                RawConfigValue::List(items),
-            ) if is_string_array(items) => match encode_array(definition.kind, items) {
-                Ok(wire) => wire,
-                Err(_) => continue,
-            },
-            _ => continue,
+        let Some(wire) = (match definition.kind {
+            OptionValueKind::Bool
+            | OptionValueKind::Enum
+            | OptionValueKind::Bools
+            | OptionValueKind::BoolsNullable
+            | OptionValueKind::Enums
+            | OptionValueKind::EnumsNullable => wire_value(definition.kind, value),
+            _ => None,
+        }) else {
+            continue;
         };
         if let Some((new_value, record)) = substitute_wire_value(definition, &wire) {
             substitutions.push(record);
@@ -258,10 +246,22 @@ pub(crate) fn normalize_unknown_wire_substitutions(
                 | OptionValueKind::Enums
                 | OptionValueKind::EnumsNullable
         ) {
+            let wire = wire.into_owned();
             normalize_valid_vector(definition.kind, value, &wire);
         }
     }
     substitutions
+}
+
+/// `Config.cpp:886-990`: flattens JSON string arrays before scalar or vector deserialization.
+fn wire_value(kind: OptionValueKind, value: &RawConfigValue) -> Option<Cow<'_, str>> {
+    match value {
+        RawConfigValue::Text(text) => Some(Cow::Borrowed(text.as_str())),
+        RawConfigValue::List(items) if is_string_array(items) => {
+            encode_array(kind, items).ok().map(Cow::Owned)
+        }
+        _ => None,
+    }
 }
 
 /// `ConfigHelpers::enum_looks_like_true_value` (`Config.hpp:96-99`).
