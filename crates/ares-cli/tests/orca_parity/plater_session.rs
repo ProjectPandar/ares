@@ -38,6 +38,8 @@ mod instances;
 mod moves;
 #[path = "plater_number_of_instances.rs"]
 mod number_of_instances;
+#[path = "plater_paint_channels.rs"]
+mod paint_channels;
 #[path = "plater_plate_delete_all.rs"]
 mod plate_delete_all;
 #[path = "plater_plate_filament_edits.rs"]
