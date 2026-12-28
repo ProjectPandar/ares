@@ -7,9 +7,6 @@ pub(super) struct Ray {
     pub(super) direction_f64: [f64; 3],
     pub(super) inverse_direction: [f64; 3],
     pub(super) neg_dir: [bool; 3],
-    /// True when a zero or non-finite direction component can turn a slab
-    /// product into NaN and requires the checked axis update.
-    pub(super) has_zero_dir: bool,
 }
 
 impl Ray {
@@ -31,9 +28,6 @@ impl Ray {
                 inverse_direction[1] < 0.0,
                 inverse_direction[2] < 0.0,
             ],
-            has_zero_dir: direction_f64
-                .iter()
-                .any(|&component| component == 0.0 || !component.is_finite()),
         }
     }
 }
@@ -119,52 +113,19 @@ fn conservative_axis(span: (f32, f32), ray: &Ray, axis: usize, interval: &mut (f
     }
 }
 
-#[inline(always)]
-fn fast_axis<const AXIS: usize>(interval: &mut (f64, f64), span: (f32, f32), ray: &Ray) {
-    let (a, b) = if ray.neg_dir[AXIS] {
-        (f64::from(span.1), f64::from(span.0))
-    } else {
-        (f64::from(span.0), f64::from(span.1))
-    };
-    let inverse = ray.inverse_direction[AXIS];
-    let axis_near = (a - ray.origin_f64[AXIS]) * inverse;
-    let axis_far = (b - ray.origin_f64[AXIS]) * inverse;
-    if axis_near > interval.0 {
-        interval.0 = axis_near;
-    }
-    if axis_far < interval.1 {
-        interval.1 = axis_far;
-    }
-}
-
 #[inline]
 pub(super) fn conservative_near(bounds: Bounds, ray: &Ray, limit: f64) -> Option<f64> {
-    let (near, far) = if ray.has_zero_dir {
-        let mut interval = (f64::NEG_INFINITY, f64::INFINITY);
-        conservative_axis((bounds.min.x, bounds.max.x), ray, 0, &mut interval);
-        conservative_axis((bounds.min.y, bounds.max.y), ray, 1, &mut interval);
-        conservative_axis((bounds.min.z, bounds.max.z), ray, 2, &mut interval);
-        interval
-    } else {
-        let mut interval = (f64::NEG_INFINITY, f64::INFINITY);
-        fast_axis::<0>(&mut interval, (bounds.min.x, bounds.max.x), ray);
-        fast_axis::<1>(&mut interval, (bounds.min.y, bounds.max.y), ray);
-        fast_axis::<2>(&mut interval, (bounds.min.z, bounds.max.z), ray);
-        interval
-    };
+    let mut interval = (f64::NEG_INFINITY, f64::INFINITY);
+    conservative_axis((bounds.min.x, bounds.max.x), ray, 0, &mut interval);
+    conservative_axis((bounds.min.y, bounds.max.y), ray, 1, &mut interval);
+    conservative_axis((bounds.min.z, bounds.max.z), ray, 2, &mut interval);
     // Each slab endpoint rounds a subtraction of exact f32 coordinates followed
     // by multiplication by the reciprocal shared with the per-triangle test. Each
     // operation is within one f64 ulp, so the node's endpoint and max/min choice
     // can differ from a contained triangle's by a few ulps of that magnitude.
     // 64 f64::EPSILON dominates both that rounding and the endpoint selection.
-    let abs_near = near.abs();
-    let abs_far = far.abs();
-    let scale = if abs_near > abs_far {
-        abs_near
-    } else {
-        abs_far
-    };
-    let margin = 64.0 * f64::EPSILON * scale;
+    let (near, far) = interval;
+    let margin = 64.0 * f64::EPSILON * near.abs().max(far.abs());
     let lower = near - margin;
     let upper = far + margin;
     (lower < limit && upper > 0.0 && lower <= upper).then_some(lower)

@@ -60,14 +60,12 @@ impl PointKdTree {
         if self.nodes.is_empty() {
             return;
         }
-        let radius_squared = radius * radius;
         let mut search = PointRadiusSearch {
             target,
-            radius_squared,
-            radius_eps: radius_squared + KD_EPSILON,
+            radius_squared: radius * radius,
             visit,
         };
-        search.visit::<0>(self, 0);
+        search.visit(self, 0, 0);
     }
 
     pub(super) fn closest(&self, _points: &[Vec3], target: Vec3) -> usize {
@@ -118,12 +116,11 @@ impl PointClosestSearch {
 struct PointRadiusSearch<F> {
     target: Vec3,
     radius_squared: f32,
-    radius_eps: f32,
     visit: F,
 }
 
 impl<F: FnMut(usize, usize)> PointRadiusSearch<F> {
-    fn visit<const DIM: usize>(&mut self, tree: &PointKdTree, node: usize) {
+    fn visit(&mut self, tree: &PointKdTree, node: usize, dimension: usize) {
         let entry = &tree.nodes[node];
         if (self.target - entry.point).norm_squared() < self.radius_squared {
             (self.visit)(node, entry.index as usize);
@@ -132,33 +129,16 @@ impl<F: FnMut(usize, usize)> PointRadiusSearch<F> {
         if children == 0 {
             return;
         }
-        let delta = component::<DIM>(self.target) - component::<DIM>(entry.point);
-        let both = delta * delta < self.radius_eps;
+        let delta = self.target.axis(dimension) - entry.point.axis(dimension);
+        let both = delta * delta < self.radius_squared + KD_EPSILON;
+        let next_dimension = (dimension + 1) % 3;
         if (children & HAS_LEFT_BIT) != 0 && (both || delta <= 0.0) {
-            self.visit_next::<DIM>(tree, node + 1);
+            self.visit(tree, node + 1, next_dimension);
         }
         let right = (children & RIGHT_MASK) as usize;
         if right != 0 && (both || delta > 0.0) {
-            self.visit_next::<DIM>(tree, right);
+            self.visit(tree, right, next_dimension);
         }
-    }
-
-    #[inline]
-    fn visit_next<const DIM: usize>(&mut self, tree: &PointKdTree, node: usize) {
-        match DIM {
-            0 => self.visit::<1>(tree, node),
-            1 => self.visit::<2>(tree, node),
-            _ => self.visit::<0>(tree, node),
-        }
-    }
-}
-
-#[inline(always)]
-fn component<const DIM: usize>(value: Vec3) -> f32 {
-    match DIM {
-        0 => value.x,
-        1 => value.y,
-        _ => value.z,
     }
 }
 

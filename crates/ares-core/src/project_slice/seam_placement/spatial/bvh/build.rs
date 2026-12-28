@@ -67,7 +67,7 @@ pub(super) fn build(mesh: &TriangleMesh) -> (Vec<Node>, Vec<BvhTriangle>) {
         nodes: &mut nodes,
         triangles: &mut triangles,
     };
-    builder.build_root(&mut input, 0);
+    builder.build_sah(&mut input, 0);
     (nodes, triangles)
 }
 
@@ -141,38 +141,28 @@ struct Builder<'a> {
 }
 
 impl Builder<'_> {
-    fn build_root(&mut self, slice: &mut [Input], depth: usize) {
-        let bounds = span_bounds(slice);
+    fn emit_leaf(&mut self, slice: &[Input], bounds: Bounds) {
+        let start = self.triangles.len() as u32;
+        self.triangles.extend(slice.iter().map(|item| {
+            let value = self.mesh.triangles[item.triangle as usize];
+            BvhTriangle {
+                vertices: value.vertices,
+                bounds: item.bounds,
+                triangle: item.triangle,
+                rank: item.rank,
+            }
+        }));
         self.nodes.push(Node {
             bounds,
-            offset: 0,
-            count: 0,
+            offset: start,
+            count: slice.len() as u32,
         });
-        self.build_at(0, slice, bounds, depth);
     }
 
-    fn build_child(&mut self, node_index: usize, slice: &mut [Input], depth: usize) {
+    fn build_sah(&mut self, slice: &mut [Input], depth: usize) {
         let bounds = span_bounds(slice);
-        self.build_at(node_index, slice, bounds, depth);
-    }
-
-    fn build_at(&mut self, node_index: usize, slice: &mut [Input], bounds: Bounds, depth: usize) {
         if slice.len() <= LEAF_CAPACITY {
-            let start = self.triangles.len() as u32;
-            self.triangles.extend(slice.iter().map(|item| {
-                let value = self.mesh.triangles[item.triangle as usize];
-                BvhTriangle {
-                    vertices: value.vertices,
-                    bounds: item.bounds,
-                    triangle: item.triangle,
-                    rank: item.rank,
-                }
-            }));
-            self.nodes[node_index] = Node {
-                bounds,
-                offset: start,
-                count: slice.len() as u32,
-            };
+            self.emit_leaf(slice, bounds);
             return;
         }
         let mid = if depth < MAX_SAH_DEPTH {
@@ -188,25 +178,17 @@ impl Builder<'_> {
             partition(slice, axis, 0, slice.len() - 1, center);
             center + 1
         };
-        let pair = self.nodes.len() as u32;
+        let node_index = self.nodes.len();
         self.nodes.push(Node {
             bounds,
             offset: 0,
             count: 0,
         });
-        self.nodes.push(Node {
-            bounds,
-            offset: 0,
-            count: 0,
-        });
-        self.nodes[node_index] = Node {
-            bounds,
-            offset: pair,
-            count: 0,
-        };
         let (left, right) = slice.split_at_mut(split);
-        self.build_child(pair as usize, left, depth + 1);
-        self.build_child(pair as usize + 1, right, depth + 1);
+        self.build_sah(left, depth + 1);
+        let right_child = self.nodes.len() as u32;
+        self.nodes[node_index].offset = right_child;
+        self.build_sah(right, depth + 1);
     }
 }
 
