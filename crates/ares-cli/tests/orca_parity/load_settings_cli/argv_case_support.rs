@@ -80,7 +80,10 @@ fn files(root: &Path) -> BTreeMap<String, Vec<u8>> {
                 .unwrap()
                 .to_string_lossy()
                 .replace('\\', "/");
-            if rel.starts_with("input/") || rel.starts_with("out/cache/") || rel == "tmp" {
+            if rel.starts_with("input/")
+                || rel.starts_with("out/cache/")
+                || rel == "out/result.json"
+            {
                 continue;
             }
             out.insert(rel, fs::read(&path).unwrap());
