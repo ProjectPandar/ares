@@ -174,10 +174,16 @@ fn compare_export_fixture(fixture: &str, args: &[&str]) {
         fs::write(cwd.join("saved.3mf"), &input).unwrap();
         assert_eq!(invoke(bin, &cwd, &argv), Some(0), "{}", cwd.display());
     }
-    compare_sliced_archives(
-        &root.join("native/cwd/export.3mf"),
-        &root.join("ares/cwd/export.3mf"),
-    );
+    let native = root.join("native/cwd/export.3mf");
+    let ares = root.join("ares/cwd/export.3mf");
+    if args.contains(&"--slice") {
+        compare_sliced_archives(&native, &ares);
+    } else {
+        super::comparator::compare_contents(
+            super::comparator::read_members(&native),
+            super::comparator::read_members(&ares),
+        );
+    }
 }
 
 #[test]
