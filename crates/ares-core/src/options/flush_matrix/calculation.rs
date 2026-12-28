@@ -86,10 +86,19 @@ pub(super) fn dataset(settings: &ProjectSettings, raw: &ProjectSettingsRaw, nozz
             ExtruderType::Bowden => "Bowden",
         };
         // PrintConfig.cpp:10889-10892: Hybrid uses Standard for preset lookup.
-        let volume = match at(&settings.project.gcode.nozzle_volume_type.0, nozzle)
+        // A short saved volume-type vector does not broadcast past its end;
+        // the missing nozzle variant lookup fails and keeps the initial dataset 0.
+        let Some(volume) = settings
+            .project
+            .gcode
+            .nozzle_volume_type
+            .0
+            .get(nozzle)
             .copied()
-            .unwrap_or_default()
-        {
+        else {
+            return 0;
+        };
+        let volume = match volume {
             NozzleVolumeType::Standard | NozzleVolumeType::Hybrid => "Standard",
             NozzleVolumeType::HighFlow => "High Flow",
             NozzleVolumeType::TpuHighFlow => "TPU High Flow",

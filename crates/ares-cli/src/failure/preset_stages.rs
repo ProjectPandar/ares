@@ -4,7 +4,7 @@ use std::path::Path;
 
 use ares_core::SliceError;
 
-use super::{CliFailure, slice_error_to_failure};
+use super::{CliFailure, FamilyFailure, slice_error_to_failure};
 use crate::diagnostics::DiagnosticLog;
 
 pub(crate) fn is_preset_stage_error(error: &SliceError) -> bool {
@@ -17,6 +17,38 @@ pub(crate) fn is_preset_stage_error(error: &SliceError) -> bool {
             | SliceError::FilamentSupportPaletteMismatch { .. }
             | SliceError::InvalidPrinterTechnology
     )
+}
+
+impl CliFailure {
+    /// Downward type/from rejection after `load_config_file` succeeded:
+    /// upstream records the error text with the zero return code
+    /// (`OrcaSlicer.cpp:4745-4750`).
+    pub(crate) fn downward_invalid_type(_output: &Path) -> Self {
+        Self::Family(Box::new(FamilyFailure {
+            return_code: 0,
+            #[cfg(target_os = "linux")]
+            plate_index: 0,
+            #[cfg(target_os = "linux")]
+            layer_height: 0.0,
+            #[cfg(target_os = "linux")]
+            wall_loops: 0,
+            #[cfg(target_os = "linux")]
+            sparse_infill_density: 0.0,
+            #[cfg(target_os = "linux")]
+            error_string: "The input preset file is invalid and can not be parsed.".to_owned(),
+            upward_machines: Vec::new(),
+            downward_machines: Vec::new(),
+            #[cfg(target_os = "linux")]
+            warnings: Vec::new(),
+            #[cfg(target_os = "linux")]
+            plate_warning: None,
+            #[cfg(target_os = "linux")]
+            completed: Vec::new(),
+            stderr: String::new(),
+            #[cfg(target_os = "linux")]
+            output: _output.to_owned(),
+        }))
+    }
 }
 
 pub(super) fn machine_switch_default_process(profile: &str, output: &Path) -> CliFailure {

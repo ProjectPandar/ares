@@ -10,9 +10,11 @@
 //! preset files as user-scope documents and selects them by name — no
 //! second composition exists.
 
+mod downward;
 mod metadata;
 mod preset_names;
 mod sanitize;
+pub(crate) use downward::resolve_cli_preset;
 pub use sanitize::{PresetDocumentError, SanitizedPresetDocument, sanitize_preset_document};
 mod vendor;
 pub use vendor::{PresetVendorMiss, ProjectPresetLookup};
@@ -67,6 +69,29 @@ fn parse_file(
     file: &LoadSettingsFile<'_>,
     sources: Option<&LoadedPresetSources>,
 ) -> Result<(String, ProfileDocument), SliceError> {
+    let (kind, document, _) = parse_file_typed(file, sources)?;
+    Ok((kind, document))
+}
+
+pub(super) fn parse_file_typed(
+    file: &LoadSettingsFile<'_>,
+    sources: Option<&LoadedPresetSources>,
+) -> Result<(String, ProfileDocument, bool), SliceError> {
+    parse_file_typed_with(file, sources, false)
+}
+
+pub(super) fn parse_file_typed_for_downward(
+    file: &LoadSettingsFile<'_>,
+    sources: Option<&LoadedPresetSources>,
+) -> Result<(String, ProfileDocument, bool), SliceError> {
+    parse_file_typed_with(file, sources, true)
+}
+
+fn parse_file_typed_with(
+    file: &LoadSettingsFile<'_>,
+    sources: Option<&LoadedPresetSources>,
+    allow_missing_name: bool,
+) -> Result<(String, ProfileDocument, bool), SliceError> {
     let preset_error = |error: String| {
         SliceError::InvalidPresetFile(crate::PresetFileFailure::Message(format!(
             "Loading setting file \"{}\" failed: {error}",
@@ -88,7 +113,7 @@ fn parse_file(
             .map_err(|error| preset_error(error.to_string()))?;
     let fields =
         serde_json::to_value(&raw_fields).map_err(|error| preset_error(error.to_string()))?;
-    let (mut document, typed) = match metadata::parse_fields(fields, true)
+    let (mut document, typed) = match metadata::parse_fields(fields, allow_missing_name)
         .map_err(|error| preset_error(error.to_string()))?
     {
         metadata::ParsedPreset::Document(document, typed) => (document, typed),
@@ -97,6 +122,11 @@ fn parse_file(
                 file: file.label.to_owned(),
                 from,
             });
+        }
+        metadata::ParsedPreset::InvalidName => {
+            return Err(SliceError::InvalidPresetFile(
+                crate::PresetFileFailure::NoMessage,
+            ));
         }
     };
     document.legacy_normalized = true;
@@ -113,7 +143,7 @@ fn parse_file(
                     reason,
                 })
             })?;
-        return Ok((kind.to_owned(), document));
+        return Ok((kind.to_owned(), document, false));
     }
     if !matches!(document.kind.as_str(), "machine" | "process" | "filament") {
         let message = if document.inherits.as_deref().is_none_or(str::is_empty) {
@@ -127,11 +157,14 @@ fn parse_file(
                 file.label, document.kind
             )
         };
-        return Err(SliceError::InvalidPresetFile(
-            crate::PresetFileFailure::Message(message),
-        ));
+        let failure = if document.inherits.as_deref().is_none_or(str::is_empty) {
+            crate::PresetFileFailure::NoNewline(message)
+        } else {
+            crate::PresetFileFailure::Message(message)
+        };
+        return Err(SliceError::InvalidPresetFile(failure));
     }
-    Ok((document.kind.clone(), document))
+    Ok((document.kind.clone(), document, true))
 }
 
 /// Admit resolved presets for STL export without requiring a slicing selection.

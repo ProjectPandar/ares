@@ -24,6 +24,7 @@ pub(super) struct ExportReports<'a> {
     pub(super) upward: &'a mut Vec<String>,
     pub(super) downward: &'a mut Vec<String>,
     pub(super) completed: &'a mut Vec<(u32, SlicedPlate)>,
+    pub(super) warnings: &'a mut crate::PositionalWarnings,
 }
 
 /// Read-only success reports passed to Linux `result.json` emission.
