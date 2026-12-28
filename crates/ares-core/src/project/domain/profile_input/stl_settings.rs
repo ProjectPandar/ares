@@ -4,6 +4,7 @@ pub(in crate::project::domain) fn compose(
     profile: SelectedProfile<'_>,
     overrides: &crate::ConfigOverrides,
     bbl_flag: bool,
+    seed_bbl_defaults: bool,
 ) -> Result<
     (
         crate::ProjectSettings,
@@ -47,7 +48,7 @@ pub(in crate::project::domain) fn compose(
     let missing_filament = profile.load_names.is_some() && profile.filament_raws.is_empty();
     let mut raw = profile.profile_raw.clone();
     raw.extend_raw(&ordinary);
-    if bbl_flag {
+    if seed_bbl_defaults {
         crate::project::load::initialize_bbl_family_defaults(&mut raw);
     }
     if let Some(names) = profile.load_names {

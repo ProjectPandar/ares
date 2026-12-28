@@ -253,7 +253,27 @@ pub(super) fn arrange_profile_loaded(
                 !allow_rotations,
             ))
         }
-        crate::project_slice::ProjectInput::Model(_)
+        crate::project_slice::ProjectInput::Model(..)
+            if placement == crate::profiles::Placement::Arrange
+                && project.input.duplicate_count() > 0 =>
+        {
+            let plate = project
+                .plate
+                .ok_or(crate::SliceError::MissingProjectPlate(0))?;
+            let (mut arranged, without_rotations) = crate::plater::arrange_cli_project_plate(
+                loaded,
+                plate,
+                (allow_rotations, None, align_to_y_axis),
+                (
+                    project.input.duplicate_count(),
+                    project.input.skip_objects(),
+                ),
+                (Some((preparation, project.overrides)), false),
+            )?;
+            arranged.cli_plate_placement = crate::project::CliPlatePlacement::Arranged;
+            Ok((arranged, without_rotations && !allow_rotations))
+        }
+        crate::project_slice::ProjectInput::Model(..)
             if placement == crate::profiles::Placement::Arrange =>
         {
             arrange_cli_stl_for_profile(
@@ -344,7 +364,7 @@ pub(crate) fn load_and_place_with_preparation(
             crate::project_slice::ProjectInput::ImportedStl(_)
                 | crate::project_slice::ProjectInput::ImportedObj(_)
         ) || (arrange_model
-            && matches!(project.input, crate::project_slice::ProjectInput::Model(_))))
+            && matches!(project.input, crate::project_slice::ProjectInput::Model(..))))
     {
         let (arranged, without_rotations) = arrange_cli_stl_for_profile(
             loaded,

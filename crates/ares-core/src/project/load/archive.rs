@@ -249,6 +249,7 @@ fn read_archive(
         }),
         bbl_family_3mf,
         cli_bbl_3mf: bbl_family_3mf,
+        amf_inches_seen: false,
         preset_file_version: None,
         model_metadata: match info.effective_strategy {
             ThreeMfImportDecision::Project => graph.model_info(&relationships),

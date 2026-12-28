@@ -76,7 +76,7 @@ pub fn export_stl_settings(
             let (model, _) = crate::CliModel::amf(input, filename)?;
             let project = crate::Project::from_cli_models(vec![model]);
             with_load_settings_source(
-                (ProjectInput::Model(&project), &[], None),
+                (ProjectInput::Model(&project, 1), &[], None),
                 request,
                 None,
                 false,
@@ -121,7 +121,7 @@ pub fn export_cli_stl_settings(
     };
     let project = crate::Project::from_cli_models(models);
     with_load_settings_source(
-        (ProjectInput::Model(&project), &[], None),
+        (ProjectInput::Model(&project, 1), &[], None),
         request,
         None,
         false,

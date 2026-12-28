@@ -98,6 +98,7 @@ pub(super) fn export_sliced_models(
     let mut progress = slice_options.pipe.begin_slice();
     let context = crate::progress_pipe::with_callback(
         stl_context(arrange, slice_options, &gate, custom_gcodes)
+            .with_cli_repetitions(slice_options.cli_repetitions)
             .with_enable_timelapse(enable_timelapse)
             .with_cli_saved_transforms(transforms)
             .with_cli_ensure_on_bed(ensure_on_bed)

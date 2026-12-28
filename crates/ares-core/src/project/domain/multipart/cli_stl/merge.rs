@@ -66,6 +66,9 @@ impl Project {
         }
         let count = models.len() as u32;
         let last_amf_inches = matches!(models.last(), Some(CliModel::Amf(_, _, _, true)));
+        let any_amf_inches = models
+            .iter()
+            .any(|model| matches!(model, CliModel::Amf(_, _, _, true)));
         let single_amf = count == 1 && matches!(models.first(), Some(CliModel::Amf(..)));
         let mut objects = Vec::with_capacity(models.len());
         let mut first_archive = None;
@@ -149,6 +152,7 @@ impl Project {
         if last_amf_inches {
             project.documents_mut().cli_bbl_3mf = true;
         }
+        project.documents_mut().amf_inches_seen = any_amf_inches;
         if let Some(last) = last_plates {
             super::super::cli_saved::apply_last_plates(&mut project, last, instances);
         } else {

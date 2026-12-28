@@ -20,7 +20,11 @@ pub(crate) fn compose_project_for_model_with_preparation<T>(
     // profile project applies them to the merged model.
     let has_presets = !request.settings.is_empty() || !request.filaments.is_empty();
     with_load_settings_source(
-        (crate::project_slice::ProjectInput::Model(model), &[], None),
+        (
+            crate::project_slice::ProjectInput::Model(model, 1),
+            &[],
+            None,
+        ),
         request,
         None,
         false,
@@ -54,7 +58,7 @@ pub(super) fn export_cli_stl_settings_project(
         ((source.orient, false), (arrange.0, arrange.1, false, None)),
     )?;
     let project = if profile.placement == crate::profiles::Placement::Arrange
-        && matches!(source.input, crate::project_slice::ProjectInput::Model(_))
+        && matches!(source.input, crate::project_slice::ProjectInput::Model(..))
     {
         crate::plater::arrange_cli_stl_with_options(
             project,

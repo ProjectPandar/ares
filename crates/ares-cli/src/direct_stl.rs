@@ -98,7 +98,7 @@ pub(super) async fn run(
     if args.uptodate && args.load_settings.is_none() {
         args.diagnostics.variant_misses(None, (&[], None));
     }
-    repetitions::admit(args, &output)?;
+    repetitions::admit_model(args, &output, bbl_like && selection == 1)?;
     let mut sliced_plate = SlicedPlate::default();
     let validation_warnings = context::ValidationWarnings::new();
     #[cfg(target_os = "linux")]
@@ -198,7 +198,7 @@ pub(super) async fn run(
         }
         crate::downward::reject_stl_targets(&args.project_actions, &output, warnings)?;
         if let Some(destination) = args.export_settings.clone() {
-            let placement = args.arrange.placement_for_model(true, bbl_like);
+            let placement = args.arrange.placement_for_model(true, bbl_like, false);
             let load_request = LoadSettingsRequest {
                 loaded_sources: Some(&loaded_sources),
                 settings: &settings,
@@ -258,9 +258,11 @@ pub(super) async fn run(
             filaments: &filaments,
             plate: None,
             overrides: &args.print_overrides,
-            placement: args
-                .arrange
-                .placement_for_model(multiple || single_loaded_stl_slice || mesh, bbl_like),
+            placement: args.arrange.placement_for_model(
+                multiple || single_loaded_stl_slice || mesh,
+                bbl_like,
+                repetitions::active(args.repetitions),
+            ),
             orient,
             sliced_plate: &mut sliced_plate,
         };

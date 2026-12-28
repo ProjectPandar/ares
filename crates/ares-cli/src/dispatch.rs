@@ -275,7 +275,13 @@ pub(super) async fn run(
         && admission
             .project()
             .is_some_and(|project| !project.is_plain_3mf());
+    let amf_plate = matches!(direct.selection, Some(plate) if plate > 0)
+        && direct
+            .inputs
+            .iter()
+            .any(|input| crate::input_extension(input).as_deref() == Some("amf"));
     if !saved_slice_all
+        && !amf_plate
         && (!matches!(direct.selection, Some(plate) if plate > 0)
             || direct
                 .inputs

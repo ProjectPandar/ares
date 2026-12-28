@@ -33,7 +33,7 @@ pub(crate) fn with_load_settings_source<T>(
         sliced_plate,
     } = request;
     // Model input carries its own geometry; byte loaders need the filename.
-    if filename.is_empty() && !matches!(&input, ProjectInput::Model(_)) {
+    if filename.is_empty() && !matches!(&input, ProjectInput::Model(..)) {
         return Err(SliceError::InvalidInput(
             "model filename is required".to_owned(),
         ));
