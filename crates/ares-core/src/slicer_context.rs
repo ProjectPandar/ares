@@ -43,6 +43,7 @@ pub enum GCodeDiagnostic<'a> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TreeSupportDiagnostic {
     NotPrecalculatedPlaceableAreas { radius: i64, layer: usize },
+    PotentiallyLostBranch,
 }
 
 type GCodeFilename<'a> = (
