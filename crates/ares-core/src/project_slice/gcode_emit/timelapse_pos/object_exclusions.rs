@@ -232,6 +232,35 @@ pub(super) fn real_instance_bbox(
     }
 }
 
+/// `TimelapsePosPicker.cpp:160` compares against `layer->object()`, which
+/// for a shared print object is its sourcing object (`Print.cpp:3155-3180`).
+pub(super) fn layer_object_index(
+    traversal: &PreparedPostClassicTraversal,
+    object_index: usize,
+) -> usize {
+    let (resolved, group) = traversal.print_object_config(object_index);
+    let representative = group.representative;
+    let transform = resolved
+        .print_objects
+        .iter()
+        .position(|candidate| std::ptr::eq(candidate, group))
+        .unwrap_or(0);
+    if (resolved.source_object_index, transform) == representative {
+        return object_index;
+    }
+    (0..traversal.objects.len())
+        .find(|&index| {
+            let (source, candidate) = traversal.print_object_config(index);
+            source.source_object_index == representative.0
+                && source
+                    .print_objects
+                    .iter()
+                    .position(|item| std::ptr::eq(item, candidate))
+                    == Some(representative.1)
+        })
+        .unwrap_or(object_index)
+}
+
 pub(super) fn object_center(
     traversal: &PreparedPostClassicTraversal,
     xy_offset: (f64, f64),
