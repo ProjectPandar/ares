@@ -54,6 +54,11 @@ struct SliderTicksView {
     #[serde(flatten)]
     ticks: TicksView,
     can_change_colour: bool,
+    only_extruder: i32,
+    sequential: bool,
+    spiral_vase: bool,
+    template_custom_gcode: String,
+    machine_pause_gcode: String,
 }
 
 fn mode_view(mode: CustomGCodeMode) -> TickMode {
@@ -137,6 +142,27 @@ impl PlaterSession {
                 ticks: tick_views(&info),
             },
             can_change_colour: slider.can_change_colour,
+            only_extruder: slider.only_extruder,
+            sequential: slider.sequential,
+            spiral_vase: slider.spiral_vase,
+            template_custom_gcode: self
+                .session
+                .project()
+                .settings()
+                .printer
+                .gcode
+                .template_custom_gcode
+                .0
+                .clone(),
+            machine_pause_gcode: self
+                .session
+                .project()
+                .settings()
+                .printer
+                .gcode
+                .machine_pause_gcode
+                .0
+                .clone(),
         };
         serde_json::to_string(&view).map_err(js_error)
     }
