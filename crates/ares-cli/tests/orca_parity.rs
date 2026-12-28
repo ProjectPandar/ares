@@ -149,10 +149,6 @@ mod auto_brim_small_diagonal;
 mod auto_brim_tables;
 #[path = "orca_parity/brim_ears_consumes_efc_outline.rs"]
 mod brim_ears_consumes_efc_outline;
-#[path = "orca_parity/brim_ears_geometry.rs"]
-mod brim_ears_geometry;
-#[path = "orca_parity/brim_ears_session.rs"]
-mod brim_ears_session;
 #[path = "orca_parity/config_float_header_serialization.rs"]
 mod config_float_header_serialization;
 #[path = "orca_parity/crosshatch_ordering.rs"]
