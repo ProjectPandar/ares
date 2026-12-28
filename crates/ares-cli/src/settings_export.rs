@@ -340,7 +340,7 @@ fn export_explicit(
     // OrcaSlicer.cpp:3197-3199 still refreshes retained machine/process values
     // when --load-filaments supplies explicit filament files.
     let source = project.upward_source().map_err(io::Error::other)?;
-    let (refresh, _) = crate::native_refresh::load_for_explicit_export(
+    let (refresh, catalog) = crate::native_refresh::load_for_explicit_export(
         project.is_bbl_family_3mf(),
         request,
         (source, project.is_cli_bbl_3mf()),
@@ -357,14 +357,10 @@ fn export_explicit(
     let upward = crate::compatible_machine::project_upward(&project, refresh.as_ref())?;
     project
         .export_settings_with_load_settings(
-            &load_request,
+            (&load_request, request.overrides),
             request.enable_timelapse,
-            request.overrides,
-            (
-                refresh.as_ref(),
-                request.uptodate,
-                request.actions.skip_modified_gcodes,
-            ),
+            (refresh.as_ref(), catalog.as_ref()),
+            (request.uptodate, request.actions.skip_modified_gcodes),
         )
         .map_err(|error| {
             crate::preset_sources::log_preset_option_failure(&error, log.as_deref_mut());

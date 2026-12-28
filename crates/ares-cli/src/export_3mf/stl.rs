@@ -183,7 +183,7 @@ pub(super) async fn export_stl(
             stl_context(arrange, slice_options, &gate, custom_gcodes)
                 .with_cli_slicedata_fallback(&log_slicedata)
                 .with_validation_warning(&mut log_warning),
-            false,
+            (false, true),
         );
         let fail = |failure: ares_core::StlPlateFailure,
                     completed: &mut Vec<(u32, SlicedPlate)>,
@@ -243,7 +243,7 @@ pub(super) async fn export_stl(
             (plates, inputs),
             catalog,
             model_metadata,
-            min_save,
+            (min_save, placement == ares_core::Placement::Arrange),
         ));
     };
     if selection.is_none_or(|plate| plate > 1) {
