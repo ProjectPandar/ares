@@ -1,5 +1,14 @@
 # CLI `sliced_info` and fixed pre-action order
 
+## Starting state
+
+This design starts from the accepted batch 10b tip together with TODO 601
+slice 4 (`4da9fc91d8`), which already changes the report functions in
+`crates/ares-cli/src/failure/*` and `preset_stages.rs` (and removes the old
+`with_slice_outcome`, `project_export_empty` and `is_3mf_write_failure`
+helpers).  The deletions below are relative to that state; implementation
+must not reintroduce them.
+
 ## Goal
 
 Replace the per-route report mutations with one `SlicedInfo` value owned by
@@ -51,7 +60,7 @@ only in stderr.
 Deleted/wrapped helpers: `CliFailure::with_upward_report`,
 `with_downward_report`, `with_plate_metadata`, `with_validation_detail`,
 `with_slicing_warnings`, `with_plate_batch`, `with_stl_reports`,
-`with_slice_outcome`, `with_load_warnings`, `write_plate_batch`,
+`with_load_warnings`, `write_plate_batch`,
 `write_report_only`, `write_with_plate`, and the route-specific
 `write_action_result` callers, plus the separate report storage/sealing in
 `PositionalWarnings` (its stderr recording moves to
