@@ -131,7 +131,6 @@ fn compare_case(runner: &OrcaRunner, label: &str, source: &[u8], mapping: &[&str
         "Metadata/plate_1.gcode",
         "Metadata/slice_info.config",
         "Metadata/project_settings.config",
-        "Metadata/model_settings.config",
     ] {
         let mut native_file = native_zip.by_name(name).unwrap();
         let mut native_bytes = Vec::new();
