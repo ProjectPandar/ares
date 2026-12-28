@@ -41,10 +41,30 @@ fn spiral_vase_rejects_mixed_filament_from_loaded_settings_like_native() {
 }
 
 #[test]
-fn spiral_vase_accepts_incompatible_regions_like_native() {
+fn spiral_vase_rejects_incompatible_regions_like_native() {
     assert_eq!(super::sha256(TWO_REGION_INPUT), TWO_REGION_SHA256);
-    let project = spiral_project(TWO_REGION_INPUT, None);
-    let directory = super::evidence_directory("spiral-vase-two-region-");
+    verify_rejection("two-region", TWO_REGION_INPUT, None);
+}
+
+#[test]
+fn spiral_vase_accepts_unsupported_wall_last_region_like_native() {
+    assert_eq!(
+        super::sha256(UNSUPPORTED_LAST_INPUT),
+        UNSUPPORTED_LAST_SHA256
+    );
+    verify_acceptance(
+        "unsupported-wall-last",
+        UNSUPPORTED_LAST_INPUT,
+        Some((
+            "<metadata key=\"wall_loops\" value=\"4\"/>",
+            "<metadata key=\"unsupported_wall_last\" value=\"1\"/>",
+        )),
+    );
+}
+
+fn verify_acceptance(label: &str, input: &[u8], model_edit: Option<(&str, &str)>) {
+    let project = spiral_project(input, model_edit);
+    let directory = super::evidence_directory(&format!("spiral-vase-{label}-"));
     let path = directory.join("input.3mf");
     fs::write(&path, &project).unwrap();
     let oracle = OrcaRunner::from_env().unwrap().map(|runner| {
@@ -92,29 +112,13 @@ fn spiral_vase_accepts_incompatible_regions_like_native() {
         directory.join("result.json"),
         serde_json::to_vec_pretty(&json!({
             "input_sha256": super::sha256(&project),
-            "label": "two-region",
+            "label": label,
             "oracle": oracle,
             "ares": { "bytes": sliced.len() },
         }))
         .unwrap(),
     )
     .unwrap();
-}
-
-#[test]
-fn spiral_vase_rejects_unsupported_wall_last_region_like_native() {
-    assert_eq!(
-        super::sha256(UNSUPPORTED_LAST_INPUT),
-        UNSUPPORTED_LAST_SHA256
-    );
-    verify_rejection(
-        "unsupported-wall-last",
-        UNSUPPORTED_LAST_INPUT,
-        Some((
-            "<metadata key=\"wall_loops\" value=\"4\"/>",
-            "<metadata key=\"unsupported_wall_last\" value=\"1\"/>",
-        )),
-    );
 }
 
 fn verify_loaded_rejection(label: &str, input: &[u8]) {
