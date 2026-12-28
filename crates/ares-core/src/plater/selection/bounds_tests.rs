@@ -40,3 +40,16 @@ fn assert_matches_vertex_scan(session: &PlaterSession) {
         }
     }
 }
+
+#[test]
+fn axis_aligned_cached_bounds_equal_vertex_scan() {
+    let session = PlaterSession::load(ASSEMBLE_MODIFIER_BOUNDS.to_vec()).unwrap();
+    assert_matches_vertex_scan(&session);
+}
+
+#[test]
+fn rotated_bounds_equal_vertex_scan_exactly() {
+    let mut session = PlaterSession::load(TWO_OBJECTS.to_vec()).unwrap();
+    session.rotate_instance(0, 0, [0.41, 0.27, 0.63]).unwrap();
+    assert_matches_vertex_scan(&session);
+}
