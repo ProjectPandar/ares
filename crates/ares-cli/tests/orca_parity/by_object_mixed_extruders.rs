@@ -4,7 +4,7 @@ use ares_core::GenerationMetadata;
 
 use crate::{OrcaRunner, runner::native_api_cli::NativeCase};
 
-fn patch_project(base: &[u8], pairs: &[(&str, serde_json::Value)]) -> Vec<u8> {
+pub(super) fn patch_project(base: &[u8], pairs: &[(&str, serde_json::Value)]) -> Vec<u8> {
     let mut reader = zip::ZipArchive::new(Cursor::new(base)).unwrap();
     let mut out = Cursor::new(Vec::new());
     {

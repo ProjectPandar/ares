@@ -1,45 +1,14 @@
 #[cfg(target_os = "linux")]
 mod refusal {
-    use std::{
-        fs,
-        io::{Cursor, Read, Write},
-        path::Path,
-    };
+    use std::{fs, path::Path};
 
     use serde_json::json;
 
+    use super::by_object_mixed_extruders::patch_project;
     use crate::{OrcaRunner, case_support::invoke_cli, native_wall_clock::result_comparison_bytes};
 
     const REFUSAL: &str =
         "Per-object skirts cannot fit between the objects in By object print sequence.";
-
-    fn patch_project(base: &[u8], pairs: &[(&str, serde_json::Value)]) -> Vec<u8> {
-        let mut reader = zip::ZipArchive::new(Cursor::new(base)).unwrap();
-        let mut out = Cursor::new(Vec::new());
-        {
-            let mut writer = zip::ZipWriter::new(&mut out);
-            let options = zip::write::SimpleFileOptions::default()
-                .compression_method(zip::CompressionMethod::Deflated);
-            for index in 0..reader.len() {
-                let mut file = reader.by_index(index).unwrap();
-                let name = file.name().to_owned();
-                let mut data = Vec::new();
-                file.read_to_end(&mut data).unwrap();
-                if name == "Metadata/project_settings.config" {
-                    let mut config: serde_json::Value = serde_json::from_slice(&data).unwrap();
-                    let object = config.as_object_mut().unwrap();
-                    for (key, value) in pairs {
-                        object.insert((*key).to_owned(), value.clone());
-                    }
-                    data = serde_json::to_vec(&config).unwrap();
-                }
-                writer.start_file(name, options).unwrap();
-                writer.write_all(&data).unwrap();
-            }
-            writer.finish().unwrap();
-        }
-        out.into_inner()
-    }
 
     fn normal_gcode(path: &Path) -> Option<Vec<u8>> {
         fs::read(path).ok().map(|bytes| {
