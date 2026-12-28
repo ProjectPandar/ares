@@ -33,7 +33,11 @@ pub(in crate::project::export) fn saved_model(
                 parts: Vec::new(),
             });
     }
-    let backup_id_floor = super::backup_id_floor(full_project);
+    let backup_id_floor = if documents.bbl_family_3mf && !project.merged_saved_first {
+        super::backup_id_floor(full_project)
+    } else {
+        0
+    };
     let objects = project
         .objects()
         .iter()

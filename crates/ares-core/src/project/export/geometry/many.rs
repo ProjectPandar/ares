@@ -31,6 +31,8 @@ pub(crate) fn load_many_with_presets(
     let mut models: Vec<crate::CliModel> = Vec::with_capacity(inputs.len());
     let mut embedded = None;
     let mut saved_count = 0_usize;
+    let mut saved_spans = Vec::new();
+    let mut first_bbl_family = false;
     let mut last_bbl_family = false;
 
     for (index, &(input, filename)) in inputs.iter().enumerate() {
@@ -89,6 +91,7 @@ pub(crate) fn load_many_with_presets(
         }
         let count = project.objects().len();
         if index == 0 {
+            first_bbl_family = bbl_family;
             embedded = item_embedded;
             if inputs.len() > 1
                 && let Some(entry) = embedded.as_mut()
@@ -100,6 +103,10 @@ pub(crate) fn load_many_with_presets(
             if has_model_settings {
                 saved_count = count;
             }
+        }
+        if index > 0 && has_model_settings {
+            let start: usize = spans.iter().sum();
+            saved_spans.push(start..start + count);
         }
         last_bbl_family = bbl_family;
         spans.push(count);
@@ -121,6 +128,9 @@ pub(crate) fn load_many_with_presets(
             .enumerate()
             .skip(saved_count)
         {
+            if saved_spans.iter().any(|span| span.contains(&position)) {
+                continue;
+            }
             let (source_file, source_object) = origins
                 .get(position)
                 .cloned()
@@ -155,6 +165,11 @@ pub(crate) fn load_many_with_presets(
         obj_offsets: false,
         source_origins: Some(&origins),
         saved_count,
+        ground_from: if first_bbl_family && inputs.len() > 1 {
+            spans[0]
+        } else {
+            0
+        },
     })
 }
 

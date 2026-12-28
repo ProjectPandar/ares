@@ -267,6 +267,7 @@ pub(in crate::project::export) struct FinishPlainLoad<'a> {
     pub(in crate::project::export) obj_offsets: bool,
     pub(in crate::project::export) source_origins: Option<&'a [(String, i32)]>,
     pub(in crate::project::export) saved_count: usize,
+    pub(in crate::project::export) ground_from: usize,
 }
 
 pub(in crate::project::export) fn finish_plain_load(
@@ -285,6 +286,7 @@ pub(in crate::project::export) fn finish_plain_load(
         obj_offsets,
         source_origins,
         saved_count,
+        ground_from,
     } = inputs;
     project = compose_plain(project, filename, presets, overrides, options.uptodate)?;
     if presets.settings.is_empty()
@@ -295,7 +297,12 @@ pub(in crate::project::export) fn finish_plain_load(
     }
     // OrcaSlicer.cpp:1969-1978 grounds the objects at load, before the transforms.
     if ground {
-        project.ensure_import_objects_on_bed();
+        if ground_from == 0 {
+            project.ensure_import_objects_on_bed();
+        } else {
+            let indices: Vec<usize> = (ground_from..project.objects().len()).collect();
+            project.ensure_objects_on_bed(&indices);
+        }
     }
     if !options.transforms.is_empty() {
         project.apply_cli_saved_transforms(None, options.transforms)?;
