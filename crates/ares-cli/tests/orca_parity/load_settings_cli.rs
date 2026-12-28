@@ -12,6 +12,10 @@ use std::{fs, path::Path};
 
 use serde_json::{Map, Value};
 
+#[path = "load_settings_cli/argv_case_support.rs"]
+mod argv_case_support;
+#[path = "load_settings_cli/cli_no_input_option_value.rs"]
+mod cli_no_input_option_value;
 #[path = "load_settings_cli/direct_stl_compatibility.rs"]
 mod direct_stl_compatibility;
 #[path = "load_settings_cli/first_layer_center.rs"]
