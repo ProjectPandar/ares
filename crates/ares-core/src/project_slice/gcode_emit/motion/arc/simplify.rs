@@ -1,6 +1,6 @@
 use std::cell::RefCell;
 
-use super::{ArcSegment, Point, distance, try_arc};
+use super::{ArcSegment, EPSILON, Point, scaled_distance, try_arc};
 use crate::project_slice::perimeters::classic::materialize::{FittedArc, FittedMove};
 
 #[derive(Clone, Copy)]
@@ -12,6 +12,7 @@ struct FittedRange {
 
 struct SimplifyScratch {
     converted: Vec<Point>,
+    arc_scaled: Vec<[i64; 2]>,
     ranges: Vec<FittedRange>,
     simplified: Vec<Point>,
     dp_part: Vec<Point>,
@@ -23,6 +24,7 @@ impl SimplifyScratch {
     const fn new() -> Self {
         Self {
             converted: Vec::new(),
+            arc_scaled: Vec::new(),
             ranges: Vec::new(),
             simplified: Vec::new(),
             dp_part: Vec::new(),
@@ -80,10 +82,18 @@ pub(in crate::project_slice) fn simplify_points(
         if scratch.converted.len() < 2 {
             return Vec::new();
         }
-        if tolerance.abs() > 0.0001 {
+        let scaled_tolerance = tolerance * units_per_mm;
+        if scaled_tolerance.abs() > EPSILON * units_per_mm {
+            scratch.arc_scaled.clear();
+            scratch.arc_scaled.extend(
+                scratch
+                    .converted
+                    .iter()
+                    .map(|&point| scaled_coordinates(point, units_per_mm)),
+            );
             fit_ranges_into(
-                &scratch.converted,
-                tolerance,
+                &scratch.arc_scaled,
+                scaled_tolerance,
                 units_per_mm,
                 &mut scratch.ranges,
             );
@@ -130,8 +140,8 @@ pub(in crate::project_slice) fn simplify_points(
 }
 
 fn fit_ranges_into(
-    points: &[Point],
-    tolerance: f64,
+    points: &[[i64; 2]],
+    scaled_tolerance: f64,
     units_per_mm: f64,
     ranges: &mut Vec<FittedRange>,
 ) {
@@ -146,14 +156,14 @@ fn fit_ranges_into(
     }
     let mut front = 0;
     let mut last_arc = None;
-    let mut approximate_length = 0.0 + distance(points[0], points[1]);
+    let mut approximate_length = 0.0 + scaled_distance(points[0], points[1]);
     for back in 2..points.len() {
-        let step_distance = distance(points[back - 1], points[back]);
+        let step_distance = scaled_distance(points[back - 1], points[back]);
         approximate_length += step_distance;
         if let Some(arc) = try_arc(
             &points[front..=back],
             approximate_length,
-            tolerance,
+            scaled_tolerance,
             units_per_mm,
         ) {
             last_arc = Some(arc);

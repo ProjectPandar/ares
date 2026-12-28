@@ -206,38 +206,7 @@ mod model_settings_element_order;
 #[path = "sweep_parity/scarf_z_contoured_length.rs"]
 mod scarf_z_contoured_length;
 
-#[path = "sweep_parity/purging_finished_empty_visits.rs"]
-mod purging_finished_empty_visits;
-
-#[path = "sweep_parity/ironing_zag_consistent_bbox.rs"]
-mod ironing_zag_consistent_bbox;
-
-#[path = "sweep_parity/brim_owner_filament_gate.rs"]
-mod brim_owner_filament_gate;
-
-#[path = "sweep_parity/by_object_flush_and_model_order.rs"]
-mod by_object_flush_and_model_order;
-
-#[path = "sweep_parity/wipe_tower_filament_regroup.rs"]
-mod wipe_tower_filament_regroup;
-
-#[path = "sweep_parity/type2_priming_fan_mover.rs"]
-mod type2_priming_fan_mover;
-
-#[path = "sweep_parity/layer_config_ranges_duplicate_ordinal.rs"]
-mod layer_config_ranges_duplicate_ordinal;
-
-#[path = "sweep_parity/plate_name_placeholder.rs"]
-mod plate_name_placeholder;
-
-#[path = "sweep_parity/external_avoid_crossing_world_frame.rs"]
-mod external_avoid_crossing_world_frame;
-
-#[path = "sweep_parity/object_start_no_reset_e.rs"]
-mod object_start_no_reset_e;
-
-#[path = "sweep_parity/pending_lift_toolchange_amount.rs"]
-mod pending_lift_toolchange_amount;
+include!("sweep_parity_more.rs");
 
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",

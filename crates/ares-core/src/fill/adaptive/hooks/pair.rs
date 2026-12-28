@@ -4,9 +4,7 @@
 
 use super::Joint;
 use super::create_offset_line;
-use super::geometry::{
-    distance_squared, dot, normalize, segment_line_intersection, segments_cross,
-};
+use super::geometry::{distance_squared, dot, normalize, segment_line_intersection};
 use super::hook::{HookParams, add_hook};
 use crate::geometry::{Line, Point};
 
@@ -43,16 +41,17 @@ pub(super) fn connect_pair(
         first.used = true;
         return;
     }
-    // No third source line may cross the anchor segment.
-    for (index, line) in source.iter().enumerate() {
-        if index != first.intersect_line
-            && index != nearest.intersect_line
-            && segments_cross(first_pt, nearest_pt, line.a, line.b).is_some()
-        {
-            add_hook(first, working, params);
-            first.used = true;
-            return;
-        }
+    // FillAdaptive.cpp:1145-1152: no other infill line or boundary contour/hole
+    // edge may intersect the anchor segment.
+    if params.has_collision_excluding(
+        first_pt,
+        nearest_pt,
+        first.intersect_line,
+        nearest.intersect_line,
+    ) {
+        add_hook(first, working, params);
+        first.used = true;
+        return;
     }
     // Connect (`:1209-1240`).
     if first.intersect_pl == nearest.intersect_pl {

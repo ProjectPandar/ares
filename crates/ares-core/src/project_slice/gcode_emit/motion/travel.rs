@@ -200,14 +200,23 @@ pub(in crate::project_slice::gcode_emit) fn flush_pending_retract_wipe(
     will_move_z: bool,
 ) {
     let change_layer_retract = state.options.retract_when_changing_layer && will_move_z;
+    // `GCode.cpp:6732-6735, 8466-8470, 10860-10862`: `change_layer` runs before
+    // `m_layer` advances, so layer 0 -> 1 keeps `on_first_layer()` true and
+    // suppresses the trailing `m_writer.retract()` for Hilbert bottoms.
+    let suppressed_tail = state.on_first_layer && state.options.bottom_surface_pattern_hilbert;
     // Upstream `retract()` assigns `m_restart_extra` even when the extruder
-    // is already retracted (`Extruder.cpp:77`).
-    if change_layer_retract {
+    // is already retracted (`Extruder.cpp:77`), unless the trailing call is
+    // suppressed.
+    if change_layer_retract && !suppressed_tail {
         state.extruder.restart_extra = state.options.retract_restart_extra;
     }
     if change_layer_retract && retract_sequence_due(state) {
-        retract_and_wipe(output, state);
-        state.extruder.retracted = true;
+        wipe_sequence::retract_and_wipe_impl(output, state, true, suppressed_tail, false);
+        state.extruder.retracted = if suppressed_tail {
+            state.extruder.retracted_amount > 0.0
+        } else {
+            true
+        };
     }
     if change_layer_retract {
         reset_e(output, state, false);
@@ -220,8 +229,9 @@ pub(in crate::project_slice::gcode_emit) fn flush_pending_retract_lift(
     writer_z: f64,
     will_move_z: bool,
 ) {
+    let suppressed_tail = state.on_first_layer && state.options.bottom_surface_pattern_hilbert;
     // Same `change_layer` gate as the wipe flush (`GCode.cpp:5693`).
-    if state.pending_layer_retract && will_move_z {
+    if state.pending_layer_retract && will_move_z && !suppressed_tail {
         state.extruder.restart_extra = state.options.retract_restart_extra;
     }
     if state.pending_layer_retract
@@ -229,7 +239,9 @@ pub(in crate::project_slice::gcode_emit) fn flush_pending_retract_lift(
         && state.extruder.retracted_amount < effective_retraction_length(state)
     {
         lift::schedule_at(state, true, writer_z);
-        state.extruder.retracted = true;
+        if !suppressed_tail {
+            state.extruder.retracted = true;
+        }
     }
     state.pending_layer_retract = false;
 }

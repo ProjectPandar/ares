@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use crate::geometry::{Polygon, fixed_msvc_sort_by};
+use crate::geometry::{Polygon, fixed_gcc_sort_by};
 
 use super::types::CandidateSurface;
 
@@ -18,7 +18,8 @@ pub(in crate::project_slice) fn order_candidate_surfaces(
 ) -> Vec<CandidateSurface> {
     let bounds = candidates.iter().map(candidate_bounds).collect::<Vec<_>>();
     let mut order = (0..candidates.len()).collect::<Vec<_>>();
-    fixed_msvc_sort_by(&mut order, |left, right| {
+    // PrintObject.cpp:3764-3773: match Linux libstdc++ `std::sort`.
+    fixed_gcc_sort_by(&mut order, |left, right| {
         let left = bounds[*left];
         let right = bounds[*right];
         left.min_x < right.min_x || (left.min_x == right.min_x && left.min_y < right.min_y)
