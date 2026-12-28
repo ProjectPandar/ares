@@ -44,12 +44,13 @@ pub(super) fn case_root(name: &str) -> PathBuf {
 pub(super) fn save_project(runner: &OrcaRunner, root: &Path, fixture: &str) -> Vec<u8> {
     let source = root.join("source");
     fs::create_dir(&source).unwrap();
-    let status = Command::new(runner.bin())
-        .current_dir(&source)
-        .args(["--debug", "0", "--export-3mf", "saved.3mf"])
-        .arg(repo_root().join(fixture))
-        .status()
-        .unwrap();
+    let status = crate::runner::native_command::output(
+        Command::new(runner.bin())
+            .current_dir(&source)
+            .args(["--debug", "0", "--export-3mf", "saved.3mf"])
+            .arg(repo_root().join(fixture)),
+    )
+    .status;
     assert!(status.success(), "Native resave failed at {root:?}");
     fs::read(source.join("saved.3mf")).unwrap()
 }
@@ -62,9 +63,8 @@ pub(super) fn export_cache_files(
     let source = root.join("export");
     fs::create_dir_all(source.join("out/cache")).unwrap();
     fs::write(source.join("saved.3mf"), saved).unwrap();
-    let status = Command::new(runner.bin())
-        .current_dir(&source)
-        .args([
+    let status = crate::runner::native_command::output(
+        Command::new(runner.bin()).current_dir(&source).args([
             "--debug",
             "0",
             "--export-slicedata",
@@ -74,9 +74,9 @@ pub(super) fn export_cache_files(
             "--outputdir",
             "out",
             "saved.3mf",
-        ])
-        .status()
-        .unwrap();
+        ]),
+    )
+    .status;
     assert!(status.success(), "Native cache export failed at {root:?}");
     let plate = source.join("out/cache/1");
     let mut files = fs::read_dir(plate)
@@ -212,11 +212,7 @@ fn write_cache(side: &Path, payload: &Option<Vec<u8>>) {
 }
 
 pub(super) fn run_bin(bin: &Path, cwd: &Path, args: &[&str]) -> std::process::Output {
-    Command::new(bin)
-        .current_dir(cwd)
-        .args(args)
-        .output()
-        .unwrap()
+    crate::runner::native_command::output(Command::new(bin).current_dir(cwd).args(args))
 }
 
 fn compare_case(

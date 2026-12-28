@@ -98,6 +98,20 @@ pub(crate) fn run_with(
     run_invocation(invocation, artifact_dir, execute)
 }
 
+/// Runs a test-built command, applying the capped rerun only when it invokes
+/// the Native executable. Ares commands keep their plain `output()` path.
+pub(crate) fn output(command: &mut Command) -> Output {
+    let cwd = command
+        .get_current_dir()
+        .expect("Native-wrapped command must set an explicit current_dir");
+    let artifact = cwd.with_extension("capture");
+    if is_native(Path::new(command.get_program())) {
+        run(command, &artifact)
+    } else {
+        command.output().unwrap()
+    }
+}
+
 fn run_invocation(
     invocation: Invocation,
     artifact_dir: &Path,

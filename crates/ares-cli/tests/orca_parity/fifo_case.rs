@@ -25,10 +25,8 @@ pub(crate) fn run(
     fs::create_dir(cwd).unwrap();
     fs::create_dir(cwd.join("out")).unwrap();
     let appdir = crate::orca_job_appdir::job_appdir(cwd.join("app"));
-    let mut command = Command::new("timeout");
+    let mut command = Command::new(bin);
     command
-        .arg("90s")
-        .arg(bin)
         .current_dir(cwd)
         .env("ORCA_JOB_APPDIR", &appdir)
         .env("ORCA_250_JOB_APPDIR", &appdir)
@@ -57,7 +55,7 @@ pub(crate) fn run(
     }
     command.arg(project);
     fs::write(cwd.join("argv"), format!("{command:?}\n")).unwrap();
-    let output = command.output().unwrap();
+    let output = crate::runner::native_command::output(&mut command);
     fs::write(cwd.join("exit"), format!("{:?}\n", output.status.code())).unwrap();
     fs::write(cwd.join("stdout"), &output.stdout).unwrap();
     fs::write(cwd.join("stderr"), &output.stderr).unwrap();

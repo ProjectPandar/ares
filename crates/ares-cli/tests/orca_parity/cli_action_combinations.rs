@@ -100,13 +100,13 @@ type RunResult = (Option<i32>, Vec<u8>, Vec<u8>, BTreeMap<String, Vec<u8>>);
 fn run(bin: &Path, cwd: &Path, args: &[String]) -> RunResult {
     fs::create_dir_all(cwd.join("out/cache")).unwrap();
     fs::create_dir_all(cwd.join("tmp")).unwrap();
-    let result = Command::new(bin)
-        .current_dir(cwd)
-        .env("TMPDIR", cwd.join("tmp"))
-        .env("LC_ALL", "C")
-        .args(args)
-        .output()
-        .unwrap();
+    let result = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(cwd)
+            .env("TMPDIR", cwd.join("tmp"))
+            .env("LC_ALL", "C")
+            .args(args),
+    );
     (
         result.status.code(),
         result.stdout,
