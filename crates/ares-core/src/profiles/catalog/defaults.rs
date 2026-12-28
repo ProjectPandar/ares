@@ -49,6 +49,7 @@ pub(super) fn records() -> Vec<Record> {
                 instantiation: None,
                 includes: Vec::new(),
                 preserve_default_thumbnails: false,
+                legacy_normalized: false,
                 source_label: String::new(),
                 fields,
             },
