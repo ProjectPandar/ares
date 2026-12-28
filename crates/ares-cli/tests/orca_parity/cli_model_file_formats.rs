@@ -18,3 +18,6 @@ mod amf_arrange;
 
 #[path = "cli_model_file_formats/amf_routes.rs"]
 mod amf_routes;
+
+#[path = "cli_model_file_formats/empty_export.rs"]
+mod empty_export;
