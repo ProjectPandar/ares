@@ -147,17 +147,24 @@ pub(crate) fn slicing_parameters(
     let support_nozzle = nozzle_at(object.support_filament.0);
     let support_interface_nozzle = nozzle_at(object.support_interface_filament.0);
     let (base_raft_layers, interface_raft_layers) = raft_layer_split(object);
+    let total_raft_layers = base_raft_layers + interface_raft_layers;
+    // `Slicing.cpp:204-224`: compute raft heights whenever `raft_layers > 0`
+    // (before splitting base and interface layers), then override contact
+    // height to `initial_layer_print_height` for a single-layer raft.
     let (base_raft_layer_height, interface_raft_layer_height, contact_raft_layer_height) =
-        if base_raft_layers > 0 {
+        if total_raft_layers > 0 {
             (
                 layer_height.max(0.75 * support_nozzle),
                 layer_height.max(0.75 * support_interface_nozzle),
-                layer_height.max(0.75 * support_interface_nozzle),
+                if total_raft_layers == 1 {
+                    first_height
+                } else {
+                    layer_height.max(0.75 * support_interface_nozzle)
+                },
             )
         } else {
             (0.0, 0.0, 0.0)
         };
-    let total_raft_layers = base_raft_layers + interface_raft_layers;
     // Asymmetric zero-gap detection and assignment (`Slicing.cpp:86-190`).
     let zero_top_contact = object.support_top_z_distance.0 == 0.0;
     let zero_gap_top = object.support_interface_top_layers.0 > 0 && zero_top_contact;
