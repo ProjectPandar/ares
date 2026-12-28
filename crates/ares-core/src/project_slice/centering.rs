@@ -40,6 +40,21 @@ pub(super) fn center(
     ))
 }
 
+pub(crate) fn same_center(
+    source: &ProjectObject,
+    group: &ResolvedPrintObjectConfig,
+    other_source: &ProjectObject,
+    other_group: &ResolvedPrintObjectConfig,
+) -> bool {
+    let Ok(first) = center(source, group, CoordinateScale::Normal) else {
+        return false;
+    };
+    let Ok(second) = center(other_source, other_group, CoordinateScale::Normal) else {
+        return false;
+    };
+    first == second
+}
+
 pub(super) fn sliced_frame(
     source: &ProjectObject,
     group: &ResolvedPrintObjectConfig,

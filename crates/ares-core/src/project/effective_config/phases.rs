@@ -204,6 +204,7 @@ fn resolve_with_observer(
         &first,
         first_validated,
         (project, &grouped, &process_variant_indices),
+        (compensation.1, belt),
         observer,
     )?;
     let custom_tool_changes = project
@@ -333,6 +334,7 @@ fn resolve_candidates(
     settings: &ProjectSettings,
     validated: ValidatedMaterializedProject,
     (project, grouped, process_variant_indices): (&Project, &GroupedPrintObjects, &[usize]),
+    layer_z_scale: (f64, bool),
     observer: &mut impl PhaseObserver,
 ) -> Result<Vec<ResolvedProjectObject>, SliceError> {
     let resolved = resolve_project_candidates(
@@ -341,6 +343,7 @@ fn resolve_candidates(
         project,
         grouped,
         process_variant_indices,
+        layer_z_scale,
     )?;
     observer.candidates(pass, &resolved);
     Ok(resolved)
