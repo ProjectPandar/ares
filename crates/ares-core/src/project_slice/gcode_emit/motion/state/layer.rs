@@ -39,7 +39,9 @@ pub(in crate::project_slice::gcode_emit) fn begin_layer(
     } = begin;
     state.layer_lift_mode = super::super::auto_lift_type(state.options.z_hop_type);
     state.layer_change_travel_pending = true;
-    state.avoid_boundary = None;
+    // `AvoidCrossingPerimeters::init_layer` runs inside the object loop
+    // (`GCode.cpp:7631`, `:7866`), not at layer begin: the previous layer's
+    // cached boundary survives into the layer-start wipe-tower travel.
     state.last_height = Some(layer_height as f32);
     // `GCode.cpp:4629-4630`: `m_last_layer_z = float(print_z)` then
     // `m_max_layer_z = max(m_max_layer_z, m_last_layer_z)` — float-domain

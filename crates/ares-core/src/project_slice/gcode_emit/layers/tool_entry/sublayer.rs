@@ -41,7 +41,7 @@ pub(super) struct Context<'a, 'b> {
     pub(super) is_group_end: bool,
     pub(super) entry_builder: &'a mut EntryBuilder<'b>,
     pub(super) chunk_slices: &'a std::rc::Rc<[ExPolygon]>,
-    pub(super) chunk_perimeter_spacing: f64,
+    pub(super) chunk_perimeter_spacing: f32,
     pub(super) spiral: &'a spiral_vase::SpiralVaseFilter,
 }
 

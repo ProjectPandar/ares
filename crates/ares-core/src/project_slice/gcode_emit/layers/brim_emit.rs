@@ -24,7 +24,7 @@ pub(super) fn emit(
     layer_index: usize,
     entry_builder: &mut EntryBuilder<'_>,
     timelapse_context: super::super::timelapse::Context<'_>,
-    chunk_perimeter_spacing: f64,
+    chunk_perimeter_spacing: f32,
 ) -> Result<(), crate::SliceError> {
     // GCode.cpp:6019-6061,6648: planar brim is gated only by
     // `first_layer = layer.id() == 0 && abs(bottom_z) < EPSILON`, not by

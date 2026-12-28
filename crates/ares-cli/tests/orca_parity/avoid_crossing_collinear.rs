@@ -42,6 +42,45 @@ fn raft_with_support_boundary_matches_native() {
     ));
 }
 
+#[test]
+fn per_object_skirt_uses_external_boundary_matches_native() {
+    matches_native(include_bytes!(
+        "../../../../tests/parity/per-object-skirt-brim-types/outer-only.3mf"
+    ));
+}
+
+/// A single-region layer keeps its `Layer::lslices` hole/notch geometry for
+/// `get_boundary`; uniting those slices again changes the detour contour.
+#[test]
+fn aligned_template_single_region_boundary_matches_native() {
+    matches_native(include_bytes!(
+        "../../../../tests/parity/aligned-template-identity/aligned-global45-local45.3mf"
+    ));
+}
+
+/// The layer-start wipe-tower travel reuses the previous layer's cached
+/// boundary until `init_layer` runs in the instance loop.
+#[test]
+fn layer_start_travel_reuses_previous_layer_boundary_matches_native() {
+    matches_native(include_bytes!(
+        "../../../../tests/parity/summary/wipe-tower.3mf"
+    ));
+}
+
+#[test]
+fn belt_negative_volume_safe_zone_matches_native() {
+    matches_native(include_bytes!(
+        "../../../../tests/parity/belt-placement/ir3-v2-negative-volume.3mf"
+    ));
+}
+
+#[test]
+fn belt_two_negative_volumes_safe_zone_matches_native() {
+    matches_native(include_bytes!(
+        "../../../../tests/parity/belt-placement/ir3-v2-two-negative-volumes.3mf"
+    ));
+}
+
 fn matches_native(input: &[u8]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;

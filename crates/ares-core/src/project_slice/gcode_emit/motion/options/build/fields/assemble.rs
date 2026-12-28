@@ -6,7 +6,6 @@ use super::super::super::helpers::{
 };
 use super::super::super::nullable_float_at;
 use super::super::context::Prelude;
-use super::super::crossing;
 use crate::{Nullable, OrcaBool};
 
 pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
@@ -177,7 +176,6 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
         retract_after_wipe: wipe_tail.retract_after_wipe,
         nozzle_diameter: wipe_tail.nozzle_diameter,
         reduce_crossing_wall: full.process.print.reduce_crossing_wall.0,
-        crossing_boundary_inset: crossing::boundary_inset(traversal),
         max_travel_detour_distance: full.process.print.max_travel_detour_distance,
         // GCode.cpp:9915 / GCodeWriter.cpp:1218 (345efec64c7b).
         enable_arc_fitting: !full.printer.remaining.belt_printer.0

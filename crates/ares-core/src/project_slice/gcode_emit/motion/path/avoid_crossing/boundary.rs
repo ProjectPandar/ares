@@ -44,15 +44,11 @@ impl Boundary {
     /// radius so endpoint-leaving travels stay inside the grid.
     pub(in crate::project_slice::gcode_emit) fn build_external(
         chunk_slices: &[ExPolygon],
-        perimeter_spacing_mm: f64,
+        scaled_spacing: f32,
         scale: CoordinateScale,
         endpoints: [Point; 2],
     ) -> Result<BuildResult, ClipperError> {
         let unit = |millimetres: f64| scale.checked_scale(millimetres);
-        let Some(scaled_spacing) = unit(perimeter_spacing_mm) else {
-            return Ok(BuildResult::Unavailable);
-        };
-        let scaled_spacing = scaled_spacing as f32;
         // CW holes reversed to CCW before the positive offset
         // (`polygons_reverse(holes_per_obj)`). Keep the plate/world frame
         // (`AvoidCrossingPerimeters.cpp:1189-1210`) so routing matches
@@ -151,13 +147,8 @@ impl Boundary {
         if geometry.layer_slices.is_empty() || geometry.perimeter_spacing <= 0.0 {
             return Ok(BuildResult::Unavailable);
         }
-        let unit = |millimetres: f64| scale.checked_scale(millimetres);
-        // `Flow::scaled_spacing` truncates before `get_perimeter_spacing`
-        // converts to float; retain scaled units for all boundary radii.
-        let Some(scaled_spacing) = unit(f64::from(geometry.perimeter_spacing)) else {
-            return Ok(BuildResult::Unavailable);
-        };
-        Self::build_with_spacing(geometry, scale, endpoints, scaled_spacing as f32, None)
+        // `get_perimeter_spacing` already returns the scaled float average.
+        Self::build_with_spacing(geometry, scale, endpoints, geometry.perimeter_spacing, None)
     }
 
     pub(super) fn build_with_spacing(
@@ -186,16 +177,18 @@ impl Boundary {
             // surfaces by 1.2 * perimeter_offset. `offset_ex` defaults:
             // jtMiter / DefaultMiterLimit 3.0 (ClipperUtils.hpp:19,27).
             let inset_by = 0.6 * f64::from(scaled_spacing);
-            let inset = offset_expolygons(
+            // AvoidCrossingPerimeters.cpp:1141-1152 unites all top surfaces
+            // before the inward miter offset, so touching region surfaces close
+            // the gap between them.
+            let top = union_expolygons(
                 &geometry
                     .top_surfaces
                     .iter()
                     .map(|expolygon| (*expolygon).clone())
                     .collect::<Vec<_>>(),
-                -(inset_by as f32),
-                JoinType::Miter,
-                3.0,
+                &[],
             )?;
+            let inset = offset_expolygons(&top, -(inset_by as f32), JoinType::Miter, 3.0)?;
             boundary = difference_ex(&boundary, &inset)?;
         }
         if boundary.is_empty() {

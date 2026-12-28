@@ -155,8 +155,7 @@ fn candidate_distance(
     if !bounds.contains(point) {
         return None;
     }
-    if island.contour().contains(&point) && !island.holes().iter().any(|hole| hole.contains(&point))
-    {
+    if island.contains(&point) {
         return Some(0.0);
     }
     Some(
