@@ -118,7 +118,7 @@ inline bool dump(const Slic3r::GCodeProcessorResult& result, const char* items, 
             { "timeBits", bits(cells.times[i]) }, { "time", cells.text[3 * i + 2] } });
     const nlohmann::json data = {
         { "oracle", "native source-kernel (not full Viewer execution)" },
-        { "upstream", "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19" },
+        { "upstream", "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a" },
         { "zsBits", zs },
         { "timesBits", times },
         { "rows", rows },

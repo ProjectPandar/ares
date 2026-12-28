@@ -136,7 +136,7 @@ int main(int argc, char **argv)
     if (mode != "loaded" && mode != "restore")
         return 2;
     const int extruder = std::stoi(argv[2]);
-    Json result = {{"schema", 1}, {"source_pin", "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19"},
+    Json result = {{"schema", 1}, {"source_pin", "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a"},
                    {"mode", mode}, {"ok", false}};
     try {
         set_resources_dir(argv[4]);
