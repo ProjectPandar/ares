@@ -321,7 +321,6 @@ fn parse_outputs(args: &[OsString]) -> Result<Vec<ParsedOutput>, String> {
                 | "--export-3mf"
                 | "--export-slicedata"
                 | "--export-settings"
-                | "--export-slicedata"
                 | "--logfile"
                 | "--dump-moves"
                 | "--dump-color-change"

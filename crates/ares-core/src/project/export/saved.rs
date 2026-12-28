@@ -263,7 +263,7 @@ pub(in crate::project::export) fn backup_id_floor(project: &crate::Project) -> i
         .objects()
         .iter()
         .filter_map(|object| object.backup_id);
-    ids.max().unwrap_or(0).max(0)
+    ids.max().unwrap_or(0).max(0).into()
 }
 
 fn is_loaded_member(name: &str) -> bool {
