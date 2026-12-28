@@ -28,7 +28,7 @@ pub(in crate::project_slice::gcode_emit) fn emit(
     state: &mut EmitState,
 ) -> Result<(), crate::SliceError> {
     let short_paths = ShortPathSpeeds::new(&state.options, geometry.scale);
-    let selected = entities
+    let selected: Vec<_> = entities
         .iter()
         .filter(|entity| {
             let role = entity.role();
@@ -39,28 +39,31 @@ pub(in crate::project_slice::gcode_emit) fn emit(
                     ExtrusionRole::Mixed | ExtrusionRole::SupportMaterialInterface
                 ) && role == ExtrusionRole::Ironing)
         })
-        .collect::<Vec<_>>();
-    let (ordinary, ironing): (Vec<_>, Vec<_>) = selected
+        .cloned()
+        .collect();
+    let (mut ordinary, mut ironing): (Vec<_>, Vec<_>) = selected
         .into_iter()
         .partition(|entity| entity.role() != ExtrusionRole::Ironing);
     // Native Mixed excludes ironing; the caller dispatches ironing last.
-    for (group, selected_role) in [(ordinary, selected_role), (ironing, ExtrusionRole::Ironing)] {
-        let ordered =
-            crate::project_slice::perimeters::classic::shortest_path::chain_and_reorder_references(
-                &group,
-                local_cursor(state, geometry),
-                geometry.scale,
-            );
+    for (group, selected_role) in [
+        (&mut ordinary, selected_role),
+        (&mut ironing, ExtrusionRole::Ironing),
+    ] {
+        crate::project_slice::perimeters::classic::shortest_path::chain_and_reorder_entities_flips(
+            group,
+            Some(local_cursor(state, geometry)),
+            geometry.scale,
+        );
         // GCode::extrude_support (GCode.cpp:9036–9040) also scopes the
         // precision of the XY travels and retractions between paths.
         let previous = std::mem::replace(
             &mut state.force_standard_precision,
             selected_role != ExtrusionRole::Ironing,
         );
-        let result = ordered.into_iter().try_for_each(|entity| {
+        let result = group.iter().try_for_each(|entity| {
             emit_entity(
                 output,
-                entity.as_ref(),
+                entity,
                 (selected_role, short_paths),
                 geometry,
                 state,
