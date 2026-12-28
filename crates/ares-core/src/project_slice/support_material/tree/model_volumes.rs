@@ -14,7 +14,9 @@ use super::super::layer_input::to_polygons;
 use super::organic::TreeSettings;
 use crate::TreeSupportDiagnostic;
 use crate::geometry::simplification::polygons_simplify;
-use crate::geometry::{ClipperError, Coord, CoordinateScale, ExPolygon, Polygon};
+use crate::geometry::{
+    ClipperError, Coord, CoordinateScale, ExPolygon, Polygon, union_polygons_paths,
+};
 pub(super) use avoidance::AvoidanceType;
 use cache::RadiusLayerPolygonCache;
 pub(super) use lookup::{Fallible, LoopItem, SliceLoopItem, Volumes, run_items, run_slice_items};
@@ -97,6 +99,27 @@ impl<'a> TreeModelVolumes<'a> {
             precalculated: false,
             tree_support_diagnostic: None,
         })
+    }
+
+    pub(super) fn with_additional_excluded_areas(
+        mut self,
+        additional: Vec<Vec<Polygon>>,
+    ) -> Result<Self, ClipperError> {
+        // TreeModelVolumes.cpp:197-206: merge per-layer exclusion areas after
+        // raft-shifting blockers into outline index space.
+        if additional.is_empty() {
+            return Ok(self);
+        }
+        if self.anti_overhang.len() < additional.len() {
+            self.anti_overhang.resize_with(additional.len(), Vec::new);
+        }
+        for (layer, extra) in additional.into_iter().enumerate() {
+            self.anti_overhang[layer].extend(extra);
+            if !self.anti_overhang[layer].is_empty() {
+                self.anti_overhang[layer] = union_polygons_paths(&self.anti_overhang[layer])?;
+            }
+        }
+        Ok(self)
     }
 
     pub(super) fn with_tree_support_diagnostic(

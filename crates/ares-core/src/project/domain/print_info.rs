@@ -183,9 +183,9 @@ fn push_repaired_lines(text: &mut String, repaired: &MeshStatistics) {
 }
 
 struct MeshStats {
-    min: [f32; 3],
-    max: [f32; 3],
-    size: [f32; 3],
+    min: [f64; 3],
+    max: [f64; 3],
+    size: [f64; 3],
     facets: usize,
     volume: f32,
     open_edges: usize,
@@ -193,12 +193,15 @@ struct MeshStats {
 }
 
 fn mesh_stats(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> MeshStats {
-    let mut min = [f32::INFINITY; 3];
-    let mut max = [f32::NEG_INFINITY; 3];
+    // `Model.cpp:2572-2573` reads `BoundingBoxf3` (`Vec3d`) and computes
+    // `bb.size()` (`max - min`) in `f64` from the `f32` mesh bounds.
+    let mut min = [f64::INFINITY; 3];
+    let mut max = [f64::NEG_INFINITY; 3];
     for vertex in vertices {
         for axis in 0..3 {
-            min[axis] = min[axis].min(vertex[axis]);
-            max[axis] = max[axis].max(vertex[axis]);
+            let value = f64::from(vertex[axis]);
+            min[axis] = min[axis].min(value);
+            max[axis] = max[axis].max(value);
         }
     }
     if vertices.is_empty() {
