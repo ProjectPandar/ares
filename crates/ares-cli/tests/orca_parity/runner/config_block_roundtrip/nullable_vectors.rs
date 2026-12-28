@@ -10,6 +10,8 @@ mod filament_group_by_object_check;
 mod filament_group_cli_matrix;
 #[path = "nullable_vectors/filament_group_dynamic_export.rs"]
 mod filament_group_dynamic_export;
+#[path = "nullable_vectors/filament_group_dynamic_fallback.rs"]
+mod filament_group_dynamic_fallback;
 #[path = "nullable_vectors/filament_group_empty_ams.rs"]
 mod filament_group_empty_ams;
 #[path = "nullable_vectors/filament_group_flush.rs"]
