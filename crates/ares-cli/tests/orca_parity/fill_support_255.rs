@@ -70,3 +70,15 @@ fn honeycomb_multiline_rejoins_clipped_outlines() {
         "honeycomb-multiline-outlines-",
     );
 }
+
+#[test]
+fn extra_bridge_keeps_solid_infill_along_its_edge() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    compare_fixture(
+        &runner,
+        "tests/parity/extra-bridge-solid-edge/witness.3mf",
+        "extra-bridge-solid-edge-",
+    );
+}
