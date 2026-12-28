@@ -13,6 +13,8 @@ mod organic_double_wall_threshold;
 mod retraction;
 #[path = "tree_support/roof_layers.rs"]
 mod roof_layers;
+#[path = "tree_support/tree_landing_area_simplify.rs"]
+mod tree_landing_area_simplify;
 
 #[test]
 fn default_tree_auto_overhang_preserves_complete_output() {
