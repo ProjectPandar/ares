@@ -343,12 +343,22 @@ mod extruded_weight_totals;
 #[path = "spiral_vase_admission.rs"]
 mod spiral_vase_admission;
 
+#[path = "aligned_back_visibility_order.rs"]
+mod aligned_back_visibility_order;
+#[path = "classic_alternate_extra_wall_density.rs"]
+mod classic_alternate_extra_wall_density;
+#[path = "infill_rotation_template_raft.rs"]
+mod infill_rotation_template_raft;
+#[path = "preheat_cooling_temperature.rs"]
+mod preheat_cooling_temperature;
 #[path = "reset_e_private_position.rs"]
 mod reset_e_private_position;
 #[path = "spiral_reader_z_offset.rs"]
 mod spiral_reader_z_offset;
 #[path = "spiral_vase_object_start_z.rs"]
 mod spiral_vase_object_start_z;
+#[path = "spiral_vase_tower_entry.rs"]
+mod spiral_vase_tower_entry;
 #[path = "thumbnail_dimension_format.rs"]
 mod thumbnail_dimension_format;
 
