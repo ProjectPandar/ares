@@ -19,7 +19,6 @@ use crate::{
         filament_sequence::FilamentSequences,
         model_settings::ModelSettings,
         raw_settings::{ProjectSettingsRaw, RawConfigValue},
-        slice_info::{SliceInfo, SliceInfoHeader},
     },
 };
 

@@ -11,7 +11,6 @@ pub(super) fn model(
     use crate::project::{
         filament_sequence::FilamentSequences,
         model_settings::{Metadata, ModelSettings, PlateSettings},
-        slice_info::{SliceInfo, SliceInfoHeader},
     };
     Project::new(
         vec![ProjectModel::new(
@@ -40,9 +39,6 @@ pub(super) fn model(
             embedded_post_process_nonempty: false,
             embedded_process_compatible: true,
             config_substitutions: Vec::new(),
-            slice_info: SliceInfo {
-                header: SliceInfoHeader { items: Vec::new() },
-            },
             filament_sequences: FilamentSequences(Default::default()),
             has_painted_layer_height_profile: false,
             bbl_family_3mf: false,

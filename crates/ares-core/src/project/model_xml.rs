@@ -56,8 +56,7 @@ impl<B> ModelDocument<B> {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum ModelUnit {
     Micron,
     #[default]
@@ -66,6 +65,20 @@ pub(crate) enum ModelUnit {
     Inch,
     Foot,
     Meter,
+}
+
+impl<'de> Deserialize<'de> for ModelUnit {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Ok(match text.as_str() {
+            "micron" => Self::Micron,
+            "centimeter" => Self::Centimeter,
+            "inch" => Self::Inch,
+            "foot" => Self::Foot,
+            "meter" => Self::Meter,
+            _ => Self::Millimeter,
+        })
+    }
 }
 
 impl ModelUnit {
@@ -81,12 +94,38 @@ impl ModelUnit {
     }
 }
 
-#[derive(Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, PartialEq)]
 pub(crate) struct ModelMetadata {
     #[serde(rename = "@name", default)]
     pub name: String,
-    #[serde(rename = "$text", default)]
+    #[serde(
+        rename = "$text",
+        default,
+        deserialize_with = "deserialize_metadata_text"
+    )]
     pub value: String,
+}
+
+fn deserialize_metadata_text<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = String::deserialize(deserializer)?;
+    let Some(mut rest) = value.strip_prefix('\u{E000}') else {
+        return Ok(value);
+    };
+    let mut decoded = String::with_capacity(rest.chars().count());
+    while let Some(character) = rest.chars().next() {
+        rest = &rest[character.len_utf8()..];
+        decoded.push(match character {
+            '\u{E001}' => ' ',
+            '\u{E002}' => '\t',
+            '\u{E003}' => '\n',
+            '\u{E004}' => '\r',
+            _ => return Ok(value),
+        });
+    }
+    Ok(decoded)
 }
 
 #[derive(Debug, Default, Deserialize, PartialEq)]
@@ -95,6 +134,19 @@ pub(crate) struct Resources {
     pub color_groups: Vec<MaterialColorGroup>,
     #[serde(rename = "object", default)]
     pub objects: Vec<ModelObject>,
+}
+
+impl Resources {
+    pub(super) fn merge(&mut self, other: Self) {
+        self.color_groups.extend(other.color_groups);
+        self.objects.extend(other.objects);
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub(crate) struct MetadataGroup {
+    #[serde(rename = "metadata", default)]
+    pub metadata: Vec<ModelMetadata>,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -123,6 +175,8 @@ pub(crate) struct ModelObject {
     pub object_type: ModelObjectType,
     pub mesh: Option<Mesh>,
     pub components: Option<Components>,
+    #[serde(rename = "metadatagroup", default)]
+    pub metadata_groups: Vec<MetadataGroup>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq)]
@@ -279,6 +333,8 @@ pub(crate) struct BuildItem<T> {
         deserialize_with = "deserialize_bool"
     )]
     pub auto_drop: bool,
+    #[serde(rename = "metadatagroup", default)]
+    pub metadata_groups: Vec<MetadataGroup>,
 }
 
 fn default_true() -> bool {

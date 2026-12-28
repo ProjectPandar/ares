@@ -31,6 +31,7 @@ pub(crate) mod plate_bounds;
 pub(crate) mod plate_config;
 mod plate_custom_gcodes;
 pub(crate) mod preset_version;
+mod property_tree;
 pub(crate) mod raw_settings;
 pub(crate) mod region_graph;
 mod relationships;
@@ -41,12 +42,10 @@ pub use settings_export::{
 pub(crate) use settings_export::{
     export_loaded_project_settings, export_loaded_settings, export_prepared_settings, write_flush,
 };
-mod slice_info;
 mod transform;
 mod upward_machine;
 pub use upward_machine::{SavedPrinterIdentity, UpwardMachineInput, UpwardMachineSource};
 mod xml;
-mod xml_characters;
 
 pub use amf::AmfLoadError;
 pub(crate) use archive::{ArchiveLimits, PackagePath, ProjectArchive};

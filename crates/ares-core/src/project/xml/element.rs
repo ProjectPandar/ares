@@ -8,6 +8,7 @@ pub(super) fn allows(role: XmlRole, name: &[u8]) -> bool {
             name,
             b"model"
                 | b"metadata"
+                | b"metadatagroup"
                 | b"resources"
                 | b"object"
                 | b"colorgroup"
@@ -44,15 +45,5 @@ pub(super) fn allows(role: XmlRole, name: &[u8]) -> bool {
                 | b"text_info"
         ),
         XmlRole::Relationships => matches!(name, b"Relationships" | b"Relationship"),
-        XmlRole::LayerConfigRanges | XmlRole::CutInformation => matches!(
-            name,
-            b"objects"
-                | b"object"
-                | b"range"
-                | b"option"
-                | b"cut_id"
-                | b"connectors"
-                | b"connector"
-        ),
     }
 }

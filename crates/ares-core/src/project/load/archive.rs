@@ -10,7 +10,6 @@ use crate::project::{
     filament_sequence::FilamentSequences,
     import::{ArchiveIdentity, ThreeMfImport, ThreeMfImportDecision, ThreeMfOrigin},
     raw_settings::RawConfigValue,
-    slice_info::{SliceInfo, SliceInfoHeader},
 };
 use crate::project::{model_xml::ModelMetadata, preset_version};
 
@@ -232,13 +231,6 @@ fn read_archive(
         embedded_post_process_nonempty,
         embedded_process_compatible,
         config_substitutions,
-        slice_info: if paths.contains(&PackagePath::entry(super::SLICE_INFO_PATH.as_bytes())?) {
-            SliceInfo::parse(&super::read(&mut archive, super::SLICE_INFO_PATH)?)
-        } else {
-            SliceInfo {
-                header: SliceInfoHeader { items: Vec::new() },
-            }
-        },
         filament_sequences: if paths.contains(&PackagePath::entry(
             super::FILAMENT_SEQUENCE_PATH.as_bytes(),
         )?) {

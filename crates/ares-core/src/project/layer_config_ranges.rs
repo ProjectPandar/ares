@@ -1,7 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::Deserialize;
-
 use crate::{
     ConfigSubstitution, OrcaFloat, SliceError,
     options::{
@@ -13,7 +11,7 @@ use crate::{
 use super::{
     PackagePath, ProjectArchive,
     domain::ProjectObject,
-    xml::{XmlRole, deserialize_xml},
+    property_tree::{Document, Node, parse},
 };
 
 const LAYER_CONFIG_RANGES_PATH: &str = "Metadata/layer_config_ranges.xml";
@@ -35,15 +33,17 @@ pub(super) fn write(objects: &[ProjectObject]) -> Result<Option<(String, Vec<u8>
         written = true;
         out.push_str(&format!("\n <object id=\"{}\">", index + 1));
         for range in ranges {
-            out.push_str(&format!(
-                "\n  <range min_z=\"{}\" max_z=\"{}\">",
-                crate::options::format_number_precision(range.min_z(), 17),
-                crate::options::format_number_precision(range.max_z(), 17),
-            ));
-            for (key, value) in range
+            let min_z = crate::options::format_number_precision(range.min_z(), 17);
+            let max_z = crate::options::format_number_precision(range.max_z(), 17);
+            let options = range
                 .options()
-                .map_err(|error| invalid(error.to_string()))?
-            {
+                .map_err(|error| invalid(error.to_string()))?;
+            if options.is_empty() {
+                out.push_str(&format!("\n  <range min_z=\"{min_z}\" max_z=\"{max_z}\"/>"));
+                continue;
+            }
+            out.push_str(&format!("\n  <range min_z=\"{min_z}\" max_z=\"{max_z}\">"));
+            for (key, value) in options {
                 out.push_str(&format!(
                     "\n   <option opt_key=\"{}\">{}</option>",
                     quick_xml::escape::escape(&key),
@@ -83,23 +83,29 @@ impl LayerConfigRange {
         let mut layer_height = None;
         let mut region_overrides = RegionOptionOverrides::default();
         for (key, value) in options {
-            if key == "layer_height" {
+            let result = if key == "layer_height" {
                 let mut object_overrides = ObjectOptionOverrides::default();
-                deserialize_object_model_field(
-                    key,
-                    value,
+                let result = deserialize_object_model_field(
+                    key.clone(),
+                    value.clone(),
                     &mut object_overrides,
                     &mut region_overrides,
                     substitutions.as_deref_mut(),
-                )?;
+                );
                 layer_height = object_overrides.layer_height;
+                result
             } else {
                 deserialize_region_model_field(
-                    key,
-                    value,
+                    key.clone(),
+                    value.clone(),
                     &mut region_overrides,
                     substitutions.as_deref_mut(),
-                )?;
+                )
+            };
+            if result.is_err() {
+                return Err(SliceError::InvalidInput(format!(
+                    "Invalid value provided for parameter {key}: {value}"
+                )));
             }
         }
         Ok(Self {
@@ -146,48 +152,6 @@ impl LayerConfigRange {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(rename = "objects")]
-struct LayerConfigDocument {
-    #[serde(rename = "$value", default)]
-    objects: Vec<LayerObject>,
-}
-
-#[derive(Deserialize)]
-struct LayerObject {
-    #[serde(rename = "@id", default)]
-    id: Option<String>,
-    #[serde(rename = "range", default)]
-    ranges: Vec<LayerRange>,
-}
-
-// Required payload fields are interpreted only after the containing id is accepted.
-#[derive(Deserialize)]
-struct LayerRange {
-    #[serde(rename = "@min_z", default)]
-    min_z: String,
-    #[serde(rename = "@max_z", default)]
-    max_z: String,
-    #[serde(rename = "option", default)]
-    options: Vec<LayerOption>,
-}
-
-#[derive(Deserialize)]
-struct LayerOption {
-    #[serde(rename = "@opt_key", default)]
-    key: String,
-    #[serde(rename = "$value", default)]
-    contents: Vec<LayerOptionContent>,
-}
-
-#[derive(Deserialize)]
-enum LayerOptionContent {
-    #[serde(rename = "$text")]
-    Text(String),
-    #[serde(other)]
-    Ignored,
-}
-
 pub(crate) fn load(
     archive: &mut ProjectArchive<'_>,
     archive_paths: &BTreeSet<PackagePath>,
@@ -197,7 +161,7 @@ pub(crate) fn load(
     let Some(document) = read_document(archive, archive_paths)? else {
         return Ok(());
     };
-    associate(document, objects, substitutions)
+    associate(&document, objects, substitutions)
 }
 
 pub(crate) fn read_substitutions(
@@ -208,22 +172,16 @@ pub(crate) fn read_substitutions(
     let Some(document) = read_document(archive, archive_paths)? else {
         return Ok(());
     };
+    let root = document.child(b"objects").map_err(invalid)?;
     let mut ordinals = BTreeSet::new();
-    for object in document.objects {
-        let Some(ordinal) = object
-            .id
-            .as_deref()
-            .and_then(|id| crate::project::official_attributes::ptree_i32(id).ok())
-            .filter(|ordinal| *ordinal > 0)
-        else {
+    for object in &root.children {
+        let Some(ordinal) = object_ordinal(object) else {
             continue;
         };
-        // `bbs_3mf.cpp:3075-3105`: skip duplicate ordinals already populated
-        // and only record an ordinal once it yields at least one range.
         if ordinals.contains(&ordinal) {
             continue;
         }
-        let ranges = parse_ranges(object.ranges, substitutions)?;
+        let ranges = parse_ranges(object, substitutions)?;
         if !ranges.is_empty() {
             ordinals.insert(ordinal);
         }
@@ -234,7 +192,7 @@ pub(crate) fn read_substitutions(
 fn read_document(
     archive: &mut ProjectArchive<'_>,
     archive_paths: &BTreeSet<PackagePath>,
-) -> Result<Option<LayerConfigDocument>, SliceError> {
+) -> Result<Option<Document>, SliceError> {
     let mut paths = archive_paths
         .iter()
         .filter(|path| path.as_str().eq_ignore_ascii_case(LAYER_CONFIG_RANGES_PATH));
@@ -250,52 +208,33 @@ fn read_document(
     if bytes.is_empty() {
         return Ok(None);
     }
-    let decoded = crate::project::xml::decode_xml_bytes(&bytes).map_err(|error| {
-        let message = error.to_string();
-        invalid(bounded(&message, 416))
-    })?;
-    let first_root = std::str::from_utf8(&decoded)
+    parse(&bytes).map(Some).map_err(invalid)
+}
+
+fn object_ordinal(object: &Node) -> Option<usize> {
+    let raw = object.attribute_optional(b"id")?;
+    let text = String::from_utf8_lossy(raw);
+    crate::project::official_attributes::ptree_i32(&text)
         .ok()
-        .and_then(|text| text.find("</objects>"))
-        .map_or(decoded.as_ref(), |end| &decoded[..end + "</objects>".len()]);
-    deserialize_xml::<LayerConfigDocument>(first_root, XmlRole::LayerConfigRanges)
-        .map(Some)
-        .map_err(|error| {
-            let message = error.to_string();
-            let reason = message.strip_prefix(INVALID_PREFIX).unwrap_or(&message);
-            if reason.contains("missing or unclosed root element") {
-                invalid("No such node (objects)")
-            } else {
-                invalid(bounded(reason, 416))
-            }
-        })
+        .filter(|ordinal| *ordinal > 0)
+        .map(|ordinal| ordinal as usize)
 }
 
 fn associate(
-    document: LayerConfigDocument,
+    document: &Document,
     objects: &mut [ProjectObject],
     substitutions: &mut Vec<ConfigSubstitution>,
 ) -> Result<(), SliceError> {
+    let root = document.child(b"objects").map_err(invalid)?;
     let mut ordinals = BTreeSet::new();
-    for object in document.objects {
-        let Some(ordinal) = object
-            .id
-            .as_deref()
-            .and_then(|id| crate::project::official_attributes::ptree_i32(id).ok())
-            .filter(|ordinal| *ordinal > 0)
-        else {
+    for object in &root.children {
+        let Some(ordinal) = object_ordinal(object) else {
             continue;
         };
-        let ordinal = ordinal as usize;
-        // `bbs_3mf.cpp:3075-3105`: duplicate ordinals already populated in
-        // `m_layer_config_ranges` skip range parsing; empty blocks do not insert.
         if ordinals.contains(&ordinal) {
             continue;
         }
-
-        // `bbs_3mf.cpp:2235-2238,3053-3108`: decode every positive ordinal's
-        // ranges (recording substitutions) and ignore ordinals past objects.len().
-        let ranges = parse_ranges(object.ranges, substitutions)?;
+        let ranges = parse_ranges(object, substitutions)?;
         if !ranges.is_empty() {
             ordinals.insert(ordinal);
             if ordinal <= objects.len() {
@@ -307,26 +246,24 @@ fn associate(
 }
 
 fn parse_ranges(
-    source: Vec<LayerRange>,
+    object: &Node,
     substitutions: &mut Vec<ConfigSubstitution>,
 ) -> Result<Vec<LayerConfigRange>, SliceError> {
-    collect_decoded_ranges(source.into_iter().map(|range| {
-        let min_z = parse_bound(&range.min_z, "min_z")?;
-        let max_z = parse_bound(&range.max_z, "max_z")?;
-        let options = range.options.into_iter().map(|option| {
-            let value = option
-                .contents
-                .into_iter()
-                .filter_map(|content| match content {
-                    LayerOptionContent::Text(text) => Some(text),
-                    LayerOptionContent::Ignored => None,
+    collect_decoded_ranges(object.children_named(b"range").map(
+        |range| -> Result<LayerConfigRange, SliceError> {
+            let min_z = parse_bound(range, b"min_z")?;
+            let max_z = parse_bound(range, b"max_z")?;
+            let options = range
+                .children_named(b"option")
+                .map(|option| -> Result<(String, String), SliceError> {
+                    let key = option.attribute_text(b"opt_key").map_err(invalid)?;
+                    Ok((key, option.text()))
                 })
-                .collect();
-            (option.key, value)
-        });
-        LayerConfigRange::decode(min_z, max_z, options, Some(substitutions))
-            .map_err(|error| invalid(bounded(&error.to_string(), 416)))
-    }))
+                .collect::<Result<Vec<_>, _>>()?;
+            LayerConfigRange::decode(min_z, max_z, options, Some(substitutions))
+                .map_err(|error| invalid(bounded(&error.to_string(), 416)))
+        },
+    ))
 }
 
 pub(super) fn collect_decoded_ranges(
@@ -352,8 +289,10 @@ pub(super) fn collect_decoded_ranges(
     Ok(ranges)
 }
 
-fn parse_bound(value: &str, _name: &str) -> Result<f64, SliceError> {
-    crate::project::official_attributes::ptree_f64(value)
+fn parse_bound(range: &Node, name: &[u8]) -> Result<f64, SliceError> {
+    let raw = range.attribute(name).map_err(invalid)?;
+    let text = String::from_utf8_lossy(raw);
+    crate::project::official_attributes::ptree_f64(&text)
         .map_err(|_| invalid("conversion of data to type \"double\" failed"))
 }
 

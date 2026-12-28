@@ -9,14 +9,16 @@ use std::{
     fmt::Display,
 };
 
-use quick_xml::events::{BytesStart, Event};
-
 use crate::{
     SliceError,
     gcode_processor::{CustomGCodeItem, CustomGCodeType},
 };
 
-use super::{PackagePath, ProjectArchive, domain::Project, xml::configured_reader};
+use super::{
+    PackagePath, ProjectArchive,
+    domain::Project,
+    property_tree::{Node, parse},
+};
 
 const CUSTOM_GCODE_PER_PRINT_Z_FILE: &str = "Metadata/custom_gcode_per_layer.xml";
 const ROOT: &[u8] = b"custom_gcodes_per_layer";
@@ -36,13 +38,6 @@ pub enum CustomGCodeMode {
 pub struct CustomGCodeInfo {
     pub mode: CustomGCodeMode,
     pub gcodes: Vec<CustomGCodeItem>,
-}
-
-/// A child of the root with its own children: the two ptree levels the
-/// extractor reads.
-struct Node<'a> {
-    element: BytesStart<'a>,
-    children: Vec<BytesStart<'a>>,
 }
 
 /// The `bbs_3mf.cpp:1948-1951` entry match, the extractor and the
@@ -98,96 +93,40 @@ fn extract(input: &[u8]) -> Result<BTreeMap<i32, CustomGCodeInfo>, SliceError> {
     if input.is_empty() {
         return Ok(plates);
     }
-    let decoded = crate::project::xml::decode_xml_bytes(input).map_err(invalid)?;
-    let Some(root) = read_root(decoded.as_ref())? else {
+    let document = parse(input).map_err(invalid)?;
+    let Some(first) = document.first() else {
         return Ok(plates);
     };
-    if root
-        .iter()
-        .any(|node| node.element.name().as_ref() == b"plate")
-    {
-        for node in root
-            .iter()
-            .filter(|node| node.element.name().as_ref() == b"plate")
-        {
-            // Every plate_info is read; the last one wins.
+    if first.name() != ROOT {
+        return Ok(plates);
+    }
+    let has_plate_info = first.children.iter().any(|node| node.name() == b"plate");
+    if has_plate_info {
+        for node in first.children_named(b"plate") {
             let plate_id = node
-                .children
-                .iter()
-                .filter(|code| code.name().as_ref() == b"plate_info")
+                .children_named(b"plate_info")
                 .try_fold(-1, |_, code| number(code, "id"))?;
             if plate_id == -1 {
                 continue;
             }
-            extract_code(&mut plates, plate_id, node.children.iter())?;
+            extract_code(&mut plates, plate_id, &node.children)?;
         }
     } else {
-        extract_code(&mut plates, 1, root.iter().map(|node| &node.element))?;
+        extract_code(&mut plates, 1, &first.children)?;
     }
     Ok(plates)
 }
 
-/// The root's children when the document's first node (`main_tree.front()`,
-/// an element or a comment) is the `custom_gcodes_per_layer` element.
-fn read_root(input: &[u8]) -> Result<Option<Vec<Node<'_>>>, SliceError> {
-    let mut reader = configured_reader(input);
-    let mut depth = 0usize;
-    let mut front_seen = false;
-    let mut collecting = false;
-    let mut root = Vec::new();
-    loop {
-        let (element, empty) = match reader.read_event().map_err(invalid)? {
-            Event::Start(element) => (element, false),
-            Event::Empty(element) => (element, true),
-            Event::End(_) => {
-                depth -= 1;
-                continue;
-            }
-            Event::Comment(_) if depth == 0 => {
-                front_seen = true;
-                collecting = false;
-                continue;
-            }
-            Event::Eof => break,
-            _ => continue,
-        };
-        match depth {
-            0 => {
-                collecting = !front_seen && element.name().as_ref() == ROOT;
-                front_seen = true;
-            }
-            1 if collecting => root.push(Node {
-                element,
-                children: Vec::new(),
-            }),
-            2 if collecting => {
-                if let Some(node) = root.last_mut() {
-                    node.children.push(element);
-                }
-            }
-            _ => {}
-        }
-        if !empty {
-            depth += 1;
-        }
-    }
-    if !front_seen || depth != 0 {
-        return Err(invalid("missing or unclosed root element"));
-    }
-    Ok(collecting.then_some(root))
-}
-
-/// The `extract_code` lambda (`bbs_3mf.cpp:3226-3263`).
-fn extract_code<'a, 'b: 'a>(
+fn extract_code(
     plates: &mut BTreeMap<i32, CustomGCodeInfo>,
     plate_id: i32,
-    codes: impl Iterator<Item = &'a BytesStart<'b>>,
+    codes: &[Node],
 ) -> Result<(), SliceError> {
     let key = plate_id
         .checked_sub(1)
         .ok_or_else(|| invalid(format_args!("plate id {plate_id} is out of range")))?;
     for code in codes {
-        match code.name().as_ref() {
+        match code.name() {
             b"mode" => {
                 let mode = required(code, "value")?;
                 plates.entry(key).or_default().mode = match mode.as_str() {
@@ -200,8 +139,7 @@ fn extract_code<'a, 'b: 'a>(
                 let print_z = double(code, "top_z")?;
                 let extruder = number(code, "extruder")?;
                 let color = required(code, "color")?;
-                let (kind, raw_kind, extra) = if attribute(code, "type")?.is_none() {
-                    // PrusaSlicer 2.2.0 and older.
+                let (kind, raw_kind, extra) = if code.attribute_optional(b"type").is_none() {
                     let gcode = required(code, "gcode")?;
                     let kind = match gcode.as_str() {
                         "M600" => CustomGCodeType::ColorChange,
@@ -272,42 +210,22 @@ fn check_mode_for_custom_gcode_per_print_z(info: &mut CustomGCodeInfo) {
     };
 }
 
-/// The first attribute named `key`, entity-decoded without whitespace
-/// normalization (rapidxml under `pt::read_xml`).
-fn attribute(element: &BytesStart<'_>, key: &str) -> Result<Option<String>, SliceError> {
-    let mut attributes = element.attributes();
-    attributes.with_checks(false);
-    for attribute in attributes {
-        let attribute = attribute.map_err(invalid)?;
-        if attribute.key.as_ref() == key.as_bytes() {
-            let raw = std::str::from_utf8(&attribute.value).map_err(invalid)?;
-            return Ok(Some(
-                quick_xml::escape::unescape(raw)
-                    .map_err(invalid)?
-                    .into_owned(),
-            ));
-        }
-    }
-    Ok(None)
-}
-
 /// `ptree::get<std::string>("<xmlattr>.key")`.
-fn required(element: &BytesStart<'_>, key: &str) -> Result<String, SliceError> {
-    crate::project::official_attributes::ptree_string(attribute(element, key)?.as_deref())
-        .map_err(|_| invalid(format_args!("No such node (<xmlattr>.{key})")))
+fn required(node: &Node, key: &str) -> Result<String, SliceError> {
+    node.attribute_text(key.as_bytes()).map_err(invalid)
 }
 
 /// `ptree::get<T>`: stream extraction that skips surrounding whitespace and
 /// must consume the whole value.
-fn number(element: &BytesStart<'_>, key: &str) -> Result<i32, SliceError> {
-    let value = required(element, key)?;
+fn number(node: &Node, key: &str) -> Result<i32, SliceError> {
+    let value = required(node, key)?;
     crate::project::official_attributes::ptree_i32(&value)
         .map_err(|_| invalid("conversion of data to type \"int\" failed"))
 }
 
 /// `ptree::get<double>`: the stream also fails on `inf`, `nan` and overflow.
-fn double(element: &BytesStart<'_>, key: &str) -> Result<f64, SliceError> {
-    let value = required(element, key)?;
+fn double(node: &Node, key: &str) -> Result<f64, SliceError> {
+    let value = required(node, key)?;
     crate::project::official_attributes::ptree_f64(&value)
         .map_err(|_| invalid("conversion of data to type \"double\" failed"))
 }

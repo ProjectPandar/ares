@@ -44,3 +44,39 @@ mod s11_error_codes;
 
 #[path = "damaged_projects/s12_s15.rs"]
 mod s12_s15;
+
+#[path = "damaged_projects/r8_numeric.rs"]
+mod r8_numeric;
+
+#[path = "damaged_projects/r9_metadata.rs"]
+mod r9_metadata;
+
+#[path = "damaged_projects/r1_property_tree.rs"]
+mod r1_property_tree;
+
+#[path = "damaged_projects/r2_expat.rs"]
+mod r2_expat;
+
+#[path = "damaged_projects/r11_relationships.rs"]
+mod r11_relationships;
+
+#[path = "damaged_projects/r_audit_residuals.rs"]
+mod r_audit_residuals;
+
+#[path = "damaged_projects/r13_export_arrange.rs"]
+mod r13_export_arrange;
+
+#[path = "damaged_projects/review_a.rs"]
+mod review_a;
+
+#[path = "damaged_projects/review_b.rs"]
+mod review_b;
+
+#[path = "damaged_projects/review_c.rs"]
+mod review_c;
+
+#[path = "damaged_projects/review_d.rs"]
+mod review_d;
+
+#[path = "damaged_projects/review_e.rs"]
+mod review_e;
