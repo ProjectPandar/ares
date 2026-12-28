@@ -27,14 +27,14 @@ pub(super) fn finalize_ordering(
     traversal: &PreparedPostClassicTraversal,
     layers: Vec<LayerTools>,
     used_mixed_filaments: Vec<usize>,
+    prime_type2: bool,
 ) -> ToolOrdering {
     let settings = &traversal.resolved.views.full;
     let requested = super::super::wipe_tower::requested(
         settings,
         super::super::tags::Tags::of(traversal).is_bbl(),
     );
-    let prime = requested == Some(crate::WipeTowerType::Type2);
-    let (all_extruders, first_extruder) = statistics::collect(&layers, prime);
+    let (all_extruders, first_extruder) = statistics::collect(&layers, prime_type2);
     let last_layer_per_extruder =
         statistics::collect_last_layer_per_extruder(&layers, &all_extruders);
     let tower_type = requested.filter(|_| {
@@ -75,5 +75,6 @@ pub(super) fn finish_layers(
         traversal,
         layers,
         collected.used_mixed_filaments,
+        false,
     ))
 }
