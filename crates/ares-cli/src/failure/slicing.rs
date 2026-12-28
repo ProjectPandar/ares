@@ -191,8 +191,10 @@ pub(crate) fn selected_failure(
         return failure;
     }
     #[cfg(target_os = "linux")]
-    let keep_warnings =
-        !matches!(&error, SliceError::EmptyFirstLayers { .. }) && !_report.warnings.is_empty();
+    let keep_warnings = !matches!(
+        &error,
+        SliceError::EmptyFirstLayers { .. } | SliceError::WipeTowerOutsidePrintableArea { .. }
+    ) && !_report.warnings.is_empty();
     #[cfg(target_os = "linux")]
     let detail = raw_validation_detail(&error, _no_check);
     #[cfg(target_os = "linux")]

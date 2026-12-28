@@ -302,21 +302,20 @@ impl PlateList {
         }
     }
 
-    /// The CLI arrange rebuild's `reload_all_objects` plus Native's outside admission check.
-    /// The CLI plate list has no plater (`PartPlate.cpp:4562-4621`), so the check uses the
-    /// legacy exclusion boxes and has no resolved config regions or IMEX zones.
+    /// The arrange rebuild's `reload_all_objects` plus the command-line plate list's
+    /// outside admission check, which follows the plate list's own `m_plater == nullptr` mode.
     pub(in crate::plater) fn reload_all_objects_for_arrangement(
         &mut self,
         project: &mut Project,
-        cli_config: Option<&DynamicPrintConfig>,
+        config: &DynamicPrintConfig,
     ) -> Result<(), SliceError> {
         self.reload_all_objects(&Model(project));
-        let Some(config) = cli_config else {
+        if !self.is_command_line() {
             return Ok(());
-        };
+        }
         for index in 0..self.plates.len() {
             let keys: Vec<_> = self.plates[index].instances.iter().copied().collect();
-            self.update_outside_cli(index, keys, project, config)?;
+            self.update_outside(index, keys, (project, config, &[]))?;
         }
         Ok(())
     }
