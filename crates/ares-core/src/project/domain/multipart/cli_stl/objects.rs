@@ -9,11 +9,7 @@ impl CliModel {
     pub fn ensure_on_bed(&mut self) {
         match self {
             Self::Amf(objects, _, _, use_inches) => {
-                if !*use_inches {
-                    for object in objects {
-                        crate::project::domain::placement::ground_object(object);
-                    }
-                }
+                ground_amf_objects(objects, *use_inches);
             }
             Self::Plain(project, _) => {
                 for object in &mut project.objects {
@@ -127,11 +123,7 @@ impl CliModel {
             Self::Stl(model) => append_stl(*model, objects),
             Self::Amf(mut model, _, slot, use_inches) => {
                 set_cli_filament_slot(&mut model, slot);
-                if !use_inches {
-                    for object in &mut model {
-                        object.ensure_on_bed();
-                    }
-                }
+                ground_appended_amf_objects(&mut model, use_inches);
                 objects.extend(model);
             }
             Self::Plain(project, slot) => {
@@ -254,5 +246,23 @@ pub(super) fn seed_plain_source_provenance(project: &mut super::Project, filenam
 pub(super) fn seed_merged_amf_extruder(objects: &mut [ProjectObject]) {
     for object in objects {
         object.region_overrides.extruder.get_or_insert(OrcaInt(1));
+    }
+}
+
+fn ground_amf_objects(objects: &mut [ProjectObject], use_inches: bool) {
+    if use_inches {
+        return;
+    }
+    for object in objects {
+        crate::project::domain::placement::ground_object(object);
+    }
+}
+
+fn ground_appended_amf_objects(objects: &mut [ProjectObject], use_inches: bool) {
+    if use_inches {
+        return;
+    }
+    for object in objects {
+        object.ensure_on_bed();
     }
 }
