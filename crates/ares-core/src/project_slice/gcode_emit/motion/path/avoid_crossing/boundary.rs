@@ -15,12 +15,13 @@ use resample::inner_offset;
 pub(super) const MITER_LIMIT: f64 = 2.0;
 
 /// The routing boundary: the inner-offset slice union as contours, an edge
-/// grid over them, and per-contour cumulative distances.
+/// grid over them, and per-contour cumulative distances (`boundaries_params`,
+/// accumulated in `f32` per `AvoidCrossingPerimeters.cpp:870-876`).
 #[derive(Clone)]
 pub(super) struct Boundary {
     pub(super) contours: Vec<Vec<Point>>,
     pub(super) grid: EdgeGrid,
-    pub(super) contour_lengths: Vec<Vec<f64>>,
+    pub(super) contour_lengths: Vec<Vec<f32>>,
     bounds: (Point, Point),
 }
 
@@ -130,7 +131,7 @@ impl Boundary {
         &self.contours[index]
     }
 
-    pub(super) fn lengths(&self, index: usize) -> &[f64] {
+    pub(super) fn lengths(&self, index: usize) -> &[f32] {
         &self.contour_lengths[index]
     }
 
@@ -252,25 +253,26 @@ impl Boundary {
     }
 }
 
-fn cumulative_distances(contour: &[Point]) -> Vec<f64> {
+fn cumulative_distances(contour: &[Point]) -> Vec<f32> {
     let mut lengths = Vec::with_capacity(contour.len() + 1);
-    lengths.push(0.0);
-    let mut total = 0.0;
+    lengths.push(0.0_f32);
+    let mut total = 0.0_f32;
     for pair in contour.windows(2) {
-        total += distance(pair[0], pair[1]);
+        total += edge_norm_as_f32(pair[0], pair[1]);
         lengths.push(total);
     }
     if let Some(&last) = contour.last() {
-        total += distance(last, contour[0]);
+        total += edge_norm_as_f32(last, contour[0]);
         lengths.push(total);
     }
     lengths
 }
 
-pub(super) fn distance(first: Point, second: Point) -> f64 {
-    let dx = second.x() as f64 - first.x() as f64;
-    let dy = second.y() as f64 - first.y() as f64;
-    dx.hypot(dy)
+/// `float((b - a).cast<double>().norm())` (`AvoidCrossingPerimeters.cpp:874-875`).
+fn edge_norm_as_f32(first: Point, second: Point) -> f32 {
+    let dx = (second.x() - first.x()) as f64;
+    let dy = (second.y() - first.y()) as f64;
+    (dx * dx + dy * dy).sqrt() as f32
 }
 
 pub(super) fn contours_bounds(contours: &[Vec<Point>]) -> (Point, Point) {

@@ -1,4 +1,6 @@
 //! PerimeterGenerator.cpp:2521 Arachne application; Classic1672 is a control.
+#[path = "arachne_extra_overhang_call/params_f32_narrowing.rs"]
+mod params_f32_narrowing;
 use crate::{
     OrcaRunner,
     runner::native_api_cli::{NativeCase, sha},
