@@ -56,18 +56,6 @@ pub(crate) struct PrintVolume {
     max_z: f64,
 }
 
-/// `PartPlate::set_shape` (PartPlate.cpp:3179–3187): shared global bed frame.
-pub(crate) fn global_bed_points(
-    project: &Project,
-    points: &[crate::Point2d],
-) -> impl Iterator<Item = crate::Point2d> {
-    let (origin_x, origin_y) = project.plate_origin();
-    points.iter().map(move |point| crate::Point2d {
-        x: point.x + origin_x,
-        y: point.y + origin_y,
-    })
-}
-
 impl PrintVolume {
     /// `BuildVolume.cpp:28-89`: classifies the bed polygon. Rectangle
     /// requires 4 axis-aligned corners matching the bbox; Circle fits a
