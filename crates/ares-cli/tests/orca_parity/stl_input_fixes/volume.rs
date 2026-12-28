@@ -104,6 +104,22 @@ fn info_amf_and_3mf_volumes_match_native() {
 }
 
 #[test]
+fn info_shared_mesh_volume_matches_native() {
+    let input =
+        include_bytes!("../../../../../tests/parity/shared-mesh-centering/volume-settings.3mf");
+    let (runner, root) = new_root("info-shared-volume");
+    let invocation = invoke(
+        &runner,
+        &root,
+        &[("volume-settings.3mf", input)],
+        &["--info"],
+        &["volume-settings.3mf"],
+    );
+    assert!(invocation.native.status.success());
+    assert_cli_equal("shared-mesh-volume", &invocation);
+}
+
+#[test]
 fn info_step_volume_matches_native() {
     let input = include_bytes!("../../../../../tests/parity/export-stl-direct/cube.step");
     let (runner, root) = new_root("info-step");
