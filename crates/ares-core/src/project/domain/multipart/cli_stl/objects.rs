@@ -1,5 +1,6 @@
-use super::{CliModel, Prepared, mesh_object};
-use crate::{SliceError, project::domain::ProjectObject};
+use super::super::{ProjectInstance, ProjectObject, ProjectVolume, stl_object};
+use super::{CliModel, Prepared};
+use crate::{OrcaInt, SliceError, project::domain::ImportedStl};
 
 impl CliModel {
     /// `OrcaSlicer.cpp:1969-1978`: positional models are grounded at load,
@@ -7,7 +8,7 @@ impl CliModel {
     /// AMF/plain objects carry raw load transforms.
     pub fn ensure_on_bed(&mut self) {
         match self {
-            Self::Amf(objects, _) => {
+            Self::Amf(objects, _, _) => {
                 for object in objects {
                     crate::project::domain::placement::ground_object(object);
                 }
@@ -37,7 +38,7 @@ impl CliModel {
                 );
                 **volume = object.volumes.pop().expect("single volume object");
             }
-            Self::Amf(objects, _) => {
+            Self::Amf(objects, _, _) => {
                 crate::project::domain::cli_transform::convert_cli_objects_units(objects);
             }
             Self::Plain(project, _) => {
@@ -58,7 +59,7 @@ impl CliModel {
     pub fn object_infos(&self, filename: &str) -> Result<Vec<String>, SliceError> {
         let objects = match self {
             Self::Saved(project) | Self::Plain(project, _) => project.objects(),
-            Self::Amf(objects, _) | Self::Prepared(Prepared { objects, .. }) => objects,
+            Self::Amf(objects, _, _) | Self::Prepared(Prepared { objects, .. }) => objects,
             Self::Stl(stl) => {
                 return Ok(vec![
                     stl.print_info_text()?;
@@ -90,6 +91,7 @@ impl CliModel {
 
     fn cloned(self, count: u16) -> Self {
         let plates = self.plain_plates();
+        let import_extra_ids = self.import_extra_ids();
         let mut objects = Vec::new();
         self.append(&mut objects);
         let read = objects.len();
@@ -103,6 +105,7 @@ impl CliModel {
         objects.extend(clones);
         Self::Prepared(Prepared {
             clones: (objects.len() - read) as u32,
+            import_extra_ids,
             objects,
             slot: None,
             plates,
@@ -116,6 +119,98 @@ impl CliModel {
             _ => 0,
         }
     }
+
+    pub(in super::super) fn append(self, objects: &mut Vec<ProjectObject>) {
+        match self {
+            Self::Stl(model) => append_stl(*model, objects),
+            Self::Amf(mut model, _, slot) => {
+                set_cli_filament_slot(&mut model, slot);
+                for object in &mut model {
+                    object.ensure_on_bed();
+                }
+                objects.extend(model);
+            }
+            Self::Plain(project, slot) => {
+                let mut model = project.objects;
+                set_cli_filament_slot(&mut model, slot);
+                objects.extend(model);
+            }
+            Self::Prepared(prepared) => {
+                let mut model = prepared.objects;
+                set_cli_filament_slot(&mut model, prepared.slot);
+                objects.extend(model);
+            }
+            Self::Saved(_) => unreachable!("saved project must be first"),
+            Self::Obj(volume, slot) | Self::Drc(volume, slot) => {
+                let transform = volume.on_bed_transform();
+                let mut object = mesh_object(*volume, transform, true, true);
+                object.region_overrides.extruder = slot;
+                objects.push(object);
+            }
+        }
+    }
+}
+
+fn append_stl(mut model: ImportedStl, objects: &mut Vec<ProjectObject>) {
+    let transform = model.ground_transform();
+    let count = usize::from(model.cli_clone_count);
+    let primary_printable = model.instance_printable;
+    let primary_auto_drop = model.instance_auto_drop;
+    let extras: Vec<_> = model
+        .extra_instance_transforms()
+        .iter()
+        .enumerate()
+        .map(|(index, &transform)| {
+            (
+                transform,
+                model.extra_instance_printable[index],
+                model.extra_instance_auto_drop[index],
+            )
+        })
+        .collect();
+    let filament_slot = model.cli_filament_slot;
+    if let Some(offset) = model.cli_source_offset() {
+        model.volume.source_provenance.offset = offset.map(|value| Some(f64::from(value)));
+    }
+    for (copy, volume) in std::iter::repeat_n(model.volume, count).enumerate() {
+        let mut object = mesh_object(volume, transform, primary_printable, primary_auto_drop);
+        for &(extra, printable, auto_drop) in &extras {
+            object
+                .instances
+                .push(ProjectInstance::new([1, 0, 0], printable, auto_drop, extra));
+        }
+        object.region_overrides.extruder = filament_slot;
+        if count > 1 {
+            object.name = format!("{}_{}", object.name, copy + 1);
+        }
+        objects.push(object);
+    }
+}
+
+fn set_cli_filament_slot(objects: &mut [ProjectObject], slot: Option<OrcaInt>) {
+    let Some(slot) = slot else {
+        return;
+    };
+    for object in objects {
+        object.region_overrides.extruder = Some(slot);
+    }
+}
+
+fn mesh_object(
+    volume: ProjectVolume,
+    transform: crate::Transform3d,
+    printable: bool,
+    auto_drop: bool,
+) -> ProjectObject {
+    let name = volume.name.clone();
+    let mut object = stl_object(&name, 0, volume);
+    object.instances.push(ProjectInstance::new(
+        [1, 0, 0],
+        printable,
+        auto_drop,
+        transform,
+    ));
+    object
 }
 
 fn named_clones(object: &ProjectObject, count: u16) -> impl Iterator<Item = ProjectObject> {

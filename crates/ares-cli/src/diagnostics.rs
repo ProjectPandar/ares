@@ -6,6 +6,7 @@ mod vendor;
 use std::{cell::RefCell, ffi::OsString, fmt, fs, io::Write, path::Path};
 
 use backup_path::settings_backup_path;
+pub(crate) use preset::tree_support_diagnostic;
 
 #[derive(clap::Args)]
 pub(crate) struct DiagnosticLog {
@@ -390,16 +391,5 @@ impl DiagnosticLog {
             fs::create_dir_all(parent).ok()?;
         }
         fs::File::create(path).ok()
-    }
-}
-
-/// Writes tree-support warnings to stdout in native emission order.
-pub(crate) fn tree_support_diagnostic(event: ares_core::TreeSupportDiagnostic) {
-    use ares_core::TreeSupportDiagnostic::{NotPrecalculatedPlaceableAreas, PotentiallyLostBranch};
-    match event {
-        NotPrecalculatedPlaceableAreas { radius, layer } => println!(
-            "Error: Not precalculated Placeable areas requested, radius {radius}, layer {layer}, critical: 0"
-        ),
-        PotentiallyLostBranch => println!("Error: Potentially lost branch!, critical: 1"),
     }
 }

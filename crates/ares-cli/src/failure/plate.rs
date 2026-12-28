@@ -6,11 +6,15 @@ use ares_core::{SliceError, SlicedPlate};
 use super::{CliFailure, slicing};
 use crate::diagnostics::DiagnosticLog;
 
-/// Whether `process()` or `export_gcode()` raised the error, not an earlier admission.
+/// Whether `validate()`, `process()`, or `export_gcode()` raised a per-plate error.
 pub(crate) fn is_plate_error(error: &SliceError) -> bool {
     matches!(
         error,
-        SliceError::GcodePathConflict(_)
+        SliceError::Validate { .. }
+            | SliceError::FilamentsDifferentTemperature { .. }
+            | SliceError::SequentialPrintCollision { .. }
+            | SliceError::LayeredPrintCollision { .. }
+            | SliceError::GcodePathConflict(_)
             | SliceError::SlicingWarningsRejected
             | SliceError::EmptyFirstLayers { .. }
             | SliceError::Slicing { .. }

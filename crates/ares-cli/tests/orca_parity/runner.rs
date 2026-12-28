@@ -26,6 +26,8 @@ pub(crate) use native_stream_registry::native_stream_case;
 mod import_production_materials;
 #[path = "runner/import_slice_parity.rs"]
 mod import_slice_parity;
+#[path = "runner/print_validate_parity/mod.rs"]
+mod print_validate_parity;
 #[path = "runner/printconfig_wave1/mod.rs"]
 mod printconfig_wave1;
 #[path = "processor_lowercase_dispatch.rs"]
