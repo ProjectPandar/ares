@@ -149,8 +149,10 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
         .change_filament_gcode
         .0;
     let new_physical = (at(&settings.project.gcode.filament_map.0, tool).0 - 1) as usize;
-    let tool_may_travel = !source.is_empty()
-        || (state.extruder_selected && state.extruders.active_physical() != new_physical);
+    let extruder_changes =
+        state.extruder_selected && state.extruders.active_physical() != new_physical;
+    let tool_may_travel = !source.is_empty() || extruder_changes;
+    let joined_below_layer = state.layer_joined && !result.priming && (current_z - z) > 1e-4;
     let mut restore_layer_z = Vec::new();
     if compacted_below_object
         && tool_may_travel
@@ -221,6 +223,13 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
                 change.push_str(std::str::from_utf8(&moves).expect("writer G-code is UTF-8"));
             }
         }
+    } else if !result.priming
+        && (extruder_changes || (!nozzle_change && (!metadata.finish_first || joined_below_layer)))
+    {
+        // `GCode.cpp:1520-1531` (v2.5.5 b8b5b1cc): with no change G-code
+        // nothing else moved the head to the tower before the first wipe.
+        let point = motion::tower::object_point_grid(change_start, state, geometry.scale);
+        motion::tower::type1_travel_scaled(&mut last_travel, state, point, geometry)?;
     }
     // GCode.cpp:1563–1573: contact pre-extrusion uses filament_tower_interface_pre_extrusion_length;
     // otherwise PETG with filament switcher adds 2 mm.
