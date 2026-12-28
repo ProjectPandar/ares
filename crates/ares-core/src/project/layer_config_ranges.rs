@@ -266,15 +266,14 @@ fn associate(
             continue;
         };
         let ordinal = ordinal as usize;
-        if ordinal > objects.len() {
-            return Err(invalid(format!("object ordinal {ordinal} is out of range")));
-        }
         if !ordinals.insert(ordinal) {
             return Err(invalid(format!("duplicate object ordinal {ordinal}")));
         }
 
+        // `bbs_3mf.cpp:2235-2238,3053-3108`: decode every positive ordinal's
+        // ranges (recording substitutions) and ignore ordinals past objects.len().
         let ranges = parse_ranges(object.ranges, substitutions)?;
-        if !ranges.is_empty() {
+        if !ranges.is_empty() && ordinal <= objects.len() {
             objects[ordinal - 1].set_layer_config_ranges(ranges);
         }
     }
