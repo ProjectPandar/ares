@@ -265,3 +265,31 @@ fn mixed_slot_plate_check_precedes_map_admission() {
         "",
     );
 }
+
+#[test]
+fn tpu_manual_multi_nozzle_validates_manual_assignment() {
+    let updates = json!({
+        "print_sequence": "by object",
+        "outer_wall_filament_id": "2",
+        "support_filament": "1",
+        "support_interface_filament": "2",
+        "first_layer_print_sequence": ["2", "3", "1"],
+        "other_layers_print_sequence": ["1", "5", "3", "1", "2"],
+        "other_layers_print_sequence_nums": "1",
+        "enable_filament_dynamic_map": "0",
+        "has_filament_switcher": "1",
+        "support_fast_purge_mode": "1",
+        "filament_map": ["2", "2", "2"],
+        "filament_volume_map": ["1", "0", "0"],
+        "filament_nozzle_map": ["0", "0", "0"],
+        "filament_type": ["TPU", "TPU", "TPU"],
+        "filament_is_support": ["1", "0", "1"],
+        "filament_soluble": ["1", "0", "0"],
+        "prime_tower_skip_points": "0"
+    });
+    export_failure(
+        "filament-group-flush-mechanisms/h2c_manual_multi_nozzle_two_filaments.3mf",
+        &updates,
+        "Group error in manual mode. Please check nozzle count or regroup.",
+    );
+}
