@@ -196,6 +196,7 @@ pub(super) fn append<'a>(
     // (`GCode.cpp:5692` emits the `print_z + z_offset` move, then
     // `SpiralVase.cpp` rewrites that move and derives its ramp).
     state.on_first_layer = first_layer;
+    state.writer_first_layer = first_layer;
     spiral.append_layer_z(output, layer_index, layer_z + state.options.z_offset, state);
     // `change_layer`'s explicit `travel_to_z` (`GCode.cpp:5702-5704`) and
     // the silent `m_pos.z() = z` both leave the writer at the new layer z —
