@@ -11,6 +11,8 @@ use ares_core::brim_ears::{
 };
 use serde_json::{Value, json};
 
+#[path = "brim_ears_geometry/auto.rs"]
+mod auto;
 #[path = "brim_ears_geometry/random.rs"]
 mod random;
 use random::scene;

@@ -53,9 +53,18 @@ struct Selection {
     }
 };
 
+struct Plater {
+    struct TakeSnapshot {
+        TakeSnapshot(Plater &, const char *) { ++snapshots; }
+    };
+    static inline int snapshots = 0;
+};
+
 struct ProbeApp {
     Model *current_model = nullptr;
+    Plater plater_instance;
     Model &model() { return *current_model; }
+    Plater &plater() { return plater_instance; }
 };
 
 static ProbeApp &wxGetApp()
@@ -103,12 +112,16 @@ public:
     std::vector<CacheEntry> m_editing_cache;
     std::map<int, CacheEntry> m_single_brim;
     ExPolygons m_first_layer;
+    const Vec3d m_world_normal = {0, 0, 1};
 
     Points generate_points(Polygon &obj_polygon, float ear_detection_length, float brim_ears_max_angle, bool is_outer);
     void first_layer_slicer();
     void get_detection_radius_max();
     ExPolygon make_polygon(BrimPoint point, const Geometry::Transformation &trsf);
     void find_single();
+    bool add_point_to_cache(Vec3f pos, float head_radius, bool selected, Vec3f normal);
+    void auto_generate();
+    void update_model_object() {}
     void update_raycasters() {}
 
     // Probe harness helpers; these only prepare or read the fields the extracted methods use.
@@ -262,6 +275,38 @@ static Json run_scene(const Json &scene)
         generated.push_back({{"polygon", polygon_json(polygon)}, {"ears", points_json(ears)}});
     }
     result["generate"] = generated;
+    if (scene.contains("auto_generate")) {
+        const Json &config = scene.at("auto_generate");
+        gizmo.m_new_point_head_radius = config.at("new_point_head_radius").get<float>();
+        gizmo.m_max_angle = config.at("max_angle").get<float>();
+        gizmo.m_detection_radius = config.at("detection_radius").get<float>();
+        Plater::snapshots = 0;
+        gizmo.auto_generate();
+        Json entries = Json::array();
+        for (const GLGizmoBrimEars::CacheEntry &entry : gizmo.m_editing_cache) {
+            entries.push_back({{"position", {entry.brim_point.pos.x(), entry.brim_point.pos.y(), entry.brim_point.pos.z()}},
+                               {"radius", entry.brim_point.head_front_radius},
+                               {"normal", {entry.normal.x(), entry.normal.y(), entry.normal.z()}},
+                               {"selected", entry.selected}});
+        }
+        result["auto_generate"] = {{"entries", entries},
+                                   {"errors", gizmo.errors()},
+                                   {"snapshots", Plater::snapshots}};
+        if (config.value("repeat", false)) {
+            gizmo.auto_generate();
+            Json repeated = Json::array();
+            for (const GLGizmoBrimEars::CacheEntry &entry : gizmo.m_editing_cache) {
+                repeated.push_back(
+                    {{"position", {entry.brim_point.pos.x(), entry.brim_point.pos.y(), entry.brim_point.pos.z()}},
+                     {"radius", entry.brim_point.head_front_radius},
+                     {"normal", {entry.normal.x(), entry.normal.y(), entry.normal.z()}},
+                     {"selected", entry.selected}});
+            }
+            result["auto_generate_repeat"] = {{"entries", repeated},
+                                              {"errors", gizmo.errors()},
+                                              {"snapshots", Plater::snapshots}};
+        }
+    }
     return result;
 }
 

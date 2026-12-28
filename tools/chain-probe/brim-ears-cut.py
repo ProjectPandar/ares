@@ -10,6 +10,8 @@ FUNCTIONS = [
     "get_detection_radius_max",
     "make_polygon",
     "find_single",
+    "add_point_to_cache",
+    "auto_generate",
 ]
 
 
