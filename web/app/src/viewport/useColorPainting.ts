@@ -5,7 +5,7 @@ import { useApp } from "../state/store";
 import type { Viewport } from "./Viewport";
 
 const paintTimestamp = (scene: Scene | null, object: number, volume: number) =>
-  scene?.objects.find(({ id }) => id === object)?.volumes.find(({ id }) => id === volume)?.paintTimestamp;
+  scene?.objects.find(({ id }) => id === object)?.volumes.find(({ id }) => id === volume)?.paintTimestamps.color;
 
 /**
  * Draws each model part's Color Painting, fetching its facets when its timestamp differs from the drawn one, as
@@ -18,18 +18,21 @@ export function useColorPainting(viewport: Viewport | null, scene: Scene | null)
     if (!viewport || !plater || !scene) return;
     for (const object of scene.objects) {
       for (const volume of object.volumes) {
-        if (volume.type !== "ModelPart" || viewport.painted.timestamp(object.id, volume.id) === volume.paintTimestamp)
+        if (
+          volume.type !== "ModelPart" ||
+          viewport.painted.timestamp(object.id, volume.id, "color") === volume.paintTimestamps.color
+        )
           continue;
-        if (!volume.paintTimestamp) {
-          viewport.painted.set(object.id, volume.id, null);
+        if (!volume.paintTimestamps.color) {
+          viewport.painted.set(object.id, volume.id, "color", null);
           continue;
         }
         void plater
-          .paintedFacets(object.id, volume.id)
+          .paintedFacets(object.id, volume.id, "color")
           .then((facets) => {
             const state = useApp.getState();
             if (state.plater === plater && paintTimestamp(state.scene, object.id, volume.id) === facets.timestamp)
-              viewport.painted.set(object.id, volume.id, facets);
+              viewport.painted.set(object.id, volume.id, "color", facets);
           })
           .catch(() => undefined);
       }

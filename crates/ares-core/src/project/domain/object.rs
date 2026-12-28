@@ -1,4 +1,4 @@
-use super::{Project, ProjectInstance, ProjectVolume};
+use super::{PaintChannel, Project, ProjectInstance, ProjectVolume};
 use crate::{
     ObjectOptionOverrides, RegionOptionOverrides, project::layer_config_ranges::LayerConfigRange,
 };
@@ -129,19 +129,18 @@ impl ProjectObject {
         &self.module
     }
 
+    /// Any model part carries paint on `channel` (`ModelObject::is_*_painted`).
+    pub fn is_painted(&self, channel: PaintChannel) -> bool {
+        self.volumes.iter().any(|volume| volume.is_painted(channel))
+    }
+
     /// PrintApply.cpp:998 and PrintObjectSlice.cpp:1208–1210.
     pub(crate) fn is_mm_painted(&self, logical_filament_count: usize) -> bool {
-        logical_filament_count > 1
-            && self
-                .volumes
-                .iter()
-                .any(|v| !v.mesh().mmu_segmentation_facets.mapping.is_empty())
+        logical_filament_count > 1 && self.is_painted(PaintChannel::Color)
     }
 
     pub(crate) fn is_fuzzy_skin_painted(&self) -> bool {
-        self.volumes
-            .iter()
-            .any(|volume| !volume.mesh().fuzzy_skin_facets.mapping.is_empty())
+        self.is_painted(PaintChannel::Fuzzy)
     }
 
     pub fn object_overrides(&self) -> &ObjectOptionOverrides {

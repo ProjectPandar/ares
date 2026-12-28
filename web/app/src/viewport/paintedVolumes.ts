@@ -1,4 +1,4 @@
-import type { PaintedFacets } from "@ares-slicer/wasm";
+import type { PaintChannel, PaintedFacets } from "@ares-slicer/wasm";
 import * as THREE from "three";
 
 /** A Color Painting press on mesh triangle `triangle` of a model part at `hit` in the part's mesh coordinates. */
@@ -13,7 +13,7 @@ export interface PaintPressTarget {
 
 const PICK_MATERIAL = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
 
-const key = (object: number, volume: number) => `${object}:${volume}`;
+const key = (channel: PaintChannel, object: number, volume: number) => `${channel}:${object}:${volume}`;
 
 /**
  * The model parts' Color Painting as GLVolume::simple_render draws it (3DScene.cpp:708-790): one triangle group per
@@ -34,14 +34,15 @@ export class PaintedVolumes {
     };
   }
 
-  /** The timestamp of the drawn painting of volume `volume` of object `object`, 0 when none is drawn. */
-  timestamp(object: number, volume: number) {
-    return this.#painted.get(key(object, volume))?.timestamp ?? 0;
+  /** The timestamp of the drawn painting of volume `volume` of object `object` on `channel`, 0 when none is drawn. */
+  timestamp(object: number, volume: number, channel: PaintChannel) {
+    return this.#painted.get(key(channel, object, volume))?.timestamp ?? 0;
   }
 
-  /** Draws `facets` on volume `volume` of object `object`; its own mesh draws when they have no leaves or are `null`. */
-  set(object: number, volume: number, facets: PaintedFacets | null) {
-    this.#painted.get(key(object, volume))?.geometry?.dispose();
+  /** Draws `facets` on volume `volume` of object `object` for `channel`; its own mesh draws when they have no leaves or are `null`. */
+  set(object: number, volume: number, channel: PaintChannel, facets: PaintedFacets | null) {
+    const id = key(channel, object, volume);
+    this.#painted.get(id)?.geometry?.dispose();
     if (facets) {
       const geometry = facets.positions.length ? new THREE.BufferGeometry() : undefined;
       geometry?.setAttribute("position", new THREE.BufferAttribute(facets.positions, 3));
@@ -50,16 +51,17 @@ export class PaintedVolumes {
         if (count) geometry?.addGroup(start * 3, count * 3, state);
         start += count;
       });
-      this.#painted.set(key(object, volume), { timestamp: facets.timestamp, geometry });
+      this.#painted.set(id, { timestamp: facets.timestamp, geometry });
     } else {
-      this.#painted.delete(key(object, volume));
+      this.#painted.delete(id);
     }
     this.changed();
   }
 
-  /** The painted geometry of the model mesh `mesh`. */
-  geometry(mesh: THREE.Mesh) {
-    return this.#painted.get(key(mesh.userData.objectId as number, mesh.userData.volumeId as number))?.geometry;
+  /** The painted geometry of the model mesh `mesh` on `channel`. */
+  geometry(mesh: THREE.Mesh, channel: PaintChannel) {
+    return this.#painted.get(key(channel, mesh.userData.objectId as number, mesh.userData.volumeId as number))
+      ?.geometry;
   }
 
   /**

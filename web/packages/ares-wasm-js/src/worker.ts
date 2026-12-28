@@ -284,7 +284,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [texture, [texture.buffer]];
     }
     case "platerPaintedFacets":
-      return paintedFacets(session(request.sessionId), request.object, request.volume);
+      return paintedFacets(session(request.sessionId), request.object, request.volume, request.channel);
     case "platerSaveProject": {
       const project = session(request.sessionId).saveProject(request.overrides);
       return [project, [project.buffer]];

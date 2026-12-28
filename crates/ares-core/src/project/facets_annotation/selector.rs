@@ -99,6 +99,7 @@ pub(crate) struct Selector {
     face_normals: Vec<Vector>,
     edge_limit_sqr: f32,
     old_cursor_radius_sqr: f32,
+    max_state: u8,
 }
 
 enum DecodeWork {
@@ -134,8 +135,9 @@ fn decode_step(
         pending.push(DecodeWork::Child(index, neighbors, triangle.splits()));
         return;
     }
-    selector.triangles[index].state =
-        super::leaf_state(code, codes, cursor).expect("validated facet state");
+    let state = super::leaf_state(code, codes, cursor).expect("validated facet state");
+    // TriangleSelector.cpp:1894-1900: states above the channel's max EBT become NONE.
+    selector.triangles[index].state = if state > selector.max_state { 0 } else { state };
 }
 
 fn export_step(
@@ -183,12 +185,21 @@ impl Selector {
             face_normals,
             edge_limit_sqr: 1.0,
             old_cursor_radius_sqr: 0.0,
+            max_state: super::SELECTOR_MAX_STATE,
         })
     }
 
     pub(crate) fn deserialize(
         mesh: &ProjectMesh,
         annotation: &super::FacetsAnnotation,
+    ) -> Result<Self, SliceError> {
+        Self::deserialize_limited(mesh, annotation, super::SELECTOR_MAX_STATE)
+    }
+
+    pub(crate) fn deserialize_limited(
+        mesh: &ProjectMesh,
+        annotation: &super::FacetsAnnotation,
+        max_state: u8,
     ) -> Result<Self, SliceError> {
         let mut selector = Self::from_geometry(
             mesh.vertices()
@@ -197,6 +208,7 @@ impl Selector {
                 .collect(),
             mesh.triangles(),
         )?;
+        selector.max_state = max_state;
         selector.decode(annotation);
         Ok(selector)
     }

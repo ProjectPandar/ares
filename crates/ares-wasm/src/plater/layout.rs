@@ -55,8 +55,7 @@ struct LayoutObject {
     volumes: Vec<LayoutVolume>,
     #[serde(rename = "usedFilaments")]
     used_filaments: Vec<i32>,
-    #[serde(rename = "mmPainted")]
-    mm_painted: bool,
+    painted: scene::PaintedChannels,
 }
 
 #[derive(Serialize)]
@@ -172,7 +171,7 @@ impl PlaterSession {
                         })
                         .collect(),
                     used_filaments: scene::used_filaments(self.session.project(), object),
-                    mm_painted: object.volumes().iter().any(|volume| volume.is_mm_painted()),
+                    painted: scene::painted_channels(object),
                 })
                 .collect(),
             plates: self.plates(),
