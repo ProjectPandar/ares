@@ -36,18 +36,17 @@ pub(in crate::project_slice::gcode_emit) fn append_print_preamble(
     // BEFORE its filament-start render (`GCode.cpp:3144-3148`); the
     // non-BBL `set_extruder` now writes the tool command and selects
     // the extruder before rendering too (`GCode.cpp:11029-11077 (v2.5.5)`).
-    let mut non_bbl_emitted = false;
     if is_bbl {
         super::super::motion::tool_selection::select(state, traversal, filament);
         state.current_hotend = state.initial_filaments.initial_hotend();
         state.current_nozzle_id = state.initial_filaments.initial_nozzle_id();
         state.bbl_init_pending = true;
     } else {
-        non_bbl_emitted = super::super::motion::tool_selection::toolchange(
+        let emitted = super::super::motion::tool_selection::toolchange(
             output, state, traversal, filament, "",
         );
         super::super::motion::tool_selection::sync_active_extruder_config(state, traversal);
-        if non_bbl_emitted {
+        if emitted {
             super::super::tool_transition::append_semm_temperature(
                 output, state, traversal, filament,
             );
