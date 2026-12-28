@@ -212,12 +212,14 @@ fn extruder_printable_height_rejects_like_native() {
     let native_result: Value =
         serde_json::from_slice(&fs::read(root.join("native/result.json")).unwrap()).unwrap();
     assert_eq!(native_result["return_code"], -66);
-    let output = crate::runner::application::cli_command()
+    fs::create_dir(root.join("ares")).unwrap();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_ares"))
         .current_dir(&root)
         .args([
-            "slice",
-            "-o",
-            "ares.gcode",
+            "--slice",
+            "1",
+            "--outputdir",
+            "ares",
             "--extruder-printable-height=1,1",
             "input.3mf",
         ])
@@ -227,7 +229,7 @@ fn extruder_printable_height_rejects_like_native() {
         output.status.code(),
         Some(if cfg!(unix) { 190 } else { -66 })
     );
-    let result_path = root.join("result.json");
+    let result_path = root.join("ares/result.json");
     let ares_result: Value = serde_json::from_slice(&fs::read(&result_path).unwrap()).unwrap();
     assert_eq!(ares_result["return_code"], native_result["return_code"]);
     assert_eq!(ares_result["error_string"], native_result["error_string"]);
