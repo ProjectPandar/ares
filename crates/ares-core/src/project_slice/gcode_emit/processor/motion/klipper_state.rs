@@ -17,9 +17,14 @@ pub(in crate::project_slice::gcode_emit::processor) struct KlipperState {
     feedrate: f64,
 }
 
-pub(in crate::project_slice::gcode_emit::processor) fn klipper_restore_move(code: &str) -> bool {
+pub(in crate::project_slice::gcode_emit::processor) fn klipper_restore_move(
+    code: &str,
+    states: &States,
+) -> bool {
     let command = command_word(code);
-    is_command(command, "RESTORE_GCODE_STATE") && klipper_param(code, "MOVE", "0") != "0"
+    is_command(command, "RESTORE_GCODE_STATE")
+        && klipper_param(code, "MOVE", "0") != "0"
+        && states.contains_key(&klipper_param(code, "NAME", "default"))
 }
 
 /// Value of a Klipper `KEY=value` parameter up to the first `;`, or `fallback`.

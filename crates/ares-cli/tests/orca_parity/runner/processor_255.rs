@@ -221,3 +221,71 @@ fn disabled_m73_with_several_pauses_matches_native() {
     );
     assert!(!native.lines().any(|line| line.starts_with("M73 ")));
 }
+
+#[test]
+fn klipper_unknown_restore_move_keeps_line_ids_like_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let cases = [
+        (
+            "unknown-start",
+            "G90\nM83\nG1 Z12 F600\nRESTORE_GCODE_STATE NAME=missing MOVE=1\nG1 X20 Y20 E0.5 F1200\n",
+            None,
+        ),
+        (
+            "unknown-start-speed",
+            "G90\nM83\nG1 Z12 F600\nRESTORE_GCODE_STATE NAME=missing MOVE=1 MOVE_SPEED=80\nG1 X20 Y20 E0.5 F1200\n",
+            None,
+        ),
+        (
+            "unknown-layer",
+            "G90\nM83\nG1 Z12 F600\n",
+            Some("{if layer_num == 2}RESTORE_GCODE_STATE NAME=missing MOVE=1{endif}"),
+        ),
+        (
+            "unknown-layer-speed",
+            "G90\nM83\nG1 Z12 F600\n",
+            Some("{if layer_num == 2}RESTORE_GCODE_STATE NAME=missing MOVE=1 MOVE_SPEED=80{endif}"),
+        ),
+    ];
+    for (label, start, layer) in cases {
+        let mut project = append_start(KLIPPER, start);
+        if let Some(layer) = layer {
+            project = with_settings(
+                &project,
+                &[
+                    ("layer_change_gcode", json!(layer)),
+                    ("disable_m73", json!("0")),
+                ],
+            );
+        }
+        check(&runner, project, label);
+    }
+}
+
+#[test]
+fn klipper_restore_state_matrix_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let start = "G90\nM83\nG1 Z12 F600\nSAVE_GCODE_STATE NAME=park\nG1 X20 Y20 F3000\nRESTORE_GCODE_STATE NAME=park MOVE=1 MOVE_SPEED=80\nG1 X10 Y10 E0.5\n";
+    check(&runner, append_start(KLIPPER, start), "known-move-speed");
+    let nested = "G90\nM83\nG1 Z12 F600\nSAVE_GCODE_STATE NAME=park\nG1 X20 Y20 F3000\nSAVE_GCODE_STATE NAME=park\nG1 X40 Y20 F3000\nRESTORE_GCODE_STATE NAME=park MOVE=1\nG1 X10 Y10 E0.5 F1200\n";
+    check(&runner, append_start(KLIPPER, nested), "nested-same-name");
+    let layer = with_settings(
+        KLIPPER,
+        &[
+            (
+                "machine_start_gcode",
+                json!("G90\nM83\nG1 Z12 F600\nSAVE_GCODE_STATE NAME=layerpark\nG1 X20 Y20 F3000\n"),
+            ),
+            (
+                "layer_change_gcode",
+                json!("{if layer_num == 2}RESTORE_GCODE_STATE NAME=layerpark MOVE=1{endif}"),
+            ),
+            ("disable_m73", json!("0")),
+        ],
+    );
+    check(&runner, layer, "restore-in-layer-change");
+}

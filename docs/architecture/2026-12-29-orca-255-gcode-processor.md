@@ -32,7 +32,10 @@ counterpart is the modular
   and endpoint, absolute/relative modes, and feedrate under `NAME`;
   `RESTORE_GCODE_STATE` restores them, with `MOVE=1` producing a travel
   move at `MOVE_SPEED` (mm/s) or the restored feedrate, a trailing comment
-  ignored, and an unknown name changing nothing.
+  ignored, and an unknown name changing nothing. An unknown name returns
+  before `process_G1`, so it does not consume a G1 line id and does not
+  overwrite the recorder feedrate; a known `MOVE=1` restores the recorder
+  feedrate to the saved state after its move block.
 - `ea75bf0e` (`:3190,3385-3386,3834-3851,6738-6763,6896-6908,7338-7362`
   v2.5.5): a `T` in `M104`/`M109` changes the temperature of the named
   filament only when the printer is not Bambu/IDEX, the tool equals the
