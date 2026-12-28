@@ -37,10 +37,16 @@ mod cli_info_substitutions;
 mod cli_option_value_errors;
 #[path = "../cli_repetitions_admission.rs"]
 mod cli_repetitions_admission;
+#[path = "../cli_slicedata_adaptive_hooks.rs"]
+mod cli_slicedata_adaptive_hooks;
 #[path = "../cli_slicedata_export.rs"]
 mod cli_slicedata_export;
+#[path = "../cli_slicedata_fill_flow.rs"]
+mod cli_slicedata_fill_flow;
 #[path = "../cli_slicedata_load.rs"]
 mod cli_slicedata_load;
+#[path = "../cli_slicedata_thin_fills.rs"]
+mod cli_slicedata_thin_fills;
 #[path = "../cli_top_level_slice_actions.rs"]
 mod cli_top_level_slice_actions;
 #[path = "../cli_unknown_option.rs"]
