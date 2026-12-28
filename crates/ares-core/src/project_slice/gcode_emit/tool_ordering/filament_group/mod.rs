@@ -71,7 +71,8 @@ pub(super) fn check_scope(
     // multiple nozzles are configured; the TPU split requires no multiple nozzles.
     let tpu_outside_flush_solver = uses_tpu(settings, used)
         && !(multiple_nozzles
-            && (mode == ProjectFilamentMapMode::AutoForFlush
+            && (manual
+                || mode == ProjectFilamentMapMode::AutoForFlush
                 || mode == ProjectFilamentMapMode::AutoForMatch
                 || single_extruder));
     if multiple_nozzles
