@@ -38,7 +38,7 @@ pub(super) fn flush_support_mismatch_before_refusal(
     };
     let new_standard = match overrides.tokens("nozzle_volume_type") {
         None => current_standard && loaded_count == nozzle_count,
-        Some(tokens) if tokens.is_empty() => current_standard && loaded_count == nozzle_count,
+        Some([]) => current_standard && loaded_count == nozzle_count,
         Some(tokens) => {
             tokens.len() == loaded_count
                 && tokens.iter().all(|token| token == "Standard")
