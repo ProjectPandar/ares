@@ -79,6 +79,13 @@ impl SkirtSchedule {
         }
     }
 
+    pub(super) fn has_skirt_at(&self, print_z: f64) -> bool {
+        if self.layers.is_empty() {
+            return false;
+        }
+        self.layers[tools_for_layer(&self.layers, print_z)].has_skirt
+    }
+
     pub(super) fn next(&mut self, print_z: f64, limit: usize) -> Option<(usize, f64)> {
         let index = tools_for_layer(&self.layers, print_z);
         let layer = &self.layers[index];

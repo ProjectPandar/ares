@@ -25,6 +25,7 @@ pub(super) struct Input<'a, 'b> {
     pub(super) support_layers: &'a [Vec<InstalledSupportLayer>],
     pub(super) support_layer: Option<usize>,
     pub(super) print_z: f64,
+    pub(super) layer_has_skirt: bool,
 }
 
 pub(super) fn emit(
@@ -39,6 +40,9 @@ pub(super) fn emit(
     // unless skirt_type is stPerObject — stCombined emits once at the
     // plate level whatever the group membership.
     if !plan.per_object() {
+        return Ok(());
+    }
+    if !input.layer_has_skirt {
         return Ok(());
     }
     let Some(group) = plan.instance_group((input.object, input.copy)) else {

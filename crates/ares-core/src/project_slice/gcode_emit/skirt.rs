@@ -138,6 +138,7 @@ impl SkirtPlan {
         motion::set_origin(state, (0.0, 0.0));
         let height = layer.height_mm as f32;
         let rounded_rectangle = 1.0 - 0.25 * std::f64::consts::PI;
+        let _ = crate::project_slice::perimeters::flow::rounded_spacing(self.width, height)?;
         let mm3_per_mm = f64::from(
             (layer.height_mm * (f64::from(self.width) - layer.height_mm * rounded_rectangle))
                 as f32,

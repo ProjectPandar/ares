@@ -40,6 +40,7 @@ pub(super) struct Input<'a, 'b> {
     pub(super) object_skirt_done: &'a mut [(usize, f64)],
     pub(super) spiral: &'a spiral_vase::SpiralVaseFilter,
     pub(super) layer_z: f64,
+    pub(super) layer_has_skirt: bool,
 }
 
 pub(super) fn emit(
@@ -72,6 +73,7 @@ pub(super) fn emit(
         object_skirt_done,
         spiral,
         layer_z,
+        layer_has_skirt,
     } = input;
     if purging_finished {
         output.extend_from_slice(b"; PURGING FINISHED\n");
@@ -134,6 +136,7 @@ pub(super) fn emit(
                 support_layers,
                 support_layer: entry.support_layer,
                 print_z: layer_z,
+                layer_has_skirt,
             },
         )?;
     }

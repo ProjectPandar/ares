@@ -266,6 +266,7 @@
                 chunk_perimeter_spacing,
             },
         )?;
+        let layer_has_skirt = skirt_schedule.has_skirt_at(layer_z);
         let has_tower = layer_tools.has_wipe_tower && state.wipe_tower.is_some();
         if has_tower {
             state.type2_entry_z = group::leading_print_z(traversal, &entries, support_layers)
@@ -384,6 +385,7 @@
                         object_skirt_done: &mut object_skirt_done,
                         spiral: &spiral,
                         layer_z,
+                        layer_has_skirt,
                     },
                 )?;
             }
