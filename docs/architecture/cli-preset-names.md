@@ -16,10 +16,9 @@ option.
 
 ## Ares destination
 
-- `crates/ares-cli/src/args/strings.rs`: remove the `preset_names` row from
-  `REFUSED`; the existing verbatim operand parser, `;` join in
-  `print_options::resolve`, and core single-token vector decode admit the
-  measured quoted/semicolon spelling unchanged.
+- `crates/ares-cli/src/args/strings.rs`: the existing verbatim operand
+  parser, `;` join in `print_options::resolve`, and core single-token vector
+  decode admit the measured quoted/semicolon spelling unchanged.
 - `crates/ares-core/src/options/registry/definitions/table/late_tail_final.rs:12`
   already defines `preset_names` as `Strings`; the existing footer
   serialization carries it once the CLI value is stored, so no core change is
