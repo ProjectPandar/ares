@@ -6,8 +6,9 @@ An option that takes a value accepts the next token even when it is the only
 positional input, so the run has no input files. The CLI must admit that
 shape instead of rejecting it in argument parsing. The native run then follows
 the normal action loop: `--export-stl` with no models is a successful no-op,
-`--export-settings` to a file writes nothing while
-`-` still prints the settings, `--export-3mf` fails with `CLI_PROJECT_EXPORT_ERROR` (243), and a
+`--export-settings` to a file still writes the effective settings JSON to that
+path (which can be the swallowed input path) while `-` prints them, the
+success report is written, `--export-3mf` fails with `CLI_PROJECT_EXPORT_ERROR` (243), and a
 `--slice` selection over zero models follows its normal result. Precheck and
 error closures must not index `args.inputs[0]` when the input list is empty.
 
