@@ -103,7 +103,7 @@ pub(super) fn check_print(
     };
     let object_names = names.map(str::to_owned);
     match mode {
-        PathConflictMode::Gui if !schedule.has_wipe_tower => Ok(Some(PathConflict {
+        PathConflictMode::Gui if schedule.tower.is_none() => Ok(Some(PathConflict {
             object_names,
             bottom_z_mm,
         })),
@@ -124,11 +124,7 @@ fn check<'a>(
     let mut sources = Vec::new();
     let mut buckets = Vec::new();
     let mut names = Vec::new();
-    if schedule.has_wipe_tower {
-        let tower = schedule
-            .tower
-            .as_ref()
-            .expect("active wipe tower is planned");
+    if let Some(tower) = &schedule.tower {
         sources.push(tower.fake_layers(
             &traversal.resolved.views.full,
             traversal.scale,
@@ -163,7 +159,7 @@ fn check<'a>(
     let mut step = OverlapScratch {
         cell_size,
         scale: traversal.scale,
-        has_tower: schedule.has_wipe_tower,
+        has_tower: schedule.tower.is_some(),
         owner_boxes: vec![None; names.len()],
         other_boxes: vec![None; names.len()],
         lines: Vec::new(),
