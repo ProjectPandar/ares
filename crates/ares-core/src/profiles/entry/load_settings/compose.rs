@@ -43,6 +43,7 @@ pub(super) fn export_cli_stl_settings_project(
     source: &crate::project_slice::ProjectSource<'_>,
     has_presets: bool,
     arrange: (bool, Option<bool>),
+    uptodate: bool,
 ) -> Result<Vec<u8>, SliceError> {
     let profile = source.profile.expect("loaded settings profile");
     let (project, preparation, _) = crate::project_slice::load_and_place_with_preparation(
@@ -80,6 +81,9 @@ pub(super) fn export_cli_stl_settings_project(
         source.validate_print,
     )?;
     let mut raw = project.documents().project_settings_raw.clone();
+    if uptodate {
+        raw.resize_refreshed_self_index(project.cli_filament_count());
+    }
     let mut settings = project.settings().clone();
     crate::options::flush_matrix::prepare_stl_settings_export(
         &mut settings,

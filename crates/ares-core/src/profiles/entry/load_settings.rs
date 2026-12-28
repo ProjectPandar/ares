@@ -103,13 +103,14 @@ pub fn export_cli_stl_settings(
     presets: LoadSettingsRequest<'_>,
     (placement, orient, arrange): (Placement, bool, (bool, Option<bool>)),
     transforms: &[crate::CliSavedProjectTransform],
+    uptodate: bool,
 ) -> Result<Vec<u8>, SliceError> {
     let has_presets = !presets.settings.is_empty() || !presets.filaments.is_empty();
     let request = LoadSettingsSliceRequest {
         filename,
         catalog_json: None,
         loaded_sources: presets.loaded_sources,
-        uptodate: false,
+        uptodate,
         settings: presets.settings,
         filaments: presets.filaments,
         plate: None,
@@ -126,7 +127,7 @@ pub fn export_cli_stl_settings(
         false,
         |mut source| {
             source.transforms = transforms.to_vec();
-            compose::export_cli_stl_settings_project(&source, has_presets, arrange)
+            compose::export_cli_stl_settings_project(&source, has_presets, arrange, uptodate)
         },
     )
 }

@@ -226,6 +226,7 @@ pub(super) async fn run(
                         (args.arrange.allow_rotations, args.arrange.align_to_y_axis),
                     ),
                     args.saved_transform.ordered(),
+                    args.uptodate,
                 )
             } else {
                 ares_core::export_cli_stl_settings(
@@ -238,6 +239,7 @@ pub(super) async fn run(
                         (args.arrange.allow_rotations, args.arrange.align_to_y_axis),
                     ),
                     args.saved_transform.ordered(),
+                    args.uptodate,
                 )
             }
             .map_err(|error| export_settings::settings_failure(error, args, &output, &destination));
