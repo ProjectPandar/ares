@@ -28,7 +28,11 @@ fn patch_config(data: &[u8], overrides: &[(&str, Value)]) -> Vec<u8> {
     serde_json::to_vec(&config).unwrap()
 }
 
-fn patch_project(base: &str, overrides: &[(&str, Value)], custom_gcode: Option<&str>) -> Vec<u8> {
+pub(super) fn patch_project(
+    base: &str,
+    overrides: &[(&str, Value)],
+    custom_gcode: Option<&str>,
+) -> Vec<u8> {
     let source = fs::read(repo_root().join(base)).unwrap();
     let mut reader = zip::ZipArchive::new(Cursor::new(source)).unwrap();
     let mut out = Cursor::new(Vec::new());
