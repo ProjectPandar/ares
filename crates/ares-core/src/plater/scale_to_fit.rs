@@ -26,7 +26,7 @@ impl PlaterSession {
         match PrintVolume::at(&self.project, (0.0, 0.0))?.shape() {
             BedShape::Rectangle { .. } => {}
             BedShape::Circle(circle) => return self.fit_circle((object, instance), circle),
-            BedShape::Convex { .. } | BedShape::Invalid { .. } | BedShape::Unported => {
+            BedShape::Convex { .. } | BedShape::Custom { .. } | BedShape::Invalid { .. } => {
                 return Ok(());
             }
         }
