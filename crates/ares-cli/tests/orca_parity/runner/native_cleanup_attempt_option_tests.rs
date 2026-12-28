@@ -5,6 +5,7 @@ use std::{
 };
 
 use super::super::AttemptPlan;
+use super::{value_after, write_file};
 
 fn args(items: &[&str]) -> Vec<OsString> {
     items.iter().map(OsString::from).collect()
@@ -121,4 +122,25 @@ fn escaping_output_value_is_not_mirrored_as_input() {
     assert_ne!(plan.args, argv);
     assert!(fs::symlink_metadata(plan.cwd.join("../escaped.log")).is_err());
     assert!(fs::symlink_metadata(temp.path().join("scene/escaped.log")).is_ok());
+}
+
+#[test]
+fn export_obj_and_amf_outputs_are_mapped() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("cwd");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("input.3mf"), b"input").unwrap();
+    for flag in ["--export-obj", "--export-amf"] {
+        let argv = args(&[flag, "mesh.out", "input.3mf"]);
+        let root = temp.path().join(format!(
+            "artifact-{}/attempt-1",
+            flag.trim_start_matches('-')
+        ));
+        let plan = AttemptPlan::create(&argv, &source, &root).unwrap();
+        assert_eq!(value_after(&plan.args, flag), "mesh.out");
+        write_file(&plan.cwd, "mesh.out", b"mapped");
+        plan.materialize().unwrap();
+        assert_eq!(fs::read(source.join("mesh.out")).unwrap(), b"mapped");
+        fs::remove_file(source.join("mesh.out")).unwrap();
+    }
 }
