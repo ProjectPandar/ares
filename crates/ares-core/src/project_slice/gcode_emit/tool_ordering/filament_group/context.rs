@@ -11,9 +11,11 @@ use std::collections::{BTreeMap, BTreeSet};
 mod inventory;
 mod limits;
 mod raw_options;
+mod validate;
 use inventory::Inventory;
 use limits::{declaration_limits, expand_mixed_geometric_limits, remove_intersection};
 pub(super) use raw_options::apply_raw_options;
+pub(crate) use validate::validate_auto_nozzle_inventory;
 
 use crate::project_slice::gcode_emit::tool_ordering::NozzleGroup;
 

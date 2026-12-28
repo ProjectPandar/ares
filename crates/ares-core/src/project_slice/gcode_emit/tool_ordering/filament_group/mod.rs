@@ -6,6 +6,7 @@ mod flow;
 mod kmedoids;
 mod sequence;
 mod sequential;
+pub(super) use context::validate_auto_nozzle_inventory;
 pub(super) use dynamic::update_dynamic_options;
 pub(super) use sequential::plan as plan_sequential;
 

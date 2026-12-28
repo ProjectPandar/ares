@@ -41,6 +41,23 @@ type CachedBase = (CacheKey, Arc<HashMap<String, Value>>);
 #[derive(Default)]
 pub(in crate::project_slice) struct PlaceholderCache {
     cached: Mutex<Option<CachedBase>>,
+    layers_active: std::sync::atomic::AtomicBool,
+}
+
+impl PlaceholderCache {
+    pub(super) fn activate_layers(&self) {
+        if !self
+            .layers_active
+            .swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            self.cached.lock().unwrap().take();
+        }
+    }
+
+    pub(super) fn layers_active(&self) -> bool {
+        self.layers_active
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
 }
 
 /// Placeholders available to every project G-code template (start, layer
@@ -85,7 +102,11 @@ pub(super) fn base_config(
     let mut config =
         value::Config::from_block(traversal.config_block.as_deref().unwrap_or_default());
     config.insert_omitted_nullable(&traversal.resolved.views.full)?;
-    manual_nozzle::insert_maps(&mut config, &traversal.resolved);
+    manual_nozzle::insert_maps(
+        &mut config,
+        &traversal.resolved,
+        traversal.placeholder_cache.layers_active(),
+    );
     timestamp::insert(&mut config, metadata);
     insert_runtime_placeholders(&mut config, traversal, layer_count);
     config.insert(

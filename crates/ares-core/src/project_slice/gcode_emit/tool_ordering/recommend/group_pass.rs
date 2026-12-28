@@ -67,6 +67,16 @@ pub(super) fn run(
                 &used,
             )
         });
+    if manual_group
+        .as_ref()
+        .is_some_and(|group| group.groups.is_empty())
+    {
+        filament_group::validate_auto_nozzle_inventory(
+            current,
+            &traversal.project.documents().project_settings_raw,
+            traversal.project.first_plate_id(),
+        )?;
+    }
     let automatic = manual_group.is_none()
         && filament_group::check_scope(
             current,
