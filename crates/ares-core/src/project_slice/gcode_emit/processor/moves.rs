@@ -12,7 +12,7 @@ pub(super) mod tags;
 
 use super::estimate::options_z::Corrector;
 use super::motion::MotionState;
-use super::motion_util::{MMMIN_TO_MMSEC, command_word, word};
+use super::motion_util::{MMMIN_TO_MMSEC, command_word, is_command, word};
 use crate::ExtrusionRole;
 use crate::gcode_processor::{CustomGCodeItem, EMoveType, GCodeProcessorResult, MoveVertex};
 use crate::options::GCodeFlavor;
@@ -124,38 +124,38 @@ impl<'a> MoveRecorder<'a> {
             }
             return;
         }
-        if line.raw.starts_with(';') {
-            if line.raw.len() > 2 {
-                self.tag(source, line, g1_line_id, position);
+        let source_code = match line.raw.strip_prefix(';') {
+            Some(comment) if comment.len() > 1 && comment.starts_with(['V', 'v']) => comment,
+            Some(_) => {
+                if line.raw.len() > 2 {
+                    self.tag(source, line, g1_line_id, position);
+                }
+                return;
             }
-            return;
-        }
+            None => line.raw,
+        };
         if self.mode != RecordMode::Full {
             return;
         }
-        let code = line.raw.split(';').next().unwrap_or_default().trim();
+        let code = source_code.split(';').next().unwrap_or_default().trim();
+        let command = command_word(code);
         let filament = self.filament;
-        match command_word(code) {
-            "M104" | "VM104" => {
-                if let Some(temperature) = word(code, 'S') {
-                    self.extruder_temps[filament] = temperature as f32;
-                }
+        if is_command(command, "M104") || is_command(command, "VM104") {
+            if let Some(temperature) = word(code, 'S') {
+                self.extruder_temps[filament] = temperature as f32;
             }
-            "M109" | "VM109" => self.m109(code),
-            "M106" => {
-                if word(code, 'P').is_none_or(|fan| fan as f32 == 1.0) {
-                    self.fan_speed =
-                        word(code, 'S').map_or(100.0, |speed| (100.0_f32 / 255.0) * speed as f32);
-                }
+        } else if is_command(command, "M109") || is_command(command, "VM109") {
+            self.m109(code);
+        } else if is_command(command, "M106") {
+            if word(code, 'P').is_none_or(|fan| fan as f32 == 1.0) {
+                self.fan_speed =
+                    word(code, 'S').map_or(100.0, |speed| (100.0_f32 / 255.0) * speed as f32);
             }
-            "M107" => self.fan_speed = 0.0,
-            command => {
-                if let Some(value) =
-                    dynamics::pressure_advance(command, code, line.raw, self.flavor)
-                {
-                    self.pressure_advance = value;
-                }
-            }
+        } else if is_command(command, "M107") {
+            self.fan_speed = 0.0;
+        } else if let Some(value) = dynamics::pressure_advance(command, code, line.raw, self.flavor)
+        {
+            self.pressure_advance = value;
         }
     }
 

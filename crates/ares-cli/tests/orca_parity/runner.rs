@@ -26,6 +26,10 @@ pub(crate) use native_stream_registry::native_stream_case;
 mod import_production_materials;
 #[path = "runner/import_slice_parity.rs"]
 mod import_slice_parity;
+#[path = "processor_lowercase_dispatch.rs"]
+mod processor_lowercase_dispatch;
+#[path = "processor_lowercase_moves.rs"]
+mod processor_lowercase_moves;
 #[path = "runner/processor_time.rs"]
 mod processor_time;
 #[path = "runner/resource_item_ignore.rs"]

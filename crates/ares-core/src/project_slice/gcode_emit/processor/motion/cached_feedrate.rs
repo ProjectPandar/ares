@@ -1,4 +1,5 @@
-//! Repetier cached speed (`GCodeProcessor.cpp:5357-5398`).
+//! Repetier cached speed (`GCodeProcessor.cpp:6983-7024`).
+use super::super::motion_util::{command_word, is_command};
 use super::MotionState;
 use crate::options::GCodeFlavor;
 
@@ -7,10 +8,13 @@ impl MotionState {
         if self.gcode_flavor != GCodeFlavor::Repetier {
             return false;
         }
-        match code.split_whitespace().next() {
-            Some("M401") => self.cached_feedrate = self.feedrate as f32,
-            Some("M402") => self.restore_cached_feedrate(),
-            _ => return false,
+        let command = command_word(code);
+        if is_command(command, "M401") {
+            self.cached_feedrate = self.feedrate as f32;
+        } else if is_command(command, "M402") {
+            self.restore_cached_feedrate();
+        } else {
+            return false;
         }
         true
     }
