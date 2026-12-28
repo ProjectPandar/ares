@@ -119,13 +119,23 @@ impl NativeCase {
         prefix: &str,
         selector: &str,
     ) -> Self {
+        Self::slice_live_with_selector_args(runner, project, prefix, selector, &[])
+    }
+
+    pub(crate) fn slice_live_with_selector_args(
+        runner: &OrcaRunner,
+        project: &[u8],
+        prefix: &str,
+        selector: &str,
+        options: &[&str],
+    ) -> Self {
         Self::slice_mode(
             runner,
             project,
             prefix,
             SliceMode {
                 live_selector: Some(selector),
-                options: &[],
+                options,
                 compare_options: &[],
                 overrides: ares_core::ConfigOverrides::default(),
             },
