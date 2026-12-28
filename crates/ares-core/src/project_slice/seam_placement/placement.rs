@@ -214,7 +214,8 @@ fn place_loop(
         // `local_ccw_angle < -EPSILON` — upstream EPSILON is the shared
         // `1e-4` double literal (`libslic3r.h:52`), compared with the
         // float promoted to double (`SeamPlacer.cpp:1581`).
-        if displacement_squared < depth && f64::from(angle) < -1e-4 {
+        let beta_angle = (angle * 0.5).cos();
+        if displacement_squared < depth && f64::from(angle) < -1e-4 && beta_angle > 0.05 {
             let previous = placement.previous.position;
             let next = placement.next.position;
             let to_previous = normalized((selected.x - previous.x, selected.y - previous.y));
@@ -259,6 +260,28 @@ fn staggered_seam(
     scale: CoordinateScale,
 ) -> (i64, i64) {
     depth = loop_.paths[point.path].width.max(depth);
+    // Whole laps end where they started; dropping them keeps the walk below one lap.
+    let mut length = 0.0_f64;
+    let mut first: Option<(f64, f64)> = None;
+    let mut last: Option<(f64, f64)> = None;
+    for path in &loop_.paths {
+        for point in &path.polyline.points {
+            let p = (scale.unscale(point.x), scale.unscale(point.y));
+            if let Some(last) = last {
+                length += (p.0 - last.0).hypot(p.1 - last.1);
+            } else {
+                first = Some(p);
+            }
+            last = Some(p);
+        }
+    }
+    if let (Some(first), Some(last)) = (first, last) {
+        length += (first.0 - last.0).hypot(first.1 - last.1);
+    }
+    let length = length as f32;
+    if length > 0.0 {
+        depth = depth % length;
+    }
     while depth > 0.0 {
         let mut next = next_loop_point(loop_, &point);
         let a = (scale.unscale(point.x) as f32, scale.unscale(point.y) as f32);
