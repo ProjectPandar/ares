@@ -110,9 +110,11 @@ impl ProfileDocument {
     pub(in crate::profiles) fn from_catalog_vendor_file(
         bytes: &[u8],
         row_name: Option<&str>,
-    ) -> serde_json::Result<Self> {
-        serde_json::from_slice::<RawProfileDocument>(crate::profiles::without_utf8_bom(bytes))?
+    ) -> Result<Self, String> {
+        let document: RawProfileDocument = crate::nlohmann_json::parse_prefer_serde(bytes)?;
+        document
             .bind(row_name)
+            .map_err(|error: serde_json::Error| error.to_string())
     }
 
     pub(in crate::profiles) fn values(&self) -> BTreeMap<String, RawConfigValue> {

@@ -227,3 +227,64 @@ fn seed_archived_event(project: &Path) {
     .unwrap();
     fs::write(project, archive.finish().unwrap().into_inner()).unwrap();
 }
+
+#[test]
+fn cli_load_custom_gcodes_accepts_zero_extruder_color_and_tool_events() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix("cli-load-custom-gcodes-zero-extruder-")
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let presets = preset_files(&root, "Creality", "Creality Ender-3 0.4 nozzle");
+    let settings = presets[..2].join(";");
+    let filaments = presets[2..].join(";");
+    let stl = root.join("block-0.stl");
+    fs::write(&stl, block_stl(108.0)).unwrap();
+    let events = root.join("events.json");
+    fs::write(
+        &events,
+        serde_json::to_vec(&json!({
+            "mode": "SingleExtruder",
+            "gcodes": [
+                {"type": "ColorChange", "print_z": 0.4, "color": "#FFAA00", "extruder": 0, "extra": "M600"},
+                {"type": "ToolChange", "print_z": 1.0, "color": "", "extruder": 0, "extra": ""}
+            ],
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let argv = [
+        "--debug",
+        "0",
+        "--outputdir",
+        "out",
+        "--slice",
+        "1",
+        "--load-settings",
+        &settings,
+        "--load-filaments",
+        &filaments,
+        "--load-custom-gcodes",
+        events.to_str().unwrap(),
+        stl.to_str().unwrap(),
+    ]
+    .map(OsString::from);
+    let native = run(runner.bin(), &root, "native", &argv);
+    let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
+    assert_eq!(native.status.code(), Some(0), "{root:?}");
+    assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
+    assert_eq!(ares.stdout, native.stdout, "{root:?}");
+    assert_eq!(ares.stderr, native.stderr, "{root:?}");
+    let native_cwd = root.join("native/cwd");
+    let ares_cwd = root.join("ares/cwd");
+    assert_eq!(inventory(&ares_cwd), inventory(&native_cwd), "{root:?}");
+    assert_eq!(
+        result_comparison_bytes(&fs::read(ares_cwd.join("out/result.json")).unwrap()),
+        result_comparison_bytes(&fs::read(native_cwd.join("out/result.json")).unwrap()),
+        "{root:?}"
+    );
+    assert_eq!(gcode(&ares_cwd), gcode(&native_cwd), "{root:?}");
+}

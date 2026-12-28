@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{
     Deserializer,
     de::{
@@ -31,8 +33,7 @@ impl ProjectSettingsRaw {
         bytes: &[u8],
         reset_mixed: bool,
     ) -> Result<(Self, Vec<crate::ConfigSubstitution>), EmbeddedLoadError> {
-        let mut raw: Self = serde_json::from_slice(crate::profiles::without_utf8_bom(bytes))
-            .map_err(|error| EmbeddedLoadError::Parse(error.to_string()))?;
+        let mut raw = Self::from_stream_json(bytes)?;
         let substitutions = raw.load_embedded_values(reset_mixed)?;
         if !raw.load_interrupted()
             && let Some(curves) = raw.0.get_mut("filament_mixed_gradient_curve")
@@ -40,6 +41,12 @@ impl ProjectSettingsRaw {
             sanitize_embedded_curves(curves);
         }
         Ok((raw, substitutions))
+    }
+
+    pub(crate) fn from_stream_json(bytes: &[u8]) -> Result<Self, EmbeddedLoadError> {
+        let map: BTreeMap<String, RawConfigValue> =
+            crate::nlohmann_json::parse_prefer_serde(bytes).map_err(EmbeddedLoadError::Parse)?;
+        Ok(Self(map, false, None, None, Vec::new()))
     }
 
     pub(crate) fn load_interrupted(&self) -> bool {

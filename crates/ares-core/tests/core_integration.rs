@@ -223,3 +223,6 @@ mod plater_split_auto_drop;
 
 #[path = "plater_split_flat.rs"]
 mod plater_split_flat;
+
+#[path = "nlohmann_json_stream.rs"]
+mod nlohmann_json_stream;

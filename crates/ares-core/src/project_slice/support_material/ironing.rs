@@ -73,7 +73,6 @@ impl IroningSurface {
             anchor_length: 1000.0,
             anchor_length_max: 1000.0,
             flow: input.parameters.raft_interface_flow,
-            flow_ratio: 1.0,
             extrusion_role: ExtrusionRole::Ironing,
             loop_clipping: 0,
             role_speed: 0.0,

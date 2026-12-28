@@ -304,10 +304,13 @@ pub(super) async fn slice(
     slice_loaded_assembly(
         &assembly,
         args,
-        placement,
+        slice::SliceExecution {
+            placement,
+            no_check: false,
+            #[cfg(target_os = "linux")]
+            strict_mode: false,
+        },
         diagnostics,
-        #[cfg(target_os = "linux")]
-        false,
     )
     .await
 }

@@ -1,4 +1,5 @@
-//! Pretty JSON with the nlohmann `dump` float formatting.
+//! Pretty JSON with the nlohmann `dump` float formatting (`MeshInspect.cpp:63`,
+//! `save_mesh_summary` and plate metadata).
 
 use std::io::{self, Write};
 
@@ -9,6 +10,19 @@ use super::PlateJsonFormatter;
 /// Pretty JSON with the nlohmann `dump` float formatting (`MeshInspect.cpp:63`,
 /// `save_mesh_summary` and plate metadata).
 pub struct PrettyNlohmannFormatter<'a>(pub PrettyFormatter<'a>);
+
+/// Pretty-prints a value the way nlohmann `dump(2, ' ', false)` writes it:
+/// serde_json's indentation and separators with nlohmann's Grisu2 float text.
+pub(crate) fn write_pretty<W: ?Sized + Write, T: serde::Serialize>(
+    writer: &mut W,
+    value: &T,
+) -> Result<(), serde_json::Error> {
+    let mut serializer = serde_json::Serializer::with_formatter(
+        writer,
+        PrettyNlohmannFormatter(PrettyFormatter::with_indent(b"  ")),
+    );
+    value.serialize(&mut serializer)
+}
 
 impl Formatter for PrettyNlohmannFormatter<'_> {
     fn write_f64<W>(&mut self, writer: &mut W, value: f64) -> io::Result<()>

@@ -9,13 +9,29 @@ use crate::{
     slice_plates::output_directory,
 };
 
+pub(super) struct SliceExecution {
+    pub(super) placement: Placement,
+    pub(super) no_check: bool,
+    #[cfg(target_os = "linux")]
+    pub(super) strict_mode: bool,
+}
+
 pub(super) async fn slice_loaded_assembly(
     assembly: &Assembly<'_>,
     args: &SliceArgs,
-    placement: Placement,
+    execution: SliceExecution,
     diagnostics: &mut crate::diagnostics::DiagnosticLog,
-    #[cfg(target_os = "linux")] strict_mode: bool,
 ) -> Result<(), CliFailure> {
+    let SliceExecution {
+        placement,
+        no_check,
+        #[cfg(target_os = "linux")]
+        strict_mode,
+    } = execution;
+    #[cfg(target_os = "linux")]
+    let strict = strict_mode;
+    #[cfg(not(target_os = "linux"))]
+    let strict = false;
     let outputdir = output_directory(args);
     let destination_path = outputdir.map(|directory| directory.join("plate_1.gcode"));
     let destination = destination_path.as_deref().unwrap_or_else(|| args.output());
@@ -97,6 +113,8 @@ pub(super) async fn slice_loaded_assembly(
         };
         let mut context = ares_core::SlicerContext::new(0)
             .with_allow_mix_temp(args.allow_mix_temp)
+            .with_no_check(no_check)
+            .with_cli_path_conflict_check()
             .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
         if args.progress {
             context.set_status_callback(&mut progress);
@@ -129,13 +147,23 @@ pub(super) async fn slice_loaded_assembly(
         .map_err(|mut error| {
             diagnostics.prepare_slicing_output_parent(outputdir, &mut error);
             diagnostics.volume_error(plate_id, &error);
-            slice_error_to_failure(
-                error,
-                &plate_dest,
-                #[cfg(target_os = "linux")]
-                plate_id,
-            )
-            .with_upward_report(upward_report.clone())
+            let failure = if matches!(error, ares_core::SliceError::GcodePathConflict(_)) {
+                crate::failure::plate::plate_failure(
+                    error,
+                    &plate_dest,
+                    (plate_id, sliced_plate.clone(), completed.clone()),
+                    (diagnostics, outputdir, None),
+                    (no_check, strict),
+                )
+            } else {
+                slice_error_to_failure(
+                    error,
+                    &plate_dest,
+                    #[cfg(target_os = "linux")]
+                    plate_id,
+                )
+            };
+            failure.with_upward_report(upward_report.clone())
         })?;
         if let Some(dir) = outputdir
             && !dir.exists()
