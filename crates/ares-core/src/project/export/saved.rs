@@ -112,14 +112,14 @@ pub(in crate::project::export) fn from_saved_selection(
         saved_assets::load(&mut archive, full_project, additional)?
     };
     for path in paths {
-        let bytes = archive.read(&PackagePath::entry(path.as_bytes())?)?;
+        let bytes = archive.read(&PackagePath::entry(path.as_bytes()))?;
         if has_painted_triangles(&bytes)? {
             return Err(deferred("painted saved mesh"));
         }
     }
     let root = PackagePath::root();
     let root_rels: Relationships = deserialize_xml(
-        &archive.read(&root.resolve("_rels/.rels")?)?,
+        &archive.read(&PackagePath::entry(b"_rels/.rels"))?,
         XmlRole::Relationships,
     )?;
     let model_path = root_rels.resolve_required(&root, MODEL_RELATIONSHIP_TYPE)?;
@@ -133,10 +133,11 @@ pub(in crate::project::export) fn from_saved_selection(
         .cloned()
         .map(|entry| (entry.id, entry))
         .collect();
+    let mut synthesized_ids = std::collections::BTreeSet::new();
     for object in project.objects() {
-        synthesized
-            .entry(object.id())
-            .or_insert_with(|| ObjectSettings {
+        synthesized.entry(object.id()).or_insert_with(|| {
+            synthesized_ids.insert(object.id());
+            ObjectSettings {
                 id: object.id(),
                 auto_drop: None,
                 name: object.name().to_owned(),
@@ -146,7 +147,8 @@ pub(in crate::project::export) fn from_saved_selection(
                 options: Vec::new(),
                 substitutions: Vec::new(),
                 parts: Vec::new(),
-            });
+            }
+        });
     }
     // Model.cpp:747-760 (import `bbs_3mf.cpp:4405`, writer `:7354`): restored
     // backup IDs raise `next_object_backup_id` across the full imported model,
@@ -177,9 +179,12 @@ pub(in crate::project::export) fn from_saved_selection(
             let settings = synthesized
                 .get(&object.id())
                 .ok_or_else(|| deferred("expected saved object settings"))?;
+            let synthesized = synthesized_ids.contains(&object.id());
             let saved_instances = instances
                 .iter()
-                .map(|instance| instances::saved_instance(instance, (object, settings)))
+                .map(|instance| {
+                    instances::saved_instance(instance, (object, settings), synthesized)
+                })
                 .collect::<Result<Vec<_>, SliceError>>()?;
             let mut options = settings.overrides.serialized_options()?;
             options.extend(settings.region_overrides.serialized_options()?);
@@ -292,7 +297,7 @@ fn cover_thumbnails(
     archive: &mut ProjectArchive<'_>,
     thumbnails: &mut Vec<Metadata>,
 ) -> Result<(), SliceError> {
-    let path = PackagePath::entry(b"_rels/.rels")?;
+    let path = PackagePath::entry(b"_rels/.rels");
     if archive.locate(&path).is_none() {
         return Ok(());
     }

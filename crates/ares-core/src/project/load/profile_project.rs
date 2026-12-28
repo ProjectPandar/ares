@@ -21,9 +21,7 @@ pub(super) fn prefetch_root(
     archive: &mut ProjectArchive<'_>,
 ) -> Result<PrefetchedRoot, SliceError> {
     let root = PackagePath::root();
-    let Ok(rels_bytes) = root
-        .resolve(ROOT_RELATIONSHIPS_PATH)
-        .and_then(|path| archive.read(&path))
+    let Ok(rels_bytes) = archive.read(&PackagePath::entry(ROOT_RELATIONSHIPS_PATH.as_bytes()))
     else {
         return Ok((None, None));
     };

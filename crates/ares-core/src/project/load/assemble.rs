@@ -63,7 +63,7 @@ pub(super) fn project_domain(
     let mut builders = BTreeMap::<ObjectIdentity, ObjectBuilder>::new();
     let mut order = Vec::new();
     for item in &root.document.build.items {
-        let target_path = graph.component_target(root, item.path.as_deref())?;
+        let target_path = graph.component_target(root, item.path.as_deref());
         let (_, source_object) = graph.object(&target_path, item.object_id)?;
         let identity = (target_path.clone(), item.object_id);
         let instance_id = builders

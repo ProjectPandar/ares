@@ -184,11 +184,22 @@ pub(super) fn open_3mf_failure(
     (bytes, legacy_model_read): (&[u8], bool),
 ) -> CliFailure {
     match error {
-        SliceError::ModelRead(_) if !legacy_model_read => CliFailure::invalid_model_input(
-            first,
-            #[cfg(target_os = "linux")]
-            path,
-        ),
+        SliceError::ModelRead(inner) if !legacy_model_read => {
+            if matches!(inner.as_ref(), SliceError::EmptyInput) {
+                CliFailure::invalid_model_input_detail(
+                    first,
+                    #[cfg(target_os = "linux")]
+                    path,
+                    "The supplied file couldn't be read because it's empty.".to_owned(),
+                )
+            } else {
+                CliFailure::invalid_model_input(
+                    first,
+                    #[cfg(target_os = "linux")]
+                    path,
+                )
+            }
+        }
         SliceError::EmbeddedPresetIni(detail) => CliFailure::invalid_model_input_detail(
             first,
             #[cfg(target_os = "linux")]

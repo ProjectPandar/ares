@@ -15,10 +15,9 @@ pub(crate) fn is_saved_project(input: &[u8], filename: &str) -> bool {
     }
     crate::project::is_bbl_family_3mf_input(input)
         || ProjectArchive::open(input, ArchiveLimits::PROJECT).is_ok_and(|archive| {
-            archive.paths().any(|path| {
-                path.as_str()
-                    .eq_ignore_ascii_case("Metadata/model_settings.config")
-            })
+            !archive
+                .matching_entries("Metadata/model_settings.config")
+                .is_empty()
         })
 }
 

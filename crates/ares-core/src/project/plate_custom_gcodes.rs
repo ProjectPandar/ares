@@ -45,11 +45,14 @@ pub(crate) fn load(
     let mut plates = BTreeMap::new();
     let mut loaded = false;
     for path in archive.matching_entries(CUSTOM_GCODE_PER_PRINT_Z_FILE) {
+        if archive.declared_size(path) == 0 {
+            continue;
+        }
         let Ok(bytes) = archive.read_index(path) else {
             continue;
         };
         if bytes.is_empty() {
-            continue;
+            return Err(invalid("unexpected end of input"));
         }
         loaded = true;
         plates.clear();

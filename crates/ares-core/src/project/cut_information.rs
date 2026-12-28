@@ -96,12 +96,12 @@ pub(super) fn load(
 ) -> Result<(), SliceError> {
     let mut ordinals = BTreeSet::<i32>::new();
     for path in archive.matching_entries(PATH) {
+        if archive.declared_size(path) == 0 {
+            continue;
+        }
         let Ok(bytes) = archive.read_index(path) else {
             continue;
         };
-        if bytes.is_empty() {
-            continue;
-        }
         let document = parse(&bytes).map_err(invalid)?;
         let root = document.child(b"objects").map_err(invalid)?;
         let mut members = Vec::new();

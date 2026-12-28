@@ -7,8 +7,6 @@ use super::PackagePath;
 
 pub(crate) const MODEL_RELATIONSHIP_TYPE: &str =
     "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel";
-pub(crate) const THUMBNAIL_RELATIONSHIP_TYPE: &str =
-    "http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail";
 pub(crate) const COVER_THUMBNAIL_MIDDLE_RELATIONSHIP_TYPE: &str =
     "http://schemas.bambulab.com/package/2021/cover-thumbnail-middle";
 pub(crate) const COVER_THUMBNAIL_SMALL_RELATIONSHIP_TYPE: &str =
@@ -59,7 +57,7 @@ impl Relationships {
                 owner.as_str()
             ))
         })?;
-        PackagePath::entry(relationship.target.as_bytes())
+        Ok(PackagePath::entry(relationship.target.as_bytes()))
     }
 }
 

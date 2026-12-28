@@ -1,6 +1,6 @@
 use super::super::{
     PackagePath, ProjectArchive,
-    xml::{JsonRole, XmlRole, deserialize_json, deserialize_xml},
+    xml::{XmlRole, deserialize_xml},
 };
 use crate::SliceError;
 
@@ -8,16 +8,16 @@ pub(in crate::project) fn read_optional(
     archive: &mut ProjectArchive<'_>,
     path: &str,
 ) -> Result<Option<Vec<u8>>, SliceError> {
-    let path = PackagePath::entry(path.as_bytes())?;
-    if archive.locate(&path).is_some() {
-        archive.read(&path).map(Some)
-    } else {
-        Ok(None)
+    for index in archive.matching_entries(path) {
+        if let Ok(bytes) = archive.read_index(index) {
+            return Ok(Some(bytes));
+        }
     }
+    Ok(None)
 }
 
 pub(super) fn read(archive: &mut ProjectArchive<'_>, path: &str) -> Result<Vec<u8>, SliceError> {
-    archive.read(&PackagePath::entry(path.as_bytes())?)
+    archive.read(&PackagePath::entry(path.as_bytes()))
 }
 
 pub(super) fn read_xml<T: serde::de::DeserializeOwned>(
@@ -26,12 +26,4 @@ pub(super) fn read_xml<T: serde::de::DeserializeOwned>(
     role: XmlRole,
 ) -> Result<T, SliceError> {
     deserialize_xml(&read(archive, path)?, role)
-}
-
-pub(super) fn read_json<T: serde::de::DeserializeOwned>(
-    archive: &mut ProjectArchive<'_>,
-    path: &str,
-    role: JsonRole,
-) -> Result<T, SliceError> {
-    deserialize_json(&read(archive, path)?, role)
 }
