@@ -50,13 +50,14 @@ fn priming(gcode: &str) -> Vec<&str> {
     lines
         .find(|line| *line == "; CP PRIMING START")
         .expect("priming start");
-    let mut block = vec!["; CP PRIMING START"];
+    let mut block = Vec::new();
     for line in lines.by_ref() {
         if line == "; CP PRIMING END" {
-            block.push(line);
             break;
         }
-        block.push(line);
+        if line.starts_with("G1 ") {
+            block.push(line);
+        }
     }
     block
 }
