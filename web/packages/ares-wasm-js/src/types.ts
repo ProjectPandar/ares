@@ -312,3 +312,28 @@ export interface ProfileSliceOptions {
    */
   placement?: "none" | "center";
 }
+
+/** A picked Measure feature's display label and world-space geometry. */
+export interface MeasureFeatureView {
+  type: number;
+  sourceType: number;
+  label: string;
+  p1: [number, number, number] | null;
+  p2: [number, number, number] | null;
+  normal: [number, number, number] | null;
+  radius: number | null;
+}
+
+export interface MeasureRow {
+  label: string;
+  value: string;
+}
+
+/** The Measure tool window's selection and distance/angle table. */
+export interface MeasureState {
+  selection: [MeasureFeatureView | null, MeasureFeatureView | null];
+  rows: MeasureRow[];
+  canSetXyzDistance: boolean;
+  useInches: boolean;
+  units: string;
+}

@@ -12,8 +12,10 @@ import { filamentNames } from "../sidebar/options";
 import { ArrangeButton, ArrangePopup } from "./ArrangeMenu";
 import { ColorPaintingPanel } from "./ColorPaintingPanel";
 import { CutPanel } from "./CutPanel";
+import { MeasureTool } from "./measure/MeasureTool";
 import { type LayerHeightControls, LayerHeightPopup } from "./LayerHeightPopup";
 import type { GizmoMode } from "./gizmos";
+import type { Viewport } from "./Viewport";
 
 /** `GLGizmosManager::init` (GLGizmosManager.cpp:243-260): the selectable gizmos' names, keys and icons. */
 const GIZMOS: [name: string, key: string, icon: string][] = [
@@ -42,6 +44,7 @@ const MODES: Record<string, GizmoMode> = {
   Cut: "cut",
   "Lay on Face": "flatten",
   "Color Painting": "mmuSegmentation",
+  Measure: "measure",
 };
 
 function Item({
@@ -92,11 +95,13 @@ function Bar({ name, children }: { name: string; children: ReactNode }) {
  */
 export function PlaterToolbar({
   gizmo,
+  viewport,
   onGizmo,
   brushWidth,
   layerHeightControls,
 }: {
   gizmo: GizmoMode | null;
+  viewport: Viewport | null;
   brushWidth: RefObject<number>;
   layerHeightControls: LayerHeightControls;
   onGizmo: (mode: GizmoMode | null) => void;
@@ -226,6 +231,7 @@ export function PlaterToolbar({
           {gizmos.map(([name, key, file]) => {
             const mode = MODES[name];
             const transform = mode === "move" || mode === "rotate" || mode === "scale";
+            const measure = mode === "measure";
             // GLGizmoMove3D / Rotate3D / Scale3D::on_get_name without a selection.
             const title =
               transform && index < 0 ? `${name}:\nPlease select at least one object. [${key}]` : `${name} [${key}]`;
@@ -238,7 +244,10 @@ export function PlaterToolbar({
                 title={title}
                 icon={file}
                 themePair={themePair}
-                enabled={!!mode && index >= 0 && (transform || (mode === "cut" ? canCut : canFlatten))}
+                enabled={
+                  !!mode &&
+                  (measure ? scene !== null : index >= 0 && (transform || (mode === "cut" ? canCut : canFlatten)))
+                }
                 pressed={gizmo === mode && !!mode}
                 onClick={() => onGizmo(gizmo === mode ? null : mode)}
               />
@@ -254,6 +263,7 @@ export function PlaterToolbar({
       {gizmo === "mmuSegmentation" && index >= 0 && (
         <ColorPaintingPanel key={scene!.objects[index].id} object={scene!.objects[index]} />
       )}
+      {gizmo === "measure" && scene && <MeasureTool viewport={viewport} onClose={() => onGizmo(null)} />}
       {gizmo === "cut" && cut && (
         <CutPanel
           key={`${scene!.objects[cut.object].id}:${cut.instance}`}

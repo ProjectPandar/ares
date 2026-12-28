@@ -360,6 +360,19 @@ export type WorkerRequest =
   | { id: number; kind: "platerTakeSnapshot"; sessionId: number; snapshotId: number }
   | { id: number; kind: "platerLoadSnapshot"; sessionId: number; snapshotId: number }
   | { id: number; kind: "platerDropSnapshots"; sessionId: number; snapshotIds: number[] }
+  | { id: number; kind: "platerMeasureOpen" | "platerMeasureClose" | "platerMeasureState"; sessionId: number }
+  | { id: number; kind: "platerMeasureSetInches"; sessionId: number; useInches: boolean }
+  | {
+      id: number;
+      kind: "platerMeasurePick" | "platerMeasureHover";
+      sessionId: number;
+      target: [number, number, number];
+      face: number;
+      point: [number, number, number];
+      pointSelection?: boolean;
+    }
+  | { id: number; kind: "platerMeasureReset"; sessionId: number; which: number }
+  | { id: number; kind: "platerMeasureEscape"; sessionId: number }
   | { id: number; kind: "platerFree"; sessionId: number }
   | { id: number; kind: "filamentTypeDisplay"; config: string; slot: number }
   | { id: number; kind: "decodeConfigValues"; entries: [string, string][] }

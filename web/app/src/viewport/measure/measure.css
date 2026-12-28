@@ -1,0 +1,74 @@
+/* GLGizmoMeasure's window sits at the canvas's right, below the toolbar. */
+.popup.measure-panel {
+  --width: 360px;
+  left: auto;
+  right: 18px;
+  transform: none;
+  width: 360px;
+
+  & .dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  & .measure-units {
+    display: flex;
+    gap: 4px;
+  }
+  & .measure-selection {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 5px 0;
+  }
+  & .measure-selection-label {
+    min-width: 78px;
+  }
+  & .measure-first .measure-selection-label {
+    color: #3fbfbf;
+  }
+  & .measure-second .measure-selection-label {
+    color: #bf3fbf;
+  }
+  & .measure-selection-value {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  & .measure-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 8px;
+  }
+  & .measure-table th,
+  & .measure-table td {
+    padding: 3px 5px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+  & .measure-table th {
+    font-weight: 600;
+  }
+  & .measure-table td:last-child {
+    width: 1px;
+    white-space: nowrap;
+  }
+  & .measure-busy {
+    margin-top: 8px;
+    color: var(--text-muted);
+  }
+  & .measure-error {
+    margin-top: 8px;
+    color: var(--error);
+  }
+  & .measure-hint {
+    margin: 8px 0;
+    color: var(--text-muted);
+    font-size: 0.9em;
+  }
+  & .measure-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 8px;
+  }
+}

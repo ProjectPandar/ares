@@ -22,6 +22,7 @@ mod extruder_switch;
 mod import;
 mod layer_height;
 mod layout;
+mod measure;
 mod paint;
 pub use extruder_switch::process_extruder_switch;
 mod nozzle_count;

@@ -22,6 +22,8 @@ import type {
   ProfileSelection,
   ProfileSliceOptions,
   ProjectPresetSelection,
+  MeasureFeatureView,
+  MeasureState,
   Scene,
   SlicingStatus,
 } from "./types.js";
@@ -362,5 +364,72 @@ export class PlaterSession extends PlaterNozzleCountMethods {
   /** Changes one filament cell; an object choice clears all of its volume overrides. */
   setFilamentCell(target: FilamentTarget, slot: number, count: number): Promise<PlaterLayout> {
     return this.edit({ op: "setFilamentCell", target, slot, count });
+  }
+  /** Opens the Measure tool: clears selections and previously cached volume partitions. */
+  async measureOpen(): Promise<MeasureState> {
+    return (await this.request({ kind: "platerMeasureOpen", sessionId: this.sessionId })) as MeasureState;
+  }
+
+  /** Closes the Measure tool and frees its cached partitions. */
+  async measureClose(): Promise<void> {
+    await this.request({ kind: "platerMeasureClose", sessionId: this.sessionId });
+  }
+
+  async measureState(): Promise<MeasureState> {
+    return (await this.request({ kind: "platerMeasureState", sessionId: this.sessionId })) as MeasureState;
+  }
+
+  async measureSetInches(useInches: boolean): Promise<MeasureState> {
+    return (await this.request({
+      kind: "platerMeasureSetInches",
+      sessionId: this.sessionId,
+      useInches,
+    })) as MeasureState;
+  }
+
+  /** Picks a mesh face at a world point; `pointSelection` selects the closest point on the feature. */
+  async measurePick(
+    target: [number, number, number],
+    face: number,
+    point: [number, number, number],
+    pointSelection = false,
+  ): Promise<MeasureState> {
+    return (await this.request({
+      kind: "platerMeasurePick",
+      sessionId: this.sessionId,
+      target,
+      face,
+      point,
+      pointSelection,
+    })) as MeasureState;
+  }
+
+  async measureHover(
+    target: [number, number, number],
+    face: number,
+    point: [number, number, number],
+  ): Promise<MeasureFeatureView | null> {
+    return (await this.request({
+      kind: "platerMeasureHover",
+      sessionId: this.sessionId,
+      target,
+      face,
+      point,
+    })) as MeasureFeatureView | null;
+  }
+
+  async measureReset(which: 0 | 1 | 2): Promise<MeasureState> {
+    return (await this.request({
+      kind: "platerMeasureReset",
+      sessionId: this.sessionId,
+      which,
+    })) as MeasureState;
+  }
+
+  async measureEscape(): Promise<{ handled: boolean; state: MeasureState }> {
+    return (await this.request({
+      kind: "platerMeasureEscape",
+      sessionId: this.sessionId,
+    })) as { handled: boolean; state: MeasureState };
   }
 }

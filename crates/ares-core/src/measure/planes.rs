@@ -2,12 +2,13 @@ use super::features;
 use super::topology::{self, Topology};
 use super::types::{SurfaceFeature, Vec3};
 use crate::{Point3d, Transform3d};
+use std::borrow::Cow;
 
 const UNVISITED: u32 = u32::MAX;
 
 pub struct Measuring<'a> {
-    pub(super) vertices: &'a [Point3d],
-    pub(super) triangles: &'a [[u32; 3]],
+    pub(super) vertices: Cow<'a, [Point3d]>,
+    pub(super) triangles: Cow<'a, [[u32; 3]]>,
     pub(super) face_to_plane: Vec<u32>,
     pub(super) plane_normals: Vec<[f32; 3]>,
     pub(super) facet_data: Vec<u32>,
@@ -20,22 +21,22 @@ pub struct Measuring<'a> {
 
 impl<'a> Measuring<'a> {
     pub fn new(vertices: &'a [Point3d], triangles: &'a [[u32; 3]]) -> Self {
-        Self::from_parts(vertices, triangles)
+        Self::from_parts(Cow::Borrowed(vertices), Cow::Borrowed(triangles))
     }
 
-    fn from_parts(vertices: &'a [Point3d], triangles: &'a [[u32; 3]]) -> Self {
+    fn from_parts(vertices: Cow<'a, [Point3d]>, triangles: Cow<'a, [[u32; 3]]>) -> Self {
         let num_facets = triangles.len();
         let mut face_to_plane = vec![UNVISITED; num_facets];
         let normals: Vec<[f32; 3]> = triangles
             .iter()
             .map(|&tri| {
-                let a = vertex_f32(vertices, tri[0]);
-                let b = vertex_f32(vertices, tri[1]);
-                let c = vertex_f32(vertices, tri[2]);
+                let a = vertex_f32(&vertices, tri[0]);
+                let b = vertex_f32(&vertices, tri[1]);
+                let c = vertex_f32(&vertices, tri[2]);
                 crate::geometry::mesh_normals::face_normal(a, b, c)
             })
             .collect();
-        let neighbors = topology::build_face_neighbors(vertices.len(), triangles);
+        let neighbors = topology::build_face_neighbors(vertices.len(), &triangles);
         let mut plane_normals: Vec<[f32; 3]> = Vec::with_capacity(num_facets / 5);
         let mut facet_data: Vec<u32> = Vec::with_capacity(num_facets);
         let mut facet_offsets: Vec<u32> = Vec::with_capacity(num_facets / 5 + 1);
@@ -75,8 +76,8 @@ impl<'a> Measuring<'a> {
             })
             .sum();
         let topo = Topology {
-            vertices,
-            triangles,
+            vertices: &vertices,
+            triangles: &triangles,
             neighbors,
         };
         let num_planes = plane_normals.len();
@@ -114,11 +115,15 @@ impl<'a> Measuring<'a> {
         }
     }
 
-    pub fn vertices(&self) -> &'a [Point3d] {
-        self.vertices
+    pub fn new_owned(vertices: Vec<Point3d>, triangles: Vec<[u32; 3]>) -> Measuring<'static> {
+        Measuring::from_parts(Cow::Owned(vertices), Cow::Owned(triangles))
     }
-    pub fn triangles(&self) -> &'a [[u32; 3]] {
-        self.triangles
+
+    pub fn vertices(&self) -> &[Point3d] {
+        &self.vertices
+    }
+    pub fn triangles(&self) -> &[[u32; 3]] {
+        &self.triangles
     }
 
     pub fn get_num_of_planes(&self) -> i32 {

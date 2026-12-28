@@ -4,7 +4,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { buildPlates, type PlateMaterials, recolorPlates } from "./bed";
 import type { BedShape } from "./bedShape";
 import { rotateOnSphere, selectView, type ViewPreset, zoomToBox, type ZoomTarget } from "./camera";
-import { disposeGeometries } from "./dispose";
+import { disposeGeometries, disposeTree } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
 import { SelectionState } from "./selectionState";
@@ -65,6 +65,7 @@ export class Viewport {
   /** Where one instance can be edited. */
   #edit?: EditHandlers;
   readonly #gizmos: Gizmos;
+  #measureOverlay: THREE.Object3D | null = null;
   readonly painted = new PaintedVolumes(() => this.setSelected(this.#selection.object));
   /** Mesh data of the drawn scene. */
   #positions: Float32Array | null = null;
@@ -186,6 +187,43 @@ export class Viewport {
     }
     this.#models.updateMatrixWorld(true);
     this.setSelected(this.#selection.object);
+  }
+
+  /** A Measure-tool hit: object/instance/volume indices, face index and world point. */
+  measureHit(
+    clientX: number,
+    clientY: number,
+  ): { target: [number, number, number]; face: number; point: [number, number, number] } | null {
+    const rect = this.#renderer.domElement.getBoundingClientRect();
+    const pointer = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(pointer, this.#camera);
+    const hit = raycaster.intersectObject(this.#models, true)[0];
+    const ref = hit?.object.parent?.userData.ref as InstanceRef | undefined;
+    const volume = hit?.object.userData.volumeIndex as number | undefined;
+    if (!hit || hit.faceIndex == null || !ref || volume === undefined) return null;
+    return {
+      target: [ref.object, ref.instance, volume],
+      face: hit.faceIndex,
+      point: [hit.point.x, hit.point.y, hit.point.z],
+    };
+  }
+
+  setMeasureBusy(busy: boolean) {
+    this.container.style.cursor = busy ? "progress" : "";
+  }
+
+  setMeasureOverlay(root: THREE.Object3D | null) {
+    if (this.#measureOverlay) {
+      this.#scene.remove(this.#measureOverlay);
+      disposeTree(this.#measureOverlay);
+    }
+    this.#measureOverlay = root;
+    if (root) this.#scene.add(root);
+    this.render();
   }
 
   /** The open gizmo on the selected object's first instance, while instances can be edited. */

@@ -15,7 +15,7 @@ pub mod types;
 
 pub use assembly::get_assembly_action;
 pub use distance::{can_set_xyz_distance, get_measurement};
-pub use ops::{Quaternion, Vec2};
+pub use ops::{Quaternion, Vec2, get_orthogonal};
 pub use planes::Measuring;
 pub use types::{
     AngleAndEdges, AssemblyAction, DistAndPoints, MeasurementResult, SurfaceFeature,

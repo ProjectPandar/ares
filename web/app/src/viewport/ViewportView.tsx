@@ -54,7 +54,14 @@ function currentPlateScene(scene: Scene, index: number): Scene {
 }
 
 /** GLGizmosManager's gizmo keys (GLGizmoMove3D, Rotate3D, Scale3D::on_init). */
-const GIZMO_KEYS: Record<string, GizmoMode> = { m: "move", r: "rotate", s: "scale", f: "flatten", c: "cut" };
+const GIZMO_KEYS: Record<string, GizmoMode> = {
+  m: "move",
+  r: "rotate",
+  s: "scale",
+  f: "flatten",
+  c: "cut",
+  u: "measure",
+};
 
 export function ViewportView({
   scene,
@@ -105,7 +112,7 @@ export function ViewportView({
   const plater = useApp((state) => state.plater);
   // GLCanvas3D::deselect_all closes the open gizmo (GLCanvas3D.cpp:3063-3071), and so does switching
   // to Preview (gizmos.reset_all_states, Plater.cpp:12789-12793).
-  if (gizmo && (selected === null || !shown)) setGizmo(null);
+  if (gizmo && ((selected === null && gizmo !== "measure") || !shown)) setGizmo(null);
   // A new scene or slice result resets the camera to the plate view; plater edits keep the
   // session's settings and the camera.
   const frame = plater ? scene?.settings : scene;
@@ -187,8 +194,10 @@ export function ViewportView({
       if (!cmdDown(event) && mode) {
         const state = useApp.getState();
         const available =
-          state.selectedObject !== null &&
-          (mode !== "cut" || cutAvailability(state.scene, state.selectedObject, state.filamentSelection));
+          mode === "measure"
+            ? !!state.scene?.objects.length
+            : state.selectedObject !== null &&
+              (mode !== "cut" || cutAvailability(state.scene, state.selectedObject, state.filamentSelection));
         if (available) setGizmo((open) => (open === mode ? null : mode));
         return;
       }
@@ -273,7 +282,10 @@ export function ViewportView({
       const id = useApp.getState().scene?.objects[object]?.id;
       if (id !== undefined && useApp.getState().selectedObject !== id) selectObject(id);
     };
-    viewport.setEditHandlers(editable && plater ? instanceEditHandlers(select) : undefined, gizmo);
+    viewport.setEditHandlers(
+      editable && plater && gizmo !== "measure" ? instanceEditHandlers(select) : undefined,
+      gizmo,
+    );
   }, [viewport, editable, plater, gizmo]);
   useEffect(() => {
     gizmoOpen.current = gizmo !== null;
@@ -352,6 +364,7 @@ export function ViewportView({
       {editable && plater && (
         <PlaterToolbar
           gizmo={gizmo}
+          viewport={viewport}
           onGizmo={setGizmo}
           brushWidth={brushWidth}
           layerHeightControls={layerHeightControls}

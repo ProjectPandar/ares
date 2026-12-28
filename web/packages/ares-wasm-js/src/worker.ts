@@ -145,6 +145,14 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       const result: SliceResult = {
         gcode: owned(await slice_stl(request.input, request.options)),
         toolpaths: null,
+        gcodeCheckResult: {
+          errorCode: 0,
+          printAreaErrorInfos: {},
+          printHeightErrorInfos: {},
+          toolpathOutside: false,
+          toolHeightOutside: false,
+          filamentPrintableConflict: [],
+        },
         warnings: [],
       };
       return [result, [result.gcode.buffer]];
@@ -336,6 +344,42 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "platerPlateSpiralMode":
     case "platerSetPlateSpiralMode":
       return handleSpiralVase(request, sessions, dropPlateViewer);
+    case "platerMeasureOpen":
+      return [JSON.parse(session(request.sessionId).measureOpen()), []];
+    case "platerMeasureClose":
+      session(request.sessionId).measureClose();
+      return [undefined, []];
+    case "platerMeasureState":
+      return [JSON.parse(session(request.sessionId).measureState()), []];
+    case "platerMeasureSetInches":
+      return [JSON.parse(session(request.sessionId).measureSetInches(request.useInches)), []];
+    case "platerMeasurePick":
+      return [
+        JSON.parse(
+          session(request.sessionId).measurePick(
+            Uint32Array.from(request.target),
+            request.face,
+            Float64Array.from(request.point),
+            request.pointSelection ?? false,
+          ),
+        ),
+        [],
+      ];
+    case "platerMeasureHover":
+      return [
+        JSON.parse(
+          session(request.sessionId).measureHover(
+            Uint32Array.from(request.target),
+            request.face,
+            Float64Array.from(request.point),
+          ),
+        ),
+        [],
+      ];
+    case "platerMeasureReset":
+      return [JSON.parse(session(request.sessionId).measureReset(request.which)), []];
+    case "platerMeasureEscape":
+      return [JSON.parse(session(request.sessionId).measureEscape()), []];
     case "platerFree":
       dropPlateViewers(request.sessionId);
       freeSnapshots(request.sessionId);
