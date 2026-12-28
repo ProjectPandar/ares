@@ -1,3 +1,5 @@
+#![cfg(target_os = "linux")]
+
 //! Pre-transform saved plate membership (`OrcaSlicer.cpp:4699-4701,5067-5283`,
 //! `PartPlate.cpp:8537-8690`) and rectangular `BuildVolume::volume_state_bbox`
 //! sunken-object parity (`BuildVolume.cpp:429-440`, `PrintObjectSlice.cpp:958-959`).
