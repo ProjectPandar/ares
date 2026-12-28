@@ -1,6 +1,5 @@
 use super::super::lexer::Token;
 use super::super::value::{Config, Value};
-use super::ParsePath;
 use super::arithmetic::{Arithmetic, arithmetic};
 use super::comparison;
 use super::deferred::{self, Operand};
@@ -16,7 +15,6 @@ pub(super) struct Parser<'a> {
     offsets: Vec<usize>,
     pub(super) index: usize,
     config: &'a Config,
-    path: ParsePath,
     filament: usize,
     /// Byte offset of the identifier whose resolution failed, captured at
     /// the unknown-variable throw site for the caret report.
@@ -323,7 +321,6 @@ impl<'a> Parser<'a> {
         tokens: Vec<Token>,
         offsets: Vec<usize>,
         config: &'a Config,
-        path: ParsePath,
         filament: usize,
     ) -> Self {
         Self {
@@ -331,7 +328,6 @@ impl<'a> Parser<'a> {
             offsets,
             index: 0,
             config,
-            path,
             filament,
             unknown_offset: None,
             scalar_failure: None,
