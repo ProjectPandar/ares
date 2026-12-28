@@ -40,8 +40,26 @@ mod point_vector_wire_whitespace;
 pub(crate) mod project_preset_support;
 #[path = "load_settings_cli/project_presets_saved_export.rs"]
 mod project_presets_saved_export;
+#[path = "load_settings_cli/raft_support_precision.rs"]
+mod raft_support_precision;
 #[path = "load_settings_cli/scalar_string.rs"]
 mod scalar_string;
+#[path = "load_settings_cli/spiral_bottom_surfaces.rs"]
+mod spiral_bottom_surfaces;
+#[path = "load_settings_cli/spiral_enable_condition.rs"]
+mod spiral_enable_condition;
+#[path = "load_settings_cli/spiral_gcode_comments.rs"]
+mod spiral_gcode_comments;
+#[path = "load_settings_cli/spiral_high_precision.rs"]
+mod spiral_high_precision;
+#[path = "load_settings_cli/spiral_layer_z_feedrate.rs"]
+mod spiral_layer_z_feedrate;
+#[path = "load_settings_cli/spiral_smooth_flow.rs"]
+mod spiral_smooth_flow;
+#[path = "load_settings_cli/spiral_witness.rs"]
+mod spiral_witness;
+#[path = "load_settings_cli/support_path_extrusion.rs"]
+mod support_path_extrusion;
 #[path = "load_settings_cli/vendor_duplicate_keys.rs"]
 mod vendor_duplicate_keys;
 #[path = "load_settings_cli/vendor_filament_id_admission.rs"]

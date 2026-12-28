@@ -40,7 +40,6 @@ pub(super) fn schedule(
                     object_index,
                     object_layer: None,
                     support_layer: None,
-                    raft_layer: None,
                     belt_prologue: Some(index),
                 },
             ));

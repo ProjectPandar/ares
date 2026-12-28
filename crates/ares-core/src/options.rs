@@ -13,6 +13,7 @@ pub(crate) use config_export::{
 };
 pub(crate) use typed_legacy::{LegacyAction, find_explicit_rule, is_obsolete_input};
 mod config_types;
+pub(crate) mod default_tolerance;
 mod gcode_fields;
 mod gcode_options;
 #[rustfmt::skip]

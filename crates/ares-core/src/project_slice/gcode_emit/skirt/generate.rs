@@ -7,7 +7,6 @@ impl SkirtPlan {
         support: &[Vec<crate::project_slice::support_material::InstalledSupportLayer>],
         brim: &[Option<super::super::brim::BrimPlan>],
         tower_corners: &[Point],
-        raft: Option<&super::super::layers::RaftSchedule>,
     ) -> Result<Option<Self>, SliceError> {
         if traversal
             .resolved
@@ -41,7 +40,6 @@ impl SkirtPlan {
             support,
             brim,
             generate_skirt.then_some(layer_limit),
-            raft,
         );
         let instance_keys = items.iter().map(|(key, _)| *key).collect::<Vec<_>>();
         let mut hulls = items

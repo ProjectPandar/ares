@@ -64,6 +64,7 @@ pub(super) fn emit_subpath(
                         | ExtrusionRole::Perimeter
                         | ExtrusionRole::OverhangPerimeter
                 ),
+                is_support: false,
                 end_clip,
                 fitting: &path.polyline.fitting,
                 slope,

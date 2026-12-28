@@ -1,4 +1,3 @@
-use super::layers::RaftSchedule;
 use crate::{
     ExtrusionRole, SliceError, SlicerContext,
     plugin::{HookEdit, HookInput, PluginError, SlicingPipelineStep},
@@ -27,11 +26,10 @@ pub struct SimplifiedExtrusions<'a> {
     nominal: &'a [PlannedLayer],
     ordered: &'a [OrderedExtrusionLayer],
     support: &'a [InstalledSupportLayer],
-    raft: Option<&'a RaftSchedule>,
 }
 
 pub struct SimplifiedLayer<'a> {
-    /// Nominal layer ID, or the plan index for separately materialized raft layers.
+    /// Nominal layer ID.
     pub id: usize,
     pub print_z: f64,
     paths: LayerPaths<'a>,
@@ -79,7 +77,7 @@ impl SimplifiedExtrusions<'_> {
             })
     }
 
-    /// Installed object support, including any raft installed with support.
+    /// Installed object support, including its raft.
     pub fn support_layers(&self) -> impl Iterator<Item = SimplifiedLayer<'_>> + '_ {
         self.support
             .iter()
@@ -89,21 +87,6 @@ impl SimplifiedExtrusions<'_> {
                 print_z: layer.print_z,
                 paths: LayerPaths::Support(layer),
             })
-    }
-
-    /// Separately materialized raft layers, when not already installed with support.
-    pub fn raft_layers(&self) -> impl Iterator<Item = SimplifiedLayer<'_>> + '_ {
-        self.raft.into_iter().flat_map(|raft| {
-            raft.plans[self.object]
-                .iter()
-                .zip(&raft.layers[self.object])
-                .enumerate()
-                .map(|(id, (plan, paths))| SimplifiedLayer {
-                    id,
-                    print_z: plan.z.print_z,
-                    paths: LayerPaths::Ordered(paths),
-                })
-        })
     }
 }
 
@@ -223,7 +206,6 @@ fn materialized_path(path: &ExtrusionPath) -> SimplifiedPath<'_> {
 pub(super) fn observe(
     traversal: &PreparedPostClassicTraversal,
     prepared: &PreparedPostIslandPrintOrder,
-    raft: Option<&RaftSchedule>,
     context: &mut SlicerContext<'_>,
 ) -> Result<(), SliceError> {
     let step = SlicingPipelineStep::SimplifyPath;
@@ -239,7 +221,6 @@ pub(super) fn observe(
                 nominal: traversal.objects[object].physical_layers(),
                 ordered,
                 support: &prepared.support_layers[object],
-                raft,
             });
             match hook.run(input, options)? {
                 HookEdit::Unchanged => Ok(()),

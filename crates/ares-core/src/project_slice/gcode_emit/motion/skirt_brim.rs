@@ -57,6 +57,7 @@ pub(in crate::project_slice::gcode_emit) fn emit_brim_loop(
                 height: flow.height,
                 feature: "Brim",
                 is_perimeter: false,
+                is_support: false,
                 // Already clipped in the plate frame above.
                 end_clip: 0.0,
                 fitting: &[],
@@ -90,6 +91,7 @@ pub(in crate::project_slice::gcode_emit) fn emit_brim_loop(
             height: flow.height,
             feature: "Brim",
             is_perimeter: false,
+            is_support: false,
             end_clip: state.current_seam_gap_mm(),
             fitting: &[],
             slope: None,
@@ -131,6 +133,7 @@ pub(in crate::project_slice::gcode_emit) fn emit_belt_brim(
                     height: path.height,
                     feature: "Brim",
                     is_perimeter: false,
+                    is_support: false,
                     end_clip: 0.0,
                     fitting: &[],
                     slope: None,
@@ -179,6 +182,7 @@ pub(in crate::project_slice::gcode_emit) fn emit_skirt_loop(
                 height: flow.height,
                 feature: "Skirt",
                 is_perimeter: false,
+                is_support: false,
                 // `GCode::extrude_loop` clips every loop by the seam gap
                 // (`GCode.cpp:5778-5790`) on the plate-frame polyline; the
                 // skirt caller pre-clips in that frame, so `path::emit` must

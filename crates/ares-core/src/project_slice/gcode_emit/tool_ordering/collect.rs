@@ -2,8 +2,7 @@
 
 use super::LayerTools;
 use crate::project_slice::{
-    extrusion_islands::fill_role,
-    island_print_order::{IslandPrintEntity, OrderedExtrusionLayer},
+    island_print_order::OrderedExtrusionLayer,
     perimeters::classic::traversal::PreparedPostClassicTraversal,
 };
 use crate::{ExtrusionRole, ObjectOptions};
@@ -225,24 +224,6 @@ fn next_support_extruder(
         }
     }
     next
-}
-
-pub(super) fn raft_roles(
-    layer: &OrderedExtrusionLayer,
-) -> impl Iterator<Item = ExtrusionRole> + '_ {
-    layer
-        .islands
-        .iter()
-        .flat_map(|island| island.entities.iter())
-        .map(|entity| match entity {
-            IslandPrintEntity::Fill(entity) => fill_role(entity),
-            IslandPrintEntity::FillCollection(collection) => {
-                crate::project_slice::extrusion_islands::fill_collection_usage(collection).role
-            }
-            IslandPrintEntity::Perimeter(_) | IslandPrintEntity::Thin(_) => {
-                unreachable!("raft adapter materializes support fill paths")
-            }
-        })
 }
 
 /// `Print::extruders(false)` candidate set, without custom G-code tools.

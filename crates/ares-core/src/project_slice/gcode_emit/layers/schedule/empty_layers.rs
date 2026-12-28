@@ -1,5 +1,5 @@
 //! `GCode.cpp:2386–2467`: empty first layers and gaps between extrusions.
-use super::{LayerToPrint, raft_schedule};
+use super::LayerToPrint;
 use crate::project_slice::{
     belt::brim::BeltBrimPlan,
     gcode_emit::{empty_print_error, tool_ordering::ToolOrdering},
@@ -13,7 +13,6 @@ type LayerExtrusions<'a> = (
     &'a [Vec<OrderedExtrusionLayer>],
     &'a [Vec<InstalledSupportLayer>],
     &'a [Option<BeltBrimPlan>],
-    Option<&'a raft_schedule::RaftSchedule>,
 );
 
 // Print.cpp:3614–3625 checks ordinary print-wide tools before collecting object errors.
@@ -43,7 +42,6 @@ pub(super) fn check_first_layers(
     traversal: &PreparedPostClassicTraversal,
     objects: &[Vec<OrderedExtrusionLayer>],
     support: &[Vec<InstalledSupportLayer>],
-    raft: Option<&raft_schedule::RaftSchedule>,
 ) -> Result<(), crate::SliceError> {
     let belt_printer = traversal
         .resolved
@@ -69,13 +67,7 @@ pub(super) fn check_first_layers(
         let support_extrusions = first
             .support_layer
             .is_some_and(|layer| !support[object_index][layer].support_fills.is_empty());
-        let raft_extrusions = first.raft_layer.is_some_and(|layer| {
-            raft.expect("raft entry retains its adapter").layers[object_index][layer]
-                .islands
-                .iter()
-                .any(|island| !island.entities.is_empty())
-        });
-        if !object_extrusions && !support_extrusions && !raft_extrusions {
+        if !object_extrusions && !support_extrusions {
             let (resolved, _) = traversal.print_object_config(object_index);
             let object = &traversal.project.objects()[resolved.source_object_index];
             empty_first_layers.push(object.name().to_owned());
@@ -105,8 +97,8 @@ pub(super) fn first_layer_error(
 pub(super) fn collect(
     merged: &[(f64, LayerToPrint)],
     traversal: &PreparedPostClassicTraversal,
-    (objects, support, brim, raft): LayerExtrusions<'_>,
-    options: &[ObjectOptions],
+    (objects, support, brim): LayerExtrusions<'_>,
+    options: &[&ObjectOptions],
     context: &mut SlicerContext<'_>,
 ) -> Vec<PrintWarning> {
     let printer = &traversal.resolved.views.full.printer.remaining;
@@ -124,14 +116,8 @@ pub(super) fn collect(
         let has_support = entry
             .support_layer
             .is_some_and(|layer| !support[object][layer].support_fills.is_empty());
-        let has_raft = entry.raft_layer.is_some_and(|layer| {
-            raft.expect("raft entry retains its adapter").layers[object][layer]
-                .islands
-                .iter()
-                .any(|island| !island.entities.is_empty())
-        });
-        let support_present = entry.support_layer.is_some() || entry.raft_layer.is_some();
-        let has_extrusions = has_object || has_support || has_raft || entry.belt_prologue.is_some();
+        let support_present = entry.support_layer.is_some();
+        let has_extrusions = has_object || has_support || entry.belt_prologue.is_some();
         if !has_extrusions && !support_present {
             continue;
         }
@@ -148,18 +134,15 @@ pub(super) fn collect(
             traversal.objects[object].physical_layers()[layer].height
         } else if let Some(layer) = entry.support_layer {
             support[object][layer].height
-        } else if let Some(index) = entry.belt_prologue {
+        } else {
+            let index = entry
+                .belt_prologue
+                .expect("non-object/non-support entry is a prologue band");
             brim[object]
                 .as_ref()
                 .expect("prologue entry retains its brim plan")
                 .prologue[index]
                 .height
-        } else {
-            raft.expect("raft entry retains its adapter").plans[object][entry
-                .raft_layer
-                .expect("non-object/non-support entry is raft")]
-            .z
-            .height
         };
         let mut extra_gap = if support_present { bottom } else { top };
         if last[object].is_some_and(|(_, is_support)| is_support) {

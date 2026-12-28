@@ -48,7 +48,10 @@ pub(super) fn extrude_to_xyz(
         precision,
     );
     pos = write_e_at(&mut buf, pos, state, value);
-    let tail = feature_comment_line_end(state.options.gcode_comments, properties.feature);
+    let tail = feature_comment_line_end(
+        state.options.gcode_comments,
+        properties.description_feature(),
+    );
     buf[pos..pos + tail.len()].copy_from_slice(tail);
     output.extend_from_slice(&buf[..pos + tail.len()]);
     state.x = end.x;
@@ -99,7 +102,10 @@ pub(super) fn linear_segment(
         let extrusion = coordinate(state, extrusion);
         pos = write_e_at(&mut buf, pos, state, extrusion);
     }
-    let tail = feature_comment_line_end(state.options.gcode_comments, properties.feature);
+    let tail = feature_comment_line_end(
+        state.options.gcode_comments,
+        properties.description_feature(),
+    );
     buf[pos..pos + tail.len()].copy_from_slice(tail);
     output.extend_from_slice(&buf[..pos + tail.len()]);
     state.x = end.x;

@@ -3,6 +3,7 @@ mod machine_envelope;
 mod remaining;
 mod wire;
 
+use super::default_tolerance::PrintDefaults;
 use super::option_group::OverlayOptionGroup;
 
 pub(crate) use gcode_source::PrinterGCodeSourceOptionsBuilder;
@@ -26,6 +27,13 @@ pub struct PrinterOptions {
     pub machine: MachineEnvelopeOptions,
     pub gcode: PrinterGCodeSourceOptions,
     pub remaining: PrinterRemainingOptions,
+}
+
+impl PrinterOptions {
+    pub(crate) fn keep_print_defaults(&mut self) {
+        self.gcode.keep_print_defaults();
+        self.remaining.keep_print_defaults();
+    }
 }
 
 impl Default for PrinterOptions {

@@ -53,11 +53,9 @@ impl<'a> Chunk<'a> {
         aprons.sort_unstable_by_key(|&(object, _, _)| object);
         coincident.sort_unstable_by_key(|entry| entry.object);
         let pure_apron = !aprons.is_empty()
-            && entries.iter().all(|entry| {
-                entry.object_layer.is_none()
-                    && entry.support_layer.is_none()
-                    && entry.raft_layer.is_none()
-            });
+            && entries
+                .iter()
+                .all(|entry| entry.object_layer.is_none() && entry.support_layer.is_none());
         Self {
             aprons,
             coincident,
