@@ -6,6 +6,8 @@ mod native_environment;
 mod object_emission_cases;
 #[path = "support/orca_job_appdir.rs"]
 mod orca_job_appdir;
+#[path = "orca_parity/self_index_column_mapping.rs"]
+mod self_index_column_mapping;
 #[path = "orca_parity/standalone_thin_gap_fill.rs"]
 mod standalone_thin_gap_fill;
 #[path = "orca_parity/zero_feedrate_timing.rs"]
