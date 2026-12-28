@@ -274,6 +274,11 @@ mod base_support_caps_clip_end;
 #[path = "sweep_parity/by_object_spiral_transition_lift.rs"]
 mod by_object_spiral_transition_lift;
 
+#[path = "sweep_parity/flush_table_refusal.rs"]
+mod flush_table_refusal;
+#[path = "sweep_parity/plate_checks_before_slicing.rs"]
+mod plate_checks_before_slicing;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",

@@ -359,7 +359,6 @@ fn mark_heads(
             && max[0] <= limit.max[0] + EPS
             && min[1] >= limit.min[1] - EPS
             && max[1] <= limit.max[1] + EPS
-            && min[2] >= -EPS
             && max[2] <= limit.height + EPS;
         if !inside && head < result.len() {
             result[head].insert(filament);

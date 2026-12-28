@@ -7,6 +7,7 @@ pub(super) use solve::order as solve_order;
 use std::collections::BTreeMap;
 
 use super::{LayerTools, print_sequence};
+use crate::options::flush_matrix::FlushTable;
 use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 use crate::{OrcaInt, ProcessToolChangeOrdering, ProjectSettings, SliceError, WipeTowerType};
 
@@ -58,23 +59,23 @@ fn nozzle_matrix(
     use_matrix: bool,
 ) -> Vec<Vec<f32>> {
     let project = &settings.project.print;
-    let stride = project.flush_volumes_matrix.0.len() / project.nozzle_diameter.0.len();
     let multiplier = project
         .flush_multiplier
         .0
         .get(nozzle)
         .map_or(1.0, |value| value.0);
+    let table = FlushTable::head(
+        &project.flush_volumes_matrix.0,
+        project.nozzle_diameter.0.len(),
+        nozzle,
+        count,
+    );
     (0..count)
         .map(|row| {
             (0..count)
                 .map(|column| {
                     let value = if use_matrix {
-                        project
-                            .flush_volumes_matrix
-                            .0
-                            .get(nozzle * stride + row * count + column)
-                            .copied()
-                            .unwrap_or(0.0) as f32
+                        table.cell(row, column) as f32
                     } else {
                         settings.process.print.prime_volume.0 as f32
                     };

@@ -193,6 +193,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         (archive, archive_facts.as_ref()),
         compat_temperatures,
     )?;
+    export_config::validate_refusal_before_start(traversal, export_config.is_some())?;
     let mut state = state::build(state::EmitStateInputs {
         traversal,
         prepared,
@@ -324,6 +325,11 @@ pub(in crate::project_slice) fn emit_to_sink(
                     farthest_object_targets: farthest_object_targets.as_ref(),
                 },
                 context,
+            )?;
+            export_config::validate_refusal_after_layers(
+                traversal,
+                export_config.is_some(),
+                state.failed_templates.is_empty(),
             )?;
             prepared.objects.clear();
             prepared.support_layers.clear();

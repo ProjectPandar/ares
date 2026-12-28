@@ -13,4 +13,6 @@ pub(crate) use value::{
     unescape_scalar_string,
 };
 
-pub(crate) use writer::{config_block_with_compat_temperatures, write_config_block};
+pub(crate) use writer::{
+    config_block_with_compat_temperatures, validate_flush_matrix, write_config_block,
+};

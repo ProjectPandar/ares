@@ -1,6 +1,7 @@
 //! `ToolOrdering::collect_extruders` region roles and support selectors.
 
 use super::LayerTools;
+use crate::options::flush_matrix::FlushTable;
 use crate::project_slice::{
     island_print_order::OrderedExtrusionLayer,
     perimeters::classic::traversal::PreparedPostClassicTraversal,
@@ -193,10 +194,11 @@ fn next_support_extruder(
 ) -> Option<usize> {
     let runtime = &traversal.resolved.views.runtime_gcode;
     let print = &traversal.resolved.views.full.project.print;
-    let matrix = &print.flush_volumes_matrix.0;
-    let nozzle_width = matrix.len() / print.nozzle_diameter.0.len();
-    let matrix = &matrix[..nozzle_width];
-    let width = ((matrix.len() as f64).sqrt() + 1e-4) as usize;
+    let values = &print.flush_volumes_matrix.0;
+    let nozzles = print.nozzle_diameter.0.len().max(1);
+    let block_len = values.len() / nozzles;
+    let width = ((block_len as f64).sqrt() + 1e-4) as usize;
+    let matrix = FlushTable::head(values, nozzles, 0, width);
     let mut next = current;
     let mut minimum = f32::MAX;
     for &id in candidates {
@@ -213,7 +215,7 @@ fn next_support_extruder(
         if soluble || Some(id) == current {
             continue;
         }
-        let cost = matrix[(interface_id - 1) * width + id] as f32;
+        let cost = matrix.cell_f32(interface_id - 1, id);
         if cost < minimum {
             next = Some(id);
             minimum = cost;
