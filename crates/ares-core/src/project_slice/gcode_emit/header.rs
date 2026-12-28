@@ -68,10 +68,9 @@ pub(super) fn append_header(
     output.extend_from_slice(format!("; filament_density: {density}\n").as_bytes());
     output.extend_from_slice(format!("; filament_diameter: {diameter}\n").as_bytes());
     output.extend_from_slice(format!("; max_z_height: {max_z:.2}\n").as_bytes());
-    // `Print.cpp:3670–3696,3813`: header lists the published slice-used set.
-    let filaments = &traversal.resolved.slice_used_filaments;
+    // `Print.cpp:3670–3696,3813`: `get_slice_used_filaments(false)`.
     output.extend_from_slice(b"; filament: ");
-    for (index, filament) in filaments.iter().enumerate() {
+    for (index, filament) in schedule.slice_used_filaments.iter().enumerate() {
         if index != 0 {
             output.push(b',');
         }
