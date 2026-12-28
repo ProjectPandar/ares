@@ -59,14 +59,21 @@ impl Context {
         let print = &settings.project.print;
         let heads = print.nozzle_diameter.0.len();
         apply_raw_options(input.raw, &mut config)?;
-        let maxima = config
-            .option("extruder_max_nozzle_count")
-            .ints()
+        let nozzle_option = config.option("extruder_max_nozzle_count");
+        let raw_maxima = nozzle_option.ints();
+        // Nullable ints store nil as INT_MAX; it counts as one nozzle, not as a huge cluster.
+        let maxima = raw_maxima
             .iter()
-            .map(|count| usize::try_from(*count).expect("validated nozzle count"))
+            .map(|count| {
+                if *count == i64::from(i32::MAX) {
+                    1
+                } else {
+                    usize::try_from(*count).expect("validated nozzle count")
+                }
+            })
             .collect::<Vec<_>>();
         // ToolOrdering.cpp:1763–1764 selects the path before resolving inventory.
-        let multiple_nozzles = maxima.iter().any(|count| *count > 1);
+        let multiple_nozzles = crate::options::has_multi_nozzle_extruder(raw_maxima);
         let mode = settings.project.gcode.filament_map_mode;
         let manual_multi_nozzle = multiple_nozzles && mode == ProjectFilamentMapMode::Manual;
         let auto_multi_nozzle = multiple_nozzles && !manual_multi_nozzle;

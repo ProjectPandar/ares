@@ -40,10 +40,10 @@ pub(crate) fn update_static_filament_maps(
         .and_then(|v| v.token())
         .is_some_and(|wire| {
             wire.split(';').any(|v| {
-                v == "nil"
-                    || scalar_int_prefix(v)
-                        .and_then(|prefix| prefix.parse::<i32>().ok())
-                        .is_some_and(|count| count > 1)
+                v != "nil"
+                    && scalar_int_prefix(v)
+                        .and_then(|prefix| prefix.parse::<i64>().ok())
+                        .is_some_and(|count| crate::options::has_multi_nozzle_extruder(&[count]))
             })
         });
     let physical_count = current.project.print.nozzle_diameter.0.len();

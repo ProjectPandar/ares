@@ -57,6 +57,38 @@ impl ProjectSettingsRaw {
         }
     }
 
+    /// `PrintConfig.cpp:11446-11460`: name the `filament_extruder_variant` column of every
+    /// filament when `filament_self_index` numbers one column per filament.
+    pub(crate) fn ensure_filament_variant_columns(&mut self, filament_count: usize) {
+        let Some(RawConfigValue::List(columns)) = self.get("filament_self_index") else {
+            return;
+        };
+        if columns.len() != filament_count {
+            return;
+        }
+        let one_per_filament = columns.iter().enumerate().all(|(index, value)| {
+            value.token().and_then(|token| token.parse::<i64>().ok()) == Some(index as i64 + 1)
+        });
+        if !one_per_filament {
+            return;
+        }
+        let standard = RawConfigValue::Text("Direct Drive Standard".to_owned());
+        match self.get_mut("filament_extruder_variant") {
+            Some(RawConfigValue::List(variants)) => {
+                if variants.len() < filament_count {
+                    variants.resize(filament_count, standard);
+                }
+            }
+            None => {
+                self.insert(
+                    "filament_extruder_variant".to_owned(),
+                    RawConfigValue::List(vec![standard; filament_count]),
+                );
+            }
+            Some(_) => {}
+        }
+    }
+
     /// `OrcaSlicer.cpp:4250-4259`: the CLI completes the config with the full print config
     /// defaults, then lays the per-variant filament options out again. A composed
     /// filament preset instead contributes its bundle defaults, whose nullable
@@ -138,6 +170,9 @@ impl ProjectSettingsRaw {
                 "filament_settings_id".to_owned(),
                 RawConfigValue::List(values),
             );
+        }
+        if matches!(self_index_rule, SelfIndexRule::Refresh) {
+            self.ensure_filament_variant_columns(count);
         }
         self.normalize_filament_values_to_variants();
         Ok(())

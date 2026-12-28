@@ -219,21 +219,6 @@ fn apply_overrides(
             process_variant_indices,
         );
     }
-    if let Some(value) = &source.small_support_perimeter_speed {
-        apply_nullable_vector(
-            &mut options.small_support_perimeter_speed.0,
-            &value.0,
-            process_variant_indices,
-        );
-    }
-    if let Some(value) = &source.small_support_perimeter_threshold {
-        apply_nullable_vector(
-            &mut options.small_support_perimeter_threshold.0,
-            &value.0,
-            process_variant_indices,
-        );
-    }
-
     if let Some(extruder) = source.extruder.filter(|value| value.0 > 0) {
         apply_fallbacks!(options, mask, extruder;
             sparse_infill_filament_id,

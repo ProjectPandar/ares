@@ -169,9 +169,9 @@ pub(in crate::project_slice::gcode_emit) fn append_print_preamble(
         super::super::motion::tool_selection::toolchange(output, state, traversal, filament, "");
     }
     if is_bbl {
-        let multiple_nozzles = super::super::tool_ordering::nozzle_count(traversal)
-            .into_iter()
-            .any(|count| count > 1);
+        let multiple_nozzles = crate::options::has_multi_nozzle_extruder(
+            &super::super::tool_ordering::nozzle_count(traversal),
+        );
         if multiple_nozzles {
             let nozzle = state
                 .layered_group
