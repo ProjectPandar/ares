@@ -76,6 +76,8 @@ pub struct PlaterPlate {
     pub sequences: Option<super::PlateSequences>,
     /// The plate's own `spiral_mode` key: `Some` owns the key, `None` inherits.
     pub spiral_mode: Option<bool>,
+    /// `PartPlate::is_locked` (`bbs_3mf.cpp:8445`).
+    pub locked: bool,
 }
 
 pub(super) struct Model<'a>(pub(super) &'a mut Project);
@@ -301,9 +303,14 @@ impl PlaterSession {
         axis: usize,
         degrees: f64,
     ) -> Result<(), SliceError> {
+        let axis = check_axis(axis)?;
+        if !degrees.is_finite() {
+            return Err(SliceError::InvalidInput(
+                "rotation angle must be finite".into(),
+            ));
+        }
         let current = self.absolute_rotation(object, instance)?;
         let mut change = [0.0; 3];
-        let axis = check_axis(axis)?;
         change[axis] = degrees - current[axis];
         self.rotate_instance(
             object,

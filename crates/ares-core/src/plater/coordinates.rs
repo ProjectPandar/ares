@@ -124,7 +124,13 @@ pub(super) fn field_values(
         ),
         CoordinateType::Object => (object_box_size(project, key), local_box_size(project, key)),
     };
-    let scale = std::array::from_fn(|axis| box_size[axis] / unscaled[axis] * 100.0);
+    let scale = std::array::from_fn(|axis| {
+        if unscaled[axis] > 0.0 {
+            box_size[axis] / unscaled[axis] * 100.0
+        } else {
+            100.0
+        }
+    });
     (scale, box_size, unscaled)
 }
 
@@ -178,6 +184,11 @@ pub(super) fn set_position(
 ) -> Result<(), SliceError> {
     session.check(key.0, key.1)?;
     let axis = check_axis(edit.axis)?;
+    if !edit.value.is_finite() {
+        return Err(SliceError::InvalidInput(
+            "position value must be finite".into(),
+        ));
+    }
     let current = position_fields(&session.project, key, coordinates);
     if (rounded(current[axis]) - edit.value).abs() < EPSILON {
         return Ok(());
@@ -197,7 +208,13 @@ fn scale_object(
         TransformationType::Absolute => {
             let current = object_box_size(project, key);
             let original = local_box_size(project, key);
-            std::array::from_fn(|axis| original[axis] * scale[axis] / current[axis])
+            std::array::from_fn(|axis| {
+                if current[axis] > 0.0 {
+                    original[axis] * scale[axis] / current[axis]
+                } else {
+                    1.0
+                }
+            })
         }
         TransformationType::Relative => scale,
     };
@@ -206,10 +223,9 @@ fn scale_object(
     let selected = BTreeSet::from([key]);
     let center = selection::selection_bounding_box_center(project, &selected);
     let world_pivot = std::array::from_fn(|axis| center[axis] - offset[axis]);
-    let inverse = transform
-        .without_translation()
-        .try_inverse_affine()
-        .expect("instance matrix is invertible");
+    let Some(inverse) = transform.without_translation().try_inverse_affine() else {
+        return;
+    };
     let local_pivot = linear_vector(linear(inverse), world_pivot);
     let (rotation, inst_scale) = compute_rotation_scaling(linear(transform));
     let scale_trafo = affine(inst_scale, [0.0; 3]).then(scale_transform(relative));
