@@ -57,10 +57,10 @@ pub(crate) fn collect_project_object_extruders(
                 );
             }
             for range in source.layer_config_ranges() {
-                if let Some(value) = range.region_overrides().extruder {
-                    if value.0 > 0 {
-                        extruders.push(value.0 as usize - 1);
-                    }
+                if let Some(value) = range.region_overrides().extruder
+                    && value.0 > 0
+                {
+                    extruders.push(value.0 as usize - 1);
                 }
             }
 
