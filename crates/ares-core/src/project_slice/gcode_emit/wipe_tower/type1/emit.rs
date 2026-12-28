@@ -73,9 +73,13 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
     let z = z.unwrap_or(current_z);
     let different_z = (z - current_z).abs() >= 1e-4;
     let sparse_skipped = super::super::sparse_layers_skipped(settings);
-    let compacted_below_object = sparse_skipped && z >= 0.0 && f64::from(result.print_z) - z > 1e-4;
-    let defer_compacted_descend =
-        sparse_skipped && !result.priming && !metadata.finish_first && current_z - z > 1e-4;
+    let joined_below_layer = state.layer_joined && !result.priming && (current_z - z) > 1e-4;
+    let compacted_below_object =
+        (sparse_skipped && z >= 0.0 && f64::from(result.print_z) - z > 1e-4) || joined_below_layer;
+    let defer_compacted_descend = (sparse_skipped || joined_below_layer)
+        && !result.priming
+        && !metadata.finish_first
+        && current_z - z > 1e-4;
     if different_z && !defer_compacted_descend {
         motion::tower::change_z(
             output,
@@ -152,7 +156,6 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
     let extruder_changes =
         state.extruder_selected && state.extruders.active_physical() != new_physical;
     let tool_may_travel = !source.is_empty() || extruder_changes;
-    let joined_below_layer = state.layer_joined && !result.priming && (current_z - z) > 1e-4;
     let mut restore_layer_z = Vec::new();
     if compacted_below_object
         && tool_may_travel
