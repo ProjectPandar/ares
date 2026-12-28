@@ -89,6 +89,19 @@ fn short_plate_map_manual_checks_used_slots() {
     compare_refusal(&both, "manual-map-short-both-", 188);
 }
 
+#[test]
+fn too_long_plate_map_keeps_extra_entries() {
+    let runner = OrcaRunner::from_env()
+        .unwrap()
+        .expect("Native harness required");
+    for (plate_map, printed) in [("1 1 1", "p1"), ("1 2 1", "both"), ("2 2 2", "p2")] {
+        let project = project("Manual", plate_map, printed);
+        let case =
+            NativeCase::slice_live(&runner, &project, &format!("manual-map-long-{printed}-"));
+        case.compare(metadata());
+    }
+}
+
 fn compare_refusal(project: &[u8], prefix: &str, code: i32) {
     let runner = OrcaRunner::from_env()
         .unwrap()
