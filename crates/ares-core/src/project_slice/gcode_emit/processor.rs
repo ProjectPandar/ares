@@ -22,6 +22,7 @@ mod post_export_check;
 mod pre_heating;
 mod printable_area_check;
 mod retraction;
+mod retraction_tracking;
 pub(super) use retraction::RetractionValues;
 mod schedule;
 mod slot_limits;

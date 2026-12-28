@@ -87,14 +87,16 @@ pub(super) fn try_record<'a>(
         );
         let has_xy = block.delta[0] != 0.0 || block.delta[1] != 0.0;
         let extruding = !ctx.state.wiping && block.delta[3] > 0.0;
-        if extruding {
+        if extruding || (ctx.used_filaments.tracks_retraction() && block.delta[3] != 0.0) {
             ctx.used_filaments
-                .motion(block.delta, false, false, ctx.filaments);
-            let filament = ctx.filaments.selection().1;
-            if let Some(tracker) = ctx.printable_area.as_mut() {
-                tracker.motion(block.delta, line_start, end, filament);
+                .motion(block.delta, false, ctx.state.wiping, ctx.filaments);
+            if extruding {
+                let filament = ctx.filaments.selection().1;
+                if let Some(tracker) = ctx.printable_area.as_mut() {
+                    tracker.motion(block.delta, line_start, end, filament);
+                }
+                record_extruding_pa_bounds(ctx, end, has_xy);
             }
-            record_extruding_pa_bounds(ctx, end, has_xy);
         }
         let seam = associate_linear_seam(ctx.seams, extruding && has_xy, &mut ctx.state.position);
         let eligible = (!block.e_only || ctx.state.wiping) && seam.is_none();
