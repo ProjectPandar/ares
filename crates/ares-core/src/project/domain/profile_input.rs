@@ -2,6 +2,7 @@
 
 mod cli_machine_limits;
 mod mapped_prime_tower;
+pub(crate) use mapped_prime_tower::MappingOutcome;
 mod recenter;
 pub(crate) use recenter::SavedCliBed;
 mod stl;

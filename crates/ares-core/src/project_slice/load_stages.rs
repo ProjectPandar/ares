@@ -51,6 +51,7 @@ pub(super) fn prepare_post_closing(
                 )?
             } else {
                 let bed_reduction = context.cli_bed_reduction();
+                let saved_diagnostic = context.saved_project_diagnostic_callback();
                 state::prepare_project_source(
                     *source,
                     (cli_manual_filament_check, reuse_shared, cli_precheck),
@@ -59,7 +60,7 @@ pub(super) fn prepare_post_closing(
                         load: context.slicedata_load.as_mut(),
                         fallback: context.cli_slicedata_fallback,
                     },
-                    bed_reduction,
+                    (bed_reduction, saved_diagnostic),
                 )?
             };
             if let Some(report) = report {

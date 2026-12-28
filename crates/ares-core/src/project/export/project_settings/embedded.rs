@@ -29,7 +29,7 @@ pub(in crate::project::export) fn write_embedded(
         saved_count
     };
     if uptodate {
-        raw.resize_refreshed_self_index(count);
+        let _ = raw.resize_refreshed_self_index(count);
     }
     let (mut materialized, typed) = crate::project::load::materialize_embedded(raw, overrides)?;
     // OrcaSlicer.cpp:4276–4284 validates before every export action.

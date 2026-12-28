@@ -272,15 +272,21 @@ impl Project {
         // The one-colour prime-tower rule is CLI::run's alone (OrcaSlicer.cpp:2531-2535,
         // 4316-4343); the plater applies full_fff_config as it is (Plater.cpp:11429-11442).
         // It needs a BBL-family 3MF (`is_bbl_3mf`, :2531).
+        let mut mapping_outcome = mapped_prime_tower::MappingOutcome::default();
         if full_fff_config.is_some() {
             crate::profiles::FullFffGroups::store(&mut merged);
         } else if cli_bbl_3mf && (load_names.is_none() || selected > 0) {
             // CLI::run:2531 requires at least one loaded filament, not one embedded filament.
-            mapped_prime_tower::disable_after_mapping(
+            mapping_outcome = mapped_prime_tower::disable_after_mapping(
                 &mut merged,
                 settings,
                 overrides,
                 profile.enable_timelapse,
+                (
+                    project.documents.bbl_family_3mf,
+                    profile.load_names,
+                    project.bbl_removes_wrapping(),
+                ),
             );
         }
         // Apply `set_deserialize`/`handle_legacy` (`Config.cpp:577-579`) to
@@ -291,8 +297,16 @@ impl Project {
         // (`OrcaSlicer.cpp:4250-4259`); a composed preset's bundle nils
         // stay absent and inherit at slice time.
         merged.complete_filament_variant_defaults(false)?;
+        let preset_self_index_warning = (profile
+            .load_names
+            .is_some_and(|names| !names.loaded_filament_names.is_empty())
+            || profile
+                .retained_refresh
+                .is_some_and(|refresh| refresh.is_cli_uptodate()))
+        .then(|| embedded_raw.refreshed_self_index_warning())
+        .flatten();
         if !merged.load_interrupted() {
-            merged.normalize_preset_filament_config(
+            let _ = merged.normalize_preset_filament_config(
                 crate::project::raw_settings::SelfIndexRule::PresetBundleLoad,
             )?;
         }
@@ -336,6 +350,24 @@ impl Project {
         project.initialize_cli_loaded_project_config(filament_count);
         project.bind_cli_filament_count(filament_count);
         preparation.bind_filament_count(filament_count);
+        let saved_palette = crate::options::flush_matrix::saved_project_palette_events(
+            project.settings(),
+            &project.documents().project_settings_raw,
+            &preparation,
+            overrides,
+            mapping_outcome,
+        )?;
+        let saved_mapping =
+            crate::options::flush_matrix::saved_project_mapping_events(mapping_outcome);
+        project.set_saved_load_events(saved_palette, saved_mapping);
+        project.set_saved_explicit_filaments(
+            profile
+                .load_names
+                .is_some_and(|names| !names.loaded_filament_names.is_empty()),
+        );
+        if let Some(event) = preset_self_index_warning {
+            project.push_saved_load_preset(event);
+        }
         Ok((project, preparation))
     }
 }

@@ -1,10 +1,13 @@
-use std::path::{Path, PathBuf};
+#[cfg(target_os = "linux")]
+use std::path::Path;
 
 mod checks;
 mod masked;
 mod preflight;
+mod result;
 use checks::{precheck_inputs_supported, with_last_slice};
 use masked::Masked;
+pub(super) use result::{conflict_failure, invalid, is_saved_3mf, report_path, write_success};
 
 use crate::{
     args::{Action, DirectSliceArgs},
@@ -12,69 +15,6 @@ use crate::{
     first_3mf::Admission,
     positional_warnings::PositionalWarnings,
 };
-
-fn report_path(args: &DirectSliceArgs) -> PathBuf {
-    args.outputdir
-        .as_deref()
-        .unwrap_or(Path::new("."))
-        .join("result.json")
-}
-
-fn invalid(args: &DirectSliceArgs, detail: String) -> CliFailure {
-    let report = report_path(args);
-    #[cfg(not(target_os = "linux"))]
-    let _ = &report;
-    CliFailure::invalid_parameters(
-        #[cfg(target_os = "linux")]
-        &report,
-        detail,
-    )
-}
-
-fn conflict_failure(
-    args: &mut DirectSliceArgs,
-    admission: &Admission,
-    outcome: Option<&SliceOutcome>,
-) -> CliFailure {
-    if let Some(outcome) = outcome {
-        CliFailure::slicedata_conflict_after_slice(
-            #[cfg(target_os = "linux")]
-            &report_path(args),
-            outcome,
-        )
-    } else {
-        let report = report_path(args);
-        let (upward, downward) = if is_saved_3mf(args) {
-            preflight::saved_conflict_reports(args, admission, &report)
-        } else {
-            (Vec::new(), Vec::new())
-        };
-        invalid(args, String::new())
-            .with_upward_report(upward)
-            .with_downward_report(downward)
-    }
-}
-
-fn write_success(args: &DirectSliceArgs, upward: &[String], warnings: &mut PositionalWarnings) {
-    #[cfg(not(target_os = "linux"))]
-    let _ = (args, upward, warnings);
-    #[cfg(target_os = "linux")]
-    crate::result_json::write_action_result(
-        &report_path(args),
-        (0, "Success."),
-        (0, args.strict_enabled()),
-        upward,
-        &warnings.take(),
-    );
-}
-
-fn is_saved_3mf(args: &DirectSliceArgs) -> bool {
-    args.inputs.first().is_some_and(|input| {
-        input
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
-    })
-}
 
 async fn slice_action(
     args: &mut DirectSliceArgs,
@@ -281,13 +221,27 @@ async fn run_actions(
                 export_seen = true;
             }
             Action::LoadSlicedata => {
-                if export_seen || direct.repetitions.is_some_and(|count| count > 1) {
+                if export_seen {
+                    direct.diagnostics.error(format_args!(
+                        "should not set load_slicedata and export_slicedata together."
+                    ));
                     return Err(conflict_failure(
                         &mut direct,
                         admission,
                         last_slice.as_ref(),
                     ));
                 }
+                if direct.repetitions.is_some_and(|count| count > 1) {
+                    direct.diagnostics.error(format_args!(
+                        "should not set load_slicedata when set repetitions."
+                    ));
+                    return Err(conflict_failure(
+                        &mut direct,
+                        admission,
+                        last_slice.as_ref(),
+                    ));
+                }
+                direct.diagnostics.log_pending_load_slicedata_shrink();
                 load_seen = true;
             }
             Action::Slice if combined_at_slice => {

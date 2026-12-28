@@ -41,6 +41,9 @@ pub(crate) fn refresh_saved_project(
             0,
         )
     })?;
+    let source = source.cloned();
+    let bbl = project.is_cli_bbl_3mf();
+    let followed = !bbl;
     let actions = crate::args::ProjectActionArgs {
         load_custom_gcodes: None,
         skip_modified_gcodes: args.skip_modified_gcodes,
@@ -50,7 +53,7 @@ pub(crate) fn refresh_saved_project(
     };
     let request = SavedExport {
         input: Path::new(""),
-        followed: !project.is_cli_bbl_3mf(),
+        followed,
         report: args.report,
         allow_newer_file: false,
         load_settings: None,
@@ -65,15 +68,15 @@ pub(crate) fn refresh_saved_project(
         transforms: &[],
     };
     let (refresh, catalog) = load_for_explicit_export(
-        project.is_bbl_family_3mf(),
+        bbl,
         &request,
-        (source, project.is_cli_bbl_3mf()),
+        (source.as_ref(), bbl),
         presets,
         Some(diagnostics),
     )?;
-    let upward = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
+    let upward = crate::compatible_machine::export_upward(source.as_ref(), refresh.as_ref())?;
     diagnostics.project_vendors(
-        source.filter(|_| project.is_cli_bbl_3mf()),
+        source.as_ref().filter(|_| bbl),
         (presets.settings, presets.filaments, presets.loaded_sources),
         (refresh.as_ref(), catalog.as_ref(), args.uptodate),
         None,
@@ -107,6 +110,9 @@ pub(crate) fn refresh_saved_project(
                 .with_upward_report(upward.clone())
             }
         })?;
+    for event in refreshed.saved_project_load_events() {
+        diagnostics.saved_project_diagnostic(event);
+    }
     Ok((refreshed, upward))
 }
 
@@ -233,7 +239,8 @@ pub(crate) fn load_whole_project(
     let request = saved_export(args, report, presets.overrides);
     let explicit = !presets.settings.is_empty() || !presets.filaments.is_empty();
     let cli_bbl_3mf = args.inputs.len() == 1;
-    let loaded = if bbl && !args.uptodate && explicit {
+    let source = source.filter(|_| cli_bbl_3mf);
+    let loaded = if bbl && cli_bbl_3mf && !args.uptodate && explicit {
         load_for_explicit_saved(&request, source, presets, Some(&mut log))
             .map(|refresh| (refresh, None))
     } else {

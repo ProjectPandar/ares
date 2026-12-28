@@ -1,5 +1,5 @@
 // OrcaSlicer.cpp:6924–6932 reads these fields from the global print config.
-pub(super) struct ReportConfig {
+pub(crate) struct ReportConfig {
     triangle_count: usize,
     sliced_count: Option<u32>,
     layer_height: f32,

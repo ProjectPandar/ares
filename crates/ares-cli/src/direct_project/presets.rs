@@ -26,6 +26,7 @@ pub(super) enum ProjectPresets<'a> {
 impl ProjectPresets<'_> {
     pub(super) fn invalid_plate(
         &self,
+        project: Option<(&CliPresetProject, &ares_core::ConfigOverrides)>,
         (diagnostics, uptodate): (&mut DiagnosticLog, bool),
         ((selection, total), repetitions): ((i32, usize), bool),
         output: &Path,
@@ -43,6 +44,9 @@ impl ProjectPresets<'_> {
                 (refresh.as_deref(), catalog.as_deref(), uptodate),
                 None,
             );
+        }
+        if let Some((project, overrides)) = project {
+            diagnostics.saved_project_load_diagnostics(project, overrides);
         }
         let upward_report = self.upward_report(output)?;
         if repetitions {
@@ -183,7 +187,12 @@ pub(super) fn admit_invalid_plate(
             let upward = presets.upward_report(output)?;
             return Err(mixed_filament_load_failure(mixed, output, upward));
         }
-        return presets.invalid_plate((diagnostics, uptodate), (invalid, repetitions), output);
+        return presets.invalid_plate(
+            Some((&project, overrides)),
+            (diagnostics, uptodate),
+            (invalid, repetitions),
+            output,
+        );
     }
     let loaded = {
         let mut ctx = PresetReadContext::new(datadir, output, Some(diagnostics), None);
@@ -216,19 +225,33 @@ pub(super) fn admit_invalid_plate(
     };
     let upward = crate::compatible_machine::project_upward(&project, native_refresh.as_ref())?;
     let request = loaded.request(&settings, &filaments, overrides);
-    if let Err(error) =
-        project.into_refreshed_project(&request, native_refresh.as_ref(), None, (uptodate, false))
-    {
-        return Err(match error {
-            ares_core::SliceError::MixedFilamentInvalid { .. } => {
-                mixed_filament_load_failure(error, output, upward)
-            }
-            ares_core::SliceError::MachineSwitchDefaultProcess { .. } => {
-                preset_stage_failure(error, diagnostics, output).with_upward_report(upward)
-            }
-            error => preset_stage_failure(error, diagnostics, output),
-        });
+    let refreshed = match project.into_refreshed_project(
+        &request,
+        native_refresh.as_ref(),
+        None,
+        (uptodate, false),
+    ) {
+        Ok(project) => project,
+        Err(error) => {
+            return Err(match error {
+                ares_core::SliceError::MixedFilamentInvalid { .. } => {
+                    mixed_filament_load_failure(error, output, upward)
+                }
+                ares_core::SliceError::MachineSwitchDefaultProcess { .. } => {
+                    preset_stage_failure(error, diagnostics, output).with_upward_report(upward)
+                }
+                error => preset_stage_failure(error, diagnostics, output),
+            });
+        }
+    };
+    for event in refreshed.saved_project_load_events() {
+        diagnostics.saved_project_diagnostic(event);
     }
     let presets = ProjectPresets::Replace(files.0.unwrap_or_default(), files.1);
-    presets.invalid_plate((diagnostics, uptodate), (invalid, repetitions), output)
+    presets.invalid_plate(
+        None,
+        (diagnostics, uptodate),
+        (invalid, repetitions),
+        output,
+    )
 }

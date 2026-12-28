@@ -127,7 +127,10 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 profile,
                 Some(upward_report),
                 (false, None, false),
-                context.cli_bed_reduction(),
+                (
+                    context.cli_bed_reduction(),
+                    context.saved_project_diagnostic_callback(),
+                ),
             )?
         } else {
             state::load_project_source(
@@ -141,6 +144,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                     ..source_input
                 },
                 context.cli_bed_reduction(),
+                context.saved_project_diagnostic_callback(),
             )?
         };
         if let Some(report) = context.cli_bed_reduction()
@@ -324,6 +328,7 @@ fn prepare_plates(
             project = crate::plater::fit_slice_wipe_tower(project, Some(plate), prep)?;
         }
     }
+    super::saved_diagnostics::flush(&mut project, context.saved_project_diagnostic_callback());
     if context.cli_precheck_enabled() {
         return Err(SliceError::CliPrecheckComplete);
     }
@@ -346,13 +351,17 @@ fn prepare_plates(
                 cli_precheck: false,
                 ..Default::default()
             };
-            let state = state::apply_plate(
+            let mut state = state::apply_plate(
                 project.cli_plate_view(plate, loaded.plate.is_some())?,
                 (selected_printer, access),
                 validation,
                 Some((&loaded.preparation, overrides)),
                 |_| {},
             )?;
+            super::saved_diagnostics::flush_pending(
+                &mut state.project,
+                context.saved_project_diagnostic_callback(),
+            );
             let mut report = SlicedPlate::default();
             state.report(&mut report);
             progress(plate, Some(&report));

@@ -63,6 +63,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     };
     let mut layers = collected.layers;
     let mut pass = group_pass::run(horizontal, &layers, &context, false)?;
+    let mut saved_diagnostics = std::mem::take(&mut pass.diagnostics);
     apply_reorder(
         &mut layers,
         &horizontal.predecessor,
@@ -83,6 +84,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     // inserted into any layer, re-run grouping, map write-back, and reorder.
     if partitions::insert_extruder(&mut layers, &horizontal.predecessor.resolved.views.full) {
         pass = group_pass::run(horizontal, &layers, &context, true)?;
+        saved_diagnostics.append(&mut pass.diagnostics);
         apply_reorder(
             &mut layers,
             &horizontal.predecessor,
@@ -102,6 +104,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     }
     let traversal = &mut horizontal.predecessor;
     let mut ordering = finalize_ordering(traversal, layers, collected.used_mixed_filaments);
+    ordering.saved_diagnostics = saved_diagnostics;
     let mut nozzle_groups = pass.nozzle_groups;
     let mut assignments_published = pass.assignments_published;
     if let Some(group) = pass.manual_group {

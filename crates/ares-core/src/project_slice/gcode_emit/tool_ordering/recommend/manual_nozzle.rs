@@ -14,6 +14,7 @@ use crate::{OrcaInt, OrcaInts, ProjectSettings, SliceError};
 pub(super) struct Grouping {
     pub(super) groups: Vec<NozzleGroup>,
     pub(super) maps: ManualNozzleMaps,
+    pub(super) failed: bool,
     inventory: NozzleInventory,
 }
 
@@ -27,7 +28,10 @@ impl Grouping {
         let count = settings.filament.gcode.filament_colour.0.len();
         if gcode.filament_volume_map.0.len() != count || gcode.filament_nozzle_map.0.len() != count
         {
-            return Self::default();
+            return Self {
+                failed: true,
+                ..Self::default()
+            };
         }
         let diameter = settings
             .project
@@ -55,7 +59,10 @@ impl Grouping {
                 volume,
             })
             .collect();
-        Self::assign(settings, used, groups, inventory).unwrap_or_default()
+        Self::assign(settings, used, groups, inventory).unwrap_or_else(|| Self {
+            failed: true,
+            ..Self::default()
+        })
     }
 
     fn assign(
@@ -115,6 +122,7 @@ impl Grouping {
         Some(Self {
             groups,
             maps,
+            failed: false,
             inventory,
         })
     }

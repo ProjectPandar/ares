@@ -207,6 +207,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         sliced_layer_count,
         tail_layer_count,
     })?;
+    let mut saved_diagnostics = std::mem::take(&mut schedule.tool_ordering.saved_diagnostics);
     state.auto_lift.observe(traversal, context)?;
     let output_capacity = sliced_layer_count
         .saturating_mul(24_576)
@@ -386,5 +387,7 @@ pub(in crate::project_slice) fn emit_to_sink(
             )
         })
         .transpose()?;
+    saved_diagnostics.append(&mut state.saved_diagnostics);
+    result.saved_diagnostics = saved_diagnostics;
     Ok(result)
 }

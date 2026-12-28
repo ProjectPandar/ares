@@ -20,7 +20,11 @@ pub(super) fn export(
     files: &[(Arc<Vec<u8>>, &str)],
     models: Vec<Option<CliModel>>,
     input_path: &str,
-    (admission, report): (&mut Admission, &Path),
+    (admission, report, saved_events): (
+        &mut Admission,
+        &Path,
+        &mut Vec<ares_core::SavedProjectDiagnostic>,
+    ),
 ) -> Result<Result<Vec<ares_core::StlExport>, ares_core::SliceError>, CliFailure> {
     let failed = |error| {
         slice_error_to_failure(
@@ -84,7 +88,7 @@ pub(super) fn export(
     } else {
         None
     };
-    let mut project = match project.into_refreshed_project(
+    let project = match project.into_refreshed_project(
         &request,
         refresh.as_ref(),
         catalog.as_ref(),
@@ -100,7 +104,7 @@ pub(super) fn export(
         Err(error) if loaded.is_some() => return Ok(Err(error)),
         Err(error) => return Err(failed(error)),
     };
-    let bed_reduction = project.take_pending_bed_reduction();
+    saved_events.extend(project.saved_project_load_events());
     let mut later = Vec::with_capacity(files.len() - 1);
     for ((path, (bytes, _)), model) in args.inputs.iter().zip(files).zip(models).skip(1) {
         later.push(match model {
@@ -126,11 +130,6 @@ pub(super) fn export(
     let exported = ares_core::export_saved_stl_project_from_project(
         project, later, input_path, options, transforms,
     );
-    if exported.is_ok()
-        && let Some((old, new)) = bed_reduction
-    {
-        args.diagnostics.bed_reduction(old, new);
-    }
     Ok(exported)
 }
 

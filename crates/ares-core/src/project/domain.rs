@@ -42,17 +42,19 @@ mod object_config;
 pub(super) mod object_id;
 mod plate_selection;
 mod plater_edits;
+mod saved_load;
 use import_scope::ImportScope;
 pub(crate) use plate_selection::{
     CliPlatePlacement, compute_colum_count, plate_dimensions, plate_origin_at,
 };
+use saved_load::SavedLoadState;
 mod mesh_keys;
 mod precise_seam;
 pub use precise_seam::PreciseSeamType;
 mod preset_refresh;
 mod print_info;
 mod profile_input;
-pub(crate) use profile_input::SavedCliBed;
+pub(crate) use profile_input::{MappingOutcome, SavedCliBed};
 mod purge_mode;
 pub(crate) mod stl_units;
 mod volume_offsets;
@@ -98,6 +100,7 @@ pub struct Project {
     pub(crate) cli_sliced_count: Option<u32>,
     pub(crate) cli_repetitions_arranged: bool,
     pub(crate) pending_bed_reduction: Option<([i32; 3], [i32; 3])>,
+    saved_load: SavedLoadState,
     pub(crate) cli_saved_bed: Option<SavedCliBed>,
     /// `OrcaSlicer.cpp:1782-1788`: `!config.empty()` before CLI defaults are seeded.
     pub(in crate::project) embedded_config_nonempty: bool,
@@ -111,6 +114,7 @@ pub struct Project {
     /// `duplicate_plate_instances` mirrors `PartPlate::duplicate_all_instance`
     /// (`PartPlate.cpp:4785-4821`).
     pub(in crate::project) cli_assembled_plate_entries: Vec<(usize, usize)>,
+    pub(in crate::project) cli_assembled_plate_contained: Vec<bool>,
     pub(crate) import_skipped_ids: Vec<u32>,
     /// Selected plate's grid origin in project-global space (`PartPlate.cpp:3914-3962`).
     plate_origin: (f64, f64),
@@ -158,6 +162,7 @@ impl Project {
             cli_sliced_count: None,
             cli_repetitions_arranged: false,
             pending_bed_reduction: None,
+            saved_load: SavedLoadState::default(),
             cli_saved_bed: None,
             embedded_config_nonempty: false,
             wrapping_removed: false,
@@ -166,6 +171,7 @@ impl Project {
             cli_loaded_object_id: 0,
             cli_saved_plate_count: 0,
             cli_assembled_plate_entries: Vec::new(),
+            cli_assembled_plate_contained: Vec::new(),
             import_skipped_ids: Vec::new(),
             plate_origin: (0.0, 0.0),
             plates_custom_gcodes: Default::default(),

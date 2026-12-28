@@ -3,11 +3,13 @@
 
 mod calculation;
 mod context;
+mod palette;
 mod preparation;
 mod table;
 
 pub(crate) use calculation::initialize_slot;
 pub(crate) use context::PreparationContext;
+pub(crate) use palette::{saved_project_mapping_events, saved_project_palette_events};
 pub(crate) use preparation::{
     prepare, prepare_palette, prepare_stl_settings_export, rebuild_matrix, recoloured,
 };

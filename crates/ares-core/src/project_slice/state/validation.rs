@@ -1,4 +1,11 @@
-use crate::{Project, SliceError};
+use crate::{Project, SavedProjectDiagnostic, SliceError};
+
+type ValidationLoad<'a> = (
+    &'a crate::CancelToken,
+    bool,
+    super::super::slicedata::load::SliceDataAccess<'a>,
+    Option<&'a dyn Fn(SavedProjectDiagnostic)>,
+);
 
 use super::{Preparation, ProjectSliceState, apply_plate};
 
@@ -7,11 +14,7 @@ pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
     (plate, selected_printer): (Option<u32>, Option<&str>),
     validation: PlateValidation,
     preparation: Option<(&Preparation, &crate::ConfigOverrides)>,
-    (cancel, reuse_shared, slicedata_load): (
-        &crate::CancelToken,
-        bool,
-        super::super::slicedata::load::SliceDataAccess<'_>,
-    ),
+    (cancel, reuse_shared, slicedata_load, saved_diagnostic): ValidationLoad<'_>,
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
     let mut project = crate::plater::initialize_slice_plates(project);
@@ -27,23 +30,25 @@ pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
     {
         project.prepare_cli_flush_matrix(context, overrides)?;
     }
-    let project = if fit_tower {
+    let mut project = if fit_tower {
         crate::plater::fit_slice_wipe_tower(project, plate, preparation)?
     } else {
         project
     };
+    super::super::saved_diagnostics::flush(&mut project, saved_diagnostic);
     if validation.cli_precheck {
         let _ = project.select_plate(plate)?;
         return Err(SliceError::CliPrecheckComplete);
     }
-    apply_plate(
+    let mut applied = apply_plate(
         project.select_plate(plate)?,
         (selected_printer, slicedata_load),
         validation,
         preparation,
         |_| {},
-    )?
-    .prepare(cancel, reuse_shared)
+    )?;
+    super::super::saved_diagnostics::flush_pending(&mut applied.project, saved_diagnostic);
+    applied.prepare(cancel, reuse_shared)
 }
 
 #[derive(Default)]

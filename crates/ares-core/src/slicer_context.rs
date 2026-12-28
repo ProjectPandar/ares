@@ -1,5 +1,6 @@
 mod cancel;
 mod cli_arrange;
+mod diagnostics;
 mod plugin;
 mod slicedata;
 pub use cancel::CancelToken;
@@ -9,6 +10,7 @@ mod tree_support;
 mod validation;
 pub use cli_arrange::CliArrangeMode;
 pub(crate) use cli_arrange::CliLoadPlacement;
+pub use diagnostics::{GCodeDiagnostic, SavedProjectDiagnostic, TreeSupportDiagnostic};
 pub(crate) use rng::Mt19937;
 pub use slicedata::SliceDataFallback;
 pub use status::SlicingStatus;
@@ -34,19 +36,6 @@ pub enum CliSavedProjectTransform {
     Assemble,
 }
 
-/// Errors encountered while generating and processing saved project G-code.
-pub enum GCodeDiagnostic<'a> {
-    InvalidTool(&'a str),
-    HybridNozzle,
-}
-
-/// Reports tree-support warnings emitted by the shipping profile path.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum TreeSupportDiagnostic {
-    NotPrecalculatedPlaceableAreas { radius: i64, layer: usize },
-    PotentiallyLostBranch,
-}
-
 type GCodeFilename<'a> = (
     &'a str,
     &'a std::cell::RefCell<Option<Result<String, String>>>,
@@ -70,6 +59,7 @@ pub struct SlicerContext<'a> {
     validation_warning: Option<&'a mut dyn FnMut(&crate::ValidationWarning)>,
     pub(crate) gcode_diagnostic: Option<&'a dyn Fn(GCodeDiagnostic<'_>)>,
     pub(crate) tree_support_diagnostic: Option<&'a (dyn Fn(TreeSupportDiagnostic) + Sync)>,
+    pub(crate) saved_project_diagnostic: Option<&'a dyn Fn(SavedProjectDiagnostic)>,
     pub(crate) orientation_diagnostic: Option<crate::OrientationDiagnostic<'a>>,
     pub(crate) gcode_filename: Option<GCodeFilename<'a>>,
     thumbnail_images: Vec<ThumbnailData>,
@@ -120,6 +110,7 @@ impl<'a> SlicerContext<'a> {
             validation_warning: None,
             gcode_diagnostic: None,
             tree_support_diagnostic: None,
+            saved_project_diagnostic: None,
             orientation_diagnostic: None,
             gcode_filename: None,
             thumbnail_images: Vec::new(),

@@ -8,18 +8,17 @@ use super::super::motion::{EmitState, tool_selection::active_filament_config_ind
 pub(super) fn append_print_start(
     output: &mut Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
-    state: &EmitState,
+    state: &mut EmitState,
 ) {
     let views = &traversal.resolved.views;
     if !views.runtime_gcode.support_air_filtration.0 {
         return;
     }
     let filament = &views.full.filament.print;
-    let columns = state
-        .extruders
-        .ids()
-        .iter()
-        .map(|&tool| active_filament_config_index(state, traversal, tool))
+    let ids = state.extruders.ids().to_vec();
+    let columns = ids
+        .into_iter()
+        .map(|tool| active_filament_config_index(state, traversal, tool))
         .collect::<Vec<_>>();
     let activate = &filament.activate_air_filtration.0;
     let during_active = &filament.activate_air_filtration_during_print.0;
@@ -32,18 +31,17 @@ pub(super) fn append_print_start(
 pub(super) fn append_print_end(
     output: &mut Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
-    state: &EmitState,
+    state: &mut EmitState,
 ) {
     let views = &traversal.resolved.views;
     if !views.runtime_gcode.support_air_filtration.0 {
         return;
     }
     let filament = &views.full.filament.print;
-    let columns = state
-        .extruders
-        .ids()
-        .iter()
-        .map(|&tool| active_filament_config_index(state, traversal, tool))
+    let ids = state.extruders.ids().to_vec();
+    let columns = ids
+        .into_iter()
+        .map(|tool| active_filament_config_index(state, traversal, tool))
         .collect::<Vec<_>>();
     if let Some(speed) = max_active_speed(
         &filament.activate_air_filtration.0,

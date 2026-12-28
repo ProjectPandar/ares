@@ -14,7 +14,7 @@ use super::{
 
 pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
     config: &mut Config,
-    state: &motion::EmitState,
+    state: &mut motion::EmitState,
     old: Option<usize>,
     filament: usize,
     context: Context<'_>,
@@ -198,7 +198,7 @@ pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
 /// `GCode.cpp:11240–11245`: bind the outgoing setting and incoming writer state.
 pub(super) fn insert_retractions(
     config: &mut Config,
-    state: &motion::EmitState,
+    state: &mut motion::EmitState,
     old: Option<usize>,
     filament: usize,
     context: Context<'_>,

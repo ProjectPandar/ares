@@ -235,6 +235,13 @@ fn restore_without_fit(
     original
 }
 
+fn record_spiral_skip(project: &mut Project, spiral_skipped: bool) {
+    if spiral_skipped {
+        project
+            .push_saved_project_diagnostic(crate::SavedProjectDiagnostic::SpiralDuplicateSkipped);
+    }
+}
+
 pub(crate) fn arrange_cli_project_plate(
     project: Project,
     plate: u32,
@@ -261,12 +268,17 @@ pub(crate) fn arrange_cli_project_plate(
     let sequence = super::prepare::real_print_sequence(&probe.project, &probe.plates, index);
     let spiral = probe.project.settings().process.print.spiral_mode.0;
     let mut duplicate_count = requested_duplicate_count;
+    let mut spiral_skipped = false;
     if duplicate_count > 0 && spiral && sequence != crate::options::ProcessPrintSequence::ByObject {
         duplicate_count = 0;
+        spiral_skipped = true;
         if !force_arrange {
             let mut project = original;
             project.cli_repetitions_arranged = true;
             project.cli_sliced_count = None;
+            project.push_saved_project_diagnostic(
+                crate::SavedProjectDiagnostic::SpiralDuplicateSkipped,
+            );
             return Ok((project, false));
         }
     }
@@ -302,7 +314,9 @@ pub(crate) fn arrange_cli_project_plate(
                 return Err(SliceError::AssemblyArrangeFailed);
             }
             if duplicate_count == 1 {
-                return Ok((restore_without_fit(original, index, attempt.tower), true));
+                let mut project = restore_without_fit(original, index, attempt.tower);
+                record_spiral_skip(&mut project, spiral_skipped);
+                return Ok((project, true));
             }
             if duplicate_count == low {
                 up = duplicate_count;
@@ -316,18 +330,22 @@ pub(crate) fn arrange_cli_project_plate(
         }
         if attempt.single_object {
             if attempt.real_duplicate_count <= 1 {
-                return Ok((restore_without_fit(original, index, attempt.tower), true));
+                let mut project = restore_without_fit(original, index, attempt.tower);
+                record_spiral_skip(&mut project, spiral_skipped);
+                return Ok((project, true));
             }
             duplicate_count = attempt.real_duplicate_count - 1;
             let mut project = session.project;
             project.cli_repetitions_arranged = true;
             project.cli_sliced_count = (duplicate_count > 0).then_some(duplicate_count + 1);
+            record_spiral_skip(&mut project, spiral_skipped);
             return Ok((project, true));
         }
         if duplicate_count == up || (up > 0 && duplicate_count == up - 1) {
             let mut project = session.project;
             project.cli_repetitions_arranged = true;
             project.cli_sliced_count = (duplicate_count > 0).then_some(duplicate_count + 1);
+            record_spiral_skip(&mut project, spiral_skipped);
             return Ok((project, true));
         }
         low = duplicate_count;

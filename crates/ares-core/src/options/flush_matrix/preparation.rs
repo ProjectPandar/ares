@@ -1,5 +1,4 @@
-use serde::Deserialize;
-
+use super::palette::{PalettePlan, palette_base, plan_palette};
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 use crate::{NozzleVolumeType, OrcaFloat, OrcaStrings, ProjectSettings, SliceError};
 
@@ -7,13 +6,8 @@ use super::PreparationContext;
 use super::calculation::{dataset, minimum_volumes};
 use crate::options::{
     flush_volume::{calculate, rgba},
-    format_number, json_deserialize, registry,
+    format_number,
 };
-
-#[derive(Deserialize)]
-struct LoadedPalette {
-    filament_colour: OrcaStrings,
-}
 
 pub(crate) fn prepare_stl_settings_export(
     settings: &mut ProjectSettings,
@@ -63,8 +57,16 @@ pub(crate) fn prepare(
             tokens.len()
         )));
     }
-    if let Some(grown) = prepare_palette(settings, raw, context.filament_count)? {
-        rebuild_matrix(settings, raw, context, overrides, grown)?;
+    let plan = plan_palette(settings, raw, context, overrides)?;
+    if plan.project_palette {
+        let mut palette = plan.palette.clone();
+        if plan.grown {
+            palette.0.resize(plan.filament_count, "#FFFFFF".to_owned());
+        }
+        settings.filament.gcode.filament_colour = palette;
+    }
+    if plan.rebuild() && !settings.filament.gcode.filament_colour.0.is_empty() {
+        rebuild_matrix_with_plan(settings, raw, context, overrides, &plan)?;
     }
     Ok(())
 }
@@ -74,47 +76,18 @@ pub(crate) fn prepare_palette(
     raw: &ProjectSettingsRaw,
     project_filament_count: Option<usize>,
 ) -> Result<Option<bool>, SliceError> {
-    // OrcaSlicer.cpp:1893,2528-2529: the project's filament count is the
-    // number of names in `filament_settings_id`, or the loaded count when
-    // the project embeds none (`three_mf` computes and hands it over).
-    let filament_count = project_filament_count.unwrap_or_else(|| {
-        if raw.contains_key("filament_settings_id") {
-            settings.project.preset.filament_settings_id.0.len()
-        } else {
-            0
-        }
-    });
-    let has_palette = raw.contains_key("filament_colour");
-    let mut palette_raw = ProjectSettingsRaw::default();
-    // Config.cpp:323–341,1721–1741: option(key, true) clones the registered
-    // default before CLI:3862 grows it; a later typed palette is not that option.
-    let value = match raw.get("filament_colour") {
-        Some(value) => value.clone(),
-        None => RawConfigValue::Text(
-            registry::option_definition("filament_colour")
-                .unwrap()
-                .default_wire_value
-                .to_owned(),
-        ),
-    };
-    palette_raw.insert("filament_colour".to_owned(), value);
-    let LoadedPalette {
-        mut filament_colour,
-    } = json_deserialize::deserialize_preset_config(palette_raw.into_object()).map_err(
-        |error| SliceError::InvalidInput(format!("invalid project settings JSON: {error}")),
-    )?;
-    let grown = raw.palette_grown()
-        || (filament_count > 0 && (!has_palette || filament_colour.0.len() < filament_count));
-    if !has_palette && !grown {
+    let base = palette_base(settings, raw, project_filament_count)?;
+    if !base.project_palette {
         return Ok(None);
     }
-    if grown {
+    let mut filament_colour = base.palette;
+    if base.grown {
         filament_colour
             .0
-            .resize(filament_count, "#FFFFFF".to_owned());
+            .resize(base.filament_count, "#FFFFFF".to_owned());
     }
     settings.filament.gcode.filament_colour = filament_colour;
-    Ok(Some(grown))
+    Ok(Some(base.grown))
 }
 
 /// `OrcaSlicer.cpp:3905-3917`: whether `--filament-colour` changes a colour of the loaded project.
@@ -161,6 +134,32 @@ pub(crate) fn rebuild_matrix(
         || context.current_nozzle_count != new_nozzle_count
         || context.current_volume_types != new_types;
     if colors.is_empty() || (raw.contains_key("flush_volumes_matrix") && !changed) {
+        return Ok(());
+    }
+    let plan = PalettePlan {
+        filament_count: 0,
+        palette: OrcaStrings(Vec::new()),
+        grown,
+        project_palette: true,
+        project_filament_count: colors.len(),
+        new_nozzle_count,
+        changed,
+        matrix_present: raw.contains_key("flush_volumes_matrix"),
+    };
+    rebuild_matrix_with_plan(settings, raw, context, overrides, &plan)
+}
+
+fn rebuild_matrix_with_plan(
+    settings: &mut ProjectSettings,
+    raw: &ProjectSettingsRaw,
+    context: &PreparationContext,
+    overrides: &crate::ConfigOverrides,
+    plan: &PalettePlan,
+) -> Result<(), SliceError> {
+    let new_nozzle_count = plan.new_nozzle_count;
+    let colors = &settings.filament.gcode.filament_colour.0;
+    let types = &settings.project.gcode.nozzle_volume_type.0;
+    if colors.is_empty() {
         return Ok(());
     }
     let support = &settings.filament.gcode.filament_is_support.0;

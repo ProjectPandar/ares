@@ -117,6 +117,7 @@ pub(super) fn load_settings_preset_names(
         direct_stl_machine,
         filament_indices: Vec::new(),
         filament_different: Vec::new(),
+        loaded_filament_names: Vec::new(),
     })
 }
 

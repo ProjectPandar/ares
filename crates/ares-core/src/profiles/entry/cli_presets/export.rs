@@ -7,7 +7,7 @@ use super::{
 };
 use crate::options::flush_matrix::PreparationContext;
 
-type BedReduction = ([i32; 3], [i32; 3]);
+type SettingsExport = (Vec<u8>, Vec<crate::SavedProjectDiagnostic>);
 
 impl CliPresetProject {
     /// Compose the already-loaded project with the installed system presets
@@ -99,7 +99,7 @@ impl CliPresetProject {
         refresh: Option<&NativeRefreshPresets>,
         catalog: Option<&PresetCatalogHandle>,
         (uptodate, skip_modified_gcodes): (bool, bool),
-    ) -> Result<(Vec<u8>, Option<BedReduction>), SliceError> {
+    ) -> Result<SettingsExport, SliceError> {
         let Self {
             input,
             loaded,
@@ -116,7 +116,7 @@ impl CliPresetProject {
             crate::profiles::ProjectPresetRefresh::native(presets, skip_modified_gcodes)
                 .with_cli_uptodate(uptodate)
         });
-        let (mut project, preparation) = crate::profiles::project_for_3mf_export(
+        let (project, preparation) = crate::profiles::project_for_3mf_export(
             (input.as_slice(), request, overrides),
             loaded,
             retained,
@@ -133,7 +133,8 @@ impl CliPresetProject {
             overrides,
             project.cli_filament_count(),
         )?;
-        Ok((json, project.take_pending_bed_reduction()))
+        let events = project.saved_project_load_events();
+        Ok((json, events))
     }
 
     /// Recompose and validate a loaded 3MF with the CLI preset request.
@@ -227,8 +228,8 @@ impl CliPresetProject {
         enable_timelapse: bool,
         retained: (Option<&NativeRefreshPresets>, Option<&PresetCatalogHandle>),
         flags: (bool, bool),
-    ) -> Result<(Vec<u8>, Option<BedReduction>), SliceError> {
-        let (mut project, preparation, arrange) = self.project_and_preparation_with_load_settings(
+    ) -> Result<SettingsExport, SliceError> {
+        let (project, preparation, arrange) = self.project_and_preparation_with_load_settings(
             (request, overrides),
             enable_timelapse,
             retained,
@@ -249,7 +250,8 @@ impl CliPresetProject {
             overrides,
             project.cli_filament_count(),
         )?;
-        Ok((json, project.take_pending_bed_reduction()))
+        let events = project.saved_project_load_events();
+        Ok((json, events))
     }
 
     /// Capture the placed model and the same print as the loose G-code

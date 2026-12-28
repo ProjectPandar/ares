@@ -260,6 +260,15 @@ impl<'a> ProjectPresetRefresh<'a> {
             &str,
         ),
     ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
+        let cli_uptodate = matches!(self.policy, ProjectPresetPolicy::Cli { uptodate: true });
+        let self_index_warning = cli_uptodate
+            .then(|| {
+                project
+                    .documents()
+                    .project_settings_raw
+                    .refreshed_self_index_warning()
+            })
+            .flatten();
         if validate_post_process {
             crate::project_slice::validate_post_process(&project)?;
         }
@@ -339,7 +348,19 @@ impl<'a> ProjectPresetRefresh<'a> {
                 project.apply_project_preset_refresh(raw, overrides, retained_thumbnails)?;
             }
         }
-        Ok((project, preparation.for_overrides(overrides)))
+        let preparation = preparation.for_overrides(overrides);
+        if let Some(event) = self_index_warning {
+            project.push_saved_load_preset(event);
+        }
+        let saved_palette = crate::options::flush_matrix::saved_project_palette_events(
+            project.settings(),
+            &project.documents().project_settings_raw,
+            &preparation,
+            overrides,
+            crate::project::MappingOutcome::default(),
+        )?;
+        project.set_saved_load_events(saved_palette, Vec::new());
+        Ok((project, preparation))
     }
 
     fn reject_oversized_machine(&self, project: &Project) -> Result<(), SliceError> {

@@ -50,9 +50,10 @@ pub(super) fn plate_vendors(
         &ares_core::CliPlatesSettings<'_>,
         i32,
     ),
-    (source, admitted, upward_input, output): (
+    (source, admitted, overrides, upward_input, output): (
         Option<&ares_core::UpwardMachineSource>,
         &CliPresetProject,
+        &ConfigOverrides,
         ares_core::UpwardMachineInput<'_>,
         &Path,
     ),
@@ -67,6 +68,7 @@ pub(super) fn plate_vendors(
     if let Some(log) = args.diagnostics.as_deref_mut() {
         log.plate_vendors(original, settings, (uptodate, resources));
         if repetitions > 1 {
+            log.saved_project_load_diagnostics(admitted, overrides);
             log.error(format_args!(
                 "Invalid params: can not set repetitions when slice all."
             ));

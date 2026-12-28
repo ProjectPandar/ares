@@ -7,7 +7,7 @@ use super::super::{filament::at, postprocess, result::ToolChangeResult};
 
 pub(super) fn insert(
     config: &mut Config,
-    state: &motion::EmitState,
+    state: &mut motion::EmitState,
     result: &ToolChangeResult,
     context: timelapse::Context<'_>,
     (start, z, scale): ([f32; 2], f64, crate::geometry::CoordinateScale),
@@ -125,7 +125,7 @@ pub(super) fn insert(
             crate::options::vector_at::int_def(temps, new_fi, temp_key)
         })),
     );
-    let fi_of =
+    let mut fi_of =
         |id| motion::tool_selection::active_filament_config_index(state, context.traversal, id);
     if contact {
         for (key, temperatures) in [
@@ -142,7 +142,7 @@ pub(super) fn insert(
                     temperatures,
                     filaments,
                     (tool, temperature),
-                    fi_of,
+                    &mut fi_of,
                 ),
             );
         }

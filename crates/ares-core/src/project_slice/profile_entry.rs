@@ -184,7 +184,10 @@ pub(super) fn prepare_profile_slice(
         profile,
         upward_report,
         (false, None, false),
-        context.cli_bed_reduction(),
+        (
+            context.cli_bed_reduction(),
+            context.saved_project_diagnostic_callback(),
+        ),
     )?;
     let cli_precheck = context.cli_precheck_enabled();
     if let Some(report) = context.cli_bed_reduction()
@@ -193,6 +196,7 @@ pub(super) fn prepare_profile_slice(
         report(old, new);
     }
     crate::downward::check_project(&loaded, project.plate, project.downward.take());
+    let saved_callback = context.saved_project_diagnostic_callback();
     state::prepare_loaded_project_slice_with_validation(
         (loaded, fit_tower),
         (plate, Some(profile.printer_name())),
@@ -223,6 +227,7 @@ pub(super) fn prepare_profile_slice(
                 load: context.slicedata_load.as_mut(),
                 fallback: context.cli_slicedata_fallback,
             },
+            saved_callback,
         ),
     )
 }
@@ -232,8 +237,9 @@ pub(super) fn load_profile_slice(
     profile: ProfileInput<'_>,
     upward_report: Option<&mut Vec<String>>,
     (allow_rotations, align_to_y_axis, ensure_on_bed): (bool, Option<bool>, bool),
-    bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
+    callbacks: super::saved_diagnostics::LoadCallbacks<'_>,
 ) -> Result<state::LoadedSlice, SliceError> {
+    let (bed_reduction, saved_diagnostic) = callbacks;
     let imported = project.loaded.take();
     let fit_tower = super::fit_tower::should_fit_tower(project, Some(profile.placement));
     let orient_in_load = project.orient
@@ -292,7 +298,10 @@ pub(super) fn load_profile_slice(
     if let Some(upward) = project.upward.take() {
         upward.commit()?;
     }
-    if let Some(report) = bed_reduction
+    let saved_project_input = bbl_family || loaded.has_plate_records;
+    let defer_bed = saved_project_input && saved_diagnostic.is_some();
+    if !defer_bed
+        && let Some(report) = bed_reduction
         && let Some((old, new)) = loaded.pending_bed_reduction.take()
     {
         report(old, new);
@@ -304,7 +313,12 @@ pub(super) fn load_profile_slice(
         )?;
     }
     if project.skip_modified_gcodes {
-        loaded.remove_custom_plate_gcodes();
+        let removed = loaded.remove_custom_plate_gcodes();
+        super::saved_diagnostics::record_removed_custom_gcodes(
+            &mut loaded,
+            removed,
+            saved_project_input,
+        );
     }
     if project.orient && !orient_in_load {
         crate::plater::apply_cli_orientation(
@@ -312,6 +326,9 @@ pub(super) fn load_profile_slice(
             project.plate,
             project.orientation_diagnostic,
         )?;
+    }
+    if saved_project_input {
+        super::saved_diagnostics::push_load_events(&mut loaded, &preparation, project.overrides);
     }
     let (mut loaded, arranged_without_rotations) = load_helpers::arrange_profile_loaded(
         loaded,
@@ -326,6 +343,7 @@ pub(super) fn load_profile_slice(
             placed_without_rotations,
         ),
     )?;
+    super::saved_diagnostics::flush(&mut loaded, saved_diagnostic);
     // OrcaSlicer.cpp:6272–6281 grounds the final pose before running slice actions.
     if ensure_on_bed
         || matches!(project.input, super::ProjectInput::ImportedStl(stl) if stl.cli_ensure_on_bed)
@@ -356,5 +374,12 @@ pub(crate) fn load_assembly_project_for_export(
         .profile
         .take()
         .ok_or_else(|| SliceError::InvalidInput("missing export profile".into()))?;
-    load_profile_slice(&mut source, profile, None, (false, None, false), None).map(|s| s.project)
+    load_profile_slice(
+        &mut source,
+        profile,
+        None,
+        (false, None, false),
+        (None, None),
+    )
+    .map(|s| s.project)
 }

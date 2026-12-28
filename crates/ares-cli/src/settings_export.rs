@@ -202,9 +202,10 @@ fn export_json(
             loaded_sources: None,
             overrides: request.overrides,
         };
+        let bbl = opened.is_cli_bbl_3mf();
         let (refresh, catalog) = crate::native_refresh::load_for_saved_export(
             request,
-            (source, opened.is_cli_bbl_3mf()),
+            (source, bbl),
             &presets,
             diagnostics.as_deref_mut(),
         )?;
@@ -212,15 +213,15 @@ fn export_json(
         if upward {
             upward_report.clone_from(&mixed_upward);
         }
-        if let Some(log) = diagnostics.as_deref_mut() {
+        if let Some(log) = &mut diagnostics {
             log.project_vendors(
-                source,
+                source.filter(|_| bbl),
                 (&[], &[], None),
                 (refresh.as_ref(), catalog.as_ref(), request.uptodate),
                 None,
             );
         }
-        let (json, bed_reduction) = opened
+        let (json, events) = opened
             .export_settings_with_refresh(
                 (&presets, request.overrides),
                 refresh.as_ref(),
@@ -230,10 +231,10 @@ fn export_json(
             .map_err(|error| {
                 settings_export_failure(error, request, diagnostics.as_deref_mut(), mixed_upward)
             })?;
-        if let Some((old, new)) = bed_reduction
-            && let Some(log) = diagnostics
-        {
-            log.bed_reduction(old, new);
+        if let Some(log) = &mut diagnostics {
+            for event in events {
+                log.saved_project_diagnostic(event);
+            }
         }
         json
     };
@@ -325,7 +326,7 @@ fn export_explicit(
         &load_request,
         log.as_deref_mut(),
     )?;
-    if let Some(log) = log.as_deref_mut() {
+    if let Some(log) = &mut log {
         let files = (&settings[..], &filaments[..], Some(&files.sources));
         let refresh = (refresh.as_ref(), catalog.as_ref(), request.uptodate);
         log.project_vendors(source, files, refresh, None);
@@ -338,7 +339,7 @@ fn export_explicit(
         )?;
     }
     let upward = crate::compatible_machine::project_upward(&project, refresh.as_ref())?;
-    let (json, bed_reduction) = project
+    let (json, events) = project
         .export_settings_with_load_settings(
             (&load_request, request.overrides),
             request.enable_timelapse,
@@ -349,10 +350,10 @@ fn export_explicit(
             crate::preset_sources::log_preset_option_failure(&error, log.as_deref_mut());
             settings_export_failure(error, request, log.as_deref_mut(), upward)
         })?;
-    if let Some((old, new)) = bed_reduction
-        && let Some(log) = log
-    {
-        log.bed_reduction(old, new);
+    if let Some(log) = &mut log {
+        for event in events {
+            log.saved_project_diagnostic(event);
+        }
     }
     Ok(json)
 }
