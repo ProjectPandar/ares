@@ -24,6 +24,7 @@ pub(super) struct Context<'a> {
     pub(super) instances: &'a [Vec<Instance>],
     pub(super) is_bbl: bool,
     pub(super) multiple_nozzles: bool,
+    pub(super) used_mixed: &'a [usize],
 }
 
 pub(super) struct PassResult {
@@ -77,14 +78,23 @@ pub(super) fn run(
             traversal.project.first_plate_id(),
         )?;
     }
-    let automatic = manual_group.is_none()
-        && filament_group::check_scope(
+    let automatic = if manual_group.is_none() {
+        let scope = filament_group::check_scope(
             current,
             &traversal.project.documents().project_settings_raw,
             &used,
             traversal.objects.len(),
             (context.is_bbl, context.multiple_nozzles),
         )?;
+        let dynamic = filament_group::is_dynamic_requested(
+            current,
+            &traversal.project.documents().project_settings_raw,
+            &used,
+        )?;
+        scope || dynamic
+    } else {
+        false
+    };
     validate_master_head(
         traversal,
         &used,
