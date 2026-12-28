@@ -81,6 +81,8 @@ impl CliFailure {
         invalid_arguments: bool,
         detail: String,
     ) -> Self {
+        #[cfg(not(target_os = "linux"))]
+        let _ = report;
         let (return_code, message) = if invalid_arguments {
             (-2, "Invalid parameters to the slicer.")
         } else {
@@ -107,6 +109,8 @@ impl CliFailure {
     }
 
     pub(crate) fn project_export_empty(report: &Path, destination: &Path) -> Self {
+        #[cfg(not(target_os = "linux"))]
+        let _ = report;
         Self::export_failure(
             #[cfg(target_os = "linux")]
             report,
