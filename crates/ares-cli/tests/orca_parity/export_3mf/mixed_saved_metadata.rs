@@ -5,6 +5,10 @@ use md5::{Digest, Md5};
 
 use super::{OrcaRunner, archive_members, compare_archive_members, geometry_3mf};
 use crate::{load_settings_cli::banner_normalized, runner::repo_root};
+#[path = "multiple_saved.rs"]
+mod multiple_saved;
+#[path = "plain_mixed_instances.rs"]
+mod plain_mixed_instances;
 #[path = "saved_extra_members.rs"]
 mod saved_extra_members;
 #[path = "saved_shared_root_model.rs"]
