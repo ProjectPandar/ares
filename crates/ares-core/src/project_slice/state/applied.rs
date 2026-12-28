@@ -54,8 +54,7 @@ impl AppliedPlate {
             .enumerate()
             .filter_map(|(index, plan)| layout.keeps_full(index).then_some(plan))
             .collect();
-        let projected_objects =
-            prepare_projected_objects(project.objects(), &resolved.objects, planned_objects)?;
+        let projected_objects = prepare_projected_objects(project.objects(), planned_objects)?;
         let mut looped_objects = slice_projected_objects(
             (project.objects(), &resolved.objects),
             projected_objects,

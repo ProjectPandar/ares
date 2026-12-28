@@ -5,6 +5,7 @@
  */
 import { gcodeFileName } from "./actions";
 import { type HubPrinter, tenantRequest } from "./cloud";
+import { sliceReadyForPrint } from "./sliceCheck";
 import { projectBytes } from "./saveProject";
 import { slicer } from "./slicer";
 import { useApp } from "./store";
@@ -24,6 +25,8 @@ export interface PrintOptions {
 export function sendBlocker(printer: HubPrinter): string | undefined {
   const { slice, scene } = useApp.getState();
   if (slice.status !== "done") return "Slice the plate first.";
+  if (!sliceReadyForPrint(slice.gcodeCheckResult))
+    return "The generated G-code cannot be printed. Export the G-code file instead.";
   if (printer.printer_family === "bambu_lab" && scene!.plates.length > 1)
     return "Sending a multi-plate project to a Bambu printer is not supported yet.";
   return undefined;
@@ -33,6 +36,8 @@ export function sendBlocker(printer: HubPrinter): string | undefined {
 export async function sendPlate(printer: HubPrinter, options: PrintOptions) {
   const { slice, scene, currentPlate } = useApp.getState();
   if (slice.status !== "done") throw new Error("Slice the plate first.");
+  if (!sliceReadyForPrint(slice.gcodeCheckResult))
+    throw new Error("The generated G-code cannot be printed. Export the G-code file instead.");
   let file: Blob;
   let filename: string;
   let plateId: number;

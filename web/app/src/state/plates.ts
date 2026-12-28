@@ -6,6 +6,7 @@ import type {
   ScaleEdit,
   Scene,
   SceneObject,
+  WipeTowerNotice,
 } from "@ares-slicer/wasm";
 import type { InstanceRef } from "../viewport/instanceDrag";
 import { setSliceResult } from "./actions";
@@ -37,13 +38,32 @@ export async function selectPlate(index: number) {
  * The scene with an edit's instance matrices and plates, its objects in the layout's model order
  * (an arrange sorts them) looked up in `objects`; every slice result is stale.
  */
+let nextWipeTowerNoticeId = 0;
+
+/** NotificationManager::activate_existing: the same text replaces the notice still shown. */
+function mergeWipeTowerNotices(
+  current: readonly (WipeTowerNotice & { id: number })[],
+  incoming: readonly WipeTowerNotice[],
+) {
+  const notices = [...current];
+  for (const notice of incoming) {
+    const index = notices.findIndex((item) => item.text === notice.text);
+    if (index === -1) {
+      notices.push({ ...notice, id: ++nextWipeTowerNoticeId });
+    } else {
+      notices[index] = { ...notice, id: notices[index].id };
+    }
+  }
+  return notices;
+}
+
 export function applyLayout(
   layout: PlaterLayout,
   currentPlate: number,
   objects: readonly SceneObject[] = useApp.getState().scene!.objects,
   refreshed?: Scene,
 ) {
-  useApp.setState(({ scene, slice }) => ({
+  useApp.setState(({ scene, slice, wipeTowerNotices }) => ({
     scene: {
       ...(refreshed ?? scene!),
       objects: layout.objects.map(
@@ -68,6 +88,9 @@ export function applyLayout(
     },
     currentPlate,
     ...(layout.spiralVaseNotices?.length ? { spiralVasePrompt: layout.spiralVaseNotices } : {}),
+    ...(layout.wipeTowerNotices?.length
+      ? { wipeTowerNotices: mergeWipeTowerNotices(wipeTowerNotices, layout.wipeTowerNotices) }
+      : {}),
     ...invalidatedSlices(slice),
   }));
 }

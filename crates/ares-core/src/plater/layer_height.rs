@@ -33,7 +33,7 @@ impl PlaterSession {
                 session
                     .source()
                     .load(overrides, None, None, (false, false, None, ""))?;
-            project.apply_plater_edits(&session.edits());
+            project.apply_plater_edits(&session.edits_with_reloaded_towers()?);
             project.replay_slot_options(&session.slot_changes)?;
             Ok(project)
         })
@@ -58,7 +58,7 @@ impl PlaterSession {
             crate::profiles::with_edited_profile_source(
                 session.source(),
                 request,
-                &session.edits(),
+                &session.edits_with_reloaded_towers()?,
                 load_edited_profile_project,
             )
         })

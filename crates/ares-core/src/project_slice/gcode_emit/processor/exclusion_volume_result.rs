@@ -6,6 +6,7 @@ use crate::{PrintWarning, SlicingNotificationType, WarningLevel};
 impl Default for GCodeProcessorResult {
     fn default() -> Self {
         Self {
+            gcode_check_result: Default::default(),
             moves: Default::default(),
             path_conflict: None,
             spiral_vase_mode: false,

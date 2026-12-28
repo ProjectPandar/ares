@@ -46,7 +46,7 @@ impl PlaterSession {
             .session
             .set_plate_spiral_mode(plate, value)
             .map_err(js_error)?;
-        Ok(changed.then(|| self.layout()))
+        Ok(if changed { Some(self.layout()?) } else { None })
     }
 
     /// The sidebar's edited global process config, compared by the vase settings setter.

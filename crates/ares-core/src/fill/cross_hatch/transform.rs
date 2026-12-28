@@ -20,8 +20,8 @@ fn rotate_polygon(polygon: Polygon, angle: f64) -> Result<Polygon, ClipperError>
 }
 
 pub(super) fn rotate_polylines(polylines: &mut [Polyline], angle: f64) -> Result<(), ClipperError> {
-    let cosine = angle.cos();
-    let sine = angle.sin();
+    let cosine = crate::scalar_math::cos_f64(angle);
+    let sine = crate::scalar_math::sin_f64(angle);
     for polyline in polylines {
         let points = std::mem::replace(polyline, Polyline::new(Vec::new())).into_points();
         *polyline = Polyline::new(rotate_points_with_trig(points, cosine, sine)?);

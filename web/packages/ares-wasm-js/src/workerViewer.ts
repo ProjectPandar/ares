@@ -10,6 +10,7 @@ import type { WorkerRequest } from "./protocol.js";
 import type {
   ActualSpeedProfile,
   ColorRange,
+  GCodeCheckResult,
   MovesSlider,
   MovesView,
   PathConflict,
@@ -90,6 +91,7 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
     let gcode: Uint8Array<ArrayBuffer>;
     let estimation: Toolpaths["estimation"];
     let conflictJson: string | undefined;
+    let checkJson: string;
     let warnings: SlicingWarning[];
     let customGcodeOverview: Toolpaths["customGcodeOverview"];
     try {
@@ -97,12 +99,14 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
       vertices = output.takeVertices();
       estimation = JSON.parse(output.estimation);
       conflictJson = output.pathConflict;
+      checkJson = output.gcodeCheckResult;
       warnings = JSON.parse(output.warnings) as SlicingWarning[];
       customGcodeOverview = JSON.parse(output.customGcodeOverview());
     } finally {
       output.free();
     }
     const pathConflict = conflictJson === undefined ? undefined : (JSON.parse(conflictJson) as PathConflict);
+    const gcodeCheckResult = JSON.parse(checkJson) as GCodeCheckResult;
     const arrays = readVertexArrays(vertices, rawSegmentArraysRequested());
     const toolpaths: Toolpaths = {
       vertexCount: vertices.count,
@@ -152,7 +156,7 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
       ? [heightsWidths.buffer, segmentPositions.buffer, segmentAngles.buffer]
       : [];
     const result: [SliceResult, Transferable[]] = [
-      { gcode, toolpaths, pathConflict, warnings },
+      { gcode, toolpaths, pathConflict, gcodeCheckResult, warnings },
       [
         gcode.buffer,
         values.buffer,

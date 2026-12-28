@@ -337,12 +337,23 @@ export class SliceFailureError extends Error {
   }
 }
 
+/** `GCodeProcessorResult::gcode_check_result` (`GCodeProcessor.hpp:176-185`). */
+export interface GCodeCheckResult {
+  /** Bit 0 multi-extruder area, bit 1 multi-extruder height, bit 2 plate area, bit 3 plate height, bit 11 printed mass. */
+  errorCode: number;
+  /** extruder id (0-based) -> `[filament id (0-based), object label id]` pairs. */
+  printAreaErrorInfos: Record<string, [number, number][]>;
+  printHeightErrorInfos: Record<string, [number, number][]>;
+}
+
 export interface SliceResult {
   gcode: Uint8Array<ArrayBuffer>;
   /** Preview data; `null` for `sliceStl`, which the engine does not record moves for yet. */
   toolpaths: Toolpaths | null;
   /** The non-fatal conflict found during path preparation, if any. */
   pathConflict?: PathConflict;
+  /** G-code printable-area/height/mass check result (`GCodeProcessorResult::gcode_check_result`). */
+  gcodeCheckResult: GCodeCheckResult;
   /** Core slicing and validation warnings for this plate, in report order. */
   warnings: SlicingWarning[];
 }

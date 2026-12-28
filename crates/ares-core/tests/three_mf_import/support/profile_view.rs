@@ -22,7 +22,7 @@ pub async fn check() {
     )
     .await
     .unwrap();
-    let session = PlaterSession::from_import(imported);
+    let session = PlaterSession::from_import(imported).unwrap();
     let dirty = ConfigOverrides::from_json(br#"{"layer_height":"0.19"}"#).unwrap();
     let request = || ProfileSliceRequest {
         filename: "other-absent.3mf",

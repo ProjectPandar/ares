@@ -93,7 +93,7 @@ fn app_import(bytes: Vec<u8>) -> PlaterSession {
             },
         ))
         .unwrap();
-    PlaterSession::from_import(imported)
+    PlaterSession::from_import(imported).unwrap()
 }
 
 fn app_project(

@@ -35,7 +35,8 @@ impl PlaterSession {
                 .len(),
         };
         crate::options::clamp_raw_filament_selectors(&mut raw, count);
-        if let Some((x, y)) = &self.wipe_tower {
+        let edits = self.edits_with_reloaded_towers()?;
+        if let Some((x, y)) = &edits.wipe_tower {
             for (key, list) in [("wipe_tower_x", x), ("wipe_tower_y", y)] {
                 let values = list
                     .iter()

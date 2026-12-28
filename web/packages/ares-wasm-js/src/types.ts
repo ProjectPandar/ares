@@ -110,6 +110,8 @@ export interface PlaterLayout {
   filamentSlots: FilamentSlots;
   /** Notices for objects moved onto a spiral plate (`ConfigManipulation.cpp:1449-1467`). */
   spiralVaseNotices?: SpiralVaseNotice[];
+  /** Prime-tower relocation notices (`GLCanvas3D.cpp:3647-3661`), taken once per move. */
+  wipeTowerNotices?: WipeTowerNotice[];
   filamentSettings?: OptionMap;
   /**
    * Per scene object in model order, by `SceneObject.id`. An arrange sorts the model's objects
@@ -137,6 +139,13 @@ export interface SpiralVaseNotice {
   objectId: number;
   objectIndex: number;
   objectName: string;
+  text: string;
+}
+
+export interface WipeTowerNotice {
+  plate: number;
+  overlapsObjects: boolean;
+  level: "regular" | "warning";
   text: string;
 }
 
