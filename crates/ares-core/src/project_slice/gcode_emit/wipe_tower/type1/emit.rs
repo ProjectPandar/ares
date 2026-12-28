@@ -129,6 +129,18 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
         0,
         std::str::from_utf8(&retract).expect("writer G-code is UTF-8"),
     );
+    let plate_origin = state.xy_offset_f32();
+    let position_before_change_gcode = std::array::from_fn(|axis| {
+        let coordinate = match axis {
+            0 => geometry.scale.unscale(state.last_scaled_position.0),
+            _ => geometry.scale.unscale(state.last_scaled_position.1),
+        };
+        (coordinate + state.origin.0 * f64::from(axis == 0)
+            - state.extruder_offset.0 * f64::from(axis == 0)
+            + state.origin.1 * f64::from(axis != 0)
+            - state.extruder_offset.1 * f64::from(axis != 0)
+            - f64::from(plate_origin[axis])) as f32
+    });
     let source = &context
         .traversal
         .resolved
@@ -185,7 +197,14 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
     let mut last_travel = Vec::new();
     if !source.is_empty() {
         let path = if wipe_avoid_perimeter {
-            travel::path(&change, change_start, state, context, geometry.scale)?
+            travel::path(
+                &change,
+                change_start,
+                state,
+                context,
+                geometry.scale,
+                position_before_change_gcode,
+            )?
         } else {
             vec![motion::tower::object_point_grid(
                 change_start,
