@@ -354,6 +354,8 @@ mod aligned_back_visibility_order;
 mod classic_alternate_extra_wall_density;
 #[path = "infill_rotation_template_raft.rs"]
 mod infill_rotation_template_raft;
+#[path = "precise_seam_paint_order.rs"]
+mod precise_seam_paint_order;
 #[path = "spiral_vase_admission.rs"]
 mod spiral_vase_admission;
 
