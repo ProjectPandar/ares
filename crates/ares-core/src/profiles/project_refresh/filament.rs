@@ -47,12 +47,13 @@ pub(in crate::profiles) fn apply(
     // `OrcaSlicer.cpp:3550-3560`: a new group opens only when the stored
     // index increases past the running filament; any other entry,
     // including a trailing decrease, extends the current group. Counts
-    // start at one per slot.
+    // start at one per slot, and unopened group starts stay at zero.
     let mut counts = vec![1usize; count];
+    let mut starts = vec![0usize; count];
     let mut current = 0;
     let mut group = 0usize;
     let mut opened = false;
-    for id in &ids {
+    for (position, id) in ids.iter().enumerate() {
         if *id > current {
             current = *id;
             if opened {
@@ -60,6 +61,7 @@ pub(in crate::profiles) fn apply(
             }
             opened = true;
             counts[group] = 1;
+            starts[group] = position;
         } else {
             counts[group] += 1;
         }
@@ -82,13 +84,13 @@ pub(in crate::profiles) fn apply(
         result.insert_strings("filament_extruder_variant", &names);
     }
 
-    let mut start = 0;
     for (slot, config) in filaments.iter().enumerate() {
         let old_count = groups[slot].1;
+        let start = starts[slot];
         let Some(config) = config else {
             let current = result_counts.get(slot).copied().unwrap_or(old_count);
             groups[slot].1 = current;
-            start += current;
+            shift_later_starts(&mut starts, slot, old_count, current);
             continue;
         };
         let mut protected = preset::dirty_keys(dirty, slot + 1)?;
@@ -130,7 +132,7 @@ pub(in crate::profiles) fn apply(
             *dirty_changed = true;
         }
         groups[slot].1 = variants.len();
-        start += variants.len();
+        shift_later_starts(&mut starts, slot, old_count, variants.len());
     }
     // `OrcaSlicer.cpp:3836-3847`: the index is sized to the variant list, tail
     // entries defaulting to filament one; without that list it stays per slot.
@@ -183,6 +185,15 @@ pub(in crate::profiles) fn apply(
         (!refresh_unlisted).then_some(project),
     )?;
     Ok(())
+}
+
+/// `OrcaSlicer.cpp:3778-3783`: later group starts move by the refreshed
+/// variant-count delta of the slot just written.
+fn shift_later_starts(starts: &mut [usize], slot: usize, old_count: usize, new_count: usize) {
+    let delta = new_count as isize - old_count as isize;
+    for start in starts.iter_mut().skip(slot + 1) {
+        *start = start.saturating_add_signed(delta);
+    }
 }
 
 /// `load_default_gcodes_to_config(config, TYPE_FILAMENT)` (`OrcaSlicer.cpp:710–729,3590`):
