@@ -131,6 +131,9 @@ def vpath(name: str, sub: str = "") -> str:
 cut_groove_key = f"{v.get('cut-groove', '')}/bin/cut-groove"
 if "cut-groove" not in v or cut_groove_key not in checksums:
     raise SystemExit("pinned oracle image is missing a verified cut-groove observer")
+triangle_paint_key = f"{v.get('triangle-paint', '')}/bin/triangle-paint"
+if "triangle-paint" not in v or triangle_paint_key not in checksums:
+    raise SystemExit("pinned oracle image is missing a verified triangle-paint observer")
 
 merged_wrapped_key = f"{v['merged-oracle']}/bin/.orca-slicer-wrapped"
 seed_wrapped_key = f"{v['seed-replay']}/bin/.orca-slicer-wrapped"
@@ -186,6 +189,7 @@ env = {
     "ARES_ORCA_SEEDED_NATIVE_SHA256": checksums[seed_wrapped_key],
     "ARES_ORCA_SEEDED_RESOURCES_DIR": vpath("seed-replay", "share/OrcaSlicer"),
     "ARES_ORCA_CUT_GROOVE_BIN": vpath("cut-groove", "bin/cut-groove"),
+    "ARES_TRIANGLE_PAINT_BIN": vpath("triangle-paint", "bin/triangle-paint"),
 }
 
 if "brim-ears" not in v or f"{v['brim-ears']}/bin/brim-ears-probe" not in checksums:
