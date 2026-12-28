@@ -31,18 +31,6 @@ impl AdaptiveOctreeCache {
         Self(Mutex::new(HashMap::new()))
     }
 
-    pub(crate) fn get_or_build(
-        &self,
-        key: (usize, u64, OctreeKind),
-        build: impl FnOnce() -> octree::Octree,
-    ) -> Arc<octree::Octree> {
-        let mut cache = self.0.lock().expect("adaptive octree cache poisoned");
-        cache
-            .entry(key)
-            .or_insert_with(|| Arc::new(build()))
-            .clone()
-    }
-
     pub(crate) fn get_or_try_build<E>(
         &self,
         key: (usize, u64, OctreeKind),
