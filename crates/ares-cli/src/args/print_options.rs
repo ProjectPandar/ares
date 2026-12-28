@@ -35,7 +35,6 @@ fn allows_empty_vector(key: &str) -> bool {
             definition.kind,
             OptionValueKind::Ints
                 | OptionValueKind::IntsNullable
-                | OptionValueKind::FloatsOrPercents
                 | OptionValueKind::Points
                 | OptionValueKind::Enums
                 | OptionValueKind::EnumsNullable

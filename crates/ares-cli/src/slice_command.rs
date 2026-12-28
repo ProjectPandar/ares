@@ -43,6 +43,13 @@ pub(super) async fn run(
         )
         .into());
     }
+    if args.selection.is_none() && args.project_actions.load_custom_gcodes.is_some() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "--load-custom-gcodes requires --slice",
+        )
+        .into());
+    }
     if extension.as_deref() != Some("3mf") && args.dump_moves.is_some() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,

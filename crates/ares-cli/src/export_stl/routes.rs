@@ -42,7 +42,7 @@ pub(super) fn saved_project_bytes<'a>(files: &'a [(Arc<Vec<u8>>, &'a str)]) -> &
 }
 
 pub(crate) fn requested(args: &SliceArgs) -> bool {
-    args.export_stl == Some(true) || args.export_stls.is_some() || args.repair == Some(true)
+    args.export_stl.is_some() || args.export_stls.is_some() || args.repair == Some(true)
 }
 
 pub(crate) fn run_direct_with_report(

@@ -83,6 +83,18 @@ pub(super) async fn slice(
         }
         Err(error) => {
             crate::preset_sources::log_preset_option_failure(&error, Some(log));
+            // `ares slice` has no log option, so it names the reason the official CLI only logs.
+            if let ares_core::SliceError::InvalidPresetFile(
+                ares_core::PresetFileFailure::PresetOption(failure),
+            ) = &error
+                && !failure.is_refusal()
+            {
+                eprintln!(
+                    "Loading setting file \"{}\" failed: {}",
+                    failure.file,
+                    failure.log_reason().trim().replace("\n - ", ": ")
+                );
+            }
             crate::failure::slicing::check(args, &sliced_plate, &sliced_plate.upward_machines)?;
             #[cfg(target_os = "linux")]
             let flow_spacing = matches!(&error, ares_core::SliceError::FlowSpacing(_));
