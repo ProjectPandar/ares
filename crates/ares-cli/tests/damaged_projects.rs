@@ -95,3 +95,15 @@ mod t638_cycles;
 
 #[path = "damaged_projects/t638_plates.rs"]
 mod t638_plates;
+
+#[path = "damaged_projects/t647_zip.rs"]
+mod t647_zip;
+
+#[path = "damaged_projects/t647_cases.rs"]
+mod t647_cases;
+
+#[path = "damaged_projects/t647_errors.rs"]
+mod t647_errors;
+
+#[path = "damaged_projects/t647_archive.rs"]
+mod t647_archive;
