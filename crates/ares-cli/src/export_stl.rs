@@ -123,7 +123,12 @@ fn export(
     let saved_any = files
         .iter()
         .any(|(bytes, filename)| ares_core::is_saved_project_input(bytes, filename));
-    validate::reject_newer_project(&files, args.allow_newer_file, &report_path)?;
+    validate::reject_newer_project(
+        admission.project(),
+        &files,
+        args.allow_newer_file,
+        &report_path,
+    )?;
     let all_stl_or_plain = files.iter().all(|(_, filename)| {
         crate::input_extension(Path::new(filename))
             .is_some_and(|ext| ["stl", "oltp", "3mf", "obj", "amf", "drc"].contains(&ext.as_str()))
