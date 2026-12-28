@@ -84,7 +84,12 @@ pub(crate) fn generate_raw(
         min_feature_size: config.min_feature_size,
         wall_split_middle_threshold: (2.0 * min_bead_width / outer_width - 1.0).clamp(0.01, 0.99),
         wall_add_middle_threshold: (min_bead_width / inner_width).clamp(0.01, 0.99),
-        max_bead_count: (config.inset_count * 2) as i64,
+        // `WallToolPaths.cpp:535`: clamp `2 * inset_count` at `coord_t::max()`.
+        max_bead_count: if config.inset_count < (i32::MAX / 2) as usize {
+            (config.inset_count * 2) as i64
+        } else {
+            i64::from(i32::MAX)
+        },
         outer_wall_offset: config.outer_wall_inset,
         inward_distributed_center_wall_count: config.wall_distribution_count,
         minimum_variable_line_ratio: 0.5,

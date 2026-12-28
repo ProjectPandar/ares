@@ -98,8 +98,8 @@ impl SpiralVaseFilter {
             perimeter_counts[region] += count;
         }
         regions.iter().zip(perimeter_counts).all(|(region, count)| {
-            let bottom_shell_layers = usize::try_from(region.options.bottom_shell_layers.0)
-                .expect("normalized bottom_shell_layers is non-negative");
+            // `GCode.cpp:6662`: `size_t(region.config().bottom_shell_layers.value) > layer.id()`.
+            let bottom_shell_layers = region.options.bottom_shell_layers.0 as usize;
             bottom_shell_layers <= layer_index && count <= 1
         })
     }

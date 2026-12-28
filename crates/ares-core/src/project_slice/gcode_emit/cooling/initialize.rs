@@ -91,9 +91,12 @@ impl CoolingState {
         };
         let part_fan_ramp = (0..filament_count)
             .map(|index| {
+                // `CoolingBuffer.cpp:768-770,808`: `fan_min_speed` and
+                // `fan_max_speed` follow the filament's variant config column.
+                let config_index = traversal.resolved.filament_config_index(index);
                 PartCoolingFanRamp::new(PartCoolingFanRampConfig {
-                    min_speed: percent_at(&filament.fan_min_speed.0, index),
-                    max_speed: percent_at(&filament.fan_max_speed.0, index),
+                    min_speed: percent_at(&filament.fan_min_speed.0, config_index),
+                    max_speed: percent_at(&filament.fan_max_speed.0, config_index),
                     full_speed_layer: int_at(&filament.full_fan_speed_layer.0, index) as u32,
                     close_fan_first_layers: close_fan_layers(
                         &filament.close_fan_the_first_x_layers.0,
@@ -203,10 +206,13 @@ impl CoolingState {
             additional_speed: None,
             additional_fan_speed: (0..filament_count)
                 .map(|index| {
+                    // `CoolingBuffer.cpp:768,772`: `additional_cooling_fan_speed`
+                    // follows the filament's variant config column.
+                    let config_index = traversal.resolved.filament_config_index(index);
                     filament
                         .additional_cooling_fan_speed
                         .0
-                        .get(index)
+                        .get(config_index)
                         .or_else(|| filament.additional_cooling_fan_speed.0.first())
                         .map_or(0, |value| value.0.clamp(0, 100) as u8)
                 })

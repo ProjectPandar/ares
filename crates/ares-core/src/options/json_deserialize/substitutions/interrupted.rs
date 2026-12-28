@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use super::{
     EmbeddedLoadError, OptionDefinition, OptionValueKind, RawConfigValue, decode, encode_array,
-    is_string_array, looks_like_enum, scalar_token, wire,
+    is_string_array, looks_like_enum, option_metadata, scalar_token, wire,
 };
 
 pub(super) fn interrupted_numeric_value(
@@ -41,8 +41,9 @@ pub(super) fn interrupted_numeric_value(
 }
 
 /// Vector deserializers push each good token before a later bad token returns
-/// or throws (`Config.hpp:932-958,1116-1136,1153-1159,2016-2043`). Keep that
-/// prefix and stop the key loop; an empty prefix means the first token failed.
+/// or throws (`Config.hpp:932-958,1116-1136,1153-1159,2016-2043,2267-2289`).
+/// Keep that prefix and stop the key loop; an empty prefix means the first
+/// token failed.
 pub(super) fn interrupted_vector_value(
     definition: &OptionDefinition,
     value: &RawConfigValue,
@@ -53,6 +54,7 @@ pub(super) fn interrupted_vector_value(
         kind,
         Kind::Bools
             | Kind::BoolsNullable
+            | Kind::Enums
             | Kind::Floats
             | Kind::FloatsNullable
             | Kind::Percents
@@ -79,6 +81,9 @@ pub(super) fn interrupted_vector_value(
             )));
         }
         return Ok(None);
+    }
+    if kind == Kind::Enums {
+        return Ok(interrupted_nonnullable_enum_vector(definition, &wire));
     }
     let nullable = matches!(
         kind,
@@ -149,4 +154,27 @@ fn push_vector_token(
         }
         _ => Ok(false),
     }
+}
+
+// `Config.hpp:2267-2289`: `ConfigOptionEnumsGenericTempl<false>::deserialize`
+// returns false on the first unknown enum (allowing substitution) and throws
+// `ConfigurationError` on `"nil"`, retaining every valid token pushed before it.
+fn interrupted_nonnullable_enum_vector(
+    definition: &OptionDefinition,
+    wire: &str,
+) -> Option<RawConfigValue> {
+    let type_keys = definition
+        .enum_type_keys
+        .or_else(|| option_metadata(definition.key).map(|metadata| metadata.enum_values))?;
+    let mut prefix = Vec::new();
+    for token in wire.split_terminator(',').map(str::trim) {
+        if token == "nil" {
+            return Some(RawConfigValue::List(prefix));
+        }
+        if !type_keys.contains(&token) {
+            return None;
+        }
+        prefix.push(RawConfigValue::Text(token.to_owned()));
+    }
+    None
 }
