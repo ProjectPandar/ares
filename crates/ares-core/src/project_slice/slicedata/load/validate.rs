@@ -176,7 +176,6 @@ fn convert_expolygons(
 
 fn convert_layer_region(
     region: &super::super::model::SliceDataLayerRegion,
-    region_options: &crate::RegionOptions,
 ) -> Result<ConvertedLayerRegion, SliceError> {
     let slices = convert_surfaces(&region.slices, "slices[].expolygon")?;
     let raw_slices = convert_expolygons(&region.raw_slices, "raw_slices")?;
@@ -188,7 +187,7 @@ fn convert_layer_region(
     )?;
     let perimeters = convert::perimeters(&region.perimeters)?;
     validate_perimeters(&region.perimeters)?;
-    let fills = convert::fill_collections(&region.fills, region_options)?;
+    let fills = convert::fill_collections(&region.fills)?;
     validate_fills(&region.fills)?;
     let thin_fills = convert::thin_fills(&region.thin_fills)?;
     Ok(ConvertedLayerRegion {
@@ -263,13 +262,13 @@ pub(super) fn validate(
                      config_hash' does not match the resolved region order (Print.cpp:7015-7032)"
                 )));
             }
-            let Some(region_options) = resolved.all_regions.get(region_index) else {
+            if resolved.all_regions.get(region_index).is_none() {
                 return Err(unsupported(format!(
                     "slicedata field 'layers[{layer_index}].layer_regions[{region_index}]' has no \
                      resolved region (Print.cpp:7015-7032)"
                 )));
-            };
-            layer_regions.push(convert_layer_region(region, region_options)?);
+            }
+            layer_regions.push(convert_layer_region(region)?);
         }
         layers.push(ConvertedLayer {
             layer_id: layer.layer_id,
