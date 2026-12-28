@@ -304,8 +304,12 @@ fn path_length(points: &[Point3]) -> f64 {
         .sum()
 }
 
+// `ExtrusionEntity.cpp:62-64`, `MultiPoint.cpp:442-450`, `Line.hpp:235`: 3D norm.
 fn point_distance(a: Point3, b: Point3) -> f64 {
-    ((b.x - a.x) as f64).hypot((b.y - a.y) as f64)
+    let dx = (b.x - a.x) as f64;
+    let dy = (b.y - a.y) as f64;
+    let dz = (b.z - a.z) as f64;
+    (dx * dx + dy * dy + dz * dz).sqrt()
 }
 
 fn lerp(a: Point3, b: Point3, ratio: f64) -> Point3 {
