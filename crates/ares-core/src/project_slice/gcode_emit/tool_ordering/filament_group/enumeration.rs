@@ -1,5 +1,5 @@
 //! Final2.5 FilamentGroup.cpp:245–414,472–495,571–623,1313–1329.
-use super::{context::Context, sequence};
+use super::{context::Context, preference::support_preference_reward, sequence};
 use crate::project_slice::gcode_emit::tool_ordering::NozzleGroup;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -278,7 +278,7 @@ pub(super) fn solve_multi_nozzle(context: &Context) -> Vec<usize> {
             .all(|(bits, limit)| bits.count_ones() as usize <= limit);
         let preference = placeable * 10000
             + if size_ok { 5000 } else { 0 }
-            + context.support_preference_reward(&map);
+            + support_preference_reward(context, &map);
         let mut score = sequence::score_multi_nozzle(context, &map);
         // FilamentGroup.cpp:399–401 indexes by nozzle ID; the later swap uses heads.
         if context.master.is_some_and(|master| {
@@ -362,7 +362,7 @@ pub(super) fn solve(context: &Context) -> Vec<usize> {
             } else {
                 0
             }
-            + context.support_preference_reward(&full);
+            + support_preference_reward(context, &full);
         let mut score = sequence::score(context, &full);
         if context.master.is_some_and(|master| {
             occupancy
