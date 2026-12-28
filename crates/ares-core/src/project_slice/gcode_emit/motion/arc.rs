@@ -35,15 +35,12 @@ struct ArcSlice {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Segment {
-    Line { end: Point, length: f64 },
+    Line { end: Point },
     Arc(ArcSegment),
 }
 
-fn append_line(segments: &mut Vec<Segment>, start: Point, end: Point) {
-    segments.push(Segment::Line {
-        end,
-        length: distance(start, end),
-    });
+fn append_line(segments: &mut Vec<Segment>, end: Point) {
+    segments.push(Segment::Line { end });
 }
 
 fn try_arc(
@@ -253,8 +250,4 @@ fn unscale_point(point: [i64; 2], inv_scale: f64) -> Point {
         x: point[0] as f64 * inv_scale,
         y: point[1] as f64 * inv_scale,
     }
-}
-
-fn distance(left: Point, right: Point) -> f64 {
-    (left.x - right.x).hypot(left.y - right.y)
 }

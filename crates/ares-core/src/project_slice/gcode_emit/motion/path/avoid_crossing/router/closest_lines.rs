@@ -115,7 +115,7 @@ pub(super) fn extend_for_closest_lines(
 ) -> Vec<Intersection> {
     let start_lines = closest_lines_in_radius(boundary, start, search_radius);
     let end_lines = closest_lines_in_radius(boundary, end, search_radius);
-    let distance_of = |line: &ClosestLine| -> f64 {
+    let distance_of = |line: &ClosestLine| -> f32 {
         let contour = boundary.contour(line.contour);
         boundary.lengths(line.contour)[line.segment] + distance(line.point, contour[line.segment])
     };
@@ -161,7 +161,7 @@ pub(super) fn extend_for_closest_lines(
     new_intersections
 }
 
-fn intersection_of(line: &ClosestLine, distance_of: impl Fn(&ClosestLine) -> f64) -> Intersection {
+fn intersection_of(line: &ClosestLine, distance_of: impl Fn(&ClosestLine) -> f32) -> Intersection {
     Intersection {
         point: line.point,
         contour: line.contour,

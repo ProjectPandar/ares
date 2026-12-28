@@ -131,3 +131,9 @@ fn check(label: &str) {
     api_comparison.unwrap_or_else(|error| panic!("{root:?}: {error}"));
     cli_comparison.unwrap_or_else(|error| panic!("{root:?}: {error}"));
 }
+
+#[path = "gcode_comments_wipe_tower.rs"]
+mod gcode_comments_wipe_tower;
+
+#[path = "gcode_comments_small_area_flow.rs"]
+mod gcode_comments_small_area_flow;

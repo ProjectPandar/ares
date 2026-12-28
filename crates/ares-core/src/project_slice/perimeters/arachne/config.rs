@@ -148,9 +148,11 @@ fn make_paths_params(
     if !min_nozzle_diameter.is_finite() {
         return Err(invalid("invalid Orca option nozzle_diameter"));
     }
+    // `WallToolPaths.hpp:29-36` stores the mm fields as `float` before
+    // `WallToolPaths.cpp:98-101,529` scales them via `scaled<coord_t>(float)`.
     let scaled_percent = |percent: f64| -> Result<i64, SliceError> {
         scale
-            .checked_scale(percent * 0.01 * min_nozzle_diameter)
+            .checked_scale_f32((percent * 0.01 * min_nozzle_diameter) as f32)
             .ok_or_else(|| invalid("arachne wall parameters exceed the coordinate range"))
     };
     let scaled_float = |value: f64, key: &str| -> Result<i64, SliceError> {
@@ -164,7 +166,7 @@ fn make_paths_params(
         min_length_factor: if object.min_length_factor.0 == 0.0 {
             0.5
         } else {
-            object.min_length_factor.0
+            f64::from(object.min_length_factor.0 as f32)
         },
         min_bead_width: if layer_id == 0 {
             scaled_percent(object.initial_layer_min_bead_width.0)?
