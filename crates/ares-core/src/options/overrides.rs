@@ -8,6 +8,7 @@
 //! token, out-of-range numeric value) and then applied as last-write-wins
 //! on the project-settings layer.
 
+mod apply;
 mod cli;
 pub(crate) mod dirty_columns;
 
@@ -20,10 +21,7 @@ use super::{
     registry::{OptionValueKind, option_definition, option_metadata},
     typed_legacy::transform_obsolete,
 };
-use crate::{
-    SliceError,
-    project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
-};
+use crate::{SliceError, project::raw_settings::RawConfigValue};
 
 /// Boundary-validated `{key: serialized value}` map. `Default`/empty is a
 /// no-op: slicing with no overrides is byte-identical to the unedited
@@ -190,45 +188,6 @@ impl ConfigOverrides {
                     OptionValueKind::Bool | OptionValueKind::String
                 ) || super::json_deserialize::is_vector(definition.kind)
             })
-    }
-
-    pub(crate) fn raw_entries(&self) -> impl Iterator<Item = (&String, RawConfigValue)> {
-        self.values.iter().map(|(key, override_value)| {
-            let tokens = &override_value.tokens;
-            let definition = option_definition(key).expect("validated override key");
-            let value = if is_scalar(definition.kind) {
-                RawConfigValue::Text(tokens[0].clone())
-            } else {
-                RawConfigValue::List(
-                    tokens
-                        .iter()
-                        .map(|token| RawConfigValue::Text(token.clone()))
-                        .collect(),
-                )
-            };
-            (key, value)
-        })
-    }
-
-    /// Applies the overrides onto the raw project-settings view
-    /// (`ConfigBase::apply_only`, `Config.cpp:461`: later values win).
-    pub(crate) fn apply(&self, raw: &mut ProjectSettingsRaw) -> Result<(), SliceError> {
-        let mut changed = Vec::new();
-        for (key, value) in self.raw_entries() {
-            if !dirty_columns::same_value(key, raw.get(key), &value)? {
-                changed.push(key.as_str());
-            }
-            raw.insert(key.clone(), value);
-        }
-        dirty_columns::record_changed(raw, &changed)?;
-        if let Some(technology) = self.printer_technology_state {
-            let token = if technology == 0 { "FFF" } else { "SLA" };
-            raw.insert(
-                "printer_technology".to_owned(),
-                RawConfigValue::Text(token.to_owned()),
-            );
-        }
-        Ok(())
     }
 }
 
