@@ -32,7 +32,6 @@ pub(super) fn tag(
         role_changed,
         role == 3,
     );
-    state.adaptive_pa_emitted = state.adaptive_pa_flow.is_some();
     true
 }
 
