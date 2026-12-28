@@ -175,18 +175,12 @@ pub(super) fn arrange_profile_loaded(
         _ => None,
     };
     // OrcaSlicer.cpp:1926,2042-2046,5687,6016-6034: non-BBL inputs reset
-    // plate_to_slice to 0 and always use the global arranger; BBL inputs use
-    // the global arranger for --slice 0 (plate == None) and single-plate
-    // arrange_cli_project_plate for --slice N (plate > 0).
-    let plain_arranger = plain_cli_input && (!bbl_family || project.plate.is_none());
-    let arrange_plain = plain_arranger
-        && match replacement_arrange {
-            Some(crate::CliArrangeMode::Force) => true,
-            Some(crate::CliArrangeMode::Disable) => false,
-            Some(crate::CliArrangeMode::Auto) | None => {
-                !bbl_family || project.input.duplicate_count() > 0
-            }
-        };
+    // plate_to_slice to 0 and use the global plain arranger; BBL inputs use
+    // the global saved arranger for --slice 0 and arrange_cli_project_plate
+    // for --slice N.
+    let plain_arranger = plain_cli_input && !bbl_family;
+    let arrange_plain =
+        plain_arranger && !matches!(replacement_arrange, Some(crate::CliArrangeMode::Disable));
     let arrange_project = !plain_arranger
         && replacement_arrange.is_some()
         && (matches!(replacement_arrange, Some(crate::CliArrangeMode::Force))
@@ -287,6 +281,18 @@ pub(super) fn arrange_profile_loaded(
             },
             Some((preparation, project.overrides)),
         ),
+        crate::project_slice::ProjectInput::ReplacementCliBytes {
+            allow_rotations,
+            allow_multicolor_oneplate,
+            ..
+        } if bbl_family && arrange_project && project.plate.is_none() => Ok((
+            crate::plater::arrange_cli_saved_project(
+                loaded,
+                (allow_rotations, allow_multicolor_oneplate, align_to_y_axis),
+                Some((preparation, project.overrides)),
+            )?,
+            false,
+        )),
         _ => Ok((loaded, placed_without_rotations)),
     }?;
     Ok((
