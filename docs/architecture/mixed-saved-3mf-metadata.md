@@ -6,13 +6,13 @@
 - `bbs_3mf.cpp:2360-2374`, `Model.cpp:654`: a saved project followed by another CLI file merges the added object into the same model, retaining the saved object/volume/plate records and giving the added object its own source file identity.
 
 ## Rust Destination Boundary
-- `crates/ares-core/src/project/export/geometry/saved.rs`: the single-input saved writer's object builder (`from_saved_selection` / `saved_part` + synthesized model settings) is shared with the saved-first mixed route, so saved and added objects pass through the same metadata and source-field writer code.
+- `crates/ares-core/src/project/export/saved/objects.rs` (`saved_model`) and `saved/instances.rs`: the single-input saved writer's object builder (`saved_part` + synthesized model settings) is shared with the saved-first mixed route, so saved and added objects pass through the same metadata and source-field writer code; mixed routes allow the arranged build transforms that the plain loader previously wrote.
 - `crates/ares-core/src/project/export/geometry/load/build.rs` / `geometry/many.rs` / `load.rs::finish_plain_load`: when a saved project leads the input list, use that saved builder and the saved plate builder instead of `build_plain_load`'s plain object metadata / `SavedPlate::plain`; plain-only and fresh STL inputs keep their existing metadata path.
 - `crates/ares-core/src/project/export/saved_presets.rs`: mixed saved routes carry the same stored-members value into `write_package`.
 
 ## Included and Deferred Behavior
-- **Included:** Saved + STL, saved + OBJ and plain 3MF + STL with and without `--slice 0` and `--arrange 1`; object, volume and plate config keys and per-volume source fields match Native.
+- **Included:** Saved + STL, saved + OBJ and plain 3MF + STL with and without `--slice 0` and `--arrange 1`; object, volume and plate config keys, per-volume source fields, and arranged saved build transforms (including nested external components) match Native.
 - **Deferred:** Native build-item `p:path` admission and empty-mesh STL export.
 
 ## Verification
-Public-API parity test exports all twelve cells and compares every archive member against Native in both lanes.
+Public-API parity test exports all sixteen cells and compares every archive member against Native in both lanes.
