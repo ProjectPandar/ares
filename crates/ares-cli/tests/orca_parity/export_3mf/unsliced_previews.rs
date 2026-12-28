@@ -34,19 +34,19 @@ fn generated_input(bin: &Path, root: &Path) -> Vec<u8> {
         .unwrap(),
     )
     .unwrap();
-    let result = std::process::Command::new(bin)
-        .current_dir(&cwd)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args([
-            "--arrange",
-            "0",
-            "--export-3mf",
-            "generated.3mf",
-            "input.3mf",
-        ])
-        .output()
-        .unwrap();
+    let result = crate::runner::native_command::output(
+        std::process::Command::new(bin)
+            .current_dir(&cwd)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args([
+                "--arrange",
+                "0",
+                "--export-3mf",
+                "generated.3mf",
+                "input.3mf",
+            ]),
+    );
     assert!(
         result.status.success(),
         "{bin:?} failed in {cwd:?}: {}",
@@ -69,13 +69,13 @@ fn unsliced_cli_export_preserves_loaded_plate_previews() {
         fs::create_dir_all(&cwd).unwrap();
         fs::copy(&input, cwd.join("input.3mf")).unwrap();
         let argv = ["--arrange", "0", "--export-3mf", "saved.3mf", "input.3mf"];
-        let result = std::process::Command::new(bin)
-            .current_dir(&cwd)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(argv)
-            .output()
-            .unwrap();
+        let result = crate::runner::native_command::output(
+            std::process::Command::new(bin)
+                .current_dir(&cwd)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(argv),
+        );
         assert!(
             result.status.success(),
             "{bin:?} failed in {cwd:?}: {}",
@@ -142,13 +142,13 @@ fn unsliced_cli_export_without_previews_stays_unchanged() {
         let cwd = root.join(label);
         fs::create_dir_all(&cwd).unwrap();
         fs::copy(root.join("input.3mf"), cwd.join("input.3mf")).unwrap();
-        let result = std::process::Command::new(bin)
-            .current_dir(&cwd)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(["--arrange", "0", "--export-3mf", "saved.3mf", "input.3mf"])
-            .output()
-            .unwrap();
+        let result = crate::runner::native_command::output(
+            std::process::Command::new(bin)
+                .current_dir(&cwd)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(["--arrange", "0", "--export-3mf", "saved.3mf", "input.3mf"]),
+        );
         assert!(
             result.status.success(),
             "{bin:?} failed in {cwd:?}: {}",

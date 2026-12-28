@@ -54,13 +54,13 @@ fn unsliced_plain_merged_center_matches_native() {
     fs::write(dir.join("center.3mf"), geometry_3mf(CENTER_MODEL)).unwrap();
     let path = dir.join("export.3mf");
     let invoke = |bin: &Path| {
-        Command::new(bin)
-            .current_dir(dir)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(["--export-3mf", "export.3mf", "center.3mf"])
-            .output()
-            .unwrap()
+        crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(dir)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(["--export-3mf", "export.3mf", "center.3mf"]),
+        )
     };
     let native = invoke(runner.bin());
     assert!(
@@ -97,13 +97,13 @@ fn unsliced_plain_merged_noname_matches_native() {
     .unwrap();
     let path = dir.join("export.3mf");
     let invoke = |bin: &Path| {
-        Command::new(bin)
-            .current_dir(dir)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(["--export-3mf", "export.3mf", file])
-            .output()
-            .unwrap()
+        crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(dir)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(["--export-3mf", "export.3mf", file]),
+        )
     };
     let native = invoke(runner.bin());
     assert!(

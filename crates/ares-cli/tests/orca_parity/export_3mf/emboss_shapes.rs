@@ -27,15 +27,15 @@ fn saved_emboss_text_shapes_load_and_slice_like_native() {
     fs::write(root.join("input.3mf"), emboss_fixture()).unwrap();
     let native_dir = root.join("native-slice");
     fs::create_dir_all(&native_dir).unwrap();
-    let native = Command::new(runner.bin())
-        .current_dir(root)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args(["--slice", "0", "--outputdir"])
-        .arg(&native_dir)
-        .arg(root.join("input.3mf"))
-        .output()
-        .unwrap();
+    let native = crate::runner::native_command::output(
+        Command::new(runner.bin())
+            .current_dir(root)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(["--slice", "0", "--outputdir"])
+            .arg(&native_dir)
+            .arg(root.join("input.3mf")),
+    );
     assert!(
         native.status.success(),
         "Native slice failed in {root:?}: {}",
@@ -83,21 +83,21 @@ fn saved_emboss_text_shapes_export_and_round_trip_like_native() {
             fs::remove_file(&path).unwrap();
         }
         let invoke = |bin: &Path| {
-            Command::new(bin)
-                .current_dir(root)
-                .env_remove("DISPLAY")
-                .env_remove("WAYLAND_DISPLAY")
-                .args([
-                    "--arrange",
-                    "0",
-                    "--orient",
-                    "0",
-                    "--export-3mf",
-                    "export.3mf",
-                    "input.3mf",
-                ])
-                .output()
-                .unwrap()
+            crate::runner::native_command::output(
+                Command::new(bin)
+                    .current_dir(root)
+                    .env_remove("DISPLAY")
+                    .env_remove("WAYLAND_DISPLAY")
+                    .args([
+                        "--arrange",
+                        "0",
+                        "--orient",
+                        "0",
+                        "--export-3mf",
+                        "export.3mf",
+                        "input.3mf",
+                    ]),
+            )
         };
         let native = invoke(runner.bin());
         assert!(
@@ -209,15 +209,15 @@ fn scene_saved_emboss_text_shapes_round_trip_like_native() {
 fn run_slice(bin: &Path, root: &Path, input: &str, dir: &str) -> Vec<u8> {
     let output_dir = root.join(dir);
     fs::create_dir_all(&output_dir).unwrap();
-    let output = Command::new(bin)
-        .current_dir(root)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args(["--slice", "0", "--outputdir"])
-        .arg(&output_dir)
-        .arg(root.join(input))
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(root)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(["--slice", "0", "--outputdir"])
+            .arg(&output_dir)
+            .arg(root.join(input)),
+    );
     assert!(
         output.status.success(),
         "slice of {input} by {bin:?} failed: {}",
@@ -235,13 +235,13 @@ fn native_export(
     let cwd = root.join(label);
     fs::create_dir_all(&cwd).unwrap();
     fs::copy(root.join(input), cwd.join("input.3mf")).unwrap();
-    let result = Command::new(runner.bin())
-        .current_dir(&cwd)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args(["--arrange", "0", "--export-3mf", "export.3mf", "input.3mf"])
-        .output()
-        .unwrap();
+    let result = crate::runner::native_command::output(
+        Command::new(runner.bin())
+            .current_dir(&cwd)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(["--arrange", "0", "--export-3mf", "export.3mf", "input.3mf"]),
+    );
     assert!(
         result.status.success(),
         "Native export failed in {cwd:?}: {}",

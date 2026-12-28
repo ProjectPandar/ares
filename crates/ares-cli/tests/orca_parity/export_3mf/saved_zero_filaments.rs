@@ -50,13 +50,13 @@ fn unsliced_saved_zero_filament_export_matches_native() {
 }
 
 fn export(bin: &Path, cwd: &Path, args: &[&str]) {
-    let result = Command::new(bin)
-        .current_dir(cwd)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args(args)
-        .output()
-        .unwrap();
+    let result = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(cwd)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(args),
+    );
     assert!(
         result.status.success(),
         "{bin:?} failed in {cwd:?}: {}",

@@ -187,13 +187,13 @@ fn compare(
         fs::write(cwd.join("input.3mf"), input).unwrap();
         let mut argv = args.to_vec();
         argv.extend(["--export-3mf", "export.3mf", "input.3mf"]);
-        let result = std::process::Command::new(bin)
-            .current_dir(&cwd)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(&argv)
-            .output()
-            .unwrap();
+        let result = crate::runner::native_command::output(
+            std::process::Command::new(bin)
+                .current_dir(&cwd)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(&argv),
+        );
         assert!(
             result.status.success(),
             "{bin:?} failed in {cwd:?}: {}",
@@ -208,13 +208,13 @@ fn compare(
 }
 
 fn run_native(runner: &OrcaRunner, cwd: &Path, args: &[&str]) {
-    let result = std::process::Command::new(runner.bin())
-        .current_dir(cwd)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args(args)
-        .output()
-        .unwrap();
+    let result = crate::runner::native_command::output(
+        std::process::Command::new(runner.bin())
+            .current_dir(cwd)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(args),
+    );
     assert!(
         result.status.success(),
         "Native failed in {cwd:?}: {}",

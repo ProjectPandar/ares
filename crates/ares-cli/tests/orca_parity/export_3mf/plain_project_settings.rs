@@ -101,14 +101,14 @@ fn compare_plain_project_settings(file: &str) {
     .unwrap();
     let path = dir.join("export.3mf");
     let invoke = |bin: &Path| {
-        Command::new(bin)
-            .current_dir(dir)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(["--export-3mf", "export.3mf"])
-            .arg(file)
-            .output()
-            .unwrap()
+        crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(dir)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(["--export-3mf", "export.3mf"])
+                .arg(file),
+        )
     };
     let native = invoke(runner.bin());
     assert!(
@@ -284,13 +284,13 @@ fn compare_saved_project(
         "tiny-cube.stl",
         "saved.3mf",
     );
-    let output = Command::new(runner.bin())
-        .current_dir(&seed)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args(&seed_args)
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(runner.bin())
+            .current_dir(&seed)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(&seed_args),
+    );
     assert!(
         output.status.success(),
         "Native seed failed in {}: {}",
@@ -342,13 +342,13 @@ fn compare_project_settings(
         let cwd = root.join(label);
         fs::create_dir_all(&cwd).unwrap();
         fs::copy(source, cwd.join(input)).unwrap();
-        let output = Command::new(bin)
-            .current_dir(&cwd)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(args)
-            .output()
-            .unwrap();
+        let output = crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(&cwd)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(args),
+        );
         assert!(
             output.status.success(),
             "{bin:?} failed in {}: {}",

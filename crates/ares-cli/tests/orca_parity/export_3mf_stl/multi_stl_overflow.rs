@@ -181,12 +181,12 @@ pub(super) fn verify_native_reslice(
         let dir = root.join(name);
         let out = dir.join("out");
         fs::create_dir_all(&out).unwrap();
-        let output = Command::new(native_bin)
-            .current_dir(&dir)
-            .args(["--arrange", "0", "--slice", "0", "--outputdir", "out"])
-            .arg(path)
-            .output()
-            .unwrap();
+        let output = crate::runner::native_command::output(
+            Command::new(native_bin)
+                .current_dir(&dir)
+                .args(["--arrange", "0", "--slice", "0", "--outputdir", "out"])
+                .arg(path),
+        );
         assert_eq!(output.status.code(), Some(0), "{dir:?}");
         out
     };

@@ -39,13 +39,13 @@ fn unsliced_plain_item_path_refused_like_native() {
     let dir = runner.work_dir();
     fs::write(dir.join("model.3mf"), item_path_input()).unwrap();
     let invoke = |bin: &Path| {
-        Command::new(bin)
-            .current_dir(dir)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(["--export-3mf", "export.3mf", "model.3mf"])
-            .output()
-            .unwrap()
+        crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(dir)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(["--export-3mf", "export.3mf", "model.3mf"]),
+        )
     };
     let native = invoke(runner.bin());
     assert!(

@@ -40,15 +40,15 @@ fn unsliced_saved_projects_move_only_with_plate_data() {
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("in.3mf"), project(members)).unwrap();
         let run = |bin: &Path, action: [&str; 2]| {
-            let output = Command::new(bin)
-                .current_dir(&dir)
-                .env_remove("DISPLAY")
-                .env_remove("WAYLAND_DISPLAY")
-                .args(options)
-                .args(action)
-                .arg("in.3mf")
-                .output()
-                .unwrap();
+            let output = crate::runner::native_command::output(
+                Command::new(bin)
+                    .current_dir(&dir)
+                    .env_remove("DISPLAY")
+                    .env_remove("WAYLAND_DISPLAY")
+                    .args(options)
+                    .args(action)
+                    .arg("in.3mf"),
+            );
             assert!(output.status.success(), "{name} {action:?}: {output:?}");
         };
         let [native, ares] = [
@@ -107,14 +107,14 @@ fn check_saved_model_config(flags: &[&str]) {
     .unwrap();
     let path = dir.join("export.3mf");
     let invoke = |bin: &Path| {
-        Command::new(bin)
-            .current_dir(dir)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(flags)
-            .args(["--export-3mf", "export.3mf", FILE])
-            .output()
-            .unwrap()
+        crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(dir)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(flags)
+                .args(["--export-3mf", "export.3mf", FILE]),
+        )
     };
     let native = invoke(runner.bin());
     assert!(

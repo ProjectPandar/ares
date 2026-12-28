@@ -52,25 +52,25 @@ fn check(shell: Shell, translated: bool) {
     fs::write(dir.join("model.3mf"), cube(shell, translated)).unwrap();
 
     let export = |bin: &Path, archive: &str| {
-        let result = Command::new(bin)
-            .current_dir(dir)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args([
-                "--load-settings",
-                &machine_process,
-                "--load-filaments",
-                &presets[2],
-                "--arrange",
-                "0",
-                "--orient",
-                "0",
-                "--export-3mf",
-                archive,
-                "model.3mf",
-            ])
-            .output()
-            .unwrap();
+        let result = crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(dir)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args([
+                    "--load-settings",
+                    &machine_process,
+                    "--load-filaments",
+                    &presets[2],
+                    "--arrange",
+                    "0",
+                    "--orient",
+                    "0",
+                    "--export-3mf",
+                    archive,
+                    "model.3mf",
+                ]),
+        );
         assert!(
             result.status.success(),
             "{archive} failed in {}: {}",

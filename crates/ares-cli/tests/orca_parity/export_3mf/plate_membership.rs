@@ -264,13 +264,13 @@ fn assert_direct_stl_export_matches_native(
         let cwd = root.join(label);
         fs::create_dir_all(&cwd).unwrap();
         fs::copy(case.model, cwd.join(filename)).unwrap();
-        let result = std::process::Command::new(bin)
-            .current_dir(&cwd)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(&args)
-            .output()
-            .unwrap();
+        let result = crate::runner::native_command::output(
+            std::process::Command::new(bin)
+                .current_dir(&cwd)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(&args),
+        );
         assert!(
             result.status.success(),
             "{bin:?} failed in {cwd:?}: {}",
@@ -333,14 +333,14 @@ fn export(
     let cwd = root.join(label);
     fs::create_dir_all(&cwd).unwrap();
     fs::write(cwd.join("input.3mf"), input).unwrap();
-    let result = std::process::Command::new(bin)
-        .current_dir(&cwd)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args(repair.then_some("--repair"))
-        .args(["--arrange", "0", "--export-3mf", "export.3mf", "input.3mf"])
-        .output()
-        .unwrap();
+    let result = crate::runner::native_command::output(
+        std::process::Command::new(bin)
+            .current_dir(&cwd)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(repair.then_some("--repair"))
+            .args(["--arrange", "0", "--export-3mf", "export.3mf", "input.3mf"]),
+    );
     assert!(
         result.status.success(),
         "{bin:?} failed in {cwd:?}: {}",

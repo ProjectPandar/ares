@@ -48,13 +48,13 @@ fn export_settings(runner: &OrcaRunner, root: &Path, label: &str, input: &[u8]) 
     } else {
         Path::new(env!("CARGO_BIN_EXE_ares")).to_path_buf()
     };
-    let result = std::process::Command::new(&bin)
-        .current_dir(&cwd)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args(["--export-3mf", "export.3mf", "saved.3mf"])
-        .output()
-        .unwrap();
+    let result = crate::runner::native_command::output(
+        std::process::Command::new(&bin)
+            .current_dir(&cwd)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(["--export-3mf", "export.3mf", "saved.3mf"]),
+    );
     assert!(
         result.status.success(),
         "{bin:?} failed in {cwd:?}: {}",

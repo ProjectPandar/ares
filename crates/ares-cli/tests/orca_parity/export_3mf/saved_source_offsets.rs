@@ -106,13 +106,13 @@ fn check(path: &str) {
         fs::create_dir_all(&cwd).unwrap();
         let name = source.file_name().unwrap().to_str().unwrap().to_owned();
         fs::copy(&source, cwd.join(&name)).unwrap();
-        let result = std::process::Command::new(bin)
-            .current_dir(&cwd)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(["--export-3mf", "export.3mf", &name])
-            .output()
-            .unwrap();
+        let result = crate::runner::native_command::output(
+            std::process::Command::new(bin)
+                .current_dir(&cwd)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(["--export-3mf", "export.3mf", &name]),
+        );
         assert!(
             result.status.success(),
             "{bin:?} failed for {path} in {cwd:?}: {}",

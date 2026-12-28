@@ -183,14 +183,14 @@ pub(super) fn check_export(runner: &OrcaRunner, root: &Path, input: &[u8], repai
         let cwd = root.join(label);
         fs::create_dir_all(&cwd).unwrap();
         fs::copy(&input_path, cwd.join("input.3mf")).unwrap();
-        let result = std::process::Command::new(bin)
-            .current_dir(&cwd)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(repair.then_some("--repair"))
-            .args(ARGV)
-            .output()
-            .unwrap();
+        let result = crate::runner::native_command::output(
+            std::process::Command::new(bin)
+                .current_dir(&cwd)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(repair.then_some("--repair"))
+                .args(ARGV),
+        );
         assert!(
             result.status.success(),
             "{bin:?} failed in {cwd:?}: {}",
@@ -266,14 +266,14 @@ fn unsliced_saved_multipart_seed_export_matches_native() {
 fn native_shared_input(runner: &OrcaRunner, dir: &Path) -> Vec<u8> {
     fs::create_dir_all(dir).unwrap();
     let seed = repo_root().join("tests/parity/crosshatch-ordering/control.3mf");
-    let result = std::process::Command::new(runner.bin())
-        .current_dir(dir)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args(["--arrange", "0", "--export-3mf", "saved.3mf"])
-        .arg(&seed)
-        .output()
-        .unwrap();
+    let result = crate::runner::native_command::output(
+        std::process::Command::new(runner.bin())
+            .current_dir(dir)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(["--arrange", "0", "--export-3mf", "saved.3mf"])
+            .arg(&seed),
+    );
     assert!(
         result.status.success(),
         "Native generation failed in {dir:?}: {}",
@@ -286,14 +286,14 @@ fn native_shared_input(runner: &OrcaRunner, dir: &Path) -> Vec<u8> {
 /// test are Native-written, never a committed Native output.
 pub(super) fn native_generated_input(runner: &OrcaRunner, dir: &Path, seed: &str) -> Vec<u8> {
     fs::create_dir_all(dir).unwrap();
-    let result = std::process::Command::new(runner.bin())
-        .current_dir(dir)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args(["--arrange", "0", "--export-3mf", "saved.3mf"])
-        .arg(repo_root().join(seed))
-        .output()
-        .unwrap();
+    let result = crate::runner::native_command::output(
+        std::process::Command::new(runner.bin())
+            .current_dir(dir)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(["--arrange", "0", "--export-3mf", "saved.3mf"])
+            .arg(repo_root().join(seed)),
+    );
     assert!(
         result.status.success(),
         "Native generation failed in {dir:?}: {}",

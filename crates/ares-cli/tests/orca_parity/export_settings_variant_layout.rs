@@ -67,14 +67,14 @@ fn run(bin: &Path, root: &Path, engine: &str, case: Case<'_>) -> Outcome {
     }
     let before = snapshot(&cwd);
     let appdir = crate::orca_job_appdir::job_appdir(work.join("app"));
-    let result = Command::new(bin)
-        .current_dir(&cwd)
-        .env("TMPDIR", tmp)
-        .env("ORCA_250_JOB_APPDIR", &appdir)
-        .env("ORCA_JOB_APPDIR", &appdir)
-        .args(args)
-        .output()
-        .unwrap();
+    let result = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(&cwd)
+            .env("TMPDIR", tmp)
+            .env("ORCA_250_JOB_APPDIR", &appdir)
+            .env("ORCA_JOB_APPDIR", &appdir)
+            .args(args),
+    );
     let after = snapshot(&cwd);
     let files = after
         .into_iter()

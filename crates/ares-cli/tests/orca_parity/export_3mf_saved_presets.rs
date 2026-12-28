@@ -62,14 +62,14 @@ fn compare_rewritten_saved_project(
     let run = |side: &str, binary: &Path, args: &[&str]| {
         let cwd = work.join(side);
         fs::create_dir_all(cwd.join("out")).unwrap();
-        let result = Command::new(binary)
-            .current_dir(&cwd)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(args)
-            .arg(&project)
-            .output()
-            .unwrap();
+        let result = crate::runner::native_command::output(
+            Command::new(binary)
+                .current_dir(&cwd)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(args)
+                .arg(&project),
+        );
         (cwd, result)
     };
     let modes: &[&str] = if compare_export_3mf {
@@ -210,14 +210,14 @@ fn unsliced_saved_project_export_rejects_out_of_range_extruder_height() {
     ] {
         let cwd = work.join(side);
         fs::create_dir(&cwd).unwrap();
-        let run = Command::new(binary)
-            .current_dir(&cwd)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(["--export-3mf", "export.3mf"])
-            .arg(&project)
-            .output()
-            .unwrap();
+        let run = crate::runner::native_command::output(
+            Command::new(binary)
+                .current_dir(&cwd)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(["--export-3mf", "export.3mf"])
+                .arg(&project),
+        );
         fs::write(cwd.join("stdout"), &run.stdout).unwrap();
         fs::write(cwd.join("stderr"), &run.stderr).unwrap();
         assert_eq!(run.status.code(), Some(238), "{side} at {cwd:?}");
@@ -299,25 +299,25 @@ fn export_with_explicit_presets(bbl: bool) {
 }
 
 fn export(bin: &Path, dir: &Path, input: &str, output: &str) {
-    let result = Command::new(bin)
-        .current_dir(dir)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args([
-            "--arrange",
-            "0",
-            "--orient",
-            "0",
-            "--load-settings",
-            "machine.json;process.json",
-            "--load-filaments",
-            "filament.json",
-            "--export-3mf",
-            output,
-            input,
-        ])
-        .output()
-        .unwrap();
+    let result = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(dir)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args([
+                "--arrange",
+                "0",
+                "--orient",
+                "0",
+                "--load-settings",
+                "machine.json;process.json",
+                "--load-filaments",
+                "filament.json",
+                "--export-3mf",
+                output,
+                input,
+            ]),
+    );
     assert!(
         result.status.success(),
         "{bin:?} failed in {dir:?}: {}",

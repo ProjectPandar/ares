@@ -110,7 +110,7 @@ fn check_auto_drop(
                 .args(["--load-filaments", &presets[2]]);
         }
         command.arg("model.3mf");
-        let result = command.output().unwrap();
+        let result = crate::runner::native_command::output(&mut command);
         assert!(
             result.status.success(),
             "{label} {side}: {}",
@@ -198,25 +198,25 @@ fn check(transform: &str, inward: bool, expect_identity_fallback: bool) {
     let presets = preset_files(dir, "BBL", "Bambu Lab X1 Carbon 0.4 nozzle");
     let machine_process = presets[..2].join(";");
     let export = |bin: &Path, archive: &str| {
-        let result = Command::new(bin)
-            .current_dir(dir)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args([
-                "--load-settings",
-                &machine_process,
-                "--load-filaments",
-                &presets[2],
-                "--arrange",
-                "0",
-                "--orient",
-                "0",
-                "--export-3mf",
-                archive,
-                "model.3mf",
-            ])
-            .output()
-            .unwrap();
+        let result = crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(dir)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args([
+                    "--load-settings",
+                    &machine_process,
+                    "--load-filaments",
+                    &presets[2],
+                    "--arrange",
+                    "0",
+                    "--orient",
+                    "0",
+                    "--export-3mf",
+                    archive,
+                    "model.3mf",
+                ]),
+        );
         assert!(
             result.status.success(),
             "{archive} failed with {} in {}: {}",

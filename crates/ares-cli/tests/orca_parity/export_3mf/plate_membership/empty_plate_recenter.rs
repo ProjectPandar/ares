@@ -18,18 +18,18 @@ fn export_with_args(
 ) -> Vec<(String, Vec<u8>)> {
     let cwd = root.join(label);
     fs::create_dir_all(&cwd).unwrap();
-    let result = Command::new(bin)
-        .current_dir(&cwd)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .arg("--debug")
-        .arg("0")
-        .args(args)
-        .arg("--export-3mf")
-        .arg("export.3mf")
-        .arg(fixture)
-        .output()
-        .unwrap();
+    let result = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(&cwd)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .arg("--debug")
+            .arg("0")
+            .args(args)
+            .arg("--export-3mf")
+            .arg("export.3mf")
+            .arg(fixture),
+    );
     assert!(
         result.status.success(),
         "{bin:?} failed in {cwd:?}: {}",

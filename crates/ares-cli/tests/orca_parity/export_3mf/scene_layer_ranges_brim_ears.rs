@@ -159,13 +159,13 @@ fn native_export(
     let cwd = root.join(label);
     fs::create_dir_all(&cwd).unwrap();
     fs::copy(root.join(input), cwd.join("input.3mf")).unwrap();
-    let result = std::process::Command::new(runner.bin())
-        .current_dir(&cwd)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args(["--arrange", "0", "--export-3mf", "export.3mf", "input.3mf"])
-        .output()
-        .unwrap();
+    let result = crate::runner::native_command::output(
+        std::process::Command::new(runner.bin())
+            .current_dir(&cwd)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(["--arrange", "0", "--export-3mf", "export.3mf", "input.3mf"]),
+    );
     assert!(
         result.status.success(),
         "Native export failed in {cwd:?}: {}",
@@ -177,15 +177,15 @@ fn native_export(
 fn compare_cli_slices(runner: &OrcaRunner, root: &Path) {
     let native_dir = root.join("native-slice");
     fs::create_dir_all(&native_dir).unwrap();
-    let native = std::process::Command::new(runner.bin())
-        .current_dir(root)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args(["--slice", "0", "--outputdir"])
-        .arg(&native_dir)
-        .arg(root.join("saved.3mf"))
-        .output()
-        .unwrap();
+    let native = crate::runner::native_command::output(
+        std::process::Command::new(runner.bin())
+            .current_dir(root)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(["--slice", "0", "--outputdir"])
+            .arg(&native_dir)
+            .arg(root.join("saved.3mf")),
+    );
     assert!(
         native.status.success(),
         "Native slice failed in {root:?}: {}",

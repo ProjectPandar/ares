@@ -207,13 +207,13 @@ fn export_with_missing_stl_fails_like_native_without_an_archive() {
         missing.to_str().unwrap(),
     ];
     let invoke = |bin: &Path| {
-        let output = Command::new(bin)
-            .current_dir(dir)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(argv)
-            .output()
-            .unwrap();
+        let output = crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(dir)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(argv),
+        );
         assert!(!dir.join("sliced.3mf").exists());
         assert!(!dir.join("plate_1.gcode").exists());
         output
@@ -267,22 +267,22 @@ fn export_matches_native(
     ];
     let path = runner.work_dir().join("export.3mf");
     let invoke = |bin: &Path| {
-        Command::new(bin)
-            .current_dir(runner.work_dir())
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(settings)
-            .args([
-                "--arrange",
-                "0",
-                "--orient",
-                "0",
-                "--export-3mf",
-                "export.3mf",
-            ])
-            .arg(filename)
-            .output()
-            .unwrap()
+        crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(runner.work_dir())
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(settings)
+                .args([
+                    "--arrange",
+                    "0",
+                    "--orient",
+                    "0",
+                    "--export-3mf",
+                    "export.3mf",
+                ])
+                .arg(filename),
+        )
     };
     let native = invoke(runner.bin());
     assert!(

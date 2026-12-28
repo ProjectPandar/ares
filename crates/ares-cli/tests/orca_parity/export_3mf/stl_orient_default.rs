@@ -66,13 +66,13 @@ fn run_compare(runner: &OrcaRunner, root: &Path, path: &str, orient: &[&str]) {
         fs::copy(&source, cwd.join(&name)).unwrap();
         let mut args: Vec<String> = orient.iter().map(|flag| flag.to_string()).collect();
         args.extend(["--export-3mf".into(), "export.3mf".into(), name]);
-        let result = std::process::Command::new(bin)
-            .current_dir(&cwd)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(&args)
-            .output()
-            .unwrap();
+        let result = crate::runner::native_command::output(
+            std::process::Command::new(bin)
+                .current_dir(&cwd)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(&args),
+        );
         assert!(
             result.status.success(),
             "{bin:?} failed for {path} in {cwd:?}: {}",

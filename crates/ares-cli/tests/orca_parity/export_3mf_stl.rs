@@ -343,13 +343,13 @@ fn run_export(bin: &Path, dir: &Path, argv: &[&str]) {
 }
 
 fn invoke_export(bin: &Path, dir: &Path, argv: &[&str]) -> Output {
-    let output = Command::new(bin)
-        .current_dir(dir)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args(argv)
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(dir)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(argv),
+    );
     fs::write(dir.join("stderr.log"), &output.stderr).unwrap();
     fs::write(dir.join("stdout.log"), &output.stdout).unwrap();
     output

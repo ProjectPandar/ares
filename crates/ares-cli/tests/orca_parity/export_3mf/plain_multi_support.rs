@@ -100,23 +100,23 @@ pub(super) fn saved_base(runner: &OrcaRunner, root: &Path) -> Vec<u8> {
     fs::write(dir.join("plain.3mf"), plain()).unwrap();
     let (settings, filament) = presets(root);
     let app = root.join("fixture-saved-app");
-    let output = Command::new(runner.bin())
-        .current_dir(&dir)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .env("ORCA_250_JOB_APPDIR", &app)
-        .env("ORCA_JOB_APPDIR", &app)
-        .args([
-            "--load-settings",
-            &settings,
-            "--load-filaments",
-            &filament,
-            "--export-3mf",
-            "saved.3mf",
-            "plain.3mf",
-        ])
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(runner.bin())
+            .current_dir(&dir)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .env("ORCA_250_JOB_APPDIR", &app)
+            .env("ORCA_JOB_APPDIR", &app)
+            .args([
+                "--load-settings",
+                &settings,
+                "--load-filaments",
+                &filament,
+                "--export-3mf",
+                "saved.3mf",
+                "plain.3mf",
+            ]),
+    );
     assert!(
         output.status.success(),
         "{}",
@@ -135,23 +135,23 @@ pub(super) fn saved_asymmetric(runner: &OrcaRunner, root: &Path) -> Vec<u8> {
     .unwrap();
     let (settings, filament) = presets(root);
     let app = root.join("fixture-saved-b-app");
-    let output = Command::new(runner.bin())
-        .current_dir(&dir)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .env("ORCA_250_JOB_APPDIR", &app)
-        .env("ORCA_JOB_APPDIR", &app)
-        .args([
-            "--load-settings",
-            &settings,
-            "--load-filaments",
-            &filament,
-            "--export-3mf",
-            "saved.3mf",
-            "fresh.stl",
-        ])
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(runner.bin())
+            .current_dir(&dir)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .env("ORCA_250_JOB_APPDIR", &app)
+            .env("ORCA_JOB_APPDIR", &app)
+            .args([
+                "--load-settings",
+                &settings,
+                "--load-filaments",
+                &filament,
+                "--export-3mf",
+                "saved.3mf",
+                "fresh.stl",
+            ]),
+    );
     assert!(
         output.status.success(),
         "{}",
@@ -207,15 +207,15 @@ pub(super) fn export(
         fs::write(cwd.join(name), bytes).unwrap();
     }
     let appdir = base.join(format!("{side}-app"));
-    let output = Command::new(bin)
-        .current_dir(&cwd)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .env("ORCA_250_JOB_APPDIR", &appdir)
-        .env("ORCA_JOB_APPDIR", &appdir)
-        .args(args)
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(&cwd)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .env("ORCA_250_JOB_APPDIR", &appdir)
+            .env("ORCA_JOB_APPDIR", &appdir)
+            .args(args),
+    );
     (output, cwd)
 }
 

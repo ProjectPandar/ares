@@ -268,11 +268,8 @@ fn observe(bin: &Path, dir: &Path, input: &[u8], key: &str, slice: bool) -> Obse
 }
 
 fn run(bin: &Path, dir: &Path, stage: &str, args: &[&str]) {
-    let output = Command::new(bin)
-        .current_dir(dir)
-        .args(args)
-        .output()
-        .unwrap();
+    let output =
+        crate::runner::native_command::output(Command::new(bin).current_dir(dir).args(args));
     fs::write(dir.join(format!("{stage}.stdout")), &output.stdout).unwrap();
     fs::write(dir.join(format!("{stage}.stderr")), &output.stderr).unwrap();
     assert!(output.status.success(), "{stage} failed at {dir:?}");

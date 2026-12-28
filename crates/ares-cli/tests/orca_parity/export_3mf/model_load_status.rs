@@ -84,13 +84,13 @@ fn compare(input: &[u8], action: Action, expected: Outcome) {
         }
         let args = [action.0, &["model.3mf"]].concat();
         fs::write(dir.join("argv.txt"), args.join("\n")).unwrap();
-        let run = Command::new(bin)
-            .current_dir(&dir)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(args)
-            .output()
-            .unwrap();
+        let run = crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(&dir)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(args),
+        );
         let status = run.status.code();
         fs::write(dir.join("exit"), format!("{}\n", status.unwrap())).unwrap();
         fs::write(dir.join("stdout.log"), run.stdout).unwrap();

@@ -347,15 +347,15 @@ fn run_export(
     input: &str,
     output: &str,
 ) -> std::process::Output {
-    Command::new(bin)
-        .current_dir(dir)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args(["--arrange", "0", "--orient", "0"])
-        .args(flags)
-        .args(["--export-3mf", output, input])
-        .output()
-        .unwrap()
+    crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(dir)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(["--arrange", "0", "--orient", "0"])
+            .args(flags)
+            .args(["--export-3mf", output, input]),
+    )
 }
 
 fn machine(name: &str, height: &str, start: &str, layer_change: &str) -> Value {

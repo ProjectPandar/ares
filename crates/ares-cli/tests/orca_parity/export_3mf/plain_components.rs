@@ -154,14 +154,14 @@ fn compare_export(runner: &OrcaRunner, base: &str, flags: &[&str]) {
 fn compare_in(runner: &OrcaRunner, dir: &Path, base: &str, flags: &[&str]) -> Result<(), String> {
     let path = dir.join("export.3mf");
     let invoke = |bin: &Path| {
-        Command::new(bin)
-            .current_dir(dir)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(flags)
-            .args(["--export-3mf", "export.3mf", base])
-            .output()
-            .unwrap()
+        crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(dir)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(flags)
+                .args(["--export-3mf", "export.3mf", base]),
+        )
     };
     let native = invoke(runner.bin());
     assert!(

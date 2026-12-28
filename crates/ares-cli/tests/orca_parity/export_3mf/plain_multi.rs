@@ -18,13 +18,13 @@ fn unsliced_plain_multi_mesh_export_matches_native() {
     .unwrap();
     let path = dir.join("export.3mf");
     let invoke = |bin: &Path| {
-        Command::new(bin)
-            .current_dir(dir)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(["--export-3mf", "export.3mf", "multi.3mf"])
-            .output()
-            .unwrap()
+        crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(dir)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(["--export-3mf", "export.3mf", "multi.3mf"]),
+        )
     };
     let native = invoke(runner.bin());
     assert!(

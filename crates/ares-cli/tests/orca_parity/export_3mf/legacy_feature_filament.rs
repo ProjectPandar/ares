@@ -117,19 +117,15 @@ fn export(bin: &Path, root: &Path, side: &str, bytes: &[u8]) -> Vec<u8> {
     let dir = root.join(side);
     fs::create_dir(&dir).unwrap();
     fs::write(dir.join("input.3mf"), bytes).unwrap();
-    let output = Command::new(bin)
-        .current_dir(&dir)
-        .args([
-            "--arrange",
-            "0",
-            "--orient",
-            "0",
-            "--export-3mf",
-            "saved.3mf",
-            "input.3mf",
-        ])
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(Command::new(bin).current_dir(&dir).args([
+        "--arrange",
+        "0",
+        "--orient",
+        "0",
+        "--export-3mf",
+        "saved.3mf",
+        "input.3mf",
+    ]));
     fs::write(dir.join("stdout"), &output.stdout).unwrap();
     fs::write(dir.join("stderr"), &output.stderr).unwrap();
     assert!(output.status.success(), "{side} export failed at {dir:?}");

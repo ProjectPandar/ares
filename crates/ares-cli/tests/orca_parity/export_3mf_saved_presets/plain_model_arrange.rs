@@ -65,7 +65,7 @@ fn compare_sliced_export(
             ])
             .args(extra)
             .arg(input);
-        let output = cmd.output().unwrap();
+        let output = crate::runner::native_command::output(&mut cmd);
         (out, output)
     };
 
