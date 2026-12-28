@@ -47,6 +47,8 @@ mod cli_slicedata_fill_flow;
 mod cli_slicedata_ironing_order;
 #[path = "../cli_slicedata_load.rs"]
 mod cli_slicedata_load;
+#[path = "../cli_slicedata_support_layers.rs"]
+mod cli_slicedata_support_layers;
 #[path = "../cli_slicedata_thin_fills.rs"]
 mod cli_slicedata_thin_fills;
 #[path = "../cli_top_level_slice_actions.rs"]
