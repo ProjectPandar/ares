@@ -148,7 +148,7 @@ pub(super) async fn run(
         )
     };
     let presets = presets::load(&mut project, make_refresh(), files, &mut args.diagnostics)?;
-    let targets = presets.downward_targets(&project, (args, &output))?;
+    let targets = presets.downward_targets(&project, (args, &output), warnings)?;
     let plate = match project.validate_plate_selection(selection) {
         Ok(plate) => plate,
         Err(error) => {

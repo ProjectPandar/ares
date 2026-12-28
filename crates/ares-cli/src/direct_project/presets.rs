@@ -77,9 +77,15 @@ impl ProjectPresets<'_> {
         &self,
         project: &CliPresetProject,
         (args, output): (&DirectSliceArgs, &Path),
+        warnings: &mut crate::PositionalWarnings,
     ) -> Result<Vec<ares_core::DownwardMachine>, CliFailure> {
         let identity = project.saved_printer_identity();
-        match crate::downward::load(&args.project_actions, output, (identity.as_ref(), None)) {
+        match crate::downward::load_with_warnings(
+            &args.project_actions,
+            output,
+            (identity.as_ref(), None),
+            Some(warnings),
+        ) {
             Ok(targets) => Ok(targets),
             Err(failure) => {
                 let upward = match self {

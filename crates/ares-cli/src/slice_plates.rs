@@ -146,7 +146,11 @@ pub(super) fn run(
         &result_path,
         selection.saturating_sub(1).max(0),
     )?;
-    let targets = downward::load((&args, &result_path, &admitted), (&source, upward_input))?;
+    let targets = downward::load(
+        (&args, &result_path, &admitted),
+        (&source, upward_input),
+        Some(warnings),
+    )?;
     let mut completed = Vec::new();
     let mut timer = crate::direct_stl::time_limit::SliceTimer::start(args.time_limit);
     let (mut publish_failure, mut time_limit_failure, mut warning_prefix_len) = (None, false, 0);

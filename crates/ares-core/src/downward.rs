@@ -1,4 +1,4 @@
-use crate::{Nullable, Point2d, ProjectSettings, SliceError};
+use crate::{Nullable, OrcaFloat, Point2d, ProjectSettings, SliceError};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DownwardMachine {
@@ -8,12 +8,8 @@ pub struct DownwardMachine {
     pub printable_height: i32,
     pub exclude_width: i32,
     pub exclude_depth: i32,
-    pub exclude_x: i32,
-    pub exclude_y: i32,
     pub wrapping_width: i32,
     pub wrapping_depth: i32,
-    pub wrapping_x: i32,
-    pub wrapping_y: i32,
 }
 
 pub enum DownwardMachineLoad {
@@ -36,12 +32,12 @@ pub fn load_downward_machine(
         SliceError::InvalidInput("resolved downward machine preset has no settings".to_owned())
     })?;
     Ok(DownwardMachineLoad::Machine(
-        DownwardMachine::from_settings(&resolved.name, &settings),
+        DownwardMachine::from_settings(&resolved.name, &settings, resolved.has_printable_height),
     ))
 }
 
 impl DownwardMachine {
-    fn from_settings(name: &str, settings: &ProjectSettings) -> Self {
+    fn from_settings(name: &str, settings: &ProjectSettings, has_printable_height: bool) -> Self {
         let printer = &settings.printer;
         let mut machine = Self {
             name: name.to_owned(),
@@ -50,60 +46,63 @@ impl DownwardMachine {
             printable_height: 0,
             exclude_width: 0,
             exclude_depth: 0,
-            exclude_x: 0,
-            exclude_y: 0,
             wrapping_width: 0,
             wrapping_depth: 0,
-            wrapping_x: 0,
-            wrapping_y: 0,
+        };
+        let printable_height = if has_printable_height {
+            printer.remaining.printable_height.0 as i32
+        } else {
+            0
         };
         let area = &printer.remaining.printable_area.0;
-        if area.len() >= 4 {
-            if let Some((min, max)) = point_box(area) {
-                machine.printable_width = (max[0] - min[0]) as i32;
-                machine.printable_depth = (max[1] - min[1]) as i32;
-                machine.printable_height = printer.remaining.printable_height.0 as i32;
-            }
+        if area.len() >= 4
+            && let Some((min, max)) = point_box(area)
+        {
+            machine.printable_width = (max[0] - min[0]) as i32;
+            machine.printable_depth = (max[1] - min[1]) as i32;
+            machine.printable_height = printable_height;
         }
         if let Some((min, max)) = rect(printer.remaining.bed_exclude_area.0.as_slice()) {
-            machine.exclude_x = min[0] as i32;
-            machine.exclude_y = min[1] as i32;
             machine.exclude_width = (max[0] - min[0]) as i32;
             machine.exclude_depth = (max[1] - min[1]) as i32;
         }
         if let Some((min, max)) = rect(printer.gcode.wrapping_exclude_area.0.as_slice()) {
-            machine.wrapping_x = min[0] as i32;
-            machine.wrapping_y = min[1] as i32;
             machine.wrapping_width = (max[0] - min[0]) as i32;
             machine.wrapping_depth = (max[1] - min[1]) as i32;
         }
-        let areas = &printer.remaining.extruder_printable_area.0;
-        let heights = &printer.remaining.extruder_printable_height.0;
-        if !areas.is_empty() && heights.len() == areas.len() {
-            let mut min = [0.0_f64, 0.0];
-            let mut max = [
-                f64::from(machine.printable_width),
-                f64::from(machine.printable_depth),
-            ];
-            let mut height = f64::from(machine.printable_height);
-            for (area, height_value) in areas.iter().zip(heights) {
-                let (area_min, area_max) = point_box(area).unwrap_or(([0.0; 2], [0.0; 2]));
-                for axis in 0..2 {
-                    min[axis] = min[axis].max(area_min[axis]);
-                    max[axis] = max[axis].min(area_max[axis]);
-                }
-                if let Nullable::Value(value) = height_value
-                    && height > value.0
-                {
-                    height = value.0;
-                }
-            }
-            machine.printable_width = (max[0] - min[0]) as i32;
-            machine.printable_depth = (max[1] - min[1]) as i32;
-            machine.printable_height = height as i32;
-        }
+        apply_extruder_limits(
+            &mut machine,
+            &printer.remaining.extruder_printable_area.0,
+            &printer.remaining.extruder_printable_height.0,
+        );
         machine
     }
+}
+
+fn apply_extruder_limits(
+    machine: &mut DownwardMachine,
+    areas: &[Vec<Point2d>],
+    heights: &[Nullable<OrcaFloat>],
+) {
+    if areas.is_empty() || heights.len() != areas.len() {
+        return;
+    }
+    let mut min = [0_i32, 0];
+    let mut max = [machine.printable_width, machine.printable_depth];
+    let mut height = f64::from(machine.printable_height);
+    for (area, height_value) in areas.iter().zip(heights) {
+        let (area_min, area_max) = rounded_box(area).unwrap_or(([0, 0], [0, 0]));
+        min[0] = min[0].max(area_min[0]);
+        min[1] = min[1].max(area_min[1]);
+        max[0] = max[0].min(area_max[0]);
+        max[1] = max[1].min(area_max[1]);
+        if let Nullable::Value(value) = height_value {
+            height = height.min(value.0);
+        }
+    }
+    machine.printable_width = max[0] - min[0];
+    machine.printable_depth = max[1] - min[1];
+    machine.printable_height = height as i32;
 }
 
 fn point_box(points: &[Point2d]) -> Option<([f64; 2], [f64; 2])> {
@@ -115,6 +114,23 @@ fn point_box(points: &[Point2d]) -> Option<([f64; 2], [f64; 2])> {
         min[1] = min[1].min(point.y);
         max[0] = max[0].max(point.x);
         max[1] = max[1].max(point.y);
+    }
+    Some((min, max))
+}
+
+/// `BoundingBox::merge({x, y})` builds an integer `Point` with
+/// `std::round` on each coordinate (`Point.hpp`, `BoundingBox.hpp`).
+fn rounded_box(points: &[Point2d]) -> Option<([i32; 2], [i32; 2])> {
+    let first = points.first()?;
+    let rounded = |point: Point2d| [point.x.round() as i32, point.y.round() as i32];
+    let mut min = rounded(*first);
+    let mut max = min;
+    for point in &points[1..] {
+        let [x, y] = rounded(*point);
+        min[0] = min[0].min(x);
+        min[1] = min[1].min(y);
+        max[0] = max[0].max(x);
+        max[1] = max[1].max(y);
     }
     Some((min, max))
 }

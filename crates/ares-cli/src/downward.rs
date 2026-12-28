@@ -15,6 +15,24 @@ pub(super) fn load(
     output: &Path,
     (identity, resources_dir): (Option<&SavedPrinterIdentity>, Option<&Path>),
 ) -> Result<Vec<DownwardMachine>, CliFailure> {
+    load_inner(args, output, (identity, resources_dir), None)
+}
+
+pub(super) fn load_with_warnings(
+    args: &ProjectActionArgs,
+    output: &Path,
+    (identity, resources_dir): (Option<&SavedPrinterIdentity>, Option<&Path>),
+    warnings: Option<&mut crate::PositionalWarnings>,
+) -> Result<Vec<DownwardMachine>, CliFailure> {
+    load_inner(args, output, (identity, resources_dir), warnings)
+}
+
+fn load_inner(
+    args: &ProjectActionArgs,
+    output: &Path,
+    (identity, resources_dir): (Option<&SavedPrinterIdentity>, Option<&Path>),
+    warnings: Option<&mut crate::PositionalWarnings>,
+) -> Result<Vec<DownwardMachine>, CliFailure> {
     if !args.downward_check {
         return Ok(Vec::new());
     }
@@ -30,10 +48,10 @@ pub(super) fn load(
             return Ok(Vec::new());
         };
         let paths = default_targets(identity, resources_dir)?;
-        return load_files(&paths, output);
+        return load_files(&paths, output, warnings);
     }
     let paths: Vec<PathBuf> = explicit.into_iter().map(PathBuf::from).collect();
-    load_files(&paths, output)
+    load_files(&paths, output, warnings)
 }
 
 /// Validates explicit `--downward-settings` on STL/plain inputs and refuses
@@ -57,8 +75,9 @@ pub(super) fn load_with_upward(
     output: &Path,
     (identity, resources_dir): (Option<&SavedPrinterIdentity>, Option<&Path>),
     (source, input): (Option<&UpwardMachineSource>, UpwardMachineInput<'_>),
+    warnings: Option<&mut crate::PositionalWarnings>,
 ) -> Result<Vec<DownwardMachine>, CliFailure> {
-    match load(args, output, (identity, resources_dir)) {
+    match load_with_warnings(args, output, (identity, resources_dir), warnings) {
         Ok(targets) => Ok(targets),
         Err(failure) => {
             let Some(source) = source else {
@@ -139,45 +158,64 @@ pub(super) fn report(
     ))
 }
 
-fn load_files(paths: &[PathBuf], output: &Path) -> Result<Vec<DownwardMachine>, CliFailure> {
+fn load_files(
+    paths: &[PathBuf],
+    output: &Path,
+    mut warnings: Option<&mut crate::PositionalWarnings>,
+) -> Result<Vec<DownwardMachine>, CliFailure> {
+    let mut machines = Vec::with_capacity(paths.len());
     for path in paths {
         if !path.exists() {
             return Err(CliFailure::downward_missing(path, output));
         }
-    }
-    let labels: Vec<String> = paths
-        .iter()
-        .map(|path| path.to_string_lossy().into_owned())
-        .collect();
-    let read = crate::preset_sources::read_preset_files(&labels).map_err(|failure| {
-        if paths.iter().any(|path| !path.exists()) {
-            let missing = paths.iter().find(|path| !path.exists()).unwrap();
-            CliFailure::downward_missing(missing, output)
-        } else {
-            failure
+        let label = path.to_string_lossy().into_owned();
+        let Ok(mut record) =
+            crate::preset_sources::read_preset_files(&[label]).map(|mut files| files.remove(0))
+        else {
+            return Err(CliFailure::downward_config(output));
+        };
+        let sanitized = ares_core::sanitize_preset_document(&record.json)
+            .map_err(|_| CliFailure::downward_config(output))?;
+        if !sanitized.substitutions.is_empty() {
+            if let Some(warnings) = warnings.as_deref_mut() {
+                warnings.record_action_preset(&record.label, output, &sanitized.substitutions);
+            }
+            record.json = sanitized.json;
         }
-    })?;
-    let files = crate::preset_sources::as_load_settings_files(&read);
-    let sources = crate::preset_sources::load(None, files.iter().copied()).map_err(|error| {
-        match error.downcast::<ares_core::SliceError>() {
-            Ok(error) => crate::failure::slice_error_to_failure(
-                *error,
-                output,
-                #[cfg(target_os = "linux")]
-                0,
-            ),
-            Err(_) => CliFailure::downward_config(output),
-        }
-    })?;
-    let mut machines = Vec::with_capacity(files.len());
-    for file in &files {
-        match ares_core::load_downward_machine(file, Some(&sources)) {
+        let file = record.as_load_settings_file();
+        let sources =
+            crate::preset_sources::load(None, std::iter::once(file)).map_err(|error| {
+                match error.downcast::<ares_core::SliceError>() {
+                    Ok(error) => downward_slice_failure(*error, output),
+                    Err(_) => CliFailure::downward_config(output),
+                }
+            })?;
+        match ares_core::load_downward_machine(&file, Some(&sources)) {
             Ok(DownwardMachineLoad::Machine(machine)) => machines.push(machine),
             Ok(DownwardMachineLoad::InvalidTypeOrFrom) => {
                 return Err(CliFailure::downward_invalid_type(output));
             }
-            Err(_) => return Err(CliFailure::downward_config(output)),
+            Err(error) => return Err(downward_slice_failure(error, output)),
         }
     }
     Ok(machines)
+}
+
+fn downward_slice_failure(error: ares_core::SliceError, output: &Path) -> CliFailure {
+    let failure = match &error {
+        ares_core::SliceError::PresetAdmission(_)
+        | ares_core::SliceError::UnsupportedPresetSource { .. } => error,
+        ares_core::SliceError::InvalidPresetFile(ares_core::PresetFileFailure::Message(
+            message,
+        )) if message.starts_with("operator():") => ares_core::SliceError::InvalidPresetFile(
+            ares_core::PresetFileFailure::NoNewline(message.clone()),
+        ),
+        _ => return CliFailure::downward_config(output),
+    };
+    crate::failure::slice_error_to_failure(
+        failure,
+        output,
+        #[cfg(target_os = "linux")]
+        0,
+    )
 }
