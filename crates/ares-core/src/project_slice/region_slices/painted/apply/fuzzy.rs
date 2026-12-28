@@ -4,7 +4,7 @@ use crate::{
     SliceError,
     geometry::{
         ClipperError, CoordinateScale, ExPolygon, FillRule, JoinType, closing_ex,
-        difference_polygons_paths, intersection_ex, opening_ex, union_ex,
+        difference_polygons_paths, intersection_ex, opening_paths, union_ex,
     },
     project::region_graph::FuzzyRegion,
     project_slice::region_slices::{PostRegionPrintObject, RegionSurface},
@@ -45,12 +45,14 @@ fn split_layer(
             output[target.region_id].append(intersection_ex(&original, mask)?);
             remaining = difference_polygons_paths(&remaining, &paths(mask.iter().cloned()))?;
             if !remaining.is_empty() {
-                remaining = paths(opening_ex(
-                    &union_ex(&remaining, FillRule::NonZero)?,
-                    scale.scaled_delta(5.0 * 1e-4) as f32,
+                let delta = scale.scaled_delta(5.0 * 1e-4) as f32;
+                remaining = opening_paths(
+                    &paths(union_ex(&remaining, FillRule::NonZero)?),
+                    delta,
+                    delta,
                     JoinType::Miter,
                     3.0,
-                )?);
+                )?;
             }
         }
         if !remaining.is_empty() {
