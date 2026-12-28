@@ -148,9 +148,6 @@ pub(super) fn emit(
     state.belt_travel_width = 0.;
     state.belt_travel_is_brim = false;
     state.travel_feedrate = layer_travel_feedrate;
-    if let Some(z) = slope_start_z {
-        state.scarf_z = Some(z);
-    }
     append_object_start(output, state);
     restate::restate(
         output,
