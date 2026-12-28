@@ -205,6 +205,12 @@ pub(super) fn run(t: &mut Toggle<'_>) {
         -1,
         "Enable the prime tower and either disable purging in the prime tower or disable single extruder multimaterial mode.",
     );
+    t.field(
+        "prime_volume",
+        supports_wipe_tower_2,
+        -1,
+        "The Type 1 prime tower takes the prime volume from each filament, on its Multimaterial page.",
+    );
     for key in [
         "flush_into_infill",
         "flush_into_support",
