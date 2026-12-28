@@ -113,6 +113,25 @@ export async function selectBrimEar(index: number, modifier: "shift" | "alt" | "
   }
 }
 
+/** Add one ear to the selection without toggling, as the selection rectangle's Select state does. */
+export async function selectBrimEarForce(index: number) {
+  finishBrimEarRadiusStep();
+  await request({ op: "select", index });
+}
+
+export async function unselectBrimEar(index: number) {
+  finishBrimEarRadiusStep();
+  await request({ op: "unselect", index });
+}
+
+/** Selection rectangle: select or deselect every ear inside it, one request at a time. */
+export async function selectBrimEarRange(indices: readonly number[], deselect: boolean) {
+  finishBrimEarRadiusStep();
+  for (const index of indices) {
+    await request({ op: deselect ? "unselect" : "select", index });
+  }
+}
+
 export async function clearBrimEarSelection() {
   finishBrimEarRadiusStep();
   await request({ op: "clearSelection" });
@@ -147,6 +166,22 @@ export async function endBrimEarDrag() {
   await request({ op: "dragPrepareSnapshot" });
   takeSnapshot("Move support point");
   await request({ op: "dragEnd" });
+}
+
+/** Right-click on one ear: select only it, then remove under one snapshot (`RightDown`). */
+export async function deleteBrimEarAt(index: number) {
+  finishBrimEarRadiusStep();
+  if (!useApp.getState().plater) return;
+  takeSnapshot("Delete brim ear");
+  try {
+    await request({ op: "clearSelection" });
+    await request({ op: "select", index });
+    const result = await request({ op: "deleteSelected" });
+    if (result) invalidate(result.plater);
+  } catch (error) {
+    if (useApp.getState().plater) await discardSnapshot();
+    throw error;
+  }
 }
 
 /** Remove → Selected and right-click: `"Delete brim ear"` once per call. */
