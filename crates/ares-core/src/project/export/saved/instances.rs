@@ -1,6 +1,4 @@
 use super::super::super::super::Transform3d;
-use super::super::super::super::Transform3d;
-use super::super::Instance;
 use super::super::Instance;
 use crate::ProjectInstance;
 

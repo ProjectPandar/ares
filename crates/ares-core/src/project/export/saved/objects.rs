@@ -81,7 +81,7 @@ pub(in crate::project::export) fn saved_model(
                     let mut part = saved_part(
                         volume,
                         full_cli_slice,
-                        offset_seeds.contains(&(object.id(), volume.id())),
+                        offset_seeds.contains(&(object.id(), volume_index)),
                     )?;
                     if !full_cli_slice && let Some(settings) = settings.parts.get(volume_index) {
                         part.mesh_stat = settings.mesh_stat.clone();
