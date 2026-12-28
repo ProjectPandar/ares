@@ -62,62 +62,76 @@ pub(super) fn resolve(
     options
 }
 
-fn select_ironing(options: &mut RegionOptions, filament: &FilamentRegionSourceOptions) {
-    options.filament_ironing_flow_source = filament.filament_ironing_flow.clone();
-    options.filament_ironing_spacing_source = filament.filament_ironing_spacing.clone();
-    options.filament_ironing_inset_source = filament.filament_ironing_inset.clone();
-    let override_speed = options.filament_ironing_speed_override.clone();
-    let source_speed = &filament.filament_ironing_speed;
-    let effective_len = source_speed.len().max(override_speed.len());
-    let mut effective_speed = Vec::with_capacity(effective_len);
-    for index in 0..effective_len {
-        let override_value = override_speed.get(index).or_else(|| override_speed.first());
-        let filament_value = source_speed.get(index).or_else(|| source_speed.first());
-        effective_speed.push(match (override_value, filament_value) {
+fn merge_nullable_override<T: Copy>(
+    source: &[Nullable<T>],
+    override_values: &[Nullable<T>],
+    index: usize,
+    fallback: T,
+) -> (Vec<Nullable<T>>, T) {
+    let effective_len = source.len().max(override_values.len());
+    let mut effective = Vec::with_capacity(effective_len);
+    for slot in 0..effective_len {
+        let override_value = override_values
+            .get(slot)
+            .or_else(|| override_values.first());
+        let filament_value = source.get(slot).or_else(|| source.first());
+        effective.push(match (override_value, filament_value) {
             (Some(Nullable::Value(value)), _) => Nullable::Value(*value),
             (_, Some(Nullable::Value(value))) => Nullable::Value(*value),
             _ => Nullable::Nil,
         });
     }
-    options.filament_ironing_speed_source = effective_speed;
     // `ConfigOptionVector::get_at` clamps out-of-range indices to the front
-    // (`Config.hpp:623-626`): the project may carry fewer vector entries than
-    // the extruder an object selects (e.g. a 1-entry nullable from the
-    // preset against a second extruder's region).
-    let index = options.top_surface_filament_id.0 as usize - 1;
-    fn clamp_front<T>(values: &[T], index: usize) -> &T {
-        values.get(index).unwrap_or(&values[0])
-    }
-    options.filament_ironing_flow = match clamp_front(&filament.filament_ironing_flow, index) {
-        Nullable::Nil => options.ironing_flow,
-        Nullable::Value(value) => *value,
-    };
-    options.filament_ironing_spacing = match clamp_front(&filament.filament_ironing_spacing, index)
-    {
-        Nullable::Nil => options.ironing_spacing,
-        Nullable::Value(value) => *value,
-    };
-    options.filament_ironing_inset = match clamp_front(&filament.filament_ironing_inset, index) {
-        Nullable::Nil => options.ironing_inset,
-        Nullable::Value(value) => *value,
-    };
-    let speed = override_speed
+    // (`Config.hpp:676-680,902`).
+    let resolved = effective
         .get(index)
-        .or_else(|| override_speed.first())
+        .or_else(|| effective.first())
         .and_then(|value| match value {
             Nullable::Value(value) => Some(*value),
             Nullable::Nil => None,
         })
-        .or_else(|| {
-            source_speed
-                .get(index)
-                .or_else(|| source_speed.first())
-                .and_then(|value| match value {
-                    Nullable::Value(value) => Some(*value),
-                    Nullable::Nil => None,
-                })
-        });
-    options.filament_ironing_speed = speed.unwrap_or(options.ironing_speed);
+        .unwrap_or(fallback);
+    (effective, resolved)
+}
+
+fn select_ironing(options: &mut RegionOptions, filament: &FilamentRegionSourceOptions) {
+    let index = options.top_surface_filament_id.0 as usize - 1;
+    (
+        options.filament_ironing_flow_source,
+        options.filament_ironing_flow,
+    ) = merge_nullable_override(
+        &filament.filament_ironing_flow,
+        &options.filament_ironing_flow_override,
+        index,
+        options.ironing_flow,
+    );
+    (
+        options.filament_ironing_spacing_source,
+        options.filament_ironing_spacing,
+    ) = merge_nullable_override(
+        &filament.filament_ironing_spacing,
+        &options.filament_ironing_spacing_override,
+        index,
+        options.ironing_spacing,
+    );
+    (
+        options.filament_ironing_inset_source,
+        options.filament_ironing_inset,
+    ) = merge_nullable_override(
+        &filament.filament_ironing_inset,
+        &options.filament_ironing_inset_override,
+        index,
+        options.ironing_inset,
+    );
+    (
+        options.filament_ironing_speed_source,
+        options.filament_ironing_speed,
+    ) = merge_nullable_override(
+        &filament.filament_ironing_speed,
+        &options.filament_ironing_speed_override,
+        index,
+        options.ironing_speed,
+    );
 }
 
 impl FeatureFilamentOverrideMask {
@@ -176,6 +190,27 @@ fn apply_overrides(
     }
     if let Some(gradient) = source.adaptive_infill_gradient {
         options.adaptive_infill_gradient = gradient;
+    }
+    if let Some(value) = &source.filament_ironing_flow {
+        apply_nullable_vector(
+            &mut options.filament_ironing_flow_override,
+            &value.0,
+            process_variant_indices,
+        );
+    }
+    if let Some(value) = &source.filament_ironing_spacing {
+        apply_nullable_vector(
+            &mut options.filament_ironing_spacing_override,
+            &value.0,
+            process_variant_indices,
+        );
+    }
+    if let Some(value) = &source.filament_ironing_inset {
+        apply_nullable_vector(
+            &mut options.filament_ironing_inset_override,
+            &value.0,
+            process_variant_indices,
+        );
     }
     if let Some(value) = &source.filament_ironing_speed {
         apply_nullable_vector(

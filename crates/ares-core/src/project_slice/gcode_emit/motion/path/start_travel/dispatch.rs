@@ -2,17 +2,17 @@
 //! variants (`GCodeWriter.cpp:685-806`).
 
 use super::super::travel_emit;
-use crate::project_slice::gcode_emit::motion::{EmitState, LiftMode, travel};
+use crate::project_slice::gcode_emit::motion::{EmitState, LiftMode, PendingLift, travel};
 
 /// The lifted first-travel description shared by the dispatch branch
 /// (`GCodeWriter.cpp:748-777`): XY destination and comment, the
-/// scheduled lift mode, whether the source position is genuinely
+/// scheduled lift mode and distance, whether the source position is genuinely
 /// unknown, and the travel's destination z.
 pub(super) struct FirstTravel<'a> {
     pub(super) travel_x: f64,
     pub(super) travel_y: f64,
     pub(super) comment: &'a str,
-    pub(super) lift: Option<LiftMode>,
+    pub(super) lift: PendingLift,
     pub(super) never_positioned: bool,
     pub(super) dest_z: f64,
 }
@@ -30,7 +30,7 @@ pub(super) fn emit_retracted_first_travel(
         travel_x,
         travel_y,
         comment: first_travel_comment,
-        lift: first_travel_lift,
+        lift,
         never_positioned,
         dest_z,
     } = travel;
@@ -40,13 +40,13 @@ pub(super) fn emit_retracted_first_travel(
     // the ACTUAL destination z (`point(2)` — a scarf seam's slope start,
     // not necessarily the nominal layer z, `GCode.cpp:7481-7482`).
     let live_z = state.writer_z.unwrap_or(state.layer_z);
-    let raised_z = if live_z + state.options.z_hop > dest_z {
-        live_z + state.options.z_hop
+    let raised_z = if live_z + lift.amount > dest_z {
+        live_z + lift.amount
     } else {
         dest_z
     };
     let precision = state.configured_precision();
-    let mode = first_travel_lift.unwrap_or_else(|| travel::lift_mode_for(state, true));
+    let mode = lift.mode;
     // GCodeWriter.cpp:1063–1092: a coupled writer lifts in place only
     // when the logical source is known, then approaches in all three axes.
     if state.belt.is_some() {

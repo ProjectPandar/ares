@@ -54,11 +54,11 @@ impl MotionOptions {
     /// `region::apply` the initial build runs for the first region.
     pub(in crate::project_slice::gcode_emit) fn apply_region(
         &mut self,
-        default: &crate::options::ProcessRegionSourceOptions,
+        full: &crate::options::ProjectSettings,
         current: Option<&crate::RegionOptions>,
         wipe_travel_speed: f64,
         nozzle: f64,
     ) {
-        region::apply(self, default, current, wipe_travel_speed, nozzle);
+        region::apply(self, full, current, wipe_travel_speed, nozzle);
     }
 }

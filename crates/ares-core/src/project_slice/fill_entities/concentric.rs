@@ -1,8 +1,9 @@
 use crate::{
     ProcessSurfaceFillOrder, SliceError,
     geometry::{
-        Coord, CoordinateScale, ExPolygon, JoinType, ThickPolyline,
-        intersection_ex_with_safety_offset, offset_expolygon, to_thick_polylines,
+        BoundingBox, Coord, CoordinateScale, ExPolygon, JoinType, ThickPolyline,
+        clip_clipper_expolygons_with_subject_bbox, intersection_polygons_ex_with_safety_offset,
+        offset_expolygon, to_thick_polylines,
     },
     project_slice::{
         group_fills::{SurfaceFill, SurfaceFillParams},
@@ -43,18 +44,10 @@ pub(super) fn append(
 
     let flow_with_spacing = with_spacing(fill.params.flow, fill.params.spacing as f32)?;
     let loop_clipping = fill.params.loop_clipping as f64;
-    let no_overlap_boxes: Vec<Option<[i64; 4]>> = fill
-        .no_overlap_expolygons
-        .iter()
-        .map(|exp| polygon_aabb(exp.contour()))
-        .collect();
     let build_one = |expolygon: ExPolygon| -> Result<Option<FillExtrusionCollection>, SliceError> {
         let mut polylines = Vec::new();
-        for domain in intersect_no_overlap_domains(
-            &fill.no_overlap_expolygons,
-            &no_overlap_boxes,
-            &expolygon,
-        )? {
+        for domain in intersect_no_overlap_domains(&fill.no_overlap_expolygons, &expolygon, scale)?
+        {
             let generated = generate_thick_polylines(
                 domain,
                 spacing,
@@ -302,41 +295,23 @@ fn materialize_sparse_entity(
     FillExtrusionEntity::VariableWidth(entity)
 }
 
-fn polygon_aabb(polygon: &crate::geometry::Polygon) -> Option<[i64; 4]> {
-    let points = polygon.points();
-    let first = *points.first()?;
-    let (mut min_x, mut min_y, mut max_x, mut max_y) = (first.x(), first.y(), first.x(), first.y());
-    for &p in &points[1..] {
-        min_x = min_x.min(p.x());
-        min_y = min_y.min(p.y());
-        max_x = max_x.max(p.x());
-        max_y = max_y.max(p.y());
-    }
-    Some([min_x, min_y, max_x, max_y])
-}
-
-fn intersect_no_overlap_domains(
+/// `Fill.cpp:1491-1495`: clip the layer-wide `no_overlap_expolygons` to
+/// `get_extents(expolygon)` padded by `SCALED_EPSILON` before the
+/// safety-offset intersection against `expolygon`.
+pub(super) fn intersect_no_overlap_domains(
     no_overlap: &[ExPolygon],
-    no_overlap_boxes: &[Option<[i64; 4]>],
     expolygon: &ExPolygon,
+    scale: CoordinateScale,
 ) -> Result<Vec<ExPolygon>, SliceError> {
-    let Some(eb) = polygon_aabb(expolygon.contour()) else {
+    let Some(mut bounds) = BoundingBox::from_expolygon(expolygon) else {
         return Ok(Vec::new());
     };
-    let padded = [
-        eb[0].saturating_sub(32),
-        eb[1].saturating_sub(32),
-        eb[2].saturating_add(32),
-        eb[3].saturating_add(32),
-    ];
-    let any_overlap = no_overlap_boxes
-        .iter()
-        .flatten()
-        .any(|b| b[0] <= padded[2] && b[2] >= padded[0] && b[1] <= padded[3] && b[3] >= padded[1]);
-    if !any_overlap {
+    bounds.offset(scale.checked_scale(1e-4).unwrap());
+    let clipped = clip_clipper_expolygons_with_subject_bbox(no_overlap, bounds);
+    if clipped.is_empty() {
         return Ok(Vec::new());
     }
-    intersection_ex_with_safety_offset(no_overlap, std::slice::from_ref(expolygon))
+    intersection_polygons_ex_with_safety_offset(&clipped, std::slice::from_ref(expolygon))
         .map_err(geometry_error)
 }
 

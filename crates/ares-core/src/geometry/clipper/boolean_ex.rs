@@ -190,6 +190,16 @@ pub(crate) fn intersection_ex_with_safety_offset(
         ClipOperation::Intersection,
     )
 }
+pub(crate) fn intersection_polygons_ex_with_safety_offset(
+    subject: &[Polygon],
+    clip: &[ExPolygon],
+) -> Result<Vec<ExPolygon>, ClipperError> {
+    run_polygons(
+        subject,
+        &safety_offset_expolygons(clip)?,
+        ClipOperation::Intersection,
+    )
+}
 pub(crate) fn difference_ex_polygons_with_safety_offset(
     subject: &[ExPolygon],
     clip: &[Polygon],

@@ -192,11 +192,7 @@ fn to_local_point(gcode: Point, state: &EmitState, scale: CoordinateScale) -> Po
 
 fn planned_travel_z(state: &EmitState, destination_xy: (f64, f64), target_z: f64) -> (f64, f64) {
     let writer_z = state.writer_z.unwrap_or(0.0);
-    let to_lift = if state.pending_lift.is_some() {
-        state.options.z_hop
-    } else {
-        0.0
-    };
+    let to_lift = state.pending_lift.map_or(0.0, |lift| lift.amount);
     if to_lift.abs() > 1e-4 {
         let mut destination_z = target_z;
         if (!state.positioned

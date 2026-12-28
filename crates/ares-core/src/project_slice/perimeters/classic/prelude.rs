@@ -244,6 +244,9 @@ fn prepare_surfaces(
             )
             .map_err(geometry_error)?;
             let mut loop_number = config.wall_loops + i32::from(extra_perimeters) - 1;
+            if config.only_one_wall_first_layer {
+                loop_number = 0;
+            }
             if loop_number > 0 && config.only_one_wall_top && record.upper_layer_index.is_none() {
                 loop_number = 0;
             }
