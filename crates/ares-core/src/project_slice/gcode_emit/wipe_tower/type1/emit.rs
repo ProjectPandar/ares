@@ -67,7 +67,7 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
         && (!nozzle_change || nozzle.is_extruder_change);
     if !result.priming && metadata.finish_first {
         motion::tower::retract(output, state);
-        motion::tower::travel_to(output, state, start, |_| Ok(Vec::new()), geometry, true)?;
+        motion::tower::travel_to(output, state, (start, |_| Ok(Vec::new())), geometry, true)?;
     }
     let current_z = state.writer_z.unwrap_or(0.0);
     let z = z.unwrap_or(current_z);
