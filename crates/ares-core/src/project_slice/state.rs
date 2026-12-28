@@ -250,15 +250,15 @@ pub(super) fn apply_plate(
         || project.settings().project.print.nozzle_diameter.0.len(),
         |(context, _)| context.extruder_count(project.settings()),
     );
+    if validation.cli_mixed_filament_checks {
+        mixed_filament::check_plate(&project, plate_id)?;
+    }
     if let Some((_, overrides)) = preparation {
         if validation.cli {
             project.reapply_plate_cli_overrides(overrides)?;
         }
         project.apply_cli_filament_maps(overrides, new_extruder_count)?;
         project.normalize_cli_nozzle_volume_types(overrides, new_extruder_count)?;
-    }
-    if validation.cli_mixed_filament_checks {
-        mixed_filament::check_plate(&project, plate_id)?;
     }
     if validation.cli_manual_filament_check {
         manual_filament::check(&project, new_extruder_count)?;
