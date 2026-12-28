@@ -257,3 +257,73 @@ fn plain_negative_slice_is_invalid_parameters_like_native() {
         "result.json differs for negative slice"
     );
 }
+
+#[test]
+fn plain_two_objects_arranged_lazy_backup_ids_match_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir().join("plain-two-arranged");
+    fs::create_dir_all(&root).unwrap();
+    let mut members = zip_members(
+        &fs::read(repo_root().join("tests/parity/export-stl-plain-raw/multi.3mf")).unwrap(),
+    );
+    for (name, bytes) in &mut members {
+        if name == "3D/3dmodel.model" {
+            let text = String::from_utf8(bytes.clone()).unwrap();
+            *bytes = text
+                .replacen(
+                    "<resources>",
+                    r#"<metadata name="Application">BambuStudio-2.4.0</metadata><resources>"#,
+                    1,
+                )
+                .into_bytes();
+        }
+    }
+    let input = zip_write(&members);
+    let (settings, filament) = presets(&root);
+    let argv = [
+        "--load-settings",
+        settings.as_str(),
+        "--load-filaments",
+        filament.as_str(),
+        "--slice",
+        "0",
+        "--arrange",
+        "1",
+        "--export-3mf",
+        "out.3mf",
+        "model.3mf",
+    ];
+    let base = root.join("case");
+    let files: &[(&str, &[u8])] = &[("model.3mf", &input)];
+    let (native, native_dir) = export(&base, "native", runner.bin(), &argv, files);
+    assert!(
+        native.status.success(),
+        "Native arranged export: {}",
+        String::from_utf8_lossy(&native.stderr)
+    );
+    let (ares, ares_dir) = export(
+        &base,
+        "ares",
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        &argv,
+        files,
+    );
+    assert_eq!(
+        ares.status.code(),
+        Some(0),
+        "Ares arranged export: {}",
+        String::from_utf8_lossy(&ares.stderr)
+    );
+    assert_eq!(
+        result_comparison_bytes(&fs::read(ares_dir.join("result.json")).unwrap()),
+        result_comparison_bytes(&fs::read(native_dir.join("result.json")).unwrap()),
+        "result.json differs for arranged export"
+    );
+    compare_archive_members(
+        &normalized_archive(&native_dir.join("out.3mf")),
+        &normalized_archive(&ares_dir.join("out.3mf")),
+        &ares_dir.join("out.3mf"),
+    );
+}
