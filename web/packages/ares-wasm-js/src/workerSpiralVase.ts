@@ -1,3 +1,4 @@
+import { sessionFor } from "./platerEdit.js";
 import type { PlaterSession } from "./wasm/ares_wasm.js";
 import type { WorkerRequest } from "./protocol.js";
 
@@ -11,13 +12,13 @@ export function handleSpiralVase(
 ): [unknown, Transferable[]] {
   switch (request.kind) {
     case "platerPlateSpiralMode": {
-      const session = sessions.get(request.sessionId)!;
+      const session = sessionFor(request.sessionId, sessions);
       if (request.globalOverrides) session.setGlobalProcessOverrides(JSON.stringify(request.globalOverrides));
       return [JSON.parse(session.plateSpiralMode(request.index)), []];
     }
     case "platerSetPlateSpiralMode": {
       const { sessionId, index, value, globalOverrides } = request;
-      const session = sessions.get(sessionId)!;
+      const session = sessionFor(sessionId, sessions);
       if (globalOverrides) session.setGlobalProcessOverrides(JSON.stringify(globalOverrides));
       const layout = session.setPlateSpiralMode(index, value);
       if (layout !== undefined) dropPlateViewer(sessionId, index + 1);
