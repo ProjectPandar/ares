@@ -30,7 +30,7 @@ import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
 import { freeSnapshots, handlePlaterEdit, handlePlaterSnapshots, sessionFor } from "./platerEdit.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
-import type { SliceResult } from "./toolpaths.js";
+import { emptyGCodeCheckResult, type SliceResult } from "./toolpaths.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
 import { errorMessage, failureOf, postResponse } from "./workerErrors.js";
@@ -145,14 +145,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       const result: SliceResult = {
         gcode: owned(await slice_stl(request.input, request.options)),
         toolpaths: null,
-        gcodeCheckResult: {
-          errorCode: 0,
-          printAreaErrorInfos: {},
-          printHeightErrorInfos: {},
-          toolpathOutside: false,
-          toolHeightOutside: false,
-          filamentPrintableConflict: [],
-        },
+        gcodeCheckResult: emptyGCodeCheckResult(),
         warnings: [],
       };
       return [result, [result.gcode.buffer]];
