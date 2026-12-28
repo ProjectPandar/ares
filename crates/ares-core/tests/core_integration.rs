@@ -46,6 +46,8 @@ mod embedded_config_order;
 mod exclusion_volume_travel_avoidance;
 #[path = "fixed_filament_slots.rs"]
 mod fixed_filament_slots;
+#[path = "gcode_check_warnings.rs"]
+mod gcode_check_warnings;
 #[path = "gcode_processor_api.rs"]
 mod gcode_processor_api;
 #[path = "gcode_processor_end_gcode_delays.rs"]

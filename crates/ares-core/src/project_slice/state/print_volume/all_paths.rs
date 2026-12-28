@@ -67,3 +67,42 @@ fn point_in_hull(hull: &[[f64; 2]], p: [f32; 2]) -> bool {
         edge[0] * rel[1] - edge[1] * rel[0] >= 0.0
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ExtrusionRole;
+    use crate::gcode_processor::{ChunkedMoves, MoveVertex};
+    use crate::project_slice::state::print_volume::{BedShape, Circle, PrintVolume};
+
+    fn extrusion(x: f32, y: f32) -> MoveVertex {
+        MoveVertex {
+            move_type: EMoveType::Extrude,
+            extrusion_role: ExtrusionRole::Perimeter,
+            position: [x, y, 0.2],
+            width: 0.4,
+            height: 0.2,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn circle_bed_adds_bed_epsilon_in_millimetres() {
+        let radius = 55.0_f64;
+        let factor = CoordinateScale::Normal.factor();
+        // `BuildVolume.cpp:553-556`: `unscaled<double>(m_circle.radius) + epsilon`.
+        let volume = PrintVolume {
+            shape: BedShape::Circle(Circle {
+                center: [0.0, 0.0],
+                radius: radius / factor,
+            }),
+            max_z: 250.0,
+        };
+        let mut inside_margin = ChunkedMoves::default();
+        inside_margin.push(extrusion(55.0002, 0.0));
+        assert!(volume.all_paths_inside(&inside_margin));
+        let mut outside_margin = ChunkedMoves::default();
+        outside_margin.push(extrusion(55.0004, 0.0));
+        assert!(!volume.all_paths_inside(&outside_margin));
+    }
+}
