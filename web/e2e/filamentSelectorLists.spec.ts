@@ -21,6 +21,17 @@ async function openProject(page: Page, path: string) {
   await page.getByTestId("import-input").setInputFiles(path);
   await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
 }
+
+async function installBambuPrinters(page: Page) {
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Printer preset", exact: true }).click();
+  await page.getByRole("option", { name: "Select/Remove printers (system presets)" }).click();
+  const wizard = page.getByRole("dialog", { name: "Printer Selection" });
+  await wizard.getByRole("checkbox", { name: "All Bambu Lab models", exact: true }).check();
+  await wizard.getByRole("button", { name: "Confirm" }).click();
+  await expect(wizard).toHaveCount(0, { timeout: 60_000 });
+}
 const field = (page: Page, key: string) => page.locator(`[data-option="${key}"]`);
 
 async function supportTab(page: Page) {
@@ -73,7 +84,7 @@ async function sliceDownload(page: Page, path: string) {
   return readFileSync(path, "utf8");
 }
 
-function patchedProject(source: string, out: string, edit: Record<string, string>) {
+function patchedProject(source: string, out: string, edit: Record<string, unknown>) {
   const entries = unzipSync(readFileSync(source));
   const settings = JSON.parse(strFromU8(entries[PROJECT_CONFIG]!));
   Object.assign(settings, edit);
@@ -243,4 +254,110 @@ test("deleting filament 2 resets support and feature selectors as upstream and s
   await supportTab(page);
   await expect(field(page, "support_filament")).toHaveAttribute("data-filament-value", "0");
   await expect(field(page, "support_interface_filament")).toHaveAttribute("data-filament-value", "0");
+});
+
+test("support material entries show the core displayed filament type", async ({ page }, info) => {
+  test.setTimeout(240_000);
+  const project = patchedProject(
+    fixture("support-continuity/raft28-type1-smooth-tower.3mf"),
+    info.outputPath("support-display.3mf"),
+    { filament_is_support: ["0", "1"], filament_ids: ["GFA00", "GFS00"] },
+  );
+  await openProject(page, project);
+  await supportTab(page);
+  const { list } = await menu(page, "support_interface_filament");
+  const support = list.getByRole("menuitemradio", { name: "Filament 2: Sup.PLA", exact: true });
+  await expect(support).toBeVisible({ timeout: 10_000 });
+  await expect(support).toContainText("Sup.PLA");
+});
+
+test("choosing a process preset and deleting a filament leaves Default and nothing modified", async ({
+  page,
+}, info) => {
+  test.setTimeout(300_000);
+  const project = patchedProject(
+    fixture("support-continuity/raft28-type1-smooth-tower.3mf"),
+    info.outputPath("preset-delete.3mf"),
+    { support_filament: "2", support_interface_filament: "2", enable_support: "1" },
+  );
+  await installBambuPrinters(page);
+  await page.getByTestId("import-input").setInputFiles(project);
+  await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
+  await supportTab(page);
+  // The preset values are Default, not the project's 2.
+  await expect(field(page, "support_filament")).toHaveAttribute("data-filament-value", "0");
+  await expect(field(page, "support_interface_filament")).toHaveAttribute("data-filament-value", "0");
+
+  const printer = page.getByRole("button", { name: "Printer preset", exact: true });
+  await printer.click();
+  await page.getByRole("option", { name: "Bambu Lab X1 Carbon", exact: true }).click();
+  await expect(printer).toHaveAttribute("title", "Bambu Lab X1 Carbon 0.4 nozzle", { timeout: 60_000 });
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await page.getByRole("button", { name: "Process preset", exact: true }).click();
+  await page.getByRole("option", { name: "0.16mm Optimal @BBL X1C", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Process preset", exact: true })).toContainText(
+    "0.16mm Optimal @BBL X1C",
+  );
+  await supportTab(page);
+  await expect(field(page, "support_filament")).toHaveAttribute("data-filament-value", "0");
+  await expect(field(page, "support_interface_filament")).toHaveAttribute("data-filament-value", "0");
+
+  await page.getByRole("button", { name: "Filament 1 actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await expect(page.getByTestId("filament-swatch-2")).toHaveCount(0);
+  await supportTab(page);
+  await expect(field(page, "support_filament")).toHaveAttribute("data-filament-value", "0");
+  await expect(field(page, "support_interface_filament")).toHaveAttribute("data-filament-value", "0");
+  await expect(page.getByTestId("process-edited")).toHaveCount(0);
+});
+
+test("slicing and saving clamp support selectors and reset feature selectors for one filament", async ({
+  page,
+}, info) => {
+  test.setTimeout(300_000);
+  const project = patchedProject(
+    fixture("auto-brim-rotated-instance/unrotated-auto.3mf"),
+    info.outputPath("clamp-one.3mf"),
+    {
+      enable_support: "1",
+      support_filament: "2",
+      support_interface_filament: "2",
+      wipe_tower_filament: "2",
+      outer_wall_filament_id: "2",
+      inner_wall_filament_id: "2",
+      sparse_infill_filament_id: "2",
+      internal_solid_filament_id: "2",
+      top_surface_filament_id: "2",
+      bottom_surface_filament_id: "2",
+    },
+  );
+  await openProject(page, project);
+  const gcode = await sliceDownload(page, info.outputPath("clamp-one.gcode"));
+  for (const key of ["support_filament", "support_interface_filament", "wipe_tower_filament"]) {
+    expect(configLine(gcode, key), key).toBe(`; ${key} = 1`);
+  }
+  for (const key of [
+    "outer_wall_filament_id",
+    "inner_wall_filament_id",
+    "sparse_infill_filament_id",
+    "internal_solid_filament_id",
+    "top_surface_filament_id",
+    "bottom_surface_filament_id",
+  ]) {
+    expect(configLine(gcode, key), key).toBe(`; ${key} = 0`);
+  }
+  const saved = await saveProject(page, info.outputPath("clamp-saved.3mf"));
+  for (const key of ["support_filament", "support_interface_filament", "wipe_tower_filament"]) {
+    expect(String(saved[key]), key).toBe("1");
+  }
+  for (const key of [
+    "outer_wall_filament_id",
+    "inner_wall_filament_id",
+    "sparse_infill_filament_id",
+    "internal_solid_filament_id",
+    "top_surface_filament_id",
+    "bottom_surface_filament_id",
+  ]) {
+    expect(String(saved[key]), key).toBe("0");
+  }
 });
