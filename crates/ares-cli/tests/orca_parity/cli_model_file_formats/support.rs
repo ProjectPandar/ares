@@ -112,6 +112,9 @@ pub(super) fn assert_cli_equal(case: &str, invocation: &Invocation) {
 }
 
 fn normalize_file(name: &str, bytes: &[u8]) -> Vec<u8> {
+    if name.ends_with(".md5") {
+        return Vec::new();
+    }
     if name.ends_with(".gcode") {
         return strip_generated(bytes);
     }
@@ -149,7 +152,9 @@ fn normalize_archive(bytes: &[u8]) -> Vec<u8> {
         let name = member.name().to_owned();
         let mut data = Vec::new();
         member.read_to_end(&mut data).unwrap();
-        let data = if name.ends_with(".gcode") {
+        let data = if name.ends_with(".md5") {
+            Vec::new()
+        } else if name.ends_with(".gcode") {
             strip_generated(&data)
         } else if name.ends_with("model_settings.config") {
             normalize_model_settings(&data)

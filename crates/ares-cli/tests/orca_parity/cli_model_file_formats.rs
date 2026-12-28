@@ -12,3 +12,6 @@ mod amf_constellation;
 
 #[path = "cli_model_file_formats/amf_inch.rs"]
 mod amf_inch;
+
+#[path = "cli_model_file_formats/amf_arrange.rs"]
+mod amf_arrange;
