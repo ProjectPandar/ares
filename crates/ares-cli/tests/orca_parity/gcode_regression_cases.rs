@@ -248,3 +248,9 @@ mod bbs_3mf_filament_sequence;
 
 #[path = "negative_extruder_selector.rs"]
 mod negative_extruder_selector;
+
+#[path = "cooling_feedrate_atoi.rs"]
+mod cooling_feedrate_atoi;
+
+#[path = "processor_nonfinite_motion.rs"]
+mod processor_nonfinite_motion;

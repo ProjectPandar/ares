@@ -47,7 +47,7 @@ pub(super) fn try_record(index: usize, line: &str, ctx: &mut FastNonMotionContex
                 f64::NEG_INFINITY,
             ];
         }
-        ctx.seams.role(line);
+        ctx.seams.role(line, ctx.bbl_printer);
         let comment = &line[1..];
         if UsedFilaments::comment_may_have_tag(comment) {
             ctx.used_filaments
@@ -58,13 +58,16 @@ pub(super) fn try_record(index: usize, line: &str, ctx: &mut FastNonMotionContex
         if let Some(wiping) = parsed.wiping {
             ctx.state.set_wiping(wiping);
         }
-        match line.trim() {
-            "; FEATURE: Custom" | ";TYPE:Custom" => *ctx.prepare_stage = !ctx.saw_motion_command,
-            trimmed if trimmed.starts_with("; FEATURE:") || trimmed.starts_with(";TYPE:") => {
-                *ctx.prepare_stage = false;
-            }
-            "; MACHINE_END_GCODE_START" => *ctx.skip_end_gcode_delays = true,
-            _ => {}
+        let trimmed = line.trim();
+        let role_prefix = if ctx.bbl_printer {
+            "; FEATURE: "
+        } else {
+            ";TYPE:"
+        };
+        if let Some(role) = trimmed.strip_prefix(role_prefix) {
+            *ctx.prepare_stage = role == "Custom" && ctx.g1_line_id == 0 && !ctx.saw_motion_command;
+        } else if trimmed == "; MACHINE_END_GCODE_START" {
+            *ctx.skip_end_gcode_delays = true;
         }
         let line_start = [
             ctx.state.position[0],

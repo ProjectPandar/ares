@@ -1,5 +1,5 @@
 use super::{
-    lexer::tokenize,
+    lexer::{LexError, NON_ASCII7_MESSAGE, tokenize},
     value::{Config, Value},
 };
 
@@ -128,7 +128,10 @@ fn operand(
     config: &Config,
     filament: &mut usize,
 ) -> Result<deferred::Operand, PathError> {
-    let (tokens, offsets) = tokenize(input).map_err(PathError::Other)?;
+    let (tokens, offsets) = tokenize(input).map_err(|error| match error {
+        LexError::NonAscii7(offset) => type_failure((offset, NON_ASCII7_MESSAGE)),
+        LexError::Message(message) => PathError::Other(message),
+    })?;
     let mut parser = Parser::new(tokens, offsets, config, filament);
     match parser.parse_or() {
         Ok(operand) if parser.index == parser.tokens.len() => Ok(operand),
@@ -160,7 +163,10 @@ pub(crate) fn evaluate(
     config: &Config,
     filament: &mut usize,
 ) -> Result<Value, String> {
-    let (tokens, offsets) = tokenize(input)?;
+    let (tokens, offsets) = tokenize(input).map_err(|error| match error {
+        LexError::NonAscii7(_) => NON_ASCII7_MESSAGE.to_owned(),
+        LexError::Message(message) => message,
+    })?;
     let mut parser = Parser::new(tokens, offsets, config, filament);
     let value = parser.parse_or()?.value;
     if parser.index != parser.tokens.len() {
