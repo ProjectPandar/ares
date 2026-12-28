@@ -139,10 +139,20 @@ pub(in crate::project_slice) fn prepare(
             .predecessor;
         (0..traversal.objects.len())
             .map(|index| {
-                traversal.print_object_config(index).0.layer_candidates[0].model_parts[0]
-                    .region
-                    .is_infill_first
-                    .0
+                let config = traversal.print_object_config(index).0;
+                config
+                    .layer_candidates
+                    .iter()
+                    .flat_map(|candidate| &candidate.model_parts)
+                    .next()
+                    .map(|part| part.region.is_infill_first.0)
+                    .or_else(|| {
+                        config
+                            .all_regions
+                            .first()
+                            .map(|region| region.is_infill_first.0)
+                    })
+                    .unwrap_or(false)
             })
             .collect::<Vec<_>>()
     };

@@ -256,11 +256,10 @@ fn validate_structures(objects: &[PostRegionPrintObject]) {
 fn apply_object_compensation(
     mut object: PostRegionPrintObject,
     prepared: PreparedObjectCompensation,
-    (object_index, nozzle_diameters, scale, closing_epsilon, resolution_mm, context): (
+    (object_index, nozzle_diameters, scale, resolution_mm, context): (
         usize,
         &OrcaFloats,
         CoordinateScale,
-        Option<f32>,
         f64,
         &mut SlicerContext<'_>,
     ),
@@ -275,13 +274,7 @@ fn apply_object_compensation(
         })
         .collect::<Vec<_>>();
     let backups = if object.regions.len() > 1 {
-        multi_region::apply(
-            &mut object.regions,
-            &prepared,
-            scale,
-            closing_epsilon,
-            &cancel,
-        )?
+        multi_region::apply(&mut object.regions, &prepared, scale, &cancel)?
     } else {
         apply_single_region_compensation(&mut object.regions, prepared, scale, &cancel)?
     };
