@@ -55,11 +55,19 @@ struct Pair {
     plain: bool,
 }
 
-const PAIRS: [Pair; 3] = [
+const PAIRS: [Pair; 4] = [
     Pair {
         name: "saved-stl",
         saved: Some("tests/parity/saved-nonordinary-volumes/modifier.3mf"),
         extra: "tests/parity/cube10.stl",
+        plain: false,
+    },
+    Pair {
+        name: "saved-nested-stl",
+        saved: Some(
+            "tests/parity/3mf-import-production-components/nested-production-submodel-control.3mf",
+        ),
+        extra: "tests/parity/cli-info/cube10-flipped.stl",
         plain: false,
     },
     Pair {
