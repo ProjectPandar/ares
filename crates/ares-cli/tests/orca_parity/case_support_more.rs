@@ -42,6 +42,8 @@ mod timelapse_type2_tower_keepout;
 mod type1_change_travel_start;
 #[path = "type1_fast_purge_multiplier.rs"]
 mod type1_fast_purge_multiplier;
+#[path = "type2_single_tool_priming_wipe.rs"]
+mod type2_single_tool_priming_wipe;
 #[path = "type2_tower_approach_feedrate.rs"]
 mod type2_tower_approach_feedrate;
 #[path = "type2_tower_entry_z.rs"]
