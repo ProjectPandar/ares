@@ -30,6 +30,10 @@
   arrangement mode (including the forced arrangement repetitions trigger).
 - `project_slice/cli_stl.rs` passes a selected plate when the last input is an
   inch AMF and carries repeats into `ProjectInput::Model`.
+  Fresh positional models have no archive plate scope, so the selected plate
+  must not rematerialize or normalize their volume offsets before orientation;
+  an inch AMF keeps its unpaged import scope and orientation recenters volumes
+  around the origin as Native `orient(ModelObject*)` does (`Orient.cpp:625-636`).
   `profile_entry/load_helpers.rs` arranges a repeated plain model through the
   per-plate arranger without cloning: a fresh AMF plate carries no loaded
   instance records, so Native `duplicate_all_instance` adds no copies and the
