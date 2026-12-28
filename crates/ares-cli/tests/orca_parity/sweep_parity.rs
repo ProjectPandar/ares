@@ -18,6 +18,9 @@ use crate::{
 #[path = "sweep_parity/cli_preset_saved_project.rs"]
 mod cli_preset_saved_project;
 
+#[path = "sweep_parity/cli_preset_downward.rs"]
+mod cli_preset_downward;
+
 #[path = "sweep_parity/cli_preset_flush_table.rs"]
 mod cli_preset_flush_table;
 
