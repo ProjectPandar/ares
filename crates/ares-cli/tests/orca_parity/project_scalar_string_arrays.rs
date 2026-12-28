@@ -75,7 +75,7 @@ fn mixed_thumbnail_array_ends_settings_like_native() {
     let loaded = ares_core::load_project(&project).unwrap();
     assert_eq!(
         loaded.settings().printer.remaining.thumbnails.as_str(),
-        "48x48/PNG, 300x300/PNG"
+        "48x48/PNG,300x300/PNG"
     );
     let substitutions = ares_core::project_config_substitutions(&project).unwrap();
     assert!(
