@@ -48,13 +48,13 @@ fn compare(label: &str, flags: &[&str], exit: i32, expected_files: &[&str]) {
         let cwd = root.join(name);
         let out = cwd.join("out");
         fs::create_dir_all(&out).unwrap();
-        let result = Command::new(bin)
-            .current_dir(&cwd)
-            .args(["--slice", "1", "--outputdir", "out"])
-            .args(flags)
-            .arg(&input)
-            .output()
-            .unwrap();
+        let result = crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(&cwd)
+                .args(["--slice", "1", "--outputdir", "out"])
+                .args(flags)
+                .arg(&input),
+        );
         fs::write(cwd.join("exit"), format!("{:?}\n", result.status.code())).unwrap();
         fs::write(cwd.join("stderr"), &result.stderr).unwrap();
         fs::write(cwd.join("stdout"), &result.stdout).unwrap();

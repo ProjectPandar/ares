@@ -244,11 +244,9 @@ fn compare_parse_failure(
     argv.push(input.as_os_str().to_owned());
 
     let run = |bin: &Path, side: &str| {
-        Command::new(bin)
-            .current_dir(root.join(side))
-            .args(&argv)
-            .output()
-            .unwrap()
+        crate::runner::native_command::output(
+            Command::new(bin).current_dir(root.join(side)).args(&argv),
+        )
     };
     let native = run(runner.bin(), "native");
     let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");

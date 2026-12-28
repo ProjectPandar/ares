@@ -114,17 +114,17 @@ fn compare(destination: &str, mutation: ProjectMutation) {
     fs::create_dir(&native_dir).unwrap();
     fs::create_dir(&ares_dir).unwrap();
     let appdir = orca_job_appdir::job_appdir(native_dir.join("app"));
-    let native = Command::new(binary)
-        .current_dir(&native_dir)
-        .env("TMPDIR", temp)
-        .env("ORCA_250_JOB_APPDIR", &appdir)
-        .env("ORCA_JOB_APPDIR", &appdir)
-        .arg("--datadir")
-        .arg(native_dir.join("data"))
-        .args(["--export-settings", destination])
-        .arg(&input)
-        .output()
-        .unwrap();
+    let native = crate::runner::native_command::output(
+        Command::new(binary)
+            .current_dir(&native_dir)
+            .env("TMPDIR", temp)
+            .env("ORCA_250_JOB_APPDIR", &appdir)
+            .env("ORCA_JOB_APPDIR", &appdir)
+            .arg("--datadir")
+            .arg(native_dir.join("data"))
+            .args(["--export-settings", destination])
+            .arg(&input),
+    );
     record(&native_dir, &native);
     assert!(native.status.success(), "Native did not export settings");
     let expected_bytes = settings_bytes(destination, &native_dir, &native);

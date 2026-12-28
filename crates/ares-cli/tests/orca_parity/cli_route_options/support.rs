@@ -290,13 +290,13 @@ fn compare_parity_inner(
     argv.extend(inputs.iter().map(|path| path.as_os_str().to_owned()));
 
     let run = |bin: &Path, side: &str| {
-        Command::new(bin)
-            .current_dir(root.join(side))
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(&argv)
-            .output()
-            .unwrap()
+        crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(root.join(side))
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(&argv),
+        )
     };
     let native = run(runner.bin(), "native");
     let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");

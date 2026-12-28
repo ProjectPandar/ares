@@ -75,7 +75,8 @@ fn slice_pair(
         ("ares", Command::new(env!("CARGO_BIN_EXE_ares"))),
     ]
     .map(|(side, mut command)| {
-        let output = command.current_dir(&directory).args(args).output().unwrap();
+        let output =
+            crate::runner::native_command::output(command.current_dir(&directory).args(args));
         fs::write(directory.join(format!("{side}.stdout")), &output.stdout).unwrap();
         fs::write(directory.join(format!("{side}.stderr")), &output.stderr).unwrap();
         fs::write(
@@ -219,9 +220,8 @@ fn legacy_ixex_project_keys_override_canonical_keys_in_saved_settings() {
     fs::write(root.join("input.3mf"), input).unwrap();
     let export = |side, bin: &std::path::Path| {
         let filename = format!("{side}.3mf");
-        let output = Command::new(bin)
-            .current_dir(&root)
-            .args([
+        let output =
+            crate::runner::native_command::output(Command::new(bin).current_dir(&root).args([
                 "--arrange",
                 "0",
                 "--orient",
@@ -229,9 +229,7 @@ fn legacy_ixex_project_keys_override_canonical_keys_in_saved_settings() {
                 "--export-3mf",
                 &filename,
                 "input.3mf",
-            ])
-            .output()
-            .unwrap();
+            ]));
         fs::write(root.join(format!("{side}.stdout")), &output.stdout).unwrap();
         fs::write(root.join(format!("{side}.stderr")), &output.stderr).unwrap();
         assert!(output.status.success(), "{side} export: {root:?}");

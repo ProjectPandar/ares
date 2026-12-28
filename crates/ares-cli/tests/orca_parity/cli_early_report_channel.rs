@@ -38,14 +38,14 @@ fn case_root(name: &str) -> PathBuf {
 }
 
 fn execute(bin: &Path, cwd: &Path, tmp: &Path, args: &[&str]) -> Output {
-    Command::new(bin)
-        .current_dir(cwd)
-        .env("TMPDIR", tmp)
-        .env("TMP", tmp)
-        .env("TEMP", tmp)
-        .args(args)
-        .output()
-        .unwrap()
+    crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(cwd)
+            .env("TMPDIR", tmp)
+            .env("TMP", tmp)
+            .env("TEMP", tmp)
+            .args(args),
+    )
 }
 
 fn run_pair(

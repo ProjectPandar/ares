@@ -43,13 +43,13 @@ fn run_pair(
     }
     let input = repo_root().join(input);
     let resources = repo_root().join("OrcaSlicer/resources");
-    let native = Command::new(runner.bin())
-        .current_dir(&native_cwd)
-        .args(argv)
-        .args(["--slice", "1", "--outputdir", "out"])
-        .arg(&input)
-        .output()
-        .unwrap();
+    let native = crate::runner::native_command::output(
+        Command::new(runner.bin())
+            .current_dir(&native_cwd)
+            .args(argv)
+            .args(["--slice", "1", "--outputdir", "out"])
+            .arg(&input),
+    );
     let ares = Command::new(env!("CARGO_BIN_EXE_ares"))
         .current_dir(&ares_cwd)
         .arg("slice")

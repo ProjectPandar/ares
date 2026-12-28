@@ -317,16 +317,16 @@ fn run_export(bin: &Path, work: &Path, project: &[u8], args: &[&str], output: &s
     let input = work.join("input.3mf");
     fs::write(&input, project).unwrap();
     let appdir = crate::orca_job_appdir::job_appdir(work.join("app"));
-    let result = Command::new(bin)
-        .current_dir(work)
-        .env("TMPDIR", work.join("tmp"))
-        .env("ORCA_250_JOB_APPDIR", &appdir)
-        .env("ORCA_JOB_APPDIR", &appdir)
-        .args(["--debug", "0"])
-        .args(args)
-        .arg(&input)
-        .output()
-        .unwrap();
+    let result = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(work)
+            .env("TMPDIR", work.join("tmp"))
+            .env("ORCA_250_JOB_APPDIR", &appdir)
+            .env("ORCA_JOB_APPDIR", &appdir)
+            .args(["--debug", "0"])
+            .args(args)
+            .arg(&input),
+    );
     fs::write(work.join("stdout"), &result.stdout).unwrap();
     fs::write(work.join("stderr"), &result.stderr).unwrap();
     assert_eq!(result.status.code(), Some(0), "{work:?}");

@@ -33,13 +33,13 @@ fn native_export(
     let dir = root.join(label);
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("input.3mf"), input).unwrap();
-    let result = Command::new(runner.bin())
-        .current_dir(&dir)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args(["--arrange", "0", "--export-3mf", "export.3mf", "input.3mf"])
-        .output()
-        .unwrap();
+    let result = crate::runner::native_command::output(
+        Command::new(runner.bin())
+            .current_dir(&dir)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(["--arrange", "0", "--export-3mf", "export.3mf", "input.3mf"]),
+    );
     assert!(
         result.status.success(),
         "Native export failed in {dir:?}: {}",
@@ -57,15 +57,15 @@ fn native_slice(runner: &OrcaRunner, root: &Path, label: &str, input: &Path) -> 
     let dir = root.join(label);
     let out = dir.join("out");
     fs::create_dir_all(&out).unwrap();
-    let result = Command::new(runner.bin())
-        .current_dir(&dir)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args(["--slice", "0", "--outputdir"])
-        .arg(&out)
-        .arg(input)
-        .output()
-        .unwrap();
+    let result = crate::runner::native_command::output(
+        Command::new(runner.bin())
+            .current_dir(&dir)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(["--slice", "0", "--outputdir"])
+            .arg(&out)
+            .arg(input),
+    );
     SliceOutput {
         code: result.status.code(),
         gcode: fs::read(out.join("plate_1.gcode")).ok(),

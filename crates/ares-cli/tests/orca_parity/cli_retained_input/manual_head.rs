@@ -86,12 +86,12 @@ fn slice_both(
     .map(|(producer, bin)| {
         let cwd = root.join(producer);
         fs::create_dir_all(cwd.join("out")).unwrap();
-        let output = Command::new(bin)
-            .args(["--slice", "1", "--outputdir", "out"])
-            .arg(&input)
-            .current_dir(&cwd)
-            .output()
-            .unwrap();
+        let output = crate::runner::native_command::output(
+            Command::new(bin)
+                .args(["--slice", "1", "--outputdir", "out"])
+                .arg(&input)
+                .current_dir(&cwd),
+        );
         fs::write(cwd.join("stdout"), &output.stdout).unwrap();
         fs::write(cwd.join("stderr"), &output.stderr).unwrap();
         fs::write(cwd.join("exit"), format!("{:?}\n", output.status.code())).unwrap();

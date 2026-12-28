@@ -206,11 +206,11 @@ fn exercise(label: &str, mutation: Option<(&str, Value)>, cooling: &str, height:
         native_dir.display().to_string(),
         input_path.display().to_string(),
     ];
-    let native = Command::new(&native_bin)
-        .args(&native_argv)
-        .current_dir(&root)
-        .output()
-        .unwrap();
+    let native = crate::runner::native_command::output(
+        Command::new(&native_bin)
+            .args(&native_argv)
+            .current_dir(&root),
+    );
     channels(&root, "native", &native);
     let ares_dir = root.join("ares");
     fs::create_dir(&ares_dir).unwrap();

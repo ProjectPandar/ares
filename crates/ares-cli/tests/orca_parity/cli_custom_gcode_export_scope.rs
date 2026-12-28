@@ -105,7 +105,8 @@ fn slice_pair_input(
         ("ares", Command::new(env!("CARGO_BIN_EXE_ares"))),
     ]
     .map(|(side, mut command)| {
-        let result = command.current_dir(&directory).args(args).output().unwrap();
+        let result =
+            crate::runner::native_command::output(command.current_dir(&directory).args(args));
         fs::write(directory.join(format!("{side}.stdout")), &result.stdout).unwrap();
         fs::write(directory.join(format!("{side}.stderr")), &result.stderr).unwrap();
         fs::write(

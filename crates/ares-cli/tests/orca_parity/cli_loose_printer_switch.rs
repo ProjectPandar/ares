@@ -168,13 +168,13 @@ fn run_case(label: &str, input: Input, variant: Variant) {
     let run = |bin: &Path, engine: &str| -> PathBuf {
         let cwd = root.join(engine);
         fs::create_dir_all(cwd.join("out")).unwrap();
-        let output = Command::new(bin)
-            .current_dir(&cwd)
-            .args(&args)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .output()
-            .unwrap();
+        let output = crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(&cwd)
+                .args(&args)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY"),
+        );
         fs::write(cwd.join("exit"), format!("{:?}\n", output.status.code())).unwrap();
         fs::write(cwd.join("stdout"), &output.stdout).unwrap();
         fs::write(cwd.join("stderr"), &output.stderr).unwrap();

@@ -47,12 +47,13 @@ fn case_root(name: &str) -> PathBuf {
 fn save_project(runner: &OrcaRunner, root: &Path, fixture: &str) -> Vec<u8> {
     let source = root.join("source");
     fs::create_dir(&source).unwrap();
-    let status = Command::new(runner.bin())
-        .current_dir(&source)
-        .args(["--debug", "0", "--export-3mf", "saved.3mf"])
-        .arg(repo_root().join(fixture))
-        .status()
-        .unwrap();
+    let status = crate::runner::native_command::output(
+        Command::new(runner.bin())
+            .current_dir(&source)
+            .args(["--debug", "0", "--export-3mf", "saved.3mf"])
+            .arg(repo_root().join(fixture)),
+    )
+    .status;
     assert!(status.success(), "Native resave failed at {root:?}");
     fs::read(source.join("saved.3mf")).unwrap()
 }
@@ -108,12 +109,12 @@ fn run_compare(runner: &OrcaRunner, case: &Case, root: PathBuf, saved: Option<&[
         }
     }
     let run = |bin: &Path, side: &str, prefix: &[&str]| {
-        let output = Command::new(bin)
-            .current_dir(root.join(side))
-            .args(prefix)
-            .args(case.args)
-            .output()
-            .unwrap();
+        let output = crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(root.join(side))
+                .args(prefix)
+                .args(case.args),
+        );
         fs::write(root.join(format!("{side}.stdout")), &output.stdout).unwrap();
         fs::write(root.join(format!("{side}.stderr")), &output.stderr).unwrap();
         output

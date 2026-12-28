@@ -53,14 +53,14 @@ fn plain_slice(cwd: &Path, saved: &[u8]) -> String {
 }
 
 fn run_headless(bin: &Path, cwd: &Path, args: &[&str]) -> std::process::Output {
-    Command::new(bin)
-        .current_dir(cwd)
-        .env("NO_AT_BRIDGE", "1")
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args(args)
-        .output()
-        .unwrap()
+    crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(cwd)
+            .env("NO_AT_BRIDGE", "1")
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(args),
+    )
 }
 
 fn run_pair(case: &Path, runner: &OrcaRunner, saved: &[u8], payloads: &[(&str, &[u8])]) -> String {

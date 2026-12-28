@@ -28,30 +28,31 @@ fn stage_native_project(runner: &crate::runner::OrcaRunner, repo: &Path, name: &
     fs::create_dir_all(root.join("out")).unwrap();
     fs::write(root.join("tiny.stl"), box_stl(0.0001)).unwrap();
     let preset = repo.join("tests/parity/cli-explicit-machine-limits");
-    let status = Command::new(runner.bin())
-        .current_dir(&root)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args([
-            "--debug",
-            "0",
-            "--outputdir",
-            "out",
-            "--export-3mf",
-            "saved.3mf",
-            "--convert-unit",
-            "--load-settings",
-            &format!(
-                "{};{}",
-                preset.join("machine.json").display(),
-                preset.join("process.json").display()
-            ),
-            "--load-filaments",
-            &preset.join("filament.json").display().to_string(),
-            "tiny.stl",
-        ])
-        .status()
-        .unwrap();
+    let status = crate::runner::native_command::output(
+        Command::new(runner.bin())
+            .current_dir(&root)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args([
+                "--debug",
+                "0",
+                "--outputdir",
+                "out",
+                "--export-3mf",
+                "saved.3mf",
+                "--convert-unit",
+                "--load-settings",
+                &format!(
+                    "{};{}",
+                    preset.join("machine.json").display(),
+                    preset.join("process.json").display()
+                ),
+                "--load-filaments",
+                &preset.join("filament.json").display().to_string(),
+                "tiny.stl",
+            ]),
+    )
+    .status;
     assert!(status.success(), "Native source export for {name}");
     fs::read(root.join("out/saved.3mf")).unwrap()
 }

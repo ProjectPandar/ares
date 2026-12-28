@@ -183,20 +183,20 @@ fn exercise_error(
 fn run_native(root: &Path, input: &Path, target: &Path, label: &str) -> std::process::Output {
     let dir = root.join(format!("native-{label}"));
     fs::create_dir(&dir).unwrap();
-    Command::new(std::env::var_os("ARES_ORCA_BIN").unwrap())
-        .args([
-            "--slice",
-            "0",
-            "--downward-check",
-            "--downward-settings",
-            target.to_str().unwrap(),
-            "--outputdir",
-            dir.to_str().unwrap(),
-        ])
-        .arg(input)
-        .current_dir(root)
-        .output()
-        .unwrap()
+    crate::runner::native_command::output(
+        Command::new(std::env::var_os("ARES_ORCA_BIN").unwrap())
+            .args([
+                "--slice",
+                "0",
+                "--downward-check",
+                "--downward-settings",
+                target.to_str().unwrap(),
+                "--outputdir",
+                dir.to_str().unwrap(),
+            ])
+            .arg(input)
+            .current_dir(root),
+    )
 }
 
 fn run_ares(root: &Path, input: &Path, target: &Path, label: &str) -> std::process::Output {

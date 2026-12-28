@@ -131,15 +131,15 @@ fn export_settings(bin: &Path, work: &Path, input: &[u8]) -> Value {
     fs::write(work.join("input.3mf"), input).unwrap();
     fs::write(work.join("argv.json"), serde_json::to_vec(&args).unwrap()).unwrap();
     let appdir = crate::orca_job_appdir::job_appdir(work.join("app"));
-    let output = Command::new(bin)
-        .current_dir(work)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .env("ORCA_250_JOB_APPDIR", &appdir)
-        .env("ORCA_JOB_APPDIR", &appdir)
-        .args(args)
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(work)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .env("ORCA_250_JOB_APPDIR", &appdir)
+            .env("ORCA_JOB_APPDIR", &appdir)
+            .args(args),
+    );
     fs::write(work.join("stdout"), &output.stdout).unwrap();
     fs::write(work.join("stderr"), &output.stderr).unwrap();
     assert!(
@@ -212,21 +212,21 @@ fn export_cube(root: &Path, runner: &OrcaRunner) -> Vec<u8> {
 fn slice(bin: &Path, root: &Path, engine: &str) -> Vec<u8> {
     let dir = root.join(engine);
     fs::create_dir_all(dir.join("out")).unwrap();
-    let output = Command::new(bin)
-        .current_dir(&dir)
-        .args([
-            "--debug",
-            "0",
-            "--slice",
-            "1",
-            "--arrange",
-            "0",
-            "--outputdir",
-            "out",
-        ])
-        .arg(root.join("project.3mf"))
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(&dir)
+            .args([
+                "--debug",
+                "0",
+                "--slice",
+                "1",
+                "--arrange",
+                "0",
+                "--outputdir",
+                "out",
+            ])
+            .arg(root.join("project.3mf")),
+    );
     fs::write(dir.join("stdout"), &output.stdout).unwrap();
     fs::write(dir.join("stderr"), &output.stderr).unwrap();
     assert!(output.status.success(), "slice failed in {dir:?}");

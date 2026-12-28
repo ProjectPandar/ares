@@ -64,19 +64,19 @@ fn compare_success(project: &[u8], max: &str, expected: &Expected) {
         let dir = root.join(producer);
         let out = dir.join("out");
         fs::create_dir_all(&out).unwrap();
-        let output = Command::new(bin)
-            .current_dir(&dir)
-            .args([
-                "--slice",
-                "1",
-                "--outputdir",
-                "out",
-                "--extruder-max-nozzle-count",
-                max,
-            ])
-            .arg(root.join("saved.3mf"))
-            .output()
-            .unwrap();
+        let output = crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(&dir)
+                .args([
+                    "--slice",
+                    "1",
+                    "--outputdir",
+                    "out",
+                    "--extruder-max-nozzle-count",
+                    max,
+                ])
+                .arg(root.join("saved.3mf")),
+        );
         fs::write(dir.join("stdout"), &output.stdout).unwrap();
         fs::write(dir.join("stderr"), &output.stderr).unwrap();
         assert_eq!(

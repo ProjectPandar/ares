@@ -160,12 +160,8 @@ fn run(
     (expected, native): (i32, bool),
 ) -> (Vec<u8>, String) {
     let out = work.join("out");
-    let output = command
-        .current_dir(&out)
-        .args(mode)
-        .arg(input)
-        .output()
-        .unwrap();
+    let output =
+        crate::runner::native_command::output(command.current_dir(&out).args(mode).arg(input));
     for (name, bytes) in [("stdout", &output.stdout), ("stderr", &output.stderr)] {
         fs::write(work.join(name), bytes).unwrap();
     }

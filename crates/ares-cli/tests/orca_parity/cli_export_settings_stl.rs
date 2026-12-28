@@ -336,29 +336,29 @@ fn run_with_filaments(
     fs::create_dir_all(&out).unwrap();
     fs::create_dir(&tmp).unwrap();
     let appdir = crate::orca_job_appdir::job_appdir(work.join("app"));
-    let result = Command::new(bin)
-        .current_dir(&cwd)
-        .env("TMPDIR", tmp)
-        .env("ORCA_250_JOB_APPDIR", &appdir)
-        .env("ORCA_JOB_APPDIR", &appdir)
-        .args(args)
-        .arg("--load-settings")
-        .arg(format!(
-            "{};{}",
-            root.join("machine.json").display(),
-            root.join("process.json").display()
-        ))
-        .arg("--load-filaments")
-        .arg(
-            filaments
-                .iter()
-                .map(|path| path.display().to_string())
-                .collect::<Vec<_>>()
-                .join(";"),
-        )
-        .arg(root.join("first.stl"))
-        .output()
-        .unwrap();
+    let result = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(&cwd)
+            .env("TMPDIR", tmp)
+            .env("ORCA_250_JOB_APPDIR", &appdir)
+            .env("ORCA_JOB_APPDIR", &appdir)
+            .args(args)
+            .arg("--load-settings")
+            .arg(format!(
+                "{};{}",
+                root.join("machine.json").display(),
+                root.join("process.json").display()
+            ))
+            .arg("--load-filaments")
+            .arg(
+                filaments
+                    .iter()
+                    .map(|path| path.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join(";"),
+            )
+            .arg(root.join("first.stl")),
+    );
     let exit = result.status.code();
     fs::write(work.join("exit"), format!("{exit:?}\n")).unwrap();
     fs::write(work.join("stderr"), &result.stderr).unwrap();

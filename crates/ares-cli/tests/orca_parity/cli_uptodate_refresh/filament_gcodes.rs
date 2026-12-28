@@ -219,14 +219,14 @@ fn selected_plate_refreshes_retained_gcodes_with_skip_flag() {
         let ares_dir = root.join("ares-plate");
         fs::create_dir(&native_dir).unwrap();
         fs::create_dir(&ares_dir).unwrap();
-        let native = Command::new(runner.bin())
-            .current_dir(root)
-            .args(["--slice", "1", "--outputdir"])
-            .arg(&native_dir)
-            .args(&argv)
-            .arg("retained.3mf")
-            .output()
-            .unwrap();
+        let native = crate::runner::native_command::output(
+            Command::new(runner.bin())
+                .current_dir(root)
+                .args(["--slice", "1", "--outputdir"])
+                .arg(&native_dir)
+                .args(&argv)
+                .arg("retained.3mf"),
+        );
         assert!(native.status.success(), "Native failed: {root:?}");
         let actual = Command::new(env!("CARGO_BIN_EXE_ares"))
             .current_dir(root)

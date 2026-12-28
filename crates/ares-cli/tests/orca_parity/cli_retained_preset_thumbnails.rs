@@ -174,13 +174,13 @@ fn compare(
 
 fn slice(mut command: Command, (input, out): (&Path, &Path)) -> String {
     fs::create_dir(out).unwrap();
-    let output = command
-        .current_dir(out)
-        .args(["--slice", "1", "--outputdir"])
-        .arg(out)
-        .arg(input)
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        command
+            .current_dir(out)
+            .args(["--slice", "1", "--outputdir"])
+            .arg(out)
+            .arg(input),
+    );
     fs::write(out.join("stdout"), &output.stdout).unwrap();
     fs::write(out.join("stderr"), &output.stderr).unwrap();
     assert!(output.status.success(), "{command:?} failed in {out:?}");

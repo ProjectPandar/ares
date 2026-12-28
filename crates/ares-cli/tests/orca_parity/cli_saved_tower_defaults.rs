@@ -87,14 +87,14 @@ fn compare_export_settings(
         fs::create_dir_all(cwd.join("out")).unwrap();
         let mut args = vec!["--debug", "0", "--export-settings", "out/settings.json"];
         args.extend_from_slice(extra);
-        let output = Command::new(bin)
-            .current_dir(&cwd)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(args)
-            .arg(&input)
-            .output()
-            .unwrap();
+        let output = crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(&cwd)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(args)
+                .arg(&input),
+        );
         (cwd, output)
     };
     let (native_cwd, native) = run("native", runner.bin());

@@ -132,13 +132,13 @@ fn ares(root: &Path) -> Command {
 
 fn run(mut command: Command, work: &Path, args: &[&str]) -> Output {
     fs::create_dir_all(work.join("out")).unwrap();
-    let output = command
-        .current_dir(work)
-        .args(["--slice", "1", "--outputdir", "out"])
-        .args(args)
-        .arg("../retained.3mf")
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        command
+            .current_dir(work)
+            .args(["--slice", "1", "--outputdir", "out"])
+            .args(args)
+            .arg("../retained.3mf"),
+    );
     fs::write(work.join("stdout"), &output.stdout).unwrap();
     fs::write(work.join("stderr"), &output.stderr).unwrap();
     output

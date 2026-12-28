@@ -145,11 +145,11 @@ fn run_pair(
         .unwrap();
     fs::create_dir_all(native_root.join(output)).unwrap();
     fs::create_dir_all(ares_root.join(output)).unwrap();
-    let native = Command::new(runner.bin())
-        .current_dir(native_root)
-        .args(argv)
-        .output()
-        .unwrap();
+    let native = crate::runner::native_command::output(
+        Command::new(runner.bin())
+            .current_dir(native_root)
+            .args(argv),
+    );
     let ares = Command::new(env!("CARGO_BIN_EXE_ares"))
         .current_dir(ares_root)
         .args(argv)

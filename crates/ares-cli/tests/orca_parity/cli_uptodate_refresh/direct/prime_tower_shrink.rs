@@ -90,13 +90,13 @@ fn compare(shrink: bool, layout: Layout) {
             "--outputdir",
             "out",
         ];
-        let output = Command::new(bin)
-            .args(argv)
-            .arg(&model)
-            .current_dir(&dir)
-            .env("TMPDIR", dir.join("tmp"))
-            .output()
-            .unwrap();
+        let output = crate::runner::native_command::output(
+            Command::new(bin)
+                .args(argv)
+                .arg(&model)
+                .current_dir(&dir)
+                .env("TMPDIR", dir.join("tmp")),
+        );
         fs::write(dir.join("stdout"), &output.stdout).unwrap();
         fs::write(dir.join("stderr"), &output.stderr).unwrap();
         assert!(output.status.success(), "{dir:?}: {}", output.status);

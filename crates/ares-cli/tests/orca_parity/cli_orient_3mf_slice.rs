@@ -83,14 +83,14 @@ fn input_bytes(runner: &OrcaRunner, root: &Path, input: Input) -> Vec<u8> {
     let source = root.join("source");
     fs::create_dir_all(&source).unwrap();
     fs::write(source.join("prism.3mf"), plain).unwrap();
-    let result = Command::new(runner.bin())
-        .current_dir(&source)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args(preset_args(root))
-        .args(["--arrange", "1", "--export-3mf", "saved.3mf", "prism.3mf"])
-        .output()
-        .unwrap();
+    let result = crate::runner::native_command::output(
+        Command::new(runner.bin())
+            .current_dir(&source)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(preset_args(root))
+            .args(["--arrange", "1", "--export-3mf", "saved.3mf", "prism.3mf"]),
+    );
     assert!(result.status.success(), "Native save at {source:?}");
     without_generator_tags(&fs::read(source.join("saved.3mf")).unwrap())
 }
@@ -108,13 +108,13 @@ fn preset_args(root: &Path) -> [String; 4] {
 /// Exit code, `result.json`, banner-normalised `plate_1.gcode`, stdout.
 fn slice(bin: &Path, cwd: &Path, args: &[String]) -> (Option<i32>, Vec<u8>, Vec<u8>, String) {
     fs::create_dir_all(cwd.join("out")).unwrap();
-    let result = Command::new(bin)
-        .current_dir(cwd)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args(args)
-        .output()
-        .unwrap();
+    let result = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(cwd)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(args),
+    );
     fs::write(cwd.join("stderr"), &result.stderr).unwrap();
     let read = |name: &str| fs::read(cwd.join("out").join(name)).unwrap_or_default();
     (

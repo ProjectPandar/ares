@@ -23,19 +23,19 @@ fn run_engine(executable: &Path, spec: RunSpec<'_>, root: &Path) -> Output {
     if spec.input.is_some() {
         fs::copy(fixture(), root.join(input_name)).expect("copy fixture");
     }
-    Command::new(executable)
-        .current_dir(root)
-        .env("ORCA_JOB_APPDIR", appdir)
-        .env("TMPDIR", tmpdir)
-        .args([
-            "--slice",
-            spec.selection,
-            "--outputdir",
-            spec.outputdir,
-            input_name,
-        ])
-        .output()
-        .expect("run CLI")
+    crate::runner::native_command::output(
+        Command::new(executable)
+            .current_dir(root)
+            .env("ORCA_JOB_APPDIR", appdir)
+            .env("TMPDIR", tmpdir)
+            .args([
+                "--slice",
+                spec.selection,
+                "--outputdir",
+                spec.outputdir,
+                input_name,
+            ]),
+    )
 }
 
 #[test]

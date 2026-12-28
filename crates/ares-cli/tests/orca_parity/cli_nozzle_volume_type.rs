@@ -140,12 +140,12 @@ fn empty_equals_nozzle_volume_type_matches_native() {
             let cwd = root.join(engine);
             fs::create_dir_all(cwd.join("out")).unwrap();
             fs::write(cwd.join("input.3mf"), MIXED_FLOW).unwrap();
-            let output = Command::new(bin)
-                .current_dir(&cwd)
-                .args(action)
-                .args(["--nozzle-volume-type=", "input.3mf"])
-                .output()
-                .unwrap();
+            let output = crate::runner::native_command::output(
+                Command::new(bin)
+                    .current_dir(&cwd)
+                    .args(action)
+                    .args(["--nozzle-volume-type=", "input.3mf"]),
+            );
             results.push((engine, output));
         }
         let native = &results[0].1;

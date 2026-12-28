@@ -148,12 +148,12 @@ impl Fixture {
 
     fn slice(&self, engine: Engine, project: Project, filaments: &str) -> SliceOutput {
         let (mut command, cwd) = self.command(engine, project.name());
-        let result = command
-            .args(["--slice", "1", "--arrange", "0", "--outputdir", "out"])
-            .args(self.load_args(filaments))
-            .arg(self.project(project))
-            .output()
-            .unwrap();
+        let result = crate::runner::native_command::output(
+            command
+                .args(["--slice", "1", "--arrange", "0", "--outputdir", "out"])
+                .args(self.load_args(filaments))
+                .arg(self.project(project)),
+        );
         fs::write(cwd.join("exit"), format!("{:?}\n", result.status.code())).unwrap();
         fs::write(cwd.join("stderr"), &result.stderr).unwrap();
         fs::write(cwd.join("stdout"), &result.stdout).unwrap();

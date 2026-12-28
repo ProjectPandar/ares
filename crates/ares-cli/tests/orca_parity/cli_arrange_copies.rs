@@ -282,13 +282,13 @@ fn compare_with_machine(
     let run = |bin: &Path, engine: &str| -> (Option<i32>, Vec<u8>, Vec<u8>, PathBuf) {
         let cwd = root.join(engine);
         fs::create_dir_all(cwd.join("out")).unwrap();
-        let output = Command::new(bin)
-            .current_dir(&cwd)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(&argv)
-            .output()
-            .unwrap();
+        let output = crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(&cwd)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(&argv),
+        );
         (output.status.code(), output.stdout, output.stderr, cwd)
     };
     let (native_code, native_stdout, native_stderr, native_cwd) = run(runner.bin(), "native");

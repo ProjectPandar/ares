@@ -93,12 +93,13 @@ fn native_case(master: &str) -> Option<(PathBuf, Vec<u8>, Output)> {
         .unwrap(),
     )
     .unwrap();
-    let output = Command::new(bin)
-        .args(["--slice", "0", "--outputdir"])
-        .arg(&output_dir)
-        .arg(&input)
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(&directory)
+            .args(["--slice", "0", "--outputdir"])
+            .arg(&output_dir)
+            .arg(&input),
+    );
     fs::write(directory.join("native.stdout"), &output.stdout).unwrap();
     fs::write(directory.join("native.stderr"), &output.stderr).unwrap();
     fs::write(

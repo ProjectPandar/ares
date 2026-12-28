@@ -71,12 +71,12 @@ fn native_embedded_census(pair: &Pair, label: &str, source: &Path) -> PathBuf {
 fn resave(pair: &Pair, label: &str, argv: &[&str], output: &str, source: &Path) -> PathBuf {
     let cwd = pair.root.join(format!("native-resave-{label}"));
     fs::create_dir_all(&cwd).unwrap();
-    let result = Command::new(pair.runner.bin())
-        .current_dir(&cwd)
-        .args(argv)
-        .arg(source)
-        .output()
-        .unwrap();
+    let result = crate::runner::native_command::output(
+        Command::new(pair.runner.bin())
+            .current_dir(&cwd)
+            .args(argv)
+            .arg(source),
+    );
     assert!(
         result.status.success(),
         "Native resave failed ({:?}): stdout={:?} stderr={:?}; {cwd:?}",
@@ -107,16 +107,14 @@ fn compare_slice(pair: &Pair, label: &str, input: &Path, options: &[&str], expec
         .chain(options.iter().map(|value| (*value).to_owned()))
         .chain(std::iter::once(input.to_string_lossy().into_owned()))
         .collect::<Vec<_>>();
-    let native = Command::new(pair.runner.bin())
-        .current_dir(&native_dir)
-        .args(&args)
-        .output()
-        .unwrap();
-    let ares = Command::new(&pair.ares)
-        .current_dir(&ares_dir)
-        .args(&args)
-        .output()
-        .unwrap();
+    let native = crate::runner::native_command::output(
+        Command::new(pair.runner.bin())
+            .current_dir(&native_dir)
+            .args(&args),
+    );
+    let ares = crate::runner::native_command::output(
+        Command::new(&pair.ares).current_dir(&ares_dir).args(&args),
+    );
     assert_eq!(
         native.status.code(),
         Some(expected_status),

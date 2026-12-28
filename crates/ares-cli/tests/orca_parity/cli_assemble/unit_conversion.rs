@@ -106,15 +106,15 @@ fn compare_command(runner: &OrcaRunner, label: &str, input: &[u8], flags: &[&str
         let cwd = root.path().join(side);
         fs::create_dir_all(cwd.join("out")).unwrap();
         fs::write(cwd.join("input.3mf"), input).unwrap();
-        let output = Command::new(bin)
-            .current_dir(&cwd)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(["--debug", "0"])
-            .args(flags)
-            .args(["--outputdir", "out", "input.3mf"])
-            .output()
-            .unwrap();
+        let output = crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(&cwd)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(["--debug", "0"])
+                .args(flags)
+                .args(["--outputdir", "out", "input.3mf"]),
+        );
         outputs.push((output, collect_files(&cwd.join("out"))));
     }
     let [(native, native_files), (ares, ares_files)] = outputs.try_into().unwrap();

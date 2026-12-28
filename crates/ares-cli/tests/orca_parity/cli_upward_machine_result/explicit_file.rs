@@ -120,11 +120,11 @@ fn exercise(label: &str, empty_inherits: bool, entry: Entry) {
         input_path.display().to_string(),
     ]);
     let native_bin = std::env::var_os("ARES_ORCA_BIN").unwrap();
-    let native = Command::new(&native_bin)
-        .args(&native_argv)
-        .current_dir(&root)
-        .output()
-        .unwrap();
+    let native = crate::runner::native_command::output(
+        Command::new(&native_bin)
+            .args(&native_argv)
+            .current_dir(&root),
+    );
     channels(&root, "native", &native);
     let native_report: Value =
         serde_json::from_slice(&fs::read(native_dir.join("result.json")).unwrap()).unwrap();

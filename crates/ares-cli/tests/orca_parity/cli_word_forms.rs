@@ -64,13 +64,13 @@ fn compare_case(runner: &OrcaRunner, name: &str, args: &[&str]) {
         fs::copy(&fixture, root.join(side).join("saved.3mf")).unwrap();
     }
     let run = |bin: &Path, side: &str| {
-        Command::new(bin)
-            .current_dir(root.join(side))
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .args(args)
-            .output()
-            .unwrap()
+        crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(root.join(side))
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .args(args),
+        )
     };
     let native = run(runner.bin(), "native");
     let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");

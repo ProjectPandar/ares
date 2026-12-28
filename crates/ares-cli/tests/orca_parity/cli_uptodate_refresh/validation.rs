@@ -73,12 +73,12 @@ fn rejects(flag: &str, list: &str, code: i32, diagnostic: &str) {
     project(root);
     fs::create_dir(root.join("native")).unwrap();
     let argv = ["--uptodate", flag, list];
-    let native = Command::new(runner.bin())
-        .current_dir(root)
-        .args(argv)
-        .args(["--slice", "0", "--outputdir", "native", "retained.3mf"])
-        .output()
-        .unwrap();
+    let native = crate::runner::native_command::output(
+        Command::new(runner.bin())
+            .current_dir(root)
+            .args(argv)
+            .args(["--slice", "0", "--outputdir", "native", "retained.3mf"]),
+    );
     for (dir, output) in [("native", native), ("ares", ares((root, "ares"), &argv))] {
         let stderr = String::from_utf8_lossy(&output.stderr);
         let stdout = String::from_utf8_lossy(&output.stdout);

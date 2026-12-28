@@ -81,12 +81,12 @@ fn run(bin: &Path, directory: &Path, input: &[u8], route: Route) -> Output {
         .chain(["--slice", "1", "--outputdir", "out", "model.3mf"])
         .collect();
     fs::write(directory.join("argv.txt"), argv.join("\n")).unwrap();
-    let result = Command::new(bin)
-        .args(argv)
-        .current_dir(directory)
-        .env("TMPDIR", tmp)
-        .output()
-        .unwrap();
+    let result = crate::runner::native_command::output(
+        Command::new(bin)
+            .args(argv)
+            .current_dir(directory)
+            .env("TMPDIR", tmp),
+    );
     fs::write(
         directory.join("exit"),
         format!("{}\n", result.status.code().unwrap()),

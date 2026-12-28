@@ -104,19 +104,19 @@ fn run_side(base: &Path, side: &str, bin: &Path, args: &[&str], bytes: &[u8]) ->
     fs::create_dir_all(&tmp).unwrap();
     fs::create_dir_all(cwd.join("out")).unwrap();
     fs::write(cwd.join("in.3mf"), bytes).unwrap();
-    let output = Command::new(bin)
-        .current_dir(&cwd)
-        .env("TMPDIR", &tmp)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .env("ORCA_250_JOB_APPDIR", &appdir)
-        .env("ORCA_JOB_APPDIR", &appdir)
-        .arg("--debug")
-        .arg("0")
-        .args(args)
-        .arg("in.3mf")
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(&cwd)
+            .env("TMPDIR", &tmp)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .env("ORCA_250_JOB_APPDIR", &appdir)
+            .env("ORCA_JOB_APPDIR", &appdir)
+            .arg("--debug")
+            .arg("0")
+            .args(args)
+            .arg("in.3mf"),
+    );
     (output, cwd)
 }
 

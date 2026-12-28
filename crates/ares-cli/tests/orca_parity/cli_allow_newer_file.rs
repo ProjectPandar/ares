@@ -142,7 +142,9 @@ fn run_native(runner: &OrcaRunner, project: &Path, output: &Path, allow: bool) -
         args.push("--allow-newer-file=1");
     }
     args.push(project.to_str().unwrap());
-    let process = Command::new(runner.bin()).args(args).output().unwrap();
+    let process = crate::runner::native_command::output(
+        Command::new(runner.bin()).current_dir(output).args(args),
+    );
     read_output(
         process.status.code(),
         process.stdout,

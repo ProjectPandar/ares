@@ -166,18 +166,18 @@ fn run_side(base: &Path, side: &str, bin: &Path, args: &[String]) -> (Output, Pa
     let appdir = base.join(format!("{side}-app"));
     fs::create_dir_all(&tmp).unwrap();
     fs::create_dir_all(cwd.join("out")).unwrap();
-    let output = Command::new(bin)
-        .current_dir(&cwd)
-        .env("TMPDIR", &tmp)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .env("ORCA_250_JOB_APPDIR", &appdir)
-        .env("ORCA_JOB_APPDIR", &appdir)
-        .arg("--debug")
-        .arg("0")
-        .args(args)
-        .output()
-        .unwrap();
+    let output = crate::runner::native_command::output(
+        Command::new(bin)
+            .current_dir(&cwd)
+            .env("TMPDIR", &tmp)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .env("ORCA_250_JOB_APPDIR", &appdir)
+            .env("ORCA_JOB_APPDIR", &appdir)
+            .arg("--debug")
+            .arg("0")
+            .args(args),
+    );
     (output, cwd)
 }
 

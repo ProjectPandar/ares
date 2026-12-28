@@ -21,9 +21,8 @@ fn export_all_plate_caches(
     let source = root.join("export");
     fs::create_dir_all(source.join("out/cache")).unwrap();
     fs::write(source.join("saved.3mf"), saved).unwrap();
-    let status = Command::new(runner.bin())
-        .current_dir(&source)
-        .args([
+    let status = crate::runner::native_command::output(
+        Command::new(runner.bin()).current_dir(&source).args([
             "--debug",
             "0",
             "--export-slicedata",
@@ -33,9 +32,9 @@ fn export_all_plate_caches(
             "--outputdir",
             "out",
             "saved.3mf",
-        ])
-        .status()
-        .unwrap();
+        ]),
+    )
+    .status;
     assert!(status.success(), "Native cache export failed at {root:?}");
     let mut entries = Vec::new();
     for plate in [1_u32, 2] {

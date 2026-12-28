@@ -26,13 +26,13 @@ fn compare(
     let ares = root.join("ares");
     fs::create_dir(&native).unwrap();
     fs::create_dir(&ares).unwrap();
-    let native_output = Command::new(runner.bin())
-        .current_dir(&native)
-        .args(["--slice", "0", "--outputdir", "."])
-        .args(flag)
-        .arg(&input)
-        .output()
-        .unwrap();
+    let native_output = crate::runner::native_command::output(
+        Command::new(runner.bin())
+            .current_dir(&native)
+            .args(["--slice", "0", "--outputdir", "."])
+            .args(flag)
+            .arg(&input),
+    );
     let ares_output = Command::new(env!("CARGO_BIN_EXE_ares"))
         .current_dir(&ares)
         .args(["slice", "-o", "plate_1.gcode"])
@@ -131,13 +131,13 @@ fn compare_slice_all(
     let ares = root.join("ares");
     fs::create_dir(&native).unwrap();
     fs::create_dir(&ares).unwrap();
-    let native_output = Command::new(runner.bin())
-        .current_dir(&native)
-        .args(["--slice", "0", "--outputdir", "."])
-        .args(flag)
-        .arg(&input)
-        .output()
-        .unwrap();
+    let native_output = crate::runner::native_command::output(
+        Command::new(runner.bin())
+            .current_dir(&native)
+            .args(["--slice", "0", "--outputdir", "."])
+            .args(flag)
+            .arg(&input),
+    );
     let ares_output = Command::new(env!("CARGO_BIN_EXE_ares"))
         .current_dir(&ares)
         .args(["--slice", "0", "--outputdir", "."])

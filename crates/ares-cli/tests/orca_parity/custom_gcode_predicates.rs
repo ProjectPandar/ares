@@ -90,11 +90,9 @@ fn slice_pair(
             .collect(),
     )
     .unwrap();
-    let native_process = Command::new(runner.bin())
-        .current_dir(&native)
-        .args(args)
-        .output()
-        .unwrap();
+    let native_process = crate::runner::native_command::output(
+        Command::new(runner.bin()).current_dir(&native).args(args),
+    );
     let actual_process = cli_command()
         .args(["slice", "--plate", "1", "-o"])
         .arg(&actual)

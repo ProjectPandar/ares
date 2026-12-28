@@ -71,12 +71,12 @@ fn machine_size(root: &Path, area: [&str; 4], height: &str) {
 
 fn native_failure(runner: &OrcaRunner, root: &Path, args: &[&str]) -> std::process::Output {
     fs::create_dir(root.join("native")).unwrap();
-    Command::new(runner.bin())
-        .current_dir(root)
-        .args(args)
-        .args(["--slice", "0", "--outputdir", "native", "retained.3mf"])
-        .output()
-        .unwrap()
+    crate::runner::native_command::output(
+        Command::new(runner.bin())
+            .current_dir(root)
+            .args(args)
+            .args(["--slice", "0", "--outputdir", "native", "retained.3mf"]),
+    )
 }
 
 fn compare_failure(

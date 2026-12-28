@@ -37,12 +37,9 @@ fn case_root(case: &str) -> PathBuf {
 }
 
 fn run(bin: &Path, dir: &Path, args: &[&str]) -> std::process::Output {
-    Command::new(bin)
-        .current_dir(dir)
-        .args(args)
-        .arg(input())
-        .output()
-        .unwrap()
+    crate::runner::native_command::output(
+        Command::new(bin).current_dir(dir).args(args).arg(input()),
+    )
 }
 
 #[test]

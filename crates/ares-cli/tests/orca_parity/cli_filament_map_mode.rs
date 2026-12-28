@@ -191,12 +191,12 @@ fn compare_whole_stream(project: &[u8], plate: &str, mode: &str) {
         let dir = root.join(producer);
         let out = dir.join("out");
         fs::create_dir_all(&out).unwrap();
-        let output = Command::new(bin)
-            .current_dir(&dir)
-            .args(args)
-            .arg(root.join("input.3mf"))
-            .output()
-            .unwrap();
+        let output = crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(&dir)
+                .args(args)
+                .arg(root.join("input.3mf")),
+        );
         fs::write(dir.join("stdout"), &output.stdout).unwrap();
         fs::write(dir.join("stderr"), &output.stderr).unwrap();
         assert_eq!(output.status.code(), Some(0), "{dir:?}");
@@ -241,12 +241,12 @@ fn compare_map_lines_and_report(project: &[u8], plate: &str, mode: &str, expecte
         let dir = root.join(producer);
         let out = dir.join("out");
         fs::create_dir_all(&out).unwrap();
-        let output = Command::new(bin)
-            .current_dir(&dir)
-            .args(args)
-            .arg(root.join("input.3mf"))
-            .output()
-            .unwrap();
+        let output = crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(&dir)
+                .args(args)
+                .arg(root.join("input.3mf")),
+        );
         fs::write(dir.join("stdout"), &output.stdout).unwrap();
         fs::write(dir.join("stderr"), &output.stderr).unwrap();
         fs::write(dir.join("exit"), output.status.code().unwrap().to_string()).unwrap();
@@ -321,13 +321,13 @@ fn compare(
         let dir = root.join(producer);
         let out = dir.join("out");
         fs::create_dir_all(&out).unwrap();
-        let output = Command::new(bin)
-            .current_dir(&dir)
-            .args(args)
-            .args(flags)
-            .arg(root.join("input.3mf"))
-            .output()
-            .unwrap();
+        let output = crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(&dir)
+                .args(args)
+                .args(flags)
+                .arg(root.join("input.3mf")),
+        );
         fs::write(dir.join("stdout"), &output.stdout).unwrap();
         fs::write(dir.join("stderr"), &output.stderr).unwrap();
         let exit = output.status.code().unwrap();

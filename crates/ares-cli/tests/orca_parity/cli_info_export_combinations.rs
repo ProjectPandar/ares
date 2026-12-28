@@ -43,12 +43,13 @@ fn case_root(name: &str) -> PathBuf {
 fn save_project(runner: &OrcaRunner, root: &Path) -> Vec<u8> {
     let source = root.join("source");
     fs::create_dir(&source).unwrap();
-    let status = Command::new(runner.bin())
-        .current_dir(&source)
-        .args(["--debug", "0", "--export-3mf", "saved.3mf"])
-        .arg(repo_root().join(X1C))
-        .status()
-        .unwrap();
+    let status = crate::runner::native_command::output(
+        Command::new(runner.bin())
+            .current_dir(&source)
+            .args(["--debug", "0", "--export-3mf", "saved.3mf"])
+            .arg(repo_root().join(X1C)),
+    )
+    .status;
     assert!(status.success(), "Native resave failed at {root:?}");
     fs::read(source.join("saved.3mf")).unwrap()
 }
@@ -85,11 +86,11 @@ fn compare_case(runner: &OrcaRunner, case: &Case) {
         fs::write(cwd.join("saved.3mf"), &saved).unwrap();
     }
     let run = |bin: &Path, side: &str| {
-        Command::new(bin)
-            .current_dir(root.join(side))
-            .args(case.args)
-            .output()
-            .unwrap()
+        crate::runner::native_command::output(
+            Command::new(bin)
+                .current_dir(root.join(side))
+                .args(case.args),
+        )
     };
     let native = run(runner.bin(), "native");
     let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");

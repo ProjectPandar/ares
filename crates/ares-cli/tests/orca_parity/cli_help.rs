@@ -77,7 +77,7 @@ fn compare_help_run(
         if let Some(input) = input {
             command.arg(input);
         }
-        command.output().unwrap()
+        crate::runner::native_command::output(&mut command)
     };
     let native = run_side(runner.bin(), &native_dir);
     let ares = run_side(Path::new(env!("CARGO_BIN_EXE_ares")), &ares_dir);

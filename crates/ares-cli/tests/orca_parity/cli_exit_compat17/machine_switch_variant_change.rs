@@ -102,11 +102,7 @@ fn case_root(prefix: &str) -> PathBuf {
 }
 
 fn run_side(bin: &Path, cwd: &Path, argv: &[String]) -> Output {
-    Command::new(bin)
-        .current_dir(cwd)
-        .args(argv)
-        .output()
-        .unwrap()
+    crate::runner::native_command::output(Command::new(bin).current_dir(cwd).args(argv))
 }
 
 fn assert_missing_setting_stderr(stderr: &[u8], expected_tail: &str, context: &str) {
