@@ -28,6 +28,8 @@ mod filament_gap_fill_wall;
 mod other_layers_print_sequence;
 #[path = "outer_brim_width_quantization.rs"]
 mod outer_brim_width_quantization;
+#[path = "precise_z_joined_tower.rs"]
+mod precise_z_joined_tower;
 #[path = "sequential_fan_mover.rs"]
 mod sequential_fan_mover;
 #[path = "timelapse_photo_head_count.rs"]
