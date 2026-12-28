@@ -1,13 +1,48 @@
 import { describe, expect, mock, test } from "bun:test";
-import { handlePlaterEdit } from "../packages/ares-wasm-js/src/platerEdit.ts";
 import { WorkerClient } from "../packages/ares-wasm-js/src/workerClient.ts";
-import {
-  activatePlateViewer,
-  dropPlateViewers,
-  handleViewer,
-  keepPlateViewer,
-  replaceViewer,
-} from "../packages/ares-wasm-js/src/workerViewer.ts";
+
+const StubHandle = class {
+  free() {}
+};
+mock.module("../packages/ares-wasm-js/src/wasm/ares_wasm.js", () => ({
+  default: async () => undefined,
+  GCodePlugin: StubHandle,
+  PlaterClipboard: StubHandle,
+  PlaterSession: StubHandle,
+  PresetCatalog: StubHandle,
+  ResidentProject: StubHandle,
+  cadTriangleCount: () => 0,
+  decodeConfigValuesJson: () => "[]",
+  encodeConfigValuesJson: () => "[]",
+  exportPlateSlicedFile: async () => new Uint8Array(0),
+  guideModels: () => "[]",
+  loadScene: () => ({}),
+  optionColors: () => new Uint8Array(0),
+  optionTypes: () => [],
+  orcaSlicerVersion: () => "2.5.0",
+  parsePresetBundle: () => "{}",
+  placementScene: () => ({}),
+  printConfigDef: () => new Uint8Array(0),
+  printerNozzleCount: () => "{}",
+  printerPurgeMode: () => "{}",
+  processExtruderSwitch: () => "{}",
+  profileSettings: () => "{}",
+  recalculateFlushingVolumes: () => "{}",
+  resolveDefaultBedType: () => "",
+  roleColors: () => new Uint8Array(0),
+  sliceProjectPlateProcessedWithCatalog: async () => ({}),
+  sliceProjectPlateProcessedWithCatalogAndPlugin: () => ({}),
+  sliceProjectPlateProcessedWithCatalogHandle: () => ({}),
+  sliceProjectPlateProcessedWithPlugin: () => ({}),
+  sliceWithProfilesProcessed: () => ({}),
+  slice_stl: async () => new Uint8Array(0),
+  viewTypes: () => [],
+}));
+
+const { handlePlaterEdit } = await import("../packages/ares-wasm-js/src/platerEdit.ts");
+const { activatePlateViewer, dropPlateViewers, handleViewer, keepPlateViewer, replaceViewer } = await import(
+  "../packages/ares-wasm-js/src/workerViewer.ts"
+);
 
 /**
  * Failure inventory for plate preview retention during plate selection:
@@ -118,44 +153,6 @@ describe("message queue recovery and onmessageerror handling", () => {
   });
 
   test("postMessage DataCloneError falls back to an error response without wedging messageQueue", async () => {
-    const StubHandle = class {
-      free() {}
-    };
-    mock.module("../packages/ares-wasm-js/src/wasm/ares_wasm.js", () => ({
-      default: async () => undefined,
-      GCodePlugin: StubHandle,
-      PlaterClipboard: StubHandle,
-      PlaterSession: StubHandle,
-      PresetCatalog: StubHandle,
-      ResidentProject: StubHandle,
-      cadTriangleCount: () => 0,
-      decodeConfigValuesJson: () => "[]",
-      encodeConfigValuesJson: () => "[]",
-      exportPlateSlicedFile: async () => new Uint8Array(0),
-      guideModels: () => "[]",
-      loadScene: () => ({}),
-      optionColors: () => new Uint8Array(0),
-      optionTypes: () => [],
-      orcaSlicerVersion: () => "2.5.0",
-      parsePresetBundle: () => "{}",
-      placementScene: () => ({}),
-      printConfigDef: () => new Uint8Array(0),
-      printerNozzleCount: () => "{}",
-      printerPurgeMode: () => "{}",
-      processExtruderSwitch: () => "{}",
-      profileSettings: () => "{}",
-      recalculateFlushingVolumes: () => "{}",
-      resolveDefaultBedType: () => "",
-      roleColors: () => new Uint8Array(0),
-      sliceProjectPlateProcessedWithCatalog: async () => ({}),
-      sliceProjectPlateProcessedWithCatalogAndPlugin: () => ({}),
-      sliceProjectPlateProcessedWithCatalogHandle: () => ({}),
-      sliceProjectPlateProcessedWithPlugin: () => ({}),
-      sliceWithProfilesProcessed: () => ({}),
-      slice_stl: async () => new Uint8Array(0),
-      viewTypes: () => [],
-    }));
-
     const responses = [];
     let failFirst = true;
     const prevSelf = globalThis.self;
