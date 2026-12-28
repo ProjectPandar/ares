@@ -91,7 +91,9 @@ pub(super) fn orientation_model(mesh: &Mesh) -> crate::ImportedStl {
         &mesh.name,
         instances,
     );
-    if mesh.format.is_some() {
+    // Build-item flags live on `plain_instances`; the single-volume `format`
+    // carries only transforms, so plain 3MF must keep its instance metadata.
+    if mesh.plain_instances.is_empty() {
         model
     } else {
         model.with_plain_instances(mesh.plain_instances.clone())
