@@ -34,13 +34,19 @@ pub(super) struct SceneLayout<'a> {
 
 /// Writes an unsliced project from the model and project options already in memory.
 pub fn export_project_3mf(project: &Project) -> Result<Vec<u8>, SliceError> {
-    write(project, &project.documents().project_settings_raw, None)
+    write(
+        project,
+        &project.documents().project_settings_raw,
+        None,
+        &[],
+    )
 }
 
 pub(crate) fn write(
     project: &Project,
     raw: &ProjectSettingsRaw,
     plates: Option<&[crate::PlaterPlate]>,
+    auxiliary: &[(String, Vec<u8>)],
 ) -> Result<Vec<u8>, SliceError> {
     let docs = &project.documents().model_settings;
     let objects = project
@@ -133,7 +139,7 @@ pub(crate) fn write(
             &project.documents().model_metadata,
             Vec::new(),
             None,
-            Vec::new(),
+            auxiliary.to_vec(),
             crate::project::layer_height_profiles::stored_members(project.objects())?,
             MeshResources::for_project(project, true),
             None,

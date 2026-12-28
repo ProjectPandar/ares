@@ -45,7 +45,7 @@ impl PlaterSession {
                 raw.insert_strings(key, &values);
             }
         }
-        write_plater_project(self.project(), &raw, Some(&self.plates()))
+        write_plater_project(self.project(), &raw, Some(&self.plates()), self.auxiliary())
     }
 }
 
