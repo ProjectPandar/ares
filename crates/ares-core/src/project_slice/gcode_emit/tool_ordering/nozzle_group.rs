@@ -14,6 +14,15 @@ pub(in crate::project_slice::gcode_emit) struct NozzleGroup {
     pub(in crate::project_slice::gcode_emit) volume: i32,
 }
 
+impl NozzleGroup {
+    pub(in crate::project_slice::gcode_emit) fn process(&self) -> crate::options::ProcessNozzle {
+        crate::options::ProcessNozzle {
+            physical: self.extruder,
+            volume: self.volume,
+        }
+    }
+}
+
 // GCode.cpp:296–319: size by used assignments, then fill from the group inventory.
 pub(in crate::project_slice::gcode_emit) fn nozzle_volume_types_by_nozzle_id(
     groups: Option<&[NozzleGroup]>,
@@ -42,10 +51,7 @@ pub(super) fn process_assignments(
         .map(|filament| {
             let id = nozzle_map.0.get(filament)?.0;
             let group = groups.iter().find(|group| group.group_id as i32 == id)?;
-            Some(crate::options::ProcessNozzle {
-                physical: group.extruder,
-                volume: group.volume,
-            })
+            Some(group.process())
         })
         .collect()
 }

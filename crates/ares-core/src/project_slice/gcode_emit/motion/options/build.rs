@@ -10,12 +10,25 @@ mod scarf;
 
 use super::MotionOptions;
 
+/// The heads that a filament's settings come from. They differ while a
+/// per-layer plan moves the filament without a filament change.
+#[derive(Clone, Copy)]
+pub(in crate::project_slice::gcode_emit) struct HeadSlots {
+    /// `GCode::get_nozzle_config_index` (`GCode.cpp:5083`).
+    pub(in crate::project_slice::gcode_emit) process: usize,
+    /// `Extruder::extruder_id` (`Extruder.cpp:39-46`).
+    pub(in crate::project_slice::gcode_emit) live: usize,
+    /// `GCodeWriter::m_cached_extruder_idx` (`GCodeWriter.cpp:810,1674`).
+    pub(in crate::project_slice::gcode_emit) travel: usize,
+}
+
 impl MotionOptions {
     pub(in crate::project_slice::gcode_emit) fn from_traversal(
         traversal: &crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
         filament: usize,
+        heads: HeadSlots,
     ) -> Self {
-        fields::assemble(traversal, context::prelude(traversal, filament))
+        fields::assemble(traversal, context::prelude(traversal, filament, heads))
     }
 
     pub(in crate::project_slice::gcode_emit) fn apply_object(
