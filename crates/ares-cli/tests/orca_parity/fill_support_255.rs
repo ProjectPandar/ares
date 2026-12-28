@@ -22,3 +22,15 @@ fn grid_support_column_keeps_lines_below_other_support() {
         "grid-support-column-",
     );
 }
+
+#[test]
+fn combine_infill_with_raft_first_object_layer() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    compare_fixture(
+        &runner,
+        "tests/parity/combine-infill-raft/witness.3mf",
+        "combine-infill-raft-",
+    );
+}
