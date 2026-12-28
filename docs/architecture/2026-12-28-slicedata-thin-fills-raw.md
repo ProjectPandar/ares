@@ -16,7 +16,8 @@ keeps the full thin-fill polyline while Ares shortens it.
 
 ## Decision
 
-Leave `IslandPrintEntity::Thin` untouched during the path-simplification phase;
-keep simplifying perimeter, fill, and support entities. Exported and loaded
-slicedata `thin_fills` then match the original raw geometry without changing
-G-code emission of thin fills.
+Keep both forms on `IslandPrintEntity::Thin`: the raw generated gap entity is
+used when serializing `thin_fills`, while the simplified copy is used for
+the `fills` collection and G-code emission, matching `Fill.cpp:1529-1537` and
+`Layer.hpp:117-118`. Exported slicedata `thin_fills` then match the original
+raw geometry while emitted thin fills keep the original simplified paths.
