@@ -5,7 +5,9 @@ use crate::SliceError;
 
 mod change;
 pub(super) mod temperature;
-pub(super) use change::{Context, last_start_filament, type1_config};
+pub(super) use change::{
+    Context, bind_outgoing_nozzle_retraction, last_start_filament, sublayer, type1_config,
+};
 
 pub(super) fn initial(
     output: &mut Vec<u8>,
@@ -141,25 +143,15 @@ pub(super) fn tower(
     )
 }
 
-/// `GCode.cpp:1377–1379,11240–11242`: publish the outgoing setting as a scalar.
-pub(super) fn bind_outgoing_nozzle_retraction(
-    config: &mut value::Config,
-    lengths: &[crate::Nullable<crate::OrcaFloat>],
-    old: Option<usize>,
-) {
-    let length = old.map_or(0.0, |id| match lengths.get(id).unwrap_or(&lengths[0]) {
-        crate::Nullable::Value(value) => f64::from(value.0 as f32),
-        crate::Nullable::Nil => f64::NAN,
-    });
-    config.insert("filament_retract_length_nc", value::Value::number(length));
-}
-
 pub(super) fn set_extruder(
     output: &mut Vec<u8>,
     state: &mut motion::EmitState,
     filament: usize,
     context: Context<'_>,
 ) -> Result<(), SliceError> {
+    if state.extruder_selected && state.extruders.active_id() == filament {
+        return Ok(());
+    }
     let position_before_toolchange = motion::capture_toolchange_position(state);
     let output_start = output.len();
     if !state.extruders.multiple() {
