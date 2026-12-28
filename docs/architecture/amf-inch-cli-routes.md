@@ -31,8 +31,10 @@
 - `project_slice/cli_stl.rs` passes a selected plate when the last input is an
   inch AMF and carries repeats into `ProjectInput::Model`.
   `profile_entry/load_helpers.rs` arranges a repeated plain model through the
-  per-plate arranger so `duplicate_plate_instances` appends the copies and sets
-  `sliced_count`.
+  per-plate arranger without cloning: a fresh AMF plate carries no loaded
+  instance records, so Native `duplicate_all_instance` adds no copies and the
+  arranger places the single original object; the requested count is still
+  recorded as `sliced_count`.
 - `ProjectDocuments` records that an AMF inch input was seen. The settings
   composition and unsliced export paths seed the BBL collection defaults for
   that marker, while keeping the final input's BBL flag for process columns and
