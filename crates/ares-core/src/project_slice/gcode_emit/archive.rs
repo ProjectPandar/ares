@@ -157,6 +157,9 @@ pub(super) fn facts(
             let mut raw = raw.clone();
             if !matches!(config, SavedArchiveConfig::Secure) {
                 crate::project::write_flush(&mut raw, settings, traversal.project.settings());
+                // OrcaSlicer.cpp:4250-4259 completes absent filament variant
+                // defaults and lays singletons out to the variant map.
+                raw.complete_filament_variant_defaults(false)?;
             }
             (raw, None)
         }

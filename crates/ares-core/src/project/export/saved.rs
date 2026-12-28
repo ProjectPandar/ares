@@ -121,7 +121,7 @@ pub(in crate::project::export) fn from_saved_selection(
     };
     for path in paths {
         let bytes = archive.read(&PackagePath::entry(path.as_bytes())?)?;
-        if has_painted_triangles(&bytes, full_cli_slice)? {
+        if has_painted_triangles(&bytes)? {
             return Err(deferred("painted saved mesh"));
         }
     }
@@ -184,9 +184,7 @@ pub(in crate::project::export) fn from_saved_selection(
                 .ok_or_else(|| deferred("expected saved object settings"))?;
             let saved_instances = instances
                 .iter()
-                .map(|instance| {
-                    instances::saved_instance(instance, (object, settings, full_cli_slice))
-                })
+                .map(|instance| instances::saved_instance(instance, (object, settings)))
                 .collect::<Result<Vec<_>, SliceError>>()?;
             let mut options = settings.overrides.serialized_options()?;
             options.extend(settings.region_overrides.serialized_options()?);

@@ -1,5 +1,8 @@
 use super::{comparator, resaved};
 
+#[path = "saved_multipart_affine.rs"]
+mod saved_multipart_affine;
+
 fn compare(fixture: &str) {
     resaved::compare_archives(fixture, &["--slice", "1"], comparator::compare_members);
 }
