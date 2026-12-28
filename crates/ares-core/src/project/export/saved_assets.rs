@@ -129,12 +129,14 @@ pub(super) fn load(
     let mut images = BTreeMap::new();
     let mut auxiliary = Vec::new();
     for path in additional {
-        let name = archive.entry_name(&path)?;
+        let Ok(name) = archive.entry_name(&path) else {
+            continue;
+        };
         if owners
             .iter()
             .any(|(_, paths)| paths.iter().flatten().any(|expected| *expected == name))
         {
-            if let Some(bytes) = read_if_nonempty(archive, &path)? {
+            if let Some(bytes) = asset_bytes(archive, &path) {
                 images.insert(name, bytes);
             }
         } else if preview_index(&name.replace("_small.png", ".png")).is_some() {
@@ -157,7 +159,7 @@ pub(super) fn load(
         } else if is_auxiliary_member(&name) {
             // bbs_3mf.cpp:2924-2945,9136-9193: every nonempty file below the canonical
             // Auxiliaries/ folder is extracted and written back with its relative path.
-            if let Some(bytes) = read_if_nonempty(archive, &path)? {
+            if let Some(bytes) = asset_bytes(archive, &path) {
                 auxiliary.push((name, bytes));
             }
         } else {
@@ -183,12 +185,9 @@ pub(super) fn load(
     })
 }
 
-fn read_if_nonempty(
-    archive: &mut ProjectArchive<'_>,
-    path: &PackagePath,
-) -> Result<Option<Vec<u8>>, SliceError> {
-    let bytes = archive.read(path)?;
-    Ok((!bytes.is_empty()).then_some(bytes))
+fn asset_bytes(archive: &mut ProjectArchive<'_>, path: &PackagePath) -> Option<Vec<u8>> {
+    let bytes = archive.read(path).ok()?;
+    (!bytes.is_empty()).then_some(bytes)
 }
 
 pub(crate) fn is_auxiliary_member(name: &str) -> bool {
@@ -201,11 +200,13 @@ pub(crate) fn archive_auxiliaries(input: &[u8]) -> Result<Vec<(String, Vec<u8>)>
     paths.sort_unstable_by_key(|path| archive.entry_index(path));
     let mut auxiliary = Vec::new();
     for path in paths {
-        let name = archive.entry_name(&path)?;
+        let Ok(name) = archive.entry_name(&path) else {
+            continue;
+        };
         if !is_auxiliary_member(&name) {
             continue;
         }
-        if let Some(bytes) = read_if_nonempty(&mut archive, &path)? {
+        if let Some(bytes) = asset_bytes(&mut archive, &path) {
             auxiliary.push((name, bytes));
         }
     }
