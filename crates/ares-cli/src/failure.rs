@@ -361,11 +361,14 @@ impl CliFailure {
 
 mod exit;
 mod mapping;
+pub(crate) mod plate;
 mod preset_stages;
 mod report;
 mod slicedata;
 pub(crate) mod slicing;
 mod technology;
+pub(super) use exit::substitution_warnings;
+pub(crate) use exit::validate_cli_config;
 pub(super) use mapping::{
     mixed_filament_load_failure, slice_error_to_failure, slice_error_to_failure_staged,
 };
@@ -373,28 +376,3 @@ pub(crate) use preset_stages::{is_preset_stage_error, preset_stage_failure};
 pub(crate) use technology::{
     filament_technology_failure, reject_technology_mismatch, technology_without_presets,
 };
-
-pub(crate) fn validate_cli_config(overrides: &ares_core::ConfigOverrides) {
-    // OrcaSlicer.cpp:8244–8248 returns to CLI::run, which exits -2 at :1329–1332.
-    if let Err(error) = overrides.validate_cli_config() {
-        crate::args::parse_errors::report_cli_string_error(&error);
-        eprintln!("Params in command line error: \n{error}\nsetup params error");
-        std::process::exit(-2);
-    }
-}
-
-/// The stderr lines of `cli_report_config_substitutions` (`OrcaSlicer.cpp:525-527`).
-pub(super) fn substitution_warnings(
-    file: &str,
-    substitutions: &[ares_core::ConfigSubstitution],
-) -> String {
-    substitutions
-        .iter()
-        .map(|substitution| {
-            format!(
-                "warning: {file}: value \"{}\" for {} is not valid, using \"{}\" instead\n",
-                substitution.old_value, substitution.key, substitution.new_value
-            )
-        })
-        .collect()
-}

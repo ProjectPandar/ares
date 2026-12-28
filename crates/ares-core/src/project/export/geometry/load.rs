@@ -15,7 +15,7 @@ pub(crate) struct PlainEmbedded {
 pub(crate) fn load_with_presets(
     input: &[u8],
     filename: &str,
-    options: PlainLoadOptions,
+    options: PlainLoadOptions<'_>,
     presets: &crate::LoadSettingsRequest<'_>,
     overrides: &crate::ConfigOverrides,
 ) -> Result<PlainLoad, SliceError> {
@@ -92,6 +92,7 @@ fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
         paint_fuzzy_skin: FacetsAnnotation::default(),
         use_f32_vertices: false,
         source_offset: [0.0; 3],
+        loaded: None,
     };
     mesh.center()?;
     let z = 0.0
@@ -260,7 +261,7 @@ pub(crate) fn prepare_plain(input: &[u8], filename: &str) -> Result<PreparedPlai
 fn obj(
     input: &[u8],
     filename: &str,
-    options: PlainLoadOptions,
+    options: PlainLoadOptions<'_>,
     presets: &crate::LoadSettingsRequest<'_>,
     overrides: &crate::ConfigOverrides,
 ) -> Result<PlainLoad, SliceError> {
@@ -285,7 +286,7 @@ fn obj(
 fn plain(
     input: &[u8],
     filename: &str,
-    options: PlainLoadOptions,
+    options: PlainLoadOptions<'_>,
     presets: &crate::LoadSettingsRequest<'_>,
     overrides: &crate::ConfigOverrides,
 ) -> Result<PlainLoad, SliceError> {

@@ -4,6 +4,7 @@ use crate::{args::DirectSliceArgs, failure::CliFailure};
 
 pub(crate) fn resolve_route(args: &DirectSliceArgs) {
     if args.repetitions.is_some()
+        && args.export_3mf.is_none()
         && (args.inputs.is_empty()
             || args.inputs.iter().any(|input| {
                 !matches!(
@@ -20,15 +21,18 @@ pub(crate) fn resolve_route(args: &DirectSliceArgs) {
     }
 }
 
-pub(super) fn active(count: Option<i32>) -> bool {
+pub(crate) fn active(count: Option<i32>) -> bool {
     count.is_some_and(|count| count > 1)
 }
 
-pub(super) fn admit(count: Option<i32>, output: &Path) -> Result<(), CliFailure> {
+pub(crate) fn admit(args: &mut DirectSliceArgs, output: &Path) -> Result<(), CliFailure> {
     #[cfg(not(target_os = "linux"))]
     let _ = output;
     // OrcaSlicer.cpp:4938–4959 checks the selector before STL placement assigns plates.
-    if active(count) {
+    if active(args.repetitions) {
+        args.diagnostics.error(format_args!(
+            "Invalid params: can not set repetitions when slice all."
+        ));
         return Err(CliFailure::invalid_parameters(
             #[cfg(target_os = "linux")]
             output,

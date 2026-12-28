@@ -44,6 +44,7 @@ pub(crate) fn plain_loaded_object(
 pub(crate) struct PlainBuildInputs<'a> {
     pub(crate) filename: &'a str,
     pub(crate) ground: bool,
+    pub(crate) ground_items: bool,
     pub(crate) published: bool,
     pub(crate) fresh: std::collections::BTreeSet<(u32, usize)>,
     pub(crate) embedded: Option<PlainEmbedded>,
@@ -72,6 +73,7 @@ pub(crate) fn build_plain_load(
     let PlainBuildInputs {
         filename,
         ground,
+        ground_items,
         published,
         fresh,
         embedded,
@@ -97,6 +99,8 @@ pub(crate) fn build_plain_load(
             if fresh.contains(&(loaded_object.id(), index)) {
                 part.mesh.source_offset = source_offset(volume, obj_offsets);
             }
+            part.metadata
+                .extend(volume.source_provenance.unit_metadata());
             let (source_file, source_object) = source_origins
                 .and_then(|origins| origins.get(position))
                 .map_or_else(
@@ -120,7 +124,7 @@ pub(crate) fn build_plain_load(
             .instances
             .into_iter()
             .map(|instance| Instance {
-                transform: if ground {
+                transform: if ground_items {
                     PlainBuildTransform::ground(instance.transform, &parts)
                 } else {
                     instance.transform
@@ -202,7 +206,7 @@ pub(crate) fn build_plain_load(
 pub(in crate::project::export) struct FinishPlainLoad<'a> {
     pub(in crate::project::export) project: crate::Project,
     pub(in crate::project::export) filename: &'a str,
-    pub(in crate::project::export) options: PlainLoadOptions,
+    pub(in crate::project::export) options: PlainLoadOptions<'a>,
     pub(in crate::project::export) presets: &'a crate::LoadSettingsRequest<'a>,
     pub(in crate::project::export) overrides: &'a crate::ConfigOverrides,
     pub(in crate::project::export) embedded: Option<PlainEmbedded>,
@@ -241,6 +245,14 @@ pub(in crate::project::export) fn finish_plain_load(
     if options.repair {
         project.repair_volumes()?;
     }
+    // OrcaSlicer.cpp:1969-1978 grounds the objects at load, before the transforms.
+    let ground_items = ground && options.transforms.is_empty();
+    if ground && !ground_items {
+        project.ensure_import_objects_on_bed();
+    }
+    if !options.transforms.is_empty() {
+        project.apply_cli_saved_transforms(None, options.transforms)?;
+    }
     let arrange_enabled = ground
         && !options.arrange_disabled
         && project
@@ -250,7 +262,7 @@ pub(in crate::project::export) fn finish_plain_load(
     if options.orient {
         crate::plater::apply_cli_orientation(&mut project, None)?;
     }
-    let (project, orders) = if arrange_enabled {
+    let (mut project, orders) = if arrange_enabled {
         let overrides = crate::ConfigOverrides::default();
         let preparation = crate::options::flush_matrix::PreparationContext::capture(
             &project.documents().project_settings_raw,
@@ -265,12 +277,16 @@ pub(in crate::project::export) fn finish_plain_load(
     } else {
         (project, std::collections::BTreeMap::new())
     };
+    if options.ensure_on_bed {
+        project.ensure_import_objects_on_bed();
+    }
     let fresh = fresh.unwrap_or_else(|| fresh_volumes(project.objects(), copy_count));
     build_plain_load(
         project,
         PlainBuildInputs {
             filename,
             ground,
+            ground_items,
             published,
             fresh,
             embedded,

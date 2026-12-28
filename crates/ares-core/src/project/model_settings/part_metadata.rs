@@ -121,6 +121,21 @@ impl Default for SourceProvenance {
 }
 
 impl SourceProvenance {
+    /// The part entry of a volume converted from another unit.
+    pub(in crate::project) fn unit_metadata(&self) -> Option<Metadata> {
+        let key = if self.converted_from_inches {
+            "source_in_inches"
+        } else if self.converted_from_meters {
+            "source_in_meters"
+        } else {
+            return None;
+        };
+        Some(Metadata {
+            key: key.into(),
+            value: "1".into(),
+        })
+    }
+
     fn read(metadata: &[Metadata]) -> Self {
         let mut source = Self {
             input_file: String::new(),

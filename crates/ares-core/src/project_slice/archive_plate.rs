@@ -38,6 +38,7 @@ pub(crate) struct ArchivePlate {
     pub(crate) cli_plate_placement: crate::project::CliPlatePlacement,
     pub(crate) project_presets: Vec<crate::project::ProjectPreset>,
     pub(crate) objects: Vec<crate::SlicedArchiveObject>,
+    pub(crate) model_order: Vec<u32>,
     pub(crate) plate_instances: Vec<crate::gcode_processor::PlateInstance>,
     pub(crate) layer_count: usize,
     pub(crate) filament_color: String,

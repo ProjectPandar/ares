@@ -303,6 +303,13 @@ pub(super) fn load_profile_slice(
     // OrcaSlicer.cpp:6272–6281 grounds the final pose before running slice actions.
     if ensure_on_bed
         || matches!(project.input, super::ProjectInput::ImportedStl(stl) if stl.cli_ensure_on_bed)
+        || matches!(
+            project.input,
+            super::ProjectInput::ReplacementCliBytes {
+                ensure_on_bed: true,
+                ..
+            }
+        )
     {
         loaded.ensure_import_objects_on_bed();
     }

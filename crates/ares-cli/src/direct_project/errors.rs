@@ -4,7 +4,7 @@ use ares_core::SliceError;
 
 use crate::{diagnostics::DiagnosticLog, failure::CliFailure};
 
-pub(super) fn reject_saved_stl_flags(
+pub(crate) fn reject_saved_stl_flags(
     (clone_objects, load_filament_ids): (&[i32], &[i32]),
     diagnostics: &mut DiagnosticLog,
     output: &Path,
