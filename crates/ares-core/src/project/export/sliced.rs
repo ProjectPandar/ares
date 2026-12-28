@@ -19,7 +19,7 @@ use crate::{
 
 pub use member::export_sliced_3mf;
 
-mod custom_gcodes;
+pub(crate) mod custom_gcodes;
 mod member;
 mod object_ids;
 mod placed;
@@ -232,8 +232,6 @@ impl<'a> CliSavedSlicedProject<'a> {
         ));
         // Stored members in upstream call order (`bbs_3mf.cpp:6691-6718`):
         // layer-height profile, layer config ranges, brim ear points.
-        let (custom_gcode_plates, fallback_pause, fallback_template) =
-            custom_gcodes::archive_inputs(loaded.project());
         let mut options = PackageOptions {
             min_save,
             full_saved_cli_slice,
@@ -263,7 +261,8 @@ impl<'a> CliSavedSlicedProject<'a> {
             full_saved_cli_slice,
             false,
         );
-        let refresh = refresh.map(|presets| ProjectPresetRefresh::native(presets, false));
+        let refresh = refresh
+            .map(|presets| ProjectPresetRefresh::native(presets, context.skip_modified_gcodes()));
         let mut processed = crate::project_slice::slice_loaded_project_plate_with_archive(
             (input, Box::new(loaded), archive_config, plate_members),
             GenerationMetadata::default(),
@@ -292,14 +291,14 @@ impl<'a> CliSavedSlicedProject<'a> {
                 "sliced export requires a saved 3MF or a captured STL model",
             ));
         }
-        options.custom_gcodes = custom_gcodes::write_for_archive(
-            &custom_gcode_plates,
-            (&fallback_pause, &fallback_template),
-            processed
-                .archive
-                .as_ref()
-                .map(|archive| archive.project_settings.as_slice()),
-        );
+        options.custom_gcodes = processed.archive.as_ref().and_then(|archive| {
+            let (plates, pause, template) = &archive.custom_gcodes;
+            custom_gcodes::write_for_archive(
+                plates,
+                (pause, template),
+                Some(archive.project_settings.as_slice()),
+            )
+        });
         let (mut model, extras) = saved_model?;
         member::apply_archive_transforms(&mut model, processed.archive.as_ref());
         if let Some(gcode) = gcode {

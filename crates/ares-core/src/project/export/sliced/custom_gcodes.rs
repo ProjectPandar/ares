@@ -2,9 +2,9 @@ use std::fmt::Write;
 
 use crate::{CustomGCodeMode, Project, gcode_processor::CustomGCodeType};
 
-pub(super) type CustomGCodePlates = std::collections::BTreeMap<i32, crate::CustomGCodeInfo>;
+pub(crate) type CustomGCodePlates = std::collections::BTreeMap<i32, crate::CustomGCodeInfo>;
 
-pub(super) fn archive_inputs(project: &Project) -> (CustomGCodePlates, String, String) {
+pub(crate) fn archive_inputs(project: &Project) -> (CustomGCodePlates, String, String) {
     let gcode = &project.settings().printer.gcode;
     (
         project.plates_custom_gcodes().clone(),
@@ -13,7 +13,7 @@ pub(super) fn archive_inputs(project: &Project) -> (CustomGCodePlates, String, S
     )
 }
 
-pub(super) fn write_for_archive(
+pub(crate) fn write_for_archive(
     plates: &CustomGCodePlates,
     (fallback_pause, fallback_template): (&str, &str),
     project_settings: Option<&[u8]>,

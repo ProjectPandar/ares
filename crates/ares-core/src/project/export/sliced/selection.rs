@@ -42,6 +42,28 @@ impl CliSavedSlicedProject<'_> {
             .validate_plate_selection(selection, self.loaded.is_bbl_family_3mf())
     }
 
+    /// Saved printer model and system name for the downward default target list.
+    pub fn saved_printer_identity(&self) -> Option<crate::SavedPrinterIdentity> {
+        let raw = self.loaded.embedded_raw()?;
+        crate::SavedPrinterIdentity::from_raw_settings(raw).ok()
+    }
+
+    /// Evaluates downward targets against the imported plates (`OrcaSlicer.cpp:4823-4894`).
+    pub fn check_downward(
+        &self,
+        selection: i32,
+        machines: &[crate::DownwardMachine],
+    ) -> Vec<String> {
+        let selected = u32::try_from(selection).ok().filter(|&id| id != 0);
+        let mut report = Vec::new();
+        crate::downward::check_project(
+            self.loaded.project(),
+            selected,
+            (!machines.is_empty()).then_some((machines, &mut report)),
+        );
+        report
+    }
+
     /// The caller keeps the in-progress plate for failures before packaging (OrcaSlicer.cpp:7134–7193).
     pub fn export_single_plate_with_gcode(
         self,
@@ -168,20 +190,18 @@ impl CliSavedSlicedProject<'_> {
                 cover_targets[slot] = Some(value);
             }
         }
-        let custom_gcodes = extras
-            .custom_gcodes
-            .then(|| custom_gcodes::archive_inputs(full));
         let mut project_presets = Vec::new();
+        let skip_modified_gcodes = context.skip_modified_gcodes();
         let refresh = refresh
             .filter(|_| is_bbl || replacement.is_some())
             .map(|presets| {
                 if replacement.is_some() {
-                    ProjectPresetRefresh::native(presets, false)
+                    ProjectPresetRefresh::native(presets, skip_modified_gcodes)
                 } else {
                     // The refreshed bed moves the plates and their instances.
                     ProjectPresetRefresh::native_cli_slice(
                         presets,
-                        false,
+                        skip_modified_gcodes,
                         selected,
                         context.enable_timelapse,
                     )
@@ -227,7 +247,8 @@ impl CliSavedSlicedProject<'_> {
         let source = ProjectSource {
             filename: "",
             validate_print: true,
-            validate_post_process: true,
+            validate_post_process: context.normative_check(),
+            skip_modified_gcodes,
             validate_config: true,
             validate_loaded_config: true,
             upward: Some(upward),
@@ -313,9 +334,9 @@ impl CliSavedSlicedProject<'_> {
                 complete,
             )?
         };
-        let custom_gcodes = custom_gcodes.and_then(|(plates, pause, template)| {
-            custom_gcodes::write_for_archive(&plates, (&pause, &template), Some(&settings))
-        });
+        let (plates, pause, template) = &placed_plates.custom_gcodes;
+        let custom_gcodes =
+            custom_gcodes::write_for_archive(plates, (pause, template), Some(&settings));
         let loaded_metadata = &model.metadata;
         let plate_count = placed_plates.settings.len();
         let previews = PlateImages::keep(

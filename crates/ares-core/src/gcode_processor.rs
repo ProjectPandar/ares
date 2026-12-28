@@ -372,6 +372,11 @@ pub struct SlicedArchive {
     pub(crate) layer_filaments: LayerFilaments,
     pub(crate) slice_filaments_info: Vec<FilamentInfo>,
     pub(crate) mixed_filaments_info: Vec<MixedFilamentInfo>,
+    pub(crate) custom_gcodes: (
+        std::collections::BTreeMap<i32, crate::CustomGCodeInfo>,
+        String,
+        String,
+    ),
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -1,10 +1,12 @@
 use std::path::Path;
 
-use crate::{args::DirectSliceArgs, direct_stl::arrange::DirectArrangeArgs};
+use crate::{CliFailure, args::DirectSliceArgs, direct_stl::arrange::DirectArrangeArgs};
 use ares_core::{
     CliSavedProjectTransform, ConfigOverrides, GenerationMetadata, ImportedStl,
     LoadSettingsRequest, LoadSettingsSliceRequest, SlicedPlate, SlicerContext,
 };
+
+use super::options::ExportSliceOptions;
 
 pub(super) fn import_models(
     inputs: Vec<(std::sync::Arc<Vec<u8>>, &str)>,
@@ -48,92 +50,126 @@ pub(super) async fn export_stl(
         Option<&Path>,
         &mut crate::diagnostics::DiagnosticLog,
     ),
-    (min_save, catalog, model_metadata): (
-        bool,
-        Option<&ares_core::PresetCatalogHandle>,
-        &[(String, String)],
-    ),
-) -> Result<Vec<u8>, ares_core::SliceError> {
+    slice_options: ExportSliceOptions<'_>,
+) -> Result<Result<Vec<u8>, ares_core::SliceError>, CliFailure> {
+    let min_save = slice_options.min_save;
+    let catalog = slice_options.catalog;
+    let model_metadata = slice_options.model_metadata;
+    let custom_gcodes = crate::custom_gcodes::read(
+        slice_options.actions.load_custom_gcodes.as_deref(),
+        slice_options.report,
+        slice_options.actions.skip_modified_gcodes,
+    )?;
+    crate::downward::reject_stl_targets(slice_options.actions, slice_options.report)?;
     if repair {
         for model in &mut models {
-            model.repair_volume()?;
+            if let Err(error) = model.repair_volume() {
+                return Ok(Err(error));
+            }
         }
     }
     if let Some(selection) = selection
         && selection < 0
     {
         log.invalid_plate_selection(selection, models.len());
-        return Err(ares_core::SliceError::InvalidPlateSelection {
+        return Ok(Err(ares_core::SliceError::InvalidPlateSelection {
             selection,
             total: models.len(),
-        });
+        }));
     }
     if selection.is_none_or(|plate| plate > 1) && models.len() > 1 {
-        return ares_core::export_imported_stl_models_3mf(
-            &models,
-            (presets, overrides),
-            (placement, orient, uptodate),
-            (
-                arrange.allow_rotations,
-                arrange.align_to_y_axis,
-                arrange.avoid_extrusion_cali_region,
-                arrange.allow_multicolor_oneplate,
+        return Ok(
+            ares_core::export_imported_stl_models_3mf_with_custom_gcodes(
+                &models,
+                (presets, overrides),
+                (placement, orient, uptodate),
+                (
+                    arrange.allow_rotations,
+                    arrange.align_to_y_axis,
+                    arrange.avoid_extrusion_cali_region,
+                    arrange.allow_multicolor_oneplate,
+                ),
+                (min_save, model_metadata, custom_gcodes.as_ref()),
             ),
-            (min_save, model_metadata),
         );
     }
     let [model] = models.as_slice() else {
-        let plates = ares_core::slice_stl_models_with_load_settings(
-            models,
-            stl_slice_request(
-                filename,
-                presets,
-                (placement, orient),
-                &mut SlicedPlate::default(),
-                overrides,
-            ),
-            (
-                None,
-                // Negative selection returned above as InvalidPlateSelection.
-                selection.unwrap_or(0) as u32,
-            ),
-            SlicerContext::new(0)
-                .with_cli_arrange_mode(arrange.core_mode())
-                .with_cli_arrange_rotations(arrange.allow_rotations)
-                .with_cli_allow_multicolor_oneplate(arrange.allow_multicolor_oneplate)
-                .with_cli_align_to_y_axis(arrange.align_to_y_axis)
-                .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic),
-            false,
-        )
-        .map_err(|failure| *failure.error)?
-        .map(|plate| plate.map_err(|failure| *failure.error))
-        .collect::<Result<Vec<_>, _>>()?;
-        for plate in &plates {
-            if let Some(template) = loose_gcode {
-                write_plate_gcode(template, plate, log)?;
+        let fallbacks = std::cell::RefCell::new(Vec::new());
+        let plates_result = {
+            let log_slicedata = |event| fallbacks.borrow_mut().push(event);
+            match ares_core::slice_stl_models_with_load_settings(
+                models,
+                stl_slice_request(
+                    filename,
+                    presets,
+                    (placement, orient),
+                    &mut SlicedPlate::default(),
+                    overrides,
+                ),
+                (
+                    None,
+                    // Negative selection returned above as InvalidPlateSelection.
+                    selection.unwrap_or(0) as u32,
+                ),
+                stl_context(arrange, slice_options, custom_gcodes)
+                    .with_cli_slicedata_fallback(&log_slicedata),
+                false,
+            ) {
+                Ok(iter) => iter
+                    .map(|plate| plate.map_err(|failure| *failure.error))
+                    .collect::<Result<Vec<_>, _>>(),
+                Err(failure) => Err(*failure.error),
             }
+        };
+        flush_fallbacks(fallbacks.into_inner(), log);
+        let plates = match plates_result {
+            Ok(plates) => plates,
+            Err(error) => return Ok(Err(error)),
+        };
+        for plate in &plates {
+            if let Some(template) = loose_gcode
+                && let Err(error) = write_plate_gcode(template, plate, log)
+            {
+                return Ok(Err(error));
+            }
+            crate::slice_cache::export(
+                slice_options.export_slicedata,
+                plate.id,
+                slice_options.report,
+                &plate.report,
+                slice_options.tab_slicedata,
+            )?;
             completed.push((plate.id, plate.report.clone()));
         }
         if let Some(plate) = plates.first() {
             *sliced_plate = plate.report.clone();
         }
-        return ares_core::export_arranged_sliced_3mf(plates, catalog, model_metadata, min_save);
+        return Ok(ares_core::export_arranged_sliced_3mf(
+            plates,
+            catalog,
+            model_metadata,
+            min_save,
+        ));
     };
     if selection.is_none_or(|plate| plate > 1) {
-        return ares_core::export_imported_stl_3mf_with_arrange_options(
-            model,
-            (presets, overrides),
-            (placement, orient, uptodate),
-            (
-                arrange.allow_rotations,
-                arrange.align_to_y_axis,
-                arrange.avoid_extrusion_cali_region,
-                arrange.allow_multicolor_oneplate,
+        return Ok(
+            ares_core::export_imported_stl_models_3mf_with_custom_gcodes(
+                std::slice::from_ref(model),
+                (presets, overrides),
+                (placement, orient, uptodate),
+                (
+                    arrange.allow_rotations,
+                    arrange.align_to_y_axis,
+                    arrange.avoid_extrusion_cali_region,
+                    arrange.allow_multicolor_oneplate,
+                ),
+                (min_save, &[], custom_gcodes.as_ref()),
             ),
-            min_save,
         );
     }
-    let processed = ares_core::slice_stl_with_load_settings_for_export(
+    let fallbacks = std::cell::RefCell::new(Vec::new());
+    let log_slicedata = |event| fallbacks.borrow_mut().push(event);
+    let processed = match ares_core::slice_stl_with_load_settings_for_export(
         model,
         stl_slice_request(
             filename,
@@ -143,14 +179,20 @@ pub(super) async fn export_stl(
             overrides,
         ),
         GenerationMetadata::default(),
-        SlicerContext::new(0)
-            .with_cli_arrange_mode(arrange.core_mode())
-            .with_cli_arrange_rotations(arrange.allow_rotations)
-            .with_cli_allow_multicolor_oneplate(arrange.allow_multicolor_oneplate)
-            .with_cli_align_to_y_axis(arrange.align_to_y_axis)
-            .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic),
+        stl_context(arrange, slice_options, custom_gcodes)
+            .with_cli_slicedata_fallback(&log_slicedata),
     )
-    .await?;
+    .await
+    {
+        Ok(processed) => {
+            flush_fallbacks(fallbacks.into_inner(), log);
+            processed
+        }
+        Err(error) => {
+            flush_fallbacks(fallbacks.into_inner(), log);
+            return Ok(Err(error));
+        }
+    };
     let arrange_disabled = placement == ares_core::Placement::None;
     if let Some(path) = loose_gcode
         && let Err(error) = crate::gcode_file_sink::write_loose_gcode(
@@ -162,16 +204,23 @@ pub(super) async fn export_stl(
         )
     {
         log.project_slice_error(None, 1, &error);
-        return Err(error);
+        return Ok(Err(error));
     }
+    crate::slice_cache::export(
+        slice_options.export_slicedata,
+        1,
+        slice_options.report,
+        sliced_plate,
+        slice_options.tab_slicedata,
+    )?;
     let first_object_id = ares_core::print_object_id(1, 1, false, !arrange_disabled);
-    ares_core::export_sliced_3mf(
+    Ok(ares_core::export_sliced_3mf(
         &[],
         filename,
         processed,
         first_object_id,
         (min_save, catalog, model_metadata),
-    )
+    ))
 }
 
 pub(super) fn loose_gcode(args: &DirectSliceArgs, publish: bool) -> Option<std::path::PathBuf> {
@@ -212,6 +261,38 @@ pub(super) fn retained_gcode_failure(
     } else {
         crate::failure::slicing::retained_without_gcode(&error, version_report)
             .expect("retained G-code failure maps to -102")
+    }
+}
+
+fn stl_context<'a>(
+    arrange: &DirectArrangeArgs,
+    slice_options: ExportSliceOptions<'_>,
+    custom_gcodes: Option<ares_core::CustomGCodeInfo>,
+) -> SlicerContext<'a> {
+    let context = SlicerContext::new(0)
+        .with_normative_check(slice_options.actions.normative_check)
+        .with_skip_modified_gcodes(slice_options.actions.skip_modified_gcodes)
+        .with_slicedata_capture(slice_options.export_slicedata.is_some())
+        .with_slicedata_load(crate::slice_cache::load_payload(
+            slice_options.load_slicedata,
+        ))
+        .with_cli_arrange_mode(arrange.core_mode())
+        .with_cli_arrange_rotations(arrange.allow_rotations)
+        .with_cli_allow_multicolor_oneplate(arrange.allow_multicolor_oneplate)
+        .with_cli_align_to_y_axis(arrange.align_to_y_axis)
+        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
+    match custom_gcodes {
+        Some(info) => context.with_custom_gcodes(0, info),
+        None => context,
+    }
+}
+
+fn flush_fallbacks(
+    fallbacks: Vec<ares_core::SliceDataFallback>,
+    log: &mut crate::diagnostics::DiagnosticLog,
+) {
+    for event in fallbacks {
+        log.slicedata_load_fallback(event);
     }
 }
 

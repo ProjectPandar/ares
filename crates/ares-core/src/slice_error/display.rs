@@ -25,6 +25,9 @@ impl fmt::Display for SliceError {
                 f,
                 "loaded filament selection has {loaded} slots but the project embeds {embedded}; load at most {embedded} files or add the filament to the project first"
             ),
+            Self::DownwardCheckRequiresSavedPlates => f.write_str(
+                "--downward-check with --downward-settings requires a 3MF project with saved plates",
+            ),
             Self::EmbeddedFilamentPresetEmptyId => {
                 f.write_str("embedded filament preset has an empty filament_settings_id")
             }

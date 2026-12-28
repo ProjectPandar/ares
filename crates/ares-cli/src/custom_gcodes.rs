@@ -24,19 +24,17 @@ pub(super) fn load_direct_stl<'a>(
         actions.load_custom_gcodes.as_deref(),
         output,
         0,
-        actions.skip_modified_gcodes && args.supports_single_loaded_stl_slice(),
+        actions.skip_modified_gcodes,
     )
 }
 
-fn load_with_filter<'a>(
-    context: SlicerContext<'a>,
+pub(super) fn read(
     path: Option<&Path>,
     output: &Path,
-    plate_index: i32,
     skip_custom: bool,
-) -> Result<SlicerContext<'a>, CliFailure> {
+) -> Result<Option<CustomGCodeInfo>, CliFailure> {
     let Some(path) = path.filter(|path| !path.as_os_str().is_empty()) else {
-        return Ok(context);
+        return Ok(None);
     };
     let malformed = |detail: &str| {
         CliFailure::invalid_preset_file(output).with_stderr(format!(
@@ -65,5 +63,18 @@ fn load_with_filter<'a>(
         info.gcodes
             .retain(|item| item.kind != CustomGCodeType::Custom);
     }
+    Ok(Some(info))
+}
+
+fn load_with_filter<'a>(
+    context: SlicerContext<'a>,
+    path: Option<&Path>,
+    output: &Path,
+    plate_index: i32,
+    skip_custom: bool,
+) -> Result<SlicerContext<'a>, CliFailure> {
+    let Some(info) = read(path, output, skip_custom)? else {
+        return Ok(context);
+    };
     Ok(context.with_custom_gcodes(plate_index, info))
 }
