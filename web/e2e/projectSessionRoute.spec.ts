@@ -5,8 +5,8 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { normalize } from "./orcaGcode";
-import { platerExport, probedTowers, withoutCliGroups } from "./platerExport";
-import { orcaPlateReference, runOrcaPlate, withGuiConfig } from "./platerOracle";
+import { platerExport, withoutCliGroups } from "./platerExport";
+import { orcaPlateReference, probedTowers, runOrcaPlate, withGuiConfig } from "./platerOracle";
 import { exportGcode } from "./presetSliceHelpers";
 import { nativeSelection, presetSelectProbe, PROJECT_CONFIG } from "./presetSelectOracle";
 
