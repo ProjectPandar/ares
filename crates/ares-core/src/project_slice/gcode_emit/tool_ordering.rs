@@ -253,14 +253,13 @@ pub(super) fn build(
     support: &[Vec<InstalledSupportLayer>],
     scope: OrderingScope,
 ) -> Result<ToolOrdering, crate::SliceError> {
-    let scoped = !matches!(scope, OrderingScope::All);
     let seeded = match scope {
         OrderingScope::Object { seed_extruder, .. }
         | OrderingScope::ObjectPrescan { seed_extruder, .. } => seed_extruder.is_some(),
         OrderingScope::All => false,
     };
     let collected = collect_layers(traversal, objects, support, &[], scope)?;
-    finish_layers(traversal, collected, (scoped, seeded), None)
+    finish_layers(traversal, collected, seeded, None)
 }
 
 fn collect_layers(

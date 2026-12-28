@@ -92,13 +92,16 @@ impl PreparationContext {
         self
     }
 
-    pub(crate) fn current(settings: &ProjectSettings, raw: &ProjectSettingsRaw) -> Self {
+    pub(crate) fn current(
+        settings: &ProjectSettings,
+        raw: &ProjectSettingsRaw,
+    ) -> Result<Self, SliceError> {
         let count = settings.project.print.nozzle_diameter.0.len();
         let types = nozzle_types::current_volume_types(raw, count)
             .unwrap_or_else(|_| vec![NozzleVolumeType::Standard; count]);
         let mut context = Self::new(count, types, &ConfigOverrides::default());
         context.loaded_support = super::preparation::loaded_support(raw);
-        context
+        Ok(context)
     }
 
     fn new(count: usize, mut types: Vec<NozzleVolumeType>, overrides: &ConfigOverrides) -> Self {

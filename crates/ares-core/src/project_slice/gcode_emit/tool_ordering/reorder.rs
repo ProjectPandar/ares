@@ -14,7 +14,6 @@ use crate::{OrcaInt, ProcessToolChangeOrdering, ProjectSettings, SliceError, Wip
 pub(super) fn apply(
     layers: &mut [LayerTools],
     traversal: &PreparedPostClassicTraversal,
-    scoped: bool,
     seeded: bool,
 ) -> Result<(), SliceError> {
     if layers.is_empty() {
@@ -46,7 +45,7 @@ pub(super) fn apply(
         })
         .collect::<Vec<_>>();
     let matrices = matrices(settings, count, bbl);
-    let custom = custom_sequences(layers, settings, &ranges, scoped, seeded);
+    let custom = custom_sequences(layers, settings, &ranges, seeded);
     groups::reorder(layers, &maps, &matrices, &custom);
     super::mixed::enforce_component_order(layers);
     Ok(())
@@ -103,7 +102,6 @@ pub(super) fn custom_sequences(
     layers: &[LayerTools],
     settings: &ProjectSettings,
     ranges: &[&[OrcaInt]],
-    _scoped: bool,
     seeded: bool,
 ) -> BTreeMap<usize, Vec<usize>> {
     let process = &settings.process.print;

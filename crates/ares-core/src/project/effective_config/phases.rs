@@ -31,7 +31,7 @@ pub(super) fn resolve_bounded_project_config(
     let context = crate::options::flush_matrix::PreparationContext::current(
         project.settings(),
         &project.documents().project_settings_raw,
-    );
+    )?;
     resolve_bounded_project_config_with_preparation(
         project,
         &context,
