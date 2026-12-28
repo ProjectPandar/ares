@@ -23,6 +23,20 @@ pub(in crate::project::domain) struct MeshGeometry {
     raw_vertices: Option<Arc<[[f32; 3]]>>,
 }
 
+fn vertex_bounds(vertices: &[Point3d]) -> Option<([f64; 3], [f64; 3])> {
+    let first = vertices.first()?;
+    let mut min = [first.x, first.y, first.z];
+    let mut max = min;
+    for vertex in &vertices[1..] {
+        let values = [vertex.x, vertex.y, vertex.z];
+        for (axis, value) in values.into_iter().enumerate() {
+            min[axis] = min[axis].min(value);
+            max[axis] = max[axis].max(value);
+        }
+    }
+    Some((min, max))
+}
+
 impl PartialEq for MeshGeometry {
     fn eq(&self, other: &Self) -> bool {
         self.vertices == other.vertices
@@ -117,19 +131,9 @@ impl MeshGeometry {
     /// Local f64 vertex bounds used for exact instance boxes
     /// (`ModelObject::instance_bounding_box`, `Model.cpp:1778-1796`).
     pub(super) fn local_bounds(&self) -> Option<([f64; 3], [f64; 3])> {
-        *self.local_bounds.get_or_init(|| {
-            let mut vertices = self.vertices.iter();
-            let first = vertices.next()?;
-            let mut min = [first.x, first.y, first.z];
-            let mut max = min;
-            for vertex in vertices {
-                for (axis, value) in [vertex.x, vertex.y, vertex.z].into_iter().enumerate() {
-                    min[axis] = min[axis].min(value);
-                    max[axis] = max[axis].max(value);
-                }
-            }
-            Some((min, max))
-        })
+        *self
+            .local_bounds
+            .get_or_init(|| vertex_bounds(&self.vertices))
     }
 
     /// `TriangleMesh::convex_hull_3d` of the float vertices; none for a flat or non-finite mesh.

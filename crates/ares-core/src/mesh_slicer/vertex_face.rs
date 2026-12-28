@@ -60,31 +60,35 @@ pub(crate) fn opposite_face_neighbors(
     let mut neighbors = vec![[-1i32; 3]; triangles.len()];
     for (face, triangle) in triangles.iter().enumerate() {
         for edge_index in 0..3 {
-            if neighbors[face][edge_index] >= 0 {
-                continue;
-            }
-            let first = triangle[edge_index];
-            let second = triangle[(edge_index + 1) % 3];
-            for &other in index.faces(first) {
-                if other <= face {
-                    continue;
-                }
-                let other_triangle = index.triangles[other];
-                let Some(vertex_index) = other_triangle.iter().position(|&v| v == second) else {
-                    continue;
-                };
-                if first != other_triangle[(vertex_index + 1) % 3]
-                    || neighbors[other][vertex_index] >= 0
-                {
-                    continue;
-                }
-                neighbors[face][edge_index] = other as i32;
-                neighbors[other][vertex_index] = face as i32;
-                break;
+            if neighbors[face][edge_index] < 0 {
+                pair_edge(&index, &mut neighbors, face, *triangle, edge_index);
             }
         }
     }
     neighbors
+}
+
+fn pair_edge(
+    index: &VertexFaceIndex<'_>,
+    neighbors: &mut [[i32; 3]],
+    face: usize,
+    triangle: [u32; 3],
+    edge_index: usize,
+) {
+    let first = triangle[edge_index];
+    let second = triangle[(edge_index + 1) % 3];
+    for &other in index.faces(first).iter().filter(|&&other| other > face) {
+        let other_triangle = index.triangles[other];
+        let Some(vertex_index) = other_triangle.iter().position(|&v| v == second) else {
+            continue;
+        };
+        if first != other_triangle[(vertex_index + 1) % 3] || neighbors[other][vertex_index] >= 0 {
+            continue;
+        }
+        neighbors[face][edge_index] = other as i32;
+        neighbors[other][vertex_index] = face as i32;
+        break;
+    }
 }
 
 /// `its_is_splittable` (`MeshSplitImpl.hpp:203-215`): some face is not reachable
@@ -98,14 +102,16 @@ pub(crate) fn has_second_patch(triangles: &[[u32; 3]], vertex_count: usize) -> b
     let mut stack = vec![0usize];
     visited[0] = true;
     while let Some(face) = stack.pop() {
-        for neighbor in neighbors[face] {
-            if neighbor >= 0 {
-                let neighbor = neighbor as usize;
-                if !visited[neighbor] {
-                    visited[neighbor] = true;
-                    stack.push(neighbor);
-                }
+        for neighbor in neighbors[face]
+            .into_iter()
+            .filter(|&neighbor| neighbor >= 0)
+        {
+            let neighbor = neighbor as usize;
+            if visited[neighbor] {
+                continue;
             }
+            visited[neighbor] = true;
+            stack.push(neighbor);
         }
     }
     visited.contains(&false)
