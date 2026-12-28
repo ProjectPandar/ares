@@ -95,7 +95,7 @@ pub(super) fn restore_duplicate_names(
         .iter()
         .map(|(placeholder, actual)| (placeholder.as_bytes(), actual.as_bytes()))
         .collect();
-    let archive =
+    let mut archive =
         ZipArchive::new(Cursor::new(&*bytes)).map_err(|error| invalid(error.to_string()))?;
     let mut edits = Vec::new();
     for index in 0..archive.len() {
