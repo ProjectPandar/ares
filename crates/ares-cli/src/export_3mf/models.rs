@@ -37,21 +37,33 @@ pub(super) fn run_single_amf_sliced(
         ));
     }
     technology?;
-    repetitions::admit(args, version_report)?;
     if args.uptodate {
         args.diagnostics
             .variant_misses(None, (presets.settings, presets.loaded_sources));
     }
-    let model = if filename.to_ascii_lowercase().ends_with(".drc") {
+    let (model, use_inches) = if filename.to_ascii_lowercase().ends_with(".drc") {
         match ares_core::CliModel::drc(bytes, filename) {
-            Ok(model) => model,
+            Ok(model) => (model, false),
             Err(error) => return Ok(Err(error)),
         }
     } else {
         match ares_core::CliModel::amf(bytes, filename) {
-            Ok((model, _)) => model,
+            Ok((model, use_inches)) => (model, use_inches),
             Err(error) => return Ok(Err(error)),
         }
+    };
+    repetitions::admit_model(
+        args,
+        version_report,
+        use_inches && args.selection == Some(1),
+    )?;
+    let active_repetitions = repetitions::active(args.repetitions);
+    let placement = if use_inches && active_repetitions {
+        ares_core::Placement::Arrange
+    } else if use_inches && !args.arrange.forced() {
+        ares_core::Placement::None
+    } else {
+        placement
     };
     export_sliced_models(
         (filename, vec![model], 1),
@@ -105,7 +117,6 @@ pub(super) fn run_mixed_sliced(
         ));
     }
     technology?;
-    repetitions::admit(args, version_report)?;
     if args.uptodate {
         args.diagnostics
             .variant_misses(None, (presets.settings, presets.loaded_sources));
@@ -183,6 +194,8 @@ pub(super) fn run_mixed_sliced(
         };
         cli_models.push(model);
     }
+    let bbl_like = matches!(cli_models.last(), Some(CliModel::Amf(_, _, _, true)));
+    repetitions::admit_model(args, version_report, bbl_like && args.selection == Some(1))?;
     let result = export_sliced_models(
         (inputs[0].1, cli_models, inputs.len()),
         (presets, overrides),
@@ -255,6 +268,7 @@ pub(super) fn export_sliced_models(
     let context = crate::progress_pipe::with_callback(
         stl_context(&args.arrange, slice_options, &gate, custom_gcodes)
             .with_enable_timelapse(args.enable_timelapse)
+            .with_cli_repetitions(args.repetitions.unwrap_or(1))
             .with_cli_saved_transforms(args.saved_transform.ordered())
             .with_cli_ensure_on_bed(args.ensure_on_bed == Some(true))
             .with_cli_slicedata_fallback(&log_slicedata)

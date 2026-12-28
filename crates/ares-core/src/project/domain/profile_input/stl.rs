@@ -18,8 +18,13 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
-        let (settings, raw, preparation) =
-            super::stl_settings::compose(profile, overrides, self.documents().cli_bbl_3mf)?;
+        let seed_bbl_defaults = self.documents().cli_bbl_3mf || self.documents().amf_inches_seen;
+        let (settings, raw, preparation) = super::stl_settings::compose(
+            profile,
+            overrides,
+            self.documents().cli_bbl_3mf,
+            seed_bbl_defaults,
+        )?;
         let mut project = self.copy_stl_model();
         project.settings = settings;
         project.documents.project_settings_raw = raw;
@@ -45,7 +50,8 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
-        let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides, false)?;
+        let (settings, raw, preparation) =
+            super::stl_settings::compose(profile, overrides, false, false)?;
         let imported = crate::ImportedStl::read(input, filename).map_err(SliceError::model_read)?;
         Ok((
             Self::from_imported_stl(imported, settings, raw),
@@ -58,7 +64,8 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
-        let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides, false)?;
+        let (settings, raw, preparation) =
+            super::stl_settings::compose(profile, overrides, false, false)?;
         Ok((
             Self::from_imported_stl(imported.clone(), settings, raw),
             preparation,
@@ -94,7 +101,8 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
-        let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides, false)?;
+        let (settings, raw, preparation) =
+            super::stl_settings::compose(profile, overrides, false, false)?;
         Ok((
             Self::from_model_part(
                 volume.clone(),
@@ -168,6 +176,7 @@ impl Project {
                 has_painted_layer_height_profile: false,
                 bbl_family_3mf: false,
                 cli_bbl_3mf: false,
+                amf_inches_seen: false,
                 preset_file_version: None,
                 model_metadata: Default::default(),
                 preset_selection: None,

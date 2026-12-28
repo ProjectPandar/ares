@@ -83,7 +83,7 @@ pub(super) fn unsliced_stl_settings(
     overrides: &crate::ConfigOverrides,
 ) -> Result<ProjectSettingsRaw, SliceError> {
     let mut raw = project.cli_global_settings_raw();
-    if project.documents().cli_bbl_3mf {
+    if project.documents().cli_bbl_3mf || project.documents().amf_inches_seen {
         crate::project::load::initialize_bbl_family_defaults(&mut raw);
     }
     let count = project.cli_filament_count();

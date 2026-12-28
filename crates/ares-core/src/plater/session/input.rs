@@ -27,7 +27,7 @@ impl PlaterSession {
         } else {
             match &self.input {
                 SessionInput::Bytes(bytes) => crate::project_slice::ProjectInput::Bytes(bytes),
-                SessionInput::Model(model) => crate::project_slice::ProjectInput::Model(model),
+                SessionInput::Model(model) => crate::project_slice::ProjectInput::Model(model, 1),
             }
         }
     }

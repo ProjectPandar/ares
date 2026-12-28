@@ -5,7 +5,7 @@ pub(super) fn should_fit_tower(
     placement: Option<crate::profiles::Placement>,
 ) -> bool {
     let direct_geometry = match &source.input {
-        ProjectInput::ImportedStl(_) | ProjectInput::ImportedObj(_) | ProjectInput::Model(_) => {
+        ProjectInput::ImportedStl(_) | ProjectInput::ImportedObj(_) | ProjectInput::Model(..) => {
             true
         }
         ProjectInput::Bytes(bytes) => {

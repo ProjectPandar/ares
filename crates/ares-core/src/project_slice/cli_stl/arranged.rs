@@ -35,7 +35,7 @@ pub fn arranged_instance_placements(
             Some(&model.documents().project_settings_raw),
         )
     } else {
-        (ProjectInput::Model(&model), None)
+        (ProjectInput::Model(&model, 1), None)
     };
     with_load_settings_source((input, &[], embedded_raw), request, None, true, |source| {
         let mut source = ProjectSource {
