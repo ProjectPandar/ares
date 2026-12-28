@@ -46,6 +46,8 @@ mod type1_change_travel_start;
 mod type1_empty_change_travel;
 #[path = "type1_fast_purge_multiplier.rs"]
 mod type1_fast_purge_multiplier;
+#[path = "type2_no_ramming_unretract.rs"]
+mod type2_no_ramming_unretract;
 #[path = "type2_single_tool_priming_wipe.rs"]
 mod type2_single_tool_priming_wipe;
 #[path = "type2_tower_approach_feedrate.rs"]
