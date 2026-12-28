@@ -29,6 +29,7 @@ pub(crate) fn reject_export_stdout_conflicts(
 
 pub(crate) struct SavedExport<'a> {
     pub input: &'a Path,
+    pub selection: i32,
     /// Another input follows, so the run's BBL flag is off (`OrcaSlicer.cpp:1740`).
     pub followed: bool,
     pub report: &'a Path,
@@ -52,6 +53,7 @@ pub(crate) fn saved_export<'a>(
 ) -> SavedExport<'a> {
     SavedExport {
         input: &args.inputs[0],
+        selection: args.selection.unwrap_or(0),
         followed: args.inputs.len() > 1,
         report,
         allow_newer_file: args.allow_newer_file,

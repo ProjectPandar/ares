@@ -50,6 +50,7 @@ pub(crate) fn refresh_saved_project(
     };
     let request = SavedExport {
         input: Path::new(""),
+        selection: 0,
         followed: !project.is_cli_bbl_3mf(),
         report: args.report,
         allow_newer_file: false,

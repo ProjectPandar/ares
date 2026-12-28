@@ -20,7 +20,7 @@ pub(super) fn export(
     files: &[(Arc<Vec<u8>>, &str)],
     models: Vec<Option<CliModel>>,
     input_path: &str,
-    (admission, report): (&mut Admission, &Path),
+    (admission, report, downward_machines): (&mut Admission, &Path, &mut Vec<String>),
 ) -> Result<Result<Vec<ares_core::StlExport>, ares_core::SliceError>, CliFailure> {
     let failed = |error| {
         slice_error_to_failure(
@@ -72,6 +72,13 @@ pub(super) fn export(
             overrides: &args.overrides,
         },
     };
+    let identity = project.saved_printer_identity();
+    let actions = args.actions;
+    let targets = crate::downward::load(actions, report, (identity.as_ref(), None), args.warnings)?;
+    *downward_machines = project
+        .project()
+        .map(|saved| saved.check_downward(0, &targets))
+        .unwrap_or_default();
     let upward = crate::compatible_machine::project_upward(&project, refresh.as_ref())?;
     let catalog = if loaded.is_none() && refresh.is_none() {
         let source = project.upward_source().map_err(failed)?;

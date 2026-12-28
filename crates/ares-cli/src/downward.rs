@@ -14,35 +14,16 @@ pub(super) fn load(
     args: &ProjectActionArgs,
     output: &Path,
     (identity, resources_dir): (Option<&SavedPrinterIdentity>, Option<&Path>),
-) -> Result<Vec<DownwardMachine>, CliFailure> {
-    load_inner(args, output, (identity, resources_dir), None)
-}
-
-pub(super) fn load_with_warnings(
-    args: &ProjectActionArgs,
-    output: &Path,
-    (identity, resources_dir): (Option<&SavedPrinterIdentity>, Option<&Path>),
-    warnings: Option<&mut crate::PositionalWarnings>,
-) -> Result<Vec<DownwardMachine>, CliFailure> {
-    load_inner(args, output, (identity, resources_dir), warnings)
-}
-
-fn load_inner(
-    args: &ProjectActionArgs,
-    output: &Path,
-    (identity, resources_dir): (Option<&SavedPrinterIdentity>, Option<&Path>),
-    warnings: Option<&mut crate::PositionalWarnings>,
+    warnings: &mut crate::PositionalWarnings,
 ) -> Result<Vec<DownwardMachine>, CliFailure> {
     if !args.downward_check {
         return Ok(Vec::new());
     }
-    let explicit: Vec<&str> = args
+    let explicit: Vec<String> = args
         .downward_settings
         .as_deref()
-        .unwrap_or_default()
-        .split(';')
-        .filter(|path| !path.is_empty())
-        .collect();
+        .map(crate::split_native_list)
+        .unwrap_or_default();
     if explicit.is_empty() {
         let Some(identity) = identity else {
             return Ok(Vec::new());
@@ -60,8 +41,9 @@ fn load_inner(
 pub(super) fn reject_stl_targets(
     args: &ProjectActionArgs,
     output: &Path,
+    warnings: &mut crate::PositionalWarnings,
 ) -> Result<(), CliFailure> {
-    let targets = load(args, output, (None, None))?;
+    let targets = load(args, output, (None, None), warnings)?;
     if !targets.is_empty() {
         return Err(CliFailure::Legacy(Box::new(
             ares_core::SliceError::DownwardCheckRequiresSavedPlates,
@@ -75,9 +57,9 @@ pub(super) fn load_with_upward(
     output: &Path,
     (identity, resources_dir): (Option<&SavedPrinterIdentity>, Option<&Path>),
     (source, input): (Option<&UpwardMachineSource>, UpwardMachineInput<'_>),
-    warnings: Option<&mut crate::PositionalWarnings>,
+    warnings: &mut crate::PositionalWarnings,
 ) -> Result<Vec<DownwardMachine>, CliFailure> {
-    match load_with_warnings(args, output, (identity, resources_dir), warnings) {
+    match load(args, output, (identity, resources_dir), warnings) {
         Ok(targets) => Ok(targets),
         Err(failure) => {
             let Some(source) = source else {
@@ -138,12 +120,14 @@ pub(super) fn report(
     plate: &ares_core::SlicedPlate,
     upward: &[String],
     identity: Option<&SavedPrinterIdentity>,
+    warnings: &mut crate::PositionalWarnings,
 ) -> Result<Vec<String>, CliFailure> {
     crate::failure::slicing::check(args, plate, upward)?;
     let machines = load(
         &args.project_actions,
         args.output(),
         (identity, args.resources_dir.as_deref()),
+        warnings,
     )
     .map_err(|error| error.with_upward_report(upward.to_vec()))?;
     if machines.is_empty() {
@@ -161,7 +145,7 @@ pub(super) fn report(
 fn load_files(
     paths: &[PathBuf],
     output: &Path,
-    mut warnings: Option<&mut crate::PositionalWarnings>,
+    warnings: &mut crate::PositionalWarnings,
 ) -> Result<Vec<DownwardMachine>, CliFailure> {
     let mut machines = Vec::with_capacity(paths.len());
     for path in paths {
@@ -177,17 +161,19 @@ fn load_files(
         let sanitized = ares_core::sanitize_preset_document(&record.json)
             .map_err(|_| CliFailure::downward_config(output))?;
         if !sanitized.substitutions.is_empty() {
-            if let Some(warnings) = warnings.as_deref_mut() {
-                warnings.record_action_preset(&record.label, output, &sanitized.substitutions);
-            }
-            record.json = sanitized.json;
+            warnings.record_action_preset(&record.label, output, &sanitized.substitutions);
         }
+        record.json = sanitized.json;
         let file = record.as_load_settings_file();
         let sources =
             crate::preset_sources::load(None, std::iter::once(file)).map_err(|error| {
                 match error.downcast::<ares_core::SliceError>() {
                     Ok(error) => downward_slice_failure(*error, output),
-                    Err(_) => CliFailure::downward_config(output),
+                    Err(error) => CliFailure::config_file_error(
+                        #[cfg(target_os = "linux")]
+                        output,
+                        format!("{error}\n"),
+                    ),
                 }
             })?;
         match ares_core::load_downward_machine(&file, Some(&sources)) {
@@ -202,20 +188,63 @@ fn load_files(
 }
 
 fn downward_slice_failure(error: ares_core::SliceError, output: &Path) -> CliFailure {
-    let failure = match &error {
+    match &error {
         ares_core::SliceError::PresetAdmission(_)
-        | ares_core::SliceError::UnsupportedPresetSource { .. } => error,
-        ares_core::SliceError::InvalidPresetFile(ares_core::PresetFileFailure::Message(
-            message,
-        )) if message.starts_with("operator():") => ares_core::SliceError::InvalidPresetFile(
-            ares_core::PresetFileFailure::NoNewline(message.clone()),
+        | ares_core::SliceError::UnsupportedPresetSource { .. }
+        | ares_core::SliceError::InvalidPresetFile(_) => crate::failure::slice_error_to_failure(
+            error,
+            output,
+            #[cfg(target_os = "linux")]
+            0,
         ),
-        _ => return CliFailure::downward_config(output),
+        _ => CliFailure::downward_config(output),
+    }
+}
+
+/// Standalone `--downward-check` action (`OrcaSlicer.cpp:1469`): loads the
+/// project admission and downward settings, then writes the action result
+/// with both compatibility lists without slicing.
+pub(super) fn check_standalone(
+    direct: &crate::args::DirectSliceArgs,
+    output: &Path,
+    admission: &mut crate::first_3mf::Admission,
+    warnings: &mut crate::PositionalWarnings,
+) -> Result<(), CliFailure> {
+    let three_mf = direct
+        .inputs
+        .first()
+        .is_some_and(|input| crate::input_extension(input).as_deref() == Some("3mf"));
+    let (upward, downward) = if three_mf {
+        let upward = crate::compatible_machine::admitted_upward(admission)?;
+        let identity = admission
+            .project()
+            .and_then(|project| project.saved_printer_identity());
+        let targets = load(
+            &direct.project_actions,
+            output,
+            (identity.as_ref(), None),
+            warnings,
+        )
+        .map_err(|failure| failure.with_upward_report(upward.clone()))?;
+        let downward = admission
+            .project()
+            .and_then(|project| project.project())
+            .map(|project| project.check_downward(direct.selection.unwrap_or(0), &targets))
+            .unwrap_or_default();
+        (upward, downward)
+    } else {
+        reject_stl_targets(&direct.project_actions, output, warnings)?;
+        (Vec::new(), Vec::new())
     };
-    crate::failure::slice_error_to_failure(
-        failure,
+    #[cfg(target_os = "linux")]
+    crate::result_json::write_action_result_with_downward(
         output,
-        #[cfg(target_os = "linux")]
-        0,
-    )
+        (0, "Success."),
+        (0, direct.strict_enabled()),
+        (&upward, &downward),
+        &warnings.take(),
+    );
+    #[cfg(not(target_os = "linux"))]
+    let _ = (upward, downward);
+    Ok(())
 }

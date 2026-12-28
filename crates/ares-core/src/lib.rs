@@ -106,9 +106,9 @@ pub use options::{
 };
 pub use options::{
     cli_scalar_uses_legacy, cxx_stof, decode_config_value, decode_config_value_by_key,
-    decode_float_or_percent_vector, decode_numeric_vector, encode_config_value,
-    encode_config_value_by_key, normalize_cli_scalar_operand, scalar_float_prefix,
-    scalar_int_prefix,
+    decode_float_or_percent_vector, decode_numeric_vector, decode_string_vector,
+    encode_config_value, encode_config_value_by_key, normalize_cli_scalar_operand,
+    scalar_float_prefix, scalar_int_prefix,
 };
 pub use plater::{
     ArrangeScope, ArrangeSettings, Clipboard, CoordinateType, CutConnectorEntry, CutDowel,

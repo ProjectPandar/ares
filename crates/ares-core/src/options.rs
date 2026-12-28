@@ -80,7 +80,9 @@ pub use decode::{
 };
 use defaults::*;
 pub use encode::{encode_config_value, encode_config_value_by_key};
-pub use model_config_deserialize::wire::{decode_float_or_percent_vector, decode_numeric_vector};
+pub use model_config_deserialize::wire::{
+    decode_float_or_percent_vector, decode_numeric_vector, decode_string_vector,
+};
 
 pub(crate) use infill::ExtraSolidInfills;
 pub(crate) use legacy::handle_legacy;

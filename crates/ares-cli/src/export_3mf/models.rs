@@ -20,11 +20,12 @@ pub(super) fn run_single_amf_sliced(
     (bytes, filename): (&[u8], &str),
     (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
     (placement, orient, technology): (ares_core::Placement, bool, Result<(), CliFailure>),
-    (sliced_plate, completed, pipe, version_report): (
+    (sliced_plate, completed, pipe, version_report, warnings): (
         &mut SlicedPlate,
         &mut Vec<(u32, SlicedPlate)>,
         &crate::progress_pipe::ProgressPipe,
         &Path,
+        &mut crate::PositionalWarnings,
     ),
 ) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
     let resources = crate::installed_resources::resolve(None)?;
@@ -57,7 +58,7 @@ pub(super) fn run_single_amf_sliced(
         (filename, vec![model], 1),
         (presets, overrides),
         (args, placement, orient),
-        (sliced_plate, completed, pipe, version_report),
+        (sliced_plate, completed, pipe, version_report, warnings),
         (None, catalog.as_ref()),
     )
 }
@@ -73,6 +74,7 @@ pub(super) struct SliceOutputs<'a> {
     pub upward_report: &'a mut Vec<String>,
     pub pipe: &'a crate::progress_pipe::ProgressPipe,
     pub version_report: &'a Path,
+    pub warnings: &'a mut crate::PositionalWarnings,
 }
 
 pub(super) fn run_mixed_sliced(
@@ -94,6 +96,7 @@ pub(super) fn run_mixed_sliced(
         upward_report,
         pipe,
         version_report,
+        warnings,
     } = outputs;
     let resources = crate::installed_resources::resolve(None)?;
     let catalog = crate::project_presets::sliced_export_catalog(&resources, None, None)?;
@@ -187,7 +190,7 @@ pub(super) fn run_mixed_sliced(
         (inputs[0].1, cli_models, inputs.len()),
         (presets, overrides),
         (args, placement, orient),
-        (sliced_plate, completed, pipe, version_report),
+        (sliced_plate, completed, pipe, version_report, warnings),
         (system_catalog.as_ref(), catalog.as_ref()),
     )?;
     if upward_report.is_empty() && !sliced_plate.upward_machines.is_empty() {
@@ -200,11 +203,12 @@ pub(super) fn export_sliced_models(
     (filename, models, input_count): (&str, Vec<CliModel>, usize),
     (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
     (args, placement, orient): (&mut DirectSliceArgs, ares_core::Placement, bool),
-    (sliced_plate, completed, pipe, version_report): (
+    (sliced_plate, completed, pipe, version_report, warnings): (
         &mut SlicedPlate,
         &mut Vec<(u32, SlicedPlate)>,
         &crate::progress_pipe::ProgressPipe,
         &Path,
+        &mut crate::PositionalWarnings,
     ),
     (system_catalog, catalog): (
         Option<&ares_core::PresetCatalogHandle>,
@@ -243,7 +247,7 @@ pub(super) fn export_sliced_models(
         slice_options.report,
         slice_options.actions.skip_modified_gcodes,
     )?;
-    crate::downward::reject_stl_targets(slice_options.actions, slice_options.report)?;
+    crate::downward::reject_stl_targets(slice_options.actions, slice_options.report, warnings)?;
     let log = std::cell::RefCell::new(&mut args.diagnostics);
     let fallbacks = std::cell::RefCell::new(Vec::new());
     let log_slicedata = |event| fallbacks.borrow_mut().push(event);

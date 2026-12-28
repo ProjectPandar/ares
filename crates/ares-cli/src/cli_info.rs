@@ -63,7 +63,7 @@ fn info_text(
     warnings: &mut crate::PositionalWarnings,
     admission: &mut crate::first_3mf::Admission,
     orient: ares_core::OrientationDiagnostic<'_>,
-) -> Result<(String, Vec<String>), CliFailure> {
+) -> Result<(String, Vec<String>, Vec<String>), CliFailure> {
     args.diagnostics.startup_version();
     let output = args.outputdir.clone().unwrap_or_default();
     let report = output.join("result.json");
@@ -78,7 +78,7 @@ fn info_text(
         let text = oriented_text(args, orient)?;
         crate::failure::technology_without_presets(args, &report)?;
         crate::direct_stl::repetitions::admit(args, &report)?;
-        return Ok((text, initial_upward));
+        return Ok((text, initial_upward, Vec::new()));
     }
     let with_initial = |failure: CliFailure| failure.with_upward_report(initial_upward.clone());
     let presets =
@@ -95,6 +95,21 @@ fn info_text(
             0,
         ));
     }
+    let saved_identity = admission
+        .project()
+        .and_then(|project| project.saved_printer_identity());
+    let targets = crate::downward::load(
+        &args.project_actions,
+        &report,
+        (saved_identity.as_ref(), None),
+        warnings,
+    )
+    .map_err(with_initial)?;
+    let downward_machines = admission
+        .project()
+        .and_then(|project| project.project())
+        .map(|project| project.check_downward(args.selection.unwrap_or(0), &targets))
+        .unwrap_or_default();
     let (mut models, upward_report) = if admission
         .project()
         .is_some_and(|project| !project.is_plain_3mf())
@@ -224,7 +239,7 @@ fn info_text(
         let text = merged_info_text(&project, single_source, &report)?;
         crate::failure::technology_without_presets(args, &report)?;
         crate::direct_stl::repetitions::admit(args, &report)?;
-        return Ok((text, upward_report));
+        return Ok((text, upward_report, downward_machines));
     }
     let filenames: Vec<String> = args
         .inputs
@@ -262,7 +277,7 @@ fn info_text(
     crate::failure::technology_without_presets(args, &report)?;
     crate::direct_stl::repetitions::admit(args, &report)?;
     let text = arranged_text(args, &output, presets.as_ref(), (models, infos))?;
-    Ok((text, upward_report))
+    Ok((text, upward_report, downward_machines))
 }
 
 fn merged_info_text(
@@ -368,8 +383,9 @@ pub(super) fn print_info_only(
     args: &mut DirectSliceArgs,
     warnings: &mut crate::PositionalWarnings,
     admission: &mut crate::first_3mf::Admission,
-) -> Result<Vec<String>, CliFailure> {
-    let (text, upward) = info_text(args, warnings, admission, &crate::orientation::print)?;
+) -> Result<(Vec<String>, Vec<String>), CliFailure> {
+    let (text, upward, downward) =
+        info_text(args, warnings, admission, &crate::orientation::print)?;
     print_text(&text)?;
-    Ok(upward)
+    Ok((upward, downward))
 }

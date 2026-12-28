@@ -77,6 +77,7 @@ fn conflict_failure(
     args: &mut DirectSliceArgs,
     admission: &Admission,
     outcome: Option<&SliceOutcome>,
+    warnings: &mut PositionalWarnings,
 ) -> CliFailure {
     if let Some(outcome) = outcome {
         CliFailure::slicedata_conflict_after_slice(
@@ -87,7 +88,7 @@ fn conflict_failure(
     } else {
         let report = report_path(args);
         let (upward, downward) = if is_saved_3mf(args) {
-            preflight::saved_conflict_reports(args, admission, &report)
+            preflight::saved_conflict_reports(args, admission, &report, warnings)
         } else {
             (Vec::new(), Vec::new())
         };
@@ -97,15 +98,20 @@ fn conflict_failure(
     }
 }
 
-fn write_success(args: &DirectSliceArgs, upward: &[String], warnings: &mut PositionalWarnings) {
+fn write_success(
+    args: &DirectSliceArgs,
+    upward: &[String],
+    downward: &[String],
+    warnings: &mut PositionalWarnings,
+) {
     #[cfg(not(target_os = "linux"))]
-    let _ = (args, upward, warnings);
+    let _ = (args, upward, downward, warnings);
     #[cfg(target_os = "linux")]
-    crate::result_json::write_action_result(
+    crate::result_json::write_action_result_with_downward(
         &report_path(args),
         (0, "Success."),
         (0, args.strict_enabled()),
-        upward,
+        (upward, downward),
         &warnings.take(),
     );
 }
@@ -229,6 +235,15 @@ async fn run_actions(
         }
         return Err(failure.with_stderr(String::new()));
     }
+    let actions: Vec<Action> = direct.actions.ordered().collect();
+    if actions.is_empty() && direct.project_actions.downward_check {
+        return crate::downward::check_standalone(
+            &direct,
+            &report_path(&direct),
+            admission,
+            warnings,
+        );
+    }
     if direct.strict_only_route() {
         return crate::strict_only::run(&mut direct, admission);
     }
@@ -238,7 +253,6 @@ async fn run_actions(
     if direct.inspect_paint.is_some() {
         return crate::paint_inspect::run(direct, admission);
     }
-    let actions: Vec<Action> = direct.actions.ordered().collect();
     let defer_slice_to_export_3mf = !direct.assemble
         && actions.contains(&Action::Export3mf)
         && !(actions.contains(&Action::ExportSlicedata)
@@ -250,16 +264,21 @@ async fn run_actions(
     let mut report_written = false;
     let mut export_3mf = false;
     let mut upward = Vec::new();
+    let mut downward = Vec::new();
     let mut load_seen = false;
     let mut export_seen = false;
     for action in actions {
         match action {
             Action::Help => crate::args::print_help(),
             Action::Info => {
-                let report = crate::cli_info::print_info_only(&mut direct, warnings, admission)?;
+                let (report, downward_report) =
+                    crate::cli_info::print_info_only(&mut direct, warnings, admission)?;
                 crate::orientation::seal();
                 if upward.is_empty() {
                     upward = report;
+                }
+                if downward.is_empty() {
+                    downward = downward_report;
                 }
             }
             Action::ExportSettings => {
@@ -279,6 +298,7 @@ async fn run_actions(
                         &mut direct,
                         admission,
                         last_slice.as_ref(),
+                        warnings,
                     ));
                 }
                 export_seen = true;
@@ -289,6 +309,7 @@ async fn run_actions(
                         &mut direct,
                         admission,
                         last_slice.as_ref(),
+                        warnings,
                     ));
                 }
                 load_seen = true;
@@ -318,7 +339,7 @@ async fn run_actions(
         report_written = true;
     }
     if !report_written {
-        write_success(&direct, &upward, warnings);
+        write_success(&direct, &upward, &downward, warnings);
     }
     Ok(())
 }
@@ -330,7 +351,11 @@ pub(super) async fn run(
 ) -> Result<(), CliFailure> {
     preflight::export_settings_stdout(&direct)?;
     let actions: Vec<Action> = direct.actions.ordered().collect();
-    if actions.is_empty() && !direct.assemble && direct.load_assemble_list.is_none() {
+    if actions.is_empty()
+        && !direct.assemble
+        && direct.load_assemble_list.is_none()
+        && !direct.project_actions.downward_check
+    {
         eprintln!("Neither DISPLAY nor WAYLAND_DISPLAY set, GUI mode not available.\n");
         crate::args::print_help();
         std::process::exit(1);

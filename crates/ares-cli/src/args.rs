@@ -59,6 +59,18 @@ pub(crate) fn parse() -> Cli {
     let actions = ActionOrder::from_argv(&command, &argv);
     let matches = command_matches(command);
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
+    for values in [
+        &mut cli.direct.load_settings,
+        &mut cli.direct.load_filaments,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        *values = values
+            .iter()
+            .flat_map(|value| crate::split_native_list(value))
+            .collect();
+    }
     cli.direct.actions = actions;
     // OrcaSlicer.cpp:8216-8217: resolve positional inputs in the invocation cwd
     // before actions, loading, or diagnostics inspect their paths.
@@ -290,9 +302,9 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = native_bool)]
     pub(crate) repair: Option<bool>,
     // Config.cpp:1864–1894 appends the decoded list from each occurrence.
-    #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';', allow_hyphen_values = true)]
+    #[arg(long, action = clap::ArgAction::Append, allow_hyphen_values = true)]
     pub(crate) load_settings: Option<Vec<String>>,
-    #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';', allow_hyphen_values = true)]
+    #[arg(long, action = clap::ArgAction::Append, allow_hyphen_values = true)]
     pub(crate) load_filaments: Option<Vec<String>>,
     /// One signed filament slot per STL input. Positive slots are one-based.
     #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]

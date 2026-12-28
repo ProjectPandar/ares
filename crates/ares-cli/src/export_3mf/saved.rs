@@ -29,6 +29,7 @@ pub(super) fn export(
         upward: upward_report,
         downward: downward_report,
         completed,
+        warnings,
     } = reports;
     let mut project = match CliSavedSlicedProject::admit(input, filename, args.allow_newer_file) {
         Ok(project) => project,
@@ -136,7 +137,7 @@ pub(super) fn export(
         version_report,
         (project.saved_printer_identity().as_ref(), None),
         (source.as_ref(), upward_input()),
-        None,
+        warnings,
     )?;
     if selection == 0 {
         repetitions::admit(args, version_report)

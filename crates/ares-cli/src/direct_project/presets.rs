@@ -80,11 +80,11 @@ impl ProjectPresets<'_> {
         warnings: &mut crate::PositionalWarnings,
     ) -> Result<Vec<ares_core::DownwardMachine>, CliFailure> {
         let identity = project.saved_printer_identity();
-        match crate::downward::load_with_warnings(
+        match crate::downward::load(
             &args.project_actions,
             output,
             (identity.as_ref(), None),
-            Some(warnings),
+            warnings,
         ) {
             Ok(targets) => Ok(targets),
             Err(failure) => {

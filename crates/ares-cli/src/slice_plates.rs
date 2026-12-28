@@ -149,7 +149,7 @@ pub(super) fn run(
     let targets = downward::load(
         (&args, &result_path, &admitted),
         (&source, upward_input),
-        Some(warnings),
+        warnings,
     )?;
     let mut completed = Vec::new();
     let mut timer = crate::direct_stl::time_limit::SliceTimer::start(args.time_limit);

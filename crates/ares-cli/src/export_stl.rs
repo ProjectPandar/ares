@@ -58,6 +58,7 @@ pub(super) fn run(
         ExportRequest {
             diagnostics,
             warnings,
+            actions: &args.project_actions,
             inputs: &args.inputs,
             outputdir,
             export_stls: args.export_stls.as_deref(),
@@ -169,13 +170,14 @@ fn export(
     let saved_first = files
         .first()
         .is_some_and(|(bytes, filename)| ares_core::is_saved_project_input(bytes, filename));
+    let mut downward_machines = Vec::new();
     let artifacts = if saved_first {
         saved::export(
             (&mut args, loaded.as_ref()),
             &files,
             models,
             &source_paths[0],
-            (admission, &report_path),
+            (admission, &report_path, &mut downward_machines),
         )?
     } else if args.ensure_on_bed {
         project::export_transformed_inputs(&inputs, &source_paths[0], loaded.as_ref(), &args)
@@ -383,9 +385,8 @@ fn export(
     }
     validate::write_report(
         &report_path,
-        &upward_machines,
-        args.write_report,
-        args.strict_mode,
+        (&upward_machines, &downward_machines),
+        (args.write_report, args.strict_mode),
         args.warnings,
     );
     Ok(())

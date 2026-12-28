@@ -249,7 +249,10 @@ impl Catalog {
             let (fragment, project) = ProfileFragment::from_catalog_values(
                 layer.values(),
                 std::mem::take(&mut defaults),
-                layer.preserve_default_thumbnails,
+                super::super::fragment::CatalogValuesOptions {
+                    preserve_default_thumbnails: layer.preserve_default_thumbnails,
+                    allow_empty_name: self.direct_imports && layer.name.is_empty(),
+                },
                 cli_overlay.as_deref_mut(),
                 &layer.source_label,
             )?;

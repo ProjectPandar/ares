@@ -9,9 +9,10 @@ pub(crate) fn substitutions(input: &[u8]) -> Vec<ares_core::ConfigSubstitution> 
     ares_core::project_config_substitutions(input).unwrap_or_default()
 }
 
-/// Splits one native coStrings CLI value (`"a;b;c"`, `PrintConfig.cpp:10890-10901`).
-pub(crate) fn split_native_list(value: &str) -> Vec<&str> {
-    value.split(';').collect()
+/// Splits one native coStrings CLI value (`Config.cpp:173-242` `unescape_strings_cstyle`).
+pub(crate) fn split_native_list(value: &str) -> Vec<String> {
+    ares_core::decode_string_vector(value)
+        .unwrap_or_else(|_| value.split(';').map(str::to_owned).collect())
 }
 
 pub(crate) fn check_positional_project_version(

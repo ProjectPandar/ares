@@ -109,11 +109,12 @@ pub(super) async fn export_stl(
         bool,
         bool,
     ),
-    (sliced_plate, completed, gate, log): (
+    (sliced_plate, completed, gate, log, warnings): (
         &mut SlicedPlate,
         &mut Vec<(u32, SlicedPlate)>,
         PlateGate<'_>,
         &mut crate::diagnostics::DiagnosticLog,
+        &mut crate::PositionalWarnings,
     ),
     slice_options: ExportSliceOptions<'_>,
 ) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
@@ -125,7 +126,7 @@ pub(super) async fn export_stl(
         slice_options.report,
         slice_options.actions.skip_modified_gcodes,
     )?;
-    crate::downward::reject_stl_targets(slice_options.actions, slice_options.report)?;
+    crate::downward::reject_stl_targets(slice_options.actions, slice_options.report, warnings)?;
     if repair {
         for model in &mut models {
             if let Err(error) = model.repair_volume() {

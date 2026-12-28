@@ -109,11 +109,11 @@ pub(super) fn write_success_report(
                 .write_with_plate(!unsliced_export, warnings.take());
             }
         } else {
-            crate::result_json::write_action_result(
+            crate::result_json::write_action_result_with_downward(
                 version_report,
                 (0, "Success."),
                 (0, args.strict_enabled()),
-                upward_report,
+                (upward_report, downward_report),
                 &warnings.take(),
             );
         }
@@ -126,11 +126,11 @@ pub(super) fn write_success_report(
             completed,
         );
     } else {
-        crate::result_json::write_action_result(
+        crate::result_json::write_action_result_with_downward(
             version_report,
             (0, "Success."),
             (0, args.strict_enabled()),
-            upward_report,
+            (upward_report, downward_report),
             &warnings.take(),
         );
     }

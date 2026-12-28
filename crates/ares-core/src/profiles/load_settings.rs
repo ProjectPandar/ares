@@ -76,7 +76,27 @@ pub(super) fn parse_file_typed(
     file: &LoadSettingsFile<'_>,
     sources: Option<&LoadedPresetSources>,
 ) -> Result<(String, ProfileDocument, bool), SliceError> {
-    let (document, typed) = match metadata::parse(file.json).map_err(|error| {
+    parse_file_typed_with(file, sources, false)
+}
+
+pub(super) fn parse_file_typed_for_downward(
+    file: &LoadSettingsFile<'_>,
+    sources: Option<&LoadedPresetSources>,
+) -> Result<(String, ProfileDocument, bool), SliceError> {
+    parse_file_typed_with(file, sources, true)
+}
+
+fn parse_file_typed_with(
+    file: &LoadSettingsFile<'_>,
+    sources: Option<&LoadedPresetSources>,
+    allow_missing_name: bool,
+) -> Result<(String, ProfileDocument, bool), SliceError> {
+    let parsed = if allow_missing_name {
+        metadata::parse_for_downward(file.json)
+    } else {
+        metadata::parse(file.json)
+    };
+    let (document, typed) = match parsed.map_err(|error| {
         SliceError::InvalidPresetFile(crate::PresetFileFailure::Message(format!(
             "Loading setting file \"{}\" failed: {error}",
             file.label
@@ -88,6 +108,11 @@ pub(super) fn parse_file_typed(
                 file: file.label.to_owned(),
                 from,
             });
+        }
+        metadata::ParsedPreset::InvalidName => {
+            return Err(SliceError::InvalidPresetFile(
+                crate::PresetFileFailure::NoMessage,
+            ));
         }
     };
     if !typed {
@@ -117,9 +142,12 @@ pub(super) fn parse_file_typed(
                 file.label, document.kind
             )
         };
-        return Err(SliceError::InvalidPresetFile(
-            crate::PresetFileFailure::Message(message),
-        ));
+        let failure = if document.inherits.as_deref().is_none_or(str::is_empty) {
+            crate::PresetFileFailure::NoNewline(message)
+        } else {
+            crate::PresetFileFailure::Message(message)
+        };
+        return Err(SliceError::InvalidPresetFile(failure));
     }
     Ok((document.kind.clone(), document, true))
 }

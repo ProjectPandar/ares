@@ -3,7 +3,7 @@ use ares_core::ConfigOverrides;
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::{CliFailure, SliceArgs, args::DirectSliceArgs, preset_sources::borrow_preset_labels};
+use crate::{CliFailure, SliceArgs, args::DirectSliceArgs};
 
 use super::validate::{ExportRequest, reject_unloadable_inputs};
 
@@ -91,6 +91,7 @@ pub(crate) fn run_direct_with_report(
         ExportRequest {
             diagnostics: &mut args.diagnostics,
             warnings,
+            actions: &args.project_actions,
             inputs: &args.inputs,
             outputdir,
             export_stls: args.export_stls.as_deref(),
@@ -108,14 +109,8 @@ pub(crate) fn run_direct_with_report(
             allow_newer_file: args.allow_newer_file,
             enable_timelapse: args.enable_timelapse,
             skip_modified_gcodes: args.project_actions.skip_modified_gcodes,
-            load_settings: args
-                .load_settings
-                .as_deref()
-                .map(borrow_preset_labels)
-                .unwrap_or_default(),
-            load_filaments: borrow_preset_labels(
-                args.load_filaments.as_deref().unwrap_or_default(),
-            ),
+            load_settings: args.load_settings.clone().unwrap_or_default(),
+            load_filaments: args.load_filaments.clone().unwrap_or_default(),
             uptodate: args.uptodate,
             uptodate_settings: args.uptodate_settings.as_deref(),
             uptodate_filaments: args.uptodate_filaments.as_deref(),
