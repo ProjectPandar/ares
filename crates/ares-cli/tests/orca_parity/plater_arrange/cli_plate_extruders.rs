@@ -241,3 +241,29 @@ fn gui_plater_extruders_keep_inside_plate_filter() {
     // so the partially off-bed filament-2 object is excluded in GUI mode.
     assert_eq!(grouping.used, vec![1]);
 }
+
+#[test]
+fn gui_plate_extruders_include_a_part_feature_filament_like_native() {
+    // `modifier-feature-filament/outer_wall.3mf` sets the modifier part's
+    // `outer_wall_filament_id` to 2; Native prints T1 for that role and the
+    // plate uses filament 2 (`PartPlate.cpp:3086-3107` at v2.5.5).
+    let fixture = repo_root().join("tests/parity/modifier-feature-filament/outer_wall.3mf");
+    let bytes = fs::read(&fixture).unwrap();
+    let session = PlaterSession::load(bytes.clone()).unwrap();
+    let grouping = session.plate_filament_grouping(0).unwrap();
+    assert_eq!(grouping.used, vec![1, 2]);
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let exported = runner
+        .fixture_case("plater/modifier-feature-filament", bytes)
+        .unwrap();
+    let case = runner.slice_selected_plate_case(&exported, 1).unwrap();
+    let gcode = String::from_utf8(case.reference).unwrap();
+    assert!(
+        gcode
+            .lines()
+            .any(|line| line.split_whitespace().next() == Some("T1")),
+        "Native prints the modifier feature filament with T1"
+    );
+}
