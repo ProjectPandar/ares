@@ -34,6 +34,7 @@ pub(super) fn split<'a>(
             *tools.last().unwrap()
         }
     };
+    let collection_usage = collection_usages(layer);
     let mut walls = Vec::new();
     for (island_id, island) in layer.islands.iter_mut().enumerate() {
         let mut wall_regions = std::mem::take(&mut island.perimeter_regions).into_iter();
@@ -51,7 +52,10 @@ pub(super) fn split<'a>(
             let (region, collection) = fills.next().expect("fill retains canonical owner");
             let bucket = override_tool(CollectionId::Infill(collection)).map_or_else(
                 || {
-                    let (role, infill, solid) = entity_kind(&entity);
+                    let (role, infill, solid) = collection_usage
+                        .get(&(region, collection))
+                        .copied()
+                        .expect("every fill entity has a source collection usage");
                     let id = filament(role, infill, solid, region_options(region));
                     (select_tool(id), false)
                 },
@@ -180,15 +184,57 @@ fn filament(role: ExtrusionRole, infill: bool, solid: bool, options: &RegionOpti
     }
 }
 
-fn entity_kind(entity: &IslandPrintEntity) -> (ExtrusionRole, bool, bool) {
-    let role = match entity {
-        IslandPrintEntity::Fill(entity) => fill_role(entity),
-        IslandPrintEntity::FillCollection(collection) => {
-            let usage = fill_collection_usage(collection);
-            return (usage.role, usage.has_infill, usage.has_solid_infill);
+type CollectionUsage = (ExtrusionRole, bool, bool);
+
+/// `region_filament` (`ToolOrdering.cpp:144-158`): a fill collection chooses
+/// one filament, and gap fills take the filament of the surface they fill.
+fn collection_usages(layer: &OrderedExtrusionLayer) -> BTreeMap<(usize, usize), CollectionUsage> {
+    let mut usages = BTreeMap::new();
+    for island in &layer.islands {
+        let mut fills = island.infill_regions.iter().zip(&island.infill_collections);
+        for entity in &island.entities {
+            if matches!(entity, IslandPrintEntity::Perimeter(_)) {
+                continue;
+            }
+            let (&region, &collection) = fills.next().expect("fill retains canonical owner");
+            match entity {
+                IslandPrintEntity::FillCollection(collection_entity) => {
+                    let usage = fill_collection_usage(collection_entity);
+                    usages.insert(
+                        (region, collection),
+                        (usage.role, usage.has_infill, usage.has_solid_infill),
+                    );
+                }
+                IslandPrintEntity::Fill(entity) => {
+                    record_role(&mut usages, (region, collection), fill_role(entity));
+                }
+                IslandPrintEntity::Thin { simplified, .. } => {
+                    record_role(&mut usages, (region, collection), gap_role(simplified));
+                }
+                IslandPrintEntity::Perimeter(_) => {
+                    unreachable!("wall dispatch uses collection roles")
+                }
+            }
         }
-        IslandPrintEntity::Thin { simplified, .. } => gap_role(simplified),
-        IslandPrintEntity::Perimeter(_) => unreachable!("wall dispatch uses collection roles"),
+    }
+    usages
+}
+
+fn record_role(
+    usages: &mut BTreeMap<(usize, usize), CollectionUsage>,
+    key: (usize, usize),
+    next: ExtrusionRole,
+) {
+    let usage = usages
+        .entry(key)
+        .or_insert((ExtrusionRole::None, false, false));
+    usage.1 |= next.is_infill();
+    usage.2 |= next.is_solid_infill();
+    let role = usage.0;
+    usage.0 = match (role, next) {
+        (_, ExtrusionRole::GapFill) => role,
+        (ExtrusionRole::None, _) => next,
+        (current, other) if current == other => current,
+        _ => ExtrusionRole::Mixed,
     };
-    (role, role.is_infill(), role.is_solid_infill())
 }
