@@ -37,6 +37,8 @@ mod cli_info_substitutions;
 mod cli_option_value_errors;
 #[path = "../cli_repetitions_admission.rs"]
 mod cli_repetitions_admission;
+#[path = "../cli_slicedata_adaptive_hooks.rs"]
+mod cli_slicedata_adaptive_hooks;
 #[path = "../cli_slicedata_export.rs"]
 mod cli_slicedata_export;
 #[path = "../cli_slicedata_fill_flow.rs"]
