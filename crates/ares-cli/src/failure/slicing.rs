@@ -5,6 +5,9 @@ use std::path::Path;
 use super::{CliFailure, FamilyFailure};
 use ares_core::{PrintWarning, SliceError, SlicedPlate, SlicingNotificationType, WarningLevel};
 
+mod retention;
+pub(crate) use retention::keeps_slicing_warnings;
+
 impl CliFailure {
     pub(crate) fn with_stl_reports(
         self,
@@ -191,8 +194,7 @@ pub(crate) fn selected_failure(
         return failure;
     }
     #[cfg(target_os = "linux")]
-    let keep_warnings =
-        !matches!(&error, SliceError::EmptyFirstLayers { .. }) && !_report.warnings.is_empty();
+    let keep_warnings = keeps_slicing_warnings(&error) && !_report.warnings.is_empty();
     #[cfg(target_os = "linux")]
     let detail = raw_validation_detail(&error, _no_check);
     #[cfg(target_os = "linux")]
