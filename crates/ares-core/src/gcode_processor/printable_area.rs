@@ -17,6 +17,8 @@ pub(crate) struct PrintableAreaTracker {
     xy_offset: [f64; 2],
     z_offset: f32,
     machine_frame: MachineFrameTransform,
+    belt_printer: bool,
+    max_tag_z: Option<f32>,
 }
 
 struct Group {
@@ -48,6 +50,8 @@ impl PrintableAreaTracker {
             xy_offset,
             z_offset: settings.printer.remaining.z_offset.0 as f32,
             machine_frame: MachineFrameTransform::from_printer(&settings.printer.remaining),
+            belt_printer: settings.printer.remaining.belt_printer.0,
+            max_tag_z: None,
         }
     }
 
@@ -59,21 +63,65 @@ impl PrintableAreaTracker {
         let role = if bbl { " FEATURE: " } else { "TYPE:" };
         if let Some(role) = comment.strip_prefix(role) {
             self.custom = role == "Custom";
-        } else if comment.starts_with(" start printing object") {
+            return;
+        }
+        if comment.starts_with(" start printing object") {
             self.object = comment
                 .split_once(':')
                 .and_then(|(_, v)| v.split_whitespace().next())
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(-1);
-        } else if comment.starts_with(" stop printing object") {
-            self.object = -1;
-        } else if let Some(z) = comment.strip_prefix(" Z_HEIGHT:") {
-            self.print_z = z
-                .split_whitespace()
-                .next()
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(0.0);
+            return;
         }
+        if comment.starts_with(" stop printing object") {
+            self.object = -1;
+            return;
+        }
+        let z = comment.strip_prefix(" Z_HEIGHT:").or_else(|| {
+            self.belt_printer
+                .then_some(comment)
+                .and_then(|c| c.strip_prefix("Z:"))
+        });
+        let Some(z) = z else {
+            return;
+        };
+        let z = z
+            .split_whitespace()
+            .next()
+            .and_then(|v| v.parse::<f32>().ok())
+            .unwrap_or(0.0);
+        self.print_z = z;
+        if self.belt_printer {
+            self.max_tag_z = Some(self.max_tag_z.map_or(z, |max| max.max(z)));
+        }
+    }
+
+    /// Belt per-layer print Z (`m_belt_layer_zs`, `GCodeViewer.cpp:1633-1645`).
+    pub(crate) fn max_tag_z(&self) -> Option<f32> {
+        self.max_tag_z
+    }
+
+    /// Belt ToolpathOutside uses the back-transformed path box against the bed bounding box
+    /// offset by 1 mm (`GCodeViewer.cpp:1681-1688`), not `BuildVolume::all_paths_inside`.
+    pub(crate) fn belt_bounds_inside(&self, settings: &ProjectSettings) -> bool {
+        let printer = &settings.printer.remaining;
+        let plate = polygon(&printer.printable_area.0);
+        let Some(bounds) = BoundingBox::from_polygon(&plate) else {
+            return true;
+        };
+        let offset = Point::new(scale(self.xy_offset[0]), scale(self.xy_offset[1]));
+        let bed = translated(bounds, offset).inflated(scale(1.0));
+        if printer.printable_height.0 > 0.0
+            && self
+                .groups
+                .values()
+                .any(|group| f64::from(group.max_print_z) > printer.printable_height.0 + 1.0)
+        {
+            return false;
+        }
+        self.groups
+            .values()
+            .all(|group| contains(bed, group.bounds))
     }
 
     pub(crate) fn motion(&mut self, delta: [f64; 4], end: [f64; 4], wiping: bool, filament: usize) {

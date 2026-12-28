@@ -25,6 +25,7 @@ mod stop_times;
 mod time;
 mod used_filaments;
 mod virtual_motion;
+use crate::gcode_processor::post_export;
 use crate::options::GCodeFlavor;
 pub(super) use colors::extruder_colors;
 use estimate::Estimate;
@@ -251,7 +252,6 @@ pub(super) fn process_to_sink<'a>(
                 .printable_area
                 .check(&traversal.resolved.views.full)?;
             let area_error = check.error_code;
-            limit_filament_maps = check.limit_filament_maps;
             let mass_error = estimated_stats::exceeds_printed_mass(
                 &print_statistics,
                 &estimate.print_statistics,
@@ -266,14 +266,21 @@ pub(super) fn process_to_sink<'a>(
                     error_code, gcode, traversal,
                 ));
             }
-            gcode_check_result = crate::gcode_processor::GCodeCheckResult {
-                error_code: u32::from(error_code),
-                print_area_error_infos: check.print_area_error_infos,
-                print_height_error_infos: check.print_height_error_infos,
-            };
+            let (check_result, maps) = post_export::check_result(error_code, check);
+            gcode_check_result = check_result;
+            limit_filament_maps = maps;
         }
         let (bytes_written, mut processor_result) = run_pass_two(&pass, config, recorder, sink)?;
         processor_result.limit_filament_maps = limit_filament_maps;
+        if let Some(traversal) = printable_area_check {
+            crate::gcode_processor::post_export::finalize(
+                &processor_result,
+                &traversal.project,
+                &traversal.resolved.views.full,
+                &estimate.printable_area,
+                &mut gcode_check_result,
+            )?;
+        }
         processor_result.gcode_check_result = gcode_check_result;
         (bytes_written, processor_result, estimate, print_statistics)
     };
