@@ -197,6 +197,15 @@ mod sweep_filament_dev_options;
 
 #[path = "runner/command_line_per_plate.rs"]
 mod command_line_per_plate;
+#[cfg(target_os = "linux")]
+#[path = "runner/custom_gcode_missing_attr.rs"]
+mod custom_gcode_missing_attr;
+#[cfg(target_os = "linux")]
+#[path = "runner/manual_plate_maps.rs"]
+mod manual_plate_maps;
+#[cfg(target_os = "linux")]
+#[path = "runner/saved_variant_defaults.rs"]
+mod saved_variant_defaults;
 #[path = "runner/two_loaded_filament_arrange.rs"]
 mod two_loaded_filament_arrange;
 

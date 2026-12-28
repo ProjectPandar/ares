@@ -295,6 +295,17 @@ pub(super) fn open_3mf_failure(
             path,
             detail,
         ),
+        error if CliFailure::custom_gcode_xml_detail(&error).is_some() => {
+            let detail = CliFailure::custom_gcode_xml_detail(&error)
+                .unwrap()
+                .to_owned();
+            CliFailure::invalid_model_input_detail(
+                first,
+                #[cfg(target_os = "linux")]
+                path,
+                detail,
+            )
+        }
         SliceError::FileVersionNotSupported
             if ares_core::saved_project_is_empty(bytes, filename) =>
         {
