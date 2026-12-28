@@ -196,7 +196,8 @@ impl PlaterSession {
             }
         };
         let cli_global = matches!((scope, &origin), (ArrangeScope::All, ArrangeOrigin::Cli));
-        let cli_project = cli_global && saved_project;
+        let cli_project =
+            cli_global && (saved_project || !self.project.cli_used_filaments().is_empty());
         let cli_tower_loop = cli_global;
         let project_settings = self.project.settings();
         let plate_sequence =

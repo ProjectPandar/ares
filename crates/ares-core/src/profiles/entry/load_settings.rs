@@ -12,7 +12,7 @@ use crate::{
 mod assembly;
 mod compose;
 mod source;
-pub use assembly::slice_assembly;
+pub use assembly::{export_assembly_3mf, export_assembly_stls, slice_assembly};
 pub(crate) use compose::compose_project_for_model;
 pub(crate) use source::with_load_settings_source;
 
@@ -96,14 +96,14 @@ pub fn export_stl_settings(
     }
 }
 
-/// Export the effective Orca CLI settings of loaded non-project CLI models
-/// (`OrcaSlicer.cpp:2280-3004,6326-6334`), without slicing.
-pub fn export_cli_models_settings(
-    models: &[crate::CliModel],
+/// Export settings for CLI STL/OBJ/AMF models after placement/composition (`--export-settings`).
+pub fn export_cli_stl_settings(
+    models: Vec<crate::CliModel>,
     filename: &str,
     presets: LoadSettingsRequest<'_>,
+    (placement, orient, arrange): (Placement, bool, (bool, Option<bool>)),
+    transforms: &[crate::CliSavedProjectTransform],
 ) -> Result<Vec<u8>, SliceError> {
-    let project = crate::Project::from_cli_models(models.to_vec());
     let has_presets = !presets.settings.is_empty() || !presets.filaments.is_empty();
     let request = LoadSettingsSliceRequest {
         filename,
@@ -114,16 +114,20 @@ pub fn export_cli_models_settings(
         filaments: presets.filaments,
         plate: None,
         overrides: presets.overrides,
-        placement: Placement::None,
-        orient: false,
+        placement,
+        orient,
         sliced_plate: &mut Default::default(),
     };
+    let project = crate::Project::from_cli_models(models);
     with_load_settings_source(
         (ProjectInput::Model(&project), &[], None),
         request,
         None,
         false,
-        |source| compose::export_stl_settings_project(&source, has_presets),
+        |mut source| {
+            source.transforms = transforms.to_vec();
+            compose::export_cli_stl_settings_project(&source, has_presets, arrange)
+        },
     )
 }
 
@@ -191,9 +195,9 @@ pub(super) fn slice_load_settings_source(
                     bytes: input,
                     arrange: context.cli_arrange,
                     allow_rotations: context.cli_arrange_rotations,
+                    allow_multicolor_oneplate: context.cli_allow_multicolor_oneplate,
                     align_to_y_axis: context.cli_align_to_y_axis,
                     plain_load: true,
-                    transforms: context.cli_saved_transforms(),
                     ensure_on_bed: context.cli_ensure_on_bed,
                     skip_objects: context.cli_skip_objects,
                     repetitions: context.cli_repetitions,
@@ -203,9 +207,9 @@ pub(super) fn slice_load_settings_source(
                     bytes: input,
                     arrange: crate::CliArrangeMode::Force,
                     allow_rotations: context.cli_arrange_rotations,
+                    allow_multicolor_oneplate: context.cli_allow_multicolor_oneplate,
                     align_to_y_axis: context.cli_align_to_y_axis,
                     plain_load: false,
-                    transforms: context.cli_saved_transforms(),
                     ensure_on_bed: context.cli_ensure_on_bed,
                     skip_objects: context.cli_skip_objects,
                     repetitions: context.cli_repetitions,
@@ -226,6 +230,7 @@ pub(super) fn slice_load_settings_source(
                     refresh.with_skip_modified_gcodes(context.skip_modified_gcodes())
                 });
             }
+            source.transforms = context.cli_saved_transforms().to_vec();
             slice_source(
                 ProjectSource { loaded, ..source },
                 metadata,
@@ -265,7 +270,8 @@ pub async fn slice_stl_with_load_settings_for_export(
         request,
         None,
         false,
-        |source| {
+        |mut source| {
+            source.transforms = context.cli_saved_transforms().to_vec();
             slice_source_with_archive(
                 source,
                 metadata,
@@ -298,7 +304,10 @@ pub async fn slice_imported_stl_with_load_settings_processed(
         request,
         None,
         true,
-        |source| slice_source(source, metadata, record_moves, context),
+        |mut source| {
+            source.transforms = context.cli_saved_transforms().to_vec();
+            slice_source(source, metadata, record_moves, context)
+        },
     )
 }
 
@@ -317,6 +326,9 @@ pub async fn slice_obj_with_load_settings_processed(
         request,
         None,
         false,
-        |source| slice_source(source, metadata, record_moves, context),
+        |mut source| {
+            source.transforms = context.cli_saved_transforms().to_vec();
+            slice_source(source, metadata, record_moves, context)
+        },
     )
 }

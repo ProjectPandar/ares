@@ -130,7 +130,7 @@ pub use print::warnings::{
 pub use profiles::entry::load_settings::{
     slice_obj_with_load_settings_processed, slice_stl_with_load_settings_for_export,
 };
-pub use profiles::entry::slice_assembly;
+pub use profiles::entry::{export_assembly_3mf, export_assembly_stls, slice_assembly};
 pub use project::assembly::{Assembly, AssemblyError, AssemblyFile, AssemblyList};
 pub use project::obj::MtlLookup;
 pub use project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
@@ -169,7 +169,7 @@ pub use profiles::{
     PresetInheritanceSource, PresetValues, PrinterModelInfo, ProfileFragment, ProfileGroupMetadata,
     ProfileKind, ProfileRequest, ProfileSelection, ProfileSettings, ProfileSliceRequest,
     SanitizedPresetDocument, SelectablePrinter, SourceIdentity, VendorManifest,
-    cli_printer_technology, compose_profile_fragments, export_cli_models_settings,
+    cli_printer_technology, compose_profile_fragments, export_cli_stl_settings,
     export_stl_settings, filter_compatible_presets, guide_models, merge_profile_fragments,
     parse_bundle_metadata, parse_preset_bundle, preset_inheritance_source, printer_technology_byte,
     profile_placed_project, profile_settings, sanitize_preset_document,
@@ -189,20 +189,24 @@ pub use profiles::{
 };
 pub use project::is_bbl_family_3mf_input;
 pub use project::{
-    AmfLoadError, CliModel, CliSavedSlicedProject, CliUnsliced3mf, ConfigSubstitution,
-    CustomGCodeInfo, CustomGCodeMode, ImportedStl, LayerConfigRange, LoadStrategy, PlateMetadata,
-    Point3d, Project, ProjectInstance, ProjectMesh, ProjectModel, ProjectObject, ProjectVolume,
-    ProjectVolumeType, SavedPrinterIdentity, SavedSlicedReplacement, SavedStlExportOptions,
-    SettingsArrange, StlArrangeOptions, StlExport, StlUnit, ThreeMfImport, ThreeMfImportDecision,
-    ThreeMfImportInfo, ThreeMfOrigin, Transform3d, UpwardMachineInput, UpwardMachineSource,
-    export_3mf, export_arranged_sliced_3mf, export_imported_stl_3mf,
-    export_imported_stl_3mf_with_arrange_options, export_imported_stl_3mf_with_orientation,
-    export_imported_stl_3mf_with_overrides, export_imported_stl_3mf_with_refresh,
-    export_imported_stl_models_3mf, export_imported_stl_models_3mf_with_custom_gcodes,
-    export_project_3mf, export_project_settings, export_project_settings_with_catalog,
-    export_saved_sliced_3mf, export_saved_sliced_3mf_with_gcode, export_saved_stl_project,
+    AmfLoadError, AssembleExportRequest, CliAssembleExportRequest, CliModel, CliSavedSlicedProject,
+    CliTransformTarget, CliUnsliced3mf, ConfigSubstitution, CustomGCodeInfo, CustomGCodeMode,
+    ImportedStl, LayerConfigRange, LoadStrategy, PlateMetadata, Point3d, Project, ProjectInstance,
+    ProjectMesh, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType,
+    SavedPrinterIdentity, SavedSlicedReplacement, SavedStlExportOptions, SettingsArrange,
+    StlArrangeOptions, StlExport, StlUnit, ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo,
+    ThreeMfOrigin, Transform3d, UpwardMachineInput, UpwardMachineSource, apply_cli_transforms,
+    export_3mf, export_arranged_sliced_3mf, export_assembled_project_3mf, export_cli_assemble_3mf,
+    export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
+    export_imported_stl_3mf_with_orientation, export_imported_stl_3mf_with_overrides,
+    export_imported_stl_3mf_with_refresh, export_imported_stl_models_3mf,
+    export_imported_stl_models_3mf_with_arrange_options,
+    export_imported_stl_models_3mf_with_custom_gcodes, export_project_3mf, export_project_settings,
+    export_project_settings_with_catalog, export_project_stls, export_saved_sliced_3mf,
+    export_saved_sliced_3mf_with_gcode, export_saved_stl_project,
     export_saved_stl_project_from_project, export_sliced_3mf, export_stl,
-    export_stls_arranged_from_imported, export_stls_arranged_with_source_paths,
+    export_stls_arranged_cli_with_source_paths, export_stls_arranged_from_imported,
+    export_stls_arranged_with_source_paths,
     export_stls_arranged_with_unit_conversion_and_source_paths, export_stls_with_presets,
     export_stls_with_source_paths, export_stls_with_unit_conversion_and_source_paths,
     import_three_mf, is_saved_project_input, load_project, pad_wipe_tower_positions, paint_summary,

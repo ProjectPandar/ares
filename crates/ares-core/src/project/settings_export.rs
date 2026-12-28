@@ -98,7 +98,7 @@ pub(crate) fn export_loaded_project_settings(
         // machine and process before completing FullPrintConfig defaults.
         let embedded = documents.project_settings_raw.clone();
         let (refreshed, retained_thumbnails) = if embedded.load_interrupted() {
-            let (mut raw, retained) = catalog.refresh_direct(&embedded, false)?;
+            let (mut raw, retained) = catalog.refresh_direct(&embedded, (false, true))?;
             crate::profiles::RetainedConnectionFields::Reset.apply_defaults(&mut raw)?;
             (raw, retained)
         } else {

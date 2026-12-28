@@ -43,3 +43,32 @@ pub(crate) fn build_volume((min, max): Shape, origin: [f64; 2], height: i32) -> 
 pub(crate) fn intersects((min, max): BoundingBox, bbox: &BoundingBox) -> bool {
     (0..3).all(|axis| min[axis] < bbox.1[axis] && max[axis] > bbox.0[axis])
 }
+
+/// `compute_colum_count` (`PartPlate.hpp:38-48`), ported verbatim: the
+/// float `sqrt`/`round` comparison decides the column count, not an f64
+/// `ceil`, so boundary counts match upstream exactly.
+pub(crate) fn compute_colum_count(count: usize) -> usize {
+    let value = (count as f32).sqrt();
+    let round_value = value.round();
+    if value > round_value {
+        (round_value + 1.0) as usize
+    } else {
+        round_value as usize
+    }
+}
+
+pub(crate) fn plate_dimensions(settings: &ProjectSettings) -> (i32, i32) {
+    dimensions(shape(settings))
+}
+
+/// `PartPlateList::compute_origin` / `compute_shape_position`
+/// (`PartPlate.cpp:3915-3962`) with the 1/5 gap of `plate_stride_x/y`
+/// (`:4836-4849`).
+pub(crate) fn plate_origin_at(index: usize, cols: usize, (width, depth): (i32, i32)) -> (f64, f64) {
+    let row = index / cols;
+    let col = index % cols;
+    (
+        col as f64 * f64::from(width) * 1.2,
+        -(row as f64) * f64::from(depth) * 1.2,
+    )
+}

@@ -18,7 +18,7 @@ pub(crate) enum ArchiveSource {
 }
 
 impl ArchiveSource {
-    pub(super) fn saved(config: SavedArchiveConfig) -> Self {
+    pub(crate) fn saved(config: SavedArchiveConfig) -> Self {
         Self::Saved {
             config,
             plate_members: false,

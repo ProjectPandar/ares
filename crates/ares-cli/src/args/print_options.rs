@@ -12,11 +12,9 @@ use clap::{
 
 use super::{Cli, points_groups, preset_lists, strings};
 use legacy_scalar::{LegacyScalarParser, ScalarOperand};
+pub(super) use operands::parse_nozzle_volume_type;
 use operands::*;
-use routes::{
-    missing_input_route, stl_export_settings_route, stl_metadata_route, stl_model_export_route,
-    stl_slice_route, stl_sliced_export_3mf_route, stl_technology_route,
-};
+use routes::{all_stl_inputs, missing_input_route, stl_technology_route};
 
 mod legacy_scalar;
 mod operands;
@@ -184,20 +182,12 @@ fn saved_project_route(args: &super::DirectSliceArgs) -> bool {
         .and_then(|input| crate::input_extension(input))
         .as_deref()
         == Some("3mf");
-    let saved_project = matches!(
-        args.inputs.as_slice(),
-        [input] if crate::input_extension(input).as_deref() == Some("3mf")
-    );
-    (saved_project
-        && ((args.selection.is_some_and(|plate| plate >= 0) && args.outputdir.is_some())
-            || (args.selection.is_some_and(|plate| plate > 0)
-                && !args.uptodate
-                && !args.arrange.requested()
-                && !args.convert_unit
-                && args.mtcpp.is_none())
-            || args.export_3mf.is_some()
-            || args.export_settings.is_some()))
+    (first_is_3mf && args.inputs.len() == 1)
         || (first_is_3mf && args.inputs.len() > 1 && args.export_settings.is_some())
+}
+
+fn export_stl_or_inspect_route(args: &super::DirectSliceArgs) -> bool {
+    args.export_stl || args.export_stls.is_some() || args.info || args.inspect_mesh.is_some()
 }
 
 pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
@@ -205,13 +195,11 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
     let direct_print = cli.command.is_none()
         && (args.assemble
             || args.load_assemble_list.is_some()
-            || stl_slice_route(args)
-            || stl_metadata_route(args)
-            || stl_model_export_route(args)
-            || stl_export_settings_route(args)
-            || stl_sliced_export_3mf_route(args)
+            || all_stl_inputs(args)
             || missing_input_route(args));
-    let admitted = direct_print || (cli.command.is_none() && saved_project_route(args));
+    let admitted = direct_print
+        || (cli.command.is_none()
+            && (saved_project_route(args) || export_stl_or_inspect_route(args)));
     // Config.cpp:1864–1916: accumulate each vector in argv order, replacing
     // the base vector once. For a scalar, only the last operand is applied.
     let mut entries: BTreeMap<String, Vec<String>> = matches
@@ -269,6 +257,12 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
                     Some((key.to_owned(), values))
                 }),
         );
+        if let Some(operands) = matches.get_many::<String>("nozzle_volume_type") {
+            entries.insert(
+                "nozzle_volume_type".to_owned(),
+                flatten_enum_operands(operands),
+            );
+        }
     }
     if entries.is_empty() {
         return ConfigOverrides::default();

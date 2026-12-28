@@ -73,6 +73,9 @@ fn sorted_object_block(mut members: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<
 #[path = "embedded_presets.rs"]
 mod embedded_presets;
 #[cfg(target_os = "linux")]
+#[path = "export_route_parity.rs"]
+mod export_route_parity;
+#[cfg(target_os = "linux")]
 #[path = "legacy_ini.rs"]
 mod legacy_ini;
 #[cfg(target_os = "linux")]

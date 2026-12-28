@@ -20,7 +20,7 @@ use crate::{
 
 impl Project {
     /// OrcaSlicer.cpp:5246-5258 visits every volume before slicing or exporting.
-    pub(crate) fn repair_volumes(&mut self) -> Result<(), SliceError> {
+    pub fn repair_volumes(&mut self) -> Result<(), SliceError> {
         let mut cache = HashMap::new();
         for object in &mut self.objects {
             for volume in &mut object.volumes {

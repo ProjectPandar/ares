@@ -74,21 +74,11 @@ pub(crate) fn arrange_cli_stl_with_options_prepared(
 /// the selected-plate path (`:2042-2046` resets the plate selector to 0).
 pub(crate) fn arrange_cli_plain_project(
     project: Project,
-    allow_rotations: bool,
-    align_to_y_axis: Option<bool>,
+    options: AssemblyArrangeOptions,
     preparation: Prepared<'_>,
 ) -> Result<(Project, bool), SliceError> {
     let project = crate::plater::initialize_slice_plates(project);
-    arrange_cli_all(
-        project,
-        AssemblyArrangeOptions {
-            allow_rotations,
-            align_to_y_axis,
-            ..AssemblyArrangeOptions::default()
-        },
-        true,
-        preparation,
-    )
+    arrange_cli_all(project, options, true, preparation)
 }
 
 /// Arrange order recorded by the job, keyed by `(object_id, instance_id)`.
@@ -100,21 +90,11 @@ pub(crate) type ArrangeOrders = std::collections::BTreeMap<(u32, u32), i32>;
 /// `(object_id, instance_id)`.
 pub(crate) fn arrange_cli_plain_project_with_order(
     project: Project,
-    allow_rotations: bool,
-    align_to_y_axis: Option<bool>,
+    options: AssemblyArrangeOptions,
     preparation: Prepared<'_>,
 ) -> Result<(Project, ArrangeOrders), SliceError> {
     let project = crate::plater::initialize_slice_plates(project);
-    let (project, _, orders) = arrange_cli_all_impl(
-        project,
-        AssemblyArrangeOptions {
-            allow_rotations,
-            align_to_y_axis,
-            ..AssemblyArrangeOptions::default()
-        },
-        false,
-        preparation,
-    )?;
+    let (project, _, orders) = arrange_cli_all_impl(project, options, false, preparation)?;
     Ok((project, orders))
 }
 
@@ -167,7 +147,7 @@ fn arrange_cli_all_impl(
         .map(|(context, overrides)| super::prepared_full_config(&project, context, overrides))
         .transpose()?;
     let mut session = PlaterSession::with_project(Vec::new(), project);
-    if saved_project {
+    if saved_project && !session.project.is_cli_assembled() {
         // PartPlate.cpp:8690 / OrcaSlicer.cpp:4701: rebuild geometric membership before CLI arrange.
         session
             .plates
@@ -184,7 +164,15 @@ fn arrange_cli_all_impl(
             prepared_full: prepared_full.as_ref(),
         },
     )?;
-    let edits = session.edits();
+    let persist_tower = saved_project || !session.project.cli_used_filaments().is_empty();
+    let mut edits = session.edits();
+    // The CLI rebuilds plate membership without assigning GUI defaults to new
+    // tower positions. A saved project and a fresh STL with explicit filament
+    // ids keep the CLI loop's position writeback; other plain inputs keep the
+    // legacy slice-time fit. OrcaSlicer.cpp:6037–6048,6089–6093,6483–6507.
+    if !persist_tower {
+        edits.wipe_tower = None;
+    }
     session.project.apply_plater_edits(&edits);
     let orders = session.arrange_orders.clone();
     Ok((session.project, !settings.enable_rotation, orders))
@@ -240,7 +228,11 @@ pub(crate) fn arrange_cli_project_plate(
     let (allow_rotations, allow_multicolor_oneplate, align_to_y_axis) = options;
     let (requested_duplicate_count, skip_objects) = repetitions;
     let has_plate_data = !project.plates().is_empty();
-    let mut base = crate::plater::reload_slice_plate_membership(project);
+    let mut base = if project.is_cli_assembled() {
+        crate::plater::initialize_slice_plates(project)
+    } else {
+        crate::plater::reload_slice_plate_membership(project)
+    };
     let index = base
         .plates()
         .iter()

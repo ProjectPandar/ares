@@ -82,6 +82,42 @@ impl PlateList {
         inputs: OutsideInputs<'_>,
         custom_gcode: bool,
     ) -> Result<Vec<i32>, SliceError> {
+        self.collect_plate_extruders(index, inputs, custom_gcode, false)
+    }
+
+    /// `PartPlate::get_extruders_under_cli` (`PartPlate.cpp:3247-3355`): inspects printable
+    /// instances registered on `index` without requiring them to sit totally inside the bed.
+    pub(in crate::plater) fn plate_extruders_under_cli(
+        &self,
+        index: usize,
+        inputs: OutsideInputs<'_>,
+        custom_gcode: bool,
+    ) -> Result<Vec<i32>, SliceError> {
+        self.collect_plate_extruders(index, inputs, custom_gcode, true)
+    }
+
+    fn has_printable_instance(
+        &self,
+        index: usize,
+        object_index: usize,
+        object: &ProjectObject,
+    ) -> bool {
+        self.plates[index].instances.iter().any(|&(obj, inst)| {
+            obj == object_index
+                && object
+                    .instances()
+                    .get(inst)
+                    .is_some_and(crate::ProjectInstance::printable)
+        })
+    }
+
+    fn collect_plate_extruders(
+        &self,
+        index: usize,
+        inputs: OutsideInputs<'_>,
+        custom_gcode: bool,
+        cli_mode: bool,
+    ) -> Result<Vec<i32>, SliceError> {
         let (project, config, _) = inputs;
         let mut extruders = Vec::new();
         if project.objects().is_empty() {
@@ -109,7 +145,12 @@ impl PlateList {
         };
         let support = config.option("enable_support").bool() || global("raft_layers") > 0;
         for (object_index, object) in project.objects().iter().enumerate() {
-            if !self.contains_any_totally(index, object_index, inputs)? {
+            let include = if cli_mode {
+                self.has_printable_instance(index, object_index, object)
+            } else {
+                self.contains_any_totally(index, object_index, inputs)?
+            };
+            if !include {
                 continue;
             }
             for volume in object.volumes() {

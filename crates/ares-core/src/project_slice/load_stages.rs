@@ -11,11 +11,10 @@ use helpers::{populate_closed_volume, prepare_post_painted, simplify_post_closin
 
 pub(super) fn prepare_post_closing(
     input: PlateInput<'_>,
-    cancel: &crate::CancelToken,
-    reuse_shared: bool,
-    slicedata_load: super::slicedata::load::SliceDataAccess<'_>,
-    bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
+    context: &mut crate::SlicerContext<'_>,
 ) -> Result<PreparedPostClosing, SliceError> {
+    let cancel = context.cancel_token();
+    let reuse_shared = context.reuses_shared_clone_geometry();
     cancel.check()?;
     let state::ProjectSliceState {
         project,
@@ -28,8 +27,11 @@ pub(super) fn prepare_post_closing(
         ..
     } = match input {
         PlateInput::Applied(plate) => {
-            plate.admit_slicedata(slicedata_load)?;
-            plate.prepare(cancel, reuse_shared)?
+            plate.admit_slicedata(super::slicedata::load::SliceDataAccess {
+                load: context.slicedata_load.as_mut(),
+                fallback: context.cli_slicedata_fallback,
+            })?;
+            plate.prepare(&cancel, reuse_shared)?
         }
         PlateInput::Source {
             project: mut source,
@@ -43,15 +45,19 @@ pub(super) fn prepare_post_closing(
                     report
                         .as_deref_mut()
                         .map(|report| &mut report.upward_machines),
-                    (cli_manual_filament_check, reuse_shared, slicedata_load),
-                    (cancel, bed_reduction),
+                    cli_manual_filament_check,
+                    context,
                 )?
             } else {
+                let bed_reduction = context.cli_bed_reduction();
                 state::prepare_project_source(
                     *source,
                     (cli_manual_filament_check, reuse_shared),
-                    cancel,
-                    slicedata_load,
+                    &cancel,
+                    super::slicedata::load::SliceDataAccess {
+                        load: context.slicedata_load.as_mut(),
+                        fallback: context.cli_slicedata_fallback,
+                    },
                     bed_reduction,
                 )?
             };
@@ -123,7 +129,7 @@ pub(super) fn prepare_post_closing(
             .expect("pre-closing object must have resolved configuration");
         let deltas = closing::closing_deltas(resolved_obj.object.slice_closing_radius.0, scale)?;
         for (volume, (_, raw_layers)) in object.volumes_mut().iter_mut().zip(obj_volumes) {
-            populate_closed_volume(volume, raw_layers, deltas, cancel)?;
+            populate_closed_volume(volume, raw_layers, deltas, &cancel)?;
         }
     }
     Ok(PreparedPostClosing {
@@ -139,13 +145,10 @@ pub(super) fn prepare_post_closing(
 
 pub(super) fn prepare_post_largest_contours(
     project: PlateInput<'_>,
-    cancel: &crate::CancelToken,
-    reuse_shared: bool,
-    slicedata_load: super::slicedata::load::SliceDataAccess<'_>,
-    bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
+    context: &mut crate::SlicerContext<'_>,
 ) -> Result<PreparedPostClosing, SliceError> {
-    let mut prepared =
-        prepare_post_closing(project, cancel, reuse_shared, slicedata_load, bed_reduction)?;
+    let cancel = context.cancel_token();
+    let mut prepared = prepare_post_closing(project, context)?;
     cancel.check()?;
     if prepared.loaded.is_some() {
         return Ok(prepared);
@@ -165,7 +168,7 @@ pub(super) fn prepare_post_largest_contours(
         .iter_mut()
         .flat_map(closing::PostClosingPrintObject::volumes_mut)
     {
-        crate::parallel::par_for_each_mut_try(volume.layers_mut(), cancel, |_, layer| {
+        crate::parallel::par_for_each_mut_try(volume.layers_mut(), &cancel, |_, layer| {
             if layer.mode() == crate::mesh_slicer::SlicingMode::PositiveLargestContour {
                 crate::geometry::keep_largest_contour_only(layer.expolygons_mut());
             }
@@ -177,18 +180,10 @@ pub(super) fn prepare_post_largest_contours(
 
 pub(super) fn prepare_post_simplification(
     project: PlateInput<'_>,
-    cancel: &crate::CancelToken,
-    reuse_shared: bool,
-    slicedata_load: super::slicedata::load::SliceDataAccess<'_>,
-    bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
+    context: &mut crate::SlicerContext<'_>,
 ) -> Result<PreparedPostClosing, SliceError> {
-    let mut prepared = prepare_post_largest_contours(
-        project,
-        cancel,
-        reuse_shared,
-        slicedata_load,
-        bed_reduction,
-    )?;
+    let cancel = context.cancel_token();
+    let mut prepared = prepare_post_largest_contours(project, context)?;
     cancel.check()?;
     if prepared.loaded.is_some() {
         return Ok(prepared);
@@ -208,7 +203,7 @@ pub(super) fn prepare_post_simplification(
         .iter_mut()
         .flat_map(closing::PostClosingPrintObject::volumes_mut)
     {
-        crate::parallel::par_for_each_mut_try(volume.layers_mut(), cancel, |_, layer| {
+        crate::parallel::par_for_each_mut_try(volume.layers_mut(), &cancel, |_, layer| {
             simplify_post_closing_layer(layer, tolerance)
         })?;
     }
@@ -217,11 +212,10 @@ pub(super) fn prepare_post_simplification(
 
 pub(super) fn prepare_post_regions(
     project: PlateInput<'_>,
-    cancel: &crate::CancelToken,
-    reuse_shared: bool,
-    slicedata_load: super::slicedata::load::SliceDataAccess<'_>,
-    bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
+    context: &mut crate::SlicerContext<'_>,
 ) -> Result<PreparedPostRegions, SliceError> {
+    let cancel = context.cancel_token();
+    let reuse_shared = context.reuses_shared_clone_geometry();
     let PreparedPostClosing {
         project,
         resolved,
@@ -230,7 +224,7 @@ pub(super) fn prepare_post_regions(
         objects,
         validation_warnings,
         loaded,
-    } = prepare_post_simplification(project, cancel, reuse_shared, slicedata_load, bed_reduction)?;
+    } = prepare_post_simplification(project, context)?;
     cancel.check()?;
     if loaded.is_some() {
         return Ok(PreparedPostRegions {
@@ -316,13 +310,10 @@ pub(super) fn prepare_post_regions(
 
 pub(super) fn prepare_post_top_empty_layers(
     project: PlateInput<'_>,
-    cancel: &crate::CancelToken,
-    reuse_shared: bool,
-    slicedata_load: super::slicedata::load::SliceDataAccess<'_>,
-    bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
+    context: &mut crate::SlicerContext<'_>,
 ) -> Result<PreparedPostRegions, SliceError> {
-    let mut prepared =
-        prepare_post_regions(project, cancel, reuse_shared, slicedata_load, bed_reduction)?;
+    let cancel = context.cancel_token();
+    let mut prepared = prepare_post_regions(project, context)?;
     cancel.check()?;
     if prepared.loaded.is_some() {
         return Ok(prepared);
@@ -349,18 +340,18 @@ pub(super) fn prepare_post_top_empty_layers(
 
 pub(super) fn prepare_post_interlocking(
     project: PlateInput<'_>,
-    cancel: &crate::CancelToken,
-    reuse_shared: bool,
-    slicedata_load: super::slicedata::load::SliceDataAccess<'_>,
-    bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
+    context: &mut crate::SlicerContext<'_>,
 ) -> Result<PreparedPostRegions, SliceError> {
-    let mut prepared =
-        prepare_post_painted(project, cancel, reuse_shared, slicedata_load, bed_reduction)?;
+    let cancel = context.cancel_token();
+    let mut prepared = prepare_post_painted(project, context)?;
     cancel.check()?;
     if prepared.loaded.is_some() {
         return Ok(prepared);
     }
-    let layout = super::shared::SharedLayout::new(&prepared.resolved.objects, reuse_shared);
+    let layout = super::shared::SharedLayout::new(
+        &prepared.resolved.objects,
+        context.reuses_shared_clone_geometry(),
+    );
     let contexts = prepared.resolved.objects.iter().flat_map(|resolved| {
         resolved
             .print_objects

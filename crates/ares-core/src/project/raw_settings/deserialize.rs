@@ -54,10 +54,11 @@ impl ProjectSettingsRaw {
         &mut self,
         reset_mixed: bool,
     ) -> Result<Vec<crate::ConfigSubstitution>, EmbeddedLoadError> {
-        let (substitutions, interrupted_at) =
+        let load =
             crate::options::json_deserialize::load_embedded_values(&mut self.0, reset_mixed)?;
-        self.2 = interrupted_at;
-        Ok(substitutions)
+        self.2 = load.interrupted_at;
+        self.4 = load.type_errors;
+        Ok(load.substitutions)
     }
 }
 

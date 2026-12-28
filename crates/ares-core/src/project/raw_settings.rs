@@ -33,9 +33,15 @@ pub(crate) struct ProjectSettingsRaw(
     Option<&'static str>,
     // bbs_3mf.cpp:2806-2810: parse failure recorded for the CLI log.
     Option<String>,
+    // Config.cpp:1055,1065: values of a wrong JSON type for the CLI log.
+    Vec<String>,
 );
 
 impl ProjectSettingsRaw {
+    pub(crate) fn embedded_type_errors(&self) -> &[String] {
+        &self.4
+    }
+
     pub(crate) fn embedded_parse_error(&self) -> Option<&str> {
         self.3.as_deref()
     }
