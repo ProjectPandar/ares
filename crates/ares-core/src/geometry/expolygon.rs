@@ -19,6 +19,17 @@ impl ExPolygon {
         &self.holes
     }
 
+    /// `ExPolygon::contains` (`ExPolygon.cpp:115-125`) with
+    /// `border_result = true`: on the outline is inside, on a hole edge is
+    /// inside; only a point strictly inside a hole is outside.
+    pub fn contains(&self, point: &Point) -> bool {
+        self.contour.contains(point)
+            && !self
+                .holes
+                .iter()
+                .any(|hole| super::clipper::point_in_polygon(*point, hole.points()) == 1)
+    }
+
     pub(crate) fn holes_mut(&mut self) -> &mut Vec<Polygon> {
         &mut self.holes
     }

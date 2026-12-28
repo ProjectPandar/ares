@@ -3,17 +3,12 @@
 use super::sampling;
 use crate::geometry::{
     BoundingBox, ClipperError, CoordinateScale, ExPolygon, JoinType, Point, Polygon,
-    offset_expolygons, point_in_polygon, union_expolygons,
+    offset_expolygons, union_expolygons,
 };
 
 pub(super) fn is_inside(polygon: &ExPolygon, point: Point) -> bool {
     let bounds = BoundingBox::from_expolygon(polygon).expect("tree outline has a contour");
-    sampling::contains(bounds, point)
-        && polygon.contour().contains(&point)
-        && !polygon
-            .holes()
-            .iter()
-            .any(|hole| point_in_polygon(point, hole.points()) == 1)
+    sampling::contains(bounds, point) && polygon.contains(&point)
 }
 
 pub(super) fn is_inside_any(polygons: &[ExPolygon], point: Point) -> bool {

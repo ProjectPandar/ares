@@ -17,7 +17,7 @@ use crate::{
     },
     geometry::{
         ClipperError, CoordinateScale, ExPolygon, JoinType, Point, Polygon, Polyline,
-        offset_expolygons, offset2_ex, point_in_polygon, union_contours,
+        offset_expolygons, offset2_ex, union_contours,
     },
 };
 
@@ -129,13 +129,7 @@ pub(crate) fn fill_concentric_sparse(
             [0.25, 0.5, 0.75].into_iter().all(|t| {
                 let point = Point::new((x0 + t * (x1 - x0)) as i64, (y0 + t * (y1 - y0)) as i64);
                 // ExPolygon.cpp:115–125 includes both contour and hole boundaries.
-                contracted.iter().any(|region| {
-                    region.contour().contains(&point)
-                        && region
-                            .holes()
-                            .iter()
-                            .all(|hole| point_in_polygon(point, hole.points()) != 1)
-                })
+                contracted.iter().any(|region| region.contains(&point))
             })
         },
     );

@@ -1,4 +1,3 @@
-use crate::geometry::clipper::point_in_polygon;
 use crate::geometry::{BoundingBox, CoordinateScale, ExPolygon, Point};
 
 #[derive(Clone, Copy)]
@@ -96,7 +95,9 @@ impl<'a> BoundaryAabb<'a> {
             return None;
         }
         if let Some(boundary) = record.boundary {
-            return contains(&self.boundaries[boundary], point).then_some(boundary);
+            return self.boundaries[boundary]
+                .contains(&point)
+                .then_some(boundary);
         }
         self.sample_node(node * 2 + 1, point)
             .or_else(|| self.sample_node(node * 2 + 2, point))
@@ -196,12 +197,4 @@ pub(in crate::geometry::region_expansion) fn sample_in_expolygons(
     scale: CoordinateScale,
 ) -> Option<usize> {
     BoundaryAabb::build(expolygons, scale).sample(point)
-}
-
-fn contains(expolygon: &ExPolygon, point: Point) -> bool {
-    point_in_polygon(point, expolygon.contour().points()) != 0
-        && !expolygon
-            .holes()
-            .iter()
-            .any(|hole| point_in_polygon(point, hole.points()) > 0)
 }
