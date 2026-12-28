@@ -11,6 +11,7 @@ import { instanceEdits } from "../sidebar/ObjectMenu";
 import { filamentNames } from "../sidebar/options";
 import { ArrangeButton, ArrangePopup } from "./ArrangeMenu";
 import { ColorPaintingPanel } from "./ColorPaintingPanel";
+import { SupportPaintingPanel } from "./SupportPaintingPanel";
 import { CutPanel } from "./CutPanel";
 import { type LayerHeightControls, LayerHeightPopup } from "./LayerHeightPopup";
 import type { GizmoMode } from "./gizmos";
@@ -41,6 +42,7 @@ const MODES: Record<string, GizmoMode> = {
   Scale: "scale",
   Cut: "cut",
   "Lay on Face": "flatten",
+  "Support Painting": "supportPainting",
   "Color Painting": "mmuSegmentation",
 };
 
@@ -253,6 +255,13 @@ export function PlaterToolbar({
       {popup === "arrange" && <ArrangePopup onClose={() => setPopup(null)} />}
       {gizmo === "mmuSegmentation" && index >= 0 && (
         <ColorPaintingPanel key={scene!.objects[index].id} object={scene!.objects[index]} />
+      )}
+      {gizmo === "supportPainting" && index >= 0 && (
+        <SupportPaintingPanel
+          key={scene!.objects[index].id}
+          object={scene!.objects[index]}
+          onClose={() => onGizmo(null)}
+        />
       )}
       {gizmo === "cut" && cut && (
         <CutPanel

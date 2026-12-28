@@ -1,6 +1,7 @@
 import type { Scene } from "@ares-slicer/wasm";
 import { useEffect } from "react";
 import { paintPress } from "../state/colorPainting";
+import { paintSupportPress } from "../state/supportPainting";
 import { useApp } from "../state/store";
 import type { Viewport } from "./Viewport";
 
@@ -38,5 +39,12 @@ export function useColorPainting(viewport: Viewport | null, scene: Scene | null)
       }
     }
   }, [viewport, plater, scene]);
-  useEffect(() => viewport?.painted.handlePress((target) => void paintPress(target)), [viewport]);
+  useEffect(
+    () =>
+      viewport?.painted.handlePress((target) => {
+        if (viewport.painted.active === "support") void paintSupportPress(target);
+        else void paintPress(target);
+      }),
+    [viewport],
+  );
 }

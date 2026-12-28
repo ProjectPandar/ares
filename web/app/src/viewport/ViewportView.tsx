@@ -21,6 +21,7 @@ import { PlaterToolbar } from "./PlaterToolbar";
 import { ViewCube } from "./ViewCube";
 import type { Viewport } from "./Viewport";
 import { useColorPainting } from "./useColorPainting";
+import { useSupportPainting } from "./useSupportPainting";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
 
@@ -54,7 +55,14 @@ function currentPlateScene(scene: Scene, index: number): Scene {
 }
 
 /** GLGizmosManager's gizmo keys (GLGizmoMove3D, Rotate3D, Scale3D::on_init). */
-const GIZMO_KEYS: Record<string, GizmoMode> = { m: "move", r: "rotate", s: "scale", f: "flatten", c: "cut" };
+const GIZMO_KEYS: Record<string, GizmoMode> = {
+  m: "move",
+  r: "rotate",
+  s: "scale",
+  f: "flatten",
+  c: "cut",
+  l: "supportPainting",
+};
 
 export function ViewportView({
   scene,
@@ -207,6 +215,7 @@ export function ViewportView({
   // oxlint-disable-next-line react/exhaustive-effect-dependencies
   useEffect(() => viewport?.setColors(themeColors()), [viewport, theme]);
   useColorPainting(viewport, scene);
+  useSupportPainting(viewport, scene);
 
   // The Preview canvas draws the current plate only (GLCanvas3D::_render: `only_current` off the View3D canvas).
   const drawn = useMemo(

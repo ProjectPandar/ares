@@ -16,7 +16,8 @@ export const useColorBrush = create<{ filament: number; tool: PaintTool }>(() =>
  * A press of the brush, under its one snapshot (GLGizmoMmuSegmentation.cpp:834-843, GLGizmoPainterBase.cpp:1026-1036):
  * the 0-based filament names it, and Shift paints state NONE.
  */
-export async function paintPress({ object, volume, triangle, hit, erase }: PaintPressTarget) {
+export async function paintPress({ object, volume, triangle, hit, erase, button }: PaintPressTarget) {
+  if (button === 2) return;
   const { plater, currentPlate } = useApp.getState();
   if (!plater) return;
   const { filament, tool } = useColorBrush.getState();
