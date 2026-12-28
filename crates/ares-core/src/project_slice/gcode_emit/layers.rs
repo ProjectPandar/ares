@@ -26,6 +26,7 @@ mod skirt_schedule;
 mod support_entry;
 mod timelapse;
 mod tool_buckets;
+mod tool_change;
 mod tool_entry;
 mod tower;
 mod transition;

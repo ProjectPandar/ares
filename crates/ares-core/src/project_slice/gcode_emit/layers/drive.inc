@@ -267,20 +267,11 @@
             },
         )?;
         let layer_has_skirt = skirt_schedule.has_skirt_at(layer_z);
-        let has_tower = layer_tools.has_wipe_tower && state.wipe_tower.is_some();
-        if has_tower {
-            state.type2_entry_z = group::leading_print_z(traversal, &entries, support_layers)
-                .unwrap_or(group_z)
-                + state.options.z_offset;
-            state.wipe_tower.as_mut().unwrap().next_layer();
-        }
         let last_tool = by_tool.last().map(|(tool, _)| *tool);
-        let layer_toolchange = by_tool.iter().try_fold(false, |found, (tool, _)| {
-            let needs = !state.extruder_selected || state.extruders.active_id() != *tool;
-            let tower = has_tower
-                && state.wipe_tower.as_ref().unwrap().has_gcode(needs, Some(*tool) == last_tool, traversal)?;
-            Ok::<_, SliceError>(found || tower || (!has_tower && needs))
-        })?;
+        let (has_tower, layer_toolchange) = tool_change::prepare(
+            state, traversal, &entries, support_layers, layer_tools, group_z, last_tool,
+            by_tool.iter().map(|(tool, _)| *tool),
+        )?;
         if layer_toolchange { spiral.note_toolchange(); }
         let mut final_entry = entries[0];
         let mut active_layer = entries[0].object_layer.map(|l| [entries[0].object_index, l]);
