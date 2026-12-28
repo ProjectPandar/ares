@@ -13,7 +13,7 @@ use crate::{
     Point3d, Project, ProjectObject, ProjectVolume, ProjectVolumeType, SliceError, Transform3d,
     geometry::CoordinateScale, project::InstancePvs,
 };
-use bounds::extents;
+use bounds::{extents, overlaps_inflated_bounds};
 use circle::fit_circle;
 use convex::{convex_hull, is_convex_polygon, is_scaled_rectangle, point_in_convex};
 
@@ -44,7 +44,7 @@ pub(crate) enum BedShape {
     Circle(Circle),
     Convex { hull: Vec<[f64; 2]> },
     Custom { hull: Vec<[f64; 2]> },
-    Invalid,
+    Invalid { min: [f64; 2], max: [f64; 2] },
 }
 
 /// A classified print volume ready for containment tests.
@@ -92,7 +92,8 @@ impl PrintVolume {
             let (min, max) = extents(area);
             BedShape::Rectangle { min, max }
         } else if area.len() < 3 {
-            BedShape::Invalid
+            let (min, max) = extents(area);
+            BedShape::Invalid { min, max }
         } else if let Some(circle) = fit_circle(area) {
             BedShape::Circle(circle)
         } else {
@@ -119,7 +120,7 @@ impl PrintVolume {
                 self.object_state_convex(vertices, hull)
             }
             // `BuildVolume.cpp:423-425`: the upstream `Invalid` default is Inside.
-            BedShape::Invalid => ObjectState::Inside,
+            BedShape::Invalid { .. } => ObjectState::Inside,
         }
     }
 
@@ -341,7 +342,12 @@ fn calc_print_volume_state(
                 }
             })
             .collect();
-        let state = volume.object_state(&vertices);
+        let state = match &volume.shape {
+            BedShape::Invalid { min, max } if !overlaps_inflated_bounds(*min, *max, &vertices) => {
+                ObjectState::Outside
+            }
+            _ => volume.object_state(&vertices),
+        };
         match state {
             ObjectState::Inside => has_inside = true,
             ObjectState::Outside => has_outside = true,

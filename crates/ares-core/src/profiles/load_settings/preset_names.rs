@@ -149,7 +149,14 @@ pub(super) fn descriptor(
                         _ => String::new(),
                     })
                     .collect(),
-                RawConfigValue::Text(text) => vec![text.clone()],
+                RawConfigValue::Text(text) => {
+                    match json_deserialize::decode(OptionValueKind::Strings, text) {
+                        Ok(RawConfigValue::List(values)) => {
+                            values.into_iter().filter_map(|item| item.token()).collect()
+                        }
+                        _ => vec![text.clone()],
+                    }
+                }
                 _ => Vec::new(),
             })
             .unwrap_or_default(),

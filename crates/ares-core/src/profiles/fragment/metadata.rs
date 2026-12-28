@@ -100,7 +100,19 @@ enum CompatList {
 impl CompatList {
     fn into_vec(self) -> Vec<String> {
         match self {
-            Self::One(value) => vec![value],
+            Self::One(value) => match crate::options::json_deserialize::decode(
+                crate::options::registry::OptionValueKind::Strings,
+                &value,
+            ) {
+                Ok(crate::project::raw_settings::RawConfigValue::List(values)) => values
+                    .into_iter()
+                    .filter_map(|value| match value {
+                        crate::project::raw_settings::RawConfigValue::Text(text) => Some(text),
+                        _ => None,
+                    })
+                    .collect(),
+                _ => vec![value],
+            },
             Self::Many(values) => values,
         }
     }
