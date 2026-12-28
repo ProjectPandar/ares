@@ -66,7 +66,8 @@ impl Model {
                 *index.entry(welded_key(&p)).or_insert(next)
             }));
         }
-        crate::mesh_slicer::has_second_patch(&triangles)
+        let vertex_count = index.len();
+        crate::mesh_slicer::has_second_patch(&triangles, vertex_count)
     }
 
     pub fn z_bounds(&self) -> Option<ZBounds> {
