@@ -30,14 +30,16 @@ pub use sequential_view::{
 };
 pub use settings::Settings;
 pub use types::{
-    AABox, Color, ColorRangeType, DEFAULT_TRAVELS_RADIUS_MM, DEFAULT_WIPES_RADIUS_MM, DUMMY_COLOR,
-    GCodeExtrusionRole, Interval, MAX_TRAVELS_RADIUS_MM, MAX_WIPES_RADIUS_MM,
-    MIN_TRAVELS_RADIUS_MM, MIN_WIPES_RADIUS_MM, Mat4x4, MoveType, OptionType, Palette, TimeMode,
-    Vec3, ViewType, lerp_color, move_type_to_option,
+    AABox, Color, ColorRangeType, ColorWithAlpha, DEFAULT_TRAVELS_RADIUS_MM,
+    DEFAULT_WIPES_RADIUS_MM, DUMMY_COLOR, DUMMY_COLOR_WITH_ALPHA, GCodeExtrusionRole, Interval,
+    MAX_TRAVELS_RADIUS_MM, MAX_WIPES_RADIUS_MM, MIN_TRAVELS_RADIUS_MM, MIN_WIPES_RADIUS_MM, Mat4x4,
+    MoveType, OptionType, Palette, PaletteWithAlpha, TimeMode, Vec3, Vec4, ViewType, lerp_color,
+    move_type_to_option,
 };
 pub use viewer::{
-    ColorPrintLegend, ColorPrintRange, CustomGCodeOverviewRow, DEFAULT_EXTRUSION_ROLES_COLORS,
-    DEFAULT_OPTIONS_COLORS, ExtruderColorPrints, MissingColorVolume, PartialTime, PartialTimeKind,
+    ColorPrintLegend, ColorPrintRange, CustomGCodeOverviewRow, DEFAULT_BOUNDING_BOX_MOVE_TYPES,
+    DEFAULT_EXTRUSION_BOUNDING_BOX_ROLES, DEFAULT_EXTRUSION_ROLES_COLORS, DEFAULT_OPTIONS_COLORS,
+    ExtruderColorPrints, LayerColorsState, MissingColorVolume, PartialTime, PartialTimeKind,
     PrintedColor, ViewerImpl,
 };
 #[cfg(feature = "ares-core-convert")]
