@@ -29,5 +29,9 @@ pkgs.orca-slicer.overrideAttrs (old: {
   buildInputs = builtins.filter
     (dep: !(pkgs.lib.isDerivation dep && pkgs.lib.getName dep == "expat"))
     old.buildInputs ++ [ expat ];
+  cmakeFlags = old.cmakeFlags ++ [
+    "-DEXPAT_INCLUDE_DIR=${expat.dev}/include"
+    "-DEXPAT_LIBRARY=${expat}/lib/libexpat.so"
+  ];
   patches = (old.patches or []) ++ [ ./procgcode.patch ];
 })

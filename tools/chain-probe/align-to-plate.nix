@@ -1,6 +1,13 @@
 let
   nixpkgs = builtins.getEnv "ORCA_PROCGCODE_NIXPKGS";
   pkgs = import nixpkgs {};
+  expat = pkgs.expat.overrideAttrs (old: {
+    version = "2.10.0";
+    src = pkgs.fetchurl {
+      url = "https://github.com/libexpat/libexpat/releases/download/R_2_10_0/expat-2.10.0.tar.gz";
+      hash = "sha256-VGajQfnGku96lYpogTEb5Zf44c40WYTPeEFPVHk96kw=";
+    };
+  });
   pin = "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a";
   cpus = builtins.getEnv "ORCA_BUILD_TASKSET";
   seeded = builtins.getEnv "ORCA_ALIGN_TO_PLATE_SEEDED";
@@ -62,8 +69,8 @@ pkgs.orca-slicer.overrideAttrs (old: {
   '';
   postPatch = ''cp ${./align-to-plate.cpp} align-to-plate.cpp'';
   buildInputs = (builtins.filter
-    (p: !(builtins.elem (pkgs.lib.getName p) [ "cgal" "opencascade-occt" ]))
-    old.buildInputs) ++ [ pkgs.cgal pkgs.opencascade-occt pkgs.assimp pkgs.libdatachannel slvs python ];
+    (p: !(builtins.elem (pkgs.lib.getName p) [ "cgal" "opencascade-occt" "expat" ]))
+    old.buildInputs) ++ [ pkgs.cgal pkgs.opencascade-occt expat pkgs.assimp pkgs.libdatachannel slvs python ];
   nativeBuildInputs = old.nativeBuildInputs ++ [ python ];
   cmakeFlags = old.cmakeFlags ++ [
     "-DSLIC3R_GUI=OFF" "-DSLIC3R_CAD=OFF" "-DSLIC3R_PCH=OFF"
@@ -73,6 +80,8 @@ pkgs.orca-slicer.overrideAttrs (old: {
     "-DCMAKE_PROJECT_INCLUDE=${injection}"
     "-DIlmBase_DIR=${ilmBase}/lib/cmake/IlmBase"
     "-DCMAKE_FIND_PACKAGE_PREFER_CONFIG=ON"
+    "-DEXPAT_INCLUDE_DIR=${expat.dev}/include"
+    "-DEXPAT_LIBRARY=${expat}/lib/libexpat.so"
   ];
   buildPhase = ''
     runHook preBuild
