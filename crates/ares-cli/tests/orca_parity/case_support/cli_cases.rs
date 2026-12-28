@@ -39,6 +39,8 @@ mod cli_option_value_errors;
 mod cli_repetitions_admission;
 #[path = "../cli_slicedata_export.rs"]
 mod cli_slicedata_export;
+#[path = "../cli_slicedata_fill_flow.rs"]
+mod cli_slicedata_fill_flow;
 #[path = "../cli_slicedata_load.rs"]
 mod cli_slicedata_load;
 #[path = "../cli_top_level_slice_actions.rs"]
