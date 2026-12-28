@@ -103,10 +103,9 @@ pub(super) fn custom_sequences(
     layers: &[LayerTools],
     settings: &ProjectSettings,
     ranges: &[&[OrcaInt]],
-    scoped: bool,
+    _scoped: bool,
     seeded: bool,
 ) -> BTreeMap<usize, Vec<usize>> {
-    let ranges: &[&[OrcaInt]] = if scoped { &[] } else { ranges };
     let process = &settings.process.print;
     let cyclic = (process.toolchange_ordering == ProcessToolChangeOrdering::Cyclic).then(|| {
         parse_cyclic_order(
