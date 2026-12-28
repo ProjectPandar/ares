@@ -29,12 +29,19 @@ impl Project {
         context: &crate::options::flush_matrix::PreparationContext,
         overrides: &crate::ConfigOverrides,
     ) -> Result<(), SliceError> {
+        let source = self.settings.clone();
         crate::options::flush_matrix::prepare(
             &mut self.settings,
             &self.documents.project_settings_raw,
             context,
             overrides,
-        )
+        )?;
+        crate::project::write_flush(
+            &mut self.documents.project_settings_raw,
+            &self.settings,
+            &source,
+        );
+        Ok(())
     }
 
     pub(crate) fn prepare_cli_flush_matrix_before_recenter(
