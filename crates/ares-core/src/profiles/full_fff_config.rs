@@ -37,6 +37,8 @@ pub(super) fn full_fff_config(
     let presets = filament_presets(filaments);
     compose_filaments(result, &presets);
     groups(process, printer, filaments, &presets)?.apply(result);
+    // PresetBundle.cpp:5799-5818: clamp GUI selector values to the slot count.
+    crate::options::clamp_raw_filament_selectors(result, presets.len());
     Ok(())
 }
 

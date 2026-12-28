@@ -6,7 +6,7 @@ import { presetCatalog } from "../state/presetCatalog";
 import { presetValues } from "../state/presetSlice";
 import { presetSliceBlocker } from "../state/presets";
 import { type ModelFile, type PresetSelection, useApp } from "../state/store";
-import { decodeOptions, tabValues } from "../state/typedSettings";
+import { decodeOptions } from "../state/typedSettings";
 import { ExtruderSwitch, useExtruderSwitch } from "./ExtruderSwitch";
 import { useFilamentSlotDescriptors } from "./filamentOptions";
 import { SaveProcessDialog } from "./SaveProcessDialog";
@@ -122,14 +122,15 @@ export function ProcessSettings({
   const editedCount = Object.keys(overrides).length;
   const [saving, setSaving] = useState(false);
   const { tags, tag, slot, select } = useExtruderSwitch(values);
-  const scene = useApp((state) => state.scene);
-  const typed = useApp((state) => state.typedSettings);
   const filamentSlots = useFilamentSlotDescriptors();
   useEffect(() => {
+    if (!process || !values) return;
+    useApp.setState({ processBaseValues: { process, values } });
+  }, [process, values]);
+  useEffect(() => {
     if (!values) return;
-    const projectValues = scene?.settings && typed ? tabValues(scene.settings, typed, "process") : null;
-    normalizeFilamentSelectors(values, projectValues, filamentSlots);
-  }, [values, scene?.settings, typed, filamentSlots]);
+    normalizeFilamentSelectors(values, filamentSlots);
+  }, [values, filamentSlots]);
   return (
     <div className="process" data-testid="process-settings">
       {editedCount > 0 && (

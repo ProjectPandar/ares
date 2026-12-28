@@ -4,6 +4,7 @@ import type { PresetEntry, PresetGroup } from "./PresetCombo";
 export interface FilamentInfo {
   type: string;
   vendor: string;
+  isSupport: boolean;
 }
 
 // PresetComboBoxes.cpp:1313-1316.

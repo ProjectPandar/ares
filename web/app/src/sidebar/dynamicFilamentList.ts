@@ -57,27 +57,45 @@ export function selectedFilamentChoice(choices: readonly FilamentSlotChoice[], v
   return choices.find((choice) => choice.slot === slot) ?? choices[0] ?? DEFAULT_FILAMENT_CHOICE;
 }
 
-/** `reset_invalid_filament` (ConfigManipulation.cpp:644-663). */
+/** Keys in the plater's own copy (`Plater.cpp:7867,7872`) that are not renumbered. */
+const COPIED_OTHER_KEYS: readonly FilamentSelectorKey[] = [
+  "wipe_tower_filament",
+  "outer_wall_filament_id",
+  "inner_wall_filament_id",
+  "sparse_infill_filament_id",
+];
+
+/** Keys absent from the plater's copy (`Plater.cpp:7855`): out-of-range resets to 0. */
+const UNCOPIED_KEYS: readonly FilamentSelectorKey[] = [
+  "internal_solid_filament_id",
+  "top_surface_filament_id",
+  "bottom_surface_filament_id",
+];
+
+/**
+ * `reset_invalid_filament` (ConfigManipulation.cpp:645-663) without a deletion:
+ * a value above the count stays except for the three uncopied keys (0); a
+ * physical key on a mixed slot becomes 0.
+ */
 export function normalizeFilamentSelector(
   key: FilamentSelectorKey,
   value: unknown,
   count: number,
   mixed: readonly boolean[],
-  projectValue: unknown,
 ): number {
   const slot = integerValue(value);
-  if (slot <= 0) return 0;
-  const outOfRange = slot > count;
-  const mixedSlot = !filamentSelectorAllowsMixed(key) && slot <= count && Boolean(mixed[slot - 1]);
-  if (!outOfRange && !mixedSlot) return slot;
-  if (outOfRange) return Math.max(0, integerValue(projectValue));
-  return 0;
+  if (slot > count) return UNCOPIED_KEYS.includes(key) ? 0 : slot;
+  if (slot > 0 && !filamentSelectorAllowsMixed(key) && Boolean(mixed[slot - 1])) {
+    return 0;
+  }
+  return slot;
 }
 
 /**
- * The process-selector part of `Plater::on_filaments_delete` (Plater.cpp:21488-21500)
- * plus `update_print_fff_config`'s reset (ConfigManipulation.cpp:635-665). Only the
- * two global support keys are renumbered; wipe-tower and feature selectors only reset.
+ * Actual deletion effect on the edited process preset: `Plater.cpp:21488-21500`
+ * rewrites only `p->config`, `TabPrint::update` resets a value above the new
+ * count using that copy, and `on_config_changed` restores the preset's value
+ * below the count. Merge is this rule with a replacement slot.
  */
 export function remapFilamentSelectorAfterRemoval(
   key: FilamentSelectorKey,
@@ -85,14 +103,19 @@ export function remapFilamentSelectorAfterRemoval(
   removedSlot: number,
   count: number,
   mixed: readonly boolean[],
-  projectValue: unknown,
 ): number {
-  let next = integerValue(value);
-  if (key === "support_filament" || key === "support_interface_filament") {
-    if (next === removedSlot) next = 0;
-    else if (next > removedSlot) next -= 1;
+  const slot = integerValue(value);
+  if (slot <= count) {
+    if (slot > 0 && !filamentSelectorAllowsMixed(key) && Boolean(mixed[slot - 1])) {
+      return 0;
+    }
+    return slot;
   }
-  return normalizeFilamentSelector(key, next, count, mixed, projectValue);
+  if (key === "support_filament" || key === "support_interface_filament") {
+    return removedSlot === slot ? 0 : slot - 1;
+  }
+  if (COPIED_OTHER_KEYS.includes(key)) return slot;
+  return 0;
 }
 
 function integerValue(value: unknown): number {
@@ -140,11 +163,8 @@ export function filamentOptionEditable(key: string, values: Record<string, unkno
 export interface ReconcileFilamentSelectorsInput {
   overrides: Record<string, unknown>;
   baseValues: Record<string, unknown>;
-  projectValues: Record<string, unknown> | null;
   slots: readonly ({ isMixed: boolean } | { mixed: boolean })[];
   removedSlot?: number;
-  /** Preset drafts keep a rewritten explicit value even when it equals the project fallback. */
-  preserveOverrides?: boolean;
 }
 
 /**
@@ -155,7 +175,7 @@ export function reconcileFilamentSelectors(input: ReconcileFilamentSelectorsInpu
   overrides: Record<string, unknown>;
   changed: boolean;
 } {
-  const { overrides, baseValues, projectValues, slots, removedSlot, preserveOverrides } = input;
+  const { overrides, baseValues, slots, removedSlot } = input;
   const count = slots.length;
   const mixed = slots.map((slot) => ("isMixed" in slot ? slot.isMixed : slot.mixed));
   const next = { ...overrides };
@@ -163,14 +183,13 @@ export function reconcileFilamentSelectors(input: ReconcileFilamentSelectorsInpu
   for (const key of FILAMENT_SELECTOR_KEYS) {
     const base = integerValue(baseValues[key]);
     const value = key in overrides ? integerValue(overrides[key]) : base;
-    const project = projectValues && key in projectValues ? projectValues[key] : 0;
     const updated =
       removedSlot === undefined
-        ? normalizeFilamentSelector(key, value, count, mixed, project)
-        : remapFilamentSelectorAfterRemoval(key, value, removedSlot, count, mixed, project);
+        ? normalizeFilamentSelector(key, value, count, mixed)
+        : remapFilamentSelectorAfterRemoval(key, value, removedSlot, count, mixed);
     if (updated === value) continue;
     changed = true;
-    if (updated === base && !preserveOverrides) delete next[key];
+    if (updated === base) delete next[key];
     else next[key] = updated;
   }
   return { overrides: changed ? next : overrides, changed };
