@@ -83,3 +83,28 @@ fn h2c_layered_filament_settings_of_each_object_match_native() {
     assert!(native.contains("; filament_self_index = 1,2,2,3,4\n"));
     assert!(values(&native, "BLC", "fm").len() > 1);
 }
+
+#[test]
+fn h2d_layered_variant_fan_columns_match_native() {
+    let updates = filament_columns(json!({
+        "printer_model": "Bambu Lab H2D",
+        "extruder_max_nozzle_count": ["1", "1"],
+        "enable_prime_tower": "1",
+        "enable_tower_interface_features": "1",
+        "filament_adhesiveness_category": ["0", "100", "0", "0"],
+        "additional_cooling_fan_speed": ["11", "12", "13", "14", "15", "16", "17", "18"],
+        "machine_start_gcode": "G28\n;FAN_A {max_additional_fan}",
+        "before_layer_change_gcode": ";FAN_C {max_additional_fan}\nG92 E0",
+        "layer_change_gcode": ";FAN_B {layer_num} {max_additional_fan}",
+        "machine_end_gcode": ";FAN_D {max_additional_fan}",
+    }));
+    let project = cubes(updates, SHORT_LAST_TWO);
+    let native = compare_layered("h2d-layered-variant-fan-", &project);
+    assert!(native.contains(";FAN_A "), "Native fan probe missing");
+    assert!(native.contains(";FAN_B "), "Native layer fan probe missing");
+    assert!(
+        native.contains(";FAN_C "),
+        "Native before-layer fan probe missing"
+    );
+    assert!(native.contains(";FAN_D "), "Native end fan probe missing");
+}

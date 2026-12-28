@@ -1,51 +1,26 @@
 //! Per-layer emission helpers split from the emit driver: fan allowance,
 //! print preamble, and the layer-change G-code templates.
 
-use crate::{GenerationMetadata, project_slice::extruders};
+use crate::GenerationMetadata;
 
 use super::super::gcode_emit::{SliceError, template, value};
 use super::PreparedPostClassicTraversal;
 
 pub(super) struct LayerChangeTemplate {
-    max_additional_fan: f64,
     metadata: GenerationMetadata,
     first_layer_bounds: Option<super::footprint::FirstLayerBounds>,
 }
 
 impl LayerChangeTemplate {
     pub(super) fn new(
-        traversal: &PreparedPostClassicTraversal,
         metadata: GenerationMetadata,
         first_layer_bounds: Option<super::footprint::FirstLayerBounds>,
     ) -> Self {
         Self {
-            max_additional_fan: max_additional_fan(traversal),
             metadata,
             first_layer_bounds,
         }
     }
-}
-
-fn max_additional_fan(traversal: &PreparedPostClassicTraversal) -> f64 {
-    let used = extruders::collect_project_object_extruders(
-        traversal.project.objects(),
-        &traversal.resolved.objects,
-        traversal.resolved.logical_filament_count,
-    );
-    let speeds = &traversal
-        .resolved
-        .views
-        .full
-        .filament
-        .print
-        .additional_cooling_fan_speed
-        .0;
-    used.into_iter()
-        .flatten()
-        .filter_map(|extruder| speeds.get(extruder).or_else(|| speeds.first()))
-        .map(|speed| speed.0)
-        .max()
-        .map_or(0.0, f64::from)
 }
 mod startup;
 pub(super) use startup::append_print_preamble;
@@ -193,10 +168,6 @@ pub(super) fn append_layer_change(
         config.insert("layer_num", value::Value::Integer(layer_index as i64));
         config.insert("layer_z", value::Value::number(layer_z));
         config.insert("max_layer_z", value::Value::number(max_layer_z));
-        config.insert(
-            "max_additional_fan",
-            value::Value::number(context.max_additional_fan),
-        );
         // `GCode.cpp:4679`: `most_used_physical_extruder_id` =
         // `physical_extruder_map.get_at(most_used_extruder)` — the layer's
         // most-used logical extruder mapped to its physical extruder

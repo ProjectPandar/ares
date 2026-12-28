@@ -92,8 +92,7 @@ pub(super) fn append(
     // accumulation drift so `{max_layer_z}`/`max_print_z` placeholders
     // read the float-domain top layer, not a raw f64 height sum.
     let mut max_layer_z = 0.0f64;
-    let layer_change_template =
-        layer_gcode::LayerChangeTemplate::new(traversal, metadata, first_layer_bounds);
+    let layer_change_template = layer_gcode::LayerChangeTemplate::new(metadata, first_layer_bounds);
     let timelapse_gate = timelapse::gate(traversal, state);
     // `ToolOrdering::cal_most_used_extruder` (`ToolOrdering.cpp:955-981`) —
     // consumed by the toolchange-boundary timelapse insert gate

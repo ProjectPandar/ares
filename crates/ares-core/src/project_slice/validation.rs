@@ -16,7 +16,7 @@ pub(crate) fn tower_slicing_parameters(
 ) -> Result<(parameters::SlicingParameters, Vec<f64>), SliceError> {
     let object = &resolved.objects[index];
     let source = &project.objects()[object.source_object_index];
-    let object_extruders = extruders::collect_project_object_extruders(
+    let object_extruders = extruders::collect_object_filaments(
         project.objects(),
         &resolved.objects,
         resolved.logical_filament_count,

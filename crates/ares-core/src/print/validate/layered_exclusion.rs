@@ -11,19 +11,20 @@ use crate::{
     },
     geometry::{CoordinateScale, Point, Polygon},
     project::{
-        effective_config::{
-            types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
-            usage::{append_object_filaments, object_usage_input},
-        },
+        effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
         raw_settings::RawConfigValue,
     },
-    project_slice::gcode_emit::wipe_tower_estimate::expand_mixed_filaments,
+    project_slice::{
+        extruders::{print_has_brim, printing_filaments},
+        gcode_emit::wipe_tower_estimate::expand_mixed_filaments,
+    },
 };
 
 pub(super) struct Exclusion {
     groups: Vec<Vec<BedExcludeRegion>>,
     automatic: bool,
     is_bbl: bool,
+    has_brim: bool,
 }
 
 pub(super) fn prepare(
@@ -60,6 +61,7 @@ pub(super) fn prepare(
         groups,
         automatic,
         is_bbl,
+        has_brim: print_has_brim(project.objects(), &resolved.objects),
     }))
 }
 
@@ -116,9 +118,12 @@ impl Exclusion {
             || vec![String::new()],
             |value| tokens(Some(value)).collect(),
         );
-        let input = object_usage_input(source, object);
-        let mut filaments = Vec::new();
-        append_object_filaments(&mut filaments, &input, false);
+        let filaments = printing_filaments(
+            source,
+            object,
+            self.has_brim,
+            settings.filament.gcode.filament_diameter.0.len(),
+        );
         let extruders: Vec<u32> = filaments.iter().map(|&filament| filament as u32).collect();
         let filaments: Vec<usize> = expand_mixed_filaments(&extruders, &mixed, &components)
             .into_iter()

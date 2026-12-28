@@ -223,12 +223,9 @@ pub(super) fn coordinate(state: &mut EmitState, delta: f64) -> f64 {
     }
 }
 
-/// `GCode.cpp:9475–9506`: one effective flow for extrusion, speed caps and PA.
-pub(super) fn effective_flow(
-    properties: PathProperties<'_>,
-    options: &super::MotionOptions,
-    on_first_layer: bool,
-) -> f64 {
+/// `GCode.cpp:6479-6480,9475–9524`: one effective flow for extrusion, speed caps and PA.
+pub(super) fn effective_flow_at_emission(properties: PathProperties<'_>, state: &EmitState) -> f64 {
+    let options = &state.options;
     let mut flow = properties.mm3_per_mm * options.print_flow_ratio;
     flow *= options.filament_flow_ratio;
     if properties.feature == "Top surface" {
@@ -248,16 +245,10 @@ pub(super) fn effective_flow(
             "Support interface" => options.support_interface_flow_ratio,
             _ => 1.0,
         };
-        if on_first_layer && !matches!(properties.feature, "Brim" | "Skirt") {
+        if state.path_on_first_layer() && !matches!(properties.feature, "Brim" | "Skirt") {
             flow *= options.first_layer_flow_ratio;
         }
     }
-    flow
-}
-
-/// GCode.cpp:6479-6480 applies the live object ratio after print/filament flow.
-pub(super) fn effective_flow_at_emission(properties: PathProperties<'_>, state: &EmitState) -> f64 {
-    let flow = effective_flow(properties, &state.options, state.path_on_first_layer());
     let flow = if properties.feature == "Brim" {
         flow * state.current_brim_flow_ratio
     } else {

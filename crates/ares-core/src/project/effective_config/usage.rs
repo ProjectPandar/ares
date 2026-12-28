@@ -1,6 +1,6 @@
 use crate::{
     ObjectOptions, ProcessBrimType, ProcessTimelapseType, ProjectObject, ProjectSettings,
-    ProjectVolumeType, RegionOptions,
+    ProjectVolume, ProjectVolumeType, RegionOptions,
 };
 
 use super::{
@@ -20,7 +20,7 @@ pub(crate) struct ObjectUsageInput<'a> {
     pub(crate) object: &'a ObjectOptions,
     pub(crate) regions: &'a [RegionOptions],
     pub(crate) object_extruder: Option<i32>,
-    pub(crate) model_part_extruders: Vec<Option<i32>>,
+    pub(crate) volumes: &'a [ProjectVolume],
     pub(crate) layer_range_extruders: Vec<i32>,
     pub(crate) has_brim_points: bool,
 }
@@ -48,7 +48,7 @@ pub(crate) fn collect_bounded_project_usage(
 }
 
 pub(crate) fn object_usage_input<'a>(
-    object: &ProjectObject,
+    object: &'a ProjectObject,
     resolved: &'a ResolvedProjectObject,
 ) -> ObjectUsageInput<'a> {
     ObjectUsageInput {
@@ -57,17 +57,7 @@ pub(crate) fn object_usage_input<'a>(
         // schedule data is shared with an earlier representative.
         regions: &resolved.own_regions,
         object_extruder: object.region_overrides().extruder.map(|value| value.0),
-        model_part_extruders: object
-            .volumes()
-            .iter()
-            .filter(|volume| {
-                matches!(
-                    volume.volume_type(),
-                    ProjectVolumeType::ModelPart | ProjectVolumeType::ParameterModifier
-                )
-            })
-            .map(|volume| volume.region_overrides().extruder.map(|value| value.0))
-            .collect(),
+        volumes: object.volumes(),
         layer_range_extruders: object
             .layer_config_ranges()
             .iter()
@@ -81,17 +71,81 @@ pub(crate) fn append_object_filaments(
     output: &mut Vec<usize>,
     input: &ObjectUsageInput<'_>,
     has_brim: bool,
+    logical_filament_count: usize,
 ) {
     for region in input.regions {
-        append_region_filaments(output, region, has_brim);
+        append_region_filaments(output, region, has_brim, logical_filament_count);
     }
-    for &volume_selector in &input.model_part_extruders {
-        let selector = match volume_selector {
-            Some(selector) if selector != 0 => selector,
+    for volume in input.volumes {
+        if volume.precise_seam().is_some()
+            || !matches!(
+                volume.volume_type(),
+                ProjectVolumeType::ModelPart | ProjectVolumeType::ParameterModifier
+            )
+        {
+            continue;
+        }
+        let states = volume.mesh().mmu_segmentation_facets.used_states();
+        for (index, used) in states.iter().enumerate().skip(1) {
+            if *used {
+                output.push(index - 1);
+            }
+        }
+        let selector = match volume.region_overrides().extruder {
+            Some(value) if value.0 != 0 => value.0,
             _ => input.object_extruder.unwrap_or(1),
         };
         append_positive(output, selector);
     }
+}
+
+/// `PrintObject::printing_extruders` (`PrintObject.cpp:4586-4602`): B plus the
+/// object's support filaments when support material is active, clamped to the
+/// last filament, with slot 0 when the result is empty.
+pub(crate) fn append_printing_filaments(
+    output: &mut Vec<usize>,
+    input: &ObjectUsageInput<'_>,
+    has_brim: bool,
+    logical_filament_count: usize,
+) {
+    append_object_filaments(output, input, has_brim, logical_filament_count);
+    if has_support_material(input.object) {
+        for selector in [
+            input.object.support_filament.0,
+            input.object.support_interface_filament.0,
+        ] {
+            if selector > 0 {
+                let slot = (selector as usize - 1).min(logical_filament_count.saturating_sub(1));
+                output.push(slot);
+            }
+        }
+    }
+    if output.is_empty() {
+        output.push(0);
+    }
+    sort_remove_duplicates(output);
+}
+
+/// `Print::object_extruders` (`Print.cpp:689-727`): B for every object plus
+/// every raw layer-range `extruder > 0` selector, sorted and deduplicated.
+pub(crate) fn append_print_object_filaments(
+    output: &mut Vec<usize>,
+    objects: &[ObjectUsageInput<'_>],
+    has_brim: bool,
+    logical_filament_count: usize,
+) {
+    for input in objects {
+        append_object_filaments(output, input, has_brim, logical_filament_count);
+        for &selector in &input.layer_range_extruders {
+            append_positive(output, selector);
+        }
+    }
+    sort_remove_duplicates(output);
+}
+
+/// `PrintObject::has_support_material` (`Print.hpp:506-511`).
+pub(crate) fn has_support_material(object: &ObjectOptions) -> bool {
+    object.enable_support.0 || object.enforce_support_layers.0 > 0 || object.raft_layers.0 > 0
 }
 
 pub(crate) fn collect_usage(
@@ -104,29 +158,28 @@ pub(crate) fn collect_usage(
         .iter()
         .any(|input| has_brim(input.object, input.has_brim_points));
     let mut object_filaments = Vec::new();
+    append_print_object_filaments(
+        &mut object_filaments,
+        objects,
+        has_brim,
+        logical_filament_count,
+    );
     let mut support_filaments = Vec::new();
     let mut support_uses_current = false;
 
     for input in objects {
-        append_object_filaments(&mut object_filaments, input, has_brim);
-        for &selector in &input.layer_range_extruders {
-            append_positive(&mut object_filaments, selector);
-        }
         let object = input.object;
-        if object.enable_support.0
-            || object.enforce_support_layers.0 > 0
-            || object.raft_layers.0 > 0
-        {
+        if has_support_material(object) {
             for selector in [
                 object.support_filament.0,
                 object.support_interface_filament.0,
             ] {
-                support_uses_current |= append_support(&mut support_filaments, selector);
+                support_uses_current |=
+                    append_support(&mut support_filaments, selector, logical_filament_count);
             }
         }
     }
 
-    sort_remove_duplicates(&mut object_filaments);
     if support_uses_current {
         support_filaments.extend_from_slice(&object_filaments);
     }
@@ -172,28 +225,62 @@ pub(crate) fn append_region_filaments(
     output: &mut Vec<usize>,
     region: &RegionOptions,
     has_brim: bool,
+    logical_filament_count: usize,
 ) {
     if region.wall_loops.0 > 0 || has_brim {
-        append_positive(output, region.outer_wall_filament_id.0);
+        append_region_selector(
+            output,
+            region.outer_wall_filament_id.0,
+            logical_filament_count,
+        );
     }
     if region.wall_loops.0 > 1 {
-        append_positive(output, region.inner_wall_filament_id.0);
+        append_region_selector(
+            output,
+            region.inner_wall_filament_id.0,
+            logical_filament_count,
+        );
     }
     if region.sparse_infill_density.0 > 0.0 {
-        append_positive(output, region.sparse_infill_filament_id.0);
+        append_region_selector(
+            output,
+            region.sparse_infill_filament_id.0,
+            logical_filament_count,
+        );
     }
     if region.sparse_infill_density.0 > 0.0
         || region.top_shell_layers.0 > 0
         || region.bottom_shell_layers.0 > 0
     {
-        append_positive(output, region.internal_solid_filament_id.0);
+        append_region_selector(
+            output,
+            region.internal_solid_filament_id.0,
+            logical_filament_count,
+        );
     }
     if region.top_shell_layers.0 > 0 {
-        append_positive(output, region.top_surface_filament_id.0);
+        append_region_selector(
+            output,
+            region.top_surface_filament_id.0,
+            logical_filament_count,
+        );
     }
     if region.bottom_shell_layers.0 > 0 {
-        append_positive(output, region.bottom_surface_filament_id.0);
+        append_region_selector(
+            output,
+            region.bottom_surface_filament_id.0,
+            logical_filament_count,
+        );
     }
+}
+
+fn append_region_selector(output: &mut Vec<usize>, selector: i32, logical_count: usize) {
+    let normalized = selector.saturating_sub(1).max(0) as usize;
+    output.push(if normalized >= logical_count {
+        0
+    } else {
+        normalized
+    });
 }
 
 pub(crate) fn has_wipe_tower(settings: &ProjectSettings, logical_filament_count: usize) -> bool {
@@ -211,13 +298,17 @@ fn append_positive(output: &mut Vec<usize>, one_based: i32) {
     }
 }
 
-fn append_support(output: &mut Vec<usize>, selector: i32) -> bool {
+fn append_support(output: &mut Vec<usize>, selector: i32, logical_count: usize) -> bool {
     if selector == 0 {
-        true
-    } else {
-        append_positive(output, selector);
-        false
+        return true;
     }
+    let normalized = selector.saturating_sub(1).max(0) as usize;
+    output.push(if normalized >= logical_count {
+        0
+    } else {
+        normalized
+    });
+    false
 }
 
 fn sort_remove_duplicates(values: &mut Vec<usize>) {

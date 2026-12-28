@@ -300,27 +300,6 @@ fn insert_runtime_placeholders(
         crate::options::vector_at::str_def(vendors, idx, "filament_vendor") == "Bambu Lab"
     });
     config.insert("is_all_bbl_filament", Value::option_bool(all_bbl));
-    let used = crate::project_slice::extruders::collect_project_object_extruders(
-        traversal.project.objects(),
-        &traversal.resolved.objects,
-        traversal.resolved.logical_filament_count,
-    )
-    .into_iter()
-    .flatten()
-    .collect::<std::collections::BTreeSet<_>>();
-    // `GCode.cpp:2729-2743,2871` + `ToolOrdering::cal_max_additional_fan`
-    // (`ToolOrdering.cpp:983-996`): maximum `additional_cooling_fan_speed`
-    // over the filaments used on any layer. Registered as a FLOAT
-    // placeholder (upstream stores `float`).
-    if let Some(value) = config.get("additional_cooling_fan_speed") {
-        let max_fan = value
-            .iter_list()
-            .enumerate()
-            .filter(|(index, _)| used.contains(index))
-            .filter_map(|(_, item)| item.as_number())
-            .fold(0.0_f64, f64::max);
-        config.insert("max_additional_fan", Value::number(max_fan));
-    }
 }
 
 /// Bed-type vector aliases (`GCode.cpp:3991-4003`). The scalar is installed
