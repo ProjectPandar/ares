@@ -169,6 +169,8 @@ mod seam_paint_spiral;
 mod seam_paint_split;
 #[path = "seam_paint_volumes.rs"]
 mod seam_paint_volumes;
+#[path = "seam_variable_layer_paint.rs"]
+mod seam_variable_layer_paint;
 
 #[path = "precise_seam_strong.rs"]
 mod precise_seam_strong;
