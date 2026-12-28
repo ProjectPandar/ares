@@ -58,8 +58,11 @@ pub(crate) fn load_many_with_presets(
             continue;
         }
         if lower.ends_with(".amf") {
-            let (model, _) = crate::CliModel::amf(input, filename)?;
-            let crate::CliModel::Amf(ref amf_objects, _, _) = model else {
+            let (model, use_inches) = crate::CliModel::amf(input, filename)?;
+            if index > 0 && use_inches {
+                return Err(SliceError::FileListInvalidOrder);
+            }
+            let crate::CliModel::Amf(ref amf_objects, _, _, _) = model else {
                 unreachable!();
             };
             let count = amf_objects.len();

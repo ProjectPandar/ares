@@ -116,6 +116,13 @@ impl Admission {
                         report,
                         diagnostics.as_deref_mut(),
                     )?;
+                    if index > 0
+                        && model
+                            .as_ref()
+                            .is_some_and(|model| matches!(model, CliModel::Amf(_, _, _, true)))
+                    {
+                        return Err(CliFailure::invalid_file_list_order(report));
+                    }
                     loaded(index, model.is_some(), diagnostics.as_deref_mut())?;
                     (Arc::new(bytes), model)
                 }

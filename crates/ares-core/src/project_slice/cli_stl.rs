@@ -108,6 +108,7 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
             embedded_raw = Some(&project.documents().project_settings_raw);
             ProjectInput::SavedModel(&project)
         } else {
+            cli_bbl_3mf = project.documents().cli_bbl_3mf;
             ProjectInput::Model(&project)
         }
     };
