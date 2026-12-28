@@ -8,7 +8,8 @@ const RANK: Record<ConfigOptionMode, number> = { simple: 0, advanced: 1, expert:
 export function lineVisible(defs: ReadonlyMap<string, ConfigOptionDef>, row: LayoutRow, mode: ViewMode) {
   if (row.kind === "separator") return true;
   const first = row.kind === "line" ? row.options[0].key : row.key;
-  return RANK[defs.get(first)!.mode] <= RANK[mode];
+  const rowMode = row.kind === "line" ? (row.mode ?? row.options[0]?.mode) : row.mode;
+  return RANK[defs.get(first)?.mode ?? rowMode ?? "simple"] <= RANK[mode];
 }
 
 /** `Page::update_visibility` (Tab.cpp:7562): a page is listed while one of its lines is shown. */
