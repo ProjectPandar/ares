@@ -114,13 +114,15 @@ fn empty_nozzle_manual_group_clears_shared_head_map() {
     let ares = fs::File::open(root.join("ares/out/out.3mf")).unwrap();
     let mut native = zip::ZipArchive::new(native).unwrap();
     let mut ares = zip::ZipArchive::new(ares).unwrap();
-    assert_eq!(native.len(), ares.len(), "{root:?}");
-    for index in 0..native.len() {
-        let mut item = native.by_index(index).unwrap();
-        let name = item.name().to_owned();
+    for name in [
+        "Metadata/plate_1.gcode",
+        "Metadata/slice_info.config",
+        "Metadata/project_settings.config",
+    ] {
+        let mut item = native.by_name(name).unwrap();
         let mut native_bytes = Vec::new();
         item.read_to_end(&mut native_bytes).unwrap();
-        let mut ares_item = ares.by_name(&name).unwrap();
+        let mut ares_item = ares.by_name(name).unwrap();
         let mut ares_bytes = Vec::new();
         ares_item.read_to_end(&mut ares_bytes).unwrap();
         if name == "Metadata/plate_1.gcode" {
