@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# Build the config-rules probe from the real OrcaSlicer 2.5.0 GUI sources:
+# Build the config-rules probe from the real pinned OrcaSlicer GUI sources:
 #   - src/slic3r/GUI/ConfigManipulation.cpp (unmodified)
-#   - the Tab::on_value_change span 2400-2480 of src/slic3r/GUI/Tab.cpp, cut out
+#   - the Tab::on_value_change support span of src/slic3r/GUI/Tab.cpp, cut out
 #     mechanically by the markers below (no hand editing)
 #   - libslic3r Config/PrintConfig/MaterialType/AdaptivePA sources
+#
+# The source tree is the one pin (ORCA_SRC, default the worktree OrcaSlicer link); the
+# version header values come from that tree's version.inc, so moving the common pin
+# moves the probe with it.
 #
 # Usage: ORCA_SRC=/path/to/orca-source tools/config-rules-probe/build.sh [output-dir]
 # The default output-dir is target/config-rules-probe; the binary is config-probe.
@@ -18,7 +22,7 @@ STUBS="$ROOT/tools/config-rules-probe/stubs"
 mkdir -p "$OBJ" "$GEN"
 
 if [[ ! -f "$SRC/src/slic3r/GUI/ConfigManipulation.cpp" || ! -f "$SRC/src/slic3r/GUI/Tab.cpp" ]]; then
-  echo "missing OrcaSlicer 2.5.0 source tree at $SRC (set ORCA_SRC)" >&2
+  echo "missing OrcaSlicer source tree at $SRC (set ORCA_SRC)" >&2
   exit 1
 fi
 if [[ ! -d "$DEPS/lib" || ! -d "$DEPS/include" ]]; then
@@ -26,13 +30,19 @@ if [[ ! -d "$DEPS/lib" || ! -d "$DEPS/include" ]]; then
   exit 1
 fi
 
-cat > "$GEN/libslic3r_version.h" <<'VER'
+SLIC3R_VERSION="$(sed -n 's/^set(SLIC3R_VERSION "\(.*\)")$/\1/p' "$SRC/version.inc" 2>/dev/null || true)"
+SOFTFEVER_VERSION="$(sed -n 's/^set(SoftFever_VERSION "\(.*\)")$/\1/p' "$SRC/version.inc" 2>/dev/null || true)"
+if [[ -z "$SOFTFEVER_VERSION" ]]; then
+  echo "could not read SoftFever_VERSION from $SRC/version.inc" >&2
+  exit 1
+fi
+cat > "$GEN/libslic3r_version.h" <<VER
 #ifndef __SLIC3R_VERSION_H
 #define __SLIC3R_VERSION_H
 #define SLIC3R_APP_NAME "OrcaSlicer"
 #define SLIC3R_APP_KEY "OrcaSlicer"
-#define SLIC3R_VERSION "2.5.0"
-#define SoftFever_VERSION "2.5.0-beta"
+#define SLIC3R_VERSION "${SLIC3R_VERSION:-0}"
+#define SoftFever_VERSION "${SOFTFEVER_VERSION}"
 #define SLIC3R_BUILD_ID ""
 #define BBL_INTERNAL_TESTING FALSE
 #define ORCA_CHECK_GCODE_PLACEHOLDERS 0
