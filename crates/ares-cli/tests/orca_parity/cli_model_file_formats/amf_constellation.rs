@@ -25,3 +25,26 @@ fn amf_constellation_instances_export_3mf_matches_native() {
     assert!(invocation.native.status.success(), "constellation native");
     assert_cli_equal("constellation", &invocation);
 }
+
+#[test]
+fn merged_amf_constellation_keeps_source_offsets() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = new_root("constellation-merged");
+    let invocation = invoke(
+        &runner,
+        &root,
+        &[
+            ("con.amf", include_bytes!("../fixtures/con.amf")),
+            ("sdegen.stl", include_bytes!("../fixtures/sdegen.stl")),
+        ],
+        &["--outputdir", "out", "--export-3mf", "o.3mf"],
+        &["con.amf", "sdegen.stl"],
+    );
+    assert!(
+        invocation.native.status.success(),
+        "merged constellation native"
+    );
+    assert_cli_equal("constellation-merged", &invocation);
+}
