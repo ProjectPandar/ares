@@ -75,29 +75,48 @@ fn in_radius(bvh: &TriangleBvh, node_index: usize, point: Vec3, limit: f32) -> b
 
 fn distance_squared(vertices: [Vec3; 3], p: Vec3) -> f32 {
     let [a, b, c] = vertices;
-    let n = (b - a).cross(c - a);
-    let squared = n.norm_squared();
-    let edges = [(a, b), (b, c), (c, a)];
-    // The plane projection is interior iff it is on the interior side of every edge.
-    if squared > 0.0
-        && edges
-            .iter()
-            .all(|&(u, v)| (v - u).cross(p - u).dot(n) >= 0.0)
-    {
-        let height = (p - a).dot(n);
-        return height * height / squared;
+    // `AABBTreeIndirect.hpp:480-526` Ericson closest point on triangle.
+    let ab = b - a;
+    let ac = c - a;
+    let ap = p - a;
+    let d1 = ab.dot(ap);
+    let d2 = ac.dot(ap);
+    if d1 <= 0.0 && d2 <= 0.0 {
+        return (p - a).norm_squared();
     }
-    edges
-        .into_iter()
-        .map(|(u, v)| {
-            let edge = v - u;
-            let length = edge.norm_squared();
-            let t = if length > 0.0 {
-                ((p - u).dot(edge) / length).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            (p - u - edge * t).norm_squared()
-        })
-        .fold(f32::INFINITY, f32::min)
+    let bp = p - b;
+    let d3 = ab.dot(bp);
+    let d4 = ac.dot(bp);
+    if d3 >= 0.0 && d4 <= d3 {
+        return (p - b).norm_squared();
+    }
+    let vc = d1 * d4 - d3 * d2;
+    if a != b && vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
+        let v = d1 / (d1 - d3);
+        let q = a + ab * v;
+        return (p - q).norm_squared();
+    }
+    let cp = p - c;
+    let d5 = ab.dot(cp);
+    let d6 = ac.dot(cp);
+    if d6 >= 0.0 && d5 <= d6 {
+        return (p - c).norm_squared();
+    }
+    let vb = d5 * d2 - d1 * d6;
+    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
+        let w = d2 / (d2 - d6);
+        let q = a + ac * w;
+        return (p - q).norm_squared();
+    }
+    let va = d3 * d6 - d5 * d4;
+    if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
+        let w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+        let q = b + (c - b) * w;
+        return (p - q).norm_squared();
+    }
+    let denom = 1.0 / (va + vb + vc);
+    let v = vb * denom;
+    let w = vc * denom;
+    let q = a + ab * v + ac * w;
+    (p - q).norm_squared()
 }
