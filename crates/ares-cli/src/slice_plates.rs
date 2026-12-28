@@ -150,7 +150,9 @@ pub(super) fn run(
     let targets = downward::load((&args, &result_path, &admitted), (&source, upward_input))?;
     let mut completed = Vec::new();
     let mut timer = crate::direct_stl::time_limit::SliceTimer::start(args.time_limit);
-    let (mut publish_failure, mut time_limit_failure, mut warning_prefix_len) = (None, false, None);
+    let (mut publish_failure, mut time_limit_failure) = (None, false);
+    let warning_prefix_len = Rc::new(RefCell::new(None));
+    let warning_limit = Rc::clone(&warning_prefix_len);
     let diagnostics = RefCell::new(args.diagnostics);
     let log = options::SliceLog {
         diagnostics: &diagnostics,
@@ -232,7 +234,7 @@ pub(super) fn run(
                     report,
                 )
                 .map(|(failure, index)| {
-                    warning_prefix_len = Some(index);
+                    *warning_limit.borrow_mut() = Some(index);
                     failure
                 })
             },
@@ -246,7 +248,7 @@ pub(super) fn run(
                 )
                 .err();
                 if error.is_some() {
-                    warning_prefix_len = Some(0);
+                    *warning_limit.borrow_mut() = Some(0);
                 }
                 error
             },
@@ -315,7 +317,7 @@ pub(super) fn run(
         let failure = match (publish_failure, error.kind) {
             (Some(failure), _) => {
                 // Direct admission already attached its consumed warnings to the failure.
-                if let Some(limit) = warning_prefix_len {
+                if let Some(limit) = *warning_prefix_len.borrow() {
                     error.report.warnings.truncate(limit);
                 }
                 #[cfg(target_os = "linux")]
