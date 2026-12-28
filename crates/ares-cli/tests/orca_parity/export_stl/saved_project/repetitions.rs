@@ -23,14 +23,13 @@ struct Run {
     files: Vec<PathBuf>,
 }
 
-fn run_side(
-    root: &Path,
-    label: &str,
-    side: &str,
-    mut command: Command,
-    args: &[&str],
-    setup: impl Fn(&Path),
-) -> Run {
+struct SideCase<'a> {
+    args: &'a [&'a str],
+    setup: fn(&Path),
+}
+
+fn run_side(root: &Path, label: &str, side: &str, mut command: Command, case: SideCase<'_>) -> Run {
+    let SideCase { args, setup } = case;
     let dir = root.join(format!("{label}-{side}"));
     fs::create_dir_all(&dir).unwrap();
     setup(&dir);
@@ -69,14 +68,22 @@ fn run_side(
     }
 }
 
-fn compare_run(
-    runner: &OrcaRunner,
-    label: &str,
-    input: &[u8],
-    args: &[&str],
-    setup: impl Fn(&Path),
+struct CompareCase<'a> {
+    label: &'a str,
+    input: &'a [u8],
+    args: &'a [&'a str],
+    setup: fn(&Path),
     compare_result: bool,
-) -> (Run, Run) {
+}
+
+fn compare_run(runner: &OrcaRunner, case: CompareCase<'_>) -> (Run, Run) {
+    let CompareCase {
+        label,
+        input,
+        args,
+        setup,
+        compare_result,
+    } = case;
     let root = runner.work_dir();
     fs::write(root.join("saved.3mf"), input).unwrap();
     let native = run_side(
@@ -84,16 +91,14 @@ fn compare_run(
         label,
         "native",
         Command::new(runner.bin()),
-        args,
-        &setup,
+        SideCase { args, setup },
     );
     let ares = run_side(
         root,
         label,
         "ares",
         Command::new(env!("CARGO_BIN_EXE_ares")),
-        args,
-        &setup,
+        SideCase { args, setup },
     );
     assert_eq!(native.code, ares.code, "{label}: exit");
     assert_eq!(native.stdout, ares.stdout, "{label}: stdout");
@@ -145,7 +150,16 @@ fn cli_export_stl_saved_project_repetitions_slice_matches_native() {
             slice,
             "--export-stl",
         ];
-        let (native, _) = compare_run(&runner, label, input, &args, |_| {}, false);
+        let (native, _) = compare_run(
+            &runner,
+            CompareCase {
+                label,
+                input,
+                args: &args,
+                setup: |_| {},
+                compare_result: false,
+            },
+        );
         assert_eq!(native.code, Some(0), "{label}");
         assert!(
             native
@@ -193,7 +207,16 @@ fn cli_export_stl_saved_project_selected_plate_arrange_matches_native() {
                 "--export-stl",
             ]
         };
-        let (native, _) = compare_run(&runner, label, input, &args, |_| {}, false);
+        let (native, _) = compare_run(
+            &runner,
+            CompareCase {
+                label,
+                input,
+                args: &args,
+                setup: |_| {},
+                compare_result: false,
+            },
+        );
         assert_eq!(native.code, Some(0), "{label}");
         assert!(
             native
@@ -214,14 +237,16 @@ fn cli_export_stl_saved_project_failure_retains_slice_report_matches_native() {
     };
     let (native, _) = compare_run(
         &runner,
-        "slice-export-fail-report",
-        TWO_PLATES,
-        &["--outputdir", "out", "--slice", "1", "--export-stl"],
-        |dir| {
-            fs::create_dir(dir.join("out")).unwrap();
-            std::os::unix::fs::symlink("missing", dir.join("out/stl")).unwrap();
+        CompareCase {
+            label: "slice-export-fail-report",
+            input: TWO_PLATES,
+            args: &["--outputdir", "out", "--slice", "1", "--export-stl"],
+            setup: |dir| {
+                fs::create_dir(dir.join("out")).unwrap();
+                std::os::unix::fs::symlink("missing", dir.join("out/stl")).unwrap();
+            },
+            compare_result: true,
         },
-        true,
     );
     assert_eq!(native.code, Some(245), "slice-export-fail-report");
     let report: serde_json::Value =
@@ -249,7 +274,16 @@ fn cli_export_stl_empty_output_values_match_native() {
             vec!["--outputdir", "out", "--export-stls", ""],
         ),
     ] {
-        let (native, _) = compare_run(&runner, label, saved, &args, |_| {}, true);
+        let (native, _) = compare_run(
+            &runner,
+            CompareCase {
+                label,
+                input: saved,
+                args: &args,
+                setup: |_| {},
+                compare_result: true,
+            },
+        );
         assert_eq!(native.code, Some(0), "{label}");
         assert!(
             native

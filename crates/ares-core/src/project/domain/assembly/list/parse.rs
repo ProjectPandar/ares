@@ -8,7 +8,7 @@ use super::{AssembledParams, HeightRange, Object, Plate};
 const MAX_PLATE_COUNT: usize = 36;
 
 pub(super) fn parse_named(bytes: &[u8], config_file: &str) -> Result<Vec<Plate>, AssemblyError> {
-    let root: Value = serde_json::from_slice(bytes)
+    let root: Value = serde_json::from_slice(crate::profiles::without_utf8_bom(bytes))
         .map_err(|error| parse_exception(config_file, &json_syntax_reason(bytes, &error)))?;
     let plates_val = root.get("plates").unwrap_or(&Value::Null);
     let plate_count = json_size(plates_val);

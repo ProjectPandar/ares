@@ -85,18 +85,6 @@ pub(super) fn raw_mesh_print_info_text(
         repaired.facets_reversed += stats.facets_reversed;
         repaired.backwards_edges += stats.backwards_edges;
     }
-    if triangles.iter().any(|triangle| {
-        let points = [
-            vertices[triangle[0] as usize],
-            vertices[triangle[1] as usize],
-            vertices[triangle[2] as usize],
-        ];
-        points[0] == points[1] || points[1] == points[2] || points[2] == points[0]
-    }) {
-        return Err(SliceError::InvalidInput(
-            "degenerate facet: import repair statistics are unavailable for this domain".to_owned(),
-        ));
-    }
     let mut stats = mesh_stats(&vertices, &triangles);
     stats.volume = transformed_volume;
     let header = std::path::Path::new(source_path)

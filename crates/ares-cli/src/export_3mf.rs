@@ -78,9 +78,7 @@ pub(super) async fn run_direct(
     )?;
     if let [(input, filename)] = models.as_slice()
         && !sliced
-        && Path::new(filename)
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
+        && crate::input_extension(Path::new(filename)).as_deref() == Some("3mf")
     {
         crate::check_positional_project_version(input, args.allow_newer_file, &version_report)?;
     }
@@ -89,15 +87,11 @@ pub(super) async fn run_direct(
     };
     let saved_input = !stl
         && models.len() == 1
-        && Path::new(models[0].1)
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
+        && crate::input_extension(Path::new(models[0].1)).as_deref() == Some("3mf")
         && ares_core::is_saved_project_input(&models[0].0, models[0].1);
     let plain_3mf = !stl
         && models.len() == 1
-        && Path::new(models[0].1)
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
+        && crate::input_extension(Path::new(models[0].1)).as_deref() == Some("3mf")
         && !saved_input;
     let obj_unsliced = (obj_input || amf_input) && args.selection.is_none_or(|plate| plate > 1);
     if sliced && !stl && !amf_sliced && !saved_input && !plain_3mf && !plain_multi && !obj_unsliced
@@ -159,9 +153,7 @@ pub(super) async fn run_direct(
     };
     let first_saved_multi = plain_multi_sliced
         && !models.is_empty()
-        && Path::new(models[0].1)
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
+        && crate::input_extension(Path::new(models[0].1)).as_deref() == Some("3mf")
         && ares_core::is_saved_project_input(&models[0].0, models[0].1);
     let files = if stl || amf_sliced || (plain_multi_sliced && !first_saved_multi) {
         ExportPresets::load_stl(args, &version_report, Some(&mut *warnings))?

@@ -23,7 +23,7 @@ fn empty_import_error() -> SliceError {
 }
 
 impl Project {
-    pub(crate) fn cli_plate_count(&self) -> usize {
+    pub fn cli_plate_count(&self) -> usize {
         let len = self.plates.len();
         if len == 0 && !self.objects.is_empty() {
             1

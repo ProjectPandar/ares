@@ -101,7 +101,8 @@ impl PlaterSession {
         info: CustomGCodeInfo,
     ) -> Result<(), SliceError> {
         let index = self.plate_index(plate)?;
-        self.project.set_plate_custom_gcodes(index, info)
+        self.project.set_plate_custom_gcodes(index, info);
+        Ok(())
     }
 
     /// The plate's key in `plates_custom_gcodes`; upstream's `get_plate`

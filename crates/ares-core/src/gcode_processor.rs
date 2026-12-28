@@ -150,11 +150,27 @@ pub enum CustomGCodeType {
     Unknown,
 }
 
+impl CustomGCodeType {
+    #[must_use]
+    pub const fn number(self) -> i32 {
+        match self {
+            Self::ColorChange => 0,
+            Self::PausePrint => 1,
+            Self::ToolChange => 2,
+            Self::Template => 3,
+            Self::Custom => 4,
+            Self::Unknown => 5,
+        }
+    }
+}
+
 /// Processor custom event (`CustomGCode.hpp:24-43`), with one-based tool id.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct CustomGCodeItem {
     pub print_z: f64,
     pub kind: CustomGCodeType,
+    #[serde(skip)]
+    pub raw_kind: i32,
     pub extruder: i32,
     pub color: String,
     pub extra: String,

@@ -1,0 +1,42 @@
+use crate::{
+    args::DirectSliceArgs, failure::slicedata::SliceOutcome,
+    positional_warnings::PositionalWarnings,
+};
+
+#[cfg(target_os = "linux")]
+pub(super) fn write_deferred_slice_success(
+    args: &DirectSliceArgs,
+    outcome: Option<&SliceOutcome>,
+    warnings: &mut PositionalWarnings,
+) {
+    let report = super::report_path(args);
+    let plate_index = args.selection.unwrap_or_default().max(0) as u32;
+    if let Some(outcome) = outcome
+        && !outcome.completed.is_empty()
+    {
+        crate::result_json::write_plate_batch(
+            &report,
+            (plate_index, args.strict_enabled()),
+            warnings.take(),
+            (&outcome.upward_machines, &outcome.downward_machines),
+            &outcome.completed,
+        );
+        return;
+    }
+    let _ = report;
+    crate::result_json::write_action_result(
+        &report,
+        (0, "Success."),
+        (plate_index, args.strict_enabled()),
+        &[],
+        &warnings.take(),
+    );
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(super) fn write_deferred_slice_success(
+    _args: &DirectSliceArgs,
+    _outcome: Option<&SliceOutcome>,
+    _warnings: &mut PositionalWarnings,
+) {
+}

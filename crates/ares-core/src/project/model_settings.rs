@@ -8,6 +8,11 @@ use crate::{ConfigSubstitution, SliceError, Transform3d};
 mod object_metadata;
 pub(crate) mod parametric;
 mod part_metadata;
+use super::numeric::atoi;
+use super::official_attributes::{
+    deserialize_i32, deserialize_optional_bool_text, deserialize_string, deserialize_u32,
+    offset_from_3mf_specs_string, transform_from_3mf_specs_string,
+};
 use super::xml::{XmlRole, deserialize_xml};
 pub(crate) use parametric::{EmbossShape, TextConfiguration};
 pub(super) use part_metadata::SourceProvenance;
@@ -101,13 +106,7 @@ pub(crate) fn plate_id(plate: &PlateSettings) -> i32 {
     else {
         return -1;
     };
-    let text = value.trim_ascii_start();
-    let sign = number_sign_len(text);
-    let end = sign + decimal_digits(&text[sign..]);
-    if end == sign {
-        return 0;
-    }
-    text[..end].parse().unwrap_or_default()
+    atoi(value)
 }
 
 impl ModelSettings {
@@ -115,8 +114,11 @@ impl ModelSettings {
         input: &[u8],
         svg_files: &BTreeMap<String, Vec<u8>>,
     ) -> Result<Self, SliceError> {
-        let mut settings: Self = deserialize_xml(input, XmlRole::ModelSettings)?;
-        let payloads = parametric::parse(input)?;
+        let decoded = crate::project::xml::decode_xml_bytes(input).map_err(|error| {
+            SliceError::InvalidInput(format!("invalid project model settings XML: {error}"))
+        })?;
+        let mut settings: Self = deserialize_xml(decoded.as_ref(), XmlRole::ModelSettings)?;
+        let payloads = parametric::parse(decoded.as_ref())?;
         parametric::attach(&mut settings, payloads, svg_files);
         Ok(settings)
     }
@@ -137,9 +139,13 @@ pub(crate) struct ObjectSettings {
 
 #[derive(Deserialize)]
 struct ObjectSettingsWire {
-    #[serde(rename = "@id")]
+    #[serde(rename = "@id", default, deserialize_with = "deserialize_u32")]
     id: u32,
-    #[serde(rename = "@auto_drop")]
+    #[serde(
+        rename = "@auto_drop",
+        default,
+        deserialize_with = "deserialize_optional_bool_text"
+    )]
     auto_drop: Option<String>,
     #[serde(rename = "$value", default)]
     children: Vec<ObjectChild>,
@@ -181,8 +187,10 @@ impl<'de> Deserialize<'de> for ObjectSettings {
                     key: Some(key),
                     value,
                 }) if !key.is_empty() => {
-                    let value = value.ok_or_else(|| D::Error::missing_field("@value"))?;
-                    metadata.push(Metadata { key, value });
+                    metadata.push(Metadata {
+                        key,
+                        value: value.unwrap_or_default(),
+                    });
                 }
                 ObjectChild::Part(part) => parts.push(*part),
                 ObjectChild::Metadata(_) | ObjectChild::Other => {}
@@ -210,26 +218,42 @@ pub(crate) struct PartSettings {
     pub text_configuration: Option<TextConfiguration>,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub(crate) struct Metadata {
-    #[serde(rename = "@key")]
+    #[serde(rename = "@key", default, deserialize_with = "deserialize_string")]
     pub key: String,
-    #[serde(rename = "@value")]
+    #[serde(rename = "@value", default, deserialize_with = "deserialize_string")]
     pub value: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default)]
 pub(crate) struct MeshStatistics {
-    #[serde(rename = "@edges_fixed")]
+    #[serde(rename = "@edges_fixed", default, deserialize_with = "deserialize_u32")]
     pub edges_fixed: u32,
-    #[serde(rename = "@degenerate_facets")]
+    #[serde(
+        rename = "@degenerate_facets",
+        default,
+        deserialize_with = "deserialize_u32"
+    )]
     pub degenerate_facets: u32,
-    #[serde(rename = "@facets_removed")]
+    #[serde(
+        rename = "@facets_removed",
+        default,
+        deserialize_with = "deserialize_u32"
+    )]
     pub facets_removed: u32,
-    #[serde(rename = "@facets_reversed")]
+    #[serde(
+        rename = "@facets_reversed",
+        default,
+        deserialize_with = "deserialize_u32"
+    )]
     pub facets_reversed: u32,
-    #[serde(rename = "@backwards_edges")]
+    #[serde(
+        rename = "@backwards_edges",
+        default,
+        deserialize_with = "deserialize_u32"
+    )]
     pub backwards_edges: u32,
 }
 
@@ -267,11 +291,11 @@ impl<'de> Deserialize<'de> for PlateSettings {
         };
         for child in wire.children {
             match child {
-                PlateChild::Metadata(metadata) => {
+                PlateChild::Metadata(metadata) if !metadata.key.is_empty() => {
                     plate.metadata.push(decode_plate_metadata(metadata))
                 }
                 PlateChild::ModelInstance(instance) => plate.model_instances.push(instance),
-                PlateChild::Other => {}
+                PlateChild::Metadata(_) | PlateChild::Other => {}
             }
         }
         Ok(plate)
@@ -316,9 +340,9 @@ pub(crate) struct AssembleSettings {
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub(crate) struct AssembleItem {
-    #[serde(rename = "@object_id", default, deserialize_with = "assemble_id")]
+    #[serde(rename = "@object_id", default, deserialize_with = "deserialize_i32")]
     pub object_id: i32,
-    #[serde(rename = "@instance_id", default, deserialize_with = "assemble_id")]
+    #[serde(rename = "@instance_id", default, deserialize_with = "deserialize_i32")]
     pub instance_id: i32,
     #[serde(rename = "@transform", default)]
     transform: String,
@@ -328,65 +352,9 @@ pub(crate) struct AssembleItem {
 
 impl AssembleItem {
     pub(super) fn state(&self) -> (Transform3d, [f64; 3]) {
-        let transform = assemble_values(&self.transform)
-            .map_or(Transform3d::IDENTITY, Transform3d::from_3mf_values);
-        (transform, assemble_values(&self.offset).unwrap_or_default())
+        (
+            transform_from_3mf_specs_string(&self.transform),
+            offset_from_3mf_specs_string(&self.offset),
+        )
     }
-}
-
-// bbs_3mf.cpp:552–558 uses an optionally signed integer prefix with no whitespace skipper.
-fn assemble_id<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i32, D::Error> {
-    let text = String::deserialize(deserializer)?;
-    let sign = number_sign_len(&text);
-    let end = sign + decimal_digits(&text[sign..]);
-    Ok(text[..end].parse().unwrap_or_default())
-}
-
-fn assemble_values<const N: usize>(text: &str) -> Option<[f64; N]> {
-    // bbs_3mf.cpp:637–682 compresses runs of spaces but keeps empty edge tokens.
-    let mut tokens = text
-        .starts_with(' ')
-        .then_some("")
-        .into_iter()
-        .chain(text.split(' ').filter(|token| !token.is_empty()))
-        .chain(text.ends_with(' ').then_some(""));
-    let mut values = [0.0; N];
-    for value in &mut values {
-        *value = assemble_number(tokens.next()?);
-    }
-    tokens.next().is_none().then_some(values)
-}
-
-fn assemble_number(token: &str) -> f64 {
-    let token = token.trim_ascii_start();
-    if let Ok(value) = token.parse() {
-        return value;
-    }
-    let sign = number_sign_len(token);
-    if let Some(prefix) = token.get(sign..sign + 3)
-        && (prefix.eq_ignore_ascii_case("inf") || prefix.eq_ignore_ascii_case("nan"))
-    {
-        return token[..sign + 3].parse().unwrap_or_default();
-    }
-    // atof accepts a decimal prefix and leaves an incomplete exponent unread.
-    let mut end = sign + decimal_digits(&token[sign..]);
-    if let Some(fraction) = token[end..].strip_prefix('.') {
-        end += 1 + decimal_digits(fraction);
-    }
-    if let Some(exponent) = token[end..].strip_prefix(['e', 'E']) {
-        let exponent_sign = number_sign_len(exponent);
-        let digits = decimal_digits(&exponent[exponent_sign..]);
-        if digits != 0 {
-            end += 1 + exponent_sign + digits;
-        }
-    }
-    token[..end].parse().unwrap_or_default()
-}
-
-fn number_sign_len(token: &str) -> usize {
-    usize::from(token.starts_with(['-', '+']))
-}
-
-fn decimal_digits(token: &str) -> usize {
-    token.bytes().take_while(u8::is_ascii_digit).count()
 }

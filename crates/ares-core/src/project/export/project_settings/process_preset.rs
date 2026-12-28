@@ -69,8 +69,8 @@ pub(crate) fn append_auto_process_preset(
     new_name: &str,
     printer: &str,
 ) -> Result<Vec<u8>, SliceError> {
-    let mut value: Value =
-        serde_json::from_slice(bytes).map_err(|error| invalid(error.to_string()))?;
+    let mut value: Value = serde_json::from_slice(crate::profiles::without_utf8_bom(bytes))
+        .map_err(|error| invalid(error.to_string()))?;
     let object = value
         .as_object_mut()
         .ok_or_else(|| invalid("embedded process preset is not an object".to_owned()))?;

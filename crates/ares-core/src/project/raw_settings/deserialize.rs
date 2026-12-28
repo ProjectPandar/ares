@@ -31,7 +31,7 @@ impl ProjectSettingsRaw {
         bytes: &[u8],
         reset_mixed: bool,
     ) -> Result<(Self, Vec<crate::ConfigSubstitution>), EmbeddedLoadError> {
-        let mut raw: Self = serde_json::from_slice(bytes)
+        let mut raw: Self = serde_json::from_slice(crate::profiles::without_utf8_bom(bytes))
             .map_err(|error| EmbeddedLoadError::Parse(error.to_string()))?;
         let substitutions = raw.load_embedded_values(reset_mixed)?;
         if !raw.load_interrupted()

@@ -3,7 +3,6 @@ use std::{borrow::Cow, collections::BTreeMap};
 use quick_xml::{
     NsReader, XmlVersion,
     events::{BytesStart, Event},
-    name::ResolveResult,
 };
 use serde::de::DeserializeOwned;
 
@@ -14,10 +13,12 @@ use super::xml_characters::{is_legal_character, is_xml11_restricted};
 
 mod attribute;
 mod element;
+mod encoding;
 mod ignore;
 mod model;
 mod role;
 
+pub(crate) use encoding::decode as decode_xml_bytes;
 pub(crate) use role::{JsonRole, XmlRole};
 
 const EXPAT_BUFFER_LIMIT: usize = i32::MAX as usize;
@@ -43,7 +44,8 @@ fn deserialize_with_backup_ids<T: DeserializeOwned>(
     role: XmlRole,
     backup_ids: Option<&mut BTreeMap<u32, i32>>,
 ) -> Result<T, SliceError> {
-    let validated = validate_xml(input, role, backup_ids)?;
+    let decoded = decode_xml_bytes(input).map_err(|error| invalid_xml(role, error))?;
+    let validated = validate_xml(decoded.as_ref(), role, backup_ids)?;
     let mut deserializer = quick_xml::de::Deserializer::borrowing(configured_reader(&validated));
     T::deserialize(&mut deserializer).map_err(|error| invalid_xml(role, error))
 }
@@ -52,7 +54,7 @@ pub(crate) fn deserialize_json<T: DeserializeOwned>(
     input: &[u8],
     role: JsonRole,
 ) -> Result<T, SliceError> {
-    serde_json::from_slice(input).map_err(|error| {
+    serde_json::from_slice(crate::profiles::without_utf8_bom(input)).map_err(|error| {
         SliceError::InvalidInput(format!("invalid project {} JSON: {error}", role.name()))
     })
 }
@@ -93,19 +95,17 @@ fn validate_xml<'a>(
 
     loop {
         let prev_pos = reader.buffer_position() as usize;
-        let (namespace, event) = reader
-            .read_resolved_event()
+        let event = reader
+            .read_event()
             .map_err(|error| invalid_xml(role, error))?;
         let was_ignoring = skipped.active();
         let mut drop_event = was_ignoring;
         let mut needs_rewrite = false;
         match event.borrow() {
             Event::Start(element) => {
-                let ignored = skipped.start(role, depth, &element, &namespace);
+                let ignored = skipped.start(role, depth, &element);
                 if depth == 0 {
-                    begin_root(role, &namespace, &element, &mut root_seen, root_closed)?;
-                } else if !ignored {
-                    element::validate(role, element.local_name().as_ref(), &namespace)?;
+                    begin_root(role, &mut root_seen, root_closed)?;
                 }
                 if ignored {
                     validate_attributes(role, (&reader, &element), version, None)?;
@@ -130,12 +130,10 @@ fn validate_xml<'a>(
                 }
             }
             Event::Empty(element) => {
-                let ignored = skipped.empty(role, depth, &element, &namespace);
+                let ignored = skipped.empty(role, depth, &element);
                 if depth == 0 {
-                    begin_root(role, &namespace, &element, &mut root_seen, root_closed)?;
+                    begin_root(role, &mut root_seen, root_closed)?;
                     root_closed = true;
-                } else if !ignored {
-                    element::validate(role, element.local_name().as_ref(), &namespace)?;
                 }
                 if ignored {
                     validate_attributes(role, (&reader, &element), version, None)?;
@@ -220,20 +218,10 @@ fn validate_xml<'a>(
     Ok(rewrite.finish())
 }
 
-fn begin_root(
-    role: XmlRole,
-    namespace: &ResolveResult<'_>,
-    element: &BytesStart<'_>,
-    root_seen: &mut bool,
-    root_closed: bool,
-) -> Result<(), SliceError> {
+fn begin_root(role: XmlRole, root_seen: &mut bool, root_closed: bool) -> Result<(), SliceError> {
     if *root_seen || root_closed {
         return Err(invalid_xml(role, "multiple root elements"));
     }
-    if element.local_name().as_ref() != role.root() {
-        return Err(invalid_xml(role, "unexpected root element"));
-    }
-    element::validate(role, element.local_name().as_ref(), namespace)?;
     *root_seen = true;
     Ok(())
 }

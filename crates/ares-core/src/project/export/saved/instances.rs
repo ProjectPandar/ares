@@ -1,6 +1,6 @@
 use super::super::super::super::{Transform3d, model_settings::ObjectSettings};
 use super::super::{Instance, deferred};
-use super::transform::{safe_name, supports_build_transform};
+use super::transform::supports_build_transform;
 use crate::SliceError;
 
 pub(super) fn saved_instance(
@@ -9,9 +9,9 @@ pub(super) fn saved_instance(
 ) -> Result<Instance, SliceError> {
     let transform = instance.transform();
     let translation_only = transform.without_translation() == Transform3d::IDENTITY;
-    if !safe_name(object.name())
-        || (!translation_only
-            && (!instance.auto_drop() || !supports_build_transform(object, settings, transform)))
+    if !translation_only
+        && !object.volumes().is_empty()
+        && (!instance.auto_drop() || !supports_build_transform(object, settings, transform))
     {
         return Err(deferred("saved model metadata or transforms"));
     }

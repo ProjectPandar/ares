@@ -233,7 +233,7 @@ fn read_archive(
         embedded_process_compatible,
         config_substitutions,
         slice_info: if paths.contains(&PackagePath::entry(super::SLICE_INFO_PATH.as_bytes())?) {
-            read_xml(&mut archive, super::SLICE_INFO_PATH, XmlRole::SliceInfo)?
+            SliceInfo::parse(&super::read(&mut archive, super::SLICE_INFO_PATH)?)
         } else {
             SliceInfo {
                 header: SliceInfoHeader { items: Vec::new() },

@@ -59,7 +59,7 @@ where
         unit: wire.unit,
         required_extensions: wire.required_extensions,
         metadata,
-        resources: resources.ok_or_else(|| D::Error::missing_field("resources"))?,
+        resources: resources.unwrap_or_default(),
         build,
     })
 }
@@ -69,19 +69,12 @@ impl<'de, T: BuildTransform> Deserialize<'de> for ModelDocument<Build<T>> {
     where
         D: Deserializer<'de>,
     {
-        let ModelDocument {
-            unit,
-            required_extensions,
-            metadata,
-            resources,
-            build,
-        } = read_document::<D, Build<T>>(deserializer)?;
-        Ok(Self {
-            unit,
-            required_extensions,
-            metadata,
-            resources,
-            build: build.ok_or_else(|| D::Error::missing_field("build"))?,
+        read_document::<D, Build<T>>(deserializer).map(|document| Self {
+            unit: document.unit,
+            required_extensions: document.required_extensions,
+            metadata: document.metadata,
+            resources: document.resources,
+            build: document.build.unwrap_or_default(),
         })
     }
 }

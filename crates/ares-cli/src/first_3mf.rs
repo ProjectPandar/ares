@@ -197,9 +197,7 @@ pub(super) fn admit_direct(args: &mut DirectSliceArgs) -> Result<Admission, CliF
     let first_is_3mf = args
         .inputs
         .first()
-        .and_then(|path| path.extension())
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"));
+        .is_some_and(|path| crate::input_extension(path).as_deref() == Some("3mf"));
     let mut admission = if first_is_3mf {
         if args.inputs[0].exists() {
             crate::direct_stl::clone_objects::reject_first_3mf(args, &report)?;

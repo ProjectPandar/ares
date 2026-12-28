@@ -3,8 +3,10 @@ use std::path::{Path, PathBuf};
 mod checks;
 mod masked;
 mod preflight;
+mod report;
 use checks::{precheck_inputs_supported, with_last_slice};
 use masked::Masked;
+use report::write_deferred_slice_success;
 
 use crate::{
     args::{Action, DirectSliceArgs},
@@ -198,6 +200,13 @@ async fn run_actions(
         return crate::paint_inspect::run(direct, admission);
     }
     let actions: Vec<Action> = direct.actions.ordered().collect();
+    if (direct.export_stl || direct.export_stls.is_some()) && !direct.inputs.is_empty() {
+        let outputdir = direct
+            .outputdir
+            .as_deref()
+            .unwrap_or_else(|| Path::new("."));
+        crate::export_stl::reject_unloadable_inputs(&direct.inputs, outputdir)?;
+    }
     let checkable = [
         Action::Help,
         Action::Info,
@@ -237,6 +246,7 @@ async fn run_actions(
     let mut report_written = false;
     let mut export_3mf = false;
     let mut pending_3mf_failure = None;
+    let mut export_stl_ran = false;
     let mut upward = Vec::new();
     let mut load_seen = false;
     let mut export_seen = false;
@@ -262,6 +272,7 @@ async fn run_actions(
                 export_stl_action(&mut direct, action, warnings, admission, slice_ran)
                     .await
                     .map_err(|failure| with_last_slice(&last_slice, failure))?;
+                export_stl_ran = true;
                 crate::orientation::seal();
                 report_written |= !slice_ran;
             }
@@ -333,7 +344,9 @@ async fn run_actions(
     if let Some(failure) = pending_3mf_failure {
         return Err(failure);
     }
-    if !report_written {
+    if slice_ran && export_stl_ran && !report_path(&direct).exists() {
+        write_deferred_slice_success(&direct, last_slice.as_ref(), warnings);
+    } else if !report_written {
         write_success(&direct, &upward, warnings);
     }
     Ok(())

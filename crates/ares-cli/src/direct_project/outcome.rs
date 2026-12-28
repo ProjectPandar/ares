@@ -76,3 +76,12 @@ pub(super) fn finish(
     }
     Ok(())
 }
+
+pub(super) fn fill_report_config(project: &ares_core::CliPresetProject, report: &mut SlicedPlate) {
+    if let Some(settings) = project.project().map(|project| project.settings()) {
+        report.layer_height = f64::from(settings.process.object.layer_height.0 as f32);
+        report.wall_loops = settings.process.region.wall_loops.0;
+        report.sparse_infill_density =
+            f64::from(settings.process.region.sparse_infill_density.0 as f32);
+    }
+}
