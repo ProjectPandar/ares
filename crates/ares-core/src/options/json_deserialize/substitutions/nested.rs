@@ -64,18 +64,6 @@ pub(super) fn valid_str_array(values: &[RawConfigValue]) -> bool {
     })
 }
 
-/// Check JSON types before the array wire encoder, which also rejects some
-/// homogeneous arrays. Like `parse_str_arr`, check each level independently.
-pub(super) fn has_mixed_element_types(values: &[RawConfigValue]) -> bool {
-    let Some(first) = values.first().map(std::mem::discriminant) else {
-        return false;
-    };
-    values.iter().any(|value| {
-        std::mem::discriminant(value) != first
-            || matches!(value, RawConfigValue::List(items) if has_mixed_element_types(items))
-    })
-}
-
 pub(super) fn normalize_valid_vector(
     kind: OptionValueKind,
     value: &mut RawConfigValue,

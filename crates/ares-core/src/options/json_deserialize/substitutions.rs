@@ -14,8 +14,7 @@ mod nil_vector;
 pub(crate) use error::EmbeddedLoadError;
 use interrupted::{interrupted_numeric_value, interrupted_vector_value};
 use nested::{
-    apply_nested_outcome_value, has_mixed_element_types, nested_array_outcome,
-    normalize_valid_vector, valid_str_array,
+    apply_nested_outcome_value, nested_array_outcome, normalize_valid_vector, valid_str_array,
 };
 pub(crate) use nil_vector::non_nullable_vector_nil_error;
 
@@ -26,11 +25,11 @@ pub(crate) struct EmbeddedLoad {
     pub(crate) type_errors: Vec<String>,
 }
 
-/// Config.cpp:875–1171 reads in key order. Only mixed arrays and broken
-/// string vectors use the per-option recovery in ard-project-settings-malformed-reset.
+/// Config.cpp:875–1171 reads in sorted key order. Rejected arrays end the load
+/// at that key with no substitution (same for project settings and presets);
+/// only malformed coStrings wires use per-option recovery.
 pub(crate) fn load_embedded_values(
     values: &mut BTreeMap<String, RawConfigValue>,
-    reset_mixed: bool,
 ) -> Result<EmbeddedLoad, EmbeddedLoadError> {
     let mut substitutions = Vec::new();
     let mut interrupted_at = None;
@@ -43,7 +42,6 @@ pub(crate) fn load_embedded_values(
         };
         match value {
             RawConfigValue::Text(_) => {}
-            RawConfigValue::List(items) if reset_mixed && has_mixed_element_types(items) => {}
             RawConfigValue::List(items) if !valid_str_array(items) => {
                 type_errors.push(format!("invalid json array for {key}"));
                 invalid_array_at = Some(key.clone());
@@ -88,10 +86,6 @@ pub(crate) fn load_embedded_values(
             break;
         }
         let old_wire = match value {
-            RawConfigValue::List(items) if has_mixed_element_types(items) => {
-                serde_json::to_string(value)
-                    .map_err(|error| EmbeddedLoadError::Parse(error.to_string()))?
-            }
             RawConfigValue::Text(text)
                 if definition.kind == OptionValueKind::Strings
                     && decode(definition.kind, text).is_err() =>
