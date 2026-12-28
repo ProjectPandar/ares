@@ -37,6 +37,8 @@ mod saved_transform_order;
 mod selected_plate_empty;
 #[path = "cli_project_plate_action_flags/selected_plate_membership.rs"]
 mod selected_plate_membership;
+#[path = "cli_project_plate_action_flags/selected_plate_slice_membership.rs"]
+mod selected_plate_slice_membership;
 
 use crate::{
     golden::compare_ordered_bytes_generator_only,
