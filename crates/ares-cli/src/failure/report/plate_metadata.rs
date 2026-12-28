@@ -9,7 +9,10 @@ impl CliFailure {
         report: &ares_core::SlicedPlate,
     ) -> Self {
         if let Self::Family(family) = &mut self
-            && matches!(family.return_code, -50 | -52 | -59 | -100)
+            && matches!(
+                family.return_code,
+                -2 | -50 | -52 | -59 | -60 | -68 | -69 | -100
+            )
         {
             family.plate_index = plate;
             family.layer_height = report.layer_height;

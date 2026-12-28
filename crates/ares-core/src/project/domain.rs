@@ -128,6 +128,8 @@ pub struct Project {
     pub(in crate::project) cli_filament_count: Option<usize>,
     /// Global values replaced per plate (`OrcaSlicer.cpp:6924-6926`), kept for export (`:8081`).
     cli_plate_replaced: Vec<(String, Option<super::raw_settings::RawConfigValue>)>,
+    /// Global `normalize_fdm` report values before plate settings apply (`OrcaSlicer.cpp:6927-6932`).
+    cli_report_settings: (f32, i32, f32),
 }
 
 impl Project {
@@ -176,7 +178,12 @@ impl Project {
             cli_used_filaments: Default::default(),
             cli_filament_count: None,
             cli_plate_replaced: Vec::new(),
+            cli_report_settings: (0.0, 0, 0.0),
         }
+    }
+
+    pub(crate) fn report_settings(&self) -> (f32, i32, f32) {
+        self.cli_report_settings
     }
     /// `OrcaSlicer.cpp:1674,1936`: filaments selected by `--load-filament-ids`.
     pub(crate) fn cli_used_filaments(&self) -> &std::collections::BTreeSet<i32> {

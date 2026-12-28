@@ -5,12 +5,14 @@ use super::{
     prepare_loaded_project_slice_with_validation,
 };
 
+type BedReduction<'a> = Option<&'a dyn Fn([i32; 3], [i32; 3])>;
+
 pub(in crate::project_slice) fn prepare_project_source(
     source: super::super::ProjectSource<'_>,
     (cli_manual_filament_check, reuse_shared, cli_precheck): (bool, bool, bool),
     cancel: &crate::CancelToken,
     slicedata_load: super::super::slicedata::load::SliceDataAccess<'_>,
-    bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
+    (bed_reduction, report): (BedReduction<'_>, Option<&mut crate::SlicedPlate>),
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
     let mut validation = PlateValidation {
@@ -35,7 +37,7 @@ pub(in crate::project_slice) fn prepare_project_source(
         (loaded.project, loaded.fit_tower),
         (loaded.plate, None),
         validation,
-        Some((&loaded.preparation, overrides)),
+        (Some((&loaded.preparation, overrides)), report),
         (cancel, reuse_shared, slicedata_load),
     )
 }

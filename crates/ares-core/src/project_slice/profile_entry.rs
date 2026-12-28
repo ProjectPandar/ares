@@ -167,9 +167,9 @@ pub(super) fn load_with_profile_preparation(
 pub(super) fn prepare_profile_slice(
     project: &mut ProjectSource<'_>,
     profile: ProfileInput<'_>,
-    upward_report: Option<&mut Vec<String>>,
     cli_manual_filament_check: bool,
     context: &mut crate::SlicerContext<'_>,
+    mut report: Option<&mut crate::SlicedPlate>,
 ) -> Result<ProjectSliceState, SliceError> {
     let cancel = context.cancel_token();
     cancel.check()?;
@@ -182,7 +182,9 @@ pub(super) fn prepare_profile_slice(
     } = load_profile_slice(
         project,
         profile,
-        upward_report,
+        report
+            .as_deref_mut()
+            .map(|report| &mut report.upward_machines),
         (false, None, false),
         context.cli_bed_reduction(),
     )?;
@@ -212,10 +214,13 @@ pub(super) fn prepare_profile_slice(
         },
         // The CLI prepares the loaded config before Print::apply (OrcaSlicer.cpp:3851-4023); the
         // plater applies full_fff_config as it holds it.
-        profile
-            .full_fff_config
-            .is_none()
-            .then_some((&preparation, project.overrides)),
+        (
+            profile
+                .full_fff_config
+                .is_none()
+                .then_some((&preparation, project.overrides)),
+            report,
+        ),
         (
             &cancel,
             context.reuses_shared_clone_geometry(),

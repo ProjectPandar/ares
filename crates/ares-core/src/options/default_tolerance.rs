@@ -26,7 +26,6 @@ pub(crate) struct GivenValue {
     key: String,
     applied: String,
     given: String,
-    scalar: Option<(f64, f64)>,
 }
 
 pub(crate) fn keep_print_defaults(
@@ -46,24 +45,10 @@ pub(crate) fn keep_print_defaults(
         .into_iter()
         .zip(applied)
         .filter(|(given, applied)| given.token != applied.token)
-        .map(|(given, applied)| {
-            let scalar = match given.key.as_str() {
-                "layer_height" => Some((
-                    settings.process.object.layer_height.0,
-                    given_settings.process.object.layer_height.0,
-                )),
-                "sparse_infill_density" => Some((
-                    settings.process.region.sparse_infill_density.0,
-                    given_settings.process.region.sparse_infill_density.0,
-                )),
-                _ => None,
-            };
-            GivenValue {
-                key: given.key,
-                applied: applied.token,
-                given: given.token,
-                scalar,
-            }
+        .map(|(given, applied)| GivenValue {
+            key: given.key,
+            applied: applied.token,
+            given: given.token,
         })
         .collect())
 }
@@ -78,16 +63,6 @@ pub(super) fn restore_given(entries: &mut [ConfigEntry], given: &[GivenValue]) {
             entry.token.clone_from(&value.given);
         }
     }
-}
-
-/// `OrcaSlicer.cpp:6927-6932` reports `m_print_config` before `Print::apply` snaps defaults.
-pub(crate) fn given_f32(given: &[GivenValue], key: &str, current: f64) -> f32 {
-    given
-        .iter()
-        .find(|value| value.key == key)
-        .and_then(|value| value.scalar)
-        .filter(|(applied, _)| *applied == current)
-        .map_or(current, |(_, orig)| orig) as f32
 }
 
 pub(super) fn keep<T: Any>(value: &mut T, default: T) {
