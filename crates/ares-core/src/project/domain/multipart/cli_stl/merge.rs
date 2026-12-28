@@ -171,6 +171,9 @@ impl Project {
             project.initialize_plate(instances);
         }
         project.cli_saved_plate_count = saved_plate_count;
+        if single_amf && last_amf_inches {
+            project.import_scope = crate::project::domain::ImportScope::Unplated;
+        }
         project.cli_used_filaments = cli_used_filaments;
         project.cli_loaded_object_id = if count == 1 {
             ObjectIdCounter::cli_loaded(1, project.objects(), clones, first_archive)

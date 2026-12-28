@@ -192,6 +192,7 @@ impl Project {
         project
             .cli_used_filaments
             .clone_from(&self.cli_used_filaments);
+        project.import_scope = self.import_scope;
         project.has_plate_records = self.has_plate_records;
         project.cli_loaded_object_id = self.cli_loaded_object_id;
         project.cli_saved_plate_count = self.cli_saved_plate_count;
