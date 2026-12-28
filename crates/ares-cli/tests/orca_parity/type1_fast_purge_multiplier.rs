@@ -9,6 +9,10 @@ const PROJECT: &[u8] = include_bytes!("../../../../tests/parity/bbl-type1-tower/
 const DEFINED_XY: &str = "G1 X165 Y256 ; move Y to aside, prevent collision";
 
 fn project(mode: &str, fast_multiplier: &str) -> Vec<u8> {
+    rewrite_project(mode, fast_multiplier, None)
+}
+
+fn rewrite_project(mode: &str, fast_multiplier: &str, tower_y: Option<&str>) -> Vec<u8> {
     let mut source = zip::ZipArchive::new(Cursor::new(PROJECT)).unwrap();
     let mut dest = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for index in 0..source.len() {
@@ -22,6 +26,9 @@ fn project(mode: &str, fast_multiplier: &str) -> Vec<u8> {
             settings["prime_volume_mode"] = json!(mode);
             settings["flush_multiplier"] = json!(["0.3"]);
             settings["flush_multiplier_fast"] = json!([fast_multiplier]);
+            if let Some(y) = tower_y {
+                settings["wipe_tower_y"] = json!([y]);
+            }
             dest.start_file(file.name(), zip::write::SimpleFileOptions::default())
                 .unwrap();
             serde_json::to_writer(&mut dest, &settings).unwrap();
@@ -72,4 +79,22 @@ fn type1_fast_purge_multiplier_matches_equal_value() {
 #[test]
 fn type1_fast_purge_multiplier_is_inert_in_default_mode() {
     check("Default", "1.2", "G1 E0.357503 F50");
+}
+
+#[test]
+fn type1_tower_footprint_uses_saving_prime_volume_mode() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let case = NativeCase::slice(
+        &runner,
+        &rewrite_project("Saving", "1.2", Some("230")),
+        "type1-saving-footprint-",
+    );
+    assert!(
+        case.native
+            .lines()
+            .any(|line| line == "; wipe_tower_y = 230.000")
+    );
+    case.compare(GenerationMetadata::default());
 }
