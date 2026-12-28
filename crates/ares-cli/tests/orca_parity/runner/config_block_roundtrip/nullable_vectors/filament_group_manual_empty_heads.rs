@@ -84,13 +84,32 @@ fn empty_nozzle_manual_group_clears_shared_head_map() {
         )
         .unwrap();
     }
-    for name in ["status", "stdout", "stderr", "out/result.json"] {
+    for name in ["status", "stdout", "stderr"] {
         assert_eq!(
             fs::read(root.join("native").join(name)).unwrap(),
             fs::read(root.join("ares").join(name)).unwrap(),
             "{name} {root:?}"
         );
     }
+    let normalize = |path: &std::path::Path| {
+        let mut value: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        if let Some(plates) = value["sliced_plates"].as_array_mut() {
+            for plate in plates {
+                for key in ["sliced_time", "sliced_time_with_cache"] {
+                    plate[key] = json!(0);
+                }
+            }
+        }
+        for key in ["prepare_time", "export_time"] {
+            value[key] = json!(0);
+        }
+        value
+    };
+    assert_eq!(
+        normalize(&root.join("native/out/result.json")),
+        normalize(&root.join("ares/out/result.json")),
+        "result.json {root:?}"
+    );
     let native = fs::File::open(root.join("native/out/out.3mf")).unwrap();
     let ares = fs::File::open(root.join("ares/out/out.3mf")).unwrap();
     let mut native = zip::ZipArchive::new(native).unwrap();
