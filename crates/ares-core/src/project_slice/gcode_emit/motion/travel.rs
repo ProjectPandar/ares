@@ -33,19 +33,19 @@ pub(super) use lift::{
 /// (`GCodeWriter.cpp:1027-1037` `_retract` firmware branch) — the
 /// configured `retraction_length` is irrelevant to the
 /// already-retracted top-up decision.
-pub(in crate::project_slice::gcode_emit::motion) fn stores_restart_extra(
-    state: &EmitState,
-    length: f64,
-) -> bool {
-    state.options.use_firmware_retraction || length > EPSILON
-}
-
 pub(in crate::project_slice::gcode_emit) fn effective_retraction_length(state: &EmitState) -> f64 {
     if state.options.use_firmware_retraction {
         1.0
     } else {
         state.options.retraction_length
     }
+}
+
+pub(in crate::project_slice::gcode_emit::motion) fn stores_restart_extra(
+    state: &EmitState,
+    length: f64,
+) -> bool {
+    state.options.use_firmware_retraction || length > EPSILON
 }
 
 /// The sequential by-object transition retract: `m_enable_cooling_markers

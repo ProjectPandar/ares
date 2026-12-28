@@ -22,6 +22,7 @@ pub(super) struct MoveContext<'a> {
     pub first_travel_lift: Option<PendingLift>,
     pub slope_start_z: Option<f64>,
     pub leg_z: f64,
+    pub detour_xy: bool,
 }
 
 #[allow(clippy::too_many_lines)]
@@ -41,6 +42,7 @@ pub(super) fn emit_approach_move(
         first_travel_lift,
         slope_start_z,
         leg_z,
+        detour_xy,
     } = ctx;
     let z_travel_precision = state.configured_precision();
     let xy_travel_precision = state.precision();
@@ -77,13 +79,22 @@ pub(super) fn emit_approach_move(
         && xy_delta > travel::EPSILON;
     let rebase_lift = !lifted_for_travel
         && !cancelled_lift
+        && !detour_xy
         && pending_target.is_none()
         && state.lifted_amount > 0.0;
     if cancelled_lift {
         state.lifted = false;
         state.lifted_amount = 0.0;
     }
-    if state.spiral_vase
+    if detour_xy {
+        travel_emit::xy_with_comment(
+            output,
+            state,
+            (travel_x, travel_y),
+            live_feedrate,
+            (first_travel_comment, xy_travel_precision),
+        );
+    } else if state.spiral_vase
         && state.lifted_amount > 0.0
         && !first_position
         && (layer_change_travel
@@ -170,27 +181,13 @@ pub(super) fn emit_approach_move(
         travel_set_layer_z = true;
     } else if descend_after_xy {
         let feedrate = final_travel_feedrate(state, [travel_x, travel_y, leg_z]);
-        travel_emit::xy_with_comment(
+        travel_emit::descend_after_xy(
             output,
             state,
-            (travel_x, travel_y),
+            (travel_x, travel_y, leg_z),
             feedrate,
-            (first_travel_comment, z_travel_precision.clone()),
+            first_travel_comment,
         );
-        state.x = travel_x;
-        state.y = travel_y;
-        let z_feedrate = travel::lift_z_feedrate_at(state, leg_z);
-        output.extend_from_slice(
-            format!(
-                "G1 Z{} F{}{first_travel_comment}\n",
-                z_travel_precision.axis(leg_z),
-                state.feedrate.format(z_feedrate)
-            )
-            .as_bytes(),
-        );
-        state.current_feedrate = z_feedrate;
-        state.record_z(leg_z);
-        state.template_lifted = false;
         travel_set_layer_z = true;
     } else if cancelled_lift && (state.positioned || state.belt.is_some()) {
         // GCodeWriter.cpp:997,1115–1139 uses regular travel speed here

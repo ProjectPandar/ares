@@ -221,15 +221,26 @@ pub(super) fn emit_needs_travel(
     if !had_pending_lift && let Some(pending) = &mut state.pending_lift {
         pending.mode = lift_mode;
     }
-    let explicit_zs = waypoints::explicit_route_z(
-        if exclusion_rerouted {
-            exclusion_local.as_deref()
-        } else {
-            None
-        },
-        explicit_z,
-        state.writer_z.unwrap_or(state.layer_z),
-    );
+    let live_z = state.writer_z.unwrap_or(state.layer_z);
+    let stay_lifted = state.lifted_amount > travel::EPSILON && live_z > target_z + travel::EPSILON;
+    let lift_pending = route.first().is_some_and(|first| {
+        exclusion::planned_travel_z(state, (first.x, first.y), target_z).1
+            > target_z + travel::EPSILON
+    });
+    let explicit_zs = if stay_lifted || lift_pending {
+        None
+    } else {
+        waypoints::explicit_route_z(
+            if exclusion_rerouted {
+                exclusion_local.as_deref()
+            } else {
+                None
+            },
+            explicit_z,
+            live_z,
+        )
+    };
+    let layer_z_first = route.len() > 1 && !stay_lifted;
     append_object_start(output, state);
     // `GCode.cpp:10635`: a one-point polyline makes no move, so the change-layer
     // flag stays set for the caller's restatement.
@@ -260,10 +271,13 @@ pub(super) fn emit_needs_travel(
     // (`NormalLift` `slop_move`), and both paths end with the separate
     // `_travel_to_z` re-statement from the unclear-position branch.
     // A detour first leg targets nominal Z, before any explicit terminal Z.
+    let detour_xy = stay_lifted && route.len() > 1 && !type2_entry && explicit_zs.is_none();
     let leg_z = if let Some(zs) = explicit_zs.as_ref() {
         zs[0]
     } else if state.belt.is_some() && state.spiral_vase {
         slope_start_z.unwrap_or(target_z)
+    } else if detour_xy {
+        live_z
     } else if route.len() > 1 && !type2_entry {
         state.layer_z
     } else {
@@ -339,6 +353,7 @@ pub(super) fn emit_needs_travel(
             first_travel_lift,
             slope_start_z: explicit_zs.as_ref().map_or(slope_start_z, |zs| Some(zs[0])),
             leg_z,
+            detour_xy,
         },
     );
     state.x = travel_x;
@@ -350,7 +365,7 @@ pub(super) fn emit_needs_travel(
             output,
             state,
             &route,
-            slope_start_z,
+            (target_z, explicit_z.is_some(), layer_z_first),
             first_travel_comment,
         );
     }

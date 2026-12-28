@@ -306,10 +306,19 @@ fn emit_origin_leg(
     let feed_z = if move_z { nominal_z } else { live_z };
     let feedrate = origin_feedrate(state, x, y, feed_z, destination_z.is_some() || !move_z);
     let precision = state.configured_precision();
+    let xy_delta = ((x - state.x).powi(2) + (y - state.y).powi(2)).sqrt();
+    let descend_after_xy = state.lifted_amount > travel::EPSILON
+        && z < live_z - travel::EPSILON
+        && state.positioned
+        && xy_delta > travel::EPSILON
+        && destination_z.is_none();
     if !move_z {
         path::xy_with_comment(output, state, (x, y), feedrate, ("", precision));
         tower::update_lift_without_z_move(state, z);
         state.current_feedrate = feedrate;
+    } else if descend_after_xy {
+        let feedrate = origin_feedrate(state, x, y, z, false);
+        path::descend_after_xy(output, state, (x, y, z), feedrate, comment);
     } else if state.positioned || state.belt.is_some() {
         // `GCodeWriter::travel_to_xyz` (`GCodeWriter.cpp:1113-1129`): a
         // mapped/belt frame emits one full XYZ move even when the position

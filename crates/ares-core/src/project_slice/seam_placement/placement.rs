@@ -214,7 +214,7 @@ fn place_loop(
         // `local_ccw_angle < -EPSILON` — upstream EPSILON is the shared
         // `1e-4` double literal (`libslic3r.h:52`), compared with the
         // float promoted to double (`SeamPlacer.cpp:1581`).
-        let beta_angle = (angle * 0.5).cos();
+        let beta_angle = (angle * 0.5_f32).cos();
         if displacement_squared < depth && f64::from(angle) < -1e-4 && beta_angle > 0.05 {
             let previous = placement.previous.position;
             let next = placement.next.position;
@@ -224,7 +224,7 @@ fn place_loop(
                 0.5 * (to_previous.0 + to_next.0),
                 0.5 * (to_previous.1 + to_next.1),
             );
-            depth = (1.4142 * f64::from(depth) / f64::from((angle * 0.5).cos())) as f32;
+            depth = (1.4142 * f64::from(depth) / f64::from(beta_angle)) as f32;
             seam = scale_position(
                 (
                     selected.x + depth * direction.0,
@@ -239,7 +239,7 @@ fn place_loop(
             // `depth * beta_angle / 1.4142` multiplies in f32, promotes the
             // product to double for the division by the `1.4142` double
             // literal, then narrows back to float.
-            depth = (f64::from(depth * (angle * 0.5).cos()) / 1.4142) as f32;
+            depth = (f64::from(depth * beta_angle) / 1.4142) as f32;
         }
         seam = (projection.x, projection.y);
         // Stagger inner seams inside the placement pass — upstream walks the
@@ -261,27 +261,27 @@ fn staggered_seam(
 ) -> (i64, i64) {
     depth = loop_.paths[point.path].width.max(depth);
     // Whole laps end where they started; dropping them keeps the walk below one lap.
-    let mut length = 0.0_f64;
-    let mut first: Option<(f64, f64)> = None;
-    let mut last: Option<(f64, f64)> = None;
-    for path in &loop_.paths {
-        for point in &path.polyline.points {
-            let p = (scale.unscale(point.x), scale.unscale(point.y));
-            if let Some(last) = last {
-                length += (p.0 - last.0).hypot(p.1 - last.1);
-            } else {
-                first = Some(p);
-            }
-            last = Some(p);
+    let points: Vec<(i64, i64)> = loop_
+        .paths
+        .iter()
+        .flat_map(|path| path.polyline.points.iter().map(|point| (point.x, point.y)))
+        .collect();
+    let norm = |left: (i64, i64), right: (i64, i64)| {
+        let dx = (left.0 - right.0) as f64;
+        let dy = (left.1 - right.1) as f64;
+        (dx * dx + dy * dy).sqrt()
+    };
+    let length = if points.len() > 1 {
+        let mut length = norm(*points.last().unwrap(), points[0]);
+        for pair in points.windows(2) {
+            length += norm(pair[1], pair[0]);
         }
-    }
-    if let (Some(first), Some(last)) = (first, last) {
-        length += (first.0 - last.0).hypot(first.1 - last.1);
-    }
+        length * scale.factor()
+    } else {
+        0.0
+    };
     let length = length as f32;
-    if length > 0.0 {
-        depth %= length;
-    }
+    depth %= length;
     while depth > 0.0 {
         let mut next = next_loop_point(loop_, &point);
         let a = (scale.unscale(point.x) as f32, scale.unscale(point.y) as f32);
