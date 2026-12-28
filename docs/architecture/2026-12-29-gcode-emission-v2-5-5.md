@@ -16,3 +16,19 @@ sliver-layer hunks in `GCode.cpp` stay with package C.
   the applied printer is not a Bambu Lab printer; Bambu Lab printers keep the
   key. Slicing still uses the option.
 - Deferred: none.
+
+## `90979fda` — write the T command before filament start G-code
+
+- Upstream: `GCode.cpp:11029-11081 (v2.5.5)` single-extruder branch of
+  `GCode::set_extruder`; same order as the multi-extruder branch.
+- Ares destination: `project_slice/gcode_emit/tool_transition.rs`
+  (`set_extruder`, shared `append_semm_temperature`),
+  `layer_gcode/startup.rs` (initial non-BBL selection) and
+  `motion/tool_selection.rs::toolchange` (returns whether a command was
+  written so IMEX suppression and empty commands skip the M104).
+- Included: the single-extruder path writes `T<n>` (when the writer emits
+  one), syncs the active config, re-sends the nozzle temperature for
+  single-extruder multi-material without a prime tower, then renders
+  filament start G-code and pressure advance. BBL initial selection and
+  single-filament prints without a T command are unchanged.
+- Deferred: none.
