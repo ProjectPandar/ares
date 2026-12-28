@@ -32,6 +32,8 @@ mod cli_preset_flush_table;
 
 #[path = "sweep_parity/adaptive_pa_loop_tags.rs"]
 mod adaptive_pa_loop_tags;
+#[path = "sweep_parity/extra_perimeters_overhang.rs"]
+mod extra_perimeters_overhang;
 
 #[path = "sweep_parity/gyroid_arc_rounding.rs"]
 mod gyroid_arc_rounding;
