@@ -3,13 +3,14 @@ use std::collections::BTreeMap;
 use crate::SliceError;
 use crate::project::{PackagePath, ProjectArchive, model_settings::ModelSettings};
 
-use super::{MODEL_SETTINGS_PATH, read_optional};
+use super::MODEL_SETTINGS_PATH;
 
 pub(super) fn load(archive: &mut ProjectArchive<'_>) -> Result<Option<ModelSettings>, SliceError> {
-    let Some(bytes) = read_optional(archive, MODEL_SETTINGS_PATH)? else {
+    let requested = PackagePath::entry(MODEL_SETTINGS_PATH.as_bytes())?;
+    let Some(settings_path) = archive.locate(&requested).cloned() else {
         return Ok(None);
     };
-    let settings_path = PackagePath::entry(MODEL_SETTINGS_PATH.as_bytes())?;
+    let bytes = archive.read(&settings_path)?;
     let settings_index = archive.entry_index(&settings_path);
     let svg_paths = archive
         .paths()

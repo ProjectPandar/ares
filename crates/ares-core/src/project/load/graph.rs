@@ -116,7 +116,7 @@ impl ModelGraph {
         let Some(path) = path else {
             return Ok(owner.path.clone());
         };
-        owner.path.resolve(path)
+        PackagePath::entry(path.as_bytes())
     }
 
     pub fn component_target_authorized(
@@ -138,7 +138,6 @@ impl ModelGraph {
 
 pub(super) fn load(
     archive: &mut ProjectArchive<'_>,
-    archive_paths: &BTreeSet<PackagePath>,
     root: PackagePath,
     package_relationships: &Relationships,
     mut prefetched_root: Option<(PackagePath, Vec<u8>)>,
@@ -146,14 +145,13 @@ pub(super) fn load(
     let mut import_paths = BTreeMap::from([(String::new(), root.clone())]);
     let mut queue = VecDeque::from([root.clone()]);
     let root_relationship_part = relationship_part(&root)?;
-    let has_root_relationships = archive_paths.contains(&root_relationship_part);
-    let package_owner = PackagePath::root();
+    let has_root_relationships = archive.locate(&root_relationship_part).is_some();
     for relationship in package_relationships
         .relationships
         .iter()
         .filter(|entry| is_model_relationship_type(&entry.relationship_type))
     {
-        let target = package_owner.resolve(&relationship.target)?;
+        let target = PackagePath::entry(relationship.target.as_bytes())?;
         import_paths.insert(relationship.target.clone(), target.clone());
         if has_root_relationships && target != root {
             queue.push_back(target);
@@ -186,13 +184,13 @@ pub(super) fn load(
         let mut authorized_targets = BTreeSet::new();
         if path == root {
             let relationship_part = relationship_part(&path)?;
-            let relationships = load_relationships(archive, archive_paths, &relationship_part);
+            let relationships = load_relationships(archive, &relationship_part);
             for relationship in relationships
                 .relationships
                 .iter()
                 .filter(|entry| is_model_relationship_type(&entry.relationship_type))
             {
-                let target = path.resolve(&relationship.target)?;
+                let target = PackagePath::entry(relationship.target.as_bytes())?;
                 import_paths.insert(relationship.target.clone(), target.clone());
                 authorized_targets.insert(target.clone());
                 queue.push_back(target);
@@ -231,14 +229,8 @@ pub(super) fn load(
 
 fn load_relationships(
     archive: &mut ProjectArchive<'_>,
-    archive_paths: &BTreeSet<PackagePath>,
     relationship_part: &PackagePath,
 ) -> Relationships {
-    if !archive_paths.contains(relationship_part) {
-        return Relationships {
-            relationships: Vec::new(),
-        };
-    }
     let Ok(bytes) = archive.read(relationship_part) else {
         return Relationships {
             relationships: Vec::new(),

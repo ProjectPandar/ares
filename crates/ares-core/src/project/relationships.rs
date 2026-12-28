@@ -51,14 +51,15 @@ impl Relationships {
         });
         // `_handle_start_relationship` (`bbs_3mf.cpp:5155-5162`): the
         // first matching relationship sets the start part; later ones
-        // are sub-model paths, not root-selection errors.
+        // are sub-model paths, not root-selection errors. Targets are
+        // literal package member names after stripping one leading `/`.
         let relationship = matching.next().ok_or_else(|| {
             SliceError::InvalidInput(format!(
                 "project relationships for {:?} are missing required type {relationship_type:?}",
                 owner.as_str()
             ))
         })?;
-        owner.resolve(&relationship.target)
+        PackagePath::entry(relationship.target.as_bytes())
     }
 }
 

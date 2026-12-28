@@ -1,22 +1,18 @@
-use std::collections::BTreeSet;
-
 use crate::{
     ConfigSubstitution, SliceError,
     project::{
-        PackagePath, Project, ProjectArchive, ProjectPreset,
-        load::{PROJECT_SETTINGS_PATH, read, settings},
+        Project, ProjectArchive, ProjectPreset,
+        load::{PROJECT_SETTINGS_PATH, settings},
         raw_settings::ProjectSettingsRaw,
     },
 };
 
 pub(super) fn global_config(
     archive: &mut ProjectArchive<'_>,
-    paths: &BTreeSet<PackagePath>,
 ) -> Result<(ProjectSettingsRaw, Vec<ConfigSubstitution>), SliceError> {
-    if !paths.contains(&PackagePath::entry(PROJECT_SETTINGS_PATH.as_bytes())?) {
+    let Some(bytes) = super::super::read_optional(archive, PROJECT_SETTINGS_PATH)? else {
         return Ok(Default::default());
-    }
-    let bytes = read(archive, PROJECT_SETTINGS_PATH)?;
+    };
     // bbs_3mf.cpp:2790–2810: malformed project JSON is nonfatal, unlike archive/XML errors.
     let Ok(mut raw) = ProjectSettingsRaw::from_stream_json(&bytes) else {
         return Ok(Default::default());
