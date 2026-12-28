@@ -154,6 +154,25 @@ fn stl_with_excluding_loaded_process_logs_incompatibility() {
 }
 
 #[test]
+fn slice_export_3mf_with_excluding_loaded_process_omits_early_upward_report() {
+    let mut args = vec![
+        "--slice".to_owned(),
+        "0".to_owned(),
+        "--arrange".to_owned(),
+        "1".to_owned(),
+        "--export-3mf".to_owned(),
+        "re.3mf".to_owned(),
+    ];
+    args.extend(excluding_process());
+    compare(
+        "slice-export-3mf-upward",
+        &args,
+        &stock("x1c"),
+        Some("00000.log"),
+    );
+}
+
+#[test]
 fn export_3mf_with_excluding_loaded_process_logs_incompatibility() {
     let mut args = vec!["--export-3mf".to_owned(), "re.3mf".to_owned()];
     args.extend(excluding_process());

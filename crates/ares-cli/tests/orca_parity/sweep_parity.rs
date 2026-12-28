@@ -15,6 +15,21 @@ use crate::{
     runner::OrcaRunner,
 };
 
+#[path = "sweep_parity/cli_preset_saved_project.rs"]
+mod cli_preset_saved_project;
+
+#[path = "sweep_parity/cli_preset_downward.rs"]
+mod cli_preset_downward;
+
+#[path = "sweep_parity/cli_preset_downward_cases.rs"]
+mod cli_preset_downward_cases;
+
+#[path = "sweep_parity/cli_preset_downward_routes.rs"]
+mod cli_preset_downward_routes;
+
+#[path = "sweep_parity/cli_preset_flush_table.rs"]
+mod cli_preset_flush_table;
+
 #[path = "sweep_parity/large_models.rs"]
 mod large_models;
 

@@ -160,7 +160,7 @@ pub(super) fn load_project_source(
     if let ProjectInput::SavedCliBytes { placement, .. } = source.input {
         let reduce = placement.and_then(|options| options.bed_reduction);
         let enable_timelapse = placement.is_some_and(|options| options.enable_timelapse);
-        project.prepare_cli_flush_matrix_before_recenter(&preparation, source.overrides)?;
+        project.prepare_cli_flush_matrix(&preparation, source.overrides)?;
         project = project.recenter_cli_once(source.plate, enable_timelapse)?;
         if let Some(report) = reduce
             && let Some((old, new)) = project.pending_bed_reduction.take()

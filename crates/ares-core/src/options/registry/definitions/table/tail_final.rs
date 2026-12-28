@@ -2,7 +2,7 @@ use super::{OptionDefinition, OptionValueKind};
 
 pub(super) const TAIL_FINAL_OPTION_DEFINITIONS: &[OptionDefinition] = &[
     definition!("small_support_perimeter_speed", FloatsOrPercents, "50%"; true, false, "50%"),
-    definition!("small_support_perimeter_threshold", Floats, "0"; true, false, "0"),
+    definition!("small_support_perimeter_threshold", FloatsNullable, "0"; true, false, "0"),
     definition!("solid_infill_direction", Float, "45"; true, false, "45"),
     definition!("solid_infill_rotate_template", String, ""; true, false, ""),
     definition!("sparse_infill_acceleration", FloatsOrPercents, "100%"; true, false, "100%"),

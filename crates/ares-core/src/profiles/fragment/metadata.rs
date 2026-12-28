@@ -75,15 +75,22 @@ pub(super) fn parse(input: &[u8]) -> Result<ParsedMetadata, SliceError> {
     let mut deserializer = serde_json::Deserializer::from_slice(input);
     let raw = RawMetadata::deserialize(&mut deserializer).map_err(invalid_profile)?;
     deserializer.end().map_err(invalid_profile)?;
-    raw.finish()
+    raw.finish(false)
 }
 
 pub(in crate::profiles) fn parse_values(
     input: crate::project::raw_settings::RawConfigValue,
 ) -> Result<ParsedMetadata, SliceError> {
+    parse_values_with_name(input, false)
+}
+
+pub(in crate::profiles) fn parse_values_with_name(
+    input: crate::project::raw_settings::RawConfigValue,
+    allow_empty_name: bool,
+) -> Result<ParsedMetadata, SliceError> {
     RawMetadata::deserialize(input)
         .map_err(invalid_profile)?
-        .finish()
+        .finish(allow_empty_name)
 }
 
 fn invalid_profile(error: serde_json::Error) -> SliceError {
@@ -154,7 +161,7 @@ struct RawMetadata {
 }
 
 impl RawMetadata {
-    fn finish(mut self) -> Result<ParsedMetadata, SliceError> {
+    fn finish(mut self, allow_empty_name: bool) -> Result<ParsedMetadata, SliceError> {
         let kind = self
             .kind
             .as_deref()
@@ -164,7 +171,7 @@ impl RawMetadata {
             .name
             .take()
             .ok_or_else(|| SliceError::InvalidInput("profile name is required".to_owned()))?;
-        if name.is_empty() {
+        if name.is_empty() && !allow_empty_name {
             return Err(SliceError::InvalidInput(
                 "profile name must not be empty".to_owned(),
             ));

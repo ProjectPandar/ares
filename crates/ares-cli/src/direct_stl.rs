@@ -127,7 +127,7 @@ pub(super) async fn run(
         && !mesh
         && args.export_settings.is_none()
     {
-        crate::downward::reject_stl_targets(&args.project_actions, &output)?;
+        crate::downward::reject_stl_targets(&args.project_actions, &output, warnings)?;
         if selection > 1 {
             Vec::new()
         } else {
@@ -190,7 +190,7 @@ pub(super) async fn run(
             let files = (&*settings, Some(&loaded_sources));
             args.diagnostics.variant_misses(None, files);
         }
-        crate::downward::reject_stl_targets(&args.project_actions, &output)?;
+        crate::downward::reject_stl_targets(&args.project_actions, &output, warnings)?;
         if let Some(destination) = args.export_settings.clone() {
             let placement = args.arrange.placement(true);
             let load_request = LoadSettingsRequest {

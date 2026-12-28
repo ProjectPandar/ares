@@ -19,6 +19,13 @@ use self::{
 pub use super::inheritance::merge_profile_fragments;
 
 #[derive(Default)]
+pub(super) struct CatalogValuesOptions {
+    pub(super) preserve_default_thumbnails: bool,
+    pub(super) allow_empty_name: bool,
+    pub(super) legacy_normalized: bool,
+}
+
+#[derive(Default)]
 pub(super) struct CliPresetOverlay {
     pub printer: PrinterOptionsBuilder,
     pub process: ProcessOptionsBuilder,
@@ -110,27 +117,35 @@ impl ProfileFragment {
             .map_err(SliceError::InvalidInput)?;
         // OrcaSlicer.cpp::load_config_file loads into an empty DynamicPrintConfig;
         // collection defaults belong to resolved presets, not flattened files.
-        Self::from_catalog_values(values, BTreeMap::new(), (false, false), None, "")
-            .map(|(profile, _)| profile)
+        Self::from_catalog_values(
+            values,
+            BTreeMap::new(),
+            CatalogValuesOptions::default(),
+            None,
+            "",
+        )
+        .map(|(profile, _)| profile)
     }
 
     pub(super) fn from_catalog_values(
         mut input: BTreeMap<String, crate::project::raw_settings::RawConfigValue>,
         mut defaults: BTreeMap<String, crate::project::raw_settings::RawConfigValue>,
-        (preserve_default_thumbnails, legacy_normalized): (bool, bool),
+        options: CatalogValuesOptions,
         cli_overlay: Option<&mut CliPresetOverlay>,
         file: &str,
     ) -> Result<(Self, ProjectRuntimeOptionsBuilder), SliceError> {
         // The collection default bypasses the authored thumbnail composite conversion.
-        if preserve_default_thumbnails && let Some((key, value)) = input.remove_entry("thumbnails")
+        if options.preserve_default_thumbnails
+            && let Some((key, value)) = input.remove_entry("thumbnails")
         {
             defaults.insert(key, value);
         }
         let mut metadata_values = defaults.clone();
         metadata_values.extend(input.clone());
-        let parsed = metadata::parse_values(crate::project::raw_settings::RawConfigValue::Object(
-            metadata_values,
-        ))?;
+        let parsed = metadata::parse_values_with_name(
+            crate::project::raw_settings::RawConfigValue::Object(metadata_values),
+            options.allow_empty_name,
+        )?;
         if cli_overlay.is_some() {
             input.retain(|key, _| super::catalog::applies_loaded_option(parsed.preset.kind, key));
         }
@@ -158,7 +173,7 @@ impl ProfileFragment {
         let input = crate::project::raw_settings::RawConfigValue::Object(input);
         // Config.cpp's preset loader uses the same typed legacy normalization as
         // project loading, before parent/child overlay; keep absence as absence.
-        let builder = if legacy_normalized {
+        let builder = if options.legacy_normalized {
             crate::options::json_deserialize::deserialize_legacy_normalized_preset_config(
                 input, file,
             )

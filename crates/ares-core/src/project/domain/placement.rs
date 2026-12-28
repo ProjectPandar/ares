@@ -67,16 +67,7 @@ impl Project {
 
     /// `PartPlate::get_objects_bounding_box` (PartPlate.cpp:4741–4759) uses only
     /// the instances on that plate, from objects retained by the BBS importer.
-    pub(crate) fn imported_plate_sizes(&self, selection: Option<u32>) -> Vec<[f64; 3]> {
-        let selected = selection.and_then(|id| self.plates.iter().find(|plate| plate.id() == id));
-        self.plates
-            .iter()
-            .filter_map(|plate| self.imported_plate_bbox(plate, selected))
-            .map(|(min, max)| std::array::from_fn(|i| max[i] - min[i]))
-            .collect()
-    }
-
-    pub(super) fn imported_plate_bbox(
+    pub(crate) fn imported_plate_bbox(
         &self,
         plate: &super::PlateMetadata,
         selected: Option<&super::PlateMetadata>,
