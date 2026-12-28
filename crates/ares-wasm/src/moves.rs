@@ -1,5 +1,7 @@
 use crate::MoveBuffers;
-use ares_core::gcode_processor::{ChunkedMoves, PathConflict, PrintEstimatedStatistics};
+use ares_core::gcode_processor::{
+    ChunkedMoves, GCodeCheckResult, PathConflict, PrintEstimatedStatistics,
+};
 use ares_vgcode::{
     CustomGCodeOverviewRow, FilamentLegend, MovesSlider, OptionType, SequentialView, ViewerImpl,
 };
@@ -14,6 +16,7 @@ pub struct SliceOutput {
     pub(crate) vertices: VertexBuffers,
     print_statistics: Option<PrintEstimatedStatistics>,
     path_conflict: Option<PathConflict>,
+    gcode_check_result: GCodeCheckResult,
     estimation: crate::estimation::Estimation,
     pub(crate) custom_gcode_overview: Vec<CustomGCodeOverviewRow>,
 }
@@ -54,6 +57,13 @@ impl SliceOutput {
         self.path_conflict
             .as_ref()
             .map(|conflict| serde_json::to_string(conflict).expect("PathConflict serializes"))
+    }
+
+    /// `GCodeProcessorResult::gcode_check_result` as JSON (`{errorCode, printAreaErrorInfos,
+    /// printHeightErrorInfos}`; `GCodeProcessor.hpp:176-185`).
+    #[wasm_bindgen(getter, js_name = gcodeCheckResult)]
+    pub fn gcode_check_result(&self) -> String {
+        serde_json::to_string(&self.gcode_check_result).expect("GCodeCheckResult serializes")
     }
 
     /// Core slicing and validation warnings as JSON.

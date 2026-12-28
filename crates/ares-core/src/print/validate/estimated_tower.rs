@@ -23,9 +23,6 @@ pub(super) fn validate(
     let plate_number = context.plate_number;
     let scale = context.scale;
     let settings = &resolved.views.full;
-    if !has_tower(settings) {
-        return Ok(None);
-    }
     let mut config = DynamicPrintConfig::new(settings)?;
     let raw = &project.documents().project_settings_raw;
     for key in ["filament_is_mixed", "filament_mixed_components"] {
@@ -91,7 +88,13 @@ pub(super) fn validate(
             (anchor.y() as f64 + cos * dy + sin * dx).round() as i64,
         )
     });
-    let body = vec![Polygon::new(points.to_vec())];
+    // `Print.cpp:1673-1691`: no tower means empty hulls, so every clearance test below sees
+    // empty polygons; a present but degenerate hull offsets to nothing (`:1697-1699`).
+    let body = if has_tower(settings) {
+        vec![Polygon::new(points.to_vec())]
+    } else {
+        Vec::new()
+    };
     let brim_delta = (f64::from(brim) / scale.factor()) as f32;
     let checked = if config.option("prime_tower_brim_width").float() >= 0.0 {
         offset_paths(&body, brim_delta, JoinType::Miter, 3.0)
@@ -99,26 +102,30 @@ pub(super) fn validate(
     } else {
         body.clone()
     };
-    let mut base = first_layer_outline(
-        &config,
-        resolve_wipe_tower_type(&config, resolved.is_bbl),
-        (f64::from(width), f64::from(depth), max_height),
-    );
-    base.rotate(cos, sin);
-    let shift = rounded_point(f64::from(x), f64::from(y), scale);
-    let translated = Polygon::new(
-        base.points()
-            .iter()
-            .map(|point| Point::new(point.x() + shift.x(), point.y() + shift.y()))
-            .collect(),
-    );
-    let estimated = offset_paths(
-        std::slice::from_ref(&translated),
-        brim_delta,
-        JoinType::Miter,
-        3.0,
-    )
-    .map_err(|error| SliceError::InvalidInput(format!("{error:?}")))?;
+    let estimated = if body.is_empty() {
+        Vec::new()
+    } else {
+        let mut base = first_layer_outline(
+            &config,
+            resolve_wipe_tower_type(&config, resolved.is_bbl),
+            (f64::from(width), f64::from(depth), max_height),
+        );
+        base.rotate(cos, sin);
+        let shift = rounded_point(f64::from(x), f64::from(y), scale);
+        let translated = Polygon::new(
+            base.points()
+                .iter()
+                .map(|point| Point::new(point.x() + shift.x(), point.y() + shift.y()))
+                .collect(),
+        );
+        offset_paths(
+            std::slice::from_ref(&translated),
+            brim_delta,
+            JoinType::Miter,
+            3.0,
+        )
+        .map_err(|error| SliceError::InvalidInput(format!("{error:?}")))?
+    };
     let origin = rounded_point(ox, oy, scale);
     let exclusion: Vec<Polygon> = get_bed_excluded_regions(&config)
         .into_iter()

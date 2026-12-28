@@ -6,6 +6,7 @@ pub(super) struct FinishArgs {
     pub(super) edited_config: Option<PresetConfig>,
     pub(super) modified: bool,
     pub(super) select: LoadAndSelect,
+    pub(super) include_records: bool,
 }
 
 pub(in super::super) struct SelectionArgs<'a> {

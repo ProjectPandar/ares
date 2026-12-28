@@ -42,7 +42,7 @@ pub async fn imported_model_slices_without_project_reload() {
         .await
         .unwrap();
         let info = serde_json::to_value(&imported.info).unwrap();
-        let mut session = PlaterSession::from_import(imported);
+        let mut session = PlaterSession::from_import(imported).unwrap();
         assert_eq!(
             session.project().settings().process.object.layer_height.0,
             layer_height
