@@ -47,14 +47,19 @@ OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19. Paths are relative to `src/
 
 ## Current Ares shell
 
-- **The slider** (`web/app/src/preview/LayerSlider.tsx`) has two thumbs and the selected-thumb state
-  (`selection`, `state/store.ts:55`, IMSlider `m_selection`). It draws no ticks and has no menu or delete icon. Its
-  layer Zs are the viewer's `Float32Array` (`crates/ares-wasm/src/moves.rs:97`).
+- **The slider** (`web/app/src/preview/LayerSlider.tsx`) has two thumbs, the selected-thumb state
+  (`selection`, `state/store.ts:55`, IMSlider `m_selection`), tick markers with orange label blocks, grey lines,
+  Pause/Custom icons and the delete icon, the full add/edit menus, the Custom G-code and Jump to layer dialogs
+  (`LayerTickDialogs.tsx`), Shift+G jump, tooltips and the ToolChange colour band.
+- **The plate API** (`crates/ares-wasm/src/plater/custom_gcodes.rs`) returns the slider state
+  (`onlyExtruder`, `sequential`, `spiralVase`, `templateCustomGcode`, `machinePauseGcode`) with the ticks.
 - **The core** loads a project's ticks (`project/plate_custom_gcodes.rs`) and keeps them by plate index across plater
   edits and in its snapshots (`project/domain/model_snapshot.rs`). The plater slice passes each plate's ticks
-  (`crates/ares-wasm/src/plater.rs:350-361`).
-- **Nothing edits a plate's ticks.**
-- **Save refuses any project with ticks** (`project/export/scene.rs:41`, "custom layer G-code").
+  (`crates/ares-wasm/src/plater.rs:350-361`). Save writes `Metadata/custom_gcode_per_layer.xml`.
+- **Loaded-tick clean-up** (`SetTicksValues`, IMSlider.cpp:272-325) drops ToolChange ticks when the colour cannot
+  change, and all ticks for spiral vase or by-object prints.
+- **Commits** carry the slider event type; only ToolChange, Custom, Template and PausePrint invalidate the plate's
+  slice (`Plater.cpp:8205-8210`).
 
 ## Included behaviour
 
@@ -92,15 +97,7 @@ OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19. Paths are relative to `src/
 
 ## Deferred
 
-- **The rest of the add menu**, each a later slice: Add Pause, Add Custom G-code (and its text window), Add Custom
-  Template, and Jump to layer (`IMSlider.cpp:1530-1554`).
-- **The rest of the edit menu**: switching a ToolChange tick to another filament (the edit menu's "Change Filament"),
-  and the Pause, Custom G-code and Template rows (`:1587-1606`).
-- **The coloured band** along the groove per filament range (`draw_colored_band`, `:619-689`), the hover tick
-  (`draw_tick_on_mouse_position`, `:891`), the pause and custom icons, and the tick tooltip
-  (`show_tooltip`, `:842-872`).
-- **The automatic clean-up** of loaded ticks: `SetTicksValues` removes ToolChange ticks when the colour can't change,
-  and every tick for a by-object print (`IMSlider.cpp:272-325`).
+- **Hover tick**: `draw_tick_on_mouse_position` (`:891`) and the tooltip's estimated layer-time prefix.
 - **ColorChange ticks.** This build adds none from the slider.
 
 ## Verification
