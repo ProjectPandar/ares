@@ -15,12 +15,12 @@ use crate::{
     runner::repo_root,
 };
 
-const STL: &str = "tests/parity/cube10.stl";
-const MACHINE: &str = "system/BBL/machine/Bambu Lab X1 Carbon 0.4 nozzle.json";
-const PROCESS: &str = "system/BBL/process/0.20mm Standard @BBL X1C.json";
-const FILAMENT: &str = "system/BBL/filament/Bambu PLA Basic @BBL X1C.json";
-const PROCESS_PARENT: &str = "0.20mm Standard @BBL X1C";
-const FILAMENT_PARENT: &str = "Bambu PLA Basic @BBL X1C";
+pub(super) const STL: &str = "tests/parity/cube10.stl";
+pub(super) const MACHINE: &str = "system/BBL/machine/Bambu Lab X1 Carbon 0.4 nozzle.json";
+pub(super) const PROCESS: &str = "system/BBL/process/0.20mm Standard @BBL X1C.json";
+pub(super) const FILAMENT: &str = "system/BBL/filament/Bambu PLA Basic @BBL X1C.json";
+pub(super) const PROCESS_PARENT: &str = "0.20mm Standard @BBL X1C";
+pub(super) const FILAMENT_PARENT: &str = "Bambu PLA Basic @BBL X1C";
 const MACHINE_PARENT: &str = "Bambu Lab X1 Carbon 0.4 nozzle";
 
 fn join_list(paths: &[PathBuf]) -> OsString {
@@ -34,13 +34,13 @@ fn join_list(paths: &[PathBuf]) -> OsString {
     joined
 }
 
-struct PresetCase {
+pub(super) struct PresetCase {
     root: PathBuf,
     data: PathBuf,
 }
 
 impl PresetCase {
-    fn new(label: &str) -> Self {
+    pub(super) fn new(label: &str) -> Self {
         let root = tempfile::Builder::new()
             .prefix(&format!("preset-json-{label}-"))
             .tempdir_in(artifacts::root_from_env().unwrap())
@@ -58,14 +58,14 @@ impl PresetCase {
         Self { root, data }
     }
 
-    fn write_raw(&self, rel: &str, bytes: &[u8]) -> PathBuf {
+    pub(super) fn write_raw(&self, rel: &str, bytes: &[u8]) -> PathBuf {
         let file = self.data.join("user/default").join(rel);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(&file, bytes).unwrap();
         file
     }
 
-    fn write_user(&self, rel: &str, mut value: Value) -> PathBuf {
+    pub(super) fn write_user(&self, rel: &str, mut value: Value) -> PathBuf {
         let file = self.data.join("user/default").join(rel);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         value["from"] = "User".into();
@@ -75,11 +75,11 @@ impl PresetCase {
         file
     }
 
-    fn system(&self, rel: &str) -> PathBuf {
+    pub(super) fn system(&self, rel: &str) -> PathBuf {
         self.data.join(rel)
     }
 
-    fn compare(&self, settings: &[PathBuf], filaments: &[PathBuf], success: bool) {
+    pub(super) fn compare(&self, settings: &[PathBuf], filaments: &[PathBuf], success: bool) {
         let Some(runner) = OrcaRunner::from_env().unwrap() else {
             return;
         };

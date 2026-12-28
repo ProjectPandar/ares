@@ -141,6 +141,11 @@ fn load_field(
             }
         }
         if let Some(error) =
+            crate::options::json_deserialize::non_nullable_vector_nil_error(definition, &value)
+        {
+            return Err(error);
+        }
+        if let Some(error) =
             crate::options::json_deserialize::bool_vector_wire_error(definition, &value)
         {
             return Err(error);
