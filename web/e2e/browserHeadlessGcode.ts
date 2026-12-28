@@ -12,8 +12,10 @@ const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
  */
 export async function browserGcodeForHeadlessComparison(page: Page, browser: string, reference: string) {
   if (imageMarker.test(reference)) return browser;
-  // BBL-family projects print their config block instead of thumbnails in both streams.
-  if (reference.includes("; CONFIG_BLOCK_START")) return browser;
+  // BBL-family projects print their config block before the executable block instead of thumbnails.
+  const config = reference.indexOf("; CONFIG_BLOCK_START");
+  const executable = reference.indexOf("; EXECUTABLE_BLOCK_START");
+  if (config >= 0 && (executable < 0 || config < executable)) return browser;
 
   const definitions = [...reference.matchAll(/^; thumbnails =([^\r\n]*)$/gm)];
   expect(definitions.length, "one effective thumbnail setting at most").toBeLessThanOrEqual(1);
