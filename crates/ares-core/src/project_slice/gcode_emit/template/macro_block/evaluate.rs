@@ -2,8 +2,8 @@
 //! statements, assignments, `local`/`global` declarations and inline `if` blocks.
 
 use super::super::super::expression::{
-    ParseFailure, ParsePath, PathError, evaluate, evaluate_assigned, evaluate_condition,
-    evaluate_path, to_string,
+    ParseFailure, PathError, evaluate, evaluate_assigned, evaluate_condition, evaluate_value,
+    to_string,
 };
 use super::super::super::value::{Config, Value};
 use super::super::offset_in;
@@ -221,7 +221,7 @@ impl Block<'_> {
     }
 
     fn value(&self, expression: &str) -> Result<Value, PathError> {
-        evaluate_path(expression, self.config, ParsePath::Brace, self.filament)
+        evaluate_value(expression, self.config, self.filament)
             .map_err(|error| self.located(error, expression))
     }
 

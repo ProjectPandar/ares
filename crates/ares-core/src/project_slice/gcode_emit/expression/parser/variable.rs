@@ -2,19 +2,15 @@
 
 use super::super::super::lexer::Token;
 use super::super::super::value::{
-    Config, ResolveError, Value, resolve_scalar_variable, resolve_vector_element,
+    ResolveError, Value, resolve_scalar_variable, resolve_vector_element,
 };
-use super::super::ParsePath;
 use super::super::deferred::{Deferred, Operand};
 use super::Parser;
 use crate::options::registry::{OptionValueKind as Kind, option_definition};
 
 impl<'a> Parser<'a> {
     pub(super) fn lookup(&self, name: &str) -> Option<&'a Value> {
-        match self.path {
-            ParsePath::Brace => self.config.resolve(name),
-            ParsePath::Legacy => self.config.get(name),
-        }
+        self.config.resolve(name)
     }
 
     /// `is_nil_test` reads a `variable_reference`, not a converted expression
@@ -71,21 +67,8 @@ impl<'a> Parser<'a> {
     /// Resolves the variable `name` at byte `offset`, with its optional indices, and marks a
     /// value that holds a deferred placeholder (`mark_deferred`, `:1499`).
     pub(super) fn variable(&mut self, name: &str, offset: usize) -> Result<Operand, String> {
-        let definition_kind = if self.path == ParsePath::Brace {
-            option_definition(name).map(|definition| definition.kind)
-        } else {
-            None
-        };
-        let mut resolved = self.lookup(name).cloned();
-        if resolved.is_none() && self.path == ParsePath::Legacy && self.tokens.len() == 1 {
-            resolved = legacy_vector_suffix(self.config, name)
-                .map_err(|message| {
-                    self.scalar_failure = Some((offset, message));
-                    message.to_owned()
-                })?
-                .cloned();
-        }
-        let mut value = match resolved {
+        let definition_kind = option_definition(name).map(|definition| definition.kind);
+        let mut value = match self.lookup(name).cloned() {
             Some(value) => value,
             // Suppressed (inactive) branch: `variable_value` no-ops
             // while skipping (`PlaceholderParser.cpp:1348-1355`).
@@ -108,9 +91,8 @@ impl<'a> Parser<'a> {
         // a bare (non-indexed) vector reference only resolves for
         // float vectors — `size() == 1 ? get_at(0) :
         // get_at(get_extruder_id())` — while every other vector
-        // type throws `:1204`. The legacy `[var]` spelling keeps
-        // whole-vector expansion (`:915`).
-        if self.path == ParsePath::Brace && !matches!(self.peek(), Some(Token::LeftBracket)) {
+        // type throws `:1204`.
+        if !matches!(self.peek(), Some(Token::LeftBracket)) {
             self.scalarize_bare_vector(offset, definition_kind, &mut value, &mut element_index)?;
         }
         while self.take(Token::LeftBracket) {
@@ -147,8 +129,7 @@ impl<'a> Parser<'a> {
         // a bare (non-indexed) vector reference only resolves for
         // float vectors — `size() == 1 ? get_at(0) :
         // get_at(get_extruder_id())` — while every other vector
-        // type throws `:1204`. The legacy `[var]` spelling keeps
-        // whole-vector expansion (`:915`).
+        // type throws `:1204`.
         let supported = if definition_kind == Some(Kind::FloatsOrPercents) {
             values
                 .iter()
@@ -187,9 +168,6 @@ impl<'a> Parser<'a> {
         (definition_kind, element_index): (Option<Kind>, Option<usize>),
         value: Value,
     ) -> Result<Value, String> {
-        if self.path != ParsePath::Brace {
-            return Ok(value);
-        }
         if definition_kind == Some(Kind::FloatOrPercent) && !matches!(value, Value::List(_)) {
             return self.resolve_scalar(name, offset, &value);
         }
@@ -280,32 +258,4 @@ impl<'a> Parser<'a> {
             None => (Value::Bool(false), 0),
         })
     }
-}
-
-// PlaceholderParser.cpp:1046-1076: the final underscore introduces an index
-// only when the standalone legacy identifier did not resolve as written.
-fn legacy_vector_suffix<'a>(
-    config: &'a Config,
-    name: &str,
-) -> Result<Option<&'a Value>, &'static str> {
-    let Some((base, suffix)) = name.rsplit_once('_') else {
-        return Ok(None);
-    };
-    if suffix.is_empty() || !suffix.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Ok(None);
-    }
-    let Some(value) = config.get(base) else {
-        return Ok(None);
-    };
-    if !matches!(value, Value::List(_)) {
-        return Err("Trying to index a scalar variable");
-    }
-    let index = suffix.parse().unwrap_or(usize::MAX);
-    let element = value
-        .index(index)
-        .ok_or("Indexing an empty vector variable")?;
-    if matches!(element, Value::Nil) {
-        return Err("Trying to reference an undefined (nil) element of vector of optional values");
-    }
-    Ok(Some(element))
 }

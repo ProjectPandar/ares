@@ -163,7 +163,7 @@ pub(crate) struct Config {
     base: Option<Arc<HashMap<String, Value>>>,
     /// Values that stay the same for every render of one export, over `base`.
     shared: Option<Arc<HashMap<String, Value>>>,
-    values: HashMap<String, Option<Value>>,
+    values: HashMap<String, Value>,
     pub(crate) random: Option<TemplateRng>,
     pub(super) globals: Variables,
     pub(super) locals: Variables,
@@ -196,16 +196,7 @@ impl Config {
                     .map(|(key, value)| (key.clone(), value.clone())),
             );
         }
-        for (key, value) in self.values {
-            match value {
-                Some(value) => {
-                    map.insert(key, value);
-                }
-                None => {
-                    map.remove(&key);
-                }
-            }
-        }
+        map.extend(self.values);
         Arc::new(map)
     }
 
@@ -264,22 +255,12 @@ impl Config {
     }
 
     pub(crate) fn insert(&mut self, key: impl Into<String>, value: Value) {
-        let key = key.into();
-        if let Value::List(values) = &value {
-            for (index, item) in values.iter().enumerate() {
-                self.values
-                    .insert(format!("{key}_{index}"), Some(item.clone()));
-            }
-        }
-        self.values.insert(key, Some(value));
+        self.values.insert(key.into(), value);
     }
 
-    /// A list and its `key_index` entries as `insert` stores them, for `share`.
+    /// A list entry as `insert` stores it, for `share`.
     pub(crate) fn list_entries(key: &str, values: Vec<Value>) -> Arc<HashMap<String, Value>> {
-        let mut entries = HashMap::with_capacity(values.len() + 1);
-        for (index, item) in values.iter().enumerate() {
-            entries.insert(format!("{key}_{index}"), item.clone());
-        }
+        let mut entries = HashMap::with_capacity(1);
         entries.insert(key.to_owned(), Value::List(values));
         Arc::new(entries)
     }
@@ -315,21 +296,17 @@ impl Config {
         {
             variable.value = value;
         } else {
-            if index.is_none() {
-                self.remove(name);
-            }
             self.insert(name, value);
         }
     }
 
     pub(crate) fn get(&self, key: &str) -> Option<&Value> {
-        match self.values.get(key) {
-            Some(value) => value.as_ref(),
-            None => [&self.shared, &self.base]
+        self.values.get(key).or_else(|| {
+            [&self.shared, &self.base]
                 .into_iter()
                 .flatten()
-                .find_map(|map| map.get(key)),
-        }
+                .find_map(|map| map.get(key))
+        })
     }
 
     /// Brace resolution (`PlaceholderParser.cpp:992-1022`). Bracket expansion
@@ -362,30 +339,5 @@ impl Config {
             Scope::Local => &mut self.locals,
         };
         variables.insert(name.to_owned(), Variable { value, kind });
-    }
-
-    fn remove(&mut self, key: &str) {
-        let list_len = match self.get(key) {
-            Some(Value::List(values)) => Some(values.len()),
-            _ => None,
-        };
-        self.remove_one(key);
-        if let Some(len) = list_len {
-            for index in 0..len {
-                self.remove_one(&format!("{key}_{index}"));
-            }
-        }
-    }
-
-    fn remove_one(&mut self, key: &str) {
-        if [&self.shared, &self.base]
-            .into_iter()
-            .flatten()
-            .any(|map| map.contains_key(key))
-        {
-            self.values.insert(key.to_owned(), None);
-        } else {
-            self.values.remove(key);
-        }
     }
 }
