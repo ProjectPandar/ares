@@ -206,11 +206,12 @@ async fn run_actions(
     let first = actions
         .iter()
         .find(|action| checkable.contains(action) && **action != Action::Export3mf);
-    if checkable
-        .iter()
-        .filter(|action| direct.actions.contains(**action))
-        .count()
-        >= 2
+    if !direct.inputs.is_empty()
+        && checkable
+            .iter()
+            .filter(|action| direct.actions.contains(**action))
+            .count()
+            >= 2
         && first != Some(&Action::Slice)
         && (direct.actions.contains(Action::Slice) || precheck_inputs_supported(&direct))
     {

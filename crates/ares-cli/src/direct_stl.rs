@@ -74,6 +74,9 @@ pub(super) async fn run(
             return Err(failure);
         }
     };
+    if args.inputs.is_empty() && args.export_settings.is_none() {
+        return Ok(None);
+    }
     let multiple = args.inputs.len() > 1;
     let has_loaded_presets = args.load_settings.is_some() || args.load_filaments.is_some();
     // OrcaSlicer.cpp:5084–5152,5268–5286,5343–5357: transform, orient, then arrange.
@@ -192,6 +195,19 @@ pub(super) async fn run(
         }
         crate::downward::reject_stl_targets(&args.project_actions, &output)?;
         if let Some(destination) = args.export_settings.clone() {
+            if args.inputs.is_empty() && destination != Path::new("-") {
+                #[cfg(target_os = "linux")]
+                if write_report {
+                    crate::result_json::write_plate_batch(
+                        &output,
+                        (0, strict_mode),
+                        warnings.take(),
+                        (&[], &[]),
+                        &[],
+                    );
+                }
+                return Ok(None);
+            }
             let placement = args.arrange.placement(true);
             let load_request = LoadSettingsRequest {
                 loaded_sources: Some(&loaded_sources),
