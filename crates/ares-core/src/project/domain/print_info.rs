@@ -5,8 +5,6 @@
 //! (`MeshSplitImpl.hpp:233-272`), patch components (`MeshSplitImpl.hpp:217-230`), and
 //! open edges (`TriangleMesh.cpp:1575-1583`).
 
-use std::collections::HashMap;
-
 use crate::{SliceError, project::model_settings::MeshStatistics};
 
 use super::{
@@ -85,8 +83,7 @@ pub(super) fn raw_mesh_print_info_text(
         repaired.facets_reversed += stats.facets_reversed;
         repaired.backwards_edges += stats.backwards_edges;
     }
-    let mut stats = mesh_stats(&vertices, &triangles);
-    stats.volume = transformed_volume;
+    let stats = mesh_stats(&vertices, &triangles);
     let header = std::path::Path::new(source_path)
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -122,7 +119,7 @@ pub(super) fn raw_mesh_print_info_text(
     push_repaired_lines(&mut text, &repaired);
     text.push_str(&format!(
         "number_of_parts =  {}\nvolume = {:.6}\n",
-        stats.parts, stats.volume
+        stats.parts, transformed_volume
     ));
     Ok(text)
 }
@@ -161,7 +158,6 @@ struct MeshStats {
     max: [f64; 3],
     size: [f64; 3],
     facets: usize,
-    volume: f32,
     open_edges: usize,
     parts: usize,
 }
@@ -183,13 +179,12 @@ fn mesh_stats(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> MeshStats {
         max = [0.0; 3];
     }
     let size = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
-    let neighbors = face_neighbors(triangles);
+    let neighbors = crate::mesh_slicer::opposite_face_neighbors(triangles, vertices.len());
     MeshStats {
         min,
         max,
         size,
         facets: triangles.len(),
-        volume: crate::its_volume::its_volume(vertices, triangles.iter().copied()),
         open_edges: neighbors
             .iter()
             .flat_map(|slots| slots.iter())
@@ -197,62 +192,6 @@ fn mesh_stats(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> MeshStats {
             .count(),
         parts: count_patches(&neighbors),
     }
-}
-
-/// Opposite-direction face neighbors per edge slot (`its_triangle_edge` order:
-/// (v0,v1), (v1,v2), (v2,v0)); -1 where no opposite face pairs the edge.
-fn face_neighbors(triangles: &[[u32; 3]]) -> Vec<[i32; 3]> {
-    let mut by_vertex: HashMap<u32, Vec<usize>> = HashMap::new();
-    for (face, triangle) in triangles.iter().enumerate() {
-        for vertex in triangle {
-            by_vertex.entry(*vertex).or_default().push(face);
-        }
-    }
-    let mut neighbors = vec![[-1i32; 3]; triangles.len()];
-    for face in 0..triangles.len() {
-        for slot in 0..3 {
-            pair_edge_slot(triangles, &by_vertex, &mut neighbors, face, slot);
-        }
-    }
-    neighbors
-}
-
-fn pair_edge_slot(
-    triangles: &[[u32; 3]],
-    by_vertex: &HashMap<u32, Vec<usize>>,
-    neighbors: &mut [[i32; 3]],
-    face: usize,
-    slot: usize,
-) {
-    if neighbors[face][slot] >= 0 {
-        return;
-    }
-    let (first, second) = edge(triangles[face], slot);
-    let Some(candidates) = by_vertex.get(&first) else {
-        return;
-    };
-    let pair = candidates
-        .iter()
-        .copied()
-        .filter(|&other| other > face)
-        .find_map(|other| {
-            opposite_slot(triangles[other], first, second)
-                .filter(|&vi| neighbors[other][vi] < 0)
-                .map(|vi| (other, vi))
-        });
-    if let Some((other, vertex_index)) = pair {
-        neighbors[face][slot] = other as i32;
-        neighbors[other][vertex_index] = face as i32;
-    }
-}
-
-fn opposite_slot(triangle: [u32; 3], first: u32, second: u32) -> Option<usize> {
-    let vertex_index = triangle.iter().position(|v| *v == second)?;
-    (triangle[(vertex_index + 1) % 3] == first).then_some(vertex_index)
-}
-
-fn edge(triangle: [u32; 3], slot: usize) -> (u32, u32) {
-    (triangle[slot], triangle[(slot + 1) % 3])
 }
 
 /// Patch components over the neighbor relation (`its_number_of_patches`).
