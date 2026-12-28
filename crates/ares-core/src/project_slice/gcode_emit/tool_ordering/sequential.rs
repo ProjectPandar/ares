@@ -30,6 +30,75 @@ pub(super) fn model_order(
     order
 }
 
+/// The ordering `GCode::do_export` keeps in scope (`GCode.cpp:3614-3654`).
+pub(in crate::project_slice::gcode_emit) enum ExportOrdering {
+    /// By layer: the ordering of the whole print.
+    Print,
+    /// By object: the cached selector plan of the last instance's object.
+    Cached(usize),
+    /// By object: built for the last instance.
+    LastInstance(Box<ToolOrdering>),
+}
+
+impl ExportOrdering {
+    pub(in crate::project_slice::gcode_emit) fn sequential(
+        traversal: &PreparedPostClassicTraversal,
+        objects: &[Vec<OrderedExtrusionLayer>],
+        support: &[Vec<InstalledSupportLayer>],
+        (instances, cached): (&[Vec<Instance>], bool),
+    ) -> Result<Self, crate::SliceError> {
+        // GCode.cpp:3313–3344,3614–3642 visits model instances, not transformation groups.
+        let mut order = Vec::new();
+        for (object, copies) in instances.iter().enumerate() {
+            if !copies.is_empty() {
+                let (source, group) = traversal.print_object_config(object);
+                order.extend(
+                    group
+                        .instance_indices
+                        .iter()
+                        .map(|&copy| ((source.source_object_index, copy), object)),
+                );
+            }
+        }
+        order.sort_unstable_by_key(|&(model_order, _)| model_order);
+        let (_, last) = order.pop().expect("printable instance");
+        if cached {
+            return Ok(Self::Cached(last));
+        }
+        let build = |object, seed_extruder| {
+            super::build(
+                traversal,
+                objects,
+                support,
+                OrderingScope::ObjectPrescan {
+                    object,
+                    seed_extruder,
+                },
+            )
+        };
+        let mut seed = None;
+        for (_, object) in order {
+            seed = build(object, None)?.first_extruder;
+            if seed.is_some() {
+                break;
+            }
+        }
+        build(last, seed).map(|ordering| Self::LastInstance(Box::new(ordering)))
+    }
+
+    pub(in crate::project_slice::gcode_emit) fn resolve<'a>(
+        &'a self,
+        print: &'a ToolOrdering,
+        scoped: &'a [ToolOrdering],
+    ) -> &'a ToolOrdering {
+        match self {
+            Self::Print => print,
+            Self::Cached(object) => &scoped[*object],
+            Self::LastInstance(ordering) => ordering,
+        }
+    }
+}
+
 /// Print.cpp:3683–3696: one per-instance listing pass supplies both the early
 /// grouping input and the sorted unique print-wide and first-layer lists.
 pub(in crate::project_slice::gcode_emit) struct Listing {

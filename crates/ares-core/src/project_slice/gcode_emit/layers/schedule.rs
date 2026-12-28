@@ -2,7 +2,7 @@
 
 use super::object::ObjectLabels;
 use crate::project_slice::belt::brim::BeltBrimPlan;
-use crate::project_slice::gcode_emit::tool_ordering::LayerTools;
+use crate::project_slice::gcode_emit::tool_ordering::{ExportOrdering, LayerTools};
 
 mod belt_brim;
 mod empty_layers;
@@ -25,6 +25,10 @@ pub(in crate::project_slice::gcode_emit) struct Schedule {
         super::super::tool_ordering::ToolOrdering,
     pub(in crate::project_slice::gcode_emit) scoped_orderings:
         Vec<super::super::tool_ordering::ToolOrdering>,
+    pub(in crate::project_slice::gcode_emit) export_ordering: ExportOrdering,
+    /// `GCode.cpp:3650,4639`: objects print one after the other, unless the ordering in
+    /// scope prints the planned tower.
+    pub(in crate::project_slice::gcode_emit) by_object: bool,
     pub(in crate::project_slice::gcode_emit) merged: Vec<(f64, LayerToPrint)>,
     pub(super) print_position: Vec<usize>,
     pub(in crate::project_slice::gcode_emit) instances: Vec<Vec<super::instances::Instance>>,
@@ -47,6 +51,13 @@ impl Schedule {
     /// sequential by-object header sums them (`GCode.cpp:3284-3346`).
     pub(in crate::project_slice::gcode_emit) fn object_layer_counts(&self) -> &[usize] {
         &self.object_layer_counts
+    }
+
+    pub(in crate::project_slice::gcode_emit) fn export_ordering(
+        &self,
+    ) -> &super::super::tool_ordering::ToolOrdering {
+        self.export_ordering
+            .resolve(&self.tool_ordering, &self.scoped_orderings)
     }
 
     /// `Print.cpp:3789-3819`: resolved 0-based first-layer extruders for brim generation.
@@ -267,11 +278,32 @@ pub(in crate::project_slice::gcode_emit) fn build(
         tower.validate_printable_bottom(traversal)?;
         tower.validate_compacted_clearance(traversal)?;
     }
+    let sequential = settings.process.print.print_sequence == crate::ProcessPrintSequence::ByObject;
+    let cached = !scoped_orderings.is_empty();
+    let scoped_orderings = if sequential && !cached {
+        super::super::tool_ordering::build_sequential(
+            traversal,
+            objects,
+            support,
+            (&belt_brim, &instances),
+        )?
+    } else {
+        scoped_orderings
+    };
+    let export_ordering = if sequential {
+        ExportOrdering::sequential(traversal, objects, support, (&instances, cached))?
+    } else {
+        ExportOrdering::Print
+    };
+    let by_object = sequential
+        && (tower.is_none()
+            || export_ordering
+                .resolve(&tool_ordering, &scoped_orderings)
+                .tower_type
+                .is_none());
     // Native grouping compares against the group's minimum, not its previous Z.
     // Sequential by-object printing (`GCode.cpp:4715`) collects each print
     // object's layers separately, so neighbouring copies keep their own Z.
-    let by_object = settings.process.print.print_sequence == crate::ProcessPrintSequence::ByObject
-        && tower.is_none();
     if !by_object {
         let mut begin = 0;
         while begin < merged.len() {
@@ -288,31 +320,16 @@ pub(in crate::project_slice::gcode_emit) fn build(
         }
     }
     tool_ordering.assign_custom_gcodes(traversal);
-    // The prepared tower moves into emission state before the by-object layer pass.
-    let scoped_orderings = if scoped_orderings.is_empty()
-        && settings.process.print.print_sequence == crate::ProcessPrintSequence::ByObject
-    {
-        super::super::tool_ordering::build_sequential(
-            traversal,
-            objects,
-            support,
-            (&belt_brim, &instances),
-        )?
-    } else {
-        scoped_orderings
-    };
-    let layer_lists = (settings.process.print.print_sequence
-        != crate::ProcessPrintSequence::ByObject)
-        .then(|| {
-            (
-                tool_ordering.all_extruders().to_vec(),
-                tool_ordering
-                    .layers
-                    .first()
-                    .map(|layer| layer.extruders.clone())
-                    .unwrap_or_default(),
-            )
-        });
+    let layer_lists = (!sequential).then(|| {
+        (
+            tool_ordering.all_extruders().to_vec(),
+            tool_ordering
+                .layers
+                .first()
+                .map(|layer| layer.extruders.clone())
+                .unwrap_or_default(),
+        )
+    });
     let resolved = &mut original
         .predecessor
         .predecessor
@@ -330,6 +347,8 @@ pub(in crate::project_slice::gcode_emit) fn build(
         tower,
         tool_ordering,
         scoped_orderings,
+        export_ordering,
+        by_object,
         merged,
         print_position,
         instances,

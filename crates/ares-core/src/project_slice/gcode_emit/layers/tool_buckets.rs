@@ -27,6 +27,8 @@ pub(super) enum Pass {
 #[derive(Clone)]
 pub(super) struct Entry {
     pub(super) sublayer: Option<Sublayer>,
+    /// `GCode.cpp:7847` selects the tool once, ahead of the group's instances.
+    pub(super) starts_sublayer: bool,
     pub(super) volume_passes: Option<Vec<volume::Pass>>,
     pub(super) source: LayerToPrint,
     pub(super) instance: super::instances::Instance,
@@ -40,6 +42,7 @@ impl Entry {
     fn new(source: LayerToPrint, instance: super::instances::Instance) -> Self {
         Self {
             sublayer: None,
+            starts_sublayer: false,
             volume_passes: None,
             source,
             instance,
@@ -161,11 +164,8 @@ pub(super) fn build(input: Input<'_>) -> Vec<(usize, super::island_visits::Insta
         .iter()
         .map(|&tool| {
             let entries = buckets.remove(&tool).unwrap_or_default();
-            let mut tour = super::island_visits::plan(
-                entries.into_values().collect(),
-                input.traversal,
-                input.copy_filter,
-            );
+            let mut tour =
+                super::island_visits::plan(entries.into_values().collect(), input.traversal);
             append_sublayers(
                 &mut tour,
                 tool,

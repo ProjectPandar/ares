@@ -183,7 +183,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         )
     });
     let first_layer_bounds = footprint::first_layer_bounds(&first_layer_hull, traversal.scale);
-    let initial_filaments = machine::first_filaments::resolve(traversal, prepared, &schedule)?;
+    let initial_filaments = machine::first_filaments::resolve(traversal, &schedule)?;
     let nozzle_groups = std::mem::take(&mut schedule.tool_ordering.nozzle_groups);
     let compat_temperatures = initial_filaments.compat_temperatures(traversal);
     let export_config = export_config::build(

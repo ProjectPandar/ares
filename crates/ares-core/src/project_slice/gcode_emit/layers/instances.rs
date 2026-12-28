@@ -80,7 +80,7 @@ pub(in crate::project_slice::gcode_emit) fn collect(
         })
         .flatten();
     // Print.cpp:934 initializes by model-object index, not split PrintObject index.
-    if as_object_list(traversal) {
+    if in_model_order(traversal) {
         for (rank, index) in super::object_order::model_order_with_purge(
             &model_indices,
             &source_instances,
@@ -140,34 +140,10 @@ fn seed(traversal: &PreparedPostClassicTraversal) -> (i64, i64) {
     (x as i64, y as i64)
 }
 
-/// `GCode.cpp:5106–5138` chains only instances participating in this tool.
-pub(super) fn order(
-    mut entries: Vec<super::tool_buckets::Entry>,
-    traversal: &PreparedPostClassicTraversal,
-) -> Vec<super::tool_buckets::Entry> {
-    entries.sort_by_key(|entry| (entry.source.object_index, entry.instance.copy));
-    if as_object_list(traversal) {
-        // `GCode.cpp:5129-5133` uses the initialized global model order,
-        // independently of the bucket's position key.
-        entries.sort_by_key(|entry| entry.instance.arrange_order);
-        return entries;
-    }
-    let centers = entries
-        .iter()
-        .map(|entry| {
-            let point = entry.instance.shift;
-            (point.x(), point.y())
-        })
-        .collect::<Vec<_>>();
-    let order = super::object_order::chain_instance_order(&centers, seed(traversal));
-    let mut entries = entries.into_iter().map(Some).collect::<Vec<_>>();
-    order
-        .into_iter()
-        .rev()
-        .map(|index| {
-            entries[index]
-                .take()
-                .expect("instance permutation visits each entry once")
-        })
-        .collect()
+/// `GCode.cpp:3616,3680-3692`: these prints visit whole instances in the order of the
+/// model's objects and instances.
+pub(super) fn in_model_order(traversal: &PreparedPostClassicTraversal) -> bool {
+    let print = &traversal.resolved.views.full.process.print;
+    print.print_sequence == crate::ProcessPrintSequence::ByObject
+        || print.print_order == crate::ProcessPrintOrder::AsObjectList
 }
