@@ -82,6 +82,19 @@ const renderedFields = (scope: Locator) =>
           value: inputs.map((input) => input.value).join(","),
         };
       }
+      if (element.classList.contains("filament-select")) {
+        const label =
+          element.closest(".option-subfield")?.querySelector(".option-sublabel") ??
+          element.closest(".option-row")!.querySelector(".option-label");
+        return {
+          key: element.getAttribute("data-option"),
+          control: "filament",
+          label: label!.textContent,
+          unit: element.closest(".option-value")!.querySelector(".option-unit")?.textContent ?? null,
+          tooltip: element.getAttribute("title"),
+          value: element.getAttribute("data-filament-value"),
+        };
+      }
       const control = element as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
       const kind =
         control instanceof HTMLSelectElement
