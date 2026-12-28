@@ -32,6 +32,7 @@ pub(crate) fn project_for_3mf_export(
                 machine: None,
                 printer_model: String::new(),
                 machine_different: None,
+                machine_listed: None,
                 process: None,
                 process_different: None,
                 process_listed: None,

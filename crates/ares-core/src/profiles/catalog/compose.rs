@@ -268,6 +268,7 @@ impl Catalog {
             authored
                 .normalize_authored_preset_vectors()
                 .map_err(SliceError::InvalidInput)?;
+            super::raw::normalize_inherits_group(kind, &mut authored);
             if completed_vendor {
                 super::super::preset_normalization::replace_nil_from_defaults(&mut authored, raw)?;
             }
