@@ -135,6 +135,7 @@ mod plate_spiral_mode;
 mod print_object_transform_geometry;
 #[path = "sparse_anchor_object_layer.rs"]
 mod sparse_anchor_object_layer;
+#[cfg(target_os = "linux")]
 #[path = "stl_input_fixes.rs"]
 mod stl_input_fixes;
 #[path = "trapezoidal_grid_raft.rs"]
