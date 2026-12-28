@@ -32,6 +32,8 @@ mod cli_info_saved_project;
 mod cli_info_substitutions;
 #[path = "../cli_option_value_errors.rs"]
 mod cli_option_value_errors;
+#[path = "../cli_repetitions_admission.rs"]
+mod cli_repetitions_admission;
 #[path = "../cli_slicedata_export.rs"]
 mod cli_slicedata_export;
 #[path = "../cli_slicedata_load.rs"]

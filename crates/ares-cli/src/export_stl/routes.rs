@@ -82,8 +82,12 @@ pub(crate) fn run_direct_with_report(
             ),
         ],
     )?;
-    let technology =
-        crate::failure::technology_without_presets(args, &outputdir.join("result.stl"));
+    let report = outputdir.join("result.stl");
+    let technology = crate::failure::technology_without_presets(args, &report);
+    if args.selection.is_none() {
+        crate::direct_stl::repetitions::admit(args, &report)?;
+    }
+    let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
     let overrides = std::mem::take(&mut args.print_overrides);
     let strict_mode = args.strict_enabled();
     super::export(

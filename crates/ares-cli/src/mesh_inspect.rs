@@ -27,6 +27,7 @@ pub(super) fn run(
     let upward_machines = project.upward_compatible_machine().to_vec();
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
+    crate::direct_stl::repetitions::admit(&mut args, &output.join("result.json"))?;
     write_project_summary(&project, &sources)?;
     #[cfg(target_os = "linux")]
     crate::result_json::write_action_result(
