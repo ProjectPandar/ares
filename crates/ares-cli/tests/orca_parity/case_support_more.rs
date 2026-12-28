@@ -22,6 +22,8 @@ mod fan_mover_lead_time_endpoint;
 mod fan_mover_split_flush_remainder;
 #[path = "fast_purge_temperature.rs"]
 mod fast_purge_temperature;
+#[path = "fill_support_255.rs"]
+mod fill_support_255;
 #[path = "other_layers_print_sequence.rs"]
 mod other_layers_print_sequence;
 #[path = "outer_brim_width_quantization.rs"]

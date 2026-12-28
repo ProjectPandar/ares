@@ -1,0 +1,24 @@
+//! v2.5.5 ports for fill, bridges and support behavior.
+
+use crate::OrcaRunner;
+use crate::runner::{native_api_cli::NativeCase, repo_root};
+
+fn compare_fixture(runner: &OrcaRunner, fixture: &str, label: &str) {
+    let project = std::fs::read(repo_root().join(fixture)).unwrap();
+    let case = NativeCase::slice(runner, &project, label);
+    case.compare(ares_core::GenerationMetadata::deterministic(
+        2026, 12, 29, 0, 0, 0,
+    ));
+}
+
+#[test]
+fn grid_support_column_keeps_lines_below_other_support() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    compare_fixture(
+        &runner,
+        "tests/parity/support-grid-column-alignment/witness.3mf",
+        "grid-support-column-",
+    );
+}
