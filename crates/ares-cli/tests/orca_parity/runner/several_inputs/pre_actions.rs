@@ -1,10 +1,10 @@
 //! Pre-action preset ordering for `--info --slice`, non-slice bed-reduction
 //! diagnostics, and `--export-settings` on OBJ / mixed STL+OBJ inputs
 //! (`OrcaSlicer.cpp:2280-3004,4414-4425,6326-6340`).
+use crate::runner::native_command::Command;
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use super::first_3mf_open_errors::{Observation, observation, observe_inputs};

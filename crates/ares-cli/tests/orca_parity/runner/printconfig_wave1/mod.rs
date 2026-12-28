@@ -5,11 +5,12 @@ mod nonnullable_enum_nil;
 mod scalar_int_max_validation;
 mod typed_legacy_imex_obsolete;
 
+use crate::runner::native_command::Command;
+use std::process::Output;
 use std::{
     fs,
     io::{Cursor, Read, Write},
     path::Path,
-    process::{Command, Output},
 };
 
 use serde_json::{Map, Value};

@@ -1,12 +1,13 @@
 #![cfg(target_os = "linux")]
 //! First positional 3MF open failures across direct CLI routes
 //! (`OrcaSlicer.cpp:1736-1760`, `:2020-2026`; `bbs_3mf.cpp:2806-2810`).
+use crate::runner::native_command::Command;
+use std::process::Output;
 use std::{
     collections::BTreeMap,
     fs,
     io::{Cursor, Read},
     path::Path,
-    process::{Command, Output},
 };
 
 use serde_json::Value;

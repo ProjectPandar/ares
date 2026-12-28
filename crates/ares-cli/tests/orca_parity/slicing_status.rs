@@ -9,12 +9,12 @@ use super::direct_catalog;
 use crate::native_environment;
 #[path = "../../../../tests/support/slice_project_plate.rs"]
 mod slice_project_plate_support;
+use crate::runner::native_command::Command;
 use slice_project_plate_support as direct_project;
 use std::{
     fs,
     io::{Cursor, Read, Write},
     path::PathBuf,
-    process::Command,
 };
 
 const OVERHANG: &[u8] = include_bytes!("../organic_merge_affinity/overhang-organic.3mf");
@@ -67,6 +67,7 @@ fn native_statuses(name: &str, project: &[u8]) -> Option<Vec<Status>> {
     fs::write(&input, project).unwrap();
     let log = directory.join("orca.log");
     let output = Command::new(bin)
+        .current_dir(directory.join("native"))
         .args(["--debug", "4", "--logfile"])
         .arg(&log)
         .args(["--slice", "1", "--outputdir"])

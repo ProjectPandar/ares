@@ -28,7 +28,8 @@ pub(super) fn run_printer_sweep() {
     // `ORCA_APPDIR` exits 127 before producing any reference, and the
     // sweep would otherwise record only `ORCA_ERROR` outcomes and pass
     // without a single comparison.
-    let preflight = std::process::Command::new(runner.bin())
+    let preflight = crate::runner::native_command::Command::new(runner.bin())
+        .current_dir(runner.work_dir())
         .arg("--help")
         .output()
         .expect("spawn Orca oracle preflight");
