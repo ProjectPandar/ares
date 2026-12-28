@@ -6,6 +6,7 @@ pub(super) fn validate(
     bbl: bool,
     used: &[usize],
     plate_number: u32,
+    warnings: &mut Vec<crate::ValidationWarning>,
 ) -> Result<(), (PrintValidationKind, String)> {
     if !bbl && !settings.printer.gcode.support_multi_bed_types.0 {
         return Ok(());
@@ -34,13 +35,14 @@ pub(super) fn validate(
     // Print::extruders() supplies sorted/deduplicated logical indices. No map.
     for &filament in used {
         if values.0.get(filament).unwrap_or(&values.0[0]).0 == 0 {
-            return Err((
-                PrintValidationKind::FilamentNotMatchBedType,
-                format!(
-                    "Plate {plate_number}: {bed} does not support filament {}\n",
-                    filament + 1
-                ),
-            ));
+            let message = format!(
+                "Plate {plate_number}: {bed} does not support filament {}\n",
+                filament + 1
+            );
+            if bbl {
+                return Err((PrintValidationKind::FilamentNotMatchBedType, message));
+            }
+            warnings.push(crate::ValidationWarning::from_check(message, None, None));
         }
     }
     Ok(())

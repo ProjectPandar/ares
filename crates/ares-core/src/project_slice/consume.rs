@@ -53,7 +53,8 @@ pub(super) fn report_warnings<T>(
             Err(SliceError::Slicing {
                 export_started: true,
                 ..
-            } | SliceError::SlicingWarningsRejected)
+            } | SliceError::SlicingWarningsRejected
+                | SliceError::CustomGCode { .. })
         );
     if reported && let Some(report) = report {
         report.warnings.clear();

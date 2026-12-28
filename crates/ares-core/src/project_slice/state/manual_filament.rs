@@ -41,8 +41,15 @@ pub(super) fn check(project: &Project, new_extruder_count: usize) -> Result<(), 
         }
         return Ok(());
     }
+    let clamp = |value: i32| {
+        if value < 1 || value > physical_count as i32 {
+            1
+        } else {
+            value
+        }
+    };
     for (slot, head) in map.filament_map.0.iter().enumerate() {
-        let head = usize::try_from(head.0 - 1).unwrap_or(usize::MAX);
+        let head = usize::try_from(clamp(head.0) - 1).unwrap_or(usize::MAX);
         if unprintable
             .get(head)
             .is_some_and(|filaments| filaments.contains(&(slot as i32 + 1)))
@@ -63,16 +70,19 @@ pub(super) fn check(project: &Project, new_extruder_count: usize) -> Result<(), 
         .filter_map(|id| usize::try_from(id).ok()?.checked_sub(1))
         .filter(|&slot| slot < count)
         .any(|slot| {
-            let Some((mask, extruder)) = masks.get(slot).zip(map.filament_map.0.get(slot)) else {
+            let Some(mask) = masks.get(slot) else {
                 return false;
             };
-            // Invalid map entries are handled by the existing map validation.
-            (1..=physical_count as i32).contains(&extruder.0)
-                && (mask.0 as u32)
-                    .checked_shr(extruder.0 as u32 - 1)
-                    .unwrap_or(0)
-                    & 1
-                    == 0
+            let extruder = map
+                .filament_map
+                .0
+                .get(slot)
+                .map_or(1, |value| clamp(value.0));
+            (mask.0 as u32)
+                .checked_shr(extruder as u32 - 1)
+                .unwrap_or(0)
+                & 1
+                == 0
         });
     if rejected {
         return Err(SliceError::FilamentNotSupportedByMappedExtruder { plate_index });
