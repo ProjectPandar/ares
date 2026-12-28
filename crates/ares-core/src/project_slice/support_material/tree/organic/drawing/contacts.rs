@@ -1,21 +1,22 @@
 //! Native gracious/non-gracious landings and bottom contact retention.
 
+use super::super::super::model_volumes::Volumes;
 use super::{Branch, BranchSlices, Drawing, clipping};
-use crate::geometry::{ClipperError, Polygon, difference_polygons_paths};
+use crate::geometry::{Polygon, difference_polygons_paths};
 
-impl Drawing<'_, '_> {
+impl<V: Volumes> Drawing<'_, V> {
     pub(super) fn root_contacts(
         &mut self,
         branch: &Branch,
         slices: &mut BranchSlices,
         dropped_leading_slices: bool,
-    ) -> Result<(), ClipperError> {
+    ) -> Result<(), V::Error> {
         let state = self.element(branch.path[0]).state;
         let front = slices.polygons[0].clone();
         let floors = self.config().mesh.floor_layers > 0;
         let model = self.config().support_rests_on_model;
         let gap = self.config().z_distance_bottom_layers > 0;
-        let belt = !self.volumes.belt_floor.is_empty();
+        let belt = !self.volumes.belt_floor().is_empty();
         if state.bits.to_model_gracious {
             self.gracious_contact(&front, slices)?;
         } else if slices.begin > 0 && (!belt || !dropped_leading_slices) {
@@ -43,7 +44,7 @@ impl Drawing<'_, '_> {
         &mut self,
         front: &[Polygon],
         slices: &mut BranchSlices,
-    ) -> Result<(), ClipperError> {
+    ) -> Result<(), V::Error> {
         if self.config().mesh.floor_layers <= 0 {
             return Ok(());
         }
@@ -68,9 +69,13 @@ impl Drawing<'_, '_> {
         &mut self,
         polygons: &[Polygon],
         layer: usize,
-    ) -> Result<Vec<Polygon>, ClipperError> {
+    ) -> Result<Vec<Polygon>, V::Error> {
         let scale = self.extrusion.scale;
-        clipping::intersection(polygons, self.volumes.placeable_areas(0, layer)?, scale)
+        Ok(clipping::intersection(
+            polygons,
+            self.volumes.placeable_areas(0, layer)?,
+            scale,
+        )?)
     }
 
     fn descend_root(
@@ -79,10 +84,10 @@ impl Drawing<'_, '_> {
         radius: i64,
         very_lost: bool,
         slices: &mut BranchSlices,
-    ) -> Result<(), ClipperError> {
+    ) -> Result<(), V::Error> {
         let config = self.config();
         let maximum = 5 * radius / config.mesh.layer_height;
-        let belt = !self.volumes.belt_floor.is_empty();
+        let belt = !self.volumes.belt_floor().is_empty();
         let lowest = if very_lost && !belt {
             0
         } else {
@@ -107,7 +112,7 @@ impl Drawing<'_, '_> {
                 scale,
             )?;
             // TreeSupport3D.cpp:4074–4096: only a real cut is a landing.
-            let belt_cut = if let Some(floor) = self.volumes.belt_floor.get(layer) {
+            let belt_cut = if let Some(floor) = self.volumes.belt_floor().get(layer) {
                 let before = rest.iter().map(Polygon::area).sum::<f64>();
                 rest = difference_polygons_paths(&rest, floor)?;
                 rest.iter().map(Polygon::area).sum::<f64>() < before - clipping::tiny_area(scale)
@@ -146,16 +151,16 @@ impl Drawing<'_, '_> {
         front: &[Polygon],
         extra: &[Vec<Polygon>],
         begin: usize,
-    ) -> Result<Vec<Polygon>, ClipperError> {
+    ) -> Result<Vec<Polygon>, V::Error> {
         let model = self.config().support_rests_on_model;
         let gap = self.config().z_distance_bottom_layers > 0;
         if let Some(lowest) = extra.last() {
             if model && gap && begin > 0 {
-                clipping::intersection(
+                Ok(clipping::intersection(
                     lowest,
-                    std::slice::from_ref(&self.volumes.bed_area),
+                    std::slice::from_ref(self.volumes.bed_area()),
                     self.extrusion.scale,
-                )
+                )?)
             } else {
                 self.placeable_contact(lowest, begin)
             }

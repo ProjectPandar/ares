@@ -3,17 +3,21 @@
 mod compaction;
 mod ordering;
 
-use super::super::model_volumes::TreeModelVolumes;
+use super::super::model_volumes::{TreeModelVolumes, run_items};
 use super::{TreeSettings, layer_growth::SupportElementMerging};
-use crate::geometry::{ClipperError, CoordinateScale};
+use crate::{
+    CancelToken, SliceError,
+    geometry::{ClipperError, CoordinateScale},
+};
+use compaction::{LeafMerge, SetMerge};
 
 pub(super) fn merge_influence_areas(
     volumes: &mut TreeModelVolumes<'_>,
     config: &TreeSettings,
-    layer: usize,
+    location: (usize, CoordinateScale),
     nodes: &mut [SupportElementMerging],
-    scale: CoordinateScale,
-) -> Result<(), ClipperError> {
+    cancel: &CancelToken,
+) -> Result<(), SliceError> {
     let input_size = nodes.len();
     if input_size == 0 {
         return Ok(());
@@ -46,20 +50,48 @@ pub(super) fn merge_influence_areas(
         debug_assert_eq!(start + 1, input_size);
         buckets.push(start..input_size);
     }
-    for bucket in &mut buckets[..num_buckets_initial] {
-        bucket.end =
-            compaction::merge_leaves(volumes, config, (layer, scale), nodes, bucket.clone())?;
+    {
+        let mut rest = &mut *nodes;
+        let mut cursor = 0;
+        let mut items = Vec::with_capacity(num_buckets_initial);
+        for bucket in &buckets[..num_buckets_initial] {
+            let (_, tail) = rest.split_at_mut(bucket.start - cursor);
+            let (slice, next) = tail.split_at_mut(bucket.end - bucket.start);
+            rest = next;
+            cursor = bucket.end;
+            items.push(LeafMerge::new(config, location, slice));
+        }
+        run_items(volumes, &mut items, cancel, geometry_error)?;
+        for (bucket, item) in buckets[..num_buckets_initial].iter_mut().zip(items) {
+            bucket.end = bucket.start + item.end;
+        }
     }
     while buckets.len() > 1 {
-        for index in 0..buckets.len() / 2 {
-            let even = index * 2;
-            buckets[even].end = compaction::merge_sets(
-                volumes,
-                config,
-                (layer, scale),
-                nodes,
-                (buckets[even].clone(), buckets[even + 1].clone()),
-            )?;
+        let pair_count = buckets.len() / 2;
+        {
+            let mut rest = &mut *nodes;
+            let mut cursor = 0;
+            let mut items = Vec::with_capacity(pair_count);
+            for index in 0..pair_count {
+                let even = index * 2;
+                let base = buckets[even].start;
+                let end = buckets[even + 1].end;
+                let (_, tail) = rest.split_at_mut(base - cursor);
+                let (slice, next) = tail.split_at_mut(end - base);
+                rest = next;
+                cursor = end;
+                items.push(SetMerge::new(
+                    config,
+                    location,
+                    slice,
+                    (buckets[even].end - base, buckets[even + 1].start - base),
+                ));
+            }
+            run_items(volumes, &mut items, cancel, geometry_error)?;
+            for (index, item) in items.into_iter().enumerate() {
+                let even = index * 2;
+                buckets[even].end = buckets[even].start + item.dst_end;
+            }
         }
         let new_size = buckets.len().div_ceil(2);
         for index in 1..new_size {
@@ -68,4 +100,8 @@ pub(super) fn merge_influence_areas(
         buckets.truncate(new_size);
     }
     Ok(())
+}
+
+fn geometry_error(error: ClipperError) -> SliceError {
+    SliceError::InvalidInput(format!("organic support geometry: {error:?}"))
 }

@@ -49,20 +49,35 @@ impl TreeSlices {
         cancel: &crate::CancelToken,
     ) -> Result<(), crate::SliceError> {
         crate::parallel::par_for_each_mut_try(&mut self.slices, cancel, |_, slice| {
-            if slice.num_branches <= 1 {
-                return Ok(());
-            }
-            if !slice.polygons.is_empty() {
-                slice.polygons = union_polygons_paths(&slice.polygons).map_err(geometry_error)?;
-            }
-            if !slice.bottom_contacts.is_empty() {
-                slice.bottom_contacts =
-                    union_polygons_paths(&slice.bottom_contacts).map_err(geometry_error)?;
-            }
-            slice.num_branches = 1;
-            Ok(())
+            union_slice(slice)
         })
     }
+
+    pub(super) fn union_branches_serial(
+        &mut self,
+        cancel: &crate::CancelToken,
+    ) -> Result<(), crate::SliceError> {
+        for slice in &mut self.slices {
+            cancel.check()?;
+            union_slice(slice)?;
+        }
+        Ok(())
+    }
+}
+
+fn union_slice(slice: &mut Slice) -> Result<(), crate::SliceError> {
+    if slice.num_branches <= 1 {
+        return Ok(());
+    }
+    if !slice.polygons.is_empty() {
+        slice.polygons = union_polygons_paths(&slice.polygons).map_err(geometry_error)?;
+    }
+    if !slice.bottom_contacts.is_empty() {
+        slice.bottom_contacts =
+            union_polygons_paths(&slice.bottom_contacts).map_err(geometry_error)?;
+    }
+    slice.num_branches = 1;
+    Ok(())
 }
 
 impl Slice {

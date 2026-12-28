@@ -1,8 +1,8 @@
 //! `TreeSupport3D.cpp`'s line status conversion and next-layer splitting.
 
-use super::super::model_volumes::{AvoidanceType, TreeModelVolumes};
+use super::super::model_volumes::{AvoidanceType, Volumes};
 use super::TreeSettings;
-use crate::geometry::{ClipperError, Coord, Point, Polygon, Polyline, point_in_polygon};
+use crate::geometry::{Coord, Point, Polygon, Polyline, point_in_polygon};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum LineStatus {
@@ -17,13 +17,13 @@ pub(super) enum LineStatus {
 pub(super) type LineInformation = Vec<(Point, LineStatus)>;
 pub(super) type LineInformations = Vec<LineInformation>;
 
-pub(super) fn avoidance_status(
+pub(super) fn avoidance_status<V: Volumes>(
     point: Point,
     radius: Coord,
     layer: usize,
-    volumes: &mut TreeModelVolumes<'_>,
+    volumes: &mut V,
     config: &TreeSettings,
-) -> Result<LineStatus, ClipperError> {
+) -> Result<LineStatus, V::Error> {
     let minimum_xy = config.xy_distance > config.xy_min_distance;
     for (kind, to_model, status) in [
         (AvoidanceType::FastSafe, false, LineStatus::ToBuildplateSafe),
@@ -56,12 +56,12 @@ pub(super) fn avoidance_status(
     )
 }
 
-pub(super) fn convert(
+pub(super) fn convert<V: Volumes>(
     polylines: &[Polyline],
     layer: usize,
-    volumes: &mut TreeModelVolumes<'_>,
+    volumes: &mut V,
     config: &TreeSettings,
-) -> Result<LineInformations, ClipperError> {
+) -> Result<LineInformations, V::Error> {
     let mut result = Vec::new();
     for line in polylines {
         let mut segment = Vec::new();
@@ -80,12 +80,12 @@ pub(super) fn convert(
     Ok(result)
 }
 
-pub(super) fn valid_on_next_layer(
+pub(super) fn valid_on_next_layer<V: Volumes>(
     data: &(Point, LineStatus),
     current_layer: usize,
-    volumes: &mut TreeModelVolumes<'_>,
+    volumes: &mut V,
     config: &TreeSettings,
-) -> Result<bool, ClipperError> {
+) -> Result<bool, V::Error> {
     let (point, status) = *data;
     let minimum_xy = config.xy_distance > config.xy_min_distance;
     let radius = config.radius(0, 0.0);
@@ -116,10 +116,10 @@ pub(super) fn valid_on_next_layer(
     Ok(!contains(forbidden, point))
 }
 
-pub(super) fn split(
+pub(super) fn split<E>(
     lines: &[LineInformation],
-    mut evaluate: impl FnMut(&(Point, LineStatus)) -> Result<bool, ClipperError>,
-) -> Result<(LineInformations, LineInformations), ClipperError> {
+    mut evaluate: impl FnMut(&(Point, LineStatus)) -> Result<bool, E>,
+) -> Result<(LineInformations, LineInformations), E> {
     let mut groups = [Vec::new(), Vec::new()];
     for line in lines {
         let mut current_keep = true;

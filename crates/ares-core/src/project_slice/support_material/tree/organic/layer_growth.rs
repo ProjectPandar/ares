@@ -5,7 +5,7 @@ mod settings_order;
 
 use std::collections::VecDeque;
 
-use super::super::model_volumes::{AvoidanceType, TreeModelVolumes};
+use super::super::model_volumes::{AvoidanceType, LoopItem, TreeModelVolumes, Volumes, run_items};
 use super::{
     TreeSettings,
     area_growth::safe_union,
@@ -32,35 +32,64 @@ pub(super) struct LayerGrowth<'a> {
     pub(super) merge_layer: bool,
     pub(super) merging: &'a mut [SupportElementMerging],
     pub(super) parents: &'a mut VecDeque<SupportElement>,
+    pub(super) scale: CoordinateScale,
+}
+
+/// One element of the `tbb::parallel_for` in `increase_areas_one_layer` with its parent.
+struct Increase<'a> {
+    config: &'a TreeSettings,
+    location: (usize, bool),
+    element: &'a mut SupportElementMerging,
+    parent: &'a mut SupportElement,
+    scale: CoordinateScale,
+}
+
+impl LoopItem for Increase<'_> {
+    fn run<V: Volumes>(&mut self, volumes: &mut V) -> Result<(), V::Error> {
+        increase_one(
+            volumes,
+            self.config,
+            self.location,
+            (self.element, self.parent),
+            self.scale,
+        )
+    }
 }
 
 pub(super) fn increase_areas_one_layer(
     volumes: &mut TreeModelVolumes<'_>,
     config: &TreeSettings,
     growth: LayerGrowth<'_>,
-    scale: CoordinateScale,
-) -> Result<(), ClipperError> {
-    for element in growth.merging {
-        debug_assert_eq!(element.parents.len(), 1);
-        let parent = &mut growth.parents[element.parents[0] as usize];
-        increase_one(
-            volumes,
-            config,
-            (growth.layer, growth.merge_layer),
-            (element, parent),
-            scale,
-        )?;
-    }
-    Ok(())
+    cancel: &crate::CancelToken,
+    geometry_error: fn(ClipperError) -> crate::SliceError,
+) -> Result<(), crate::SliceError> {
+    let mut items = growth
+        .merging
+        .iter_mut()
+        .zip(growth.parents.make_contiguous())
+        .enumerate()
+        .map(|(index, (element, parent))| {
+            debug_assert_eq!(element.parents, [index as i32]);
+            Increase {
+                config,
+                location: (growth.layer, growth.merge_layer),
+                element,
+                parent,
+                scale: growth.scale,
+            }
+        })
+        .collect::<Vec<_>>();
+    run_items(volumes, &mut items, cancel, geometry_error)
 }
 
-fn increase_one(
-    volumes: &mut TreeModelVolumes<'_>,
+/// Writes to the element and the parent only after its last cache lookup.
+fn increase_one<V: Volumes>(
+    volumes: &mut V,
     config: &TreeSettings,
     location: (usize, bool),
     elements: (&mut SupportElementMerging, &mut SupportElement),
     scale: CoordinateScale,
-) -> Result<(), ClipperError> {
+) -> Result<(), V::Error> {
     let (layer, merge_layer) = location;
     let (element, parent) = elements;
     let propagated = parent.state.propagate_down();

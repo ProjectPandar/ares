@@ -1,17 +1,15 @@
 //! Continuous roof descent within `sample_overhang_area`.
 
-use super::{
-    OverhangSample, RichInterfacePlacer, ensure_distance, offset_union, roof_lines, tip_lines,
-};
-use crate::geometry::{ClipperError, CoordinateScale, Polygon, difference_polygons_paths};
-use crate::project_slice::support_material::tree::model_volumes::AvoidanceType;
+use super::{LayerPlacer, OverhangSample, ensure_distance, offset_union, roof_lines, tip_lines};
+use crate::geometry::{CoordinateScale, Polygon, difference_polygons_paths};
+use crate::project_slice::support_material::tree::model_volumes::{AvoidanceType, Volumes};
 
-pub(super) fn generate(
+pub(super) fn generate<V: Volumes>(
     input: &mut OverhangSample,
-    placer: &mut RichInterfacePlacer<'_, '_, '_>,
+    placer: &mut LayerPlacer<'_, V>,
     scale: CoordinateScale,
-) -> Result<(tip_lines::LineInformations, usize, usize), ClipperError> {
-    let config = placer.interface.config;
+) -> Result<(tip_lines::LineInformations, usize, usize), V::Error> {
+    let config = placer.context.config;
     let mut added_roofs = vec![Vec::new(); input.roof_layers];
     let mut last_overhang = input.polygons.clone();
     let mut lines = Vec::new();
@@ -67,22 +65,22 @@ pub(super) fn generate(
         }
     }
     added_roofs.truncate(depth);
-    placer.interface.add_roofs(added_roofs, input.layer_index);
+    placer.add_roofs(added_roofs, input.layer_index);
     Ok((lines, depth, generation_depth))
 }
 
-fn previous_roof_lines(
+fn previous_roof_lines<V: Volumes>(
     (area, layer, connect_length): (&[Polygon], usize, crate::geometry::Coord),
-    placer: &mut RichInterfacePlacer<'_, '_, '_>,
+    placer: &mut LayerPlacer<'_, V>,
     scale: CoordinateScale,
-) -> Result<tip_lines::LineInformations, ClipperError> {
+) -> Result<tip_lines::LineInformations, V::Error> {
     let polylines = ensure_distance(
         roof_lines(area, placer, layer, scale)?,
         connect_length as f64,
         1,
         scale,
     );
-    let config = placer.interface.config;
+    let config = placer.context.config;
     let converted = tip_lines::convert(&polylines, layer, placer.volumes, config)?;
     Ok(tip_lines::split(&converted, |point| {
         tip_lines::valid_on_next_layer(point, layer, placer.volumes, config)
