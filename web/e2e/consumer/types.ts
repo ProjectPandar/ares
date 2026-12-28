@@ -22,6 +22,7 @@ import {
   EXTRUSION_ROLES,
   type ExtrusionRole,
   type ExtrusionRoleId,
+  type GCodeCheckResult,
   type Matrix4,
   MOVE_TYPES,
   type MoveType,
@@ -158,6 +159,7 @@ export const checks = [
         gcode: Uint8Array<ArrayBuffer>;
         toolpaths: Toolpaths | null;
         pathConflict?: { objectNames: [string, string]; bottomZMm: number };
+        gcodeCheckResult: GCodeCheckResult;
         warnings: SlicingWarning[];
       }
     >
