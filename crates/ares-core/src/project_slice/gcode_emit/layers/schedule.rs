@@ -29,7 +29,6 @@ pub(in crate::project_slice::gcode_emit) struct Schedule {
     /// `GCode.cpp:3650,4639`: objects print one after the other, unless the ordering in
     /// scope prints the planned tower.
     pub(in crate::project_slice::gcode_emit) by_object: bool,
-    pub(in crate::project_slice::gcode_emit) has_wipe_tower: bool,
     pub(in crate::project_slice::gcode_emit) slice_used_filaments: Vec<usize>,
     pub(in crate::project_slice::gcode_emit) merged: Vec<(f64, LayerToPrint)>,
     pub(super) print_position: Vec<usize>,
@@ -344,7 +343,6 @@ pub(in crate::project_slice::gcode_emit) fn build(
         .resolved;
     resolved.slice_used_filaments = slice_used_filaments.clone();
     resolved.slice_first_layer_filaments = slice_first_layer_filaments.clone();
-    let has_wipe_tower = tower.is_some() && !by_object;
     Ok(Schedule {
         warnings,
         tower,
@@ -352,7 +350,6 @@ pub(in crate::project_slice::gcode_emit) fn build(
         scoped_orderings,
         export_ordering,
         by_object,
-        has_wipe_tower,
         slice_used_filaments,
         merged,
         print_position,

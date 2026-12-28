@@ -33,9 +33,10 @@ algorithms; they remain unchanged.
 `gcode_emit/layers/schedule.rs::build` is the compatibility shell that hosts
 the decision. The schedule plans the tower with the ordering that upstream
 uses, computes the last by-object prescan ordering once, and stores the
-resulting `by_object_sequential`/`has_wipe_tower` state so later consumers no
-longer re-derive it from `Schedule::tower`, which
-`orchestration/state.rs::build` mutates by taking it into `EmitState`.
+resulting `by_object` state (whether the export ordering prints the planned
+tower and objects print sequentially) so later consumers no longer re-derive
+it from `Schedule::tower`, which `orchestration/state.rs::build` mutates by
+taking it into `EmitState`.
 
 The decision is consumed by:
 
@@ -43,7 +44,12 @@ The decision is consumed by:
   `printed_objects`;
 - `gcode_emit/archive.rs` for `layer_filaments` and archive facts;
 - `gcode_emit/chamber.rs` for the flat-print chamber hold area;
-- `gcode_emit/conflict.rs` for the fake-tower conflict check;
+- `gcode_emit/conflict.rs` for the fake-tower conflict check, which asks
+  whether a tower is *planned* (`schedule.tower`, `Print.cpp` v2.5.0
+  `:3950-3955` `has_wipe_tower()`), not whether it is printed: by object
+  with one print object and a layer tool change plans the tower, leaves the
+  sequential path, and still reports a path conflict between object and
+  tower;
 - `gcode_emit/machine/first_filaments/used_mask.rs`, `first_filaments.rs`
   and `gcode_emit/header.rs` for the export ordering's filament lists and
   total tool changes.
