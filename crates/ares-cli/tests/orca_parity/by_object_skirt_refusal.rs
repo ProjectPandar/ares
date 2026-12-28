@@ -16,23 +16,21 @@ mod refusal {
     fn patch_project(base: &[u8], pairs: &[(&str, serde_json::Value)]) -> Vec<u8> {
         let mut reader = zip::ZipArchive::new(Cursor::new(base)).unwrap();
         let mut out = Cursor::new(Vec::new());
-        {
-            let mut writer = zip::ZipWriter::new(&mut out);
-            let options = zip::write::SimpleFileOptions::default()
-                .compression_method(zip::CompressionMethod::Deflated);
-            for index in 0..reader.len() {
-                let mut file = reader.by_index(index).unwrap();
-                let name = file.name().to_owned();
-                let mut data = Vec::new();
-                file.read_to_end(&mut data).unwrap();
-                if name == "Metadata/project_settings.config" {
-                    data = patch_config(&data, pairs);
-                }
-                writer.start_file(name, options).unwrap();
-                writer.write_all(&data).unwrap();
+        let mut writer = zip::ZipWriter::new(&mut out);
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        for index in 0..reader.len() {
+            let mut file = reader.by_index(index).unwrap();
+            let name = file.name().to_owned();
+            let mut data = Vec::new();
+            file.read_to_end(&mut data).unwrap();
+            if name == "Metadata/project_settings.config" {
+                data = patch_config(&data, pairs);
             }
-            writer.finish().unwrap();
+            writer.start_file(name, options).unwrap();
+            writer.write_all(&data).unwrap();
         }
+        writer.finish().unwrap();
         out.into_inner()
     }
 
