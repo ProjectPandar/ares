@@ -149,26 +149,26 @@ impl Integration {
         &self,
         needs_change: bool,
         finish_layer: bool,
-    ) -> bool {
+        traversal: &PreparedPostClassicTraversal,
+    ) -> Result<bool, SliceError> {
         let layer = self.layer.expect("tower dispatch follows next_layer");
         let Some(changes) = self.data.changes.get(layer) else {
-            return false;
+            return Ok(false);
         };
         if self.extra_wall && self.first_print {
-            return true;
+            return Ok(true);
         }
         if !needs_change && !finish_layer {
-            return false;
+            return Ok(false);
         }
-        assert!(
-            self.change < changes.len(),
-            "tower result missing for scheduled pass"
-        );
-        if self.no_sparse {
+        if self.change >= changes.len() {
+            return Err(super::slicing_error(traversal, super::MISSING_TOWER_RESULT));
+        }
+        Ok(if self.no_sparse {
             !layer_is_sparse(changes)
         } else {
             !layer_combined_away(changes)
-        }
+        })
     }
 
     pub(super) fn first_wall(&mut self) -> Option<(usize, Option<f64>)> {
@@ -195,11 +195,17 @@ impl Integration {
         &mut self,
         needs_change: bool,
         finish_layer: bool,
-    ) -> Option<(usize, usize, Option<f64>)> {
+        traversal: &PreparedPostClassicTraversal,
+    ) -> Result<Option<(usize, usize, Option<f64>)>, SliceError> {
         let layer = self.layer.expect("tower dispatch follows next_layer");
-        let changes = self.data.changes.get(layer)?;
+        let Some(changes) = self.data.changes.get(layer) else {
+            return Ok(None);
+        };
         if !needs_change && !finish_layer {
-            return None;
+            return Ok(None);
+        }
+        if self.change >= changes.len() {
+            return Err(super::slicing_error(traversal, super::MISSING_TOWER_RESULT));
         }
         let ignore = if self.no_sparse {
             (self.data.type1 || layer != 0) && layer_is_sparse(changes)
@@ -207,7 +213,7 @@ impl Integration {
             layer_combined_away(changes)
         };
         if ignore {
-            return None;
+            return Ok(None);
         }
         let z = self.no_sparse.then(|| {
             self.last_z
@@ -220,7 +226,7 @@ impl Integration {
         let change = self.change;
         self.change += 1;
         self.last_z = z.unwrap_or(-1.0);
-        Some((layer, change, z))
+        Ok(Some((layer, change, z)))
     }
 }
 

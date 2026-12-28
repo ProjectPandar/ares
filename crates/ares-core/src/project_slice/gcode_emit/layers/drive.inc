@@ -269,12 +269,12 @@
             state.wipe_tower.as_mut().unwrap().next_layer();
         }
         let last_tool = by_tool.last().map(|(tool, _)| *tool);
-        let layer_toolchange = by_tool.iter().any(|(tool, _)| {
+        let layer_toolchange = by_tool.iter().try_fold(false, |found, (tool, _)| {
             let needs = !state.extruder_selected || state.extruders.active_id() != *tool;
             let tower = has_tower
-                && state.wipe_tower.as_ref().unwrap().has_gcode(needs, Some(*tool) == last_tool);
-            tower || (!has_tower && needs)
-        });
+                && state.wipe_tower.as_ref().unwrap().has_gcode(needs, Some(*tool) == last_tool, traversal)?;
+            Ok::<_, SliceError>(found || tower || (!has_tower && needs))
+        })?;
         if layer_toolchange { spiral.note_toolchange(); }
         let mut final_entry = entries[0];
         let mut active_layer = entries[0].object_layer.map(|l| [entries[0].object_index, l]);
@@ -294,7 +294,7 @@
             // the pre-change inserts or call the tower writer.
             state.has_insert_timelapse_gcode |= state.farthest_point.inserted_this_layer;
             let emits_tower = has_tower
-                && state.wipe_tower.as_ref().unwrap().has_gcode(needs_change, finish_layer);
+                && state.wipe_tower.as_ref().unwrap().has_gcode(needs_change, finish_layer, traversal)?;
             if emits_tower || (!has_tower && needs_change) {
                 super::tool_transition::before_change(output, state, timelapse_context, has_tower)?;
             }

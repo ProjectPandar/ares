@@ -31,10 +31,8 @@ impl InstanceTour {
         {
             entries.sort_unstable_by_key(|entry| (entry.source.object_index, entry.instance.copy));
         }
-        let mut start = true;
         for mut entry in entries {
             entry.sublayer = Some(group.sublayer(entry.source.object_index, component));
-            entry.sublayer_start = std::mem::replace(&mut start, false);
             let island_count = entry
                 .body
                 .as_ref()

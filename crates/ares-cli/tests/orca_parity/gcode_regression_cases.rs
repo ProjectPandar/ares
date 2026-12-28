@@ -330,3 +330,6 @@ mod mixed_gradient_collapsed_layer;
 
 #[path = "scarf_interpolation_lerp.rs"]
 mod scarf_interpolation_lerp;
+
+#[path = "mixed_sublayer_by_object_toolchange.rs"]
+mod mixed_sublayer_by_object_toolchange;

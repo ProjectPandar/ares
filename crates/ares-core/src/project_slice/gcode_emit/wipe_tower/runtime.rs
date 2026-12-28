@@ -33,7 +33,7 @@ pub(in crate::project_slice::gcode_emit) fn tool_change(
         .wipe_tower
         .as_mut()
         .expect("tower layer retains integration");
-    let Some((layer, change, z)) = tower.next(needs_change, tool.1) else {
+    let Some((layer, change, z)) = tower.next(needs_change, tool.1, context.traversal)? else {
         return Ok(());
     };
     let data = Rc::clone(&tower.data);
