@@ -30,7 +30,8 @@ pub(in crate::project_slice) struct InstalledSupportLayer {
 }
 
 impl InstalledSupportLayer {
-    /// `Print::_make_wipe_tower`: synthetic support layer with source ID -1.
+    /// `Print::_make_wipe_tower`: synthetic support layer with source ID -1
+    /// (`Print.cpp:5286` passes `print_z - 0.5 * height` as `slice_z`).
     pub(in crate::project_slice) fn for_wipe_tower(print_z: f64, height: f64) -> Self {
         Self {
             id: usize::MAX,
@@ -38,7 +39,7 @@ impl InstalledSupportLayer {
             interface_id: 0,
             print_z,
             height,
-            slice_z: -1.0,
+            slice_z: print_z - 0.5 * height,
             slices: Vec::new(),
             support_islands: Vec::new(),
             tree_base_areas: None,

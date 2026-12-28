@@ -4,6 +4,7 @@ mod tower;
 
 use super::*;
 use crate::project_slice::ArchiveSource;
+use crate::project_slice::SlicedPlate;
 use crate::project_slice::island_print_order::PreparedPostIslandPrintOrder;
 use crate::{
     GCodeSink, GenerationMetadata, PrintWarning, SliceError, SlicingNotificationType,
@@ -15,7 +16,7 @@ pub(in crate::project_slice) fn emit_to_sink(
     (metadata, record_moves): (GenerationMetadata, bool),
     (context, sink): (&mut crate::SlicerContext, &mut dyn GCodeSink),
     warnings: &mut Vec<crate::PrintWarning>,
-    archive: Option<ArchiveSource>,
+    (archive, mut sliced_plate): (Option<ArchiveSource>, Option<&mut SlicedPlate>),
 ) -> Result<StreamedGCode, SliceError> {
     let record_moves = record_moves || context.export_statistics;
     let traversal = &prepared
@@ -37,6 +38,7 @@ pub(in crate::project_slice) fn emit_to_sink(
     }
     context.set_status(70, format_args!("Generating skirt & brim"), 0);
     let mut schedule = layers::build_schedule(prepared, instances, context)?;
+    crate::project_slice::slicedata::snapshot(prepared, &mut sliced_plate, context)?;
     warnings.append(&mut schedule.warnings);
     prepared
         .predecessor

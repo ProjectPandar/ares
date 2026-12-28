@@ -138,10 +138,6 @@ impl Drawing<'_> {
             .run(&mut output)
             .map_err(tree_error)?;
         }
-        output.retain(|layer| {
-            let remove = layer.height < 0.0001;
-            !remove
-        });
         Ok(DrawnLayers {
             layers: output,
             lightning,
