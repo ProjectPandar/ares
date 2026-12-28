@@ -1,5 +1,9 @@
 //! `print_order = as_obj_list` object-instance ordering (ByLayer), GCode.cpp consumers.
 
+use ares_core::GenerationMetadata;
+
+use crate::{OrcaRunner, runner::native_api_cli::NativeCase};
+
 #[test]
 fn class_default_control() {
     check(
@@ -67,4 +71,21 @@ fn check(label: &str, project: &[u8], expected_sha: &str) {
         expected_sha,
         (false, |_, _| {}),
     );
+}
+
+#[test]
+fn seventeen_instances_no_check_match_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let project = include_bytes!(
+        "../../../../tests/parity/print-order-as-obj-list/seventeen-instance-as-obj-list.3mf"
+    );
+    let case = NativeCase::slice_live_with_args(
+        &runner,
+        project,
+        "seventeen-instance-no-check-",
+        &["--no-check"],
+    );
+    case.compare(GenerationMetadata::default());
 }
