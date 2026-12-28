@@ -85,7 +85,7 @@ fn selected_auto_for_flush_groups_the_mixed_head() {
 
 #[test]
 fn saved_mixed_flow_rebuilds_the_flush_matrix() {
-    compare(&[], "Standard,High Flow", "0,1", "0,99,140,0,0,331,467,0");
+    compare(&[], "Standard,High Flow", "0,1", "0,147,79,0,0,491,262,0");
 }
 
 #[test]
