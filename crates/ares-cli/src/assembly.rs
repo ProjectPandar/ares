@@ -14,10 +14,12 @@ use crate::{
 const LOAD_ASSEMBLE_LIST_CONFLICT: &str = "load_assemble_list should not be used with input model files to load and should not be sued with transforms";
 
 pub(super) fn requested(args: &SliceArgs) -> bool {
+    let single_3mf =
+        args.inputs.len() == 1 && crate::input_extension(&args.inputs[0]).as_deref() == Some("3mf");
     args.assemble
         || args.load_assemble_list.is_some()
         || args.assemble_list.is_some()
-        || args.arrange.is_some()
+        || (args.arrange.is_some() && !single_3mf)
         || !args.clone_objects.is_empty()
         || !args.load_filament_ids.is_empty()
 }

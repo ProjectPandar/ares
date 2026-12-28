@@ -6,7 +6,7 @@ pub fn export_arranged_sliced_3mf(
     (mut plates, inputs): (Vec<crate::SlicedStlPlate>, usize),
     catalog: Option<&PresetCatalogHandle>,
     model_metadata: &[(String, String)],
-    min_save: bool,
+    (min_save, arranged): (bool, bool),
 ) -> Result<Vec<u8>, SliceError> {
     let mut archives = Vec::with_capacity(plates.len());
     let mut model: Option<SavedModel> = None;
@@ -27,6 +27,9 @@ pub fn export_arranged_sliced_3mf(
             } else {
                 model = Some(plate_model);
             }
+        }
+        if !arranged {
+            archive.plate_instances.clear();
         }
         archives.push((plate.id, archive));
     }
@@ -57,7 +60,9 @@ pub fn export_arranged_sliced_3mf(
     // ModelInstance; the copied STL object contributes object/config/volume/
     // instance/profile IDs before the first PrintObject, and each additional
     // PartPlate plus Print costs four IDs (PartPlate.cpp:6589-6605).
-    // Only several inputs are merged into another model (OrcaSlicer.cpp:4040-4055).
+    // Only several inputs are merged into another model (+2 IDs, OrcaSlicer.cpp:4040-4055),
+    // and OrcaSlicer.cpp:5619-5627 skips `Model original_model` (-2 IDs) when
+    // arrange does not run.
     let first_print_object_id = identify_ids
         .iter()
         .flatten()
@@ -66,28 +71,33 @@ pub fn export_arranged_sliced_3mf(
         .copied()
         .expect("arranged archive has model instances")
         + if inputs > 1 { 11 } else { 9 }
-        + 4 * plates.len() as u32;
+        + 4 * plates.len() as u32
+        - if arranged { 0 } else { 2 };
     let sliced = archives
         .iter()
         .zip(&plates)
         .map(|((plate, archive), source)| SlicedMembers {
             plate: *plate,
-            object_ids: archive
-                .objects
-                .iter()
-                .flat_map(|object| {
-                    let model_index = model
-                        .objects
-                        .iter()
-                        .position(|candidate| candidate.name == object.name)
-                        .expect("captured plate object has a model geometry");
-                    object.identify_ids.iter().enumerate().map(
-                        move |(instance_index, identify_id)| {
-                            (model_index, instance_index as u32, *identify_id)
-                        },
-                    )
-                })
-                .collect(),
+            object_ids: if arranged {
+                archive
+                    .objects
+                    .iter()
+                    .flat_map(|object| {
+                        let model_index = model
+                            .objects
+                            .iter()
+                            .position(|candidate| candidate.name == object.name)
+                            .expect("captured plate object has a model geometry");
+                        object.identify_ids.iter().enumerate().map(
+                            move |(instance_index, identify_id)| {
+                                (model_index, instance_index as u32, *identify_id)
+                            },
+                        )
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            },
             plate_json: xml::plate_json(archive, first_print_object_id + source.id - 1, None),
             slice_info: xml::slice_info(archive, &source.processed, *plate, None, catalog)
                 .into_bytes(),

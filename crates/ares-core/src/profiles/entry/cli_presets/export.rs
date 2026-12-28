@@ -1,8 +1,9 @@
 use super::super::CliPresetProject;
 use super::{
-    ConfigOverrides, LoadSettingsRequest, LoadedProfileProject, NativeRefreshPresets,
-    PresetCatalogHandle, Project, SelectedProfile, SliceError, export_loaded_project_settings,
-    export_prepared_settings,
+    ConfigOverrides, GenerationMetadata, LoadSettingsRequest, LoadSettingsSliceRequest,
+    LoadedProfileProject, NativeRefreshPresets, PresetCatalogHandle, ProcessedGCode, Project,
+    SelectedProfile, SliceError, SlicerContext, export_loaded_project_settings,
+    export_prepared_settings, load_settings,
 };
 use crate::options::flush_matrix::PreparationContext;
 
@@ -123,10 +124,10 @@ impl CliPresetProject {
         overrides: &ConfigOverrides,
     ) -> Result<Project, SliceError> {
         let (project, _, _) = self.project_and_preparation_with_load_settings(
-            request,
+            (request, overrides),
             enable_timelapse,
-            overrides,
-            (None, false, false),
+            (None, None),
+            (false, false),
         )?;
         project
             .settings()
@@ -136,10 +137,10 @@ impl CliPresetProject {
 
     fn project_and_preparation_with_load_settings(
         self,
-        request: &LoadSettingsRequest<'_>,
+        (request, overrides): (&LoadSettingsRequest<'_>, &ConfigOverrides),
         enable_timelapse: bool,
-        overrides: &ConfigOverrides,
-        (refresh, uptodate, skip_modified_gcodes): (Option<&NativeRefreshPresets>, bool, bool),
+        (refresh, catalog): (Option<&NativeRefreshPresets>, Option<&PresetCatalogHandle>),
+        (uptodate, skip_modified_gcodes): (bool, bool),
     ) -> Result<(Project, PreparationContext, Option<crate::SettingsArrange>), SliceError> {
         let Self {
             input,
@@ -160,10 +161,25 @@ impl CliPresetProject {
                 false,
             )?
         };
-        let retained_refresh = refresh.map(|presets| {
-            crate::profiles::ProjectPresetRefresh::native(presets, skip_modified_gcodes)
-                .with_cli_uptodate(uptodate)
-        });
+        let retained_refresh = match refresh {
+            Some(presets) => Some(
+                crate::profiles::ProjectPresetRefresh::native(presets, skip_modified_gcodes)
+                    .with_cli_uptodate(uptodate),
+            ),
+            None => catalog
+                .filter(|_| {
+                    loaded
+                        .as_deref()
+                        .is_some_and(LoadedProfileProject::is_bbl_family_3mf)
+                })
+                .map(|catalog| {
+                    let cli_bbl_3mf = loaded
+                        .as_deref()
+                        .is_some_and(|loaded| loaded.project().documents().cli_bbl_3mf);
+                    crate::profiles::ProjectPresetRefresh::saved_catalog(catalog, cli_bbl_3mf)
+                        .with_cli_uptodate(uptodate)
+                }),
+        };
         let profile = SelectedProfile {
             settings: composed.profile.settings(),
             profile_raw: &composed.raw,
@@ -187,16 +203,16 @@ impl CliPresetProject {
     /// Save the composed configuration of a BBL 3MF without slicing a plate.
     pub fn export_settings_with_load_settings(
         self,
-        request: &LoadSettingsRequest<'_>,
+        (request, overrides): (&LoadSettingsRequest<'_>, &ConfigOverrides),
         enable_timelapse: bool,
-        overrides: &ConfigOverrides,
-        retained: (Option<&NativeRefreshPresets>, bool, bool),
+        retained: (Option<&NativeRefreshPresets>, Option<&PresetCatalogHandle>),
+        flags: (bool, bool),
     ) -> Result<Vec<u8>, SliceError> {
         let (project, preparation, arrange) = self.project_and_preparation_with_load_settings(
-            request,
+            (request, overrides),
             enable_timelapse,
-            overrides,
             retained,
+            flags,
         )?;
         // Config.cpp's preset deserializer binds vector-valued preset tokens
         // as vectors before ConfigBase::save_to_json calls vserialize().
@@ -213,5 +229,57 @@ impl CliPresetProject {
             overrides,
             project.cli_filament_count(),
         )
+    }
+
+    /// Capture the placed model and the same print as the loose G-code
+    /// for OrcaSlicer.cpp:7182–7193,7340–7345.
+    pub fn slice_plain_3mf_for_export(
+        self,
+        request: LoadSettingsSliceRequest<'_>,
+        context: SlicerContext<'_>,
+    ) -> Result<ProcessedGCode, SliceError> {
+        use crate::project_slice::{
+            ArchiveSource, ProjectInput, ProjectSource, slice_source_with_archive,
+        };
+        let (input_bytes, loaded) = self.into_parts();
+        let bytes = input_bytes.as_slice();
+        let input = ProjectInput::ReplacementCliBytes {
+            bytes,
+            arrange: context.cli_arrange,
+            allow_rotations: context.cli_arrange_rotations,
+            align_to_y_axis: context.cli_align_to_y_axis,
+            plain_load: true,
+            transforms: context.cli_saved_transforms(),
+            ensure_on_bed: context.cli_ensure_on_bed,
+            skip_objects: context.cli_skip_objects,
+            repetitions: context.cli_repetitions,
+        };
+        let is_bbl = loaded
+            .as_deref()
+            .is_some_and(LoadedProfileProject::is_bbl_family_3mf);
+        let arranged = match context.cli_arrange {
+            crate::CliArrangeMode::Disable => false,
+            crate::CliArrangeMode::Force => true,
+            crate::CliArrangeMode::Auto => !is_bbl,
+        };
+        let mut processed = load_settings::with_load_settings_source(
+            (input, bytes, None),
+            request,
+            None,
+            false,
+            |source| {
+                slice_source_with_archive(
+                    ProjectSource { loaded, ..source },
+                    GenerationMetadata::default(),
+                    false,
+                    context,
+                    Some(ArchiveSource::PlainThreeMf),
+                )
+            },
+        )?;
+        if !arranged && let Some(archive) = processed.archive.as_mut() {
+            archive.plate_instances.clear();
+        }
+        Ok(processed)
     }
 }
