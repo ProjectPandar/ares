@@ -50,3 +50,49 @@ adoption, invalid-file preservation, linked-folder backup, nozzle-variant select
 unsaved-change transfer follow `Preset.cpp`, `PresetBundle.cpp` and `ParameterUtils.cpp` at v2.5.5.
 Those rules are recorded here as they land; the option and helper layer above is independent of
 them and is shared by the CLI, WASM and plater callers.
+
+## Preset loading and selection (v2.5.5)
+
+- **Sibling user preset inheritance (`c8573bb5`)**: `LoadedPresetSources::add_user_directory` /
+  `add_user_collection` sorts directory entries by name and resolves in passes. A preset whose
+  `inherits` names a preset loaded earlier in the same pass is deferred, the pass is published,
+  and the deferred preset is retried; a chain of any depth resolves, while a preset whose parent
+  genuinely does not exist is skipped. `source_records/directory.rs` holds the host-facing loader.
+- **Invalid user files (`9219196c`)**: Ares' loader never deletes a user preset file on a parse
+  failure; unreadable or invalid files are skipped while valid neighbours load. The upstream
+  `remove_preset_files` deletion has no counterpart.
+- **Linked preset-folder backup (`2cbbc6ed`)**: the desktop startup user-folder backup has no Ares
+  counterpart (CLI/WASM load presets directly); no linked-folder copy routine is ported.
+- **Compatible lists on project preset load (`529d3b7f`, `d4d6d751`)**: a project stores no
+  filament `compatible_printers`/`compatible_prints`, so applying a project filament keeps the
+  existing preset's lists, and a new `Name(file.3mf)` filament copies the lists of the preset the
+  project names. A process keeps its local list when the project stores no
+  `print_compatible_printers`; a stored list is applied. If the kept list excludes the selected
+  project printer, the edited process's list is cleared after the printer loads.
+- **Device option value boundaries (`f397dfb7`)**: `filament_dev_value_count` is written whenever
+  filament configs are joined (`full_fff_config` and `set_filament_dev_options`) with
+  `key:count1,count2,...` entries; empty device vectors contribute their default instead of
+  shifting the next filament. Loading splits joined vectors by saved counts, then installed local
+  preset lengths, then an even split, then one value per filament; the count key is erased from the
+  loaded config and excluded from the G-code config block. The CLI and plater refresh paths preserve
+  project keys already present.
+- **Adding a filament (`f83adfea`)**: a new physical slot copies the last physical filament's
+  preset and per-filament values, skipping trailing mixed slots (`NewSlot::source`).
+- **Nozzle variant pick (`2c8b6cd2`)**: `PresetCatalogHandle::printer_preset_variant` returns a
+  user printer's changed nozzle diameter as its variant; `printer_preset_of_variant` prefers the
+  selected preset's kind (user vs system), the matching-name preset, the preset based on the
+  selected base, then the first by name, falling back to `similar_printer_preset`. WASM and the
+  web printer panel/nozzle picker expose the same methods.
+- **Per-nozzle process columns (`4adf1e9f`)**: `add_process_columns_for_new_tools` expands a
+  multi-column process to the printer's tool variants using tool 1's matching variant column (or
+  the first column) and appends the source value to every `print_options_with_variant` option
+  whose length matches the old columns. The Tab/UnsavedChangesDialog window changes are recorded in
+  the TODO 676 audit's v2.5.5 section.
+- **Other-layer print sequence (`6b0d8048`)**: a non-positive count, non-divisible values, or a
+  group narrower than `begin`, `end`, and one extruder yields no custom sequence in
+  `print_sequence::rows`, plate metadata, and slot-reference remapping.
+- **G-code file flush multiplier (`97d9881a`)**: Ares has no G-code file open/config-from-G-code
+  path; the flush-multiplier retention rule has no counterpart.
+- **Filament sync by type (`27ca4169`)**: Ares has no printer-agent filament sync; its AMS sync
+  preset fallback does not select an arbitrary visible preset. The core `first_visible_idx_by_type`
+  rule has no separate Ares entry point.
