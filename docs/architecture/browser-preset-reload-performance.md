@@ -12,16 +12,18 @@ resolved parent plus its own converted keys, matching
 `PresetBundle.cpp:7789-7840` (`install.config_maps`, `base_bundle->m_config_maps`).
 Preset normalization (`extend_default_config_length`, `Preset::normalize`) and
 wire-vector shape rules run on that completed preset. Option registry lookups
-use a prebuilt key map rather than repeated binary searches.
+use the option definition tables instead of rebuilding lookup structures.
 
 ## Query caches
 
 `profiles/catalog/query.rs` keeps per-catalog caches shared by compatibility
 filtering, compatible-print selection, filament selection, installed
 filaments, model lookup and listing: selectable positions, parsed profile
-metadata, `Candidate` compatibility records, missing-parent diagnostics,
-library exclusions and expression configs. Queries read the loaded records and
-caches instead of re-walking and re-parsing inheritance chains per preset.
+metadata, `Candidate` compatibility records, missing-parent diagnostics and
+library exclusions. Queries read the loaded records and caches instead of
+re-walking and re-parsing inheritance chains per preset. Expression configs
+stay per-call because they are only evaluated for the active printer and
+process.
 
 ## Imports and the loaded bundle
 
@@ -29,9 +31,13 @@ caches instead of re-walking and re-parsing inheritance chains per preset.
 UI handle's already parsed catalog, and on later imports appends only the new
 user presets to the catalog and affected collections
 (`PresetCollection::load_external_preset`), invalidating only the query cache.
-The WASM `addImport` path parses the imported file once and reuses that parsed
-bundle for the catalog handle and transport JSON. `CatalogJson` still supplies
-the same transport string for routes that address catalogs by JSON.
+Imported records sort after the built-in default record at index 0, matching
+`Collection::load`. When an import leaves a user preset waiting for a parent
+(or resolves one that was waiting), that kind falls back to a full collection
+load so older children join in the full-load order. The WASM `addImport` path
+parses the imported file once and reuses that parsed bundle for the catalog
+handle and transport JSON. `CatalogJson` still supplies the same transport
+string for routes that address catalogs by JSON.
 
 ## Browser scheduling
 
@@ -43,13 +49,19 @@ the same transport string for routes that address catalogs by JSON.
   `updateSystemPrinters` instead of querying `printers()` a second time.
 - The setup wizard keeps its vendor catalog and hands it to `syncCatalog` when
   the installed vendor set matches, avoiding a second vendor parse/build after
-  Confirm. `guideFilaments` uses the same raw vendor JSON as `syncCatalog`.
+  Confirm. `guideFilaments` uses the same raw vendor JSON as `syncCatalog`. The
+  kept catalog is freed when the wizard closes or cancels, or when the vendor
+  set does not match the post-wizard sync.
 
 ## Verification
 
 Query outputs for every original vendor (printers, models, installed
 filaments, guide filaments, filter, compatible print, select, normalize,
 machine/process/filament preset values and model info) were snapshotted before
-and after; the snapshot files are byte-identical. Core integration test
-`browser_preset_bundle` covers incremental import output parity. Existing web
-tests, including `filamentGroups.spec.ts:36`, remain unchanged.
+and after; the snapshot files are byte-identical. Core tests
+`browser_preset_bundle` and `browser_import_tests` cover incremental import
+output parity against a distinct fresh transport, including complete
+process/filament/printer collections, order, visibility, configs, renamed
+lookups, imports around the default record, child-before-parent, sequential
+files and an `.orca_printer` archive. Existing web tests, including
+`filamentGroups.spec.ts:36`, remain unchanged.
