@@ -1,7 +1,7 @@
+use crate::runner::native_command::Command;
 use std::fs;
 use std::io::{Cursor, Write};
 use std::path::Path;
-use std::process::Command;
 
 use super::{archive_members, compare_archive_members};
 use crate::{OrcaRunner, runner::repo_root};

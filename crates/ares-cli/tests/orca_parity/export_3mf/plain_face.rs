@@ -1,4 +1,5 @@
-use std::{fmt::Write as _, fs, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{fmt::Write as _, fs, path::Path};
 
 use super::{OrcaRunner, archive_members, compare_archive_members, geometry_3mf};
 

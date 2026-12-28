@@ -2,9 +2,9 @@
 //! entries while `3D/3dmodel.model` contains build items
 //! (`PartPlate.cpp:4741-4783,7490-7537,8690`, `OrcaSlicer.cpp:4540-4714`).
 
+use crate::runner::native_command::Command;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 use super::super::{archive_members, compare_archive_members};
 use crate::{OrcaRunner, runner::repo_root};

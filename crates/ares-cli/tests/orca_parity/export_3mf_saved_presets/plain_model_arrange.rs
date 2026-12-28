@@ -49,7 +49,8 @@ fn compare_sliced_export(
         let out = work.join(format!("{tag}-{side}"));
         fs::create_dir_all(&out).unwrap();
         let mut cmd = Command::new(bin);
-        cmd.env_remove("DISPLAY")
+        cmd.current_dir(&out)
+            .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
             .args([
                 "--load-settings",

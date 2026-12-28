@@ -1,8 +1,8 @@
+use crate::runner::native_command::Command;
 use std::{
     fs,
     io::{Cursor, Write},
     path::Path,
-    process::Command,
 };
 
 use serde_json::{Value, json};

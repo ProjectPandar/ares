@@ -165,7 +165,7 @@ pub(super) fn resave_native(runner: &OrcaRunner, root: &Path, path: &str) -> std
     let dir = root.join("native-resave");
     fs::create_dir_all(&dir).unwrap();
     fs::copy(repo_root().join(path), dir.join("saved.3mf")).unwrap();
-    let result = std::process::Command::new(runner.bin())
+    let result = crate::runner::native_command::Command::new(runner.bin())
         .current_dir(&dir)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
@@ -204,7 +204,7 @@ pub(super) fn run_compare_source_filtered(
         fs::copy(source, cwd.join(&name)).unwrap();
         let mut args: Vec<String> = orient.iter().map(|flag| flag.to_string()).collect();
         args.extend(["--export-3mf".into(), "export.3mf".into(), name]);
-        let result = std::process::Command::new(bin)
+        let result = crate::runner::native_command::Command::new(bin)
             .current_dir(&cwd)
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
