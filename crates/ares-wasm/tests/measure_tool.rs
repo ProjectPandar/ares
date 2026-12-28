@@ -1,0 +1,82 @@
+use ares_core::PlaterSession;
+use ares_core::measure::Vec3;
+use serde_json::Value;
+
+const CUBES: &[u8] = include_bytes!("../../../tests/parity/bbl-type1-tower/whole-cubes-off.3mf");
+
+fn world_normal(session: &PlaterSession, face: usize) -> [f64; 3] {
+    let object = &session.project().objects()[0];
+    let volume = &object.volumes()[0];
+    let world = object.instances()[0].transform().then(volume.transform());
+    let tri = volume.mesh().triangles()[face];
+    let point = |index: u32| {
+        let p = volume.mesh().vertices()[index as usize];
+        let q = world.transform_point(p);
+        [q.x, q.y, q.z]
+    };
+    let [a, b, c] = [point(tri[0]), point(tri[1]), point(tri[2])];
+    let n = [
+        (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]),
+        (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]),
+        (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]),
+    ];
+    let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    [n[0] / length, n[1] / length, n[2] / length]
+}
+
+fn centroid(session: &PlaterSession, face: usize) -> Vec3 {
+    let object = &session.project().objects()[0];
+    let volume = &object.volumes()[0];
+    let world = object.instances()[0].transform().then(volume.transform());
+    let tri = volume.mesh().triangles()[face];
+    let mut sum = [0.0; 3];
+    for &index in &tri {
+        let q = world.transform_point(volume.mesh().vertices()[index as usize]);
+        sum[0] += q.x;
+        sum[1] += q.y;
+        sum[2] += q.z;
+    }
+    Vec3::new(sum[0] / 3.0, sum[1] / 3.0, sum[2] / 3.0)
+}
+
+#[test]
+fn measure_session_selects_measures_units_resets_and_releases() {
+    let mut session = PlaterSession::load(CUBES.to_vec()).unwrap();
+    let open: Value = serde_json::from_str(&session.measure_open()).unwrap();
+    assert_eq!(open["selection"], serde_json::json!([null, null]));
+    let first = centroid(&session, 0);
+    let picked: Value =
+        serde_json::from_str(&session.measure_pick((0, 0, 0), 0, first, false).unwrap()).unwrap();
+    assert!(picked["selection"][0].is_object());
+    let n0 = world_normal(&session, 0);
+    let other = (1..session.project().objects()[0].volumes()[0]
+        .mesh()
+        .triangles()
+        .len())
+        .find(|&face| {
+            let n = world_normal(&session, face);
+            n[0] * n0[0] + n[1] * n0[1] + n[2] * n0[2] < 0.5
+        })
+        .unwrap();
+    let second: Value = serde_json::from_str(
+        &session
+            .measure_pick((0, 0, 0), other, centroid(&session, other), false)
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(second["selection"][1].is_object());
+    assert!(!second["rows"].as_array().unwrap().is_empty());
+    let inches: Value = serde_json::from_str(&session.measure_set_inches(true)).unwrap();
+    assert_eq!(inches["units"], " in");
+    assert_eq!(inches["useInches"], true);
+    let reset: Value = serde_json::from_str(&session.measure_reset(2)).unwrap();
+    assert_eq!(reset["selection"][1], Value::Null);
+    let escape: Value = serde_json::from_str(&session.measure_escape()).unwrap();
+    assert_eq!(escape["handled"], true);
+    assert_eq!(escape["state"]["selection"][0], Value::Null);
+    let escape: Value = serde_json::from_str(&session.measure_escape()).unwrap();
+    assert_eq!(escape["handled"], false);
+    session.measure_close();
+    let closed: Value = serde_json::from_str(&session.measure_state()).unwrap();
+    assert_eq!(closed["selection"], serde_json::json!([null, null]));
+}

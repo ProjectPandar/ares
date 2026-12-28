@@ -18,6 +18,7 @@ import {
   type Rgb,
   type ViewColors,
   type ConfigValue,
+  type GCodeCheckResult,
   type CustomGCodeOverviewRow,
   EXTRUSION_ROLES,
   type ExtrusionRole,
@@ -158,6 +159,7 @@ export const checks = [
         gcode: Uint8Array<ArrayBuffer>;
         toolpaths: Toolpaths | null;
         pathConflict?: { objectNames: [string, string]; bottomZMm: number };
+        gcodeCheckResult: GCodeCheckResult;
         warnings: SlicingWarning[];
       }
     >
