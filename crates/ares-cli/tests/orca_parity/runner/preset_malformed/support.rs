@@ -214,8 +214,34 @@ pub(crate) fn check_edits_fixture(
     runner: &OrcaRunner,
     root: &Path,
     label: &str,
-    (fixture, edits): (&str, &[(&str, &str, Value)]),
+    fixture: (&str, &[(&str, &str, Value)]),
     route: &[&str],
+) {
+    check_load_edits_fixture(runner, root, label, fixture, (&LOAD, route));
+}
+
+pub(crate) fn check_load_edits(
+    runner: &OrcaRunner,
+    root: &Path,
+    label: &str,
+    edits: &[(&str, &str, Value)],
+    load_route: (&[&str], &[&str]),
+) {
+    check_load_edits_fixture(
+        runner,
+        root,
+        label,
+        ("tests/parity/interface-shells/two-region-prism.3mf", edits),
+        load_route,
+    );
+}
+
+pub(crate) fn check_load_edits_fixture(
+    runner: &OrcaRunner,
+    root: &Path,
+    label: &str,
+    (fixture, edits): (&str, &[(&str, &str, Value)]),
+    (load, route): (&[&str], &[&str]),
 ) {
     let native = root.join(label).join("native");
     let ares = root.join(label).join("ares");
@@ -227,7 +253,7 @@ pub(crate) fn check_edits_fixture(
             mutate(dir, (file, key, value.clone()));
         }
     }
-    let args: Vec<String> = LOAD
+    let args: Vec<String> = load
         .iter()
         .chain(route)
         .chain(["input.3mf"].iter())

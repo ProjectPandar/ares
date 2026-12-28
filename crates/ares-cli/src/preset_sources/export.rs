@@ -277,13 +277,17 @@ fn sanitize_read_file(
     } = match ares_core::sanitize_preset_document(json) {
         Ok(sanitized) => sanitized,
         Err(reason) => {
-            if let Some(log) = ctx.log.as_deref_mut() {
+            if let Some(log) = ctx.log.as_deref_mut()
+                && !log.preset_files_reported()
+            {
                 log.preset_generic_error(label, &reason);
             }
             return Err(CliFailure::invalid_preset_file(ctx.report));
         }
     };
-    if let Some(log) = ctx.log.as_deref_mut() {
+    if let Some(log) = ctx.log.as_deref_mut()
+        && !log.preset_files_reported()
+    {
         for key in invalid_json_types {
             log.preset_invalid_json_type(label, &key);
         }
@@ -325,7 +329,9 @@ fn read_files(
         if !label.is_empty()
             && let Err(error) = serde_json::from_str::<serde::de::IgnoredAny>(&json)
         {
-            if let Some(log) = ctx.log.as_deref_mut() {
+            if let Some(log) = ctx.log.as_deref_mut()
+                && !log.preset_files_reported()
+            {
                 log.malformed_setting_file(label, &parse_error_reason(&json, &error));
             }
             return Err(CliFailure::invalid_preset_file(ctx.report));

@@ -106,6 +106,7 @@ pub(super) fn loading(
         let mut technology = None;
         crate::preset_sources::read_filament_files(&filaments, &mut technology, &mut ctx)?;
     }
+    direct.diagnostics.set_preset_files_reported();
     Ok(())
 }
 
