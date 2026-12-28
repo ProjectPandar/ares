@@ -24,6 +24,43 @@ pub(crate) fn stage(root: &Path, rel: &str) -> PathBuf {
     dest
 }
 
+fn snapshot_inputs(root: &Path) -> BTreeMap<String, Vec<u8>> {
+    fn walk(base: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(base, &path, out);
+            } else {
+                let rel = path
+                    .strip_prefix(base)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                out.insert(rel, fs::read(&path).unwrap());
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    walk(root, &root.join("input"), &mut out);
+    out
+}
+
+fn restore_inputs(root: &Path, snapshot: &BTreeMap<String, Vec<u8>>) {
+    for (rel, bytes) in snapshot {
+        fs::write(root.join("input").join(rel), bytes).unwrap();
+    }
+}
+
+fn changed_inputs(root: &Path, snapshot: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u8>> {
+    snapshot_inputs(root)
+        .into_iter()
+        .filter(|(rel, bytes)| snapshot.get(rel) != Some(bytes))
+        .collect()
+}
+
 fn run_argv(
     root: &Path,
     engine: &str,
@@ -97,8 +134,28 @@ fn files(root: &Path) -> BTreeMap<String, Vec<u8>> {
 /// Runs native and Ares with the same argv and compares exit code, streams,
 /// result.json (without timing fields) and all produced files.
 pub(crate) fn compare(root: &Path, args: &[String]) {
+    let snapshot = snapshot_inputs(root);
     let native = run_argv(root, "native", args);
+    let native_inputs = changed_inputs(root, &snapshot);
+    restore_inputs(root, &snapshot);
     let ares = run_argv(root, "ares", args);
+    let ares_inputs = changed_inputs(root, &snapshot);
+    assert_eq!(
+        ares_inputs.keys().collect::<Vec<_>>(),
+        native_inputs.keys().collect::<Vec<_>>(),
+        "changed inputs {root:?}"
+    );
+    for (name, native_bytes) in &native_inputs {
+        let ares_bytes = &ares_inputs[name];
+        let same_json = serde_json::from_slice::<Value>(native_bytes)
+            .ok()
+            .zip(serde_json::from_slice::<Value>(ares_bytes).ok())
+            .is_some_and(|(native, ares)| native == ares);
+        assert!(
+            same_json || ares_bytes == native_bytes,
+            "changed input {name} {root:?}"
+        );
+    }
     assert_eq!(ares.0, native.0, "exit code {root:?}");
     assert_eq!(
         normalized(&ares.1, &ares.3),
