@@ -6,15 +6,16 @@ use super::*;
 
 impl ClipperBase {
     pub(crate) fn set_wind_count_for_closed_path_edge(&mut self, e_idx: usize) {
-        let polytype = self.get_poly_type_idx(e_idx);
+        let polytype = self.active_arena[e_idx].polytype;
         let mut previous = self.active_arena[e_idx].prev_in_ael;
-        while let Some(index) = previous {
-            if self.get_poly_type_idx(index) == polytype && !self.is_open_idx(index) {
+        while let Some(index) = previous.get() {
+            let edge = &self.active_arena[index];
+            if edge.polytype == polytype && !edge.is_open {
                 break;
             }
-            previous = self.active_arena[index].prev_in_ael;
+            previous = edge.prev_in_ael;
         }
-        let current = match previous {
+        let current = match previous.get() {
             None => {
                 self.active_arena[e_idx].wind_cnt = self.active_arena[e_idx].wind_dx;
                 self.actives
@@ -44,7 +45,7 @@ impl ClipperBase {
         let previous_dx = self.active_arena[previous].wind_dx;
         let dx = self.active_arena[edge].wind_dx;
         let outside_all = count * previous_dx < 0 && count.abs() <= 1;
-        if outside_all && self.is_open_idx(edge) {
+        if outside_all && self.active_arena[edge].is_open {
             return 1;
         }
         if outside_all {
@@ -68,60 +69,62 @@ impl ClipperBase {
     }
 
     // SetWindCountForClosedPathEdge:1096–1112, the source's two separate loops.
-    fn toggle_closed_count2(
-        &mut self,
-        edge: usize,
-        mut current: Option<usize>,
-        polytype: PathType,
-    ) {
-        while current != Some(edge) {
+    fn toggle_closed_count2(&mut self, edge: usize, mut current: OptIdx, polytype: PathType) {
+        while !current.eq_idx(edge) {
             let index = current.unwrap();
-            if self.get_poly_type_idx(index) != polytype && !self.is_open_idx(index) {
+            let cur = &self.active_arena[index];
+            let next = cur.next_in_ael;
+            if cur.polytype != polytype && !cur.is_open {
                 let count = self.active_arena[edge].wind_cnt2;
                 self.active_arena[edge].wind_cnt2 = i32::from(count == 0);
             }
-            current = self.active_arena[index].next_in_ael;
+            current = next;
         }
     }
-    fn accumulate_closed_count2(
-        &mut self,
-        edge: usize,
-        mut current: Option<usize>,
-        polytype: PathType,
-    ) {
-        while current != Some(edge) {
+
+    fn accumulate_closed_count2(&mut self, edge: usize, mut current: OptIdx, polytype: PathType) {
+        while !current.eq_idx(edge) {
             let index = current.unwrap();
-            if self.get_poly_type_idx(index) != polytype && !self.is_open_idx(index) {
-                self.active_arena[edge].wind_cnt2 += self.active_arena[index].wind_dx;
+            let cur = &self.active_arena[index];
+            let next = cur.next_in_ael;
+            if cur.polytype != polytype && !cur.is_open {
+                let dx = cur.wind_dx;
+                self.active_arena[edge].wind_cnt2 += dx;
             }
-            current = self.active_arena[index].next_in_ael;
+            current = next;
         }
     }
+
     // SetWindCountForOpenPathEdge:1117–1147, same visit and write order.
     fn count_open_crossings(&self, edge: usize) -> (i32, i32) {
         let mut current = self.actives;
         let (mut subject, mut clip) = (0, 0);
-        while current != Some(edge) {
+        while !current.eq_idx(edge) {
             let index = current.unwrap();
-            if self.get_poly_type_idx(index) == PathType::Clip {
+            let cur = &self.active_arena[index];
+            if cur.polytype == PathType::Clip {
                 clip += 1;
-            } else if !self.is_open_idx(index) {
+            } else if !cur.is_open {
                 subject += 1;
             }
-            current = self.active_arena[index].next_in_ael;
+            current = cur.next_in_ael;
         }
         (subject, clip)
     }
+
     fn accumulate_open_crossings(&mut self, edge: usize) {
         let mut current = self.actives;
-        while current != Some(edge) {
+        while !current.eq_idx(edge) {
             let index = current.unwrap();
-            if self.get_poly_type_idx(index) == PathType::Clip {
-                self.active_arena[edge].wind_cnt2 += self.active_arena[index].wind_dx;
-            } else if !self.is_open_idx(index) {
-                self.active_arena[edge].wind_cnt += self.active_arena[index].wind_dx;
+            let cur = &self.active_arena[index];
+            let next = cur.next_in_ael;
+            let dx = cur.wind_dx;
+            if cur.polytype == PathType::Clip {
+                self.active_arena[edge].wind_cnt2 += dx;
+            } else if !cur.is_open {
+                self.active_arena[edge].wind_cnt += dx;
             }
-            current = self.active_arena[index].next_in_ael;
+            current = next;
         }
     }
 }

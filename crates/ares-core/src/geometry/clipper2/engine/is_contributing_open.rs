@@ -15,7 +15,7 @@ impl ClipperBase {
         is_new: bool,
     ) {
         let Some(previous) = self.get_prev_hot_edge(first) else {
-            self.outrec_list[record].owner = None;
+            self.outrec_list[record].owner = OptIdx::NONE;
             if is_new {
                 self.set_sides(record, first, second);
             } else {
@@ -33,9 +33,7 @@ impl ClipperBase {
             self.set_sides(record, first, second);
         }
     }
-}
 
-impl ClipperBase {
     /// Check if an open path edge is contributing to the solution
     /// Direct port from clipper.engine.cpp IsContributingOpen (line 984)
     pub(crate) fn is_contributing_open(&self, e_idx: usize) -> bool {
@@ -52,16 +50,15 @@ impl ClipperBase {
             _ => !is_in_clip,
         }
     }
-}
 
-impl ClipperBase {
     // clipper.engine.cpp:InsertLeftEdge: empty/head cases finish before the
     // resident walk. A joined-right edge necessarily has a paired successor.
     pub(crate) fn insert_left_edge(&mut self, e_idx: usize) {
-        let Some(first) = self.actives else {
-            self.active_arena[e_idx].prev_in_ael = None;
-            self.active_arena[e_idx].next_in_ael = None;
-            self.actives = Some(e_idx);
+        let e_opt = OptIdx::some(e_idx);
+        let Some(first) = self.actives.get() else {
+            self.active_arena[e_idx].prev_in_ael = OptIdx::NONE;
+            self.active_arena[e_idx].next_in_ael = OptIdx::NONE;
+            self.actives = e_opt;
             return;
         };
         if !is_valid_ael_order(
@@ -70,14 +67,14 @@ impl ClipperBase {
             &self.vertex_arena,
             &self.minima_list,
         ) {
-            self.active_arena[e_idx].prev_in_ael = None;
+            self.active_arena[e_idx].prev_in_ael = OptIdx::NONE;
             self.active_arena[e_idx].next_in_ael = self.actives;
-            self.active_arena[first].prev_in_ael = Some(e_idx);
-            self.actives = Some(e_idx);
+            self.active_arena[first].prev_in_ael = e_opt;
+            self.actives = e_opt;
             return;
         }
         let mut previous = first;
-        while let Some(next) = self.active_arena[previous].next_in_ael {
+        while let Some(next) = self.active_arena[previous].next_in_ael.get() {
             if !is_valid_ael_order(
                 &self.active_arena[next],
                 &self.active_arena[e_idx],
@@ -93,36 +90,33 @@ impl ClipperBase {
         }
         let next = self.active_arena[previous].next_in_ael;
         self.active_arena[e_idx].next_in_ael = next;
-        if let Some(next) = next {
-            self.active_arena[next].prev_in_ael = Some(e_idx);
+        if let Some(next) = next.get() {
+            self.active_arena[next].prev_in_ael = e_opt;
         }
-        self.active_arena[e_idx].prev_in_ael = Some(previous);
-        self.active_arena[previous].next_in_ael = Some(e_idx);
+        self.active_arena[e_idx].prev_in_ael = OptIdx::some(previous);
+        self.active_arena[previous].next_in_ael = e_opt;
     }
-}
 
-impl ClipperBase {
     /// Insert a right-bound edge into AEL after its left-bound partner
     /// Direct port from clipper.engine.cpp InsertRightEdge (line 1189)
     pub(crate) fn insert_right_edge(&mut self, e_idx: usize, e2_idx: usize) {
+        let e2_opt = OptIdx::some(e2_idx);
         let next = self.active_arena[e_idx].next_in_ael;
         self.active_arena[e2_idx].next_in_ael = next;
-        if let Some(next_idx) = next {
-            self.active_arena[next_idx].prev_in_ael = Some(e2_idx);
+        if let Some(next_idx) = next.get() {
+            self.active_arena[next_idx].prev_in_ael = e2_opt;
         }
-        self.active_arena[e2_idx].prev_in_ael = Some(e_idx);
-        self.active_arena[e_idx].next_in_ael = Some(e2_idx);
+        self.active_arena[e2_idx].prev_in_ael = OptIdx::some(e_idx);
+        self.active_arena[e_idx].next_in_ael = e2_opt;
     }
-}
 
-impl ClipperBase {
     /// Add an output point for an active edge
     /// Direct port from clipper.engine.cpp AddOutPt (line 1497)
     pub(crate) fn add_out_pt(&mut self, e_idx: usize, pt: Point64) -> usize {
         let or_idx = self.active_arena[e_idx].outrec.unwrap();
         let to_front = self.is_front(e_idx);
         let op_front = self.outrec_list[or_idx].pts.unwrap();
-        let op_back = self.outpt_arena[op_front].next;
+        let op_back = self.outpt_arena[op_front].next as usize;
 
         if to_front {
             if pt == self.outpt_arena[op_front].pt {
@@ -133,21 +127,20 @@ impl ClipperBase {
         }
 
         let new_idx = self.outpt_arena.len();
+        let new_idx32 = idx_u32(new_idx);
         let mut new_op = OutPt::new(pt, or_idx);
-        new_op.prev = op_front;
-        new_op.next = op_back;
+        new_op.prev = idx_u32(op_front);
+        new_op.next = idx_u32(op_back);
         self.outpt_arena.push(new_op);
-        self.outpt_arena[op_back].prev = new_idx;
-        self.outpt_arena[op_front].next = new_idx;
+        self.outpt_arena[op_back].prev = new_idx32;
+        self.outpt_arena[op_front].next = new_idx32;
 
         if to_front {
-            self.outrec_list[or_idx].pts = Some(new_idx);
+            self.outrec_list[or_idx].pts = OptIdx::some(new_idx);
         }
         new_idx
     }
-}
 
-impl ClipperBase {
     /// Start an open path output
     /// Direct port from clipper.engine.cpp StartOpenPath (line 1696)
     pub(crate) fn start_open_path(&mut self, e_idx: usize, pt: Point64) -> usize {
@@ -155,22 +148,20 @@ impl ClipperBase {
         self.outrec_list[outrec_idx].is_open = true;
 
         if self.active_arena[e_idx].wind_dx > 0 {
-            self.outrec_list[outrec_idx].front_edge = Some(e_idx);
-            self.outrec_list[outrec_idx].back_edge = None;
+            self.outrec_list[outrec_idx].front_edge = OptIdx::some(e_idx);
+            self.outrec_list[outrec_idx].back_edge = OptIdx::NONE;
         } else {
-            self.outrec_list[outrec_idx].front_edge = None;
-            self.outrec_list[outrec_idx].back_edge = Some(e_idx);
+            self.outrec_list[outrec_idx].front_edge = OptIdx::NONE;
+            self.outrec_list[outrec_idx].back_edge = OptIdx::some(e_idx);
         }
 
-        self.active_arena[e_idx].outrec = Some(outrec_idx);
+        self.active_arena[e_idx].outrec = OptIdx::some(outrec_idx);
 
         let op_idx = self.new_out_pt(pt, outrec_idx);
-        self.outrec_list[outrec_idx].pts = Some(op_idx);
+        self.outrec_list[outrec_idx].pts = OptIdx::some(op_idx);
         op_idx
     }
-}
 
-impl ClipperBase {
     /// Add a local minimum polygon
     /// Direct port from clipper.engine.cpp AddLocalMinPoly (line 1332)
     pub(crate) fn add_local_min_poly(
@@ -181,11 +172,12 @@ impl ClipperBase {
         is_new: bool,
     ) -> usize {
         let outrec_idx = self.new_out_rec();
-        self.active_arena[e1_idx].outrec = Some(outrec_idx);
-        self.active_arena[e2_idx].outrec = Some(outrec_idx);
+        let outrec_opt = OptIdx::some(outrec_idx);
+        self.active_arena[e1_idx].outrec = outrec_opt;
+        self.active_arena[e2_idx].outrec = outrec_opt;
 
         if self.is_open_idx(e1_idx) {
-            self.outrec_list[outrec_idx].owner = None;
+            self.outrec_list[outrec_idx].owner = OptIdx::NONE;
             self.outrec_list[outrec_idx].is_open = true;
             if self.active_arena[e1_idx].wind_dx > 0 {
                 self.set_sides(outrec_idx, e1_idx, e2_idx);
@@ -197,7 +189,7 @@ impl ClipperBase {
         }
 
         let op_idx = self.new_out_pt(pt, outrec_idx);
-        self.outrec_list[outrec_idx].pts = Some(op_idx);
+        self.outrec_list[outrec_idx].pts = OptIdx::some(op_idx);
         op_idx
     }
 }
