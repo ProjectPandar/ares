@@ -115,6 +115,9 @@ fn normalize_file(name: &str, bytes: &[u8]) -> Vec<u8> {
     if name.ends_with(".gcode") {
         return strip_generated(bytes);
     }
+    if name.ends_with("model_settings.config") {
+        return normalize_model_settings(bytes);
+    }
     if name.ends_with(".3mf") {
         return normalize_archive(bytes);
     }
@@ -148,6 +151,8 @@ fn normalize_archive(bytes: &[u8]) -> Vec<u8> {
         member.read_to_end(&mut data).unwrap();
         let data = if name.ends_with(".gcode") {
             strip_generated(&data)
+        } else if name.ends_with("model_settings.config") {
+            normalize_model_settings(&data)
         } else if name.ends_with(".json") || name.ends_with("project_settings.config") {
             serde_json::from_slice::<Value>(&data)
                 .map(|value| serde_json::to_vec(&strip_json(value)).unwrap())
@@ -241,4 +246,94 @@ pub(super) fn box_stl(first_x: f32) -> Vec<u8> {
         }
     }
     bytes
+}
+
+fn normalize_model_settings(bytes: &[u8]) -> Vec<u8> {
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return bytes.to_vec();
+    };
+    let marker = "  <object id=\"";
+    let mut blocks: Vec<(&str, u64)> = Vec::new();
+    let mut first_start = None;
+    let mut cursor = 0;
+    while let Some(relative) = text[cursor..].find(marker) {
+        let start = cursor + relative;
+        let rest = &text[start..];
+        let end_relative = rest
+            .find("</object>")
+            .map(|end| end + "</object>".len())
+            .unwrap_or(rest.len());
+        let mut end = start + end_relative;
+        if text[end..].starts_with("\r\n") {
+            end += 2;
+        } else if text[end..].starts_with('\n') {
+            end += 1;
+        }
+        let block = &text[start..end];
+        let id = block
+            .split("id=\"")
+            .nth(1)
+            .and_then(|value| value.split('"').next())
+            .and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or(u64::MAX);
+        first_start.get_or_insert(start);
+        blocks.push((block, id));
+        cursor = end;
+    }
+    if blocks.len() < 2 {
+        return bytes.to_vec();
+    }
+    blocks.sort_by_key(|(_, id)| *id);
+    let mut out = String::with_capacity(text.len());
+    out.push_str(&text[..first_start.unwrap()]);
+    for (block, _) in blocks {
+        out.push_str(block);
+    }
+    out.push_str(&text[cursor..]);
+    out.into_bytes()
+}
+
+pub(super) fn cube_amf(unit: &str, after_object: &str) -> String {
+    let vertices = [
+        (108, 122, 0),
+        (118, 122, 0),
+        (118, 132, 0),
+        (108, 132, 0),
+        (108, 122, 10),
+        (118, 122, 10),
+        (118, 132, 10),
+        (108, 132, 10),
+    ];
+    let faces = [
+        (0, 3, 2),
+        (0, 2, 1),
+        (4, 5, 6),
+        (4, 6, 7),
+        (0, 1, 5),
+        (0, 5, 4),
+        (1, 2, 6),
+        (1, 6, 5),
+        (2, 3, 7),
+        (2, 7, 6),
+        (0, 4, 7),
+        (0, 7, 3),
+    ];
+    let mut text = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<amf unit=\"{unit}\"> <object id=\"0\">\n<mesh><vertices>\n"
+    );
+    for (x, y, z) in vertices {
+        text.push_str(&format!(
+            "   <vertex><coordinates><x>{x}</x><y>{y}</y><z>{z}</z></coordinates></vertex>\n"
+        ));
+    }
+    text.push_str("  </vertices><volume>\n");
+    for (v1, v2, v3) in faces {
+        text.push_str(&format!(
+            "   <triangle><v1>{v1}</v1><v2>{v2}</v2><v3>{v3}</v3></triangle>\n"
+        ));
+    }
+    text.push_str("</volume></mesh></object>\n");
+    text.push_str(after_object);
+    text.push_str("</amf>\n");
+    text
 }

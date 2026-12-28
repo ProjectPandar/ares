@@ -6,3 +6,6 @@ mod stl_infinite_vertex;
 
 #[path = "cli_model_file_formats/info_nan.rs"]
 mod info_nan;
+
+#[path = "cli_model_file_formats/amf_constellation.rs"]
+mod amf_constellation;
