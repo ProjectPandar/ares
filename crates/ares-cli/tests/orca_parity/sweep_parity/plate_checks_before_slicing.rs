@@ -106,6 +106,24 @@ fn h2c_dual_slice_beyond_plates_validates_config_before_selection() {
 }
 
 #[test]
+fn compat17_process_not_compatible_slice_beyond_plates_reports_process_compatibility() {
+    refusal_case(
+        "compat17-process-not-compatible-slice2",
+        "tests/parity/validation/cli-exit/compat17/process-not-compatible.3mf",
+        &["--slice", "2"],
+    );
+}
+
+#[test]
+fn process_not_compatible_slice_beyond_plates_reports_process_compatibility() {
+    refusal_case(
+        "process-not-compatible-slice2",
+        "tests/parity/validation/cli-exit/process-not-compatible.3mf",
+        &["--slice", "2"],
+    );
+}
+
+#[test]
 fn mixed_short_matrix_scale_half_reports_empty_first_layer() {
     refusal_case(
         "mixed-short-matrix-scale-half",
