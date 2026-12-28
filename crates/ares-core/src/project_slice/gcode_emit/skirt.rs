@@ -93,7 +93,16 @@ impl SkirtPlan {
         if !layer.first_layer && self.single_loop_draft_shield {
             range.start = range.end - 1;
         }
-        self.emit_loops(output, (layer, &self.loops[range]), geometry, state)
+        // `GCode::generate_skirt` (`GCode.cpp:5941,5976-5979`): skirt travels
+        // route against the external boundary, and the first-layer skirt arms
+        // the straight travel to the first object point.
+        state.use_external_mp = true;
+        let result = self.emit_loops(output, (layer, &self.loops[range.clone()]), geometry, state);
+        state.use_external_mp = false;
+        if layer.first_layer && range.start == 0 {
+            state.avoid_crossing_disabled_once = true;
+        }
+        result
     }
 
     pub(super) fn extrusion_paths(&self) -> impl Iterator<Item = (&[Point], f32)> {

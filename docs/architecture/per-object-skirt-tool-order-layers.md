@@ -15,3 +15,4 @@ Status: fix slice for the sweep 8 `perobject` + `draft_shield=enabled` + `skirt_
 
 - Add `SkirtSchedule::has_skirt_at(print_z)` to read the marked tool-order layer flag without advancing the combined-skirt schedule.
 - Pass the chunk `layer_z` flag through `drive.inc`, `tool_entry.rs`, and `object_skirt.rs`; `object_skirt::emit` returns before emitting when `!layer_tools.has_skirt`, matching `GCode.cpp:6004`. The per-group done tracking and geometry are unchanged.
+- `SkirtPlan::emit_group` now applies the route window from `GCode::generate_skirt` (`GCode.cpp:5941,5976-5979`): `use_external_mp` is true during the per-object skirt loops and false afterwards, and the first layer arms `avoid_crossing_disabled_once` when the loop range starts at 0. Without this the first travel into a per-object draft-shield skirt used the internal boundary under `reduce_crossing_wall` and skipped the intermediate boundary exit point (`medial-endpoint-zero/beam0-control.3mf`).
