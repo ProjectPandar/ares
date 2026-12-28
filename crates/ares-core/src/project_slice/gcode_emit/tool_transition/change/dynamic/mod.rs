@@ -180,15 +180,19 @@ pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
         .0
         .iter()
         .map(|value| {
-            let (index, text) = match value {
-                crate::ZHopType::Auto => (0, "Auto Lift"),
-                crate::ZHopType::Normal => (1, "Normal Lift"),
-                crate::ZHopType::Slope => (2, "Slope Lift"),
-                crate::ZHopType::Spiral => (3, "Spiral Lift"),
+            let index = match value {
+                crate::ZHopType::Auto => 0,
+                crate::ZHopType::Normal => 1,
+                crate::ZHopType::Slope => 2,
+                crate::ZHopType::Spiral => 3,
             };
             Value::Enum {
                 index,
-                text: text.to_owned(),
+                text: crate::project_slice::gcode_emit::value::option_enum_text(
+                    "z_hop_types",
+                    index as usize,
+                )
+                .to_owned(),
             }
         })
         .collect();

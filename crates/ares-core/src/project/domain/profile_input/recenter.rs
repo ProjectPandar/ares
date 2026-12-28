@@ -29,8 +29,14 @@ fn recenter_changed_bed(
     mut project: Project,
     old: [i32; 3],
     change: ChangedBed,
-    enable_timelapse: bool,
-    plate: Option<u32>,
+    (enable_timelapse, plate, preparation): (
+        bool,
+        Option<u32>,
+        Option<(
+            &crate::options::flush_matrix::PreparationContext,
+            &crate::ConfigOverrides,
+        )>,
+    ),
 ) -> Result<Project, SliceError> {
     project.cli_plate_placement = CliPlatePlacement::Translated;
     let ChangedBed {
@@ -52,7 +58,7 @@ fn recenter_changed_bed(
             old,
             [width, depth],
             exclusion,
-            (enable_timelapse, pre_bounds),
+            (enable_timelapse, pre_bounds, preparation),
         );
     }
     if has_plates && (old_width < width || old_depth < depth) {
@@ -85,7 +91,14 @@ fn recenter_shrunk_bed(
     old: [i32; 3],
     bed: [i32; 2],
     exclusion: [f64; 2],
-    (enable_timelapse, pre_bounds): (bool, Option<old_grid::PreTranslatedBounds>),
+    (enable_timelapse, pre_bounds, preparation): (
+        bool,
+        Option<old_grid::PreTranslatedBounds>,
+        Option<(
+            &crate::options::flush_matrix::PreparationContext,
+            &crate::ConfigOverrides,
+        )>,
+    ),
 ) -> Result<Project, SliceError> {
     // `PartPlateList::load_from_3mf_structure` reloads membership under the
     // refreshed shape before `check_plate_wipe_tower` and `translate_models`.
@@ -101,8 +114,13 @@ fn recenter_shrunk_bed(
                 .iter()
                 .map(|plate| project.imported_plate_bbox(plate, None))
                 .collect();
-            let (project, tower_bounds) =
-                cli_shrink_tower_bounds(project, old, &object_bounds, enable_timelapse)?;
+            let (project, tower_bounds) = cli_shrink_tower_bounds(
+                project,
+                old,
+                &object_bounds,
+                enable_timelapse,
+                preparation,
+            )?;
             (project, object_bounds, tower_bounds)
         }
     };
@@ -210,15 +228,19 @@ fn shift_stored_plate_anchors(
             crate::project::pad_wipe_tower_positions(project, index + 1);
         }
         let raw = &mut project.documents.project_settings_raw;
-        for (axis, key) in ["wipe_tower_x", "wipe_tower_y"].into_iter().enumerate() {
+        let print = &mut project.settings.project.print;
+        for (axis, (key, positions)) in [
+            ("wipe_tower_x", &mut print.wipe_tower_x.0),
+            ("wipe_tower_y", &mut print.wipe_tower_y.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            positions[index].0 += offset[axis];
             if let Some(RawConfigValue::List(entries)) = raw.get_mut(key)
-                && let Some(entry) = entries.get_mut(index)
+                && index < entries.len()
             {
-                let shifted = entry
-                    .token()
-                    .and_then(|token| token.parse::<f64>().ok())
-                    .map_or(0.0, |value| value + offset[axis]);
-                *entry = RawConfigValue::Text(shifted.to_string());
+                entries[index] = RawConfigValue::Text(positions[index].0.to_string());
             }
         }
     }
@@ -234,6 +256,17 @@ fn translate_plate(project: &mut Project, offset: [f64; 2]) {
     ];
     let raw = &mut project.documents.project_settings_raw;
     shift_wipe_tower(raw, offset, defaults);
+    for (key, positions, delta) in [
+        ("wipe_tower_x", &mut print.wipe_tower_x.0, offset[0]),
+        ("wipe_tower_y", &mut print.wipe_tower_y.0, offset[1]),
+    ] {
+        if let Some(position) = positions.first_mut() {
+            position.0 += delta;
+            if !raw.contains_key(key) {
+                raw.insert_strings(key, &[position.0.to_string()]);
+            }
+        }
+    }
     crate::project::pad_wipe_tower_positions(project, 1);
 }
 

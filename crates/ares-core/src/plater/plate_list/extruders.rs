@@ -59,6 +59,32 @@ impl PlateList {
         Ok(self.plates[index].instances.contains(&key) && !self.outside(index, key, inputs)?)
     }
 
+    pub(in crate::plater) fn contains_totally_cli(
+        &self,
+        index: usize,
+        key: InstanceKey,
+        project: &Project,
+        config: &DynamicPrintConfig,
+    ) -> Result<bool, SliceError> {
+        Ok(self.plates[index].instances.contains(&key)
+            && !self.outside_cli(index, key, project, config)?)
+    }
+
+    pub(in crate::plater) fn contains_any_totally_cli(
+        &self,
+        index: usize,
+        object: usize,
+        project: &Project,
+        config: &DynamicPrintConfig,
+    ) -> Result<bool, SliceError> {
+        for instance in 0..project.objects()[object].instances().len() {
+            if self.contains_totally_cli(index, (object, instance), project, config)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// `contain_any_instance_totally`.
     pub(in crate::plater) fn contains_any_totally(
         &self,
@@ -72,6 +98,24 @@ impl PlateList {
             }
         }
         Ok(false)
+    }
+
+    pub(in crate::plater) fn plate_extruders_cli(
+        &self,
+        index: usize,
+        (project, config): (&Project, &DynamicPrintConfig),
+        custom_gcode: bool,
+    ) -> Result<Vec<i32>, SliceError> {
+        if project.objects().is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut objects = Vec::new();
+        for object_index in 0..project.objects().len() {
+            if self.contains_any_totally_cli(index, object_index, project, config)? {
+                objects.push(object_index);
+            }
+        }
+        Ok(self.collect_extruders(index, (project, config), &objects, custom_gcode))
     }
 
     /// `get_extruders(custom_gcode, config, config)` (`PartPlate.cpp:3076-3245`): the 1-based

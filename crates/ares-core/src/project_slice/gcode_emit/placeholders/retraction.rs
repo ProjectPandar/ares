@@ -138,15 +138,19 @@ pub(super) fn insert(config: &mut Config, views: &ProjectConfigViews) {
                     .0
                     .iter()
                     .map(|value| {
-                        let (index, text) = match value {
-                            ZHopType::Auto => (0, "Auto Lift"),
-                            ZHopType::Normal => (1, "Normal Lift"),
-                            ZHopType::Slope => (2, "Slope Lift"),
-                            ZHopType::Spiral => (3, "Spiral Lift"),
+                        let index = match value {
+                            ZHopType::Auto => 0,
+                            ZHopType::Normal => 1,
+                            ZHopType::Slope => 2,
+                            ZHopType::Spiral => 3,
                         };
                         Value::Enum {
                             index,
-                            text: text.to_owned(),
+                            text: super::super::value::option_enum_text(
+                                "z_hop_types",
+                                index as usize,
+                            )
+                            .to_owned(),
                         }
                     })
                     .collect(),
@@ -162,15 +166,19 @@ pub(super) fn insert(config: &mut Config, views: &ProjectConfigViews) {
                     .0
                     .iter()
                     .map(|value| {
-                        let (index, text) = match value {
-                            RetractLiftEnforce::AllSurfaces => (0, "All Surfaces"),
-                            RetractLiftEnforce::TopOnly => (1, "Top Only"),
-                            RetractLiftEnforce::BottomOnly => (2, "Bottom Only"),
-                            RetractLiftEnforce::TopAndBottom => (3, "Top and Bottom"),
+                        let index = match value {
+                            RetractLiftEnforce::AllSurfaces => 0,
+                            RetractLiftEnforce::TopOnly => 1,
+                            RetractLiftEnforce::BottomOnly => 2,
+                            RetractLiftEnforce::TopAndBottom => 3,
                         };
                         Value::Enum {
                             index,
-                            text: text.to_owned(),
+                            text: super::super::value::option_enum_text(
+                                "retract_lift_enforce",
+                                index as usize,
+                            )
+                            .to_owned(),
                         }
                     })
                     .collect(),

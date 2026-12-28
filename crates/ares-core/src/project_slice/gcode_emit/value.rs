@@ -13,6 +13,16 @@ pub(crate) fn parse_option_token(key: &str, token: &str) -> Option<Value> {
     Some(parse::parse_value(token, kind, key))
 }
 pub(super) use ratio::{ResolveError, resolve_scalar_variable, resolve_vector_element};
+
+pub(in crate::project_slice::gcode_emit) fn option_enum_text(
+    key: &str,
+    index: usize,
+) -> &'static str {
+    crate::options::registry::option_metadata(key)
+        .and_then(|metadata| metadata.enum_values.get(index))
+        .copied()
+        .unwrap_or("")
+}
 use variables::{Scope, Variable, Variables, VectorKind};
 
 // PlaceholderParser.hpp:16-26: config copies share the execution context.

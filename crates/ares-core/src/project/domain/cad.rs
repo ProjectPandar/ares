@@ -42,7 +42,7 @@ impl Project {
         let label_id = object_ids.add_instance();
         let transform = Transform3d::IDENTITY.pretranslated(Point3d::new(0.0, 0.0, ground_z));
         let instance = ProjectInstance::new([1, 0, label_id], true, true, transform);
-        let object = ProjectObject::new(
+        let mut object = ProjectObject::new(
             filename.to_owned(),
             1,
             (
@@ -54,6 +54,7 @@ impl Project {
             volumes,
             vec![instance],
         );
+        object.input_file = filename.to_owned();
         let mut project = Self::new(
             vec![ProjectModel::new(filename.to_owned(), vec![1])],
             vec![object],
@@ -66,7 +67,6 @@ impl Project {
                     assemble: None,
                 },
                 project_settings_raw: raw,
-                source_filename: String::new(),
                 embedded_post_process_nonempty: false,
                 embedded_process_compatible,
                 config_substitutions: Vec::new(),

@@ -71,7 +71,7 @@ impl<'a> ProjectInput<'a> {
             | Self::SavedCliBytes { bytes, .. } => {
                 let saved_cli = matches!(self, Self::SavedCliBytes { .. });
                 let connection_fields = loaded.as_deref().map_or(
-                    RetainedConnectionFields::Reset,
+                    RetainedConnectionFields::Preserve,
                     crate::project::LoadedProfileProject::retained_connection_fields,
                 );
                 let (mut project, mut preparation) = match refresh {
@@ -169,7 +169,7 @@ impl<'a> ProjectInput<'a> {
                         overrides,
                         (
                             validate_post_process,
-                            RetainedConnectionFields::Reset,
+                            RetainedConnectionFields::Preserve,
                             filename,
                         ),
                     )

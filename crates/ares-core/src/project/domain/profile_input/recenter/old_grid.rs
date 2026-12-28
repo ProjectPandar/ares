@@ -40,6 +40,10 @@ pub(super) fn apply_if_needed(
     translate_old: bool,
     (old, dimensions): ([i32; 3], [i32; 3]),
     (plate, exclusion_changed, enable_timelapse): (Option<u32>, bool, bool),
+    preparation: Option<(
+        &crate::options::flush_matrix::PreparationContext,
+        &crate::ConfigOverrides,
+    )>,
 ) -> Result<(Project, Option<PreTranslatedBounds>), SliceError> {
     if !translate_old {
         return Ok((project, None));
@@ -65,7 +69,7 @@ pub(super) fn apply_if_needed(
             .map(|plate| project.imported_plate_bbox(plate, None))
             .collect();
         let (next, towers) =
-            cli_shrink_tower_bounds(project, old_grid, &objects, enable_timelapse)?;
+            cli_shrink_tower_bounds(project, old_grid, &objects, enable_timelapse, preparation)?;
         project = next;
         Some(PreTranslatedBounds { objects, towers })
     } else {

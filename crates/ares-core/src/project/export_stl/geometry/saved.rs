@@ -62,7 +62,7 @@ pub(crate) fn saved_export_from_project(
     options: SavedStlExportOptions<'_>,
     transforms: &[crate::CliSavedProjectTransform],
 ) -> Result<Vec<Mesh>, SliceError> {
-    project = project.recenter_cli_once(None, options.enable_timelapse)?;
+    project = project.recenter_cli_once(None, options.enable_timelapse, None)?;
     if project.objects().is_empty() {
         return Err(invalid(EMPTY_MESSAGE));
     }

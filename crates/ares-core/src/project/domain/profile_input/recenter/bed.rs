@@ -27,6 +27,10 @@ impl Project {
         mut self,
         plate: Option<u32>,
         enable_timelapse: bool,
+        preparation: Option<(
+            &crate::options::flush_matrix::PreparationContext,
+            &crate::ConfigOverrides,
+        )>,
     ) -> Result<Self, SliceError> {
         let Some(bed) = self.cli_saved_bed.take() else {
             return Ok(self);
@@ -35,14 +39,14 @@ impl Project {
             return Ok(self);
         }
         self.cli_clearance_changed = bed.clearance_changed(&self);
-        self = bed.recenter(self, plate, enable_timelapse)?;
+        self = bed.recenter(self, plate, enable_timelapse, preparation)?;
         Ok(self)
     }
 
     /// Apply CLI bed recentering and config validation (`OrcaSlicer.cpp:4277-4284,4602-4714`)
     /// to an already-refreshed saved project before inspection/info output.
     pub fn prepare_cli_saved(mut self, enable_timelapse: bool) -> Result<Self, SliceError> {
-        self = self.recenter_cli_once(None, enable_timelapse)?;
+        self = self.recenter_cli_once(None, enable_timelapse, None)?;
         self.settings()
             .validate_loaded_config(&self.documents().project_settings_raw, true)?;
         Ok(self)
@@ -94,6 +98,10 @@ impl SavedCliBed {
         mut project: Project,
         plate: Option<u32>,
         enable_timelapse: bool,
+        preparation: Option<(
+            &crate::options::flush_matrix::PreparationContext,
+            &crate::ConfigOverrides,
+        )>,
     ) -> Result<Project, SliceError> {
         crate::project::load::supply_wipe_tower_defaults(
             &mut project.documents.project_settings_raw,
@@ -122,6 +130,7 @@ impl SavedCliBed {
             self.translate_old,
             (old, dimensions),
             (plate, has_exclusion && !same_exclusion, enable_timelapse),
+            preparation,
         )?;
         if old != dimensions {
             return recenter_changed_bed(
@@ -133,8 +142,7 @@ impl SavedCliBed {
                     has_plates: self.has_plates,
                     pre_bounds,
                 },
-                enable_timelapse,
-                plate,
+                (enable_timelapse, plate, preparation),
             );
         }
         if !has_exclusion || same_exclusion {
@@ -151,7 +159,7 @@ impl SavedCliBed {
             dimensions,
             bed,
             exclude,
-            (enable_timelapse, pre_bounds),
+            (enable_timelapse, pre_bounds, preparation),
         )
     }
 }

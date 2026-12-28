@@ -94,8 +94,8 @@ impl InitialFilaments {
     }
 }
 
-/// `ToolOrdering.cpp:1345-1356`: a plan that moves filaments names the head on
-/// each of the ordering's own layers; otherwise the print-wide head applies.
+/// `GCode.cpp:3771`: `get_nozzle_diameters_by_nozzle_id` builds the per-nozzle
+/// `nozzle_diameter_at_nozzle_id` vector.
 fn nozzle_diameters_by_nozzle_id(
     traversal: &PreparedPostClassicTraversal,
     ordering: &ToolOrdering,
@@ -130,6 +130,8 @@ fn nozzle_diameters_by_nozzle_id(
     diameters
 }
 
+/// `ToolOrdering.cpp:1345-1356`: a plan that moves filaments names the head on
+/// each of the ordering's own layers; otherwise the print-wide head applies.
 fn filament_heads(
     ordering: &ToolOrdering,
     print_wide: impl Fn(usize) -> i64 + Copy,

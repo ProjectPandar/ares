@@ -222,7 +222,7 @@ impl<'a> ProjectPresetRefresh<'a> {
         }
         let connection_fields = loaded
             .as_deref()
-            .map_or(RetainedConnectionFields::Reset, |project| {
+            .map_or(RetainedConnectionFields::Preserve, |project| {
                 project.retained_connection_fields()
             });
         let (project, preparation) = match loaded {
@@ -241,9 +241,11 @@ impl<'a> ProjectPresetRefresh<'a> {
         let (project, preparation) =
             self.apply_to_project(project, preparation, overrides, cli_policy)?;
         let project = match recenter {
-            Some((plate, enable_timelapse)) => {
-                project.recenter_cli_once(plate, enable_timelapse)?
-            }
+            Some((plate, enable_timelapse)) => project.recenter_cli_once(
+                plate,
+                enable_timelapse,
+                Some((&preparation, overrides)),
+            )?,
             None => project,
         };
         Ok((project, preparation))

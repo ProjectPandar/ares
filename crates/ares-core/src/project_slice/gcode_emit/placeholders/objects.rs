@@ -26,14 +26,7 @@ pub(in crate::project_slice::gcode_emit) fn insert_object_placeholders(
         first_name.get_or_insert(object.name());
         if input_file.is_none() {
             let candidate = if object.name().is_empty() {
-                let path = object.source_model_path();
-                if !project.documents().source_filename.is_empty()
-                    && (path.is_empty() || path.starts_with("3D/"))
-                {
-                    project.documents().source_filename.as_str()
-                } else {
-                    path
-                }
+                object.input_file()
             } else {
                 object.name()
             };

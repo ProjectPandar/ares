@@ -77,9 +77,6 @@ pub(super) fn load_project_source(
             filename,
         ),
     )?;
-    if !filename.is_empty() {
-        project.set_source_filename(filename);
-    }
     if let Some(report) = bed_reduction
         && let Some((old, new)) = project.pending_bed_reduction.take()
     {
@@ -167,7 +164,11 @@ pub(super) fn load_project_source(
     if let ProjectInput::SavedCliBytes { placement, .. } = source.input {
         let reduce = placement.and_then(|options| options.bed_reduction);
         let enable_timelapse = placement.is_some_and(|options| options.enable_timelapse);
-        project = project.recenter_cli_once(source.plate, enable_timelapse)?;
+        project = project.recenter_cli_once(
+            source.plate,
+            enable_timelapse,
+            Some((&preparation, source.overrides)),
+        )?;
         if let Some(report) = reduce
             && let Some((old, new)) = project.pending_bed_reduction.take()
         {

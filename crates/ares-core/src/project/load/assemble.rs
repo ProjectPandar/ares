@@ -180,7 +180,7 @@ pub(super) fn project_domain(
         &mut models,
         &mut object_ids,
     )?;
-    let objects = order
+    let mut objects: Vec<ProjectObject> = order
         .into_iter()
         .map(|identity| {
             let builder = builders.remove(&identity).unwrap();
@@ -199,6 +199,9 @@ pub(super) fn project_domain(
         })
         .chain(copies)
         .collect();
+    for object in &mut objects {
+        object.input_file = filename.to_owned();
+    }
     Ok((models, objects))
 }
 

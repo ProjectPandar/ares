@@ -79,8 +79,8 @@ pub(crate) fn export_loaded_project_settings(
     catalog: Option<&PresetCatalogHandle>,
     arrange: Option<SettingsArrange>,
 ) -> Result<Vec<u8>, SliceError> {
-    project = project.recenter_cli_once(None, false)?;
     let overrides = ConfigOverrides::default();
+    project = project.recenter_cli_once(None, false, Some((&preparation, &overrides)))?;
     let filament_count = project.cli_filament_count();
     // OrcaSlicer.cpp:1894 creates upward_compatible_machine only for a BBL-family 3MF;
     // non-BBL saved input keeps the plain slice's sparse config and two preset columns.

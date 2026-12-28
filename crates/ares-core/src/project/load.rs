@@ -82,7 +82,7 @@ pub(crate) fn load_project_with_preparation(
     let loaded = load_project_raw(
         bytes,
         overrides,
-        Some(RetainedConnectionFields::Reset),
+        Some(RetainedConnectionFields::Preserve),
         (false, false),
         filename,
     )?;
@@ -329,7 +329,6 @@ fn load_project_from_archive(
         settings,
         ProjectDocuments {
             project_settings_raw,
-            source_filename: filename.to_owned(),
             embedded_post_process_nonempty,
             embedded_process_compatible,
             config_substitutions: substitutions,

@@ -84,7 +84,7 @@ pub(super) fn render(
     template::render(
         format,
         &mut config,
-        &mut template::ExportContext::new(traversal),
+        &mut template::ExportContext::filename(),
     )
     .map_err(|reason| format!("Processing of the filename_format template failed.\n{reason}"))
 }

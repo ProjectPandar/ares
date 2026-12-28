@@ -18,7 +18,7 @@ pub(crate) fn apply_retained_preset_defaults(
     raw: &mut ProjectSettingsRaw,
     selected: Option<(&ProjectSettings, Option<ProjectPresetRefresh<'_>>)>,
 ) -> Result<(), SliceError> {
-    apply_retained_defaults(raw, selected, RetainedConnectionFields::Reset)
+    apply_retained_defaults(raw, selected, RetainedConnectionFields::Preserve)
 }
 
 /// CLI:3167-3200 applies the collection-default keyset for retained project presets.

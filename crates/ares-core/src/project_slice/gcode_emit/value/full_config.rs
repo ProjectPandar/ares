@@ -5,6 +5,7 @@ use std::collections::HashSet;
 
 use crate::options::registry::{self};
 use crate::options::{LegacyAction, collect_config_entries, find_explicit_rule};
+use crate::project::export::is_private_print_host_field;
 use crate::project::raw_settings::ProjectSettingsRaw;
 use crate::{ProjectSettings, SliceError};
 
@@ -49,13 +50,7 @@ pub(in crate::project_slice::gcode_emit) fn insert_full_print_config(
         let Some(definition) = registry::option_definition(key) else {
             continue;
         };
-        if is_private_print_host_field(key) {
-            continue;
-        }
-        let Some(token) = value
-            .option_token(key)
-            .map_err(|error| SliceError::InvalidInput(error))?
-        else {
+        let Some(token) = value.option_token(key).map_err(SliceError::InvalidInput)? else {
             continue;
         };
         config.insert(key.clone(), parse_value(&token, Some(definition.kind), key));
@@ -78,8 +73,4 @@ pub(in crate::project_slice::gcode_emit) fn insert_full_print_config(
         inserted.insert(definition.key.to_owned());
     }
     Ok(())
-}
-
-fn is_private_print_host_field(key: &str) -> bool {
-    crate::project::export::is_private_print_host_field(key)
 }

@@ -50,6 +50,7 @@ type CachedTemplate = (String, Result<Rc<[CompiledNode]>, String>);
 pub(super) struct ExportContext {
     globals: Variables,
     mode: imex::Mode,
+    insert_imex_mode: bool,
     parsed_cache: Vec<CachedTemplate>,
 }
 
@@ -57,6 +58,14 @@ impl ExportContext {
     pub(super) fn new(traversal: &PreparedPostClassicTraversal) -> Self {
         Self {
             mode: imex::Mode::resolve(traversal),
+            insert_imex_mode: true,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn filename() -> Self {
+        Self {
+            insert_imex_mode: false,
             ..Self::default()
         }
     }
@@ -195,7 +204,9 @@ pub(super) fn render_for_filament(
     // report (`process_error_message` `:1731-1770`) — stay relative to the
     // untrimmed template, so a skipped blank line still counts.
     let nodes = context.compiled(template)?;
-    context.mode.insert(config);
+    if context.insert_imex_mode {
+        context.mode.insert(config);
+    }
     // One ContextData dictionary per export, but fresh config_local per call.
     // GCode.cpp:3581-3588,5385-5389; PlaceholderParser.cpp:2688-2699.
     std::mem::swap(&mut config.globals, &mut context.globals);

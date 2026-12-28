@@ -167,7 +167,7 @@ pub fn export_cli_assemble_3mf(
     if project.cli_saved_bed.is_none() {
         project.cli_saved_bed = saved_bed;
     }
-    project = project.recenter_cli_once(None, false)?;
+    project = project.recenter_cli_once(None, false, Some((&preparation, req.overrides)))?;
     project.apply_cli_saved_transforms(None, req.transforms)?;
     if req.repair {
         project.repair_volumes()?;

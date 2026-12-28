@@ -305,8 +305,8 @@ pub(crate) fn read_embedded_project_settings(
     Ok(raw)
 }
 
-/// `PresetBundle::set_num_filaments` (`PresetBundle.cpp:4349-4358`): the
-/// project maps follow the saved filament count even when the archive omitted
+/// `Plater::sync_loaded_project_filament_config` (`Plater.cpp:8905-8925`):
+/// the project maps follow the saved filament count even when the archive omitted
 /// them, filling each new slot with its registered project default.
 pub(crate) fn ensure_filament_maps(raw: &mut ProjectSettingsRaw, source: &ProjectSettingsRaw) {
     let count = raw.decoded_vector_len("filament_settings_id");
@@ -329,7 +329,7 @@ pub(crate) fn ensure_filament_maps(raw: &mut ProjectSettingsRaw, source: &Projec
                     })
                     .collect::<Vec<_>>(),
                 Some(RawConfigValue::Text(token)) => token
-                    .split([';', ','])
+                    .split(',')
                     .map(|value| value.trim().to_owned())
                     .filter(|value| !value.is_empty())
                     .collect(),

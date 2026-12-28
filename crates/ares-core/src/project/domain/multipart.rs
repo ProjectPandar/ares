@@ -113,7 +113,7 @@ impl ProjectVolume {
 }
 
 fn stl_object(name: &str, index: u32, volume: ProjectVolume) -> ProjectObject {
-    ProjectObject::new(
+    let mut object = ProjectObject::new(
         name.to_owned(),
         index + 1,
         (
@@ -124,7 +124,9 @@ fn stl_object(name: &str, index: u32, volume: ProjectVolume) -> ProjectObject {
         ),
         vec![volume],
         Vec::new(),
-    )
+    );
+    object.input_file = name.to_owned();
+    object
 }
 
 impl Project {
@@ -163,7 +165,6 @@ impl Project {
                     assemble: None,
                 },
                 project_settings_raw: Default::default(),
-                source_filename: String::new(),
                 embedded_post_process_nonempty: false,
                 embedded_process_compatible: true,
                 config_substitutions: Vec::new(),
@@ -213,17 +214,20 @@ impl Project {
             let first = &self.objects[0];
             let name = first.name.rsplit_once('.').unwrap().0.to_owned();
             let path = first.source_model_path.clone();
+            let input_file = first.input_file.clone();
             let volumes = std::mem::take(&mut self.objects)
                 .into_iter()
                 .flat_map(|o| o.volumes)
                 .collect();
-            self.objects.push(ProjectObject::new(
+            let mut object = ProjectObject::new(
                 path,
                 1,
                 (name, String::new(), Default::default(), Default::default()),
                 volumes,
                 Vec::new(),
-            ));
+            );
+            object.input_file = input_file;
+            self.objects.push(object);
         }
         let area = &self.settings.printer.remaining.printable_area.0;
         let min_x = area.iter().map(|p| p.x).fold(f64::INFINITY, f64::min);
@@ -288,7 +292,8 @@ impl Project {
                 );
                 let id = index as u32 + 1;
                 let instance = ProjectInstance::new([id, 0, id], true, false, transform);
-                self.objects.push(ProjectObject::new(
+                let input_file = volume.source_model_path.clone();
+                let mut object = ProjectObject::new(
                     volume.source_model_path.clone(),
                     id,
                     (
@@ -299,7 +304,9 @@ impl Project {
                     ),
                     vec![volume],
                     vec![instance],
-                ));
+                );
+                object.input_file = input_file;
+                self.objects.push(object);
             }
         }
         self.models[0].object_ids = self.objects.iter().map(|o| o.id).collect();

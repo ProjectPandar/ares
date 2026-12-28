@@ -300,13 +300,14 @@ impl Project {
         // CLI bed classification reads `printable_area` and `printable_height`
         // from the parsed config (`OrcaSlicer.cpp:4350–4354,4371–4382`),
         // `PrintConfigDef` defaults included.
+        let mut map_settings = merged.clone();
         crate::project::load::settings::ensure_filament_maps(
-            &mut merged,
+            &mut map_settings,
             &project.documents().project_settings_raw,
         );
         let resolved =
             crate::options::json_deserialize::with_overrides::
-                deserialize_config_values_ref_with_overrides(merged.as_map(), overrides)
+                deserialize_config_values_ref_with_overrides(map_settings.as_map(), overrides)
             .map_err(|error| {
                 SliceError::InvalidInput(format!("merged project settings are invalid: {error}"))
             })?
@@ -328,7 +329,11 @@ impl Project {
             project = crate::plater::reload_slice_plate_membership(project);
         }
         if full_fff_config.is_none() && cli_bbl_3mf {
-            project = project.recenter_cli_once(plate, profile.enable_timelapse)?;
+            project = project.recenter_cli_once(
+                plate,
+                profile.enable_timelapse,
+                Some((&preparation, overrides)),
+            )?;
         }
         // OrcaSlicer.cpp:4228-4242: check merged mixed slots after presets and overrides.
         if full_fff_config.is_none() {

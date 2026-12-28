@@ -104,7 +104,13 @@ impl<'a> Parser<'a> {
             return Ok(Operand::plain(value, offset));
         }
         value = self.resolve_brace_value(name, offset, (definition_kind, element_index), value)?;
-        value.ensure_defined()?;
+        if let Err(message) = value.ensure_defined() {
+            self.scalar_failure = Some((
+                offset,
+                "Trying to reference an undefined (nil) element of vector of optional values",
+            ));
+            return Err(message);
+        }
         Ok(Operand {
             deferred: Deferred::of(&value),
             value,

@@ -130,7 +130,7 @@ impl Project {
             placement.auto_drop,
             placement.transform,
         );
-        let object = ProjectObject::new(
+        let mut object = ProjectObject::new(
             filename.to_owned(),
             1,
             (
@@ -145,6 +145,7 @@ impl Project {
             vec![volume],
             vec![instance],
         );
+        object.input_file = filename.to_owned();
         let mut project = Self::new(
             vec![ProjectModel::new(filename, vec![1])],
             vec![object],
@@ -157,7 +158,6 @@ impl Project {
                     assemble: None,
                 },
                 project_settings_raw: raw,
-                source_filename: String::new(),
                 embedded_post_process_nonempty: false,
                 embedded_process_compatible,
                 config_substitutions: Vec::new(),

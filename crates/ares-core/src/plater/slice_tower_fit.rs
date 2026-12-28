@@ -60,8 +60,12 @@ pub(crate) fn cli_shrink_tower_bounds(
     [width, depth, height]: [i32; 3],
     bounds: &[Option<BoundingBox>],
     enable_timelapse: bool,
+    preparation: Option<(
+        &crate::options::flush_matrix::PreparationContext,
+        &ConfigOverrides,
+    )>,
 ) -> Result<(Project, Vec<Option<BoundingBox>>), SliceError> {
-    let config = tower_config(&project, None)?;
+    let config = prepared_tower_config(&project, preparation)?;
     // OrcaSlicer.cpp:4303–4306: the enum alone does not enable smooth timelapse.
     let smooth_timelapse = enable_timelapse && config.option("timelapse_type").key() == "1";
     let session = PlaterSession::from_source_with_grid(
@@ -105,6 +109,7 @@ impl PlaterSession {
             config,
             positions: (&x, &y),
             zones: &zones,
+            cli: true,
         };
         bounds
             .into_iter()
@@ -188,24 +193,6 @@ impl PlaterSession {
         {
             return Ok(None);
         }
-        if self
-            .project
-            .settings()
-            .printer
-            .remaining
-            .printer_model
-            .0
-            .starts_with("Anycubic")
-            && self
-                .project
-                .documents()
-                .model_settings
-                .objects
-                .iter()
-                .any(|object| object.auto_drop.as_deref() == Some("1"))
-        {
-            return Ok(None);
-        }
         let (mut x, mut y) = self.tower_positions();
         let towers = Towers {
             plates: &self.plates,
@@ -213,6 +200,7 @@ impl PlaterSession {
             config,
             positions: (&x, &y),
             zones: &zones,
+            cli: true,
         };
         // A plate that prints no tower: one filament and neither smooth timelapse, wrapping
         // detection nor a raft.

@@ -218,7 +218,7 @@ fn make_object(
         },
         None,
     );
-    Ok(ProjectObject::new(
+    let mut object = ProjectObject::new(
         path.as_str().to_owned(),
         id,
         (
@@ -232,7 +232,9 @@ fn make_object(
         ),
         volumes,
         vec![instance],
-    ))
+    );
+    object.input_file = path.as_str().to_owned();
+    Ok(object)
 }
 
 fn make_volume(

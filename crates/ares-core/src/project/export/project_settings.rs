@@ -36,30 +36,23 @@ pub(super) fn write_secure(
     write_raw(&raw)
 }
 
+pub(crate) const PRIVATE_PRINT_HOST_FIELDS: &[&str] = &[
+    "print_host",
+    "print_host_webui",
+    "printhost_apikey",
+    "printhost_cafile",
+    "printhost_user",
+    "printhost_password",
+    "printhost_port",
+];
+
 pub(crate) fn is_private_print_host_field(key: &str) -> bool {
-    matches!(
-        key,
-        "print_host"
-            | "print_host_webui"
-            | "printhost_apikey"
-            | "printhost_cafile"
-            | "printhost_user"
-            | "printhost_password"
-            | "printhost_port"
-    )
+    PRIVATE_PRINT_HOST_FIELDS.contains(&key)
 }
 
 pub(crate) fn erase_private_print_host_fields(raw: &mut ProjectSettingsRaw) {
     // PresetBundle::full_config_secure (PresetBundle.cpp:5470–5482).
-    for key in [
-        "print_host",
-        "print_host_webui",
-        "printhost_apikey",
-        "printhost_cafile",
-        "printhost_user",
-        "printhost_password",
-        "printhost_port",
-    ] {
+    for key in PRIVATE_PRINT_HOST_FIELDS {
         raw.remove(key);
     }
 }
@@ -267,7 +260,7 @@ fn full_print_config_default(key: &str) -> bool {
 }
 
 fn device_connection_field(key: &str) -> bool {
-    key.starts_with("printhost_") || matches!(key, "print_host" | "print_host_webui")
+    is_private_print_host_field(key)
 }
 
 fn applied(

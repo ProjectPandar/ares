@@ -247,7 +247,6 @@ fn read_archive(
     let documents = ProjectDocuments {
         model_settings,
         project_settings_raw: raw,
-        source_filename: filename.to_owned(),
         embedded_post_process_nonempty,
         embedded_process_compatible,
         config_substitutions,

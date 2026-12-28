@@ -75,6 +75,7 @@ impl CliModel {
         project.ensure_import_objects_on_bed();
         for object in &mut project.objects {
             object.source_model_path = name.to_owned();
+            object.input_file = name.to_owned();
         }
         Self::Plain(Box::new(project), None)
     }
@@ -119,6 +120,7 @@ impl CliModel {
         let mut model = crate::project::load::read_cli_geometry(input, name, false, selection)?;
         for object in &mut model.objects {
             object.source_model_path = name.to_owned();
+            object.input_file = name.to_owned();
         }
         Ok(Self::Plain(Box::new(model), None))
     }

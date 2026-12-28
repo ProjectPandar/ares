@@ -23,6 +23,7 @@ pub(super) struct Member {
     pub(super) layer_ranges: Vec<crate::project::layer_config_ranges::LayerConfigRange>,
     pub(super) brim_points: Vec<crate::project::brim_ear_points::BrimPoint>,
     pub(super) source_model_path: String,
+    pub(super) input_file: String,
     pub(super) single_volume_extruder: Option<crate::OrcaInt>,
 }
 
@@ -180,6 +181,7 @@ impl Project {
             layer_ranges: source.layer_config_ranges.clone(),
             brim_points: source.brim_points.clone(),
             source_model_path: source.source_model_path.clone(),
+            input_file: source.input_file.clone(),
             single_volume_extruder,
         })
     }
@@ -229,6 +231,7 @@ impl Project {
             volumes,
             vec![instance],
         );
+        assembly.input_file = members[0].input_file.clone();
         assembly.config_edits = merged.config_edits;
         assembly.layer_config_ranges = merged.layer_ranges;
         assembly.brim_points = brim_points;

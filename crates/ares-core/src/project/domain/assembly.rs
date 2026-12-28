@@ -332,8 +332,8 @@ fn object(
     volumes: Vec<ProjectVolume>,
     (overrides, region): (ObjectOptionOverrides, RegionOptionOverrides),
 ) -> ProjectObject {
-    ProjectObject::new(
-        source,
+    let mut object = ProjectObject::new(
+        source.clone(),
         id,
         (name, String::new(), overrides, region),
         volumes,
@@ -343,7 +343,9 @@ fn object(
             true,
             Transform3d::IDENTITY,
         )],
-    )
+    );
+    object.input_file = source;
+    object
 }
 
 fn identity(id: u32) -> [u32; 3] {

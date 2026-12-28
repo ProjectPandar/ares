@@ -159,11 +159,11 @@ impl LoadedProfileProject {
         let data = load_project_raw(
             input,
             &crate::ConfigOverrides::empty(),
-            Some(RetainedConnectionFields::Reset),
+            Some(RetainedConnectionFields::Preserve),
             (true, check_version),
             filename,
         )?;
-        Ok(Self::from_data(data, RetainedConnectionFields::Reset))
+        Ok(Self::from_data(data, RetainedConnectionFields::Preserve))
     }
 
     pub(crate) fn open_from_archive(

@@ -142,6 +142,7 @@ impl PlaterSession {
                 config,
                 positions: (&positions.0, &positions.1),
                 zones,
+                cli: true,
             };
             // `OrcaSlicer.cpp:5796` + `PartPlate.cpp:3980-3983`: `extruder_size` is
             // a floor over `plate->get_extruders`, which is populated whenever
@@ -220,6 +221,7 @@ impl PlaterSession {
                 config,
                 positions: (&positions.0, &positions.1),
                 zones,
+                cli: false,
             };
             let footprint = towers.footprint(plate, 0, false)?;
             if footprint.depth <= 0.0 {
@@ -315,6 +317,7 @@ impl PlaterSession {
             config,
             positions: (&positions.0, &positions.1),
             zones,
+            cli: false,
         };
         // Locked plates are skipped; the beds count the unlocked ones (`ArrangeJob.cpp:504-526`).
         let mut unlocked = 0;
@@ -362,6 +365,7 @@ impl PlaterSession {
                 config,
                 positions: (&positions.0, &positions.1),
                 zones: &zones,
+                cli: false,
             };
             let [x, y] = towers.default_position(plate)?;
             set_at(&mut positions.0, plate, f64::from(x as f32));

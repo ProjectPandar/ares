@@ -129,10 +129,6 @@ pub struct Project {
 }
 
 impl Project {
-    pub(crate) fn set_source_filename(&mut self, filename: &str) {
-        self.documents.source_filename = filename.to_owned();
-    }
-
     pub(crate) fn new(
         models: Vec<ProjectModel>,
         objects: Vec<ProjectObject>,

@@ -50,7 +50,7 @@ impl Document {
             .enumerate()
             .map(|(index, object)| {
                 ids.add_object_volumes(object.volumes.len());
-                ProjectObject::new(
+                let mut object = ProjectObject::new(
                     filename.to_owned(),
                     index as u32 + 1,
                     (
@@ -61,7 +61,9 @@ impl Document {
                     ),
                     object.volumes,
                     Vec::new(),
-                )
+                );
+                object.input_file = filename.to_owned();
+                object
             })
             .collect();
         let mut clone_extra_ids = 0u32;
