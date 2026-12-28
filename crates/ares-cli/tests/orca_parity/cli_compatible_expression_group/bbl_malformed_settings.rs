@@ -126,7 +126,7 @@ fn malformed_array_presets_match_native() {
             obj.insert(key.to_owned(), chosen);
             obj.insert(before_key.to_owned(), before_value.clone());
             if let Some((after_key, after_value)) = after.clone() {
-                obj.insert(after_key, after_value);
+                obj.insert(after_key.to_owned(), after_value);
             }
             fs::write(dir.join(file), serde_json::to_vec(&preset).unwrap()).unwrap();
             let load_args = "machine.json;process.json";
