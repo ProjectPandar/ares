@@ -235,3 +235,33 @@ fn static_printable_check_precedes_config_export_matrix_refusal() {
         "Grouping error: PLA cannot be placed in the right nozzle",
     );
 }
+
+#[test]
+fn mixed_slot_plate_check_precedes_map_admission() {
+    let updates = json!({
+        "print_sequence": "by object",
+        "outer_wall_filament_id": "4",
+        "support_filament": "4",
+        "support_interface_filament": "4",
+        "first_layer_print_sequence": ["1", "2", "3", "4"],
+        "other_layers_print_sequence": ["2", "3", "4", "1", "2", "3"],
+        "other_layers_print_sequence_nums": "1",
+        "filament_extruder_compatibility": ["0", "9", "19", "19"],
+        "filament_printable": ["1", "3", "1", "3"],
+        "extruder_printable_height": ["5", "325"],
+        "extruder_printable_area": [
+            "0x0,20x0,20x10,0x10",
+            "0x0,256x0,256x256,0x256"
+        ],
+        "filament_type": ["TPU", "PETG", "ABS", "PLA-S"],
+        "filament_is_support": ["0", "1", "0", "1"],
+        "filament_soluble": ["1", "0", "0", "0"],
+        "filament_map_mode": "Nozzle Manual",
+        "prime_tower_skip_points": "0"
+    });
+    export_failure(
+        "nozzle-reader-clearance/mixed-short-matrix.3mf",
+        &updates,
+        "",
+    );
+}
