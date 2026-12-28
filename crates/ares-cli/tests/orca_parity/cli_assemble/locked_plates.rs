@@ -71,15 +71,24 @@ fn patch_locked(xml: &str, locked: &[usize]) -> String {
     output
 }
 
-fn compare_assemble(
-    runner: &OrcaRunner,
-    label: &str,
-    fixture: &str,
-    locked: &[usize],
-    args: &[&str],
+struct AssembleCase<'a> {
+    label: &'a str,
+    fixture: &'a str,
+    locked: &'a [usize],
+    args: &'a [&'a str],
     expected_code: i32,
     sliced: bool,
-) {
+}
+
+fn compare_assemble(runner: &OrcaRunner, case: AssembleCase<'_>) {
+    let AssembleCase {
+        label,
+        fixture,
+        locked,
+        args,
+        expected_code,
+        sliced,
+    } = case;
     let root = tempfile::Builder::new()
         .prefix(&format!("assemble-locked-{label}-"))
         .tempdir()
@@ -137,12 +146,14 @@ fn assemble_arrange_keeps_locked_empty_first_plate() {
     ];
     compare_assemble(
         &runner,
-        "two-plates-locked-first",
-        "validation/print-bed-two-plates.3mf",
-        &[1],
-        &args,
-        0,
-        false,
+        AssembleCase {
+            label: "two-plates-locked-first",
+            fixture: "validation/print-bed-two-plates.3mf",
+            locked: &[1],
+            args: &args,
+            expected_code: 0,
+            sliced: false,
+        },
     );
 }
 
@@ -163,12 +174,14 @@ fn assemble_arrange_slice_all_refuses_locked_second_plate() {
     ];
     compare_assemble(
         &runner,
-        "two-plates-locked-second-slice",
-        "validation/print-bed-two-plates.3mf",
-        &[2],
-        &args,
-        206,
-        false,
+        AssembleCase {
+            label: "two-plates-locked-second-slice",
+            fixture: "validation/print-bed-two-plates.3mf",
+            locked: &[2],
+            args: &args,
+            expected_code: 206,
+            sliced: false,
+        },
     );
 }
 
@@ -187,12 +200,14 @@ fn assemble_arrange_locked_second_plate_keeps_identity_transform() {
     ];
     compare_assemble(
         &runner,
-        "two-plates-locked-second",
-        "validation/print-bed-two-plates.3mf",
-        &[2],
-        &args,
-        0,
-        false,
+        AssembleCase {
+            label: "two-plates-locked-second",
+            fixture: "validation/print-bed-two-plates.3mf",
+            locked: &[2],
+            args: &args,
+            expected_code: 0,
+            sliced: false,
+        },
     );
 }
 
@@ -211,12 +226,14 @@ fn assemble_belt_export_rebuilds_missing_flush_matrix() {
     ];
     compare_assemble(
         &runner,
-        "belt-locked-first-export",
-        "belt-brim-fallback/auto-brim-on-both-plates.3mf",
-        &[1],
-        &args,
-        0,
-        false,
+        AssembleCase {
+            label: "belt-locked-first-export",
+            fixture: "belt-brim-fallback/auto-brim-on-both-plates.3mf",
+            locked: &[1],
+            args: &args,
+            expected_code: 0,
+            sliced: false,
+        },
     );
 }
 
@@ -237,11 +254,13 @@ fn assemble_belt_slice_matches_native() {
     ];
     compare_assemble(
         &runner,
-        "belt-locked-second-slice",
-        "belt-brim-fallback/auto-brim-on-both-plates.3mf",
-        &[2],
-        &args,
-        0,
-        true,
+        AssembleCase {
+            label: "belt-locked-second-slice",
+            fixture: "belt-brim-fallback/auto-brim-on-both-plates.3mf",
+            locked: &[2],
+            args: &args,
+            expected_code: 0,
+            sliced: true,
+        },
     );
 }
