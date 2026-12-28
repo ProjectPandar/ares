@@ -207,6 +207,13 @@ fn pack_cli_plate(
     items.iter().all(|ap| ap.bed_idx == 0).then_some(bed)
 }
 
+fn copied_object_ids(objects: &[crate::ProjectObject]) -> u32 {
+    objects
+        .iter()
+        .map(|object| 4 + 14 * object.volumes().len() as u32 + object.instances().len() as u32)
+        .sum()
+}
+
 fn restore_without_fit(
     mut original: Project,
     plate: usize,
@@ -291,12 +298,7 @@ pub(crate) fn arrange_cli_project_plate(
             let before = project.objects().len();
             project.duplicate_plate_instances(index, duplicate_count, skip_objects);
             if !first_attempt {
-                retry_ids += project.objects()[before..]
-                    .iter()
-                    .map(|object| {
-                        4 + 14 * object.volumes().len() as u32 + object.instances().len() as u32
-                    })
-                    .sum::<u32>();
+                retry_ids += copied_object_ids(&project.objects()[before..]);
             }
         }
         first_attempt = false;

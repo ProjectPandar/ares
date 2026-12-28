@@ -48,6 +48,70 @@ fn source_index_for_copy(
     })
 }
 
+fn exported_object(
+    object: &crate::ProjectObject,
+    source_objects: &[crate::ProjectObject],
+    original_objects: &[super::super::geometry::Object],
+    original_ids: &BTreeMap<u32, usize>,
+    (reset_restored, bbl_family): (bool, bool),
+) -> Option<(u32, super::super::geometry::Object)> {
+    let source = original_ids
+        .get(&object.id())
+        .copied()
+        .or_else(|| source_index_for_copy(object, source_objects))?;
+    let mut saved = original_objects[source].clone();
+    saved.name = object.name().to_owned();
+    saved.backup_id = if reset_restored {
+        saved.backup_id_floor = 0;
+        None
+    } else {
+        object.backup_id.filter(|_| bbl_family)
+    };
+    saved.instances = object
+        .instances()
+        .iter()
+        .zip(&saved.instances)
+        .map(|(instance, _)| crate::project::export::geometry::Instance {
+            transform: instance.transform(),
+            printable: instance.printable(),
+            assemble: instance.assemble(),
+        })
+        .collect();
+    Some((object.id(), saved))
+}
+
+fn organized_objects(
+    project: &crate::Project,
+    source_objects: &[crate::ProjectObject],
+    original_objects: &[super::super::geometry::Object],
+    flags: (bool, bool),
+) -> (
+    Vec<super::super::geometry::Object>,
+    std::collections::BTreeSet<u32>,
+) {
+    let original_ids: BTreeMap<u32, usize> = source_objects
+        .iter()
+        .enumerate()
+        .map(|(index, object)| (object.id(), index))
+        .collect();
+    let mut organized = Vec::with_capacity(project.objects().len());
+    let mut keep = std::collections::BTreeSet::new();
+    for object in project.objects() {
+        let Some((id, saved)) = exported_object(
+            object,
+            source_objects,
+            original_objects,
+            &original_ids,
+            flags,
+        ) else {
+            continue;
+        };
+        keep.insert(id);
+        organized.push(saved);
+    }
+    (organized, keep)
+}
+
 pub(super) type PlateWriter<'a> =
     &'a dyn Fn(u32, &[u8], Option<&[u8]>, &SlicedPlate) -> Result<(), SliceError>;
 
@@ -216,45 +280,15 @@ impl CliSavedSlicedProject<'_> {
         let mut stored_members = Vec::new();
         let mut mesh_resources = None;
         let placed = |project: &crate::Project| {
-            let original_ids: BTreeMap<u32, usize> = source_objects
-                .iter()
-                .enumerate()
-                .map(|(index, object)| (object.id(), index))
-                .collect();
             let reset_restored = repetitions.is_some()
                 && project.cli_repetitions_arranged
                 && project.cli_sliced_count.is_none();
-            let mut organized = Vec::with_capacity(project.objects().len());
-            let mut keep = std::collections::BTreeSet::new();
-            for object in project.objects() {
-                let Some(source) = original_ids
-                    .get(&object.id())
-                    .copied()
-                    .or_else(|| source_index_for_copy(object, &source_objects))
-                else {
-                    continue;
-                };
-                keep.insert(object.id());
-                let mut saved = original_objects[source].clone();
-                saved.name = object.name().to_owned();
-                if reset_restored {
-                    saved.backup_id = None;
-                    saved.backup_id_floor = 0;
-                } else {
-                    saved.backup_id = object.backup_id.filter(|_| bbl_family);
-                }
-                saved.instances = object
-                    .instances()
-                    .iter()
-                    .zip(&saved.instances)
-                    .map(|(instance, _)| crate::project::export::geometry::Instance {
-                        transform: instance.transform(),
-                        printable: instance.printable(),
-                        assemble: instance.assemble(),
-                    })
-                    .collect();
-                organized.push(saved);
-            }
+            let (organized, keep) = organized_objects(
+                project,
+                &source_objects,
+                &original_objects,
+                (reset_restored, bbl_family),
+            );
             model.objects = organized;
             export_project = project.copy_for_slice();
             export_project.retain_objects(&keep);
