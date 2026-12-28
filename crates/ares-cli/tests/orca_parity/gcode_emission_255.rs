@@ -365,3 +365,22 @@ fn zero_length_retraction_keeps_pending_restart_extra() {
     };
     assert_eq!(body(&ares), body(&native));
 }
+
+#[test]
+fn lifted_travel_after_spiral_lift_descends_after_xy() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::tempdir().unwrap();
+    let fixture_rel = "calibration-pa-pattern/pa_pattern.3mf";
+    let native = slice(runner.bin(), root.path(), fixture_rel, "pa-lift-native");
+    let ares = slice(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        root.path(),
+        fixture_rel,
+        "pa-lift-ares",
+    );
+    let body = |gcode: &str| filtered(gcode, &["M73", "; estimated", "; model printing"]);
+    assert_eq!(body(&ares), body(&native));
+    assert!(native.contains("\nG1 X84.65 Y87.924\nG1 Z.4\n"));
+}
