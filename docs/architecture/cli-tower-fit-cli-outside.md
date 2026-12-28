@@ -32,13 +32,16 @@ Upstream paths below are relative to `src/` unless noted.
 
 ## Ares boundary
 
-- `crates/ares-core/src/plater/plate_list/wipe_tower.rs` (`Towers` CLI
-  outside mode in `footprint`, `footprint_for_extruders`, `counted_height`)
-- `crates/ares-core/src/plater/plate_list/extruders.rs`
-  (`plate_extruders_cli`, `contains_any_totally_cli`, `contains_totally_cli`)
-- `crates/ares-core/src/plater/plate_list/outside.rs` (`outside_cli`)
-- `crates/ares-core/src/plater/slice_tower_fit.rs` (constructs `Towers` with
-  the CLI outside pass for both the slice-time fit and shrink-2 tower bounds)
+- `crates/ares-core/src/plater/plate_list.rs` (the command-line flag on
+  `PlateList`, consumed by the single `outside` path)
+- `crates/ares-core/src/plater/plate_list/wipe_tower.rs` (`footprint`,
+  `footprint_for_extruders`, `counted_height`)
+- `crates/ares-core/src/plater/plate_list/extruders.rs` (`plate_extruders`,
+  `contains_any_totally`, `contains_totally`)
+- `crates/ares-core/src/plater/plate_list/outside.rs` (`outside` branches on
+  the plate list's command-line ownership)
+- `crates/ares-core/src/plater/slice_tower_fit.rs` (marks its session
+  command-line-owned for the slice-time fit and shrink-2 tower bounds)
 - `crates/ares-core/src/plater/initial_plate.rs` (`initialize_slice_plates`
   reloads plate membership when a saved instance identity does not resolve to
   a loaded object/instance)
