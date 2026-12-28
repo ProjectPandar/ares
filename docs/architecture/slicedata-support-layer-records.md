@@ -28,11 +28,12 @@ Upstream paths below are relative to `src/` unless noted.
 ## Ares boundary
 
 - `crates/ares-core/src/project_slice/support_material/tree/non_organic/drawing.rs`
-  no longer drops zero-height layers before ids are assigned;
-  `support_material/tree/non_organic/toolpaths.rs` assigns the original
-  enumerated layer id, skips toolpath filling for zero-height entries, and
-  drops them from the installed list at the end so surviving ids keep the
-  original planned-layer offsets.
+  keeps the zero-height filter after drawing; each `LayerAreas` carries the
+  id assigned at its creation position (`raft_layers` plus the planned-layer
+  index), and `raft_layers.rs` assigns ids `0..raft_layers` to the raft prefix.
+  `support_material/tree/non_organic/toolpaths.rs` uses that carried id only
+  for `InstalledSupportLayer.id`; all positional queries run on the compacted
+  drawn list, as in upstream after `draw_circles`.
 - `crates/ares-core/src/project_slice/support_material/install_layers.rs`
   gives `InstalledSupportLayer::for_wipe_tower` the upstream `slice_z`
   (`print_z - 0.5 * height`) while keeping id `usize::MAX`, interface id `0`.
@@ -55,6 +56,12 @@ Upstream paths below are relative to `src/` unless noted.
   `[0.2, 0.35, 0.5, 0.65, 0.8, 1.0]`, with synthetic heights `[0.2, 0.15,
   0.3, 0.15, 0.3, 0.2]` and slice heights `[-1, 0.275, -1, 0.575, -1, 0.9]`;
   G-code stays identical.
+- `support-blocker-sliced/x1c-porch-support-enabled.3mf` with
+  `enable_support=1`, `support_type=tree(auto)`, `support_style=tree_slim`,
+  `support_on_build_plate_only=0`, `raft_layers=3` and `--slice 0` keeps the
+  first layer above the raft (`; Z_HEIGHT: 0.9` on the ordinary X1C printer):
+  positional first-layer rules still see the compacted support-layer index,
+  while exported support ids keep their original creation offsets.
 
 ## Deferred
 
@@ -67,7 +74,10 @@ Upstream paths below are relative to `src/` unless noted.
 
 - Filtering zero-height tree layers inside `Drawing` before assigning ids
   restarts the surviving ids at `0` and loses the native gaps left by the
-  dropped planned layers.
+  dropped planned layers; leaving them in the positional list shifts
+  `get_support_layer(m_raft_layers)` and the first-layer `layer_id == 0` rules,
+  dropping the first layer above a raft (for example `; Z_HEIGHT: 0.9` in the
+  X1C porch project).
 - Installing tower-only support layers inside the G-code schedule after the
   slice-data snapshot leaves them absent from the exported cache even though
   emitted G-code contains the corresponding tower passes; keeping the
