@@ -33,7 +33,8 @@ pub(in crate::project_slice) fn smooth_branches(
     crate::fill::corner_smoothing::smooth_polylines(
         lines,
         params.smooth_factor,
-        params.resolution / scale.factor(),
+        crate::fill::corner_smoothing::corner_smoothing_tolerance(params.resolution)
+            / scale.factor(),
         max_reach,
     );
 }

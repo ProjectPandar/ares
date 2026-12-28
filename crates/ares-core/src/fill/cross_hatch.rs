@@ -96,7 +96,8 @@ fn fill_component(
     translate_polylines(&mut polylines, bbox_min)?;
     // FillCrossHatch.cpp:213–220 rounds transition corners before multiline expansion.
     if corner_smoothing::sanitize_factor(params.smooth_factor) > 0.0 {
-        let tolerance = params.resolution / scale.factor();
+        let tolerance =
+            corner_smoothing::corner_smoothing_tolerance(params.resolution) / scale.factor();
         for line in &mut polylines {
             corner_smoothing::smooth(line, params.smooth_factor, tolerance);
         }

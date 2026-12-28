@@ -220,7 +220,8 @@ pub(crate) fn fill_honeycomb(
             super::corner_smoothing::smooth(
                 &mut p,
                 params.smooth_factor,
-                params.resolution / scale.factor(),
+                super::corner_smoothing::corner_smoothing_tolerance(params.resolution)
+                    / scale.factor(),
             );
             all_polylines.push(p);
         }

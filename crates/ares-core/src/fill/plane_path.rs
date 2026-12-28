@@ -12,7 +12,7 @@ use output::InfillPolylineOutput;
 use super::{
     checked_rotate::{rotate_points, rotate_points_with_trig},
     connect::{FillConnectionParams, connect_infill},
-    corner_smoothing::CornerSmoothing,
+    corner_smoothing::{CornerSmoothing, corner_smoothing_tolerance},
     multiline_offset,
 };
 use crate::{
@@ -142,7 +142,10 @@ fn fill_component(
         max_y,
         CornerSmoothing {
             factor: params.smooth_factor,
-            tolerance: resolution,
+            tolerance: {
+                let unit = distance * scale.factor();
+                corner_smoothing_tolerance(resolution * unit) / unit
+            },
         },
         &mut generated,
     )?;
