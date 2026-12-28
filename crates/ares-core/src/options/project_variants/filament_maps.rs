@@ -39,19 +39,13 @@ pub(crate) fn update_static_filament_maps(
                         .is_some_and(|count| count > 1)
             })
         });
-    let mixed = raw
-        .get("filament_is_mixed")
-        .and_then(|v| v.token())
-        .is_some_and(|wire| wire.split(';').any(|v| matches!(v, "1" | "true")));
     let physical_count = current.project.print.nozzle_diameter.0.len();
     let automatic_mode = matches!(
         current.project.gcode.filament_map_mode,
         crate::ProjectFilamentMapMode::AutoForFlush | crate::ProjectFilamentMapMode::AutoForMatch
     );
     let non_bbl_multi_extruder = !is_bbl && physical_count > 1;
-    if (multiple_nozzles && !(non_bbl_multi_extruder && automatic_mode))
-        || (mixed && physical_count > 1)
-    {
+    if multiple_nozzles && !(non_bbl_multi_extruder && automatic_mode) {
         return Ok(None);
     }
     let volumes = (0..physical_count)
