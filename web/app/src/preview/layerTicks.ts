@@ -44,6 +44,21 @@ export function tickLayer(zs: Float32Array, printZ: number): number | undefined 
  * of the set's order that lands on it, as the slider's set keyed by tick does
  * (`SetTicksValues`, IMSlider.cpp:284-288).
  */
+export function tickTooltip(marker: TickMarker, machinePause: string, template: string): string {
+  switch (marker.tick.type) {
+    case "PausePrint":
+      return `Pause: "${machinePause}"`;
+    case "ToolChange":
+      return "Change Filament";
+    case "Template":
+      return `Custom Template: "${template}"`;
+    case "Custom":
+      return `Custom G-code: "${marker.tick.extra}"`;
+    default:
+      return "";
+  }
+}
+
 export function tickMarkers(ticks: readonly LayerTick[], zs: Float32Array): TickMarker[] {
   const byLayer = new Map<number, TickMarker>();
   for (const tick of ticks) {
