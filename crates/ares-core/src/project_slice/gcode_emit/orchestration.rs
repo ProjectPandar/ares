@@ -255,7 +255,6 @@ pub(in crate::project_slice) fn emit_to_sink(
         metadata,
         (first_layer_bounds, &mode_gcode),
     )?;
-    traversal.placeholder_cache.activate_layers();
     // GCode.cpp:4715,4744 collects layers again in the export print step. Use
     // the retained schedule warnings without re-running geometry or adding report entries.
     let mut previous = None;

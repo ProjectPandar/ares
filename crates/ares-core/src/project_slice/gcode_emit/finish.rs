@@ -37,6 +37,7 @@ pub(super) fn append(
             state.total_layer_count,
             state.writer_temperatures,
             state.initial_filaments.non_support(),
+            state.filament_map_layers,
         ),
     )?;
     // `ppi.update_from_gcodewriter(m_writer)` refreshes `position` and the

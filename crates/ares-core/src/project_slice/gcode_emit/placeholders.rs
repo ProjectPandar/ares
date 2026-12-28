@@ -34,6 +34,7 @@ struct CacheKey {
     layer_count: usize,
     temperatures: (i32, i32),
     non_support: usize,
+    filament_map_layers: bool,
 }
 
 type CachedBase = (CacheKey, Arc<HashMap<String, Value>>);
@@ -41,23 +42,6 @@ type CachedBase = (CacheKey, Arc<HashMap<String, Value>>);
 #[derive(Default)]
 pub(in crate::project_slice) struct PlaceholderCache {
     cached: Mutex<Option<CachedBase>>,
-    layers_active: std::sync::atomic::AtomicBool,
-}
-
-impl PlaceholderCache {
-    pub(super) fn activate_layers(&self) {
-        if !self
-            .layers_active
-            .swap(true, std::sync::atomic::Ordering::Relaxed)
-        {
-            self.cached.lock().unwrap().take();
-        }
-    }
-
-    pub(super) fn layers_active(&self) -> bool {
-        self.layers_active
-            .load(std::sync::atomic::Ordering::Relaxed)
-    }
 }
 
 /// Placeholders available to every project G-code template (start, layer
@@ -72,10 +56,11 @@ pub(super) fn base_config(
         bool,
     ),
     rng: Option<&value::TemplateRng>,
-    (layer_count, writer_temperatures, non_support): (
+    (layer_count, writer_temperatures, non_support, filament_map_layers): (
         usize,
         super::machine::WriterTemperatures,
         usize,
+        bool,
     ),
 ) -> Result<value::Config, SliceError> {
     let key = CacheKey {
@@ -90,6 +75,7 @@ pub(super) fn base_config(
             writer_temperatures.overall_chamber,
         ),
         non_support,
+        filament_map_layers,
     };
     if let Some((cached_key, base)) = traversal.placeholder_cache.cached.lock().unwrap().as_ref()
         && *cached_key == key
@@ -102,11 +88,7 @@ pub(super) fn base_config(
     let mut config =
         value::Config::from_block(traversal.config_block.as_deref().unwrap_or_default());
     config.insert_omitted_nullable(&traversal.resolved.views.full)?;
-    manual_nozzle::insert_maps(
-        &mut config,
-        &traversal.resolved,
-        traversal.placeholder_cache.layers_active(),
-    );
+    manual_nozzle::insert_maps(&mut config, &traversal.resolved, filament_map_layers);
     timestamp::insert(&mut config, metadata);
     insert_runtime_placeholders(&mut config, traversal, layer_count);
     config.insert(

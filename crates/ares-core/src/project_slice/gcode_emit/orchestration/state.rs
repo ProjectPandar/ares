@@ -123,7 +123,7 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
                     in_head_wrap_detect_zone,
                 ),
                 Some(&template_rng),
-                (sliced_layer_count, writer_temperatures, non_support),
+                (sliced_layer_count, writer_temperatures, non_support, false),
             )
         })
         .transpose()?;

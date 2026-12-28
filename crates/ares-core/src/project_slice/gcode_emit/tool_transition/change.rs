@@ -62,6 +62,7 @@ pub(super) fn append(
             state.total_layer_count,
             state.writer_temperatures,
             state.initial_filaments.non_support(),
+            state.filament_map_layers,
         ),
     )?;
     // `GCode.cpp:11150,11218-11335,11341,11348`: the per-call values are
