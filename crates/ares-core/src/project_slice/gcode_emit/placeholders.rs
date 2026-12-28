@@ -123,19 +123,24 @@ pub(super) fn base_config(
     {
         config.insert("max_print_height", value::Value::Integer(height as i64));
     }
-    let first_layer_temperatures = value::Value::List(
-        traversal
-            .resolved
-            .views
-            .full
-            .filament
-            .print
-            .nozzle_temperature_initial_layer
-            .0
+    let initial_temperatures = &traversal
+        .resolved
+        .views
+        .full
+        .filament
+        .print
+        .nozzle_temperature_initial_layer
+        .0;
+    let first_layer_temperatures = value::Value::List(if initial_temperatures.is_empty() {
+        vec![value::Value::Integer(i64::from(
+            crate::options::vector_at::default_int("nozzle_temperature_initial_layer"),
+        ))]
+    } else {
+        initial_temperatures
             .iter()
             .map(|value| value::Value::Integer(i64::from(value.0)))
-            .collect(),
-    );
+            .collect()
+    });
     config.insert("first_layer_temperature", first_layer_temperatures.clone());
     config.insert("nozzle_temperature_initial_layer", first_layer_temperatures);
     config.insert(
@@ -250,12 +255,9 @@ fn insert_runtime_placeholders(
         .objects()
         .first()
         .map_or_else(String::new, |object| object.name().to_owned());
-    let input_filename = model_name
-        .rsplit_once('.')
-        .map_or(model_name.as_str(), |(stem, _)| stem)
-        .to_owned();
     config.insert("model_name", Value::String(model_name));
-    config.insert("input_filename_base", Value::String(input_filename));
+    config.insert("input_filename_base", Value::String(String::new()));
+    insert_object_placeholders(config, &traversal.project, None);
     config.insert("zhop", Value::number(0.0));
     cut_retraction::insert(config, &traversal.resolved.views.runtime_gcode);
     refresh_filament_aliases(config, 0);
@@ -336,4 +338,52 @@ fn bed_type_temperature_key(config: &value::Config) -> Option<&'static str> {
         .get("curr_bed_type")
         .map_or_else(|| "Cool Plate".to_owned(), Value::as_string);
     crate::options::first_layer_bed_temperature_key_for(&bed_type)?.strip_suffix("_initial_layer")
+}
+
+/// `PrintBase::update_object_placeholders` (`PrintBase.cpp:37-76`), invoked by
+/// `GCode::do_export` (`GCode.cpp:3588`) and `PrintBase::output_filename` (`:88`).
+pub(super) fn insert_object_placeholders(
+    config: &mut value::Config,
+    project: &crate::project::Project,
+    fallback_input_file: Option<&str>,
+) -> String {
+    let mut first_name = None;
+    let mut input_file = None;
+    let mut instances = 0_i64;
+    let mut scales = Vec::new();
+    for object in project.objects() {
+        let mut printable = None;
+        for instance in object
+            .instances()
+            .iter()
+            .filter(|instance| instance.is_printable())
+        {
+            instances += 1;
+            printable = Some(instance);
+        }
+        let Some(instance) = printable else { continue };
+        first_name.get_or_insert(object.name());
+        if input_file.is_none() && !object.name().is_empty() {
+            input_file = Some(object.name());
+        }
+        let [x, y, z] = crate::plater::transformation::scaling_factor(instance.transform())
+            .map(|n| super::motion::format::ostream_with_precision(n * 100.0, 17));
+        scales.push(Value::String(format!("x:{x}% y:{y}% z:{z}%")));
+    }
+    config.insert("num_objects", Value::Integer(scales.len() as i64));
+    config.insert("num_instances", Value::Integer(instances));
+    config.insert("scale", Value::List(scales));
+    config.insert(
+        "first_object_name",
+        Value::String(first_name.unwrap_or_default().to_owned()),
+    );
+    let name = input_file.or(fallback_input_file).unwrap_or_default();
+    if !name.is_empty() || fallback_input_file.is_some() {
+        let file = name.rsplit(['/', '\\']).next().unwrap_or_default();
+        let base = file.rsplit_once('.').map_or(file, |(base, _)| base);
+        config.insert("input_filename", Value::String(format!("{base}.gcode")));
+        config.insert("input_filename_base", Value::String(base.to_owned()));
+        return base.to_owned();
+    }
+    String::new()
 }

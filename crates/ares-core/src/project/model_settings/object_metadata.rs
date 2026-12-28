@@ -17,6 +17,7 @@ impl ObjectSettings {
         let mut overrides = ObjectOptionOverrides::default();
         let mut region_overrides = RegionOptionOverrides::default();
         let mut options = Vec::new();
+        let mut substitutions = Vec::new();
         for entry in metadata {
             match entry.key.as_str() {
                 "name" => {
@@ -34,6 +35,7 @@ impl ObjectSettings {
                 entry.value,
                 &mut overrides,
                 &mut region_overrides,
+                Some(&mut substitutions),
             )? {
                 options.push(Metadata { key, value });
             }
@@ -46,6 +48,7 @@ impl ObjectSettings {
             overrides,
             region_overrides,
             options,
+            substitutions,
             parts,
         })
     }

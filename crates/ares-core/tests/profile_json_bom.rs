@@ -3,8 +3,9 @@
 use std::io::{Cursor, Write};
 
 use ares_core::{
-    LoadSettingsFile, PresetCatalogHandle, ProfileFragment, ProfileKind, SliceError,
-    UpwardMachineInput, UpwardMachineSource, filter_compatible_presets, parse_preset_bundle,
+    LoadSettingsFile, PresetCatalogHandle, PresetFileFailure, ProfileFragment, ProfileKind,
+    SliceError, UpwardMachineInput, UpwardMachineSource, filter_compatible_presets,
+    parse_preset_bundle,
 };
 use serde_json::{Value, json};
 use zip::{ZipWriter, write::SimpleFileOptions};
@@ -54,8 +55,13 @@ fn original_benfab_bytes_preserve_payload_inheritance_and_existing_errors() {
     }
     let input = ORIGINALS[4];
     let control = ProfileFragment::from_json_bytes(&input[3..]).unwrap_err();
-    assert!(
-        matches!(&control, SliceError::InvalidInput(message) if message == "profile option JSON is invalid: invalid Orca option enable_arc_fitting: unknown variant `1`, expected one of `disabled`, `enabled`, `sparse_infill` at line 15 column 30")
+    assert!(matches!(
+        &control,
+        SliceError::InvalidPresetFile(PresetFileFailure::PresetOption(_))
+    ));
+    assert_eq!(
+        control.to_string(),
+        "profile option JSON is invalid: invalid Orca option enable_arc_fitting: unknown variant `1`, expected one of `disabled`, `enabled`, `sparse_infill` at line 15 column 30"
     );
     let actual = ProfileFragment::from_json_bytes(input).unwrap_err();
     assert_eq!(actual.to_string(), control.to_string());

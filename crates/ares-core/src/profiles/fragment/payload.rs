@@ -41,7 +41,14 @@ pub(super) fn parse(input: &[u8], kind: ProfileKind) -> Result<ProfilePayload, S
 }
 
 fn invalid_option(error: serde_json::Error) -> SliceError {
-    SliceError::InvalidInput(format!("profile option JSON is invalid: {error}"))
+    let reason = error.to_string();
+    SliceError::InvalidPresetFile(crate::PresetFileFailure::PresetOption(
+        crate::PresetOptionFailure {
+            key: String::new(),
+            file: String::new(),
+            error: crate::options::LexicalError::Invalid(reason),
+        },
+    ))
 }
 
 struct PayloadSeed {

@@ -63,7 +63,7 @@ impl<'de> Deserialize<'de> for OrcaBool {
 }
 
 macro_rules! integer_type {
-    ($name:ident, $inner:ty, $expecting:literal) => {
+    ($name:ident, $inner:ty, $expecting:literal, $parse:path) => {
         #[derive(Clone, Copy, Debug, Eq, PartialEq)]
         pub struct $name(pub $inner);
 
@@ -94,7 +94,7 @@ macro_rules! integer_type {
                     where
                         E: Error,
                     {
-                        value.trim().parse::<$inner>().map($name).map_err(E::custom)
+                        $parse(value).map($name).map_err(E::custom)
                     }
 
                     fn visit_i64<E>(self, value: i64) -> Result<Self::Value, E>
@@ -133,5 +133,16 @@ macro_rules! integer_type {
     };
 }
 
-integer_type!(OrcaInt, i32, "a signed Orca integer");
-integer_type!(OrcaUInt, u32, "an unsigned Orca integer");
+fn parse_orca_int(value: &str) -> Result<i32, String> {
+    super::super::decode::cxx_int_prefix(value)
+}
+
+fn parse_orca_uint(value: &str) -> Result<u32, String> {
+    value
+        .trim()
+        .parse::<u32>()
+        .map_err(|error| error.to_string())
+}
+
+integer_type!(OrcaInt, i32, "a signed Orca integer", parse_orca_int);
+integer_type!(OrcaUInt, u32, "an unsigned Orca integer", parse_orca_uint);

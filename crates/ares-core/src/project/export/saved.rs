@@ -146,6 +146,7 @@ pub(in crate::project::export) fn from_saved_selection(
                 overrides: object.object_overrides().clone(),
                 region_overrides: object.region_overrides().clone(),
                 options: Vec::new(),
+                substitutions: Vec::new(),
                 parts: Vec::new(),
             });
     }

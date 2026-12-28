@@ -105,13 +105,23 @@ fn check(settings: &ProjectSettings, used: &[usize]) -> Result<(), Compatibility
         return Ok(());
     }
     let print = &settings.filament.print;
+    if print.nozzle_temperature.0.is_empty()
+        || print.nozzle_temperature_range_low.0.is_empty()
+        || print.nozzle_temperature_range_high.0.is_empty()
+    {
+        return Ok(());
+    }
     let mut resolved = Vec::with_capacity(used.len());
     for &slot in used {
         let mut low = get_at(&print.nozzle_temperature_range_low.0, slot).0;
         let mut high = get_at(&print.nozzle_temperature_range_high.0, slot).0;
         if low == 0 || high == 0 {
-            let (default_low, default_high) =
-                material::range(get_at(&settings.filament.gcode.filament_type.0, slot));
+            let material = crate::options::vector_at::str_or(
+                &settings.filament.gcode.filament_type.0,
+                slot,
+                "",
+            );
+            let (default_low, default_high) = material::range(material);
             if low == 0 {
                 low = default_low;
             }

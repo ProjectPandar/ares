@@ -7,25 +7,32 @@ use serde::{
 };
 
 use super::{ProjectSettingsRaw, RawConfigValue};
-use crate::options::{json_deserialize::decode, mixed_gradient, registry::OptionValueKind};
+use crate::options::{
+    json_deserialize::{EmbeddedLoadError, decode},
+    mixed_gradient,
+    registry::OptionValueKind,
+};
 
 impl ProjectSettingsRaw {
     pub(crate) fn from_embedded_json(
         bytes: &[u8],
-    ) -> Result<(Self, Vec<crate::ConfigSubstitution>), String> {
+    ) -> Result<(Self, Vec<crate::ConfigSubstitution>), EmbeddedLoadError> {
         Self::from_embedded(bytes, true)
     }
 
     /// A mixed array ends the load of an embedded preset like Native (`Config.cpp:1054-1058`).
-    pub(in crate::project) fn from_embedded_preset_json(bytes: &[u8]) -> Result<Self, String> {
+    pub(in crate::project) fn from_embedded_preset_json(
+        bytes: &[u8],
+    ) -> Result<Self, EmbeddedLoadError> {
         Self::from_embedded(bytes, false).map(|(raw, _)| raw)
     }
 
     fn from_embedded(
         bytes: &[u8],
         reset_mixed: bool,
-    ) -> Result<(Self, Vec<crate::ConfigSubstitution>), String> {
-        let mut raw: Self = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
+    ) -> Result<(Self, Vec<crate::ConfigSubstitution>), EmbeddedLoadError> {
+        let mut raw: Self = serde_json::from_slice(bytes)
+            .map_err(|error| EmbeddedLoadError::Parse(error.to_string()))?;
         let substitutions = raw.load_embedded_values(reset_mixed)?;
         if !raw.load_interrupted()
             && let Some(curves) = raw.0.get_mut("filament_mixed_gradient_curve")
@@ -35,14 +42,18 @@ impl ProjectSettingsRaw {
         Ok((raw, substitutions))
     }
 
-    pub(in crate::project) fn load_interrupted(&self) -> bool {
+    pub(crate) fn load_interrupted(&self) -> bool {
         self.2.is_some()
+    }
+
+    pub(crate) fn interrupted_key(&self) -> Option<&str> {
+        self.2
     }
 
     pub(in crate::project) fn load_embedded_values(
         &mut self,
         reset_mixed: bool,
-    ) -> Result<Vec<crate::ConfigSubstitution>, String> {
+    ) -> Result<Vec<crate::ConfigSubstitution>, EmbeddedLoadError> {
         let (substitutions, interrupted_at) =
             crate::options::json_deserialize::load_embedded_values(&mut self.0, reset_mixed)?;
         self.2 = interrupted_at;

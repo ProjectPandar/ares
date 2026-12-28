@@ -98,13 +98,13 @@ impl ToolOrdering {
         }
 
         let count = config.filament_colour.0.len();
-        let flags = |values: &[crate::OrcaBool]| {
+        let flags = |values: &[crate::OrcaBool], key| {
             (0..count)
-                .map(|tool| values.get(tool).unwrap_or(&values[0]).0)
+                .map(|tool| crate::options::vector_at::bool_def(values, tool, key))
                 .collect::<Vec<_>>()
         };
-        let soluble = flags(&config.filament_soluble.0);
-        let support_filaments = flags(&config.filament_is_support.0);
+        let soluble = flags(&config.filament_soluble.0, "filament_soluble");
+        let support_filaments = flags(&config.filament_is_support.0, "filament_is_support");
         let matrix = &settings.project.print.flush_volumes_matrix.0;
         let multiplier = settings.project.print.flush_multiplier.0[0].0 as f32;
         let prime = settings.process.print.prime_volume.0 as f32;

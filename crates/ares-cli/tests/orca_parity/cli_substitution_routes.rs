@@ -1,3 +1,5 @@
+#[path = "cli_substitution_routes/model_settings.rs"]
+mod model_settings;
 #[path = "cli_substitution_routes/support.rs"]
 mod support;
 

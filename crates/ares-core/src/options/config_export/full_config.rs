@@ -140,8 +140,8 @@ pub(super) fn write_entries(
             is_nil,
         );
     }
-    for entry in raw_settings.iter() {
-        let (key, token) = entry.map_err(config_error)?;
+    for (key_ref, value) in raw_settings.entries() {
+        let key = key_ref.as_str();
         if matches!(key, "from" | "name" | "version") {
             continue;
         }
@@ -169,7 +169,7 @@ pub(super) fn write_entries(
         if emitted_keys.contains(key) {
             continue;
         }
-        let Some(rendered) = token else {
+        let Some(rendered) = value.option_token(key).map_err(config_error)? else {
             continue;
         };
         // Raw vectors already use their type-owned serializer and nil policy;

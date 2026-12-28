@@ -63,15 +63,19 @@ impl PartSettings {
         let mut region_overrides = RegionOptionOverrides::default();
         let mut retained_metadata = Vec::with_capacity(metadata.len());
         let mut other_options = Vec::new();
+        let mut substitutions = Vec::new();
         let mut dormant_metadata = Vec::new();
         for entry in metadata {
             if entry.key.starts_with(PRECISE_SEAM_CONFIG_PREFIX) {
                 dormant_metadata.push(entry);
             } else if is_part_structural_metadata(&entry.key) {
                 retained_metadata.push(entry);
-            } else if let Some((key, value)) =
-                deserialize_region_model_field(entry.key, entry.value, &mut region_overrides)?
-            {
+            } else if let Some((key, value)) = deserialize_region_model_field(
+                entry.key,
+                entry.value,
+                &mut region_overrides,
+                Some(&mut substitutions),
+            )? {
                 other_options.push(Metadata { key, value });
             }
         }
@@ -83,6 +87,7 @@ impl PartSettings {
             retained_metadata,
             source_provenance,
             other_options,
+            substitutions,
             dormant_metadata,
             mesh_stat,
             emboss_shape: None,

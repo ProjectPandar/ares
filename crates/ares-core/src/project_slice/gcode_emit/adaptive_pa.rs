@@ -6,7 +6,7 @@ mod scan;
 pub(crate) mod validation;
 
 use super::PreparedPostClassicTraversal;
-use crate::options::ProjectSettings;
+use crate::options::{ProjectSettings, vector_at};
 use regex::Regex;
 use std::io::Write;
 use std::sync::LazyLock;
@@ -19,21 +19,29 @@ pub(super) struct Options {
 
 impl Options {
     pub(super) fn new(full: &ProjectSettings, tool: usize) -> Self {
-        Self {
-            enabled: enabled(full, tool),
-            overhangs: at(
+        let enabled = enabled(full, tool);
+        // GCode.cpp:9790 short-circuits before reading overhangs.
+        let overhangs = enabled
+            && vector_at::bool_def(
                 &full.filament.gcode.adaptive_pressure_advance_overhangs.0,
                 tool,
-            )
-            .0,
-        }
+                "adaptive_pressure_advance_overhangs",
+            );
+        Self { enabled, overhangs }
     }
 }
 
 pub(super) fn enabled(full: &ProjectSettings, tool: usize) -> bool {
     let filament = &full.filament.gcode;
-    at(&filament.enable_pressure_advance.0, tool).0
-        && at(&filament.adaptive_pressure_advance.0, tool).0
+    vector_at::bool_def(
+        &filament.enable_pressure_advance.0,
+        tool,
+        "enable_pressure_advance",
+    ) && vector_at::bool_def(
+        &filament.adaptive_pressure_advance.0,
+        tool,
+        "adaptive_pressure_advance",
+    )
 }
 
 // `ConfigOptionVector::get_at` broadcasts the first value for a short vector.
@@ -69,9 +77,10 @@ pub(super) fn process_into(
             .map(|tool| {
                 (
                     tool,
-                    model::Model::parse(at::<String>(
+                    model::Model::parse(vector_at::str_or(
                         &filament.adaptive_pressure_advance_model.0,
                         tool,
+                        "",
                     )),
                 )
             })
@@ -177,7 +186,11 @@ impl Processor<'_> {
         let speeds = scan::lookahead(following, self.current_speed, self.modal_speed);
         self.current_speed = speeds.current;
         let filament = &self.full.filament.gcode;
-        let default = if at(&filament.enable_pressure_advance.0, tool).0 {
+        let default = if vector_at::bool_def(
+            &filament.enable_pressure_advance.0,
+            tool,
+            "enable_pressure_advance",
+        ) {
             at(&filament.pressure_advance.0, tool).0
         } else {
             0.0

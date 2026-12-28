@@ -7,10 +7,10 @@ pub(super) fn apply_direct_catalog(
     connection_fields: RetainedConnectionFields,
     preparation: &mut crate::options::flush_matrix::PreparationContext,
 ) -> Result<(), crate::SliceError> {
-    let embedded = &project.documents().project_settings_raw;
+    let embedded = project.documents().project_settings_raw.clone();
     let (mut raw, retained_thumbnails) = match catalog {
-        Some(catalog) => catalog.refresh_direct(embedded, skip_modified_gcodes)?,
-        None => (embedded.clone(), false),
+        Some(catalog) => catalog.refresh_direct(&embedded, skip_modified_gcodes)?,
+        None => (embedded, false),
     };
     connection_fields.apply_defaults(&mut raw)?;
     preparation.bind_loaded_nozzle_count(&raw)?;

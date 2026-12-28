@@ -27,6 +27,14 @@ pub fn scalar_int_prefix(operand: &str) -> Option<String> {
     prefix.parse::<i32>().ok().map(|_| prefix.to_owned())
 }
 
+/// `istringstream >> int` (`Config.hpp:1030-1052`): leading C-locale whitespace
+/// and a signed decimal prefix; overflow or no digits fails.
+pub(crate) fn cxx_int_prefix(operand: &str) -> Result<i32, String> {
+    let prefix = decimal_int_prefix(trim_c_locale_whitespace(operand))
+        .ok_or_else(|| "invalid digit found in string".to_owned())?;
+    prefix.parse::<i32>().map_err(|error| error.to_string())
+}
+
 pub(in crate::options) enum FloatPrefixError {
     Malformed,
     Overflow,

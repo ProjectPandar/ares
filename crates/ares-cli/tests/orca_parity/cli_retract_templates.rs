@@ -258,3 +258,54 @@ fn full_retract_template_falls_back_to_machine_config_for_every_case() {
     compare_full("nil", &[], Some(&nil_overrides));
     compare_full("mixed", &[], Some(&mixed));
 }
+
+fn compare_retract_length(label: &str, override_value: Option<&str>, expected_line: &str) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix(&format!("retract-length-{label}-"))
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let source = fs::read(repo_root().join("tests/parity/orca_cli_ender3.3mf")).unwrap();
+    let rewritten = rewrite_project(&source, |name, text| {
+        if name != "Metadata/project_settings.config" {
+            return text.to_owned();
+        }
+        let mut settings: Value = serde_json::from_str(text).unwrap();
+        settings["machine_start_gcode"] =
+            json!("G28\n; RL {retract_length[0]} {retraction_length[0]}\nG92 E0");
+        if let Some(value) = override_value {
+            settings["filament_retraction_length"] = json!([value]);
+        }
+        serde_json::to_string(&settings).unwrap()
+    });
+    let file = root.join("retract.3mf");
+    fs::write(&file, rewritten).unwrap();
+    let argv: Vec<OsString> = [
+        "--slice".into(),
+        "0".into(),
+        "--outputdir".into(),
+        "out".into(),
+        file.into_os_string(),
+    ]
+    .to_vec();
+    let native = run(runner.bin(), &root, "native", &argv);
+    assert_eq!(native.status.code(), Some(0), "{root:?}");
+    let ares = run(&stage_installed_cli(&root), &root, "ares", &argv);
+    assert_eq!(ares, native, "{root:?}");
+    let read = |engine: &str| gcode(&root.join(engine).join("cwd"));
+    assert!(read("ares") == read("native"), "G-code differs: {root:?}");
+    let text = String::from_utf8(read("native")).unwrap();
+    assert!(
+        text.lines().any(|line| line == expected_line),
+        "Native witness missing {expected_line:?}: {root:?}"
+    );
+}
+
+#[test]
+fn retract_length_is_set_even_when_default_and_ignores_equal_override() {
+    compare_retract_length("default", None, "; RL 4 4");
+    compare_retract_length("equal-default", Some("0.8"), "; RL 0.8 4");
+}
