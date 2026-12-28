@@ -20,6 +20,25 @@ fn export(dir: &Path, bin: &Path, flags: &[&str]) -> std::process::Output {
         .unwrap()
 }
 
+fn export_with_extra(dir: &Path, bin: &Path) -> std::process::Output {
+    let path = dir.join("export.3mf");
+    let _ = fs::remove_file(&path);
+    Command::new(bin)
+        .current_dir(dir)
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .args([
+            "--debug",
+            "0",
+            "--export-3mf",
+            "export.3mf",
+            "model.3mf",
+            "extra.stl",
+        ])
+        .output()
+        .unwrap()
+}
+
 fn structural_members(path: &Path) -> Vec<(String, Vec<u8>)> {
     archive_members(path)
         .into_iter()
@@ -78,4 +97,25 @@ fn mirrored_saved_build_transform_matches_native() {
         String::from_utf8_lossy(&ares.stderr)
     );
     compare_archive_members(&expected, &structural_members(&path), &path);
+
+    fs::copy(
+        repo_root().join("tests/parity/cli-info/cube10-flipped.stl"),
+        dir.join("extra.stl"),
+    )
+    .unwrap();
+    let native = export_with_extra(&dir, runner.bin());
+    assert!(
+        native.status.success(),
+        "{}",
+        String::from_utf8_lossy(&native.stderr)
+    );
+    let expected = archive_members(&path);
+    let ares = export_with_extra(&dir, Path::new(env!("CARGO_BIN_EXE_ares")));
+    assert_eq!(
+        ares.status.code(),
+        native.status.code(),
+        "{}",
+        String::from_utf8_lossy(&ares.stderr)
+    );
+    compare_archive_members(&expected, &archive_members(&path), &path);
 }
