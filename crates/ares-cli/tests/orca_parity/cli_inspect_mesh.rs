@@ -344,3 +344,31 @@ fn root(name: &str) -> std::path::PathBuf {
         .unwrap()
         .keep()
 }
+
+#[test]
+fn cli_inspect_mesh_rotated_float_exponent_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = root("rotated-exponent");
+    let input_path = root.join("two-object.3mf");
+    fs::write(&input_path, TWO_OBJECT_PROJECT).unwrap();
+    let args = [
+        "--inspect-mesh".into(),
+        "--rotate-y".into(),
+        "10".into(),
+        "--allow-newer-file".into(),
+        input_path.into(),
+    ];
+    let native = run(runner.bin(), &root, "native", &args);
+    let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &args);
+    assert_eq!(native.status.code(), Some(0), "{root:?}");
+    assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
+    assert_eq!(ares.stdout, native.stdout, "inspect JSON differs: {root:?}");
+    assert_eq!(ares.stderr, native.stderr, "stderr differs: {root:?}");
+    assert_eq!(
+        result_comparison_bytes(&fs::read(root.join("ares/cwd/result.json")).unwrap()),
+        result_comparison_bytes(&fs::read(root.join("native/cwd/result.json")).unwrap()),
+        "result.json differs: {root:?}"
+    );
+}

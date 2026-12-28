@@ -33,6 +33,8 @@ pub struct CliUnsliced3mf<'a> {
     ensure_on_bed: bool,
     model_metadata: Vec<(String, String)>,
     plate: Option<u32>,
+    clone_objects: Vec<i32>,
+    load_filament_ids: Vec<i32>,
 }
 
 fn open_saved<'a>(
@@ -73,6 +75,8 @@ impl<'a> CliUnsliced3mf<'a> {
             ensure_on_bed: false,
             model_metadata: Vec::new(),
             plate: None,
+            clone_objects: Vec::new(),
+            load_filament_ids: Vec::new(),
         })
     }
 
@@ -125,6 +129,8 @@ impl<'a> CliUnsliced3mf<'a> {
             ensure_on_bed: false,
             model_metadata: Vec::new(),
             plate: None,
+            clone_objects: Vec::new(),
+            load_filament_ids: Vec::new(),
         })
     }
 
@@ -255,6 +261,8 @@ impl<'a> CliUnsliced3mf<'a> {
             ensure_on_bed: self.ensure_on_bed,
             uptodate,
             plate: self.plate,
+            clone_objects: &self.clone_objects,
+            load_filament_ids: &self.load_filament_ids,
         };
         let loaded = if let Some(many) = self.many.as_ref() {
             geometry::load_many_with_presets(many, options, &presets, overrides)?

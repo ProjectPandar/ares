@@ -19,6 +19,7 @@ mod its_volume;
 mod mesh_slicer;
 mod model;
 
+pub mod nlohmann_json;
 mod options;
 pub(crate) mod parallel;
 mod perimeters;

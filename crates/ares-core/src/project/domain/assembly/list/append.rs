@@ -21,6 +21,7 @@ pub(crate) struct AppendTargets<'a> {
     pub(crate) object_ids: &'a mut crate::project::domain::object_id::ObjectIdCounter,
     pub(crate) all_colours: &'a mut Vec<[f32; 4]>,
     pub(crate) rng: &'a mut colour::Rng,
+    pub(crate) temp_index: &'a mut usize,
 }
 
 pub(crate) fn append_plate_objects(
@@ -36,6 +37,7 @@ pub(crate) fn append_plate_objects(
         object_ids,
         all_colours,
         rng,
+        temp_index,
     } = targets;
     let mut used_filaments = BTreeSet::new();
     let mut groups = BTreeMap::new();
@@ -84,7 +86,7 @@ pub(crate) fn append_plate_objects(
             )?,
             None => (None, false),
         };
-        let settings = object_settings(
+        let (settings, config_edits) = object_settings(
             &entry.print_params,
             colored_extruder.unwrap_or(entry.filaments[0]),
         )?;
@@ -94,6 +96,10 @@ pub(crate) fn append_plate_objects(
         } else {
             object_ids.add_assemble_list_stl();
         }
+        let source_object_index = if is_obj { 0 } else { *temp_index as i32 };
+        *temp_index += entry.count as usize;
+        let volume_name = format!("{stem}_1");
+        let sharing_key = *volume_id as i32;
         for copy in 0..entry.count as usize {
             if copy != 0 {
                 // OrcaSlicer.cpp:1017 clones into temp_model before merge_or_add_object.
@@ -103,15 +109,11 @@ pub(crate) fn append_plate_objects(
             volume.id = *volume_id;
             let [x, y, z] = entry.translation(copy);
             volume.transform = volume.transform.pretranslated(Point3d::new(x, y, z));
-            volume.set_mesh_preparation(
-                Point3d::new(0.0, 0.0, 0.0),
-                volume.transform,
-                *volume_id as i32,
-            );
+            volume.set_mesh_preparation(Point3d::new(0.0, 0.0, 0.0), volume.transform, sharing_key);
             *volume_id += 1;
-            volume.name = format!("{stem}_{}", copy + 1);
+            volume.name = volume_name.clone();
             volume.source_provenance.input_file = basename(file.path).to_owned();
-            volume.source_provenance.object_index = objects.len() as i32;
+            volume.source_provenance.object_index = source_object_index;
             volume.source_provenance.volume_index = 0;
             let group = repeat(&entry.assemble_index, copy).unwrap_or(0);
             let filament = repeat(&entry.filaments, copy).unwrap();
@@ -148,7 +150,7 @@ pub(crate) fn append_plate_objects(
             } else {
                 // OrcaSlicer.cpp:756 clones the single-volume source object into model.
                 object_ids.add_assemble_list_clone();
-                (file.path.to_owned(), volume.name.clone())
+                (file.path.to_owned(), format!("{stem}_{}", copy + 1))
             };
             let mut object = object(
                 objects.len() as u32 + 1,
@@ -160,6 +162,7 @@ pub(crate) fn append_plate_objects(
             if group <= 0 {
                 object.set_layer_config_ranges(ranges.clone());
             }
+            object.config_edits = config_edits.clone();
             objects.push(object);
         }
     }
@@ -171,6 +174,7 @@ pub(crate) fn append_plate_objects(
                 &params.print_params,
                 &mut object.object_overrides,
                 &mut object.region_overrides,
+                Some(&mut object.config_edits),
             )?;
             object.set_layer_config_ranges(decode_height_ranges(&params.height_ranges)?);
         }
@@ -265,27 +269,38 @@ fn repeat(values: &[i32], copy: usize) -> Option<i32> {
     values.get(copy).or_else(|| values.first()).copied()
 }
 
+type DecodedObjectSettings = (
+    (ObjectOptionOverrides, RegionOptionOverrides),
+    BTreeMap<String, Option<String>>,
+);
+
 fn object_settings(
     params: &BTreeMap<String, String>,
     filament: i32,
-) -> Result<(ObjectOptionOverrides, RegionOptionOverrides), AssemblyError> {
+) -> Result<DecodedObjectSettings, AssemblyError> {
     let mut overrides = ObjectOptionOverrides::default();
     let mut region = RegionOptionOverrides {
         extruder: Some(OrcaInt(filament)),
         ..Default::default()
     };
-    apply_print_params(params, &mut overrides, &mut region)?;
-    Ok((overrides, region))
+    let mut edits = BTreeMap::new();
+    apply_print_params(params, &mut overrides, &mut region, Some(&mut edits))?;
+    Ok(((overrides, region), edits))
 }
 
 fn apply_print_params(
     params: &BTreeMap<String, String>,
     object: &mut ObjectOptionOverrides,
     region: &mut RegionOptionOverrides,
+    mut edits: Option<&mut BTreeMap<String, Option<String>>>,
 ) -> Result<(), AssemblyError> {
     for (key, value) in params {
-        deserialize_object_model_field(key.clone(), value.clone(), object, region, None)
-            .map_err(|error| AssemblyError::Data(error.to_string()))?;
+        let field =
+            deserialize_object_model_field(key.clone(), value.clone(), object, region, None)
+                .map_err(|error| AssemblyError::Data(error.to_string()))?;
+        if let (Some(field), Some(edits)) = (field, edits.as_deref_mut()) {
+            edits.insert(field.0, Some(field.1));
+        }
     }
     Ok(())
 }

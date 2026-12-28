@@ -313,3 +313,4 @@ fn format_buffer(buffer: &mut [u8], len: usize, exponent: i32) -> usize {
 
 mod pretty;
 pub use pretty::pretty_json_with_nlohmann_floats;
+pub(crate) use pretty::write_pretty;

@@ -67,7 +67,6 @@ pub(super) fn polylines(
             bridge: false,
             mm3_per_mm: input.flow_mm3_per_mm,
         },
-        flow_ratio: 1.0,
         extrusion_role: ExtrusionRole::Ironing,
         loop_clipping: 0,
         role_speed: 0.0,

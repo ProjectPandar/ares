@@ -192,9 +192,20 @@ fn export_json(
         }
         let resources = crate::installed_resources::resolve(None)?;
         let catalog = crate::project_presets::load_resources_catalog(&resources)?;
-        opened
+        let catalog_upward = if upward {
+            crate::compatible_machine::project_upward(&opened, None)?
+        } else {
+            Vec::new()
+        };
+        let json = opened
             .export_settings_with_catalog(&catalog, request.overrides)
-            .map_err(|error| settings_export_failure(error, request, diagnostics, Vec::new()))?
+            .map_err(|error| {
+                settings_export_failure(error, request, diagnostics, catalog_upward.clone())
+            })?;
+        if upward {
+            upward_report = catalog_upward;
+        }
+        json
     } else {
         let presets = LoadSettingsRequest {
             settings: &[],
@@ -277,7 +288,11 @@ fn settings_export_failure(
             {
                 log.process_not_compatible();
             }
-            let upward = if matches!(error, SliceError::MachineSwitchDefaultProcess { .. }) {
+            let upward = if matches!(
+                error,
+                SliceError::MachineSwitchDefaultProcess { .. }
+                    | SliceError::InvalidValuesInProject(_)
+            ) {
                 upward
             } else {
                 Vec::new()

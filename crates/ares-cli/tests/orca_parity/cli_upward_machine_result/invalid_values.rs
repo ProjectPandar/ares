@@ -131,3 +131,141 @@ fn invalid_values(dump_moves: bool) {
         "all result fields/bytes, except only prepare_time/export_time: {root:?}"
     );
 }
+
+#[test]
+fn cli_invalid_values_non_slice_routes_keep_upward_machines() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let repo = runner::repo_root();
+    let stock = repo.join("tests/parity/cli-upward-invalid-values/firmware-wipe.3mf");
+    let preset_dir = repo.join("tests/parity/cli-explicit-machine-limits");
+    let preset_args: Vec<String> = [format!(
+        "{};{}",
+        preset_dir.join("machine.json").display(),
+        preset_dir.join("process.json").display()
+    )]
+    .into_iter()
+    .collect();
+    for (mode, presets) in [("plain", Vec::<String>::new()), ("preset", preset_args)] {
+        for (route, extra) in [
+            ("export-stl", vec!["--export-stl", "--outputdir", "out"]),
+            (
+                "export-settings",
+                vec!["--export-settings", "s.json", "--outputdir", "out"],
+            ),
+            (
+                "export-3mf",
+                vec!["--export-3mf", "o.3mf", "--outputdir", "out"],
+            ),
+            ("inspect-mesh", vec!["--inspect-mesh", "--outputdir", "out"]),
+            ("info", vec!["--info", "--outputdir", "out"]),
+            ("slice", vec!["--slice", "0", "--outputdir", "out"]),
+        ] {
+            let root = tempfile::Builder::new()
+                .prefix(&format!("cli-upward-route-{mode}-{route}-"))
+                .tempdir()
+                .unwrap();
+            let n = root.path().join("native");
+            let a = root.path().join("ares");
+            for dir in [&n, &a] {
+                fs::create_dir_all(dir.join("out")).unwrap();
+                fs::copy(&stock, dir.join("firmware-wipe.3mf")).unwrap();
+            }
+            let mut args: Vec<String> = Vec::new();
+            if !presets.is_empty() {
+                args.extend([
+                    "--load-settings".to_owned(),
+                    presets[0].clone(),
+                    "--load-filaments".to_owned(),
+                    preset_dir.join("filament.json").display().to_string(),
+                ]);
+            }
+            args.extend(extra.iter().map(|value| (*value).to_owned()));
+            args.push("firmware-wipe.3mf".to_owned());
+            let mut native_cmd = std::process::Command::new(runner.bin());
+            native_cmd
+                .current_dir(&n)
+                .args(&args)
+                .env("LC_ALL", "C")
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY");
+            let native = crate::runner::native_command::run(
+                &mut native_cmd,
+                &root.path().join(format!("receipt-{route}")),
+            );
+            let ares = std::process::Command::new(env!("CARGO_BIN_EXE_ares"))
+                .current_dir(&a)
+                .args(&args)
+                .env("LC_ALL", "C")
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .output()
+                .unwrap();
+            assert_eq!(
+                ares.status.code(),
+                native.status.code(),
+                "{mode} {route}: {:?}",
+                root.path()
+            );
+            assert_eq!(ares.stdout, native.stdout, "{mode} {route} stdout");
+            assert_eq!(ares.stderr, native.stderr, "{mode} {route} stderr");
+            let n_result = fs::read(n.join("out/result.json")).unwrap();
+            let a_result = fs::read(a.join("out/result.json")).unwrap();
+            let n_json: Value = serde_json::from_slice(&n_result).unwrap();
+            let a_json: Value = serde_json::from_slice(&a_result).unwrap();
+            assert_eq!(
+                a_json["upward_compatible_machine"], n_json["upward_compatible_machine"],
+                "{mode} {route}"
+            );
+            assert_eq!(
+                result_comparison_bytes(&a_result),
+                result_comparison_bytes(&n_result),
+                "{mode} {route} result"
+            );
+        }
+    }
+}
+
+#[test]
+fn cli_uptodate_route_keeps_upward_machines() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix("cli-upward-uptodate-")
+        .tempdir()
+        .unwrap();
+    let n = root.path().join("native");
+    let a = root.path().join("ares");
+    let stock = runner::repo_root()
+        .join("tests/parity/validation/print-bed-two-plates-skip-points-off.3mf");
+    for dir in [&n, &a] {
+        fs::create_dir_all(dir).unwrap();
+        fs::copy(&stock, dir.join("input.3mf")).unwrap();
+    }
+    let args = ["--uptodate", "--enable-timelapse", "input.3mf"];
+    let mut native_cmd = std::process::Command::new(runner.bin());
+    native_cmd
+        .current_dir(&n)
+        .args(args)
+        .env("LC_ALL", "C")
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY");
+    let native = crate::runner::native_command::run(&mut native_cmd, &root.path().join("receipt"));
+    let ares = std::process::Command::new(env!("CARGO_BIN_EXE_ares"))
+        .current_dir(&a)
+        .args(args)
+        .env("LC_ALL", "C")
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .output()
+        .unwrap();
+    assert_eq!(ares.status.code(), native.status.code());
+    assert_eq!(ares.stdout, native.stdout);
+    assert_eq!(ares.stderr, native.stderr);
+    assert_eq!(
+        result_comparison_bytes(&fs::read(a.join("result.json")).unwrap()),
+        result_comparison_bytes(&fs::read(n.join("result.json")).unwrap())
+    );
+}

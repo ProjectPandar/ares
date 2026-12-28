@@ -175,7 +175,11 @@ fn fold_vendor_index_entry(value: &mut Value) {
 }
 
 fn invalid_vendor_index(error: serde_json::Error) -> crate::SliceError {
-    crate::SliceError::InvalidInput(format!("invalid vendor index JSON: {error}"))
+    invalid_vendor_message(error.to_string())
+}
+
+fn invalid_vendor_message(message: String) -> crate::SliceError {
+    crate::SliceError::InvalidInput(format!("invalid vendor index JSON: {message}"))
 }
 
 /// Parsed vendor manifest (`PresetBundle.cpp:4712-4821`): carries the vendor
@@ -194,8 +198,8 @@ impl VendorManifest {
         id: impl Into<String>,
         index_json: &[u8],
     ) -> Result<Option<Self>, crate::SliceError> {
-        let value = serde_json::from_slice(crate::profiles::without_utf8_bom(index_json))
-            .map_err(invalid_vendor_index)?;
+        let value = crate::nlohmann_json::parse_prefer_serde::<Value>(index_json)
+            .map_err(invalid_vendor_message)?;
         let Value::Object(fields) = value else {
             return Ok(None);
         };
@@ -214,8 +218,8 @@ impl VendorManifest {
     /// Parses an explicit vendor index JSON with optional root metadata.
     pub fn parse(id: impl Into<String>, index_json: &[u8]) -> Result<Self, crate::SliceError> {
         let id = id.into();
-        let value: Value = serde_json::from_slice(crate::profiles::without_utf8_bom(index_json))
-            .map_err(invalid_vendor_index)?;
+        let value = crate::nlohmann_json::parse_prefer_serde::<Value>(index_json)
+            .map_err(invalid_vendor_message)?;
         let (index, errors) = index::decode_explicit_vendor_index(&id, value)?;
         Ok(Self { id, index, errors })
     }
@@ -253,14 +257,11 @@ impl VendorManifest {
 }
 
 impl ProfileDocument {
-    pub(super) fn from_vendor_json(
-        bytes: &[u8],
-        row_name: Option<&str>,
-    ) -> serde_json::Result<Self> {
+    pub(super) fn from_vendor_json(bytes: &[u8], row_name: Option<&str>) -> Result<Self, String> {
         // Config.cpp:932–941 parses the object before folding metadata. Identical
         // keys take their last value, then bytewise order selects the first spelling.
         let mut fields: BTreeMap<String, serde_json::Value> =
-            serde_json::from_slice(crate::profiles::without_utf8_bom(bytes))?;
+            crate::nlohmann_json::parse_prefer_serde(bytes)?;
         let mut metadata = [const { None }; VENDOR_COLLISION_KEYS.len()];
         fields.retain(|key, value| {
             let Some(index) = VENDOR_COLLISION_KEYS
@@ -280,8 +281,10 @@ impl ProfileDocument {
         );
         RawProfileDocument::deserialize(MapDeserializer::<_, serde_json::Error>::new(
             fields.into_iter(),
-        ))?
+        ))
+        .map_err(|error| error.to_string())?
         .bind(row_name)
+        .map_err(|error: serde_json::Error| error.to_string())
     }
 }
 

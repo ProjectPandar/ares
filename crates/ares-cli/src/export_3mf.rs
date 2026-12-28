@@ -142,6 +142,8 @@ pub(super) async fn run_direct(
                 .with_min_save(args.min_save)
                 .with_enable_timelapse(args.enable_timelapse)
                 .with_model_metadata(&args.model_metadata())
+                .with_clone_objects(&args.clone_objects)
+                .with_load_filament_ids(&args.load_filament_ids)
                 .with_object_options(transforms, args.ensure_on_bed == Some(true)),
         )
     } else if saved_input && let Some(project) = admission.project() {
