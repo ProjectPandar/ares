@@ -125,27 +125,28 @@ export function MovesSlider({
   useEffect(() => {
     const request = ++latest.current;
     const high = held.current?.toolpaths === toolpaths ? held.current.high : undefined;
-    void slicer.movesSlider(layers, ALL_ROLES & ~hiddenRoles, visibleOptions, high).then((stops) => {
-      const filter = { layers, hiddenRoles, visibleOptions };
-      if (request !== latest.current) return;
-      held.current = { toolpaths, high: stops.thumbs[1] };
-      setSlider({ toolpaths, stops, high: stops.thumbs[1], request, filter });
-    });
+    void slicer.movesSlider(layers, ALL_ROLES & ~hiddenRoles, visibleOptions, high).then(
+      (stops) => {
+        const filter = { layers, hiddenRoles, visibleOptions };
+        if (request !== latest.current) return;
+        held.current = { toolpaths, high: stops.thumbs[1] };
+        setSlider({ toolpaths, stops, high: stops.thumbs[1], request, filter });
+      },
+      () => undefined,
+    );
   }, [toolpaths, layers, hiddenRoles, visibleOptions]);
   useEffect(() => {
     if (!slider) return;
     // The engine keeps the latest stops only: a newer `movesSlider` request supersedes these.
     const current = () => slider.request === latest.current;
     const { filter } = slider;
-    slicer.movesHigher(slider.high, viewType, ALL_ROLES & ~filter.hiddenRoles, filter.visibleOptions).then(
+    void slicer.movesHigher(slider.high, viewType, ALL_ROLES & ~filter.hiddenRoles, filter.visibleOptions).then(
       (result) => {
         if (!current()) return;
         onMoves({ toolpaths: slider.toolpaths, view: result, filter });
         setApplied({ slider, viewType, high: result.thumbs[1], marker: result.marker });
       },
-      (error: unknown) => {
-        if (current()) throw error;
-      },
+      () => undefined,
     );
   }, [slider, viewType, onMoves]);
   const live = slider?.toolpaths === toolpaths ? slider : null;

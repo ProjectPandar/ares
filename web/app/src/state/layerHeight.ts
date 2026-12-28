@@ -3,7 +3,7 @@ import { presetCatalog } from "./presetCatalog";
 import { overrideTokens, profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { invalidatedSlices, useApp } from "./store";
-import { takeSnapshot } from "./undoRedo";
+import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
 const snapshotNames = {
   adaptive: "Variable layer height - Adaptive",
@@ -53,13 +53,22 @@ function invalidate(plater: PlaterSession) {
   useApp.setState((state) => (state.plater === plater ? invalidatedSlices(state.slice) : {}));
 }
 
+async function runProfileEdit(plater: PlaterSession, snapshot: string, run: () => Promise<unknown>) {
+  takeSnapshot(snapshot);
+  try {
+    await run();
+    invalidate(plater);
+  } catch (error) {
+    if (useApp.getState().plater === plater) await discardSnapshot();
+    throw error;
+  }
+}
+
 export async function editLayerHeightProfile(edit: LayerHeightDialogEdit) {
   const selected = await target();
   if (!selected) return;
   const { plater, object, settings } = selected;
-  takeSnapshot(snapshotNames[edit.op]);
-  await plater.editLayerHeightProfile(object, edit, settings);
-  invalidate(plater);
+  await runProfileEdit(plater, snapshotNames[edit.op], () => plater.editLayerHeightProfile(object, edit, settings));
 }
 
 export async function openLayerHeightBrush() {
@@ -79,9 +88,9 @@ export async function openLayerHeightBrush() {
       fixed === 0
         ? async () => {
             if (!isCurrent()) return;
-            takeSnapshot(snapshotNames.reset);
-            await plater.editLayerHeightProfile(object, { op: "reset" }, {});
-            invalidate(plater);
+            await runProfileEdit(plater, snapshotNames.reset, () =>
+              plater.editLayerHeightProfile(object, { op: "reset" }, {}),
+            );
           }
         : undefined,
     stamp: (edit: LayerHeightBrushStamp) => plater.editLayerHeightProfile(object, edit, {}),
@@ -90,9 +99,9 @@ export async function openLayerHeightBrush() {
         await this.discard();
         return;
       }
-      takeSnapshot("Variable layer height - Manual edit");
-      await plater.editLayerHeightProfile(object, { op: "brushAccept" }, {});
-      invalidate(plater);
+      await runProfileEdit(plater, "Variable layer height - Manual edit", () =>
+        plater.editLayerHeightProfile(object, { op: "brushAccept" }, {}),
+      );
     },
     async discard() {
       if (useApp.getState().plater === plater) await plater.editLayerHeightProfile(object, { op: "brushDiscard" }, {});

@@ -125,7 +125,12 @@ async function syncCatalog(warmBundle: boolean): Promise<PresetCatalog> {
     const loaded = await Promise.all([FILAMENT_LIBRARY, ...vendors].map(loadVendorJson));
     const catalog = await slicer.createPresetCatalog();
     const encoder = new TextEncoder();
-    for (const json of loaded) await catalog.addVendor(encoder.encode(json));
+    try {
+      for (const json of loaded) await catalog.addVendor(encoder.encode(json));
+    } catch (error) {
+      void catalog.free();
+      throw error;
+    }
     performance.measure("ares:catalog-build", { start });
     synced = { vendors, installed: null, imports: 0, catalog };
     // The installed vendors changed: the plater's vendor test reads the new set.

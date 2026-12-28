@@ -35,6 +35,9 @@ let keepRawArrays = false;
 const drawnSegments = new WeakMap<VertexBuffers, Uint32Array>();
 
 export function prepareViewerTextures(size: number, options?: ViewerTextureOptions) {
+  if (!Number.isInteger(size) || size < 1) {
+    throw new RangeError(`maxTextureSize must be a positive integer, got ${size}`);
+  }
   maxTextureSize = size;
   probesEnabled = options?.probes === true;
   keepRawArrays = options?.includeRawArrays === true;

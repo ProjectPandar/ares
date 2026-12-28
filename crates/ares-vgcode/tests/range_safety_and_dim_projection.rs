@@ -1,6 +1,7 @@
 use ares_vgcode::{
-    DUMMY_COLOR, GCodeExtrusionRole, GCodeInputData, MoveType, OptionType, PathVertex, ViewType,
-    ViewerImpl,
+    ColorRange, ColorRangeType, DUMMY_COLOR, GCodeExtrusionRole, GCodeInputData,
+    MAX_TRAVELS_RADIUS_MM, MAX_WIPES_RADIUS_MM, MIN_TRAVELS_RADIUS_MM, MIN_WIPES_RADIUS_MM,
+    MoveType, OptionType, PathVertex, ViewType, ViewerImpl,
 };
 
 fn extrude(x: f32, z: f32, layer_id: u32) -> PathVertex {
@@ -221,4 +222,104 @@ fn legend_palette_lookups_fall_back_to_dummy_color_on_out_of_range_extruders() {
     let legend = filament_legend(&viewer, &result);
     assert_eq!(legend.rows.len(), 1);
     assert_eq!(legend.rows[0].color, DUMMY_COLOR);
+}
+
+#[test]
+fn nan_radii_and_dim_brightness_are_ignored_while_infinities_clamp() {
+    let mut viewer = ViewerImpl::default();
+
+    viewer.set_travels_radius(0.3);
+    viewer.set_travels_radius(f32::NAN);
+    assert_eq!(viewer.get_travels_radius(), 0.3);
+    viewer.set_travels_radius(f32::INFINITY);
+    assert_eq!(viewer.get_travels_radius(), MAX_TRAVELS_RADIUS_MM);
+    viewer.set_travels_radius(f32::NEG_INFINITY);
+    assert_eq!(viewer.get_travels_radius(), MIN_TRAVELS_RADIUS_MM);
+
+    viewer.set_wipes_radius(0.25);
+    viewer.set_wipes_radius(f32::NAN);
+    assert_eq!(viewer.get_wipes_radius(), 0.25);
+    viewer.set_wipes_radius(f32::INFINITY);
+    assert_eq!(viewer.get_wipes_radius(), MAX_WIPES_RADIUS_MM);
+    viewer.set_wipes_radius(f32::NEG_INFINITY);
+    assert_eq!(viewer.get_wipes_radius(), MIN_WIPES_RADIUS_MM);
+
+    viewer.set_dim_previous_layers_brightness(0.4);
+    viewer.set_dim_previous_layers_brightness(f32::NAN);
+    assert_eq!(viewer.get_dim_previous_layers_brightness(), 0.4);
+    viewer.set_dim_previous_layers_brightness(f32::INFINITY);
+    assert_eq!(viewer.get_dim_previous_layers_brightness(), 1.0);
+    viewer.set_dim_previous_layers_brightness(f32::NEG_INFINITY);
+    assert_eq!(viewer.get_dim_previous_layers_brightness(), 0.0);
+}
+
+#[test]
+fn unset_color_range_returns_empty_values_and_nonfinite_or_huge_vertices_stay_clean() {
+    assert!(
+        ColorRange::new(ColorRangeType::Linear)
+            .get_values()
+            .is_empty()
+    );
+    assert!(
+        ColorRange::new(ColorRangeType::Logarithmic)
+            .get_values()
+            .is_empty()
+    );
+
+    let mut viewer = ViewerImpl::default();
+    assert!(
+        viewer
+            .get_color_range(ViewType::Height)
+            .unwrap()
+            .get_values()
+            .is_empty()
+    );
+
+    let mut bad = extrude(0.0, 0.2, 0);
+    bad.height = f32::NAN;
+    bad.width = f32::NEG_INFINITY;
+    bad.feedrate = f32::INFINITY;
+
+    let mut good0 = extrude(5.0, 0.2, 0);
+    good0.height = 0.2;
+    good0.width = 0.4;
+    good0.feedrate = 30.0;
+
+    let mut good1 = extrude(10.0, 0.4, 1);
+    good1.height = 0.4;
+    good1.width = 0.4;
+    good1.feedrate = 60.0;
+
+    viewer.load(GCodeInputData {
+        vertices: vec![bad, good0, good1],
+        ..Default::default()
+    });
+
+    // Non-finite inputs must neither poison bounds nor bump the distinct-value count.
+    let height = viewer.get_color_range(ViewType::Height).unwrap();
+    assert_eq!(height.get_range(), [20.0_f32 * 0.01, 40.0_f32 * 0.01]);
+    assert_eq!(height.get_values(), vec![20.0_f32 * 0.01, 40.0_f32 * 0.01]);
+
+    let width = viewer.get_color_range(ViewType::Width).unwrap();
+    assert_eq!(width.get_range(), [40.0_f32 * 0.01, 40.0_f32 * 0.01]);
+    assert_eq!(width.get_values(), vec![40.0_f32 * 0.01]);
+
+    let speed = viewer.get_color_range(ViewType::Speed).unwrap();
+    assert_eq!(speed.get_range(), [30.0, 60.0]);
+    assert_eq!(speed.get_values(), vec![30.0, 60.0]);
+
+    // Huge finite heights beyond i64::MAX / SCALE must not saturate round_to_bin to 9.22e16.
+    let mut huge = extrude(0.0, 0.2, 0);
+    huge.height = 1.0e20;
+    viewer.load(GCodeInputData {
+        vertices: vec![huge],
+        ..Default::default()
+    });
+    assert_eq!(
+        viewer
+            .get_color_range(ViewType::Height)
+            .unwrap()
+            .get_range(),
+        [1.0e20, 1.0e20]
+    );
 }

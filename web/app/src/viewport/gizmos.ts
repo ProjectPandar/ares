@@ -128,11 +128,13 @@ export class Gizmos {
     } else {
       group.updateWorldMatrix(true, false);
       const toLocal = group.matrixWorld.clone().invert();
-      void sphereQuery(group.userData.ref as InstanceRef).then(([x, y, z, radius]) => {
-        if (sphereRequest !== this.#sphereRequest) return;
-        this.#sphere = { group, center: new THREE.Vector3(x, y, z).applyMatrix4(toLocal), radius };
-        this.placed();
-      });
+      void sphereQuery(group.userData.ref as InstanceRef)
+        .then(([x, y, z, radius]) => {
+          if (sphereRequest !== this.#sphereRequest) return;
+          this.#sphere = { group, center: new THREE.Vector3(x, y, z).applyMatrix4(toLocal), radius };
+          this.placed();
+        })
+        .catch(() => undefined);
     }
     const frameRequest = ++this.#frameRequest;
     if (!group || !frameQuery || coordinates !== "object" || (this.mode !== "move" && this.mode !== "scale")) {
@@ -140,11 +142,13 @@ export class Gizmos {
       return;
     }
     group.updateWorldMatrix(true, false);
-    void frameQuery(group.userData.ref as InstanceRef, coordinates).then((frame) => {
-      if (frameRequest !== this.#frameRequest) return;
-      this.#frame = { group, frame: handleFrame(frame), matrix: group.matrix.clone() };
-      this.placed();
-    });
+    void frameQuery(group.userData.ref as InstanceRef, coordinates)
+      .then((frame) => {
+        if (frameRequest !== this.#frameRequest) return;
+        this.#frame = { group, frame: handleFrame(frame), matrix: group.matrix.clone() };
+        this.placed();
+      })
+      .catch(() => undefined);
   }
 
   /** Places the open gizmo on the instance `group`, or removes it. */

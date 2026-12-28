@@ -16,7 +16,15 @@ import { mayReplaceProcess, setProcessOverride } from "./processDraft";
 import { overrideTokens, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { stlSessionOpened } from "./stlSession";
-import { keepNozzleCount, seedNozzleCount } from "./nozzleCount";
+import {
+  beginSessionImport,
+  cancelSessionImports,
+  handOffPreviousSession,
+  invalidValuesWarning,
+  openStepImport,
+  substitutionsWarning,
+} from "./importSession";
+import { seedNozzleCount } from "./nozzleCount";
 import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
 import { recoverSession } from "./engineRecovery";
@@ -59,16 +67,6 @@ export function showFieldError(fieldError: { key: string; message: string } | nu
 }
 
 let stlImports = 0;
-let stepImports = 0;
-
-async function openStepImport(file: File) {
-  try {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    useApp.setState({ stepImport: { id: ++stepImports, name: file.name, bytes }, loadError: undefined });
-  } catch (error) {
-    useApp.setState({ loadError: (error as Error).message });
-  }
-}
 
 function dispatchModelFiles(files: File[]) {
   if (files.length === 1) {
@@ -101,6 +99,7 @@ export async function importFile(file: File, strategy = 30) {
     useApp.setState({ loadError: `${file.name} is not a 3MF, STL, or STEP file` });
     return;
   }
+  const isCurrent = beginSessionImport();
   useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
   let pending: PlaterSession | null = null;
   try {
@@ -109,9 +108,15 @@ export async function importFile(file: File, strategy = 30) {
     await sessionRestored;
     // A pending filament pick commits before the load reads the selection, as its event ends before this one.
     await filamentPicksCommitted();
+    if (!isCurrent()) return;
     const imported = /\.3mf$/i.test(file.name) ? await importThreeMf(bytes, file.name, strategy) : null;
     const plater = imported?.session ?? null;
     pending = plater;
+    if (!isCurrent()) {
+      void plater?.free();
+      pending = null;
+      return;
+    }
     if (plater) await installVendors(plater);
     const scene = plater ? await plater.scene() : await slicer.loadScene(bytes);
     const loadWarning =
@@ -122,8 +127,9 @@ export async function importFile(file: File, strategy = 30) {
     const arrange = plater ? await readArrangeSettings(plater) : null;
     // A 3MF's config replaces the current presets (Plater.cpp:9514-9515, :9623).
     const projectPresets = imported?.info.effective_strategy === "project";
-    if (projectPresets && !(await mayReplaceProcess(undefined))) {
+    if (!isCurrent() || (projectPresets && !(await mayReplaceProcess(undefined))) || !isCurrent()) {
       void plater?.free();
+      pending = null;
       return;
     }
     const previous = useApp.getState().plater;
@@ -163,19 +169,21 @@ export async function importFile(file: File, strategy = 30) {
     });
     pending = null;
     // Any other file keeps the edited printer's nozzle stats.
-    if (plater && selection && !projectPresets) await keepNozzleCount(plater, previous);
-    void previous?.free();
+    await handOffPreviousSession(plater, previous, Boolean(selection && !projectPresets));
+    if (!isCurrent()) return;
     if (plater) await loadArrangeSettings(plater);
+    if (!isCurrent()) return;
     // A model file keeps the selection, and its filament count can add slots.
     if (projectPresets) await selectPrinter(null);
     else if (!geometry && selection) await updateCompatible();
     else if (!selection) {
       await updatePrinterPanel();
       // Without a selection the open loads the project's own printer.
-      await seedNozzleCount();
+      if (isCurrent()) await seedNozzleCount();
     }
   } catch (error) {
     void pending?.free();
+    if (!isCurrent()) return;
     const message = (error as Error).message;
     useApp.setState({
       loadError: message.endsWith("3MF geometry import requires explicit current profile selection")
@@ -183,7 +191,7 @@ export async function importFile(file: File, strategy = 30) {
         : message,
     });
   } finally {
-    useApp.setState({ loadingFile: false });
+    if (isCurrent()) useApp.setState({ loadingFile: false });
   }
 }
 
@@ -192,6 +200,7 @@ export async function importFile(file: File, strategy = 30) {
  * selected presets and their edits stay. An opened 3MF's own presets go with its scene.
  */
 export async function newProject() {
+  cancelSessionImports();
   await filamentPicksCommitted();
   const { plater, presetSelection: selection } = useApp.getState();
   useApp.setState({
@@ -201,6 +210,7 @@ export async function newProject() {
     file: null,
     scene: null,
     plater: null,
+    loadingFile: false,
     currentPlate: 0,
     arrange: null,
     arrangeError: undefined,
@@ -221,19 +231,6 @@ export async function newProject() {
   });
   void plater?.free();
   if (selection) await updateCompatible();
-}
-
-function substitutionsWarning(keys: readonly string[] | undefined) {
-  if (!keys?.length) return undefined;
-  return `Some 3MF settings were replaced while opening this project:\n${keys.map((key) => `- ${key}`).join("\n")}`;
-}
-
-/** Plater.cpp:9474-9479: the warning text of a project's invalid values, if any. */
-function invalidValuesWarning(values: Record<string, string>) {
-  const entries = Object.entries(values);
-  if (entries.length === 0) return undefined;
-  const lines = entries.map(([key, message]) => `-${key}: ${message}\n`).join("");
-  return `Invalid values found in the 3MF:\n${lines}\nPlease correct them in the Param tabs`;
 }
 
 export function selectObject(id: number | null) {

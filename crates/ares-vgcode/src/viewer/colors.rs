@@ -86,7 +86,7 @@ impl Default for ColorRanges {
 }
 
 impl ColorRanges {
-    fn reset(&mut self) {
+    pub(super) fn reset(&mut self) {
         let [linear, log] = &mut self.layer_time;
         for range in [
             &mut self.width,

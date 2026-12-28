@@ -12,13 +12,19 @@ export async function applyPlateSpiralMode(plate: number, value: boolean | undef
   const { plater, currentPlate } = useApp.getState();
   if (!plater) return false;
   takeSnapshot("Spiral vase mode");
-  const layout = await plater.setPlateSpiralMode(plate, value);
-  if (!layout) {
-    await discardSnapshot();
-    return false;
+  try {
+    const layout = await plater.setPlateSpiralMode(plate, value);
+    if (useApp.getState().plater !== plater) return false;
+    if (!layout) {
+      await discardSnapshot();
+      return false;
+    }
+    applyLayout(layout, currentPlate);
+    return true;
+  } catch (error) {
+    if (useApp.getState().plater === plater) await discardSnapshot();
+    throw error;
   }
-  applyLayout(layout, currentPlate);
-  return true;
 }
 
 export function dismissSpiralVasePrompt() {

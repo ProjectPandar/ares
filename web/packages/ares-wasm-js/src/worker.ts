@@ -32,7 +32,7 @@ import type { WorkerRequest, WorkerResponse } from "./protocol.js";
 import type { SliceResult } from "./toolpaths.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
-import { errorMessage, failureOf } from "./workerErrors.js";
+import { errorMessage, failureOf, postResponse } from "./workerErrors.js";
 import { loadJsRunner } from "./workerJsRunner.js";
 import { paintedFacets } from "./workerPaint.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
@@ -368,7 +368,7 @@ let messageQueue = Promise.resolve();
 
 async function processMessage(request: WorkerRequest): Promise<void> {
   if (crash !== undefined) {
-    self.postMessage({ id: request.id, ok: false, error: crash } satisfies WorkerResponse);
+    postResponse(self, request.id, { id: request.id, ok: false, error: crash }, []);
     return;
   }
   let response: WorkerResponse;
@@ -387,7 +387,7 @@ async function processMessage(request: WorkerRequest): Promise<void> {
       ...(failure === undefined ? {} : { failure }),
     };
   }
-  self.postMessage(response, transfer);
+  postResponse(self, request.id, response, transfer);
 }
 
 self.onmessage = ({ data: request }: MessageEvent<WorkerRequest>) => {

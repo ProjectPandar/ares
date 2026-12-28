@@ -57,13 +57,11 @@ impl Project {
             displacement[1],
             displacement[2],
         ));
-        let volume = &mut self.objects[object].volumes[volume];
+        let object = &mut self.objects[object];
+        let volume = &mut object.volumes[volume];
         volume.transform = volume.transform.pretranslated(local);
-        volume.set_mesh_preparation(
-            Point3d::new(0.0, 0.0, 0.0),
-            volume.transform,
-            volume.id() as i32,
-        );
+        volume.reset_live_mesh_preparation();
+        object.import_instances = object.instances.clone();
         Ok(())
     }
 

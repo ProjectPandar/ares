@@ -28,6 +28,8 @@ mod release_settings;
 mod ripple_sin_determinism;
 #[path = "role_filament_usage.rs"]
 mod role_filament_usage;
+#[path = "scene_matrix_precision.rs"]
+mod scene_matrix_precision;
 #[path = "../../../tests/support/slice_project_plate_processed.rs"]
 pub(crate) mod slice_project_plate_processed_support;
 #[path = "viewer_250_exposure.rs"]

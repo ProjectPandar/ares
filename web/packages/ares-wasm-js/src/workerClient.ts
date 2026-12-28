@@ -53,6 +53,9 @@ export class WorkerClient {
     worker.onerror = (event) => {
       this.#failAll(event.message || "Ares worker failed", true);
     };
+    worker.onmessageerror = () => {
+      this.#failAll("Ares worker message could not be deserialized", true);
+    };
     this.#ready = this.send({
       kind: "init",
       wasmUrl: String(wasmUrl),

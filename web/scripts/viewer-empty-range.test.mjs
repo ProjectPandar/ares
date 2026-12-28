@@ -36,4 +36,31 @@ describe("empty toolpath texture packing", () => {
     });
     expect(colorsProbe(vertices, new Uint8Array(0))).toBe("0:811c9dc5");
   });
+
+  test("prepareViewerTextures rejects non-positive, fractional, or non-finite maxTextureSize without mutating state", () => {
+    prepareViewerTextures(256, { probes: true });
+    for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 1.5]) {
+      expect(() => prepareViewerTextures(bad, { probes: false })).toThrow(RangeError);
+    }
+    // Prior valid configuration (256, probes: true) remains intact after rejected calls.
+    const vertices = { count: 2 };
+    const values = new Float32Array(32);
+    values[16] = 10;
+    const arrays = {
+      values,
+      ids: new Uint32Array([0, 0, 1, 0]),
+      tags: new Uint8Array([0, 10, 0, 0, 0, 10, 0, 0]),
+      options: new Uint8Array([255, 255]),
+      colors: new Uint8Array([255, 0, 0, 0, 255, 0]),
+      heightsWidths: new Float32Array([0.2, 0.4, 0.2, 0.4]),
+      segmentPositions: new Float32Array([0, 0, 0.1, 10, 0, 0.1]),
+      segmentAngles: new Float32Array([0, 0]),
+    };
+    const textures = packTextures(vertices, arrays);
+    expect(textures).toBeDefined();
+    expect(textures.extent).toEqual([2, 1]);
+    expect(textures.positions.length).toBe(8);
+    expect(textures.segments).toEqual(new Uint32Array([0]));
+    expect(textures.probes).toBeDefined();
+  });
 });
