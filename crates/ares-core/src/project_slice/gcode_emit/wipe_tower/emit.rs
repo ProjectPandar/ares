@@ -289,6 +289,7 @@ pub(super) fn append(
             state,
             current_z,
             "Travel back up to the topmost object layer.",
+            true,
         );
     }
     if let Some(before) = position_before_toolchange.as_ref() {

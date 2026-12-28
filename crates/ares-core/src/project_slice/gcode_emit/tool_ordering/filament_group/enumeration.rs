@@ -276,10 +276,9 @@ pub(super) fn solve_multi_nozzle(context: &Context) -> Vec<usize> {
             .iter()
             .zip(context.capacity)
             .all(|(bits, limit)| bits.count_ones() as usize <= limit);
-        // ToolOrdering.cpp:1623 always selects BestCost. Its filament records
-        // set is_support but leave usage_type at ModelOnly (1593–1602;
-        // FilamentGroupUtils.hpp:34–42), so neither extra reward can apply.
-        let preference = placeable * 10000 + if size_ok { 5000 } else { 0 };
+        let preference = placeable * 10000
+            + if size_ok { 5000 } else { 0 }
+            + context.support_preference_reward(&map);
         let mut score = sequence::score_multi_nozzle(context, &map);
         // FilamentGroup.cpp:399–401 indexes by nozzle ID; the later swap uses heads.
         if context.master.is_some_and(|master| {
@@ -357,13 +356,13 @@ pub(super) fn solve(context: &Context) -> Vec<usize> {
         if !seen.insert(key) {
             continue;
         }
-        // BestCost, with source-default ModelOnly usage_type: support preference adds zero.
         let preference = placeable * 10000
             + if (0..2).all(|head| occupancy[head] <= context.capacity[head]) {
                 5000
             } else {
                 0
-            };
+            }
+            + context.support_preference_reward(&full);
         let mut score = sequence::score(context, &full);
         if context.master.is_some_and(|master| {
             occupancy
