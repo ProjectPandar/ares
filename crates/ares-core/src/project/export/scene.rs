@@ -139,7 +139,7 @@ pub(crate) fn write(
             &project.documents().model_metadata,
             Vec::new(),
             None,
-            auxiliary.to_vec(),
+            auxiliary,
             crate::project::layer_height_profiles::stored_members(project.objects())?,
             MeshResources::for_project(project, true),
             None,

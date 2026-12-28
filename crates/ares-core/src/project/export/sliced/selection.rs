@@ -364,7 +364,7 @@ impl CliSavedSlicedProject<'_> {
                 loaded_metadata,
                 Vec::new(),
                 Some(previews),
-                extras.auxiliary,
+                &extras.auxiliary,
                 stored_members,
                 None,
                 None,

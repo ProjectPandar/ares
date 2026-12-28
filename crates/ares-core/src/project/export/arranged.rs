@@ -225,7 +225,7 @@ pub fn export_arranged_sliced_3mf(
             loaded_metadata,
             Vec::new(),
             None,
-            Vec::new(),
+            &[],
             stored_members,
             None,
             None,
