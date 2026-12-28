@@ -157,9 +157,7 @@ pub(super) fn command() -> Command {
                 if keys.is_empty() {
                     ValueParser::new(parse_scalar_string_operand)
                 } else {
-                    ValueParser::new(move |operand: &str| {
-                        parse_enum_nullable_operand(operand, keys)
-                    })
+                    nullable_enum_parser(keys)
                 }
             }
             OptionValueKind::Enums => {
@@ -196,6 +194,10 @@ pub(super) fn command() -> Command {
 
 fn enum_keys(definition: &OptionDefinition, metadata: &OptionMetadata) -> &'static [&'static str] {
     definition.enum_type_keys.unwrap_or(metadata.enum_values)
+}
+
+fn nullable_enum_parser(keys: &'static [&'static str]) -> ValueParser {
+    ValueParser::new(move |operand: &str| parse_enum_nullable_operand(operand, keys))
 }
 
 pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
