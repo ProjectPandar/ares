@@ -136,3 +136,29 @@ fn single_filament_toolchange_precedes_filament_start() {
         .expect("filament start gcode");
     assert!(t0 < start);
 }
+
+#[test]
+fn lifted_travel_descends_after_xy_at_the_target() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::tempdir().unwrap();
+    let fixture_rel = "arachne-alternate-extra-wall/spiral-on.3mf";
+    let native = slice(runner.bin(), root.path(), fixture_rel, "lift-native");
+    let ares = slice(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        root.path(),
+        fixture_rel,
+        "lift-ares",
+    );
+    let without_estimate = |gcode: &str| {
+        normalize(gcode)
+            .lines()
+            .filter(|line| !line.starts_with("; estimated first layer printing time"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    assert_eq!(without_estimate(&ares), without_estimate(&native));
+    assert!(native.contains("G1 Z.6 F9000\nG1 X"));
+    assert!(native.contains("\nG1 Z.2\n"));
+}
