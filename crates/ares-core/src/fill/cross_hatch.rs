@@ -109,6 +109,7 @@ fn fill_component(
     clip.push(contour);
     clip.extend(holes);
     let mut polylines = intersection_open_polylines(&polylines, &clip)?;
+    polylines = crate::fill::join_close_ends::join_cut_outlines(polylines, params.multiline, scale);
     let minimum_length = (0.8 * params.spacing) / scale.factor();
     polylines.retain(|polyline| polyline.length() >= minimum_length);
     if polylines.is_empty() {

@@ -75,6 +75,11 @@ pub(super) fn append(
             .map_err(lightning_error)?;
             let lines = crate::geometry::intersection_open_polylines(&lines, &outline)
                 .map_err(lightning_error)?;
+            let lines = crate::fill::join_close_ends::join_cut_outlines(
+                lines,
+                fill.params.multiline,
+                scale,
+            );
             // `chain_or_connect_infill` (`FillBase.cpp:1822`) guards
             // `!infill_ordered.empty()` before `connect_infill` — an empty
             // clipped set skips connection entirely.

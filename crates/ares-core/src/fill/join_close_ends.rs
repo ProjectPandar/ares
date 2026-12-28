@@ -1,5 +1,5 @@
 //! FillBase.cpp:3001–3117 at beta 345efec64: sparse-fill endpoint joining.
-use crate::geometry::{Line, LineDistanceTree, Point, Polyline};
+use crate::geometry::{CoordinateScale, Line, LineDistanceTree, Point, Polyline};
 
 #[derive(Clone, Copy)]
 struct Gap {
@@ -302,4 +302,18 @@ fn intersects(a: Line, b: Line) -> bool {
     let (i, j) = (c(a.a).min(c(a.b)), c(a.a).max(c(a.b)));
     let (k, l) = (c(b.a).min(c(b.b)), c(b.a).max(c(b.b)));
     (k >= i && k <= j) || (i >= k && i <= l)
+}
+
+/// `FillBase.cpp:3155-3159`: rejoining a closed multiline outline cut by clipping.
+pub(crate) fn join_cut_outlines(
+    polylines: Vec<Polyline>,
+    multiline: i32,
+    scale: CoordinateScale,
+) -> Vec<Polyline> {
+    if multiline > 1 {
+        let epsilon = scale.scaled_delta(1e-4);
+        join_close_ends(polylines, epsilon, true, epsilon)
+    } else {
+        polylines
+    }
 }

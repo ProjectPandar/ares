@@ -163,6 +163,7 @@ fn fill_component(
     )?;
     let clip = expolygon_polygons(&rotated);
     let clipped = intersection_open_polylines(&polylines, &clip)?;
+    let clipped = crate::fill::join_close_ends::join_cut_outlines(clipped, params.multiline, scale);
     if clipped.is_empty() {
         return Ok(Vec::new());
     }

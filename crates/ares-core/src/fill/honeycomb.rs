@@ -243,6 +243,7 @@ pub(crate) fn fill_honeycomb(
     clip.push(contour.clone());
     clip.extend(holes.iter().cloned());
     let clipped = intersection_open_polylines(&all_polylines, &clip)?;
+    let clipped = crate::fill::join_close_ends::join_cut_outlines(clipped, params.multiline, scale);
     if clipped.is_empty() {
         return Ok(Vec::new());
     }
