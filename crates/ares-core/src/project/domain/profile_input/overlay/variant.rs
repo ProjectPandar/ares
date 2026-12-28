@@ -297,3 +297,14 @@ fn variant_strings(value: Option<&RawConfigValue>) -> Vec<String> {
         })
         .collect()
 }
+
+pub(super) fn try_default_value(key: &str) -> Option<RawConfigValue> {
+    let definition = crate::options::registry::option_definition(key)?;
+    let decoded =
+        crate::options::json_deserialize::decode(definition.kind, definition.default_wire_value)
+            .ok()?;
+    match decoded {
+        RawConfigValue::List(values) => values.into_iter().next(),
+        value => Some(value),
+    }
+}

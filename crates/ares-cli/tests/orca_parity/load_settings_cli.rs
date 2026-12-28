@@ -36,6 +36,8 @@ mod metadata_collision;
 mod metadata_key_case;
 #[path = "load_settings_cli/mixed_slot_flush.rs"]
 mod mixed_slot_flush;
+#[path = "load_settings_cli/non_variant_filament_set_at.rs"]
+mod non_variant_filament_set_at;
 #[path = "load_settings_cli/nullable_metadata.rs"]
 mod nullable_metadata;
 #[path = "load_settings_cli/numeric_prefix_c_locale.rs"]
