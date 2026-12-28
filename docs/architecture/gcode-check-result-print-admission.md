@@ -88,8 +88,8 @@ in the browser E2E suite):
 | Warning | Change | Expected |
 | --- | --- | --- |
 | ToolpathOutside | move object 1 to x=6,y=6 (skirt 1.4 mm outside, < 2 mm check tolerance) | slice completes, `errorCode == 0`, plate-boundary warning |
-| ToolHeightOutside | `printable_height=10`, `layer_height=0.3` (last layer 10.2) | slice completes, max-height warning |
-| FilamentUnPrintableOnFirstLayer | `cool_plate_temp_initial_layer=["0","60"]` | slice completes, filament 1 warning, Print plate disabled |
+| ToolHeightOutside | `printable_height=9.99995` (last layer 10.0, inside the validation tolerance 1e-4 but above the 1e-6 warning threshold) | slice completes, max-height warning |
+| FilamentUnPrintableOnFirstLayer | `cool_plate_temp_initial_layer=["0","60"]`, both objects on filament 1 | slice completes, filament 1 warning, Print plate disabled |
 
 The saved-project fixture (`tests/parity/cli-saved-unsliced-overrides/saved.3mf`)
 also triggers `ToolpathOutside` and bit 2 because its retained skirt extends
