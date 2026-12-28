@@ -102,11 +102,13 @@ fn closest_perimeter_index(
     let mut closest_perimeter = None;
     for _ in 0..point_count {
         let point = paths[path_index].polyline.points[point_index];
+        // `SeamPlacer.cpp:2356`: `unscaled<float>(closest_point.foot_pt)` (`Point.hpp:711-714`).
+        let scale_f32 = scale.factor() as f32;
         candidate_index = plan.point_tree.closest(
             &plan.positions,
             mesh::Vec3::new(
-                scale.unscale(point.x) as f32,
-                scale.unscale(point.y) as f32,
+                point.x as f32 * scale_f32,
+                point.y as f32 * scale_f32,
                 plan.z,
             ),
         );
