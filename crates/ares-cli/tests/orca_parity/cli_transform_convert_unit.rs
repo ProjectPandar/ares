@@ -57,13 +57,17 @@ fn stage_native_project(runner: &crate::runner::OrcaRunner, repo: &Path, name: &
 }
 
 pub(super) fn compare_cases(cases: &[Case]) {
-    compare_cases_with(cases, false);
+    compare_cases_with(cases, (false, false));
 }
 pub(super) fn compare_cases_ignoring_orientation_stdout(cases: &[Case]) {
-    compare_cases_with(cases, true);
+    compare_cases_with(cases, (true, false));
 }
 
-fn compare_cases_with(cases: &[Case], ignore_orientation_stdout: bool) {
+pub(super) fn compare_cases_ignoring_orientation_stdout_native_rerun(cases: &[Case]) {
+    compare_cases_with(cases, (true, true));
+}
+
+fn compare_cases_with(cases: &[Case], (ignore_orientation_stdout, native_rerun): (bool, bool)) {
     let Some(runner) = crate::runner::OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -104,9 +108,15 @@ fn compare_cases_with(cases: &[Case], ignore_orientation_stdout: bool) {
         args.extend(case.args.iter().cloned());
         args.extend(paths);
         let result = if ignore_orientation_stdout {
-            super::action_combinations::compare::compare_case_ignoring_orientation_stdout(
-                &runner, &root, &args,
-            )
+            if native_rerun {
+                super::action_combinations::compare::compare_case_ignoring_orientation_stdout_native_rerun(
+                    &runner, &root, &args,
+                )
+            } else {
+                super::action_combinations::compare::compare_case_ignoring_orientation_stdout(
+                    &runner, &root, &args,
+                )
+            }
         } else {
             super::action_combinations::compare::compare_case(&runner, &root, &args)
         };
