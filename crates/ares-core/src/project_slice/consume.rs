@@ -42,11 +42,30 @@ pub(super) fn consume_post_island_print_order(
     Ok(output)
 }
 
+pub(super) fn report_warnings<T>(
+    result: &Result<T, SliceError>,
+    warnings: &[crate::PrintWarning],
+    report: Option<&mut SlicedPlate>,
+) {
+    let reported = result.is_ok()
+        || matches!(
+            result.as_ref(),
+            Err(SliceError::Slicing {
+                export_started: true,
+                ..
+            } | SliceError::SlicingWarningsRejected)
+        );
+    if reported && let Some(report) = report {
+        report.warnings.clear();
+        report.warnings.extend_from_slice(warnings);
+    }
+}
+
 pub(super) fn emit_loaded(
     state: LoadedPlateState,
     generation: (GenerationMetadata, bool),
     (context, sink): (&mut crate::SlicerContext<'_>, &mut dyn crate::GCodeSink),
-    (mut sliced_plate, plate_custom_gcodes): (
+    (sliced_plate, plate_custom_gcodes): (
         Option<&mut SlicedPlate>,
         Option<&mut Vec<crate::gcode_processor::CustomGCodeItem>>,
     ),
@@ -57,9 +76,6 @@ pub(super) fn emit_loaded(
         *custom_gcodes = ordered.plate_custom_gcodes();
     }
     let mut warnings = Vec::new();
-    if let Some(sliced_plate) = sliced_plate.as_deref_mut() {
-        sliced_plate.warnings.clone_from(&warnings);
-    }
     let output = consume_post_island_print_order(
         ordered,
         generation,
@@ -67,9 +83,7 @@ pub(super) fn emit_loaded(
         &mut warnings,
         (archive, None),
     );
-    if let Some(sliced_plate) = sliced_plate {
-        sliced_plate.warnings.clone_from(&warnings);
-    }
+    report_warnings(&output, &warnings, sliced_plate);
     let mut output = output?;
     output.warnings = warnings;
     Ok(output)
