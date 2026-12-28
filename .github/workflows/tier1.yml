@@ -177,11 +177,12 @@ jobs:
       - uses: ./.github/actions/restore-generated-fixtures
       - run: cargo clippy --locked -p ares-cli -- -D warnings
 
-  # GitHub cancels a job that got no free Mac; ask once more. A failed check is not repeated.
+  # GitHub gives up on a job that got no free Mac (result "abandoned"); ask once more, for an Intel Mac, which GitHub
+  # keeps in a separate pool. A failed check is not repeated.
   rust-cli-macos-retry:
     needs: rust-cli-macos-check
-    if: "!cancelled() && needs.rust-cli-macos-check.result == 'cancelled'"
-    runs-on: macos-15
+    if: "!cancelled() && (needs.rust-cli-macos-check.result == 'cancelled' || needs.rust-cli-macos-check.result == 'abandoned')"
+    runs-on: macos-15-intel
     steps: *macos-steps
 
   rust-nonparity:
@@ -599,7 +600,7 @@ jobs:
           RES_CLIPPY: ${{ needs.rust-clippy.result }}
           RES_CLI_NONLINUX: ${{ needs.rust-cli-nonlinux-check.result }}
           RUN_CLI_MACOS: ${{ github.event_name == 'merge_group' && needs.merge-scope.outputs.run_cli_macos == 'true' }}
-          RES_CLI_MACOS: ${{ needs.rust-cli-macos-check.result == 'cancelled' && needs.rust-cli-macos-retry.result || needs.rust-cli-macos-check.result }}
+          RES_CLI_MACOS: ${{ needs.rust-cli-macos-retry.result != 'skipped' && needs.rust-cli-macos-retry.result || needs.rust-cli-macos-check.result }}
           RES_NONPARITY: ${{ needs.rust-nonparity.result }}
           RES_BUILD_PARITY: ${{ needs.build-parity.result }}
           RES_OFFICIAL: ${{ needs.parity-official.result }}
