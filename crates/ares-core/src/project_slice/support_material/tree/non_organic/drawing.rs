@@ -138,6 +138,9 @@ impl Drawing<'_> {
             .run(&mut output)
             .map_err(tree_error)?;
         }
+        for (index, layer) in output.iter_mut().enumerate() {
+            layer.layer_id = self.raft_layers + index;
+        }
         output.retain(|layer| {
             let remove = layer.height < 0.0001;
             !remove
