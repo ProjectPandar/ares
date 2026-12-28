@@ -130,18 +130,7 @@ pub(crate) fn load_many_with_presets(
                 .get(position)
                 .cloned()
                 .unwrap_or_else(|| (inputs[0].1.to_owned(), position as i32));
-            for (volume_index, volume) in object.volumes_mut().iter_mut().enumerate() {
-                let source = &mut volume.source_provenance;
-                if source.input_file.is_empty() {
-                    source.input_file = source_file.clone();
-                }
-                if source.object_index < 0 {
-                    source.object_index = source_object;
-                }
-                if source.volume_index < 0 {
-                    source.volume_index = volume_index as i32;
-                }
-            }
+            seed_trailing_object(object, (&source_file, source_object));
         }
     }
     let mut next_key = 0_i32;
@@ -199,4 +188,31 @@ fn remap_sharing_key(
     *next_key += 1;
     remap.insert(old_key, key);
     key
+}
+
+fn seed_trailing_object(
+    object: &mut crate::ProjectObject,
+    (source_file, source_object): (&str, i32),
+) {
+    for (volume_index, volume) in object.volumes_mut().iter_mut().enumerate() {
+        seed_trailing_source(volume, source_file, source_object, volume_index);
+    }
+}
+
+fn seed_trailing_source(
+    volume: &mut crate::ProjectVolume,
+    source_file: &str,
+    source_object: i32,
+    volume_index: usize,
+) {
+    let source = &mut volume.source_provenance;
+    if source.input_file.is_empty() {
+        source.input_file = source_file.to_owned();
+    }
+    if source.object_index < 0 {
+        source.object_index = source_object;
+    }
+    if source.volume_index < 0 {
+        source.volume_index = volume_index as i32;
+    }
 }

@@ -31,18 +31,16 @@ pub(crate) fn arranged_export_layout(
         for object in project.objects_mut() {
             for volume in object.volumes_mut() {
                 let source = &volume.source_provenance;
-                let key = *keys
-                    .entry((
+                let key = shared_key(
+                    &mut keys,
+                    &mut next_key,
+                    (
                         volume.source_model_path().to_owned(),
                         source.input_file.clone(),
                         source.object_index,
                         source.volume_index,
-                    ))
-                    .or_insert_with(|| {
-                        let key = next_key;
-                        next_key += 1;
-                        key
-                    });
+                    ),
+                );
                 volume.set_mesh_sharing_key(key);
             }
         }
@@ -50,7 +48,8 @@ pub(crate) fn arranged_export_layout(
     let plates = arranged_plate_instances(project);
     if saved_project {
         let mesh_resources = MeshResources::for_project(project, true);
-        let mut model = super::geometry::saved_model((project, project), filename, true, false)?;
+        let mut model =
+            super::geometry::saved_model((project, project), filename, true, false, true)?;
         // Multi-input CLI loading into a fresh Model drops the leading project's root metadata
         // and restored object backup IDs.
         model.metadata.clear();
@@ -347,4 +346,18 @@ fn plate_object_ids(
                 })
         })
         .collect()
+}
+
+fn shared_key(
+    keys: &mut std::collections::BTreeMap<(String, String, i32, i32), i32>,
+    next_key: &mut i32,
+    old_key: (String, String, i32, i32),
+) -> i32 {
+    if let Some(&key) = keys.get(&old_key) {
+        return key;
+    }
+    let key = *next_key;
+    *next_key += 1;
+    keys.insert(old_key, key);
+    key
 }

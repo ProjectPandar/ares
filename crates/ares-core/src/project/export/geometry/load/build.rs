@@ -318,7 +318,8 @@ pub(in crate::project::export) fn finish_plain_load(
     let fresh = fresh.unwrap_or_else(|| fresh_volumes(project.objects()));
     let writer_members = PlainWriterMembers::from_project(&project)?;
     if project.merged_saved_first {
-        let mut saved = super::super::saved_model((&project, &project), filename, false, true)?;
+        let mut saved =
+            super::super::saved_model((&project, &project), filename, false, true, true)?;
         for object in &mut saved.objects {
             object.backup_id = None;
         }

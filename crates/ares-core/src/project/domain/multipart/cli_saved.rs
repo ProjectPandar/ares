@@ -4,7 +4,10 @@ use super::{
     PlateMetadata, Project, ProjectInstance,
     cli_stl::{CliModel, cli_used_filaments},
 };
-use crate::project::{domain::object_id::ObjectIdCounter, model_settings::PlateSettings};
+use crate::project::{
+    domain::{ProjectObject, ProjectVolume, object_id::ObjectIdCounter},
+    model_settings::{ObjectSettings, PlateSettings},
+};
 
 /// Plate records from the last `.3mf` in a CLI positional list (`OrcaSlicer.cpp:1758`,
 /// `bbs_3mf.cpp:2415-2423`): every `.3mf` clears and overwrites `plate_data_src`, while
@@ -114,7 +117,6 @@ impl Project {
             project.import_skipped_ids.last().copied().unwrap_or(0) + import_extra_ids,
         );
         let mut new_identities = Vec::with_capacity(objects.len());
-        let mut mesh_object_index = 0_usize;
         let mut volume_id = 0;
         for (index, object) in objects.iter_mut().enumerate() {
             object.id = index as u32 + 1;
@@ -146,36 +148,13 @@ impl Project {
             new_identities.push(identities);
         }
         let saved_count = saved_object_ids.len();
-        for object in objects.iter_mut().skip(saved_count) {
-            let source_file = if object.source_model_path().is_empty() {
-                object.name().to_owned()
-            } else {
-                object.source_model_path().to_owned()
-            };
-            for (volume_index, volume) in object.volumes.iter_mut().enumerate() {
-                let source = &mut volume.source_provenance;
-                if source.input_file.is_empty() {
-                    source.input_file = source_file.clone();
-                    source.object_index = 0;
-                    source.volume_index = volume_index as i32;
-                }
-            }
-        }
+        seed_trailing_sources(&mut objects, saved_count);
         let mut next_mesh_key = 0_i32;
-        for group in std::iter::once(saved_mesh_keys).chain(trailing_mesh_keys) {
-            for keys in group {
-                let object = &mut objects[mesh_object_index];
-                mesh_object_index += 1;
-                let mut input_keys = BTreeMap::new();
-                for (volume, old_key) in object.volumes.iter_mut().zip(keys) {
-                    let key = *input_keys.entry(old_key).or_insert_with(|| {
-                        let key = next_mesh_key;
-                        next_mesh_key += 1;
-                        key
-                    });
-                    volume.set_mesh_sharing_key(key);
-                }
-            }
+        let key_groups = std::iter::once(saved_mesh_keys)
+            .chain(trailing_mesh_keys)
+            .flatten();
+        for (object, keys) in objects.iter_mut().zip(key_groups) {
+            remap_mesh_keys(object, keys, &mut next_mesh_key);
         }
         project.objects = objects;
         let old_to_new: BTreeMap<u32, usize> = saved_object_ids
@@ -195,15 +174,7 @@ impl Project {
             })
             .collect();
         for entry in &mut project.documents_mut().model_settings.objects {
-            let old_id = entry.id;
-            if let Some(&index) = old_to_new.get(&old_id) {
-                entry.id = index as u32 + 1;
-                for part in &mut entry.parts {
-                    if let Some(&id) = saved_parts.get(&(old_id, part.id)) {
-                        part.id = id;
-                    }
-                }
-            }
+            remap_settings_ids(entry, &old_to_new, &saved_parts);
         }
         let mut plates: Vec<Vec<[u32; 3]>> = saved_plates
             .iter()
@@ -234,5 +205,62 @@ impl Project {
         labels.finish_merged_loaded(count, Some(0));
         project.cli_loaded_object_id = labels.value();
         project
+    }
+}
+
+fn seed_trailing_sources(objects: &mut [ProjectObject], saved_count: usize) {
+    for object in objects.iter_mut().skip(saved_count) {
+        let source_file = if object.source_model_path().is_empty() {
+            object.name().to_owned()
+        } else {
+            object.source_model_path().to_owned()
+        };
+        for (volume_index, volume) in object.volumes.iter_mut().enumerate() {
+            seed_trailing_source(volume, &source_file, volume_index);
+        }
+    }
+}
+
+fn seed_trailing_source(volume: &mut ProjectVolume, source_file: &str, volume_index: usize) {
+    let source = &mut volume.source_provenance;
+    if source.input_file.is_empty() {
+        source.input_file = source_file.to_owned();
+        source.object_index = 0;
+        source.volume_index = volume_index as i32;
+    }
+}
+
+fn remap_mesh_keys(object: &mut ProjectObject, keys: Vec<i32>, next_key: &mut i32) {
+    let mut input_keys = BTreeMap::new();
+    for (volume, old_key) in object.volumes.iter_mut().zip(keys) {
+        let key = shared_key(&mut input_keys, next_key, old_key);
+        volume.set_mesh_sharing_key(key);
+    }
+}
+
+fn shared_key(keys: &mut BTreeMap<i32, i32>, next_key: &mut i32, old_key: i32) -> i32 {
+    if let Some(&key) = keys.get(&old_key) {
+        return key;
+    }
+    let key = *next_key;
+    *next_key += 1;
+    keys.insert(old_key, key);
+    key
+}
+
+fn remap_settings_ids(
+    entry: &mut ObjectSettings,
+    old_to_new: &BTreeMap<u32, usize>,
+    saved_parts: &BTreeMap<(u32, u32), u32>,
+) {
+    let old_id = entry.id;
+    let Some(&index) = old_to_new.get(&old_id) else {
+        return;
+    };
+    entry.id = index as u32 + 1;
+    for part in &mut entry.parts {
+        if let Some(&id) = saved_parts.get(&(old_id, part.id)) {
+            part.id = id;
+        }
     }
 }

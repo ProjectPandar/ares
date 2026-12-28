@@ -145,6 +145,7 @@ pub(in crate::project::export) fn from_saved_selection(
         source_filename,
         full_cli_slice,
         seed_unsliced_source_offsets,
+        false,
     )?;
     model.thumbnails = thumbnails;
     Ok((model, extras))
