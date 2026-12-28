@@ -21,7 +21,7 @@ pub(super) fn export(
         &mut SlicedPlate,
         &crate::progress_pipe::ProgressPipe,
     ),
-    report: &Path,
+    (report, warnings): (&Path, &mut crate::PositionalWarnings),
 ) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
     let project = match preloaded {
         Some(project) => project,
@@ -43,7 +43,7 @@ pub(super) fn export(
         report,
         args.project_actions.skip_modified_gcodes,
     )?;
-    crate::downward::reject_stl_targets(&args.project_actions, report)?;
+    crate::downward::reject_stl_targets(&args.project_actions, report, warnings)?;
     let count = model.objects().len() as u32;
     if let Some(selection) = args.selection
         && selection < 0

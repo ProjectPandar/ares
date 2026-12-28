@@ -6,16 +6,17 @@ use crate::{
 pub(super) fn write_success(
     args: &DirectSliceArgs,
     upward: &[String],
+    downward: &[String],
     warnings: &mut PositionalWarnings,
 ) {
     #[cfg(not(target_os = "linux"))]
-    let _ = (args, upward, warnings);
+    let _ = (args, upward, downward, warnings);
     #[cfg(target_os = "linux")]
-    crate::result_json::write_action_result(
+    crate::result_json::write_action_result_with_downward(
         &super::report_path(args),
         (0, "Success."),
         (0, args.strict_enabled()),
-        upward,
+        (upward, downward),
         &warnings.take(),
     );
 }

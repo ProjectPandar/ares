@@ -68,7 +68,9 @@ pub use load_settings::{
     ProjectPresetLookup, SanitizedPresetDocument, sanitize_preset_document,
     validate_stl_export_presets,
 };
-pub(crate) use load_settings::{project_for_3mf_export, project_for_3mf_export_with_plate};
+pub(crate) use load_settings::{
+    project_for_3mf_export, project_for_3mf_export_with_plate, resolve_cli_preset,
+};
 pub use project_refresh::{NativeRefreshFile, NativeRefreshPresets};
 
 pub(crate) fn without_utf8_bom(input: &[u8]) -> &[u8] {

@@ -41,7 +41,7 @@ pub(super) fn requested(args: &SliceArgs) -> bool {
 pub(super) fn load_admitted(
     args: &SliceArgs,
     input: &ares_core::CliPresetProject,
-    load_filaments: &[&str],
+    load_filaments: &[String],
     log: &mut DiagnosticLog,
 ) -> Result<Option<NativeRefreshPresets>, CliFailure> {
     if !requested(args) {
@@ -154,7 +154,7 @@ fn load(
         presets.machine = resource(inputs, &bbl, "machine_full", source.system_printer())?;
         presets.process = resource(inputs, &bbl, "process_full", source.system_process())?;
     } else {
-        for path in settings {
+        for path in &settings {
             let file = resolver.load_explicit_refresh(inputs, path)?;
             let supplied = file.kind();
             let (kind, name, target) = match supplied {
@@ -206,7 +206,7 @@ fn load(
     Ok(presets)
 }
 
-fn list(value: Option<&str>) -> Vec<&str> {
+fn list(value: Option<&str>) -> Vec<String> {
     value
         .filter(|value| !value.is_empty())
         .map(split_native_list)

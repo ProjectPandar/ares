@@ -18,6 +18,7 @@ pub(super) struct SliceOutputs<'a> {
     pub upward_report: &'a mut Vec<String>,
     pub pipe: &'a crate::progress_pipe::ProgressPipe,
     pub version_report: &'a Path,
+    pub warnings: &'a mut crate::PositionalWarnings,
 }
 
 pub(super) enum ModelOutput {
@@ -79,13 +80,14 @@ pub(super) fn export_sliced_models(
         upward_report,
         pipe: _,
         version_report: _,
+        warnings,
     } = outputs;
     let custom_gcodes = crate::custom_gcodes::read(
         slice_options.actions.load_custom_gcodes.as_deref(),
         slice_options.report,
         slice_options.actions.skip_modified_gcodes,
     )?;
-    crate::downward::reject_stl_targets(slice_options.actions, slice_options.report)?;
+    crate::downward::reject_stl_targets(slice_options.actions, slice_options.report, warnings)?;
     let log = std::cell::RefCell::new(diagnostics);
     let fallbacks = std::cell::RefCell::new(Vec::new());
     let log_slicedata = |event| fallbacks.borrow_mut().push(event);

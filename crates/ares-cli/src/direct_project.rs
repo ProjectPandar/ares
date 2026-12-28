@@ -68,8 +68,8 @@ pub(super) async fn run(
                 actions: &args.project_actions,
                 datadir: args.datadir.as_deref(),
                 time_limit: args.mstpp.last().copied().unwrap_or_default(),
-                load_settings: files.0.map(crate::preset_sources::borrow_preset_labels),
-                load_filaments: files.1.map(crate::preset_sources::borrow_preset_labels),
+                load_settings: files.0.map(<[String]>::to_vec),
+                load_filaments: files.1.map(<[String]>::to_vec),
                 project_preset_catalog: None,
                 resources_dir: None,
                 uptodate: args.uptodate && files.0.is_none() && files.1.is_none(),
@@ -155,7 +155,7 @@ pub(super) async fn run(
         selection - 1,
     )?;
     let presets = presets::load(&mut project, make_refresh(), files, &mut args.diagnostics)?;
-    let targets = presets.downward_targets(&project, (args, &output))?;
+    let targets = presets.downward_targets(&project, (args, &output), warnings)?;
     let plate = match project.validate_plate_selection(selection) {
         Ok(plate) => plate,
         Err(error) => {

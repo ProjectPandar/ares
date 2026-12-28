@@ -23,6 +23,7 @@ const RESERVED: [&str; 11] = [
 pub(super) enum ParsedPreset {
     Document(ProfileDocument, bool),
     UnsupportedFrom(Option<String>),
+    InvalidName,
 }
 
 /// The document and whether the file names its type.
@@ -59,10 +60,15 @@ pub(super) fn parse_fields(
         Some(_) => return Ok(ParsedPreset::UnsupportedFrom(None)),
         None => return Ok(ParsedPreset::UnsupportedFrom(Some(String::new()))),
     }
-    let typed = canonical.contains_key("type");
-    if !typed && allow_missing_name && !canonical.contains_key("name") {
-        canonical.insert("name".to_owned(), serde_json::Value::String(String::new()));
+    match canonical.get("name") {
+        Some(serde_json::Value::String(_)) => {}
+        Some(_) => return Ok(ParsedPreset::InvalidName),
+        None if allow_missing_name => {
+            canonical.insert("name".to_owned(), serde_json::Value::String(String::new()));
+        }
+        None => {}
     }
+    let typed = canonical.contains_key("type");
     let document =
         ProfileDocument::deserialize_sanitized(MapDeserializer::new(canonical.into_iter()))?;
     Ok(ParsedPreset::Document(document, typed))

@@ -120,6 +120,7 @@ pub(super) fn saved_conflict_reports(
     args: &mut DirectSliceArgs,
     admission: &crate::first_3mf::Admission,
     report: &Path,
+    warnings: &mut crate::PositionalWarnings,
 ) -> (Vec<String>, Vec<String>) {
     let Some(project) = admission.project() else {
         return (Vec::new(), Vec::new());
@@ -145,14 +146,19 @@ pub(super) fn saved_conflict_reports(
     let upward =
         crate::compatible_machine::export_upward(source, refresh.as_ref()).unwrap_or_default();
     let identity = project.saved_printer_identity();
-    let downward = crate::downward::load(&args.project_actions, report, (identity.as_ref(), None))
-        .ok()
-        .and_then(|targets| {
-            let selection = args.selection.unwrap_or(0);
-            project
-                .project()
-                .map(|p| p.check_downward(selection, &targets))
-        })
-        .unwrap_or_default();
+    let downward = crate::downward::load(
+        &args.project_actions,
+        report,
+        (identity.as_ref(), None),
+        warnings,
+    )
+    .ok()
+    .and_then(|targets| {
+        let selection = args.selection.unwrap_or(0);
+        project
+            .project()
+            .map(|p| p.check_downward(selection, &targets))
+    })
+    .unwrap_or_default();
     (upward, downward)
 }

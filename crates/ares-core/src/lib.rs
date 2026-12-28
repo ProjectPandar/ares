@@ -43,7 +43,9 @@ pub use step::{StepImportOptions, load_step_model, load_step_project, step_trian
 
 pub use geometry::{ConvexHull3d, convex_hull_3d};
 
-pub use downward::{DownwardMachine, compatible_downward_machines};
+pub use downward::{
+    DownwardMachine, DownwardMachineLoad, compatible_downward_machines, load_downward_machine,
+};
 pub use extrusion_entity::ExtrusionRole;
 pub(crate) use gcode_processor::LayerFilaments;
 pub use gcode_processor::{
@@ -105,9 +107,9 @@ pub use options::{
 };
 pub use options::{
     cli_scalar_uses_legacy, cxx_stof, decode_config_value, decode_config_value_by_key,
-    decode_float_or_percent_vector, decode_numeric_vector, encode_config_value,
-    encode_config_value_by_key, normalize_cli_scalar_operand, scalar_float_prefix,
-    scalar_int_prefix,
+    decode_float_or_percent_vector, decode_numeric_vector, decode_string_vector,
+    encode_config_value, encode_config_value_by_key, normalize_cli_scalar_operand,
+    scalar_float_prefix, scalar_int_prefix,
 };
 pub use plater::{
     ArrangeScope, ArrangeSettings, Clipboard, CoordinateType, CutConnectorEntry, CutDowel,

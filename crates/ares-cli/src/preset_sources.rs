@@ -152,7 +152,10 @@ pub(super) fn apply_default_filament(
 
 pub(crate) fn read_preset_list(value: Option<&str>) -> Result<Vec<ReadPresetFile>, CliFailure> {
     match value {
-        Some(list) => read_preset_files(&crate::split_native_list(list)),
+        Some(list) => {
+            let labels = crate::split_native_list(list);
+            read_preset_files(&labels)
+        }
         None => Ok(Vec::new()),
     }
 }

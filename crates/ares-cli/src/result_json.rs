@@ -283,6 +283,22 @@ pub(super) fn write_action_result(
     upward_machines: &[String],
     warnings: &[CliWarning],
 ) {
+    write_action_result_with_downward(
+        output,
+        (return_code, error_string),
+        (plate_index, strict_mode),
+        (upward_machines, &[]),
+        warnings,
+    );
+}
+
+pub(super) fn write_action_result_with_downward(
+    output: &Path,
+    (return_code, error_string): (i32, &str),
+    (plate_index, strict_mode): (u32, bool),
+    (upward_machines, downward_machines): (&[String], &[String]),
+    warnings: &[CliWarning],
+) {
     let _ = ResultJson {
         return_code,
         error_string,
@@ -292,7 +308,7 @@ pub(super) fn write_action_result(
         wall_loops: 0,
         sparse_infill_density: 0.0,
         upward_machines,
-        downward_machines: &[],
+        downward_machines,
         sliced_count: None,
         sliced_plates: &[],
         warnings,

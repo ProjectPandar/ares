@@ -6,7 +6,6 @@ use crate::{
     direct_stl::repetitions,
     preset_sources::{ExportPresets, as_load_settings_files, take_cli_config_overrides},
 };
-
 mod archive;
 mod assemble;
 mod errors;
@@ -18,7 +17,6 @@ mod preflight;
 mod route;
 mod saved;
 mod stl;
-
 use model::version_report;
 use options::{ExportReports, ExportSliceOptions, unsupported_option};
 use preflight::admitted_models;
@@ -186,7 +184,7 @@ pub(super) async fn run_direct(
             (bytes, &filename, admission.take()),
             presets,
             (&overrides, &mut sliced_plate, pipe),
-            &version_report,
+            (&version_report, warnings),
         )?
     } else if plain_multi_sliced || amf_sliced {
         models::run_models(models::ModelRun {
@@ -204,6 +202,7 @@ pub(super) async fn run_direct(
                 upward_report: &mut upward_report,
                 pipe,
                 version_report: &version_report,
+                warnings: &mut *warnings,
             },
         })?
     } else if stl {
@@ -259,6 +258,7 @@ pub(super) async fn run_direct(
                             allow_mix_temp: args.allow_mix_temp,
                         },
                         &mut args.diagnostics,
+                        &mut *warnings,
                     ),
                     ExportSliceOptions {
                         actions: &args.project_actions,
@@ -278,6 +278,18 @@ pub(super) async fn run_direct(
             Err(error) => Err(error),
         }
     } else if let Some(project) = unsliced_project {
+        let identity = admission
+            .project()
+            .and_then(|project| project.saved_printer_identity());
+        let targets = crate::downward::load(
+            &args.project_actions,
+            &version_report,
+            (identity.as_ref(), None),
+            warnings,
+        )?;
+        if let Some(saved) = admission.project().and_then(|project| project.project()) {
+            downward_report = saved.check_downward(args.selection.unwrap_or(0), &targets);
+        }
         let source = project
             .upward_source()
             .map_err(|error| failed(error.to_string()))?;
@@ -319,6 +331,7 @@ pub(super) async fn run_direct(
                     upward: &mut upward_report,
                     downward: &mut downward_report,
                     completed: &mut completed,
+                    warnings,
                 },
                 &overrides,
                 pipe,
