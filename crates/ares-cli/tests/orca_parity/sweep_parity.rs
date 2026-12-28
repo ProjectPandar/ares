@@ -17,6 +17,8 @@ use crate::{
 
 #[path = "sweep_parity/adaptive_pa_loop_tags.rs"]
 mod adaptive_pa_loop_tags;
+#[path = "sweep_parity/hilbert_scaled_bounds.rs"]
+mod hilbert_scaled_bounds;
 #[path = "sweep_parity/large_models.rs"]
 mod large_models;
 #[path = "sweep_parity/witness.rs"]
