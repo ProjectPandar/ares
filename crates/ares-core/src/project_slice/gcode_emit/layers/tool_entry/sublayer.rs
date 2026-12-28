@@ -22,6 +22,7 @@ use crate::{
 
 pub(super) struct Context<'a, 'b> {
     pub(super) sublayer: Sublayer,
+    pub(super) selects_tool: bool,
     pub(super) tool: usize,
     pub(super) body: &'a mut Option<OrderedExtrusionLayer>,
     pub(super) volume_passes: Option<&'a mut [tool_buckets::volume::Pass]>,
@@ -51,6 +52,7 @@ pub(super) fn emit(
 ) -> Result<(), SliceError> {
     let Context {
         sublayer,
+        selects_tool,
         tool,
         body,
         volume_passes,
@@ -76,7 +78,7 @@ pub(super) fn emit(
     state.mixed_sublayer = Some(sublayer);
     state.layer_z = sublayer.print_z;
     state.layer_change_travel_pending = true;
-    if !state.extruder_selected || state.extruders.active_id() != tool {
+    if selects_tool && (!state.extruder_selected || state.extruders.active_id() != tool) {
         tool_transition::set_extruder(
             output,
             state,

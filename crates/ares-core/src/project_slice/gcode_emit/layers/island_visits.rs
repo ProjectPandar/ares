@@ -24,15 +24,11 @@ impl InstanceTour {
         traversal: &PreparedPostClassicTraversal,
     ) {
         let mut entries = entries.collect::<Vec<_>>();
-        let print = &traversal.resolved.views.full.process.print;
-        // GCode.cpp:7317–7330,7849 walks the mixed slot's initial instance list.
-        if print.print_sequence == crate::ProcessPrintSequence::ByLayer
-            && print.print_order != crate::ProcessPrintOrder::AsObjectList
-        {
-            entries.sort_unstable_by_key(|entry| (entry.source.object_index, entry.instance.copy));
-        }
-        for mut entry in entries {
+        // GCode.cpp:7849 walks the mixed slot's initial instance list.
+        sort_instances(&mut entries, traversal);
+        for (index, mut entry) in entries.into_iter().enumerate() {
             entry.sublayer = Some(group.sublayer(entry.source.object_index, component));
+            entry.starts_sublayer = index == 0;
             let island_count = entry
                 .body
                 .as_ref()
@@ -58,19 +54,25 @@ impl InstanceTour {
     }
 }
 
+fn sort_instances(instances: &mut [Entry], traversal: &PreparedPostClassicTraversal) {
+    if super::instances::in_model_order(traversal) {
+        // `GCode.cpp:5641-5692` uses the initialized global model order,
+        // independently of the bucket's position key.
+        instances.sort_by_key(|entry| entry.instance.arrange_order);
+    } else {
+        // Native objects_by_extruder/layer index, then actual instance index.
+        instances.sort_by_key(|entry| (entry.source.object_index, entry.instance.copy));
+    }
+}
+
 pub(super) fn plan(
     mut instances: Vec<Entry>,
     traversal: &PreparedPostClassicTraversal,
-    copy_filter: Option<usize>,
 ) -> InstanceTour {
-    let print = &traversal.resolved.views.full.process.print;
+    sort_instances(&mut instances, traversal);
     // GCode.cpp:7268–7293 selects whole-instance visits by print order,
     // not by how the tool changes are purged.
-    if print.print_sequence == crate::ProcessPrintSequence::ByObject
-        || copy_filter.is_some()
-        || print.print_order == crate::ProcessPrintOrder::AsObjectList
-    {
-        instances = super::instances::order(instances, traversal);
+    if super::instances::in_model_order(traversal) {
         let visits = (0..instances.len())
             .map(|instance_idx| InstanceVisit {
                 instance_idx,
@@ -80,8 +82,6 @@ pub(super) fn plan(
             .collect();
         return InstanceTour { instances, visits };
     }
-    // Native objects_by_extruder/layer index, then actual instance index.
-    instances.sort_by_key(|entry| (entry.source.object_index, entry.instance.copy));
     let inputs = instances
         .iter()
         .map(|entry| InstanceInput {
@@ -97,7 +97,7 @@ pub(super) fn plan(
     let visits = visits::produce(
         &inputs,
         wipe_start(traversal),
-        print.print_order,
+        traversal.resolved.views.full.process.print.print_order,
         traversal.scale,
     );
     InstanceTour { instances, visits }

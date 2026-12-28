@@ -45,7 +45,7 @@ pub(super) fn hold_temperature(
             add_brim_area(&mut area, brim, &schedule.instances[index], traversal.scale)?;
         }
     }
-    if let Some(tower) = &schedule.tower {
+    if let Some(tower) = schedule.tower.as_ref().filter(|_| !schedule.by_object) {
         area += tower
             .bottom_polygon(settings, traversal.scale)
             .map_err(|error| {

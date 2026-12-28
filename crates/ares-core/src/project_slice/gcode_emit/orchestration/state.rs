@@ -162,9 +162,11 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
             schedule,
             brim,
         )?,
+        // GCode.cpp:4746: printing object by object ignores a planned tower.
         wipe_tower: schedule
             .tower
             .take()
+            .filter(|_| !schedule.by_object)
             .map(|data| {
                 let overlap =
                     super::tower::priming_overlaps(&data, traversal, prepared, schedule, skirt);

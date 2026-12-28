@@ -121,11 +121,6 @@ pub(super) fn append(
     // object extrudes around its own build-item placement
     // (`bbs_3mf.cpp:3554-3560`, `GCode.cpp:5380/5403/5437`
     // `set_origin(unscale(instance.shift))`).
-    // `GCode.cpp:3284`: the sequential by-object pass, only without a
-    // wipe tower.
-    let by_object = traversal.resolved.views.full.process.print.print_sequence
-        == crate::ProcessPrintSequence::ByObject
-        && schedule.tower.is_none();
     let Schedule {
         merged,
         print_position,
@@ -136,9 +131,14 @@ pub(super) fn append(
         mut skirt_schedule,
         tool_ordering,
         scoped_orderings,
+        export_ordering,
+        by_object,
         layer_count,
         ..
     } = schedule;
+    let export_ordering = export_ordering.resolve(&tool_ordering, &scoped_orderings);
+    // `GCode.cpp:487`: ooze prevention looks up the last use in the print's own ordering.
+    let print_ordering = &tool_ordering;
     if !by_object {
         state.current_object = None;
         state.printed_objects.clear();
@@ -162,7 +162,7 @@ pub(super) fn append(
     // `ToolOrdering::cal_most_used_extruder` (`ToolOrdering.cpp:955-981`) —
     // consumed by the toolchange-boundary timelapse insert gate
     // (`GCode.cpp:5292-5297`).
-    state.most_used_extruder = tool_ordering.most_used_extruder(traversal);
+    state.most_used_extruder = export_ordering.most_used_extruder(traversal);
     // `GCode.cpp:3284-3297`: by object, every object drives the layer
     // machinery with its own `ToolOrdering(object, final_extruder_id)`
     // (`ToolOrdering.cpp:396-436`), seeded with the previous object's
@@ -242,7 +242,7 @@ pub(super) fn append(
             copy: 0,
             copy_filter: None,
             merged: &merged,
-            tool_ordering: &tool_ordering,
+            tool_ordering: export_ordering,
         }]
     };
 
@@ -285,7 +285,7 @@ pub(super) fn append(
         });
     }
     sink.send(Stage1Msg::EndFanWindow);
-    if let Some((tool_ordering, entry, slices, spacing)) = final_chunk {
+    if let Some((entry, slices, spacing)) = final_chunk {
         let mut finalize_buf = Vec::new();
         tower::emit(
             &mut finalize_buf,
@@ -294,7 +294,7 @@ pub(super) fn append(
             tower::Input {
                 context: super::timelapse::Context {
                     traversal,
-                    tool_ordering,
+                    tool_ordering: print_ordering,
                     metadata,
                     first_layer_bounds,
                     layer: super::timelapse::TimelapseLayer {

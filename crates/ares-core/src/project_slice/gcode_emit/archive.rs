@@ -179,11 +179,7 @@ pub(super) fn facts(
             (raw, Some(model))
         }
     };
-    // GCode.cpp:3284: the sequential by-object pass, only without a
-    // wipe tower (mirrors the emission drive in layers.rs).
-    let by_object = sequential && schedule.tower.is_none();
-    let (layer_filaments, filament_sequence) =
-        super::layer_filaments::layer_filaments(schedule, by_object);
+    let (layer_filaments, filament_sequence) = super::layer_filaments::layer_filaments(schedule);
     // PrintApply.cpp:1389-1392,2273: the plate record is support-used when
     // the full config or any object config enables support.
     let support_used = settings.process.object.enable_support.0
@@ -201,7 +197,7 @@ pub(super) fn facts(
         .layered_group
         .as_ref()
         .filter(|group| group.is_dynamic());
-    let last_layer_id = if by_object {
+    let last_layer_id = if schedule.by_object {
         schedule.object_layer_counts().iter().sum::<usize>()
     } else {
         schedule.layer_count()

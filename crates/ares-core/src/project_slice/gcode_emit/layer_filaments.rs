@@ -44,12 +44,12 @@ fn visit(
 /// upstream map (`bbs_3mf.cpp:8967-8989`). By-object plates
 /// concatenate the scoped orderings once per printed instance
 /// (`GCode.cpp:4723-4726`), skipping objects that yield no first
-/// extruder; by-layer plates read the single ordering.
-pub(super) fn layer_filaments(schedule: &Schedule, by_object: bool) -> (LayerFilaments, Vec<u32>) {
+/// extruder; the by-layer pass reads the ordering in scope.
+pub(super) fn layer_filaments(schedule: &Schedule) -> (LayerFilaments, Vec<u32>) {
     let mut sequence = Vec::new();
     let mut map: GccHashMap<Vec<u32>, Vec<(u32, u32)>> = GccHashMap::default();
     let mut index = 0u32;
-    if by_object {
+    if schedule.by_object {
         for (copies, ordering) in schedule.instances.iter().zip(&schedule.scoped_orderings) {
             if ordering.first_extruder.is_none() {
                 continue;
@@ -59,7 +59,12 @@ pub(super) fn layer_filaments(schedule: &Schedule, by_object: bool) -> (LayerFil
             }
         }
     } else {
-        visit(&mut map, &mut index, &schedule.tool_ordering, &mut sequence);
+        visit(
+            &mut map,
+            &mut index,
+            schedule.export_ordering(),
+            &mut sequence,
+        );
     }
     let ranges = map
         .iter()

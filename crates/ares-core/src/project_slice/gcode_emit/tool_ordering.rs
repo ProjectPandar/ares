@@ -20,8 +20,8 @@ mod sequential;
 mod statistics;
 mod tower_support;
 
-pub(super) use sequential::build as build_sequential;
 pub(in crate::project_slice::gcode_emit) use sequential::listing;
+pub(super) use sequential::{ExportOrdering, build as build_sequential};
 
 mod nozzle_group;
 pub(super) use nozzle_group::{NozzleGroup, nozzle_count, nozzle_volume_types_by_nozzle_id};
