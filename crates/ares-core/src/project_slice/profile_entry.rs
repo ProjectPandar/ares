@@ -150,8 +150,7 @@ pub(super) fn load_with_profile_preparation(
     );
     let plain_input =
         plain_load || matches!(project.input, super::ProjectInput::SavedCliBytes { .. });
-    let ground_cli_load = (plain_input && !loaded.documents().bbl_family_3mf)
-        || (plain_load && loaded.plates().is_empty());
+    let ground_cli_load = plain_input && !loaded.documents().bbl_family_3mf;
     if ground_cli_load {
         loaded.ensure_import_objects_on_bed();
     }
