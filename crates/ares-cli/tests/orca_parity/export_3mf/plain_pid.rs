@@ -29,10 +29,10 @@ fn cube_mesh() -> String {
     mesh
 }
 
-fn pid_input() -> Vec<u8> {
+fn pid_input(prefix: &str) -> Vec<u8> {
     let mesh = cube_mesh();
     let model = format!(
-        r##"<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:m="http://schemas.microsoft.com/3dmanufacturing/material/2015/02"><resources><m:colorgroup id="1"><m:color color="#FF0000"/></m:colorgroup><m:colorgroup id="2"><m:color color="#0000FF"/></m:colorgroup><object id="1" name="alpha" pid="1">{mesh}</object><object id="2" name="beta" pid="2">{mesh}</object></resources><build><item objectid="1"/><item objectid="2"/></build></model>"##
+        r##"<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:m="http://schemas.microsoft.com/3dmanufacturing/material/2015/02"><resources><{prefix}colorgroup id="1"><{prefix}color color="#FF0000"/></{prefix}colorgroup><{prefix}colorgroup id="2"><{prefix}color color="#0000FF"/></{prefix}colorgroup><object id="1" name="alpha" pid="1">{mesh}</object><object id="2" name="beta" pid="2">{mesh}</object></resources><build><item objectid="1"/><item objectid="2"/></build></model>"##
     );
     geometry_3mf(&model)
 }
@@ -57,15 +57,25 @@ fn sorted_object_block(mut members: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<
 
 #[test]
 fn unsliced_plain_pid_colorgroups_matches_native() {
+    check_pid("prefixed", pid_input("m:"));
+}
+
+#[test]
+fn unprefixed_plain_colorgroup_is_ignored_like_native() {
+    check_pid("unprefixed", pid_input(""));
+}
+
+fn check_pid(label: &str, input: Vec<u8>) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
-    let dir = runner.work_dir();
-    fs::write(dir.join("model.3mf"), pid_input()).unwrap();
+    let dir = runner.work_dir().join(format!("plain-pid-{label}"));
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("model.3mf"), input).unwrap();
     let path = dir.join("export.3mf");
     let invoke = |bin: &Path| {
         Command::new(bin)
-            .current_dir(dir)
+            .current_dir(&dir)
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
             .args(["--export-3mf", "export.3mf", "model.3mf"])
