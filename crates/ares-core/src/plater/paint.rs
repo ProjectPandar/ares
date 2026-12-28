@@ -14,6 +14,28 @@ pub enum PaintTool {
     Triangle,
     /// `ToolType::BUCKET_FILL`: the connected triangles of the start state within the smart fill angle.
     Fill,
+    /// `ToolType::BRUSH` with `CursorType::CIRCLE`.
+    Circle,
+    /// `ToolType::BRUSH` with `CursorType::SPHERE`.
+    Sphere,
+    /// `ToolType::SMART_FILL`: state-independent angle-connected faces.
+    SmartFill,
+}
+
+/// One brush press from the viewport (`GLGizmoPainterBase::gizmo_event`).
+#[derive(Clone, Copy, Debug)]
+pub struct PaintBrushPress {
+    pub instance: usize,
+    pub triangle: usize,
+    pub hit: [f32; 3],
+    pub previous: Option<(usize, [f32; 3])>,
+    pub camera: [f32; 3],
+    pub tool: PaintTool,
+    pub radius: f32,
+    pub smart_fill_angle: f32,
+    pub overhang_threshold_deg: Option<f32>,
+    pub up_direction: Option<[f32; 3]>,
+    pub state: u8,
 }
 
 /// A model part's painted leaves by state (`TriangleSelector::get_facets`, `TriangleSelector.cpp:1514-1538`).
@@ -54,6 +76,27 @@ impl PlaterSession {
     pub fn erase_paint(&mut self, object: u32, channel: PaintChannel) {
         self.project
             .erase_paint(object, channel, &mut self.paint_edits);
+    }
+
+    /// A Circle/Sphere/SmartFill press on model part `volume` of `object` in the active `instance`.
+    pub fn paint_brush_facets(
+        &mut self,
+        (object, volume): (u32, u32),
+        channel: PaintChannel,
+        press: PaintBrushPress,
+    ) -> Result<(), SliceError> {
+        if press.state > channel.max_state() {
+            return Err(SliceError::InvalidInput(
+                "Paint state is out of range".into(),
+            ));
+        }
+        if press.radius <= 0.0 {
+            return Err(SliceError::InvalidInput(
+                "Brush radius must be positive".into(),
+            ));
+        }
+        self.project
+            .paint_brush_facets((object, volume), channel, press, &mut self.paint_edits)
     }
 
     /// The painted leaves of volume `volume` of `object` on `channel`, none for an empty painting, which draws

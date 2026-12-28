@@ -22,6 +22,7 @@ import { ViewCube } from "./ViewCube";
 import type { Viewport } from "./Viewport";
 import { useBrimEarsTool } from "./brimEars/useBrimEarsTool";
 import { useColorPainting } from "./useColorPainting";
+import { useSupportPainting } from "./useSupportPainting";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
 
@@ -62,6 +63,7 @@ const GIZMO_KEYS: Record<string, GizmoMode> = {
   f: "flatten",
   c: "cut",
   e: "brimEars",
+  l: "supportPainting",
 };
 
 export function ViewportView({
@@ -223,6 +225,7 @@ export function ViewportView({
   useEffect(() => viewport?.setColors(themeColors()), [viewport, theme]);
   useColorPainting(viewport, scene);
   useBrimEarsTool(viewport, editable && gizmo === "brimEars", selected, selectedInstance, resetGizmo);
+  useSupportPainting(viewport, scene);
 
   // The Preview canvas draws the current plate only (GLCanvas3D::_render: `only_current` off the View3D canvas).
   const drawn = useMemo(
