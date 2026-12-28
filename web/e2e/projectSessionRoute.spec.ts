@@ -219,14 +219,12 @@ test("a single-nozzle skirt just past the bed warns without failing the slice", 
   await expect(page.getByTestId("slice-check-notice")).toContainText("A G-code path goes beyond plate boundaries.");
 });
 
-test("layer rounding past the max print height shows the original height warning", async ({ page }, info) => {
+test("a last layer just past the max print height shows the original height warning", async ({ page }, info) => {
   const directory = `${info.outputPath("")}/`;
   mkdirSync(directory, { recursive: true });
   const fixture = classFixture(directory, "over-height", (config) => {
-    config.printable_height = "10";
-    config.layer_height = "0.3";
+    config.printable_height = "9.99995";
     const columns = config.different_settings_to_system as string[];
-    columns[0] = "layer_height";
     columns[3] = "printable_height";
   });
   await installVendor(page, "All Creality models");
@@ -244,10 +242,15 @@ test("layer rounding past the max print height shows the original height warning
 test("a first-layer filament without bed temperature warns and disables printing", async ({ page }, info) => {
   const directory = `${info.outputPath("")}/`;
   mkdirSync(directory, { recursive: true });
-  const fixture = classFixture(directory, "unprintable-first-layer", (config) => {
+  const fixture = classFixture(directory, "unprintable-first-layer", (config, entries) => {
     config.cool_plate_temp_initial_layer = ["0", "60"];
     const columns = config.different_settings_to_system as string[];
     columns[1] = "cool_plate_temp_initial_layer";
+    columns[2] = "cool_plate_temp_initial_layer";
+    const modelSettings = strFromU8(entries["Metadata/model_settings.config"]);
+    entries["Metadata/model_settings.config"] = strToU8(
+      modelSettings.replace('<metadata key="extruder" value="2"/>', '<metadata key="extruder" value="1"/>'),
+    );
   });
   await installVendor(page, "All Creality models");
   await page.getByTestId("import-input").setInputFiles(fixture);
