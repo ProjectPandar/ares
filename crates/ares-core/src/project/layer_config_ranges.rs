@@ -218,10 +218,15 @@ pub(crate) fn read_substitutions(
         else {
             continue;
         };
-        if !ordinals.insert(ordinal) {
-            return Err(invalid(format!("duplicate object ordinal {ordinal}")));
+        // `bbs_3mf.cpp:3075-3105`: skip duplicate ordinals already populated
+        // and only record an ordinal once it yields at least one range.
+        if ordinals.contains(&ordinal) {
+            continue;
         }
-        parse_ranges(object.ranges, substitutions)?;
+        let ranges = parse_ranges(object.ranges, substitutions)?;
+        if !ranges.is_empty() {
+            ordinals.insert(ordinal);
+        }
     }
     Ok(())
 }
@@ -266,15 +271,20 @@ fn associate(
             continue;
         };
         let ordinal = ordinal as usize;
-        if !ordinals.insert(ordinal) {
-            return Err(invalid(format!("duplicate object ordinal {ordinal}")));
+        // `bbs_3mf.cpp:3075-3105`: duplicate ordinals already populated in
+        // `m_layer_config_ranges` skip range parsing; empty blocks do not insert.
+        if ordinals.contains(&ordinal) {
+            continue;
         }
 
         // `bbs_3mf.cpp:2235-2238,3053-3108`: decode every positive ordinal's
         // ranges (recording substitutions) and ignore ordinals past objects.len().
         let ranges = parse_ranges(object.ranges, substitutions)?;
-        if !ranges.is_empty() && ordinal <= objects.len() {
-            objects[ordinal - 1].set_layer_config_ranges(ranges);
+        if !ranges.is_empty() {
+            ordinals.insert(ordinal);
+            if ordinal <= objects.len() {
+                objects[ordinal - 1].set_layer_config_ranges(ranges);
+            }
         }
     }
     Ok(())

@@ -128,6 +128,32 @@ impl Project {
         self.curr_plate_index as usize
     }
 
+    /// `bbs_3mf.cpp:2433,4635`, `PartPlate.cpp:4353,8553`: active plate name
+    /// from `plater_name` metadata matched by 1-based `plater_id` (falling back
+    /// to `current_plate_index()`).
+    pub(crate) fn current_plate_name(&self) -> &str {
+        let index = self.current_plate_index();
+        let target_id = (index + 1).to_string();
+        let plates = &self.documents.model_settings.plates;
+        let plate = plates
+            .iter()
+            .rfind(|plate| {
+                plate
+                    .metadata
+                    .iter()
+                    .any(|item| item.key == "plater_id" && item.value == target_id)
+            })
+            .or_else(|| plates.get(index));
+        plate
+            .and_then(|plate| {
+                plate
+                    .metadata
+                    .iter()
+                    .rfind(|item| item.key == "plater_name")
+            })
+            .map_or("", |item| item.value.as_str())
+    }
+
     /// Check for an empty model at import, before processing the saved settings.
     /// Only an existing positive selection limits the objects assembled by the
     /// importer (bbs_3mf.cpp:2203–2222,2503–2516).

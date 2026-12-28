@@ -28,6 +28,9 @@ pub(in crate::project::export) fn write_embedded(
     } else {
         saved_count
     };
+    if uptodate {
+        raw.resize_refreshed_self_index(count);
+    }
     let (mut materialized, typed) = crate::project::load::materialize_embedded(raw, overrides)?;
     // OrcaSlicer.cpp:4276–4284 validates before every export action.
     typed.validate_loaded_config(&materialized, true)?;
@@ -58,9 +61,6 @@ pub(in crate::project::export) fn write_embedded(
         .unwrap_or(1);
     resize_flush_vectors(&mut materialized, project_filament_count, extruder_count);
     complete_preset_groups(&mut materialized, count);
-    if uptodate {
-        materialized.resize_refreshed_self_index(count);
-    }
     complete_print_compatible_printers(&mut materialized, &typed);
     if bbl_family {
         crate::project::load::initialize_bbl_family_defaults(&mut materialized);
