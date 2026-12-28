@@ -38,7 +38,7 @@ impl InstalledSupportLayer {
             interface_id: 0,
             print_z,
             height,
-            slice_z: -1.0,
+            slice_z: print_z - 0.5 * height,
             slices: Vec::new(),
             support_islands: Vec::new(),
             tree_base_areas: None,

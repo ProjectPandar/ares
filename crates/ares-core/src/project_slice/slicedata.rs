@@ -11,7 +11,7 @@ mod read;
 mod to_chars;
 mod write;
 
-pub(in crate::project_slice) use capture::capture;
+pub(in crate::project_slice) use capture::capture_parts;
 pub use error::{SliceDataError, SliceDataFormat};
 pub use model::{SliceDataLoad, SliceDataObject};
 pub use write::export_slicedata;
@@ -32,20 +32,6 @@ impl super::source::SlicedPlate {
     pub(crate) fn set_slicedata(&mut self, objects: Vec<SliceDataObject>) {
         self.slicedata = objects;
     }
-}
-
-pub(in crate::project_slice) fn snapshot(
-    ordered: &crate::project_slice::island_print_order::PreparedPostIslandPrintOrder,
-    target: &mut Option<&mut crate::project_slice::source::SlicedPlate>,
-    context: &crate::SlicerContext<'_>,
-) -> Result<(), crate::SliceError> {
-    if context.capture_slicedata
-        && let Some(sliced_plate) = target.as_deref_mut()
-    {
-        let objects = capture(ordered)?;
-        sliced_plate.set_slicedata(objects);
-    }
-    Ok(())
 }
 
 pub(in crate::project_slice) fn encode_object(

@@ -1,7 +1,7 @@
 mod convert;
 mod entities;
 
-use crate::{SliceError, project_slice::island_print_order::PreparedPostIslandPrintOrder};
+use crate::SliceError;
 
 use super::{
     config_hash::region_config_hash,
@@ -13,19 +13,19 @@ use super::{
 use convert::{expolygon, expolygon_bbox, expolygons_bbox, support_fills, surface};
 use entities::collect as collect_entities;
 
-pub(in crate::project_slice) fn capture(
-    ordered: &PreparedPostIslandPrintOrder,
+pub(in crate::project_slice) fn capture_parts(
+    predecessor: &crate::project_slice::extrusion_islands::PreparedPostExtrusionIslands,
+    layer_objects: &[Vec<crate::project_slice::island_print_order::OrderedExtrusionLayer>],
+    support_layers: &[Vec<crate::project_slice::support_material::InstalledSupportLayer>],
 ) -> Result<Vec<SliceDataObject>, SliceError> {
-    let traversal = &ordered
-        .predecessor
+    let traversal = &predecessor
         .predecessor
         .predecessor
         .predecessor
         .predecessor
         .predecessor
         .predecessor;
-    let horizontal = &ordered
-        .predecessor
+    let horizontal = &predecessor
         .predecessor
         .predecessor
         .predecessor
@@ -35,7 +35,7 @@ pub(in crate::project_slice) fn capture(
     let layout = crate::project_slice::shared::SharedLayout::new(&traversal.resolved.objects, true);
     let skips_shared =
         |index: usize| traversal.objects.len() == layout.full_len() && !layout.keeps_full(index);
-    let mut support_layers = ordered.support_layers.clone();
+    let mut support_layers = support_layers.to_vec();
     crate::project_slice::path_simplification::simplify_support_layers(
         &mut support_layers,
         traversal.scale,
@@ -73,8 +73,7 @@ pub(in crate::project_slice) fn capture(
         let layer_count = plan.layers.len();
         let mut layers = Vec::with_capacity(layer_count);
         for (layer_index, layer) in plan.layers.iter().enumerate() {
-            let layer_entities = ordered
-                .objects
+            let layer_entities = layer_objects
                 .get(object_index)
                 .and_then(|layers| layers.get(layer_index));
             let region_entities = collect_entities(layer_entities, regions.len());

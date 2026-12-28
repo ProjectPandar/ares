@@ -16,6 +16,7 @@ pub(in crate::project_slice) fn emit_to_sink(
     (context, sink): (&mut crate::SlicerContext, &mut dyn GCodeSink),
     warnings: &mut Vec<crate::PrintWarning>,
     archive: Option<ArchiveSource>,
+    sliced_plate: Option<&mut crate::project_slice::SlicedPlate>,
 ) -> Result<StreamedGCode, SliceError> {
     let record_moves = record_moves || context.export_statistics;
     let traversal = &prepared
@@ -36,7 +37,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         context.set_status(71, format_args!("Detect overhangs for auto-lift"), 0);
     }
     context.set_status(70, format_args!("Generating skirt & brim"), 0);
-    let mut schedule = layers::build_schedule(prepared, instances, context)?;
+    let mut schedule = layers::build_schedule(prepared, instances, context, sliced_plate)?;
     warnings.append(&mut schedule.warnings);
     prepared
         .predecessor

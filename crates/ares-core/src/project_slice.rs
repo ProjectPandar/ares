@@ -304,7 +304,6 @@ fn slice_plate_to_sink(
     context.check_canceled()?;
     shared::expand_island_order(&mut ordered, context.reuses_shared_clone_geometry());
     curl_estimation::observe(&ordered, context)?;
-    slicedata::snapshot(&ordered, &mut sliced_plate, context)?;
     if let Some(custom_gcodes) = plate_custom_gcodes {
         *custom_gcodes = ordered.plate_custom_gcodes();
     }
@@ -314,6 +313,7 @@ fn slice_plate_to_sink(
         (context, sink),
         &mut warnings,
         archive,
+        sliced_plate.as_deref_mut(),
     );
     if let Some(sliced_plate) = sliced_plate {
         sliced_plate.warnings.clone_from(&warnings);
