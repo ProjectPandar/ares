@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{CompatibilityDiagnostic, ORCA_FILAMENT_LIBRARY};
+use super::{CompatibilityDiagnostic, ORCA_FILAMENT_LIBRARY, invalid};
 use crate::SliceError;
 use crate::profiles::catalog::Catalog;
 use crate::profiles::fragment::ProfileKind;
@@ -172,20 +172,23 @@ pub(in crate::profiles) fn metadata_patch(
             RawConfigValue::Text(instantiation.clone()),
         );
     }
-    parse_values(RawConfigValue::Object(map))
+    parse_values(RawConfigValue::Object(map)).map_err(|error| {
+        invalid(format!(
+            "profile '{}' metadata is invalid: {error}",
+            document.name
+        ))
+    })
 }
 /// `Preset.cpp:3705-3736`: Orca Filament Library presets with an empty
 /// `compatible_printers` list are excluded from the printers claimed by a
 /// same-alias preset in a concrete vendor.
-pub(super) fn library_exclusions(
-    catalog: &Catalog,
-) -> Result<&BTreeMap<usize, BTreeSet<String>>, SliceError> {
+pub(super) fn library_exclusions(catalog: &Catalog) -> &BTreeMap<usize, BTreeSet<String>> {
     catalog.cached_library_exclusions()
 }
 
 pub(in crate::profiles) fn library_exclusions_uncached(
     catalog: &Catalog,
-) -> Result<BTreeMap<usize, BTreeSet<String>>, SliceError> {
+) -> BTreeMap<usize, BTreeSet<String>> {
     let mut by_alias: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for position in catalog.selectable_positions(ProfileKind::Filament) {
         let Ok(candidate) = Candidate::load(catalog, position) else {
@@ -229,7 +232,7 @@ pub(in crate::profiles) fn library_exclusions_uncached(
             }
         }
     }
-    Ok(excluded)
+    excluded
 }
 
 /// `Preset.cpp:809-840` `is_compatible_with_printer`.
@@ -332,13 +335,6 @@ const fn kind_name(kind: ProfileKind) -> &'static str {
 
 /// The active preset's merged fields as an expression `Config`.
 pub(super) fn expression_config(catalog: &Catalog, position: usize) -> Result<Config, SliceError> {
-    expression_config_uncached(catalog, position)
-}
-
-pub(in crate::profiles) fn expression_config_uncached(
-    catalog: &Catalog,
-    position: usize,
-) -> Result<Config, SliceError> {
     let mut config = Config::default();
     for member in catalog.chain_positions(position)? {
         let document = catalog.document(member);

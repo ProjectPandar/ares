@@ -45,13 +45,22 @@ export function installGuideCatalog(vendors: readonly string[], catalog: PresetC
   guideCatalog = { vendors: vendors.join("\0"), catalog };
 }
 
+export function discardGuideCatalog() {
+  if (!guideCatalog) return;
+  const { catalog } = guideCatalog;
+  guideCatalog = null;
+  void catalog.free();
+}
+
 function takeGuideCatalog(vendors: readonly string[]): PresetCatalog | undefined {
-  if (guideCatalog?.vendors === vendors.join("\0")) {
-    const catalog = guideCatalog.catalog;
-    guideCatalog = null;
-    return catalog;
+  if (!guideCatalog) return undefined;
+  if (guideCatalog.vendors !== vendors.join("\0")) {
+    discardGuideCatalog();
+    return undefined;
   }
-  return undefined;
+  const catalog = guideCatalog.catalog;
+  guideCatalog = null;
+  return catalog;
 }
 
 export function addImportFiles(files: readonly { input: Uint8Array; filename: string }[]) {
@@ -133,6 +142,7 @@ async function syncCatalog(warmBundle: boolean): Promise<PresetCatalog> {
   const { vendors, installedPrinters } = useApp.getState();
   const rebuild = synced?.vendors !== vendors;
   const changed = rebuild || synced?.imports !== importFiles.length;
+  if (!rebuild) discardGuideCatalog();
   if (rebuild) {
     const start = performance.now();
     void synced?.catalog.free();

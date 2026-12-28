@@ -15,6 +15,7 @@ pub(crate) struct LoadedCatalog {
     pub(in crate::profiles) catalog: Catalog,
     collections: OnceLock<[Collection; 3]>,
     source_handle: Option<u64>,
+    deferred: [bool; 3],
 }
 
 /// The last catalog loaded, so a session loads and pads its catalog once.
@@ -31,22 +32,64 @@ pub(crate) fn loaded_catalog(json: &str) -> Result<Arc<LoadedCatalog>, SliceErro
         catalog: Catalog::from_json(json)?,
         collections: OnceLock::new(),
         source_handle: None,
+        deferred: [false; 3],
     });
     *last = Some(Arc::clone(&loaded));
     Ok(loaded)
 }
 
+fn pending_imports(catalog: &Catalog) -> [bool; 3] {
+    let mut pending = [false; 3];
+    for position in 0..catalog.record_count() {
+        if !catalog.is_selectable_record(position)
+            || !catalog.is_user_scope(position)
+            || catalog.missing_parent(position).is_none()
+        {
+            continue;
+        }
+        if let Ok(kind) = ProfileKind::parse(&catalog.document(position).kind) {
+            pending[kind as usize] = true;
+        }
+    }
+    pending
+}
+
 fn append_imported_collections(
     loaded: &mut LoadedCatalog,
-    source: &Catalog,
     positions: std::ops::Range<usize>,
 ) -> Result<(), SliceError> {
+    const KINDS: [ProfileKind; 3] = [
+        ProfileKind::Process,
+        ProfileKind::Filament,
+        ProfileKind::Machine,
+    ];
     let Some(collections) = loaded.collections.get_mut() else {
         return Ok(());
     };
+    let catalog = &loaded.catalog;
+    let deferred = &mut loaded.deferred;
+    let mut touched = [false; 3];
     for position in positions {
-        let kind = ProfileKind::parse(&source.document(position).kind)?;
-        collections[kind as usize].add_imported(&loaded.catalog, position)?;
+        let kind = ProfileKind::parse(&catalog.document(position).kind)?;
+        let index = kind as usize;
+        touched[index] = true;
+        if catalog.missing_parent(position).is_some() {
+            deferred[index] = true;
+            continue;
+        }
+        collections[index].add_imported(catalog, position)?;
+    }
+    for index in 0..3 {
+        if !touched[index] || !deferred[index] {
+            continue;
+        }
+        collections[index] = Collection::load(catalog, KINDS[index])?;
+        deferred[index] = (0..catalog.record_count()).any(|position| {
+            ProfileKind::parse(&catalog.document(position).kind).ok() == Some(KINDS[index])
+                && catalog.is_selectable_record(position)
+                && catalog.is_user_scope(position)
+                && catalog.missing_parent(position).is_some()
+        });
     }
     Ok(())
 }
@@ -101,7 +144,7 @@ pub fn load_preset_bundle_from_handle(
                     .catalog
                     .push_import(source.document(position).clone())?;
             }
-            append_imported_collections(loaded, source, start..end)?;
+            append_imported_collections(loaded, start..end)?;
             loaded.json = catalog_json.to_owned();
             *last = Some(old);
             return Ok(());
@@ -113,6 +156,7 @@ pub fn load_preset_bundle_from_handle(
         catalog: source.clone(),
         collections: OnceLock::new(),
         source_handle: Some(handle.id()),
+        deferred: pending_imports(source),
     };
     loaded.collection(ProfileKind::Process)?;
     *last = Some(Arc::new(loaded));

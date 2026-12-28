@@ -17,8 +17,7 @@ pub(in crate::profiles) struct QueryCache {
     metadata: Vec<OnceLock<Result<ParsedMetadata, SliceError>>>,
     candidates: Vec<OnceLock<Result<crate::profiles::compatible::checks::Candidate, SliceError>>>,
     missing_parents: Vec<OnceLock<Option<MissingParentLink>>>,
-    pub(in crate::profiles) library_exclusions:
-        OnceLock<Result<BTreeMap<usize, BTreeSet<String>>, SliceError>>,
+    pub(in crate::profiles) library_exclusions: OnceLock<BTreeMap<usize, BTreeSet<String>>>,
     selectable: OnceLock<[Vec<usize>; 3]>,
 }
 
@@ -94,15 +93,10 @@ impl Catalog {
 
     pub(in crate::profiles) fn cached_library_exclusions(
         &self,
-    ) -> Result<&BTreeMap<usize, BTreeSet<String>>, SliceError> {
-        match self
-            .query_cache()
+    ) -> &BTreeMap<usize, BTreeSet<String>> {
+        self.query_cache()
             .library_exclusions
             .get_or_init(|| crate::profiles::compatible::checks::library_exclusions_uncached(self))
-        {
-            Ok(value) => Ok(value),
-            Err(error) => Err(error.clone()),
-        }
     }
 }
 

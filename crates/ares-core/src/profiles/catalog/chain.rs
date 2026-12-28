@@ -12,8 +12,8 @@ use crate::profiles::ProfileKind;
 #[derive(Clone)]
 pub(in crate::profiles) struct MissingParentLink {
     pub(in crate::profiles) kind: ProfileKind,
-    pub name: String,
-    pub parent: String,
+    pub(in crate::profiles) name: String,
+    pub(in crate::profiles) parent: String,
 }
 
 // PresetBundle.cpp:7940-7947: derive the alias from the part before '@' when not explicit.

@@ -217,11 +217,10 @@ impl super::Collection {
             filament_id,
             config,
         };
-        let insert_at = self
-            .records
+        let insert_at = self.records[1..]
             .iter()
             .position(|existing| record.name < existing.name)
-            .unwrap_or(self.records.len());
+            .map_or(self.records.len(), |offset| offset + 1);
         self.records.insert(insert_at, record);
         for (_, index) in &mut self.renamed {
             if *index >= insert_at {

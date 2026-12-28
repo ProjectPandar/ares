@@ -69,7 +69,7 @@ pub(in crate::profiles) fn compatible_print(
         },
         default_print_profile: text(&printer_values["default_print_profile"]).to_owned(),
     };
-    let excluded = library_exclusions(catalog)?;
+    let excluded = library_exclusions(catalog);
     let mut best: Option<(i32, String)> = None;
     for position in catalog.selectable_positions(ProfileKind::Process) {
         if catalog.missing_parent(position).is_some() {

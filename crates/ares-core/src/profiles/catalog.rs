@@ -127,6 +127,12 @@ pub struct PresetCatalogHandle {
     bambu_filament_ids: BambuFilamentIds,
 }
 
+impl Default for PresetCatalogHandle {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 mod bambu_ids;
 use bambu_ids::BambuFilamentIds;
 

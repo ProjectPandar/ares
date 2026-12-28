@@ -1,6 +1,7 @@
 import type { GuideFilament, GuideModel, InstalledPrinters } from "@ares-slicer/wasm";
 import { type KeyboardEvent, type SyntheticEvent, useEffect, useRef, useState } from "react";
 import { installedVendors, useApp } from "../state/store";
+import { discardGuideCatalog } from "../state/presetCatalog";
 import { defaultMaterials, finishWizard, guideFilaments, guideModels, installedFromChecked } from "../state/wizard";
 import { FilamentPage, listedFilaments } from "./FilamentPage";
 import { ModelPage, sortedModels } from "./ModelPage";
@@ -75,7 +76,10 @@ export function SetupWizard({ firstRun, onClose }: { firstRun: boolean; onClose:
       ref={dialog}
       className="dialog wide"
       aria-labelledby="wizard-title"
-      onClose={onClose}
+      onClose={() => {
+        discardGuideCatalog();
+        onClose();
+      }}
       onCancel={blockClose}
       onKeyDown={(event) => event.key === "Escape" && blockClose(event)}
     >
