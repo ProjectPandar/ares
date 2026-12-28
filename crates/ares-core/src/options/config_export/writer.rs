@@ -22,9 +22,7 @@ pub(crate) fn write_config_block(
     (compat_temperatures, is_bbl): (Option<(i32, i32)>, bool),
     output: &mut Vec<u8>,
 ) -> Result<(), SliceError> {
-    let scaled_flush = scaled_flush_matrix(&views.full).map_err(|error| {
-        SliceError::slicing(&views.full, plate_index as u32 + 1, error.to_string(), true)
-    })?;
+    let scaled_flush = scaled_flush_matrix(&views.full).ok().flatten();
     let mut entries = collect_config_entries(&views.full).map_err(config_error)?;
     crate::options::default_tolerance::restore_given(&mut entries, &views.given);
     // OrcaSlicer.cpp:4226,4250-4259: the G-code config block serializes the
@@ -57,6 +55,16 @@ pub(crate) fn write_config_block(
     write_runtime_tail(compat_temperatures, is_bbl, &entries, &mut scratch);
     scratch.extend_from_slice(END);
     output.extend_from_slice(&scratch);
+    Ok(())
+}
+
+pub(crate) fn validate_flush_matrix(
+    views: &ProjectConfigViews,
+    plate_index: usize,
+) -> Result<(), SliceError> {
+    scaled_flush_matrix(&views.full).map_err(|error| {
+        SliceError::slicing(&views.full, plate_index as u32 + 1, error.to_string(), true)
+    })?;
     Ok(())
 }
 

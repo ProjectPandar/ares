@@ -7,6 +7,7 @@ use super::{
     filament::{Filament, at},
     plan::Plan,
 };
+use crate::options::flush_matrix::FlushTable;
 use crate::project_slice::{
     extrusion_islands::PreparedPostExtrusionIslands,
     perimeters::classic::traversal::PreparedPostClassicTraversal,
@@ -48,12 +49,12 @@ pub(in crate::project_slice::gcode_emit) fn prepare(
     let purge = settings.printer.gcode.single_extruder_multi_material.0
         && settings.printer.gcode.purge_in_prime_tower.0;
     let prime = settings.process.print.prime_volume.0 as f32;
+    let table = FlushTable::whole(&settings.project.print.flush_volumes_matrix.0, count);
     let matrix = (0..count)
         .map(|row| {
             (0..count)
                 .map(|column| {
-                    let volume =
-                        settings.project.print.flush_volumes_matrix.0[row * count + column] as f32;
+                    let volume = table.cell_f32(row, column);
                     if !purge && volume > 0.0 {
                         prime
                     } else {

@@ -3,11 +3,13 @@
 
 mod calculation;
 mod context;
+mod lookup;
 mod preparation;
 mod table;
 
 pub(crate) use calculation::initialize_slot;
 pub(crate) use context::PreparationContext;
+pub(crate) use lookup::FlushTable;
 pub(crate) use preparation::{
     prepare, prepare_palette, prepare_stl_settings_export, rebuild_matrix, recoloured,
 };

@@ -4,6 +4,7 @@ use super::{
     ToolOrdering, object_options,
     wiping::{self, CollectionId, Layer, WipingExtrusions},
 };
+use crate::options::flush_matrix::FlushTable;
 use crate::project_slice::{
     extrusion_islands::{LayerExtrusionIslands, PreparedPostExtrusionIslands},
     island_print_order::{IslandPrintEntity, OrderedExtrusionLayer},
@@ -105,7 +106,12 @@ impl ToolOrdering {
         };
         let soluble = flags(&config.filament_soluble.0, "filament_soluble");
         let support_filaments = flags(&config.filament_is_support.0, "filament_is_support");
-        let matrix = &settings.project.print.flush_volumes_matrix.0;
+        let matrix = FlushTable::head(
+            &settings.project.print.flush_volumes_matrix.0,
+            settings.project.print.nozzle_diameter.0.len(),
+            0,
+            count,
+        );
         let multiplier = settings.project.print.flush_multiplier.0[0].0 as f32;
         let prime = settings.process.print.prime_volume.0 as f32;
         let use_matrix = settings.printer.gcode.single_extruder_multi_material.0
@@ -114,7 +120,7 @@ impl ToolOrdering {
         // multiplying the requested entry of the single-nozzle matrix.
         let purge_volume = |old: usize, new: usize| {
             if use_matrix {
-                matrix[old * count + new] as f32 * multiplier
+                matrix.cell_f32(old, new) * multiplier
             } else {
                 prime
             }
