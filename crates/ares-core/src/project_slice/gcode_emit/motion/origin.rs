@@ -95,7 +95,14 @@ pub(in crate::project_slice::gcode_emit) fn travel_to_changed_tool_origin(
     state: &mut EmitState,
     max_layer_z: f64,
 ) -> Result<(), SliceError> {
-    tower::writer_z(output, state, max_layer_z + state.options.z_hop, "", false);
+    let travel_z = max_layer_z + state.options.z_hop;
+    // `GCode.cpp:4710-4715 (v2.5.5)`: after a filament change, never
+    // descend below the height the change G-code left the nozzle at, and
+    // always write that Z.
+    let travel_z = state
+        .writer_z
+        .map_or(travel_z, |writer_z| travel_z.max(writer_z));
+    tower::writer_z(output, state, travel_z, "", true);
     let straight = origin_straight_path(state);
     begin_path_travel(output, state, "", local_path_length_scaled(&straight));
     travel_to_origin(output, state)
