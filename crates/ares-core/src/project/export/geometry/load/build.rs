@@ -87,6 +87,8 @@ pub(crate) fn build_plain_load(
         saved_count,
     } = inputs;
     let project_presets = project.documents().project_presets.clone();
+    let bbl_family = embedded.as_ref().is_some_and(|entry| entry.bbl_family)
+        || project.documents().bbl_family_3mf;
     let mut loaded: Vec<_> = project.objects().iter().collect();
     loaded.sort_by_key(|object| object.id());
     if loaded.is_empty() {
@@ -95,7 +97,10 @@ pub(crate) fn build_plain_load(
     let mut objects = Vec::with_capacity(loaded.len());
     for (position, loaded_object) in loaded.into_iter().enumerate() {
         let saved_object = position < saved_count;
-        let source = plain_loaded_object(loaded_object, ground && !published && !saved_object)?;
+        let source = plain_loaded_object(
+            loaded_object,
+            ground && !published && !saved_object && !bbl_family,
+        )?;
         let mut parts = Vec::with_capacity(source.volumes.len());
         for (index, volume) in source.volumes.iter().enumerate() {
             let mut part = model_part(volume);
