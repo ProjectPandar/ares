@@ -113,7 +113,13 @@ fn malformed_array_presets_match_native() {
         ] {
             let dir = root.join(format!("{kind}-{label}"));
             fs::create_dir(&dir).unwrap();
-            for n in ["flow.json", "petg.json"] {
+            for n in [
+                "flow.json",
+                "petg.json",
+                "machine.json",
+                "process.json",
+                "pla.json",
+            ] {
                 fs::copy(root.join(n), dir.join(n)).unwrap();
             }
             fs::copy(&base_input, dir.join("input.3mf")).unwrap();

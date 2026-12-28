@@ -61,7 +61,6 @@ pub(super) fn interrupted_vector_value(
             | Kind::PercentsNullable
             | Kind::Ints
             | Kind::IntsNullable
-            | Kind::Strings
     ) {
         return Ok(None);
     }
@@ -73,15 +72,6 @@ pub(super) fn interrupted_vector_value(
         ),
         _ => return Ok(None),
     };
-    if kind == Kind::Strings {
-        let (prefix, error) = super::wire::decode_string_vector_prefix(&wire);
-        if error.is_some() {
-            return Ok(Some(RawConfigValue::List(
-                prefix.into_iter().map(RawConfigValue::Text).collect(),
-            )));
-        }
-        return Ok(None);
-    }
     if kind == Kind::Enums {
         return Ok(interrupted_nonnullable_enum_vector(definition, &wire));
     }
