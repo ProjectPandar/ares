@@ -166,6 +166,14 @@ export type WorkerRequest =
       variant: string;
       current: CurrentPrinter;
     }
+  | { id: number; kind: "catalogPrinterPresetVariant"; catalogId: number; name: string }
+  | {
+      id: number;
+      kind: "catalogPrinterPresetOfVariant";
+      catalogId: number;
+      variant: string;
+      current: CurrentPrinter;
+    }
   | {
       id: number;
       kind: "catalogPresetValues";

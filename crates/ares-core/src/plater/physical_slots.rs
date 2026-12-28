@@ -123,10 +123,21 @@ pub(crate) enum NewSlot {
 
 impl NewSlot {
     /// The 0-based slot whose preset and per-filament values the new slot takes: the last
-    /// (`set_num_filaments`, `PresetBundle.cpp:4331-4332`), or a mixed slot's first component (`Plater.cpp:5126-5127`).
-    pub(crate) fn source(self, old_count: usize) -> Option<usize> {
+    /// physical slot (`set_num_filaments`, `PresetBundle.cpp:4612-4618`, v2.5.5), or a mixed
+    /// slot's first component (`Plater.cpp:5126-5127`).
+    pub(crate) fn source(
+        self,
+        old_count: usize,
+        is_mixed: impl Fn(usize) -> bool,
+    ) -> Option<usize> {
         match self {
-            Self::Physical(_) => old_count.checked_sub(1),
+            Self::Physical(_) => {
+                let mut slot = old_count.checked_sub(1)?;
+                while slot > 0 && is_mixed(slot) {
+                    slot -= 1;
+                }
+                Some(slot)
+            }
             Self::Mixed { components, .. } => Some(components[0] as usize - 1),
         }
     }

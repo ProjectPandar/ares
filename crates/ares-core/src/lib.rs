@@ -184,7 +184,8 @@ pub use profiles::{LoadedPresetSources, PresetVendorMiss, ProjectPresetLookup};
 pub use profiles::{NativeRefreshFile, NativeRefreshPresets, slice_with_load_settings_and_refresh};
 pub use profiles::{
     PresetCollectionState, PresetConfig, PresetOutcome, PresetRecord, PresetSelection,
-    load_preset_bundle, process_config, process_dirty_options, process_save_as,
+    add_process_columns_for_new_tools, load_preset_bundle, process_config, process_dirty_options,
+    process_save_as,
 };
 pub use profiles::{
     slice_cli_with_profiles_validated, slice_with_profiles_processed_validated,

@@ -116,6 +116,158 @@ impl super::PresetCatalogHandle {
             .map(|document| document.name.clone())
             .or_else(|| candidates.values().next().map(|d| d.name.clone()))
     }
+    /// `PresetBundle::printer_preset_variant` (`PresetBundle.cpp:5566-5587`, v2.5.5): the variant
+    /// a printer preset stands for when picking a nozzle.
+    pub fn printer_preset_variant(&self, name: &str) -> Option<String> {
+        let catalog = self.catalog();
+        let position = catalog.selectable_position(ProfileKind::Machine, name)?;
+        catalog_printer_preset_variant(catalog, position).ok()
+    }
+
+    /// `PresetBundle::get_printer_preset_of_variant` (`PresetBundle.cpp:5591-5629`, v2.5.5).
+    pub fn printer_preset_of_variant(
+        &self,
+        printer_variant: &str,
+        current: CurrentPrinter<'_>,
+    ) -> Option<String> {
+        let catalog = self.catalog();
+        let selected_position = catalog.selectable_position(ProfileKind::Machine, current.name);
+        let selected_model = selected_position
+            .map(|position| {
+                catalog
+                    .resolved_values(position, &["printer_model"])
+                    .ok()
+                    .map(|values| values["printer_model"].token().unwrap_or_default())
+                    .unwrap_or_default()
+            })
+            .unwrap_or_default();
+        let mut candidates = std::collections::BTreeMap::new();
+        if !selected_model.is_empty() && !printer_variant.is_empty() {
+            let selected_user =
+                selected_position.is_some_and(|position| is_user_printer(catalog, position));
+            for user in [selected_user, !selected_user] {
+                for position in catalog.selectable_positions(ProfileKind::Machine) {
+                    let Ok(values) = catalog.resolved_values(position, &["printer_model"]) else {
+                        continue;
+                    };
+                    let model = values["printer_model"].token().unwrap_or_default();
+                    if model == selected_model
+                        && is_user_printer(catalog, position) == user
+                        && catalog_printer_preset_variant(catalog, position)
+                            .ok()
+                            .as_deref()
+                            == Some(printer_variant)
+                    {
+                        candidates.insert(catalog.document(position).name.clone(), position);
+                    }
+                }
+                if !candidates.is_empty() {
+                    break;
+                }
+            }
+        }
+        if candidates.is_empty() {
+            return self.similar_printer_preset("", printer_variant, current);
+        }
+        if let Some(selected_position) = selected_position {
+            let base_position = preset_base_position(catalog, selected_position);
+            for from in [selected_position, base_position] {
+                let document = catalog.document(from);
+                let is_system = !catalog.is_user_scope(from);
+                let alias = document_text(document, "alias");
+                let from_name = if is_system && !alias.is_empty() {
+                    alias
+                } else {
+                    document.name.clone()
+                };
+                let from_variant =
+                    catalog_printer_preset_variant(catalog, from).unwrap_or_default();
+                let name = if from_variant.is_empty() {
+                    from_name
+                } else {
+                    from_name.replace(&from_variant, printer_variant)
+                };
+                for (candidate_name, candidate_position) in &candidates {
+                    let named = if from == selected_position {
+                        catalog.document(*candidate_position).name.clone()
+                    } else {
+                        let base = preset_base_position(catalog, *candidate_position);
+                        catalog.document(base).name.clone()
+                    };
+                    if named == name {
+                        return Some(candidate_name.clone());
+                    }
+                }
+            }
+        }
+        candidates.into_keys().next()
+    }
+}
+
+fn is_user_printer(catalog: &super::Catalog, position: usize) -> bool {
+    catalog.is_user_scope(position)
+        && catalog
+            .leaf_inherits(position)
+            .is_some_and(|inherits| !inherits.is_empty())
+}
+
+fn preset_base_position(catalog: &super::Catalog, position: usize) -> usize {
+    if !catalog.is_user_scope(position) {
+        return position;
+    }
+    catalog
+        .chain_positions(position)
+        .ok()
+        .and_then(|chain| chain.first().copied())
+        .unwrap_or(position)
+}
+
+fn catalog_printer_preset_variant(
+    catalog: &super::Catalog,
+    position: usize,
+) -> Result<String, crate::SliceError> {
+    let values = catalog.resolved_values(position, &["printer_variant", "nozzle_diameter"])?;
+    let variant = values["printer_variant"].token().unwrap_or_default();
+    let nozzles: Vec<f64> = match &values["nozzle_diameter"] {
+        RawConfigValue::List(values) => values
+            .iter()
+            .filter_map(RawConfigValue::token)
+            .filter_map(|value| value.trim().parse::<f64>().ok())
+            .collect(),
+        value => value
+            .token()
+            .map(|value| {
+                value
+                    .split([';', ','])
+                    .filter_map(|value| value.trim().parse::<f64>().ok())
+                    .collect()
+            })
+            .unwrap_or_default(),
+    };
+    if !catalog.is_user_scope(position)
+        || nozzles.is_empty()
+        || nozzles
+            .iter()
+            .any(|&diameter| (diameter - nozzles[0]).abs() > f64::EPSILON)
+    {
+        return Ok(variant);
+    }
+    let mut nozzle = format!("{:.2}", nozzles[0]);
+    while nozzle.ends_with('0') {
+        nozzle.pop();
+    }
+    if nozzle.ends_with('.') {
+        nozzle.push('0');
+    }
+    let identified = variant
+        .find(|c: char| !c.is_ascii_digit() && c != '.')
+        .unwrap_or(variant.len());
+    let named = &variant[..identified];
+    if named.is_empty() || named == nozzle {
+        Ok(variant)
+    } else {
+        Ok(nozzle)
+    }
 }
 
 /// `PresetBundle.cpp:3765-3772`: the current preset's alias with the old

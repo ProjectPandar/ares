@@ -204,13 +204,15 @@ impl Collection {
             project_version,
             filament_id,
             select,
+            preserve_compatible,
         }: SelectionArgs<'_>,
         include_records: bool,
     ) -> Result<PresetCollectionState, SliceError> {
         let identity = identity(self.kind);
         let original = config.string(identity);
         let parent = config.string("inherits");
-        if let Some(index) = self.find(&original).or_else(|| self.find(&parent)) {
+        let found_by_name = self.find(&original);
+        if let Some(index) = found_by_name.or_else(|| self.find(&parent)) {
             if matches!(select, LoadAndSelect::Never)
                 && (self.records[index].name == original || self.records[index].name == parent)
                 && self.records[index].config.same(&config)?
@@ -236,7 +238,7 @@ impl Collection {
             }
             if matches!(select, LoadAndSelect::Always) {
                 let mut edited = self.records[index].config.clone();
-                apply_non_connection(&mut edited, &config);
+                apply_non_connection(&mut edited, &config, preserve_compatible);
                 let modified = self.records[index].config.dirty(&edited)?.0;
                 return self.finish(FinishArgs {
                     index,
@@ -248,6 +250,14 @@ impl Collection {
                 });
             }
             if self.records[index].project_local {
+                if preserve_compatible {
+                    let existing = &self.records[index].config;
+                    for key in ["compatible_printers", "compatible_prints"] {
+                        if let Some(value) = existing.0.get(key) {
+                            config.0.insert(key.to_owned(), value.clone());
+                        }
+                    }
+                }
                 Arc::make_mut(&mut self.records)[index].config = config;
                 return self.finish(FinishArgs {
                     index,
@@ -294,6 +304,15 @@ impl Collection {
             if found.is_some() {
                 suffix += 1;
                 continue;
+            }
+            if self.kind == ProfileKind::Filament
+                && let Some(index) = found_by_name
+            {
+                for key in ["compatible_printers", "compatible_prints"] {
+                    if let Some(value) = self.records[index].config.0.get(key) {
+                        config.0.insert(key.to_owned(), value.clone());
+                    }
+                }
             }
             config.set_string(identity, name.clone());
             Arc::make_mut(&mut self.records).push(PresetRecord {

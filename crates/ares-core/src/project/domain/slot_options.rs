@@ -88,7 +88,9 @@ impl Project {
         ] {
             set_values(&mut raw, key, values.into_iter().map(text).collect());
         }
-        let source = change.inserted().and_then(|slot| slot.source(slots.len()));
+        let source = change
+            .inserted()
+            .and_then(|slot| slot.source(slots.len(), |index| slots[index].is_mixed));
         let names = (0..count)
             .map(|index| {
                 change
@@ -192,7 +194,7 @@ fn resize_option_vectors(
             .collect();
         set_values(raw, key, values);
     }
-    resize_preset_vectors(raw, (slots.len(), count), change);
+    resize_preset_vectors(raw, (slots, count), change);
     set_values(raw, "filament_colour", colours);
 }
 
@@ -215,12 +217,15 @@ fn remap_mixed_components(components: &str, change: SlotChange) -> RawConfigValu
 // Expanded filament options follow the variants of each slot, not the slot count.
 fn resize_preset_vectors(
     raw: &mut ProjectSettingsRaw,
-    (old_count, count): (usize, usize),
+    (slots, count): (&[FilamentSlot], usize),
     change: SlotChange,
 ) {
     use crate::{ProfileKind, profiles::preset_owns_option};
 
-    let source = change.inserted().and_then(|slot| slot.source(old_count));
+    let old_count = slots.len();
+    let source = change
+        .inserted()
+        .and_then(|slot| slot.source(old_count, |index| slots[index].is_mixed));
     let previous = |index| change.previous_index(index).or(source);
     let mut groups = vec![Vec::new(); old_count];
     let mut variant_count = 0;

@@ -298,6 +298,20 @@ export function selectPrinterModel(model: string, current: CurrentPrinter, varia
   );
 }
 
+/** `Sidebar::priv::switch_diameter_to` (Plater.cpp:1944, v2.5.5): a nozzle pick switches
+ * to `PresetBundle::get_printer_preset_of_variant`, preferring the user preset of the variant. */
+export function selectPrinterVariant(current: CurrentPrinter, variant: string) {
+  return requestPrinterSelection(
+    async () => {
+      const printer = await (await presetCatalog()).printerPresetOfVariant(variant, current);
+      if (printer === null) throw new Error("Configuration incompatible");
+      return printer;
+    },
+    undefined,
+    true,
+  );
+}
+
 /** Selects a process of the compatible list; filaments are filtered against it. */
 export async function selectProcess(process: string) {
   if (useApp.getState().presetSelection?.process === process || !(await mayReplaceProcess(process))) return;
