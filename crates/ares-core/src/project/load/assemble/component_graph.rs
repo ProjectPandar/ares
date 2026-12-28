@@ -90,7 +90,9 @@ pub(super) fn validate_component_cycles(
             };
             match colors.get(&child).copied() {
                 Some(VisitColor::Gray) => {
-                    return Err(invalid("component graph contains a cycle"));
+                    return Err(SliceError::model_read(invalid(
+                        "component graph contains a cycle",
+                    )));
                 }
                 Some(VisitColor::Black) => {}
                 None => {

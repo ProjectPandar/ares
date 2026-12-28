@@ -80,3 +80,18 @@ mod review_d;
 
 #[path = "damaged_projects/review_e.rs"]
 mod review_e;
+
+#[path = "damaged_projects/t638_package.rs"]
+mod t638_package;
+
+#[path = "damaged_projects/t638_relationships.rs"]
+mod t638_relationships;
+
+#[path = "damaged_projects/t638_version.rs"]
+mod t638_version;
+
+#[path = "damaged_projects/t638_cycles.rs"]
+mod t638_cycles;
+
+#[path = "damaged_projects/t638_plates.rs"]
+mod t638_plates;
