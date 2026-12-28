@@ -8,6 +8,7 @@ mod stl;
 mod stl_settings;
 pub(super) use stl_settings::compose as compose_stl_settings;
 mod three_mf;
+mod three_mf_flush_guard;
 
 use super::{
     Project, ProjectInstance, ProjectModel, ProjectObject,

@@ -328,6 +328,7 @@ pub(crate) fn with_edited_profile_source<T>(
             retained_refresh: None,
             placement,
             enable_timelapse: false,
+            allow_filament_overflow: false,
         }),
         refresh: None,
         system_catalog: None,

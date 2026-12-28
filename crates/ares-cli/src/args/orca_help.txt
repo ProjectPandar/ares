@@ -1,0 +1,128 @@
+OrcaSlicer-2.5.0:
+Usage: orca-slicer [ OPTIONS ] [ file.3mf/file.stl ... ]
+
+OPTIONS:
+ --align-to-y-axis   If enabled, Arrange will turn each object so its long side runs along the Y axis
+                     before placing it. When not given, it is on for i3 printers and off for the
+                     others, as in the GUI.
+ --allow-mix-temp    Allow filaments with high/low temperature to be printed together.
+ --allow-multicolor-oneplate
+                     If enabled, Arrange will allow multiple colors on one plate.
+ --allow-newer-file  Allow 3MF with newer version to be sliced.
+ --allow-rotations   If enabled, Arrange will allow rotation when placing objects.
+ --avoid-extrusion-cali-region
+                     If enabled, Arrange will avoid extrusion calibrate region when placing objects.
+ --clone-objects "1,3,1,10"
+                     Clone objects in the load list.
+ --datadir           Load and store settings at the given directory. This is useful for maintaining
+                     different profiles or including configurations from a network storage.
+ --debug level       Sets debug logging level. 0:fatal, 1:error, 2:warning, 3:info, 4:debug, 5:trace
+ --downward-check    If enabled, check whether current machine downward compatible with the machines
+                     in the list.
+ --downward-settings "machine1.json;machine2.json;..."
+                     The machine settings list needs to do downward checking.
+ --enable-timelapse  If enabled, this slicing will be considered using timelapse.
+ --export-statistics Write the statistics of each sliced plate as JSON, as plate_N.statistics.json
+                     next to its G-code in the output directory and inside the 3MF of --export-3mf:
+                     print time, filament and feature totals, and the same per layer and per object.
+ --load-assemble-list assemble_list.json
+                     Load assemble object list from config file.
+ --load-custom-gcodes custom_gcode_toolchange.json
+                     Load custom G-code from json.
+ --load-filament-ids "1,2,3,1"
+                     Load filament IDs for each object.
+ --load-filaments "filament1.json;filament2.json;..."
+                     Load filament settings from the specified file list.
+ --load-settings "setting1.json;setting2.json"
+                     Load process/machine settings from the specified file.
+ --logfile file      Redirects debug logging to file.
+ --makerlab-name name
+                     MakerLab name to generate this 3MF.
+ --makerlab-version version
+                     MakerLab version to generate this 3MF.
+ --metadata-name "name1;name2;..."
+                     Metadata name list added into 3MF.
+ --metadata-value "value1;value2;..."
+                     Metadata value list added into 3MF.
+ --outputdir dir     This is the output directory for exported files.
+ --skip-modified-gcodes
+                     Skip the modified G-code in 3MF from printer or filament presets.
+ --skip-objects "3,5,10,77"
+                     Skip some objects in this print.
+ --uptodate-filaments "filament1.json;filament2.json;..."
+                     Load uptodate filament settings from the specified file when using uptodate.
+ --uptodate-settings "setting1.json;setting2.json"
+                     load up-to-date process/machine settings from the specified file when using
+                     up-to-date
+ --arrange option    Arrange options: 0-disable, 1-enable, others-auto
+ --assemble          Arrange the supplied models in a plate and merge them in a single model in order
+                     to perform actions once.
+ --convert-unit      Convert the units of model.
+ --ensure-on-bed     Lift the object above the bed when it is partially below. Disabled by default.
+ --ground-face-normal NX,NY,NZ
+                     Lay each object on the convex hull face whose outward normal is closest to the
+                     direction NX,NY,NZ and drop it onto the bed. The direction is in object
+                     coordinates, which include the rotations given before this option and match the
+                     plate axes unless the input file rotates the object. For example, 1,0,0 stands
+                     the object on its +X side. --orient 1 runs after all transforms and replaces the
+                     orientation.
+ --ground-face-point X,Y,Z
+                     Lay each object on the convex hull face that contains the point X,Y,Z and drop
+                     it onto the bed. The point is in object coordinates, which include the rotations
+                     given before this option; --inspect-mesh reports face centers in them. Objects
+                     without such a face are left as they are, and the run fails if no object has
+                     one. --orient 1 runs after all transforms and replaces the orientation.
+ --ground-largest-face
+                     Lay each object on the largest face of its convex hull and drop it onto the bed.
+                     Of equally large faces, the one already facing down is kept. Objects without a
+                     face large enough to rest on are left as they are. Transforms run in
+                     command-line order, so rotations given before this option are respected.
+                     --orient 1 runs after all transforms and replaces the orientation.
+ --orient            Orient options: 0-disable, 1-enable, others-auto
+ --repair            Repair the meshes of the models as Fix Model does: close holes and cracks,
+                     orient them outward and remove self-intersections.
+ --repetitions count Repetition count of the whole model.
+ --rotate            Rotation angle around the Z axis in degrees.
+ --rotate-x          Rotation angle around the X axis in degrees.
+ --rotate-y          Rotation angle around the Y axis in degrees.
+ --scale factor      Scale the model by a float factor.
+ --export-3mf filename.3mf
+                     This exports the project as a 3MF file.
+ --export-settings settings.json
+                     This exports settings to a file. Use - to write them to stdout.
+ --export-slicedata slicing_data_directory
+                     Export slicing data to a folder
+ --export-stl        Export the objects as single STL.
+ --export-stls       Export the objects as multiple STLs to directory.
+ --help, -h          This shows command help.
+ --info              This outputs the model’s information.
+ --inspect-mesh      Print a JSON summary of each loaded object to stdout, then exit: its bounding
+                     boxes and the convex hull faces it can be laid on, with their normals, areas and
+                     centers. These are the faces the --ground-* options choose from.
+                     Machine-readable alternative to --info.
+ --inspect-paint     Print a structured JSON summary of every painted layer (supports, seam, MMU
+                     color, fuzzy-skin) already stored on the loaded model — per-state facet count,
+                     surface area, and mesh-local bounding box — then exit. Machine-readable
+                     alternative to opening the paint gizmos in the GUI.
+ --load-defaultfila  Load first filament as default for those not loaded.
+ --load-slicedata slicing_data_directory
+                     Load cached slicing data from directory.
+ --min-save          Export 3MF with minimum size.
+ --mstpp time        max slicing time per plate in seconds
+ --mtcpp count       max triangle count per plate for slicing
+ --no-check          Do not run any validity checks, such as G-code path conflicts check.
+ --normative-check   Check the normative items.
+ --pipe pipename     Send progress to pipe.
+ --slice option      Slice the plates: 0-all plates, i-plate i, others-invalid
+ --strict            Exit non-zero when slicing raises a non-critical warning that is otherwise only
+                     logged, such as a model that needs support while support is disabled. Use this
+                     in CI or scripted pipelines that should never ship a subtly broken slice. Each
+                     such warning is also listed with a stable class in the `warnings` array of
+                     result.json, which is written on Linux only. Cannot be combined with --no-check,
+                     which skips the support check.
+ --uptodate          Update the config values of 3MF to latest.
+
+Print setting priorities:
+	1) setting values from the command line (highest priority)
+	2) setting values loaded with --load-settings and --load-filaments
+	3) setting values loaded from 3mf(lowest priority)

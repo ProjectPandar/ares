@@ -34,6 +34,8 @@ pub(crate) struct SelectedProfile<'a> {
     pub(crate) load_names: Option<&'a crate::project_slice::compatibility::LoadedPresetNames>,
     pub(crate) retained_refresh: Option<crate::profiles::ProjectPresetRefresh<'a>>,
     pub(crate) full_fff_config: Option<&'a crate::profiles::FullFffGroups>,
+    /// Export routes keep Native's overflow layout instead of the slice refusal.
+    pub(crate) allow_filament_overflow: bool,
 }
 
 /// The counts and machine-switch state the overlay needs beyond the

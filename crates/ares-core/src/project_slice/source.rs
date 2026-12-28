@@ -106,6 +106,7 @@ pub(crate) struct ProfileInput<'a> {
     pub(crate) full_fff_config: Option<&'a crate::profiles::FullFffGroups>,
     pub(crate) placement: crate::profiles::Placement,
     pub(crate) enable_timelapse: bool,
+    pub(crate) allow_filament_overflow: bool,
 }
 
 impl<'a> ProfileInput<'a> {

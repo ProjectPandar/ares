@@ -371,8 +371,9 @@ impl DirectSliceArgs {
 }
 
 pub(crate) fn print_help() {
-    let mut command = print_options::command();
-    let _ = command.print_long_help();
+    use std::io::Write;
+    let _ = std::io::stdout().write_all(include_str!("args/orca_help.txt").as_bytes());
+    let _ = std::io::stdout().flush();
 }
 
 fn command_matches(command: clap::Command, argv: &[OsString]) -> clap::ArgMatches {

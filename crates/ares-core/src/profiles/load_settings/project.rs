@@ -92,6 +92,7 @@ pub(crate) fn project_for_3mf_export(
             load_names: Some(&names),
             retained_refresh,
             full_fff_config: None,
+            allow_filament_overflow: false,
         },
         None => SelectedProfile {
             settings: &default_settings,
@@ -102,6 +103,7 @@ pub(crate) fn project_for_3mf_export(
             load_names: Some(&names),
             retained_refresh,
             full_fff_config: None,
+            allow_filament_overflow: false,
         },
     };
     let (project, preparation) = Project::from_3mf_with_profiles(

@@ -1,7 +1,16 @@
+use std::path::{Path, PathBuf};
+
 use crate::{
     args::DirectSliceArgs, failure::slicedata::SliceOutcome,
     positional_warnings::PositionalWarnings,
 };
+
+pub(super) fn report_path(args: &DirectSliceArgs) -> PathBuf {
+    args.outputdir
+        .as_deref()
+        .unwrap_or(Path::new("."))
+        .join("result.json")
+}
 
 pub(super) fn write_success(
     args: &DirectSliceArgs,
@@ -12,7 +21,7 @@ pub(super) fn write_success(
     let _ = (args, upward, warnings);
     #[cfg(target_os = "linux")]
     crate::result_json::write_action_result(
-        &super::report_path(args),
+        &report_path(args),
         (0, "Success."),
         (0, args.strict_enabled()),
         upward,
@@ -26,7 +35,7 @@ pub(super) fn write_deferred_slice_success(
     outcome: Option<&SliceOutcome>,
     warnings: &mut PositionalWarnings,
 ) {
-    let report = super::report_path(args);
+    let report = report_path(args);
     let plate_index = args.selection.unwrap_or_default().max(0) as u32;
     if let Some(outcome) = outcome
         && !outcome.completed.is_empty()

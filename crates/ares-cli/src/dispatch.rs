@@ -1,12 +1,13 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 mod checks;
 mod masked;
+mod passive;
 mod preflight;
 mod report;
 use checks::{precheck_inputs_supported, with_last_slice};
 use masked::Masked;
-use report::{write_deferred_slice_success, write_success};
+use report::{report_path, write_deferred_slice_success, write_success};
 
 use crate::{
     args::{Action, DirectSliceArgs},
@@ -14,13 +15,6 @@ use crate::{
     first_3mf::Admission,
     positional_warnings::PositionalWarnings,
 };
-
-fn report_path(args: &DirectSliceArgs) -> PathBuf {
-    args.outputdir
-        .as_deref()
-        .unwrap_or(Path::new("."))
-        .join("result.json")
-}
 
 fn invalid(args: &DirectSliceArgs, detail: String) -> CliFailure {
     let report = report_path(args);
@@ -194,6 +188,7 @@ async fn run_actions(
             .unwrap_or_else(|| Path::new("."));
         crate::export_stl::reject_unloadable_inputs(&direct.inputs, outputdir)?;
     }
+    let passive_actions = passive::only(&actions);
     let checkable = [
         Action::Help,
         Action::Info,
@@ -327,6 +322,9 @@ async fn run_actions(
             .await
             .map_err(|failure| with_last_slice(&last_slice, failure))?;
         report_written = true;
+    }
+    if passive_actions && !slice_ran && !report_written && !direct.inputs.is_empty() {
+        upward = passive::load(&mut direct, admission)?;
     }
     if let Some(failure) = pending_3mf_failure {
         return Err(failure);

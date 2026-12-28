@@ -93,6 +93,7 @@ pub(crate) fn with_load_settings_source<T>(
             }),
             placement,
             enable_timelapse: false,
+            allow_filament_overflow: false,
         }),
         refresh: None,
         system_catalog: None,

@@ -209,6 +209,7 @@ impl CliPresetProject {
             load_names: Some(&names),
             retained_refresh,
             full_fff_config: None,
+            allow_filament_overflow: false,
         };
         let (project, preparation) = Project::from_3mf_with_profiles(
             (input.as_slice(), "", loaded),

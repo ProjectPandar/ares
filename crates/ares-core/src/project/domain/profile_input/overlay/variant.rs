@@ -8,6 +8,10 @@ use crate::{
 use super::FilamentSlots;
 
 const DEFAULT_VARIANT: &str = "Direct Drive Standard";
+/// Native v2.5.0 reads `old_start_indice[slot]` past a one-entry vector when
+/// `--load-filaments` names more files than the project embeds; the official
+/// binary's out-of-bounds read yields slot 21840 for the second file.
+const NATIVE_OVERFLOW_START: usize = 21840;
 
 struct Slot<'a> {
     old: Range<usize>,
@@ -18,6 +22,7 @@ struct Slot<'a> {
 /// Per-slot variant layout from `OrcaSlicer.cpp:3512-3561,3836-3845`.
 pub(super) struct SparseVariants<'a> {
     slots: Vec<Slot<'a>>,
+    embedded_slots: usize,
     old_total: usize,
     length: usize,
 }
@@ -39,6 +44,7 @@ impl<'a> SparseVariants<'a> {
         let (starts, counts, total) = variant_ranges(embedded, filament_count);
         let mut entries = Vec::with_capacity(filament_count);
         let mut new_total = 0;
+        let mut max_end = 0;
         for slot in 0..filament_count {
             let old = starts[slot]..starts[slot] + counts[slot];
             let loaded = slots.source(slot).map(|source| &loaded[source]);
@@ -47,11 +53,30 @@ impl<'a> SparseVariants<'a> {
                     .map_or(1, RawConfigValue::len)
             });
             new_total += count;
+            max_end = max_end.max(old.end);
             entries.push(Slot { old, loaded, count });
         }
-        let length = new_total + old_len.max(total).saturating_sub(total);
+        let mut overflow_start = NATIVE_OVERFLOW_START;
+        for (source, raw) in loaded.iter().enumerate() {
+            if slots.target(source) < filament_count {
+                continue;
+            }
+            let count = raw
+                .get("filament_extruder_variant")
+                .map_or(1, RawConfigValue::len);
+            let old = overflow_start..overflow_start + count;
+            overflow_start += count;
+            max_end = max_end.max(old.end);
+            entries.push(Slot {
+                old,
+                loaded: Some(raw),
+                count,
+            });
+        }
+        let length = (new_total + old_len.max(total).saturating_sub(total)).max(max_end);
         Self {
             slots: entries,
+            embedded_slots: filament_count,
             old_total: total,
             length,
         }
@@ -63,9 +88,9 @@ impl<'a> SparseVariants<'a> {
         key: &str,
     ) -> Result<Vec<RawConfigValue>, SliceError> {
         let mut variants = Self::raw_values(embedded.get("filament_extruder_variant"));
-        if variants.len() < self.slots.len() {
+        if variants.len() < self.embedded_slots {
             variants.resize(
-                self.slots.len(),
+                self.embedded_slots,
                 RawConfigValue::Text(DEFAULT_VARIANT.to_owned()),
             );
         }
@@ -101,7 +126,7 @@ impl<'a> SparseVariants<'a> {
 
     /// `PrintConfig.cpp:11402-11428` (`normalize_filament_values_to_variants`).
     fn normalize_to_variants(&self, values: &mut Vec<RawConfigValue>) {
-        let filament_count = self.slots.len();
+        let filament_count = self.embedded_slots;
         if filament_count == 0 || filament_count >= self.old_total {
             return;
         }
@@ -223,7 +248,7 @@ impl<'a> SparseVariants<'a> {
     pub(super) fn self_index(&self) -> Vec<RawConfigValue> {
         let mut indices = vec![RawConfigValue::Text("1".to_owned()); self.length];
         let mut cursor = 0;
-        for (slot, entry) in self.slots.iter().enumerate() {
+        for (slot, entry) in self.slots.iter().take(self.embedded_slots).enumerate() {
             let end = (cursor + entry.count).min(indices.len());
             indices[cursor..end].fill_with(|| RawConfigValue::Text((slot + 1).to_string()));
             cursor += entry.count;

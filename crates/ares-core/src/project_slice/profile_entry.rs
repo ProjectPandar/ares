@@ -39,6 +39,7 @@ pub(super) fn load_with_profile_preparation(
         load_names: profile.load_names,
         retained_refresh: profile.retained_refresh,
         full_fff_config: profile.full_fff_config,
+        allow_filament_overflow: profile.allow_filament_overflow,
     };
     let (mut loaded, preparation) = match project.input {
         super::ProjectInput::Assembly(assembly) => match &assembly.source {

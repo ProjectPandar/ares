@@ -39,6 +39,52 @@ pub(crate) fn compose_project_for_model_with_preparation<T>(
     )
 }
 
+pub(crate) fn compose_saved_project_with_preparation<T>(
+    model: &crate::Project,
+    request: LoadSettingsSliceRequest<'_>,
+    body: impl FnOnce(crate::Project, PreparationContext) -> Result<T, SliceError>,
+) -> Result<T, SliceError> {
+    let has_presets = !request.settings.is_empty() || !request.filaments.is_empty();
+    with_load_settings_source(
+        (
+            crate::project_slice::ProjectInput::SavedModel(model),
+            &[],
+            Some(&model.documents().project_settings_raw),
+        ),
+        request,
+        None,
+        false,
+        |mut source| {
+            if let Some(profile) = source.profile.as_mut() {
+                profile.allow_filament_overflow = true;
+            }
+            let (project, preparation) = if has_presets {
+                crate::project_slice::load_profile_project_with_stages_and_preparation(&source)?
+            } else {
+                let project = crate::project_slice::load_profile_project(&source)?;
+                (
+                    project,
+                    PreparationContext::without_saved_project(source.overrides),
+                )
+            };
+            body(project, preparation)
+        },
+    )
+}
+
+pub(crate) fn compose_export_project_with_preparation<T>(
+    saved_first: bool,
+    model: &crate::Project,
+    request: LoadSettingsSliceRequest<'_>,
+    body: impl FnOnce(crate::Project, PreparationContext) -> Result<T, SliceError>,
+) -> Result<T, SliceError> {
+    if saved_first {
+        compose_saved_project_with_preparation(model, request, body)
+    } else {
+        compose_project_for_model_with_preparation(model, request, body)
+    }
+}
+
 pub(super) fn export_cli_stl_settings_project(
     source: &crate::project_slice::ProjectSource<'_>,
     has_presets: bool,

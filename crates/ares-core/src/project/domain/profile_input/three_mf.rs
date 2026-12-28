@@ -1,6 +1,7 @@
 use super::{
     OverlayContext, Project, SelectedProfile, SliceError, check_variant_change, machine_switch,
     mapped_prime_tower, merged_profile_raw,
+    three_mf_flush_guard::flush_support_mismatch_before_refusal,
 };
 
 impl Project {
@@ -59,6 +60,7 @@ impl Project {
             load_names,
             retained_refresh,
             full_fff_config,
+            allow_filament_overflow,
             ..
         } = profile;
         let cli_bbl_3mf = project.documents.cli_bbl_3mf;
@@ -132,20 +134,27 @@ impl Project {
         }
         // OrcaSlicer.cpp:2528-2529: with no presets and no filaments loaded the
         // count stays zero and the CLI run continues.
-        if selected > filament_count {
-            return Err(SliceError::LoadedFilamentsExceedProject {
-                loaded: selected,
-                embedded: filament_count,
-            });
-        }
-
         let filament_indices =
             load_names.map_or(&[][..], |names| names.filament_indices.as_slice());
-        if let Some(&last) = filament_indices.last()
-            && last >= filament_count
-        {
+        let exceeds = selected > filament_count
+            || filament_indices
+                .last()
+                .is_some_and(|&last| last >= filament_count);
+        if exceeds && !allow_filament_overflow {
+            if let Some(error) = flush_support_mismatch_before_refusal(
+                &embedded_raw,
+                &profile,
+                (filament_count, selected, filament_indices),
+                overrides,
+            ) {
+                return Err(error);
+            }
             return Err(SliceError::LoadedFilamentsExceedProject {
-                loaded: last + 1,
+                loaded: if selected > filament_count {
+                    selected
+                } else {
+                    filament_indices.last().copied().unwrap_or_default() + 1
+                },
                 embedded: filament_count,
             });
         }
