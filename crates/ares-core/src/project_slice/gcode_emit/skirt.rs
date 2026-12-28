@@ -147,7 +147,7 @@ impl SkirtPlan {
         motion::set_origin(state, (0.0, 0.0));
         let height = layer.height_mm as f32;
         let rounded_rectangle = 1.0 - 0.25 * std::f64::consts::PI;
-        let _ = crate::project_slice::perimeters::flow::rounded_spacing(self.width, height)?;
+        require_positive_skirt_spacing(self.width, height)?;
         let mm3_per_mm = f64::from(
             (layer.height_mm * (f64::from(self.width) - layer.height_mm * rounded_rectangle))
                 as f32,
@@ -216,6 +216,12 @@ pub(super) struct SkirtLayer {
     pub(super) first_layer: bool,
     pub(super) height_mm: f64,
     pub(super) start_angle_deg: f64,
+}
+
+/// `Flow.cpp:207-213`: refuse a skirt line whose rounded-rectangle spacing is
+/// non-positive (width no wider than the rounded end caps at its layer height).
+fn require_positive_skirt_spacing(width: f32, height: f32) -> Result<(), SliceError> {
+    crate::project_slice::perimeters::flow::rounded_spacing(width, height).map(|_| ())
 }
 
 fn checked_scale(scale: CoordinateScale, millimeters: f64) -> Result<i64, SliceError> {
