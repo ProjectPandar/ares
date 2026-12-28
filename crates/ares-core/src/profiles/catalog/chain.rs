@@ -9,10 +9,11 @@ use super::{ProfileDocument, invalid};
 use crate::SliceError;
 use crate::profiles::ProfileKind;
 
+#[derive(Clone)]
 pub(in crate::profiles) struct MissingParentLink {
     pub(in crate::profiles) kind: ProfileKind,
-    pub(in crate::profiles) name: String,
-    pub(in crate::profiles) parent: String,
+    pub name: String,
+    pub parent: String,
 }
 
 // PresetBundle.cpp:7940-7947: derive the alias from the part before '@' when not explicit.
@@ -59,17 +60,7 @@ impl Catalog {
     }
 
     pub(in crate::profiles) fn selectable_positions(&self, kind: ProfileKind) -> Vec<usize> {
-        // Upstream iterates `m_presets` in load order (`Preset.cpp:3355`); the
-        // record vector preserves vendor-then-index insertion order.
-        self.records
-            .iter()
-            .enumerate()
-            .filter(|(position, record)| {
-                record.kind == kind
-                    && self.selectable.get(&(kind, record.document.name.clone())) == Some(position)
-            })
-            .map(|(position, _)| position)
-            .collect()
+        self.cached_selectable_positions(kind)
     }
 
     pub(in crate::profiles) fn system_preset_renames(
@@ -138,12 +129,45 @@ impl Catalog {
         &self.records[position].document
     }
 
+    pub(in crate::profiles) fn record(&self, position: usize) -> &super::Record {
+        &self.records[position]
+    }
+
+    pub(in crate::profiles) fn record_inherits(&self, position: usize) -> Option<&str> {
+        self.records[position].document.inherits.as_deref()
+    }
+
+    pub(in crate::profiles) fn record_name(&self, position: usize) -> &str {
+        &self.records[position].document.name
+    }
+
+    pub(in crate::profiles) fn same_vendors(&self, other: &Self) -> bool {
+        self.vendor_names == other.vendor_names
+            && self.vendor_ids == other.vendor_ids
+            && self.vendor_versions == other.vendor_versions
+    }
+
+    pub(in crate::profiles) fn is_selectable_record(&self, position: usize) -> bool {
+        let record = &self.records[position];
+        self.selectable
+            .get(&(record.kind, record.document.name.clone()))
+            == Some(&position)
+    }
+
+    pub(in crate::profiles) fn record_count(&self) -> usize {
+        self.records.len()
+    }
+
     /// The first unresolvable `inherits` link on the preset's chain, reported
     /// as (holder kind, holder name, missing parent). Upstream skips such
     /// presets at load (`Preset.cpp:1685-1691`, `PresetBundle.cpp:1521-1525`);
     /// the handle keeps them but they stay invisible to filtering until the
     /// parent arrives.
     pub(in crate::profiles) fn missing_parent(&self, position: usize) -> Option<MissingParentLink> {
+        self.cached_missing_parent(position)
+    }
+
+    pub(super) fn missing_parent_uncached(&self, position: usize) -> Option<MissingParentLink> {
         let mut position = position;
         let mut steps = self.records.len() + 1;
         loop {

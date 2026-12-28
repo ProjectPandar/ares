@@ -5,11 +5,10 @@
 
 use std::collections::BTreeSet;
 
-use super::checks::{Candidate, expression_config};
+use super::checks::{Candidate, expression_config, texts};
 use super::{Catalog, filter_with_catalog};
 use crate::SliceError;
 use crate::profiles::fragment::ProfileKind;
-use crate::project_slice::gcode_emit::value::Value;
 
 /// A filament preset as the match conditions see it.
 struct Filament {
@@ -76,7 +75,7 @@ pub(in crate::profiles) fn select_compatible_filaments(
         }
         let preset = slot(name)?;
         let (alias, filament_type) = preset.map_or((String::new(), "PLA".to_owned()), |preset| {
-            (preset.alias, preset.filament_type)
+            (preset.alias.clone(), preset.filament_type.clone())
         });
         return Ok(vec![first_compatible(catalog, &candidates, |candidate| {
             let quality = i32::from(preferred.contains(&candidate.name)) + 1;
@@ -98,7 +97,7 @@ pub(in crate::profiles) fn select_compatible_filaments(
             }
             let preset = slot(name)?;
             let (alias, filament_type) = preset.map_or((String::new(), String::new()), |preset| {
-                (preset.alias, preset.filament_type)
+                (preset.alias.clone(), preset.filament_type.clone())
             });
             let preferred = preferred.get(index).or(preferred.first());
             Ok(first_compatible(catalog, &candidates, |candidate| {
@@ -161,24 +160,11 @@ fn filament(catalog: &Catalog, position: usize) -> Result<Filament, SliceError> 
             Some(_) => bare.to_owned(),
         }
     } else {
-        candidate.alias
+        candidate.alias.clone()
     };
-    // PrintConfigDef: `filament_type` defaults to "PLA".
-    let filament_type = texts(expression_config(catalog, position)?.get("filament_type"))
-        .into_iter()
-        .next()
-        .unwrap_or_else(|| "PLA".to_owned());
     Ok(Filament {
-        name: candidate.name,
+        name: candidate.name.clone(),
         alias,
-        filament_type,
+        filament_type: candidate.filament_type.clone(),
     })
-}
-
-fn texts(value: Option<&Value>) -> Vec<String> {
-    match value {
-        Some(Value::List(values)) => values.iter().flat_map(|value| texts(Some(value))).collect(),
-        Some(Value::String(text)) => vec![text.clone()],
-        _ => Vec::new(),
-    }
 }

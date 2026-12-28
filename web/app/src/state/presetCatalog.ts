@@ -37,6 +37,22 @@ let synced: {
   catalog: PresetCatalog;
 } | null = null;
 let syncing: Promise<unknown> = Promise.resolve();
+let guideCatalog: { vendors: string; catalog: PresetCatalog } | null = null;
+
+/** Keeps the setup wizard's vendor catalog so the following vendor sync reuses its parsed vendors. */
+export function installGuideCatalog(vendors: readonly string[], catalog: PresetCatalog) {
+  if (guideCatalog && guideCatalog.catalog !== catalog) void guideCatalog.catalog.free();
+  guideCatalog = { vendors: vendors.join("\0"), catalog };
+}
+
+function takeGuideCatalog(vendors: readonly string[]): PresetCatalog | undefined {
+  if (guideCatalog?.vendors === vendors.join("\0")) {
+    const catalog = guideCatalog.catalog;
+    guideCatalog = null;
+    return catalog;
+  }
+  return undefined;
+}
 
 export function addImportFiles(files: readonly { input: Uint8Array; filename: string }[]) {
   importFiles.push(...files);
@@ -121,15 +137,18 @@ async function syncCatalog(warmBundle: boolean): Promise<PresetCatalog> {
     const start = performance.now();
     void synced?.catalog.free();
     synced = null;
-    const { loadVendorJson } = await import("@ares-slicer/profiles");
-    const loaded = await Promise.all([FILAMENT_LIBRARY, ...vendors].map(loadVendorJson));
-    const catalog = await slicer.createPresetCatalog();
-    const encoder = new TextEncoder();
-    try {
-      for (const json of loaded) await catalog.addVendor(encoder.encode(json));
-    } catch (error) {
-      void catalog.free();
-      throw error;
+    let catalog = takeGuideCatalog(vendors);
+    if (!catalog) {
+      const { loadVendorJson } = await import("@ares-slicer/profiles");
+      const loaded = await Promise.all([FILAMENT_LIBRARY, ...vendors].map(loadVendorJson));
+      catalog = await slicer.createPresetCatalog();
+      const encoder = new TextEncoder();
+      try {
+        for (const json of loaded) await catalog.addVendor(encoder.encode(json));
+      } catch (error) {
+        void catalog.free();
+        throw error;
+      }
     }
     performance.measure("ares:catalog-build", { start });
     synced = { vendors, installed: null, imports: 0, catalog };

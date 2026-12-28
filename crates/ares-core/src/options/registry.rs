@@ -154,11 +154,46 @@ pub const fn option_definitions() -> &'static [OptionDefinition] {
     OPTION_DEFINITIONS
 }
 
+#[derive(Default)]
+struct KeyHasher(u64);
+
+impl std::hash::Hasher for KeyHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        let mut hash = if self.0 == 0 {
+            0xcbf29ce484222325
+        } else {
+            self.0
+        };
+        for byte in bytes {
+            hash ^= u64::from(*byte);
+            hash = hash.wrapping_mul(0x100000001b3);
+        }
+        self.0 = hash;
+    }
+}
+
+type KeyMap<V> =
+    std::collections::HashMap<&'static str, V, std::hash::BuildHasherDefault<KeyHasher>>;
+
+fn build_key_map<V: Copy>(entries: impl Iterator<Item = (&'static str, V)>) -> KeyMap<V> {
+    entries.collect()
+}
+
+static DEFINITION_MAP: std::sync::LazyLock<KeyMap<&'static OptionDefinition>> =
+    std::sync::LazyLock::new(|| {
+        build_key_map(
+            OPTION_DEFINITIONS
+                .iter()
+                .map(|definition| (definition.key, definition)),
+        )
+    });
+
 pub fn option_definition(key: &str) -> Option<&'static OptionDefinition> {
-    OPTION_DEFINITIONS
-        .binary_search_by_key(&key, |definition| definition.key)
-        .ok()
-        .map(|index| &OPTION_DEFINITIONS[index])
+    DEFINITION_MAP.get(key).copied()
 }
 
 /// `ConfigOptionDef::ratio_over` (`PrintConfig.cpp`, 38 definitions).
@@ -172,11 +207,13 @@ pub const fn option_metadata_table() -> &'static [OptionMetadata] {
     METADATA
 }
 
+static METADATA_MAP: std::sync::LazyLock<KeyMap<&'static OptionMetadata>> =
+    std::sync::LazyLock::new(|| {
+        build_key_map(METADATA.iter().map(|metadata| (metadata.key, metadata)))
+    });
+
 pub fn option_metadata(key: &str) -> Option<&'static OptionMetadata> {
-    METADATA
-        .binary_search_by_key(&key, |m| m.key)
-        .ok()
-        .map(|index| &METADATA[index])
+    METADATA_MAP.get(key).copied()
 }
 
 /// Long argv spellings (without `--`) for a common/FFF print option.

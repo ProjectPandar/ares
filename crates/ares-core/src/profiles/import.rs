@@ -21,7 +21,7 @@ const BUNDLE_STRUCTURE_JSON: &str = "bundle_structure.json";
 
 /// Import result serialized by the WASM adapter into the transport envelope
 /// that `catalog_json.imports` consumes.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct ParsedPresetBundle {
     profiles: Vec<BTreeMap<String, RawConfigValue>>,
     bundle: Option<BundleMetadata>,
@@ -76,15 +76,8 @@ pub fn parse_preset_bundle(
     Ok(bundle)
 }
 
-/// Catalog-handle import path: the importer's normalized records converted
-/// to catalog documents (the one-shot transport feeds the same records from
-/// `ParsedPresetBundle`).
-pub(super) fn parse_import_documents(
-    input: &[u8],
-    filename: &str,
-) -> Result<Vec<super::catalog::ProfileDocument>, SliceError> {
-    let bundle = parse_preset_bundle(input, filename)?;
-    Ok(bundle
+pub(super) fn bundle_documents(bundle: ParsedPresetBundle) -> Vec<super::catalog::ProfileDocument> {
+    bundle
         .profiles
         .into_iter()
         .map(|mut fields| {
@@ -103,7 +96,7 @@ pub(super) fn parse_import_documents(
                 fields,
             }
         })
-        .collect())
+        .collect()
 }
 
 fn is_archive(input: &[u8], filename: &str) -> bool {

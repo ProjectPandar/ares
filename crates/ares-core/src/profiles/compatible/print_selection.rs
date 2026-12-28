@@ -59,7 +59,7 @@ pub(in crate::profiles) fn compatible_print(
     let printer_values = catalog.resolved_values(printer_position, &["default_print_profile"])?;
     let prefered = PreferedPrint {
         alias: match current {
-            Some(position) => print_alias(catalog, position, &Candidate::load(catalog, position)?),
+            Some(position) => print_alias(catalog, position, Candidate::load(catalog, position)?),
             None => String::new(),
         },
         layer_height: match (current, requested) {
@@ -69,25 +69,25 @@ pub(in crate::profiles) fn compatible_print(
         },
         default_print_profile: text(&printer_values["default_print_profile"]).to_owned(),
     };
-    let excluded = library_exclusions(catalog);
+    let excluded = library_exclusions(catalog)?;
     let mut best: Option<(i32, String)> = None;
     for position in catalog.selectable_positions(ProfileKind::Process) {
         if catalog.missing_parent(position).is_some() {
             continue;
         }
         let candidate = Candidate::load(catalog, position)?;
-        if !compatible_with_printer(&candidate, &active, &excluded, &mut Vec::new()) {
+        if !compatible_with_printer(candidate, &active, excluded, &mut Vec::new()) {
             continue;
         }
         if current == Some(position) {
-            return Ok(Some(candidate.name));
+            return Ok(Some(candidate.name.clone()));
         }
         let quality = prefered.quality(
-            (&candidate.name, &print_alias(catalog, position, &candidate)),
+            (&candidate.name, &print_alias(catalog, position, candidate)),
             layer_height(catalog, position)?,
         );
         if best.as_ref().is_none_or(|(best, _)| quality > *best) {
-            best = Some((quality, candidate.name));
+            best = Some((quality, candidate.name.clone()));
         }
     }
     Ok(Some(best.map(|(_, name)| name).unwrap_or_else(|| {

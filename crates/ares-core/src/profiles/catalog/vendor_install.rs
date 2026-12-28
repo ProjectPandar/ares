@@ -14,6 +14,7 @@ impl Catalog {
         &mut self,
         mut vendor: VendorInput,
     ) -> Result<(), SliceError> {
+        self.invalidate_query_cache();
         let position = self.records.len();
         let vendor_index = self.vendor_names.len();
         let scope = Scope::Vendor(vendor_index);
@@ -31,6 +32,7 @@ impl Catalog {
             self.vendor_ids.truncate(vendor_index);
             self.vendor_versions.truncate(vendor_index);
             self.vendor_models.truncate(vendor_index);
+            self.invalidate_query_cache();
         }
         result
     }

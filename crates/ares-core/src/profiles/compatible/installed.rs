@@ -17,7 +17,7 @@ pub(in crate::profiles) fn installed_filaments(
     catalog: &Catalog,
     installed: &[String],
 ) -> Result<Vec<String>, SliceError> {
-    let excluded = library_exclusions(catalog);
+    let excluded = library_exclusions(catalog)?;
     // `:2557-2558`: `find_preset` of each installed name; unloaded names never match.
     let candidates = installed
         .iter()
@@ -38,7 +38,7 @@ pub(in crate::profiles) fn installed_filaments(
         // `:2559`: `is_compatible_with_printer`; its diagnostics are not reported here.
         let mut diagnostics = Vec::new();
         if candidates.iter().any(|candidate| {
-            compatible_with_printer(candidate, &printer, &excluded, &mut diagnostics)
+            compatible_with_printer(candidate, &printer, excluded, &mut diagnostics)
         }) {
             continue;
         }

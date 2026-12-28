@@ -24,8 +24,8 @@ pub(in crate::profiles) use groups::{
     Selected, cli_different_settings, dirty_options, filament_diff, filament_parent,
     selected_parent,
 };
-pub use loaded::load_preset_bundle;
 pub(crate) use loaded::{LoadedCatalog, loaded_catalog};
+pub use loaded::{load_preset_bundle, load_preset_bundle_from_handle};
 use serde::Serialize;
 
 #[derive(Clone, Debug, Serialize)]

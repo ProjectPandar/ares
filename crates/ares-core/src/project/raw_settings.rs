@@ -220,6 +220,10 @@ impl ProjectSettingsRaw {
         self.0
     }
 
+    pub(crate) fn from_entries(entries: BTreeMap<String, RawConfigValue>) -> Self {
+        Self(entries, false, None, None, Vec::new())
+    }
+
     /// Extends with another raw view; later keys win (`extend` semantics).
     pub(crate) fn extend_raw(&mut self, other: &Self) {
         self.0.extend(

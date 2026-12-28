@@ -103,15 +103,22 @@ export async function updateCompatible(project?: Partial<FilamentSlotState>, sti
     useApp.setState({ compatible: null });
     return;
   }
+  // A newer printer selection supersedes a compatibility pass queued for the old printer.
+  const epoch = printerSelectionRequest;
+  const isCurrent = () => stillSelected() && epoch === printerSelectionRequest && filtered(selection);
+  if (!isCurrent()) return;
   useApp.setState({ compatible: { status: "filtering" } });
   try {
     const catalog = await presetCatalog();
+    if (!isCurrent()) return;
     const start = performance.now();
     const presets = await catalog
       .filterCompatible(selection.printer, selection.process)
       .finally(() => performance.measure("ares:filter-compatible-presets", { start }));
+    if (!isCurrent()) return;
     // PresetComboBoxes.cpp:1216-1226: each filament's type and vendor for the combo's grouping.
     const values = await catalog.presetValues("filament", presets.filaments, ["filament_type", "filament_vendor"]);
+    if (!isCurrent()) return;
     const filamentInfo = new Map(
       presets.filaments.map((name, index) => [
         name,
@@ -128,6 +135,7 @@ export async function updateCompatible(project?: Partial<FilamentSlotState>, sti
       selection.filaments,
       [...installedFilaments],
     );
+    if (!isCurrent()) return;
     const { filaments, ...filamentProject } = await catalog.normalizeFilamentSlots(selection.printer, {
       ...(project ?? selection.filamentProject ?? projectFilamentState(scene?.settings ?? null)),
       filaments: selected,
@@ -135,7 +143,7 @@ export async function updateCompatible(project?: Partial<FilamentSlotState>, sti
     // No project open: load_selections copies the filament colours into filament_multi_colour (PresetBundle.cpp:4116-4117).
     if (!project && !selection.filamentProject && !scene?.settings)
       filamentProject.filament_multi_colour = filamentProject.filament_colour;
-    if (stillSelected() && filtered(selection)) {
+    if (isCurrent()) {
       const current = useApp.getState().presetSelection!;
       const changed =
         canonical(current.filaments) !== canonical(filaments) ||
@@ -146,7 +154,7 @@ export async function updateCompatible(project?: Partial<FilamentSlotState>, sti
       });
     }
   } catch (error) {
-    if (stillSelected() && filtered(selection)) {
+    if (isCurrent()) {
       useApp.setState({ compatible: { status: "error", error: (error as Error).message } });
     }
   }

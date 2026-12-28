@@ -7,6 +7,7 @@ mod document;
 mod filament_id_admission;
 mod filament_slots;
 mod guide;
+mod identity;
 mod includes;
 pub(crate) use includes::is_print_option;
 mod installed_printers;
@@ -15,6 +16,7 @@ mod model_info;
 mod preset_values;
 mod printer_admission;
 mod printer_models;
+mod query;
 #[allow(unused_imports)]
 mod raw;
 pub(super) use raw::applies as applies_loaded_option;
@@ -41,6 +43,7 @@ pub(in crate::profiles) use chain::MissingParentLink;
 pub(super) use document::ProfileDocument;
 use document::VendorInput;
 pub use document::{PresetInheritanceSource, VendorManifest, preset_inheritance_source};
+mod types;
 pub(in crate::profiles) use document::{fold_inherited_from, last_wins_object};
 pub use guide::{GuideFilament, GuideModel, guide_models};
 pub use installed_printers::InstalledPrinters;
@@ -48,6 +51,8 @@ pub use model_info::PrinterModelInfo;
 pub(crate) use model_info::VendorType;
 pub use preset_values::PresetValues;
 pub use printer_models::CurrentPrinter;
+pub use types::SelectablePrinter;
+pub(crate) use types::document_text;
 
 /// `Catalog::compose` result: the fully resolved profile, the merged raw
 /// presence view, and per-filament raw views for the 3MF slot overlay.
@@ -70,6 +75,7 @@ pub(super) enum Scope {
 
 #[derive(Clone)]
 pub(super) struct Catalog {
+    query_cache: std::sync::OnceLock<query::QueryCache>,
     records: Vec<Record>,
     source_records: Vec<source_records::SourceRecord>,
     index: BTreeMap<(Scope, ProfileKind, String), usize>,
@@ -110,30 +116,12 @@ struct SelectionInput {
     filaments: Vec<String>,
 }
 
-/// One selectable printer for the listing API: `PresetComboBoxes.cpp:1170-1186`
-/// shows name grouped by vendor; the model/variant columns come from the
-/// preset's own config (`ConfigWizard` grouping), read here so TS never
-/// parses preset bodies.
-#[derive(Debug, serde::Serialize)]
-pub struct SelectablePrinter {
-    pub vendor: String,
-    pub name: String,
-    pub printer_model: String,
-    pub printer_variant: String,
-}
-
-pub(super) fn document_text(document: &ProfileDocument, key: &str) -> String {
-    match document.fields.get(key) {
-        Some(RawConfigValue::Text(value)) => value.clone(),
-        _ => String::new(),
-    }
-}
-
 /// Stateful preset catalog (`PresetBundle` holding semantics:
 /// `PresetCollection::load_presets` keeps loaded vendors in the collection;
 /// `import_json_presets` adds user imports). Filtering reuses the loaded
 /// records without re-parsing vendor data per call.
 pub struct PresetCatalogHandle {
+    id: u64,
     catalog: Catalog,
     lazy: Option<lazy_handle::LazyVendors>,
     bambu_filament_ids: BambuFilamentIds,
@@ -143,6 +131,10 @@ mod bambu_ids;
 use bambu_ids::BambuFilamentIds;
 
 impl PresetCatalogHandle {
+    pub(in crate::profiles) fn id(&self) -> u64 {
+        self.id
+    }
+
     pub(super) fn catalog(&self) -> &Catalog {
         let Some(lazy) = &self.lazy else {
             return &self.catalog;
@@ -153,6 +145,7 @@ impl PresetCatalogHandle {
 
     pub fn new() -> Self {
         Self {
+            id: identity::next(),
             catalog: Catalog::empty(),
             lazy: None,
             bambu_filament_ids: BambuFilamentIds::default(),
@@ -162,6 +155,7 @@ impl PresetCatalogHandle {
     /// Parses the same `{vendors, imports}` transport used by profile slicing.
     pub fn from_json(input: &str) -> Result<Self, SliceError> {
         Ok(Self {
+            id: identity::next(),
             catalog: Catalog::from_json(input)?,
             lazy: None,
             bambu_filament_ids: BambuFilamentIds::default(),
@@ -284,8 +278,16 @@ impl PresetCatalogHandle {
     /// An Orca preset JSON or `.orca_*`/`.zip` import, reusing the bundle
     /// importer (`PresetBundle.cpp:1304-1549`).
     pub fn add_import(&mut self, input: &[u8], filename: &str) -> Result<(), SliceError> {
+        let bundle = super::import::parse_preset_bundle(input, filename)?;
+        self.add_import_bundle(bundle)
+    }
+
+    pub fn add_import_bundle(
+        &mut self,
+        bundle: super::import::ParsedPresetBundle,
+    ) -> Result<(), SliceError> {
         self.materialize_lazy()?;
-        for document in super::import::parse_import_documents(input, filename)? {
+        for document in super::import::bundle_documents(bundle) {
             self.catalog.push_import(document)?;
         }
         Ok(())
@@ -369,12 +371,6 @@ impl PresetCatalogHandle {
             filaments,
             installed,
         )
-    }
-}
-
-impl Default for PresetCatalogHandle {
-    fn default() -> Self {
-        Self::new()
     }
 }
 

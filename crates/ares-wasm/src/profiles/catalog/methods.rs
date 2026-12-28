@@ -131,7 +131,8 @@ impl PresetCatalog {
     }
 
     pub fn load_preset_bundle_json(&self) -> Result<(), String> {
-        ares_core::load_preset_bundle(self.catalog_json()).map_err(|error| error.to_string())
+        ares_core::load_preset_bundle_from_handle(&self.handle, self.catalog_json())
+            .map_err(|error| error.to_string())
     }
 
     pub fn set_installed_printers_json(&mut self, installed_json: &str) -> Result<(), String> {
@@ -291,7 +292,7 @@ impl PresetCatalog {
         let serialized = serde_json::to_string(&bundle)
             .map_err(|error| format!("preset bundle result cannot serialize: {error}"))?;
         self.handle
-            .add_import(input, filename)
+            .add_import_bundle(bundle)
             .map_err(|e| e.to_string())?;
         self.json.push_import(&serialized);
         Ok(())

@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
-mod checks;
+pub(super) mod checks;
 mod installed;
 mod print_selection;
 mod selection;
@@ -84,7 +84,7 @@ pub(super) fn filter_with_catalog(
     let process = process
         .map(|name| active_print(catalog, name))
         .transpose()?;
-    let excluded = library_exclusions(catalog);
+    let excluded = library_exclusions(catalog)?;
     let mut result = FilteredPresets::default();
     for position in catalog.selectable_positions(ProfileKind::Process) {
         // Preset.cpp:1685-1691: an unresolvable inherits link keeps the
@@ -94,16 +94,11 @@ pub(super) fn filter_with_catalog(
             continue;
         }
         let candidate = Candidate::load(catalog, position)?;
-        if compatible_with_printer(&candidate, &printer, &excluded, &mut result.diagnostics) {
-            result.processes.push(candidate.name);
+        if compatible_with_printer(candidate, &printer, excluded, &mut result.diagnostics) {
+            result.processes.push(candidate.name.clone());
         }
     }
-    filter_filaments(
-        catalog,
-        (&printer, process.as_ref()),
-        &excluded,
-        &mut result,
-    )?;
+    filter_filaments(catalog, (&printer, process.as_ref()), excluded, &mut result)?;
     Ok(result)
 }
 
@@ -119,7 +114,7 @@ pub(super) fn compatible_ams_filaments(
     filter_filaments(
         catalog,
         (&printer, Some(&process)),
-        &library_exclusions(catalog),
+        library_exclusions(catalog)?,
         &mut result,
     )?;
     Ok(result.filaments)
@@ -145,10 +140,10 @@ fn filter_filaments(
             continue;
         }
         let candidate = Candidate::load(catalog, position)?;
-        if compatible_with_printer(&candidate, printer, excluded, &mut result.diagnostics)
-            && compatible_with_print(&candidate, process, &mut result.diagnostics)
+        if compatible_with_printer(candidate, printer, excluded, &mut result.diagnostics)
+            && compatible_with_print(candidate, process, &mut result.diagnostics)
         {
-            result.filaments.push(candidate.name);
+            result.filaments.push(candidate.name.clone());
         }
     }
     Ok(())

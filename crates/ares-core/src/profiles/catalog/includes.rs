@@ -59,6 +59,14 @@ impl Catalog {
         Ok(())
     }
 
+    pub(in crate::profiles) fn resolved_own_document<'a>(
+        &'a self,
+        position: usize,
+    ) -> Result<Cow<'a, ProfileDocument>, SliceError> {
+        let mut visiting = BTreeSet::new();
+        self.resolved_document(position, &mut visiting)
+    }
+
     fn resolved_document<'a>(
         &'a self,
         position: usize,

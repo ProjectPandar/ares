@@ -114,6 +114,7 @@ impl Catalog {
 
     pub(in crate::profiles) fn empty() -> Self {
         Self {
+            query_cache: std::sync::OnceLock::new(),
             records: super::defaults::records(),
             source_records: Vec::new(),
             index: BTreeMap::new(),
@@ -134,6 +135,7 @@ impl Catalog {
     /// resolver bypass at `OrcaSlicer.cpp:2121-2123`).
     pub(in crate::profiles) fn enable_direct_imports(&mut self) {
         self.direct_imports = true;
+        self.invalidate_query_cache();
     }
 
     pub(in crate::profiles) fn mark_source_manifest(&mut self, identity: &SourceIdentity) {
@@ -246,6 +248,7 @@ impl Catalog {
             selectable.insert(position);
         }
         scoped.insert(position);
+        self.invalidate_query_cache();
         let direct = self.direct_imports
             && (source_identity.is_some()
                 || document.inherits.as_deref().is_none_or(str::is_empty));

@@ -1,12 +1,13 @@
 use std::sync::LazyLock;
 
+use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
+
 use serde::Deserialize;
 use serde_json::Value;
 
 use crate::{
     ProfileKind, SliceError, SliceOptions,
     options::{OrcaBool, json_deserialize, registry},
-    project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 
 static VARIANT_KEYS: LazyLock<Box<[&'static str]>> = LazyLock::new(|| {
@@ -22,28 +23,11 @@ static VARIANT_KEYS: LazyLock<Box<[&'static str]>> = LazyLock::new(|| {
     keys.into_boxed_slice()
 });
 
-static EXTEND_KEYS: LazyLock<Box<[&'static str]>> = LazyLock::new(|| {
-    let mut keys: Vec<&'static str> = VARIANT_KEYS
-        .iter()
-        .chain(&[
-            "print_extruder_variant",
-            "filament_extruder_variant",
-            "printer_extruder_variant",
-            "nozzle_diameter",
-        ])
-        .copied()
-        .collect();
-    keys.sort_unstable();
-    keys.dedup();
-    keys.into_boxed_slice()
-});
+static VARIANT_KEY_SET: LazyLock<std::collections::HashSet<&'static str>> =
+    LazyLock::new(|| VARIANT_KEYS.iter().copied().collect());
 
 fn is_variant_key(key: &str) -> bool {
-    VARIANT_KEYS.binary_search(&key).is_ok()
-}
-
-fn is_extend_key(key: &str) -> bool {
-    EXTEND_KEYS.binary_search(&key).is_ok()
+    VARIANT_KEY_SET.contains(key)
 }
 
 // Preset.cpp:338-350: replace a whole nil vector against the unchanged parent/default
@@ -86,21 +70,83 @@ pub(super) fn replace_nil_from_defaults(
 }
 
 // Preset.cpp:301-357: extended_preset_variants only reads variant and length keys.
-pub(super) fn extend_default_config_length(raw: &mut ProjectSettingsRaw) -> Result<(), SliceError> {
-    let mut variants = ProjectSettingsRaw::default();
-    variants.extend(
-        raw.entries()
-            .filter(|(key, _)| is_extend_key(key))
-            .map(|(key, value)| (key.clone(), value.clone())),
-    );
-    if variants.as_map().is_empty() {
-        return Ok(());
+#[derive(Clone, Copy)]
+enum VariantSlot {
+    Process,
+    Filament,
+    Machine,
+    MachineTwo,
+}
+
+static VARIANT_SLOTS: LazyLock<std::collections::HashMap<&'static str, VariantSlot>> =
+    LazyLock::new(|| {
+        let mut slots = std::collections::HashMap::new();
+        for key in registry::print_options_with_variant() {
+            slots.entry(*key).or_insert(VariantSlot::Process);
+        }
+        for key in registry::filament_options_with_variant() {
+            slots.entry(*key).or_insert(VariantSlot::Filament);
+        }
+        for key in registry::printer_options_with_variant_1() {
+            slots.entry(*key).or_insert(VariantSlot::Machine);
+        }
+        for key in registry::printer_options_with_variant_2() {
+            slots.entry(*key).or_insert(VariantSlot::MachineTwo);
+        }
+        slots
+    });
+
+fn list_length(raw: &ProjectSettingsRaw, key: &str, default: usize) -> usize {
+    match raw.get(key) {
+        Some(RawConfigValue::List(items)) => items.len(),
+        _ => default,
     }
-    let options =
-        json_deserialize::deserialize_preset_config::<SliceOptions>(variants.into_object())
-            .map_err(SliceError::InvalidInput)?;
-    for (key, value) in options.extended_preset_variants()? {
-        raw.insert(key, serde_json::from_value(value).unwrap());
+}
+
+pub(super) fn extend_default_config_length(raw: &mut ProjectSettingsRaw) -> Result<(), SliceError> {
+    let process = list_length(raw, "print_extruder_variant", 1);
+    let filament = list_length(raw, "filament_extruder_variant", 1);
+    let machine = list_length(
+        raw,
+        "printer_extruder_variant",
+        list_length(raw, "nozzle_diameter", 1),
+    );
+    let mut updates = Vec::new();
+    for (key, value) in raw.entries() {
+        let Some(slot) = VARIANT_SLOTS.get(key.as_str()) else {
+            continue;
+        };
+        let size = match slot {
+            VariantSlot::Process => process,
+            VariantSlot::Filament => filament,
+            VariantSlot::Machine => machine,
+            VariantSlot::MachineTwo => machine * 2,
+        };
+        let RawConfigValue::List(values) = value else {
+            continue;
+        };
+        if values.len() == size {
+            continue;
+        }
+        let mut values = values.clone();
+        let fill = match values.first() {
+            Some(first) => first.clone(),
+            None => {
+                let json = crate::options::vector_resize::default_array_member(key)?;
+                serde_json::from_value(json).map_err(|error| {
+                    SliceError::InvalidInput(format!("invalid variant default for {key}: {error}"))
+                })?
+            }
+        };
+        if size <= values.len() {
+            values.truncate(size);
+        } else {
+            values.resize(size, fill);
+        }
+        updates.push((key.clone(), values));
+    }
+    for (key, values) in updates {
+        raw.insert(key, RawConfigValue::List(values));
     }
     Ok(())
 }
@@ -218,21 +264,25 @@ pub(super) fn normalize(raw: &mut ProjectSettingsRaw, kind: ProfileKind) -> Resu
     }
 }
 
+static FILAMENT_NORMALIZE_KEYS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+    super::project_refresh::keys::names(ProfileKind::Filament)
+        .filter(|key| {
+            !matches!(*key, "compatible_prints" | "compatible_printers")
+                && !registry::filament_options_with_variant().contains(key)
+                && !super::project_refresh::dev_key(key)
+                && crate::option_definition(key)
+                    .is_some_and(|definition| super::project_refresh::is_vector(definition.kind))
+        })
+        .collect()
+});
+
 // Preset.cpp:576-598: a loaded filament preset keeps one value per filament (its
 // `filament_diameter` count) in every filament vector but the variant, dev and compatibility ones.
 fn normalize_filament(raw: &mut ProjectSettingsRaw) -> Result<(), SliceError> {
     let Some(size) = raw.get("filament_diameter").map(RawConfigValue::len) else {
         return Ok(());
     };
-    for key in super::project_refresh::keys::names(ProfileKind::Filament) {
-        if matches!(key, "compatible_prints" | "compatible_printers")
-            || registry::filament_options_with_variant().contains(&key)
-            || super::project_refresh::dev_key(key)
-            || !crate::option_definition(key)
-                .is_some_and(|definition| super::project_refresh::is_vector(definition.kind))
-        {
-            continue;
-        }
+    for &key in FILAMENT_NORMALIZE_KEYS.iter() {
         let Some(RawConfigValue::List(values)) = raw.get(key) else {
             continue;
         };

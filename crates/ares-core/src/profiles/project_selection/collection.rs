@@ -1,5 +1,7 @@
+mod resolve;
 mod selection;
 
+pub(super) use resolve::load_config;
 pub(super) use selection::SelectionArgs;
 use selection::{FinishArgs, apply_non_connection, inherited_name};
 use serde::Serialize;
@@ -62,6 +64,8 @@ pub(super) struct Collection {
 
 impl Collection {
     pub(super) fn load(catalog: &Catalog, kind: ProfileKind) -> Result<Self, SliceError> {
+        let defaults = PresetConfig::defaults(kind)?;
+        let mut resolved = resolve::resolve_kind(catalog, kind, defaults.clone())?;
         let mut records = vec![PresetRecord {
             name: match kind {
                 ProfileKind::Process => "Default Setting",
@@ -77,7 +81,7 @@ impl Collection {
             visible: true,
             dirty: false,
             filament_id: String::new(),
-            config: PresetConfig::defaults(kind)?,
+            config: defaults,
         }];
         for position in catalog.selectable_positions(kind) {
             if catalog.missing_parent(position).is_some() {
@@ -85,7 +89,9 @@ impl Collection {
             }
             let system = !catalog.is_user_scope(position);
             let document = catalog.document(position);
-            let (config, filament_id) = load_config(catalog, kind, position)?;
+            let (config, filament_id) = resolved[position].take().ok_or_else(|| {
+                SliceError::InvalidInput("preset config was not resolved".to_owned())
+            })?;
             records.push(PresetRecord {
                 name: document.name.clone(),
                 version: version(
@@ -326,54 +332,6 @@ impl Collection {
             records: self.records.clone(),
         })
     }
-}
-
-pub(super) fn load_config(
-    catalog: &Catalog,
-    kind: ProfileKind,
-    position: usize,
-) -> Result<(PresetConfig, String), SliceError> {
-    let system = !catalog.is_user_scope(position);
-    let mut config = PresetConfig::defaults(kind)?;
-    let mut filament_id = String::new();
-    for layer in catalog.resolved_layers(position)? {
-        let mut raw = ProjectSettingsRaw::default();
-        raw.extend(layer.fields.clone());
-        raw.handle_legacy();
-        if kind == ProfileKind::Machine {
-            // Config.cpp:1153 converts each preset file at load, before
-            // instantiation overlays it (PresetBundle.cpp:7828-7839): a bare
-            // authored `thumbnails` entry takes the layer's own
-            // `thumbnails_format`, or the PNG default when the layer carries
-            // none (PrintConfig.cpp:10046-10074).
-            raw.normalize_loaded_composites();
-        }
-        for (key, value) in raw.entries() {
-            if config.0.contains_key(key) {
-                config.0.insert(key.clone(), value.clone());
-            }
-        }
-        if let Some(value) = layer.fields.get("filament_id") {
-            filament_id = value.token().unwrap_or_default();
-        }
-    }
-    config.set_string(
-        "inherits",
-        if system {
-            String::new()
-        } else {
-            catalog.leaf_inherits(position).unwrap_or_default()
-        },
-    );
-    config
-        .0
-        .normalize_wire_vector_shapes()
-        .map_err(SliceError::InvalidInput)?;
-    // PresetCollection::load_presets pads each loaded preset's variant vectors
-    // (Preset.cpp:1930, 1944; extend_default_config_length, :313-370).
-    super::super::preset_normalization::extend_default_config_length(&mut config.0)?;
-    super::super::preset_normalization::normalize(&mut config.0, kind)?;
-    Ok((config, filament_id))
 }
 
 pub(super) fn identity(kind: ProfileKind) -> &'static str {

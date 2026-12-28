@@ -11,6 +11,7 @@ import {
   updateInstalledFilaments,
   updateSystemPrinters,
 } from "./presets";
+import { installGuideCatalog } from "./presetCatalog";
 import { slicer } from "./slicer";
 import { installedVendors, useApp } from "./store";
 
@@ -25,15 +26,19 @@ export async function guideModels(): Promise<GuideModel[]> {
  * from a catalog of the wizard's own: nothing is applied before the wizard finishes.
  */
 export async function guideFilaments(vendors: readonly string[]): Promise<GuideFilament[]> {
-  const { loadVendor } = await import("@ares-slicer/profiles");
-  const loaded = await Promise.all([FILAMENT_LIBRARY, ...vendors].map(loadVendor));
+  const { loadVendorJson } = await import("@ares-slicer/profiles");
+  const loaded = await Promise.all([FILAMENT_LIBRARY, ...vendors].map(loadVendorJson));
   const catalog = await slicer.createPresetCatalog();
   try {
     const encoder = new TextEncoder();
-    for (const vendor of loaded) await catalog.addVendor(encoder.encode(JSON.stringify(vendor)));
-    return await catalog.guideFilaments();
-  } finally {
+    for (const json of loaded) await catalog.addVendor(encoder.encode(json));
+    const filaments = await catalog.guideFilaments();
+    // Keep the wizard's catalog for the post-wizard sync when the same vendors are installed.
+    installGuideCatalog(vendors, catalog);
+    return filaments;
+  } catch (error) {
     void catalog.free();
+    throw error;
   }
 }
 
@@ -135,9 +140,9 @@ export async function finishWizard(
   // The catalog is rebuilt only when the installed vendors change.
   if (vendors.join("\0") === useApp.getState().vendors.join("\0")) useApp.setState({ installedPrinters: installed });
   else useApp.setState({ installedPrinters: installed, vendors });
-  await Promise.all([updateSystemPrinters(), updateInstalledFilaments()]);
+  const [printers] = await Promise.all([updateSystemPrinters(), updateInstalledFilaments()]);
   const catalog = await presetCatalog();
-  const visible = (await catalog.printers()).map(({ name }) => name).sort();
+  const visible = (printers ?? (await catalog.printers())).map(({ name }) => name).sort();
   const name = (preferred && (await catalog.systemPrinter(...preferred))) ?? storedConfig.printer;
   await selectPrinter(name !== null && visible.includes(name) ? name : (visible[0] ?? null), initial);
   const { presetSelection, compatible, installedFilaments } = useApp.getState();
