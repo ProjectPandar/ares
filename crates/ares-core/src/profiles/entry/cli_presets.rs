@@ -245,6 +245,14 @@ impl CliPresetProject {
             .is_some_and(LoadedProfileProject::is_bbl_family_3mf)
     }
 
+    /// The embedded process-compatibility verdict captured at load
+    /// (`OrcaSlicer.cpp:2999-3004`), true when no saved project was loaded.
+    pub fn embedded_process_compatible(&self) -> bool {
+        self.loaded
+            .as_deref()
+            .is_none_or(|loaded| loaded.project().documents().embedded_process_compatible)
+    }
+
     pub fn clear_print_compatible_printers(&mut self) -> Result<(), SliceError> {
         self.apply_uptodate_unmarked((true, false, true))
     }
