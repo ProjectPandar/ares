@@ -28,9 +28,11 @@ The Rust destination is `crates/ares-core/src/project/relationships.rs` and
 with `PackagePath::entry` (the leading-slash strip and validation used by the
 package path type) rather than `PackagePath::resolve`, for both root package
 relationships and relationships owned by a model part. Missing literal targets
-propagate as model-load failures through the existing load error mapping. Keep
-`PackagePath::resolve` only for component instance targets, which are outside
-this slice.
+propagate as model-load failures through the existing load error mapping.
+Component and build-item part references use the same literal package-path
+lookup (`bbs_3mf.cpp:4076-4094,4118-4133,4361-4378`), so a literal target that
+names an existing package member remains addressable. `PackagePath::resolve` is
+no longer used for part identity.
 
 Included: literal relationship targets for package `.rels` and model `.rels`,
 including relative targets and targets containing `./`/`../` or another start
