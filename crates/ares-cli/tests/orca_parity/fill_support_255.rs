@@ -118,3 +118,15 @@ fn organic_tree_support_keeps_first_layer_roof_tips() {
         "organic-first-layer-roof-tips-",
     );
 }
+
+#[test]
+fn tree_support_interface_ironing_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    compare_fixture(
+        &runner,
+        "tests/parity/tree-support-interface-ironing/witness.3mf",
+        "tree-support-interface-ironing-",
+    );
+}
