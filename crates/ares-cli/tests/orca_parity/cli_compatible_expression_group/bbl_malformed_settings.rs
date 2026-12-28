@@ -19,8 +19,167 @@ const EXPORT: [&str; 5] = [
 ];
 
 #[test]
-fn mixed_array_reset_exports_settings_from_native_valid_counterpart() {
-    check_reset("upward_compatible_machine", r#"["ok",1]"#, json!(["ok", 1]));
+fn mixed_array_ends_settings_like_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix("bbl-mixed-array-cutoff-")
+        .tempdir_in(crate::artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    prepare_export_cube(&root, &runner);
+    let carrier = root.join("input.3mf");
+    let native = root.join("native");
+    let ares = root.join("ares");
+    for dir in [&native, &ares] {
+        fs::create_dir(dir).unwrap();
+        for name in ["flow.json", "petg.json"] {
+            fs::copy(root.join(name), dir.join(name)).unwrap();
+        }
+    }
+    rewrite_option(
+        &carrier,
+        &native.join("input.3mf"),
+        "upward_compatible_machine",
+        &json!(["ok", 1]),
+    );
+    fs::copy(native.join("input.3mf"), ares.join("input.3mf")).unwrap();
+    for dir in [&native, &ares] {
+        stages::run_live(runner.bin(), EXPORT.map(str::to_owned), Stage::Export, dir)
+            .unwrap_or_else(|error| panic!("Native export: {error}; {dir:?}"));
+    }
+    let expected = read_json(&native.join("settings.json"));
+    let actual = read_json(&ares.join("settings.json"));
+    assert_eq!(expected["bottom_shell_layers"], "6");
+    assert_eq!(expected["wall_loops"], "2");
+    assert_eq!(expected, actual);
+    assert_eq!(
+        fs::read_to_string(ares.join("stderr")).unwrap(),
+        "",
+        "no substitution warning for rejected array"
+    );
+}
+
+#[test]
+fn malformed_array_presets_match_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix("bbl-malformed-presets-")
+        .tempdir_in(crate::artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    prepare_export_cube(&root, &runner);
+    let base_input = root.join("input.3mf");
+    let machine = read_json(&root.join("machine.json"));
+    let process = read_json(&root.join("process.json"));
+    let pla = read_json(&root.join("pla.json"));
+    let cases = [
+        (
+            "printer",
+            "machine.json",
+            "nozzle_diameter",
+            json!(["0.4", 1]),
+            "max_layer_height",
+            json!("0.31"),
+            Some(("printable_height", json!("123"))),
+        ),
+        (
+            "process",
+            "process.json",
+            "top_surface_pattern",
+            json!(["monotonicline", 1]),
+            "bottom_shell_layers",
+            json!("6"),
+            Some(("wall_loops", json!("7"))),
+        ),
+        (
+            "filament",
+            "pla.json",
+            "filament_diameter",
+            json!(["1.75", 1]),
+            "filament_cooling_moves",
+            json!("9"),
+            Some(("filament_flow_ratio", json!(["0.88"]))),
+        ),
+    ];
+    for (kind, file, key, value, before_key, before_value, after) in cases {
+        for (label, chosen) in [
+            ("mixed", value.clone()),
+            ("object", json!({"a": 1})),
+            ("nested", json!([["0.4"], ["0.4"]])),
+        ] {
+            let dir = root.join(format!("{kind}-{label}"));
+            fs::create_dir(&dir).unwrap();
+            for n in ["flow.json", "petg.json"] {
+                fs::copy(root.join(n), dir.join(n)).unwrap();
+            }
+            fs::copy(&base_input, dir.join("input.3mf")).unwrap();
+            let mut preset = match kind {
+                "printer" => machine.clone(),
+                "process" => process.clone(),
+                _ => pla.clone(),
+            };
+            let obj = preset.as_object_mut().unwrap();
+            obj.insert(key.to_owned(), chosen);
+            obj.insert(before_key.to_owned(), before_value.clone());
+            if let Some((after_key, after_value)) = after.clone() {
+                obj.insert(after_key, after_value);
+            }
+            fs::write(dir.join(file), serde_json::to_vec(&preset).unwrap()).unwrap();
+            let load_args = "machine.json;process.json";
+            let mut args = vec!["--export-settings", "settings.json"];
+            args.extend_from_slice(&["--load-settings", load_args]);
+            if kind == "filament" {
+                args.extend_from_slice(&["--load-filaments", file]);
+            }
+            let native_dir = dir.join("native");
+            let ares_dir = dir.join("ares");
+            for d in [&native_dir, &ares_dir] {
+                fs::create_dir(d).unwrap();
+                for n in ["input.3mf", file, "machine.json", "process.json"] {
+                    fs::copy(dir.join(n), d.join(n)).unwrap();
+                }
+            }
+            let native_rc = match stages::run_live(
+                runner.bin(),
+                args.iter().copied().map(str::to_owned),
+                Stage::Export,
+                &native_dir,
+            ) {
+                Ok(()) => 0,
+                Err(error) if error.kind == stages::FailureKind::Process => {
+                    error.captured.unwrap().code.unwrap()
+                }
+                Err(error) => panic!("Native preset {kind}/{label}: {error}; {dir:?}"),
+            };
+            let output = Command::new(env!("CARGO_BIN_EXE_ares"))
+                .current_dir(&ares_dir)
+                .args(&args)
+                .output()
+                .unwrap();
+            assert_eq!(
+                Some(native_rc),
+                output.status.code(),
+                "{kind}/{label}: {dir:?}"
+            );
+            if native_rc == 0 {
+                let native = read_json(&native_dir.join("settings.json"));
+                let ares = read_json(&ares_dir.join("settings.json"));
+                assert_eq!(native, ares, "{kind}/{label}: {dir:?}");
+            } else {
+                let native_err = fs::read_to_string(native_dir.join("stderr")).unwrap();
+                let ares_err = String::from_utf8_lossy(&output.stderr);
+                assert_eq!(
+                    native_err.trim(),
+                    ares_err.trim(),
+                    "{kind}/{label}: {dir:?}"
+                );
+            }
+        }
+    }
 }
 
 #[test]
