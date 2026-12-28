@@ -92,6 +92,7 @@ fn handle_incremental_import_matches_fresh_catalog_and_loaded_collection() {
     let bundle_json = serde_json::to_string(&bundle).unwrap();
     let initial_json = format!(r#"{{"vendors":[{lib},{acme_vendor}],"imports":[]}}"#);
     let updated_json = format!(r#"{{"vendors":[{lib},{acme_vendor}],"imports":[{bundle_json}]}}"#);
+    let fresh_transport = format!("{updated_json}\n");
     let mut handle = PresetCatalogHandle::new();
     handle.add_vendor(lib.as_bytes()).unwrap();
     handle.add_vendor(acme_vendor.as_bytes()).unwrap();
@@ -101,11 +102,11 @@ fn handle_incremental_import_matches_fresh_catalog_and_loaded_collection() {
             .unwrap();
     handle.add_import_bundle(bundle).unwrap();
     load_preset_bundle_from_handle(&handle, &updated_json).unwrap();
-    let fresh = PresetCatalogHandle::from_json(&updated_json).unwrap();
+    let fresh = PresetCatalogHandle::from_json(&fresh_transport).unwrap();
     assert_eq!(queries(&handle), queries(&fresh));
     let incremental = process_config(&updated_json, "Imported Process").unwrap();
-    load_preset_bundle(&updated_json).unwrap();
-    let full = process_config(&updated_json, "Imported Process").unwrap();
+    load_preset_bundle(&fresh_transport).unwrap();
+    let full = process_config(&fresh_transport, "Imported Process").unwrap();
     assert_eq!(
         serde_json::to_value(&incremental).unwrap(),
         serde_json::to_value(&full).unwrap()

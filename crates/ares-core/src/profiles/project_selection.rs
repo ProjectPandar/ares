@@ -272,3 +272,6 @@ pub(super) fn refresh(
     }
     Ok((result, selection, retained_thumbnails))
 }
+
+#[cfg(test)]
+mod browser_import_tests;
