@@ -23,6 +23,11 @@ pub(super) fn build(
             (archive, archive_facts),
             (Some(ArchiveSource::Saved { .. }), Some(_))
         ) && let Some(base) = traversal.config_block.as_deref()
+            && crate::options::validate_flush_matrix(
+                &traversal.resolved.views,
+                traversal.project.first_plate_id(),
+            )
+            .is_ok()
             && let Some(patched) = crate::options::config_block_with_compat_temperatures(
                 base,
                 compat_temperatures,

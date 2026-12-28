@@ -1,7 +1,7 @@
 use crate::{
     Project, SliceError,
     geometry::CoordinateScale,
-    options::write_config_block,
+    options::write_config_block_lenient,
     project::effective_config::{
         resolve_bounded_project_config, types::BoundedResolvedProjectConfig,
     },
@@ -340,13 +340,8 @@ impl AppliedPlate {
             validation_warnings,
             report_config,
         } = self;
-        // OrcaSlicer writes the config block into every sliced G-code and uses it
-        // as the machine/layer template placeholder source (`GCode.cpp` config
-        // export), not only for Bambu Lab printers.
         let mut config_block = Vec::new();
-        // `wipe_tower_x`/`_y` echo the sliced plate's entry: `get_at(print.get_plate_index())`
-        // (`GCode.cpp:8342-8346` at v2.5.0-beta `345efec64`).
-        write_config_block(
+        write_config_block_lenient(
             &resolved.views,
             (
                 &project.documents().project_settings_raw,
