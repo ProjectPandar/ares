@@ -18,9 +18,7 @@ pub(super) fn global_config(
     }
     let bytes = read(archive, PROJECT_SETTINGS_PATH)?;
     // bbs_3mf.cpp:2790–2810: malformed project JSON is nonfatal, unlike archive/XML errors.
-    let Ok(mut raw) =
-        serde_json::from_slice::<ProjectSettingsRaw>(crate::profiles::without_utf8_bom(&bytes))
-    else {
+    let Ok(mut raw) = ProjectSettingsRaw::from_stream_json(&bytes) else {
         return Ok(Default::default());
     };
     let mut substitutions = raw

@@ -118,6 +118,9 @@ pub(super) fn export(
         Err(error @ SliceError::MachineSwitchDefaultProcess { .. }) => {
             return Err(failed(error).with_upward_report(upward));
         }
+        Err(error @ SliceError::InvalidValuesInProject(_)) => {
+            return Err(failed(error).with_upward_report(upward));
+        }
         Err(error) if loaded.is_some() => return Ok(Err(error)),
         Err(error) => return Err(failed(error)),
     };
@@ -158,6 +161,7 @@ pub(super) fn export(
                 | SliceError::EmptyVolumeBeforeApply
                 | SliceError::PartlyOutside(_)
                 | SliceError::EmptyVolumeAfterUnrotatedArrange { .. }
+                | SliceError::InvalidValuesInProject(_)
         )
     {
         return Err(failed(error.clone()).with_upward_report(upward));

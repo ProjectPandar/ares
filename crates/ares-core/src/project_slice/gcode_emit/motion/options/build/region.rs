@@ -43,6 +43,13 @@ pub(in crate::project_slice::gcode_emit) fn apply(
         || default.top_solid_infill_flow_ratio.get_at(slot),
         |value| value.top_solid_infill_flow_ratio.get_at(slot),
     );
+    options.bottom_solid_infill_flow_ratio = region
+        .map_or(default.bottom_solid_infill_flow_ratio.0, |value| {
+            value.bottom_solid_infill_flow_ratio.0
+        });
+    options.internal_bridge_flow = region.map_or(default.internal_bridge_flow.0, |value| {
+        value.internal_bridge_flow.0
+    });
     options.outer_wall_flow_ratio = region.map_or(default.outer_wall_flow_ratio.0, |value| {
         value.outer_wall_flow_ratio.0
     });

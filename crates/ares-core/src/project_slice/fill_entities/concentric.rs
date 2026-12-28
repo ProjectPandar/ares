@@ -210,7 +210,7 @@ pub(super) fn append_configured(
         )?
         .entities
         .into_iter()
-        .map(|entity| materialize_entity(entity, params.flow_ratio, forced_order))
+        .map(|entity| materialize_entity(entity, forced_order))
         .collect::<Vec<_>>();
         super::gap_residual::append_residual(super::gap_residual::ResidualInput {
             output_entities: &mut entities,
@@ -264,26 +264,12 @@ fn sparse_domain_entities(
         variable_width::convert_with_role(&thick, params.flow, scale, materialized_role)?
             .entities
             .into_iter()
-            .map(|entity| materialize_entity(entity, params.flow_ratio, keep_order))
+            .map(|entity| materialize_entity(entity, keep_order))
             .collect(),
     )
 }
 
-fn materialize_entity(
-    mut entity: GapFillEntity,
-    flow_ratio: f64,
-    keep_order: bool,
-) -> FillExtrusionEntity {
-    if flow_ratio != 1.0 {
-        match &mut entity {
-            GapFillEntity::Path(path) => path.mm3_per_mm *= flow_ratio,
-            GapFillEntity::Loop(paths) => {
-                for path in paths {
-                    path.mm3_per_mm *= flow_ratio;
-                }
-            }
-        }
-    }
+fn materialize_entity(mut entity: GapFillEntity, keep_order: bool) -> FillExtrusionEntity {
     if keep_order && let GapFillEntity::Path(path) = &mut entity {
         path.can_reverse = false;
     }

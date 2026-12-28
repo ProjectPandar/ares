@@ -86,7 +86,6 @@ pub(crate) fn validate_for_slice(info: &CustomGCodeInfo) -> Result<(), SliceErro
     }
     Ok(())
 }
-
 /// `_extract_custom_gcode_per_print_z_from_archive` (`bbs_3mf.cpp:3208-3292`).
 fn extract(input: &[u8]) -> Result<BTreeMap<i32, CustomGCodeInfo>, SliceError> {
     let mut plates = BTreeMap::new();
