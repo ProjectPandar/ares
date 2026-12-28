@@ -140,7 +140,7 @@ fn load_project_from_archive(
     filename: &str,
 ) -> Result<profile_project::LoadedProjectData, SliceError> {
     let (prefetched_rels, prefetched_root) = if check_version {
-        profile_project::prefetch_and_check_version(archive)?
+        profile_project::prefetch_root(archive)?
     } else {
         (None, None)
     };
@@ -292,6 +292,9 @@ fn load_project_from_archive(
     super::layer_height_profiles::load(archive, &archive_paths, &mut objects)?;
     super::brim_ear_points::load(archive, &archive_paths, &mut objects).map_err(model_read)?;
     let plates_custom_gcodes = super::plate_custom_gcodes::load(archive, &archive_paths)?;
+    if check_version {
+        super::preset_version::check_root_model_metadata(&graph.root().document.metadata)?;
+    }
     // bbs_3mf.cpp:1539-1551: OrcaSlicer metadata takes precedence over Application.
     let preset_file_version = graph
         .models

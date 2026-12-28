@@ -1,6 +1,8 @@
 use crate::{ORCA_SLICER_COMPATIBILITY_VERSION, SliceError};
 
-use super::{ArchiveLimits, ProjectArchive, model_identity::ModelIdentity};
+use super::{
+    ArchiveLimits, ProjectArchive, model_identity::ModelIdentity, model_xml::ModelMetadata,
+};
 
 /// Checks the root model's application version without deserializing its meshes
 /// (`bbs_3mf.cpp:1537-1550, 1944-1947`; `OrcaSlicer.cpp:1758-1779`).
@@ -16,18 +18,25 @@ pub fn validate_project_version(
     check_identity(&identity)
 }
 
-pub(super) fn check_root_model_bytes(bytes: &[u8]) -> Result<(), SliceError> {
-    check_identity(&ModelIdentity::from_bytes(bytes)?)
+pub(super) fn check_root_model_metadata(entries: &[ModelMetadata]) -> Result<(), SliceError> {
+    check_entries(entries.iter())
 }
 
 fn check_identity(identity: &ModelIdentity) -> Result<(), SliceError> {
-    let orca = identity
-        .metadata()
+    check_entries(identity.metadata())
+}
+
+fn check_entries<'a>(
+    entries: impl DoubleEndedIterator<Item = &'a ModelMetadata>,
+) -> Result<(), SliceError> {
+    let entries: Vec<_> = entries.collect();
+    let orca = entries
+        .iter()
         .rfind(|entry| entry.name == "OrcaSlicer")
         .and_then(|entry| major_minor(&entry.value));
     let file = orca.or_else(|| {
-        identity
-            .metadata()
+        entries
+            .iter()
             .rev()
             .filter(|entry| entry.name == "Application")
             .find_map(|entry| {
