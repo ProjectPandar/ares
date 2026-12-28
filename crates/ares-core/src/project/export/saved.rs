@@ -148,26 +148,6 @@ pub(in crate::project::export) fn from_saved_selection(
                 parts: Vec::new(),
             });
     }
-    // Model.cpp:747-760 (import `bbs_3mf.cpp:4405`, writer `:7354`): restored
-    // backup IDs raise `next_object_backup_id` across the full imported model,
-    // while lazy fallback IDs are assigned only to the exported selection.
-    let mut fallback_backup_ids = std::collections::BTreeMap::new();
-    {
-        let mut next = full_project
-            .objects()
-            .iter()
-            .filter_map(|object| object.backup_id)
-            .max()
-            .unwrap_or(0)
-            .max(0)
-            + 1;
-        for object in project.objects() {
-            if object.backup_id.is_none() {
-                fallback_backup_ids.insert(object.id(), next);
-                next += 1;
-            }
-        }
-    }
     let objects = project
         .objects()
         .iter()
@@ -204,7 +184,7 @@ pub(in crate::project::export) fn from_saved_selection(
                     let mut part = saved_part(
                         volume,
                         full_cli_slice,
-                        offset_seeds.contains(&(object.id(), volume.id())),
+                        offset_seeds.contains(&(object.id(), volume_index)),
                     )?;
                     if !full_cli_slice && let Some(settings) = settings.parts.get(volume_index) {
                         part.mesh_stat = settings.mesh_stat.clone();
@@ -236,15 +216,7 @@ pub(in crate::project::export) fn from_saved_selection(
             Ok(Object {
                 name: object.name().to_owned(),
                 creation_order: 0,
-                backup_id: object
-                    .backup_id
-                    .filter(|_| documents.bbl_family_3mf)
-                    .or_else(|| {
-                        documents
-                            .bbl_family_3mf
-                            .then(|| fallback_backup_ids.get(&object.id()).copied())
-                            .flatten()
-                    }),
+                backup_id: object.backup_id.filter(|_| documents.bbl_family_3mf),
                 instances: saved_instances,
                 // bbs_3mf.cpp:8324-8326 writes each object's own config
                 // keys with the typed values re-serialized, sorted.
