@@ -252,8 +252,8 @@ fn lobe_from_tied(grid: &DistanceGrid, tied: &[usize], strides: (usize, usize)) 
         middle[1] += p[1];
         middle[2] += p[2];
     }
-    let inv = 1.0 / tied.len() as f64;
-    middle = [middle[0] * inv, middle[1] * inv, middle[2] * inv];
+    let count = tied.len() as f64;
+    middle = [middle[0] / count, middle[1] / count, middle[2] / count];
     let mut center = node_position(grid, tied[0], strides);
     let mut best_sq = squared_dist(center, middle);
     for &i in tied {
