@@ -228,12 +228,20 @@ impl LoadedPresetSources {
         manifest: super::VendorManifest,
         files: impl IntoIterator<Item = (&'a str, &'a [u8], SourceIdentity)>,
     ) -> Result<(), SliceError> {
-        let mut parsed = std::collections::BTreeMap::new();
-        let mut owned_identities = Vec::new();
+        let raw_files: Vec<_> = files.into_iter().collect();
         let names = manifest.index.preset_row_names();
-        for (sub_path, bytes, identity) in files {
-            let document = ProfileDocument::from_vendor_json(bytes, names.get(sub_path).copied())
-                .map_err(|error| invalid(error.to_string()))?;
+        // PresetBundle.cpp:3428-3475 parses vendor preset files in parallel.
+        static NO_CANCEL: std::sync::LazyLock<crate::CancelToken> =
+            std::sync::LazyLock::new(crate::CancelToken::new);
+        let documents =
+            crate::parallel::par_range_map_ordered_try(raw_files.len(), &NO_CANCEL, |index| {
+                let (sub_path, bytes, _) = &raw_files[index];
+                ProfileDocument::from_vendor_json(bytes, names.get(sub_path).copied())
+                    .map_err(|error| invalid(error.to_string()))
+            })?;
+        let mut parsed = std::collections::BTreeMap::new();
+        let mut owned_identities = Vec::with_capacity(raw_files.len());
+        for ((sub_path, _, identity), document) in raw_files.into_iter().zip(documents) {
             let path = sub_path.to_owned();
             parsed.insert(path.clone(), document);
             owned_identities.push((path, identity));
@@ -284,14 +292,34 @@ impl LoadedPresetSources {
         Ok(())
     }
 
-    pub(in crate::profiles) fn populate(&self, target: &mut Catalog) -> Result<(), SliceError> {
+    /// PresetBundle.cpp:556-650 (`resolve_preset_config`): populate loaded user records
+    /// and resolve only the vendor bindings matching `requested` identities (in parallel
+    /// when multiple bindings match, preserving manifest order and ambiguity detection).
+    pub(in crate::profiles) fn populate_for(
+        &self,
+        target: &mut Catalog,
+        requested: &[&SourceIdentity],
+    ) -> Result<(), SliceError> {
         target.source_records.extend(self.loaded.iter().cloned());
         target
             .manifest_sources
             .extend(self.catalog.manifest_sources.iter().cloned());
-        for (position, identity) in &self.bindings {
+        let matched: Vec<&(usize, SourceIdentity)> = self
+            .bindings
+            .iter()
+            .filter(|(_, identity)| requested.contains(&identity))
+            .collect();
+        if matched.is_empty() {
+            return Ok(());
+        }
+        static NO_CANCEL: std::sync::LazyLock<crate::CancelToken> =
+            std::sync::LazyLock::new(crate::CancelToken::new);
+        let documents =
+            crate::parallel::par_range_map_ordered_try(matched.len(), &NO_CANCEL, |index| {
+                resolved::binding_document(&self.catalog, matched[index].0)
+            })?;
+        for ((position, identity), document) in matched.into_iter().zip(documents) {
             let record = &self.catalog.records[*position];
-            let document = resolved::binding_document(&self.catalog, *position)?;
             target.source_records.push(SourceRecord {
                 record: Record {
                     scope: record.scope,
