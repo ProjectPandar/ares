@@ -8,7 +8,7 @@ use crate::{
 use super::{
     ValidatedMaterializedProject,
     grouping::{GroupedPrintObjects, ProjectObjectTransformGroups},
-    layers::{layer_candidate_ranges, layer_range_source_index},
+    layers::{LayerCandidateRange, layer_candidate_ranges, layer_range_source_index},
     occupancy::model_part_occupies_range,
     types::{
         ResolvedLayerCandidate, ResolvedModelPartCandidate, ResolvedPrintObjectConfig,
@@ -72,7 +72,15 @@ fn resolve_print_objects(
                 .groups
                 .iter()
                 .enumerate()
-                .find(|(_, candidate)| candidate.transform == group.transform)
+                .find(|(_, candidate)| {
+                    candidate.transform == group.transform
+                        && crate::project_slice::centering::same_center(
+                            &objects[candidate_source_index],
+                            candidate,
+                            source,
+                            group,
+                        )
+                })
             {
                 group.representative = (candidate_source_index, candidate_transform_index);
                 break;
@@ -90,12 +98,17 @@ fn homogeneous_representative_source(print_objects: &[ResolvedPrintObjectConfig]
         .then_some(first)
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "keeps the resolved candidate inputs explicit"
+)]
 pub(crate) fn resolve_project_candidates(
     settings: &ProjectSettings,
     validated: ValidatedMaterializedProject,
     project: &Project,
     grouped: &GroupedPrintObjects,
     process_variant_indices: &[usize],
+    (shrinkage_z, belt): (f64, bool),
 ) -> Result<Vec<ResolvedProjectObject>, SliceError> {
     let objects = project.objects();
     let gradient_slots = gradient::enabled_slots(&project.documents().project_settings_raw);
@@ -111,6 +124,7 @@ pub(crate) fn resolve_project_candidates(
         validated: &validated,
         process_variant_indices,
         gradient_slots: &gradient_slots,
+        layer_z_scale: if belt { 1.0 } else { shrinkage_z },
     };
 
     for (index, groups) in grouped
@@ -147,6 +161,7 @@ struct RangeDataContext<'a> {
     validated: &'a ValidatedMaterializedProject,
     process_variant_indices: &'a [usize],
     gradient_slots: &'a [i32],
+    layer_z_scale: f64,
 }
 
 fn fill_range_data(
@@ -177,6 +192,7 @@ fn fill_range_data(
     };
 
     let normalized_ranges = layer_candidate_ranges(object.layer_config_ranges());
+    let z_scale = context.layer_z_scale;
     let layer_candidates = normalized_ranges
         .iter()
         .copied()
@@ -186,6 +202,15 @@ fn fill_range_data(
                     .expect("normalized candidate range must remain addressable");
             let layer_range = source_range_index
                 .map(|index| object.layer_config_ranges()[index].region_overrides());
+            let scaled_range = LayerCandidateRange {
+                min_z: range.min_z * z_scale,
+                max_z: if range.max_z == f64::MAX {
+                    f64::MAX
+                } else {
+                    range.max_z * z_scale
+                },
+                source_range_index: range.source_range_index,
+            };
             let model_parts = object
                 .volumes()
                 .iter()
@@ -196,7 +221,7 @@ fn fill_range_data(
                         representative,
                         volume,
                         normalized_ranges.len(),
-                        range,
+                        scaled_range,
                     )
                 })
                 .map(|(volume_index, volume)| ResolvedModelPartCandidate {
@@ -205,8 +230,8 @@ fn fill_range_data(
                 })
                 .collect();
             ResolvedLayerCandidate {
-                min_z: range.min_z,
-                max_z: range.max_z,
+                min_z: scaled_range.min_z,
+                max_z: scaled_range.max_z,
                 source_range_index,
                 model_parts,
             }
