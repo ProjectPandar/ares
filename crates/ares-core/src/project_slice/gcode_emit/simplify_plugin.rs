@@ -155,7 +155,7 @@ fn visit_ordered_layer(layer: &OrderedExtrusionLayer, visit: &mut impl FnMut(Sim
                     .iter()
                     .for_each(|entity| visit_fill(entity, visit));
             }
-            IslandPrintEntity::Thin(gap) => visit_gap(gap, visit),
+            IslandPrintEntity::Thin { simplified, .. } => visit_gap(simplified, visit),
         }
     }
 }

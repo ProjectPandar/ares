@@ -149,8 +149,8 @@ fn simplify_island(
                     simplify_fill_entity(entity, scale, tolerance, arc_fitting, scratch);
                 }
             }
-            IslandPrintEntity::Thin(entity) => {
-                simplify_gap_entity(entity, scale, tolerance, arc_fitting, scratch);
+            IslandPrintEntity::Thin { simplified, .. } => {
+                simplify_gap_entity(simplified, scale, tolerance, arc_fitting, scratch);
             }
         }
     }

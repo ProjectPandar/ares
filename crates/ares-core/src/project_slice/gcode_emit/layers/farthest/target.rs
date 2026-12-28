@@ -185,7 +185,7 @@ fn visit_fill(entity: &IslandPrintEntity, visit: &mut impl FnMut(&Polyline3, Ext
                 fill(entity, visit);
             }
         }
-        IslandPrintEntity::Thin(entity) => gap(entity, visit),
+        IslandPrintEntity::Thin { simplified, .. } => gap(simplified, visit),
         IslandPrintEntity::Perimeter(_) => unreachable!("fill visitor receives fill entities"),
     }
 }
