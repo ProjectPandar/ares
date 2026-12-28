@@ -132,8 +132,9 @@ fn prepare_object_layers<const FINISH: bool>(
     else {
         unreachable!("fill object retains its resolved configuration");
     };
-    // Fill.cpp:1224/1237, 1792/1805 -> PrintObject::bounding_box, once per object.
-    // Grid multiline and zag ironing read this box; other generators keep their adapters.
+    // Fill.cpp:1224/1237, 1792/1805 -> PrintObject::bounding_box (Print.hpp:347),
+    // cached once per object; grid multiline and zag ironing share this box.
+    let object_bounds_cache = std::sync::OnceLock::new();
     let any_ironing = FINISH
         && resolved
             .all_regions
@@ -144,11 +145,13 @@ fn prepare_object_layers<const FINISH: bool>(
             && region.fill_multiline.0 > 1
     });
     let object_bounds = (needs_grid || any_ironing).then(|| {
-        object_bounds::object(
-            &traversal.project.objects()[plan.source_object_index],
-            resolved.print_objects[plan.transform_index].transform,
-            traversal.scale,
-        )
+        *object_bounds_cache.get_or_init(|| {
+            object_bounds::object(
+                &traversal.project.objects()[plan.source_object_index],
+                resolved.print_objects[plan.transform_index].transform,
+                traversal.scale,
+            )
+        })
     });
     let grid_bounds = if needs_grid { object_bounds } else { None };
     // `prepare_lightning_infill_data` — reuse the generator built
@@ -173,7 +176,7 @@ fn prepare_object_layers<const FINISH: bool>(
                 external,
                 object_index,
                 (lightning, adaptive_fields),
-                grid_bounds,
+                (grid_bounds, &object_bounds_cache),
             ),
         )?;
         if any_ironing {
@@ -204,7 +207,7 @@ fn prepare_object_layers<const FINISH: bool>(
                         external,
                         object_index,
                         (lightning_ref, adaptive_fields),
-                        grid_bounds,
+                        (grid_bounds, &object_bounds_cache),
                     ),
                 )
             } else {
@@ -284,12 +287,16 @@ fn layer_options<'a>(
         Option<&'a crate::fill::lightning::generator::Generator>,
         &'a crate::fill::adaptive_infill_field::AdaptiveInfillFields,
     ),
-    grid_bounds: Option<crate::geometry::BoundingBox>,
+    bounds: (
+        Option<crate::geometry::BoundingBox>,
+        &'a std::sync::OnceLock<crate::geometry::BoundingBox>,
+    ),
 ) -> generate::LayerGenerationOptions<'a> {
     generate::LayerGenerationOptions {
         lightning_generator: generators.0,
         adaptive_fields: generators.1,
-        grid_bounds,
+        grid_bounds: bounds.0,
+        object_bounds_cache: bounds.1,
         object_spacing: &prepared.object_spacings[object_index],
     }
 }

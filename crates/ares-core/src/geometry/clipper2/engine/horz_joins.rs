@@ -13,31 +13,34 @@ impl ClipperBase {
             self.process_horz_join(first, second);
         }
     }
+
     fn process_horz_join(&mut self, first: usize, second: usize) {
-        let record1 = get_real_outrec(&self.outrec_list, self.outpt_arena[first].outrec).unwrap();
-        let record2 = get_real_outrec(&self.outrec_list, self.outpt_arena[second].outrec).unwrap();
-        let first_back = self.outpt_arena[first].next;
-        let second_back = self.outpt_arena[second].prev;
-        self.outpt_arena[first].next = second;
-        self.outpt_arena[second].prev = first;
-        self.outpt_arena[first_back].prev = second_back;
-        self.outpt_arena[second_back].next = first_back;
+        let record1 =
+            get_real_outrec(&self.outrec_list, self.outpt_arena[first].outrec as usize).unwrap();
+        let record2 =
+            get_real_outrec(&self.outrec_list, self.outpt_arena[second].outrec as usize).unwrap();
+        let first_back = self.outpt_arena[first].next as usize;
+        let second_back = self.outpt_arena[second].prev as usize;
+        self.outpt_arena[first].next = idx_u32(second);
+        self.outpt_arena[second].prev = idx_u32(first);
+        self.outpt_arena[first_back].prev = idx_u32(second_back);
+        self.outpt_arena[second_back].next = idx_u32(first_back);
         if record1 == record2 {
             let split = self.new_out_rec();
-            self.outrec_list[split].pts = Some(first_back);
+            self.outrec_list[split].pts = OptIdx::some(first_back);
             fix_outrec_pts(split, &self.outrec_list, &mut self.outpt_arena);
             let original = self.outrec_list[record1].pts.unwrap();
-            if self.outpt_arena[original].outrec == split {
-                self.outrec_list[record1].pts = Some(first);
-                self.outpt_arena[first].outrec = record1;
+            if self.outpt_arena[original].outrec as usize == split {
+                self.outrec_list[record1].pts = OptIdx::some(first);
+                self.outpt_arena[first].outrec = idx_u32(record1);
             }
             if self.using_polytree {
                 self.assign_horz_split_owner(record1, split);
             } else {
-                self.outrec_list[split].owner = Some(record1);
+                self.outrec_list[split].owner = OptIdx::some(record1);
             }
         } else {
-            self.outrec_list[record2].pts = None;
+            self.outrec_list[record2].pts = OptIdx::NONE;
             self.assign_horz_join_owner(record2, record1);
         }
     }
@@ -55,21 +58,22 @@ impl ClipperBase {
             self.outrec_list[split].pts = points1;
             fix_outrec_pts(record, &self.outrec_list, &mut self.outpt_arena);
             fix_outrec_pts(split, &self.outrec_list, &mut self.outpt_arena);
-            self.outrec_list[split].owner = Some(record);
+            self.outrec_list[split].owner = OptIdx::some(record);
         } else if path2_contains_path1_outpt(
             self.outrec_list[split].pts.unwrap(),
             self.outrec_list[record].pts.unwrap(),
             &self.outpt_arena,
         ) {
-            self.outrec_list[split].owner = Some(record);
+            self.outrec_list[split].owner = OptIdx::some(record);
         } else {
             self.outrec_list[split].owner = self.outrec_list[record].owner;
         }
         self.outrec_list[record]
             .splits
             .get_or_insert_with(Vec::new)
-            .push(split);
+            .push(idx_u32(split));
     }
+
     fn assign_horz_join_owner(&mut self, from: usize, to: usize) {
         if self.using_polytree {
             set_owner(&mut self.outrec_list, from, to);
@@ -77,7 +81,7 @@ impl ClipperBase {
                 move_splits(&mut self.outrec_list, from, to);
             }
         } else {
-            self.outrec_list[from].owner = Some(to);
+            self.outrec_list[from].owner = OptIdx::some(to);
         }
     }
 }

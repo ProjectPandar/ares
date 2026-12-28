@@ -58,38 +58,40 @@ impl ClipperBase {
             .y;
         if self.horz_seg_list[first].left_to_right {
             let mut op1 = self.horz_seg_list[first].left_op.unwrap();
-            while self.outpt_arena[self.outpt_arena[op1].next].pt.y == y
-                && self.outpt_arena[self.outpt_arena[op1].next].pt.x <= left2
+            while self.outpt_arena[self.outpt_arena[op1].next as usize].pt.y == y
+                && self.outpt_arena[self.outpt_arena[op1].next as usize].pt.x <= left2
             {
-                op1 = self.outpt_arena[op1].next;
+                op1 = self.outpt_arena[op1].next as usize;
             }
-            self.horz_seg_list[first].left_op = Some(op1);
+            self.horz_seg_list[first].left_op = OptIdx::some(op1);
             let mut op2 = self.horz_seg_list[second].left_op.unwrap();
-            while self.outpt_arena[self.outpt_arena[op2].prev].pt.y == y
-                && self.outpt_arena[self.outpt_arena[op2].prev].pt.x <= self.outpt_arena[op1].pt.x
+            while self.outpt_arena[self.outpt_arena[op2].prev as usize].pt.y == y
+                && self.outpt_arena[self.outpt_arena[op2].prev as usize].pt.x
+                    <= self.outpt_arena[op1].pt.x
             {
-                op2 = self.outpt_arena[op2].prev;
+                op2 = self.outpt_arena[op2].prev as usize;
             }
-            self.horz_seg_list[second].left_op = Some(op2);
+            self.horz_seg_list[second].left_op = OptIdx::some(op2);
             let duplicate1 = self.duplicate_op(op1, true);
             let duplicate2 = self.duplicate_op(op2, false);
             self.horz_join_list
                 .push(HorzJoin::with_ops(duplicate1, duplicate2));
         } else {
             let mut op1 = self.horz_seg_list[first].left_op.unwrap();
-            while self.outpt_arena[self.outpt_arena[op1].prev].pt.y == y
-                && self.outpt_arena[self.outpt_arena[op1].prev].pt.x <= left2
+            while self.outpt_arena[self.outpt_arena[op1].prev as usize].pt.y == y
+                && self.outpt_arena[self.outpt_arena[op1].prev as usize].pt.x <= left2
             {
-                op1 = self.outpt_arena[op1].prev;
+                op1 = self.outpt_arena[op1].prev as usize;
             }
-            self.horz_seg_list[first].left_op = Some(op1);
+            self.horz_seg_list[first].left_op = OptIdx::some(op1);
             let mut op2 = self.horz_seg_list[second].left_op.unwrap();
-            while self.outpt_arena[self.outpt_arena[op2].next].pt.y == y
-                && self.outpt_arena[self.outpt_arena[op2].next].pt.x <= self.outpt_arena[op1].pt.x
+            while self.outpt_arena[self.outpt_arena[op2].next as usize].pt.y == y
+                && self.outpt_arena[self.outpt_arena[op2].next as usize].pt.x
+                    <= self.outpt_arena[op1].pt.x
             {
-                op2 = self.outpt_arena[op2].next;
+                op2 = self.outpt_arena[op2].next as usize;
             }
-            self.horz_seg_list[second].left_op = Some(op2);
+            self.horz_seg_list[second].left_op = OptIdx::some(op2);
             let duplicate1 = self.duplicate_op(op2, true);
             let duplicate2 = self.duplicate_op(op1, false);
             self.horz_join_list
@@ -113,7 +115,7 @@ impl ClipperBase {
         if self.outrec_list[record].is_open {
             return;
         }
-        if !is_valid_closed_path(self.outrec_list[record].pts, &self.outpt_arena) {
+        if !is_valid_closed_path(self.outrec_list[record].pts.get(), &self.outpt_arena) {
             self.dispose_out_pts(record);
             return;
         }
@@ -135,9 +137,10 @@ impl ClipperBase {
         }
         self.fix_self_intersects(record);
     }
+
     fn collinear_step(&mut self, record: usize, current: usize) -> CollinearStep {
-        let previous = self.outpt_arena[current].prev;
-        let next = self.outpt_arena[current].next;
+        let previous = self.outpt_arena[current].prev as usize;
+        let next = self.outpt_arena[current].next as usize;
         let previous_point = self.outpt_arena[previous].pt;
         let point = self.outpt_arena[current].pt;
         let next_point = self.outpt_arena[next].pt;
@@ -149,8 +152,8 @@ impl ClipperBase {
         if !removable {
             return CollinearStep::Advance(next);
         }
-        if Some(current) == self.outrec_list[record].pts {
-            self.outrec_list[record].pts = Some(previous);
+        if self.outrec_list[record].pts.eq_idx(current) {
+            self.outrec_list[record].pts = OptIdx::some(previous);
         }
         let next = self.dispose_out_pt(current);
         if !is_valid_closed_path(Some(next), &self.outpt_arena) {

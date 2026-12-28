@@ -49,31 +49,32 @@ pub(crate) fn raw_offset_paths(
     limit: f64,
 ) -> Result<Vec<Polygon>, ClipperError> {
     let mut output = Vec::new();
-    let mut co = setup(delta, kind, limit, 0.0);
-    let mut single = Vec::new();
     let shortest = (f64::from(delta) * 0.005).abs();
-    for polygon in paths {
-        let mut prepared = Vec::with_capacity(1);
-        if !append_path(
-            &mut prepared,
-            polygon.points(),
-            shortest,
-            c2::EndType::Polygon,
-        ) {
-            continue;
+    with_offset(delta, kind, limit, 0.0, |co| {
+        let mut single = Vec::new();
+        for polygon in paths {
+            let mut prepared = Vec::with_capacity(1);
+            if !append_path(
+                &mut prepared,
+                polygon.points(),
+                shortest,
+                c2::EndType::Polygon,
+            ) {
+                continue;
+            }
+            let area = c2::area(&prepared[0]);
+            if area == 0.0 && delta < 0.0 {
+                continue;
+            }
+            co.clear();
+            co.add_paths(prepared, join(kind), c2::EndType::Polygon);
+            co.execute(
+                f64::from(if area < 0.0 { -delta } else { delta }),
+                &mut single,
+            );
+            output.extend(backend::polygons(&single));
         }
-        let area = c2::area(&prepared[0]);
-        if area == 0.0 && delta < 0.0 {
-            continue;
-        }
-        co.clear();
-        co.add_paths(prepared, join(kind), c2::EndType::Polygon);
-        co.execute(
-            f64::from(if area < 0.0 { -delta } else { delta }),
-            &mut single,
-        );
-        output.extend(backend::polygons(&single));
-    }
+    });
     Ok(output)
 }
 pub(crate) fn offset_open_paths(
@@ -96,9 +97,10 @@ pub(crate) fn offset_lines(
         return offset_paths(paths, delta, kind, limit);
     }
     let paths = prepare(paths, delta, end);
-    let mut co = setup(delta, kind, limit, cap);
-    co.add_paths(paths, join(kind), end);
     let mut output = Vec::new();
-    co.execute(f64::from(delta), &mut output);
+    with_offset(delta, kind, limit, cap, |co| {
+        co.add_paths(paths, join(kind), end);
+        co.execute(f64::from(delta), &mut output);
+    });
     Ok(backend::polygons(&output))
 }
