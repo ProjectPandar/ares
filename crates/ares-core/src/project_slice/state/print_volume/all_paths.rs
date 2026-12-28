@@ -50,7 +50,7 @@ impl PrintVolume {
                     point_in_hull(hull, [m.position[0], m.position[1]]) && m.position[2] <= z_limit
                 })
             }
-            BedShape::Invalid { .. } => true,
+            BedShape::Invalid => true,
         }
     }
 }

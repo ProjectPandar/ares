@@ -19,9 +19,11 @@ pub(super) fn patch_project(base: &[u8], pairs: &[(&str, serde_json::Value)]) ->
             if name == "Metadata/project_settings.config" {
                 let mut config: serde_json::Value = serde_json::from_slice(&data).unwrap();
                 let object = config.as_object_mut().unwrap();
-                for (key, value) in pairs {
-                    object.insert((*key).to_owned(), value.clone());
-                }
+                object.extend(
+                    pairs
+                        .iter()
+                        .map(|(key, value)| ((*key).to_owned(), value.clone())),
+                );
                 data = serde_json::to_vec(&config).unwrap();
             }
             writer.start_file(name, options).unwrap();

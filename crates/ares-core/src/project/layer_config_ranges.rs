@@ -87,40 +87,28 @@ impl LayerConfigRange {
         for (key, value) in options {
             if key == "layer_height" {
                 let mut object_overrides = ObjectOptionOverrides::default();
-                if let Err(error) = deserialize_object_model_field(
+                deserialize_object_model_field(
                     key.clone(),
                     value.clone(),
                     &mut object_overrides,
                     &mut region_overrides,
                     substitutions.as_deref_mut(),
-                ) {
-                    if matches!(error, SliceError::ModelConfigParse(_)) {
-                        return Err(error);
-                    }
-                    return Err(SliceError::InvalidInput(format!(
-                        "Invalid value provided for parameter {key}: {value}"
-                    )));
-                }
+                )
+                .map_err(|error| range_option_error(&key, &value, error))?;
                 layer_height = object_overrides.layer_height;
-            } else {
-                match deserialize_region_model_field(
-                    key.clone(),
-                    value.clone(),
-                    &mut region_overrides,
-                    substitutions.as_deref_mut(),
-                ) {
-                    Ok(Some((key, value))) => {
-                        other_options.insert(key, value);
-                    }
-                    Ok(None) => {}
-                    Err(error @ SliceError::ModelConfigParse(_)) => return Err(error),
-                    Err(_) => {
-                        return Err(SliceError::InvalidInput(format!(
-                            "Invalid value provided for parameter {key}: {value}"
-                        )));
-                    }
-                }
+                continue;
             }
+            let Some((key, value)) = deserialize_region_model_field(
+                key.clone(),
+                value.clone(),
+                &mut region_overrides,
+                substitutions.as_deref_mut(),
+            )
+            .map_err(|error| range_option_error(&key, &value, error))?
+            else {
+                continue;
+            };
+            other_options.insert(key, value);
         }
         Ok(Self {
             min_z,
@@ -324,6 +312,15 @@ fn parse_bound(range: &Node, name: &[u8]) -> Result<f64, SliceError> {
         ))),
         Err(_) => Err(SliceError::ModelConfigParse(
             "conversion of data to type \"double\" failed".to_owned(),
+        )),
+    }
+}
+
+fn range_option_error(key: &str, value: &str, error: SliceError) -> SliceError {
+    match error {
+        SliceError::ModelConfigParse(_) => error,
+        _ => SliceError::InvalidInput(format!(
+            "Invalid value provided for parameter {key}: {value}"
         )),
     }
 }
