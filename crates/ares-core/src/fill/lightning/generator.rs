@@ -239,13 +239,14 @@ impl TreeBuilder {
         }
         let eps = 100; // SCALED_EPSILON at the 1e6 scale
         let top = n - 1;
-        let top_bbox = BoundingBox::from_polygons(&layer_outlines[top])
-            .unwrap_or(BoundingBox::new(Point::new(0, 0), Point::new(0, 0)))
-            .inflated(eps);
+        let top_bbox = BoundingBox::from_polygons(&layer_outlines[top]).map(|b| b.inflated(eps));
+        let mut locator_defined = top_bbox.is_some();
+        let top_init = top_bbox
+            .unwrap_or_else(|| BoundingBox::new(Point::new(0, 0), Point::new(0, 0)).inflated(eps));
         let mut outlines_locator = EdgeGrid::new_from_contours(
             layer_outlines[top].iter().map(|p| p.points()),
-            top_bbox.min(),
-            top_bbox.max(),
+            top_init.min(),
+            top_init.max(),
             self.locator_cell_size,
         )?;
 
@@ -272,19 +273,20 @@ impl TreeBuilder {
                 return Ok(());
             }
             let below_outlines = &layer_outlines[layer_id - 1];
-            let mut below_bbox = BoundingBox::from_polygons(below_outlines)
-                .unwrap_or(BoundingBox::new(Point::new(0, 0), Point::new(0, 0)))
-                .inflated(eps);
-            below_bbox = merge_locator_and_tree_bbox(
-                &outlines_locator,
+            let below_bbox = merge_locator_and_tree_bbox(
+                locator_defined.then_some(&outlines_locator),
                 &self.lightning_layers[layer_id],
-                below_bbox,
+                BoundingBox::from_polygons(below_outlines).map(|b| b.inflated(eps)),
                 eps,
             );
+            locator_defined = below_bbox.is_some();
+            let below_init = below_bbox.unwrap_or_else(|| {
+                BoundingBox::new(Point::new(0, 0), Point::new(0, 0)).inflated(eps)
+            });
             outlines_locator = EdgeGrid::new_from_contours(
                 below_outlines.iter().map(|p| p.points()),
-                below_bbox.min(),
-                below_bbox.max(),
+                below_init.min(),
+                below_init.max(),
                 self.locator_cell_size,
             )?;
 
@@ -310,39 +312,45 @@ impl TreeBuilder {
     }
 }
 
+fn merge_bbox(current: Option<BoundingBox>, other: BoundingBox) -> Option<BoundingBox> {
+    Some(match current {
+        Some(mut bbox) => {
+            bbox.merge_point(other.min());
+            bbox.merge_point(other.max());
+            bbox
+        }
+        None => other,
+    })
+}
+
+fn extend_node_extents(node: &super::tree_node::NodeSPtr, bbox: &mut Option<BoundingBox>) {
+    let borrowed = node.borrow();
+    let p = borrowed.p;
+    *bbox = merge_bbox(*bbox, BoundingBox::new(p, p));
+    for child in &borrowed.children {
+        extend_node_extents(child, bbox);
+    }
+}
+
 /// `below_outlines_bbox.merge(locator.bbox) ; .merge(tree_roots extents)`
-/// (Generator.cpp:230-232).
+/// (`Generator.cpp:244-252, 293-301`, `TreeNode.hpp:296-310`).
 fn merge_locator_and_tree_bbox(
-    locator: &EdgeGrid,
+    locator: Option<&EdgeGrid>,
     layer: &Layer,
-    mut bbox: BoundingBox,
+    mut bbox: Option<BoundingBox>,
     eps: Coord,
-) -> BoundingBox {
-    let (lmin, lmax) = locator.bounds();
-    bbox = BoundingBox::new(
-        Point::new(bbox.min().x().min(lmin.x()), bbox.min().y().min(lmin.y())),
-        Point::new(bbox.max().x().max(lmax.x()), bbox.max().y().max(lmax.y())),
-    );
+) -> Option<BoundingBox> {
+    if let Some(locator) = locator {
+        let (lmin, lmax) = locator.bounds();
+        bbox = merge_bbox(bbox, BoundingBox::new(lmin, lmax));
+    }
     if !layer.tree_roots.is_empty() {
-        let mut it = layer.tree_roots.iter();
-        if let Some(first) = it.next() {
-            let fp = first.borrow().p;
-            let mut tb = BoundingBox::new(fp, fp);
-            for t in it {
-                let p = t.borrow().p;
-                tb.merge_point(p);
-            }
-            let tb = tb.inflated(eps);
-            bbox = BoundingBox::new(
-                Point::new(
-                    bbox.min().x().min(tb.min().x()),
-                    bbox.min().y().min(tb.min().y()),
-                ),
-                Point::new(
-                    bbox.max().x().max(tb.max().x()),
-                    bbox.max().y().max(tb.max().y()),
-                ),
-            );
+        let mut tree_bbox = None;
+        for root in &layer.tree_roots {
+            extend_node_extents(root, &mut tree_bbox);
+        }
+        if let Some(tb) = tree_bbox {
+            bbox = merge_bbox(bbox, tb.inflated(eps));
         }
     }
     bbox

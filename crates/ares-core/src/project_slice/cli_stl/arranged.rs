@@ -25,15 +25,19 @@ pub fn arranged_instance_placements(
     orientation_diagnostic: Option<crate::OrientationDiagnostic<'_>>,
     transforms: &[crate::CliSavedProjectTransform],
 ) -> Result<Vec<ArrangedInstancePlacement>, SliceError> {
+    let saved_first = matches!(models.first(), Some(CliModel::Saved(_)));
     let mut model = Project::from_cli_models(models);
     crate::apply_cli_transforms(&mut model, transforms)?;
     let has_presets = !request.settings.is_empty() || !request.filaments.is_empty();
-    let input = if model.documents().bbl_family_3mf {
-        ProjectInput::SavedModel(&model)
+    let (input, embedded_raw) = if saved_first {
+        (
+            ProjectInput::SavedModel(&model),
+            Some(&model.documents().project_settings_raw),
+        )
     } else {
-        ProjectInput::Model(&model)
+        (ProjectInput::Model(&model), None)
     };
-    with_load_settings_source((input, &[], None), request, None, true, |source| {
+    with_load_settings_source((input, &[], embedded_raw), request, None, true, |source| {
         let mut source = ProjectSource {
             orientation_diagnostic,
             ..source

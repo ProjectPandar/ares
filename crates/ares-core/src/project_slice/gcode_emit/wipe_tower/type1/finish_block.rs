@@ -211,7 +211,7 @@ impl Generator<'_> {
         let change_temperature = contact && filament.interface_temperature != filament.temperature;
         let physical_tool = self.physical_tool(self.current);
         if contact && f64::from((block.current - block.start).abs()) < 1e-4 {
-            entry[0] = self.offset_entry_x(entry[0], self.current);
+            entry[0] = self.offset_entry_x(entry[0], filament.interface_distance);
             if change_temperature {
                 writer.format_line_m109(filament.interface_temperature, physical_tool);
             }
