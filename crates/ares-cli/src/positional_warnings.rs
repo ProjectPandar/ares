@@ -44,14 +44,36 @@ impl PositionalWarnings {
         output: &Path,
         substitutions: &[ConfigSubstitution],
     ) {
-        if self.sealed || substitutions.is_empty() {
+        self.record_preset_inner(file, output, substitutions, true);
+    }
+
+    /// Action-time preset reads (`--downward-settings`) happen after the
+    /// preflight seal but still report each file's substitutions
+    /// (`OrcaSlicer.cpp:2263`).
+    pub(super) fn record_action_preset(
+        &mut self,
+        file: &str,
+        output: &Path,
+        substitutions: &[ConfigSubstitution],
+    ) {
+        self.record_preset_inner(file, output, substitutions, false);
+    }
+
+    fn record_preset_inner(
+        &mut self,
+        file: &str,
+        output: &Path,
+        substitutions: &[ConfigSubstitution],
+        respect_seal: bool,
+    ) {
+        if (respect_seal && self.sealed) || substitutions.is_empty() {
             return;
         }
         eprint!(
             "{}",
             crate::failure::substitution_warnings(file, substitutions)
         );
-        self.record_substitutions(file, output, substitutions);
+        self.record_substitutions_inner(file, output, substitutions, respect_seal);
     }
 
     pub(super) fn record_substitutions(
@@ -60,7 +82,17 @@ impl PositionalWarnings {
         output: &Path,
         substitutions: &[ConfigSubstitution],
     ) {
-        if self.sealed || substitutions.is_empty() {
+        self.record_substitutions_inner(file, output, substitutions, true);
+    }
+
+    fn record_substitutions_inner(
+        &mut self,
+        file: &str,
+        output: &Path,
+        substitutions: &[ConfigSubstitution],
+        respect_seal: bool,
+    ) {
+        if (respect_seal && self.sealed) || substitutions.is_empty() {
             return;
         }
         #[cfg(target_os = "linux")]

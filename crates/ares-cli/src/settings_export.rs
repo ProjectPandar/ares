@@ -7,6 +7,8 @@ use ares_core::{
 mod write;
 pub(super) use write::write;
 
+type ExportSettingsOutput = (Vec<u8>, Vec<String>, Vec<String>);
+
 use crate::{
     args::DirectSliceArgs,
     diagnostics::DiagnosticLog,
@@ -81,10 +83,10 @@ pub(super) fn run(
     } else {
         None
     };
-    let (json, upward) = export_json(
+    let (json, upward, downward) = export_json(
         &request,
         Some(&mut args.diagnostics),
-        Some(&mut *warnings),
+        warnings,
         true,
         (preloaded, arrange),
     )?;
@@ -93,26 +95,26 @@ pub(super) fn run(
     crate::direct_stl::export_settings::write_oriented(args, destination, &json)?;
     #[cfg(target_os = "linux")]
     if write_report {
-        crate::result_json::write_action_result(
+        crate::result_json::write_action_result_with_downward(
             &report,
             (0, "Success."),
             (0, args.strict_enabled()),
-            &upward,
+            (&upward, &downward),
             &warnings.take(),
         );
     }
     #[cfg(not(target_os = "linux"))]
-    let _ = upward;
+    let _ = (upward, downward);
     Ok(())
 }
 
 fn export_json(
     request: &SavedExport<'_>,
     mut diagnostics: Option<&mut DiagnosticLog>,
-    mut warnings: Option<&mut crate::PositionalWarnings>,
+    warnings: &mut crate::PositionalWarnings,
     upward: bool,
     (preloaded, arrange): (Option<CliPresetProject>, Option<SettingsArrange>),
-) -> Result<(Vec<u8>, Vec<String>), CliFailure> {
+) -> Result<ExportSettingsOutput, CliFailure> {
     let mut opened = match preloaded {
         Some(project) => project,
         None => {
@@ -182,9 +184,7 @@ fn export_json(
     let post_process = opened
         .check_post_process(&context)
         .map_err(io::Error::other);
-    if post_process.is_ok()
-        && let Some(warnings) = warnings.as_deref_mut()
-    {
+    if post_process.is_ok() {
         warnings.record(request.input, request.report, opened.substitutions());
     }
     if explicit {
@@ -197,6 +197,17 @@ fn export_json(
             request.load_filaments.is_some(),
         ))
         .map_err(io::Error::other)?;
+    let identity = opened.saved_printer_identity();
+    let targets = crate::downward::load(
+        request.actions,
+        request.report,
+        (identity.as_ref(), None),
+        warnings,
+    )?;
+    let downward = opened
+        .project()
+        .map(|project| project.check_downward(request.selection.unwrap_or(0), &targets))
+        .unwrap_or_default();
     let source = opened.upward_source().map_err(io::Error::other)?;
     let mut upward_report = Vec::new();
     let json = if explicit {
@@ -266,7 +277,7 @@ fn export_json(
         }
         json
     };
-    Ok((json, upward_report))
+    Ok((json, upward_report, downward))
 }
 
 fn settings_export_failure(
@@ -331,13 +342,13 @@ fn export_explicit(
     mut project: CliPresetProject,
     request: &SavedExport<'_>,
     mut log: Option<&mut DiagnosticLog>,
-    warnings: Option<&mut crate::PositionalWarnings>,
+    warnings: &mut crate::PositionalWarnings,
 ) -> Result<Vec<u8>, CliFailure> {
     let mut ctx = crate::preset_sources::PresetReadContext::new(
         request.datadir,
         request.report,
         log.as_deref_mut(),
-        warnings,
+        Some(warnings),
     );
     let files = ExportPresets::load(
         request.datadir,

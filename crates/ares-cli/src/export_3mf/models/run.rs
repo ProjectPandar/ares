@@ -111,6 +111,7 @@ pub(crate) fn run_models(run: ModelRun<'_>) -> Result<Result<Vec<u8>, SliceError
         upward_report,
         pipe,
         version_report,
+        warnings,
     } = outputs;
     let metadata = args.model_metadata();
     let export_slicedata = args.slice_export_slicedata().map(Path::to_path_buf);
@@ -148,6 +149,7 @@ pub(crate) fn run_models(run: ModelRun<'_>) -> Result<Result<Vec<u8>, SliceError
             upward_report: &mut *upward_report,
             pipe,
             version_report,
+            warnings: &mut *warnings,
         },
         arrange: &args.arrange,
         selection: args.selection,

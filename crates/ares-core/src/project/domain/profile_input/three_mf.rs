@@ -355,8 +355,9 @@ impl Project {
         if project.merged_saved_first || (project.has_plate_records && !cli_bbl_3mf) {
             project = crate::plater::reload_slice_plate_membership(project);
         }
+        preparation.bind_filament_count(filament_count);
         if full_fff_config.is_none() && cli_bbl_3mf {
-            project.prepare_cli_flush_matrix_before_recenter(&preparation, overrides)?;
+            project.prepare_cli_flush_matrix(&preparation, overrides)?;
             project = project.recenter_cli_once(plate, profile.enable_timelapse)?;
         }
         // OrcaSlicer.cpp:4228-4242: check merged mixed slots after presets and overrides.
@@ -368,7 +369,6 @@ impl Project {
         }
         project.initialize_cli_loaded_project_config(filament_count);
         project.bind_cli_filament_count(filament_count);
-        preparation.bind_filament_count(filament_count);
         Ok((project, preparation))
     }
 }

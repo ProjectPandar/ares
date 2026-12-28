@@ -13,7 +13,7 @@ pub(super) async fn slice(
     args: &SliceArgs,
     admitted: ares_core::CliPresetProject,
     overrides: &ares_core::ConfigOverrides,
-    (load_settings, load_filaments): (&[&str], &[&str]),
+    (load_settings, load_filaments): (&[String], &[String]),
     (context, warnings, log): (
         ares_core::SlicerContext<'_>,
         &mut crate::PositionalWarnings,

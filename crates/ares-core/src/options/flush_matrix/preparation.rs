@@ -53,16 +53,6 @@ pub(crate) fn prepare(
     context: &PreparationContext,
     overrides: &crate::ConfigOverrides,
 ) -> Result<(), SliceError> {
-    let nozzle_count = settings.project.print.nozzle_diameter.0.len();
-    if let Some(tokens) = overrides.tokens("nozzle_volume_type")
-        && overrides.cli_filament_maps.is_some()
-        && tokens.len() < nozzle_count
-    {
-        return Err(SliceError::InvalidInput(format!(
-            "nozzle_volume_type: expected at least {nozzle_count} entries, got {}",
-            tokens.len()
-        )));
-    }
     if let Some(grown) = prepare_palette(settings, raw, context.filament_count)? {
         rebuild_matrix(settings, raw, context, overrides, grown)?;
     }

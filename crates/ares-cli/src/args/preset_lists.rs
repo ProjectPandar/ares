@@ -11,7 +11,7 @@ pub(super) fn command() -> Command {
     let command = [SETTINGS, FILAMENTS, TARGETS]
         .into_iter()
         .fold(Cli::command(), |command, id| {
-            command.mut_arg(id, |arg| arg.action(ArgAction::Append).value_delimiter(';'))
+            command.mut_arg(id, |arg| arg.action(ArgAction::Append))
         });
     // The top-level help flag is replaced by DirectSliceArgs::help, whose disable is a
     // clap global setting; put the standard help flag back on the subcommands.

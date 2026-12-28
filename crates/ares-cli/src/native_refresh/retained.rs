@@ -44,18 +44,18 @@ pub(super) fn load_retained_filaments(
             filaments.push(None);
             continue;
         }
-        let direct = match resolver.load_explicit_refresh(inputs, path) {
+        let direct = match resolver.load_explicit_refresh(inputs, &path) {
             Ok(file) => file,
             Err(error) => {
                 if let Some(log) = log.as_deref_mut() {
-                    log.refresh_filament_failure(path, index);
+                    log.refresh_filament_failure(&path, index);
                 }
                 return Err(error);
             }
         };
         if direct.kind() != ProfileKind::Filament {
             if let Some(log) = log.as_deref_mut() {
-                log.refresh_unknown_filament_type(type_name(direct.kind()), path);
+                log.refresh_unknown_filament_type(type_name(direct.kind()), &path);
             }
             return Err(explicit::config_error_empty(inputs));
         }

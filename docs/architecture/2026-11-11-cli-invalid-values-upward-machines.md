@@ -116,3 +116,13 @@ families, load-settings/profile-controller sequencing, machine-switch/update
 orchestration, validation behavior, grouping/G-code changes and cross-platform
 runtime certification. This slice does not certify all CLI entry variants or
 workspace-wide Native parity.
+
+## Saved-project sliced export (`--slice 0 --export-3mf`)
+
+`OrcaSlicer.cpp:2999-3005` commits `sliced_info.upward_machines` only after the
+process/machine compatibility gate. `crates/ares-cli/src/export_3mf/saved.rs`
+must pass the deferred `CliUpwardMachine` snapshot into `export_with_report`,
+not prefill `upward_report` before the slice; otherwise a process-only `-17`
+refusal writes `upward_compatible_machine` into `result.json` while Native
+omits it. The core commit in `project_slice/state.rs` remains the only
+publication point.
