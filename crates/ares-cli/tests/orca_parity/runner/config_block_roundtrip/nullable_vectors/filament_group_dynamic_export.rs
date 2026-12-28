@@ -51,7 +51,7 @@ fn joined(value: &Value, separator: &str) -> String {
         .join(separator)
 }
 
-fn cli_args(updates: &Value) -> Vec<String> {
+pub(super) fn cli_args(updates: &Value) -> Vec<String> {
     let mut args = Vec::new();
     for (key, kind) in KINDS {
         let Some(value) = updates.get(*key) else {
