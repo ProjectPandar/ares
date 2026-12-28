@@ -48,3 +48,24 @@ fn by_object_scoped_ordering_sequence_off_control() {
     );
     off.compare(metadata());
 }
+
+#[test]
+fn seeded_by_object_first_layer_applies_print_sequence_range() {
+    let runner = OrcaRunner::from_env()
+        .unwrap()
+        .expect("Native harness required");
+    let update = json!({
+        "filament_map_mode": "Manual",
+        "print_sequence": "by object",
+        "outer_wall_filament_id": "1",
+        "support_filament": "1",
+        "support_interface_filament": "3",
+        "first_layer_print_sequence": ["1", "3", "2"],
+        "other_layers_print_sequence": ["1", "5", "3", "2", "1"],
+        "other_layers_print_sequence_nums": "1",
+        "prime_tower_skip_points": "0",
+    });
+    let project = super::input::settings_variant(PROJECT, update.as_object().unwrap());
+    let case = NativeCase::slice_live(&runner, &project, "by-object-seeded-seq-");
+    case.compare(metadata());
+}
