@@ -10,7 +10,6 @@ use crate::geometry::{
 pub(super) struct SlicesMarginCache {
     offset: f32,
     pub(super) polygons: Vec<Polygon>,
-    pub(super) all_polygons: Vec<Polygon>,
 }
 
 impl Default for SlicesMarginCache {
@@ -18,7 +17,6 @@ impl Default for SlicesMarginCache {
         Self {
             offset: -1.0,
             polygons: Vec::new(),
-            all_polygons: Vec::new(),
         }
     }
 }
@@ -49,9 +47,6 @@ impl SlicesMarginCache {
         if let Some(covered) = annotations.buildplate_covered
             && !covered.is_empty()
         {
-            if !annotations.enforcers.is_empty() {
-                self.all_polygons = self.polygons.clone();
-            }
             self.polygons.extend_from_slice(covered);
             self.polygons = union_polygons_paths(&self.polygons)?;
         }
@@ -136,6 +131,11 @@ pub(super) fn detect_contacts(
         0.0,
     )?;
     output.enforcer_polygons = difference_polygons_paths(&polygons, &expanded_lower)?;
+    if let Some(covered) = input.annotations.buildplate_covered
+        && !covered.is_empty()
+    {
+        output.enforcer_polygons = difference_polygons_paths(&output.enforcer_polygons, covered)?;
+    }
     if !output.enforcer_polygons.is_empty() {
         overhangs.extend_from_slice(&output.enforcer_polygons);
         output.slices_margin.update(
@@ -144,14 +144,9 @@ pub(super) fn detect_contacts(
             input.lower_slices,
             input.annotations,
         )?;
-        let trimming = if output.slices_margin.all_polygons.is_empty() {
-            &output.slices_margin.polygons
-        } else {
-            &output.slices_margin.all_polygons
-        };
         output.polygons.extend(difference_polygons_paths(
             &output.enforcer_polygons,
-            trimming,
+            &output.slices_margin.polygons,
         )?);
     }
     Ok(output)
