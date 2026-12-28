@@ -322,8 +322,12 @@ impl PresetCatalogHandle {
             .collect()
     }
 
+    pub fn name_taken(&self, kind: ProfileKind, name: &str) -> bool {
+        self.catalog().name_taken(kind, name)
+    }
+
     pub fn process_name_taken(&self, name: &str) -> bool {
-        self.catalog().process_name_taken(name)
+        self.name_taken(ProfileKind::Process, name)
     }
 
     pub fn filter_compatible(

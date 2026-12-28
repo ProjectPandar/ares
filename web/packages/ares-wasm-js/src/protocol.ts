@@ -177,6 +177,30 @@ export type WorkerRequest =
   | { id: number; kind: "catalogProcessConfig" | "catalogProcessNameTaken"; catalogId: number; name: string }
   | { id: number; kind: "catalogProcessDirtyOptions"; catalogId: number; name: string; edits: string }
   | { id: number; kind: "catalogProcessSaveAs"; catalogId: number; source: string; name: string; edits: string }
+  | {
+      id: number;
+      kind: "catalogPresetConfig" | "catalogPresetNameTaken";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetDirtyOptions";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      edits: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetSaveAs";
+      catalogId: number;
+      presetKind: PresetKind;
+      source: string;
+      name: string;
+      edits: string;
+    }
   | { id: number; kind: "catalogPrinterModelInfo"; catalogId: number; model: string }
   | { id: number; kind: "catalogInstalledFilaments"; catalogId: number; installed: string[] }
   | {

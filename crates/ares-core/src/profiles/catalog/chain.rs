@@ -31,10 +31,10 @@ fn system_alias_matches(document: &ProfileDocument, name: &str) -> bool {
 impl Catalog {
     /// SavePresetDialog.cpp:202-293: names and system aliases are reserved,
     /// even if absent from the current printer's compatibility list.
-    pub(in crate::profiles) fn process_name_taken(&self, name: &str) -> bool {
+    pub(in crate::profiles) fn name_taken(&self, kind: ProfileKind, name: &str) -> bool {
         self.records
             .iter()
-            .filter(|record| record.kind == ProfileKind::Process)
+            .filter(|record| record.kind == kind)
             .any(|record| {
                 let document = &record.document;
                 document.name == name

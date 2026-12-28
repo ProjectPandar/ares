@@ -7,7 +7,10 @@ mod groups;
 mod loaded;
 mod process_editor;
 mod project_options;
-pub use process_editor::{process_config, process_dirty_options, process_save_as};
+pub use process_editor::{
+    preset_config, preset_dirty_options, preset_name_taken, preset_save_as, process_config,
+    process_dirty_options, process_save_as,
+};
 mod typed;
 pub(super) mod variants;
 

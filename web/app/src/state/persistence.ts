@@ -190,11 +190,17 @@ export function saveConfig(patch: Partial<StoredConfig>) {
   Object.assign(storedConfig, patch);
 }
 
-const PROCESS_PRESETS_KEY = "ares.processPresets";
+export type SavedPresetKind = "process" | "machine" | "filament";
+const SAVED_PRESETS: Record<SavedPresetKind, { key: string; type: string; id: string }> = {
+  process: { key: "ares.processPresets", type: "process", id: "print_settings_id" },
+  machine: { key: "ares.machinePresets", type: "machine", id: "printer_settings_id" },
+  filament: { key: "ares.filamentPresets", type: "filament", id: "filament_settings_id" },
+};
 
-/** Browser-only store of native Process documents, separate from selections and imported files. */
-export function loadSavedProcesses(): string[] {
-  const raw = localStorage.getItem(PROCESS_PRESETS_KEY);
+/** Browser-only store of native preset documents, separate from selections and imported files. */
+export function loadSavedPresets(kind: SavedPresetKind): string[] {
+  const { key, type, id } = SAVED_PRESETS[kind];
+  const raw = localStorage.getItem(key);
   if (raw === null) return [];
   try {
     const record: unknown = JSON.parse(raw);
@@ -204,12 +210,12 @@ export function loadSavedProcesses(): string[] {
         const document: unknown = JSON.parse(text);
         if (
           !isRecord(document) ||
-          document.type !== "process" ||
+          document.type !== type ||
           document.from !== "User" ||
           typeof document.name !== "string" ||
           document.name === "" ||
           names.has(document.name) ||
-          document.name !== document.print_settings_id ||
+          document.name !== (Array.isArray(document[id]) ? document[id][0] : document[id]) ||
           typeof document.inherits !== "string" ||
           document.inherits === "" ||
           document.inherits === document.name ||
@@ -217,21 +223,30 @@ export function loadSavedProcesses(): string[] {
           !/^\d+(?:\.\d+){1,3}(?:[-+][\w.+-]+)?$/.test(document.version) ||
           !Object.values(document).every((value) => typeof value === "string" || isStrings(value))
         ) {
-          throw new Error("Malformed saved Process preset");
+          throw new Error(`Malformed saved ${kind} preset`);
         }
         names.add(document.name);
       }
       return record.documents;
     }
   } catch {
-    // Only the saved Process store is discarded, not app preferences or imports.
+    // Only the saved preset store is discarded, not app preferences or imports.
   }
-  localStorage.removeItem(PROCESS_PRESETS_KEY);
+  localStorage.removeItem(key);
   return [];
 }
 
+export function savePresetDocuments(kind: SavedPresetKind, documents: readonly string[]) {
+  const { key } = SAVED_PRESETS[kind];
+  localStorage.setItem(key, JSON.stringify({ version: VERSION, documents }));
+}
+
+export function loadSavedProcesses(): string[] {
+  return loadSavedPresets("process");
+}
+
 export function saveProcessDocuments(documents: readonly string[]) {
-  localStorage.setItem(PROCESS_PRESETS_KEY, JSON.stringify({ version: VERSION, documents }));
+  savePresetDocuments("process", documents);
 }
 
 /** An imported preset file (MainFrame::load_config_file, MainFrame.cpp:3723-3745). */

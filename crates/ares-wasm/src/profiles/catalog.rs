@@ -109,11 +109,50 @@ impl PresetCatalog {
             .map_err(|error| JsValue::from_str(&error))
     }
 
-    #[wasm_bindgen(js_name = processConfig)]
-    pub fn process_config(&self, name: &str) -> Result<String, JsValue> {
-        let config = ares_core::process_config(self.catalog_json(), name)
+    #[wasm_bindgen(js_name = presetConfig)]
+    pub fn preset_config(&self, kind: &str, name: &str) -> Result<String, JsValue> {
+        let config = ares_core::preset_config(self.catalog_json(), kind, name)
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
         serde_json::to_string(&config).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = presetNameTaken)]
+    pub fn preset_name_taken(&self, kind: &str, name: &str) -> Result<bool, JsValue> {
+        ares_core::preset_name_taken(self.catalog_json(), kind, name)
+            .map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = presetDirtyOptions)]
+    pub fn preset_dirty_options(
+        &self,
+        kind: &str,
+        name: &str,
+        edits: &str,
+    ) -> Result<String, JsValue> {
+        let edits = ares_core::ConfigOverrides::from_json(edits.as_bytes())
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let keys = ares_core::preset_dirty_options(self.catalog_json(), kind, name, &edits)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&keys).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = presetSaveAs)]
+    pub fn preset_save_as(
+        &self,
+        kind: &str,
+        source: &str,
+        name: &str,
+        edits: &str,
+    ) -> Result<Vec<u8>, JsValue> {
+        let edits = ares_core::ConfigOverrides::from_json(edits.as_bytes())
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        ares_core::preset_save_as(self.catalog_json(), kind, source, name, &edits)
+            .map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = processConfig)]
+    pub fn process_config(&self, name: &str) -> Result<String, JsValue> {
+        self.preset_config("process", name)
     }
 
     #[wasm_bindgen(js_name = processDirtyOptions)]

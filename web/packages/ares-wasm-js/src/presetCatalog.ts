@@ -124,6 +124,54 @@ export class PresetCatalog {
     })) as OptionMap[];
   }
 
+  async presetConfig(kind: PresetKind, name: string): Promise<OptionMap> {
+    return (await this.#call({
+      kind: "catalogPresetConfig",
+      catalogId: this.#catalogId,
+      presetKind: kind,
+      name,
+    })) as OptionMap;
+  }
+
+  async presetNameTaken(kind: PresetKind, name: string): Promise<boolean> {
+    return (await this.#call({
+      kind: "catalogPresetNameTaken",
+      catalogId: this.#catalogId,
+      presetKind: kind,
+      name,
+    })) as boolean;
+  }
+
+  async presetDirtyOptions(
+    kind: PresetKind,
+    name: string,
+    edits: Record<string, string | string[]>,
+  ): Promise<string[]> {
+    return (await this.#call({
+      kind: "catalogPresetDirtyOptions",
+      catalogId: this.#catalogId,
+      presetKind: kind,
+      name,
+      edits: JSON.stringify(edits),
+    })) as string[];
+  }
+
+  async presetSaveAs(
+    kind: PresetKind,
+    source: string,
+    name: string,
+    edits: Record<string, string | string[]>,
+  ): Promise<Uint8Array<ArrayBuffer>> {
+    return (await this.#call({
+      kind: "catalogPresetSaveAs",
+      catalogId: this.#catalogId,
+      presetKind: kind,
+      source,
+      name,
+      edits: JSON.stringify(edits),
+    })) as Uint8Array<ArrayBuffer>;
+  }
+
   async processConfig(name: string): Promise<OptionMap> {
     return (await this.#call({ kind: "catalogProcessConfig", catalogId: this.#catalogId, name })) as OptionMap;
   }

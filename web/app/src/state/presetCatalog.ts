@@ -1,33 +1,55 @@
-import type { InstalledPrinters, ParsedPresetBundle, PlaterSession, PresetCatalog } from "@ares-slicer/wasm";
+import type {
+  InstalledPrinters,
+  ParsedPresetBundle,
+  PlaterSession,
+  PresetCatalog,
+  PresetKind,
+} from "@ares-slicer/wasm";
 import type { DialogFilament } from "../sidebar/filamentDialog";
 import { firstString } from "../sidebar/options";
-import { loadSavedProcesses, saveConfig, saveProcessDocuments, storedConfig } from "./persistence";
+import { loadSavedPresets, saveConfig, savePresetDocuments, storedConfig, type SavedPresetKind } from "./persistence";
 import { FILAMENT_LIBRARY } from "./projectPresets";
 import { slicer } from "./slicer";
 import { useApp } from "./store";
 
 /** Imported preset files, in import order, for the engine catalog. */
 const importFiles: { input: Uint8Array; filename: string }[] = [];
-type SavedProcess = { name: string; document: string; input: Uint8Array; parsed: ParsedPresetBundle };
-const savedProcesses: SavedProcess[] = [];
-let admittedProcesses: ParsedPresetBundle[] = [];
-let savingProcess: string | undefined;
-const PROCESS_FILENAME = "process.json";
+type SavedPreset = {
+  kind: SavedPresetKind;
+  name: string;
+  document: string;
+  input: Uint8Array;
+  parsed: ParsedPresetBundle;
+};
+const savedPresets: SavedPreset[] = [];
+const admittedPresets = new Map<SavedPresetKind, ParsedPresetBundle[]>();
+let savingPreset: { kind: SavedPresetKind; name: string } | undefined;
+const SAVED_KINDS: SavedPresetKind[] = ["process", "machine", "filament"];
+const presetFilename = (kind: SavedPresetKind) => `${kind}.json`;
 
 export async function restoreSavedProcesses() {
-  for (const document of loadSavedProcesses()) {
-    const input = new TextEncoder().encode(document);
-    const parsed = await slicer.parsePresetBundle(input, PROCESS_FILENAME);
-    const name = parsed.profiles[0].name as string;
-    savedProcesses.push({ name, document, input, parsed });
+  for (const kind of SAVED_KINDS) {
+    for (const document of loadSavedPresets(kind)) {
+      const input = new TextEncoder().encode(document);
+      const parsed = await slicer.parsePresetBundle(input, presetFilename(kind));
+      const name = parsed.profiles[0].name as string;
+      savedPresets.push({ kind, name, document, input, parsed });
+    }
   }
 }
 
+export function collidingSavedPreset(
+  kind: SavedPresetKind,
+  imports: readonly ParsedPresetBundle[],
+): string | undefined {
+  const names = importedNames(imports, kind);
+  return savingPreset?.kind === kind && names.has(savingPreset.name)
+    ? savingPreset.name
+    : savedPresets.find((entry) => entry.kind === kind && names.has(entry.name))?.name;
+}
+
 export function collidingSavedProcess(imports: readonly ParsedPresetBundle[]): string | undefined {
-  const names = importedNames(imports, "process");
-  return savingProcess && names.has(savingProcess)
-    ? savingProcess
-    : savedProcesses.find(({ name }) => names.has(name))?.name;
+  return collidingSavedPreset("process", imports);
 }
 
 let synced: {
@@ -67,47 +89,64 @@ function catalogOperation<T>(operation: () => Promise<T>): Promise<T> {
   return next;
 }
 
-export function publishProcess(
+export function publishPreset(
+  kind: SavedPresetKind,
   source: string,
   name: string,
   edits: Record<string, string | string[]>,
   rememberSelection: () => void,
 ) {
   return catalogOperation(async () => {
-    savingProcess = name;
+    savingPreset = { kind, name };
     try {
       const catalog = await syncCatalog(true);
-      if (savedProcesses.some((entry) => entry.name === name)) throw new Error("This preset name is unavailable.");
-      const input = await catalog.processSaveAs(source, name, edits);
-      const parsed = await slicer.parsePresetBundle(input, PROCESS_FILENAME);
-      if (parsed.profiles.length !== 1 || parsed.profiles[0].name !== name || parsed.profiles[0].type !== "process") {
-        throw new Error("The generated Process preset could not be imported.");
+      if (savedPresets.some((entry) => entry.kind === kind && entry.name === name)) {
+        throw new Error("This preset name is unavailable.");
+      }
+      const input =
+        kind === "process"
+          ? await catalog.processSaveAs(source, name, edits)
+          : await catalog.presetSaveAs(kind as PresetKind, source, name, edits);
+      const filename = presetFilename(kind);
+      const parsed = await slicer.parsePresetBundle(input, filename);
+      if (parsed.profiles.length !== 1 || parsed.profiles[0].name !== name || parsed.profiles[0].type !== kind) {
+        throw new Error(`The generated ${kind} preset could not be imported.`);
       }
       const document = new TextDecoder().decode(input);
-      const previous = savedProcesses.map((entry) => entry.document);
-      saveProcessDocuments([...previous, document]);
+      const previous = savedPresets.filter((entry) => entry.kind === kind).map((entry) => entry.document);
+      savePresetDocuments(kind, [...previous, document]);
       try {
-        await catalog.addImport(input, PROCESS_FILENAME);
+        await catalog.addImport(input, filename);
         await catalog.loadPresetBundle();
         rememberSelection();
       } catch (error) {
         // Rebuild without the uncommitted document if the catalog or config write failed.
         synced = null;
         void catalog.free();
-        saveProcessDocuments(previous);
+        savePresetDocuments(kind, previous);
         throw error;
       }
-      savedProcesses.push({ name, document, input, parsed });
-      publishSavedProcessImports([...admittedProcesses, parsed]);
+      savedPresets.push({ kind, name, document, input, parsed });
+      if (kind === "process") publishSavedPresetImports(kind, [...(admittedPresets.get(kind) ?? []), parsed]);
     } finally {
-      savingProcess = undefined;
+      savingPreset = undefined;
     }
   });
 }
 
-function publishSavedProcessImports(admitted: ParsedPresetBundle[]) {
-  const previous = new Set(admittedProcesses);
-  admittedProcesses = admitted;
+export function publishProcess(
+  source: string,
+  name: string,
+  edits: Record<string, string | string[]>,
+  rememberSelection: () => void,
+) {
+  return publishPreset("process", source, name, edits, rememberSelection);
+}
+
+function publishSavedPresetImports(kind: SavedPresetKind, admitted: ParsedPresetBundle[]) {
+  const previous = new Set(admittedPresets.get(kind) ?? []);
+  admittedPresets.set(kind, admitted);
+  if (kind !== "process") return;
   useApp.setState(({ presetImports }) => ({
     presetImports: [...presetImports.filter((entry) => !previous.has(entry)), ...admitted],
   }));
@@ -143,19 +182,25 @@ async function syncCatalog(warmBundle: boolean): Promise<PresetCatalog> {
   }
   for (const { input, filename } of importFiles.slice(synced.imports)) await synced.catalog.addImport(input, filename);
   synced.imports = importFiles.length;
-  if (rebuild && savedProcesses.length) {
-    const admitted: ParsedPresetBundle[] = [];
-    for (const { name, input, parsed } of savedProcesses) {
-      if (await synced.catalog.processNameTaken(name)) {
-        useApp.setState({
-          loadError: `Saved Process preset "${name}" conflicts with another preset and was not loaded.`,
-        });
-        continue;
+  if (rebuild && savedPresets.length) {
+    for (const kind of SAVED_KINDS) {
+      const admitted: ParsedPresetBundle[] = [];
+      for (const { name, input, parsed } of savedPresets.filter((entry) => entry.kind === kind)) {
+        const taken =
+          kind === "process"
+            ? await synced.catalog.processNameTaken(name)
+            : await synced.catalog.presetNameTaken(kind as PresetKind, name);
+        if (taken) {
+          useApp.setState({
+            loadError: `Saved ${kind} preset "${name}" conflicts with another preset and was not loaded.`,
+          });
+          continue;
+        }
+        await synced.catalog.addImport(input, presetFilename(kind));
+        admitted.push(parsed);
       }
-      await synced.catalog.addImport(input, PROCESS_FILENAME);
-      admitted.push(parsed);
+      if (kind === "process") publishSavedPresetImports(kind, admitted);
     }
-    publishSavedProcessImports(admitted);
   }
   // PresetBundle::load_presets at startup (GUI_App.cpp:3723) and after the wizard (ConfigWizard.cpp:2597):
   // the project load that follows selects from these presets instead of loading them again.

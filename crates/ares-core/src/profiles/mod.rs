@@ -29,7 +29,8 @@ pub(crate) use project_refresh::{
 pub(crate) use project_selection::FullFffGroups;
 pub use project_selection::{
     PresetCollectionState, PresetConfig, PresetOutcome, PresetRecord, PresetSelection,
-    load_preset_bundle, process_config, process_dirty_options, process_save_as,
+    load_preset_bundle, preset_config, preset_dirty_options, preset_name_taken, preset_save_as,
+    process_config, process_dirty_options, process_save_as,
 };
 
 mod filament_slots;
