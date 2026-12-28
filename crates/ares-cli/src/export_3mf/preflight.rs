@@ -8,25 +8,16 @@ use crate::args::DirectSliceArgs;
 
 /// Detect all-STL and single-OBJ positional inputs once for the export route.
 pub(super) fn input_extensions(inputs: &[PathBuf]) -> (bool, bool) {
-    let all_stl = inputs.iter().all(|path| {
-        path.extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
-    });
-    let obj = inputs.len() == 1
-        && inputs[0]
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("obj"));
+    let all_stl = inputs
+        .iter()
+        .all(|path| crate::input_extension(path).as_deref() == Some("stl"));
+    let obj = inputs.len() == 1 && crate::input_extension(&inputs[0]).as_deref() == Some("obj");
     (all_stl, obj)
 }
 
 pub(super) fn single_amf_or_drc(inputs: &[PathBuf]) -> bool {
     inputs.len() == 1
-        && inputs[0]
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("amf") || ext.eq_ignore_ascii_case("drc"))
+        && crate::input_extension(&inputs[0]).is_some_and(|ext| ext == "amf" || ext == "drc")
 }
 
 type NamedInput<'a> = (Arc<Vec<u8>>, &'a str);

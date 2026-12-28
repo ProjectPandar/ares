@@ -128,6 +128,7 @@ fn palettes_follow_color_decode_and_minimum_brightness() {
     result.custom_gcode_per_print_z.push(CustomGCodeItem {
         print_z: 0.2,
         kind: CustomGCodeType::ColorChange,
+        raw_kind: CustomGCodeType::ColorChange.number(),
         extruder: 1,
         color: "#112233FF".into(),
         extra: String::new(),

@@ -71,10 +71,10 @@ impl ModelGraph {
             .identities
             .get(&(path.clone(), object_id))
             .ok_or_else(|| {
-                SliceError::InvalidInput(format!(
+                SliceError::model_read(SliceError::InvalidInput(format!(
                     "project component references missing object ({:?}, {object_id})",
                     path.as_str()
-                ))
+                )))
             })?;
         Ok((
             &self.models[model_index],
@@ -186,14 +186,7 @@ pub(super) fn load(
         let mut authorized_targets = BTreeSet::new();
         if path == root {
             let relationship_part = relationship_part(&path)?;
-            let relationships = if archive_paths.contains(&relationship_part) {
-                let bytes = archive.read(&relationship_part)?;
-                deserialize_xml::<Relationships>(&bytes, XmlRole::Relationships)?
-            } else {
-                Relationships {
-                    relationships: Vec::new(),
-                }
-            };
+            let relationships = load_relationships(archive, archive_paths, &relationship_part);
             for relationship in relationships
                 .relationships
                 .iter()
@@ -233,6 +226,26 @@ pub(super) fn load(
         root_backup_ids,
         identities,
         import_paths,
+    })
+}
+
+fn load_relationships(
+    archive: &mut ProjectArchive<'_>,
+    archive_paths: &BTreeSet<PackagePath>,
+    relationship_part: &PackagePath,
+) -> Relationships {
+    if !archive_paths.contains(relationship_part) {
+        return Relationships {
+            relationships: Vec::new(),
+        };
+    }
+    let Ok(bytes) = archive.read(relationship_part) else {
+        return Relationships {
+            relationships: Vec::new(),
+        };
+    };
+    deserialize_xml::<Relationships>(&bytes, XmlRole::Relationships).unwrap_or(Relationships {
+        relationships: Vec::new(),
     })
 }
 

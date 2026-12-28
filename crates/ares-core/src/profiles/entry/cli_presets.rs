@@ -122,6 +122,11 @@ impl CliPresetProject {
 
     /// Validate a signed saved-project plate selector (`OrcaSlicer.cpp:5291-5299`):
     /// 0 selects all plates, 1..=plate count selects one plate.
+    pub fn cli_plate_count(&self) -> usize {
+        self.project()
+            .map_or(0, |project| project.cli_plate_count())
+    }
+
     pub fn validate_plate_selection(&self, selection: i32) -> Result<u32, SliceError> {
         let Some(project) = self.project() else {
             return if selection < 0 {

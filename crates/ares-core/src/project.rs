@@ -25,6 +25,7 @@ pub(crate) mod obj;
 pub(crate) use model_settings::Metadata;
 mod model_xml;
 mod numeric;
+mod official_attributes;
 mod paint_summary;
 pub(crate) mod plate_bounds;
 pub(crate) mod plate_config;

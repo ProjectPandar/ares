@@ -3,17 +3,13 @@ use super::super::super::super::{
     model_settings::{ObjectSettings, PartSettings},
 };
 
-pub(super) fn safe_name(name: &str) -> bool {
-    !name.contains(['/', '\0'])
-}
-
 pub(super) fn supports_build_transform(
     object: &crate::ProjectObject,
     settings: &ObjectSettings,
     transform: Transform3d,
 ) -> bool {
     let (volumes, parts) = (object.volumes(), settings.parts.as_slice());
-    if volumes.is_empty() || volumes.len() != parts.len() {
+    if volumes.len() != parts.len() {
         return false;
     }
     settings
@@ -21,9 +17,10 @@ pub(super) fn supports_build_transform(
         .as_deref()
         .is_none_or(|value| value == "1")
         && settings.module.is_empty()
-        && volumes.iter().zip(parts).all(|(volume, part)| {
-            safe_name(volume.name()) && part.id == volume.id() && supported_provenance(part)
-        })
+        && volumes
+            .iter()
+            .zip(parts)
+            .all(|(volume, part)| part.id == volume.id() && supported_provenance(part))
         && native_invertible_affine(transform)
 }
 

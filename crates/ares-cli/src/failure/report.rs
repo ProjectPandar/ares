@@ -171,9 +171,11 @@ impl CliFailure {
 
     pub(crate) fn custom_gcode_xml_detail(error: &ares_core::SliceError) -> Option<&str> {
         match error {
-            ares_core::SliceError::InvalidInput(message) => {
-                message.strip_prefix("invalid project custom G-codes per layer XML: ")
-            }
+            ares_core::SliceError::InvalidInput(message) => message
+                .strip_prefix("invalid project custom G-codes per layer XML: ")
+                .or_else(|| {
+                    message.strip_prefix("invalid project layer configuration ranges XML: ")
+                }),
             _ => None,
         }
     }

@@ -213,7 +213,7 @@ pub(crate) fn read_substitutions(
         let Some(ordinal) = object
             .id
             .as_deref()
-            .and_then(|id| id.parse::<i32>().ok())
+            .and_then(|id| crate::project::official_attributes::ptree_i32(id).ok())
             .filter(|ordinal| *ordinal > 0)
         else {
             continue;
@@ -246,12 +246,28 @@ fn read_document(
             "ambiguous archive path {LAYER_CONFIG_RANGES_PATH}"
         )));
     }
-    deserialize_xml::<LayerConfigDocument>(&archive.read(&path)?, XmlRole::LayerConfigRanges)
+    let bytes = archive.read(&path)?;
+    if bytes.is_empty() {
+        return Ok(None);
+    }
+    let decoded = crate::project::xml::decode_xml_bytes(&bytes).map_err(|error| {
+        let message = error.to_string();
+        invalid(bounded(&message, 416))
+    })?;
+    let first_root = std::str::from_utf8(&decoded)
+        .ok()
+        .and_then(|text| text.find("</objects>"))
+        .map_or(decoded.as_ref(), |end| &decoded[..end + "</objects>".len()]);
+    deserialize_xml::<LayerConfigDocument>(first_root, XmlRole::LayerConfigRanges)
         .map(Some)
         .map_err(|error| {
             let message = error.to_string();
             let reason = message.strip_prefix(INVALID_PREFIX).unwrap_or(&message);
-            invalid(bounded(reason, 416))
+            if reason.contains("missing or unclosed root element") {
+                invalid("No such node (objects)")
+            } else {
+                invalid(bounded(reason, 416))
+            }
         })
 }
 
@@ -265,7 +281,7 @@ fn associate(
         let Some(ordinal) = object
             .id
             .as_deref()
-            .and_then(|id| id.parse::<i32>().ok())
+            .and_then(|id| crate::project::official_attributes::ptree_i32(id).ok())
             .filter(|ordinal| *ordinal > 0)
         else {
             continue;
@@ -336,14 +352,9 @@ pub(super) fn collect_decoded_ranges(
     Ok(ranges)
 }
 
-fn parse_bound(value: &str, name: &str) -> Result<f64, SliceError> {
-    let parsed = value
-        .parse::<f64>()
-        .map_err(|_| invalid(format!("{name} {} is invalid", bounded(value, 96))))?;
-    if !parsed.is_finite() {
-        return Err(invalid(format!("{name} must be finite")));
-    }
-    Ok(parsed)
+fn parse_bound(value: &str, _name: &str) -> Result<f64, SliceError> {
+    crate::project::official_attributes::ptree_f64(value)
+        .map_err(|_| invalid("conversion of data to type \"double\" failed"))
 }
 
 fn invalid(reason: impl std::fmt::Display) -> SliceError {

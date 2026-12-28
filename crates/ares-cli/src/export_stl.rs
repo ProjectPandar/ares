@@ -121,17 +121,11 @@ fn export(
         .any(|(bytes, filename)| ares_core::is_saved_project_input(bytes, filename));
     validate::reject_newer_project(&files, args.allow_newer_file, &report_path)?;
     let all_stl_or_plain = files.iter().all(|(_, filename)| {
-        let extension = Path::new(filename).extension();
-        extension.is_some_and(|ext| {
-            ["stl", "oltp", "3mf", "obj", "amf", "drc"]
-                .iter()
-                .any(|name| ext.eq_ignore_ascii_case(name))
-        })
+        crate::input_extension(Path::new(filename))
+            .is_some_and(|ext| ["stl", "oltp", "3mf", "obj", "amf", "drc"].contains(&ext.as_str()))
     });
     let all_stl = files.iter().all(|(_, filename)| {
-        Path::new(filename)
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("oltp"))
+        crate::input_extension(Path::new(filename)).is_some_and(|ext| ext == "stl" || ext == "oltp")
     });
     let arranged = !args.arrange.disabled()
         && all_stl_or_plain

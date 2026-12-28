@@ -98,6 +98,7 @@ pub(super) fn prepare_post_layer_region_perimeters<'a>(
         project.allow_mix_temp |= context.allow_mix_temp();
     }
     let mut inputs = prepare_post_perimeter_inputs(input, context)?;
+    inputs.project.validate_slice_custom_gcodes()?;
     if let Some(loaded) = inputs.loaded.take() {
         context.report_validation_warnings(&inputs.validation_warnings);
         let state = super::slicedata::load::LoadedPlateState {

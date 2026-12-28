@@ -18,11 +18,7 @@ pub(crate) fn reject_unloadable_inputs(
             .and_then(|name| name.to_str())
             .unwrap_or_default()
             .to_ascii_lowercase();
-        let extension = input
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .unwrap_or_default()
-            .to_ascii_lowercase();
+        let extension = crate::input_extension(input).unwrap_or_default();
         if name.ends_with(".amf.xml") {
             return Err(unloadable(input, outputdir, UNKNOWN_FORMAT));
         }

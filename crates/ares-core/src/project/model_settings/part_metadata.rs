@@ -9,10 +9,11 @@ use crate::{
 use super::{
     MeshStatistics, Metadata, PRECISE_SEAM_CONFIG_PREFIX, PartSettings, is_part_structural_metadata,
 };
+use crate::project::official_attributes::deserialize_u32;
 
 #[derive(Deserialize)]
 struct PartSettingsWire {
-    #[serde(rename = "@id")]
+    #[serde(rename = "@id", default, deserialize_with = "deserialize_u32")]
     id: u32,
     #[serde(rename = "@subtype", default)]
     subtype: String,
@@ -44,9 +45,9 @@ impl<'de> Deserialize<'de> for PartSettings {
         let mut mesh_stat = None;
         for child in children {
             match child {
-                PartChild::Metadata(entry) => metadata.push(entry),
+                PartChild::Metadata(entry) if !entry.key.is_empty() => metadata.push(entry),
                 PartChild::MeshStatistics(stat) => mesh_stat = Some(stat),
-                PartChild::Other => {}
+                PartChild::Metadata(_) | PartChild::Other => {}
             }
         }
         Self::from_ordered_metadata(id, subtype, metadata, mesh_stat).map_err(D::Error::custom)

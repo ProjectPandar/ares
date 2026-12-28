@@ -51,6 +51,10 @@ name = "orca_parity"
 path = "tests/orca_parity.rs"
 
 [[test]]
+name = "damaged_projects"
+path = "tests/damaged_projects.rs"
+
+[[test]]
 name = "gcode_moves_oracle"
 path = "tests/gcode_moves_oracle.rs"
 

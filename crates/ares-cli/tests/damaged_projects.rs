@@ -1,0 +1,46 @@
+//! Damaged-project open parity cases.
+
+#[path = "damaged_projects/support.rs"]
+mod support;
+
+#[path = "damaged_projects/s1_sidecars.rs"]
+mod s1_sidecars;
+
+#[path = "damaged_projects/s2_bom.rs"]
+mod s2_bom;
+
+#[path = "damaged_projects/s3_raw_names.rs"]
+mod s3_raw_names;
+
+#[path = "damaged_projects/s4_model.rs"]
+mod s4_model;
+
+#[path = "damaged_projects/s4_property_tree.rs"]
+mod s4_property_tree;
+
+#[path = "damaged_projects/s4_settings.rs"]
+mod s4_settings;
+
+#[path = "damaged_projects/s5_custom_gcode.rs"]
+mod s5_custom_gcode;
+
+#[path = "damaged_projects/s6_print_info.rs"]
+mod s6_print_info;
+
+#[path = "damaged_projects/s7_object_names_archive.rs"]
+mod s7_object_names_archive;
+
+#[path = "damaged_projects/s8_geometry_less.rs"]
+mod s8_geometry_less;
+
+#[path = "damaged_projects/s9_saved_classification.rs"]
+mod s9_saved_classification;
+
+#[path = "damaged_projects/s10_dotfile_extension.rs"]
+mod s10_dotfile_extension;
+
+#[path = "damaged_projects/s11_error_codes.rs"]
+mod s11_error_codes;
+
+#[path = "damaged_projects/s12_s15.rs"]
+mod s12_s15;

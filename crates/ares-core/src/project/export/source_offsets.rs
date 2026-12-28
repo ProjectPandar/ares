@@ -29,7 +29,7 @@ pub(super) fn seeds(
             continue;
         }
         for volume in object.volumes() {
-            if volume.source_model_path() == MODEL {
+            if full_cli_slice && volume.source_model_path() == MODEL {
                 continue;
             }
             // bbs_3mf.cpp:5346-5374: the first loaded volume for each mesh

@@ -173,11 +173,12 @@ fn load_project_from_archive(
     let generator_version = embedded_presets::generator_version(&graph);
     let project_presets =
         embedded_presets::load(archive, &archive_paths, generator_version.as_deref())?;
-    let mut model_settings = model_settings::load(archive)?.unwrap_or_default();
+    let mut model_settings = model_settings::load(archive)
+        .map_err(model_read)?
+        .unwrap_or_default();
     previews::validate_plate_previews(&model_settings)?;
-    let slice_info: SliceInfo = read_optional(archive, SLICE_INFO_PATH)?
-        .map(|bytes| deserialize_xml(&bytes, XmlRole::SliceInfo))
-        .transpose()?
+    let slice_info = read_optional(archive, SLICE_INFO_PATH)?
+        .map(|bytes| SliceInfo::parse(&bytes))
         .unwrap_or_default();
     let metadata = metadata::index(&model_settings)?;
     let saved_plate_count = metadata.plates.len() as u32;

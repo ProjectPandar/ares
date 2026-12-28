@@ -3,7 +3,6 @@ use std::borrow::Cow;
 use quick_xml::{
     Writer,
     events::{BytesStart, Event},
-    name::ResolveResult,
 };
 
 use super::{XmlRole, attribute, element};
@@ -23,9 +22,8 @@ impl Ignored {
         role: XmlRole,
         outer_depth: usize,
         element: &BytesStart<'_>,
-        namespace: &ResolveResult<'_>,
     ) -> bool {
-        let ignored = self.is_ignored(role, outer_depth, element, namespace);
+        let ignored = self.is_ignored(role, outer_depth, element);
         if ignored {
             self.depth += 1;
         }
@@ -37,22 +35,12 @@ impl Ignored {
         role: XmlRole,
         outer_depth: usize,
         element: &BytesStart<'_>,
-        namespace: &ResolveResult<'_>,
     ) -> bool {
-        self.is_ignored(role, outer_depth, element, namespace)
+        self.is_ignored(role, outer_depth, element)
     }
 
-    fn is_ignored(
-        &self,
-        role: XmlRole,
-        outer_depth: usize,
-        element: &BytesStart<'_>,
-        namespace: &ResolveResult<'_>,
-    ) -> bool {
-        self.active()
-            || (outer_depth > 0
-                && role == XmlRole::Model
-                && !element::model_element_known(element.local_name().as_ref(), namespace))
+    fn is_ignored(&self, role: XmlRole, outer_depth: usize, element: &BytesStart<'_>) -> bool {
+        self.active() || (outer_depth > 0 && !element::allows(role, element.name().as_ref()))
     }
 
     pub(super) fn end(&mut self) {
