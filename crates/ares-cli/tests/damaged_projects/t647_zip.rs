@@ -43,7 +43,11 @@ pub(super) fn crc32(bytes: &[u8]) -> u32 {
 }
 
 pub(super) fn base() -> Vec<E> {
-    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(SAVED)).unwrap();
+    base_from(SAVED)
+}
+
+pub(super) fn base_from(input: &[u8]) -> Vec<E> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(input)).unwrap();
     (0..archive.len())
         .map(|index| {
             let mut file = archive.by_index(index).unwrap();
