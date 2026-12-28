@@ -71,7 +71,30 @@ fn malformed_array_presets_match_native() {
         .tempdir_in(crate::artifacts::root_from_env().unwrap())
         .unwrap()
         .keep();
-    prepare_export_cube(&root, &runner);
+    fs::write(
+        root.join("input.3mf"),
+        include_bytes!(
+            "../../../../../tests/parity/machine-acceleration-cache-rounding/stock-control.3mf"
+        ),
+    )
+    .unwrap();
+    let presets: [(&str, &[u8]); 3] = [
+        (
+            "machine.json",
+            include_bytes!("../../../../../tests/parity/bbl-explicit-settings/machine.json"),
+        ),
+        (
+            "process.json",
+            include_bytes!("../../../../../tests/parity/bbl-explicit-settings/process.json"),
+        ),
+        (
+            "pla.json",
+            include_bytes!("../../../../../tests/parity/bbl-explicit-settings/pla.json"),
+        ),
+    ];
+    for (name, bytes) in presets {
+        fs::write(root.join(name), bytes).unwrap();
+    }
     let base_input = root.join("input.3mf");
     let machine = read_json(&root.join("machine.json"));
     let process = read_json(&root.join("process.json"));
