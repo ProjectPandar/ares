@@ -1,0 +1,139 @@
+use std::io::{Cursor, Write};
+
+use zip::{ZipWriter, write::SimpleFileOptions};
+
+use crate::runner::OrcaRunner;
+
+use super::support::{assert_cli_equal, cube_amf, invoke, new_root, presets};
+
+#[test]
+fn amf_inch_export_and_slices_match_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let plain = cube_amf("inch", "");
+    let zipped = zip_amf(&plain);
+    for (format, bytes) in [("plain", plain.as_bytes()), ("zip", zipped.as_slice())] {
+        let export_name = format!("export-{format}");
+        let root = new_root(&export_name);
+        let invocation = invoke(
+            &runner,
+            &root,
+            &[("unit_inch.amf", bytes)],
+            &["--export-3mf", "out/p.3mf"],
+            &["unit_inch.amf"],
+        );
+        assert!(
+            invocation.native.status.success(),
+            "{export_name}: {}",
+            String::from_utf8_lossy(&invocation.native.stderr)
+        );
+        assert_cli_equal(&export_name, &invocation);
+        for (printer_name, vendor, printer) in [
+            ("mk4", "Prusa", "Prusa MK4 0.4 nozzle"),
+            ("p1s", "BBL", "Bambu Lab P1S 0.4 nozzle"),
+        ] {
+            let name = format!("slice-{format}-{printer_name}");
+            let root = new_root(&name);
+            let presets = presets(&root, "presets", vendor, printer);
+            let arguments = [
+                "--load-settings",
+                &presets.settings,
+                "--load-filaments",
+                &presets.filaments,
+                "--slice",
+                "0",
+                "--outputdir",
+                "out",
+            ];
+            let invocation = invoke(
+                &runner,
+                &root,
+                &[("unit_inch.amf", bytes)],
+                &arguments,
+                &["unit_inch.amf"],
+            );
+            assert!(
+                invocation.native.status.success(),
+                "{name}: {}",
+                String::from_utf8_lossy(&invocation.native.stderr)
+            );
+            assert_cli_equal(&name, &invocation);
+        }
+    }
+}
+
+#[test]
+fn amf_inch_after_first_input_matches_native_file_list_order() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let millimeter = cube_amf("millimeter", "");
+    let micron = cube_amf("micron", "");
+    let inch = cube_amf("inch", "");
+    let inch_zip = zip_amf(&inch);
+    for (name, first, second) in [
+        ("mm-inch", millimeter.as_bytes(), inch.as_bytes()),
+        ("micron-inch-zip", micron.as_bytes(), inch_zip.as_slice()),
+    ] {
+        for (route, extra) in [
+            ("slice0", &["--slice", "0", "--outputdir", "out"][..]),
+            (
+                "assemble",
+                &["--assemble", "--slice", "0", "--outputdir", "out"][..],
+            ),
+            (
+                "repetitions",
+                &["--repetitions", "2", "--slice", "1", "--outputdir", "out"][..],
+            ),
+            (
+                "scale",
+                &["--scale", "2", "--slice", "0", "--outputdir", "out"][..],
+            ),
+            (
+                "rotate-x",
+                &["--rotate-x", "30", "--slice", "0", "--outputdir", "out"][..],
+            ),
+            (
+                "orient",
+                &["--orient", "1", "--slice", "0", "--outputdir", "out"][..],
+            ),
+            (
+                "ensure-on-bed",
+                &["--ensure-on-bed", "--slice", "0", "--outputdir", "out"][..],
+            ),
+        ] {
+            let case = format!("{name}-{route}");
+            let root = new_root(&case);
+            let presets = presets(&root, "presets", "Prusa", "Prusa MK4 0.4 nozzle");
+            let mut arguments = vec![
+                "--load-settings",
+                &presets.settings,
+                "--load-filaments",
+                &presets.filaments,
+            ];
+            arguments.extend_from_slice(extra);
+            let invocation = invoke(
+                &runner,
+                &root,
+                &[("first.amf", first), ("second.amf", second)],
+                &arguments,
+                &["first.amf", "second.amf"],
+            );
+            assert_eq!(invocation.native.status.code(), Some(252), "{case}");
+            assert_cli_equal(&case, &invocation);
+        }
+    }
+}
+
+fn zip_amf(xml: &str) -> Vec<u8> {
+    let mut cursor = Cursor::new(Vec::new());
+    {
+        let mut zip = ZipWriter::new(&mut cursor);
+        zip.start_file("sub/MODEL.AMF", SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(xml.as_bytes()).unwrap();
+        zip.finish().unwrap();
+    }
+    cursor.into_inner()
+}
