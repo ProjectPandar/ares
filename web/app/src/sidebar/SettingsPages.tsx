@@ -2,6 +2,7 @@ import type { ConfigOptionDef, OptionMap, OptionValue } from "@ares-slicer/wasm"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { OrcaIcon } from "../shell/icons";
 import { useApp, type ViewMode } from "../state/store";
+import { filamentOptionEditable, filamentOptionVisible, isFilamentSelectorKey } from "./dynamicFilamentList";
 import type { LayoutGroup, LayoutPage, LayoutRow } from "./layoutTypes";
 import { lineVisible, pageVisible } from "./modes";
 import { OptionControl, OptionField } from "./OptionField";
@@ -57,6 +58,15 @@ function slotValue({ values, slot }: RowContext, def: ConfigOptionDef, index?: n
   return at === undefined ? value : value[at];
 }
 
+/** Effective option map: this tab's base values with its current edits on top. */
+function effectiveValues(context: RowContext): Record<string, unknown> {
+  return { ...context.values, ...(context.overrides ?? {}) };
+}
+
+function optionLocked(def: ConfigOptionDef, values: Record<string, unknown>): boolean {
+  return isFilamentSelectorKey(def.key) && !filamentOptionEditable(def.key, values);
+}
+
 function Row({
   row,
   context,
@@ -72,6 +82,7 @@ function Row({
       return <hr className="optgroup-separator" />;
     case "line": {
       const options = row.options.filter(({ key }) => key in context.values);
+      const values = effectiveValues(context);
       return (
         <div className="option-row option-line" data-testid={`line-${row.label}`}>
           <span className="option-label">{row.label}</span>
@@ -82,7 +93,13 @@ function Row({
               return (
                 <span className="option-subfield" key={key}>
                   <span className="option-sublabel">{text}</span>
-                  <OptionControl def={def} {...bound(context, def, index)} label={text} readOnly={readOnly} />
+                  <OptionControl
+                    def={def}
+                    {...bound(context, def, index)}
+                    label={text}
+                    readOnly={readOnly}
+                    disabled={optionLocked(def, values)}
+                  />
                 </span>
               );
             })}
@@ -92,12 +109,14 @@ function Row({
     }
     default: {
       const def = defs.get(row.key)!;
+      const values = effectiveValues(context);
       return (
         <OptionField
           def={def}
           {...bound(context, def, row.index)}
           label={row.label ?? def.label ?? ""}
           readOnly={readOnly || row.kind === "widget"}
+          disabled={optionLocked(def, values)}
           code={row.kind === "option" && row.code}
           full={row.kind === "option" && row.full}
         />
@@ -121,11 +140,13 @@ function Group({
   focusKey?: string;
 }) {
   const defs = useApp((state) => state.configDefs);
-  // Lines hidden by the mode or of options this config does not carry are skipped; a group without any is hidden.
+  const values = effectiveValues(context);
+  // Lines hidden by the mode, dependency rules or missing config keys are skipped.
   const rows = group.rows.filter(
     (row) =>
       row.kind === "separator" ||
-      ((lineVisible(defs, row, mode) || (focusKey !== undefined && rowKeys(row).includes(focusKey))) &&
+      (((lineVisible(defs, row, mode) && rowKeys(row).every((key) => filamentOptionVisible(key, values))) ||
+        (focusKey !== undefined && rowKeys(row).includes(focusKey))) &&
         rowKeys(row).some((key) => key in context.values)),
   );
   if (!rows.some((row) => row.kind !== "separator")) return null;
