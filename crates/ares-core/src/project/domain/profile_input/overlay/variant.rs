@@ -1,6 +1,9 @@
 use std::{borrow::Cow, ops::Range};
 
-use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
+use crate::{
+    SliceError,
+    project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
+};
 
 use super::FilamentSlots;
 
@@ -15,6 +18,7 @@ struct Slot<'a> {
 /// Per-slot variant layout from `OrcaSlicer.cpp:3512-3561,3836-3845`.
 pub(super) struct SparseVariants<'a> {
     slots: Vec<Slot<'a>>,
+    old_total: usize,
     length: usize,
 }
 
@@ -48,11 +52,16 @@ impl<'a> SparseVariants<'a> {
         let length = new_total + old_len.max(total).saturating_sub(total);
         Self {
             slots: entries,
+            old_total: total,
             length,
         }
     }
 
-    pub(super) fn values(&self, embedded: &ProjectSettingsRaw, key: &str) -> Vec<RawConfigValue> {
+    pub(super) fn values(
+        &self,
+        embedded: &ProjectSettingsRaw,
+        key: &str,
+    ) -> Result<Vec<RawConfigValue>, SliceError> {
         let mut variants = Self::raw_values(embedded.get("filament_extruder_variant"));
         if variants.len() < self.slots.len() {
             variants.resize(
@@ -60,19 +69,18 @@ impl<'a> SparseVariants<'a> {
                 RawConfigValue::Text(DEFAULT_VARIANT.to_owned()),
             );
         }
+        self.normalize_to_variants(&mut variants);
+        // `OrcaSlicer.cpp:3565-3570`: create absent per-variant keys from `PrintConfigDef`
+        // defaults and lay all per-variant options out one value per variant before replacing
+        // loaded slots.
         let mut values = if key == "filament_extruder_variant" {
             variants.clone()
-        } else if let Some(value) = embedded.get(key) {
-            Self::raw_values(Some(value))
-        } else if self
-            .slots
-            .iter()
-            .any(|slot| slot.loaded.is_some_and(|loaded| loaded.contains_key(key)))
-        {
-            vec![Self::default_value(key); Self::missing_default_len(embedded)]
+        } else if let Some(embedded_value) = embedded.get(key) {
+            Self::raw_values(Some(embedded_value))
         } else {
-            Vec::new()
+            Self::raw_values(crate::profiles::filament_definition_default_value(key)?.as_ref())
         };
+        self.normalize_to_variants(&mut values);
         let mut shift = 0isize;
         for slot in &self.slots {
             let old_count = slot.old.len();
@@ -88,7 +96,24 @@ impl<'a> SparseVariants<'a> {
             shift += slot.count as isize - old_count as isize;
         }
         values.truncate(self.length);
-        values
+        Ok(values)
+    }
+
+    /// `PrintConfig.cpp:11402-11428` (`normalize_filament_values_to_variants`).
+    fn normalize_to_variants(&self, values: &mut Vec<RawConfigValue>) {
+        let filament_count = self.slots.len();
+        if filament_count == 0 || filament_count >= self.old_total {
+            return;
+        }
+        if values.len() == 1 {
+            *values = vec![values[0].clone(); self.old_total];
+        } else if values.len() == filament_count {
+            let mut expanded = Vec::with_capacity(self.old_total);
+            for (value, slot) in values.iter().zip(&self.slots) {
+                expanded.extend(std::iter::repeat_n(value.clone(), slot.old.len()));
+            }
+            *values = expanded;
+        }
     }
 
     fn raw_values(value: Option<&RawConfigValue>) -> Vec<RawConfigValue> {
@@ -99,40 +124,6 @@ impl<'a> SparseVariants<'a> {
                     .collect()
             })
             .unwrap_or_default()
-    }
-
-    fn missing_default_len(embedded: &ProjectSettingsRaw) -> usize {
-        let Some(value) = embedded.get("filament_self_index") else {
-            return 1;
-        };
-        let Some(ids) = (0..value.len())
-            .map(|index| value.element(index)?.token()?.parse::<i64>().ok())
-            .collect::<Option<Vec<_>>>()
-        else {
-            return 1;
-        };
-        let Some(maximum) = ids.iter().copied().max() else {
-            return 1;
-        };
-        if maximum > 0 && maximum < ids.len() as i64 {
-            ids.len()
-        } else {
-            1
-        }
-    }
-
-    fn default_value(key: &str) -> RawConfigValue {
-        let definition = crate::options::registry::option_definition(key)
-            .expect("per-variant options have definitions");
-        let decoded = crate::options::json_deserialize::decode(
-            definition.kind,
-            definition.default_wire_value,
-        )
-        .expect("per-variant option defaults decode");
-        match decoded {
-            RawConfigValue::List(mut values) => values.remove(0),
-            value => value,
-        }
     }
 
     fn apply_loaded_slot(

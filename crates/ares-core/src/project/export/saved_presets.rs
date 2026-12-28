@@ -179,7 +179,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 (catalog, uptodate),
             )?;
             if !bbl_family {
-                // OrcaSlicer.cpp:1967-1979 drops the objects of other files.
+                // OrcaSlicer.cpp:1967-1979 grounds non-BBL 3MF objects onto the bed at load.
                 project.ensure_import_objects_on_bed();
             }
             if self.repair {

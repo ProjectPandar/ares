@@ -161,6 +161,8 @@ fn arrange_cli_all_impl(
     saved_project: bool,
     preparation: Prepared<'_>,
 ) -> Result<(Project, bool, ArrangeOrders), SliceError> {
+    // PartPlateList::init ensures plate 1 exists before CLI arrange/load.
+    let project = crate::plater::initialize_slice_plates(project);
     let prepared_full = preparation
         .map(|(context, overrides)| super::prepared_full_config(&project, context, overrides))
         .transpose()?;
