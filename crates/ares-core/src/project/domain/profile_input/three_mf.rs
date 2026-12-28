@@ -163,8 +163,11 @@ impl Project {
             .and_then(super::RawConfigValue::token)
             .unwrap_or_default();
         let retained_refresh = retained_refresh.filter(|_| project.documents.bbl_family_3mf);
+        let loaded_files = load_names.map_or((false, false), |names| {
+            (names.machine_file_present, names.process_file_present)
+        });
         let mut merge_base = match retained_refresh {
-            Some(refresh) => refresh.retained(&embedded_raw, settings)?,
+            Some(refresh) => refresh.retained(&embedded_raw, settings, loaded_files)?,
             None => embedded_raw.clone(),
         };
         // OrcaSlicer.cpp:1759,3168: load_project_preset only runs for non-empty
@@ -173,6 +176,7 @@ impl Project {
             crate::profiles::apply_retained_preset_defaults(
                 &mut merge_base,
                 Some((settings, retained_refresh)),
+                loaded_files,
             )?;
         }
         let mut merged = merged_profile_raw(

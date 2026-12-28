@@ -60,6 +60,16 @@ fn invalid(message: String) -> SliceError {
     SliceError::InvalidInput(message)
 }
 
+/// `OrcaSlicer.cpp:2307`: a loaded machine config creates an empty
+/// `printer_model` when the file omits it, so the machine overlay clears the
+/// embedded project's model.
+pub(super) fn ensure_machine_printer_model(document: &mut ProfileDocument) {
+    document
+        .fields
+        .entry("printer_model".to_owned())
+        .or_insert_with(|| crate::project::raw_settings::RawConfigValue::Text(String::new()));
+}
+
 /// Parses and validates one preset file exactly like the `load_config_file`
 /// lambda (`OrcaSlicer.cpp:2205-2260`): `from` must be `system|User|user`
 /// and `type` must be a known kind. A file without `type` keeps an empty
@@ -76,26 +86,7 @@ pub(super) fn parse_file_typed(
     file: &LoadSettingsFile<'_>,
     sources: Option<&LoadedPresetSources>,
 ) -> Result<(String, ProfileDocument, bool), SliceError> {
-    parse_file_typed_with(file, sources, false)
-}
-
-pub(super) fn parse_file_typed_for_downward(
-    file: &LoadSettingsFile<'_>,
-    sources: Option<&LoadedPresetSources>,
-) -> Result<(String, ProfileDocument, bool), SliceError> {
-    parse_file_typed_with(file, sources, true)
-}
-
-fn parse_file_typed_with(
-    file: &LoadSettingsFile<'_>,
-    sources: Option<&LoadedPresetSources>,
-    allow_missing_name: bool,
-) -> Result<(String, ProfileDocument, bool), SliceError> {
-    let parsed = if allow_missing_name {
-        metadata::parse_for_downward(file.json)
-    } else {
-        metadata::parse(file.json)
-    };
+    let parsed = metadata::parse(file.json);
     let (document, typed) = match parsed.map_err(|error| {
         SliceError::InvalidPresetFile(crate::PresetFileFailure::Message(format!(
             "Loading setting file \"{}\" failed: {error}",
@@ -241,7 +232,7 @@ fn compose_with_project(
             flattened &=
                 !document.kind.is_empty() && document.inherits.as_deref().is_none_or(str::is_empty);
         }
-        let (document, _) =
+        let (mut document, _) =
             catalog.admit_document(profile_kind, document, file.label, file.source_identity)?;
         match kind.as_str() {
             "machine" => {
@@ -253,6 +244,10 @@ fn compose_with_project(
                         )),
                     ));
                 }
+                if document.name.is_empty() {
+                    continue;
+                }
+                ensure_machine_printer_model(&mut document);
                 machine = Some(document.name.clone());
                 catalog.push_import_with_identity(document, file.source_identity, file.label)?;
             }
@@ -264,6 +259,9 @@ fn compose_with_project(
                             file.label
                         )),
                     ));
+                }
+                if document.name.is_empty() {
+                    continue;
                 }
                 process = Some(document.name.clone());
                 catalog.push_import_with_identity(document, file.source_identity, file.label)?;
