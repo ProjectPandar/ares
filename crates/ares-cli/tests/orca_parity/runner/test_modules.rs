@@ -48,6 +48,12 @@ mod calibration_pa_pattern_custom_gcode;
 #[path = "calibration_temperature.rs"]
 mod calibration_temperature;
 #[cfg(test)]
+#[path = "calibration_temperature_belt.rs"]
+mod calibration_temperature_belt;
+#[cfg(test)]
+#[path = "calibration_temperature_prepare.rs"]
+mod calibration_temperature_prepare;
+#[cfg(test)]
 #[path = "classic_layer_id.rs"]
 mod classic_layer_id;
 #[cfg(test)]
