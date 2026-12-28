@@ -5,7 +5,7 @@ use serde_json::json;
 
 use super::super::input::settings_variant;
 use super::{OrcaRunner, PROJECT, TWO_FILAMENT_PROJECT};
-use crate::runner::{application, stages};
+use crate::runner::{application, profile_entry::plater_archive::rewrite_archive, stages};
 
 const THIRTEEN_PROJECT: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -186,4 +186,127 @@ fn grouping_empty_ams_error_precedes_matrix_size_error() {
         "grouping-empty-ams-before-matrix-",
         "Empty ams filament in For-Match mode.",
     );
+}
+
+#[test]
+fn nozzle_manual_empty_group_checks_auto_nozzle_inventory() {
+    let project = settings_variant(
+        include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/parity/filament-group-flush-mechanisms/h2c_manual_multi_nozzle_two_filaments.3mf"
+        )),
+        json!({
+            "filament_map_mode": "Nozzle Manual",
+            "extruder_nozzle_stats": ["TPU High Flow#1", "Extra High Flow#1"],
+            "prime_tower_skip_points": "0",
+        })
+        .as_object()
+        .unwrap(),
+    );
+    compare_slicing_failure(
+        &project,
+        "nozzle-manual-empty-group-nozzle-",
+        NO_VALID_NOZZLE,
+    );
+}
+
+#[test]
+fn nozzle_manual_empty_group_refreshes_maps_after_machine_start() {
+    let source = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/parity/filament-group-flush-mechanisms/h2c_manual_multi_nozzle.3mf"
+    ));
+    let updates = [
+        ("nozzle_volume_type", json!(["Hybrid", "Hybrid"])),
+        (
+            "extruder_nozzle_stats",
+            json!(["Extra High Flow#1", "High Flow#1"]),
+        ),
+        ("extruder_max_nozzle_count", json!(["5", "5"])),
+        ("extruder_ams_count", json!(["1#3|4#2", ""])),
+        ("print_sequence", json!("by object")),
+        ("outer_wall_filament_id", json!("1")),
+        ("support_filament", json!("2")),
+        ("support_interface_filament", json!("2")),
+        ("first_layer_print_sequence", json!(["3", "2", "1"])),
+        (
+            "other_layers_print_sequence",
+            json!(["2", "3", "2", "1", "3"]),
+        ),
+        ("other_layers_print_sequence_nums", json!("1")),
+        ("filament_map_mode", json!("Nozzle Manual")),
+        ("prime_tower_skip_points", json!("0")),
+    ];
+    let project = rewrite_archive(source, |name, text| match name {
+        "Metadata/project_settings.config" => {
+            let mut settings: serde_json::Value = serde_json::from_str(text).unwrap();
+            for (key, value) in &updates {
+                settings[*key] = value.clone();
+            }
+            Some(settings.to_string())
+        }
+        "Metadata/model_settings.config" => Some(
+            text.replace(
+                r#"<metadata key="filament_map_mode" value="Manual" />"#,
+                r#"<metadata key="filament_map_mode" value="Nozzle Manual" />"#,
+            )
+            .replace(
+                r#"<metadata key="first_layer_print_sequence" value="1 2 3" />"#,
+                r#"<metadata key="first_layer_print_sequence" value="3 2 1" />"#,
+            )
+            .replace(
+                r#"<metadata key="other_layers_print_sequence" value="2 6 1 3 2" />"#,
+                r#"<metadata key="other_layers_print_sequence" value="2 3 2 1 3" />"#,
+            ),
+        ),
+        _ => None,
+    });
+    let message = "Failed to generate G-code for invalid custom G-code.\n\n\
+        change_filament_gcode Parsing error at line 82: Indexing an empty vector variable\n\
+        M620.10 R{retract_length_toolchange[filament_map[next_extruder]-1]}\n\
+        \x20                                   ^\n\n\
+        Please check the custom G-code or use the default custom G-code.";
+    let runner = OrcaRunner::from_env()
+        .unwrap()
+        .expect("Native harness required");
+    let root = tempfile::Builder::new()
+        .prefix("nozzle-manual-empty-group-template-")
+        .tempdir_in(crate::artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let input = root.join("input.3mf");
+    let out = root.join("native");
+    fs::write(&input, project).unwrap();
+    fs::create_dir(&out).unwrap();
+    let native = stages::run_live(
+        runner.bin(),
+        [
+            "--slice".into(),
+            "0".into(),
+            "--outputdir".into(),
+            out.to_str().unwrap().into(),
+            input.to_str().unwrap().into(),
+        ],
+        stages::Stage::Slice,
+        &root,
+    )
+    .unwrap_err()
+    .captured
+    .unwrap();
+    assert_eq!(native.code, Some(if cfg!(unix) { 156 } else { -100 }));
+    assert_eq!(native.stdout, b"run found error, return -100, exit...\n");
+    assert_eq!(native.stderr, format!("{message}\n").as_bytes());
+    assert!(!out.join("plate_1.gcode").exists());
+    let ares_out = root.join("ares.gcode");
+    let cli = application::cli_command()
+        .args(["slice", "-o"])
+        .arg(&ares_out)
+        .arg(&input)
+        .output()
+        .unwrap();
+    fs::write(root.join("ares.stderr"), &cli.stderr).unwrap();
+    assert_eq!(cli.status.code(), native.code, "{root:?}");
+    assert_eq!(cli.stdout, native.stdout);
+    assert_eq!(cli.stderr, native.stderr);
+    assert!(!ares_out.exists());
 }
