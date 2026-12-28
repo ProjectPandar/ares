@@ -3,6 +3,7 @@ use super::{ProjectSettingsRaw, RawConfigValue, SelectedProfile, SliceError};
 pub(in crate::project::domain) fn compose(
     profile: SelectedProfile<'_>,
     overrides: &crate::ConfigOverrides,
+    bbl_flag: bool,
 ) -> Result<
     (
         crate::ProjectSettings,
@@ -37,10 +38,13 @@ pub(in crate::project::domain) fn compose(
     let missing_filament = profile.load_names.is_some() && profile.filament_raws.is_empty();
     let mut raw = profile.profile_raw.clone();
     raw.extend_raw(&ordinary);
+    if bbl_flag {
+        crate::project::load::initialize_bbl_family_defaults(&mut raw);
+    }
     if let Some(names) = profile.load_names {
         let filament_count = project.preset.filament_settings_id.0.len();
         let mut columns = vec![String::new(); filament_count + 2];
-        if let Some(different) = names.process_column(false)? {
+        if let Some(different) = names.process_column(bbl_flag)? {
             columns[0] = different.to_owned();
         }
         for (source, different) in names.filament_different.iter().enumerate() {
@@ -104,7 +108,17 @@ pub(in crate::project::domain) fn compose(
         );
     }
     preparation.bind_loaded_nozzle_count(&raw)?;
-    let settings = if overrides.is_empty() {
+    let disable_tower = bbl_flag
+        && !profile.filament_raws.is_empty()
+        && profile.full_fff_config.is_none()
+        && raw.contains_key("different_settings_to_system")
+        && super::mapped_prime_tower::disable_after_mapping(
+            &mut raw,
+            profile.settings,
+            overrides,
+            profile.enable_timelapse,
+        );
+    let mut settings = if overrides.is_empty() {
         // The composed profile raw is already the post-`handle_legacy`
         // view (`Config.cpp:577-579` normalizes every loaded preset at
         // compose, before any overlay).
@@ -159,6 +173,9 @@ pub(in crate::project::domain) fn compose(
         }
         settings
     };
+    if disable_tower {
+        settings.process.print.enable_prime_tower = crate::OrcaBool(false);
+    }
     if profile.full_fff_config.is_some() {
         crate::profiles::FullFffGroups::store(&mut raw);
     }

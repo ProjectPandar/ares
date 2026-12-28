@@ -18,7 +18,8 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
-        let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides)?;
+        let (settings, raw, preparation) =
+            super::stl_settings::compose(profile, overrides, self.documents().cli_bbl_3mf)?;
         let mut project = self.copy_stl_model();
         project.settings = settings;
         project.documents.project_settings_raw = raw;
@@ -44,7 +45,7 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
-        let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides)?;
+        let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides, false)?;
         let imported = crate::ImportedStl::read(input, filename).map_err(SliceError::model_read)?;
         Ok((
             Self::from_imported_stl(imported, settings, raw),
@@ -57,7 +58,7 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
-        let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides)?;
+        let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides, false)?;
         Ok((
             Self::from_imported_stl(imported.clone(), settings, raw),
             preparation,
@@ -93,7 +94,7 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
-        let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides)?;
+        let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides, false)?;
         Ok((
             Self::from_model_part(
                 volume.clone(),

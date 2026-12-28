@@ -8,9 +8,11 @@ impl CliModel {
     /// AMF/plain objects carry raw load transforms.
     pub fn ensure_on_bed(&mut self) {
         match self {
-            Self::Amf(objects, _, _) => {
-                for object in objects {
-                    crate::project::domain::placement::ground_object(object);
+            Self::Amf(objects, _, _, use_inches) => {
+                if !*use_inches {
+                    for object in objects {
+                        crate::project::domain::placement::ground_object(object);
+                    }
                 }
             }
             Self::Plain(project, _) => {
@@ -38,7 +40,7 @@ impl CliModel {
                 );
                 **volume = object.volumes.pop().expect("single volume object");
             }
-            Self::Amf(objects, _, _) => {
+            Self::Amf(objects, _, _, _) => {
                 crate::project::domain::cli_transform::convert_cli_objects_units(objects);
             }
             Self::Plain(project, _) => {
@@ -59,7 +61,7 @@ impl CliModel {
     pub fn object_infos(&self, filename: &str) -> Result<Vec<String>, SliceError> {
         let objects = match self {
             Self::Saved(project) | Self::Plain(project, _) => project.objects(),
-            Self::Amf(objects, _, _) | Self::Prepared(Prepared { objects, .. }) => objects,
+            Self::Amf(objects, _, _, _) | Self::Prepared(Prepared { objects, .. }) => objects,
             Self::Stl(stl) => {
                 return Ok(vec![
                     stl.print_info_text()?;
@@ -123,10 +125,12 @@ impl CliModel {
     pub(in super::super) fn append(self, objects: &mut Vec<ProjectObject>) {
         match self {
             Self::Stl(model) => append_stl(*model, objects),
-            Self::Amf(mut model, _, slot) => {
+            Self::Amf(mut model, _, slot, use_inches) => {
                 set_cli_filament_slot(&mut model, slot);
-                for object in &mut model {
-                    object.ensure_on_bed();
+                if !use_inches {
+                    for object in &mut model {
+                        object.ensure_on_bed();
+                    }
                 }
                 objects.extend(model);
             }

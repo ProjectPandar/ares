@@ -91,8 +91,9 @@ impl Project {
     /// the project settings load path (`OrcaSlicer.cpp:1759,1894`).
     pub(crate) fn initialize_cli_loaded_project_config(&mut self, filament_count: usize) {
         let create_missing_groups = self.documents.config_composer == super::ConfigComposer::CliRun;
+        let bbl_flag = self.documents().cli_bbl_3mf;
         let raw = &mut self.documents.project_settings_raw;
-        if self.documents.bbl_family_3mf {
+        if bbl_flag {
             crate::project::load::initialize_bbl_family_defaults(raw);
         }
         // OrcaSlicer.cpp:4243-4244: both arguments are loaded logical slots.

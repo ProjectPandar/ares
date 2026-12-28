@@ -8,7 +8,7 @@ pub(super) fn disable_after_mapping(
     settings: &ProjectSettings,
     overrides: &crate::ConfigOverrides,
     enable_timelapse: bool,
-) {
+) -> bool {
     let single_preset_mapping = settings
         .project
         .preset
@@ -38,7 +38,7 @@ pub(super) fn disable_after_mapping(
         })
     });
     if !single_preset_mapping || smooth_timelapse || mixed {
-        return;
+        return false;
     }
 
     let distinct_cli_colours = overrides.tokens("filament_colour").is_some_and(|colours| {
@@ -53,7 +53,7 @@ pub(super) fn disable_after_mapping(
             })
     });
     if distinct_cli_colours {
-        return;
+        return false;
     }
 
     // OrcaSlicer.cpp:4323-4342 runs after CLI override bookkeeping (:4138-4221).
@@ -79,4 +79,5 @@ pub(super) fn disable_after_mapping(
             RawConfigValue::List(columns),
         );
     }
+    true
 }
