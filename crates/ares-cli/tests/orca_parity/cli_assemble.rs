@@ -1,5 +1,9 @@
 #![cfg(target_os = "linux")]
 
+#[path = "cli_assemble/amf_export.rs"]
+mod amf_export;
+#[path = "cli_assemble/amf_info.rs"]
+mod amf_info;
 #[path = "cli_assemble/export_3mf_assemble.rs"]
 mod export_3mf_assemble;
 #[path = "cli_assemble/export_3mf_list.rs"]
@@ -30,16 +34,26 @@ mod list_overflow;
 mod list_plate_params;
 #[path = "cli_assemble/mixed_info.rs"]
 mod mixed_info;
+#[path = "cli_assemble/multifilament_export.rs"]
+mod multifilament_export;
 #[path = "cli_assemble/ordinary_arrange_modifiers.rs"]
 mod ordinary_arrange_modifiers;
+#[path = "cli_assemble/orient_export.rs"]
+mod orient_export;
+#[path = "cli_assemble/out_of_range_export.rs"]
+mod out_of_range_export;
 #[path = "cli_assemble/route_actions.rs"]
 mod route_actions;
 #[path = "cli_assemble/route_harness.rs"]
 mod route_harness;
 #[path = "cli_assemble/saved_assemble.rs"]
 mod saved_assemble;
+#[path = "cli_assemble/saved_metadata_and_provenance.rs"]
+mod saved_metadata_and_provenance;
 #[path = "cli_assemble/transforms_and_repetitions.rs"]
 mod transforms_and_repetitions;
+#[path = "cli_assemble/uptodate_export.rs"]
+mod uptodate_export;
 #[path = "cli_assemble/uptodate_logs.rs"]
 mod uptodate_logs;
 

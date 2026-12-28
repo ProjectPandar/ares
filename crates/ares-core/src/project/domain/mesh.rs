@@ -34,6 +34,10 @@ impl ProjectVolume {
     ) {
         self.mesh.mmu_segmentation_facets = facets;
     }
+
+    pub(crate) fn set_stats_volume(&mut self, volume: f32) {
+        self.mesh.stats_volume = Some(volume);
+    }
 }
 
 impl ProjectMesh {

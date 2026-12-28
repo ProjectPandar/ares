@@ -105,6 +105,8 @@ mod repair_units;
 mod repeated_corner_closed;
 #[path = "export_stl/rotation.rs"]
 mod rotation;
+#[path = "export_stl/saved_align_to_y_axis.rs"]
+mod saved_align_to_y_axis;
 #[path = "export_stl/saved_project.rs"]
 mod saved_project;
 #[path = "export_stl/saved_project_actions.rs"]

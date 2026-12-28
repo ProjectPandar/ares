@@ -88,13 +88,26 @@ impl<'a> CliUnsliced3mf<'a> {
                 ));
             }
             let lower = filename.to_ascii_lowercase();
-            if !lower.ends_with(".3mf") && !lower.ends_with(".stl") {
-                return Err(deferred("expected an STL or a plain 3MF"));
+            if !lower.ends_with(".3mf")
+                && !lower.ends_with(".stl")
+                && !lower.ends_with(".obj")
+                && !lower.ends_with(".amf")
+                && !lower.ends_with(".drc")
+            {
+                return Err(deferred("expected an STL, OBJ, AMF, DRC, or 3MF"));
             }
         }
         // OrcaSlicer.cpp:1767-1896 captures the first 3MF's embedded config and
         // system preset names even when trailing STL/plain inputs follow.
-        let saved = open_saved(inputs[0].0, inputs[0].1)?;
+        let mut saved = open_saved(inputs[0].0, inputs[0].1)?;
+        if inputs.len() > 1
+            && let Some((_, loaded)) = saved.as_mut()
+        {
+            // OrcaSlicer.cpp:1740 resets `is_bbl_3mf = false` on trailing inputs,
+            // skipping filament catalog refresh (`:2793`) while retaining system
+            // printer/process defaults (`:3167-3200`).
+            loaded.project_mut().clear_cli_bbl_3mf();
+        }
         Ok(Self {
             input: &[],
             filename: "",
@@ -147,7 +160,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 refresh_options.0,
                 refresh_options.1,
                 None,
-                (false, false, false, None),
+                (false, false, false, None, None),
             ),
         )
     }
@@ -229,7 +242,7 @@ impl<'a> CliUnsliced3mf<'a> {
             allow_rotations: arrange.2,
             arrange_forced: arrange.0,
             arrange_disabled: arrange.1,
-            align_to_y_axis: None,
+            align_to_y_axis: arrange.4,
             allow_multicolor_oneplate: arrange.3,
             orient,
             repair: self.repair,

@@ -17,6 +17,7 @@ mod xml;
 mod zip_records;
 
 pub use arranged::export_arranged_sliced_3mf;
+pub(crate) use arranged::{ArrangedExportLayout, arranged_plate_instances};
 pub use assemble::{
     AssembleExportRequest, CliAssembleExportRequest, export_assembled_project_3mf,
     export_cli_assemble_3mf,
@@ -285,10 +286,13 @@ fn write_package(
         }
         // bbs_3mf.cpp:9066-9074 writes plate statistics immediately after G-code.
         entries.extend(statistics);
-        entries.push((
-            "Metadata/_rels/model_settings.config.rels".to_owned(),
-            xml::gcode_relationship(paths.iter().map(String::as_str)).into_bytes(),
-        ));
+        // bbs_3mf.cpp:7121-7123: _add_relationships_file_to_archive skips the rels file when targets is empty.
+        if !paths.is_empty() {
+            entries.push((
+                "Metadata/_rels/model_settings.config.rels".to_owned(),
+                xml::gcode_relationship(paths.iter().map(String::as_str)).into_bytes(),
+            ));
+        }
         (slice_info, filament_sequence)
     } else if let Some(scene) = scene {
         (

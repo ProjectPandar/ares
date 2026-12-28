@@ -116,7 +116,11 @@ pub(super) fn arrange(
         }
         // OrcaSlicer.cpp:5688–5727,6011–6013,6089–6093: pack saved plates on the refreshed grid.
         None if refreshed || matches!(input, ProjectInput::SavedCliBytes { .. }) => (
-            plater::arrange_cli_saved_project(project, rotations, multicolor, preparation)?,
+            plater::arrange_cli_saved_project(
+                project,
+                (rotations, multicolor, align),
+                preparation,
+            )?,
             true,
         ),
         None => (project, true),
