@@ -104,7 +104,8 @@ pub(super) fn run(
         |_plate_id, _gcode, _plate| Ok(()),
     )
     .map_err(|error| {
-        CliFailure::project_export(
+        CliFailure::project_export_with_destination(
+            options.report,
             &destination,
             false,
             format!("Failed exporting 3mf files. {error}"),
@@ -117,7 +118,8 @@ pub(super) fn run(
         let _ = fs::create_dir_all(parent);
     }
     if fs::write(&destination, &archive).is_err() {
-        return Err(CliFailure::project_export(
+        return Err(CliFailure::project_export_with_destination(
+            options.report,
             &destination,
             false,
             format!("Failed exporting 3mf files to {}", destination.display()),

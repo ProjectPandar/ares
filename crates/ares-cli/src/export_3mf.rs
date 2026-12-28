@@ -32,7 +32,8 @@ pub(super) async fn run_direct(
     if args.assemble {
         return assemble::run_direct(args, &output, warnings, admission, pipe).await;
     }
-    crate::settings_export::reject_export_stdout_conflicts(args, &output)?;
+    let version_report = version_report(args);
+    crate::settings_export::reject_export_stdout_conflicts(args, &version_report)?;
     let route::Route {
         obj_input,
         amf_input,
@@ -50,12 +51,13 @@ pub(super) async fn run_direct(
         multi,
     } = route::Route::new(args);
     args.diagnostics.startup_version();
-    let version_report = version_report(args);
     preflight::admit_clones(args, &version_report)?;
     let input_paths = args.inputs.clone();
-    let models = admitted_models(&input_paths, &output, admission)?;
-    let technology = crate::failure::technology_without_presets(args, &output);
-    let failed = |detail| CliFailure::project_export(&output, false, detail);
+    let models = admitted_models(&input_paths, &version_report, &output, admission)?;
+    let technology = crate::failure::technology_without_presets(args, &version_report);
+    let failed = |detail| {
+        CliFailure::project_export_with_destination(&version_report, &output, false, detail)
+    };
     if args.inputs.len() != 1 && !multi {
         let presets = crate::inspect_load::load_optional_presets(args, &version_report)?;
         if admission.project().is_some() {
@@ -63,7 +65,7 @@ pub(super) async fn run_direct(
         }
         repetitions::admit(args, &version_report)?;
         if args.inputs.is_empty() {
-            return Err(CliFailure::project_export_empty(&output));
+            return Err(CliFailure::project_export_empty(&version_report, &output));
         }
         return Err(failed(
             "3MF export requires exactly one input model".to_owned(),
