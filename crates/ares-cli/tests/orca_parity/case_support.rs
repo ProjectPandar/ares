@@ -171,6 +171,8 @@ mod seam_paint_split;
 mod seam_paint_volumes;
 #[path = "seam_variable_layer_paint.rs"]
 mod seam_variable_layer_paint;
+#[path = "tree_support_painted_shared_order.rs"]
+mod tree_support_painted_shared_order;
 
 #[path = "precise_seam_strong.rs"]
 mod precise_seam_strong;
