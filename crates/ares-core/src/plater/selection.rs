@@ -248,11 +248,49 @@ pub(super) fn instance_bounding_box(project: &Project, key: InstanceKey) -> Boun
     let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
     for volume in model_parts(project, key.0) {
         let matrix = transform.then(volume.transform());
+        if let Some(other) = volume
+            .mesh()
+            .local_bounds()
+            .and_then(|bounds| axis_aligned_instance_box(matrix, bounds))
+        {
+            for axis in 0..3 {
+                bbox.0[axis] = bbox.0[axis].min(other.0[axis]);
+                bbox.1[axis] = bbox.1[axis].max(other.1[axis]);
+            }
+            continue;
+        }
         for vertex in volume.mesh().vertices() {
             merge(&mut bbox, matrix.transform_point(*vertex));
         }
     }
     bbox
+}
+
+/// Exact transformed box of cached local f64 bounds when every output row depends on at most
+/// one input axis (translation, scale, mirror, signed axis permutation): each axis is monotone,
+/// so its extrema are attained at a cached-box corner and `transform_point` gives the same f64
+/// values as `ModelObject::instance_bounding_box` transforming every vertex.
+fn axis_aligned_instance_box(
+    matrix: Transform3d,
+    (min, max): ([f64; 3], [f64; 3]),
+) -> Option<BoundingBox> {
+    let rows = matrix.as_matrix();
+    if rows[..3]
+        .iter()
+        .any(|row| row[..3].iter().filter(|&&value| value != 0.0).count() > 1)
+    {
+        return None;
+    }
+    let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
+    for corner in 0..8 {
+        let point = Point3d::new(
+            if corner & 1 == 0 { min[0] } else { max[0] },
+            if corner & 2 == 0 { min[1] } else { max[1] },
+            if corner & 4 == 0 { min[2] } else { max[2] },
+        );
+        merge(&mut bbox, matrix.transform_point(point));
+    }
+    Some(bbox)
 }
 
 fn model_parts(project: &Project, object: usize) -> impl Iterator<Item = &crate::ProjectVolume> {

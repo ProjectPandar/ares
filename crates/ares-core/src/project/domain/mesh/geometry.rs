@@ -19,6 +19,7 @@ pub(in crate::project::domain) struct MeshGeometry {
     /// keeps the pre-conversion hull state until its own conversion visit.
     convex_hull: OnceLock<Option<ConvexHull3d>>,
     splittable: OnceLock<bool>,
+    local_bounds: OnceLock<Option<([f64; 3], [f64; 3])>>,
     raw_vertices: Option<Arc<[[f32; 3]]>>,
 }
 
@@ -46,6 +47,7 @@ impl MeshGeometry {
             repair_statistics,
             convex_hull: OnceLock::new(),
             splittable: OnceLock::new(),
+            local_bounds: OnceLock::new(),
             raw_vertices: None,
         }
     }
@@ -66,6 +68,7 @@ impl MeshGeometry {
             repair_statistics: self.repair_statistics.clone(),
             convex_hull: OnceLock::new(),
             splittable: OnceLock::new(),
+            local_bounds: OnceLock::new(),
             raw_vertices: self.raw_vertices.clone(),
         }
     }
@@ -81,6 +84,7 @@ impl MeshGeometry {
     pub(in crate::project::domain) fn vertices_mut(&mut self) -> &mut [Point3d] {
         self.convex_hull = OnceLock::new();
         self.splittable = OnceLock::new();
+        self.local_bounds = OnceLock::new();
         &mut self.vertices
     }
 
@@ -88,6 +92,7 @@ impl MeshGeometry {
     /// left unchanged: a sharer without an own hull keeps it until its conversion visit.
     pub(in crate::project::domain) fn scale(&mut self, factor: f32) {
         self.splittable = OnceLock::new();
+        self.local_bounds = OnceLock::new();
         for vertex in &mut self.vertices {
             *vertex = Point3d::new(
                 f64::from(vertex.x as f32 * factor),
@@ -106,6 +111,24 @@ impl MeshGeometry {
     pub(super) fn is_splittable(&self) -> bool {
         *self.splittable.get_or_init(|| {
             crate::mesh_slicer::has_second_patch(&self.triangles, self.vertices.len())
+        })
+    }
+
+    /// Local f64 vertex bounds used for exact instance boxes
+    /// (`ModelObject::instance_bounding_box`, `Model.cpp:1778-1796`).
+    pub(super) fn local_bounds(&self) -> Option<([f64; 3], [f64; 3])> {
+        *self.local_bounds.get_or_init(|| {
+            let mut vertices = self.vertices.iter();
+            let first = vertices.next()?;
+            let mut min = [first.x, first.y, first.z];
+            let mut max = min;
+            for vertex in vertices {
+                for (axis, value) in [vertex.x, vertex.y, vertex.z].into_iter().enumerate() {
+                    min[axis] = min[axis].min(value);
+                    max[axis] = max[axis].max(value);
+                }
+            }
+            Some((min, max))
         })
     }
 
