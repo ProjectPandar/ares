@@ -76,13 +76,18 @@ pub(crate) fn materialize_meshes(objects: &mut [ProjectObject]) {
             let source = &volume.mesh_preparation;
             match owners.entry(source.key) {
                 std::collections::btree_map::Entry::Vacant(entry) => {
-                    entry.insert((source.geometry.clone(), source.init_shift));
+                    entry.insert((
+                        source.geometry.clone(),
+                        source.init_shift,
+                        volume.mesh.stats_volume,
+                    ));
                     volume.mesh.geometry = source.geometry.clone();
                     volume.transform = source.component.translated(source.init_shift);
                 }
                 std::collections::btree_map::Entry::Occupied(entry) => {
-                    let (geometry, shift) = entry.get();
+                    let (geometry, shift, stats_volume) = entry.get();
                     volume.mesh.geometry = geometry.clone();
+                    volume.mesh.stats_volume = *stats_volume;
                     // bbs_3mf.cpp:5379-5381: the shift is in mesh coordinates, so it goes
                     // through the component's rotation and scale like the first use.
                     volume.transform = source.component.translated(*shift);
