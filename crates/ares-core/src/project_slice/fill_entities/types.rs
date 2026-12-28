@@ -51,6 +51,16 @@ pub(in crate::project_slice) struct FillExtrusionCollection {
 }
 
 impl FillExtrusionCollection {
+    pub(in crate::project_slice) fn is_ironing(&self) -> bool {
+        !self.entities.is_empty()
+            && self.entities.iter().all(|entity| match entity {
+                FillExtrusionEntity::Path(path) | FillExtrusionEntity::Oriented(path) => {
+                    path.role == ExtrusionRole::Ironing
+                }
+                FillExtrusionEntity::VariableWidth(_) => false,
+            })
+    }
+
     /// `FillBase.cpp:203-205,221-223`: fixed-order and flow-calibration
     /// collections cannot be reordered and their paths cannot be reversed.
     pub(in crate::project_slice) fn set_reverse(&mut self) {

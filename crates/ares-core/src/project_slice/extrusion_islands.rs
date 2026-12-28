@@ -169,15 +169,29 @@ fn assign_layer(
         .map(|_| ExtrusionIsland::default())
         .collect::<Vec<_>>();
 
+    let collections = std::mem::take(&mut layer.collections);
+    let regular_collections = collections
+        .iter()
+        .filter(|collection| !collection.is_ironing())
+        .count();
+    let thin_fills = std::mem::take(&mut layer.thin_fills);
+    let thin_count = thin_fills.len();
     let collection_regions = layer
         .collection_ranges
         .iter()
         .flat_map(|(region, range)| std::iter::repeat_n(*region, range.len()));
-    let collection_count = layer.collections.len();
-    for (source_order, (region, collection)) in collection_regions
-        .zip(std::mem::take(&mut layer.collections))
-        .enumerate()
-    {
+    let mut regular_index = 0;
+    let mut ironing_index = 0;
+    for (region, collection) in collection_regions.zip(collections) {
+        let source_order = if collection.is_ironing() {
+            let order = regular_collections + thin_count + ironing_index;
+            ironing_index += 1;
+            order
+        } else {
+            let order = regular_index;
+            regular_index += 1;
+            order
+        };
         let island = lookup.island(collection.first_point());
         if collection.no_sort {
             islands[island].infills.push((
@@ -210,14 +224,11 @@ fn assign_layer(
         .iter()
         .enumerate()
         .flat_map(|(region, range)| std::iter::repeat_n(region, range.len()));
-    for (source_order, (region, thin)) in thin_regions
-        .zip(std::mem::take(&mut layer.thin_fills))
-        .enumerate()
-    {
+    for (source_order, (region, thin)) in thin_regions.zip(thin_fills).enumerate() {
         let island = lookup.island(thin_first_point(&thin));
         islands[island].infills.push((
             region,
-            collection_count + source_order,
+            regular_collections + source_order,
             IslandInfillEntity::Thin(thin),
         ));
     }
