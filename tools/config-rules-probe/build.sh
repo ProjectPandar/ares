@@ -9,8 +9,11 @@
 # version header values come from that tree's version.inc, so moving the common pin
 # moves the probe with it.
 #
-# Usage: ORCA_SRC=/path/to/orca-source tools/config-rules-probe/build.sh [output-dir]
+# Usage: [ORCA_DEPS=/path/to/OrcaSlicer_dep/usr/local] \
+#          tools/config-rules-probe/build.sh [output-dir]
 # The default output-dir is target/config-rules-probe; the binary is config-probe.
+# ORCA_DEPS defaults to $ORCA_SRC/deps/build/OrcaSlicer_dep/usr/local; set it when the
+# dependency build lives in another tree.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SRC="${ORCA_SRC:-$ROOT/OrcaSlicer}"

@@ -59,7 +59,9 @@ without copying it: `build.sh` compiles
 and mechanically cuts the `Tab.cpp` change-handler span between two source markers
 (v2.5.5 lines 2425-2506) into a generated include. The source tree is the single pin
 (`ORCA_SRC`, default the worktree `OrcaSlicer` link); the probe does not duplicate a
-version or commit pin, and reads `version.inc` for the generated version header. The probe accepts one JSON case per line on stdin
+version or commit pin, and reads `version.inc` for the generated version header.
+`ORCA_DEPS` points at an existing OrcaSlicer dependency build when it is not inside
+the source tree. The probe accepts one JSON case per line on stdin
 (process config, printer facts, filaments, page kind, mode, scripted dialog answers)
 and emits one JSON result per line: ordered `calls` (key, field/line/label, enabled,
 index, reason/label), `events`, `messages` (text, title, buttons/labels, answer,
