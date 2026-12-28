@@ -8,6 +8,11 @@ use sha2::{Digest, Sha256};
 
 use crate::runner::{OrcaRunner, stages};
 
+#[path = "brim_painted_ears_from_ear_points/center_offset.rs"]
+mod center_offset;
+#[path = "brim_painted_ears_from_ear_points/parser_edges.rs"]
+mod parser_edges;
+
 const INPUT: &[u8] =
     include_bytes!("../../../../tests/parity/validation/brim_support_and_painted_ears/painted.3mf");
 const INPUT_SHA256: &str = "b29dcedcd68bb564677a7f5f4b560f12c9b54039a6f8ba22eaeac09a75c203e7";
