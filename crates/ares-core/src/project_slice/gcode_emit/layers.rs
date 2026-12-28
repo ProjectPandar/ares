@@ -247,6 +247,13 @@ pub(super) fn append(
         }]
     };
 
+    if by_object && phases.is_empty() {
+        return Err(super::slicing_error(
+            traversal,
+            "No object can be printed. It may be too small.".to_owned(),
+        ));
+    }
+
     let mut active_phase: Option<usize> = None;
     let mut phase_index = 0usize;
     let mut group_start = 0;
