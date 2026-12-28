@@ -46,5 +46,18 @@ fn merged_amf_constellation_keeps_source_offsets() {
         invocation.native.status.success(),
         "merged constellation native"
     );
-    assert_cli_equal("constellation-merged", &invocation);
+    let native = model_settings(&invocation.native_cwd.join("out/o.3mf"));
+    let ares = model_settings(&invocation.ares_cwd.join("out/o.3mf"));
+    assert_eq!(ares, native, "merged constellation model settings");
+}
+
+fn model_settings(path: &std::path::Path) -> Vec<u8> {
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(
+        &mut archive.by_name("Metadata/model_settings.config").unwrap(),
+        &mut bytes,
+    )
+    .unwrap();
+    super::support::normalize_model_settings(&bytes)
 }

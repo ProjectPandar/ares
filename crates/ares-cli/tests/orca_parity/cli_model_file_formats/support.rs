@@ -253,7 +253,7 @@ pub(super) fn box_stl(first_x: f32) -> Vec<u8> {
     bytes
 }
 
-fn normalize_model_settings(bytes: &[u8]) -> Vec<u8> {
+pub(super) fn normalize_model_settings(bytes: &[u8]) -> Vec<u8> {
     let Ok(text) = std::str::from_utf8(bytes) else {
         return bytes.to_vec();
     };
