@@ -216,12 +216,10 @@ fn unsupported_output_flags_fail_loudly() {
     let source = temp.path().join("cwd");
     fs::create_dir_all(&source).unwrap();
     fs::write(source.join("input.3mf"), b"input").unwrap();
-    let cases: [(&str, &[&str]); 6] = [
+    let cases: [(&str, &[&str]); 4] = [
         ("--output", &["--output", "g.gcode"]),
         ("-o", &["-o", "g.gcode"]),
         ("--pipe", &["--pipe", "p"]),
-        ("--export-slicedata", &["--export-slicedata", "data"]),
-        ("--export-obj", &["--export-obj", "m.obj"]),
         ("--dump-other", &["--dump-other", "x"]),
     ];
     for (index, (flag, extra)) in cases.iter().enumerate() {
@@ -264,6 +262,27 @@ fn unsupported_output_flags_fail_loudly() {
         other => panic!("expected setup error, got {other:?}"),
     }
     assert!(!called);
+}
+
+#[test]
+fn export_obj_and_amf_outputs_are_mapped() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("cwd");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("input.3mf"), b"input").unwrap();
+    for flag in ["--export-obj", "--export-amf"] {
+        let argv = args(&[flag, "mesh.out", "input.3mf"]);
+        let root = temp.path().join(format!(
+            "artifact-{}/attempt-1",
+            flag.trim_start_matches('-')
+        ));
+        let plan = AttemptPlan::create(&argv, &source, &root).unwrap();
+        assert_eq!(value_after(&plan.args, flag), "mesh.out");
+        write_file(&plan.cwd, "mesh.out", b"mapped");
+        plan.materialize().unwrap();
+        assert_eq!(fs::read(source.join("mesh.out")).unwrap(), b"mapped");
+        fs::remove_file(source.join("mesh.out")).unwrap();
+    }
 }
 
 #[test]
