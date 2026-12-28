@@ -88,6 +88,9 @@ where
         let mut sink = PipelineSink(&mut send);
         producer(&mut sink)?
     };
+    if let Some(error) = stage2.error.take() {
+        return Err(error);
+    }
     let (output, fan_end, precomputed) = stage3.finish();
     Ok((
         produced,
@@ -105,7 +108,7 @@ fn run_stage2(
     mut stage2: Stage2,
     rx1: std::sync::mpsc::Receiver<Stage1Msg>,
     tx2: std::sync::mpsc::SyncSender<Stage2Msg>,
-) -> HybridLookups {
+) -> (HybridLookups, Option<SliceError>) {
     let mut forward = |out: Stage2Msg| {
         let _ = tx2.send(out);
     };
@@ -113,7 +116,7 @@ fn run_stage2(
         stage2.handle(msg, &mut forward);
     }
     drop(tx2);
-    stage2.cooling.hybrid
+    (stage2.cooling.hybrid, stage2.error)
 }
 
 #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
@@ -141,8 +144,11 @@ where
             producer(&mut sink)
         };
         drop(tx1);
-        let hybrid = h2.join().expect("export cooling worker panicked");
+        let (hybrid, cooling_error) = h2.join().expect("export cooling worker panicked");
         let (output, fan_end, precomputed) = h3.join().expect("export processor worker panicked");
+        if let Some(error) = cooling_error {
+            return Err(error);
+        }
         Ok((
             produced?,
             PipelineOutput {

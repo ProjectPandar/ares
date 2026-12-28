@@ -95,16 +95,14 @@ impl GCodeLine {
     }
 
     /// `volumetric_correction_avg` (`PressureEqualizer.hpp:132-137`):
-    /// capped to `[0.05, 1.00000001]` (upstream clamps; a bare division
-    /// can exceed 1 when the limited start/end rates average above the
-    /// original — the skirt tie case).
+    /// lower clamp is `0.05` only; there is no upper limit in release builds.
     pub(crate) fn volumetric_correction_avg(&self) -> f32 {
         if self.volumetric_extrusion_rate == 0.0 {
             1.0
         } else {
             (0.5 * (self.volumetric_extrusion_rate_start + self.volumetric_extrusion_rate_end)
                 / self.volumetric_extrusion_rate)
-                .clamp(0.05, 1.000_001)
+                .max(0.05)
         }
     }
 }
@@ -144,11 +142,15 @@ impl LineParser {
     /// line into `buf`. Returns `None` when the line is a marker that must
     /// be filtered out of the output (`;_EXTRUSION_ROLE:` updates the
     /// tracked role) — mirroring upstream's `return false`.
-    pub(crate) fn parse_line(&mut self, raw: &str, buf: &mut GCodeLine) -> Option<()> {
+    pub(crate) fn parse_line(
+        &mut self,
+        raw: &str,
+        buf: &mut GCodeLine,
+    ) -> Result<Option<()>, &'static str> {
         if let Some(role_text) = raw.strip_prefix(EXTRUSION_ROLE_TAG) {
             let role = role_text.trim().parse::<u32>().unwrap_or(0);
             self.current_role = role_from_u32(role);
-            return None;
+            return Ok(None);
         }
 
         buf.raw = raw.to_owned();
@@ -174,15 +176,19 @@ impl LineParser {
         }
 
         let mut rest = raw;
-        let first = rest.chars().next()?.to_ascii_uppercase();
+        let first = rest
+            .chars()
+            .next()
+            .expect("non-empty raw line")
+            .to_ascii_uppercase();
         rest = &rest[first.len_utf8()..];
         match first {
             'G' => {
-                let (code, tail) = split_int(rest)?;
-                self.parse_g_command(code, tail, buf)?;
-                // Upstream ignores `InvalidArgument` from `parse_int` and
-                // keeps going (invalid G codes are treated as OTHER).
-                let _ = code;
+                // Upstream catches parse_int InvalidArgument and retains the
+                // line as OTHER; split_int returns None for the same cases.
+                if let Some((code, tail)) = split_int(rest) {
+                    self.parse_g_command(code, tail, buf)?;
+                }
             }
             'M' => {
                 // Ignore the rest of the M-codes.
@@ -192,7 +198,7 @@ impl LineParser {
         }
         buf.extruder_id = self.current_extruder;
         buf.pos_end = self.current_pos;
-        Some(())
+        Ok(Some(()))
     }
 }
 

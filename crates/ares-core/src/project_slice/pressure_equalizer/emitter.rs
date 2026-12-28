@@ -77,7 +77,11 @@ fn skip_number(text: &str) -> Option<&str> {
 /// `GCodeFormatter::quantize` + trailing-zero trimming (`GCodeWriter.hpp`).
 pub(super) fn format_axis(value: f64, digits: usize) -> String {
     let factor = 10f64.powi(digits as i32);
-    let quantized = (value * factor).round() / factor;
+    let scaled = (value * factor).round();
+    if scaled == 0.0 {
+        return "0".to_owned();
+    }
+    let quantized = scaled / factor;
     let mut text = format!("{quantized:.digits$}");
     while text.contains('.') && text.ends_with('0') {
         text.pop();
@@ -113,7 +117,7 @@ pub(super) fn push_line_to_output(
         new_feedrate = 60.0;
     }
     // Quantize speed changes to a minimum of 1mm/s.
-    new_feedrate = (new_feedrate / 60.0).round() * 60.0;
+    new_feedrate = ((f64::from(new_feedrate) / 60.0).round() * 60.0) as f32;
 
     let feedrate_line = format!(
         "G1 F{}{}",

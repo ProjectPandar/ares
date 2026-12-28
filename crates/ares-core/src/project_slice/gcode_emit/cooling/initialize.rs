@@ -232,6 +232,12 @@ impl CoolingState {
             auxiliary_fan: runtime.auxiliary_fan.0,
             part_cooling_fan_min_pwm: runtime.part_cooling_fan_min_pwm.0.clamp(0, 100) as u8,
             gcode_comments: full.process.print.gcode_comments.0,
+            equalizer_error: (
+                traversal.project.first_plate_id(),
+                f64::from(full.process.object.layer_height.0 as f32),
+                full.process.region.wall_loops.0,
+                f64::from(full.process.region.sparse_infill_density.0 as f32),
+            ),
             feedrate: feedrate::State::new(
                 writer
                     .extruders

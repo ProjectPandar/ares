@@ -89,8 +89,9 @@ pub(super) fn emit_accel_then_decel(
         for index in 0..4 {
             line.pos_end[index] = pos_start[index] + (pos_slope_end[index] - pos_start[index]) * t;
         }
-        let feedrate = pos_start[F]
-            + ((target_max_feedrate as f32) - pos_start[F]) * (i as f32 - 0.5) / segments as f32;
+        let feedrate = (f64::from(pos_start[F])
+            + (target_max_feedrate - f64::from(pos_start[F])) * f64::from(i as f32 - 0.5)
+                / f64::from(segments as f32)) as f32;
         push_line_to_output(
             buffer,
             line,

@@ -5,6 +5,7 @@ use super::super::cooling::CoolingState;
 use super::super::fan_mover::FanMover;
 use super::super::processor::{PrecomputedPass1, ProcessorConfig, StreamEstimate};
 use super::Stage1Msg;
+use crate::SliceError;
 
 pub(super) enum Stage2Msg {
     Bytes(Vec<u8>),
@@ -16,6 +17,7 @@ pub(super) struct Stage2 {
     fan_mover: Option<FanMover>,
     in_fan_window: bool,
     pending_fan: Vec<u8>,
+    pub(super) error: Option<SliceError>,
 }
 
 impl Stage2 {
@@ -25,10 +27,14 @@ impl Stage2 {
             fan_mover,
             in_fan_window: false,
             pending_fan: Vec::new(),
+            error: None,
         }
     }
 
     pub(super) fn handle(&mut self, msg: Stage1Msg, emit: &mut impl FnMut(Stage2Msg)) {
+        if self.error.is_some() {
+            return;
+        }
         match msg {
             Stage1Msg::Direct { bytes, filter_fan } => self.handle_direct(bytes, filter_fan, emit),
             Stage1Msg::BeginFanWindow => self.in_fan_window = true,
@@ -46,12 +52,15 @@ impl Stage2 {
                 extrusion_tools,
             } => {
                 let mut cooled = Vec::new();
-                self.cooling.process_layer_raw(
+                if let Err(error) = self.cooling.process_layer_raw(
                     raw,
                     (layer_index, flush),
                     &extrusion_tools,
                     &mut cooled,
-                );
+                ) {
+                    self.error = Some(error);
+                    return;
+                }
                 self.emit_cooled_flush(cooled, emit);
             }
             Stage1Msg::EmptyLayer {
@@ -59,14 +68,22 @@ impl Stage2 {
                 last_layer,
             } => {
                 let mut cooled = Vec::new();
-                self.cooling
-                    .empty_layer(&mut cooled, layer_index, last_layer);
+                if let Err(error) = self
+                    .cooling
+                    .empty_layer(&mut cooled, layer_index, last_layer)
+                {
+                    self.error = Some(error);
+                    return;
+                }
                 self.emit_cooled_flush(cooled, emit);
             }
             Stage1Msg::ResetForObject(reset) => self.cooling.reset_for_object_state(reset),
             Stage1Msg::FinishCooling { flush_fan } => {
                 let mut cooled = Vec::new();
-                self.cooling.finish(&mut cooled);
+                if let Err(error) = self.cooling.finish(&mut cooled) {
+                    self.error = Some(error);
+                    return;
+                }
                 if flush_fan {
                     self.emit_cooled_flush(cooled, emit);
                 } else {
