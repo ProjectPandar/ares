@@ -6,7 +6,10 @@ pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
     (project, fit_tower): (Project, bool),
     (plate, selected_printer): (Option<u32>, Option<&str>),
     validation: PlateValidation,
-    preparation: Option<(&Preparation, &crate::ConfigOverrides)>,
+    (preparation, report): (
+        Option<(&Preparation, &crate::ConfigOverrides)>,
+        Option<&mut crate::SlicedPlate>,
+    ),
     (cancel, reuse_shared, slicedata_load): (
         &crate::CancelToken,
         bool,
@@ -41,7 +44,11 @@ pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
         (selected_printer, slicedata_load),
         validation,
         preparation,
-        |_| {},
+        |project| {
+            if let Some(report) = report {
+                super::report::fill_report_config(project, report);
+            }
+        },
     )?
     .prepare(cancel, reuse_shared)
 }

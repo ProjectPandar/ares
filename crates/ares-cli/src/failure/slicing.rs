@@ -191,17 +191,26 @@ pub(crate) fn selected_failure(
         return failure;
     }
     #[cfg(target_os = "linux")]
-    let flow_spacing = matches!(&error, SliceError::FlowSpacing(_));
-    #[cfg(target_os = "linux")]
     let keep_warnings =
         !matches!(&error, SliceError::EmptyFirstLayers { .. }) && !_report.warnings.is_empty();
     #[cfg(target_os = "linux")]
     let detail = raw_validation_detail(&error, _no_check);
+    #[cfg(target_os = "linux")]
+    let keep_plate_metadata = !matches!(
+        &error,
+        SliceError::GroundFacePointMiss
+            | SliceError::InvalidScaleRatio(_)
+            | SliceError::InvalidRotationAngle(_)
+            | SliceError::ColoredObjMissingFilaments
+            | SliceError::ColoredObjFilamentColourOverride
+            | SliceError::MissingProjectPlate(_)
+            | SliceError::InvalidPlateSelection { .. }
+    );
     let failure = CliFailure::selected_project_error(error, output, (plate, saved));
     #[cfg(target_os = "linux")]
     let failure = failure.with_validation_detail(detail);
     #[cfg(target_os = "linux")]
-    let failure = if flow_spacing {
+    let failure = if keep_plate_metadata {
         failure.with_plate_metadata(plate, _report)
     } else {
         failure

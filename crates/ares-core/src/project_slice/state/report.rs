@@ -8,39 +8,18 @@ pub(super) struct ReportConfig {
 }
 
 impl ReportConfig {
-    pub(super) fn from_settings(
-        settings: &crate::ProjectSettings,
+    pub(super) fn from_project(
+        project: &crate::Project,
         triangle_count: usize,
         sliced_count: Option<u32>,
     ) -> Self {
+        let (layer_height, wall_loops, sparse_infill_density) = project.report_settings();
         Self {
             triangle_count,
             sliced_count,
-            layer_height: settings.process.object.layer_height.0 as f32,
-            wall_loops: settings.process.region.wall_loops.0,
-            sparse_infill_density: settings.process.region.sparse_infill_density.0 as f32,
-        }
-    }
-
-    pub(super) fn from_views(
-        views: &crate::options::project_config_views::ProjectConfigViews,
-        triangle_count: usize,
-        sliced_count: Option<u32>,
-    ) -> Self {
-        Self {
-            triangle_count,
-            sliced_count,
-            layer_height: crate::options::default_tolerance::given_f32(
-                &views.given,
-                "layer_height",
-                views.full.process.object.layer_height.0,
-            ),
-            wall_loops: views.full.process.region.wall_loops.0,
-            sparse_infill_density: crate::options::default_tolerance::given_f32(
-                &views.given,
-                "sparse_infill_density",
-                views.full.process.region.sparse_infill_density.0,
-            ),
+            layer_height,
+            wall_loops,
+            sparse_infill_density,
         }
     }
 
@@ -51,4 +30,13 @@ impl ReportConfig {
         report.wall_loops = self.wall_loops;
         report.sparse_infill_density = f64::from(self.sparse_infill_density);
     }
+}
+
+/// `OrcaSlicer.cpp:6926–6932`: copy the global print config into the CLI report
+/// after the refusal checks and before the per-plate config is applied.
+pub(super) fn fill_report_config(project: &crate::Project, report: &mut crate::SlicedPlate) {
+    let (layer_height, wall_loops, sparse_infill_density) = project.report_settings();
+    report.layer_height = f64::from(layer_height);
+    report.wall_loops = wall_loops;
+    report.sparse_infill_density = f64::from(sparse_infill_density);
 }

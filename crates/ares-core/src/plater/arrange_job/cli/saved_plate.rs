@@ -52,11 +52,6 @@ impl PlaterSession {
         };
         let mut prepared = self.prepare_partplate(plate, &full, false);
         let (keys, mut items): (Vec<_>, Vec<_>) = prepared.selected.into_iter().unzip();
-        if items.is_empty() && !duplicate_active {
-            return Err(SliceError::NoSuitableObjects(
-                "No printable objects to arrange on the selected plate.".to_owned(),
-            ));
-        }
         let duplicate_single_object = duplicate_active && items.len() as u32 == duplicate_count + 1;
         let mut positions = self.tower_positions();
         let tower = self.saved_plate_tower(

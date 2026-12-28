@@ -9,6 +9,10 @@ use std::{
 
 use serde_json::{Value, json};
 
+#[path = "cli_project_plate_action_flags/empty_print_result.rs"]
+mod empty_print_result;
+#[path = "cli_project_plate_action_flags/failure_report_settings.rs"]
+mod failure_report_settings;
 #[path = "cli_project_plate_action_flags/saved_arrange_rotations.rs"]
 mod saved_arrange_rotations;
 #[path = "cli_project_plate_action_flags/saved_clone_skip.rs"]
@@ -29,6 +33,10 @@ mod saved_rotation;
 mod saved_scale;
 #[path = "cli_project_plate_action_flags/saved_transform_order.rs"]
 mod saved_transform_order;
+#[path = "cli_project_plate_action_flags/selected_plate_empty.rs"]
+mod selected_plate_empty;
+#[path = "cli_project_plate_action_flags/selected_plate_membership.rs"]
+mod selected_plate_membership;
 
 use crate::{
     golden::compare_ordered_bytes_generator_only,

@@ -283,6 +283,20 @@ impl Project {
         // plate metadata) are applied over the project settings
         // (`OrcaSlicer.cpp:5979` `new_print_config.apply(*part_plate->config())`;
         // keys listed in `BBS_3MF_Importer`, `bbs_3mf.cpp:4418-4565`).
+        let cli_report_settings = if self.plate_view {
+            self.cli_report_settings
+        } else {
+            let mut global = self.settings.clone();
+            crate::options::project_fdm_normalization::normalize_fdm_1(
+                &mut global,
+                &self.documents.project_settings_raw,
+            );
+            (
+                global.process.object.layer_height.0 as f32,
+                global.process.region.wall_loops.0,
+                global.process.region.sparse_infill_density.0 as f32,
+            )
+        };
         let mut settings = self.settings.clone();
         let source_index = if self.plate_view {
             self.curr_plate_index as usize
@@ -342,6 +356,7 @@ impl Project {
             cli_used_filaments: self.cli_used_filaments.clone(),
             cli_filament_count: self.cli_filament_count,
             cli_plate_replaced: self.cli_plate_replaced.clone(),
+            cli_report_settings,
         })
     }
 
