@@ -36,6 +36,16 @@ pub(super) fn map_export_error(err: SliceError, mut ctx: ExportErrorContext<'_>)
             _plate_index,
         )
     };
+    let preset_refusal = crate::failure::is_preset_stage_error(&err)
+        || matches!(
+            &err,
+            SliceError::PresetAdmission(_)
+                | SliceError::InvalidPresetFile(_)
+                | SliceError::LoadedFilamentsExceedProject { .. }
+                | SliceError::FileVersionNotSupported
+                | SliceError::PostProcessNotSupported
+                | SliceError::UnsupportedPresetSource { .. }
+        );
     let failure = match err {
         SliceError::EmptyVolumeAfterUnrotatedArrange { .. }
         | SliceError::EmptyVolumeBeforeApply
@@ -104,7 +114,7 @@ pub(super) fn map_export_error(err: SliceError, mut ctx: ExportErrorContext<'_>)
         ),
         other => model::import_error(other, &ctx.args.inputs, ctx.output, ctx.version_report),
     };
-    let failure = if ctx.upward_report.is_empty() {
+    let failure = if ctx.upward_report.is_empty() || preset_refusal {
         failure
     } else {
         failure.with_upward_report(std::mem::take(&mut ctx.upward_report))
