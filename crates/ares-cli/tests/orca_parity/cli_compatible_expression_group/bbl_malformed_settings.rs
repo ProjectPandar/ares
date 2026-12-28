@@ -155,7 +155,7 @@ fn malformed_array_presets_match_native() {
                 Stage::Export,
                 &native_dir,
             ) {
-                Ok(()) => 0,
+                Ok(()) => Some(0),
                 Err(error) if error.kind == stages::FailureKind::Process => {
                     error.captured.unwrap().code
                 }
