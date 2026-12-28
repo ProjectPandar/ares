@@ -310,3 +310,6 @@ fn format_buffer(buffer: &mut [u8], len: usize, exponent: i32) -> usize {
         end + 2
     }
 }
+
+mod pretty;
+pub use pretty::pretty_json_with_nlohmann_floats;

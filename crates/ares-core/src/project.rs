@@ -16,6 +16,7 @@ mod filament_sequence;
 mod import;
 mod indexed_winding;
 pub(crate) mod json_float;
+pub use json_float::pretty_json_with_nlohmann_floats;
 mod layer_config_ranges;
 mod layer_height_profiles;
 mod load;
