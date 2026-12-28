@@ -21,6 +21,6 @@ it before connecting or chaining.
 
 ## Witness
 
-`tests/parity/internal-bridge-output/honeycomb-count2.3mf`: honeycomb sparse
+`tests/parity/multiline-infill-joined-outlines/witness.3mf`: honeycomb sparse
 infill with `fill_multiline=2`. Official 2.5.0 leaves the clipped outline in
 separate pieces (17,996 normalized moves); 2.5.5 joins them (17,960).
