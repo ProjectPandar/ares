@@ -4,47 +4,34 @@ use crate::project::raw_settings::RawConfigValue;
 
 pub(super) enum NestedOutcome {
     Decoded(RawConfigValue),
-    Aborted(Option<RawConfigValue>),
+    StringsPartial(RawConfigValue),
 }
 
 pub(super) fn nested_array_outcome(
     definition: &OptionDefinition,
     items: &[RawConfigValue],
 ) -> Result<NestedOutcome, String> {
-    let wire = encode_array(definition.kind, items)?;
+    let mut wire = encode_array(definition.kind, items)?;
     if let Ok(decoded) = decode(definition.kind, &wire) {
         return Ok(NestedOutcome::Decoded(decoded));
     }
-    let partial = if definition.kind == OptionValueKind::Strings {
-        Some(RawConfigValue::List(
+    if definition.kind == OptionValueKind::Strings {
+        let mut legacy_key = definition.key.to_owned();
+        let mut legacy_wire = wire.clone();
+        crate::options::legacy::handle_legacy_scalar(&mut legacy_key, &mut legacy_wire);
+        if legacy_key == definition.key {
+            wire = legacy_wire;
+        }
+        return Ok(NestedOutcome::StringsPartial(RawConfigValue::List(
             crate::options::json_deserialize::partial_strings::partial_unescape_strings(&wire)
                 .into_iter()
                 .map(RawConfigValue::Text)
                 .collect(),
-        ))
-    } else {
-        None
-    };
-    Ok(NestedOutcome::Aborted(partial))
-}
-
-pub(super) fn apply_nested_outcome_value(
-    value: &mut RawConfigValue,
-    outcome: NestedOutcome,
-) -> (bool, bool) {
-    match outcome {
-        NestedOutcome::Decoded(decoded) => {
-            *value = decoded;
-            (false, false)
-        }
-        NestedOutcome::Aborted(partial) => {
-            if let Some(partial) = partial {
-                *value = partial;
-                return (true, false);
-            }
-            (true, true)
-        }
+        )));
     }
+    // Let the ordinary scalar/vector checks and substitution pass handle the
+    // joined wire, exactly as a flat array's string does.
+    Ok(NestedOutcome::Decoded(RawConfigValue::Text(wire)))
 }
 
 /// `Config.cpp:886-895`: `parse_str_arr` requires one element JSON type per
