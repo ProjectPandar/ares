@@ -26,7 +26,7 @@ impl DirectGroundArgs {
     }
 
     pub(crate) fn any_specified(&self) -> bool {
-        self.ground_largest_face == Some(true)
+        self.ground_largest_face.is_some()
             || self.ground_face_normal.is_some()
             || self.ground_face_point.is_some()
     }

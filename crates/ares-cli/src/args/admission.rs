@@ -6,7 +6,7 @@ impl DirectSliceArgs {
     }
 
     pub(crate) fn strict_present(&self) -> bool {
-        self.strict == Some(true)
+        self.strict.is_some()
     }
 
     pub(crate) fn action_present(&self, action: Action) -> bool {
@@ -70,8 +70,8 @@ impl DirectSliceArgs {
             && !self.export_stl
             && self.export_stls.is_none()
             && !self.info
-            && self.inspect_mesh != Some(true)
-            && self.inspect_paint != Some(true)
+            && self.inspect_mesh.is_none()
+            && self.inspect_paint.is_none()
             && !self.assemble
             && self.load_assemble_list.is_none()
     }

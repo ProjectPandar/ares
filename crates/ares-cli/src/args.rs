@@ -13,7 +13,7 @@ mod strings;
 mod support;
 mod words;
 
-use clap::{FromArgMatches, Parser, Subcommand};
+use clap::{FromArgMatches, Parser, Subcommand, parser::ValueSource};
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -45,17 +45,14 @@ pub(crate) fn parse() -> Cli {
     let actions = ActionOrder::from_argv(&command, &argv);
     let matches = command_matches(command, &argv);
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
-    // Config.cpp:1865-1906 keeps presence in the transform list even when the
-    // boolean value is off; assemble and convert-unit run as transforms.
-    let given = |name: &str| {
-        let flag = format!("--{name}");
-        argv.iter().skip(1).any(|arg| {
-            let arg = arg.to_string_lossy();
-            arg == flag || arg.starts_with(&format!("{flag}="))
-        })
-    };
-    cli.direct.assemble |= given("assemble");
-    cli.direct.convert_unit |= given("convert-unit");
+    // OrcaSlicer.cpp:8221-8226 collects actions and transforms by presence, so
+    // `--info=false` still prints the model information.
+    let given = |id| matches.value_source(id) == Some(ValueSource::CommandLine);
+    cli.direct.help = given("help");
+    cli.direct.info = given("info");
+    cli.direct.export_stl = given("export_stl");
+    cli.direct.assemble = given("assemble");
+    cli.direct.convert_unit = given("convert_unit");
     cli.direct.actions = actions;
     for list in [
         &mut cli.direct.load_settings,
@@ -366,11 +363,11 @@ impl DirectSliceArgs {
     pub(crate) fn has_cli_transform(&self) -> bool {
         self.arrange.requested()
             || self.repetitions.is_some()
-            || self.ensure_on_bed == Some(true)
+            || self.ensure_on_bed.is_some()
             || self.assemble
             || self.convert_unit
             || self.orient.is_some()
-            || self.repair == Some(true)
+            || self.repair.is_some()
             || self.saved_transform.any_specified()
             || self.ground.any_specified()
     }

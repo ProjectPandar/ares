@@ -188,8 +188,8 @@ impl DirectSliceArgs {
         self.export_3mf.is_none()
             && !self.export_stl
             && self.export_stls.is_none()
-            && self.inspect_mesh != Some(true)
-            && self.inspect_paint != Some(true)
+            && self.inspect_mesh.is_none()
+            && self.inspect_paint.is_none()
             && !(self.info && self.selection.is_none())
             && self
                 .inputs

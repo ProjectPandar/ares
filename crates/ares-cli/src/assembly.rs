@@ -53,7 +53,7 @@ fn validate(args: &SliceArgs) -> Result<(), AssemblyError> {
             || args.arrange.is_some()
             || args.orient.is_some()
             || args.convert_unit
-            || args.repair == Some(true)
+            || args.repair.is_some()
         {
             return Err(invalid(LOAD_ASSEMBLE_LIST_CONFLICT));
         }
