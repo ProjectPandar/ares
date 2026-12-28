@@ -315,8 +315,10 @@ fn publish_maps(
     if let Some(maps) = result.published_maps.take() {
         traversal.resolved.published_maps = Some(maps);
     }
+    let single_object = traversal.objects.len() == 1;
     let settings = &traversal.resolved.views.full;
     if write_back
+        && (!sequential || single_object)
         && let Err((filament_id, filament_type, extruder)) =
             filament_map_recommend::check_filament_printable_after_group(
                 settings,
