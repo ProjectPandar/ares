@@ -1,10 +1,12 @@
 import { type KeyboardEvent, type MouseEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { moveLayerThumb, setPreview, stepLayers } from "../state/actions";
 import { activeFilamentNames } from "../state/filamentAssignment";
-import { deleteTick, loadPlateTicks } from "../state/layerTicks";
+import { slotColours } from "../state/filamentColours";
+import { addCustomGcode, deleteTick, loadPlateTicks } from "../state/layerTicks";
 import { type PreviewView, type Thumb, useApp } from "../state/store";
-import { tickMarkers } from "./layerTicks";
+import { tickMarkers, tickTooltip } from "./layerTicks";
 import { hasTickMenu, LayerTickMenu } from "./LayerTickMenu";
+import { LayerTickDialogs, type LayerTickDialog } from "./LayerTickDialogs";
 
 const STEP_KEYS: Record<string, (value: number, last: number) => number> = {
   ArrowUp: (value) => value + 1,
@@ -29,10 +31,15 @@ export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView 
   const track = useRef<HTMLDivElement>(null);
   const dragging = useRef<Thumb | null>(null);
   const [menu, setMenu] = useState<[number, number] | null>(null);
+  const [dialog, setDialog] = useState<LayerTickDialog | null>(null);
+  const [dialogLayer, setDialogLayer] = useState(0);
   const plater = useApp((state) => state.plater);
   const scene = useApp((state) => state.scene);
   const currentPlate = useApp((state) => state.currentPlate);
   const ticks = useApp((state) => state.plateTicks?.ticks);
+  const pauseGcode = useApp((state) => state.plateTicks?.machinePauseGcode ?? "");
+  const templateGcode = useApp((state) => state.plateTicks?.templateCustomGcode ?? "");
+  const onlyExtruder = useApp((state) => state.plateTicks?.onlyExtruder ?? -1);
   const selection = useApp((state) => state.presetSelection);
   const filaments = activeFilamentNames(selection, scene).length;
   const { layers: value, oneLayer } = view;
@@ -42,6 +49,8 @@ export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView 
   // The selected thumb owns the menu and the delete icon (`GetSelection`, IMSlider.cpp:1501-1505).
   const selected: Thumb = oneLayer ? 1 : view.selection;
   const markers = useMemo(() => tickMarkers(ticks ?? [], zs), [ticks, zs]);
+  const swatches = slotColours(selection, scene?.settings ?? null, scene?.filamentSlots);
+  const toolChanges = markers.filter((marker) => marker.tick.type === "ToolChange");
   const markerAt = markers.find((marker) => marker.layer === value[selected]);
 
   // The plate's ticks, read for the slider as `SetTicksValues` is given them; a
@@ -63,6 +72,21 @@ export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView 
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
   }, []);
+
+  // GLCanvas3D Shift+G opens Jump to layer (Shortcuts.cpp:124,207, GLCanvas3D.cpp:4291-4296).
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.shiftKey || event.key.toLowerCase() !== "g") return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
+      event.preventDefault();
+      setMenu(null);
+      setDialogLayer(value[selected]);
+      setDialog({ kind: "jump" });
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [selected, value]);
 
   const layerAt = (clientY: number) => {
     const rect = track.current!.getBoundingClientRect();
@@ -98,7 +122,9 @@ export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView 
     const open = () => {
       const plate = useApp.getState().plateTicks?.ticks ?? [];
       const marker = tickMarkers(plate, zs).find((candidate) => candidate.layer === value[thumb]);
-      if (hasTickMenu(filaments, marker)) setMenu(at);
+      if (hasTickMenu(filaments, marker)) {
+        setMenu(at);
+      }
     };
     if (useApp.getState().plateTicks) open();
     else
@@ -120,21 +146,55 @@ export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView 
         onPointerMove={onPointerMove}
         onPointerUp={() => (dragging.current = null)}
       >
+        {toolChanges.length > 0 && (
+          <div
+            className="layer-slider-band"
+            data-testid="layer-slider-band"
+            style={{ background: swatches[Math.max(0, onlyExtruder - 1)]?.primary ?? "transparent" }}
+          >
+            {toolChanges.map((marker) => (
+              <div
+                key={marker.layer}
+                className="layer-slider-band-segment"
+                style={{
+                  bottom: `${fraction(marker.layer) * 100}%`,
+                  background: swatches[marker.tick.extruder - 1]?.primary ?? "transparent",
+                }}
+              />
+            ))}
+          </div>
+        )}
         <div
           className="layer-slider-fill"
           style={{ bottom: `${fraction(value[0]) * 100}%`, top: `${(1 - fraction(value[1])) * 100}%` }}
         />
-        {markers.map(({ layer, label }) => (
-          <div
-            key={layer}
-            className="layer-slider-tick"
-            role="img"
-            aria-label={`${label} at layer ${layer + 1}`}
-            style={{ bottom: `${fraction(layer) * 100}%` }}
-          >
-            <span aria-hidden="true">{label}</span>
-          </div>
-        ))}
+        {markers.map((marker) => {
+          const { layer, label } = marker;
+          const tooltip = tickTooltip(marker, pauseGcode, templateGcode);
+          return (
+            <div
+              key={layer}
+              className="layer-slider-tick"
+              role="img"
+              aria-label={`${label} at layer ${layer + 1}`}
+              data-tick-type={marker.tick.type}
+              title={tooltip || undefined}
+              style={{ bottom: `${fraction(layer) * 100}%` }}
+            >
+              <span className="layer-slider-tick-label" aria-hidden="true">
+                {label === "Unknown" ? "" : label}
+              </span>
+              {(marker.tick.type === "PausePrint" ||
+                marker.tick.type === "Custom" ||
+                marker.tick.type === "Template") && (
+                <span className="layer-slider-tick-icon" aria-hidden="true">
+                  {marker.tick.type === "PausePrint" ? "⏸" : "✎"}
+                </span>
+              )}
+              <span className="layer-slider-tick-line" aria-hidden="true" />
+            </div>
+          );
+        })}
         {markerAt && (
           <button
             type="button"
@@ -180,6 +240,25 @@ export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView 
           marker={markerAt}
           position={menu}
           onClose={() => setMenu(null)}
+          onCustom={(text) => {
+            setDialogLayer(value[selected]);
+            setMenu(null);
+            setDialog({ kind: "custom", text });
+          }}
+          onJump={() => {
+            setDialogLayer(value[selected]);
+            setMenu(null);
+            setDialog({ kind: "jump" });
+          }}
+        />
+      )}
+      {dialog && (
+        <LayerTickDialogs
+          zs={zs}
+          dialog={dialog}
+          onCustom={(text) => void addCustomGcode(zs, dialogLayer, text)}
+          onJump={(layer) => moveLayerThumb(selected, layer)}
+          onClose={() => setDialog(null)}
         />
       )}
     </div>
