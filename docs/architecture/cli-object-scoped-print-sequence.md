@@ -11,6 +11,4 @@ the print-wide pass does.
 Ares's `reorder::custom_sequences` discarded all configured ranges when the
 ordering was object-scoped, so by-object multi-filament objects ignored
 `other_layers_print_sequence` and emitted a different tool-change order and
-G-code length. Keep the ranges for scoped orderings. W1's by-object tower
-planning changes touch `prescan.rs`/`layers/schedule.rs`, not this reorder
-range gate.
+G-code length. Keep the ranges for scoped orderings.
