@@ -161,3 +161,47 @@ fn brim_ears_manual_edits_persist_and_follow_upstream_rules() {
         Some(ares_core::ProcessBrimType::Painted)
     );
 }
+
+#[test]
+fn brim_ears_auto_generate_adds_ears_without_deleting_existing_points() {
+    let mut session = session();
+    let view = session.open_brim_ears(0, 0).unwrap();
+    let areas = view.first_layer.len();
+    assert!(areas > 0);
+    let radius = view.new_point_head_radius;
+    assert!(session.brim_ears_add([0.0, 0.0, 1.0]).unwrap());
+    let manual = session.brim_ears_view().unwrap().entries[0].point;
+    session.brim_ears_set_max_angle(90.0).unwrap();
+    session.brim_ears_set_detection_radius(0.5).unwrap();
+    session.brim_ears_set_new_radius(2.0).unwrap();
+    let mut added = false;
+    for area in 0..areas {
+        added |= session.brim_ears_auto_generate_area(area).unwrap();
+    }
+    session.brim_ears_auto_generate_finish().unwrap();
+    assert!(added);
+    let view = session.brim_ears_view().unwrap();
+    assert_eq!(view.entries[0].point, manual);
+    assert!(
+        view.entries[1..]
+            .iter()
+            .all(|entry| entry.point.head_front_radius == 2.0)
+    );
+    assert_eq!(
+        session.project().objects()[0].brim_points().len(),
+        view.entries.len()
+    );
+
+    // Repeating the same generation rejects duplicates and preserves the cache.
+    let count = view.entries.len();
+    for area in 0..areas {
+        assert!(!session.brim_ears_auto_generate_area(area).unwrap());
+    }
+    session.brim_ears_auto_generate_finish().unwrap();
+    let view = session.brim_ears_view().unwrap();
+    assert_eq!(view.entries.len(), count);
+    assert_eq!(view.new_point_head_radius, 2.0);
+    assert_eq!(view.max_angle, 90.0);
+    assert_eq!(view.detection_radius, 0.5);
+    assert_ne!(radius, 2.0);
+}

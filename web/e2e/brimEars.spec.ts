@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
-import { strFromU8, unzipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { prismProject } from "./prismProject";
 import { shownTab } from "./shownTab";
@@ -83,6 +83,51 @@ async function addEarAt(page: Page, point: [number, number]) {
   const [x, y] = await pagePoint(page, point);
   await page.mouse.click(x, y);
   await expect.poll(async () => (await probe(page)).entries.length).toBe(before + 1);
+}
+
+function projectBytes(base: Uint8Array<ArrayBuffer>, edit?: (entries: Record<string, Uint8Array>) => void) {
+  const entries = unzipSync(base);
+  edit?.(entries);
+  return zipSync(entries) as Uint8Array<ArrayBuffer>;
+}
+
+function preloadedProject(points: string, item = "1 0 0 0 1 0 0 0 1 110 110 0") {
+  return projectBytes(prismProject(item), (entries) => {
+    entries["Metadata/brim_ear_points.txt"] = strToU8(`brim_points_format_version=0\nobject_id=1|${points}\n`);
+  });
+}
+
+function multiCopyProject() {
+  return projectBytes(prismProject("1 0 0 0 1 0 0 0 1 110 110 0"), (entries) => {
+    const model = strFromU8(entries["3D/3dmodel.model"]);
+    const extra =
+      '<item objectid="2" p:UUID="00000002-b1ec-4553-aec9-835e5b724bb5" transform="1 0 0 0 1 0 0 0 1 110 160 0" printable="1" auto_drop="1"/>';
+    entries["3D/3dmodel.model"] = strToU8(model.replace("</build>", `${extra}</build>`));
+    const settings = strFromU8(entries["Metadata/model_settings.config"]);
+    entries["Metadata/model_settings.config"] = strToU8(
+      settings.replace(
+        "</plate>",
+        '<model_instance><metadata key="object_id" value="2"/><metadata key="instance_id" value="1"/><metadata key="identify_id" value="15"/></model_instance></plate>',
+      ),
+    );
+  });
+}
+
+async function rectangleSelect(page: Page, entries: [number, number][], modifier: "Shift" | "Alt") {
+  const xs = entries.map(([x]) => x);
+  const ys = entries.map(([, y]) => y);
+  const box = (await viewport(page).boundingBox())!;
+  const left = Math.max(2, Math.min(...xs) - 25);
+  const top = Math.max(2, Math.min(...ys) - 25);
+  const right = Math.min(box.width - 2, Math.max(...xs) + 25);
+  const bottom = Math.min(box.height - 2, Math.max(...ys) + 25);
+  await page.keyboard.down(modifier);
+  await page.mouse.move(box.x + left, box.y + top);
+  await page.mouse.down();
+  await page.mouse.move(box.x + right, box.y + bottom, { steps: 6 });
+  await expect.poll(async () => (await probe(page)).rectangle).not.toBeNull();
+  await page.mouse.up();
+  await page.keyboard.up(modifier);
 }
 
 async function setSlider(page: Page, selector: string, value: string) {
@@ -229,9 +274,96 @@ test("Brim Ears rectangle selection and min/max sliders", async ({ page }) => {
   await expect.poll(async () => (await probe(page)).selected).toEqual([false, false]);
 
   await expect.poll(async () => (await probe(page)).detectionRadiusMax).toBeGreaterThan(0);
-  await setSlider(page, "#brim-ear-max-angle", "90");
+  const maxAngleValue = panel(page).getByLabel("Max angle value");
+  const detectionValue = panel(page).getByLabel("Detection radius value");
+  await expect(maxAngleValue).toBeVisible();
+  await expect(detectionValue).toBeVisible();
+  await maxAngleValue.fill("90");
+  await maxAngleValue.blur();
   await expect.poll(async () => (await probe(page)).maxAngle).toBeCloseTo(90, 3);
-  await setSlider(page, "#brim-ear-detection-radius", "0.5");
+  await detectionValue.fill("0.5");
+  await detectionValue.blur();
   await expect.poll(async () => (await probe(page)).detectionRadius).toBeCloseTo(0.5, 3);
-  await expect(panel(page).getByRole("button", { name: "Auto-generate", exact: true })).toBeDisabled();
+  await setSlider(page, "#brim-ear-max-angle", "110");
+  await expect.poll(async () => (await probe(page)).maxAngle).toBeCloseTo(110, 3);
+  await setSlider(page, "#brim-ear-detection-radius", "0.75");
+  await expect.poll(async () => (await probe(page)).detectionRadius).toBeCloseTo(0.75, 3);
+  const radiusMax = (await probe(page)).detectionRadiusMax;
+  expect(Number(await page.locator("#brim-ear-detection-radius").getAttribute("max"))).toBe(Math.trunc(radiusMax));
+  expect(Number(await detectionValue.getAttribute("max"))).toBeCloseTo(radiusMax, 5);
+  await expect(panel(page).getByRole("button", { name: "Auto-generate", exact: true })).toBeEnabled();
+
+  // Ctrl + left beside an ear is consumed by the gizmo, keeping the selection and tool open.
+  await rectangleSelect(page, both.entries, "Shift");
+  await expect.poll(async () => (await probe(page)).selected).toEqual([true, true]);
+  const corner = (await viewport(page).boundingBox())!;
+  await page.keyboard.down("Control");
+  await page.mouse.click(corner.x + 8, corner.y + corner.height - 8);
+  await page.keyboard.up("Control");
+  await expect(panel(page)).toBeVisible();
+  expect((await probe(page)).selected).toEqual([true, true]);
+});
+
+test("Brim Ears rectangle selects only the unobscured ear", async ({ page }) => {
+  test.setTimeout(300_000);
+  rmSync(work, { recursive: true, force: true });
+  mkdirSync(work, { recursive: true });
+  const input = `${work}hidden.3mf`;
+  writeFileSync(input, preloadedProject("10 6 10 1 10 16 0 1"));
+  await openBrimEars(page, input);
+  const view = await probe(page);
+  expect(view.entries).toHaveLength(2);
+  await rectangleSelect(page, view.entries, "Shift");
+  await expect.poll(async () => (await probe(page)).selected).toEqual([true, false]);
+});
+
+test("Brim Ears opens on a single selected copy of a multi-copy object", async ({ page }) => {
+  test.setTimeout(300_000);
+  rmSync(work, { recursive: true, force: true });
+  mkdirSync(work, { recursive: true });
+  const input = `${work}copies.3mf`;
+  writeFileSync(input, multiCopyProject());
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({
+    timeout: 60_000,
+  });
+  await page.getByTestId("import-input").setInputFiles(input);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", {
+    timeout: 60_000,
+  });
+  const row = page.getByTestId("object-list").locator(".object-row:not(.plate-row)").first();
+  await row.click();
+  await expect(brimButton(page)).toBeDisabled();
+  await row.locator(".object-expander").click();
+  const copies = page.getByTestId("object-list").getByText("Instance 2", { exact: true });
+  await copies.click();
+  await expect(brimButton(page)).toBeEnabled();
+  await brimButton(page).click();
+  await expect(panel(page)).toBeVisible();
+  await expect.poll(async () => (await probe(page))?.entries).toBeDefined();
+});
+
+test("Brim Ears auto-generates per area and snapshots duplicates", async ({ page }) => {
+  test.setTimeout(300_000);
+  rmSync(work, { recursive: true, force: true });
+  mkdirSync(work, { recursive: true });
+  const input = `${work}auto.3mf`;
+  writeFileSync(input, prismProject("1 0 0 0 1 0 0 0 1 110 110 0"));
+  await openBrimEars(page, input);
+  const auto = panel(page).getByRole("button", {
+    name: "Auto-generate",
+    exact: true,
+  });
+  await expect(auto).toBeEnabled();
+  await auto.click();
+  await expect.poll(async () => (await probe(page)).entries.length).toBe(3);
+  expect((await probe(page)).errors).toEqual([false, false, false]);
+  await auto.click();
+  await expect.poll(async () => (await probe(page)).entries.length).toBe(3);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await probe(page)).entries.length).toBe(3);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await probe(page)).entries.length).toBe(0);
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect.poll(async () => (await probe(page)).entries.length).toBe(3);
 });
