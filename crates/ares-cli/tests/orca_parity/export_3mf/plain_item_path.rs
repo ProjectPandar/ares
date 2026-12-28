@@ -74,12 +74,7 @@ fn external_item_path_input() -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-fn export(
-    runner: &OrcaRunner,
-    dir: &Path,
-    bin: &Path,
-    input: &[u8],
-) -> (Option<i32>, Vec<(String, Vec<u8>)>) {
+fn export(dir: &Path, bin: &Path, input: &[u8]) -> (Option<i32>, Vec<(String, Vec<u8>)>) {
     fs::write(dir.join("model.3mf"), input).unwrap();
     let path = dir.join("export.3mf");
     let _ = fs::remove_file(&path);
@@ -137,14 +132,14 @@ fn unsliced_plain_external_item_path_matches_native() {
     let dir = runner.work_dir().join("external-item-path");
     fs::create_dir_all(&dir).unwrap();
     let input = external_item_path_input();
-    let (native_code, expected) = export(&runner, &dir, runner.bin(), &input);
+    let (native_code, expected) = export(&dir, runner.bin(), &input);
     assert_eq!(
         native_code,
         Some(0),
         "Native export failed in {}",
         dir.display()
     );
-    let (ares_code, actual) = export(&runner, &dir, Path::new(env!("CARGO_BIN_EXE_ares")), &input);
+    let (ares_code, actual) = export(&dir, Path::new(env!("CARGO_BIN_EXE_ares")), &input);
     assert_eq!(
         ares_code,
         native_code,
