@@ -7,7 +7,7 @@ use super::super::{
 use super::object_ids::{
     arranged_plate_object_offset, arranges, print_object_id_for_plates, validate_saved_objects,
 };
-use super::repetitions::{Repetitions, next_backup_id, sort_objects};
+use super::repetitions::{Repetitions, sort_objects};
 use super::{
     CliSavedSlicedProject, ConfigOverrides, MeshResources, NativeRefreshPresets,
     PresetCatalogHandle, ProjectPresetRefresh, SavedArchiveConfig, SavedSlicedReplacement,
@@ -103,7 +103,6 @@ impl CliSavedSlicedProject<'_> {
         scoped.prepare_import_scope(selected);
         let repetitions = selected.and_then(|plate| Repetitions::new(&scoped, plate, &context));
         let plate_count = full.plates().len();
-        let copy_backup_id = repetitions.as_ref().map(|_| next_backup_id(full));
         let (volumes, _) = validate_saved_objects(&scoped, true).map_err(invalid)?;
         // The importer has allocated the objects and instances before it filters
         // volume assembly to the requested plate (bbs_3mf.cpp:2202–2220).
@@ -191,7 +190,7 @@ impl CliSavedSlicedProject<'_> {
                 .map(crate::ProjectObject::id)
                 .filter(|id| export_project.objects().iter().any(|o| o.id() == *id))
                 .collect();
-            stored_members = sort_objects(&mut export_project, &mut model, &order, copy_backup_id)?;
+            stored_members = sort_objects(&mut export_project, &mut model, &order)?;
             mesh_resources = MeshResources::for_selection(&export_project);
             let object_ids: BTreeMap<u32, usize> = export_project
                 .objects()
