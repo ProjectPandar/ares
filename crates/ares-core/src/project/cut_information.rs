@@ -119,33 +119,32 @@ impl Connector {
     }
 }
 
-// A sidecar outside the supported family must not be discarded by project save. It does not
-// change existing geometry-only loads or slicing of a partial family.
+// bbs_3mf.cpp:2062-2065,2718-2773: read each case-insensitive cut_information
+// member in archive order, skipping zero-byte files, failing load on malformed
+// XML or missing `<objects>`, and retaining the first entry per 1-based ordinal.
 pub(super) fn load(
     archive: &mut ProjectArchive<'_>,
     paths: &BTreeSet<PackagePath>,
     objects: &mut [ProjectObject],
-) -> Result<bool, SliceError> {
+) -> Result<(), SliceError> {
     let mut matches = paths
         .iter()
-        .filter(|path| path.as_str().eq_ignore_ascii_case(PATH));
-    let Some(path) = matches.next() else {
-        return Ok(false);
-    };
-    if matches.next().is_some() {
-        return Ok(true);
+        .filter(|path| path.as_str().eq_ignore_ascii_case(PATH))
+        .collect::<Vec<_>>();
+    matches.sort_by_key(|path| archive.entry_index(path));
+    let mut ordinals = BTreeSet::new();
+    for path in matches {
+        let bytes = archive.read(path)?;
+        if bytes.is_empty() {
+            continue;
+        }
+        let document = deserialize_xml::<CutInformation>(&bytes, XmlRole::CutInformation)?;
+        restore(document, objects, &mut ordinals);
     }
-    let Ok(document) =
-        deserialize_xml::<CutInformation>(&archive.read(path)?, XmlRole::CutInformation)
-    else {
-        return Ok(true);
-    };
-    restore(document, objects);
-    Ok(false)
+    Ok(())
 }
 
-fn restore(document: CutInformation, objects: &mut [ProjectObject]) {
-    let mut ordinals = BTreeSet::new();
+fn restore(document: CutInformation, objects: &mut [ProjectObject], ordinals: &mut BTreeSet<i64>) {
     let mut members = Vec::new();
     for object in document.objects {
         if object.ordinal <= 0 || !ordinals.insert(object.ordinal) {

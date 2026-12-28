@@ -3,9 +3,30 @@ use std::path::Path;
 use ares_core::ConfigOverrides;
 
 use crate::{
-    args::{DirectSliceArgs, ProjectActionArgs},
+    args::{Action, DirectSliceArgs, ProjectActionArgs},
+    failure::CliFailure,
     slice_plates::PlateOptions,
 };
+
+pub(crate) fn reject_export_stdout_conflicts(
+    args: &DirectSliceArgs,
+    _output: &Path,
+) -> Result<(), CliFailure> {
+    if args.export_settings.as_deref() != Some(Path::new("-")) {
+        return Ok(());
+    }
+    // OrcaSlicer.cpp:1453–1467 checks actions in argv order before transforms.
+    let flag = if args.selection.is_some() && !args.actions.before_slice(Action::Export3mf) {
+        "slice"
+    } else {
+        "export-3mf"
+    };
+    Err(CliFailure::invalid_parameters(
+        #[cfg(target_os = "linux")]
+        _output,
+        format!("--export-settings - cannot be combined with --{flag}\n"),
+    ))
+}
 
 pub(crate) struct SavedExport<'a> {
     pub input: &'a Path,

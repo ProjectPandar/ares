@@ -130,12 +130,17 @@ pub(super) async fn run(
     } else {
         None
     };
-    if info_before_slice && let Some(text) = &info_text {
-        crate::cli_info::print_text(text)?;
-        if args.actions.help_between_info_and_slice() {
-            crate::args::print_help();
+    let mut pending_info_before = info_before_slice.then_some(info_text.as_deref()).flatten();
+    let help_between = args.actions.help_between_info_and_slice();
+    let mut emit_info_before = || -> Result<(), CliFailure> {
+        if let Some(text) = pending_info_before.take() {
+            crate::cli_info::print_text(text)?;
+            if help_between {
+                crate::args::print_help();
+            }
         }
-    }
+        Ok(())
+    };
     let mut sliced_plate = SlicedPlate::default();
     let validation_warnings = context::ValidationWarnings::new();
     #[cfg(target_os = "linux")]
@@ -154,6 +159,7 @@ pub(super) async fn run(
     let mut timer = None;
     let plates = if !has_loaded_presets && !multiple && !mesh && args.export_settings.is_none() {
         crate::downward::reject_stl_targets(&args.project_actions, &output)?;
+        emit_info_before()?;
         if selection > 1 {
             Vec::new()
         } else {
@@ -222,16 +228,17 @@ pub(super) async fn run(
         }
         crate::downward::reject_stl_targets(&args.project_actions, &output)?;
         if let Some(destination) = args.export_settings.clone() {
-            let json = ares_core::export_stl_settings(
-                single_input.as_slice(),
-                filename,
-                LoadSettingsRequest {
-                    loaded_sources: Some(&loaded_sources),
-                    settings: &settings,
-                    filaments: &filaments,
-                    overrides: &args.print_overrides,
-                },
-            )
+            let load_request = LoadSettingsRequest {
+                loaded_sources: Some(&loaded_sources),
+                settings: &settings,
+                filaments: &filaments,
+                overrides: &args.print_overrides,
+            };
+            let json = if models.is_empty() {
+                ares_core::export_stl_settings(single_input.as_slice(), filename, load_request)
+            } else {
+                ares_core::export_cli_models_settings(&models, filename, load_request)
+            }
             .map_err(|error| export_settings::settings_failure(error, args, &output, &destination));
             if args.selection.is_none() {
                 settings_export::write(&destination, &json?)?;
@@ -304,6 +311,11 @@ pub(super) async fn run(
                 .await
             };
             validation_warnings.flush(&mut args.diagnostics);
+            if let Err(error) = &processed
+                && !crate::failure::is_preset_stage_error(error)
+            {
+                emit_info_before()?;
+            }
             let processed = processed.map_err(|error| {
                 plates::slice_failure(
                     (&args.inputs[0], &output),
@@ -337,7 +349,7 @@ pub(super) async fn run(
                     args.export_statistics,
                 ),
                 (models, request, system_catalog.as_ref(), selection, context),
-                limit,
+                (limit, &mut emit_info_before),
                 &mut completed,
             );
             validation_warnings.flush(&mut args.diagnostics);
@@ -363,6 +375,7 @@ pub(super) async fn run(
             args.diagnostics.debug_level() >= 4,
         )?;
     }
+    emit_info_before()?;
     let plate = selection.max(1);
     after_slice(args, &output, plate, &sliced_plate, &mut completed)?;
     if !info_before_slice && let Some(text) = &info_text {

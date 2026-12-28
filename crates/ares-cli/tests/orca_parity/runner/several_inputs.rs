@@ -14,6 +14,8 @@ mod info;
 mod matrix;
 #[path = "several_inputs/options.rs"]
 mod options;
+#[path = "several_inputs/pre_actions.rs"]
+mod pre_actions;
 #[path = "several_inputs/saved_first.rs"]
 mod saved_first;
 #[path = "several_inputs/settings.rs"]
