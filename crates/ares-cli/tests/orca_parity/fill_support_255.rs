@@ -46,3 +46,15 @@ fn hybrid_tree_first_layer_expansion_stays_on_bed() {
         "tree-hybrid-bed-expansion-",
     );
 }
+
+#[test]
+fn smoothed_infill_corners_use_five_micron_tolerance_floor() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    compare_fixture(
+        &runner,
+        "tests/parity/infill-corner-tolerance/witness.3mf",
+        "infill-corner-tolerance-",
+    );
+}
