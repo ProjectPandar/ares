@@ -111,11 +111,14 @@ impl PositionalWarnings {
         }
     }
 
+    /// `sliced_info.warnings` accumulates across actions (`OrcaSlicer.cpp:513-518,573`):
+    /// every result write reports the same load records, so copying keeps them
+    /// available to a later action's result.
     #[cfg(target_os = "linux")]
     pub(super) fn take(&mut self) -> Vec<crate::result_json::CliWarning> {
         self.report
-            .take()
-            .map_or_else(Vec::new, |(_, records)| records)
+            .as_ref()
+            .map_or_else(Vec::new, |(_, records)| records.clone())
     }
 
     #[cfg(target_os = "linux")]
