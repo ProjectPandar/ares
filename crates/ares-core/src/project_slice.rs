@@ -307,7 +307,7 @@ fn slice_plate_to_sink(
         generation,
         (context, sink),
         &mut warnings,
-        (archive, sliced_plate.as_deref_mut()),
+        (archive, sliced_plate),
     )?;
     let export_warnings = context.pending_export_warnings().to_vec();
     output.warnings = warnings;
