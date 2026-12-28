@@ -81,6 +81,16 @@ fn members(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
         .collect()
 }
 
+const DAMAGED_CRC: &str = "tests/parity/saved-extra-members/crc.3mf";
+const DAMAGED_AUXILIARY: &str = "Auxiliaries/Others/a.txt";
+
+fn without_damaged_member(members: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
+    members
+        .into_iter()
+        .filter(|(name, _)| name != DAMAGED_AUXILIARY)
+        .collect()
+}
+
 fn invoke(bin: &Path, dir: &Path, flags: &[&str]) -> std::process::Output {
     let path = dir.join("export.3mf");
     let _ = fs::remove_file(&path);
@@ -249,4 +259,59 @@ async fn browser_import_and_profile_save_keep_auxiliaries() {
         .save_project_with_profiles(GuiProfileSliceRequest(request))
         .unwrap();
     assert_scene_auxiliaries(&saved);
+}
+
+#[test]
+fn damaged_auxiliary_member_does_not_refuse() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let input = fs::read(repo_root().join(DAMAGED_CRC)).unwrap();
+    let root = runner.work_dir().join("damaged-auxiliary");
+    for (label, flags) in [("unsliced", &[][..]), ("sliced", &["--slice", "0"][..])] {
+        let dir = root.join(label);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("input.3mf"), &input).unwrap();
+        let path = dir.join("export.3mf");
+        let native = invoke(runner.bin(), &dir, flags);
+        assert!(
+            native.status.success(),
+            "Native failed for {label}: {}",
+            String::from_utf8_lossy(&native.stderr)
+        );
+        let expected = normalized_archive(&path);
+        let ares = invoke(Path::new(env!("CARGO_BIN_EXE_ares")), &dir, flags);
+        assert!(
+            ares.status.success(),
+            "Ares failed for {label}: {}",
+            String::from_utf8_lossy(&ares.stderr)
+        );
+        let actual = normalized_archive(&path);
+        let native_damaged = expected
+            .iter()
+            .find(|(name, _)| name == DAMAGED_AUXILIARY)
+            .map(|(_, bytes)| bytes.clone());
+        let ares_damaged = actual
+            .iter()
+            .find(|(name, _)| name == DAMAGED_AUXILIARY)
+            .map(|(_, bytes)| bytes.clone());
+        if let (Some(native_bytes), Some(ares_bytes)) = (native_damaged, ares_damaged) {
+            assert_eq!(ares_bytes, native_bytes, "{label} damaged bytes");
+        }
+        compare_archive_members(
+            &without_damaged_member(expected),
+            &without_damaged_member(actual),
+            &path,
+        );
+    }
+    let session = PlaterSession::load(input)
+        .unwrap_or_else(|error| panic!("PlaterSession::load damaged project: {error}"));
+    let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+    let saved_members = members(&saved);
+    assert!(
+        saved_members
+            .iter()
+            .any(|(name, _)| name == "Metadata/model_settings.config"),
+        "saved project missing model settings"
+    );
 }
