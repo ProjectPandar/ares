@@ -37,7 +37,7 @@ use super::{
     relationships::{MODEL_RELATIONSHIP_TYPE, Relationships},
     xml::{XmlRole, deserialize_xml},
 };
-use io::{read, read_xml};
+use io::read_xml;
 
 const ROOT_RELATIONSHIPS_PATH: &str = "_rels/.rels";
 const MODEL_SETTINGS_PATH: &str = "Metadata/model_settings.config";
@@ -139,7 +139,7 @@ fn load_project_from_archive(
     filename: &str,
 ) -> Result<profile_project::LoadedProjectData, SliceError> {
     let (prefetched_rels, prefetched_root) = if check_version {
-        profile_project::prefetch_and_check_version(archive)?
+        profile_project::prefetch_root(archive)?
     } else {
         (None, None)
     };
@@ -159,14 +159,8 @@ fn load_project_from_archive(
         .map_err(model_read)?;
     previews::validate_root_previews(&root_relationships)?;
 
-    let graph = graph::load(
-        archive,
-        &archive_paths,
-        root_model,
-        &root_relationships,
-        prefetched_root,
-    )
-    .map_err(model_read)?;
+    let graph = graph::load(archive, root_model, &root_relationships, prefetched_root)
+        .map_err(model_read)?;
 
     let generator_version = embedded_presets::generator_version(&graph);
     let project_presets =
@@ -283,6 +277,9 @@ fn load_project_from_archive(
     super::layer_height_profiles::load(archive, &archive_paths, &mut objects)?;
     super::brim_ear_points::load(archive, &archive_paths, &mut objects).map_err(model_read)?;
     let plates_custom_gcodes = super::plate_custom_gcodes::load(archive, &archive_paths)?;
+    if check_version {
+        super::preset_version::check_root_model_metadata(&graph.root().document.metadata)?;
+    }
     // bbs_3mf.cpp:1539-1551: OrcaSlicer metadata takes precedence over Application.
     let preset_file_version = graph
         .models

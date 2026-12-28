@@ -3,7 +3,7 @@
 use super::{
     ArchiveLimits, MODEL_RELATIONSHIP_TYPE, ModelSettings, PackagePath, Project, ProjectArchive,
     ProjectDocuments, ProjectSettingsRaw, ROOT_RELATIONSHIPS_PATH, Relationships, XmlRole,
-    assemble, graph, metadata, read_xml, settings,
+    assemble, graph, metadata, read_optional, read_xml, settings,
 };
 use crate::project::{
     domain::ConfigComposer,
@@ -75,8 +75,8 @@ fn read_archive(
         XmlRole::Relationships,
     )?;
     let root = relationships.resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)?;
-    let graph = graph::load(&mut archive, &paths, root, &relationships, None)
-        .map_err(|_| model_failure())?;
+    let graph =
+        graph::load(&mut archive, root, &relationships, None).map_err(|_| model_failure())?;
     if request.is_none()
         && strategy.contains(LoadStrategy::LOAD_CONFIG)
         && is_bbl_family_metadata(&graph.root().document.metadata)
@@ -88,8 +88,10 @@ fn read_archive(
     // `Model::read_from_file` (CLI, `Model.cpp:470-476`) loads every `.3mf`
     // through `load_bbs_3mf`; only `Model::read_from_archive` (`Model.cpp:535`)
     // runs `PrusaFileParser`.
-    let detector =
-        request.is_some() && !paths.contains(&PackagePath::entry(b"3D/_rels/3dmodel.model.rels")?);
+    let detector = request.is_some()
+        && archive
+            .locate(&PackagePath::entry(b"3D/_rels/3dmodel.model.rels")?)
+            .is_none();
     let identity = ArchiveIdentity::from_metadata(&graph.root().document.metadata, detector);
     if identity.origin == ThreeMfOrigin::Prusa && identity.format_version > 1 {
         return Err(SliceError::InvalidInput("The selected 3mf file has been saved with a newer version of OrcaSlicer and is not compatible.".to_owned()));
@@ -105,7 +107,7 @@ fn read_archive(
     let (loaded_raw, mut config_substitutions) = if identity.origin != ThreeMfOrigin::Prusa
         && strategy.contains(LoadStrategy::LOAD_CONFIG)
     {
-        cli_config::global_config(&mut archive, &paths)?
+        cli_config::global_config(&mut archive)?
     } else {
         Default::default()
     };
@@ -231,13 +233,11 @@ fn read_archive(
         embedded_post_process_nonempty,
         embedded_process_compatible,
         config_substitutions,
-        filament_sequences: if paths.contains(&PackagePath::entry(
-            super::FILAMENT_SEQUENCE_PATH.as_bytes(),
-        )?) {
-            let bytes = super::read(&mut archive, super::FILAMENT_SEQUENCE_PATH)?;
-            FilamentSequences::read(&bytes, metadata.plates.iter().map(|plate| plate.id()))?
-        } else {
-            FilamentSequences::default()
+        filament_sequences: match read_optional(&mut archive, super::FILAMENT_SEQUENCE_PATH)? {
+            Some(bytes) => {
+                FilamentSequences::read(&bytes, metadata.plates.iter().map(|plate| plate.id()))?
+            }
+            None => FilamentSequences::default(),
         },
         has_painted_layer_height_profile: paths.iter().any(|path| {
             path.as_str()
