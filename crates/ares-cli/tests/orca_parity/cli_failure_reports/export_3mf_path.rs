@@ -1,3 +1,5 @@
+#![cfg(target_os = "linux")]
+
 use super::helpers::{base_argv, compare_argv, fixture, temp_root, write_project};
 use crate::runner::OrcaRunner;
 
