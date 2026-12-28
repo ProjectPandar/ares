@@ -257,6 +257,9 @@ pub(super) fn apply_plate(
         manual_filament::check(&project, new_extruder_count)?;
     }
     after_volume_checks(&project);
+    if !validation.cli {
+        project.clamp_filament_selectors();
+    }
     let resolved = match preparation {
         Some((context, overrides)) => crate::project::effective_config::phases::resolve_bounded_project_config_with_preparation(&project, context, overrides)?,
         None => resolve_bounded_project_config(&project)?,
