@@ -15,6 +15,8 @@
 - `crates/ares-cli/src/direct_stl/arrange.rs`, `crates/ares-cli/src/direct_stl.rs`: suppress automatic single-AMF arrangement when the flag is set, unless `--arrange 1` forces it.
 - `crates/ares-core/src/project/export/geometry/load.rs`: `amf()` passes `ground = !use_inches` so the default export route does not arrange or ground an inch AMF.
 - `crates/ares-core/src/project/export/geometry/many.rs`: reject a non-first inch AMF in the merged export route and update `CliModel::Amf` matches.
+- `crates/ares-core/src/project/domain/profile_input.rs`, `profile_input/stl_settings.rs`, `profile_input/mapped_prime_tower.rs`: seed the BBL collection defaults when the run flag is set, pass the flag to the process `different_settings_to_system` column, and apply the single-filament prime-tower `enable_prime_tower` bookkeeping to slice profiles.
+- `crates/ares-core/src/project/export/project_settings.rs`, `crates/ares-core/src/project_slice/cli_stl.rs`: export and slice paths seed/read the same run flag so G-code headers and exported project settings carry `upward_compatible_machine` like Native.
 
 ## Included Behavior
 
