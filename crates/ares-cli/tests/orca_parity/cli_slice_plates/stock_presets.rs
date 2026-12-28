@@ -253,6 +253,30 @@ fn selected_plate_truncated_3mf_with_stock_presets_reports_model_load_failure() 
 }
 
 fn verify(case: Case<'_>) {
+    verify_with(case, &[], false);
+}
+
+#[test]
+fn selected_second_plain_plate_replaces_stale_report_for_slice_and_export_stl() {
+    for extra in [&[][..], &["--export-stl"][..]] {
+        verify_with(
+            Case {
+                input: PLAIN,
+                filename: "plain.3mf",
+                selection: "2",
+                stock: Some(X1C),
+                exit: 0,
+                return_code: 0,
+                plate_index: 2,
+                gcode: &[],
+            },
+            extra,
+            true,
+        );
+    }
+}
+
+fn verify_with(case: Case<'_>, extra: &[&str], stale: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -263,6 +287,9 @@ fn verify(case: Case<'_>) {
         .keep();
     let input_path = root.join(case.filename);
     fs::write(&input_path, case.input).unwrap();
+    if stale {
+        seed_stale(&root);
+    }
     let mut argv = vec![
         OsString::from("--slice"),
         OsString::from(case.selection),
@@ -283,6 +310,7 @@ fn verify(case: Case<'_>) {
             profiles.join(stock.filament).into_os_string(),
         ]);
     }
+    argv.extend(extra.iter().map(OsString::from));
     argv.push(input_path.into_os_string());
 
     let native = run(runner.bin(), &root, "native", &argv);
@@ -299,11 +327,14 @@ fn verify(case: Case<'_>) {
     assert_eq!(report["plate_index"], case.plate_index, "{root:?}");
     assert_eq!(
         inventory(&native_out),
-        expected_inventory(case.gcode),
+        expected_inventory(case.gcode, extra),
         "{root:?}"
     );
     let expected = outputs(&native_cwd, true, case.gcode);
 
+    if stale {
+        seed_stale(&root);
+    }
     let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
     assert_eq!(
         ares.status.code(),
@@ -317,22 +348,35 @@ fn verify(case: Case<'_>) {
     let actual_out = actual_cwd.join("out");
     assert_eq!(
         inventory(&actual_out),
-        expected_inventory(case.gcode),
+        expected_inventory(case.gcode, extra),
         "{root:?}"
     );
     let actual = outputs(&actual_cwd, true, case.gcode);
     compare(&expected, &actual, false, &root);
 }
 
+fn seed_stale(root: &Path) {
+    let out = root.join("cwd/out");
+    fs::create_dir_all(&out).unwrap();
+    fs::write(
+        out.join("result.json"),
+        "{\"prepare_time\": 0, \"export_time\": 0, \"stale\": true}\n",
+    )
+    .unwrap();
+}
+
 fn report(path: &Path) -> Value {
     serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
 }
 
-fn expected_inventory(gcode: &[&str]) -> Vec<String> {
+fn expected_inventory(gcode: &[&str], extra: &[&str]) -> Vec<String> {
     let mut names = gcode
         .iter()
         .map(|name| (*name).to_owned())
         .collect::<Vec<_>>();
+    if extra.contains(&"--export-stl") {
+        names.push("stl/".to_owned());
+    }
     names.push("result.json".to_owned());
     names.sort_unstable();
     names
