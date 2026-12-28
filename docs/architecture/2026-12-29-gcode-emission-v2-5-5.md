@@ -32,3 +32,15 @@ sliver-layer hunks in `GCode.cpp` stay with package C.
   filament start G-code and pressure advance. BBL initial selection and
   single-filament prints without a T command are unchanged.
 - Deferred: none.
+
+## `3eb2d3ca` — travel back from a lift at the lifted height, then descend
+
+- Upstream: `GCode.cpp:10491,10643-10680 (v2.5.5)` travel routing and
+  `GCodeWriter.cpp:1107-1142 (v2.5.5)` `travel_to_xyz`; exclusion routing
+  starts at the live writer height (`GCode.cpp:10494`).
+- Ares destination: `motion/exclusion.rs::route_travel`,
+  `motion/path/start_travel/approach/move_emit.rs` (descend after XY
+  when the lifted nozzle ends lower with a known position and an XY move).
+- Included: a lifted nozzle keeps its height over a detour and only
+  descends at the target; the Z move is timed from the target XY.
+- Deferred: none.
