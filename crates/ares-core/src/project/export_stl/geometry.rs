@@ -68,7 +68,7 @@ pub(super) fn plain_cli_model(input: &[u8], filename: &str) -> Result<crate::Cli
         mut project,
         bbl_family,
         ..
-    } = prepare_plain(input, filename)?;
+    } = prepare_plain(input, filename, None)?;
     if !bbl_family {
         project.ensure_import_objects_on_bed();
     }
@@ -172,7 +172,7 @@ fn plain(input: &[u8], filename: &str) -> Result<Vec<Mesh>, SliceError> {
         published,
         settings_parse_error,
         ..
-    } = prepare_plain(input, filename)?;
+    } = prepare_plain(input, filename, None)?;
     let ground = !bbl_family;
     project
         .objects()

@@ -1,71 +1,16 @@
-use std::{path::Path, sync::Arc};
+use std::path::Path;
 
-use ares_core::{
-    CliModel, ConfigOverrides, ImportedStl, LoadSettingsRequest, SliceError, SlicedPlate,
-};
+use ares_core::{CliModel, ConfigOverrides, LoadSettingsRequest, SliceError, SlicedPlate};
 
-use crate::{
-    args::DirectSliceArgs,
-    direct_stl::{clone_objects, repetitions, skip_objects},
-    failure::CliFailure,
-};
+use crate::failure::CliFailure;
 
 use super::{
     options::ExportSliceOptions,
     stl::{PlateGate, flush_fallbacks, stl_context, stl_slice_request},
 };
 
-pub(super) fn run_single_amf_sliced(
-    args: &mut DirectSliceArgs,
-    (bytes, filename): (&[u8], &str),
-    (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
-    (placement, orient, technology): (ares_core::Placement, bool, Result<(), CliFailure>),
-    (sliced_plate, completed, pipe, version_report): (
-        &mut SlicedPlate,
-        &mut Vec<(u32, SlicedPlate)>,
-        &crate::progress_pipe::ProgressPipe,
-        &Path,
-    ),
-) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
-    let resources = crate::installed_resources::resolve(None)?;
-    let catalog = crate::project_presets::sliced_export_catalog(&resources, None, None)?;
-    if let Some(message) = args.saved_transform.take_ground_error() {
-        return Err(crate::direct_stl::ground::parse_failure_logged(
-            message,
-            version_report,
-            &mut args.diagnostics,
-        ));
-    }
-    technology?;
-    repetitions::admit(args, version_report)?;
-    if args.uptodate {
-        args.diagnostics
-            .variant_misses(None, (presets.settings, presets.loaded_sources));
-    }
-    let model = if filename.to_ascii_lowercase().ends_with(".drc") {
-        match ares_core::CliModel::drc(bytes, filename) {
-            Ok(model) => model,
-            Err(error) => return Ok(Err(error)),
-        }
-    } else {
-        match ares_core::CliModel::amf(bytes, filename) {
-            Ok((model, _)) => model,
-            Err(error) => return Ok(Err(error)),
-        }
-    };
-    export_sliced_models(
-        (filename, vec![model], 1),
-        (presets, overrides),
-        (args, placement, orient),
-        (sliced_plate, completed, pipe, version_report),
-        (None, catalog.as_ref()),
-    )
-}
-
-pub(super) struct MixedInputs<'a> {
-    pub inputs: &'a [(Arc<Vec<u8>>, &'a str)],
-    pub admission: &'a mut crate::first_3mf::Admission,
-}
+mod run;
+pub(super) use run::{ModelRun, run_models};
 
 pub(super) struct SliceOutputs<'a> {
     pub sliced_plate: &'a mut SlicedPlate,
@@ -75,176 +20,73 @@ pub(super) struct SliceOutputs<'a> {
     pub version_report: &'a Path,
 }
 
-pub(super) fn run_mixed_sliced(
-    args: &mut DirectSliceArgs,
-    mixed: MixedInputs<'_>,
-    (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
-    (placement, orient, technology, first_saved_multi): (
-        ares_core::Placement,
-        bool,
-        Result<(), CliFailure>,
-        bool,
-    ),
-    outputs: SliceOutputs<'_>,
-) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
-    let MixedInputs { inputs, admission } = mixed;
+pub(super) enum ModelOutput {
+    Sliced(Vec<u8>),
+    Unselected,
+}
+
+pub(super) struct SliceRun<'a> {
+    pub filename: &'a str,
+    pub models: Vec<CliModel>,
+    pub presets: LoadSettingsRequest<'a>,
+    pub overrides: &'a ConfigOverrides,
+    pub placement: ares_core::Placement,
+    pub orient: bool,
+    pub system_catalog: Option<&'a ares_core::PresetCatalogHandle>,
+    pub outputs: SliceOutputs<'a>,
+    pub arrange: &'a crate::direct_stl::arrange::DirectArrangeArgs,
+    pub selection: Option<i32>,
+    pub enable_timelapse: bool,
+    pub transforms: &'a [ares_core::CliSavedProjectTransform],
+    pub ensure_on_bed: bool,
+    pub gate: PlateGate<'a>,
+    pub options: ExportSliceOptions<'a>,
+    pub diagnostics: &'a mut crate::diagnostics::DiagnosticLog,
+}
+
+fn attach_upward(failure: CliFailure, upward: Vec<String>) -> CliFailure {
+    if upward.is_empty() {
+        failure
+    } else {
+        failure.with_upward_report(upward)
+    }
+}
+
+pub(super) fn export_sliced_models(
+    run: SliceRun<'_>,
+) -> Result<Result<ModelOutput, SliceError>, CliFailure> {
+    let SliceRun {
+        filename,
+        models,
+        presets,
+        overrides,
+        placement,
+        orient,
+        system_catalog,
+        outputs,
+        arrange,
+        selection,
+        enable_timelapse,
+        transforms,
+        ensure_on_bed,
+        gate,
+        options: slice_options,
+        diagnostics,
+    } = run;
     let SliceOutputs {
         sliced_plate,
         completed,
         upward_report,
-        pipe,
-        version_report,
+        pipe: _,
+        version_report: _,
     } = outputs;
-    let resources = crate::installed_resources::resolve(None)?;
-    let catalog = crate::project_presets::sliced_export_catalog(&resources, None, None)?;
-    if let Some(message) = args.saved_transform.take_ground_error() {
-        return Err(crate::direct_stl::ground::parse_failure_logged(
-            message,
-            version_report,
-            &mut args.diagnostics,
-        ));
-    }
-    technology?;
-    repetitions::admit(args, version_report)?;
-    if args.uptodate {
-        args.diagnostics
-            .variant_misses(None, (presets.settings, presets.loaded_sources));
-    }
-    let ensure_on_bed = args.ensure_on_bed == Some(true);
-    let skip = skip_objects::matches_fresh_stl(&args.skip_objects);
-    let selection = args.selection.and_then(|plate| u32::try_from(plate).ok());
-    let system_catalog = if first_saved_multi {
-        let source = match admission.project() {
-            Some(project) => match project.upward_source() {
-                Ok(source) => source,
-                Err(error) => return Ok(Err(error)),
-            },
-            None => None,
-        };
-        Some(crate::project_presets::load_system_catalog(
-            &resources,
-            args.datadir.as_deref(),
-            source,
-        )?)
-    } else {
-        None
-    };
-    let mut cli_models = Vec::with_capacity(inputs.len());
-    for (index, (bytes, filename)) in inputs.iter().enumerate() {
-        let clones = clone_objects::count(
-            (&args.clone_objects, index),
-            &mut args.diagnostics,
-            version_report,
-        )?;
-        let slot = args
-            .load_filament_ids
-            .get(index)
-            .copied()
-            .filter(|&id| id > 0);
-        let lower = filename.to_ascii_lowercase();
-        let model = if lower.ends_with(".stl") {
-            let mut stl = match ImportedStl::read(bytes, filename) {
-                Ok(stl) => stl,
-                Err(error) => return Ok(Err(SliceError::ModelRead(Box::new(error)))),
-            };
-            if args.repair == Some(true)
-                && let Err(error) = stl.repair_volume()
-            {
-                return Ok(Err(error));
-            }
-            let offset = stl.source_offset();
-            CliModel::Stl(Box::new(
-                stl.with_cli_source_offset(offset)
-                    .with_cli_ensure_on_bed(ensure_on_bed)
-                    .with_cli_skip_fresh_stl(skip)
-                    .with_cli_filament_slot(slot)
-                    .with_cli_clone_count(clones),
-            ))
-        } else if lower.ends_with(".obj") {
-            match CliModel::obj(bytes, filename) {
-                Ok(model) => model.with_cli_objects(slot, clones),
-                Err(error) => return Ok(Err(error)),
-            }
-        } else if lower.ends_with(".amf") {
-            match CliModel::amf(bytes, filename) {
-                Ok((model, _)) => model.with_cli_objects(slot, clones),
-                Err(error) => return Ok(Err(error)),
-            }
-        } else if lower.ends_with(".drc") {
-            match CliModel::drc(bytes, filename) {
-                Ok(model) => model.with_cli_objects(slot, clones),
-                Err(error) => return Ok(Err(error)),
-            }
-        } else {
-            match CliModel::plain_3mf_selected(bytes, filename, index == 0, selection) {
-                Ok(model) => model.with_cli_objects(slot, clones),
-                Err(error) => return Ok(Err(error)),
-            }
-        };
-        cli_models.push(model);
-    }
-    let result = export_sliced_models(
-        (inputs[0].1, cli_models, inputs.len()),
-        (presets, overrides),
-        (args, placement, orient),
-        (sliced_plate, completed, pipe, version_report),
-        (system_catalog.as_ref(), catalog.as_ref()),
-    )?;
-    if upward_report.is_empty() && !sliced_plate.upward_machines.is_empty() {
-        upward_report.clone_from(&sliced_plate.upward_machines);
-    }
-    Ok(result)
-}
-
-pub(super) fn export_sliced_models(
-    (filename, models, input_count): (&str, Vec<CliModel>, usize),
-    (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
-    (args, placement, orient): (&mut DirectSliceArgs, ares_core::Placement, bool),
-    (sliced_plate, completed, pipe, version_report): (
-        &mut SlicedPlate,
-        &mut Vec<(u32, SlicedPlate)>,
-        &crate::progress_pipe::ProgressPipe,
-        &Path,
-    ),
-    (system_catalog, catalog): (
-        Option<&ares_core::PresetCatalogHandle>,
-        Option<&ares_core::PresetCatalogHandle>,
-    ),
-) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
-    let metadata = args.model_metadata();
-    let export_slicedata = args.slice_export_slicedata().map(Path::to_path_buf);
-    let load_slicedata = args.slice_load_slicedata().map(Path::to_path_buf);
-    let tab_slicedata = args.diagnostics.debug_level() >= 4;
-    let strict = args.strict_enabled();
-    let no_check = args.slice_no_check();
-    let allow_mix_temp = args.allow_mix_temp;
-    let min_save = args.min_save;
-    let gate = PlateGate {
-        directory: args.outputdir.as_deref(),
-        report: version_report,
-        no_check,
-        strict,
-        allow_mix_temp,
-    };
-    let slice_options = ExportSliceOptions {
-        actions: &args.project_actions,
-        report: version_report,
-        export_slicedata: export_slicedata.as_deref(),
-        load_slicedata: load_slicedata.as_deref(),
-        tab_slicedata,
-        export_statistics: args.export_statistics,
-        min_save,
-        catalog,
-        model_metadata: &metadata,
-        pipe,
-    };
     let custom_gcodes = crate::custom_gcodes::read(
         slice_options.actions.load_custom_gcodes.as_deref(),
         slice_options.report,
         slice_options.actions.skip_modified_gcodes,
     )?;
     crate::downward::reject_stl_targets(slice_options.actions, slice_options.report)?;
-    let log = std::cell::RefCell::new(&mut args.diagnostics);
+    let log = std::cell::RefCell::new(diagnostics);
     let fallbacks = std::cell::RefCell::new(Vec::new());
     let log_slicedata = |event| fallbacks.borrow_mut().push(event);
     let mut log_warning = |warning: &ares_core::ValidationWarning| {
@@ -253,10 +95,10 @@ pub(super) fn export_sliced_models(
     };
     let mut progress = slice_options.pipe.begin_slice();
     let context = crate::progress_pipe::with_callback(
-        stl_context(&args.arrange, slice_options, &gate, custom_gcodes)
-            .with_enable_timelapse(args.enable_timelapse)
-            .with_cli_saved_transforms(args.saved_transform.ordered())
-            .with_cli_ensure_on_bed(args.ensure_on_bed == Some(true))
+        stl_context(arrange, slice_options, &gate, custom_gcodes)
+            .with_enable_timelapse(enable_timelapse)
+            .with_cli_saved_transforms(transforms)
+            .with_cli_ensure_on_bed(ensure_on_bed)
             .with_cli_slicedata_fallback(&log_slicedata)
             .with_validation_warning(&mut log_warning)
             .with_orientation_diagnostic(&crate::orientation::print),
@@ -271,15 +113,22 @@ pub(super) fn export_sliced_models(
             &mut SlicedPlate::default(),
             overrides,
         ),
-        (system_catalog, args.selection.unwrap_or(0) as u32),
+        (system_catalog, selection.unwrap_or(0) as u32),
         context,
         (false, true),
     );
     let fail = |failure: ares_core::StlPlateFailure,
                 completed: &mut Vec<(u32, SlicedPlate)>,
-                log: &mut crate::diagnostics::DiagnosticLog| {
+                log: &mut crate::diagnostics::DiagnosticLog,
+                upward_report: &mut Vec<String>|
+     -> Result<SliceError, CliFailure> {
         let report = failure.report.map(|report| *report).unwrap_or_default();
+        if upward_report.is_empty() && !report.upward_machines.is_empty() {
+            upward_report.clone_from(&report.upward_machines);
+        }
+        let upward = report.upward_machines.clone();
         gate.fail(*failure.error, (failure.plate, report, completed), log)
+            .map_err(|failure| attach_upward(failure, upward))
     };
     let sliced = match sliced {
         Ok(sliced) => sliced,
@@ -288,7 +137,8 @@ pub(super) fn export_sliced_models(
                 std::mem::take(&mut *fallbacks.borrow_mut()),
                 *log.borrow_mut(),
             );
-            return Ok(Err(fail(failure, completed, *log.borrow_mut())?));
+            let error = fail(failure, completed, *log.borrow_mut(), upward_report)?;
+            return Ok(Err(error));
         }
     };
     let mut plates = Vec::new();
@@ -299,18 +149,38 @@ pub(super) fn export_sliced_models(
         );
         let plate = match plate {
             Ok(plate) => plate,
-            Err(failure) => return Ok(Err(fail(failure, completed, *log.borrow_mut())?)),
+            Err(failure) => {
+                let error = fail(failure, completed, *log.borrow_mut(), upward_report)?;
+                return Ok(Err(error));
+            }
         };
         if let Err(error) = super::archive::publish_plate(
             (gate.directory, None, *log.borrow_mut()),
             (plate.id, &plate.processed.gcode, &plate.report),
             (gate.no_check, gate.strict),
         ) {
-            return Ok(Err(gate.fail(
-                error,
-                (plate.id, plate.report, completed),
-                *log.borrow_mut(),
-            )?));
+            if upward_report.is_empty() && !plate.report.upward_machines.is_empty() {
+                upward_report.clone_from(&plate.report.upward_machines);
+            }
+            let upward = plate.report.upward_machines.clone();
+            let error = gate
+                .fail(
+                    error,
+                    (plate.id, plate.report, completed),
+                    *log.borrow_mut(),
+                )
+                .map_err(|failure| attach_upward(failure, upward))?;
+            return Ok(Err(error));
+        }
+        if slice_options.export_statistics
+            && let Some(dir) = gate.directory.filter(|path| !path.as_os_str().is_empty())
+        {
+            crate::statistics::write_sidecar(
+                &dir.join(format!("plate_{}.gcode", plate.id)),
+                &plate.processed.result,
+                plate.id,
+                &plate.report,
+            )?;
         }
         crate::slice_cache::export(
             slice_options.export_slicedata,
@@ -327,16 +197,23 @@ pub(super) fn export_sliced_models(
         std::mem::take(&mut *fallbacks.borrow_mut()),
         *log.borrow_mut(),
     );
+    if plates.is_empty() {
+        return Ok(Ok(ModelOutput::Unselected));
+    }
     if let Some(plate) = plates.first() {
         *sliced_plate = plate.report.clone();
     }
+    if upward_report.is_empty() && !sliced_plate.upward_machines.is_empty() {
+        upward_report.clone_from(&sliced_plate.upward_machines);
+    }
     Ok(ares_core::export_arranged_sliced_3mf(
-        (plates, input_count),
+        plates,
         slice_options.catalog,
         slice_options.model_metadata,
         (
             slice_options.min_save,
             placement == ares_core::Placement::Arrange,
         ),
-    ))
+    )
+    .map(ModelOutput::Sliced))
 }

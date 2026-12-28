@@ -43,7 +43,7 @@ pub(crate) fn load_with_presets(
         return drc(input, filename, options, presets, overrides);
     }
     if !filename.to_ascii_lowercase().ends_with(".3mf") {
-        return Err(deferred("expected an STL, OBJ, AMF, DRC, or plain 3MF"));
+        return Err(super::unsupported_cli_format());
     }
     plain(input, filename, options, presets, overrides)
 }
@@ -138,8 +138,11 @@ pub(crate) struct PreparedPlain {
     pub(crate) settings_parse_error: Option<String>,
     pub(crate) has_model_settings: bool,
 }
-
-pub(crate) fn prepare_plain(input: &[u8], filename: &str) -> Result<PreparedPlain, SliceError> {
+pub(crate) fn prepare_plain(
+    input: &[u8],
+    filename: &str,
+    plate: Option<u32>,
+) -> Result<PreparedPlain, SliceError> {
     let mut archive =
         ProjectArchive::open(input, ArchiveLimits::PROJECT).map_err(SliceError::model_read)?;
     let has_model_settings = archive
@@ -239,11 +242,16 @@ pub(crate) fn prepare_plain(input: &[u8], filename: &str) -> Result<PreparedPlai
     // loader (the saved route's loader), which centres in double
     // (`Model.cpp:2793-2808`) and folds the volume offset into the
     // instance (`bbs_3mf.cpp:2337-2358`).
-    let (project, _) = crate::project::load_project_with_preparation(
+    let (mut project, _) = crate::project::load_project_with_preparation(
         input,
         &crate::ConfigOverrides::default(),
         filename,
     )?;
+    if project.has_plate_records
+        && let Some(plate) = plate.filter(|&plate| plate > 0)
+    {
+        project.prepare_import_scope(Some(plate));
+    }
     let settings_parse_error = project
         .documents()
         .project_settings_raw
@@ -347,7 +355,7 @@ fn plain(
         published,
         embedded,
         ..
-    } = prepare_plain(input, filename)?;
+    } = prepare_plain(input, filename, options.plate)?;
     finish_plain_load(FinishPlainLoad {
         project,
         filename,

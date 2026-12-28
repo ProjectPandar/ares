@@ -15,6 +15,7 @@ pub(super) struct ExportErrorContext<'a> {
     pub(super) stl_selected: bool,
     pub(super) saved_zero: bool,
     pub(super) plain_sliced: bool,
+    pub(super) multi_sliced: bool,
     pub(super) unsliced_export: bool,
     pub(super) upward_report: Vec<String>,
     pub(super) downward_report: Vec<String>,
@@ -22,6 +23,11 @@ pub(super) struct ExportErrorContext<'a> {
 
 pub(super) fn map_export_error(err: SliceError, mut ctx: ExportErrorContext<'_>) -> CliFailure {
     crate::preset_sources::log_preset_option_failure(&err, Some(&mut ctx.args.diagnostics));
+    let selected_plate = ctx
+        .args
+        .selection
+        .filter(|&plate| plate > 0)
+        .map_or(1, |plate| plate as u32);
     let slice_failure = |error, output: &Path, _plate_index: u32| {
         crate::failure::slice_error_to_failure(
             error,
@@ -30,16 +36,19 @@ pub(super) fn map_export_error(err: SliceError, mut ctx: ExportErrorContext<'_>)
             _plate_index,
         )
     };
-    match err {
+    let failure = match err {
         SliceError::EmptyVolumeAfterUnrotatedArrange { .. }
         | SliceError::EmptyVolumeBeforeApply
         | SliceError::NoSuitableObjects(_)
         | SliceError::EmptySelectedPlate
             if ctx.sliced
-                && ((ctx.stl && !ctx.stl_selected) || ctx.plain_sliced || ctx.saved_zero) =>
+                && ((ctx.stl && !ctx.stl_selected)
+                    || ctx.plain_sliced
+                    || ctx.saved_zero
+                    || ctx.multi_sliced) =>
         {
             // OrcaSlicer.cpp:6572,7050 records the active plate (`index + 1`).
-            slice_failure(err, ctx.output, 1)
+            slice_failure(err, ctx.output, selected_plate)
         }
         SliceError::MissingProjectPlate(_) | SliceError::InvalidPlateSelection { .. } => {
             slice_failure(err, ctx.output, 0)
@@ -50,7 +59,7 @@ pub(super) fn map_export_error(err: SliceError, mut ctx: ExportErrorContext<'_>)
             err,
             ctx.output,
             #[cfg(target_os = "linux")]
-            1,
+            selected_plate,
         ),
         SliceError::InvalidValuesInProject(_) if ctx.unsliced_export => {
             slice_failure(err, ctx.version_report, 0)
@@ -59,7 +68,9 @@ pub(super) fn map_export_error(err: SliceError, mut ctx: ExportErrorContext<'_>)
             .with_upward_report(std::mem::take(&mut ctx.upward_report))
             .with_downward_report(std::mem::take(&mut ctx.downward_report)),
         SliceError::NoPrintableObjectsAfterSkip { .. } => slice_failure(err, ctx.output, 1),
-        SliceError::PartlyOutside(_) => slice_failure(err, ctx.output, u32::from(ctx.sliced)),
+        SliceError::PartlyOutside(_) => {
+            slice_failure(err, ctx.output, if ctx.sliced { selected_plate } else { 0 })
+        }
         SliceError::InvalidScaleRatio(_) => {
             ctx.args
                 .diagnostics
@@ -92,5 +103,15 @@ pub(super) fn map_export_error(err: SliceError, mut ctx: ExportErrorContext<'_>)
             Some(&mut ctx.args.diagnostics),
         ),
         other => model::import_error(other, &ctx.args.inputs, ctx.output, ctx.version_report),
+    };
+    let failure = if ctx.upward_report.is_empty() {
+        failure
+    } else {
+        failure.with_upward_report(std::mem::take(&mut ctx.upward_report))
+    };
+    if ctx.downward_report.is_empty() {
+        failure
+    } else {
+        failure.with_downward_report(std::mem::take(&mut ctx.downward_report))
     }
 }

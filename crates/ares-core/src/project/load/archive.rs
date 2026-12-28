@@ -44,27 +44,9 @@ pub(in crate::project) fn read_cli_geometry(
         })?
         .model;
     if model.has_plate_records
-        && let Some(metadata) = selection
-            .filter(|&plate| plate > 0)
-            .filter(|&plate| plate as usize <= model.plates().len())
-            .and_then(|plate| {
-                model
-                    .plates()
-                    .iter()
-                    .find(|metadata| metadata.id() == plate)
-            })
+        && let Some(plate) = selection.filter(|&plate| plate > 0)
     {
-        let on_plate: BTreeSet<u32> = metadata
-            .instances()
-            .iter()
-            .map(|instance| instance[0])
-            .collect();
-        for index in (0..model.objects().len()).rev() {
-            let object = &model.objects()[index];
-            if !on_plate.contains(&object.id()) || object.volumes().is_empty() {
-                model.delete_object(index);
-            }
-        }
+        model.prepare_import_scope(Some(plate));
     }
     if model.objects().is_empty() {
         return Err(SliceError::EmptySelectedPlate);
