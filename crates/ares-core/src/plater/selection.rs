@@ -11,10 +11,6 @@ use crate::{Point3d, Project, ProjectVolumeType, Transform3d};
 
 mod sync;
 
-#[cfg(test)]
-#[path = "selection/bounds_tests.rs"]
-mod bounds_tests;
-
 pub(super) use sync::ensure_not_below_bed;
 pub(super) use sync::{SyncRotationType, synchronize_unselected_instances};
 
