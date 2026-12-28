@@ -9,3 +9,6 @@ mod info_nan;
 
 #[path = "cli_model_file_formats/amf_constellation.rs"]
 mod amf_constellation;
+
+#[path = "cli_model_file_formats/amf_inch.rs"]
+mod amf_inch;
