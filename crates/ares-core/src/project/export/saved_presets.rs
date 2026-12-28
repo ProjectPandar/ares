@@ -269,7 +269,11 @@ impl<'a> CliUnsliced3mf<'a> {
         } else {
             geometry::load_with_presets(self.input, self.filename, options, &presets, overrides)?
         };
-        let (objects, project_presets) = (loaded.objects, loaded.project_presets);
+        let (objects, project_presets, writer_members) = (
+            loaded.objects,
+            loaded.project_presets,
+            loaded.writer_members,
+        );
         let (embedded, bbl_family, mut loaded_metadata) = match loaded.embedded {
             Some(embedded) => (embedded.settings, embedded.bbl_family, embedded.metadata),
             None => (None, false, BTreeMap::new()),
@@ -297,12 +301,12 @@ impl<'a> CliUnsliced3mf<'a> {
                 saved_plates,
                 None,
                 Vec::new(),
-                Vec::new(),
+                writer_members.stored_members,
                 loaded.mesh_resources,
                 None,
-                None,
+                writer_members.custom_gcodes,
                 project_presets,
-                None,
+                writer_members.cut_information,
             ),
             (None, self.min_save),
         )
