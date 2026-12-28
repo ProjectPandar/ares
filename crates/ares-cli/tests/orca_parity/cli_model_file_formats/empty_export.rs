@@ -97,3 +97,19 @@ fn empty_amf_export_stl_matches_native_success() {
     );
     assert_cli_equal("nomesh-stl", &invocation);
 }
+
+#[test]
+fn empty_amf_assemble_slice_matches_native_plate_gate() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let invocation = invoke_ender3(
+        &runner,
+        "nomesh-assemble",
+        &[("mesh.amf", NOMESH)],
+        &["mesh.amf"],
+        &["--assemble", "--slice", "1"],
+    );
+    assert_eq!(invocation.native.status.code(), Some(206));
+    assert_cli_equal("nomesh-assemble", &invocation);
+}
