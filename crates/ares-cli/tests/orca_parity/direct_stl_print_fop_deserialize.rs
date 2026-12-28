@@ -120,15 +120,18 @@ fn singleton_perimeter_nil() {
 }
 
 #[test]
-fn empty_perimeter_vector_is_rejected() {
-    rejects_ub(&["--small-perimeter-speed", ""], "small-perimeter-speed");
+fn empty_perimeter_vector_matches_native() {
+    compare_perimeter(&["--small-perimeter-speed", "", "--slice", "0"], None);
 }
 
 #[test]
-fn empty_travel_vector_is_rejected() {
-    rejects_ub(
-        &["--initial-layer-travel-speed", ""],
-        "initial-layer-travel-speed",
+fn empty_travel_vector_matches_native() {
+    compare_footer(
+        &["--initial-layer-travel-speed", "", "--slice", "0"],
+        "initial_layer_travel_speed",
+        None,
+        "initial_layer_travel_speed;;;",
+        &[],
     );
 }
 
