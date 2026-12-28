@@ -69,7 +69,8 @@ pub(super) fn emit(
     };
     *count += 1;
     *last_z = physical_z;
-    if let Some(object_layer) = input.layer {
+    state.use_external_mp = true;
+    let emitted = if let Some(object_layer) = input.layer {
         let geometry = input
             .builder
             .geometry(input.object, object_layer, input.spacing);
@@ -78,7 +79,7 @@ pub(super) fn emit(
             (group, layer),
             geometry.view(input.timelapse_context, input.object, object_layer, false),
             state,
-        )?;
+        )
     } else if let Some(support_index) = input.support_layer {
         // `GCode.cpp:5329-5335` also invokes generate_object_skirt_group for
         // support-only entries; `:4398`/`:4311-4318` own first_layer and
@@ -101,7 +102,14 @@ pub(super) fn emit(
             (group, layer),
             geometry.view_raft(input.timelapse_context),
             state,
-        )?;
+        )
+    } else {
+        Ok(())
+    };
+    state.use_external_mp = false;
+    emitted?;
+    if first_layer {
+        state.avoid_crossing_disabled_once = true;
     }
     Ok(())
 }
