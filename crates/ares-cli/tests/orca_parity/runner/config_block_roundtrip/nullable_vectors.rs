@@ -4,6 +4,14 @@ mod auto_brim_volume_groups;
 mod bridge_fan_requests;
 #[path = "nullable_vectors/defaults_nil.rs"]
 mod defaults_nil;
+#[path = "nullable_vectors/filament_group_by_object_check.rs"]
+mod filament_group_by_object_check;
+#[path = "nullable_vectors/filament_group_cli_matrix.rs"]
+mod filament_group_cli_matrix;
+#[path = "nullable_vectors/filament_group_dynamic_export.rs"]
+mod filament_group_dynamic_export;
+#[path = "nullable_vectors/filament_group_empty_ams.rs"]
+mod filament_group_empty_ams;
 #[path = "nullable_vectors/filament_group_flush.rs"]
 mod filament_group_flush;
 #[path = "nullable_vectors/filament_group_flush_context.rs"]
