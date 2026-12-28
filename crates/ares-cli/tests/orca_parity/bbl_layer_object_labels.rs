@@ -1,3 +1,5 @@
+#![cfg(target_os = "linux")]
+
 //! GCode.cpp:2585-2601,5139-5203: global inventory and live layer skip sets.
 
 use std::{
