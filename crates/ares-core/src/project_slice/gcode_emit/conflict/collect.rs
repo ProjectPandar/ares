@@ -63,7 +63,7 @@ fn ordered(output: &mut Layer, layer: &OrderedExtrusionLayer) {
                     fill(output, path);
                 }
             }
-            IslandPrintEntity::Thin(path) => gap(output, path),
+            IslandPrintEntity::Thin { simplified, .. } => gap(output, simplified),
         }
     }
 }
