@@ -126,6 +126,38 @@ fn amf_inch_after_first_input_matches_native_file_list_order() {
     }
 }
 
+#[test]
+fn amf_inch_export_stl_keeps_file_placement() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let inch = include_bytes!("../fixtures/inch.amf");
+    let inch2 = include_bytes!("../fixtures/inch2.amf");
+    let zipped = zip_amf(std::str::from_utf8(inch).unwrap());
+    for (format, bytes) in [
+        ("plain", inch.as_slice()),
+        ("two", inch2.as_slice()),
+        ("zip", zipped.as_slice()),
+    ] {
+        for (route, arguments) in [
+            ("export-stl", &["--export-stl"][..]),
+            ("export-stls", &["--export-stls", "out/stls"][..]),
+        ] {
+            let case = format!("stl-{format}-{route}");
+            let root = new_root(&case);
+            let mut argv = vec!["--outputdir", "out"];
+            argv.extend_from_slice(arguments);
+            let invocation = invoke(&runner, &root, &[("inch.amf", bytes)], &argv, &["inch.amf"]);
+            assert!(
+                invocation.native.status.success(),
+                "{case}: {}",
+                String::from_utf8_lossy(&invocation.native.stderr)
+            );
+            assert_cli_equal(&case, &invocation);
+        }
+    }
+}
+
 fn zip_amf(xml: &str) -> Vec<u8> {
     let mut cursor = Cursor::new(Vec::new());
     {
