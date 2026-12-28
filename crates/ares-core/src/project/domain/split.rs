@@ -116,7 +116,7 @@ impl Project {
         }
         let components: Vec<Component> = split_mesh(&source_volume.mesh)?
             .into_iter()
-            .filter(|component| component.mesh.convex_hull_vertices().is_some())
+            .filter(|component| component.mesh.convex_hull_3d().is_some())
             .collect();
         if components.is_empty() {
             return Ok(());

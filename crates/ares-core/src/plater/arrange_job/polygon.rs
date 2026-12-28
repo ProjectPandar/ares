@@ -147,12 +147,13 @@ pub(in crate::plater) fn convex_hull_2d(object: &ProjectObject, instance: Transf
             let p = linear.transform_point(vertex);
             Point::new(scaled(p.x), scaled(p.y))
         };
-        let Some(hull) = volume.mesh().convex_hull_vertices() else {
+        let Some(hull) = volume.mesh().convex_hull_3d() else {
             continue;
         };
         let projected: Vec<_> = hull
+            .vertices
             .iter()
-            .map(|[x, y, z]| project(Point3d::new(f64::from(*x), f64::from(*y), f64::from(*z))))
+            .map(|&[x, y, z]| project(Point3d::new(f64::from(x), f64::from(y), f64::from(z))))
             .collect();
         let offset = matrix.as_matrix();
         let shift = Point::new(scaled(offset[0][3]), scaled(offset[1][3]));

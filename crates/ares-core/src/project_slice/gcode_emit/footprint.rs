@@ -1,7 +1,7 @@
 //! Per-instance object geometry for Klipper/Marlin object exclusion and
 //! first-layer/timelapse bounds helpers.
 
-use crate::geometry::{CoordinateScale, Point, Polygon, convex_hull, convex_hull_3d};
+use crate::geometry::{CoordinateScale, Point, Polygon, convex_hull};
 use crate::project_slice::gcode_emit::{format_processor_float, tags::Tags};
 use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 use crate::{Point3d, ProjectInstance, ProjectObject, ProjectVolumeType};
@@ -190,13 +190,10 @@ fn model_part_volume_hulls(object: &ProjectObject) -> Vec<Vec<[f32; 3]>> {
         .iter()
         .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
         .map(|volume| {
-            let source: Vec<_> = volume
+            volume
                 .mesh()
-                .vertices()
-                .iter()
-                .map(|vertex| [vertex.x as f32, vertex.y as f32, vertex.z as f32])
-                .collect();
-            convex_hull_3d(&source).map_or_else(Vec::new, |hull| hull.vertices)
+                .convex_hull_3d()
+                .map_or_else(Vec::new, |hull| hull.vertices.clone())
         })
         .collect()
 }
