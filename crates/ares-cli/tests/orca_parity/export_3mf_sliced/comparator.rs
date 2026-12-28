@@ -142,7 +142,7 @@ pub(crate) fn read_members(path: &Path) -> Vec<Member> {
     }
     let mut zip = ZipArchive::new(Cursor::new(archive)).unwrap();
     assert_eq!(zip.len(), raw.len());
-    let members = (0..zip.len())
+    (0..zip.len())
         .map(|index| {
             let mut file = zip.by_index(index).unwrap();
             assert_eq!(file.name(), archived_names[index].as_str());
@@ -160,8 +160,7 @@ pub(crate) fn read_members(path: &Path) -> Vec<Member> {
                 bytes,
             }
         })
-        .collect();
-    members
+        .collect()
 }
 
 fn is_plate_gcode(name: &str) -> bool {
