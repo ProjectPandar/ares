@@ -6,7 +6,7 @@ use crate::{
 
 use super::{
     belt::{BeltRotation, BeltSlice},
-    bounds, capabilities, extruders, layers, parameters, profile,
+    bounds, extruders, layers, parameters, profile,
 };
 
 pub(super) fn plan_project(
@@ -20,7 +20,6 @@ pub(super) fn plan_project(
         &[f64],
     ),
 ) -> Result<Vec<layers::PlannedPrintObject>, SliceError> {
-    capabilities::validate(project.objects(), &resolved.objects)?;
     let object_extruders = extruders::collect_object_filaments(
         project.objects(),
         &resolved.objects,

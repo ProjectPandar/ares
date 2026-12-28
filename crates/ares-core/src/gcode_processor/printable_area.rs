@@ -16,8 +16,10 @@ pub(crate) use tracker::PrintableAreaTracker;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct PrintableAreaCheck {
-    pub(crate) error_code: u8,
+    pub(crate) error_code: u16,
     pub(crate) limit_filament_maps: Vec<u64>,
+    pub(crate) print_area_error_infos: BTreeMap<i32, Vec<[i32; 2]>>,
+    pub(crate) print_height_error_infos: BTreeMap<i32, Vec<[i32; 2]>>,
 }
 
 pub(crate) enum PrintableAreaOutcome {
@@ -102,8 +104,10 @@ fn evaluate_groups(
     };
     let filament_map = &settings.project.gcode.filament_map.0;
     let mut limit_filament_maps = vec![0u64; filament_map.len()];
-    let mut error_code = 0u8;
-    for ((_, filament), group) in groups {
+    let mut error_code = 0u16;
+    let mut print_area_error_infos = BTreeMap::new();
+    let mut print_height_error_infos = BTreeMap::new();
+    for ((object, filament), group) in groups {
         let Some(extruder) = filament_map
             .get(*filament)
             .and_then(|id| id.0.checked_sub(1))
@@ -111,14 +115,21 @@ fn evaluate_groups(
         else {
             continue;
         };
+        let area_info = |map: &mut BTreeMap<i32, Vec<[i32; 2]>>| {
+            map.entry(extruder as i32)
+                .or_default()
+                .push([*filament as i32, *object]);
+        };
         let path_bbox = BoundingBox::new(group.min, group.max);
         if let Some(plate_bbox) = plate_bbox
             && !contains(plate_bbox, path_bbox)
         {
             error_code |= 1 << 2;
+            area_info(&mut print_area_error_infos);
         }
         if !printer.belt_printer.0 && f64::from(group.max_print_z) > printer.printable_height.0 {
             error_code |= 1 << 3;
+            area_info(&mut print_height_error_infos);
         }
         let Some(unprintable) = &unprintable else {
             continue;
@@ -129,12 +140,14 @@ fn evaluate_groups(
             && unprintable_mask & (1u64 << extruder) != 0
         {
             error_code |= 1;
+            area_info(&mut print_area_error_infos);
         }
         if !printer.belt_printer.0
             && let Some(Nullable::Value(height)) = printer.extruder_printable_height.0.get(extruder)
             && f64::from(group.max_print_z) > height.0
         {
             error_code |= 1 << 1;
+            area_info(&mut print_height_error_infos);
             if extruder < 64
                 && let Some(limit) = limit_filament_maps.get_mut(*filament)
             {
@@ -148,6 +161,8 @@ fn evaluate_groups(
     Ok(PrintableAreaCheck {
         error_code,
         limit_filament_maps,
+        print_area_error_infos,
+        print_height_error_infos,
     })
 }
 

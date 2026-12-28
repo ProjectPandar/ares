@@ -90,13 +90,12 @@ pub(super) fn load_external_filaments(
                 let mut values = values.clone();
                 let fallback = first_variant_value(&values)?;
                 values.resize(extruder_variant_count, fallback);
-                let start = variant_indices[filament].min(values.len());
+                let start = variant_indices[filament];
                 let end = variant_indices
                     .get(filament + 1)
                     .copied()
-                    .unwrap_or(extruder_variant_count)
-                    .min(values.len());
-                RawConfigValue::List(values[start..end].to_vec())
+                    .unwrap_or(extruder_variant_count);
+                RawConfigValue::List(variant_range(&values, start, end)?)
             } else {
                 // ConfigOptionVector::get_at (Config.hpp:676-680).
                 values
@@ -175,7 +174,7 @@ pub(super) fn load_external_filaments(
         } else {
             collection::LoadAndSelect::OnlyIfModified
         };
-        let state = collection.select(collection::SelectionArgs {
+        let state = collection.select_without_records(collection::SelectionArgs {
             config,
             filename,
             project_version: version,
@@ -183,6 +182,10 @@ pub(super) fn load_external_filaments(
             select,
         })?;
         states.push(state);
+    }
+    let shared = std::sync::Arc::clone(&collection.records);
+    for state in &mut states {
+        state.records = std::sync::Arc::clone(&shared);
     }
     states.reverse();
     Ok(states)
@@ -242,4 +245,18 @@ pub(in crate::profiles) fn filament_name_conversion(
         },
         _ => None,
     }
+}
+
+fn variant_range(
+    values: &[RawConfigValue],
+    start: usize,
+    end: usize,
+) -> Result<Vec<RawConfigValue>, SliceError> {
+    if start > end {
+        return Err(SliceError::InvalidInput(
+            "invalid configuration file: filament_self_index does not order filament_extruder_variant entries"
+                .to_owned(),
+        ));
+    }
+    Ok(values[start..end].to_vec())
 }

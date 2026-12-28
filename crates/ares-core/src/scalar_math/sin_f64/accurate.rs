@@ -121,17 +121,44 @@ pub(super) fn sin_small_accurate(x: f64) -> f64 {
     h + (l + t)
 }
 
+/// Accurate path for `|x| < 2^-16`.
+#[cold]
+#[inline(never)]
+pub(super) fn cos_small_accurate(x: f64) -> f64 {
+    let x2 = x * x;
+    let (h, l) = fast_two_sum(1.0, -0.5 * x2);
+    h + (l + x2 * x2 / 24.0)
+}
+
+/// Accurate path for `|x| >= 2^-16`.
+#[cold]
+#[inline(never)]
+pub(super) fn cos_large_accurate(x: f64) -> f64 {
+    sin_large_accurate_offset(x.abs(), 2048, false)
+}
+
 /// Accurate path for `|x| >= 2^-16`.
 #[cold]
 #[inline(never)]
 pub(super) fn sin_large_accurate(x: f64) -> f64 {
+    sin_large_accurate_offset(x, 0, true)
+}
+
+#[cold]
+#[inline(never)]
+fn sin_large_accurate_offset(x: f64, offset: u64, use_sign: bool) -> f64 {
     let (k, r, neg) = reduce_large_acc(x);
+    let k = (k + offset) & 0x1fff;
     let r = r << 3;
     let u2 = mh_uu(r, r);
     let u4 = mh_uu(u2, u2);
     let u2h = u2 >> 64;
 
-    let mut sbit = usize::from(x.is_sign_negative()) ^ (((k >> 12) & 1) as usize);
+    let mut sbit = (if use_sign {
+        usize::from(x.is_sign_negative())
+    } else {
+        0
+    }) ^ (((k >> 12) & 1) as usize);
     let i1 = ((k >> 6) & 0x3f) as usize;
     let i2 = (k & 0x3f) as usize;
 

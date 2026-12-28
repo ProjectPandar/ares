@@ -156,25 +156,42 @@ pub(super) fn height(
     scale: CoordinateScale,
 ) -> f64 {
     let transform = transform.without_translation();
-    let (min, max) = object
+    let mut bounds = (f64::INFINITY, f64::NEG_INFINITY);
+    let mut include = |z: f64| {
+        bounds.0 = bounds.0.min(z);
+        bounds.1 = bounds.1.max(z);
+    };
+    for volume in object
         .volumes()
         .iter()
         .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
-        .flat_map(|volume| {
-            let matrix = transform.then(volume.transform());
-            volume.mesh().vertices().iter().map(move |vertex| {
-                matrix
-                    .transform_point(Point3d::new(
-                        f64::from(vertex.x as f32),
-                        f64::from(vertex.y as f32),
-                        f64::from(vertex.z as f32),
-                    ))
-                    .z
-            })
-        })
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(min, max), z| {
-            (min.min(z), max.max(z))
-        });
+    {
+        let matrix = transform.then(volume.transform());
+        if let Some(hull) = volume.mesh().convex_hull_3d() {
+            // `ModelVolume::get_convex_hull` is the cached hull transformed by the instance
+            // and volume matrices; transform only its vertices instead of the full mesh.
+            for &[x, y, z] in &hull.vertices {
+                include(
+                    matrix
+                        .transform_point(Point3d::new(f64::from(x), f64::from(y), f64::from(z)))
+                        .z,
+                );
+            }
+        } else {
+            for vertex in volume.mesh().vertices() {
+                include(
+                    matrix
+                        .transform_point(Point3d::new(
+                            f64::from(vertex.x as f32),
+                            f64::from(vertex.y as f32),
+                            f64::from(vertex.z as f32),
+                        ))
+                        .z,
+                );
+            }
+        }
+    }
+    let (min, max) = bounds;
     let size = ((max - min) * (1.0 / scale.factor())) as i64;
     size as f64 * scale.factor()
 }

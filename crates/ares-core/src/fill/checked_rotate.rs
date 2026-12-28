@@ -45,5 +45,9 @@ pub(super) fn rotate_points_with_trig(
 }
 
 pub(crate) fn rotate_points(points: Vec<Point>, angle: f64) -> Result<Vec<Point>, ClipperError> {
-    rotate_points_with_trig(points, angle.cos(), angle.sin())
+    rotate_points_with_trig(
+        points,
+        crate::scalar_math::cos_f64(angle),
+        crate::scalar_math::sin_f64(angle),
+    )
 }
