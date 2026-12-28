@@ -199,7 +199,11 @@ export function ViewportView({
         const available =
           state.selectedObject !== null &&
           (mode !== "cut" || cutAvailability(state.scene, state.selectedObject, state.filamentSelection)) &&
-          (mode !== "brimEars" || object?.instances.length === 1);
+          (mode !== "brimEars" ||
+            (object !== undefined &&
+              (state.selectedInstance === null
+                ? object.instances.length === 1
+                : state.selectedInstance >= 0 && state.selectedInstance < object.instances.length)));
         if (available) setGizmo((open) => (open === mode ? null : mode));
         return;
       }

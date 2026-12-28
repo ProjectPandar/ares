@@ -139,13 +139,11 @@ export class BrimEarsTool {
     const ctrl = event.ctrlKey || event.metaKey;
     if (event.button === 0) {
       if (event.shiftKey || event.altKey || ctrl) {
+        event.stopImmediatePropagation();
+        event.preventDefault();
         if (hovered !== null) {
-          event.stopImmediatePropagation();
-          event.preventDefault();
           handlers.select(hovered, event.altKey ? "alt" : "shift");
         } else if (event.shiftKey || event.altKey) {
-          event.stopImmediatePropagation();
-          event.preventDefault();
           this.#rectangle = {
             x0: event.clientX,
             y0: event.clientY,
