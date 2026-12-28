@@ -86,9 +86,7 @@ pub(super) fn emit(
                 traversal.objects[object_index].slices(layer_index),
             ),
             (
-                motion::EmissionPhase {
-                    geometry: motion_geometry,
-                },
+                motion_geometry,
                 first_layer,
                 |region: usize, state: &mut motion::EmitState| {
                     let options = &regions[region].options;

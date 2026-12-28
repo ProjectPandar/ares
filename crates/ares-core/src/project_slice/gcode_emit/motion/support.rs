@@ -24,10 +24,9 @@ pub(in crate::project_slice::gcode_emit) struct LayerAreas<'a> {
 pub(in crate::project_slice::gcode_emit) fn emit(
     output: &mut Vec<u8>,
     (entities, selected_role): (&[SupportExtrusionEntity], ExtrusionRole),
-    phase: super::shared_reversals::EmissionPhase<'_>,
+    geometry: LayerGeometry<'_>,
     state: &mut EmitState,
 ) -> Result<(), crate::SliceError> {
-    let geometry = phase.geometry;
     let short_paths = ShortPathSpeeds::new(&state.options, geometry.scale);
     let selected: Vec<_> = entities
         .iter()
@@ -73,7 +72,6 @@ pub(in crate::project_slice::gcode_emit) fn emit(
         state.force_standard_precision = previous;
         result?;
     }
-    ordinary.append(&mut ironing);
     Ok(())
 }
 

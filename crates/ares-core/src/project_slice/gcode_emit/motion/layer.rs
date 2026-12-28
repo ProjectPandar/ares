@@ -42,7 +42,7 @@ pub(in crate::project_slice::gcode_emit) fn emit_layer<F, D>(
         &InstanceVisit,
         Option<&[crate::geometry::ExPolygon]>,
     ),
-    (phase, first_layer, options_for_region): (super::shared_reversals::EmissionPhase<'_>, bool, D),
+    (geometry, first_layer, options_for_region): (LayerGeometry<'_>, bool, D),
     state: &mut EmitState,
     mut before_first_infill: F,
 ) -> Result<bool, SliceError>
@@ -50,7 +50,6 @@ where
     F: FnMut(&mut Vec<u8>, &mut EmitState) -> Result<bool, SliceError>,
     D: Fn(usize, &mut EmitState) -> (f64, bool, super::super::small_area::Gate),
 {
-    let geometry = phase.geometry;
     let mut interlude_emitted = false;
     let order = visits::island_order(
         layer,

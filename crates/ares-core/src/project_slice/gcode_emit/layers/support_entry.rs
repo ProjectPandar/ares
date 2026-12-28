@@ -123,12 +123,14 @@ pub(super) fn emit(
     {
         labels.queue_start(traversal, output, state, emit_labels)?;
     }
-    let phase = motion::EmissionPhase {
-        geometry: motion_geometry,
-    };
     let saved_bands = state.belt_bands;
     state.belt_bands = super::boundary::belt::bands(traversal, object_index, layer.print_z);
-    let emitted = motion::emit_support(output, (&layer.support_fills, selected_role), phase, state);
+    let emitted = motion::emit_support(
+        output,
+        (&layer.support_fills, selected_role),
+        motion_geometry,
+        state,
+    );
     state.belt_bands = saved_bands;
     emitted?;
     if position != Position::BeforeObject {
