@@ -56,6 +56,7 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
       if (target?.closest("input,textarea,select")) return;
       if (event.key === "Escape") {
         event.preventDefault();
+        event.stopImmediatePropagation();
         const escape = async () => {
           try {
             const { handled, state: next } = await busy(() => plater.measureEscape());
@@ -69,14 +70,15 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
         void escape();
       } else if (event.key === "Delete" || event.key === "Backspace") {
         event.preventDefault();
+        event.stopImmediatePropagation();
         setHover(null);
         void busy(() => plater.measureReset(0))
           .then(setState)
           .catch((reason: unknown) => setError(String(reason)));
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [plater, onClose, busy]);
 
   useEffect(() => {

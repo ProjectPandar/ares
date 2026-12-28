@@ -106,6 +106,18 @@ export class Viewport {
     this.#resize = new ResizeObserver(() => this.#fitCanvas());
     this.#resize.observe(container);
     this.setColors(colors);
+    (
+      this.container as HTMLElement & {
+        measureProject?: (point: readonly [number, number, number]) => [number, number];
+      }
+    ).measureProject = (point) => this.measureProject(point);
+  }
+
+  /** Browser test hook: the client-space position of a world point under the current camera. */
+  measureProject(point: readonly [number, number, number]): [number, number] {
+    const projected = new THREE.Vector3(point[0], point[1], point[2]).project(this.#camera);
+    const rect = this.#renderer.domElement.getBoundingClientRect();
+    return [rect.left + ((projected.x + 1) / 2) * rect.width, rect.top + ((1 - projected.y) / 2) * rect.height];
   }
 
   /** Its tab is shown: take the shared canvas and its events, fit it, and draw. */
