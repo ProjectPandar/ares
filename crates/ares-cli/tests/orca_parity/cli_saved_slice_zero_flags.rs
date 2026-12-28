@@ -1,5 +1,8 @@
 #![cfg(target_os = "linux")]
 
+#[path = "cli_saved_slice_zero_flags/multiplate_filename_output.rs"]
+mod multiplate_filename_output;
+
 use std::{fs, path::Path};
 
 use serde_json::Value;
