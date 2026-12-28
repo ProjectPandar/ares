@@ -32,6 +32,8 @@ mod outer_brim_width_quantization;
 mod precise_z_joined_tower;
 #[path = "sequential_fan_mover.rs"]
 mod sequential_fan_mover;
+#[path = "support_only_bowden_filament.rs"]
+mod support_only_bowden_filament;
 #[path = "timelapse_photo_head_count.rs"]
 mod timelapse_photo_head_count;
 #[path = "timelapse_picker_remainder.rs"]
