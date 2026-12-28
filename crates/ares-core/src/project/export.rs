@@ -22,6 +22,7 @@ pub use assemble::{
     AssembleExportRequest, CliAssembleExportRequest, export_assembled_project_3mf,
     export_cli_assemble_3mf,
 };
+pub(crate) use saved_assets::archive_auxiliaries;
 pub use saved_presets::CliUnsliced3mf;
 pub(crate) use saved_presets::sliced_plate_instances;
 pub use scene::export_project_3mf;

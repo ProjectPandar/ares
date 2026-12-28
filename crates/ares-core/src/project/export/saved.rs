@@ -100,17 +100,7 @@ pub(in crate::project::export) fn from_saved_selection(
     // bbs_3mf.cpp:1867-1953,6685,7360-7362: drop split members no build
     // item reaches, plus the explained empty shared split.
     let additional = saved_assets::drop_unreachable_splits(&mut archive, full_project, additional)?;
-    let additional = if full_cli_slice {
-        additional
-    } else {
-        saved_assets::unsliced_admitted(additional.iter())?
-    };
-
-    let extras = if additional.is_empty() {
-        SavedArchiveExtras::default()
-    } else {
-        saved_assets::load(&mut archive, full_project, additional)?
-    };
+    let extras = saved_assets::load(&mut archive, full_project, additional)?;
     for path in paths {
         let bytes = archive.read(&PackagePath::entry(path.as_bytes())?)?;
         if has_painted_triangles(&bytes)? {

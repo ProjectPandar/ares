@@ -1,44 +1,8 @@
 use std::collections::BTreeSet;
 
 use super::super::super::{PackagePath, Project, ProjectArchive};
-use super::preview_index;
 use crate::SliceError;
-use crate::project::export::deferred;
 use quick_xml::{Reader, events::Event};
-
-// Unsliced CLI export reuses loaded plate previews (OrcaSlicer.cpp:7877-7915,
-// :8081, :8383-8405): admit them and the inert cut record through the shared
-// saved-assets loader. The small companion is regenerated from the primary
-// and plate_1.json is slice-result metadata the unsliced writer omits.
-// Members the unsliced writer never produces are dropped instead of
-// refused: unknown members the importer skips (`bbs_3mf.cpp:2133`) and
-// the stale sliced-package members only a sliced export writes
-// (`saved_assets::is_saved_sliced_member`). Recognized auxiliary members
-// reach the shared loader, which validates their paths and source order;
-// upstream re-emits them from the extracted directory (`bbs_3mf.cpp:9136-9193`).
-pub(in crate::project::export) fn unsliced_admitted<'a>(
-    additional: impl Iterator<Item = &'a PackagePath>,
-) -> Result<Vec<PackagePath>, SliceError> {
-    let mut admitted = Vec::new();
-    for path in additional {
-        let name = path.as_str();
-        if super::is_saved_sliced_member(name, 1) {
-            continue;
-        }
-        if crate::project::load::is_member(name)
-            || preview_index(name).is_some()
-            || name.eq_ignore_ascii_case(crate::project::cut_information::PATH)
-            || name.eq_ignore_ascii_case("Metadata/custom_gcode_per_layer.xml")
-            || super::is_regenerated_metadata(name)
-            || name.starts_with("Auxiliaries/")
-        {
-            admitted.push(path.clone());
-        } else if name.starts_with("Auxiliaries") || name.ends_with(".model") {
-            return Err(deferred("additional saved archive members"));
-        }
-    }
-    Ok(admitted)
-}
 
 /// Drop split members the exporter does not write
 /// (`bbs_3mf.cpp:1867-1953,5171-5209,6685`): model objects are
