@@ -203,43 +203,6 @@ fn transform_json(transform: Transform) -> Value {
     )
 }
 
-/// Clipper2's closing offset rounds a join coordinate one lattice unit differently
-/// from the C++ build on a few thin rings; topology and every other output are exact.
-fn assert_layer_close(actual: &[BrimEarExPolygon], expected: &Value, label: &str) {
-    let expected = expected.as_array().unwrap();
-    assert_eq!(actual.len(), expected.len(), "{label}: polygon count");
-    for (polygon, expected) in actual.iter().zip(expected) {
-        let contour = expected["contour"].as_array().unwrap();
-        assert_eq!(
-            polygon.contour.len(),
-            contour.len(),
-            "{label}: contour points"
-        );
-        for (point, expected) in polygon.contour.iter().zip(contour) {
-            let ex = expected[0].as_i64().unwrap();
-            let ey = expected[1].as_i64().unwrap();
-            assert!(
-                (point[0] - ex).abs() <= 1 && (point[1] - ey).abs() <= 1,
-                "{label}: contour {point:?} != {expected}"
-            );
-        }
-        let holes = expected["holes"].as_array().unwrap();
-        assert_eq!(polygon.holes.len(), holes.len(), "{label}: hole count");
-        for (hole, expected) in polygon.holes.iter().zip(holes) {
-            let expected = expected.as_array().unwrap();
-            assert_eq!(hole.len(), expected.len(), "{label}: hole points");
-            for (point, expected) in hole.iter().zip(expected) {
-                let ex = expected[0].as_i64().unwrap();
-                let ey = expected[1].as_i64().unwrap();
-                assert!(
-                    (point[0] - ex).abs() <= 1 && (point[1] - ey).abs() <= 1,
-                    "{label}: hole {point:?} != {expected}"
-                );
-            }
-        }
-    }
-}
-
 fn expolygons_json(polygons: &[BrimEarExPolygon]) -> Value {
     Value::Array(
         polygons
@@ -361,10 +324,11 @@ fn brim_ears_geometry_matches_original_probe_on_random_scenes() {
             .collect();
         let layer = first_layer(&volumes)
             .unwrap_or_else(|error| panic!("scene {index} {}: {error}", scene.category));
-        assert_layer_close(
-            &layer,
-            &original["first_layer"],
-            &format!("scene {index} {} first layer", scene.category),
+        assert_eq!(
+            expolygons_json(&layer),
+            original["first_layer"],
+            "scene {index} {} first layer",
+            scene.category
         );
         let radius_max = detection_radius_max(&layer);
         let expected_max = original["detection_radius_max"].as_f64().unwrap();
