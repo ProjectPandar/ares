@@ -251,6 +251,7 @@ describe("Worker handle lifecycle, self-inherit guards, and FIFO serialization",
     const fakeOutput = {
       estimation: "{}",
       pathConflict: undefined,
+      gcodeCheckResult: "{}",
       warnings: "[]",
       takeGcode: () => new Uint8Array(0),
       takeVertices: () => fakeVertices,
