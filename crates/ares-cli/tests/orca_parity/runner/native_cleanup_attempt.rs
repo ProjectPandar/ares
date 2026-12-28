@@ -319,6 +319,8 @@ fn parse_outputs(args: &[OsString]) -> Result<Vec<ParsedOutput>, String> {
             "--outputdir"
                 | "--export-stls"
                 | "--export-3mf"
+                | "--export-obj"
+                | "--export-amf"
                 | "--export-slicedata"
                 | "--export-settings"
                 | "--logfile"
