@@ -133,16 +133,23 @@ export function applySelectionMaterials(
     const selected = node.userData.objectId === objectId;
     const type = node.userData.volumeType as VolumeType;
     const filament = node.userData.filament as number;
-    const paint = type === "ModelPart" ? painted?.geometry(node, "color") : undefined;
+    const paint = type === "ModelPart" ? painted?.geometry(node) : undefined;
     const base = node.userData.baseGeometry as THREE.BufferGeometry;
     // The unpainted mesh stays for the press; its buffers are freed while the painting draws.
     if (paint && node.geometry === base) base.dispose();
     node.geometry = paint ?? base;
+    const support = painted?.active === "support";
     node.material =
       selected && type === "ModelPart" && layerHeight
         ? layerHeight
         : paint
-          ? PAINT_STATES.map((state) => materials.get(type, selected, state || filament))
+          ? support
+            ? [
+                materials.get(type, selected, filament),
+                materials.get("SupportEnforcer", selected, 1),
+                materials.get("SupportBlocker", selected, 2),
+              ]
+            : PAINT_STATES.map((state) => materials.get(type, selected, state || filament))
           : materials.get(type, selected, filament);
   });
 }

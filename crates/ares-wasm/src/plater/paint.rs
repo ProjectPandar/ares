@@ -1,5 +1,5 @@
 use super::{PlaterSession, js_error};
-use ares_core::{PaintChannel, PaintTool};
+use ares_core::{PaintBrushPress, PaintChannel, PaintTool};
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
@@ -10,13 +10,36 @@ struct Press {
     hit: [f32; 3],
     tool: Tool,
     state: u8,
+    #[serde(default)]
+    instance: usize,
+    #[serde(default)]
+    previous: Option<Previous>,
+    #[serde(default)]
+    camera: Option<[f32; 3]>,
+    #[serde(default)]
+    radius: Option<f32>,
+    #[serde(default, rename = "smartFillAngle")]
+    smart_fill_angle: Option<f32>,
+    #[serde(default, rename = "overhangThresholdDeg")]
+    overhang_threshold_deg: Option<f32>,
+    #[serde(default, rename = "upDirection")]
+    up_direction: Option<[f32; 3]>,
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
+struct Previous {
+    triangle: usize,
+    hit: [f32; 3],
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 enum Tool {
     Triangle,
     Fill,
+    Circle,
+    Sphere,
+    SmartFill,
 }
 
 fn parse_channel(channel: &str) -> Result<PaintChannel, JsValue> {
@@ -55,7 +78,8 @@ impl PaintedFacetsData {
 impl PlaterSession {
     /// A painting press on model part `volume` of object `object` on `channel`
     /// (`color` | `support` | `seam` | `fuzzy`), the press as JSON
-    /// `{triangle, hit: [x, y, z], tool: "triangle" | "fill", state}`; state 0 erases.
+    /// `{triangle, hit: [x, y, z], tool: "triangle" | "fill" | "circle" | "sphere" | "smartFill", state}`;
+    /// state 0 erases. Brush tools also send `instance`, `camera`, `radius`, `smartFillAngle`, `overhangThresholdDeg`, optional `previous`.
     #[wasm_bindgen(js_name = paintFacets)]
     pub fn paint_facets(
         &mut self,
@@ -66,18 +90,51 @@ impl PlaterSession {
     ) -> Result<(), JsValue> {
         let channel = parse_channel(channel)?;
         let press: Press = serde_json::from_str(press).map_err(js_error)?;
-        let tool = match press.tool {
-            Tool::Triangle => PaintTool::Triangle,
-            Tool::Fill => PaintTool::Fill,
-        };
-        self.session
-            .paint_facets(
-                (object, volume),
-                channel,
-                (press.triangle, press.hit),
-                (tool, press.state),
-            )
-            .map_err(js_error)
+        match press.tool {
+            Tool::Triangle | Tool::Fill => {
+                let tool = if matches!(press.tool, Tool::Triangle) {
+                    PaintTool::Triangle
+                } else {
+                    PaintTool::Fill
+                };
+                self.session
+                    .paint_facets(
+                        (object, volume),
+                        channel,
+                        (press.triangle, press.hit),
+                        (tool, press.state),
+                    )
+                    .map_err(js_error)
+            }
+            Tool::Circle | Tool::Sphere | Tool::SmartFill => {
+                let tool = match press.tool {
+                    Tool::Circle => PaintTool::Circle,
+                    Tool::Sphere => PaintTool::Sphere,
+                    _ => PaintTool::SmartFill,
+                };
+                let camera = press
+                    .camera
+                    .ok_or_else(|| js_error("Brush press requires camera"))?;
+                let brush = PaintBrushPress {
+                    instance: press.instance,
+                    triangle: press.triangle,
+                    hit: press.hit,
+                    previous: press
+                        .previous
+                        .map(|previous| (previous.triangle, previous.hit)),
+                    camera,
+                    tool,
+                    radius: press.radius.unwrap_or(1.0),
+                    smart_fill_angle: press.smart_fill_angle.unwrap_or(30.0),
+                    overhang_threshold_deg: press.overhang_threshold_deg,
+                    up_direction: press.up_direction,
+                    state: press.state,
+                };
+                self.session
+                    .paint_brush_facets((object, volume), channel, brush)
+                    .map_err(js_error)
+            }
+        }
     }
 
     /// "Erase all" on object `object` for `channel`.

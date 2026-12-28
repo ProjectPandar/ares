@@ -3,10 +3,33 @@
 
 use super::{PaintChannel, Project, ProjectVolume, ProjectVolumeType};
 use crate::{
-    SliceError,
-    plater::PaintEdits,
-    project::facets_annotation::{FacetSelector, FacetsAnnotation},
+    Point3d, SliceError,
+    plater::{PaintBrushPress, PaintEdits, PaintTool},
+    project::facets_annotation::{BrushCursor, BrushKind, FacetSelector, FacetsAnnotation},
 };
+
+fn brush_cursor(
+    kind: BrushKind,
+    press: &PaintBrushPress,
+    camera: [f32; 3],
+    trafo: crate::Transform3d,
+) -> (usize, BrushCursor) {
+    let Some((previous_triangle, previous_hit)) = press.previous else {
+        return (
+            press.triangle,
+            BrushCursor::single(kind, press.hit, camera, press.radius, trafo),
+        );
+    };
+    let kind = if kind == BrushKind::Circle {
+        BrushKind::Capsule2D
+    } else {
+        BrushKind::Capsule3D
+    };
+    (
+        previous_triangle,
+        BrushCursor::double(kind, (previous_hit, press.hit), camera, press.radius, trafo),
+    )
+}
 
 impl ProjectVolume {
     /// `ModelVolume::is_*_painted` (`Model.hpp:1153-1156`).
@@ -31,6 +54,14 @@ impl ProjectVolume {
     }
     pub fn mmu_segmentation_timestamp(&self) -> u64 {
         self.paint_timestamp(PaintChannel::Color)
+    }
+
+    /// `FacetsAnnotation::get_triangle_as_string` (`Model.cpp:4138-4161`) for every mesh triangle, empty when none.
+    pub fn painted_triangle_strings(&self, channel: PaintChannel) -> Vec<String> {
+        let annotation = self.mesh.paint_annotation(channel);
+        (0..self.mesh.triangles().len())
+            .map(|triangle| annotation.triangle_as_string(triangle).unwrap_or_default())
+            .collect()
     }
 }
 
@@ -64,6 +95,104 @@ impl Project {
         let mut selector =
             FacetSelector::deserialize_limited(&part.mesh, annotation, channel.max_state())?;
         selector.paint((triangle, hit), (fill, state));
+        let paint = part.mesh.paint_annotation_mut(channel);
+        if paint.set(selector.serialize()) {
+            paint_edits.insert((object, volume, channel), paint.clone());
+        }
+        Ok(())
+    }
+
+    /// A Circle/Sphere/SmartFill press on model part `volume` of `object` in the active `instance`.
+    pub(crate) fn paint_brush_facets(
+        &mut self,
+        (object, volume): (u32, u32),
+        channel: PaintChannel,
+        press: PaintBrushPress,
+        paint_edits: &mut PaintEdits,
+    ) -> Result<(), SliceError> {
+        let object_index = self
+            .objects
+            .iter()
+            .position(|candidate| candidate.id == object)
+            .ok_or_else(|| SliceError::InvalidInput("No such object".into()))?;
+        let instance_transform = self.objects[object_index]
+            .instances
+            .get(press.instance)
+            .ok_or_else(|| SliceError::InvalidInput("No such instance".into()))?
+            .transform();
+        let part = self.objects[object_index]
+            .volumes
+            .iter_mut()
+            .find(|candidate| candidate.id == volume)
+            .filter(|part| part.volume_type == ProjectVolumeType::ModelPart)
+            .ok_or_else(|| SliceError::InvalidInput("No such model part".into()))?;
+        if press.triangle >= part.mesh.triangles().len() {
+            return Err(SliceError::InvalidInput("No such mesh triangle".into()));
+        }
+        let trafo = instance_transform.then(part.transform);
+        let inverse = trafo
+            .try_inverse_affine()
+            .ok_or_else(|| SliceError::InvalidInput("Singular model transform".into()))?;
+        let camera = inverse.transform_point(Point3d::new(
+            f64::from(press.camera[0]),
+            f64::from(press.camera[1]),
+            f64::from(press.camera[2]),
+        ));
+        let camera = [camera.x as f32, camera.y as f32, camera.z as f32];
+        let highlight_angle = press.overhang_threshold_deg.map_or(0.0, |threshold| {
+            if threshold > 0.0 {
+                (threshold + 1.0).min(90.0)
+            } else {
+                0.0
+            }
+        });
+        let up_direction = press.up_direction.unwrap_or([0.0, 0.0, 1.0]);
+        let edge_limit = if channel == PaintChannel::Color {
+            0.2
+        } else {
+            0.6
+        };
+        let annotation = part.mesh.paint_annotation(channel);
+        let mut selector = FacetSelector::deserialize_limited_with_edge_limit(
+            &part.mesh,
+            annotation,
+            (channel.max_state(), edge_limit),
+        )?;
+        match press.tool {
+            PaintTool::Circle | PaintTool::Sphere => {
+                let kind = if press.tool == PaintTool::Circle {
+                    BrushKind::Circle
+                } else {
+                    BrushKind::Sphere
+                };
+                let (root, cursor) = brush_cursor(kind, &press, camera, trafo);
+                selector.paint_patch_cursor(
+                    (root, press.hit),
+                    &cursor,
+                    (
+                        press.state,
+                        highlight_angle,
+                        Some(trafo.without_translation()),
+                        up_direction,
+                    ),
+                );
+            }
+            PaintTool::SmartFill => selector.paint_smart_fill(
+                (press.triangle, press.hit),
+                (
+                    press.smart_fill_angle,
+                    press.state,
+                    highlight_angle,
+                    Some(trafo.without_translation()),
+                    up_direction,
+                ),
+            ),
+            PaintTool::Triangle | PaintTool::Fill => {
+                return Err(SliceError::InvalidInput(
+                    "Brush press requires Circle, Sphere or SmartFill".into(),
+                ));
+            }
+        }
         let paint = part.mesh.paint_annotation_mut(channel);
         if paint.set(selector.serialize()) {
             paint_edits.insert((object, volume, channel), paint.clone());

@@ -2,16 +2,20 @@
 
 use crate::{ProjectMesh, SliceError, mesh_slicer::index_mesh_edges};
 
+mod brush;
+mod brush_geometry;
 mod cursor;
 mod neighbors;
 mod paint;
 mod remap;
+mod select;
 mod split;
 mod strict;
 
+pub(crate) use brush::{BrushCursor, BrushKind};
 pub(crate) use remap::remap_painting;
 
-type Vector = [f32; 3];
+pub(crate) type Vector = [f32; 3];
 
 fn sub(a: Vector, b: Vector) -> Vector {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -59,7 +63,7 @@ fn face_normal(vertices: &[[f32; 3]], face: [u32; 3]) -> Vector {
 }
 
 #[derive(Clone, Copy)]
-struct Triangle {
+pub(crate) struct Triangle {
     vertices: [u32; 3],
     source_triangle: usize,
     code: u8,
@@ -213,6 +217,16 @@ impl Selector {
         Ok(selector)
     }
 
+    pub(crate) fn deserialize_limited_with_edge_limit(
+        mesh: &ProjectMesh,
+        annotation: &super::FacetsAnnotation,
+        (max_state, edge_limit): (u8, f32),
+    ) -> Result<Self, SliceError> {
+        let mut selector = Self::deserialize_limited(mesh, annotation, max_state)?;
+        selector.edge_limit_sqr = edge_limit * edge_limit;
+        Ok(selector)
+    }
+
     pub(super) fn decode(&mut self, annotation: &super::FacetsAnnotation) {
         self.triangles.reserve(annotation.codes.len());
         let mut decode = Vec::new();
@@ -264,6 +278,18 @@ impl Selector {
 
     /// TriangleSelector.cpp1474–1493: ordinary leaves, in selector storage order.
     pub(crate) fn ordinary_facets(&self, state: u8) -> SelectedFacets {
+        let mut reachable = vec![false; self.triangles.len()];
+        let mut stack: Vec<_> = (0..self.face_neighbors.len()).collect();
+        while let Some(index) = stack.pop() {
+            if reachable[index] {
+                continue;
+            }
+            reachable[index] = true;
+            let triangle = self.triangles[index];
+            if triangle.splits() != 0 {
+                stack.extend(&triangle.children[..=triangle.splits()]);
+            }
+        }
         let mut mapping = vec![u32::MAX; self.vertices.len()];
         let mut vertices = Vec::new();
         let mut triangles = Vec::new();
@@ -275,12 +301,10 @@ impl Selector {
             }
             mapping[index]
         };
-        for triangle in self
-            .triangles
-            .iter()
-            .filter(|triangle| triangle.splits() == 0 && triangle.state == state)
-        {
-            triangles.push(triangle.vertices.map(&mut map_vertex));
+        for (index, triangle) in self.triangles.iter().enumerate() {
+            if reachable[index] && triangle.splits() == 0 && triangle.state == state {
+                triangles.push(triangle.vertices.map(&mut map_vertex));
+            }
         }
         SelectedFacets {
             vertices,

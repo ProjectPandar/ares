@@ -9,8 +9,21 @@ import type { PaintChannel, PlaterLayout } from "./types.js";
 export interface PaintPress {
   triangle: number;
   hit: [number, number, number];
-  tool: "triangle" | "fill";
+  tool: "triangle" | "fill" | "circle" | "sphere" | "smartFill";
   state: number;
+  /** Active instance index of the selected object (brush tools). */
+  instance?: number;
+  /** Previous hit of the same stroke, for a capsule drag segment. */
+  previous?: { triangle: number; hit: [number, number, number] };
+  /** World camera position (Circle/Sphere/Capsule cursors). */
+  camera?: [number, number, number];
+  /** Brush radius in world millimetres. */
+  radius?: number;
+  /** Support/Fuzzy Smart Fill angle in degrees. */
+  smartFillAngle?: number;
+  /** Highlight overhang threshold in degrees; 0 disables the filter. */
+  overhangThresholdDeg?: number;
+  upDirection?: [number, number, number];
 }
 
 /** A model part's painted leaves by state (`TriangleSelector::get_facets`); an empty painting has none. */

@@ -12,6 +12,7 @@ import { SelectionState } from "./selectionState";
 import { attachInstanceDrag, instanceDragHit, type EditHandlers } from "./instanceDrag";
 import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTexture";
 import { applySelectionMaterials, buildInstances, type ModelMaterials, updateInstances } from "./models";
+import { useSupportBrush } from "../state/supportPainting";
 import { PaintedVolumes } from "./paintedVolumes";
 import { attachPicking } from "./picking";
 import { plateThumbnails } from "./plateThumbnails";
@@ -117,8 +118,15 @@ export class Viewport {
     this.#listeners = new AbortController();
     const { signal } = this.#listeners;
     const painting = () =>
-      this.#edit && this.#gizmos.mode === "mmuSegmentation" ? this.#selection.group() : undefined;
-    this.painted.attach(canvas, this.#camera, painting, signal);
+      this.#edit && (this.#gizmos.mode === "mmuSegmentation" || this.#gizmos.mode === "supportPainting")
+        ? this.#selection.group()
+        : undefined;
+    this.painted.attach(canvas, this.#camera, painting, signal, (event, start) => {
+      const brush = useSupportBrush.getState();
+      if (brush.verticalOnly) return { x: start.x, y: event.clientY };
+      if (brush.horizontalOnly) return { x: event.clientX, y: start.y };
+      return { x: event.clientX, y: event.clientY };
+    });
     this.brimEars.attach(canvas, signal);
     this.#controls.connect(canvas);
     attachPicking(
@@ -214,6 +222,7 @@ export class Viewport {
   setEditHandlers(edit: EditHandlers | undefined, mode: GizmoMode | null) {
     this.#edit = edit;
     this.#gizmos.mode = mode;
+    this.painted.setActive(mode === "supportPainting" ? "support" : "color");
     this.#selection.refresh(this.#gizmos, this.#edit);
     this.#placeGizmo();
   }
