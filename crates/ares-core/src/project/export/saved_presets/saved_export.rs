@@ -80,7 +80,7 @@ pub(super) fn export_saved(
             &project.documents().model_metadata,
             saved_plates,
             Some(previews),
-            auxiliary,
+            &auxiliary,
             stored_members,
             MeshResources::for_project(project, true),
             None,
