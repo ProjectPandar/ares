@@ -176,7 +176,7 @@ pub(in crate::project_slice::gcode_emit) fn z_feedrate_at(state: &EmitState, z: 
         state.options.z_travel_feedrate
     } else if state.belt.is_some() {
         state.pointwise_travel_feedrate([state.x, state.y, z])
-    } else if state.on_first_layer {
+    } else if state.writer_first_layer {
         state.options.first_layer_travel_feedrate
     } else {
         state.options.travel_feedrate
