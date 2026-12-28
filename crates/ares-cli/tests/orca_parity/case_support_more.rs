@@ -29,6 +29,8 @@ mod fast_purge_temperature;
 mod filament_gap_fill_wall;
 #[path = "filament_group_support_bowden_count.rs"]
 mod filament_group_support_bowden_count;
+#[path = "filament_group_switcher_capacity.rs"]
+mod filament_group_switcher_capacity;
 #[path = "filament_map_value_compat.rs"]
 mod filament_map_value_compat;
 #[path = "filament_variant_retraction.rs"]
