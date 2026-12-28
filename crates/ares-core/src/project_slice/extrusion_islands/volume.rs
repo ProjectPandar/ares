@@ -17,6 +17,9 @@ pub(in crate::project_slice) struct CollectionVolume {
     pub(in crate::project_slice) id: usize,
     pub(in crate::project_slice) region: usize,
     pub(in crate::project_slice) role: crate::ExtrusionRole,
+    /// The role without gap fill, which takes the filament of the surface it
+    /// fills (`region_filament`, `ToolOrdering.cpp:144-159`).
+    pub(in crate::project_slice) surface_role: crate::ExtrusionRole,
     pub(in crate::project_slice) infill: bool,
     pub(in crate::project_slice) solid: bool,
     pub(in crate::project_slice) volume: f64,
@@ -83,14 +86,27 @@ fn collection(
     roles: impl Iterator<Item = crate::ExtrusionRole>,
     volume: f64,
 ) -> CollectionVolume {
-    let (role, infill, solid) = roles.fold(
-        (crate::ExtrusionRole::None, false, false),
-        |(current, infill, solid), role| {
+    let merge = |current, role| {
+        if current == crate::ExtrusionRole::None || current == role {
+            role
+        } else {
+            crate::ExtrusionRole::Mixed
+        }
+    };
+    let (role, surface_role, infill, solid) = roles.fold(
+        (
+            crate::ExtrusionRole::None,
+            crate::ExtrusionRole::None,
+            false,
+            false,
+        ),
+        |(current, surface, infill, solid), role| {
             (
-                if current == crate::ExtrusionRole::None || current == role {
-                    role
+                merge(current, role),
+                if role == crate::ExtrusionRole::GapFill {
+                    surface
                 } else {
-                    crate::ExtrusionRole::Mixed
+                    merge(surface, role)
                 },
                 infill || role.is_infill(),
                 solid || role.is_solid_infill(),
@@ -101,6 +117,7 @@ fn collection(
         id,
         region,
         role,
+        surface_role,
         infill,
         solid,
         volume,
