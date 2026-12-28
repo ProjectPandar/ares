@@ -10,7 +10,7 @@ mod close_fan;
 mod conflict;
 mod emit_helpers;
 use emit_helpers::{append_layer_end_timelapse, layer_boundary_slices_rc, trailing_gcode_xy};
-mod cooling;
+pub(crate) mod cooling;
 pub(crate) mod expression;
 mod fan_mover;
 mod file_start;
@@ -71,6 +71,21 @@ pub(crate) use wipe_tower::{
 };
 
 pub(in crate::project_slice) use emit_helpers::{format_processor_float, push_processor_float};
+
+pub(crate) fn wrap_custom_gcode_for_fan_mover(
+    full: &crate::options::ProjectSettings,
+    gcode: String,
+) -> String {
+    let config = &full.printer.gcode;
+    if config.fan_speedup_time.0 == 0.0 && config.fan_kickstart.0 <= 0.0 {
+        return gcode;
+    }
+    let mut wrapped = String::with_capacity(gcode.len() + 51);
+    wrapped.push_str(";_FAN_MOVER_SKIP_START\n");
+    wrapped.push_str(&gcode);
+    wrapped.push_str(";_FAN_MOVER_SKIP_END\n");
+    wrapped
+}
 
 fn slicing_error_with(
     traversal: &PreparedPostClassicTraversal,

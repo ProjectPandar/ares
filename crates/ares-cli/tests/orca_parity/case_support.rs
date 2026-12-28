@@ -364,3 +364,15 @@ mod sweep_parity;
 #[cfg(target_os = "linux")]
 #[path = "case_support/cli_cases.rs"]
 mod cli_cases;
+
+#[path = "auto_brim_first_instance_height.rs"]
+mod auto_brim_first_instance_height;
+
+#[path = "pressure_equalizer_real_geometry.rs"]
+mod pressure_equalizer_real_geometry;
+
+#[path = "pressure_equalizer_parser.rs"]
+mod pressure_equalizer_parser;
+
+#[path = "fan_mover_tower_wrap.rs"]
+mod fan_mover_tower_wrap;

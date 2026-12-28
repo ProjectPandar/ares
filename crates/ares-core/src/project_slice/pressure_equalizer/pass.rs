@@ -6,6 +6,7 @@ use super::limiter::{RateSlope, adjust_volumetric_rate};
 use super::line::{GCodeLine, LineParser};
 use super::{MAX_IGNORED_GAP_BETWEEN_EXTRUDING_SEGMENTS, MAX_LOOK_BACK_LIMIT};
 use crate::ExtrusionRole;
+use crate::project_slice::gcode_emit::cooling::PART_FAN_MARKER;
 
 const ROLE_COUNT: usize = 20;
 
@@ -22,6 +23,9 @@ pub(crate) struct PressureEqualizerPass {
     lines: Vec<GCodeLine>,
     /// `!m_layer_results.empty()`: a processed layer is held back.
     pending: bool,
+    /// Internal part-fan marker of the held-back layer; it is not part of the
+    /// upstream PressureEqualizer line stream, so it must not occupy a window slot.
+    pending_prefix: String,
 }
 
 impl PressureEqualizerPass {
@@ -36,9 +40,10 @@ impl PressureEqualizerPass {
         use_relative_e_distances: bool,
         high_precision: bool,
     ) -> Self {
+        let slope = slope as f32;
         let per_role = RateSlope {
-            positive: (slope * 60.0 * 60.0) as f32,
-            negative: (slope * 60.0 * 60.0) as f32,
+            positive: slope * 60.0 * 60.0,
+            negative: slope * 60.0 * 60.0,
         };
         let mut slopes = [per_role; ROLE_COUNT];
         // Don't regulate the pressure before and after ironing.
@@ -55,6 +60,7 @@ impl PressureEqualizerPass {
             high_precision,
             lines: Vec::new(),
             pending: false,
+            pending_prefix: String::new(),
         }
     }
 
@@ -63,34 +69,54 @@ impl PressureEqualizerPass {
     /// plus this one (a segment may span the layer change), then return
     /// the PREVIOUS layer's rewritten G-code (the first call returns
     /// `None` — a NOP layer result upstream).
-    pub(crate) fn process_layer(&mut self, gcode: &str) -> Option<String> {
+    pub(crate) fn process_layer(&mut self, gcode: &str) -> Result<Option<String>, &'static str> {
+        let marker = std::str::from_utf8(PART_FAN_MARKER).expect("part-fan marker is ASCII");
+        let (prefix, body) = match gcode.strip_prefix(marker) {
+            Some(body) => (marker, body),
+            None => ("", gcode),
+        };
         let next_layer_first_idx = self.lines.len();
-        self.process_layer_lines(gcode);
+        self.process_layer_lines(body)?;
         if !self.pending {
             self.pending = true;
-            return None;
+            self.pending_prefix = prefix.to_owned();
+            return Ok(None);
         }
-        Some(self.emit(next_layer_first_idx))
+        let mut out = std::mem::take(&mut self.pending_prefix);
+        out.push_str(&self.emit(next_layer_first_idx));
+        self.pending_prefix = prefix.to_owned();
+        Ok(Some(out))
     }
 
     /// The trailing NOP layer result (`DoExport`): emit the held-back layer.
-    pub(crate) fn flush(&mut self) -> Option<String> {
-        self.pending.then(|| {
-            self.pending = false;
-            self.emit(self.lines.len())
-        })
+    pub(crate) fn flush(&mut self) -> Result<Option<String>, &'static str> {
+        if !self.pending {
+            return Ok(None);
+        }
+        self.pending = false;
+        let mut out = std::mem::take(&mut self.pending_prefix);
+        out.push_str(&self.emit(self.lines.len()));
+        Ok(Some(out))
     }
 
-    fn process_layer_lines(&mut self, gcode: &str) {
-        for raw in gcode.lines() {
+    fn process_layer_lines(&mut self, gcode: &str) -> Result<(), &'static str> {
+        let mut start = 0;
+        let bytes = gcode.as_bytes();
+        while start < bytes.len() {
+            let mut end = start;
+            while end < bytes.len() && bytes[end] != b'\n' {
+                end += 1;
+            }
+            let raw = &gcode[start..end];
             // Upstream keeps EMPTY lines through the equalizer as
             // GCODELINETYPE_OTHER (`PressureEqualizer::process_line` only
             // rejects the EXTRUSION_ROLE tag) — a blank line inside a layer
             // template survives to the serialized output.
             let mut line = GCodeLine::default();
-            if raw.is_empty() || self.parser.parse_line(raw, &mut line).is_some() {
+            if raw.is_empty() || self.parser.parse_line(raw, &mut line)?.is_some() {
                 self.lines.push(line);
             }
+            start = end + 1;
         }
 
         let mut idx_end_current_extrusion = 0;
@@ -119,6 +145,7 @@ impl PressureEqualizerPass {
             }
             idx_end_current_extrusion += 1;
         }
+        Ok(())
     }
 
     fn segment_end(&self, mut idx_end_current_extrusion: usize) -> usize {
@@ -142,13 +169,13 @@ impl PressureEqualizerPass {
     /// `advance_segment_beyond_small_gap` (`PressureEqualizer.cpp:136-152`).
     fn advance_segment_beyond_small_gap(&self, idx_orig: usize) -> usize {
         debug_assert!(self.lines[idx_orig].extruding());
-        let mut distance_traveled = 0.0_f32;
+        let mut distance_traveled = 0.0_f64;
         for idx_cur_pos in (idx_orig + 1)..self.lines.len() {
             if self.lines[idx_cur_pos].extruding() {
                 return idx_cur_pos;
             }
-            distance_traveled += self.lines[idx_cur_pos].dist_xy2().sqrt();
-            if distance_traveled as f64 > MAX_IGNORED_GAP_BETWEEN_EXTRUDING_SEGMENTS {
+            distance_traveled += f64::from(self.lines[idx_cur_pos].dist_xy2().sqrt());
+            if distance_traveled > MAX_IGNORED_GAP_BETWEEN_EXTRUDING_SEGMENTS {
                 return idx_orig;
             }
         }

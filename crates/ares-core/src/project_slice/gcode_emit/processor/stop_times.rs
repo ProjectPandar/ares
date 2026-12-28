@@ -52,7 +52,7 @@ impl StopTimes {
 
 pub(super) struct StopExport<'a> {
     stops: &'a [StopTime],
-    last: u64,
+    last: i64,
     nonfinite: SliceError,
 }
 

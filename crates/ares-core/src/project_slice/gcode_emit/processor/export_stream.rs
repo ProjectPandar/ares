@@ -210,10 +210,11 @@ pub(super) fn emit(
             // `time_in_minutes` narrows to float (:1013).
             let percent_value = (pass.estimate.total > 0.0)
                 .then(|| f64::from(100.0_f32 * elapsed) / pass.estimate.total);
-            if percent_value.is_some_and(|value| !value.is_finite()) {
-                return Err(nonfinite.clone());
-            }
-            let percent = percent_value.map_or(0, |value| value as u64);
+            let percent = match percent_value {
+                None => 0,
+                Some(value) if value.is_finite() => value as i64,
+                Some(_) => i64::from(i32::MIN),
+            };
             let remaining = minutes(pass.estimate.total - f64::from(elapsed))
                 .map_err(|()| nonfinite.clone())?;
             if last_progress != (percent, remaining) {
@@ -245,7 +246,7 @@ fn strip_line_ending(original: &str) -> (&str, &'static str) {
 fn emit_reserved_tag(
     (tag, source_line): (&str, usize),
     pass: &StreamPass<'_>,
-    (emit_progress, bbl_printer, total_minutes): (bool, bool, u64),
+    (emit_progress, bbl_printer, total_minutes): (bool, bool, i64),
     result: &mut ExportLines<'_, '_>,
     stop_export: &mut super::stop_times::StopExport<'_>,
 ) -> Result<bool, SliceError> {

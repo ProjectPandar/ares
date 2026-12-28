@@ -7,6 +7,21 @@ pub(super) fn is_eol(c: char) -> bool {
     c == '\r' || c == '\n' || c == ';'
 }
 
+pub(super) fn is_eol_byte(byte: u8) -> bool {
+    byte == 0 || byte == b'\r' || byte == b'\n' || byte == b';'
+}
+
+pub(super) fn is_ws_or_eol_byte(byte: u8) -> bool {
+    byte == b' ' || byte == b'\t' || is_eol_byte(byte)
+}
+
+pub(super) fn eatws_bytes(mut text: &[u8]) -> &[u8] {
+    while matches!(text.first(), Some(b' ' | b'\t')) {
+        text = &text[1..];
+    }
+    text
+}
+
 pub(super) fn skip_ws(text: &str) -> &str {
     text.trim_start_matches([' ', '\t'])
 }
@@ -31,50 +46,68 @@ pub(super) fn split_int(text: &str) -> Option<(i32, &str)> {
     }
 }
 
-/// `parse_float` — fast_float semantics with the ws-or-eol terminator check.
-pub(super) fn split_float(text: &str) -> Option<(f32, &str)> {
-    let (value, rest) = split_float_opt(text)?;
-    match rest.chars().next() {
-        None => Some((value, rest)),
-        Some(c) if c == ' ' || c == '\t' || is_eol(c) => Some((value, rest)),
-        _ => None,
-    }
-}
+pub(super) const PARSE_FLOAT_ERROR: &str = "PressureEqualizer: Error parsing a float";
 
-pub(super) fn split_float_opt(text: &str) -> Option<(f32, &str)> {
-    let text = skip_ws(text);
-    let mut end = 0;
-    let bytes = text.as_bytes();
-    if end < bytes.len() && (bytes[end] == b'-' || bytes[end] == b'+') {
-        end += 1;
+/// `parse_float` — `fast_float::from_chars` byte semantics without whitespace or
+/// leading-`+` skipping; accepts `inf`/`infinity`/`nan` and checks the terminator.
+pub(super) fn parse_float_bytes(text: &[u8]) -> Result<(f32, &[u8]), &'static str> {
+    if text.is_empty() {
+        return Err(PARSE_FLOAT_ERROR);
     }
-    while end < bytes.len() && bytes[end].is_ascii_digit() {
-        end += 1;
-    }
-    if end < bytes.len() && bytes[end] == b'.' {
-        end += 1;
-        while end < bytes.len() && bytes[end].is_ascii_digit() {
-            end += 1;
+    let negative = text[0] == b'-';
+    let sign_len = usize::from(negative);
+    let rest = &text[sign_len..];
+    for word in ["infinity", "inf", "nan"] {
+        if rest.len() >= word.len() && rest[..word.len()].eq_ignore_ascii_case(word.as_bytes()) {
+            let value = if word == "nan" {
+                f32::NAN
+            } else if negative {
+                f32::NEG_INFINITY
+            } else {
+                f32::INFINITY
+            };
+            let end = sign_len + word.len();
+            if !is_ws_or_eol_byte(*text.get(end).unwrap_or(&0)) {
+                return Err(PARSE_FLOAT_ERROR);
+            }
+            return Ok((value, &text[end..]));
         }
     }
-    if end < bytes.len() && (bytes[end] == b'e' || bytes[end] == b'E') {
-        let mut exp = end + 1;
-        if exp < bytes.len() && (bytes[exp] == b'-' || bytes[exp] == b'+') {
-            exp += 1;
-        }
-        let exp_start = exp;
-        while exp < bytes.len() && bytes[exp].is_ascii_digit() {
-            exp += 1;
-        }
-        if exp > exp_start {
-            end = exp;
+    let mut i = sign_len;
+    let mut digits = false;
+    while i < text.len() && text[i].is_ascii_digit() {
+        i += 1;
+        digits = true;
+    }
+    if i < text.len() && text[i] == b'.' {
+        i += 1;
+        while i < text.len() && text[i].is_ascii_digit() {
+            i += 1;
+            digits = true;
         }
     }
-    if end == 0 {
-        return None;
+    if !digits {
+        return Err(PARSE_FLOAT_ERROR);
     }
-    let value: f32 = text[..end].parse().ok()?;
-    Some((value, &text[end..]))
+    if i < text.len() && matches!(text[i], b'e' | b'E') {
+        let mut exponent = i + 1;
+        if exponent < text.len() && matches!(text[exponent], b'+' | b'-') {
+            exponent += 1;
+        }
+        let digits_start = exponent;
+        while exponent < text.len() && text[exponent].is_ascii_digit() {
+            exponent += 1;
+        }
+        if exponent > digits_start {
+            i = exponent;
+        }
+    }
+    let token = std::str::from_utf8(&text[..i]).expect("ASCII float bytes");
+    let value: f32 = token.parse().map_err(|_| PARSE_FLOAT_ERROR)?;
+    if !is_ws_or_eol_byte(*text.get(i).unwrap_or(&0)) {
+        return Err(PARSE_FLOAT_ERROR);
+    }
+    Ok((value, &text[i..]))
 }
 
 /// `;_EXTRUSION_ROLE:<n>` — the upstream enum's discriminants
