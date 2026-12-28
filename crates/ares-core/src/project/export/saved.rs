@@ -148,17 +148,7 @@ pub(in crate::project::export) fn from_saved_selection(
                 parts: Vec::new(),
             });
     }
-    let backup_id_floor = if documents.bbl_family_3mf {
-        full_project
-            .objects()
-            .iter()
-            .filter_map(|object| object.backup_id)
-            .max()
-            .unwrap_or(0)
-            .max(0) as i64
-    } else {
-        0
-    };
+    let backup_id_floor = backup_id_floor(full_project);
     let objects = project
         .objects()
         .iter()
@@ -265,6 +255,18 @@ pub(in crate::project::export) fn from_saved_selection(
         },
         extras,
     ))
+}
+
+/// The highest id that the build items of all plates restore (`bbs_3mf.cpp:4400-4406`).
+pub(in crate::project::export) fn backup_id_floor(project: &crate::Project) -> i64 {
+    if !project.documents().bbl_family_3mf {
+        return 0;
+    }
+    let ids = project
+        .objects()
+        .iter()
+        .filter_map(|object| object.backup_id);
+    ids.max().unwrap_or(0).max(0).into()
 }
 
 /// bbs_3mf.cpp:5160-5165,1967-1970: the root relationships' last cover

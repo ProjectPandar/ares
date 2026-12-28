@@ -145,6 +145,7 @@ impl CliSavedSlicedProject<'_> {
             true,
             false,
         )?;
+        model.set_backup_id_floor(geometry::backup_id_floor(full));
         if let Some(copies) = &repetitions {
             copies.append_to(&mut model);
         }
