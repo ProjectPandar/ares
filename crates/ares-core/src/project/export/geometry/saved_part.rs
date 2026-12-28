@@ -1,51 +1,31 @@
 use super::super::super::model_settings::{Metadata, PRECISE_SEAM_CONFIG_PREFIX};
-use super::{Mesh, Part, deferred};
-use crate::SliceError;
+use super::{Mesh, Part};
+use crate::{ProjectVolumeType, SliceError};
 
 pub(in crate::project::export) fn saved_part(
     volume: &crate::ProjectVolume,
     full_cli_slice: bool,
     seed_source_offsets: bool,
 ) -> Result<Part, SliceError> {
-    // bbs_3mf.cpp:8343-8344 writes every volume's own type on the unsliced
-    // route; the sliced route admits the same volumes, support blockers
-    // included (saved-sliced support-blocker slice).
-    let non_ordinary_admitted = matches!(
-        volume.volume_type(),
-        crate::ProjectVolumeType::ParameterModifier
-            | crate::ProjectVolumeType::NegativeVolume
-            | crate::ProjectVolumeType::SupportEnforcer
-            | crate::ProjectVolumeType::SupportBlocker
-    );
-    if volume.volume_type() != crate::ProjectVolumeType::ModelPart && !non_ordinary_admitted {
-        return Err(deferred("expected ordinary model parts"));
-    }
     let mut saved = model_part(volume);
     let config_metadata = volume_config_metadata(volume)?;
-    // bbs_3mf.cpp:7781-7786: the writer emits the volume's mmu
-    // segmentation facets as paint_color.
-    saved.mesh.paint_color = volume.mesh().mmu_segmentation_facets.clone();
-    // bbs_3mf.cpp:7772-7777: the writer emits the volume's seam facets
-    // as paint_seam.
-    saved.mesh.paint_seam = volume.mesh().seam_facets.clone();
-    // bbs_3mf.cpp:7790-7797: the writer emits the volume's fuzzy skin
-    // facets as paint_fuzzy_skin.
-    saved.mesh.paint_fuzzy_skin = volume.mesh().fuzzy_skin_facets.clone();
-    if non_ordinary_admitted {
-        // bbs_3mf.cpp:8374-8387 writes explicit sources for every volume type.
-        saved.apply_loaded_source(&volume.source_provenance);
-        saved.strip_source_directory();
-        saved.metadata.extend(config_metadata);
-        if full_cli_slice {
-            saved.mesh_stat = Some(volume.mesh().repair_statistics().clone());
+    // bbs_3mf.cpp:8343-8344,8374-8387 writes every volume type with its
+    // explicit source provenance.
+    match volume.volume_type() {
+        ProjectVolumeType::ModelPart => {
+            if seed_source_offsets {
+                saved.mesh.source_offset = volume.local_mesh_center_shift();
+            }
+            saved.apply_loaded_source(&volume.source_provenance);
         }
-        return Ok(saved);
+        ProjectVolumeType::ParameterModifier
+        | ProjectVolumeType::NegativeVolume
+        | ProjectVolumeType::SupportEnforcer
+        | ProjectVolumeType::SupportBlocker => {
+            saved.apply_loaded_source(&volume.source_provenance);
+            saved.strip_source_directory();
+        }
     }
-    let source = &volume.source_provenance;
-    if seed_source_offsets {
-        saved.mesh.source_offset = volume.local_mesh_center_shift();
-    }
-    saved.apply_loaded_source(source);
     saved.metadata.extend(config_metadata);
     if full_cli_slice {
         saved.mesh_stat = Some(volume.mesh().repair_statistics().clone());
