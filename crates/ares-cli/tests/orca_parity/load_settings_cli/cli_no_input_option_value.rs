@@ -42,6 +42,25 @@ fn swallowed_input_export_3mf_failure_matches_native() {
 }
 
 #[test]
+fn swallowed_input_export_settings_only_matches_native() {
+    let root = case("swallow-settings-only-");
+    let input = stage(&root, "wipe-inward/single-wall-no-anchor.3mf");
+    let mut args = base_args(&[
+        "--filament-colour",
+        "#112233;#445566;#778899",
+        "--scale",
+        "10",
+        "--wall-loops",
+        "4",
+        "--normative-check",
+        "--min-save",
+        "--export-settings",
+    ]);
+    args.push(path_arg(&input));
+    compare(&root, &args);
+}
+
+#[test]
 fn swallowed_input_export_slicedata_matches_native() {
     let root = case("swallow-slicedata-");
     let input = stage(&root, "non-symmetric-wedge.stl");
