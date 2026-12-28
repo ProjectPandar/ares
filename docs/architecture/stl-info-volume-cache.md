@@ -27,3 +27,16 @@
 ## Deferred Adjacent Behavior
 
 - Volume transformations, unit conversion scaling (`scale_stats_volume`) and transformed `raw_mesh()` determinant scaling keep their existing arithmetic.
+
+## Shared 3MF meshes
+
+- `libslic3r/Format/bbs_3mf.cpp:5274-5361,5560-5572`: `add_volume_with_shared_mesh`
+  copies the owner volume's shared `TriangleMesh` pointer, so shared volumes inherit
+  the owner's cached `m_stats.volume`; `print_info` still scales it by each volume's
+  own transform determinant.
+- `crates/ares-core/src/project/domain/shared_mesh.rs::materialize_meshes` stores the
+  owner's cached `stats_volume` with the shared geometry and copies it onto every
+  matched shared volume instead of keeping each loaded mesh's independent pre-centering
+  value.
+- `--info --repair` on a 3MF whose `mesh_shared` parts reference a different source mesh
+  prints the owner volume's cached volume for each shared part, matching Native.
