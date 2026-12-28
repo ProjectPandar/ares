@@ -54,9 +54,21 @@ export function decodedSettings(
   return JSON.parse(readFileSync(`${repositoryRoot}target/web-e2e/expected-decoded.json`, "utf8"));
 }
 
+const FILAMENT_SELECTORS = new Set([
+  "support_filament",
+  "support_interface_filament",
+  "wipe_tower_filament",
+  "outer_wall_filament_id",
+  "inner_wall_filament_id",
+  "sparse_infill_filament_id",
+  "internal_solid_filament_id",
+  "top_surface_filament_id",
+  "bottom_surface_filament_id",
+]);
+
 export interface ExpectedField {
   key: string;
-  control: "choice" | "combo" | "spin" | "text" | "code" | "checkbox" | "point";
+  control: "choice" | "combo" | "filament" | "spin" | "text" | "code" | "checkbox" | "point";
   label: string;
   unit: string | null;
   tooltip: string;
@@ -93,6 +105,7 @@ const tooltipOf = (def: ConfigOptionDef, index?: number) =>
  */
 function controlOf(def: ConfigOptionDef, code?: boolean, index?: number): ExpectedField["control"] {
   if (code || def.multiline) return "code";
+  if (FILAMENT_SELECTORS.has(def.key)) return "filament";
   if (["select_open", "i_enum_open", "f_enum_open"].includes(def.gui_type)) return "combo";
   if (def.gui_type !== "undefined") return "text";
   const type = def.type.replace(/_nullable$/, "").replace(/s$/, "");
@@ -152,6 +165,11 @@ function expectedField(
     unit: def.sidetext,
     tooltip: tooltipOf(def, option.index),
   };
+  if (control === "filament") {
+    const rawValue = raw ?? bound(def, option, typed, slot);
+    field.value = String(intValue(rawValue));
+    return field;
+  }
   if (typed !== undefined && def.gui_type === "undefined") {
     field.value = typedText(def, control, bound(def, option, typed, slot));
     if (control === "spin") Object.assign(field, { min: String(def.min ?? 0), max: String(def.max ?? 2147483647) });
@@ -180,6 +198,20 @@ function expectedField(
   return field;
 }
 
+const intValue = (value: unknown) => {
+  if (typeof value === "number") return Number.isFinite(value) ? Math.trunc(value) : 0;
+  if (typeof value === "boolean") return value ? 1 : 0;
+  if (typeof value !== "string") return 0;
+  const parsed = Number(value.trim());
+  return Number.isFinite(parsed) ? Math.trunc(parsed) : 0;
+};
+
+/** The three ConfigManipulation rules the web exposes (1101-1131, 1245). */
+function filamentRowVisible(key: string, values: Record<string, unknown>) {
+  if (key !== "support_interface_not_for_body") return true;
+  return intValue(values.support_interface_filament) !== 0 && intValue(values.support_filament) === 0;
+}
+
 /**
  * Groups and fields a page shows in `mode`; values are checked where the scene stores them,
  * typed ones against the native decode.
@@ -194,8 +226,12 @@ export function expectedPage(
 ) {
   const groups: string[] = [];
   const fields: ExpectedField[] = [];
+  const effective: Record<string, unknown> = { ...config, ...typed };
   for (const group of page.groups) {
-    const rows = group.rows.filter((row) => lineVisible(defs, row, mode));
+    const rows = group.rows.filter(
+      (row) =>
+        lineVisible(defs, row, mode) && rowOptions(row).every((option) => filamentRowVisible(option.key, effective)),
+    );
     if (rows.length) groups.push(group.title);
     for (const option of rows.flatMap(rowOptions))
       fields.push(expectedField(defs.get(option.key)!, option, config[option.key], typed[option.key], slot));
