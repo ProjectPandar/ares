@@ -7,6 +7,11 @@ use super::super::input::settings_variant;
 use super::{OrcaRunner, PROJECT, TWO_FILAMENT_PROJECT};
 use crate::runner::{application, stages};
 
+const THIRTEEN_PROJECT: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/parity/filament-group-flush-mechanisms/h2c_auto_flush_h2c_thirteen_defined_xy.3mf"
+));
+
 const NO_VALID_NOZZLE: &str = "No valid nozzle found. Please check nozzle count.";
 
 struct Witness {
@@ -135,4 +140,46 @@ pub(super) fn compare_slicing_failure(
     let error = api.expect_err("slicing must fail");
     assert_eq!(error.to_string(), expected_message, "{root:?}");
     error
+}
+
+#[test]
+fn grouping_nozzle_error_precedes_empty_ams_error() {
+    let project = settings_variant(
+        include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/parity/filament-group-flush-mechanisms/x2d_pla_three_filaments_outside_absolute_gap.3mf"
+        )),
+        json!({
+            "extruder_nozzle_stats": ["TPU High Flow#1", "Standard#0"],
+            "extruder_max_nozzle_count": ["2", "5"],
+            "filament_map_mode": "Auto For Match",
+            "prime_tower_skip_points": "0",
+        })
+        .as_object()
+        .unwrap(),
+    );
+    compare_slicing_failure(
+        &project,
+        "grouping-nozzle-before-empty-ams-",
+        NO_VALID_NOZZLE,
+    );
+}
+
+#[test]
+fn grouping_empty_ams_error_precedes_matrix_size_error() {
+    let project = settings_variant(
+        THIRTEEN_PROJECT,
+        json!({
+            "prime_volume_mode": "Fast",
+            "filament_map_mode": "Auto For Match",
+            "prime_tower_skip_points": "0",
+        })
+        .as_object()
+        .unwrap(),
+    );
+    compare_slicing_failure(
+        &project,
+        "grouping-empty-ams-before-matrix-",
+        "Empty ams filament in For-Match mode.",
+    );
 }
