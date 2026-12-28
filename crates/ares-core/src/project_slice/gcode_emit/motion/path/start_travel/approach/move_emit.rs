@@ -150,7 +150,7 @@ pub(super) fn emit_approach_move(
                 first_travel_comment,
             );
         }
-    } else if layer_change_travel && state.extruder.retracted {
+    } else if layer_change_travel && state.extruder.retracted && !descend_after_xy {
         // With a hop actually deferred, the earlier `state.lifted_amount > 0.0`
         // branch emitted the ramp and the combined layer+hop travel;
         // with no hop in play (the enforce gate blocked the
