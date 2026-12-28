@@ -114,9 +114,11 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     );
     let mut nozzle_groups = pass.nozzle_groups;
     let mut assignments_published = pass.assignments_published;
+    let mut manual_empty = false;
     if let Some(group) = pass.manual_group {
         // Print.cpp:3705–3743 also publishes the print-wide result when
         // sequential manual printing skips write-back.
+        manual_empty = group.groups.is_empty();
         nozzle_groups = Some(group.groups);
         if traversal.resolved.published_maps.is_none() {
             traversal.resolved.published_maps = Some(group.maps);
@@ -126,7 +128,10 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     if let Some(groups) = nozzle_groups {
         ordering.nozzle_groups = groups;
     }
-    ordering.layered_group = pass.dynamic_order.map(|order| order.layered);
+    ordering.layered_group = pass
+        .dynamic_order
+        .map(|order| order.layered)
+        .or_else(|| manual_empty.then(Default::default));
     traversal.resolved.process_nozzle_assignments = assignments_published.then(|| {
         let nozzle_map = traversal.resolved.published_maps.as_ref().map_or(
             &traversal

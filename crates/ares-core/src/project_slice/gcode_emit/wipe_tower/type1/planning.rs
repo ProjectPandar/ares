@@ -69,7 +69,11 @@ pub(in crate::project_slice::gcode_emit) fn prepare(
         .process_nozzle_assignments
         .as_ref()
         .map(|_| nozzle_map);
-    let layered = ordering.layered_group.clone();
+    let layered = if ordering.nozzle_groups.is_empty() {
+        Some(Default::default())
+    } else {
+        ordering.layered_group.clone()
+    };
     let mut plan = Plan::new(settings, group_ids, layered, nozzle_map);
     let mut used = std::collections::BTreeSet::new();
     let mut current = first_tool;
