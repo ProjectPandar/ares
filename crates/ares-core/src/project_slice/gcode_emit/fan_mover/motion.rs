@@ -22,9 +22,7 @@ impl FanMover {
         if dist_sq > 0.0 {
             let dist = dist_sq.sqrt();
             motion.dist = dist as f32;
-            if self.current_speed > 0.0 {
-                return dist / self.current_speed;
-            }
+            return dist / self.current_speed;
         }
         0.0
     }
