@@ -331,24 +331,18 @@ fn parse_outputs(args: &[OsString]) -> Result<Vec<ParsedOutput>, String> {
                 | "--pipe"
         );
         if recognized {
-            let (value, value_index, inline) = if inline {
-                let value = arg
-                    .strip_prefix(&format!("{flag}="))
+            let inline_value = inline.then(|| {
+                arg.strip_prefix(&format!("{flag}="))
                     .unwrap_or_default()
-                    .to_owned();
-                if value.is_empty()
-                    && let Some(next) = args.get(index + 1)
-                {
+                    .to_owned()
+            });
+            let (value, value_index, inline) = match (inline_value, args.get(index + 1)) {
+                (Some(value), _) if !value.is_empty() => (value, index, true),
+                (_, Some(next)) => {
                     index += 1;
                     (next.to_string_lossy().into_owned(), index, false)
-                } else {
-                    (value, index, true)
                 }
-            } else if let Some(next) = args.get(index + 1) {
-                index += 1;
-                (next.to_string_lossy().into_owned(), index, false)
-            } else {
-                (String::new(), index, true)
+                (_, None) => (String::new(), index, true),
             };
             outputs.push(ParsedOutput {
                 flag,
