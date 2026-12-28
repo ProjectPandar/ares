@@ -224,3 +224,15 @@ fn ring_classic_1_9_0_gap_fill_keeps_integer_overhang_width() {
         "bridge-anchor-ring-gap-",
     );
 }
+
+#[test]
+fn rim_inside_both_keeps_hairpin_seam_projection() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    compare_fixture(
+        &runner,
+        "tests/parity/rim-inside-both/witness.3mf",
+        "rim-inside-both-",
+    );
+}
