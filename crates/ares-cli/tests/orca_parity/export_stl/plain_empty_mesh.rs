@@ -24,11 +24,9 @@ fn empty_mesh_3mf() -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-fn run_side(
-    bin: &Path,
-    dir: &Path,
-    args: &[&str],
-) -> (Option<i32>, Vec<u8>, Vec<u8>, Vec<(String, Vec<u8>)>) {
+type RunSide = (Option<i32>, Vec<u8>, Vec<u8>, Vec<(String, Vec<u8>)>);
+
+fn run_side(bin: &Path, dir: &Path, args: &[&str]) -> RunSide {
     fs::create_dir_all(dir.join("out")).unwrap();
     fs::write(dir.join("model.3mf"), empty_mesh_3mf()).unwrap();
     let output = Command::new(bin)
@@ -48,24 +46,36 @@ fn run_side(
         let mut stack = vec![root];
         while let Some(current) = stack.pop() {
             for entry in fs::read_dir(&current).unwrap() {
-                let path = entry.unwrap().path();
-                if path.is_dir() {
-                    stack.push(path);
-                } else if path.is_file() {
-                    let rel = path
-                        .strip_prefix(dir)
-                        .unwrap()
-                        .to_string_lossy()
-                        .replace('\\', "/");
-                    if relative == "out" || rel.starts_with("stls/") {
-                        files.push((rel, fs::read(&path).unwrap()));
-                    }
-                }
+                collect_entry(dir, relative, entry.unwrap().path(), &mut stack, &mut files);
             }
         }
     }
     files.sort_by(|left, right| left.0.cmp(&right.0));
     (output.status.code(), output.stdout, output.stderr, files)
+}
+
+fn collect_entry(
+    dir: &Path,
+    relative: &str,
+    path: std::path::PathBuf,
+    stack: &mut Vec<std::path::PathBuf>,
+    files: &mut Vec<(String, Vec<u8>)>,
+) {
+    if path.is_dir() {
+        stack.push(path);
+        return;
+    }
+    if !path.is_file() {
+        return;
+    }
+    let rel = path
+        .strip_prefix(dir)
+        .unwrap()
+        .to_string_lossy()
+        .replace('\\', "/");
+    if relative == "out" || rel.starts_with("stls/") {
+        files.push((rel, fs::read(&path).unwrap()));
+    }
 }
 
 fn compare_case(runner: &OrcaRunner, label: &str, args: &[&str], stl_path: &str) {
