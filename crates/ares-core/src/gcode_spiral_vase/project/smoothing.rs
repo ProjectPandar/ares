@@ -183,6 +183,8 @@ pub(super) struct SmoothRequest<'a> {
     pub(super) previous_layer: &'a PreviousLayerIndex,
     pub(super) maximum_distance: f32,
     pub(super) minimum_segment_length: f32,
+    pub(super) xyz_digits: usize,
+    pub(super) e_digits: usize,
 }
 
 pub(super) fn smooth_line(
@@ -197,6 +199,8 @@ pub(super) fn smooth_line(
         previous_layer,
         maximum_distance,
         minimum_segment_length,
+        xyz_digits,
+        e_digits,
     } = request;
     let original = Point2::new(movement.target_x, movement.target_y);
     current_layer.push(original);
@@ -219,11 +223,11 @@ pub(super) fn smooth_line(
     if adjusted_length < minimum_segment_length {
         return None;
     }
-    normal = set_word(&normal, 'X', format_axis(f64::from(target[0])));
-    normal = set_word(&normal, 'Y', format_axis(f64::from(target[1])));
+    normal = set_word(&normal, 'X', format_axis(f64::from(target[0]), xyz_digits));
+    normal = set_word(&normal, 'Y', format_axis(f64::from(target[1]), xyz_digits));
     if let Some(e) = word_value(&normal, 'E') {
         let scaled_e = e as f32 * adjusted_length / movement.xy_distance as f32;
-        normal = set_word(&normal, 'E', format_e(f64::from(scaled_e)));
+        normal = set_word(&normal, 'E', format_e(f64::from(scaled_e), e_digits));
     }
     *last_emitted = target;
     Some(normal)

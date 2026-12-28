@@ -1,14 +1,11 @@
 //! `Print.cpp:2995–3017::first_layer_islands` and `Brim.cpp:918–924`.
-use super::super::{layers::Schedule, tool_ordering};
+use super::super::layers::Schedule;
 use crate::{
-    ProcessSupportType, SliceError,
+    SliceError,
     geometry::{ClipperError, CoordinateScale, ExPolygon, Point},
     project_slice::{
-        extrusion_coverage::{covered_by_spacing, spacing, support_by_spacing},
-        fill_entities::FillExtrusionEntity,
-        island_print_order::{IslandPrintEntity, OrderedExtrusionLayer},
+        extrusion_coverage::support_by_spacing,
         perimeters::classic::traversal::PreparedPostClassicTraversal,
-        raft::RaftLayerPlan,
         support_material::InstalledSupportLayer,
     },
 };
@@ -47,21 +44,14 @@ impl FirstLayerIslands {
                         .flat_map(|area| area.contour().points().iter().copied()),
                 );
             }
-            let first = first_support(index, support, schedule);
+            let first = support[index].first();
             let spacing = first
-                .map(|first| first.coverage(0.0, scale))
+                .map(|first| coverage(first, 0.0, scale))
                 .transpose()
                 .map_err(geometry_error)?
                 .unwrap_or_default();
             if let Some(first) = first {
-                local.extend(
-                    first
-                        .islands(
-                            tool_ordering::object_options(traversal, index).support_type,
-                            scale,
-                        )
-                        .map_err(geometry_error)?,
-                );
+                local.extend(support_islands(first, scale).map_err(geometry_error)?);
             }
             for copy in &schedule.instances[index] {
                 plate.extend(
@@ -79,127 +69,32 @@ impl FirstLayerIslands {
     }
 }
 
-#[derive(Clone, Copy)]
-enum Support<'a> {
-    Installed(&'a InstalledSupportLayer),
-    Raft(&'a RaftLayerPlan, &'a OrderedExtrusionLayer),
-}
-fn first_support<'a>(
-    index: usize,
-    support: &'a [Vec<InstalledSupportLayer>],
-    schedule: &'a Schedule,
-) -> Option<Support<'a>> {
-    let installed = support[index].first();
-    let raft = schedule.raft.as_ref().and_then(|raft| {
-        raft.plans[index]
-            .first()
-            .map(|plan| (plan, &raft.layers[index][0]))
-    });
-    if let Some((plan, layer)) =
-        raft.filter(|(plan, _)| installed.is_none_or(|layer| plan.z.print_z < layer.print_z))
-    {
-        Some(Support::Raft(plan, layer))
+fn support_islands(
+    layer: &InstalledSupportLayer,
+    scale: CoordinateScale,
+) -> Result<Vec<Point>, ClipperError> {
+    if layer.inner_tree {
+        Ok(layer
+            .slices
+            .iter()
+            .flat_map(|polygon| polygon.contour().points().iter().copied())
+            .collect())
     } else {
-        installed.map(Support::Installed)
+        coverage(layer, (1e-4 / scale.factor()) as f32, scale)
     }
 }
-impl Support<'_> {
-    fn islands(
-        self,
-        kind: ProcessSupportType,
-        scale: CoordinateScale,
-    ) -> Result<Vec<Point>, ClipperError> {
-        match kind {
-            ProcessSupportType::TreeAuto | ProcessSupportType::TreeManual => Ok(self.contours()),
-            ProcessSupportType::NormalAuto | ProcessSupportType::NormalManual => {
-                self.coverage((1e-4 / scale.factor()) as f32, scale)
-            }
-        }
-    }
-    fn contours(self) -> Vec<Point> {
-        match self {
-            Self::Installed(layer) => layer
-                .slices
-                .iter()
-                .flat_map(|polygon| polygon.contour().points().iter().copied())
-                .collect(),
-            Self::Raft(plan, _) => plan
-                .polygons
-                .iter()
-                .flat_map(|polygon| polygon.points().iter().copied())
-                .collect(),
-        }
-    }
-    fn coverage(self, epsilon: f32, scale: CoordinateScale) -> Result<Vec<Point>, ClipperError> {
-        let mut output = Vec::new();
-        match self {
-            Self::Installed(layer) => {
-                for polygon in support_by_spacing(&layer.support_fills, epsilon, scale)? {
-                    output.extend_from_slice(polygon.points());
-                }
-            }
-            Self::Raft(_, layer) => {
-                for entity in layer.islands.iter().flat_map(|island| &island.entities) {
-                    raft_entity(&mut output, entity, epsilon, scale)?;
-                }
-            }
-        }
-        Ok(output)
-    }
-}
-fn raft_entity(
-    output: &mut Vec<Point>,
-    entity: &IslandPrintEntity,
+
+fn coverage(
+    layer: &InstalledSupportLayer,
     epsilon: f32,
     scale: CoordinateScale,
-) -> Result<(), ClipperError> {
-    match entity {
-        IslandPrintEntity::Fill(entity) => raft_path(output, entity, epsilon, scale)?,
-        IslandPrintEntity::FillCollection(collection) => {
-            for entity in &collection.entities {
-                raft_path(output, entity, epsilon, scale)?;
-            }
-        }
-        IslandPrintEntity::Perimeter(_) | IslandPrintEntity::Thin(_) => {
-            unreachable!("raft materialization emits support fills")
-        }
-    }
-    Ok(())
+) -> Result<Vec<Point>, ClipperError> {
+    Ok(support_by_spacing(&layer.support_fills, epsilon, scale)?
+        .iter()
+        .flat_map(|polygon| polygon.points().iter().copied())
+        .collect())
 }
-fn raft_path(
-    output: &mut Vec<Point>,
-    entity: &FillExtrusionEntity,
-    epsilon: f32,
-    scale: CoordinateScale,
-) -> Result<(), ClipperError> {
-    match entity {
-        FillExtrusionEntity::Path(path) | FillExtrusionEntity::Oriented(path) => append(
-            output,
-            path.polyline
-                .points()
-                .iter()
-                .map(|point| Point::new(point.x, point.y)),
-            spacing(path.width, path.height, path.role),
-            epsilon,
-            scale,
-        ),
-        FillExtrusionEntity::VariableWidth(_) => {
-            unreachable!("raft materialization emits constant-width support fills")
-        }
-    }
-}
-fn append(
-    output: &mut Vec<Point>,
-    points: impl IntoIterator<Item = Point>,
-    spacing: f32,
-    epsilon: f32,
-    scale: CoordinateScale,
-) -> Result<(), ClipperError> {
-    for polygon in covered_by_spacing(points, spacing, epsilon, scale)? {
-        output.extend_from_slice(polygon.points());
-    }
-    Ok(())
-}
+
 fn geometry_error(error: ClipperError) -> SliceError {
     SliceError::InvalidInput(format!("first-layer support coverage: {error:?}"))
 }

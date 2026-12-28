@@ -195,6 +195,12 @@ mod sweep_stl_loaded_filament_ids_import;
 #[path = "runner/sweep_filament_dev_options.rs"]
 mod sweep_filament_dev_options;
 
+#[path = "runner/sweep_saved_plate_sequence.rs"]
+mod sweep_saved_plate_sequence;
+
+#[path = "runner/sweep_last_digit_differences.rs"]
+mod sweep_last_digit_differences;
+
 #[path = "runner/command_line_per_plate.rs"]
 mod command_line_per_plate;
 #[cfg(target_os = "linux")]
@@ -307,6 +313,8 @@ pub(super) use fixture_support::preset_helpers::{
 };
 pub(super) use fixture_support::volume_fixture;
 
+#[path = "runner/locked_plate_arrange.rs"]
+mod locked_plate_arrange;
 #[path = "runner/old_plate_grid.rs"]
 mod old_plate_grid;
 #[path = "option_coverage/safc_reference.rs"]

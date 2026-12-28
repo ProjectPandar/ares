@@ -5,7 +5,6 @@ use super::belt::floor_context::BeltFloorContext;
 pub(super) use extrusion_path::{SupportExtrusionEntity, SupportExtrusionPath};
 pub(super) use install_layers::InstalledSupportLayer;
 pub(super) use necessity::check as check_necessity;
-pub(in crate::project_slice) use pattern::SupportPattern;
 pub(super) use plugin::observe;
 pub use plugin::{InstalledSupport, SupportLayerView, SupportPath};
 pub(super) use project::generate;

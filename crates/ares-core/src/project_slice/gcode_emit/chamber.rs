@@ -33,19 +33,9 @@ pub(super) fn hold_temperature(
                 area += polygon.area();
             }
         }
-        let installed = support[index].first();
-        let raft = schedule
-            .raft
-            .as_ref()
-            .and_then(|raft| raft.plans[index].first());
-        let first_raft =
-            raft.filter(|raft| installed.is_none_or(|layer| raft.z.print_z < layer.print_z));
-        if let Some(raft) = first_raft.filter(|raft| raft.z.print_z < first_z + 1e-4) {
-            for polygon in &raft.polygons {
-                area += polygon.area();
-            }
-        } else if first_raft.is_none()
-            && let Some(layer) = installed.filter(|layer| layer.print_z < first_z + 1e-4)
+        if let Some(layer) = support[index]
+            .first()
+            .filter(|layer| layer.print_z < first_z + 1e-4)
         {
             for polygon in &layer.support_islands {
                 area += polygon.area();

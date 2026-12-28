@@ -33,7 +33,6 @@ pub(super) fn pair_layers(
                 object_index,
                 object_layer,
                 support_layer,
-                raft_layer: None,
                 belt_prologue: None,
             },
         ));

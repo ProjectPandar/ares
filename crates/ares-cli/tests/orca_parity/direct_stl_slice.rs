@@ -10,6 +10,8 @@ use crate::{artifacts, load_settings_cli::preset_files, runner::OrcaRunner};
 mod amf_import;
 #[path = "direct_stl_slice/drc_import.rs"]
 mod drc_import;
+#[path = "direct_stl_slice/empty_first_slice_raft.rs"]
+mod empty_first_slice_raft;
 #[path = "direct_stl_slice/empty_layer_series_thin_raft.rs"]
 mod empty_layer_series_thin_raft;
 #[path = "direct_stl_slice/empty_print.rs"]
@@ -30,6 +32,8 @@ mod obj_selection;
 mod ordered_archives;
 #[path = "direct_stl_slice/ordered_meshes.rs"]
 mod ordered_meshes;
+#[path = "direct_stl_slice/organic_first_layer_area.rs"]
+mod organic_first_layer_area;
 #[path = "direct_stl_slice/positional.rs"]
 mod positional;
 #[path = "direct_stl_slice/positional_saved.rs"]
