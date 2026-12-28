@@ -275,7 +275,7 @@ pub(crate) fn island_samples(expolygons: &[ExPolygon]) -> Vec<Point> {
 }
 
 fn island_contains(island: &ExPolygon, point: Point) -> bool {
-    island.contour().contains(&point) && !island.holes().iter().any(|hole| hole.contains(&point))
+    island.contains(&point)
 }
 
 fn bounds_of(polygons: &[Polygon]) -> Option<(Coord, Coord, Coord, Coord)> {

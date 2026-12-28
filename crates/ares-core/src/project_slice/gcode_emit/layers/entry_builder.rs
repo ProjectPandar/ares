@@ -118,7 +118,7 @@ impl<'a> EntryBuilder<'a> {
         &self,
         traversal: &crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
         entries: &[super::schedule::LayerToPrint],
-        chunk_spacing: f64,
+        chunk_spacing: f32,
     ) -> super::super::motion::OriginBoundary {
         super::group::origin_boundary(traversal, entries, &self.boundary_slices, chunk_spacing)
     }
@@ -127,7 +127,7 @@ impl<'a> EntryBuilder<'a> {
         &mut self,
         object_index: usize,
         layer_index: usize,
-        chunk_perimeter_spacing: f64,
+        chunk_perimeter_spacing: f32,
     ) -> EntryGeometry<'a> {
         let previous = self.estimator_history[object_index].previous;
         let lower_boundary = Some(

@@ -6,8 +6,7 @@ use super::layer_input::{LayerAnnotations, LayerInput, RegionInput, to_polygons}
 use crate::geometry::{
     BoundingBox, ClipperError, CoordinateScale, ExPolygon, JoinType, Point, Polygon, difference_ex,
     difference_ex_polygons, difference_polygons_paths, intersection_ex, intersection_pl,
-    intersection_polygons_paths, offset_expolygon, offset_expolygons, offset_paths,
-    point_in_polygon, union_ex,
+    intersection_polygons_paths, offset_expolygon, offset_expolygons, offset_paths, union_ex,
 };
 use crate::{FloatOrPercent, ObjectOptions, ProcessSupportType};
 
@@ -349,9 +348,5 @@ pub(in crate::project_slice) fn overlaps(
 }
 
 pub(super) fn contains(polygon: &ExPolygon, point: Point) -> bool {
-    point_in_polygon(point, polygon.contour().points()) != 0
-        && !polygon
-            .holes()
-            .iter()
-            .any(|hole| point_in_polygon(point, hole.points()) == 1)
+    polygon.contains(&point)
 }

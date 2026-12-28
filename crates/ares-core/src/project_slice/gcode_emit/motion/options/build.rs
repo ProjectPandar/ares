@@ -2,7 +2,6 @@
 //! (`GCodeWriter::apply_print_config` equivalents).
 
 mod context;
-mod crossing;
 mod fields;
 mod region;
 mod retraction;

@@ -13,11 +13,47 @@ use crate::{
 /// `init_layer`'s safe zone and lazily initialized `m_internal` boundary.
 #[derive(Clone)]
 pub(in crate::project_slice::gcode_emit) struct Boundary {
-    safe_zone: Vec<crate::geometry::ExPolygon>,
+    safe_zone: Option<safe_zone::SafeZone>,
     internal: Option<boundary::Boundary>,
     external: Option<boundary::Boundary>,
 }
 use super::super::state::{AvoidCrossingGeometry, LayerGeometry};
+
+/// `Geometry.hpp::segments_intersect`: preserve its endpoint-contact branch,
+/// rather than substituting the intersection-point collector's predicate.
+pub(super) fn segments_intersect(a: Point, b: Point, c: Point, d: Point) -> bool {
+    let sides = |a: Point, b: Point, c: Point, d: Point| {
+        let cross_sign = |p: Point| {
+            let dx = i128::from(b.x()) - i128::from(a.x());
+            let dy = i128::from(b.y()) - i128::from(a.y());
+            let px = i128::from(p.x()) - i128::from(a.x());
+            let py = i128::from(p.y()) - i128::from(a.y());
+            (dx * py - dy * px).signum()
+        };
+        (cross_sign(c), cross_sign(d))
+    };
+    let first = sides(a, b, c, d);
+    let second = sides(c, d, a, b);
+    let test_first = first.0 * first.1;
+    let test_second = second.0 * second.1;
+    if test_first > 0 || test_second > 0 {
+        return false;
+    }
+    if test_first != 0 || test_second != 0 {
+        return true;
+    }
+    if first != (0, 0) {
+        return false;
+    }
+    let axis = if (b.x() - a.x()).abs() > (b.y() - a.y()).abs() {
+        Point::x
+    } else {
+        Point::y
+    };
+    let (i, j) = (axis(a).min(axis(b)), axis(a).max(axis(b)));
+    let (k, l) = (axis(c).min(axis(d)), axis(c).max(axis(d)));
+    (i..=j).contains(&k) || (k..=l).contains(&i)
+}
 
 pub(super) struct Request<'a> {
     pub(super) start: arc::Point,
@@ -45,7 +81,7 @@ pub(in crate::project_slice::gcode_emit) fn build_boundary(
     geometry: &LayerGeometry<'_>,
 ) -> Result<Boundary, crate::geometry::ClipperError> {
     Ok(Boundary {
-        safe_zone: safe_zone::build(&geometry.avoid_crossing, geometry.scale)?,
+        safe_zone: safe_zone::build(&geometry.avoid_crossing)?,
         internal: None,
         external: None,
     })
@@ -119,11 +155,10 @@ pub(super) fn route(
     // the external planner is entered without the safe-zone gate.
     let route_internal = !use_external
         && (is_support_layer
-            || (!boundary.safe_zone.is_empty()
-                && !boundary
-                    .safe_zone
-                    .iter()
-                    .any(|polygon| safe_zone::contains(scaled_start, scaled_end, polygon))));
+            || boundary
+                .safe_zone
+                .as_ref()
+                .is_some_and(|zone| !zone.contains(scaled_start, scaled_end)));
     if !route_internal && !use_external {
         return Ok(vec![end]);
     }
@@ -171,12 +206,7 @@ pub(super) fn route(
     let router_spacing = geometry
         .support_islands
         .and_then(|layer| layer.scaled_default_perimeter_spacing)
-        .or_else(|| {
-            scale
-                .checked_scale(f64::from(geometry.avoid_crossing.perimeter_spacing))
-                .map(|spacing| spacing as f32)
-        })
-        .unwrap_or(0.0);
+        .unwrap_or(geometry.avoid_crossing.perimeter_spacing);
     let path = if use_external {
         let Some(path) = external_path(
             &mut boundary.external,
@@ -225,7 +255,7 @@ pub(super) fn route(
 
 pub(in crate::project_slice::gcode_emit) struct ExternalPathInput<'a> {
     pub(in crate::project_slice::gcode_emit) slices: &'a [crate::geometry::ExPolygon],
-    pub(in crate::project_slice::gcode_emit) chunk_spacing: f64,
+    pub(in crate::project_slice::gcode_emit) chunk_spacing: f32,
     pub(in crate::project_slice::gcode_emit) router_spacing: f32,
     pub(in crate::project_slice::gcode_emit) scaled_origin: Point,
     pub(super) ends: [Point; 2],
