@@ -20,5 +20,5 @@ pub use scalar_nullable::Nullable;
 pub use vector::{
     NullablePrinterTechnologies, OrcaBools, OrcaBoolsNullable, OrcaFloatOrPercents,
     OrcaFloatOrPercentsNullable, OrcaFloats, OrcaFloatsNullable, OrcaInts, OrcaPercents,
-    PrinterTechnologies, PrinterTechnology,
+    OrcaPercentsNullable, PrinterTechnologies, PrinterTechnology,
 };

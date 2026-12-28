@@ -2,8 +2,8 @@ use crate::{
     ProcessGapFillTarget, SliceError,
     geometry::{
         ClipperError, CoordinateScale, ExPolygon, FillRule, JoinType, Point, Polygon, chain_points,
-        difference_ex, intersection_ex, intersection_ex_with_safety_offset, medial_axis,
-        offset_open_paths, offset2_ex, opening_ex, union_ex, union_expolygons,
+        difference_ex, intersection_ex, medial_axis, offset_open_paths, offset2_ex, opening_ex,
+        union_ex, union_expolygons,
     },
     project_slice::{
         perimeters::classic::{
@@ -66,11 +66,10 @@ pub(super) fn append_residual(input: ResidualInput<'_>) -> Result<(), SliceError
     if no_overlap_expolygons.is_empty() || params.density < 100.0 {
         return Ok(());
     }
-    // Fill.cpp:1328 intersects the no-overlap domain with the surface using a
-    // safety offset.
+    // Fill.cpp:1491-1495 clips the layer-wide no-overlap domain to the
+    // surface's padded bounding box before the safety-offset intersection.
     let domain =
-        intersection_ex_with_safety_offset(no_overlap_expolygons, std::slice::from_ref(expolygon))
-            .map_err(geometry_error)?;
+        super::concentric::intersect_no_overlap_domains(no_overlap_expolygons, expolygon, scale)?;
     if domain.is_empty() {
         return Ok(());
     }

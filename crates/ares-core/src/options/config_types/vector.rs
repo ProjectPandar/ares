@@ -39,6 +39,12 @@ numeric_vector!(
     CONFIG_OPTION_NULLABLE_VECTOR,
     "super::nullable_vector::floats"
 );
+numeric_vector!(
+    OrcaPercentsNullable,
+    Nullable<Percent>,
+    CONFIG_OPTION_NULLABLE_VECTOR,
+    "super::nullable_vector::percents"
+);
 
 impl OrcaFloatsNullable {
     // Config.hpp:985-995; libslic3r.h:320-323. This is the option-equality
