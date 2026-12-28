@@ -229,7 +229,7 @@ pub(super) fn synchronized(
 }
 
 /// `Transformation::set_offset(const Vec3d&)`.
-pub(super) fn with_offset(transform: Transform3d, offset: [f64; 3]) -> Transform3d {
+pub(crate) fn with_offset(transform: Transform3d, offset: [f64; 3]) -> Transform3d {
     affine(linear(transform), offset)
 }
 
@@ -247,7 +247,7 @@ pub(crate) fn scaling_factor(transform: Transform3d) -> [f64; 3] {
 
 /// `Transformation::set_scaling_factor(const Vec3d&)` (`Geometry.cpp:528-535`):
 /// `extract_rotation_matrix(m) * scale_transform(scaling_factor)`, the offset kept.
-pub(super) fn with_scaling_factor(transform: Transform3d, scaling_factor: [f64; 3]) -> Transform3d {
+pub(crate) fn with_scaling_factor(transform: Transform3d, scaling_factor: [f64; 3]) -> Transform3d {
     let rotation = rotation_scale(transform).0;
     let scale = linear(scale_transform(scaling_factor));
     affine(multiply(rotation, scale), offset(transform))
@@ -269,7 +269,7 @@ pub(super) fn mirror(transform: Transform3d) -> [f64; 3] {
 
 /// `Transformation::set_mirror(const Vec3d&)` (`Geometry.cpp:565-587`): a zero component reads as
 /// 1, any other as its sign; each extracted scale whose sign disagrees is flipped.
-pub(super) fn with_mirror(transform: Transform3d, mirror: [f64; 3]) -> Transform3d {
+pub(crate) fn with_mirror(transform: Transform3d, mirror: [f64; 3]) -> Transform3d {
     let copy = mirror.map(|value| {
         let abs = value.abs();
         if abs == 0.0 {
