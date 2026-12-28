@@ -139,6 +139,9 @@ pub(in crate::project_slice) fn emit_to_sink(
         &schedule,
         context,
     )?;
+    if let Some(sliced_plate) = sliced_plate {
+        sliced_plate.warnings.clone_from(warnings);
+    }
     context.check_export_warnings(warnings)?;
     context.set_status(80, format_args!("Generating G-code"), 0);
     if let Some(message) = precise_seam_warning {

@@ -302,15 +302,13 @@ fn slice_plate_to_sink(
     if let Some(custom_gcodes) = plate_custom_gcodes {
         *custom_gcodes = ordered.plate_custom_gcodes();
     }
-    let output = consume::consume_post_island_print_order(
+    let mut output = consume::consume_post_island_print_order(
         ordered,
         generation,
         (context, sink),
         &mut warnings,
         (archive, sliced_plate.as_deref_mut()),
-    );
-    consume::report_warnings(&output, &warnings, sliced_plate);
-    let mut output = output?;
+    )?;
     let export_warnings = context.pending_export_warnings().to_vec();
     output.warnings = warnings;
     output.warnings.extend(export_warnings);
