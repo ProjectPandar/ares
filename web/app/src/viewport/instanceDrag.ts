@@ -33,6 +33,21 @@ export type EditHandlers = {
 /** What a pointer press landed on: an instance body, or one of its gizmo's handles, and the instance's model group. */
 export type DragHit = { target: InstanceRef; group: THREE.Object3D; point: THREE.Vector3; gizmo: GizmoHit | null };
 
+/** The instance drag hit under `raycaster`: a gizmo handle or an instance's model mesh. */
+export function instanceDragHit(
+  models: THREE.Group,
+  visible: boolean,
+  gizmos: { hit(raycaster: THREE.Raycaster): GizmoHit | null },
+  selection: { group(): THREE.Object3D | undefined },
+  raycaster: THREE.Raycaster,
+): DragHit | null {
+  if (!visible) return null;
+  const gizmo = gizmos.hit(raycaster);
+  const hit = gizmo ? null : raycaster.intersectObject(models, true)[0];
+  const group = gizmo ? selection.group()! : hit?.object.parent;
+  return group ? { target: group.userData.ref as InstanceRef, group, point: gizmo?.point ?? hit!.point, gizmo } : null;
+}
+
 /** The viewport's side of a drag: its hit test, and the redraw after the previewed group moved. */
 export type DragScene = { hit: (raycaster: THREE.Raycaster) => DragHit | null; previewed: () => void };
 
