@@ -251,7 +251,17 @@ pub(super) fn reject_later_amf_inches(
     model: Option<&CliModel>,
     report: &Path,
 ) -> Result<(), CliFailure> {
-    if index > 0 && model.is_some_and(|model| matches!(model, CliModel::Amf(_, _, _, true))) {
+    if index > 0
+        && model.is_some_and(|model| {
+            matches!(
+                model,
+                CliModel::Amf {
+                    use_inches: true,
+                    ..
+                }
+            )
+        })
+    {
         return Err(CliFailure::invalid_file_list_order(report));
     }
     Ok(())

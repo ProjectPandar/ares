@@ -88,7 +88,13 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
     {
         return Err(StlPlateFailure::before_process(error, 0, None, Vec::new()));
     }
-    let preserve_plate = matches!(models.last(), Some(CliModel::Amf(_, _, _, true)));
+    let preserve_plate = matches!(
+        models.last(),
+        Some(CliModel::Amf {
+            use_inches: true,
+            ..
+        })
+    );
     let repetitions = context.cli_repetitions;
     let project;
     let single_obj = match models.as_slice() {

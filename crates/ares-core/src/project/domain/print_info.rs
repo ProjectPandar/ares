@@ -126,19 +126,8 @@ pub(super) fn raw_mesh_print_info_text(
 }
 
 fn fixed_number(value: f64) -> String {
-    if value.is_nan() {
-        return if value.is_sign_negative() {
-            "-nan".to_owned()
-        } else {
-            "nan".to_owned()
-        };
-    }
-    if value.is_infinite() {
-        return if value.is_sign_negative() {
-            "-inf".to_owned()
-        } else {
-            "inf".to_owned()
-        };
+    if let Some(text) = crate::options::nonfinite_number(value) {
+        return text.to_owned();
     }
     format!("{value:.6}")
 }

@@ -21,7 +21,12 @@ pub struct Prepared {
 pub enum CliModel {
     Stl(Box<ImportedStl>),
     Obj(Box<ProjectVolume>, Option<OrcaInt>),
-    Amf(Vec<ProjectObject>, u32, Option<OrcaInt>, bool),
+    Amf {
+        objects: Vec<ProjectObject>,
+        extra_ids: u32,
+        slot: Option<OrcaInt>,
+        use_inches: bool,
+    },
     Drc(Box<ProjectVolume>, Option<OrcaInt>),
     Plain(Box<Project>, Option<OrcaInt>),
     Saved(Box<Project>),
@@ -67,12 +72,12 @@ impl CliModel {
             }
         }
         Ok((
-            Self::Amf(
-                loaded.objects,
-                loaded.import_extra_ids,
-                None,
-                loaded.use_inches,
-            ),
+            Self::Amf {
+                objects: loaded.objects,
+                extra_ids: loaded.import_extra_ids,
+                slot: None,
+                use_inches: loaded.use_inches,
+            },
             loaded.use_inches,
         ))
     }
@@ -154,9 +159,17 @@ impl CliModel {
                 Self::Stl(Box::new(model.with_cli_filament_slot(slot.map(|s| s.0))))
             }
             Self::Obj(volume, _) => Self::Obj(volume, slot),
-            Self::Amf(objects, extra_ids, _, use_inches) => {
-                Self::Amf(objects, extra_ids, slot, use_inches)
-            }
+            Self::Amf {
+                objects,
+                extra_ids,
+                use_inches,
+                ..
+            } => Self::Amf {
+                objects,
+                extra_ids,
+                slot,
+                use_inches,
+            },
             Self::Drc(volume, _) => Self::Drc(volume, slot),
             Self::Plain(project, _) => Self::Plain(project, slot),
             Self::Prepared(prepared) => Self::Prepared(Prepared { slot, ..prepared }),
@@ -175,7 +188,7 @@ impl CliModel {
         match self {
             Self::Stl(stl) => stl.cli_filament_slot.map(|slot| slot.0),
             Self::Obj(_, slot)
-            | Self::Amf(_, _, slot, _)
+            | Self::Amf { slot, .. }
             | Self::Drc(_, slot)
             | Self::Plain(_, slot)
             | Self::Prepared(Prepared { slot, .. }) => slot.map(|slot| slot.0),
@@ -206,7 +219,7 @@ impl CliModel {
     /// Extra `ObjectID`s allocated during AMF import beyond object/volume/instance counts.
     pub(super) fn import_extra_ids(&self) -> u32 {
         match self {
-            Self::Amf(_, extra_ids, _, _)
+            Self::Amf { extra_ids, .. }
             | Self::Prepared(Prepared {
                 import_extra_ids: extra_ids,
                 ..

@@ -65,11 +65,23 @@ impl Project {
             }
         }
         let count = models.len() as u32;
-        let last_amf_inches = matches!(models.last(), Some(CliModel::Amf(_, _, _, true)));
-        let any_amf_inches = models
-            .iter()
-            .any(|model| matches!(model, CliModel::Amf(_, _, _, true)));
-        let single_amf = count == 1 && matches!(models.first(), Some(CliModel::Amf(..)));
+        let last_amf_inches = matches!(
+            models.last(),
+            Some(CliModel::Amf {
+                use_inches: true,
+                ..
+            })
+        );
+        let any_amf_inches = models.iter().any(|model| {
+            matches!(
+                model,
+                CliModel::Amf {
+                    use_inches: true,
+                    ..
+                }
+            )
+        });
+        let single_amf = count == 1 && matches!(models.first(), Some(CliModel::Amf { .. }));
         let mut objects = Vec::with_capacity(models.len());
         let mut first_archive = None;
         let mut clones = 0;
@@ -83,7 +95,7 @@ impl Project {
                 first_archive.get_or_insert(index as u32);
             }
             let start = objects.len();
-            let is_amf = matches!(model, CliModel::Amf(..));
+            let is_amf = matches!(model, CliModel::Amf { .. });
             model.append(&mut objects);
             // OrcaSlicer.cpp:4045 merges `m_models` via `Model::add_object(*o)`
             // (`Model.cpp:654`), which sets default `extruder = 1` on merged objects.

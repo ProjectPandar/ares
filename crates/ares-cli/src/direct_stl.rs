@@ -93,7 +93,13 @@ pub(super) async fn run(
         filename,
     } = inputs::load_models(args, &output, plate_batch, &filament_ids, admission)?;
     let filename = filename.as_str();
-    let bbl_like = matches!(models.as_slice(), [ares_core::CliModel::Amf(_, _, _, true)]);
+    let bbl_like = matches!(
+        models.as_slice(),
+        [ares_core::CliModel::Amf {
+            use_inches: true,
+            ..
+        }]
+    );
     crate::failure::technology_without_presets(args, &output)?;
     if args.uptodate && args.load_settings.is_none() {
         args.diagnostics.variant_misses(None, (&[], None));
