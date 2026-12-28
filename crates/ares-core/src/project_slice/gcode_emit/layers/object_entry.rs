@@ -20,6 +20,7 @@ pub(super) struct Input<'a, 'b> {
     pub(super) object_index: usize,
     pub(super) layer_index: usize,
     pub(super) starts_after_support: bool,
+    pub(super) has_trailing_support: bool,
     pub(super) chunk_perimeter_spacing: f64,
     pub(super) labels: Option<&'a ObjectLabels>,
     pub(super) emit_labels: bool,
@@ -48,6 +49,7 @@ pub(super) fn emit(
         object_index,
         layer_index,
         starts_after_support,
+        has_trailing_support,
         chunk_perimeter_spacing,
         labels,
         emit_labels,
@@ -137,19 +139,21 @@ pub(super) fn emit(
     } else {
         emit_pass(layer, state)?
     };
-    if let Some(labels) = labels {
-        labels.queue_stop(output, state, emit_labels && state.mixed_sublayer.is_none());
-    }
-    if is_group_end {
-        layer_end::emit(
-            output,
-            state,
-            layer_end::LayerTimelapse {
-                timelapse_inserted,
-                traditional_timelapse,
-            },
-            timelapse_context,
-        )?;
+    if !has_trailing_support {
+        if let Some(labels) = labels {
+            labels.queue_stop(output, state, emit_labels && state.mixed_sublayer.is_none());
+        }
+        if is_group_end {
+            layer_end::emit(
+                output,
+                state,
+                layer_end::LayerTimelapse {
+                    timelapse_inserted,
+                    traditional_timelapse,
+                },
+                timelapse_context,
+            )?;
+        }
     }
     state.feedrate.check(traversal)?;
     spiral.process_layer(
