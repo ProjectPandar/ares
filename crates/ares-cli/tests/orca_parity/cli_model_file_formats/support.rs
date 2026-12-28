@@ -186,3 +186,59 @@ fn strip_json(value: Value) -> Value {
         other => other,
     }
 }
+
+pub(super) fn box_stl(first_x: f32) -> Vec<u8> {
+    let mut vertices = [[0.0_f32; 3]; 8];
+    for (slot, bits) in [
+        [0, 0, 0],
+        [1, 0, 0],
+        [1, 1, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+        [1, 0, 1],
+        [1, 1, 1],
+        [0, 1, 1],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        vertices[slot] = [
+            bits[0] as f32 * 10.0 - 5.0,
+            bits[1] as f32 * 10.0 - 5.0,
+            bits[2] as f32 * 10.0,
+        ];
+    }
+    const FACES: [[usize; 3]; 12] = [
+        [0, 2, 1],
+        [0, 3, 2],
+        [4, 5, 6],
+        [4, 6, 7],
+        [0, 1, 5],
+        [0, 5, 4],
+        [2, 3, 7],
+        [2, 7, 6],
+        [0, 4, 7],
+        [0, 7, 3],
+        [1, 2, 6],
+        [1, 6, 5],
+    ];
+    let mut facets: Vec<[[f32; 3]; 3]> = FACES
+        .iter()
+        .map(|face| face.map(|slot| vertices[slot]))
+        .collect();
+    facets[0][0][0] = first_x;
+    let mut bytes = vec![0u8; 84 + facets.len() * 50];
+    bytes[..5].copy_from_slice(b"solid");
+    bytes[80..84].copy_from_slice(&(facets.len() as u32).to_le_bytes());
+    for (index, facet) in facets.iter().enumerate() {
+        let start = 84 + index * 50;
+        for (vertex_index, vertex) in facet.iter().enumerate() {
+            let offset = start + 12 + vertex_index * 12;
+            for (axis, coordinate) in vertex.iter().enumerate() {
+                bytes[offset + axis * 4..offset + axis * 4 + 4]
+                    .copy_from_slice(&coordinate.to_le_bytes());
+            }
+        }
+    }
+    bytes
+}
