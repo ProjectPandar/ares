@@ -95,7 +95,10 @@ describe("app state snapshot rollback and stale-session guards", () => {
 
     // 1. Failing edits must discard their snapshot (taken === discarded).
     const failingPlater = {
-      async selectPlate() {},
+      async selectPlate() {
+        const { scene } = store.getState();
+        return { objects: scene.objects, plates: scene.plates, wipeTower: [[], []] };
+      },
       async arrange() {
         throw new Error("Plate 1 is locked");
       },
