@@ -28,12 +28,7 @@ pub(crate) fn volume_extruders(object: &ProjectObject, volume: &ProjectVolume) -
         .map(|state| state as i32)
         .collect();
     // `extruder_id`: the volume's extruder, else the object's, else 1.
-    let extruder = volume
-        .region_overrides()
-        .extruder
-        .filter(|extruder| extruder.0 != 0)
-        .or(object.region_overrides().extruder)
-        .map_or(1, |extruder| extruder.0);
+    let extruder = volume.effective_filament(object);
     if extruder > 0 {
         extruders.push(extruder);
     }
@@ -339,9 +334,11 @@ fn append_volume_and_layer_range_filaments(
 ) {
     for volume in object.volumes() {
         let mut volume_extruders = volume_extruders(object, volume);
-        if let Some(own) = volume.region_overrides().extruder {
-            remap_stale_extruder(&mut volume_extruders, own.0, filament_count);
-        }
+        remap_stale_extruder(
+            &mut volume_extruders,
+            volume.effective_filament(object),
+            filament_count,
+        );
         out.extend(volume_extruders);
         if matches!(
             volume.volume_type(),
