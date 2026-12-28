@@ -4,6 +4,7 @@
 
 use super::super::{brim, motion, skirt};
 use super::entry_builder::EntryBuilder;
+use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 
 #[expect(
     clippy::too_many_arguments,
@@ -12,7 +13,12 @@ use super::entry_builder::EntryBuilder;
 pub(super) fn emit(
     output: &mut Vec<u8>,
     state: &mut motion::EmitState,
-    (brim, skirt): (&[Option<brim::BrimPlan>], &Option<skirt::SkirtPlan>),
+    (brim, skirt, traversal, extruder_id): (
+        &[Option<brim::BrimPlan>],
+        &Option<skirt::SkirtPlan>,
+        &PreparedPostClassicTraversal,
+        usize,
+    ),
     object_index: usize,
     copy: usize,
     layer_index: usize,
@@ -26,6 +32,14 @@ pub(super) fn emit(
     if !state.on_first_layer {
         return Ok(());
     }
+    let printer = &traversal.resolved.views.full.printer.remaining;
+    let mode = printer.bed_exclude_volume_mode;
+    let wait_for_owner_filament = mode != crate::BedExcludeVolumeMode::Shared
+        && crate::bed_exclusion::collision_volumes_configured(
+            &printer.bed_exclude_volumes.0,
+            mode,
+            &printer.extruder_bed_exclude_volumes.0,
+        );
     let grouped = skirt
         .as_ref()
         .and_then(|plan| plan.group_brims((object_index, copy)));
@@ -38,8 +52,12 @@ pub(super) fn emit(
             .iter()
             .find(|component| component.matches((object_index, copy)) && !component.emitted(state))
     }) {
+        let plan = component.plan(brim);
+        if wait_for_owner_filament && plan.filament_id != extruder_id {
+            return Ok(());
+        }
         component.mark_done(state);
-        component.plan(brim)
+        plan
     } else {
         if grouped.is_some() {
             return Ok(());
@@ -51,6 +69,9 @@ pub(super) fn emit(
             return Ok(());
         };
         if plan.instances.iter().all(|instance| instance.copy != copy) {
+            return Ok(());
+        }
+        if wait_for_owner_filament && plan.filament_id != extruder_id {
             return Ok(());
         }
         if !state.emitted_brim_instances.insert((object_index, copy)) {

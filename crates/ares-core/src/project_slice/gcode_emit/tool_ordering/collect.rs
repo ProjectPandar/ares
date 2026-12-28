@@ -55,17 +55,12 @@ pub(super) fn object(
         .as_parts()
         .2;
     let options = object_options(traversal, object);
-    // `ToolOrdering.cpp:686-698,714-734`: on by-layer prints
-    // (`m_print_config_ptr` set) an extruder only joins `LayerTools`
-    // when its region has a non-overriddable entity —
+    // `ToolOrdering.cpp:509,846-890`: both `ByLayer` and `ByObject`
+    // constructors set `m_print_config_ptr`, so an extruder joins
+    // `LayerTools` only when its region has a non-overriddable entity —
     // `is_overriddable_and_mark` admits every role under
-    // flush_into_objects and only internal infill under
-    // flush_into_infill (`ToolOrdering.cpp:1586-1596`), so a fully
-    // overriddable region adds no extruder and the print can collapse
-    // to a single tool. ByObject ordering never gates
-    // (`m_print_config_ptr` null).
-    let by_layer = traversal.resolved.views.full.process.print.print_sequence
-        != crate::ProcessPrintSequence::ByObject;
+    // `flush_into_objects` and internal infill under `flush_into_infill`
+    // (`ToolOrdering.cpp:1586-1596`).
     let runtime = &traversal.resolved.views.runtime_gcode;
     let soluble = |id: i32| {
         usize::try_from(id).is_ok_and(|id| {
@@ -87,7 +82,7 @@ pub(super) fn object(
                 && soluble(region_options.outer_wall_filament_id.0.max(1) - 1))
             || (usage.inner_wall_collection
                 && soluble(region_options.inner_wall_filament_id.0.max(1) - 1));
-        if usage.perimeters && (!by_layer || walls_nonoverriddable) {
+        if usage.perimeters && walls_nonoverriddable {
             target.extruders.push(
                 extruder_override.unwrap_or(region_options.outer_wall_filament_id.0 as usize),
             );
@@ -133,10 +128,10 @@ pub(super) fn object(
             .any(|&(present, overridable, id)| present && (!overridable || soluble(id.max(1) - 1)));
         let has_fill = categories.iter().any(|&(present, _, _)| present);
         match extruder_override {
-            Some(extruder) if has_fill && (fills_nonoverriddable || !by_layer) => {
+            Some(extruder) if has_fill && fills_nonoverriddable => {
                 target.extruders.push(extruder);
             }
-            None if fills_nonoverriddable || !by_layer => target.extruders.extend(
+            None if fills_nonoverriddable => target.extruders.extend(
                 categories
                     .into_iter()
                     .filter(|&(present, _, _)| present)

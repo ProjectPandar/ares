@@ -166,6 +166,7 @@ pub(in crate::project_slice::gcode_emit) fn group_brims(
                     instance_areas: Vec::new(),
                     paths,
                     covered_hull: Vec::new(),
+                    filament_id: template.filament_id,
                     width: template.width,
                     spacing: template.spacing,
                     height: template.height,
