@@ -1,7 +1,16 @@
 import type { ConfigOptionDef, ConfigOptionType, OptionValue } from "@ares-slicer/wasm";
 import { memo, type ReactNode, useId, useState } from "react";
 import { setOverride, showFieldError } from "../state/actions";
+import { swatchStyle } from "../state/filamentColours";
 import { useApp } from "../state/store";
+import {
+  filamentChoices,
+  filamentSelectorAllowsMixed,
+  isFilamentSelectorKey,
+  selectedFilamentChoice,
+} from "./dynamicFilamentList";
+import { FilamentMenu } from "./FilamentMenu";
+import { useFilamentSlotDescriptors } from "./filamentOptions";
 import {
   choiceText,
   commitChoice,
@@ -29,6 +38,8 @@ export interface FieldProps {
   vector?: { at: number; values: readonly unknown[]; original: readonly unknown[] };
   /** Writes the committed value somewhere other than the tab overrides, such as an object's config. */
   onWrite?: (value: OptionValue | undefined) => void;
+  /** A dependency rule disables the control; unlike a read-only tab, the row stays editable. */
+  disabled?: boolean;
 }
 
 /** The element option of a vector option: `floats` edits as `float`, `floats_or_percents` as `float_or_percent`. */
@@ -61,7 +72,7 @@ function write({ def, original, vector, onWrite }: FieldProps, value: OptionValu
   setOverride(def.key, values.map((item, index) => (index === at ? element : item)) as OptionValue, originals);
 }
 
-type Control = "choice" | "combo" | "spin" | "text" | "code" | "checkbox" | "point";
+type Control = "choice" | "combo" | "spin" | "text" | "code" | "checkbox" | "point" | "filament";
 
 /**
  * `OptionsGroup::build_field` (OptionsGroup.cpp:36-91): open enums are editable Choices, other GUI
@@ -70,6 +81,7 @@ type Control = "choice" | "combo" | "spin" | "text" | "code" | "checkbox" | "poi
  */
 function controlOf(def: ConfigOptionDef, code?: boolean, index?: number): Control {
   if (code || def.multiline) return "code";
+  if (isFilamentSelectorKey(def.key)) return "filament";
   if (def.gui_type === "select_open" || def.gui_type === "i_enum_open" || def.gui_type === "f_enum_open")
     return "combo";
   if (def.gui_type !== "undefined") return "text";
@@ -95,9 +107,59 @@ export const tooltipOf = (def: ConfigOptionDef, index?: number) =>
 /** Choice entries: `enum_labels`, or the raw `enum_values` without labels (Field.cpp:1409-1413). */
 const enumTexts = (def: ConfigOptionDef) => (def.enum_labels.length ? def.enum_labels : def.enum_values);
 
+/** DynamicFilamentList (Plater.cpp:1319-1419): read-only Default + slot swatch/type entries. */
+function FilamentOptionControl({
+  def,
+  index,
+  value,
+  readOnly,
+  disabled,
+  onSelect,
+}: Pick<FieldProps, "def" | "index" | "readOnly" | "disabled"> & {
+  value: unknown;
+  onSelect: (slot: number) => void;
+}) {
+  const slots = useFilamentSlotDescriptors();
+  const allowMixed = filamentSelectorAllowsMixed(def.key as Parameters<typeof filamentSelectorAllowsMixed>[0]);
+  const choices = filamentChoices(slots, allowMixed);
+  const selected = selectedFilamentChoice(choices, value);
+  const options = choices.map((choice) => ({
+    value: choice.slot,
+    label: choice.slot ? `Filament ${choice.slot}${choice.type ? `: ${choice.type}` : ""}` : "Default",
+    text: choice.slot ? choice.type || `Filament ${choice.slot}` : undefined,
+    swatch: swatchStyle(choice.swatch),
+  }));
+  const label = selected.slot ? selected.type || `Filament ${selected.slot}` : "Default";
+  return (
+    <FilamentMenu
+      menuLabel={def.key}
+      triggerLabel={def.key}
+      triggerClassName="option-select filament-select"
+      triggerTitle={tooltipOf(def, index)}
+      triggerData={{ option: def.key, filamentValue: String(selected.slot) }}
+      triggerContent={
+        selected.slot ? (
+          <>
+            <span className="filament-swatch" aria-hidden="true" style={swatchStyle(selected.swatch)}>
+              {selected.slot}
+            </span>
+            <span className="filament-select-label">{label}</span>
+          </>
+        ) : (
+          <span className="filament-select-label">Default</span>
+        )
+      }
+      options={options}
+      selected={selected.slot}
+      disabled={readOnly || disabled}
+      onSelect={onSelect}
+    />
+  );
+}
+
 /** The control of one `Field` (Field.cpp TextCtrl / SpinCtrl / Choice) with its sidetext. */
 export const OptionControl = memo(function OptionControl(props: FieldProps) {
-  const { def, index, label, original, edited, readOnly, code } = props;
+  const { def, index, label, original, edited, readOnly, code, disabled } = props;
   const value = edited ?? original;
   const control = controlOf(def, code, index);
   const error = useApp((state) => (state.fieldError?.key === def.key ? state.fieldError.message : null));
@@ -134,6 +196,7 @@ export const OptionControl = memo(function OptionControl(props: FieldProps) {
   const editing = {
     value: draft ?? shown,
     readOnly: readOnly || (typeof original === "object" && !Array.isArray(original)),
+    disabled,
     onChange: (event: { target: { value: string } }) => setDraft(event.target.value),
     onBlur: commit,
   };
@@ -148,7 +211,7 @@ export const OptionControl = memo(function OptionControl(props: FieldProps) {
           type="checkbox"
           className="option-check"
           checked={value === true}
-          disabled={readOnly}
+          disabled={readOnly || disabled}
           onChange={(event) => write(props, event.target.checked)}
         />
       </label>
@@ -159,9 +222,32 @@ export const OptionControl = memo(function OptionControl(props: FieldProps) {
     const [x, y] = value as [number, number];
     field = (
       <span {...attributes} className="option-point">
-        <input className="option-field" aria-label={`${def.key} x`} value={coordinateText(x)} readOnly />
-        <input className="option-field" aria-label={`${def.key} y`} value={coordinateText(y)} readOnly />
+        <input
+          className="option-field"
+          aria-label={`${def.key} x`}
+          value={coordinateText(x)}
+          readOnly
+          disabled={disabled}
+        />
+        <input
+          className="option-field"
+          aria-label={`${def.key} y`}
+          value={coordinateText(y)}
+          readOnly
+          disabled={disabled}
+        />
       </span>
+    );
+  } else if (control === "filament") {
+    field = (
+      <FilamentOptionControl
+        def={def}
+        index={index}
+        value={value}
+        readOnly={readOnly}
+        disabled={disabled}
+        onSelect={(slot) => write(props, slot)}
+      />
     );
   } else if (control === "choice") {
     const texts = enumTexts(def);
@@ -170,7 +256,7 @@ export const OptionControl = memo(function OptionControl(props: FieldProps) {
         {...attributes}
         className="option-select"
         value={value === null ? "" : shown}
-        disabled={readOnly}
+        disabled={readOnly || disabled}
         onChange={(event) => write(props, event.target.value)}
       >
         {/* Choice::set_na_value (Field.cpp:1816-1820): a nullable nil selects nothing. */}

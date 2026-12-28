@@ -39,3 +39,43 @@
 .filament-cell-menu button[aria-checked="true"] {
   background: var(--accent-checked);
 }
+
+.option-select.filament-select {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 4px;
+  text-align: left;
+  cursor: pointer;
+}
+.filament-select .filament-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  font-size: 9px;
+}
+.filament-select-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.filament-cell-menu {
+  max-width: calc(100vw - 8px);
+}
+.filament-cell-menu button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+}
+.filament-cell-menu .filament-swatch {
+  margin: 0;
+}
+.filament-menu-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

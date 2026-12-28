@@ -4,6 +4,7 @@ import { applyLayout } from "../state/plates";
 import { type PresetSelection, useApp } from "../state/store";
 import { tabValues } from "../state/typedSettings";
 import { discardSnapshot, takeSnapshot } from "../state/undoRedo";
+import { filamentOptionEditable, filamentOptionVisible, isFilamentSelectorKey } from "./dynamicFilamentList";
 import { OptionField } from "./OptionField";
 import { usePresetValues } from "./ProcessSettings";
 
@@ -103,6 +104,8 @@ function SupportControl({ values, overrides }: { values: OptionMap | null; overr
   if (!object) return null;
   const global = (key: string) => overrides[key] ?? values?.[key];
   const options = object.options ?? {};
+  const effective: Record<string, unknown> = { ...(values ?? {}), ...overrides, ...options };
+  const locked = (key: string) => isFilamentSelectorKey(key) && !filamentOptionEditable(key, effective);
   const edit = async (snapshot: string, change: (index: number) => Promise<PlaterLayout>) => {
     const { plater, currentPlate, scene } = useApp.getState();
     const index = scene!.objects.findIndex(({ id }) => id === object.id);
@@ -154,11 +157,12 @@ function SupportControl({ values, overrides }: { values: OptionMap | null; overr
             original={global(key)}
             edited={options[key]}
             readOnly={busy || pending}
+            disabled={locked(key)}
             onWrite={(value) => setOption(key, value)}
           />
         );
       })}
-      {jumpKey && !FREQUENT.includes(jumpKey) && defs.has(jumpKey) && (
+      {jumpKey && !FREQUENT.includes(jumpKey) && defs.has(jumpKey) && filamentOptionVisible(jumpKey, effective) && (
         <OptionField
           key={jumpKey}
           def={defs.get(jumpKey)!}
@@ -166,6 +170,7 @@ function SupportControl({ values, overrides }: { values: OptionMap | null; overr
           original={global(jumpKey)}
           edited={options[jumpKey]}
           readOnly={busy || pending}
+          disabled={locked(jumpKey)}
           onWrite={(value) => setOption(jumpKey, value)}
         />
       )}
