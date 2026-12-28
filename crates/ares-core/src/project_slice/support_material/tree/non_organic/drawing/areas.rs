@@ -11,6 +11,7 @@ use crate::geometry::{
 
 #[derive(Default)]
 pub(in super::super) struct LayerAreas {
+    pub(in super::super) layer_id: usize,
     pub(in super::super) print_z: f64,
     pub(in super::super) height: f64,
     pub(in super::super) base: Vec<ExPolygon>,
