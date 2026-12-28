@@ -236,7 +236,7 @@ impl Context {
             .enumerate()
             .take(2)
         {
-            for entry in wire.split('|') {
+            for entry in wire.split('|').filter(|entry| !entry.is_empty()) {
                 let (size, count) = entry.split_once('#').expect("validated AMS count");
                 capacity[head] += size.parse::<usize>().expect("validated AMS size")
                     * count.parse::<usize>().expect("validated AMS quantity");
