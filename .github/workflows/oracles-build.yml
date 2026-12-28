@@ -461,4 +461,4 @@ jobs:
             --package "${repo_name}/ci-oracles" \
             --keep "${{ inputs.keep_versions || '3' }}" \
             --keep-tag "${{ needs.plan.outputs.tag }}" \
-            --keep-digest "${ORACLE_IMAGE_DIGEST:-}"
+            --keep-digest "${ORACLE_IMAGE_DIGEST:-${ORACLE_IMAGE_PREVIOUS_DIGEST:-}}"
