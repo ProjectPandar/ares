@@ -43,6 +43,7 @@ pub(crate) enum ProjectInput<'a> {
         repetitions: i32,
     },
     Model(&'a crate::Project),
+    LoadedModel(&'a crate::LoadedModelFile),
     SavedModel(&'a crate::Project),
     /// The original model, its import decision and the presets the plater selected at open.
     ImportedThreeMf(
@@ -73,6 +74,7 @@ impl<'a> ProjectInput<'a> {
                 }),
             Self::SavedModel(..) | Self::ImportedThreeMf(..) => crate::InputFormat::ThreeMf,
             Self::Model(_)
+            | Self::LoadedModel(_)
             | Self::ImportedStl(_)
             | Self::ImportedObj(_)
             | Self::OptionStl { .. } => crate::InputFormat::Unknown,

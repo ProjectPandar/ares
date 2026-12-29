@@ -13,6 +13,10 @@ impl ProjectObject {
         self.region_overrides.extruder.map(|slot| slot.0)
     }
 
+    pub(crate) fn set_filament(&mut self, slot: Option<i32>) {
+        self.region_overrides.extruder = slot.map(OrcaInt);
+    }
+
     fn change_filament(
         &mut self,
         volume_id: Option<u32>,
@@ -67,6 +71,10 @@ impl ProjectVolume {
     /// The explicitly stored filament slot, including zero for Default.
     pub fn filament(&self) -> Option<i32> {
         self.region_overrides.extruder.map(|slot| slot.0)
+    }
+
+    pub(crate) fn set_filament(&mut self, slot: Option<i32>) {
+        self.region_overrides.extruder = slot.map(OrcaInt);
     }
 
     /// ModelVolume::extruder_id (Model.cpp:2690): the slot used for Prepare colours.

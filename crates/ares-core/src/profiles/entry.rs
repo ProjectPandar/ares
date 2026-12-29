@@ -238,6 +238,15 @@ pub(crate) fn with_profile_source<T>(
     composition: Composition,
     body: impl FnOnce(ProjectSource<'_>) -> Result<T, SliceError>,
 ) -> Result<T, SliceError> {
+    if crate::project::model_file::uses_model_file(request.filename) {
+        let loaded = crate::read_model_file(request.filename, input)?;
+        return with_edited_profile_source(
+            crate::project_slice::ProjectInput::LoadedModel(&loaded),
+            (request, composition),
+            &crate::plater::NO_EDITS,
+            body,
+        );
+    }
     with_edited_profile_source(
         crate::project_slice::ProjectInput::Bytes(input),
         (request, composition),
