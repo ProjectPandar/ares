@@ -1,4 +1,5 @@
 import type { RequestBody } from "./protocol.js";
+import type { OptionMap } from "./types.js";
 
 export type Call = (body: RequestBody) => Promise<unknown>;
 
@@ -27,4 +28,24 @@ export interface PresetInfo {
   alias: string;
   from_bundle: boolean;
   base: string;
+}
+
+export type PresetUnsavedAction = "transfer" | "discard" | "save";
+export interface PresetChangeRow {
+  key: string;
+  old: unknown;
+  new: unknown;
+}
+export interface PresetTransferResult {
+  rows: PresetChangeRow[];
+  transferable: boolean;
+  no_transfer_variant: boolean;
+  dropped_variant_options: string[];
+  config: OptionMap;
+}
+export interface ProjectPresetPrompt {
+  title: string;
+  header: string;
+  actions: PresetUnsavedAction[];
+  remember: boolean;
 }

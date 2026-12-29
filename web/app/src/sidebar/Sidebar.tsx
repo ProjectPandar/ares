@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { ObjectIcon } from "../shell/icons";
 import { useApp } from "../state/store";
 import { clearOptionJump } from "../state/warningLinks";
+import { confirmFilamentSwitch } from "../state/presetSwitch";
+import { currentFilamentDraft } from "../state/unsavedChanges";
 import { FilamentSection } from "./FilamentSection";
 import { ObjectList } from "./ObjectList";
 import { ObjectManipulation } from "./ObjectManipulation";
@@ -30,8 +32,21 @@ export function Sidebar() {
       else setTab(null);
     });
   }, [optionJump]);
-  const openTab = (next: SettingsTab) => {
+  const openTab = async (next: SettingsTab) => {
     clearOptionJump();
+    if (next.kind === "filament") {
+      const state = useApp.getState();
+      const current = state.presetSelection;
+      if (current) {
+        const slotPreset = current.filaments[next.slot];
+        const active = currentFilamentDraft(state);
+        if (slotPreset && active && active[0] !== slotPreset) {
+          const leave = await confirmFilamentSwitch(active[0], active[1], slotPreset);
+          if (!leave.allowed) return;
+          useApp.setState({ filamentDrafts: leave.filamentDrafts });
+        }
+      }
+    }
     setTab(next);
   };
   return (

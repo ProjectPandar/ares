@@ -1,3 +1,4 @@
+mod dialogs;
 mod methods;
 
 use wasm_bindgen::prelude::*;

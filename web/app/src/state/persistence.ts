@@ -70,6 +70,10 @@ export interface StoredConfig {
   stepImport?: CadImportOptions;
   /** The Pandar Hub of the Cloud menu; absent until a first sign-in. */
   cloud?: CloudConfig;
+  /** `save_preset_choise` (1 Transfer, 2 Discard, 3 Save). */
+  savePresetChoice?: number;
+  /** `save_project_choise` (`yes` / `no`). */
+  saveProjectChoice?: "yes" | "no";
 }
 
 const DEFAULTS: StoredConfig = {
@@ -155,7 +159,9 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
     (value.arrange === undefined ||
       (isRecord(value.arrange) && Object.values(value.arrange).every((item) => typeof item === "string"))) &&
     (value.stepImport === undefined || isStepImport(value.stepImport)) &&
-    (value.cloud === undefined || isCloudConfig(value.cloud))
+    (value.cloud === undefined || isCloudConfig(value.cloud)) &&
+    (value.savePresetChoice === undefined || [1, 2, 3].includes(value.savePresetChoice as number)) &&
+    (value.saveProjectChoice === undefined || ["yes", "no"].includes(value.saveProjectChoice as string))
   );
 }
 

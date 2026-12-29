@@ -178,6 +178,14 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "catalogPresetNameTaken":
     case "catalogPresetDirtyOptions":
     case "catalogPresetSaveAs":
+    case "catalogPresetChangeRows":
+    case "catalogPresetTransfer":
+    case "catalogPresetSavedConfig":
+    case "catalogPresetKeepConfig":
+    case "catalogProjectPresetPrompt":
+    case "catalogRememberedPresetAction":
+    case "catalogSaveNeedsNameDialog":
+    case "catalogUnsavedHeader":
     case "catalogPresetCheckName":
     case "catalogPresetInfo":
     case "catalogPresetCanDelete":

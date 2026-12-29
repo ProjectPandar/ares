@@ -6,7 +6,15 @@ export { PlaterPaintMethods, type PaintedFacets, type PaintPress } from "./plate
 export { PlaterSequenceMethods, type LayerSequence, type PlateFilamentSequences } from "./platerSequences.js";
 export { PlaterSpiralVaseMethods } from "./platerSpiralVase.js";
 export { PresetCatalog } from "./presetCatalog.js";
-export type { PresetInfo, PresetNameCheck, PresetSaveOptions } from "./presetCatalog.js";
+export type {
+  PresetChangeRow,
+  PresetInfo,
+  PresetNameCheck,
+  PresetSaveOptions,
+  PresetTransferResult,
+  PresetUnsavedAction,
+  ProjectPresetPrompt,
+} from "./presetCatalog.js";
 export {
   type AmsNoticeCode,
   type AmsSyncProject,
