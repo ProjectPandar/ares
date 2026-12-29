@@ -17,7 +17,7 @@ struct Refusal {
 
 const WIDTH: Refusal = Refusal {
     project: "tests/parity/adaptive-cubic-bodies/mk4-stock.3mf",
-    options: &["--bridge-line-width", "50%"],
+    options: &["--bridge-line-width", "40%"],
     code: -51,
 };
 const BED: Refusal = Refusal {

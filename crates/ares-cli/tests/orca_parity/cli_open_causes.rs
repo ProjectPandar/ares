@@ -190,7 +190,7 @@ fn no_action_prints_diagnostic_and_exits_one_like_native() {
     };
     assert_eq!(
         first_line(&ares),
-        "Neither DISPLAY nor WAYLAND_DISPLAY set, GUI mode not available.",
+        "Neither DISPLAY nor a Wayland socket found, GUI mode not available.",
         "{root:?}"
     );
     assert_eq!(first_line(&ares), first_line(&native), "{root:?}");
