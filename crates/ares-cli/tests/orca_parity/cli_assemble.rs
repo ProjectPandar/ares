@@ -297,7 +297,6 @@ fn cli_assemble_arranges_two_stl_parts_as_one_object() {
         "G-code differs at {root:?}"
     );
 }
-
 #[test]
 fn cli_assemble_keeps_component_transforms_not_build_transforms() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
@@ -320,7 +319,6 @@ fn cli_assemble_keeps_component_transforms_not_build_transforms() {
     success(ares(&root, "ares.gcode", &args), &root);
     compare_geometry(&root, (1, "ares.gcode"));
 }
-
 #[test]
 fn cli_assemble_list_groups_and_translates_independently_on_each_plate() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
@@ -361,7 +359,6 @@ fn cli_assemble_list_groups_and_translates_independently_on_each_plate() {
         compare_geometry(&root, (plate, output));
     }
 }
-
 #[test]
 fn cli_assemble_rejects_native_invalid_requests() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
