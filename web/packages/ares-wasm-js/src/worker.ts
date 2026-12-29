@@ -18,9 +18,6 @@ import init, {
   placementScene,
   printConfigDef,
   processExtruderSwitch,
-  configRules,
-  configRulePrinterKeys,
-  configRulePlateFilamentSelectors,
   readModelFile,
   profileSettings,
   recalculateFlushingVolumes,
@@ -39,7 +36,7 @@ import { handleBrimEars } from "./workerBrimEars.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
-import { errorMessage, failureOf, postResponse } from "./workerErrors.js";
+import { errorMessage, failureOf, postResponse, reportStatus } from "./workerErrors.js";
 import { loadJsRunner } from "./workerJsRunner.js";
 import { paintStep, paintedFacets } from "./workerPaint.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
@@ -48,6 +45,7 @@ import { handleSpiralVase } from "./workerSpiralVase.js";
 import { handleProjectOption } from "./workerProjectOptions.js";
 import { handleProjectSession } from "./workerProjectSession.js";
 import { plateTicksResult } from "./workerTicks.js";
+import { handleConfigRuleRequest } from "./workerConfigRules.js";
 import {
   activatePlateViewer,
   dropPlateViewer,
@@ -76,12 +74,6 @@ function takeModelFile(handleId: number): ModelFileHandle {
 let clipboard: PlaterClipboard | undefined;
 const platerClipboard = () => (clipboard ??= new PlaterClipboard());
 let jsRunnerUrl: string | undefined;
-
-/** Posts each slicing status of request `id` to the client before the request's response. */
-function reportStatus(id: number) {
-  return (percent: number, text: string) =>
-    self.postMessage({ id, status: { percent, text } } satisfies WorkerResponse);
-}
 
 async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]> {
   switch (request.kind) {
@@ -367,18 +359,11 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "processExtruderSwitch":
       return [JSON.parse(processExtruderSwitch(request.config)), []];
     case "configRules":
-      return [JSON.parse(configRules(request.request)), []];
     case "configRulePrinterKeys":
-      return [JSON.parse(configRulePrinterKeys()), []];
     case "configRulePlateFilamentSelectors":
-      return [JSON.parse(configRulePlateFilamentSelectors()), []];
     case "platerConfigRuleSceneFacts":
-      return [JSON.parse(session(request.sessionId).configRuleSceneFacts()), []];
     case "platerConfigRuleProjectFacts":
-      return [
-        JSON.parse(session(request.sessionId).configRuleProjectFacts(request.processConfig, request.filamentFacts)),
-        [],
-      ];
+      return handleConfigRuleRequest(request, sessions);
     case "platerPurgeMode":
     case "printerPurgeMode":
     case "platerNozzleCount":
