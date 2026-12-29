@@ -1,13 +1,12 @@
 //! Text layout and alignment (`Emboss.cpp:1288-1470,2041-2120`).
 
-use std::collections::BTreeMap;
-
-use super::font::{self, FontFile};
+use super::font::{self, CachedGlyph, EmbossFont, GlyphCache};
 use super::heal;
 use super::{
     EmbossError, EmbossTextShape, HorizontalAlign, TextGlyphShape, TextShapeOptions, VerticalAlign,
 };
 use crate::geometry::{ExPolygon, JoinType, Point, Polygon, offset_expolygons, union_ex};
+use ttf_parser::Face;
 
 const SHAPE_SCALE: f64 = 0.001;
 const ASCENT_CENTER: f64 = 1.0 / 3.0;
@@ -41,24 +40,28 @@ fn translate_expolygons(shape: &mut [ExPolygon], offset: (i64, i64)) {
     }
 }
 
-fn apply_glyph_props(mut shape: Vec<ExPolygon>, options: &TextShapeOptions) -> Vec<ExPolygon> {
+fn apply_glyph_props(
+    mut shape: Vec<ExPolygon>,
+    options: &TextShapeOptions,
+) -> Result<Vec<ExPolygon>, EmbossError> {
     if shape.is_empty() {
-        return shape;
+        return Ok(shape);
     }
     if let Some(boldness) = options.boldness {
         let delta = boldness / SHAPE_SCALE as f32 / options.height;
-        if let Ok(offset) = offset_expolygons(&shape, delta, JoinType::Miter, 3.0) {
-            let paths: Vec<Polygon> = offset
-                .iter()
-                .flat_map(|expolygon| {
-                    std::iter::once(expolygon.contour().clone())
-                        .chain(expolygon.holes().iter().cloned())
-                })
-                .collect();
-            if let Ok(joined) = union_ex(&paths, crate::geometry::FillRule::NonZero) {
-                shape = joined;
-            }
-        }
+        let offset = offset_expolygons(&shape, delta, JoinType::Miter, 3.0).map_err(|error| {
+            EmbossError::InvalidInput(format!("glyph boldness offset failed: {error:?}"))
+        })?;
+        let paths: Vec<Polygon> = offset
+            .iter()
+            .flat_map(|expolygon| {
+                std::iter::once(expolygon.contour().clone())
+                    .chain(expolygon.holes().iter().cloned())
+            })
+            .collect();
+        shape = union_ex(&paths, crate::geometry::FillRule::NonZero).map_err(|error| {
+            EmbossError::InvalidInput(format!("glyph boldness union failed: {error:?}"))
+        })?;
     }
     if let Some(ratio) = options.skew {
         let skew = |polygon: &Polygon| {
@@ -81,7 +84,7 @@ fn apply_glyph_props(mut shape: Vec<ExPolygon>, options: &TextShapeOptions) -> V
             *expolygon = ExPolygon::new(contour, holes);
         }
     }
-    shape
+    Ok(shape)
 }
 
 type Extents = Option<(i64, i64, i64, i64)>;
@@ -182,26 +185,32 @@ fn align_shape(
     }
 }
 
-struct GlyphBuilder<'a> {
-    font: &'a FontFile,
-    cache: BTreeMap<char, (Vec<ExPolygon>, i64)>,
+struct GlyphBuilder<'a, 'face> {
+    face: &'a Face<'face>,
+    cache: &'a mut GlyphCache,
     info: font::FontInfo,
     options: &'a TextShapeOptions,
 }
 
-impl GlyphBuilder<'_> {
+impl GlyphBuilder<'_, '_> {
     fn glyph(&mut self, ch: char) -> Result<Option<(Vec<ExPolygon>, i64)>, EmbossError> {
         if let Some(cached) = self.cache.get(&ch) {
-            return Ok(Some(cached.clone()));
+            return Ok(Some((cached.shape.clone(), cached.advance)));
         }
         let flatness = font::flatness_for(self.info, self.options.height);
-        let Some(glyph) = self.font.glyph(ch, self.options.collection, flatness)? else {
+        let Some(glyph) = font::glyph_from_face(self.face, ch, flatness)? else {
             return Ok(None);
         };
         let advance = glyph.advance_width + self.options.char_gap.unwrap_or(0);
         let advance = ((advance as f64 / SHAPE_SCALE) as i32) as i64;
-        let shape = apply_glyph_props(glyph.shape, self.options);
-        self.cache.insert(ch, (shape.clone(), advance));
+        let shape = apply_glyph_props(glyph.shape, self.options)?;
+        self.cache.insert(
+            ch,
+            CachedGlyph {
+                shape: shape.clone(),
+                advance,
+            },
+        );
         Ok(Some((shape, advance)))
     }
 
@@ -240,7 +249,7 @@ impl GlyphBuilder<'_> {
 
 pub(crate) fn text_shape(
     text: &str,
-    font_data: &[u8],
+    font: &mut EmbossFont,
     options: &TextShapeOptions,
 ) -> Result<EmbossTextShape, EmbossError> {
     if options.height <= 0.0 {
@@ -248,41 +257,42 @@ pub(crate) fn text_shape(
             "text height must be positive".into(),
         ));
     }
-    let font = FontFile::load(font_data.to_vec())?;
     let info = font.info(options.collection)?;
     if info.unit_per_em <= 0 {
         return Err(EmbossError::InvalidFont("invalid units_per_em".into()));
     }
-    let mut builder = GlyphBuilder {
-        font: &font,
-        cache: BTreeMap::new(),
-        info,
-        options,
-    };
-    let mut cursor = (0i64, 0i64);
-    let mut shapes = Vec::new();
-    for ch in text.chars() {
-        let expoly = builder.letter2shapes(ch, &mut cursor)?;
-        shapes.push(ExPolygonsWithId {
-            id: ch as u32,
-            expoly,
-            is_healed: true,
-        });
-    }
-    align_shape(&mut shapes, text, options, info);
-    let final_shape = heal::union_with_delta(&shapes, 50.0, 10)?;
-    let scale = f64::from(options.height) / f64::from(info.unit_per_em) * SHAPE_SCALE;
-    Ok(EmbossTextShape {
-        scale,
-        glyphs: shapes
-            .into_iter()
-            .map(|shape| TextGlyphShape {
-                id: shape.id,
-                is_healed: shape.is_healed,
-                expolygons: shape.expoly,
-            })
-            .collect(),
-        final_expolygons: final_shape.expolygons,
-        is_healed: final_shape.is_healed,
+    font.with_face(options, |face, cache| {
+        let mut builder = GlyphBuilder {
+            face,
+            cache,
+            info,
+            options,
+        };
+        let mut cursor = (0i64, 0i64);
+        let mut shapes = Vec::new();
+        for ch in text.chars() {
+            let expoly = builder.letter2shapes(ch, &mut cursor)?;
+            shapes.push(ExPolygonsWithId {
+                id: ch as u32,
+                expoly,
+                is_healed: true,
+            });
+        }
+        align_shape(&mut shapes, text, options, info);
+        let final_shape = heal::union_with_delta(&shapes, 50.0, 10)?;
+        let scale = f64::from(options.height) / f64::from(info.unit_per_em) * SHAPE_SCALE;
+        Ok(EmbossTextShape {
+            glyphs: shapes
+                .into_iter()
+                .map(|shape| TextGlyphShape {
+                    id: shape.id,
+                    is_healed: shape.is_healed,
+                    expolygons: shape.expoly,
+                })
+                .collect(),
+            final_expolygons: final_shape.expolygons,
+            is_healed: final_shape.is_healed,
+            scale,
+        })
     })
 }

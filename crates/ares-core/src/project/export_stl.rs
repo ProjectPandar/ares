@@ -1,7 +1,7 @@
 mod arranged;
 mod geometry;
 mod helpers;
-pub(crate) mod repair;
+mod repair;
 
 use helpers::*;
 pub(super) use repair::{Failure as RepairFailure, repair_volume};

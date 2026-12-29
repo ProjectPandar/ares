@@ -208,22 +208,22 @@ pub(crate) fn heal_polygons(
     shape: &[Polygon],
     fill: FillRule,
     max_iteration: u32,
-) -> HealedExPolygons {
+) -> Result<HealedExPolygons, EmbossError> {
     let mut polygons = if fill == FillRule::EvenOdd {
         union_even_odd_polygons_paths(shape)
     } else {
         union_polygons_paths(shape)
     }
-    .unwrap_or_default();
+    .map_err(|error| EmbossError::InvalidInput(format!("glyph union failed: {error:?}")))?;
     for polygon in &mut polygons {
         *polygon = clean_fill_polygon(polygon);
     }
     polygons.retain(|polygon| polygon.points().len() >= 3);
     if polygons.is_empty() {
-        return HealedExPolygons {
+        return Ok(HealedExPolygons {
             expolygons: Vec::new(),
             is_healed: false,
-        };
+        });
     }
     // Upstream unions 3x3 rectangles around duplicate corners before the final union.
     let pseudo = polygons
@@ -239,12 +239,13 @@ pub(crate) fn heal_polygons(
                 .collect(),
         ));
     }
-    let mut expolygons = union_ex(&polygons, fill).unwrap_or_default();
+    let mut expolygons = union_ex(&polygons, fill)
+        .map_err(|error| EmbossError::InvalidInput(format!("glyph union failed: {error:?}")))?;
     let is_healed = heal_expolygons(&mut expolygons, max_iteration);
-    HealedExPolygons {
+    Ok(HealedExPolygons {
         expolygons,
         is_healed,
-    }
+    })
 }
 
 pub(crate) fn union_with_delta(

@@ -1,16 +1,18 @@
-//! Incremental constrained Delaunay triangulation for MeshRepair.
-//! Point insertion, face slots and constraint insertion follow CGAL's
-//! triangulation data structure (`cdt/insert.rs`, `cdt/constraint.rs`).
+//! Incremental constrained Delaunay triangulation (`Triangulation.cpp:103-185`).
+//! Shared by MeshRepair and the flat emboss mesh.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::ops::Range;
 
-use super::Face;
-use super::cdt2::orient_sign;
+use predicates::orient_sign;
 
 mod constraint;
+pub(crate) mod exact;
 mod insert;
 mod legalize;
+pub(crate) mod predicates;
+
+type Face = [usize; 3];
 
 pub(crate) type Point = [f64; 2];
 type Edge = (usize, usize);

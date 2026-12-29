@@ -9,6 +9,7 @@ mod shape;
 
 pub use crate::geometry::{ExPolygon, Point, Polygon};
 
+pub use font::EmbossFont;
 pub use mesh::EmbossMesh;
 
 /// Errors while loading a font or producing an embossed shape.
@@ -100,23 +101,23 @@ pub struct EmbossTextShape {
     pub is_healed: bool,
 }
 
-/// Converts `text` with `font_data` into per-glyph shapes and the final union
+/// Converts `text` with the loaded `font` into per-glyph shapes and the final union
 /// (`Emboss::text2vshapes`, `union_with_delta`; `Emboss.cpp:1340-1465`).
 pub fn text_shape(
     text: &str,
-    font_data: &[u8],
+    font: &mut EmbossFont,
     options: &TextShapeOptions,
 ) -> Result<EmbossTextShape, EmbossError> {
-    shape::text_shape(text, font_data, options)
+    shape::text_shape(text, font, options)
 }
 
 /// Converts `text` into the flat orthographic mesh `Emboss::polygons2model` returns
 /// for `create_mesh` (`EmbossJob.cpp:958-980`).
 pub fn text_to_mesh(
     text: &str,
-    font_data: &[u8],
+    font: &mut EmbossFont,
     options: &TextMeshOptions,
 ) -> Result<EmbossMesh, EmbossError> {
-    let shape = text_shape(text, font_data, &options.shape)?;
+    let shape = text_shape(text, font, &options.shape)?;
     mesh::orthographic_mesh(&shape, options)
 }

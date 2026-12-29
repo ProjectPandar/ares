@@ -10,7 +10,7 @@ pub(crate) mod amf;
 pub(crate) mod drc;
 pub(crate) mod effective_config;
 pub(crate) mod export;
-pub(crate) mod export_stl;
+mod export_stl;
 pub(crate) mod facets_annotation;
 mod filament_sequence;
 mod import;

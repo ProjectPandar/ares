@@ -44,9 +44,8 @@ pub(crate) fn orthographic_mesh(
         .iter()
         .map(|point| [point.x() as f64, point.y() as f64])
         .collect();
-    let shape_triangles =
-        crate::project::export_stl::repair::cdt::triangulate(&coordinates, &rings)
-            .ok_or_else(|| EmbossError::InvalidInput("triangulation failed".into()))?;
+    let shape_triangles = crate::geometry::cdt::triangulate(&coordinates, &rings)
+        .ok_or_else(|| EmbossError::InvalidInput("triangulation failed".into()))?;
     let shape_triangles: Vec<[u32; 3]> = shape_triangles
         .into_iter()
         .map(|triangle| [triangle[0] as u32, triangle[1] as u32, triangle[2] as u32])

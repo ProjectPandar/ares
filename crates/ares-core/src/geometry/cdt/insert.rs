@@ -2,7 +2,7 @@
 //! (`Triangulation_2.h:1298-1510`, `Triangulation_data_structure_2.h:953-981`,
 //! `Constrained_Delaunay_triangulation_2.h:775-865`).
 
-use super::super::cdt2::{incircle_sign, orient_sign};
+use super::predicates::{incircle_sign, orient_sign};
 use super::{CCW, CW, Cdt, Edge, INF};
 
 enum Locate {
