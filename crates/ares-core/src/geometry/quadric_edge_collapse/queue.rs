@@ -147,7 +147,7 @@ impl SkipHeap {
             }
             let parent = self.heap[parent_index];
             let child = self.heap[child_index];
-            if !(parent.value < child.value) {
+            if parent.value.partial_cmp(&child.value) != Some(std::cmp::Ordering::Less) {
                 indices[parent.triangle_index as usize] = child_index;
                 indices[child.triangle_index as usize] = parent_index;
                 self.heap[parent_index] = child;
@@ -174,12 +174,12 @@ impl SkipHeap {
                 } else {
                     1
                 };
-            if child2_index <= bottom {
-                let child2 = self.heap[child2_index];
-                if !(child.value < child2.value) {
-                    child = child2;
-                    child_index = child2_index;
-                }
+            if child2_index <= bottom
+                && child.value.partial_cmp(&self.heap[child2_index].value)
+                    != Some(std::cmp::Ordering::Less)
+            {
+                child = self.heap[child2_index];
+                child_index = child2_index;
             }
             if parent.value < child.value {
                 return;

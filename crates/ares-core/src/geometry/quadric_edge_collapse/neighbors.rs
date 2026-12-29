@@ -54,14 +54,20 @@ pub(super) fn reorder_edges(e_infos: &mut [EdgeInfo], v_info: &VertexInfo, ti0: 
     }
 }
 
-pub(super) fn is_flipped(
-    new_vertex: Vec3f,
-    v_info: &VertexInfo,
-    t_infos: &[TriangleInfo],
-    e_infos: &[EdgeInfo],
-    vertices: &[Vec3f],
-    indices: &[[u32; 3]],
-) -> bool {
+pub(super) struct Topology<'a> {
+    pub t_infos: &'a [TriangleInfo],
+    pub e_infos: &'a [EdgeInfo],
+    pub vertices: &'a [Vec3f],
+    pub indices: &'a [[u32; 3]],
+}
+
+pub(super) fn is_flipped(new_vertex: Vec3f, v_info: &VertexInfo, topology: &Topology) -> bool {
+    let Topology {
+        t_infos,
+        e_infos,
+        vertices,
+        indices,
+    } = topology;
     let thr_pos = 1.0_f32 - f32::EPSILON;
     let thr_neg = -thr_pos;
     let dot_thr = 0.2_f32;
@@ -89,17 +95,12 @@ pub(super) fn is_flipped(
     false
 }
 
-pub(super) fn degenerate(
-    vi: u32,
-    v_info: &VertexInfo,
-    e_infos: &[EdgeInfo],
-    indices: &[[u32; 3]],
-) -> bool {
+pub(super) fn degenerate(vi: u32, v_info: &VertexInfo, topology: &Topology) -> bool {
     let v_info_end = v_info.start + v_info.count - 2;
     for ei in v_info.start..v_info_end {
-        let e_info = e_infos[ei as usize];
-        let t = indices[e_info.t_index as usize];
-        if t.iter().any(|&index| index == vi) {
+        let e_info = topology.e_infos[ei as usize];
+        let t = topology.indices[e_info.t_index as usize];
+        if t.contains(&vi) {
             return true;
         }
     }
@@ -111,9 +112,10 @@ pub(super) fn create_no_volume(
     vi1: u32,
     v_info0: &VertexInfo,
     v_info1: &VertexInfo,
-    e_infos: &[EdgeInfo],
-    indices: &[[u32; 3]],
+    topology: &Topology,
 ) -> bool {
+    let e_infos = topology.e_infos;
+    let indices = topology.indices;
     let v_info0_end = v_info0.start + v_info0.count - 2;
     let v_info1_end = v_info1.start + v_info1.count - 2;
     for ei0 in v_info0.start..v_info0_end {
@@ -141,15 +143,9 @@ pub(super) fn create_no_volume(
             if t1i >= 3 {
                 continue;
             }
-            t1i += 1;
-            if t1i == 3 {
-                t1i = 0;
-            }
+            t1i = (t1i + 1) % 3;
             if t1[t1i] == vi1 {
-                t1i += 1;
-                if t1i == 3 {
-                    t1i = 0;
-                }
+                t1i = (t1i + 1) % 3;
             }
             if t1[t1i] == t0vi0 {
                 return true;
@@ -173,18 +169,33 @@ pub(super) fn remove_triangle(e_infos: &mut [EdgeInfo], v_info: &mut VertexInfo,
     v_info.count -= 1;
 }
 
-pub(super) fn change_neighbors(
-    e_infos: &mut [EdgeInfo],
-    v_infos: &mut [VertexInfo],
-    ti0: u32,
-    ti1: u32,
-    vi0: u32,
-    vi1: u32,
-    vi_top0: u32,
-    t1: [u32; 3],
-    infos: &mut Vec<CopyEdgeInfo>,
-    e_infos1: &mut Vec<EdgeInfo>,
-) {
+pub(super) struct NeighborBuffers<'a> {
+    pub e_infos: &'a mut [EdgeInfo],
+    pub v_infos: &'a mut [VertexInfo],
+    pub infos: &'a mut Vec<CopyEdgeInfo>,
+    pub e_infos1: &'a mut Vec<EdgeInfo>,
+}
+
+pub(super) struct CollapseEdge {
+    pub ti0: u32,
+    pub ti1: u32,
+    pub vi0: u32,
+    pub vi1: u32,
+    pub vi_top0: u32,
+}
+
+pub(super) fn change_neighbors(buffers: &mut NeighborBuffers, edge: CollapseEdge, t1: [u32; 3]) {
+    let e_infos = &mut *buffers.e_infos;
+    let v_infos = &mut *buffers.v_infos;
+    let infos = &mut *buffers.infos;
+    let e_infos1 = &mut *buffers.e_infos1;
+    let CollapseEdge {
+        ti0,
+        ti1,
+        vi0,
+        vi1,
+        vi_top0,
+    } = edge;
     let mut vi_top1 = t1[0];
     if vi_top1 == vi0 || vi_top1 == vi1 {
         vi_top1 = t1[1];
@@ -214,11 +225,7 @@ pub(super) fn change_neighbors(
     }
     v_infos[vi1 as usize].count = 0;
 
-    let need = if new_triangle_count < v_infos[vi0 as usize].count {
-        0
-    } else {
-        new_triangle_count - v_infos[vi0 as usize].count
-    };
+    let need = new_triangle_count.saturating_sub(v_infos[vi0 as usize].count);
 
     let mut act_vi = vi0 + 1;
     let mut act_start = v_infos[act_vi as usize].start;
@@ -260,9 +267,9 @@ pub(super) fn change_neighbors(
         }
     }
 
-    for ei_s in 0..e_infos1.len() {
+    for &e_info in e_infos1.iter() {
         let ei_f = v_infos[vi0 as usize].start + v_infos[vi0 as usize].count;
-        e_infos[ei_f as usize] = e_infos1[ei_s];
+        e_infos[ei_f as usize] = e_info;
         v_infos[vi0 as usize].count += 1;
     }
 }

@@ -110,24 +110,13 @@ impl SymMat {
         self.0[index]
     }
 
-    pub(super) fn det(
-        &self,
-        a11: usize,
-        a12: usize,
-        a13: usize,
-        a21: usize,
-        a22: usize,
-        a23: usize,
-        a31: usize,
-        a32: usize,
-        a33: usize,
-    ) -> f64 {
-        self.at(a11) * self.at(a22) * self.at(a33)
-            + self.at(a13) * self.at(a21) * self.at(a32)
-            + self.at(a12) * self.at(a23) * self.at(a31)
-            - self.at(a13) * self.at(a22) * self.at(a31)
-            - self.at(a11) * self.at(a23) * self.at(a32)
-            - self.at(a12) * self.at(a21) * self.at(a33)
+    pub(super) fn det(&self, index: [usize; 9]) -> f64 {
+        self.at(index[0]) * self.at(index[4]) * self.at(index[8])
+            + self.at(index[2]) * self.at(index[3]) * self.at(index[7])
+            + self.at(index[1]) * self.at(index[5]) * self.at(index[6])
+            - self.at(index[2]) * self.at(index[4]) * self.at(index[6])
+            - self.at(index[0]) * self.at(index[5]) * self.at(index[7])
+            - self.at(index[1]) * self.at(index[3]) * self.at(index[8])
     }
 
     pub(super) fn add_assign(&mut self, other: &SymMat) {
@@ -149,14 +138,14 @@ pub(super) fn create_normal(triangle: [u32; 3], vertices: &[Vec3f]) -> Vec3d {
 
 #[inline]
 pub(super) fn calculate_determinant(q: &SymMat) -> f64 {
-    q.det(0, 1, 2, 1, 4, 5, 2, 5, 7)
+    q.det([0, 1, 2, 1, 4, 5, 2, 5, 7])
 }
 
 pub(super) fn calculate_vertex_from_det(det: f64, q: &SymMat) -> Vec3d {
     let det_1 = -1.0 / det;
-    let det_x = q.det(1, 2, 3, 4, 5, 6, 5, 7, 8);
-    let det_y = q.det(0, 2, 3, 1, 5, 6, 2, 7, 8);
-    let det_z = q.det(0, 1, 3, 1, 4, 6, 2, 5, 8);
+    let det_x = q.det([1, 2, 3, 4, 5, 6, 5, 7, 8]);
+    let det_y = q.det([0, 2, 3, 1, 5, 6, 2, 7, 8]);
+    let det_z = q.det([0, 1, 3, 1, 4, 6, 2, 5, 8]);
     [det_1 * det_x, -det_1 * det_y, det_1 * det_z]
 }
 
