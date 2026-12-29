@@ -114,7 +114,7 @@ test("Pause adds its machine script at the layer, and delete removes it", async 
   await menuItem(page, "Add Pause").click();
   const first = await sliceAndExport(page, work);
   await expect(marker(page, "Pause", layer)).toBeVisible();
-  await expect(marker(page, "Pause", layer)).toHaveAttribute("title", 'Pause: "M117 PAUSE_TICK"');
+  await expect(marker(page, "Pause", layer)).toHaveAttribute("title", /^[^\n]+\nPause: "M117 PAUSE_TICK"$/);
   expect(layerLines(first.lines, z).some((line) => line.includes("M117 PAUSE_TICK"))).toBe(true);
   const saved = await saveProject(page, `${work}with-pause.3mf`);
   await expectLayerTicksOracle(page, first.capture, saved);
@@ -193,7 +193,10 @@ test("Template adds its rendered script at the layer, and delete removes it", as
   await menuItem(page, "Add Custom Template").click();
   const first = await sliceAndExport(page, work);
   await expect(marker(page, "Template", layer)).toBeVisible();
-  await expect(marker(page, "Template", layer)).toHaveAttribute("title", 'Custom Template: "M117 TEMPLATE_TICK"');
+  await expect(marker(page, "Template", layer)).toHaveAttribute(
+    "title",
+    /^[^\n]+\nCustom Template: "M117 TEMPLATE_TICK"$/,
+  );
   expect(layerLines(first.lines, z).some((line) => line.includes("M117 TEMPLATE_TICK"))).toBe(true);
   const saved = await saveProject(page, `${work}with-template.3mf`);
   await expectLayerTicksOracle(page, first.capture, saved);
@@ -233,7 +236,7 @@ test("an STL session with the X1C preset shows and slices its selected pause scr
   await openMenu(page);
   await menuItem(page, "Add Pause").click();
   const capture = await sliceAndExport(page, work);
-  await expect(marker(page, "Pause", layer)).toHaveAttribute("title", 'Pause: "M400 U1"');
+  await expect(marker(page, "Pause", layer)).toHaveAttribute("title", /^[^\n]+\nPause: "M400 U1"$/);
   expect(layerLines(capture.lines, z).some((line) => line.includes("M400 U1"))).toBe(true);
   const saved = await saveProject(page, `${work}x1c-pause.3mf`);
   await expectLayerTicksOracle(page, capture.capture, saved);
