@@ -353,3 +353,6 @@ mod mixed_sublayer_by_object_toolchange;
 
 #[path = "preset_editor_probe/mod.rs"]
 mod preset_editor_probe;
+
+#[path = "create_presets_probe/mod.rs"]
+mod create_presets_probe;
