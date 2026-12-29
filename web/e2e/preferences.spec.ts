@@ -167,6 +167,46 @@ test("Auto flush None leaves printer, filament and colour changes untouched", as
   await expect.poll(async () => (await remembered(page)).flushVolumesMatrix).toEqual(STORED);
 });
 
+test("Load behavior Always Ask, Load All and Load Geometry Only control 3MF opening", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  const setLoadBehavior = async (label: "Load All" | "Ask When Relevant" | "Always Ask" | "Load Geometry Only") => {
+    const dialog = await openPreferences(page);
+    const behavior = dialog.getByRole("combobox", { name: "Load behavior" });
+    await expect(behavior).toBeVisible();
+    await behavior.selectOption({ label });
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  };
+  const importPath = fixture("arachne/default-prisms.3mf");
+  const status = page.getByTestId("status");
+  const dialog3mf = page.getByRole("dialog", { name: "Load 3MF" });
+  await setLoadBehavior("Always Ask");
+  await page.getByTestId("import-input").setInputFiles(importPath);
+  await expect(dialog3mf).toBeVisible();
+  await dialog3mf.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog3mf).toHaveCount(0);
+  await expect(page.getByTestId("object-count")).toHaveCount(0);
+  await setLoadBehavior("Load All");
+  await page.getByTestId("import-input").setInputFiles(importPath);
+  await expect(dialog3mf).toHaveCount(0);
+  await expect(status).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.getByTestId("object-count")).toHaveText("3");
+  await page.getByTestId("import-input").setInputFiles(importPath);
+  await expect(dialog3mf).toHaveCount(0);
+  await expect(status).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.getByTestId("object-count")).toHaveText("3");
+  await setLoadBehavior("Load Geometry Only");
+  await page.getByTestId("import-input").setInputFiles(fixture("three-mf-geometry-import/bambu-modern-nonempty.3mf"));
+  await expect(dialog3mf).toHaveCount(0);
+  await expect(status).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.getByTestId("object-count")).toHaveText("1");
+  await expect(page.getByRole("button", { name: "Process preset", exact: true })).toContainText(
+    "0.20mm Standard @MyKlipper",
+  );
+});
+
 test("Auto arrange plate after cloning controls the Clone dialog default", async ({ page }) => {
   test.setTimeout(180_000);
   await page.goto("/");
