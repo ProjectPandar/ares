@@ -301,7 +301,7 @@ fn connector_mesh_box_uses_real_shape_and_style_extents() {
                     let r = chosen.rotation;
                     let offset = chosen.instance_offset;
                     let bounds = [chosen.bounds_min, chosen.bounds_max];
-                    let extent = chosen_offsets[axis * 2 + usize::from(!positive)];
+                    let extent = chosen_offsets[axis * 2 + usize::from(positive)];
                     let base = match axis {
                         0 => [
                             if positive {
@@ -331,7 +331,12 @@ fn connector_mesh_box_uses_real_shape_and_style_extents() {
                             },
                         ],
                     };
-                    for (sign, expected_outside) in [(-0.01, false), (0.01, true)] {
+                    let sign_cases = if positive {
+                        [(-0.01, false), (0.01, true)]
+                    } else {
+                        [(0.01, false), (-0.01, true)]
+                    };
+                    for (sign, expected_outside) in sign_cases {
                         let mut world = base;
                         world[axis] += sign;
                         let mut connector = plug_template();
@@ -363,5 +368,37 @@ fn connector_mesh_box_uses_real_shape_and_style_extents() {
             }
         }
     }
+    // Original +45 Plug/Prism/Triangle +x case: the box support is smaller
+    // than the radius there, so the original contour check rejects it first.
+    let mut session = session;
+    let state = session.cut_plane_set_rotation([0.0, 0.0, 45.0]).unwrap();
+    let r = state.rotation;
+    let e = extents(Kind::Plug, Style::Prism, Shape::Triangle);
+    let mut x_max = f64::NEG_INFINITY;
+    for index in 0..8 {
+        let lx = if index & 1 == 0 { e[0] } else { e[1] } * radius;
+        let ly = if index & 2 == 0 { e[2] } else { e[3] } * radius;
+        let lz = if index & 4 == 0 { e[4] } else { e[5] } * height;
+        x_max = x_max.max(r[0] * lx + r[3] * ly + r[6] * lz);
+    }
+    let world = [
+        state.bounds_max[0] - x_max + 0.01,
+        state.center[1],
+        state.center[2],
+    ];
+    let mut connector = plug_template();
+    connector.attributes.shape = Shape::Triangle;
+    connector.radius = radius as f32;
+    connector.height = height as f32;
+    connector.rotation = r;
+    connector.position = [
+        world[0] - state.instance_offset[0],
+        world[1] - state.instance_offset[1],
+        world[2] - state.instance_offset[2],
+    ];
+    session.cut_connectors_replace(vec![connector]).unwrap();
+    let validation = session.cut_connector_validation().unwrap();
+    assert_eq!(validation.outside_contour, 1, "{validation:?}");
+    assert_eq!(validation.outside_object, 0, "{validation:?}");
     assert_eq!(checked, 4 * 3 * 2 * 6 * 2);
 }
