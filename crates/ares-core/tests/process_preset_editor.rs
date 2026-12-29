@@ -136,10 +136,17 @@ fn deep_dirty_options_report_indexed_nullable_and_printer_count_entries() {
             .unwrap(),
         ["filament_flow_ratio#0"]
     );
-    let count = ConfigOverrides::from_json(br#"{"extruders_count":"1"}"#).unwrap();
+    assert!(ConfigOverrides::from_json(br#"{"extruders_count":"1"}"#).is_err());
     assert_eq!(
-        ares_core::preset_dirty_options_deep(&input, "machine", "User Printer", &count, true)
-            .unwrap(),
+        ares_core::preset_dirty_options_with_count(
+            &input,
+            "machine",
+            "User Printer",
+            &ConfigOverrides::default(),
+            Some(1),
+            true,
+        )
+        .unwrap(),
         ["extruders_count"]
     );
     let nozzle = ConfigOverrides::from_json(br#"{"nozzle_diameter":["0.4"]}"#).unwrap();
