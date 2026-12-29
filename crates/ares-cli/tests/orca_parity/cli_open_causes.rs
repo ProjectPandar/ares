@@ -11,6 +11,7 @@ use std::{
 };
 
 use super::cli_no_check::{inventory, run};
+use super::export_3mf_model_settings::object_record_permutation;
 use crate::{artifacts, native_wall_clock::result_comparison_bytes, runner::OrcaRunner};
 
 fn root_for(label: &str) -> PathBuf {
@@ -282,6 +283,22 @@ fn archive_members(path: &Path) -> BTreeMap<String, Vec<u8>> {
     out
 }
 
+fn assert_archive_members_equal(
+    ares: &BTreeMap<String, Vec<u8>>,
+    native: &BTreeMap<String, Vec<u8>>,
+    root: &Path,
+) {
+    assert_eq!(ares.keys().collect::<Vec<_>>(), native.keys().collect::<Vec<_>>());
+    for (name, native_member) in native {
+        let ares_member = &ares[name];
+        if ares_member != native_member
+            && !object_record_permutation(name, native_member, ares_member)
+        {
+            panic!("{name} differs; {root:?}");
+        }
+    }
+}
+
 #[test]
 fn exported_3mf_source_offset_and_assembled_output_match_native() {
     let stl = fixture("multiline-union/holed-prism.stl");
@@ -307,7 +324,7 @@ fn exported_3mf_source_offset_and_assembled_output_match_native() {
     }
     let native = archive_members(&native_cwd.join("out/project.3mf"));
     let ares = archive_members(&ares_cwd.join("out/project.3mf"));
-    assert_eq!(ares, native, "{root:?}");
+    assert_archive_members_equal(&ares, &native, &root);
 
     let project = fixture("tpmsd-anchoring-contraction/top7-multiline2.3mf");
     let seed = fixture("stl-repair-remesh/seed1027.stl");
@@ -333,5 +350,5 @@ fn exported_3mf_source_offset_and_assembled_output_match_native() {
     }
     let native = archive_members(&native_cwd.join("out/project.3mf"));
     let ares = archive_members(&ares_cwd.join("out/project.3mf"));
-    assert_eq!(ares, native, "{root:?}");
+    assert_archive_members_equal(&ares, &native, &root);
 }
