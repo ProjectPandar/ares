@@ -61,18 +61,62 @@ test("Undo inside a painting tool removes one stroke; closing collapses the row 
   expect(savedTriangles(two)).not.toEqual(original);
 
   // Leaving the tool keeps the first action snapshot of the row and drops the rest. The next undo
-  // therefore removes the two remaining strokes at once.
+  // therefore removes the two remaining strokes at once and opens the painting tool again.
   await gizmoButton(page).click();
   await expect(panel(page)).toBeHidden();
   await page.keyboard.press("Control+z");
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(400);
+  await expect(panel(page)).toBeVisible();
   const undone = `${work}undone.3mf`;
   await saveProject(page, undone);
   expect(savedTriangles(undone)).toEqual(original);
 
   await page.keyboard.press("Control+y");
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(400);
+  await expect(panel(page)).toBeHidden();
   const redone = `${work}redone.3mf`;
   await saveProject(page, redone);
   expect(savedTriangles(redone)).toEqual(savedTriangles(two));
+});
+
+test("Undo past the opening closes the tool", async ({ page }) => {
+  test.setTimeout(600_000);
+  const work = fresh("undo-tool-rows", "past-opening");
+  await openPainted(page);
+  await openRemap(page);
+  const top = await topTriangles(page);
+  await saveProject(page, `${work}original.3mf`);
+  const original = savedTriangles(`${work}original.3mf`);
+  await press(page, top[2]);
+  await page.keyboard.press("Control+z");
+  await page.waitForTimeout(400);
+  await expect(panel(page)).toBeVisible();
+  await page.keyboard.press("Control+z");
+  await page.waitForTimeout(400);
+  await expect(panel(page)).toBeHidden();
+  await page.waitForTimeout(300);
+  await saveProject(page, `${work}undone.3mf`);
+  expect(savedTriangles(`${work}undone.3mf`)).toEqual(original);
+});
+
+test("Redo does nothing inside a freshly opened tool", async ({ page }) => {
+  test.setTimeout(600_000);
+  await openPainted(page);
+  await page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "two-region-prism" }).first().click();
+  const rows = () => page.getByTestId("object-list").getByRole("treeitem").count();
+  const before = await rows();
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog", { name: "Clone", exact: true });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(rows).toBe(before + 1);
+  await page.keyboard.press("Control+z");
+  await expect.poll(rows).toBe(before);
+  await gizmoButton(page).click();
+  await expect(panel(page)).toBeVisible();
+  await page.keyboard.press("Control+y");
+  await page.waitForTimeout(400);
+  expect(await rows()).toBe(before);
+  await expect(panel(page)).toBeVisible();
 });
