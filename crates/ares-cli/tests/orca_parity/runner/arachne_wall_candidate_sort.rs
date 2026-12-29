@@ -86,7 +86,7 @@ fn compare(label: &str, project: &[u8], sha: &str, (generator, seam): (&str, &st
         (
             "arachne-wall-candidate-sort",
             &[
-                "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19",
+                "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a",
                 "PerimeterGenerator.cpp:2952-2960 available-candidate sort",
                 "PerimeterGenerator.cpp:2973-2980 strict distance comparison",
             ],

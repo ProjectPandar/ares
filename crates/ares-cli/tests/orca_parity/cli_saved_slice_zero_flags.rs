@@ -233,7 +233,7 @@ fn compare(runner: &OrcaRunner, root: &Path, case: Case<'_>) {
         let file = native_gcode.with_extension("statistics.json");
         if file.is_file() {
             assert_eq!(
-                statistics(&native_out, plate, "OrcaSlicer 2.5.0"),
+                statistics(&native_out, plate, "OrcaSlicer 2.5.5"),
                 statistics(
                     &ares_out,
                     plate,

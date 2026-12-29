@@ -301,7 +301,7 @@ pub fn run_native(binary: &Path, root: &Path, request: &Value) -> Value {
         serde_json::from_slice(&fs::read(root.join("native.json")).unwrap()).unwrap();
     assert_eq!(
         native["upstream"],
-        "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19"
+        "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a"
     );
     native
 }

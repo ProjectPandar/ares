@@ -29,7 +29,7 @@ export type SplitReceipt = {
   slices: { label: string; path?: string; bytes?: number; sha1?: string; error?: string }[];
 };
 
-const sourcePin = "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19";
+const sourcePin = "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a";
 
 export function splitProbeForLane(lane: "official" | "seeded") {
   return oraclePath(

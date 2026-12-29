@@ -10,7 +10,7 @@ use crate::{orca_job_appdir, runner::OrcaRunner};
 
 const STL: &[u8] = include_bytes!("../../../../../../tests/parity/cube10.stl");
 const E3: &[u8] = include_bytes!("../../../../../../tests/parity/orca_cli_ender3.3mf");
-const EXPECTED_LINE: &str = "cli mode, Current OrcaSlicer Version 2.5.0";
+const EXPECTED_LINE: &str = "cli mode, Current OrcaSlicer Version 2.5.5";
 
 struct DebugFixtures {
     root: PathBuf,

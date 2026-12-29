@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-const EXPECTED_ORCA_HEAD: &str = "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19";
+const EXPECTED_ORCA_HEAD: &str = "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a";
 
 fn sha256_hex(digest: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";

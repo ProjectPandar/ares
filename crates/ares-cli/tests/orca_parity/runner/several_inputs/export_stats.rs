@@ -29,7 +29,7 @@ const FILAMENT: &[u8] = include_bytes!(
     "../../../../../../tests/parity/validation/cli-exit/compat17/filament-generic-pla.json"
 );
 
-const NATIVE_GENERATOR: &str = "OrcaSlicer 2.5.0";
+const NATIVE_GENERATOR: &str = "OrcaSlicer 2.5.5";
 const ARES_GENERATOR: &str = concat!("Ares ", env!("CARGO_PKG_VERSION"));
 
 struct StatsFixtures {

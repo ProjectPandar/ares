@@ -21,7 +21,7 @@ export function observeAms(binary: string, cwd: string, ams_sync: Record<string,
   save(join(cwd, "command.json"), { binary, resolvedBinary: realpathSync(binary), cwd, env });
   execFileSync(binary, { cwd, env: { ...process.env, ...env }, stdio: "pipe" });
   const observed = JSON.parse(readFileSync(output, "utf8"));
-  expect(observed.upstream).toBe("40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19");
+  expect(observed.upstream).toBe("3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a");
   return observed.ams_sync;
 }
 

@@ -24,7 +24,7 @@ test("Qidi X-Plus 5 initializes Textured PEI and exports Native first-layer bed 
   if (!binary) test.skip();
   test.setTimeout(300_000);
   mkdirSync(artifacts, { recursive: true });
-  expect(ORCA_SLICER_COMMIT).toBe("40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19");
+  expect(ORCA_SLICER_COMMIT).toBe("3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a");
   const combo = (name: string) => page.getByRole("button", { name, exact: true });
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });

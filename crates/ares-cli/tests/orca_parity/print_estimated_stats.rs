@@ -147,7 +147,7 @@ fn cli_time_cost_missing_nozzle_counts_matches_native() {
         serde_json::to_vec_pretty(&json!({
             "input_sha256": sha(project), "native_sha256": sha(reference.native.as_bytes()),
             "cli_exit": output.status.code(), "success": output.status.success(),
-            "upstream": "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19",
+            "upstream": "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a",
             "boundary": "ToolOrdering.cpp:1506-1527 build_nozzle_groups",
         }))
         .unwrap(),
