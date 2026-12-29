@@ -251,7 +251,7 @@ test("Preview Default view type opens the sliced preview in that view", async ({
     await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
     await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
   };
-  await setDefaultView("Height");
+  await setDefaultView("Layer Height");
   await sliceCube();
   const viewType = page.getByTestId("view-type");
   await expect(viewType).toHaveValue("Height");
