@@ -9,8 +9,12 @@ use super::super::{
 use super::{compare, outputs};
 use crate::runner::{OrcaRunner, repo_root};
 
+type Edit<'a> = &'a dyn Fn(&str, &str) -> String;
+
 const MK4: &str = "tests/parity/adaptive-cubic-bodies/mk4-stock.3mf";
 const X1C: &str = "tests/parity/adaptive-cubic-bodies/x1c-stock.3mf";
+const TWO_COLORS: &str = "tests/parity/interface-shells/two-region-prism.3mf";
+const TWO_OBJECTS: &str = "tests/parity/by-object-wipe-tower/enabled-two-objects.3mf";
 const AREA: &str = "--printable-area";
 const HEIGHT: &str = "--printable-height";
 const EXCLUDE: &str = "--bed-exclude-area";
@@ -41,6 +45,27 @@ fn moving_only_the_printable_origin_keeps_the_original_pose() {
 #[test]
 fn smaller_area_uses_the_retained_exclusion() {
     single(X1C, "0", &[AREA, SMALLER]);
+}
+
+/// The model and its wipe tower stand outside the new bed until the plate is centered on it.
+#[test]
+fn a_two_color_plate_moves_with_its_tower_onto_a_smaller_bed() {
+    single(TWO_COLORS, "1", &[AREA, "0x0,100x0,100x100,0x100"]);
+}
+
+/// The second object stands beside the saved bed: only the first one moves to the new center.
+#[test]
+fn an_object_beside_the_saved_bed_stays_on_a_larger_bed() {
+    let beside = |name: &str, text: &str| match name {
+        "3D/3dmodel.model" => {
+            let moved = text.replace(" 200 200 5\"", " 290 60 5\"");
+            assert_ne!(moved, text);
+            moved
+        }
+        _ => text.to_owned(),
+    };
+    let options = [AREA, "0x0,400x0,400x400,0x400"];
+    verify(TWO_OBJECTS, "1", &options, FIRST, Some(&beside));
 }
 
 #[test]
@@ -231,16 +256,22 @@ fn single(source: &str, selector: &str, options: &[&str]) {
 }
 
 fn edited(key: &str, value: Value, options: &[&str]) {
-    verify(MK4, "1", options, &["plate_1.gcode"], Some((key, value)));
+    let edit = |name: &str, text: &str| {
+        if name != "Metadata/project_settings.config" {
+            return text.to_owned();
+        }
+        let mut config: Value = serde_json::from_str(text).unwrap();
+        if value.is_null() {
+            config.as_object_mut().unwrap().remove(key).unwrap();
+        } else {
+            config[key] = value.clone();
+        }
+        config.to_string()
+    };
+    verify(MK4, "1", options, FIRST, Some(&edit));
 }
 
-fn verify(
-    source: &str,
-    selector: &str,
-    options: &[&str],
-    plates: &[&str],
-    edit: Option<(&str, Value)>,
-) {
+fn verify(source: &str, selector: &str, options: &[&str], plates: &[&str], edit: Option<Edit>) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -253,19 +284,8 @@ fn verify(
     ];
     let result = run(runner.bin(), &root, "resave", &export);
     assert!(result.status.success(), "{root:?}: {result:?}");
-    let input = if let Some((key, value)) = edit {
-        let bytes = rewrite_project(&fs::read(saved).unwrap(), |name, text| {
-            if name != "Metadata/project_settings.config" {
-                return text.to_owned();
-            }
-            let mut config: Value = serde_json::from_str(text).unwrap();
-            if value.is_null() {
-                config.as_object_mut().unwrap().remove(key).unwrap();
-            } else {
-                config[key] = value.clone();
-            }
-            config.to_string()
-        });
+    let input = if let Some(edit) = edit {
+        let bytes = rewrite_project(&fs::read(saved).unwrap(), edit);
         let path = root.join("edited.3mf");
         fs::write(&path, bytes).unwrap();
         path
