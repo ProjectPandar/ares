@@ -4,13 +4,17 @@
 #include "MsgDialog.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include <nlohmann/json.hpp>
+#include <boost/algorithm/string/erase.hpp>
+#include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <vector>
 #include <string>
 using json = nlohmann::json;
 static json events = json::array();
-struct CallRecord { std::string key, call, reason, label; bool enabled; int index; };
+struct CallRecord { std::string key, call, reason, label; bool enabled; int index; bool checked=false; bool has_checked=false; };
 static std::vector<CallRecord> call_records;
 std::vector<DialogRecord> g_dialogs;
 std::vector<int> g_answers;
@@ -102,6 +106,267 @@ bool is_support_filament(int extruder_id, bool strict_check) {
 
 using namespace Slic3r;
 using namespace Slic3r::GUI;
+
+namespace Slic3r { namespace GUI {
+
+void change_opt_value(DynamicPrintConfig& config, const t_config_option_key& opt_key, const boost::any& value, int opt_index) {
+    auto* opt = config.option<ConfigOptionPercents>(opt_key);
+    if (opt != nullptr) {
+        auto vec_new = std::make_unique<ConfigOptionPercent>(boost::any_cast<double>(value));
+        opt->set_at(vec_new.get(), opt_index, opt_index);
+    }
+}
+
+struct Field {
+    std::string key;
+    void toggle(bool enabled);
+    void update_na_value(const boost::any&) {}
+    void set_value(const boost::any&, bool) {}
+    void set_value(const wxString&, bool) {}
+    void set_na_value() {}
+    void set_last_meaningful_value() {}
+};
+
+struct ConfigOptionsGroup {
+    wxString title;
+    std::map<std::string, Field*> fields;
+    Field* get_fieldc(const std::string& key, int) {
+        auto it = fields.find(key);
+        return it == fields.end() ? nullptr : it->second;
+    }
+    boost::any get_config_value(const DynamicPrintConfig&, const std::string&, int) const { return boost::any(); }
+};
+using ConfigOptionsGroupShp = std::shared_ptr<ConfigOptionsGroup>;
+
+struct Page {
+    wxString title_;
+    std::vector<ConfigOptionsGroupShp> m_optgroups;
+    std::map<std::string, Field*> fields;
+    wxString title() const { return title_; }
+    Field* get_field(const std::string& key, int) {
+        auto it = fields.find(key);
+        return it == fields.end() ? nullptr : it->second;
+    }
+};
+
+struct CheckBox {
+    std::string key;
+    bool enabled = false;
+    void Enable(bool value) { enabled = value; }
+    void SetValue(bool value);
+};
+
+void probe_registry_enabled(const std::string& key, bool enabled, const std::string& reason);
+
+struct OptionStateRegistryStub {
+    void set_enabled(const std::string& key, bool enabled, const wxString& reason) {
+        probe_registry_enabled(key, enabled, reason.s);
+    }
+    void set_visible(const std::string&, bool, const wxString&) {}
+    wxString description(const std::string&) const { return wxString(); }
+    void clear() {}
+};
+
+void update_option_tooltip(Field*, const wxString&) {}
+
+struct Tab {
+    DynamicPrintConfig* m_config = nullptr;
+    PresetBundle* m_preset_bundle = nullptr;
+    ConfigOptionMode m_mode = comSimple;
+    std::string opt_key;
+    boost::any value;
+    virtual ~Tab() = default;
+    virtual void update() {}
+    void on_value_change(const std::string& key, const boost::any& v) {
+        opt_key = key;
+        value = v;
+        {
+#include "filament_tab_diameter_span.inc"
+        }
+        {
+#include "filament_tab_long_retractions_span.inc"
+        }
+        update();
+    }
+};
+
+struct TabFilamentRuleContext : Tab {
+    struct ParentStub { void Layout() {} };
+    struct VariantCombo { int selection = 0; int GetSelection() const { return selection; } };
+    Page* m_active_page = nullptr;
+    ConfigManipulation& m_config_manipulation;
+    std::map<std::string, CheckBox*> m_overrides_options;
+    OptionStateRegistryStub m_option_state_registry;
+    bool m_postpone_update_ui = false;
+    int m_update_cnt = 0;
+    ParentStub parent_obj;
+    ParentStub* m_parent = &parent_obj;
+    VariantCombo combo_obj;
+    VariantCombo* m_variant_combo = &combo_obj;
+
+    explicit TabFilamentRuleContext(ConfigManipulation& cm) : m_config_manipulation(cm) {}
+    unsigned int selected_variant_index() const {
+        return m_variant_combo ? std::max(0, m_variant_combo->GetSelection()) : 0;
+    }
+    void toggle_option(const std::string& key, bool enabled, int index, const wxString& reason) {
+        call_records.push_back({key, "field", reason.s, {}, enabled, index});
+    }
+    void toggle_line(const std::string& key, bool enabled, int index, const wxString& reason) {
+        call_records.push_back({key, "line", reason.s, {}, enabled, index});
+    }
+    void update_dirty() {}
+    void update_tab_ui() {}
+    void update_description_lines() {}
+    void reload_config() {
+        if (m_active_page)
+            update_filament_overrides_page(&m_preset_bundle->printers.get_edited_preset().config);
+    }
+    void update_filament_overrides_page(const DynamicPrintConfig* printers_config) {
+#include "filament_overrides_span.inc"
+    }
+    void toggle_options() {
+#include "filament_toggle_span.inc"
+    }
+    void update() override {
+#include "filament_update_span.inc"
+    }
+    void on_value_change(const std::string& opt_key, const boost::any& value) {
+#include "filament_on_value_change_span.inc"
+    }
+};
+
+double Preset::convert_pellet_flow_to_filament_diameter(double pellet_flow_coefficient) {
+    return std::sqrt(4.0 / (3.14159265358979323846 * pellet_flow_coefficient));
+}
+double Preset::convert_filament_diameter_to_pellet_flow(double filament_diameter) {
+    return 4.0 / (filament_diameter * filament_diameter * 3.14159265358979323846);
+}
+}}
+
+static void probe_field_toggle(const std::string& key, bool enabled) {
+    call_records.push_back({key, "field", {}, {}, enabled, -1});
+}
+static void probe_override(const std::string& key, bool enabled, bool checked) {
+    call_records.push_back({key, "override", {}, {}, enabled, -1, checked, true});
+}
+namespace Slic3r { namespace GUI {
+void Field::toggle(bool enabled) { probe_field_toggle(key, enabled); }
+void CheckBox::SetValue(bool value) { probe_override(key, enabled, value); }
+void probe_registry_enabled(const std::string& key, bool enabled, const std::string& reason) {
+    if (enabled)
+        return;
+    for (auto it = call_records.rbegin(); it != call_records.rend(); ++it) {
+        if (it->key == key && it->call == "field") {
+            it->reason = reason;
+            break;
+        }
+    }
+}
+}}
+
+static std::string filament_page_title(const std::string& token) {
+    if (token == "cooling") return "Cooling";
+    if (token == "setting_overrides") return "Setting Overrides";
+    if (token == "multimaterial") return "Multimaterial";
+    return "Filament";
+}
+
+struct FilamentHarness {
+    Page page;
+    std::vector<ConfigOptionsGroupShp> groups;
+    std::map<std::string, Field> fields;
+    std::map<std::string, CheckBox> checks;
+    void build(const std::string& title) {
+        page.title_ = wxString(title);
+        auto retraction = std::make_shared<ConfigOptionsGroup>();
+        retraction->title = wxString("Retraction");
+        auto toolchange = std::make_shared<ConfigOptionsGroup>();
+        toolchange->title = wxString("Retraction when switching material");
+        auto ironing = std::make_shared<ConfigOptionsGroup>();
+        ironing->title = wxString("Ironing");
+        const std::vector<std::string> retraction_keys = {
+            "filament_retraction_length", "filament_z_hop", "filament_z_hop_types",
+            "filament_retract_lift_above", "filament_retract_lift_below", "filament_retract_lift_enforce",
+            "filament_retraction_speed", "filament_deretraction_speed", "filament_retract_restart_extra",
+            "filament_retraction_minimum_travel", "filament_retract_when_changing_layer", "filament_wipe",
+            "filament_wipe_distance", "filament_retract_before_wipe", "filament_retract_after_wipe",
+            "filament_long_retractions_when_cut", "filament_retraction_distances_when_cut",
+            "filament_retract_length_toolchange", "filament_retract_restart_extra_toolchange"};
+        const std::vector<std::string> ironing_keys = {
+            "filament_ironing_flow", "filament_ironing_spacing", "filament_ironing_inset", "filament_ironing_speed"};
+        auto add = [&](ConfigOptionsGroupShp& group, const std::string& key) {
+            auto& field = fields[key];
+            field.key = key;
+            group->fields[key] = &field;
+            page.fields[key] = &field;
+            auto& check = checks[key];
+            check.key = key;
+        };
+        for (const auto& key : retraction_keys) add(retraction, key);
+        add(toolchange, "filament_retract_length_toolchange");
+        add(toolchange, "filament_retract_restart_extra_toolchange");
+        for (const auto& key : ironing_keys) add(ironing, key);
+        groups = {retraction, toolchange, ironing};
+        page.m_optgroups = groups;
+    }
+};
+
+static void run_filament_pre_checks(ConfigManipulation& cm, DynamicPrintConfig& cfg, const std::string& opt_key, int variant) {
+    std::string base = opt_key.substr(0, opt_key.find('#'));
+    if (base == "nozzle_temperature_range_low" || base == "nozzle_temperature_range_high")
+        cm.check_nozzle_recommended_temperature_range(&cfg, (unsigned)variant);
+    if (base == "adaptive_pressure_advance_model")
+        cm.check_adaptive_pressure_advance_model(&cfg, (unsigned)variant);
+    if (opt_key == "chamber_temperature") {
+        cm.check_chamber_temperature(&cfg);
+        cm.check_chamber_minimal_temperature(&cfg);
+    } else if (opt_key == "chamber_minimal_temperature") {
+        cm.check_chamber_minimal_temperature(&cfg);
+    }
+    if (base == "nozzle_temperature")
+        cm.check_nozzle_temperature_range(&cfg, (unsigned)variant);
+    else if (base == "nozzle_temperature_initial_layer")
+        cm.check_nozzle_temperature_initial_layer_range(&cfg, (unsigned)variant);
+}
+
+static double json_number_or_percent(const json& v) {
+    if (v.is_number()) return v.get<double>();
+    if (v.is_string()) {
+        std::string text = v.get<std::string>();
+        if (text == "nil") return std::numeric_limits<double>::quiet_NaN();
+        if (!text.empty() && text.back() == '%') text.pop_back();
+        return std::stod(text);
+    }
+    return v.get<double>();
+}
+
+static boost::any filament_any_value(const DynamicPrintConfig& cfg, const std::string& opt_key, const json& in) {
+    if (opt_key == "filament_long_retractions_when_cut") {
+        bool active = false;
+        if (in.contains("value")) {
+            const json& v = in["value"];
+            if (v.is_boolean()) active = v.get<bool>();
+            else if (v.is_number()) active = v.get<double>() != 0.0;
+            else if (v.is_string()) {
+                const std::string text = v.get<std::string>();
+                active = text == "1" || text == "true";
+            }
+        }
+        return boost::any((unsigned char)(active ? 1 : 0));
+    }
+    if (opt_key.find("filament_retract_after_wipe") == 0 || opt_key.find("filament_retract_before_wipe") == 0)
+        return boost::any(in.contains("value") ? json_number_or_percent(in["value"]) : 0.0);
+    if (opt_key == "pellet_flow_coefficient" || opt_key == "filament_diameter")
+        return boost::any(in.contains("value") ? json_number_or_percent(in["value"]) : 0.0);
+    if (in.contains("value")) {
+        if (in["value"].is_boolean()) return boost::any(in["value"].get<bool>());
+        if (in["value"].is_number_integer()) return boost::any(in["value"].get<int>());
+        if (in["value"].is_number()) return boost::any(in["value"].get<double>());
+        return boost::any(in["value"].get<std::string>());
+    }
+    return boost::any(0);
+}
+
 static DynamicPrintConfig* g_current_cfg = nullptr;
 static DynamicPrintConfig g_snapshot;
 struct SequenceState {
@@ -131,7 +396,14 @@ static void record_config_change() {
     }
 }
 static DynamicPrintConfig defaults_dynamic() {
-    static const DynamicPrintConfig base = DynamicPrintConfig::full_print_config();
+    static const DynamicPrintConfig base = []() {
+        DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
+        for (const auto& kv : print_config_def.options) {
+            if (!config.has(kv.first))
+                config.set_key_value(kv.first, kv.second.create_default_option());
+        }
+        return config;
+    }();
     return base;
 }
 
@@ -248,6 +520,12 @@ static void emit_case_output(
             calls_out += "\"label\":\"";
             calls_out += json_escape(c.label);
             calls_out += "\"}";
+        } else if (c.call == "override") {
+            calls_out += "\"enabled\":";
+            calls_out += c.enabled ? "true" : "false";
+            calls_out += ",\"checked\":";
+            calls_out += c.checked ? "true" : "false";
+            calls_out += ",\"reason\":\"\"}";
         } else {
             calls_out += "\"enabled\":";
             calls_out += c.enabled ? "true" : "false";
@@ -325,6 +603,10 @@ static void run_sequence_step(const json& in) {
     apply_overrides(printer, in.value("printer", json::object()));
     g_bundle.printers.edited.config = printer;
     g_bundle.printers.selected.config = printer;
+    g_bundle.bbl_vendor = in.value("is_bbl", false);
+    g_bundle.project_config = DynamicPrintConfig();
+    if (in.contains("bed_type") && !in["bed_type"].is_null())
+        g_bundle.project_config.set_deserialize_strict("curr_bed_type", in["bed_type"].get<std::string>());
     for (auto* p : g_owned_filaments) delete p;
     g_owned_filaments.clear();
     g_filaments.clear();
@@ -389,8 +671,12 @@ static void run_sequence_step(const json& in) {
     if (in.contains("checkboxes"))
         for (auto& c : in["checkboxes"]) g_checkboxes.push_back(c.get<bool>());
     apply_overrides(st.cfg, in.value("config", json::object()));
-    if ((call == "tab_on_value_change" || call == "change") && in.contains("value"))
-        st.cfg.set_deserialize_strict(in.at("opt_key").get<std::string>(), scalar_token(in.at("value")));
+    if ((call == "tab_on_value_change" || call == "change") && in.contains("value")) {
+        std::string config_key = in.at("opt_key").get<std::string>();
+        auto hash = config_key.find('#');
+        if (hash != std::string::npos) config_key = config_key.substr(0, hash);
+        st.cfg.set_deserialize_strict(config_key, scalar_token(in.at("value")));
+    }
     st.is_global = in.value("page_kind", "global") == "global";
     st.is_plate = in.value("page_kind", "global") == "plate";
     st.cm->set_is_BBL_Printer(in.value("is_bbl", false));
@@ -524,6 +810,10 @@ static json run_case(const json& in) {
         }
         if (call != "toggle_print_fff_options")
             g_bundle.printers.selected.config = printer;
+        g_bundle.bbl_vendor = in.value("is_bbl", false);
+        g_bundle.project_config = DynamicPrintConfig();
+        if (in.contains("bed_type") && !in["bed_type"].is_null())
+            g_bundle.project_config.set_deserialize_strict("curr_bed_type", in["bed_type"].get<std::string>());
         g_app.preset_bundle = &g_bundle;
         g_app.app_config = &g_app_config;
         g_app.plater_ptr = &g_plater;
@@ -564,9 +854,13 @@ static json run_case(const json& in) {
         }
         if (in.contains("checkboxes"))
             for (auto& c : in["checkboxes"]) g_checkboxes.push_back(c.get<bool>());
-        bool tab_call = call == "tab_on_value_change" || call == "change";
-        if (tab_call && in.contains("value"))
-            cfg.set_deserialize_strict(in.at("opt_key").get<std::string>(), scalar_token(in.at("value")));
+        bool tab_call = call == "tab_on_value_change" || call == "change" || call == "filament_change";
+        if (tab_call && in.contains("value")) {
+            std::string config_key = in.at("opt_key").get<std::string>();
+            auto hash = config_key.find('#');
+            if (hash != std::string::npos) config_key = config_key.substr(0, hash);
+            cfg.set_deserialize_strict(config_key, scalar_token(in.at("value")));
+        }
         g_dialogs.clear();
         events = json::array();
         call_records.clear();
@@ -633,6 +927,26 @@ static json run_case(const json& in) {
                 cm.update_print_fff_config(&cfg, is_global, is_plate);
                 cm.toggle_print_fff_options(&cfg, variant, is_global);
             }
+        } else if (call == "filament_toggle" || call == "filament_update" || call == "filament_change") {
+            FilamentHarness harness;
+            harness.build(filament_page_title(in.value("filament_page", std::string("filament"))));
+            TabFilamentRuleContext fctx(cm);
+            fctx.m_config = &cfg;
+            fctx.m_preset_bundle = &g_bundle;
+            fctx.m_active_page = &harness.page;
+            fctx.combo_obj.selection = variant;
+            for (auto& kv : harness.checks)
+                fctx.m_overrides_options[kv.first] = &kv.second;
+            if (call == "filament_toggle") {
+                fctx.toggle_options();
+            } else if (call == "filament_update") {
+                fctx.update();
+            } else {
+                std::string key = in.at("opt_key").get<std::string>();
+                run_filament_pre_checks(cm, cfg, key, variant);
+                boost::any v = filament_any_value(cfg, key, in);
+                fctx.on_value_change(key, v);
+            }
         } else {
             trailer_ok = false;
             events.push_back({{"kind", "error"}, {"message", "unknown call " + call}});
@@ -672,6 +986,12 @@ static json run_case(const json& in) {
                 calls_out += "\"label\":\"";
                 calls_out += json_escape(c.label);
                 calls_out += "\"}";
+            } else if (c.call == "override") {
+                calls_out += "\"enabled\":";
+                calls_out += c.enabled ? "true" : "false";
+                calls_out += ",\"checked\":";
+                calls_out += c.checked ? "true" : "false";
+                calls_out += ",\"reason\":\"\"}";
             } else {
                 calls_out += "\"enabled\":";
                 calls_out += c.enabled ? "true" : "false";
