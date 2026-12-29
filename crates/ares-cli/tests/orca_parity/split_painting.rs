@@ -1,5 +1,5 @@
 //! Split painting preservation and remapping against the 2.5.5 model probe
-//! (`tools/chain-probe/split-painting.nix`: Model.cpp:2233-2360,2978-3040).
+//! (`tools/chain-probe/split-painting.nix`: Model.cpp:2230-2360,2976-3037).
 
 use std::{fs, path::PathBuf, process::Command};
 
