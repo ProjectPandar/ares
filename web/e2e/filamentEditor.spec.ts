@@ -94,3 +94,21 @@ test("filament editor saves, overwrites, slices and deletes a user filament pres
   await expect(page.getByRole("button", { name: "Filament 1 preset" })).not.toContainText("Editor Filament");
   expect(original).not.toBe("1.31");
 });
+
+test("closing and reopening the filament settings keeps the draft edits", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openProject(page);
+  await expertMode(page);
+  await page.getByRole("button", { name: "Edit filament 1 settings", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Filament settings", exact: true });
+  await dialog.getByRole("tab", { name: "Filament", exact: true }).click();
+  const density = dialog.getByRole("textbox", { name: "filament_density", exact: true });
+  await commit(page, density, "1.33");
+  await dialog.locator("button.close").first().click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("button", { name: "Edit filament 1 settings", exact: true }).click();
+  const reopened = page.getByRole("dialog", { name: "Filament settings", exact: true });
+  await reopened.getByRole("tab", { name: "Filament", exact: true }).click();
+  await expect(reopened.getByRole("textbox", { name: "filament_density", exact: true })).toHaveValue("1.33");
+  await expect(reopened.getByTestId("filament-edited")).toContainText("1 modified option");
+});
