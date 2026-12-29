@@ -275,6 +275,7 @@ fn connector_mesh_box_uses_real_shape_and_style_extents() {
                 for (axis, positive, name) in directions {
                     let mut chosen = session.cut_plane_set_rotation([0.0, 0.0, 0.0]).unwrap();
                     let mut chosen_offsets = raw_extents(&chosen.rotation);
+                    let mut chosen_deg = 0.0;
                     if axis < 2 {
                         let mut best = if positive {
                             chosen_offsets[axis * 2 + 1]
@@ -294,9 +295,14 @@ fn connector_mesh_box_uses_real_shape_and_style_extents() {
                             if extent > best {
                                 best = extent;
                                 chosen = state;
+                                chosen_deg = deg as f64;
                                 chosen_offsets = offsets;
                             }
                         }
+                        chosen = session
+                            .cut_plane_set_rotation([0.0, 0.0, chosen_deg])
+                            .unwrap();
+                        chosen_offsets = raw_extents(&chosen.rotation);
                     }
                     let r = chosen.rotation;
                     let offset = chosen.instance_offset;
