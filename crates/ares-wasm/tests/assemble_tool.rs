@@ -40,7 +40,7 @@ fn assemble_activation_mode_warning_and_actions() {
         ares_core::measure::Vec3::new(q.x, q.y, q.z)
     };
     let wrong: Value =
-        serde_json::from_str(&session.measure_pick((0, 0, 0), 0, corner, false).unwrap()).unwrap();
+        serde_json::from_str(&session.measure_pick((0, 0, 0), 0, corner, true).unwrap()).unwrap();
     assert!(
         wrong["warnings"]
             .as_array()
