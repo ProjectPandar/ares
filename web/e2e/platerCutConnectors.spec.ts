@@ -123,3 +123,25 @@ test("Cut connector panel adds, edits, multi-selects, validates and cuts", async
     expect(object.volumes.some((volume) => volume.name.startsWith("Connector-"))).toBe(true);
   }
 });
+
+test("Cut Dovetail mode runs a groove cut", async ({ page }) => {
+  test.setTimeout(180_000);
+  const name = "cut-prism.3mf";
+  const bytes = new Uint8Array(readFileSync(`${PLANAR}${name}`));
+  await openApp(page);
+  await importAppFixture(page, name, bytes);
+  const row = objectList(page).locator(".object-row.object-nested").first();
+  await row.click();
+  await expect(row).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Cut", exact: true }).click();
+  const panel = cutPanel(page);
+  await expect(panel).toBeVisible();
+  await panel.getByLabel("Cut mode", { exact: true }).selectOption("groove");
+  await expect(panel.getByLabel("Dovetail depth", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Add connectors", exact: true })).toBeDisabled();
+  await panel.getByLabel("Dovetail depth", { exact: true }).fill("1");
+  await panel.getByLabel("Dovetail width", { exact: true }).fill("4");
+  await panel.getByRole("button", { name: "Perform cut", exact: true }).click();
+  await expect(cutPanel(page)).toHaveCount(0);
+  await expect.poll(async () => (await uiProbe(page)).objects.length).toBeGreaterThan(0);
+});
