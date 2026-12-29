@@ -212,9 +212,11 @@ fn mutate_settings(fixture_rel: &str, edits: &[(&str, Value)]) -> Vec<u8> {
             entry.read_to_end(&mut data).unwrap();
             if name == "Metadata/project_settings.config" {
                 let mut settings: Value = serde_json::from_slice(&data).unwrap();
-                for (key, value) in edits {
-                    settings[*key] = value.clone();
-                }
+                settings.as_object_mut().unwrap().extend(
+                    edits
+                        .iter()
+                        .map(|(key, value)| ((*key).to_owned(), value.clone())),
+                );
                 data = serde_json::to_vec(&settings).unwrap();
             }
             writer
