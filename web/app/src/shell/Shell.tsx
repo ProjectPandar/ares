@@ -1,11 +1,12 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { exportGcode, importFile, importPathFiles, selectObject, slicePlate } from "../state/actions";
+import { exportGcode, importFile, importPathFiles, slicePlate } from "../state/actions";
 import { extractDroppedPathFiles } from "./dropEntries";
 import { PreparePage } from "../prepare/PreparePage";
 import { PreviewPage } from "../preview/PreviewPage";
 import { Sidebar } from "../sidebar/Sidebar";
 import { DevicesPage } from "../devices/DevicesPage";
+import { deselectAll } from "../state/selection";
 import { useApp } from "../state/store";
 import { usePlacedScene } from "../viewport/usePlacedScene";
 import { AboutDialog } from "./AboutDialog";
@@ -92,7 +93,7 @@ export function Shell() {
           void router.navigate({ to: "/preview" });
         } else if (key === "g") exportGcode();
       } else if (event.key === "?") setShortcutsOpen(true);
-      else if (event.key === "Escape") selectObject(null);
+      else if (event.key === "Escape") deselectAll();
       // GLCanvas3D::on_key: plain Tab on the canvas, i.e. while no control has focus.
       else if (event.key === "Tab" && !event.shiftKey && event.target === document.body) {
         event.preventDefault();

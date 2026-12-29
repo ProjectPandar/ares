@@ -165,6 +165,18 @@ export async function addPlate() {
 }
 
 /**
+ * Edit menu "Duplicate Current Plate" (`Plater::duplicate_plate`, `Plater.cpp:23698-23709`,
+ * `PartPlate.cpp:6712-6737`): a new plate copies every object on the current plate shifted by
+ * the plate-to-plate offset. The current plate stays.
+ */
+export async function duplicatePlate() {
+  const { plater, currentPlate } = useApp.getState();
+  if (!plater) return;
+  const layout = await plater.duplicatePlate();
+  if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
+}
+
+/**
  * "Delete plate" (Plater::delete_plate, Plater.cpp:18149-18171): later plates move up; a
  * current plate at or after the deleted one moves up with them (PartPlate.cpp:4619-4625).
  */

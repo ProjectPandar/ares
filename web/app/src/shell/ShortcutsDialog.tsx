@@ -36,6 +36,8 @@ const GROUPS: [string, [string, string][]][] = [
       ["S", "Gizmo scale"],
       ["A", "Arrange all objects"],
       ["Shift+A", "Arrange objects on selected plates"],
+      [`${ctrl}A`, "Select all objects"],
+      [`${ctrl}Shift+A`, "Select all objects on all plates"],
       // Shortcuts.cpp:74-75; Ctrl+Shift+Z redoes too.
       [`${ctrl}Z`, "Undo"],
       [`${ctrl}Y`, "Redo"],

@@ -37,6 +37,7 @@ export type PlaterEdit =
   | { op: "erasePaint"; object: number; channel: PaintChannel }
   | { op: "editFilamentSlots"; edit: FilamentSlotEdit }
   | { op: "addPlate" }
+  | { op: "duplicatePlate" }
   | { op: "deletePlate"; index: number }
   | { op: "lockPlate"; index: number; locked: boolean }
   | { op: "setPlateTicks"; plate: number; ticks: PlateTicks; eventType?: TickType }
