@@ -110,6 +110,8 @@ fn non_positive_scale_matches_native() {
         ]);
         args.push(rel(&input));
         compare(&root, &args);
+        // Without `--debug 0` the refusal is written to the log as well.
+        compare(&root, &args[2..]);
     }
 }
 
