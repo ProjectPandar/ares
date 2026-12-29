@@ -168,16 +168,28 @@ fn run_ares(
     }
 }
 
-fn compare(
-    probe: &Path,
-    label: &str,
-    input: &IndexedTriangleSet,
+struct Case {
+    label: String,
     count: u32,
     max_error: Option<f32>,
     cancel_after: u64,
-) {
-    let reference = run_probe(probe, input, count, max_error, cancel_after);
-    let actual = run_ares(input, count, max_error, cancel_after);
+}
+
+impl Case {
+    fn new(label: String, count: u32, max_error: Option<f32>, cancel_after: u64) -> Self {
+        Self {
+            label,
+            count,
+            max_error,
+            cancel_after,
+        }
+    }
+}
+
+fn compare(probe: &Path, input: &IndexedTriangleSet, case: &Case) {
+    let reference = run_probe(probe, input, case.count, case.max_error, case.cancel_after);
+    let actual = run_ares(input, case.count, case.max_error, case.cancel_after);
+    let label = &case.label;
     assert_eq!(actual.canceled, reference.canceled, "{label}: canceled");
     assert_eq!(actual.callbacks, reference.callbacks, "{label}: callbacks");
     assert_eq!(actual.progress, reference.progress, "{label}: progress");
@@ -208,30 +220,21 @@ fn synthetic_open_nonmanifold_duplicate_and_error_limits_match_reference() {
             let count = (total * percent / 100).max(1);
             compare(
                 &probe,
-                &format!("{name}-count-{percent}"),
                 &input,
-                count,
-                None,
-                0,
+                &Case::new(format!("{name}-count-{percent}"), count, None, 0),
             );
         }
         for error in [1e-3f32, 1e-2, 0.1, 0.5, 1.0] {
             compare(
                 &probe,
-                &format!("{name}-error-{error}"),
                 &input,
-                0,
-                Some(error),
-                0,
+                &Case::new(format!("{name}-error-{error}"), 0, Some(error), 0),
             );
         }
         compare(
             &probe,
-            &format!("{name}-none-max-error"),
             &input,
-            total / 2,
-            None,
-            0,
+            &Case::new(format!("{name}-none-max-error"), total / 2, None, 0),
         );
     }
 }
@@ -260,14 +263,19 @@ fn parity_stl_and_3mf_meshes_match_reference() {
         let total = input.indices.len() as u32;
         compare(
             &probe,
-            &format!("{name}-half"),
             &input,
-            (total / 2).max(1),
-            None,
-            0,
+            &Case::new(format!("{name}-half"), (total / 2).max(1), None, 0),
         );
-        compare(&probe, &format!("{name}-error"), &input, 0, Some(0.1), 0);
-        compare(&probe, &format!("{name}-all"), &input, total, Some(1.0), 0);
+        compare(
+            &probe,
+            &input,
+            &Case::new(format!("{name}-error"), 0, Some(0.1), 0),
+        );
+        compare(
+            &probe,
+            &input,
+            &Case::new(format!("{name}-all"), total, Some(1.0), 0),
+        );
     }
 }
 
@@ -280,11 +288,13 @@ fn cancellation_in_the_middle_matches_reference() {
     for cancel_after in [1u64, 2, 3, 8, 9, 10, 16, 20] {
         compare(
             &probe,
-            &format!("cancel-{cancel_after}"),
             &input,
-            1000,
-            Some(0.5),
-            cancel_after,
+            &Case::new(
+                format!("cancel-{cancel_after}"),
+                1000,
+                Some(0.5),
+                cancel_after,
+            ),
         );
     }
 }
@@ -315,8 +325,24 @@ fn big_ball_matches_reference_and_measures_time() {
     };
     let total = input.indices.len() as u32;
     assert!(total > 1_000_000, "big ball has {total} triangles");
-    compare(&probe, "ball-50%", &input, total / 2, None, 0);
-    compare(&probe, "ball-10%", &input, total / 10, None, 0);
-    compare(&probe, "ball-error-0.1", &input, 0, Some(0.1), 0);
-    compare(&probe, "ball-cancel", &input, 1000, Some(0.5), 30);
+    compare(
+        &probe,
+        &input,
+        &Case::new("ball-50%".to_owned(), total / 2, None, 0),
+    );
+    compare(
+        &probe,
+        &input,
+        &Case::new("ball-10%".to_owned(), total / 10, None, 0),
+    );
+    compare(
+        &probe,
+        &input,
+        &Case::new("ball-error-0.1".to_owned(), 0, Some(0.1), 0),
+    );
+    compare(
+        &probe,
+        &input,
+        &Case::new("ball-cancel".to_owned(), 1000, Some(0.5), 30),
+    );
 }
