@@ -33,6 +33,8 @@ mod filament_gap_fill_wall;
 mod filament_group_support_bowden_count;
 #[path = "fill_support_255.rs"]
 mod fill_support_255;
+#[path = "layer_ranges.rs"]
+mod layer_ranges;
 #[path = "other_layers_print_sequence.rs"]
 mod other_layers_print_sequence;
 #[path = "outer_brim_width_quantization.rs"]
@@ -79,3 +81,9 @@ mod avoid_crossing_perimeter_spacing;
 
 #[path = "timelapse_picker_hole_edge.rs"]
 mod timelapse_picker_hole_edge;
+
+#[path = "layer_ranges_slice.rs"]
+mod layer_ranges_slice;
+
+#[path = "layer_ranges_keys.rs"]
+mod layer_ranges_keys;
