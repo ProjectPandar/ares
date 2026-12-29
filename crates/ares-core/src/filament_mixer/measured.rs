@@ -9,7 +9,7 @@ use super::{format_hex, parse_hex};
 use crate::geometry::fixed_gcc_sort_by;
 
 // OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19: resources/filament_mixing/standard_color_recipes.json
-// SHA256 bb46bea567d4ce4f58a101901eed4369b70c93f23e70118c85e945a979c5965f
+// sha256 of the inflated text: bb46bea567d4ce4f58a101901eed4369b70c93f23e70118c85e945a979c5965f
 const RECIPES_DEFLATE: &[u8] = include_bytes!("data/standard_color_recipes.json.deflate");
 
 static RECIPES: LazyLock<String> = LazyLock::new(|| {

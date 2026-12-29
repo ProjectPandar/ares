@@ -5,13 +5,13 @@ use super::color_distance::distance;
 
 // OrcaSlicer 8500fcdccaa10b5099ac20d252af3a7c560046f1:
 // resources/flush/flush_data_standard.txt
-// SHA256 9381953a49e231adc61aa90504c44a4a39211a4f6b034d3e8bffc77af4bc189a
+// sha256 of the inflated text: 9381953a49e231adc61aa90504c44a4a39211a4f6b034d3e8bffc77af4bc189a
 const STANDARD_DEFLATE: &[u8] = include_bytes!("data/flush_data_standard.txt.deflate");
 // resources/flush/flush_data_dual_standard.txt
-// SHA256 beb8859336701fd03b5b409f6bc6f4f69fd3e3e68dd3f77a95cad45b93104586
+// sha256 of the inflated text: beb8859336701fd03b5b409f6bc6f4f69fd3e3e68dd3f77a95cad45b93104586
 const DUAL_STANDARD_DEFLATE: &[u8] = include_bytes!("data/flush_data_dual_standard.txt.deflate");
 // resources/flush/flush_data_dual_highflow.txt
-// SHA256 2a3499a5149ee79a5f05fed3637692bccd9355d4e684628af2dfde49c44359de
+// sha256 of the inflated text: 2a3499a5149ee79a5f05fed3637692bccd9355d4e684628af2dfde49c44359de
 const DUAL_HIGHFLOW_DEFLATE: &[u8] = include_bytes!("data/flush_data_dual_highflow.txt.deflate");
 
 struct Dataset {

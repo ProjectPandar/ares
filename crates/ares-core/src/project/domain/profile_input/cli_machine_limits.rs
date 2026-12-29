@@ -22,6 +22,8 @@ struct Printer {
     machine_limits: BTreeMap<String, String>,
 }
 
+// Source OrcaSlicer/resources/profiles/BBL/cli_config.json; inflated text SHA-256
+// 002888d9e3692b7b4ac7fd5d574a0730717445bd0e5b26bc3d9ddf66f3eb546f.
 static CONFIG: LazyLock<Option<CliConfig>> = LazyLock::new(|| {
     let bytes =
         miniz_oxide::inflate::decompress_to_vec(include_bytes!("data/BBL/cli_config.json.deflate"))
