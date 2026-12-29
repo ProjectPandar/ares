@@ -8,7 +8,8 @@
 (`FillCornerSmoothing.cpp:26,286-288`), so corners are never split finer
 than 5 microns even when the configured G-code resolution is 1 micron.
 Plane-path fills convert the tolerance through their output line-spacing unit
-(`FillPlanePath.cpp:344-348`).
+(`FillPlanePath.cpp:344-348`). Archimedean chords are not smoothed: their step
+angle follows the unclamped resolution (`FillPlanePath.cpp:127,226`).
 
 ## Ares correction
 

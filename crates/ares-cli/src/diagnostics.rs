@@ -73,22 +73,6 @@ impl DiagnosticLog {
         ));
     }
 
-    pub(crate) fn bed_default_warning(
-        &mut self,
-        overrides: &ares_core::ConfigOverrides,
-        applies: bool,
-        machine_named: bool,
-    ) {
-        if !applies || !machine_named {
-            return;
-        }
-        if let Some(error) = overrides.preset_bundle_error() {
-            self.warning(format_args!(
-                "CLI: no preset bundle for curr_bed_type default: {error}"
-            ));
-        }
-    }
-
     pub(crate) fn slicedata_load_fallback(&mut self, event: ares_core::SliceDataFallback) {
         match event {
             ares_core::SliceDataFallback::PlateError { plate, ret } => {
@@ -209,6 +193,9 @@ impl DiagnosticLog {
                     "plate {plate}: triangle count {count} exceeds the limit:{limit}"
                 ));
             }
+            SliceError::InvalidScaleRatio(_) => {
+                self.error(format_args!("Invalid params:{error}"));
+            }
             SliceError::GroundFacePointMiss => {
                 // OrcaSlicer.cpp:5119-5128 logs the point miss before returning CLI_INVALID_PARAMS.
                 self.error(format_args!(
@@ -254,14 +241,14 @@ impl DiagnosticLog {
     }
 
     pub(crate) fn new_machine_not_supported(&mut self, printer_name: &str, system_name: &str) {
-        // OrcaSlicer.cpp:2988 logs before recording CLI_3MF_NEW_MACHINE_NOT_SUPPORTED.
+        // OrcaSlicer.cpp:3026 logs before recording CLI_3MF_NEW_MACHINE_NOT_SUPPORTED.
         self.error(format_args!(
-            "run 2988 : current 3mf file not support the new printer {printer_name}, new_printer_system_name {system_name}"
+            "run 3026 : current 3mf file not support the new printer {printer_name}, new_printer_system_name {system_name}"
         ));
     }
 
     pub(crate) fn process_not_compatible(&mut self) {
-        // OrcaSlicer.cpp:3001 logs before recording CLI_PROCESS_NOT_COMPATIBLE.
+        // OrcaSlicer.cpp:3039 logs before recording CLI_PROCESS_NOT_COMPATIBLE.
         self.error(format_args!(
             "run 3039: process not compatible with printer."
         ));

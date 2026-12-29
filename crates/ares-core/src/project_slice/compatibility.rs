@@ -73,6 +73,8 @@ pub(crate) struct LoadedPresetNames {
     pub embedded: Option<ProjectSettingsRaw>,
     pub direct_stl_machine: Option<ProjectSettingsRaw>,
     pub machine_default_bed_type: Option<crate::ProjectBedType>,
+    /// Whether the process preset sets `curr_bed_type` (it applies after the default).
+    pub process_sets_bed_type: bool,
     /// Zero-based saved-project slots in file order when the selection has holes.
     pub filament_indices: Vec<usize>,
     /// One diff string per loaded filament file, in loaded order.

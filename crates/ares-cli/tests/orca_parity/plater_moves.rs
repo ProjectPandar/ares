@@ -59,9 +59,9 @@ fn plater_add_and_delete_plates_slices_like_native() {
 fn plater_delete_plate_keeps_custom_gcodes_by_index_like_native() {
     let mut session = load(TWO_PLATES);
     session.add_plate().unwrap();
-    // The second plate's instance moves up; Model::plates_custom_gcodes stays keyed by plate
-    // index (PartPlateList::delete_plate does not touch it), so plate 1 keeps plate 1's
-    // custom G-codes and the GUI export writes them unchanged (bbs_3mf.cpp:8469).
+    // The second plate's instance moves up; v2.5.5 `PartPlateList::delete_plate`
+    // calls `remap_custom_gcodes` (`PartPlate.cpp:6800-6825,7226-7252`) and the GUI
+    // export writes the remapped map (`bbs_3mf.cpp:9079-9132`).
     assert!(session.delete_plate(0));
     assert_eq!(session.plates()[0].instances, vec![(1, 0)]);
     assert_eq!(offset(&session, 1), [110.0, 110.0, 5.0]);

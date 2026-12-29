@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+mod bundle;
 mod export;
 mod several_inputs;
 
@@ -112,22 +113,6 @@ impl CliPresetProject {
 
     /// `OrcaSlicer.cpp:3374`: the CLI defaults `curr_bed_type` only when the
     /// loaded project has neither a printer nor a bed type of its own.
-    pub fn bed_default_applies(&self, overrides: &ConfigOverrides) -> bool {
-        if overrides.has_override("curr_bed_type") {
-            return false;
-        }
-        let raw = self
-            .loaded
-            .as_deref()
-            .and_then(|loaded| loaded.embedded_raw());
-        let printer_empty = raw
-            .and_then(|raw| raw.get("printer_settings_id"))
-            .and_then(|value| value.token())
-            .is_none_or(|name| name.is_empty());
-        let no_bed = raw.is_none_or(|raw| !raw.contains_key("curr_bed_type"));
-        printer_empty && no_bed
-    }
-
     pub fn apply_cli_transforms(
         &mut self,
         transforms: &[crate::CliSavedProjectTransform],

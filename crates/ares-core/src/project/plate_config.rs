@@ -78,15 +78,19 @@ pub(super) fn apply_cli_filament_maps(
         && multiple_extruders
         && gcode.filament_map_mode == ProjectFilamentMapMode::Manual
     {
-        // OrcaSlicer.cpp:3417–3431,6838–6867 starts with CLI head types or Standard.
-        let types = if overrides.contains_key("nozzle_volume_type") {
-            gcode.nozzle_volume_type.0.as_slice()
-        } else {
-            &[]
-        };
+        // OrcaSlicer.cpp:3417–3431,6838–6867 starts from the effective head
+        // types and keeps any saved manual volume choices.
+        let types = gcode.nozzle_volume_type.0.clone();
         let inventory = NozzleInventory::read(raw);
         let count = settings.project.preset.filament_settings_id.0.len();
-        let mut volumes = maps.volumes.clone().unwrap_or_default();
+        let mut volumes = maps.volumes.clone().unwrap_or_else(|| {
+            gcode
+                .filament_volume_map
+                .0
+                .iter()
+                .map(|value| value.0)
+                .collect()
+        });
         volumes.resize(count, NozzleVolumeType::Standard as i32);
         for (volume, head) in volumes.iter_mut().zip(&gcode.filament_map.0) {
             let Some(index) = usize::try_from(head.0)
@@ -212,18 +216,10 @@ pub(crate) fn write_plate_spiral_mode(metadata: &mut Vec<Metadata>, value: Optio
 }
 
 /// The loaded plate's own `skirt_start_angle` (`bbs_3mf.cpp:4668-4675`):
-/// only a parsed value within [-180, 180] is accepted.
+/// only a parsed prefix within [-180, 180] is accepted.
 pub(crate) fn parse_plate_skirt_start_angle(value: &str) -> Option<f64> {
-    if value
-        .as_bytes()
-        .first()
-        .is_some_and(u8::is_ascii_whitespace)
-    {
-        return None;
-    }
-    let prefix = crate::options::scalar_float_prefix(value)?;
-    let parsed = prefix.parse::<f64>().ok()?;
-    (!prefix.is_empty() && (-180.0..=180.0).contains(&parsed)).then_some(parsed)
+    let (angle, parsed) = crate::project::string_to_double_decimal_point(value);
+    (parsed > 0 && (-180.0..=180.0).contains(&angle)).then_some(angle)
 }
 
 /// The loaded plate's own `skirt_start_angle` metadata, last one wins.

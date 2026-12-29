@@ -182,6 +182,11 @@ fn parse_custom_tag(line: &str, bbl: bool) -> Option<CustomTag<'_>> {
     }
 }
 
+fn parse_tag_number(text: &str) -> Option<f32> {
+    let (value, parsed) = crate::project::string_to_double_decimal_point(text);
+    (parsed == text.len()).then_some(value as f32)
+}
+
 impl MoveRecorder<'_> {
     /// Reserved comment tags update timing and geometry state even when
     /// move vertices are not recorded (`GCodeProcessor.cpp:5030-5050`).
@@ -221,11 +226,11 @@ impl MoveRecorder<'_> {
             self.print_z = parse_print_z(z);
             self.record_tag_change(source);
         } else if let Some(height) = comment.strip_prefix(tags.height) {
-            if let Ok(height) = height.parse() {
+            if let Some(height) = parse_tag_number(height) {
                 self.forced_height = height;
             }
         } else if let Some(width) = comment.strip_prefix(tags.width) {
-            if let Ok(width) = width.parse() {
+            if let Some(width) = parse_tag_number(width) {
                 self.forced_width = width;
             }
         } else if comment.starts_with(" CONFIG_BLOCK_START") {
@@ -358,7 +363,6 @@ impl MoveRecorder<'_> {
                 extra: String::new(),
             });
             self.set_option();
-            self.flush_color_change_volume();
         }
     }
 }

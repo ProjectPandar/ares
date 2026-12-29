@@ -2,9 +2,10 @@
 
 use super::object::ObjectLabels;
 use crate::project_slice::belt::brim::BeltBrimPlan;
-use crate::project_slice::gcode_emit::tool_ordering::{ExportOrdering, LayerTools};
+use crate::project_slice::gcode_emit::tool_ordering::ExportOrdering;
 
 mod belt_brim;
+mod brim;
 mod empty_layers;
 mod object_counts;
 mod pairs;
@@ -26,6 +27,12 @@ pub(in crate::project_slice::gcode_emit) struct Schedule {
     pub(in crate::project_slice::gcode_emit) scoped_orderings:
         Vec<super::super::tool_ordering::ToolOrdering>,
     pub(in crate::project_slice::gcode_emit) export_ordering: ExportOrdering,
+    pub(in crate::project_slice::gcode_emit) startup_orderings:
+        Vec<super::super::tool_ordering::CopyPlan>,
+    pub(in crate::project_slice::gcode_emit) copy_orderings:
+        Vec<super::super::tool_ordering::CopyOrdering>,
+    pub(in crate::project_slice::gcode_emit) process_orderings:
+        Vec<super::super::tool_ordering::CopyOrdering>,
     /// `GCode.cpp:3650,4639`: objects print one after the other, unless the ordering in
     /// scope prints the planned tower.
     pub(in crate::project_slice::gcode_emit) by_object: bool,
@@ -59,39 +66,6 @@ impl Schedule {
     ) -> &super::super::tool_ordering::ToolOrdering {
         self.export_ordering
             .resolve(&self.tool_ordering, &self.scoped_orderings)
-    }
-
-    /// `Print.cpp:3789-3819`: resolved 0-based first-layer extruders for brim generation.
-    pub(in crate::project_slice::gcode_emit) fn brim_print_extruders(&self) -> Vec<usize> {
-        let Some(&(first_z, _)) = self.merged.first() else {
-            return Vec::new();
-        };
-        if self.scoped_orderings.is_empty() {
-            if self.tool_ordering.layers.is_empty() {
-                return Vec::new();
-            }
-            return self.tool_ordering.tools_for_layer(first_z).to_vec();
-        }
-        let mut extruders = Vec::new();
-        for ordering in &self.scoped_orderings {
-            if ordering.first_extruder.is_some() && !ordering.layers.is_empty() {
-                extruders.extend_from_slice(ordering.tools_for_layer(first_z));
-            }
-        }
-        extruders
-    }
-
-    /// `Print.cpp:3824-3842`: first-layer layer tools for brim owner matching.
-    pub(in crate::project_slice::gcode_emit) fn brim_layer_tools(
-        &self,
-        object_index: usize,
-    ) -> Option<&LayerTools> {
-        let ordering = if self.scoped_orderings.is_empty() {
-            Some(&self.tool_ordering)
-        } else {
-            self.scoped_orderings.get(object_index)
-        };
-        ordering.and_then(|ordering| ordering.layers.first())
     }
 }
 
@@ -332,6 +306,39 @@ pub(in crate::project_slice::gcode_emit) fn build(
                 .resolve(&tool_ordering, &scoped_orderings)
                 .tower_type
                 .is_none());
+    let startup_orderings = if sequential {
+        super::super::tool_ordering::build_startup_orderings(
+            traversal,
+            objects,
+            support,
+            (&belt_brim, &instances),
+            (cached, &scoped_orderings),
+        )?
+    } else {
+        Vec::new()
+    };
+    let copy_orderings = if by_object {
+        super::super::tool_ordering::build_copy_orderings(
+            traversal,
+            objects,
+            support,
+            (&belt_brim, &instances),
+            (cached, &scoped_orderings),
+        )?
+    } else {
+        Vec::new()
+    };
+    let process_orderings = if sequential {
+        super::super::tool_ordering::build_process_orderings(
+            traversal,
+            objects,
+            support,
+            (&belt_brim, &instances),
+            (cached, &scoped_orderings),
+        )?
+    } else {
+        Vec::new()
+    };
     // Native grouping compares against the group's minimum, not its previous Z.
     // Sequential by-object printing (`GCode.cpp:4715`) collects each print
     // object's layers separately, so neighbouring copies keep their own Z.
@@ -379,6 +386,9 @@ pub(in crate::project_slice::gcode_emit) fn build(
         tool_ordering,
         scoped_orderings,
         export_ordering,
+        startup_orderings,
+        copy_orderings,
+        process_orderings,
         by_object,
         slice_used_filaments,
         merged,

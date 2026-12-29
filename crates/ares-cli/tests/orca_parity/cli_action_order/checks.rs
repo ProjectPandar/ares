@@ -221,7 +221,11 @@ fn help_waits_for_failed_strict_project_load() {
     let root = crate::case_support::cli_cases::cli_slicedata_load::case_root(
         "preloop-help-strict-load-failure",
     );
-    let fixture = fs::read(repo_root().join("tests/parity/validation/cli-exit/range.3mf")).unwrap();
+    // PrintConfig.cpp:6118,12730 rejects raft_first_layer_expansion = -1, so the
+    // strict project load fails before the help action and prints nothing.
+    let fixture = crate::cli_exit_channels::with_raft_expansion(
+        &fs::read(repo_root().join("tests/parity/validation/cli-exit/range.3mf")).unwrap(),
+    );
     let prepare = |cwd: &Path| {
         fs::create_dir_all(cwd.join("out")).unwrap();
         fs::write(cwd.join("input.3mf"), &fixture).unwrap();
@@ -237,10 +241,9 @@ fn help_waits_for_failed_strict_project_load() {
     ];
     let native = run_side(runner.bin(), &root.join("native"), &argv, &prepare);
     let ares = run_side(ares_bin(), &root.join("ares"), &argv, &prepare);
-    assert_eq!(native.code, Some(0), "{root:?}");
+    assert_eq!(native.code, Some(238), "{root:?}");
     assert_eq!(ares.code, native.code, "{root:?}");
+    assert_eq!(ares.stdout, native.stdout, "{root:?}");
     assert_eq!(ares.stderr, native.stderr, "{root:?}");
-    assert!(!native.stdout.is_empty(), "{root:?}");
-    assert!(!ares.stdout.is_empty(), "{root:?}");
     compare_files(&native.files, &ares.files, &root);
 }

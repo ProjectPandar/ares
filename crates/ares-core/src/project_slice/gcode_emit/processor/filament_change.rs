@@ -82,7 +82,8 @@ impl<'a> FilamentChange<'a> {
         let nozzle_id = if flavor_tool {
             None
         } else {
-            super::motion_util::word(code, 'H').and_then(|value| usize::try_from(value as i32).ok())
+            super::motion_util::strtod_word(code, 'H')
+                .and_then(|value| usize::try_from(value as i32).ok())
         };
         Some(ParsedToolChange {
             filament,

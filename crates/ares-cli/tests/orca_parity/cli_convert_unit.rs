@@ -1,7 +1,6 @@
 #![cfg(target_os = "linux")]
 
-use crate::runner::native_command::Command;
-use std::{ffi::OsString, fs, path::Path};
+use std::{ffi::OsString, fs, path::Path, process::Command};
 
 use super::{
     cli_no_check::{inventory, run},
@@ -246,6 +245,7 @@ fn cli_convert_unit_scales_all_stls_before_arranging_selected_plate() {
             for line in [
                 "; total layer number: 4",
                 "; max_z_height: 0.80",
+                // v2.5.5 GCode.cpp:3270 prints the scaled millimetre total.
                 "; filament used [mm] = 5625.83",
             ] {
                 assert!(

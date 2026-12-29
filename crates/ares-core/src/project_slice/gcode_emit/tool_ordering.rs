@@ -24,7 +24,10 @@ mod statistics;
 mod tower_support;
 
 pub(in crate::project_slice::gcode_emit) use sequential::listing;
-pub(super) use sequential::{ExportOrdering, build as build_sequential};
+pub(super) use sequential::{
+    CopyOrdering, CopyPlan, ExportOrdering, build as build_sequential, build_copy_orderings,
+    build_process_orderings, build_startup_orderings,
+};
 
 mod nozzle_group;
 pub(super) use nozzle_group::{NozzleGroup, nozzle_count, nozzle_volume_types_by_nozzle_id};

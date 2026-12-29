@@ -83,6 +83,15 @@ pub(crate) fn parse() -> Cli {
             *input = crate::positional_warnings::resolve_input(input);
         }
         args.actions = cli.direct.actions.clone();
+        // A complete preset catalog stands for the bundle of the data folder.
+        if args.project_preset_catalog.is_none() {
+            let datadir = args
+                .datadir
+                .as_deref()
+                .filter(|path| !path.as_os_str().is_empty());
+            args.print_overrides
+                .set_preset_bundle_error(preset_bundle_error(datadir));
+        }
     }
     if cli.command.is_none() {
         if let Some(failure) = cli.direct.early_admission_failure() {
@@ -105,7 +114,6 @@ pub(crate) fn parse() -> Cli {
     saved_transform::resolve_route(&mut cli, &matches);
     crate::direct_stl::clone_objects::resolve_route(&cli.direct);
     crate::direct_stl::filament_ids::resolve_route(&cli.direct);
-    crate::direct_stl::skip_objects::resolve_route(&cli.direct);
     crate::direct_stl::time_limit::resolve_actions(&mut cli.direct);
     cli
 }

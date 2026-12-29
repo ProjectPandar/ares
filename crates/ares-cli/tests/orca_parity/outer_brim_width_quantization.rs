@@ -2,7 +2,9 @@
 
 use std::{fs, path::Path};
 
-use ares_core::{ConfigOverrides, LoadSettingsFile, LoadSettingsSliceRequest, Placement};
+use ares_core::{
+    ConfigOverrides, LoadSettingsFile, LoadSettingsSliceRequest, LoadedPresetSources, Placement,
+};
 use serde_json::{Map, Value, json};
 
 use crate::{golden, runner::OrcaRunner};
@@ -100,13 +102,17 @@ async fn check([vendor, machine, process, filament]: [&str; 4], line_width: &str
         json: &settings[i],
         source_identity: None,
     });
+    let sources = model_sources(
+        &profiles_root,
+        &[vendor, "BBL", "Prusa", "OrcaFilamentLibrary"],
+    );
     let ares = ares_core::slice_with_load_settings(
         &plate,
         LoadSettingsSliceRequest {
             orient: false,
             filename,
             catalog_json: None,
-            loaded_sources: None,
+            loaded_sources: Some(&sources),
             uptodate: false,
             settings: &files[..2],
             filaments: &files[2..],
@@ -135,6 +141,42 @@ async fn check([vendor, machine, process, filament]: [&str; 4], line_width: &str
     if let Err(detail) = golden::compare_ordered_bytes_generator_only(&native, &ares) {
         panic!("{machine}, {line_width} mm: {detail}; {work:?}");
     }
+}
+
+fn model_sources(root: &Path, vendors: &[&str]) -> LoadedPresetSources {
+    let mut sources = LoadedPresetSources::new();
+    for vendor in vendors {
+        let Ok(bytes) = fs::read(root.join(format!("{vendor}.json"))) else {
+            continue;
+        };
+        let index: Value = serde_json::from_slice(&bytes).unwrap();
+        let models = index["machine_model_list"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| {
+                let path = entry["sub_path"].as_str().unwrap();
+                Some((
+                    path.to_owned(),
+                    serde_json::from_slice::<Value>(&fs::read(root.join(vendor).join(path)).ok()?)
+                        .ok()?,
+                ))
+            })
+            .collect::<Map<_, _>>();
+        let minimal = json!({
+            "name": index["name"],
+            "version": index["version"],
+            "machine_model_list": index["machine_model_list"],
+            "machine_list": [],
+            "process_list": [],
+            "filament_list": [],
+        });
+        let envelope = json!({"id": vendor, "index": minimal, "files": models});
+        sources
+            .add_vendor(&serde_json::to_string(&envelope).unwrap(), &[])
+            .unwrap();
+    }
+    sources
 }
 
 fn stock_profile(root: &Path, vendor: &str, kind: &str, name: &str) -> Map<String, Value> {

@@ -213,6 +213,12 @@ pub(in crate::project::domain) fn compose(
         &mut raw,
         overrides,
         nozzle_count,
+        &profile
+            .settings
+            .printer
+            .remaining
+            .default_nozzle_volume_type
+            .0,
     )?;
     settings.project.gcode.nozzle_volume_type = crate::NozzleVolumeTypes(volume_types);
     let variants = raw
@@ -233,22 +239,18 @@ pub(in crate::project::domain) fn compose(
     if variants.len() > settings.filament.gcode.filament_extruder_variant.0.len() {
         settings.filament.gcode.filament_extruder_variant.0 = variants;
     }
-    if let Some(bed) = profile
-        .load_names
-        .and_then(|names| names.machine_default_bed_type)
-        && !raw.contains_key("curr_bed_type")
-        && !overrides.contains_key("curr_bed_type")
-        && overrides.preset_bundle_available
-    {
-        raw.insert(
-            "curr_bed_type".to_owned(),
-            RawConfigValue::Text(bed.as_str().to_owned()),
-        );
+    if let Some(bed) = super::bed_default::apply(
+        &mut raw,
+        profile.default_bed_type,
+        profile.process_sets_bed_type,
+        overrides,
+        true,
+    ) {
         settings.project.print.curr_bed_type = bed;
     }
     preparation.bind_filament_count(logical_filaments);
     let source_settings = settings.clone();
-    crate::options::flush_matrix::prepare(&mut settings, &raw, &preparation, overrides)?;
+    crate::options::flush_matrix::prepare(&mut settings, &mut raw, &preparation, overrides)?;
     crate::project::write_flush(&mut raw, &settings, &source_settings);
     if profile.full_fff_config.is_some() {
         crate::profiles::FullFffGroups::store(&mut raw);

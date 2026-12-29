@@ -76,6 +76,7 @@ impl Project {
                 preset_selection: None,
                 config_composer: super::ConfigComposer::CliRun,
                 project_presets: Vec::new(),
+                slice_plates: Vec::new(),
             },
         );
         project.cli_loaded_object_id = ObjectIdCounter::cli_loaded(1, project.objects(), 0, None);

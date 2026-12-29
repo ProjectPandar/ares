@@ -74,6 +74,9 @@ pub(super) async fn run(
             return Err(failure);
         }
     };
+    if args.inputs.is_empty() && args.export_settings.is_none() {
+        return Ok(None);
+    }
     let multiple = args.inputs.len() > 1;
     let has_loaded_presets = args.load_settings.is_some() || args.load_filaments.is_some();
     // OrcaSlicer.cpp:5084–5152,5268–5286,5343–5357: transform, orient, then arrange.
@@ -216,7 +219,7 @@ pub(super) async fn run(
                         (args.arrange.allow_rotations, args.arrange.align_to_y_axis),
                         fit_tower,
                     ),
-                    args.saved_transform.ordered(),
+                    (args.saved_transform.ordered(), args.uptodate),
                 )
             } else {
                 ares_core::export_cli_stl_settings(
@@ -229,7 +232,7 @@ pub(super) async fn run(
                         (args.arrange.allow_rotations, args.arrange.align_to_y_axis),
                         fit_tower,
                     ),
-                    args.saved_transform.ordered(),
+                    (args.saved_transform.ordered(), args.uptodate),
                 )
             }
             .map_err(|error| export_settings::settings_failure(error, args, &output, &destination));
@@ -343,6 +346,9 @@ pub(super) async fn run(
     }
     plates::export_slicedata(args, &output, &completed)?;
     pipe.plate_finished();
+    if completed.is_empty() {
+        return Ok(Some(SliceOutcome::unreported(warnings)));
+    }
     let upward_machines = if !sliced_plate.upward_machines.is_empty() {
         sliced_plate.upward_machines.clone()
     } else {

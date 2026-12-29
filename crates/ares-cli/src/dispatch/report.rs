@@ -1,9 +1,5 @@
-use std::path::{Path, PathBuf};
-
 use crate::{
-    args::DirectSliceArgs,
-    failure::{CliFailure, slicedata::SliceOutcome},
-    first_3mf::Admission,
+    args::DirectSliceArgs, failure::slicedata::SliceOutcome,
     positional_warnings::PositionalWarnings,
 };
 
@@ -17,63 +13,12 @@ pub(super) fn write_success(
     let _ = (args, upward, downward, warnings);
     #[cfg(target_os = "linux")]
     crate::result_json::write_action_result_with_downward(
-        &report_path(args),
+        &super::failure::report_path(args),
         (0, "Success."),
         (0, args.strict_enabled()),
         (upward, downward),
         &warnings.take(),
     );
-}
-
-pub(super) fn report_path(args: &DirectSliceArgs) -> PathBuf {
-    args.outputdir
-        .as_deref()
-        .unwrap_or(Path::new("."))
-        .join("result.json")
-}
-
-pub(super) fn invalid(args: &DirectSliceArgs, detail: String) -> CliFailure {
-    let report = report_path(args);
-    #[cfg(not(target_os = "linux"))]
-    let _ = &report;
-    CliFailure::invalid_parameters(
-        #[cfg(target_os = "linux")]
-        &report,
-        detail,
-    )
-}
-
-pub(super) fn conflict_failure(
-    args: &mut DirectSliceArgs,
-    admission: &Admission,
-    outcome: Option<&SliceOutcome>,
-    warnings: &mut PositionalWarnings,
-) -> CliFailure {
-    if let Some(outcome) = outcome {
-        CliFailure::slicedata_conflict_after_slice(
-            #[cfg(target_os = "linux")]
-            &report_path(args),
-            outcome,
-        )
-    } else {
-        let report = report_path(args);
-        let (upward, downward) = if is_saved_3mf(args) {
-            super::preflight::saved_conflict_reports(args, admission, &report, warnings)
-        } else {
-            (Vec::new(), Vec::new())
-        };
-        invalid(args, String::new())
-            .with_upward_report(upward)
-            .with_downward_report(downward)
-    }
-}
-
-pub(super) fn is_saved_3mf(args: &DirectSliceArgs) -> bool {
-    args.inputs.first().is_some_and(|input| {
-        input
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
-    })
 }
 
 #[cfg(target_os = "linux")]
@@ -82,7 +27,7 @@ pub(super) fn write_deferred_slice_success(
     outcome: Option<&SliceOutcome>,
     warnings: &mut PositionalWarnings,
 ) {
-    let report = report_path(args);
+    let report = super::failure::report_path(args);
     let plate_index = args.selection.unwrap_or_default().max(0) as u32;
     if let Some(outcome) = outcome
         && !outcome.completed.is_empty()
@@ -96,13 +41,13 @@ pub(super) fn write_deferred_slice_success(
         );
         return;
     }
-    let _ = report;
+    let warnings = outcome.map_or_else(|| warnings.take(), |outcome| outcome.warnings.clone());
     crate::result_json::write_action_result(
         &report,
         (0, "Success."),
         (plate_index, args.strict_enabled()),
         &[],
-        &warnings.take(),
+        &warnings,
     );
 }
 

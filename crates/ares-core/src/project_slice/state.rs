@@ -73,6 +73,9 @@ pub(super) fn load_project_source(
             filename,
         ),
     )?;
+    if !source.cli {
+        preparation.mark_plater_flow_calc();
+    }
     if let Some(report) = bed_reduction
         && let Some((old, new)) = project.pending_bed_reduction.take()
     {
@@ -244,6 +247,13 @@ pub(super) fn apply_plate(
     if validation.fresh_plate_map_mode {
         project.apply_fresh_plate_map_mode();
     }
+    let loaded_default_volume_types = project
+        .settings()
+        .printer
+        .remaining
+        .default_nozzle_volume_type
+        .0
+        .clone();
     let base_report_config = ReportConfig::from_project(&project, triangle_count, sliced_count);
     project.apply_assembly_plate_settings(preparation.map(|(_, overrides)| overrides))?;
     let new_extruder_count = preparation.map_or_else(
@@ -258,7 +268,11 @@ pub(super) fn apply_plate(
             project.reapply_plate_cli_overrides(overrides)?;
         }
         project.apply_cli_filament_maps(overrides, new_extruder_count)?;
-        project.normalize_cli_nozzle_volume_types(overrides, new_extruder_count)?;
+        project.normalize_cli_nozzle_volume_types(
+            overrides,
+            new_extruder_count,
+            &loaded_default_volume_types,
+        )?;
     }
     if validation.cli_manual_filament_check {
         manual_filament::check(&project, new_extruder_count)?;

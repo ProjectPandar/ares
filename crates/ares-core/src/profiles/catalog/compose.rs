@@ -91,6 +91,8 @@ impl Catalog {
             }
             None => MergedProfileParts::from_profile(unselected_profile(UnselectedKind::Machine)),
         };
+        let machine_bed_type = raw.get("curr_bed_type").cloned();
+        raw.remove("curr_bed_type");
         let process = match selection.process() {
             Some(name) => self.merge(
                 ProfileKind::Process,
@@ -100,6 +102,12 @@ impl Catalog {
             )?,
             None => MergedProfileParts::from_profile(unselected_profile(UnselectedKind::Process)),
         };
+        let process_sets_bed_type = raw.contains_key("curr_bed_type");
+        if let Some(bed_type) = machine_bed_type
+            && !process_sets_bed_type
+        {
+            raw.insert("curr_bed_type".to_owned(), bed_type);
+        }
         // Each filament keeps its own merged raw for the 3MF per-slot overlay
         // (`OrcaSlicer.cpp:3301` set_at per loaded filament index).
         let mut filament_raws = Vec::with_capacity(selection.filaments().len());
@@ -163,6 +171,7 @@ impl Catalog {
             filaments,
             runtime.resolve(),
         );
+        composed.process_sets_bed_type = process_sets_bed_type;
         if let Some(overlay) = cli_overlay {
             let settings = &mut composed.settings;
             settings.printer = overlay.printer.resolve();

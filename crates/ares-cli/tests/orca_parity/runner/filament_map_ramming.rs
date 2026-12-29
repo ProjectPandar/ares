@@ -103,27 +103,15 @@ fn filament_map_cross_map_matches_native() {
             h2d_filament(&profiles, "#0000FF", "1"),
         ],
     );
-    let sliced = runner.slice_case(&out_of_range);
-    // `ToolOrdering.cpp:990` indexes `extruder_count` past its length for
-    // an out-of-range map, so the native reference crashes before
-    // producing a stream. The crash is recorded as the upstream fact —
-    // it never serves as a comparison reference.
-    assert!(
-        sliced.is_err(),
-        "the out-of-range map must fail the native reference (upstream SIGSEGV, ToolOrdering.cpp:990)"
+    let sliced = runner
+        .slice_case(&out_of_range)
+        .expect("2.5.5 maps out-of-range filament_map values to nozzle 1");
+    let outcome = parity::compare_case(&sliced);
+    assert_eq!(
+        outcome.status, "PASS",
+        "filament-map/out-of-range/3-1: {}",
+        outcome.detail
     );
-    // Ares returns a typed error instead of reproducing the upstream crash.
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .build()
-        .unwrap();
-    let Err(error) = runtime.block_on(crate::runner::application::slice_project(
-        &out_of_range.project,
-        ares_core::GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0),
-        ares_core::SlicerContext::new(0),
-    )) else {
-        panic!("the out-of-range map must be rejected instead of matching the upstream crash");
-    };
-    assert!(!error.to_string().is_empty());
 }
 
 /// SEMM ramming coverage (`WipeTower2.cpp:1378-1390`, `if (m_semm)`):

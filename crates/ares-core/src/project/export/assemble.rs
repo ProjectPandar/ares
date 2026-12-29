@@ -126,7 +126,8 @@ pub fn export_cli_assemble_3mf(
             orient: false,
             sliced_plate: &mut Default::default(),
         };
-        crate::profiles::entry::load_settings::compose_project_for_model_with_preparation(
+        crate::profiles::entry::load_settings::compose_export_project_with_preparation(
+            saved_first,
             &unarranged,
             preset_request,
             |project, preparation| Ok((project, preparation)),

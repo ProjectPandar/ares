@@ -11,8 +11,10 @@ use super::super::{
 
 mod export;
 mod remap;
+mod startup;
 mod used_mask;
 use remap::apply_physical_map;
+use startup::filament_heads;
 
 /// `ToolOrdering::cal_non_support_filaments` and the physical-hotend remap in
 /// `GCode.cpp:2721-2851`. Unused physical hotends remain `-1`.
@@ -137,33 +139,6 @@ impl InitialFilaments {
     }
 }
 
-/// `ToolOrdering.cpp:1345-1356`: a plan that moves filaments names the head on
-/// each of the ordering's own layers; otherwise the print-wide head applies.
-fn filament_heads(
-    ordering: &ToolOrdering,
-    print_wide: impl Fn(usize) -> i64 + Copy,
-) -> impl Iterator<Item = (usize, i64)> {
-    let plan = ordering
-        .layered_group
-        .as_ref()
-        .filter(|group| group.is_dynamic());
-    let head = move |layer: usize, filament: usize| {
-        plan.map_or_else(
-            || print_wide(filament),
-            |group| i64::from(group.extruder_id(filament, layer as i32)),
-        )
-    };
-    ordering
-        .layers
-        .iter()
-        .enumerate()
-        .flat_map(move |(layer, tools)| {
-            tools
-                .extruders
-                .iter()
-                .map(move |&filament| (filament, head(layer, filament)))
-        })
-}
 pub(in crate::project_slice::gcode_emit) fn resolve(
     traversal: &PreparedPostClassicTraversal,
     schedule: &Schedule,
@@ -186,7 +161,7 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
         filament_map
             .0
             .get(filament)
-            .map_or(0, |id| i64::from(id.0.wrapping_sub(1)))
+            .map_or(0, |id| i64::from(id.0 - 1))
     };
     let nozzle = |filament: usize| {
         nozzle_map
@@ -235,30 +210,33 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
             .is_some_and(|value| value.0)
     };
     // GCode.cpp:3612–3641 chooses the first printing tool in model order for by-object jobs.
-    let sequential_tools = || {
-        scoped_orderings
+    let startup_plans = &schedule.startup_orderings;
+    let startup_resolved = || {
+        startup_plans
             .iter()
-            .flat_map(ToolOrdering::ordered_tools)
+            .map(|plan| plan.resolve(scoped_orderings))
     };
-    let initial = sequential_tools()
-        .next()
-        .unwrap_or_else(|| ordering.initial_extruder(settings));
-    let startup_orderings = if scoped_orderings.is_empty() {
-        std::slice::from_ref(ordering)
+    let sequential_tools = || startup_resolved().flat_map(ToolOrdering::ordered_tools);
+    let initial = if startup_plans.is_empty() {
+        ordering.initial_extruder(settings)
     } else {
-        scoped_orderings
+        sequential_tools()
+            .next()
+            .unwrap_or_else(|| ordering.initial_extruder(settings))
     };
-    let startup_tools = || {
-        startup_orderings
-            .iter()
+    let startup_tools: Vec<(usize, i64)> = if startup_plans.is_empty() {
+        filament_heads(ordering, extruder).collect()
+    } else {
+        startup_resolved()
             .flat_map(|ordering| filament_heads(ordering, extruder))
+            .collect()
     };
-    let has_non_support = startup_tools().any(|(id, _)| !is_support(id));
+    let has_non_support = startup_tools.iter().copied().any(|(id, _)| !is_support(id));
     let mut non_support = None;
     let mut found_first = 0;
     let mut found_non_support = 0;
     let mapped = !filament_map.0.is_empty();
-    for (filament, head) in startup_tools() {
+    for (filament, head) in startup_tools.iter().copied() {
         // ToolOrdering.cpp:1359,1379: skip a head without a slot.
         let slot = usize::try_from(head)
             .ok()
@@ -352,10 +330,9 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
     let initial_nozzle_temperature = super::initial_layer_nozzle_temperature(settings, initial_fi);
     let max_additional_fan = if settings.process.print.print_sequence
         == ProcessPrintSequence::ByObject
-        && !scoped_orderings.is_empty()
+        && !startup_plans.is_empty()
     {
-        scoped_orderings
-            .iter()
+        startup_resolved()
             .map(|ordering| ordering.cal_max_additional_fan(settings))
             .fold(0.0, f64::max)
     } else {

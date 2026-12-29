@@ -35,7 +35,8 @@ fn single_head_nozzle_manual_keeps_unresolved_maps_and_exports_resolved_ids() {
                 "filament_volume_map": ["0", "0"],
                 "extruder_nozzle_stats": ["Standard#1"],
             }),
-            1,
+            // 2.5.5 ToolOrdering.cpp:1867-1868 leaves the unresolved map at 0.
+            0,
         ),
         (
             "single-head-resolved-nozzle-manual",

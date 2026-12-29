@@ -85,7 +85,7 @@ impl Project {
         let repair_id_offset = imported.cli_repair_id_offset();
         let mut volume = imported.volume;
         if let Some(offset) = source_offset {
-            volume.source_provenance.offset = offset.map(|value| Some(f64::from(value)));
+            volume.source_provenance.offset = offset.map(Some);
         }
         let mut project = Self::from_model_part(
             volume,
@@ -185,6 +185,7 @@ impl Project {
                 preset_selection: None,
                 config_composer: crate::project::domain::ConfigComposer::CliRun,
                 project_presets: Vec::new(),
+                slice_plates: Vec::new(),
             },
         );
         if let Some(slot) = placement.filament_slot.filter(|slot| slot.0 > 0) {

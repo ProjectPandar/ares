@@ -279,7 +279,7 @@ pub fn export_imported_stl_models_3mf_with_custom_gcodes(
         .then(|| {
             models[0]
                 .cli_source_offset()
-                .or_else(|| orient.map(|_| models[0].volume().stl_source_offset()))
+                .or_else(|| orient.map(|_| models[0].source_offset()))
         })
         .and_then(|offset| offset);
     let base = (!single).then(|| crate::Project::from_cli_stl_models(models.to_vec()));

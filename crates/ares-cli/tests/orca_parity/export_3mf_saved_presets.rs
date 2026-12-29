@@ -182,7 +182,7 @@ fn export_3mf_replaces_presets_in_saved_non_bbl_project() {
 
 #[cfg(target_os = "linux")]
 #[test]
-fn unsliced_saved_project_export_rejects_out_of_range_extruder_height() {
+fn unsliced_saved_project_export_accepts_out_of_range_extruder_height() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -205,6 +205,9 @@ fn unsliced_saved_project_export_rejects_out_of_range_extruder_height() {
     }
     archive.finish().unwrap();
 
+    // 2.5.5 PrintConfig.cpp:1184-1187 raises the extruder_printable_height maximum
+    // to 214700, so 2100 is accepted and exported like Native.
+    let mut exports = Vec::new();
     for (side, binary) in [
         ("native", runner.bin().as_path()),
         ("ares", Path::new(env!("CARGO_BIN_EXE_ares"))),
@@ -221,21 +224,16 @@ fn unsliced_saved_project_export_rejects_out_of_range_extruder_height() {
             .unwrap();
         fs::write(cwd.join("stdout"), &run.stdout).unwrap();
         fs::write(cwd.join("stderr"), &run.stderr).unwrap();
-        assert_eq!(run.status.code(), Some(238), "{side} at {cwd:?}");
-        assert_eq!(
-            run.stderr,
-            b"Param values in 3mf/config error: \nextruder_printable_height: 2100 not in range [0, 1000]\n",
-            "{side} at {cwd:?}"
-        );
+        assert_eq!(run.status.code(), Some(0), "{side} at {cwd:?}");
+        assert_eq!(run.stderr, b"", "{side} at {cwd:?}");
         let result: Value =
             serde_json::from_slice(&fs::read(cwd.join("result.json")).unwrap()).unwrap();
-        assert_eq!(result["return_code"], -18, "{side} at {cwd:?}");
-        assert_eq!(
-            result["error_string"], "Invalid parameter value(s) included in the 3mf file.",
-            "{side} at {cwd:?}"
-        );
-        assert!(!cwd.join("export.3mf").exists(), "{side} at {cwd:?}");
+        assert_eq!(result["return_code"], 0, "{side} at {cwd:?}");
+        assert_eq!(result["error_string"], "Success.", "{side} at {cwd:?}");
+        let archive = archive_members(&cwd.join("export.3mf"));
+        exports.push(archive);
     }
+    assert_eq!(exports[0], exports[1], "exported archive differs");
 }
 
 fn export_with_explicit_presets(bbl: bool) {

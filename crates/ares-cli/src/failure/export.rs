@@ -104,10 +104,7 @@ impl CliFailure {
         let stderr = if invalid_arguments {
             format!("{message} {detail}\n")
         } else {
-            format!(
-                "Project export to {} failed\n{message} {detail}\n",
-                destination.display()
-            )
+            format!("Project export to {} failed\n", destination.display())
         };
         Self::export_failure(
             #[cfg(target_os = "linux")]

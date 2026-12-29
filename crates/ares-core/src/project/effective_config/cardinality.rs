@@ -25,6 +25,11 @@ pub(super) fn validate(
         return Err(invalid_option("filament_diameter"));
     }
 
+    // 2.5.5 PrintApply.cpp:1425-1450 maps every filament_map value outside
+    // [1, nozzle_count] to nozzle 1 and truncates the map to the filament
+    // count. materialize_project_variants performs that normalization before
+    // this validation; do not reject the unnormalized value here.
+
     let filament = &settings.filament;
     validate_minimum_len(
         "filament_ironing_flow",

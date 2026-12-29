@@ -112,10 +112,11 @@ pub(super) async fn run() {
             .as_deref()
             .and_then(|text| text.split("Param values in 3mf/config error: \n").nth(1))
             .map(|body| body.trim_end().to_owned());
-        let matched = matches!(
-            (&validated, native_text.as_deref()),
-            (Err(SliceError::InvalidValuesInProject(text)), Some(native)) if text == native
-        );
+        let matched = match (&validated, native_text.as_deref()) {
+            (Ok(()), None) => true,
+            (Err(SliceError::InvalidValuesInProject(text)), Some(native)) => text == native,
+            _ => false,
+        };
         report.last_mut().unwrap()["native_text"] = json!(native_text);
         report.last_mut().unwrap()["matched"] = json!(matched);
         if !matched {
