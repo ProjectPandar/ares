@@ -35,18 +35,20 @@ terminates the worker at once and starts a new one when needed. There is no canc
 
 The WASM entry is `simplifyMesh(vertices, indices, triangle_count, max_error, on_progress)`, backed by the Slice 1
 `its_quadric_edge_collapse`; progress comes from its status callback. The plater session keeps the apply entry
-`applySimplifiedMesh(object, volume, vertices, indices)`. The browser application owns the worker lifecycle; the
+`applySimplifiedMesh(object, volume, vertices, indices, keepPainting)`. The browser application owns the worker lifecycle; the
 main slicer worker only applies a finished mesh.
 
 ## Apply, painting and undo
 
 - Apply takes one ordinary undo snapshot named `Simplify <volume name>`, not a tool snapshot.
-- `clear_before_change_mesh` runs on all volumes of the object: support, seam, colour and fuzzy-skin painting are
-  cleared. When anything was painted, the web layer shows
-  "Custom supports and color painting were removed before repairing." (the upstream notification text).
-  The `keep_painting` preference is off by default (`AppConfig.cpp` never sets it) and we have no preferences
-  dialog; only that route is ported. The kept-painting route (`save_painting` / `restore_painting`) is deferred to
-  the cut-tool work.
+- `keep_painting` (`GLGizmoSimplify.cpp:562-571`) is off by default. When off, `clear_before_change_mesh` runs on
+  all volumes of the object: support, seam, colour and fuzzy-skin painting are cleared. When anything was painted,
+  the web layer shows "Custom supports and color painting were removed before repairing." (the upstream
+  notification text).
+- When `keep_painting` is on, the worked volume calls `save_painting` before `set_mesh` and `restore_painting`
+  after it. `save_painting` returns nothing for a non-model part or an empty mesh, so that volume's new mesh
+  starts unpainted without remapping; other volumes keep their painting. A model part with a non-empty mesh keeps
+  its painting remapped onto the simplified mesh through the shared `restore_painting` / `remap_painting` path.
 - The worked volume gets the simplified mesh, without recentring: `set_mesh` replaces the local mesh, clears its
   painting, resets repair statistics (the upstream `TriangleMesh(its)` constructor zeroes
   `RepairedMeshErrors`), discards cached convex hulls and computes a new hull from the new vertices. The volume's
@@ -68,9 +70,12 @@ when the object is worked on (including opening Simplify), deleted, or the proje
 
 ## Tests
 
-- Core session test: applying a collapse result gives the same mesh bytes as `its_quadric_edge_collapse`, clears
-  all four painting types on every volume of the object, leaves other volumes' meshes untouched, keeps source,
-  transform, name and settings, writes zero `mesh_stat`, and undo restores mesh and painting.
+- Core session tests: applying a collapse result gives the same mesh bytes as `its_quadric_edge_collapse`; with
+  `keep_painting` off all four painting types are cleared on every object volume; with it on the worked model
+  part's four annotation maps equal the upstream probe (`save_painting`, `set_mesh`, `restore_painting`), other
+  volumes keep their painting, non-model and empty-mesh worked volumes leave their new mesh unpainted, and a
+  repeated-vertex triangle or zero target without a maximum error stays panic-free. Source, transform, name,
+  settings and zero `mesh_stat` stay, and undo restores mesh and painting.
 - Browser test: open from the context menu; preview count/ratio change with mode, ratio and detail level; Cancel
   and closing leave the model unchanged; Apply and undo; browser G-code of the simplified saved 3MF equals the
   Ares CLI and Native OrcaSlicer G-code from that saved mesh; suggestion notice on a generated 1M+ mesh; clicks
