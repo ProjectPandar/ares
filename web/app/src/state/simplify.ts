@@ -1,5 +1,6 @@
 import type { PlaterLayout, Scene } from "@ares-slicer/wasm";
 import wasmUrl from "@ares-slicer/wasm/ares_wasm_bg.wasm?url";
+import { keepPaintingAfterMeshChange } from "./persistence";
 import { applyRefreshed } from "./platerOps";
 import { useApp } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
@@ -268,6 +269,7 @@ export async function applySimplify() {
       tool.volumeId,
       tool.preview.vertices,
       tool.preview.indices,
+      keepPaintingAfterMeshChange(),
     );
     if (useApp.getState().plater !== plater) return;
     const refreshed = await applyRefreshed(plater, result.layout as PlaterLayout, useApp.getState().currentPlate);

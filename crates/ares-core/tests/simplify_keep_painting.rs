@@ -125,8 +125,10 @@ fn simplify_clears_painting_when_keep_painting_is_off() {
         .apply_simplified_mesh(
             object,
             volumes[0],
-            simplified.vertices,
-            simplified.indices,
+            IndexedTriangleSet {
+                vertices: simplified.vertices,
+                indices: simplified.indices,
+            },
             false,
         )
         .unwrap();
@@ -157,8 +159,10 @@ fn simplify_remaps_worked_painting_and_keeps_other_volumes_when_keep_painting_is
         .apply_simplified_mesh(
             object,
             volumes[0],
-            simplified.vertices.clone(),
-            simplified.indices.clone(),
+            IndexedTriangleSet {
+                vertices: simplified.vertices.clone(),
+                indices: simplified.indices.clone(),
+            },
             true,
         )
         .unwrap();

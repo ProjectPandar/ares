@@ -13,9 +13,13 @@ impl Project {
         &mut self,
         object: u32,
         volume: u32,
-        vertices: Vec<[f32; 3]>,
-        triangles: Vec<[u32; 3]>,
+        mesh: crate::IndexedTriangleSet,
+        keep_painting: bool,
     ) -> Result<bool, SliceError> {
+        let crate::IndexedTriangleSet {
+            vertices,
+            indices: triangles,
+        } = mesh;
         if indices_out_of_range(&triangles, vertices.len()) {
             return Err(SliceError::InvalidInput(
                 "simplified triangle index is out of range".into(),
@@ -32,11 +36,13 @@ impl Project {
             .position(|candidate| candidate.id() == volume)
             .ok_or_else(|| SliceError::InvalidInput("No such volume".into()))?;
         let mut removed = false;
-        for volume in &mut object.volumes {
-            removed |= volume.mesh.clear_painting();
+        if !keep_painting {
+            for volume in &mut object.volumes {
+                removed |= volume.mesh.clear_painting();
+            }
         }
-        let points = vertices
-            .into_iter()
+        let points: Vec<Point3d> = vertices
+            .iter()
             .map(|vertex| {
                 Point3d::new(
                     f64::from(vertex[0]),
@@ -46,7 +52,30 @@ impl Project {
             })
             .collect();
         let working: &mut ProjectVolume = &mut object.volumes[volume_index];
-        working.replace_mesh(ProjectMesh::new(points, triangles, Vec::new()));
+        let mut new_mesh = ProjectMesh::new(points, triangles.clone(), Vec::new());
+        if keep_painting {
+            let old = &working.mesh;
+            let source_vertices: Vec<[f32; 3]> = old
+                .vertices()
+                .iter()
+                .map(|point| [point.x as f32, point.y as f32, point.z as f32])
+                .collect();
+            let source_triangles = old.triangles().to_vec();
+            let remap = |annotation: &crate::project::facets_annotation::FacetsAnnotation| {
+                crate::project::facets_annotation::remap_painting(
+                    annotation,
+                    &source_vertices,
+                    &source_triangles,
+                    &vertices,
+                    &triangles,
+                )
+            };
+            new_mesh.supported_facets = remap(&old.supported_facets)?;
+            new_mesh.seam_facets = remap(&old.seam_facets)?;
+            new_mesh.mmu_segmentation_facets = remap(&old.mmu_segmentation_facets)?;
+            new_mesh.fuzzy_skin_facets = remap(&old.fuzzy_skin_facets)?;
+        }
+        working.replace_mesh(new_mesh);
         object.ensure_on_bed();
         // The reloaded input applies `import_instances`; keep them on the current placed pose.
         object.import_instances = object.instances.clone();

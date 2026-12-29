@@ -12,12 +12,12 @@ impl PlaterSession {
         &mut self,
         object: u32,
         volume: u32,
-        vertices: Vec<[f32; 3]>,
-        triangles: Vec<[u32; 3]>,
+        mesh: crate::IndexedTriangleSet,
+        keep_painting: bool,
     ) -> Result<bool, SliceError> {
         let removed = self
             .project
-            .apply_simplified_mesh(object, volume, vertices, triangles)?;
+            .apply_simplified_mesh(object, volume, mesh, keep_painting)?;
         self.paint_edits
             .retain(|(object_id, _), _| *object_id != object);
         if !self.split_objects.contains(&object) {
