@@ -2,7 +2,7 @@ import type { SceneObject } from "@ares-slicer/wasm";
 import { useEffect, useId, useState } from "react";
 import { eraseAllPaint, type PaintTool, useColorBrush } from "../state/colorPainting";
 import { activeFilamentNames, remapFilaments } from "../state/filamentAssignment";
-import { leaveGizmo } from "../state/undoRedo";
+import { enterGizmo, leaveGizmo } from "../state/undoRedo";
 import { slotColours, swatchStyle } from "../state/filamentColours";
 import { useApp } from "../state/store";
 import "./colorPainting.css";
@@ -38,7 +38,10 @@ export function ColorPaintingPanel({ object }: { object: SceneObject }) {
   const brush = useColorBrush();
   // The window opens on the first filament (`init_extruders_data`) and on Triangle, the one ported brush.
   useEffect(() => useColorBrush.setState({ filament: 1, tool: "triangle" }), []);
-  useEffect(() => () => void leaveGizmo("Color painting editing"), []);
+  useEffect(() => {
+    enterGizmo();
+    return () => void leaveGizmo();
+  }, []);
   return (
     <section className="popup color-painting" aria-labelledby={titleId}>
       <header className="dialog-header">
