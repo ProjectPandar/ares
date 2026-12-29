@@ -97,7 +97,7 @@ fn sliced_plain_components_preserve_shared_mesh_like_native() {
                 continue;
             }
             let root_model = |path: &Path| {
-                archive_members(&path)
+                archive_members(path)
                     .into_iter()
                     .find(|(name, _)| name == "3D/3dmodel.model")
                     .map(|(_, bytes)| bytes)
