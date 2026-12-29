@@ -111,3 +111,93 @@ fn filament_type_change_disables_transfer_and_printer_variants_drop_indexed_rows
     assert!(result.transferable);
     assert!(result.no_transfer_variant);
 }
+
+#[test]
+fn project_and_remembered_choices_follow_the_source_masks() {
+    use ares_core::{UnsavedAction, UnsavedLeave};
+    let fresh = ares_core::project_preset_prompt(UnsavedLeave::NewProject, false).unwrap();
+    assert_eq!(
+        fresh.actions,
+        [
+            UnsavedAction::Transfer,
+            UnsavedAction::Discard,
+            UnsavedAction::Save
+        ]
+    );
+    assert!(fresh.remember);
+    let saved = ares_core::project_preset_prompt(UnsavedLeave::NewProject, true).unwrap();
+    assert_eq!(
+        saved.actions,
+        [UnsavedAction::Transfer, UnsavedAction::Discard]
+    );
+    assert!(ares_core::project_preset_prompt(UnsavedLeave::OpenProject, true).is_none());
+    let open = ares_core::project_preset_prompt(UnsavedLeave::OpenProject, false).unwrap();
+    assert_eq!(open.actions, [UnsavedAction::Discard, UnsavedAction::Save]);
+    assert!(ares_core::project_preset_prompt(UnsavedLeave::Close, true).is_none());
+    assert_eq!(
+        ares_core::remembered_preset_action(
+            Some(1),
+            &[UnsavedAction::Discard, UnsavedAction::Save]
+        ),
+        None
+    );
+    assert_eq!(
+        ares_core::remembered_preset_action(
+            Some(2),
+            &[UnsavedAction::Discard, UnsavedAction::Save]
+        ),
+        None
+    );
+    assert_eq!(
+        ares_core::remembered_preset_action(
+            Some(2),
+            &[UnsavedAction::Transfer, UnsavedAction::Discard]
+        ),
+        Some(UnsavedAction::Discard)
+    );
+    assert_eq!(
+        ares_core::remembered_preset_action(
+            Some(3),
+            &[UnsavedAction::Transfer, UnsavedAction::Discard]
+        ),
+        Some(UnsavedAction::Save)
+    );
+    assert!(
+        ares_core::unsaved_header("P", true)
+            .ends_with("or choose to transfer the values you have modified to the new preset.")
+    );
+    assert_eq!(
+        ares_core::unsaved_header("", false),
+        "You can save or discard the preset values you have modified."
+    );
+    assert_eq!(
+        ares_core::transfer_missing(ares_core::ProfileKind::Filament, true, false, false),
+        Some("type_changed")
+    );
+    assert_eq!(
+        ares_core::transfer_missing(ares_core::ProfileKind::Machine, true, true, true),
+        Some("no_transfer")
+    );
+    assert_eq!(
+        ares_core::transfer_missing(ares_core::ProfileKind::Process, false, true, false),
+        Some("no_target")
+    );
+    assert_eq!(
+        ares_core::transfer_missing(ares_core::ProfileKind::Process, true, true, false),
+        None
+    );
+    let info = |system, default, from_bundle| ares_core::PresetInfo {
+        system,
+        project_embedded: false,
+        default,
+        inherits: String::new(),
+        alias: String::new(),
+        from_bundle,
+    };
+    assert!(!ares_core::save_needs_name_dialog(&info(
+        false, false, false
+    )));
+    assert!(ares_core::save_needs_name_dialog(&info(true, false, false)));
+    assert!(ares_core::save_needs_name_dialog(&info(false, false, true)));
+    assert!(ares_core::save_needs_name_dialog(&info(false, true, false)));
+}

@@ -292,3 +292,126 @@ pub fn preset_saved_config(
     apply_selected(&mut config, &original, &edited, &rows, selected_keys, false)?;
     Ok(config)
 }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UnsavedLeave {
+    NewProject,
+    OpenProject,
+    Close,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UnsavedAction {
+    Transfer,
+    Discard,
+    Save,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ProjectPresetPrompt {
+    pub title: String,
+    pub header: String,
+    pub actions: Vec<UnsavedAction>,
+    pub remember: bool,
+    pub first_question: bool,
+}
+
+pub const PROJECT_UNSAVED_QUESTION: &str =
+    "The current project has unsaved changes. Would you like to save before continuing?";
+
+/// The second preset question of new/open/close (`GUI_App.cpp:9358-9490`).
+pub fn project_preset_prompt(
+    leave: UnsavedLeave,
+    project_saved: bool,
+) -> Option<ProjectPresetPrompt> {
+    let (actions, remember, transfer) = match leave {
+        UnsavedLeave::NewProject => {
+            let mut actions = vec![UnsavedAction::Transfer, UnsavedAction::Discard];
+            if !project_saved {
+                actions.push(UnsavedAction::Save);
+            }
+            (actions, true, true)
+        }
+        UnsavedLeave::OpenProject | UnsavedLeave::Close => {
+            if project_saved {
+                return None;
+            }
+            (
+                vec![UnsavedAction::Discard, UnsavedAction::Save],
+                true,
+                false,
+            )
+        }
+    };
+    Some(ProjectPresetPrompt {
+        title: "Transfer or discard changes".to_owned(),
+        header: unsaved_header("", transfer),
+        actions,
+        remember,
+        first_question: false,
+    })
+}
+
+/// `UnsavedChangesDialog::update()` title/header texts (`:1270-1310`).
+pub fn unsaved_header(preset_name: &str, transfer: bool) -> String {
+    let tail = if transfer {
+        "You can save or discard the preset values you have modified, or choose to transfer the values you have modified to the new preset."
+    } else {
+        "You can save or discard the preset values you have modified."
+    };
+    if preset_name.is_empty() {
+        tail.to_owned()
+    } else {
+        format!("You have changed some settings of preset \"{preset_name}\".\n{tail}")
+    }
+}
+
+pub const SAVE_PRESET_CHOICE_KEY: &str = "save_preset_choise";
+pub const SAVE_PROJECT_CHOICE_KEY: &str = "save_project_choise";
+
+/// `UnsavedChangesDialog::ShowModal` (`:916-930`): action number 1/2/3, used only
+/// when the matching button is offered. A remembered Save still opens the dialog.
+pub fn remembered_preset_action(
+    value: Option<i64>,
+    actions: &[UnsavedAction],
+) -> Option<UnsavedAction> {
+    let action = match value? {
+        1 => UnsavedAction::Transfer,
+        2 => UnsavedAction::Discard,
+        3 => UnsavedAction::Save,
+        _ => return None,
+    };
+    let allowed = match action {
+        UnsavedAction::Transfer => actions.contains(&UnsavedAction::Transfer),
+        UnsavedAction::Discard => actions.contains(&UnsavedAction::Save),
+        UnsavedAction::Save => true,
+    };
+    (allowed && !(action == UnsavedAction::Save)).then_some(action)
+}
+
+/// `Tab::may_discard_current_dirty_preset`: Transfer availability.
+pub fn transfer_missing(
+    kind: crate::ProfileKind,
+    target_exists: bool,
+    filament_type_matches: bool,
+    own_printer: bool,
+) -> Option<&'static str> {
+    if !target_exists {
+        return Some("no_target");
+    }
+    if kind == crate::ProfileKind::Machine && own_printer {
+        return Some("no_transfer");
+    }
+    if kind == crate::ProfileKind::Filament && !filament_type_matches {
+        return Some("type_changed");
+    }
+    None
+}
+
+/// Save opens another name dialog only for system, default or bundle presets;
+/// user and project presets overwrite their own name directly (`Tab.cpp:8270-8310`).
+pub fn save_needs_name_dialog(info: &super::PresetInfo) -> bool {
+    info.system || info.default || info.from_bundle
+}
