@@ -281,3 +281,51 @@ fn overwrite_and_detach_preserve_parent_semantics() {
     assert_eq!(replaced["wall_loops"], "4");
     assert!(replaced.get("layer_height").is_none());
 }
+
+#[test]
+fn an_existing_preset_keeps_its_own_destination_on_overwrite() {
+    let input = json!({"vendors": [], "imports": [{"profiles": [
+        {"type": "process", "name": "Embedded", "print_settings_id": "Embedded", "version": "2.5.5.0", "from": "project", "inherits": "", "layer_height": "0.2"},
+        {"type": "process", "name": "Imported", "print_settings_id": "Imported", "version": "2.5.5.0", "from": "User", "inherits": "", "layer_height": "0.2"}
+    ]}]})
+    .to_string();
+    let project = PresetSaveOptions {
+        overwrite: true,
+        ..Default::default()
+    };
+    let saved: Value = serde_json::from_slice(
+        &ares_core::preset_save_as_with_options(
+            &input,
+            ares_core::PresetRef {
+                kind: "process",
+                name: "Imported",
+            },
+            "Embedded",
+            &ConfigOverrides::from_json(br#"{"layer_height":"0.3"}"#).unwrap(),
+            &project,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(saved["from"], "project");
+    let imported = PresetSaveOptions {
+        overwrite: true,
+        save_to_project: true,
+        ..Default::default()
+    };
+    let saved: Value = serde_json::from_slice(
+        &ares_core::preset_save_as_with_options(
+            &input,
+            ares_core::PresetRef {
+                kind: "process",
+                name: "Embedded",
+            },
+            "Imported",
+            &ConfigOverrides::from_json(br#"{"layer_height":"0.3"}"#).unwrap(),
+            &imported,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(saved["from"], "User");
+}

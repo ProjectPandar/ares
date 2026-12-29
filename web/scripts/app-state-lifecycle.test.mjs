@@ -123,7 +123,7 @@ describe("app state undo/redo, session import, catalog, and split lifecycle", ()
       loadImports: async () => [],
       loadSavedProcesses: () => [],
       saveConfig: () => undefined,
-      saveImports: async () => undefined,
+      saveImports: async () => [],
       deleteImport: async () => undefined,
       saveProcessDocuments: () => undefined,
     }));
