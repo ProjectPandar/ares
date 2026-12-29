@@ -292,12 +292,11 @@ export class BrimEarsOverlay {
     if (parts.length === 0) return true;
     const world = local.clone().applyMatrix4(instance.matrixWorld);
     this.#camera.updateMatrixWorld();
-    const toward = this.#camera.position.clone().sub(world);
-    const distance = toward.length();
-    if (distance === 0) return true;
-    const direction = toward.divideScalar(distance);
+    const direction = new THREE.Vector3();
+    this.#camera.getWorldDirection(direction);
+    direction.negate();
     const origin = world.clone().addScaledVector(direction, 1e-4);
-    const raycaster = new THREE.Raycaster(origin, direction, 0, distance);
+    const raycaster = new THREE.Raycaster(origin, direction);
     return raycaster.intersectObjects(parts, false).length === 0;
   }
 
