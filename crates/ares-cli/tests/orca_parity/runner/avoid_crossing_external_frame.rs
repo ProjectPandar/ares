@@ -1,5 +1,5 @@
 //! `GCode.cpp:10595-10617` at OrcaSlicer 2.5.0
-//! `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`: when wiping changes
+//! `3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`: when wiping changes
 //! `last_pos()`, replan perimeter avoidance from the new start independently
 //! of the initial writer-position condition. Preserve the external one-shot
 //! modifier for that second call, then consume it. This unchanged two-object

@@ -102,7 +102,7 @@ fn compare(count: usize, project: bool, unwritable: bool) {
     };
     let (native, status) = run(runner.bin(), "native", true);
     assert_eq!(status, Some(if unwritable { 231 } else { 0 }), "{root:?}");
-    let expected = (!unwritable).then(|| statistics(&native, "OrcaSlicer 2.5.0"));
+    let expected = (!unwritable).then(|| statistics(&native, "OrcaSlicer 2.5.5"));
     if let Some(expected) = &expected {
         assert_eq!(
             expected["objects"].as_array().unwrap().len(),

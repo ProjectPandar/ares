@@ -7,7 +7,7 @@ import { build, preview, type PreviewServer } from "vite";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 
-const sourcePin = "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19";
+const sourcePin = "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a";
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
 const prism = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-prism.3mf", import.meta.url));
 const names = ["cut-prism-lower.stl", "cut-prism-upper.stl"];

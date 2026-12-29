@@ -194,11 +194,11 @@ fn compare_startup(debug: Option<&str>, logfile: Option<&str>, triangle: bool) {
     if debug == Some("2") {
         let expected = if triangle {
             concat!(
-                "cli mode, Current OrcaSlicer Version 2.5.0\n",
+                "cli mode, Current OrcaSlicer Version 2.5.5\n",
                 "plate 1: triangle count 12 exceeds the limit:11\n"
             )
         } else {
-            "cli mode, Current OrcaSlicer Version 2.5.0\n"
+            "cli mode, Current OrcaSlicer Version 2.5.5\n"
         };
         let native_log = fs::read(native_cwd.join(path)).unwrap();
         assert_eq!(native_log, expected.as_bytes(), "{root:?}");

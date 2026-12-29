@@ -223,7 +223,7 @@ fn cli_top_level_stl_export_writes_native_sidecars() {
             };
             assert_eq!(
                 first_record(&native),
-                "cli mode, Current OrcaSlicer Version 2.5.0\n"
+                "cli mode, Current OrcaSlicer Version 2.5.5\n"
             );
             assert_eq!(first_record(&ares), first_record(&native));
         }

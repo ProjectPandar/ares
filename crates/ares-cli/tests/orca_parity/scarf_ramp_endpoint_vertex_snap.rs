@@ -7,7 +7,7 @@ async fn scarf_ramp_keeps_exact_length_without_a_short_flat_stub() {
         (
             "scarf_ramp_endpoint_vertex_snap",
             &[
-                "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19",
+                "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a",
                 "ExtrusionEntity.cpp:493-519 split_at_slope_end",
                 "ExtrusionEntity.cpp:592-600 sloped-loop ramp split",
             ],
