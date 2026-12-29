@@ -50,7 +50,7 @@ pub(super) fn publish(output: &Path, bytes: &[u8], log: &mut DiagnosticLog) -> b
     }
     let Ok(mut file) = fs::File::create_new(staged) else {
         log.error(format_args!(
-            "_save_model_to_file:6451, Unable to open the file"
+            "_save_model_to_file:6460, Unable to open the file"
         ));
         log.error(format_args!("Unable to open the file{}", staged.display()));
         return false;
@@ -59,7 +59,7 @@ pub(super) fn publish(output: &Path, bytes: &[u8], log: &mut DiagnosticLog) -> b
     drop(file);
     if write.is_err() {
         log.error(format_args!(
-            "_save_model_to_file:6895, Unable to finalize the archive"
+            "_save_model_to_file:6904, Unable to finalize the archive"
         ));
         log.error(format_args!("Unable to finalize the archive"));
     } else if let Err(error) = fs::rename(staged, output) {
