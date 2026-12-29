@@ -46,6 +46,7 @@ pub(crate) struct CutPlaneEdit {
     pub(super) initial_center: [f64; 3],
     pub(super) bounds_min: [f64; 3],
     pub(super) bounds_max: [f64; 3],
+    vertices: Vec<[f64; 3]>,
     radius: f64,
 }
 
@@ -98,23 +99,11 @@ impl CutPlaneEdit {
             .ok_or_else(|| SliceError::InvalidInput("cut plane rotation is singular".into()))?;
         let mut minimum = [f64::INFINITY; 3];
         let mut maximum = [f64::NEG_INFINITY; 3];
-        for index in 0..8 {
+        for vertex in &self.vertices {
             let corner = Point3d::new(
-                if index & 1 == 0 {
-                    self.bounds_min[0]
-                } else {
-                    self.bounds_max[0]
-                } - center[0],
-                if index & 2 == 0 {
-                    self.bounds_min[1]
-                } else {
-                    self.bounds_max[1]
-                } - center[1],
-                if index & 4 == 0 {
-                    self.bounds_min[2]
-                } else {
-                    self.bounds_max[2]
-                } - center[2],
+                vertex[0] - center[0],
+                vertex[1] - center[1],
+                vertex[2] - center[2],
             );
             let point = inverse.transform_point(corner);
             for (axis, value) in [point.x, point.y, point.z].into_iter().enumerate() {
@@ -162,7 +151,11 @@ fn include_point(minimum: &mut [f64; 3], maximum: &mut [f64; 3], point: Point3d)
 }
 
 impl PlaterSession {
-    fn bounds(&self, object: usize, instance: usize) -> Result<([f64; 3], [f64; 3]), SliceError> {
+    fn bounds(
+        &self,
+        object: usize,
+        instance: usize,
+    ) -> Result<([f64; 3], [f64; 3], Vec<[f64; 3]>), SliceError> {
         let item = self
             .project
             .objects()
@@ -174,17 +167,16 @@ impl PlaterSession {
             .ok_or_else(|| SliceError::InvalidInput(format!("no instance {instance}")))?;
         let mut minimum = [f64::INFINITY; 3];
         let mut maximum = [f64::NEG_INFINITY; 3];
+        let mut vertices = Vec::new();
         for volume in item.volumes() {
             if volume.volume_type() == ProjectVolumeType::ParameterModifier {
                 continue;
             }
             let transform = selected.transform().then(volume.transform());
             for vertex in volume.mesh().vertices() {
-                include_point(
-                    &mut minimum,
-                    &mut maximum,
-                    transform.transform_point(*vertex),
-                );
+                let point = transform.transform_point(*vertex);
+                include_point(&mut minimum, &mut maximum, point);
+                vertices.push([point.x, point.y, point.z]);
             }
         }
         if !minimum
@@ -196,7 +188,7 @@ impl PlaterSession {
                 "cut plane object has no printable geometry".into(),
             ));
         }
-        Ok((minimum, maximum))
+        Ok((minimum, maximum, vertices))
     }
 
     /// Opens the cut-plane frame at the selected instance bounding-box center.
@@ -205,7 +197,7 @@ impl PlaterSession {
         object: usize,
         instance: usize,
     ) -> Result<CutPlaneState, SliceError> {
-        let (minimum, maximum) = self.bounds(object, instance)?;
+        let (minimum, maximum, vertices) = self.bounds(object, instance)?;
         let center = std::array::from_fn(|axis| (minimum[axis] + maximum[axis]) * 0.5);
         let size: [f64; 3] = std::array::from_fn(|axis| maximum[axis] - minimum[axis]);
         let radius = 0.5 * (size[0] * size[0] + size[1] * size[1] + size[2] * size[2]).sqrt();
@@ -229,6 +221,7 @@ impl PlaterSession {
             initial_center: center,
             bounds_min: minimum,
             bounds_max: maximum,
+            vertices,
             radius,
         };
         let state = edit.state();

@@ -1,7 +1,7 @@
 //! Editable connectors on a `ModelObject` (`GLGizmoCut.cpp:3908-3960`).
 
 use super::PlaterSession;
-use super::connector_validation::inside_contour;
+use super::connector_validation::inside_any;
 use crate::SliceError;
 use crate::project::{
     CutConnector, CutConnectorAttributes, CutConnectorShape, CutConnectorStyle, CutConnectorType,
@@ -85,7 +85,7 @@ fn require_inside_contour(session: &PlaterSession, point: [f64; 3]) -> Result<()
         point[2] - edit.center[2],
     ));
     let segments = session.cut_contour_segments()?;
-    if !inside_contour(&segments, [local.x, local.y]) {
+    if !inside_any(&segments, [local.x, local.y]) {
         return Err(SliceError::InvalidInput(
             "the connector must be inside the cut contour".into(),
         ));

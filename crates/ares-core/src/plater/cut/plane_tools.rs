@@ -347,8 +347,8 @@ impl PlaterSession {
             return Ok(false);
         }
         let edit = self.cut_plane.as_mut().expect("cut plane was checked");
-        edit.center = new_center;
         edit.rotation = rotation;
+        edit.set_center(new_center)?;
         self.sync_connectors_to_plane();
         Ok(true)
     }

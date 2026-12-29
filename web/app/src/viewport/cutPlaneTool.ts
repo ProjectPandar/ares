@@ -35,6 +35,7 @@ interface Drag {
 /** Pointer/keyboard gestures of the Cut gizmo (plane grabbers, cut line, connectors). */
 export class CutPlaneTool {
   #drag: Drag | null = null;
+  #line: { begin: Vec3 } | null = null;
   #gesture = new AbortController();
   #queue: Promise<void> = Promise.resolve();
 
@@ -45,7 +46,21 @@ export class CutPlaneTool {
     private readonly signal: AbortSignal,
   ) {
     void camera;
-    void signal;
+    window.addEventListener(
+      "pointermove",
+      (event) => {
+        if (this.#drag || !this.#line) return;
+        if (!event.shiftKey) {
+          this.#line = null;
+          this.overlay.showCutLine(null, null);
+          return;
+        }
+        const ray = this.overlay.ray(event);
+        const end = addVec(this.overlay.linePoint(ray), ray.direction);
+        this.overlay.showCutLine(this.#line.begin, end);
+      },
+      { capture: true, signal },
+    );
   }
 
   #relative(event: { clientX: number; clientY: number }): [number, number] {
@@ -98,8 +113,16 @@ export class CutPlaneTool {
     }
     if (event.shiftKey) {
       const point = addVec(this.overlay.linePoint(ray), ray.direction);
-      this.#drag = { kind: "line", begin: point, end: point, rayDirection: ray.direction, lastRay: ray, moved: false };
-      this.overlay.showCutLine(point, point);
+      const begin = this.#line?.begin ?? point;
+      this.#drag = {
+        kind: "line",
+        begin,
+        end: point,
+        rayDirection: ray.direction,
+        lastRay: ray,
+        moved: false,
+      };
+      this.overlay.showCutLine(begin, point);
       this.#intercept(event);
       this.#follow();
       return;
@@ -239,8 +262,25 @@ export class CutPlaneTool {
     if (!drag) return;
     const store = useCutPlane.getState();
     if (drag.kind === "line") {
+      const line = subVecLocal(drag.end!, drag.begin!);
+      const length = Math.hypot(line[0], line[1], line[2]);
+      if (!drag.moved && !this.#line) {
+        this.#line = { begin: drag.begin! };
+        this.overlay.showCutLine(drag.begin!, drag.end!);
+        return;
+      }
+      if (length < 3) {
+        this.#line = { begin: drag.begin! };
+        this.overlay.showCutLine(drag.begin!, drag.end!);
+        return;
+      }
+      this.#line = null;
       this.overlay.showCutLine(null, null);
-      const request = { begin: drag.begin!, end: drag.end!, rayDirection: drag.rayDirection! };
+      const request = {
+        begin: drag.begin!,
+        end: drag.end!,
+        rayDirection: drag.lastRay?.direction ?? drag.rayDirection!,
+      };
       this.#queueWork(() => useCutPlane.getState().cutLine(request));
       return;
     }
@@ -306,6 +346,11 @@ export class CutPlaneTool {
 
   dispose() {
     this.#drag = null;
+    this.#line = null;
     this.#gesture.abort();
   }
+}
+
+function subVecLocal(a: Vec3, b: Vec3): Vec3 {
+  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 }

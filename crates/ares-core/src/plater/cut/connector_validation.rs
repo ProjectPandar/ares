@@ -4,7 +4,7 @@
 
 use super::PlaterSession;
 use crate::SliceError;
-use crate::project::{CutConnector, CutConnectorShape, Point3d, ProjectVolumeType, Transform3d};
+use crate::project::{CutConnector, CutConnectorShape, Point3d, Transform3d};
 
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -56,7 +56,7 @@ fn slice_segments(
     session: &PlaterSession,
     object: usize,
     instance: usize,
-) -> Result<Vec<Segment>, SliceError> {
+) -> Result<Vec<Vec<Segment>>, SliceError> {
     let edit = session
         .cut_plane
         .as_ref()
@@ -74,13 +74,11 @@ fn slice_segments(
         .rotation
         .try_inverse_affine()
         .ok_or_else(|| SliceError::InvalidInput("cut plane rotation is singular".into()))?;
-    let mut segments = Vec::new();
+    let mut contours = Vec::new();
     for volume in item.volumes() {
-        if volume.volume_type() != ProjectVolumeType::ModelPart {
-            continue;
-        }
         let transform = selected.transform().then(volume.transform());
         let vertices = volume.mesh().vertices();
+        let mut segments = Vec::new();
         for triangle in volume.mesh().triangles() {
             let points = triangle
                 .map(|index| cut_point(transform, inverse, edit.center, vertices[index as usize]));
@@ -92,8 +90,9 @@ fn slice_segments(
                 segments.push((hits[0], hits[1]));
             }
         }
+        contours.push(segments);
     }
-    Ok(segments)
+    Ok(contours)
 }
 
 pub(super) fn inside_contour(segments: &[Segment], point: [f64; 2]) -> bool {
@@ -122,6 +121,12 @@ pub(super) fn inside_contour(segments: &[Segment], point: [f64; 2]) -> bool {
     inside
 }
 
+pub(super) fn inside_any(contours: &[Vec<Segment>], point: [f64; 2]) -> bool {
+    contours
+        .iter()
+        .any(|segments| inside_contour(segments, point))
+}
+
 fn ring_sectors(shape: CutConnectorShape) -> usize {
     match shape {
         CutConnectorShape::Triangle => 3,
@@ -133,7 +138,7 @@ fn ring_sectors(shape: CutConnectorShape) -> usize {
 
 fn outside_of_contour(
     edit: &super::plane::CutPlaneEdit,
-    segments: &[Segment],
+    segments: &[Vec<Segment>],
     connector: &CutConnector,
     world: [f64; 3],
 ) -> bool {
@@ -146,7 +151,7 @@ fn outside_of_contour(
         world[1] - edit.center[1],
         world[2] - edit.center[2],
     ));
-    if !inside_contour(segments, [center.x, center.y]) {
+    if !inside_any(segments, [center.x, center.y]) {
         return true;
     }
     let sectors = ring_sectors(connector.attributes.shape);
@@ -158,7 +163,7 @@ fn outside_of_contour(
             center.x + radius * angle.sin(),
             center.y + radius * angle.cos(),
         ];
-        if !inside_contour(segments, point) {
+        if !inside_any(segments, point) {
             return true;
         }
     }
@@ -173,13 +178,22 @@ fn outside_object(
     let matrix = edit.rotation.as_matrix();
     let normal = [matrix[0][2], matrix[1][2], matrix[2][2]];
     let radius = f64::from(connector.radius);
+    let horizontal = match connector.attributes.shape {
+        CutConnectorShape::Triangle | CutConnectorShape::Hexagon => radius * 0.866,
+        _ => radius,
+    };
+    let horizontal = if connector.attributes.kind == crate::project::CutConnectorType::Snap {
+        radius * f64::from(1.0 + connector.bulge_proportion)
+    } else {
+        horizontal
+    };
     let half_height = 0.5 * f64::from(connector.height);
     let center = [
         world[0] + normal[0] * half_height,
         world[1] + normal[1] * half_height,
         world[2] + normal[2] * half_height,
     ];
-    let half = [radius, radius, half_height];
+    let half = [horizontal, horizontal, half_height];
     for axis in 0..3 {
         let extent = (0..3)
             .map(|column| matrix[axis][column].abs() * half[column])
@@ -194,7 +208,7 @@ fn outside_object(
 }
 
 impl PlaterSession {
-    pub(crate) fn cut_contour_segments(&self) -> Result<Vec<Segment>, SliceError> {
+    pub(crate) fn cut_contour_segments(&self) -> Result<Vec<Vec<Segment>>, SliceError> {
         let edit = self
             .cut_plane
             .as_ref()
@@ -207,9 +221,8 @@ impl PlaterSession {
             .cut_plane
             .as_ref()
             .ok_or_else(|| SliceError::InvalidInput("cut plane is not open".into()))?;
-        let (minimum, maximum) = edit.transformed_box(edit.center, edit.rotation)?;
-        let valid_contour = minimum[2] < 0.0 && maximum[2] > 0.0;
         let segments = self.cut_contour_segments()?;
+        let valid_contour = segments.iter().any(|contour| !contour.is_empty());
         let item = self
             .project
             .objects()
