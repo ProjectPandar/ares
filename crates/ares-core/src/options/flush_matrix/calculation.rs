@@ -109,7 +109,7 @@ pub(super) fn dataset(settings: &ProjectSettings, raw: &ProjectSettingsRaw, nozz
         };
         // OrcaSlicer.cpp:4020-4027: a nozzle whose variant is not listed reads
         // the first flush dataset column.
-        let index = project_variants::get_index_for_extruder(
+        project_variants::get_index_for_extruder(
             ((nozzle + 1) as i32, &variant),
             Some(&printer.printer_extruder_id.0),
             &printer.printer_extruder_variant.0,
@@ -117,8 +117,7 @@ pub(super) fn dataset(settings: &ProjectSettings, raw: &ProjectSettingsRaw, nozz
             1,
         )
         .filter(|&index| index < values.len())
-        .unwrap_or(0);
-        index
+        .unwrap_or(0)
     } else {
         0
     };

@@ -27,12 +27,12 @@ struct ChangedBed {
 
 fn recenter_changed_bed(
     mut project: Project,
-    old: [i32; 3],
-    old_shape: crate::project::plate_bounds::Shape,
+    old_bed: ([i32; 3], crate::project::plate_bounds::Shape),
     change: ChangedBed,
     enable_timelapse: bool,
     plate: Option<u32>,
 ) -> Result<Project, SliceError> {
+    let (old, old_shape) = old_bed;
     project.cli_plate_placement = CliPlatePlacement::Translated;
     let ChangedBed {
         new,
@@ -50,8 +50,7 @@ fn recenter_changed_bed(
         project.prepare_import_scope(plate);
         return recenter_shrunk_bed(
             project,
-            old,
-            old_shape,
+            old_bed,
             [width, depth],
             exclusion,
             (enable_timelapse, pre_bounds),
@@ -84,12 +83,12 @@ fn exclusion_center(
 
 fn recenter_shrunk_bed(
     project: Project,
-    old: [i32; 3],
-    old_shape: crate::project::plate_bounds::Shape,
+    old_bed: ([i32; 3], crate::project::plate_bounds::Shape),
     bed: [i32; 2],
     exclusion: [f64; 2],
     (enable_timelapse, pre_bounds): (bool, Option<old_grid::PreTranslatedBounds>),
 ) -> Result<Project, SliceError> {
+    let (old, old_shape) = old_bed;
     // `PartPlateList::load_from_3mf_structure` reloads membership under the
     // refreshed shape before `check_plate_wipe_tower` and `translate_models`.
     // When `translate_old` ran, `check_plate_wipe_tower` measured `obj_bbox`

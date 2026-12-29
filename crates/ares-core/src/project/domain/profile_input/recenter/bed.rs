@@ -8,6 +8,16 @@ use super::{
 use crate::SliceError;
 use crate::project::raw_settings::ProjectSettingsRaw;
 
+fn point_bounds(points: &[(f64, f64)]) -> ([f64; 2], [f64; 2]) {
+    let mut min = (f64::INFINITY, f64::INFINITY);
+    let mut max = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for &(x, y) in points {
+        min = (min.0.min(x), min.1.min(y));
+        max = (max.0.max(x), max.1.max(y));
+    }
+    ([min.0, min.1], [max.0, max.1])
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct SavedCliBed {
     size: [i32; 3],
@@ -58,13 +68,7 @@ impl Project {
                 .map(point_pairs)
                 .filter(|points| points.len() >= 4)
                 .map_or(([0.0, 0.0], [size[0], size[1]]), |points| {
-                    let mut min = (f64::INFINITY, f64::INFINITY);
-                    let mut max = (f64::NEG_INFINITY, f64::NEG_INFINITY);
-                    for (x, y) in points {
-                        min = (min.0.min(x), min.1.min(y));
-                        max = (max.0.max(x), max.1.max(y));
-                    }
-                    ([min.0, min.1], [max.0, max.1])
+                    point_bounds(&points)
                 });
             SavedCliBed {
                 size: size.map(|extent| extent as i32),
@@ -145,8 +149,7 @@ impl SavedCliBed {
         if old != dimensions {
             return recenter_changed_bed(
                 project,
-                old,
-                self.shape,
+                (old, self.shape),
                 ChangedBed {
                     new: dimensions,
                     exclusion: exclude,
@@ -168,8 +171,7 @@ impl SavedCliBed {
         project.prepare_import_scope(plate);
         recenter_shrunk_bed(
             project,
-            dimensions,
-            self.shape,
+            (dimensions, self.shape),
             bed,
             exclude,
             (enable_timelapse, pre_bounds),
