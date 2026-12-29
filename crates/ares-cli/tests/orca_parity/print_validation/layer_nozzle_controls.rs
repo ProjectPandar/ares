@@ -33,11 +33,7 @@ fn check_exact(extra: Value, expected: Option<&str>) {
 fn print_layer_nozzle_equal_is_legal_strictly_above_is_not() {
     for key in ["layer_height", "initial_layer_print_height"] {
         for height in ["0.399999", "0.4"] {
-            if key == "layer_height" && height == "0.4" {
-                check_exact(json!({key:height}), Some("Line width too small"));
-            } else {
-                check(json!({key:height}), false);
-            }
+            check(json!({key:height}), false);
         }
         check(json!({key:"0.400001"}), true);
     }
