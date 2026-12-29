@@ -107,6 +107,7 @@ pub(super) fn export_sliced_models(
             .with_orientation_diagnostic(&crate::orientation::print),
         &mut progress,
     );
+    let input_count = models.len();
     let sliced = ares_core::slice_stl_models_with_load_settings(
         models,
         stl_slice_request(
@@ -210,7 +211,7 @@ pub(super) fn export_sliced_models(
         upward_report.clone_from(&sliced_plate.upward_machines);
     }
     Ok(ares_core::export_arranged_sliced_3mf(
-        plates,
+        (plates, input_count),
         slice_options.catalog,
         slice_options.model_metadata,
         (
