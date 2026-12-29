@@ -1,4 +1,8 @@
-use std::{ffi::OsString, fs, path::Path};
+use std::{
+    ffi::OsString,
+    fs,
+    path::{Path, PathBuf},
+};
 
 use super::super::compare_archive_members;
 use super::normalized_archive;
@@ -16,6 +20,7 @@ fn mixed_bbl_multi_instance_export_matches_native() {
         return;
     };
     let root = runner.work_dir().join("mixed-bbl-instances");
+    let ares_bin = PathBuf::from(env!("CARGO_BIN_EXE_ares"));
     for (index, project) in PROJECTS.iter().enumerate() {
         let case = root.join(index.to_string());
         let argv: Vec<OsString> = [
@@ -30,8 +35,8 @@ fn mixed_bbl_multi_instance_export_matches_native() {
         .map(OsString::from)
         .collect();
         for (engine, bin) in [
-            ("native", runner.bin()),
-            ("ares", Path::new(env!("CARGO_BIN_EXE_ares"))),
+            ("native", runner.bin().as_path()),
+            ("ares", ares_bin.as_path()),
         ] {
             let cwd = case.join("cwd");
             fs::create_dir_all(&cwd).unwrap();
