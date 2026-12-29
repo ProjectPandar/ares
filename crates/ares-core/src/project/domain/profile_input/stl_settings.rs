@@ -196,6 +196,12 @@ pub(in crate::project::domain) fn compose(
         &mut raw,
         overrides,
         nozzle_count,
+        &profile
+            .settings
+            .printer
+            .remaining
+            .default_nozzle_volume_type
+            .0,
     )?;
     settings.project.gcode.nozzle_volume_type = crate::NozzleVolumeTypes(volume_types);
     let variants = raw
