@@ -253,3 +253,73 @@ test("Cut plane position, rotation and visible plane follow the frame", async ({
   await expect(page.locator("[data-cut-plane]")).toHaveCount(0);
   await expect.poll(async () => (await uiProbe(page)).objects.length).toBe(2);
 });
+
+test("Cut plane grabbers drag, flip, Shift cut line and leave collapses rows", async ({ page }) => {
+  test.setTimeout(180_000);
+  const name = "cut-prism.3mf";
+  const bytes = new Uint8Array(readFileSync(`${PLANAR}${name}`));
+  await openApp(page);
+  await importAppFixture(page, name, bytes);
+  const row = objectRow(page);
+  await row.click();
+  await expect(row).toHaveAttribute("aria-selected", "true");
+  await openCut(page);
+  const panel = cutPanel(page);
+  const plane = async () => {
+    const raw = await page.locator("[data-cut-plane]").first().getAttribute("data-cut-plane");
+    return raw ? JSON.parse(raw) : null;
+  };
+  const grabbers = async () => {
+    const raw = await page.locator("[data-cut-grabbers]").first().getAttribute("data-cut-grabbers");
+    return raw ? JSON.parse(raw) : null;
+  };
+  await expect.poll(async () => (await grabbers())?.z).toBeTruthy();
+  const box = (await page.getByTestId("viewport").first().boundingBox())!;
+  const at = ([x, y]: [number, number]) => [box.x + x, box.y + y] as const;
+  const initial = (await plane())!;
+  const handles = (await grabbers())!;
+  const zPoint = at(handles.z);
+  await page.mouse.move(...zPoint);
+  await page.mouse.down();
+  await page.mouse.move(zPoint[0], zPoint[1] - 40, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => Math.abs((await plane())!.center[2] - initial.center[2])).toBeGreaterThan(0.1);
+
+  const flippedNormal = await (async () => {
+    const before = (await plane())!.rotation;
+    await page.mouse.click(...at((await grabbers())!.plane));
+    await expect.poll(async () => (await plane())!.rotation[8]).toBeLessThan(0);
+    const after = (await plane())!.rotation;
+    expect(after[8]).toBeCloseTo(-before[8], 6);
+    return after;
+  })();
+  expect(flippedNormal).toBeTruthy();
+
+  // Undo the flip and drag rows, then use Shift-drag through the body to cut by line.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await plane())!.rotation[8]).toBeGreaterThan(0);
+  await panel.getByRole("button", { name: "Reset cutting plane", exact: true }).click();
+  await expect.poll(async () => (await plane())!.center[2]).toBeCloseTo(initial.center[2], 6);
+  const center = at((await grabbers())!.center);
+  await page.keyboard.down("Shift");
+  await page.mouse.move(center[0] - 90, center[1]);
+  await page.mouse.down();
+  await page.mouse.move(center[0] + 90, center[1], { steps: 6 });
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  await expect.poll(async () => (await plane())!.rotation[8]).toBeLessThan(0.9);
+  expect((await plane())?.visible).toBe(true);
+
+  // Leaving the tool collapses the consecutive GizmoAction rows into the first one.
+  const beforeEdits = (await plane())!.center;
+  await panel.getByLabel("Cut position X", { exact: true }).fill(String(beforeEdits[0] + 1));
+  await expect.poll(async () => (await plane())!.center[0]).toBeCloseTo(beforeEdits[0] + 1, 6);
+  await panel.getByLabel("Cut rotation Z", { exact: true }).fill("15");
+  await expect.poll(async () => Math.round((await plane())!.rotationDegrees[2])).toBe(15);
+  await panel.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(cutPanel(page)).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+z");
+  await openCut(page);
+  await expect.poll(async () => (await plane())!.center[0]).toBeCloseTo(beforeEdits[0], 6);
+  await expect.poll(async () => Math.round((await plane())!.rotationDegrees[2])).toBe(0);
+});
