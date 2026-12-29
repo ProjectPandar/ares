@@ -1,6 +1,42 @@
 use super::super::{DEFAULT_SLICED_FILAMENT_MAP, map_values};
 use super::{BAMBU_VERSION, DECL, ORCA_VERSION};
-use crate::{PresetCatalogHandle, ProcessedGCode, SlicedArchive};
+use crate::{PresetCatalogHandle, ProcessedGCode, SlicedArchive, WindowSliceSnapshot};
+
+struct SliceInfoStats {
+    prediction: u32,
+    first_layer_time: f32,
+    weight: f64,
+    timelapse_warning_code: u8,
+    bed_temperature_too_high: bool,
+    nozzle_hrc_too_low: bool,
+    traditional_timelapse_unsupported: bool,
+}
+
+impl SliceInfoStats {
+    fn from_processed(processed: &ProcessedGCode) -> Self {
+        Self {
+            prediction: processed.result.print_statistics.normal_time as u32,
+            first_layer_time: processed.result.initial_layer_time,
+            weight: processed.print_statistics.total_weight,
+            timelapse_warning_code: processed.result.timelapse_warning_code,
+            bed_temperature_too_high: processed.result.bed_temperature_too_high,
+            nozzle_hrc_too_low: processed.result.nozzle_hrc_too_low,
+            traditional_timelapse_unsupported: processed.result.traditional_timelapse_unsupported,
+        }
+    }
+
+    fn from_snapshot(snapshot: &WindowSliceSnapshot) -> Self {
+        Self {
+            prediction: snapshot.normal_time as u32,
+            first_layer_time: snapshot.initial_layer_time,
+            weight: snapshot.print_statistics.total_weight,
+            timelapse_warning_code: snapshot.timelapse_warning_code,
+            bed_temperature_too_high: snapshot.bed_temperature_too_high,
+            nozzle_hrc_too_low: snapshot.nozzle_hrc_too_low,
+            traditional_timelapse_unsupported: snapshot.traditional_timelapse_unsupported,
+        }
+    }
+}
 
 pub(in crate::project::export) fn slice_info(
     archive: &SlicedArchive,
@@ -9,11 +45,43 @@ pub(in crate::project::export) fn slice_info(
     plate_map: Option<&[i32]>,
     catalog: Option<&PresetCatalogHandle>,
 ) -> String {
+    slice_info_with(
+        archive,
+        &SliceInfoStats::from_processed(processed),
+        plate,
+        plate_map,
+        catalog,
+    )
+}
+
+pub(in crate::project::export) fn slice_info_snapshot(
+    archive: &SlicedArchive,
+    snapshot: &WindowSliceSnapshot,
+    plate: u32,
+    plate_map: Option<&[i32]>,
+    catalog: Option<&PresetCatalogHandle>,
+) -> String {
+    slice_info_with(
+        archive,
+        &SliceInfoStats::from_snapshot(snapshot),
+        plate,
+        plate_map,
+        catalog,
+    )
+}
+
+fn slice_info_with(
+    archive: &SlicedArchive,
+    stats: &SliceInfoStats,
+    plate: u32,
+    plate_map: Option<&[i32]>,
+    catalog: Option<&PresetCatalogHandle>,
+) -> String {
     // PartPlate.cpp:8470–8481: integer seconds and std::to_string(float).
-    let prediction = processed.result.print_statistics.normal_time as u32;
-    let first_layer_time = format!("{:.6}", processed.result.initial_layer_time);
+    let prediction = stats.prediction;
+    let first_layer_time = format!("{:.6}", stats.first_layer_time);
     let label_object_enabled = archive.label_object_enabled;
-    let weight = processed.print_statistics.total_weight;
+    let weight = stats.weight;
     let weight = if weight == 0.0 {
         String::new()
     } else {
@@ -109,20 +177,20 @@ pub(in crate::project::export) fn slice_info(
     // GCodeProcessor.cpp:8256-8305,8310-8338: warnings in emission
     // order; a not-generate-timelapse warning also drives
     // timelapse_type to -1 (bbs_3mf.cpp:8742-8746).
-    let timelapse_code = processed.result.timelapse_warning_code;
+    let timelapse_code = stats.timelapse_warning_code;
     let mut warning = String::new();
-    if processed.result.bed_temperature_too_high {
+    if stats.bed_temperature_too_high {
         warning.push_str(
             "    <warning msg=\"bed_temperature_too_high_than_filament\" level=\"3\" error_code =\"1000C001\"  />\n",
         );
     }
-    if processed.result.nozzle_hrc_too_low {
+    if stats.nozzle_hrc_too_low {
         warning.push_str(
             "    <warning msg=\"the_actual_nozzle_hrc_smaller_than_the_required_nozzle_hrc\" level=\"3\" error_code =\"1000C002\"  />\n",
         );
     }
     // GCodeProcessor.cpp:8310–8320 emits the compatibility warning next.
-    if processed.result.traditional_timelapse_unsupported {
+    if stats.traditional_timelapse_unsupported {
         warning.push_str("    <warning msg=\"not_support_traditional_timelapse\" level=\"2\" error_code =\"10018003\"  />\n");
         warning.push_str("    <warning msg=\"not_support_traditional_timelapse\" level=\"3\" error_code =\"1000C003\"  />\n");
     }

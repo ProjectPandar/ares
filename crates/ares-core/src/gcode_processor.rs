@@ -11,7 +11,7 @@ pub(crate) use archive::{
     FilamentInfo, FilamentNozzles, LayerFilaments, MixedFilamentInfo, PlateInstance,
     SliceInfoVectors, SliceNozzle,
 };
-pub use archive::{SlicedArchive, SlicedArchiveObject};
+pub use archive::{SlicedArchive, SlicedArchiveObject, WindowSliceSnapshot};
 pub use chunked_moves::ChunkedMoves;
 pub(crate) use statistics::density;
 pub use statistics::{GCodeStatistics, ObjectMass};
