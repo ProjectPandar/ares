@@ -33,7 +33,7 @@ test("loadScene exposes the option default and keeps later saved-project setting
     const wasm: typeof import("../packages/ares-wasm-js/src/wasm/ares_wasm") = await import(modulePath);
     await wasm.default({ module_or_path: "/ares_wasm_bg.wasm" });
     const input = await fetch("/input.3mf").then((response) => response.arrayBuffer());
-    const scene = wasm.loadScene(new Uint8Array(input));
+    const scene = wasm.loadScene(new Uint8Array(input), "input.3mf");
     try {
       return JSON.parse(scene.metadata);
     } finally {
