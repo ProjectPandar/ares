@@ -68,8 +68,9 @@ fn h2d_layered_filament_settings_on_a_tower_follow_the_moved_nozzle_type() {
     }));
     let project = cubes(updates, SHORT_LAST_TWO);
     let native = compare_layered("h2d-layered-tower-filament-columns-", &project);
-    // 2.5.5 Print.cpp:4813-4818 expands the variant columns to six entries.
-    assert_expanded_filament_moves(&native, "1,2,2,3,4,4", ["M900 K0.021 ", "M900 K0.022 "]);
+    // 2.5.5 Print.cpp:4813-4818 expands the variant columns to six entries;
+    // GCodeWriter.cpp:606 emits these pressure-advance values.
+    assert_expanded_filament_moves(&native, "1,2,2,3,4,4", ["M900 K0.022 ", "M900 K0.024 "]);
 }
 
 /// The layer ids start again with each object while the stitched plan expands

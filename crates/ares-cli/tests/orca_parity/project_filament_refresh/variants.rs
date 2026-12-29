@@ -156,7 +156,9 @@ async fn empty_string_vector(value: Value) {
     files["filament/0.json"][key] = value;
     files["filament/1.json"][key] = json!(["SECOND"]);
     let mut result = expected(&project);
-    result[key] = json!(["SECOND"]);
+    // 2.5.5 PrintConfig.cpp:8792-8793 registers the default as one empty string,
+    // so it contributes "" before the next slot's SECOND.
+    result[key] = json!(["", "SECOND"]);
     compare_expected(project, catalog, result, false).await;
 }
 
