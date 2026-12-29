@@ -10,8 +10,8 @@ mod types;
 use init::{MAX_TRIANGLE_COUNT_FOR_ONE_VERTEX, STATUS_INIT_SIZE, init};
 use math::{calculate_3errors, calculate_error_triangle, calculate_vertex, create_normal};
 use neighbors::{
-    change_neighbors, compact, create_no_volume, degenerate, find_triangle_index1, is_flipped,
-    reorder_edges,
+    CollapseEdge, NeighborBuffers, Topology, change_neighbors, compact, create_no_volume,
+    degenerate, find_triangle_index1, is_flipped, reorder_edges,
 };
 use queue::SkipHeap;
 use types::{CopyEdgeInfo, EdgeInfo};
@@ -80,14 +80,14 @@ pub fn its_quadric_edge_collapse<E>(
     let mut last_collapsed_error = 0.0f32;
     while actual_triangle_count > triangle_count && !mpq.empty() {
         iteration_number += 1;
-        if iteration_number % status_mod == 0 {
+        if iteration_number.is_multiple_of(status_mod) {
             let reduced = f64::from(actual_triangle_count - triangle_count)
                 / f64::from(count_triangle_to_reduce);
             let status =
                 f64::from(STATUS_INIT_SIZE) + f64::from(100 - STATUS_INIT_SIZE) * (1.0 - reduced);
             status_fn(status.round() as i32);
         }
-        if iteration_number % CHECK_CANCEL_PERIOD == 0 {
+        if iteration_number.is_multiple_of(CHECK_CANCEL_PERIOD) {
             throw_on_cancel()?;
         }
 
@@ -120,56 +120,29 @@ pub fn its_quadric_edge_collapse<E>(
             ti1 = ti1_value;
             reorder_edges(&mut e_infos, &v_infos[vi0 as usize], ti0, ti1);
             reorder_edges(&mut e_infos, &v_infos[vi1 as usize], ti0, ti1);
-            !(degenerate(vi0, &v_infos[vi1 as usize], &e_infos, &its.indices)
-                || degenerate(vi1, &v_infos[vi0 as usize], &e_infos, &its.indices)
+            let topology = Topology {
+                t_infos: &t_infos,
+                e_infos: &e_infos,
+                vertices: &its.vertices,
+                indices: &its.indices,
+            };
+            !(degenerate(vi0, &v_infos[vi1 as usize], &topology)
+                || degenerate(vi1, &v_infos[vi0 as usize], &topology)
                 || create_no_volume(
                     vi0,
                     vi1,
                     &v_infos[vi0 as usize],
                     &v_infos[vi1 as usize],
-                    &e_infos,
-                    &its.indices,
+                    &topology,
                 )
-                || is_flipped(
-                    new_vertex0,
-                    &v_infos[vi0 as usize],
-                    &t_infos,
-                    &e_infos,
-                    &its.vertices,
-                    &its.indices,
-                )
-                || is_flipped(
-                    new_vertex0,
-                    &v_infos[vi1 as usize],
-                    &t_infos,
-                    &e_infos,
-                    &its.vertices,
-                    &its.indices,
-                ))
+                || is_flipped(new_vertex0, &v_infos[vi0 as usize], &topology)
+                || is_flipped(new_vertex0, &v_infos[vi1 as usize], &topology))
         } else {
             false
         };
         if !valid {
             let errors = calculate_3errors(t0, &its.vertices, &v_infos);
-            let ord = if errors[0] < errors[1] {
-                if errors[0] < errors[2] {
-                    if errors[1] < errors[2] {
-                        [0, 1, 2]
-                    } else {
-                        [0, 2, 1]
-                    }
-                } else {
-                    [2, 0, 1]
-                }
-            } else if errors[1] < errors[2] {
-                if errors[0] < errors[2] {
-                    [1, 0, 2]
-                } else {
-                    [1, 2, 0]
-                }
-            } else {
-                [2, 1, 0]
-            };
+            let ord = edge_order(errors);
             let min_index = t_infos[ti0 as usize].min_index as usize;
             if min_index == ord[0] {
                 t_infos[ti0 as usize].min_index = ord[1] as u8;
@@ -209,16 +182,20 @@ pub fn its_quadric_edge_collapse<E>(
         let vi_top0 = t0[(min_index + 2) % 3];
         let t1 = its.indices[ti1 as usize];
         change_neighbors(
-            &mut e_infos,
-            &mut v_infos,
-            ti0,
-            ti1,
-            vi0,
-            vi1,
-            vi_top0,
+            &mut NeighborBuffers {
+                e_infos: &mut e_infos,
+                v_infos: &mut v_infos,
+                infos: &mut ceis,
+                e_infos1: &mut e_infos_swap,
+            },
+            CollapseEdge {
+                ti0,
+                ti1,
+                vi0,
+                vi1,
+                vi_top0,
+            },
             t1,
-            &mut ceis,
-            &mut e_infos_swap,
         );
 
         its.vertices[vi0 as usize] = new_vertex0;
@@ -257,4 +234,19 @@ pub fn its_quadric_edge_collapse<E>(
         *max_error = last_collapsed_error;
     }
     Ok(())
+}
+
+fn edge_order(errors: [f64; 3]) -> [usize; 3] {
+    match (
+        errors[0] < errors[1],
+        errors[0] < errors[2],
+        errors[1] < errors[2],
+    ) {
+        (true, true, true) => [0, 1, 2],
+        (true, true, false) => [0, 2, 1],
+        (true, false, _) => [2, 0, 1],
+        (false, true, true) => [1, 0, 2],
+        (false, true, false) => [1, 2, 0],
+        (false, false, _) => [2, 1, 0],
+    }
 }

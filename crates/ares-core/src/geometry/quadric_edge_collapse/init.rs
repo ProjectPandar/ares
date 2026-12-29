@@ -27,8 +27,7 @@ pub(super) fn init<E>(
     let mut v_infos = vec![VertexInfo::default(); vertex_count];
     {
         let mut triangle_quadrics = vec![SymMat::default(); triangle_count];
-        for i in 0..triangle_count {
-            let t = indices[i];
+        for (i, &t) in indices.iter().enumerate() {
             let normal = create_normal(t, vertices);
             t_infos[i].n = [normal[0] as f32, normal[1] as f32, normal[2] as f32];
             triangle_quadrics[i] = create_quadric(t, normal, vertices);
@@ -39,8 +38,7 @@ pub(super) fn init<E>(
         }
         status_offset += STATUS_NORMAL_SIZE as i32;
 
-        for i in 0..triangle_count {
-            let t = indices[i];
+        for (i, &t) in indices.iter().enumerate() {
             let q = &triangle_quadrics[i];
             for e in 0..3 {
                 let v_info = &mut v_infos[t[e] as usize];
@@ -67,8 +65,7 @@ pub(super) fn init<E>(
     status_fn(status_offset);
 
     let mut errors = vec![Error::default(); triangle_count];
-    for i in 0..triangle_count {
-        let t = indices[i];
+    for (i, &t) in indices.iter().enumerate() {
         let min_index = &mut t_infos[i].min_index;
         errors[i] = calculate_error_triangle(i as u32, t, vertices, &v_infos, min_index);
         if i % 1_000_000 == 0 {
@@ -82,8 +79,7 @@ pub(super) fn init<E>(
     status_offset += STATUS_CALC_ERRORS as i32;
 
     let mut e_infos = vec![EdgeInfo::default(); triangle_count * 3];
-    for i in 0..triangle_count {
-        let t = indices[i];
+    for (i, &t) in indices.iter().enumerate() {
         for j in 0..3 {
             let v_info = &mut v_infos[t[j] as usize];
             let ei = (v_info.start + v_info.count) as usize;
