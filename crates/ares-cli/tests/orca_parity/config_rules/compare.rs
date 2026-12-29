@@ -64,6 +64,7 @@ fn compare_calls(calls: &[ConfigRuleCall], probe: &Value) -> Result<(), String> 
             ConfigRuleCallKind::Field => "field",
             ConfigRuleCallKind::Line => "line",
             ConfigRuleCallKind::Label => "label",
+            ConfigRuleCallKind::Override => "override",
         };
         if actual["call"] != kind
             || actual["key"] != expected.key
@@ -79,6 +80,15 @@ fn compare_calls(calls: &[ConfigRuleCall], probe: &Value) -> Result<(), String> 
                 return Err(format!(
                     "call {index} label: probe {} vs rust {}",
                     actual["label"], expected.label
+                ));
+            }
+        } else if expected.kind == ConfigRuleCallKind::Override {
+            if actual["enabled"].as_bool() != expected.enabled
+                || actual["checked"].as_bool() != Some(expected.checked)
+            {
+                return Err(format!(
+                    "call {index} override {}: probe {} vs rust enabled={:?} checked={}",
+                    expected.key, actual, expected.enabled, expected.checked
                 ));
             }
         } else if actual["enabled"].as_bool() != expected.enabled
