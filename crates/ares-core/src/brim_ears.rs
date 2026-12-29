@@ -1,6 +1,7 @@
 //! Brim Ears editing (`GLGizmoBrimEars.cpp` at v2.5.0).
 //! See `docs/architecture/2026-12-28-brim-ears-tool.md`.
 
+mod auto;
 mod default_radius;
 mod edit;
 mod geometry;
@@ -8,6 +9,7 @@ mod session;
 mod state;
 
 pub use crate::BrimPoint;
+pub use auto::auto_generate;
 pub use state::{BrimEarEntry, BrimEarsView};
 pub(crate) use state::{BrimEarsEdit, BrimEarsPrefs};
 

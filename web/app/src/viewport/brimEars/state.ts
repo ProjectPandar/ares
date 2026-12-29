@@ -242,6 +242,29 @@ export async function wheelBrimEarRadius(up: boolean) {
   }
 }
 
+/**
+ * Auto-generate: one `"Auto generate brim ear"` snapshot per first-layer `ExPolygon`, even when no
+ * point is added, then one `find_single` after all areas (`GLGizmoBrimEars.cpp:1015-1039`).
+ */
+export async function autoGenerateBrimEars() {
+  finishBrimEarRadiusStep();
+  const view = useBrimEars.getState().view;
+  if (!view || !useApp.getState().plater) return;
+  const before = view.entries.length;
+  const areas = view.firstLayer.length;
+  for (let area = 0; area < areas; area++) {
+    takeSnapshot("Auto generate brim ear");
+    try {
+      await request({ op: "autoGenerateArea", area });
+    } catch (error) {
+      if (useApp.getState().plater) await discardSnapshot();
+      throw error;
+    }
+  }
+  const result = await request({ op: "autoGenerateFinish" });
+  if (result && (result.response.view?.entries.length ?? before) !== before) invalidate(result.plater);
+}
+
 export async function setBrimEarMaxAngle(value: number) {
   finishBrimEarRadiusStep();
   await request({ op: "setMaxAngle", value });

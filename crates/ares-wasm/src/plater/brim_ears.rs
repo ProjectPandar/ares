@@ -230,6 +230,22 @@ impl PlaterSession {
         current_view(self)
     }
 
+    #[wasm_bindgen(js_name = brimEarsAutoGenerateArea)]
+    pub fn brim_ears_auto_generate_area(&mut self, area: usize) -> Result<String, JsValue> {
+        self.session
+            .brim_ears_auto_generate_area(area)
+            .map_err(js_error)?;
+        current_view(self)
+    }
+
+    #[wasm_bindgen(js_name = brimEarsAutoGenerateFinish)]
+    pub fn brim_ears_auto_generate_finish(&mut self) -> Result<String, JsValue> {
+        self.session
+            .brim_ears_auto_generate_finish()
+            .map_err(js_error)?;
+        current_view(self)
+    }
+
     #[wasm_bindgen(js_name = brimEarsSetBrimTypePainted)]
     pub fn brim_ears_set_brim_type_painted(&mut self) -> Result<String, JsValue> {
         self.session
