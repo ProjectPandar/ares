@@ -50,7 +50,10 @@ OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19. Paths are relative to `src/
 - **The slider** (`web/app/src/preview/LayerSlider.tsx`) has two thumbs, the selected-thumb state
   (`selection`, `state/store.ts:55`, IMSlider `m_selection`), tick markers with orange label blocks, grey lines,
   Pause/Custom icons and the delete icon, the full add/edit menus, the Custom G-code and Jump to layer dialogs
-  (`LayerTickDialogs.tsx`), Shift+G jump, tooltips and the ToolChange colour band.
+  (`LayerTickDialogs.tsx`), Shift+G jump, tooltips, the grey hover tick with its estimated layer time and the
+  ToolChange colour band. `Toolpaths.layerTimes` carries per-layer estimated times from libvgcode
+  `ViewerImpl::get_layers_estimated_times`; the slider turns them into `SetLayersTimes`' cumulative table
+  (`IMSlider.cpp:327-348`).
 - **The plate API** (`crates/ares-wasm/src/plater/custom_gcodes.rs`) returns the slider state
   (`onlyExtruder`, `sequential`, `spiralVase`, `templateCustomGcode`, `machinePauseGcode`) with the ticks.
   The pause and template scripts come from the same selected profiles or project overrides that slicing composes,
@@ -96,11 +99,14 @@ OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19. Paths are relative to `src/
 
    The refusal at `scene.rs:41` goes. A project without any plate entry writes no file, as today.
 8. **Package.** The plater session reads a plate's ticks and replaces them. A change frees that plate's viewer only.
+9. **Layer times on the slider.** The estimated time text is `short_and_splitted_time(get_time_dhms(...))`
+   (`IMSlider.cpp:132-168`, `get_label` `:1737-1768`) over the cumulative layer times. A tick tooltip starts with
+   the previous layer's time when the tick is above layer 0 (`show_tooltip`, `:842-869`). While the pointer is over
+   the track and not dragging, a grey tick marks the nearest layer and its tooltip shows that layer's time
+   (`draw_tick_on_mouse_position`, `:875-913`, `:1196`, `:1245`).
 
 ## Open
 
-- **Hover tick**: `draw_tick_on_mouse_position` (`:891`).
-- **Layer time in the tooltip**: the estimated layer-time prefix (`IMSlider.cpp` tooltip) is not shown yet.
 - **ColorChange ticks.** This build adds none from the slider.
 
 ## Verification
@@ -136,7 +142,8 @@ Tests:
 - **Loaded ticks.** `tests/parity/custom-gcode-overview/two-plates.3mf` (Ender-3, one filament, 0.2 mm layers) has
   one tick of each type, in no order, on plate 1. Its markers are, in order: Template at layer 1, Color at 2, Color
   at 5, Pause at 6, Pause at 8, Custom at 50. Ticks at 0.2 and 0.1995 fall on layer 1 after the Template. The tick
-  at 1000 is above the top layer.
+  at 1000 is above the top layer. Hovering the track shows the grey hover tick and its estimated layer time; a
+  tick's tooltip starts with the previous layer's time.
 
 - **Pause, Custom G-code and Template.** `web/e2e/layerTickGcodes.spec.ts` opens the J1 source with distinct
   machine pause and template scripts, adds each tick at the picked layer, checks the exported layer block and the
