@@ -40,6 +40,7 @@ use crate::arrangement::{
 use crate::geometry::fixed_gcc_sort_by;
 use crate::options::{ProcessTimelapseType, ProjectSettings};
 use crate::profiles::VendorType;
+use crate::project::plate_bounds::SCENE_EPSILON;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 
 /// Which instances an arrange moves (`Job::JobPrepareState`).
@@ -273,9 +274,10 @@ impl PlaterSession {
             // check_unprintable (`ArrangeJob.cpp:697-720`)
             ArrangeOrigin::Gui => {
                 let printable_height = f64::from(params.printable_height);
-                let (kept, too_small_or_tall): (Vec<_>, Vec<_>) = selected
-                    .into_iter()
-                    .partition(|(_, ap)| !(ap.poly.area() < 0.001 || ap.height > printable_height));
+                let (kept, too_small_or_tall): (Vec<_>, Vec<_>) =
+                    selected.into_iter().partition(|(_, ap)| {
+                        !(ap.poly.area() < 0.001 || ap.height > printable_height + SCENE_EPSILON)
+                    });
                 prepared.unprintable.extend(too_small_or_tall);
                 kept
             }
