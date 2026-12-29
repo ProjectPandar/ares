@@ -24,8 +24,9 @@ const FILES: [&str; 3] = [
     "arrange-hull/mirror-minimal.3mf",
     "arrange-hull/duplicate-minimal.3mf",
 ];
-const ROUTES: [(&str, &[&str]); 3] = [
+const ROUTES: [(&str, &[&str]); 4] = [
     ("slice-all", &["--slice", "0"]),
+    ("slice-plate-1", &["--slice", "1"]),
     ("arrange-all", &["--arrange", "1", "--slice", "0"]),
     (
         "repetitions-arrange-all",
@@ -77,6 +78,30 @@ fn arrange_hull_two_copy_by_object_uses_3d_hull() {
         );
         assert_stderr(&native.stderr, &ares.stderr, label);
     }
+}
+
+#[test]
+fn arrange_hull_bare_gui_routes_match_native_message() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    for file in FILES {
+        let input = fs::read(repo_root().join("tests/parity").join(file)).unwrap();
+        for route in [["--arrange", "1"], ["--repetitions", "2"]] {
+            check_bare_gui_route(&runner, file, &route, &input);
+        }
+    }
+}
+
+fn check_bare_gui_route(runner: &OrcaRunner, file: &str, route: &[&str], input: &[u8]) {
+    let (native, ares, _) = run_pair(runner, "bare-gui", route, input);
+    assert_eq!(native.status.code(), Some(1), "{file} {route:?}");
+    assert_eq!(ares.status.code(), native.status.code(), "{file} {route:?}");
+    assert_eq!(
+        native.stderr, b"Neither DISPLAY nor a Wayland socket found, GUI mode not available.\n\n",
+        "{file} {route:?}"
+    );
+    assert_eq!(ares.stderr, native.stderr, "{file} {route:?}");
 }
 
 #[test]
