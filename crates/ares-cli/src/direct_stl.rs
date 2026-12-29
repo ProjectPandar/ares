@@ -346,9 +346,6 @@ pub(super) async fn run(
     }
     plates::export_slicedata(args, &output, &completed)?;
     pipe.plate_finished();
-    if completed.is_empty() {
-        return Ok(Some(SliceOutcome::unreported(warnings)));
-    }
     let upward_machines = if !sliced_plate.upward_machines.is_empty() {
         sliced_plate.upward_machines.clone()
     } else {
@@ -359,6 +356,9 @@ pub(super) async fn run(
             })
             .unwrap_or_default()
     };
+    if completed.is_empty() {
+        return Ok(Some(SliceOutcome::unreported(warnings, upward_machines)));
+    }
     #[cfg(target_os = "linux")]
     let outcome_warnings = warnings.take();
     #[cfg(target_os = "linux")]
