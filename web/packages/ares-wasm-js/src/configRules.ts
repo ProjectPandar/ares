@@ -1,5 +1,6 @@
 /** Request and outcome of the OrcaSlicer 2.5.5 process field rules (`ConfigManipulation`). */
 export type RulePage = "global" | "plate" | "object" | "part" | "heightRange";
+export type RuleFilamentPage = "cooling" | "filament" | "setting_overrides" | "multimaterial";
 export type RuleMode = "simple" | "advanced" | "expert" | "develop";
 export type RuleDialogAnswer = "ok" | "yes" | "no" | "cancel";
 
@@ -13,6 +14,8 @@ export interface RuleFacts {
   /** The printer option map as presets/projects store it; the core reads its keys. */
   printer: Record<string, unknown>;
   page?: RulePage;
+  filamentPage?: RuleFilamentPage;
+  bedType?: string | null;
   mode?: RuleMode;
   variantIndex?: number;
   isBblPrinter?: boolean;
@@ -37,7 +40,7 @@ export const DEFAULT_RULE_STATE: RuleState = {
 };
 
 export interface ConfigRulesRequest {
-  call: "fields" | "open" | "change";
+  call: "fields" | "open" | "change" | "filament_toggle" | "filament_update" | "filament_change";
   /** Effective process values: serialized tokens or typed values as `OptionMap` holds them. */
   config: Record<string, unknown>;
   facts: RuleFacts;
@@ -64,8 +67,9 @@ export interface RuleFieldState {
 
 export interface RuleCall {
   key: string;
-  kind: "field" | "line" | "label";
+  kind: "field" | "line" | "label" | "override";
   enabled: boolean | null;
+  checked?: boolean;
   index: number;
   reason: string;
   label: string;

@@ -6,7 +6,7 @@ import { filamentOptionEditable, filamentOptionVisible, isFilamentSelectorKey } 
 import type { LayoutGroup, LayoutPage, LayoutRow } from "./layoutTypes";
 import { lineVisible, pageVisible } from "./modes";
 import { OptionControl, OptionField } from "./OptionField";
-import { ConfigRulesDialog, type FieldRulesState, type RuleKind, useFieldRules } from "./fieldRules";
+import { ConfigRulesDialog, type FieldRulesState, type RuleKind, notifyRuleEdit, useFieldRules } from "./fieldRules";
 import { clearOptionJump, optionPage } from "../state/warningLinks";
 
 interface RowContext {
@@ -16,6 +16,8 @@ interface RowContext {
   slot?: number;
   /** The extruder switch's slot for options with an index (Tab::switch_excluder, Tab.cpp:9340–9344). */
   variantSlot?: number;
+  /** Writes one edited option for a settings dialog with its own draft. */
+  onWrite?: (key: string, value: OptionValue | undefined) => void;
 }
 
 /**
@@ -115,6 +117,13 @@ function Row({
                     readOnly={readOnly}
                     disabled={optionLocked(def, values) || rule?.enabled === false}
                     ruleReason={rule?.enabled === false ? rule.reason : undefined}
+                    onWrite={
+                      context.onWrite &&
+                      ((value) => {
+                        notifyRuleEdit(key);
+                        context.onWrite!(key, value);
+                      })
+                    }
                   />
                 </span>
               );
@@ -150,6 +159,13 @@ function Row({
           ruleReason={rules?.[row.key]?.enabled === false ? rules[row.key].reason : undefined}
           code={row.kind === "option" && row.code}
           full={row.kind === "option" && row.full}
+          onWrite={
+            context.onWrite &&
+            ((value) => {
+              notifyRuleEdit(def.key);
+              context.onWrite!(def.key, value);
+            })
+          }
         />
       );
     }
@@ -241,13 +257,28 @@ export function SettingsPages({
         : pages,
     [defs, pages, mode, focusKey],
   );
+  const current = shown.find((page) => page.title === title) ?? shown[0];
+  const filamentPage =
+    current?.title === "Cooling"
+      ? "cooling"
+      : current?.title === "Setting Overrides"
+        ? "setting_overrides"
+        : current?.title === "Multimaterial"
+          ? "multimaterial"
+          : "filament";
+  const ruleWriter = context?.onWrite
+    ? async (edits: { key: string; value: OptionValue | undefined }[]) => {
+        for (const edit of edits) context.onWrite!(edit.key, edit.value);
+      }
+    : undefined;
   const rules = useFieldRules(
     ruleKind ?? "process",
     ruleKind ? (context?.values ?? null) : null,
     context?.overrides,
     context?.variantSlot,
+    filamentPage,
+    ruleWriter,
   );
-  const current = shown.find((page) => page.title === title) ?? shown[0];
   const appliedTitle = useRef<number | undefined>(undefined);
   const appliedFocus = useRef<number | undefined>(undefined);
   useEffect(() => {
