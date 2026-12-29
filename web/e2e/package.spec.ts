@@ -138,7 +138,18 @@ test("the packed @ares-slicer/wasm tarball works for a third-party consumer", as
       `${artifacts}result.json`,
       `${JSON.stringify({ tarball: basename(tarball), files: PACKED_FILES, browser, native }, null, 2)}\n`,
     );
-    expect(browser).toEqual({ objects: 3, bytes: readFileSync(`${artifacts}native.gcode`).length, sha256: native });
+    expect(browser).toEqual({
+      objects: 3,
+      bytes: readFileSync(`${artifacts}native.gcode`).length,
+      sha256: native,
+      centerOfMass: {
+        count: expect.any(Number),
+        kinds: expect.arrayContaining([0, 1]),
+        plateMass: expect.any(Number),
+      },
+    });
+    expect(browser.centerOfMass.count).toBeGreaterThan(1);
+    expect(browser.centerOfMass.plateMass).toBeGreaterThan(0);
   } finally {
     // PreviewServer.close destroys open sockets; httpServer.close waits on a browser preconnect forever.
     await server.close();
