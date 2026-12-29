@@ -10,7 +10,7 @@ use super::stats::{self, DEFERRED_PLACEHOLDERS};
 use super::time::{duration, minutes};
 use super::{
     ESTIMATED_PRINTING_TIME_TAG, FIRST_M73_TAG, LAST_M73_TAG, ProcessorConfig,
-    TOTAL_LAYER_NUMBER_TAG, is_progress_motion,
+    TOTAL_LAYER_NUMBER_TAG,
 };
 use crate::{GCodeSink, SliceError};
 
@@ -29,7 +29,7 @@ pub(super) struct StreamPass<'a> {
     pub(super) estimate: &'a Estimate,
     pub(super) materials: &'a MaterialStatistics,
     pub(super) deferred: &'a [String; DEFERRED_PLACEHOLDERS.len()],
-    pub(super) prepare_time: f64,
+    pub(super) first_layer_time: f64,
     pub(super) model_time: f64,
 }
 
@@ -283,7 +283,7 @@ fn emit_reserved_tag(
         result.append(header)?;
         result.append(format!(
             "; estimated first layer printing time (normal mode) = {}\n",
-            duration(pass.prepare_time),
+            duration(pass.first_layer_time),
         ))?;
         return Ok(true);
     }
@@ -296,4 +296,12 @@ fn emit_reserved_tag(
         return Ok(true);
     }
     Ok(false)
+}
+
+fn is_progress_motion(line: &str) -> bool {
+    let code = line.split(';').next().unwrap_or_default().trim();
+    matches!(
+        super::motion_util::command_word(code),
+        "G0" | "G1" | "G2" | "G3"
+    )
 }
