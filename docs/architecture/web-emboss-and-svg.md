@@ -94,25 +94,28 @@ the embedded SVG bytes.
 | `Sarabun-Medium.ttf` | 89 KiB | Cadson Demak / The Sarabun Project Authors, SIL Open Font License 1.1 (license embedded in font) |
 | `Sarabun-SemiBold.ttf` | 89 KiB | same family, SemiBold |
 
-The original has no fixed bundled default: it enumerates OS fonts for the NORMAL/SMALL/ITALIC/
-SWISS/MODERN styles and uses the bundled `HarmonyOS_Sans_SC_Regular.ttf` only as a fallback when
-no valid TTF exists (`GLGizmoEmboss.cpp:1075-1130`). The browser has no OS font enumerator, so
-the proposal is:
+The original takes `HarmonyOS_Sans_SC_Regular.ttf` when the system offers no valid font
+(`GLGizmoEmboss.cpp:1075-1130`, `:1104-1122`). The browser is that no-system-font case, so the
+web default is **HarmonyOS_Sans_SC_Regular.ttf** (the original's exact fallback file, including
+Chinese text); the other five files are also in the list. Fonts are static files loaded when the
+Emboss dialog opens or a project needs them: nothing of them goes into the WASM engine (size
+limit) or the first page load. Opened user fonts are **not written into the 3MF** (the original
+stores only the font description; embedding a font would change the format and raise licence
+issues); keep opened font files in browser IndexedDB so they survive a reload.
 
-- Ship **Sarabun-Medium.ttf** (89 KiB, OFL 1.1) as the deterministic default Latin web font and
-  expose the rest as optional/lazy-loaded assets (or default to a compact Latin font and load
-  HarmonyOS SC Regular/Bold only when a project/text needs CJK). The exact subset is a bundle-size
-  choice; all six are under OFL/embedded licences and can be served as static assets rather than
-  compiled into the WASM binary.
-- Allow the user to open a local `.ttf`/`.ttc` file; store its bytes in the project/3MF inside
-  `SvgFile`-style file data (`font_data`, not just the local path) so a saved project reopens.
-- When a project's font is missing (different machine or a path-only project), the original keeps
-  the baked volume mesh and metadata, loads a similar/fallback font, raises the `UnknownFont`
-  warning (`GLGizmoEmboss.cpp:1260-1325,3306-3355`), and disables text edits until a replacement
-  font is selected. Ares already loads the baked mesh; the web UI must show the same warning,
-  keep the saved shape/mesh, let the user pick a replacement font, and only re-emboss on explicit
-  edit. For SVG, the original keeps the SVG bytes embedded in the 3MF and warns on unparsable/missing
-  file (`GLGizmoSVG.cpp:1058-1140,2260-2291`); Ares already retains embedded SVG bytes.
+When a project's font is missing, the original keeps the baked volume mesh and metadata, loads a
+similar/fallback font, raises the `UnknownFont` warning
+(`GLGizmoEmboss.cpp:1260-1325,3306-3355`), and disables text edits until a replacement font is
+selected. Ares already loads the baked mesh; the web UI must show the same warning, keep the
+saved shape/mesh, let the user pick a font they have, and produce a new shape only after an edit
+with that chosen font. For SVG, the original keeps the SVG bytes embedded in the 3MF and warns on
+unparsable/missing file (`GLGizmoSVG.cpp:1058-1140,2260-2291`); Ares already retains embedded SVG
+bytes.
+
+For slice A, `ttf-parser` is tried first (pure Rust, small) for tables, outlines and metrics. Only
+what the probe shows different from `stb_truetype` is ported from it: contour order/start, compound
+glyphs, CFF outlines, kerning, and `hhea` versus `OS/2` metrics. `stbtt_FlattenCurves` is ported
+exactly because its points decide the mesh.
 
 ## 4. Slice proposal (each slice useful on its own)
 
@@ -123,9 +126,12 @@ The guess order is right in outline; the code changes the boundary as follows:
   alignment, `polygons2model` orthographic extrusion (`Emboss.cpp`). Cover text, height, char/line
   gap, boldness, skew, alignment, collection; per-glyph placement is deferred to E because it needs
   `TextLinesModel`/surface normals. Probe: extend `tools/chain-probe` with an emboss executable that
-  calls the upstream `Emboss::text2vshapes` and `Emboss::polygons2model` on deterministic requests
-  and compare serialized expolygons/vertices/indices with Ares. Bundled font fixture + a user-open
-  font file.
+  calls the upstream `Emboss::text2vshapes` and `Emboss::polygons2model` on deterministic requests;
+  cases include Latin, Chinese, a missing character, multi-line with all nine alignments, char gap
+  / line gap / boldness / skew with both signs, a TTC collection, an OTF with CFF outlines, very
+  small and very large height (flattening tolerance), and overlapping glyphs with negative gap that
+  heal. Default font fixture is `HarmonyOS_Sans_SC_Regular.ttf`; a user-open `.ttf/.ttc` is supported
+  by the core entry point.
 - **B — Session/3MF volume lifecycle.** Add a new text volume to the plater session in object /
   part / negative / modifier mode, replace/delete text volume on empty close, keep
   `fix_3mf_tr`/transform semantics, and save/load metadata plus mesh through existing XML paths.
