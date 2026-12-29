@@ -64,8 +64,7 @@ export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView 
   // The plate's ticks, read for the slider as `SetTicksValues` is given them; a
   // scene change can change the plate's filaments, and with them the mode.
   useEffect(() => {
-    if (plater && scene)
-      void loadPlateTicks(currentPlate, { presetSelection: selection, processDraft, overrides }).catch(() => undefined);
+    if (plater && scene) void loadPlateTicks(currentPlate, { presetSelection: selection, processDraft, overrides });
   }, [plater, scene, currentPlate, selection, processDraft, overrides]);
 
   // IMSlider::on_mouse_wheel: one layer per notch, x5 with Shift or Ctrl/Cmd.
@@ -129,10 +128,7 @@ export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView 
     if (thumb !== selected) setPreview({ selection: thumb });
     const at: [number, number] = [event.clientX, event.clientY];
     if (useApp.getState().plateTicks) setMenu(at);
-    else
-      void loadPlateTicks(currentPlate)
-        .then(() => setMenu(at))
-        .catch(() => undefined);
+    else void loadPlateTicks(currentPlate).then(() => useApp.getState().plateTicks && setMenu(at));
   };
 
   return (

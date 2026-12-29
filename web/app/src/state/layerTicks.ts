@@ -40,13 +40,12 @@ export async function loadPlateTicks(
   const initial = useApp.getState();
   const { plater } = initial;
   if (!plater) {
-    useApp.setState({ plateTicks: null });
+    useApp.setState({ plateTicks: null, plateTicksError: undefined });
     return;
   }
   const presetSelection = snapshot?.presetSelection ?? initial.presetSelection;
   const processDraft = snapshot?.processDraft ?? initial.processDraft;
   const overrides = snapshot?.overrides ?? initial.overrides;
-  const settings = await plateTickSettings(plate, presetSelection, processDraft, overrides);
   const isCurrent = () => {
     const state = useApp.getState();
     return (
@@ -60,23 +59,30 @@ export async function loadPlateTicks(
     );
   };
   if (!isCurrent()) return;
-  let plateTicks = await plater.plateTicks(plate, settings);
-  if (!isCurrent()) return;
-  const cleaned =
-    plateTicks.spiralVase || plateTicks.sequential
-      ? []
-      : plateTicks.canChangeColour
-        ? plateTicks.ticks
-        : plateTicks.ticks.filter((tick) => tick.type !== "ToolChange");
-  if (cleaned.length !== plateTicks.ticks.length) {
-    // SetTicksValues cleans loaded ticks and posts a default (Unknown) tick change event
-    // (IMSlider.cpp:294-318), which keeps the plate's slice.
-    await plater.setPlateTicks(plate, { mode: plateTicks.mode, ticks: cleaned }, "Unknown");
+  useApp.setState({ plateTicksError: undefined });
+  try {
+    const settings = await plateTickSettings(plate, presetSelection, processDraft, overrides);
     if (!isCurrent()) return;
-    plateTicks = await plater.plateTicks(plate, settings);
+    let plateTicks = await plater.plateTicks(plate, settings);
     if (!isCurrent()) return;
+    const cleaned =
+      plateTicks.spiralVase || plateTicks.sequential
+        ? []
+        : plateTicks.canChangeColour
+          ? plateTicks.ticks
+          : plateTicks.ticks.filter((tick) => tick.type !== "ToolChange");
+    if (cleaned.length !== plateTicks.ticks.length) {
+      // SetTicksValues cleans loaded ticks and posts a default (Unknown) tick change event
+      // (IMSlider.cpp:294-318), which keeps the plate's slice.
+      await plater.setPlateTicks(plate, { mode: plateTicks.mode, ticks: cleaned }, "Unknown");
+      if (!isCurrent()) return;
+      plateTicks = await plater.plateTicks(plate, settings);
+      if (!isCurrent()) return;
+    }
+    useApp.setState({ plateTicks, plateTicksError: undefined });
+  } catch (error) {
+    if (isCurrent()) useApp.setState({ plateTicksError: error instanceof Error ? error.message : String(error) });
   }
-  useApp.setState({ plateTicks });
 }
 
 /**
