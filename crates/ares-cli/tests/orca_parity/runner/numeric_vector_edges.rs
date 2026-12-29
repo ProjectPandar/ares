@@ -299,7 +299,7 @@ fn z_hop_empty_and_nil_use_typed_refusal_and_preset_exit() {
         &root,
         "embedded-empty-3mf",
         (FIXTURE1, &[("z_hop", json!(["0.4", "", "", "1.25"]))]),
-        (THREE_MF, 1, EXPORT_FAILED),
+        (THREE_MF, 1, &format!("option z_hop {EMPTY}")),
     );
     assert_preset_refusal(
         &root,

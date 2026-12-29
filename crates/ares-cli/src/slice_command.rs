@@ -82,11 +82,16 @@ pub(super) async fn run(
         );
         std::process::exit(-2);
     }
-    let overrides = match &args.overrides {
+    let mut overrides = match &args.overrides {
         None => ares_core::ConfigOverrides::default(),
         Some(json) => ares_core::ConfigOverrides::from_json(json.as_bytes())
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error.to_string()))?,
     };
+    overrides.set_preset_bundle_error(
+        args.print_overrides
+            .preset_bundle_error()
+            .map(str::to_owned),
+    );
     failure::validate_cli_config(&overrides);
     let mut diagnostics = diagnostics::DiagnosticLog::standard();
     let (preloaded_bytes, preloaded_project) = if extension.as_deref() == Some("3mf") {

@@ -134,7 +134,7 @@ fn compare_success(case: &str, action: &[&str], presets: &[String]) {
     let files = |cwd: &Path| {
         inventory(cwd)
             .into_iter()
-            .filter(|name| !name.ends_with('/'))
+            .filter(|name| !name.ends_with('/') && !logs_only_graphics(&cwd.join(name)))
             .collect::<Vec<_>>()
     };
     let native_files = files(&native_cwd);
@@ -161,6 +161,22 @@ fn compare_success(case: &str, action: &[&str], presets: &[String]) {
             assert_eq!(actual, expected, "{name}: {root:?}");
         }
     }
+}
+
+/// Without a display the original logs that it renders no thumbnails.
+fn logs_only_graphics(path: &Path) -> bool {
+    path.ends_with("00000.log")
+        && fs::read_to_string(path).unwrap().lines().all(|line| {
+            [
+                "error_code 65550",
+                "error_code 65542",
+                "glfwInit return error",
+                "Failed to create GLFW window",
+                "OpenGL context unavailable",
+            ]
+            .iter()
+            .any(|graphics| line.contains(graphics))
+        })
 }
 
 fn zip_members(bytes: &[u8]) -> BTreeMap<String, Vec<u8>> {
