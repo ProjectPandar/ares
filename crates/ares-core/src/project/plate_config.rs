@@ -78,15 +78,19 @@ pub(super) fn apply_cli_filament_maps(
         && multiple_extruders
         && gcode.filament_map_mode == ProjectFilamentMapMode::Manual
     {
-        // OrcaSlicer.cpp:3417–3431,6838–6867 starts with CLI head types or Standard.
-        let types = if overrides.contains_key("nozzle_volume_type") {
-            gcode.nozzle_volume_type.0.as_slice()
-        } else {
-            &[]
-        };
+        // OrcaSlicer.cpp:3417–3431,6838–6867 starts from the effective head
+        // types and keeps any saved manual volume choices.
+        let types = gcode.nozzle_volume_type.0.clone();
         let inventory = NozzleInventory::read(raw);
         let count = settings.project.preset.filament_settings_id.0.len();
-        let mut volumes = maps.volumes.clone().unwrap_or_default();
+        let mut volumes = maps.volumes.clone().unwrap_or_else(|| {
+            gcode
+                .filament_volume_map
+                .0
+                .iter()
+                .map(|value| value.0)
+                .collect()
+        });
         volumes.resize(count, NozzleVolumeType::Standard as i32);
         for (volume, head) in volumes.iter_mut().zip(&gcode.filament_map.0) {
             let Some(index) = usize::try_from(head.0)
