@@ -21,7 +21,7 @@ import type {
   ViewRange,
 } from "./toolpaths.js";
 import { colorsProbe, packTextures, prepareViewerTextures, rawSegmentArraysRequested } from "./toolpathTextures.js";
-import { readColors, readColorsRgba, readEnabled, readRanges, readVertexArrays } from "./workerTransfer.js";
+import { readColors, readEnabled, readRanges, readVertexArrays } from "./workerTransfer.js";
 
 // wasm-bindgen returns `Vec<u8>` as a `.slice()` copy out of wasm memory: always a fresh, transferable ArrayBuffer.
 export const owned = (bytes: Uint8Array) => bytes as Uint8Array<ArrayBuffer>;
@@ -228,14 +228,12 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
       const { viewType, visibleRoles, visibleOptions } = request;
       applyRenderSettings(viewer, request);
       const colors = readColors(viewer, viewType, visibleRoles, visibleOptions);
-      const colorsRgba = readColorsRgba(viewer, viewType, visibleRoles, visibleOptions);
       const value: ViewColors = {
         colors,
-        colorsRgba,
         range: JSON.parse(viewer.colorRange(viewType)) as ColorRange | null,
         colorsProbe: colorsProbe(viewer, colors),
       };
-      return [value, [colors.buffer, colorsRgba.buffer]];
+      return [value, [colors.buffer]];
     }
     case "prepareViewerTextures":
       viewerColorEpoch++;
@@ -271,9 +269,6 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
       const reuseColors = cachedColors === true && sentMovesColors.has(colorKey);
       const colors = reuseColors
         ? undefined
-        : readRanges(new Uint8Array(3 * viewer.count), 3, (first, count) => viewer!.vertexColorsRange(first, count));
-      const colorsRgba = reuseColors
-        ? undefined
         : readRanges(new Uint8Array(4 * viewer.count), 4, (first, count) =>
             viewer!.vertexColorsRgbaRange(first, count),
           );
@@ -282,7 +277,7 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
         thumbs: [lower, high],
         ...readEnabled(viewer),
         ...(cachedColors === true ? { colorKey } : {}),
-        ...(colors ? { colors, colorsRgba, colorsProbe: colorsProbe(viewer, colors) } : {}),
+        ...(colors ? { colors, colorsProbe: colorsProbe(viewer, colors) } : {}),
         marker: null,
       };
       const [vertex, windowVertex] = viewer.toolMarker();
@@ -293,15 +288,7 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
         value.marker = { vertex, windowVertex, time: { elapsedSeconds, vertexSeconds }, actualSpeed };
       }
       if (!reuseColors) sentMovesColors.add(colorKey);
-      return [
-        value,
-        [
-          value.segments.buffer,
-          value.options.buffer,
-          ...(colors ? [colors.buffer] : []),
-          ...(colorsRgba ? [colorsRgba.buffer] : []),
-        ],
-      ];
+      return [value, [value.segments.buffer, value.options.buffer, ...(colors ? [colors.buffer] : [])]];
     }
   }
 }

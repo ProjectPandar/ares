@@ -22,7 +22,7 @@ export interface Toolpaths {
   moveTypeCounts: Uint32Array<ArrayBuffer>;
   /** Options shown by default (libvgcode `Settings::options_visibility`) as a `visibleOptions` mask. */
   visibleOptions: number;
-  /** libvgcode `ViewerImpl::get_vertex_color` RGB of each vertex in the `FeatureType` view, `ViewColors.colors` layout. */
+  /** libvgcode `ViewerImpl::get_vertex_color` RGBA of each vertex in the `FeatureType` view, at `4 * i`. */
   colors: Uint8Array<ArrayBuffer>;
   /** libvgcode `EViewType` names `viewColors` accepts, in `EViewType` order. */
   viewTypes: string[];
@@ -262,8 +262,6 @@ export interface ViewerRenderSettings {
 export interface ViewColors {
   /** RGB of vertex `i` at `3 * i`. */
   colors: Uint8Array<ArrayBuffer>;
-  /** RGBA of vertex `i` at `4 * i`, including the filament alpha. */
-  colorsRgba?: Uint8Array<ArrayBuffer>;
   range: ColorRange | null;
   /** E2E probe of `colors` over the drawn segments, as `ToolpathTextures.probes.colors`; with textures only. */
   colorsProbe?: string;
@@ -318,8 +316,6 @@ export interface MovesView {
   options: Uint32Array<ArrayBuffer>;
   /** RGB of vertex `i` at `3 * i`, grayed below the top layer before the last stop. */
   colors: Uint8Array<ArrayBuffer>;
-  /** RGBA of vertex `i` at `4 * i`, including the filament alpha. */
-  colorsRgba?: Uint8Array<ArrayBuffer>;
   /** E2E probe of `colors`, as `ViewColors.colorsProbe`. */
   colorsProbe?: string;
   /** The tool marker; `null` while hidden. */

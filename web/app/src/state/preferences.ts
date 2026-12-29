@@ -22,7 +22,7 @@ export interface PreferencesConfig {
   previewDefaultViewType: string;
   /** `preview_last_view_type`, written when the preview view type is picked. */
   previewLastViewType: string;
-  /** `preview_dim_previous_layers` (`AppConfig.cpp:...`). */
+  /** `preview_dim_previous_layers` (`AppConfig.cpp:227-228`). */
   previewDimPreviousLayers: boolean;
   /** `preview_dim_previous_layers_brightness`, 0..99 percent. */
   previewDimPreviousLayersBrightness: number;
@@ -71,7 +71,6 @@ export const DEFAULT_PREFERENCES: PreferencesConfig = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Validates each present key so a record saved before a new preference keeps its other values. */
 const PREVIEW_VIEW_TYPES = new Set([
   "auto",
   "last",
@@ -104,7 +103,7 @@ export function cleanPreferencesConfig(value: unknown): Partial<PreferencesConfi
   if ("autoCalculateFlush" in value)
     clean.autoCalculateFlush = ["all", "color change", "disabled"].includes(value.autoCalculateFlush as string)
       ? (value.autoCalculateFlush as AutoCalculateFlush)
-      : "all";
+      : DEFAULT_PREFERENCES.autoCalculateFlush;
   if ("autoArrange" in value && typeof value.autoArrange === "boolean") clean.autoArrange = value.autoArrange;
   if ("projectLoadBehaviour" in value)
     clean.projectLoadBehaviour = ["load_all", "ask_when_relevant", "always_ask", "load_geometry_only"].includes(
@@ -119,7 +118,7 @@ export function cleanPreferencesConfig(value: unknown): Partial<PreferencesConfi
   if ("groupFilamentPresets" in value)
     clean.groupFilamentPresets = ["0", "1", "2", "3"].includes(value.groupFilamentPresets as string)
       ? (value.groupFilamentPresets as PreferencesConfig["groupFilamentPresets"])
-      : "1";
+      : DEFAULT_PREFERENCES.groupFilamentPresets;
   if ("previewDefaultViewType" in value)
     clean.previewDefaultViewType =
       typeof value.previewDefaultViewType === "string" && PREVIEW_VIEW_TYPES.has(value.previewDefaultViewType)
@@ -141,17 +140,17 @@ export function cleanPreferencesConfig(value: unknown): Partial<PreferencesConfi
       (value.previewDimPreviousLayersBrightness as number) >= 0 &&
       (value.previewDimPreviousLayersBrightness as number) <= 99
         ? (value.previewDimPreviousLayersBrightness as number)
-        : 40;
+        : DEFAULT_PREFERENCES.previewDimPreviousLayersBrightness;
   if ("cameraNavigationStyle" in value)
     clean.cameraNavigationStyle = ["0", "1"].includes(value.cameraNavigationStyle as string)
       ? (value.cameraNavigationStyle as "0" | "1")
-      : "0";
+      : DEFAULT_PREFERENCES.cameraNavigationStyle;
   if ("cameraOrbitMult" in value) {
     const mult = Number(value.cameraOrbitMult);
     clean.cameraOrbitMult =
       typeof value.cameraOrbitMult === "string" && Number.isFinite(mult) && mult >= 0.05 && mult <= 2
         ? value.cameraOrbitMult
-        : "1.0";
+        : DEFAULT_PREFERENCES.cameraOrbitMult;
   }
   for (const key of ["leftMouseDragAction", "middleMouseDragAction", "rightMouseDragAction"] as const)
     if (key in value)

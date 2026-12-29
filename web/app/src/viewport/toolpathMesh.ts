@@ -105,23 +105,11 @@ export function releaseToolpathMesh(mesh: THREE.Mesh) {
 }
 
 /** Writes per-vertex RGB into the color texture (`TextureData::set_colors`, `ViewerImpl.cpp:490-541`). */
-function writeColors(mesh: THREE.Mesh, colors: Uint8Array, colorsRgba?: Uint8Array) {
+function writeColors(mesh: THREE.Mesh, colors: Uint8Array) {
   const texture = (mesh.material as THREE.ShaderMaterial).uniforms.color_tex.value as THREE.DataTexture;
   const data = texture.image.data as Uint8Array;
-  const count = colorsRgba ? colorsRgba.length / 4 : colors.length / 3;
-  for (let v = 0; v < count; v++) {
-    if (colorsRgba) {
-      data[4 * v] = colorsRgba[4 * v];
-      data[4 * v + 1] = colorsRgba[4 * v + 1];
-      data[4 * v + 2] = colorsRgba[4 * v + 2];
-      data[4 * v + 3] = colorsRgba[4 * v + 3];
-    } else {
-      data[4 * v] = colors[3 * v];
-      data[4 * v + 1] = colors[3 * v + 1];
-      data[4 * v + 2] = colors[3 * v + 2];
-      data[4 * v + 3] = 255;
-    }
-  }
+  const count = colors.length / 4;
+  for (let v = 0; v < count; v += 1) data.set(colors.subarray(4 * v, 4 * v + 4), 4 * v);
   texture.needsUpdate = true;
 }
 
@@ -131,8 +119,8 @@ function writeColors(mesh: THREE.Mesh, colors: Uint8Array, colorsRgba?: Uint8Arr
  * start vertex color and 4..7 its end vertex color, as libvgcode's ES segment
  * shader colors by `id_a` / `id_b` (`ShadersES.hpp:101,145`).
  */
-export function applyVertexColors(mesh: THREE.Mesh, colors: Uint8Array, colorsRgba?: Uint8Array) {
-  writeColors(mesh, colors, colorsRgba);
+export function applyVertexColors(mesh: THREE.Mesh, colors: Uint8Array) {
+  writeColors(mesh, colors);
   for (const node of mesh.children) {
     if (!(node instanceof THREE.Mesh)) continue;
     const vertices = node.userData.vertices as Uint32Array;
@@ -140,7 +128,7 @@ export function applyVertexColors(mesh: THREE.Mesh, colors: Uint8Array, colorsRg
       "aColor",
     ) as THREE.InstancedBufferAttribute;
     const color = attribute.array as Uint8Array;
-    for (let n = 0; n < vertices.length; n++) color.set(colors.subarray(3 * vertices[n], 3 * vertices[n] + 3), 3 * n);
+    for (let n = 0; n < vertices.length; n++) color.set(colors.subarray(4 * vertices[n], 4 * vertices[n] + 3), 3 * n);
     attribute.needsUpdate = true;
   }
 }

@@ -86,7 +86,7 @@ export function ViewportView({
   shown: boolean;
   toolpaths?: Toolpaths | null;
   /** Per-vertex RGB of `toolpaths` and its probe (`ViewColors`); `null` keeps `Toolpaths.colors`. */
-  colors?: (Pick<ViewColors, "colors" | "colorsProbe"> & { colorsRgba?: Uint8Array }) | null;
+  colors?: Pick<ViewColors, "colors" | "colorsProbe"> | null;
   /** Enabled segments and option markers of `toolpaths`; the toolpaths stay hidden until the first. */
   enabled?: MovesView | null;
   view?: ToolpathFilter;
@@ -230,6 +230,7 @@ export function ViewportView({
   // oxlint-disable-next-line react/exhaustive-effect-dependencies
   useEffect(() => viewport?.setColors(themeColors()), [viewport, theme]);
   useEffect(() => viewport?.setPreferences(preferences), [viewport, preferences]);
+  useEffect(() => viewport?.setPreview(!editable), [viewport, editable]);
   useEffect(() => {
     if (!shown) return;
     return registerGizmoRestorer((next) => {
@@ -365,7 +366,7 @@ export function ViewportView({
     if (view) viewport?.setPreviewView(view);
   }, [viewport, view]);
   useLayoutEffect(() => {
-    if (colors) viewport?.setToolpathColors(colors.colors, colors.colorsProbe, colors.colorsRgba);
+    if (colors) viewport?.setToolpathColors(colors.colors, colors.colorsProbe);
   }, [viewport, colors]);
   useLayoutEffect(() => {
     if (!enabled || !toolpaths) return;

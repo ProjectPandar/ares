@@ -21,7 +21,6 @@ export class ViewportToolpaths {
   #mesh: THREE.Mesh | null = null;
   readonly #toolMarker = buildToolMarker();
   #colors: Uint8Array | null = null;
-  #colorsRgba: Uint8Array | undefined;
   #previewView: ToolpathFilter | null = null;
 
   constructor(gl: SharedGl, scene: THREE.Scene, container: HTMLElement) {
@@ -85,11 +84,10 @@ export class ViewportToolpaths {
   }
 
   /** Recolors the current toolpaths with per-vertex RGB of the same toolpaths and its optional E2E probe (`ViewColors.colorsProbe`). */
-  setColors(colors: Uint8Array, probe?: string, colorsRgba?: Uint8Array): boolean {
-    if (!this.#mesh || (colors === this.#colors && colorsRgba === this.#colorsRgba)) return false;
+  setColors(colors: Uint8Array, probe?: string): boolean {
+    if (!this.#mesh || colors === this.#colors) return false;
     this.#colors = colors;
-    this.#colorsRgba = colorsRgba;
-    applyVertexColors(this.#mesh, colors, colorsRgba);
+    applyVertexColors(this.#mesh, colors);
     if (probe !== undefined) this.#container.dataset.segmentColors = probe;
     else delete this.#container.dataset.segmentColors;
     return true;

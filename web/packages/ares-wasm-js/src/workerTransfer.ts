@@ -18,11 +18,6 @@ export function readRanges<T extends ArrayBufferView>(
 
 export function readColors(vertices: VertexBuffers, view: string, roles: number, options: number) {
   vertices.prepareVertexColors(view, roles, options);
-  return readRanges(new Uint8Array(3 * vertices.count), 3, (first, count) => vertices.vertexColorsRange(first, count));
-}
-
-export function readColorsRgba(vertices: VertexBuffers, view: string, roles: number, options: number) {
-  vertices.prepareVertexColors(view, roles, options);
   return readRanges(new Uint8Array(4 * vertices.count), 4, (first, count) =>
     vertices.vertexColorsRgbaRange(first, count),
   );

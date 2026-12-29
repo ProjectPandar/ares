@@ -38,6 +38,8 @@ export function selectView(camera: THREE.PerspectiveCamera, target: THREE.Vector
  * is included so near corners do not leave the frame. Returns the new target.
  */
 export function zoomToBox(camera: THREE.PerspectiveCamera, box: THREE.Box3, target: ZoomTarget): THREE.Vector3 | null {
+  camera.zoom = 1;
+  camera.updateProjectionMatrix();
   const size = box.getSize(new THREE.Vector3());
   if (box.isEmpty() || Math.max(size.x, size.y, size.z) === 0) return null;
   const center = box.getCenter(new THREE.Vector3());
@@ -62,7 +64,10 @@ export function zoomToBox(camera: THREE.PerspectiveCamera, box: THREE.Box3, targ
       (Math.abs(corner.dot(up)) * margin) / tanY - depth,
     );
   }
-  camera.position.copy(center).addScaledVector(forward, -distance);
+  const fixedDistance = 1000;
+  camera.position.copy(center).addScaledVector(forward, -fixedDistance);
+  camera.zoom = fixedDistance / distance;
+  camera.updateProjectionMatrix();
   return center;
 }
 
@@ -105,6 +110,8 @@ export function recoverFromFreeCamera(camera: THREE.PerspectiveCamera, target: T
  * `GLCanvas3D::on_mouse` rotate (`:5395-5426`) with `Camera::rotate_on_sphere` or
  * `Camera::rotate_local_around_target` (`Camera.cpp:440-462,498-509`): 0.8 degrees per pixel times
  * the orbit multiplier; free camera rotates about the view's local right/up axes (permitting roll).
+ * The pivot is `get_camera_orbit_target`; with-target rotation keeps that point on screen and moves
+ * the camera target with the camera (`Camera.cpp:440-462`).
  */
 export function rotateCameraByDrag(
   camera: THREE.PerspectiveCamera,
@@ -113,6 +120,8 @@ export function rotateCameraByDrag(
   dy: number,
   multiplier: number,
   free: boolean,
+  pivot?: THREE.Vector3 | null,
+  limits = true,
 ) {
   const rotX = THREE.MathUtils.degToRad(dx * TRACKBALL_SIZE_DEGREES) * multiplier;
   const rotY = THREE.MathUtils.degToRad(dy * TRACKBALL_SIZE_DEGREES) * multiplier;
@@ -129,16 +138,32 @@ export function rotateCameraByDrag(
     camera.position.sub(target).applyQuaternion(turn).add(target);
     camera.up.applyQuaternion(turn).normalize();
     camera.lookAt(target);
-  } else {
-    recoverFromFreeCamera(camera, target);
-    rotateOnSphere(camera, target, -rotX, -rotY);
+    camera.updateMatrixWorld();
+    return;
   }
+  recoverFromFreeCamera(camera, target);
+  const around = pivot ?? target;
+  const offset = camera.position.clone().sub(around);
+  const distance = offset.length();
+  if (distance < 1e-9) return;
+  const polar = Math.acos(THREE.MathUtils.clamp(offset.z / distance, -1, 1));
+  const nextPolar = limits ? THREE.MathUtils.clamp(polar - rotY, 1e-4, Math.PI - 1e-4) : polar - rotY;
+  const deltaZenith = polar - nextPolar;
+  camera.updateMatrixWorld();
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+  const azimuth = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), rotX);
+  const axis = right.applyQuaternion(azimuth.clone().invert()).normalize();
+  const viewRotation = azimuth.multiply(new THREE.Quaternion().setFromAxisAngle(axis, deltaZenith)).invert();
+  camera.position.copy(around).add(offset.applyQuaternion(viewRotation));
+  camera.quaternion.premultiply(viewRotation).normalize();
+  target.sub(around).applyQuaternion(viewRotation).add(around);
   camera.updateMatrixWorld();
 }
 
 /**
  * `pan_camera` (`GLCanvas3D.cpp:215-243`): world-units-per-pixel from the projection, scaled by the
- * view-space depth of the anchor (the orbit target here). Screen Y grows downward.
+ * view-space depth of the anchor (surface point or plate plane point under the pointer). Screen Y
+ * grows downward.
  */
 export function panCameraByDrag(
   camera: THREE.PerspectiveCamera,
@@ -146,15 +171,16 @@ export function panCameraByDrag(
   dx: number,
   dy: number,
   viewportHeight: number,
+  anchor?: THREE.Vector3,
 ) {
   camera.updateMatrixWorld();
   const forward = camera.getWorldDirection(new THREE.Vector3());
-  const depth = target.clone().sub(camera.position).dot(forward);
+  const depth = (anchor ?? target).clone().sub(camera.position).dot(forward);
   if (!(depth > 1e-6) || viewportHeight <= 0) return;
   const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
   const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
   const tanY = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const projection = viewportHeight / tanY;
+  const projection = (viewportHeight * camera.zoom) / tanY;
   const displacement = up
     .multiplyScalar((2 * depth * dy) / projection)
     .addScaledVector(right, (-2 * depth * dx) / projection);
@@ -166,18 +192,87 @@ export function panCameraByDrag(
 /** Camera::ZoomUnit (`Camera.cpp:28`). */
 const ZOOM_UNIT = 0.1;
 
-/** Wheel notches as `GetWheelRotation() / GetWheelDelta()`: up (deltaY < 0) is positive zoom-in. */
+/** Wheel notches as `GetWheelRotation() / GetWheelDelta()`: one notch is 1 in pixel, line and page modes. */
 export function wheelZoomDelta(event: WheelEvent): number {
-  let pixels = event.deltaY;
-  if (event.deltaMode === 1) pixels *= 3;
-  else if (event.deltaMode === 2) pixels *= 120;
-  return -pixels / 100;
+  const notch = event.deltaMode === 1 ? 3 : event.deltaMode === 2 ? 1 : 100;
+  return -event.deltaY / notch;
+}
+
+/**
+ * `Camera::calc_tight_frustrum_zs_around` (`Camera.cpp:520-558`): near plane distance from the
+ * scene box, front in eye space minus 10 mm, at least a 50 mm range and 100 mm near.
+ */
+export function tightNearDepth(camera: THREE.PerspectiveCamera, box: THREE.Box3) {
+  if (box.isEmpty()) return 100;
+  camera.updateMatrixWorld();
+  let maxZ = -Infinity;
+  let minZ = Infinity;
+  const point = new THREE.Vector3();
+  for (let index = 0; index < 8; index += 1) {
+    point
+      .set(index & 1 ? box.max.x : box.min.x, index & 2 ? box.max.y : box.min.y, index & 4 ? box.max.z : box.min.z)
+      .applyMatrix4(camera.matrixWorldInverse);
+    maxZ = Math.max(maxZ, point.z);
+    minZ = Math.min(minZ, point.z);
+  }
+  let near = -maxZ - 10;
+  let far = -minZ + 10;
+  if (far - near < 50) {
+    const middle = (near + far) / 2;
+    near = middle - 25;
+    far = middle + 25;
+  }
+  return Math.max(100, near);
+}
+
+/** `Camera::set_zoom` limits (`Camera.hpp:105,187-188`): zoom is pixels/mm at the target plane. */
+export function clampCameraZoom(
+  camera: THREE.PerspectiveCamera,
+  target: THREE.Vector3,
+  box: THREE.Box3,
+  width: number,
+  height: number,
+) {
+  if (box.isEmpty() || width <= 0 || height <= 0) return;
+  camera.updateMatrixWorld();
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+  const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+  const center = box.getCenter(new THREE.Vector3());
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  const point = new THREE.Vector3();
+  for (let index = 0; index < 8; index += 1) {
+    point
+      .set(index & 1 ? box.max.x : box.min.x, index & 2 ? box.max.y : box.min.y, index & 4 ? box.max.z : box.min.z)
+      .sub(center);
+    const x = point.dot(right);
+    const y = point.dot(up);
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
+  }
+  const dx = (maxX - minX) * 1.025;
+  const dy = (maxY - minY) * 1.025;
+  if (!(dx > 0) || !(dy > 0)) return;
+  const fit = Math.min(width / dx, height / dy);
+  const minZoom = 0.2 * fit;
+  const tanY = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const distance = camera.position.distanceTo(target);
+  if (!(distance > 0)) return;
+  const zoom = (height * camera.zoom) / (2 * distance * tanY);
+  const clamped = Math.min(250, Math.max(minZoom, zoom));
+  if (Math.abs(clamped - zoom) < 1e-9) return;
+  camera.zoom *= clamped / zoom;
+  camera.updateProjectionMatrix();
 }
 
 /**
  * `GLCanvas3D::on_mouse` wheel (`:4647-4665`): reverse direction factor, `Camera::update_zoom`
- * (`Camera.hpp:105`, clamped +-4, ZoomUnit 0.1), and zoom toward the mouse by shifting the
- * camera and target by the near-plane displacement before and after the scale change.
+ * (`Camera.hpp:105`, clamped +-4, ZoomUnit 0.1), zoom toward the mouse by the near-plane shift of
+ * the scene box, and `Camera::set_zoom` limits.
  */
 export function zoomCameraByWheel(
   camera: THREE.PerspectiveCamera,
@@ -188,6 +283,8 @@ export function zoomCameraByWheel(
   canvas: HTMLCanvasElement,
   clientX: number,
   clientY: number,
+  nearDepth: number,
+  sceneBox: THREE.Box3,
 ) {
   const signed = (reverse ? -1 : 1) * delta;
   const scale = 1 - Math.max(-4, Math.min(4, signed)) * ZOOM_UNIT;
@@ -198,14 +295,28 @@ export function zoomCameraByWheel(
     if (rect.width > 0 && rect.height > 0) {
       const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
       const ndcY = -(((clientY - rect.top) / rect.height) * 2 - 1);
-      const mouseNear = new THREE.Vector3(ndcX, ndcY, -1).unproject(camera);
-      const centerNear = new THREE.Vector3(0, 0, -1).unproject(camera);
-      const displacement = mouseNear.sub(centerNear).multiplyScalar(1 - scale);
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+      const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+      const tanY = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      const tanX = tanY * (rect.width / rect.height);
+      const displacement = right
+        .multiplyScalar((ndcX * tanX * nearDepth) / camera.zoom)
+        .addScaledVector(up, (ndcY * tanY * nearDepth) / camera.zoom);
       camera.position.add(displacement);
       target.add(displacement);
+      const originZoom = camera.zoom;
+      camera.zoom /= scale;
+      clampCameraZoom(camera, target, sceneBox, canvas.clientWidth, canvas.clientHeight);
+      const ratio = camera.zoom / originZoom;
+      camera.position.addScaledVector(displacement, -1 / ratio);
+      target.addScaledVector(displacement, -1 / ratio);
     }
   }
-  camera.position.sub(target).multiplyScalar(scale).add(target);
+  if (!zoomToMouse) {
+    camera.zoom /= scale;
+    clampCameraZoom(camera, target, sceneBox, canvas.clientWidth, canvas.clientHeight);
+  }
+  camera.updateProjectionMatrix();
   camera.lookAt(target);
   camera.updateMatrixWorld();
 }
