@@ -139,12 +139,12 @@ test("Remember printer configuration off keeps the current compatible process on
   test.setTimeout(240_000);
   await ready(page);
   await installBambuLab(page);
-  await choose(page, "Printer preset", "Bambu Lab X1 Carbon 0.4 nozzle");
+  await choose(page, "Printer preset", "Bambu Lab X1 Carbon");
   await choose(page, "Process preset", "0.28mm Extra Draft @BBL X1C");
   await setGeneral(page, async (dialog) => {
     await dialog.getByRole("checkbox", { name: "Remember printer configuration" }).uncheck();
   });
-  await choose(page, "Printer preset", "Bambu Lab P1S 0.4 nozzle");
+  await choose(page, "Printer preset", "Bambu Lab P1S");
   await expect(page.getByRole("button", { name: "Process preset", exact: true })).toHaveText(
     "0.28mm Extra Draft @BBL X1C",
   );
