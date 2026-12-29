@@ -14,6 +14,7 @@ const SETTINGS: &str = "Metadata/project_settings.config";
 #[derive(Clone, Copy)]
 pub(super) enum Fixture {
     Orphan,
+    InvalidValue,
     Warning,
     WarningPost,
 }
@@ -55,6 +56,12 @@ fn orphan_fixture() -> Vec<u8> {
     })
 }
 
+fn invalid_value_fixture() -> Vec<u8> {
+    rewrite(&base_fixture(), |settings| {
+        settings.insert("layer_height".into(), json!("0"));
+    })
+}
+
 fn warning_fixture(with_post: bool) -> Vec<u8> {
     rewrite(&base_fixture(), |settings| {
         let group = settings["inherits_group"].as_array().unwrap();
@@ -81,6 +88,7 @@ pub(super) fn write_inputs(work: &Path, fixture: Fixture) -> [&'static str; 2] {
     .unwrap();
     let (name, bytes) = match fixture {
         Fixture::Orphan => ("orphan.3mf", orphan_fixture()),
+        Fixture::InvalidValue => ("invalid-value.3mf", invalid_value_fixture()),
         Fixture::Warning => ("warning.3mf", warning_fixture(false)),
         Fixture::WarningPost => ("warning.3mf", warning_fixture(true)),
     };

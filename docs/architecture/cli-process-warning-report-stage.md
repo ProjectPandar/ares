@@ -26,7 +26,9 @@ The stage is tracked in core at the upstream point: in
 G-code" status), the collected `warnings` are copied into
 `SlicedPlate.warnings`.  Whatever fails before that point (schedule,
 support/brim/skirt, conflict or process checks) leaves the report warnings
-empty; any failure during G-code export (a custom G-code placeholder error,
+empty. Warnings raised while the previous plate was exported are put in front
+of the list first, because `g_slicing_warnings` is only consumed after the next
+plate's `Print::process()`.  Any failure during G-code export (a custom G-code placeholder error,
 including `SliceError::Slicing { export_started: true }`, a filament or
 layer-change template error, or `SlicingWarningsRejected`) already has the
 warnings in the report.  `emit_loaded` passes its `sliced_plate` into

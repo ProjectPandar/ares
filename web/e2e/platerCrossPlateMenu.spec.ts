@@ -7,7 +7,7 @@ import { shownTab } from "./shownTab";
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/plater-cross-plate-menu/", import.meta.url));
 /** Two cut-prism objects, object 0 on plate 1 and object 1 on plate 2. */
-const FIXTURE = "tests/parity/planar-cut/align-cross-plate-two-objects.3mf";
+const FIXTURE = "tests/parity/planar-cut/align-cross-plate-second-plate.3mf";
 
 type Probe = {
   objects: { instances: { matrix: number[] }[] }[];
@@ -62,13 +62,13 @@ test.beforeEach(async () => {
 test("Align front through the object menu moves the plate-2 object across plates", async ({ page }) => {
   test.setTimeout(180_000);
   await loadFixture(page);
-  expect(await translations(page)).toEqual([[[80, 50, 6]], [[200, 80, 6]]]);
+  expect(await translations(page)).toEqual([[[80, 50, 6]], [[524, 80, 6]]]);
   expect(await plateMembership(page)).toEqual([[[0, 0]], [[1, 0]]]);
 
   const menu = await selectBothAndOpenMenu(page);
   await menu.getByRole("menuitem", { name: "Align front", exact: true }).click();
   await expect(menu).toHaveCount(0);
-  await expect.poll(async () => translations(page), { timeout: 30_000 }).toEqual([[[80, 50, 6]], [[200, 50, 6]]]);
+  await expect.poll(async () => translations(page), { timeout: 30_000 }).toEqual([[[80, 50, 6]], [[524, 50, 6]]]);
   expect(await plateMembership(page)).toEqual([[[0, 0]], [[1, 0]]]);
   await page.screenshot({ path: `${artifacts}align-front.png` });
 });
@@ -76,17 +76,20 @@ test("Align front through the object menu moves the plate-2 object across plates
 // The multi-object menu's Center over the same cross-plate selection
 // (Selection.cpp:539-552: the displacement targets the selected — current —
 // plate with no same-plate check): both objects shift by the one shared
-// displacement to plate 1's centre and keep their plates.
+// displacement to plate 1's centre. Object 0 leaves plate 1 and object 1 stays
+// on plate 2 (PartPlate.cpp:7281-7291).
 test("Center through the object menu centers a cross-plate selection on the current plate", async ({ page }) => {
   test.setTimeout(180_000);
   await loadFixture(page);
-  expect(await translations(page)).toEqual([[[80, 50, 6]], [[200, 80, 6]]]);
+  expect(await translations(page)).toEqual([[[80, 50, 6]], [[524, 80, 6]]]);
   expect(await plateMembership(page)).toEqual([[[0, 0]], [[1, 0]]]);
 
   const menu = await selectBothAndOpenMenu(page);
   await menu.getByRole("menuitem", { name: "Center", exact: true }).click();
   await expect(menu).toHaveCount(0);
-  await expect.poll(async () => translations(page), { timeout: 30_000 }).toEqual([[[75.5, 121, 6]], [[195.5, 151, 6]]]);
-  expect(await plateMembership(page)).toEqual([[[0, 0]], [[1, 0]]]);
+  await expect
+    .poll(async () => translations(page), { timeout: 30_000 })
+    .toEqual([[[-86.5, 121, 6]], [[357.5, 151, 6]]]);
+  expect(await plateMembership(page)).toEqual([[], [[1, 0]]]);
   await page.screenshot({ path: `${artifacts}center.png` });
 });

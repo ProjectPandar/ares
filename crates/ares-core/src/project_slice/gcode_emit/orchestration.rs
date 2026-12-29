@@ -139,6 +139,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         &schedule,
         context,
     )?;
+    context.prepend_pending_export_warnings(warnings);
     if let Some(sliced_plate) = sliced_plate {
         sliced_plate.warnings.clone_from(warnings);
     }

@@ -102,9 +102,6 @@ pub(crate) fn append_object_filaments(
         };
         append_positive(output, selector);
     }
-    for &selector in &input.layer_range_extruders {
-        append_positive(output, selector);
-    }
 }
 
 /// `PrintObject::printing_extruders` (`PrintObject.cpp:4586-4602`): B plus the

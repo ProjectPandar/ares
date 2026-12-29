@@ -178,10 +178,9 @@ impl<'a> SlicerContext<'a> {
     }
 
     pub(crate) fn check_export_warnings(
-        &mut self,
-        warnings: &mut Vec<crate::PrintWarning>,
+        &self,
+        warnings: &[crate::PrintWarning],
     ) -> Result<(), SliceError> {
-        self.prepend_pending_export_warnings(warnings);
         if self.cli_warning_strict.is_some_and(|strict| {
             warnings
                 .iter()
@@ -234,10 +233,6 @@ impl<'a> SlicerContext<'a> {
     pub fn with_cli_repetitions(mut self, repetitions: i32) -> Self {
         self.cli_repetitions = repetitions;
         self
-    }
-
-    pub fn cli_repetitions(&self) -> i32 {
-        self.cli_repetitions
     }
 
     /// Replaces model layer events with the supplied events for one zero-based plate.

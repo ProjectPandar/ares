@@ -10,6 +10,9 @@ impl fmt::Display for SliceError {
             Self::InvalidPlateSelection { selection, total } => {
                 write!(f, "invalid plate id {selection}, total {total}")
             }
+            Self::RepetitionsOfAllPlates => {
+                f.write_str("Invalid params: can not set repetitions when slice all.")
+            }
             Self::NozzleManualAdmission => f.write_str("Invalid parameters to the slicer."),
             Self::ColoredObjMissingFilaments => {
                 f.write_str("filament config not loaded when loading colored obj")

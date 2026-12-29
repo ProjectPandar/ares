@@ -30,6 +30,14 @@ impl<'a> ProjectInput<'a> {
         }
     }
 
+    /// Copies need one selected plate (`OrcaSlicer.cpp:4938-4949`).
+    pub(crate) fn admit_repetitions(self, plate: Option<u32>) -> Result<(), crate::SliceError> {
+        if self.repetitions() > 1 && plate.is_none() {
+            return Err(crate::SliceError::RepetitionsOfAllPlates);
+        }
+        Ok(())
+    }
+
     pub(crate) fn has_embedded_3mf(self) -> bool {
         match self {
             Self::Bytes(bytes)

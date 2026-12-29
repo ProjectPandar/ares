@@ -32,10 +32,14 @@ pub(in crate::project::domain) fn compose(
     let ordinary = if sparse {
         ProjectSettingsRaw::default()
     } else {
-        crate::profiles::loaded_filament_ordinary_values(
-            profile.filament_raws,
-            profile.profile_raw,
-        )?
+        // The catalog selection has no command-line files; its composed
+        // profile already holds the filament's own lists.
+        let catalog = ProjectSettingsRaw::default();
+        let base = match profile.load_names {
+            Some(_) => profile.profile_raw,
+            None => &catalog,
+        };
+        crate::profiles::loaded_filament_ordinary_values(profile.filament_raws, base)?
     };
     let missing_filament = profile.load_names.is_some() && profile.filament_raws.is_empty();
     let mut raw = profile.profile_raw.clone();

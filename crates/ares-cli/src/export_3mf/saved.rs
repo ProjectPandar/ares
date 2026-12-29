@@ -134,11 +134,25 @@ pub(super) fn export(
         (source.as_ref(), upward_input()),
         warnings,
     )?;
-    if selection == 0 {
-        repetitions::admit(args, version_report)
-            .map_err(|failure| failure.with_upward_report(std::mem::take(upward_report)))?;
+    // OrcaSlicer.cpp:3005 fills the upward list before `:4938,5291` refuse these two.
+    let upward_machines = || {
+        source
+            .as_ref()
+            .map_or_else(|| Ok(Vec::new()), |source| source.select(upward_input()))
+    };
+    if selection == 0
+        && let Err(failure) = repetitions::admit(args, version_report)
+    {
+        return match upward_machines() {
+            Ok(upward) => Err(failure.with_upward_report(upward)),
+            Err(error) => Ok(Err(error)),
+        };
     }
     if let Err(error) = project.validate_plate_selection(selection) {
+        *upward_report = match upward_machines() {
+            Ok(upward) => upward,
+            Err(error) => return Ok(Err(error)),
+        };
         *downward_report = project.check_downward(selection, &targets);
         if let SliceError::InvalidPlateSelection { selection, total } = &error {
             if repetitions::active(args.repetitions) && *selection > 0 {

@@ -48,13 +48,13 @@ Upstream revision: OrcaSlicer v2.5.0 `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`.
   the final applied vector, matching the upstream apply-after-rebuild order.
   Multiplier handling remains unchanged.
 - `crates/ares-core/src/project_slice/gcode_emit/tool_ordering/filament_group/context.rs::build_filament_group_context`:
-  keep the single preparation-boundary check that each physical head can hold a
-  complete `total * total` table (`matrix_len >= heads * total * total`),
-  returning `SliceError::InvalidInput` with the matrix-size message. This
+  a one-filament project whose matrix has fewer entries than heads gets the
+  matrix-size error, because the export check skips one filament. This
   preserves Native-safe floor-segmented lengths on two-nozzle printers (lengths
   2-4 for one filament) and single-nozzle lengths 1-4, while rejecting the
-  unsafe one-entry matrix on H2D. No defensive guards are added in
-  `wipe_tower/type1`, `type2`, or `dynamic/flush.rs`.
+  unsafe one-entry matrix on H2D. With more filaments `FlushTable` reads the
+  missing entries as zero until the export refuses the matrix
+  (`GCode.cpp:8294-8297`), so the original's earlier refusals keep their order.
 - `crates/ares-core/src/options/config_export/transform.rs::scaled_flush_matrix`:
   unchanged footer scaling retains the upstream one-filament exception. H2D
   emits `0,1` for length 2 and raw `0.5,0.6,0.7` / `0.5,0.6,0.7,0.8` for
