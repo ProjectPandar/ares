@@ -118,3 +118,34 @@ scaled/rotated instance, second instance, selected part, multi-selection and
 open-mesh cases. Mesh health caches the open-edge count in `MeshGeometry`
 (`OnceLock`). A repair with `modifiedObjects` empty leaves plate viewers and
 the sliced state untouched.
+
+## Selection type, mode and count
+
+`Plater::show_object_info` (`Plater.cpp:23757-23852`) does not decide which line
+a selection gets from the item kind it came from. In 2.5.5 the object-list
+selection is first expanded into GLVolumes by
+`ObjectList::update_selections_on_canvas` (`GUI_ObjectList.cpp:5287-5401`):
+a volume row selects that volume at the current instance, an instance row
+selects all volumes of the instance, and an object row selects all volumes of
+all its instances. Volume rows leave the selection mode at `Volume`; an
+object or instance row sets `Instance`. `Selection::update_type`
+(`Selection.cpp:2317-2543`) then fills the content map, derives the selection
+type from the selected volumes' object/volume/instance counts, and overrides
+the mode to `Instance` for whole-object and whole-instance selections.
+`show_object_info` only reads that state: a multi-volume selection that is not
+`SingleFullObject` shows the `parts` or `objects` count using the mode (with
+the `objects` count equal to the distinct selected objects), modifiers and
+other non-model parts are `SingleModifier` and show no line, a whole
+multi-instance object shows no line, and a single model-part volume or whole
+single-instance object shows the part or object line.
+
+The core API therefore takes the list of selected object-list items
+(`object`, optional `instance`, optional `volume`) and derives mode, type and
+counts in `ares-core`, matching `update_selections_on_canvas` and
+`update_type`. The browser notice component only maps its scene ids to object /
+instance / volume indices and passes the list; it keeps no selection rules.
+The source-cut probe builds a GLVolume list from the selector's volume items
+and runs the cut `Selection::update_type` span before the cut
+`show_object_info` span, so the parity cases compare the text the original
+derives for non-model parts, partial and complete instance selections, all
+parts, mixed object/part selections and a real model part.
