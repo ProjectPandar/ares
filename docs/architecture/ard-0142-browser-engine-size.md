@@ -249,6 +249,35 @@ where non-generic factoring would replace typed sorts with type-erased
 comparators and lose both speed and the byte-identical output guarantee, so no
 source rewrite was committed.
 
+## Compressed table originals
+
+The text copies are not kept. Each `.deflate` is a raw-deflate stream
+(`zlib.compressobj(9, zlib.DEFLATED, -15)`) of the original bytes; the source
+path and the SHA-256 of the inflated text are recorded at the `include_bytes!`
+site. To regenerate from the OrcaSlicer 2.5.5 checkout:
+
+```python
+import pathlib, subprocess, zlib
+pairs = [
+    ("OrcaSlicer/resources/filament_mixing/standard_color_recipes.json",
+     "crates/ares-core/src/filament_mixer/data/standard_color_recipes.json.deflate"),
+    ("OrcaSlicer/resources/profiles/BBL/cli_config.json",
+     "crates/ares-core/src/project/domain/profile_input/data/BBL/cli_config.json.deflate"),
+    ("OrcaSlicer/resources/flush/flush_data_standard.txt",
+     "crates/ares-core/src/options/flush_volume/data/flush_data_standard.txt.deflate"),
+    ("OrcaSlicer/resources/flush/flush_data_dual_standard.txt",
+     "crates/ares-core/src/options/flush_volume/data/flush_data_dual_standard.txt.deflate"),
+    ("OrcaSlicer/resources/flush/flush_data_dual_highflow.txt",
+     "crates/ares-core/src/options/flush_volume/data/flush_data_dual_highflow.txt.deflate"),
+]
+for source, target in pairs:
+    compressor = zlib.compressobj(9, zlib.DEFLATED, -15)
+    data = pathlib.Path(source).read_bytes()
+    pathlib.Path(target).write_bytes(compressor.compress(data) + compressor.flush())
+# poly_coefficients.txt.deflate is the same raw deflate of the awk extraction
+# recorded in OrcaSlicer src/libslic3r/FilamentMixerModel.hpp:55-730.
+```
+
 ## Evidence
 
 - Baseline names build: `CARGO_PROFILE_RELEASE_STRIP=none`, link map at
