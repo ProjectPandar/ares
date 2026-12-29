@@ -11,6 +11,11 @@ const ONE_PART_SHELLS: &[u8] =
     include_bytes!("../../../tests/parity/split-painting/one-part-shells-painted.3mf");
 const FLOATING_TWO_PARTS: &[u8] =
     include_bytes!("../../../tests/parity/split-painting/two-parts-floating-painted.3mf");
+const META_PART: &[u8] = include_bytes!("../../../tests/parity/split-painting/meta-part.3mf");
+const META_OBJECTS_NATIVE: &[u8] =
+    include_bytes!("../../../tests/parity/split-painting/meta-part-objects-native.3mf");
+const META_PARTS_NATIVE: &[u8] =
+    include_bytes!("../../../tests/parity/split-painting/meta-part-parts-native.3mf");
 
 type PaintMap = BTreeMap<usize, BTreeMap<String, String>>;
 
@@ -116,6 +121,118 @@ fn multi_part_split_uses_painting_at_split_time_after_cancelled_prompt() {
         .unwrap();
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
     assert_eq!(paint_maps(&saved), before);
+}
+
+#[test]
+fn split_preserves_emboss_shape_and_cut_connector_like_native() {
+    for (objects, expected) in [(true, META_OBJECTS_NATIVE), (false, META_PARTS_NATIVE)] {
+        let mut session = PlaterSession::load(META_PART.to_vec()).unwrap();
+        if objects {
+            session
+                .split_to_objects_with_painting(0, false, true)
+                .unwrap();
+        } else {
+            session.split_to_parts_with_painting(0, 0, true).unwrap();
+        }
+        let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+        assert_eq!(
+            part_parametric(&saved),
+            part_parametric(expected),
+            "objects={objects} parametric tags"
+        );
+        assert_eq!(
+            cut_records(&saved),
+            cut_records(expected),
+            "objects={objects} cut information"
+        );
+    }
+}
+
+fn archive_members(archive: &[u8], suffix: &str) -> Vec<String> {
+    let mut zip = zip::ZipArchive::new(Cursor::new(archive)).unwrap();
+    let mut out = Vec::new();
+    for index in 0..zip.len() {
+        let mut member = zip.by_index(index).unwrap();
+        if !member.name().ends_with(suffix) {
+            continue;
+        }
+        let mut bytes = Vec::new();
+        member.read_to_end(&mut bytes).unwrap();
+        if let Ok(text) = String::from_utf8(bytes) {
+            out.push(text);
+        }
+    }
+    out
+}
+
+fn parse_attrs(text: &str) -> BTreeMap<String, String> {
+    let mut attrs = BTreeMap::new();
+    let mut rest = text;
+    while let Some(eq) = rest.find('=') {
+        let key = rest[..eq].trim();
+        let after = rest[eq + 1..].trim_start();
+        if !after.starts_with('"') {
+            break;
+        }
+        let tail = &after[1..];
+        let Some(end) = tail.find('"') else {
+            break;
+        };
+        attrs.insert(key.to_owned(), tail[..end].to_owned());
+        rest = &tail[end + 1..];
+    }
+    attrs
+}
+
+fn part_parametric(archive: &[u8]) -> Vec<Vec<(String, BTreeMap<String, String>)>> {
+    let mut parts = Vec::new();
+    for xml in archive_members(archive, "model_settings.config") {
+        for object in xml.split("<object ").skip(1) {
+            let Some(end) = object.find("</object>") else {
+                continue;
+            };
+            for part in object[..end].split("<part ").skip(1) {
+                let Some(part_end) = part.find("</part>") else {
+                    continue;
+                };
+                let body = &part[..part_end];
+                let mut tags = Vec::new();
+                for name in ["slic3rpe:shape", "slic3rpe:text"] {
+                    let needle = format!("<{name} ");
+                    let mut rest = body;
+                    while let Some(start) = rest.find(&needle) {
+                        let tail = &rest[start + needle.len()..];
+                        let Some(close) = tail.find("/>") else {
+                            break;
+                        };
+                        tags.push((name.to_owned(), parse_attrs(&tail[..close])));
+                        rest = &tail[close + 2..];
+                    }
+                }
+                parts.push(tags);
+            }
+        }
+    }
+    parts
+}
+
+fn cut_records(archive: &[u8]) -> Vec<(String, BTreeMap<String, String>)> {
+    let mut records = Vec::new();
+    for xml in archive_members(archive, "cut_information.xml") {
+        for name in ["cut_id", "connector"] {
+            let needle = format!("<{name} ");
+            let mut rest = xml.as_str();
+            while let Some(start) = rest.find(&needle) {
+                let tail = &rest[start + needle.len()..];
+                let Some(close) = tail.find("/>") else {
+                    break;
+                };
+                records.push((name.to_owned(), parse_attrs(&tail[..close])));
+                rest = &tail[close + 2..];
+            }
+        }
+    }
+    records
 }
 
 fn paint_maps(archive: &[u8]) -> Vec<PaintMap> {
