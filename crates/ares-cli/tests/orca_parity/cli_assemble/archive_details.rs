@@ -119,3 +119,29 @@ fn saved_backslash_preview_members_are_not_exported_like_native() {
             .all(|(name, _)| !name.contains('\\'))
     );
 }
+
+#[test]
+fn saved_directory_custom_gcode_entry_is_ignored_like_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let fixture = fs::read(parity_fixture("plate-custom-gcodes/legacy.3mf")).unwrap();
+    let target = b"Metadata/custom_gcode_per_layer.xml";
+    let mut mutated = fixture.clone();
+    let mut at = 0;
+    while let Some(offset) = mutated[at..].windows(4).position(|w| w == b"PK\x01\x02") {
+        let pos = at + offset;
+        let name_len = usize::from(u16::from_le_bytes([mutated[pos + 28], mutated[pos + 29]]));
+        if &mutated[pos + 46..pos + 46 + name_len] == target {
+            mutated[pos + 38] |= 0x10;
+            break;
+        }
+        at = pos + 4;
+    }
+    compare_export_3mf(
+        &runner,
+        "directory-custom-gcode",
+        &mutated,
+        &["--export-3mf", "o.3mf", "in/p.3mf"],
+    );
+}
