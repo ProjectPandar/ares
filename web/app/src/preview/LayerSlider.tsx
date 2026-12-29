@@ -305,6 +305,7 @@ export function LayerSlider({
       )}
       {dialog && (
         <LayerTickDialogs
+          key={dialog.kind}
           zs={zs}
           dialog={dialog}
           onCustom={(text) => void addCustomGcode(zs, dialogLayer, text)}
