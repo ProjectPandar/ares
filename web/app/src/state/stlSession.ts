@@ -70,6 +70,20 @@ export function stlSessionOpened(): Promise<unknown> {
   return stlSessionOpening;
 }
 
+/** Remembers a plater session created while a model file was imported with presets. */
+export function rememberOpenedModelSession(
+  file: ModelFile,
+  selection: PresetSelection,
+  sources: CatalogSources,
+  plater: PlaterSession,
+  placed: Scene,
+) {
+  openedSession = { plater, file, selection, sources, placed };
+  inFlight = null;
+  stlSessionOpening = Promise.resolve();
+  useApp.setState({ openingStlSession: false });
+}
+
 async function openSession(
   file: ModelFile,
   scene: Scene,
@@ -81,7 +95,9 @@ async function openSession(
   const catalog = await presetCatalog();
   const plater =
     file.kind === "stl-batch"
-      ? await slicer.createPlaterSessionFromStlFilesWithProfiles(file.files, file.choices, catalog, profiles, options)
+      ? await (file.files.every(({ name }) => /\.stl$/i.test(name))
+          ? slicer.createPlaterSessionFromStlFilesWithProfiles(file.files, file.choices, catalog, profiles, options)
+          : slicer.createPlaterSessionFromModelFilesWithProfiles(file.files, file.choices, catalog, profiles, options))
       : file.kind === "step"
         ? await slicer.createPlaterSessionFromStepWithProfiles(
             file.bytes,
@@ -91,7 +107,16 @@ async function openSession(
             profiles,
             options,
           )
-        : await slicer.createPlaterSessionWithProfiles(file.bytes, file.name, catalog, profiles, options);
+        : file.kind === "model"
+          ? await slicer.createPlaterSessionFromModelFileWithProfiles(
+              file.bytes,
+              file.name,
+              file.decisions,
+              catalog,
+              profiles,
+              options,
+            )
+          : await slicer.createPlaterSessionWithProfiles(file.bytes, file.name, catalog, profiles, options);
   let placed: Scene;
   try {
     await plater.setInstalledVendors(catalog);

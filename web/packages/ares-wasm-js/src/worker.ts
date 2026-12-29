@@ -2,6 +2,7 @@
 import init, {
   GCodePlugin,
   PlaterClipboard,
+  type ModelFileHandle,
   type PlaterSession,
   type PresetCatalog,
   cadTriangleCount,
@@ -16,6 +17,7 @@ import init, {
   placementScene,
   printConfigDef,
   processExtruderSwitch,
+  readModelFile,
   profileSettings,
   recalculateFlushingVolumes,
   resolveDefaultBedType,
@@ -56,7 +58,15 @@ declare const self: DedicatedWorkerGlobalScope;
 
 const catalogs = new Map<number, PresetCatalog>();
 const sessions = new Map<number, PlaterSession>();
+const modelFiles = new Map<number, ModelFileHandle>();
 const session = (id: number) => sessionFor(id, sessions);
+
+function takeModelFile(handleId: number): ModelFileHandle {
+  const modelHandle = modelFiles.get(handleId);
+  if (!modelHandle) throw new Error(`model file handle ${handleId} is not open`);
+  modelFiles.delete(handleId);
+  return modelHandle;
+}
 let clipboard: PlaterClipboard | undefined;
 const platerClipboard = () => (clipboard ??= new PlaterClipboard());
 let jsRunnerUrl: string | undefined;
@@ -86,7 +96,54 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "cadTriangleCount":
       return [cadTriangleCount(request.input, request.linearDeflection, request.angleDeflection), []];
     case "loadScene":
-      return sceneResult(loadScene(request.input));
+      return sceneResult(loadScene(request.input, request.filename ?? "model"));
+    case "modelFileRead": {
+      const modelHandle = readModelFile(request.input, request.filename);
+      try {
+        const info = JSON.parse(modelHandle.info());
+        modelFiles.set(request.handleId, modelHandle);
+        return [info, []];
+      } catch (error) {
+        modelHandle.free();
+        throw error;
+      }
+    }
+    case "modelFileFinish": {
+      const modelHandle = takeModelFile(request.handleId);
+      try {
+        return sceneResult(
+          modelHandle.finish(request.decisions, request.preferredOrientation, request.bedX, request.bedY),
+        );
+      } finally {
+        modelHandle.free();
+      }
+    }
+    case "modelFileFinishWithProfiles": {
+      const modelHandle = takeModelFile(request.handleId);
+      try {
+        const created = modelHandle.finishWithProfiles(
+          request.decisions,
+          catalogHandleFor(request.catalog, catalogs),
+          request.selection,
+          request.options,
+        );
+        try {
+          sessions.set(request.sessionId, created);
+          const result = sceneResult(created.scene());
+          return [{ scene: result[0], sessionId: request.sessionId }, result[1]];
+        } catch (error) {
+          sessions.delete(request.sessionId);
+          created.free();
+          throw error;
+        }
+      } finally {
+        modelHandle.free();
+      }
+    }
+    case "modelFileDiscard":
+      modelFiles.get(request.handleId)?.free();
+      modelFiles.delete(request.handleId);
+      return [undefined, []];
     case "placementScene": {
       const { input, filename, catalog, selection, options } = request;
       return sceneResult(placementScene(input, filename, catalogHandleFor(catalog, catalogs), selection, options));
@@ -192,6 +249,9 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [currentProfiles(request, sessions), []];
     case "platerCreate":
     case "platerCreateWithProfiles":
+    case "platerCreateFromModelFileWithProfiles":
+    case "platerCreateFromModelFiles":
+    case "platerCreateFromModelFilesWithProfiles":
     case "platerCreateFromStlFiles":
     case "platerCreateFromStlFilesWithProfiles":
     case "platerCreateFromStep":

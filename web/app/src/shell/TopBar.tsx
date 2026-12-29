@@ -12,6 +12,7 @@ import {
 import { importPresetFiles, presetSliceBlocker } from "../state/presets";
 import { sliceReadyForPrint } from "../state/sliceCheck";
 import { useApp } from "../state/store";
+import { MODEL_FILE_ACCEPT } from "../state/modelFiles";
 import { CloudMenu } from "./CloudMenu";
 import { EditMenu } from "./EditMenu";
 import { FileMenu } from "./FileMenu";
@@ -47,7 +48,7 @@ export function TitleBar({
         <input
           ref={input}
           type="file"
-          accept=".3mf,.stl,.step,.stp,.scad,.zip"
+          accept={MODEL_FILE_ACCEPT}
           multiple
           hidden
           data-testid="import-input"

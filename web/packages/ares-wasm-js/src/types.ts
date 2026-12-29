@@ -14,6 +14,30 @@ export interface StlImportOptions {
   autoDrop: boolean;
 }
 
+/** The named model-file formats `Model::read_from_file` loads. */
+export type ModelFileFormat = "stl" | "oltp" | "obj" | "amf" | "drc";
+
+/** The scaling answer to the "Object too small" question. */
+export type ModelUnitScale = "meters" | "inches";
+
+/** Typed facts `readModelFile` reports; the app formats the window strings. */
+export interface ModelFileInfo {
+  format: ModelFileFormat;
+  objectNames: string[];
+  useInches: boolean;
+  zeroVolumeRemoved: number;
+  unitHint: ModelUnitScale | null;
+  multipart: boolean;
+  colorsDropped: boolean;
+  mustNotCenter: boolean;
+}
+
+/** Answers to the model-file questions (`Plater.cpp:9908-9964`). */
+export interface ModelFileDecisions {
+  unitScale?: ModelUnitScale | null;
+  mergeMultipart?: boolean;
+}
+
 /** STEP tessellation and compound-splitting options (`OrcaSlicer/src/libslic3r/Format/STEP.hpp:57-61`). */
 export interface CadImportOptions {
   /** Maximum chordal deflection in mm (`0.001`..`0.1`, default `0.003`). */
@@ -224,7 +248,7 @@ export interface ProjectSettings {
 }
 
 export interface Scene {
-  format: "3mf" | "stl" | "step";
+  format: "3mf" | "stl" | "step" | "obj" | "amf" | "drc";
   objects: SceneObject[];
   plates: ScenePlate[];
   /** A plater session's tower positions (`PlaterLayout.wipeTower`) once an edit returned them. */

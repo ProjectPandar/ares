@@ -75,6 +75,11 @@ pub(crate) fn finish(
         project.objects[object_index].import_instances[instance_index] = instance;
     }
     normalize_identity(&mut project.objects, &mut project.models);
+    for object in &mut project.objects {
+        for volume in &mut object.volumes {
+            volume.reset_live_mesh_preparation();
+        }
+    }
     detach_all_meshes(&mut project);
     let instances = project
         .objects

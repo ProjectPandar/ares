@@ -34,7 +34,27 @@ impl PlaterSession {
             orientation,
             bed,
         )?;
-        Ok(Self::with_project(input.to_vec(), project))
+        Ok(Self::with_stl_model(project))
+    }
+
+    /// Browser model-file profile path: use the already parsed model and the
+    /// question answers without reading the bytes again.
+    pub fn load_loaded_model_with_profiles<'a>(
+        loaded: &crate::LoadedModelFile,
+        request: impl ProfileRequest<'a>,
+    ) -> Result<Self, SliceError> {
+        let project = crate::profiles::profile_placed_loaded_project(loaded, request)?;
+        Ok(Self::with_stl_model(project))
+    }
+
+    /// Browser model-file profile path from bytes (a later preset change).
+    pub fn load_model_file_with_profiles<'a>(
+        input: &[u8],
+        filename: &str,
+        request: impl ProfileRequest<'a>,
+    ) -> Result<Self, SliceError> {
+        let loaded = crate::read_model_file(filename, input)?;
+        Self::load_loaded_model_with_profiles(&loaded, request)
     }
 
     pub fn load_step(

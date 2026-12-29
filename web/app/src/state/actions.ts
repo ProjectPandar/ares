@@ -2,6 +2,8 @@ import { SliceFailureError } from "@ares-slicer/wasm";
 import type { OptionValue, PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/wasm";
 import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
+import { importModelFile } from "./modelImport";
+import { isNamedModelFile, isStepFile, isThreeMfFile } from "./modelFiles";
 import { saveConfig } from "./persistence";
 import { presetCatalog } from "./presetCatalog";
 import {
@@ -70,15 +72,17 @@ let stlImports = 0;
 
 function dispatchModelFiles(files: File[]) {
   if (files.length === 1) {
-    if (/\.(step|stp)$/i.test(files[0].name)) {
+    const file = files[0];
+    if (isStepFile(file.name)) {
       useApp.setState({ loadingFile: false });
-      void openStepImport(files[0]);
-    } else if (/\.3mf$/i.test(files[0].name) && useApp.getState().scene?.objects.length)
-      useApp.setState({ loadingFile: false, pendingImportFile: files[0] });
-    else void importFile(files[0]);
-  } else if (files.every((file) => /\.stl$/i.test(file.name)))
+      void openStepImport(file);
+    } else if (isThreeMfFile(file.name) && useApp.getState().scene?.objects.length)
+      useApp.setState({ loadingFile: false, pendingImportFile: file });
+    else if (isThreeMfFile(file.name) || isNamedModelFile(file.name)) void importFile(file);
+    else void importModelFile(file);
+  } else if (files.every((file) => isNamedModelFile(file.name)))
     useApp.setState({ loadingFile: false, stlImport: { id: ++stlImports, files }, loadError: undefined });
-  else useApp.setState({ loadingFile: false, loadError: "multiple inputs must all be STL files" });
+  else useApp.setState({ loadingFile: false, loadError: "multiple inputs must all be model files" });
 }
 
 /** Shared picker/drop entry (`Plater::add_model`, Plater.cpp:16670–16692), with lazy OpenSCAD transpile. */
@@ -95,8 +99,8 @@ export const importFiles = (files: File[]) =>
   importPathFiles(files.map((file) => ({ path: file.webkitRelativePath || file.name, file })));
 
 export async function importFile(file: File, strategy = 30) {
-  if (!/\.(3mf|stl|step|stp)$/i.test(file.name)) {
-    useApp.setState({ loadError: `${file.name} is not a 3MF, STL, or STEP file` });
+  if (!isThreeMfFile(file.name)) {
+    await importModelFile(file);
     return;
   }
   const isCurrent = beginSessionImport();
@@ -317,7 +321,7 @@ async function slicePlates(indices: number[]) {
       let result: SliceResult;
       if (presetSelection) {
         result = await sliceWithPresets(file, scene, presetSelection, processDraft, plate, onStatus);
-      } else if (file.kind === "stl-batch" || file.kind === "step") {
+      } else if (file.kind === "stl-batch" || file.kind === "step" || file.kind === "model") {
         result = await plater!.slice(plate, await overrideTokens(overrides), onStatus);
       } else if (plater) {
         const tokens = await overrideTokens(overrides);
