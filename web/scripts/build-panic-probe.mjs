@@ -18,7 +18,7 @@ const run = (command, args, env = process.env) =>
 
 run(
   "cargo",
-  ["build", "-p", "ares-wasm", "--target", "wasm32-unknown-unknown", "--release", "--features", "panic-probe"],
+  ["build", "-p", "ares-wasm", "--target", "wasm32-unknown-unknown", "--profile", "wasm-release", "--features", "panic-probe"],
   wasmEnv,
 );
 run("wasm-bindgen", [

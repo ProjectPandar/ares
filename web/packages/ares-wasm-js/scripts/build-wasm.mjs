@@ -14,7 +14,7 @@ const run = (command, args, env = process.env) =>
   execFileSync(command, args, { cwd: repositoryRoot, stdio: "inherit", env });
 
 run("bash", ["scripts/gen-fixtures"]);
-run("cargo", ["build", "-p", "ares-wasm", "--target", "wasm32-unknown-unknown", "--release"], wasmEnv);
+run("cargo", ["build", "-p", "ares-wasm", "--target", "wasm32-unknown-unknown", "--profile", "wasm-release"], wasmEnv);
 run("wasm-bindgen", [
   "--target",
   "web",
