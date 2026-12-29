@@ -24,8 +24,9 @@ fn spiral_layer_ranges_r1_active_multi_matches_native_api_cli() {
         "R1",
         include_bytes!("../../../../../tests/parity/spiral-layer-ranges/active.3mf"),
         "00cf2cd954a57cc4be34bb5eeca90b41fbe92cf017e75fcf51f3f29d0d116133",
-        50,
-        102,
+        // v2.5.5 PrintObjectSlice.cpp:194-222 / PrintApply.cpp:958-1027 schedule.
+        51,
+        10,
     );
 }
 
