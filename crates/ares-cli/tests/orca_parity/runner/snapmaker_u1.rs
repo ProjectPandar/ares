@@ -65,7 +65,8 @@ pub(super) fn configure(project: &[u8], slots: &[u32]) -> Vec<u8> {
     rewrite_archive(project, |name, text| match name {
         "Metadata/project_settings.config" => {
             let mut settings: Value = serde_json::from_str(text).unwrap();
-            assert_eq!(settings["curr_bed_type"], "Cool Plate");
+            // 2.5.5 Snapmaker profile fdm_U1.json:249 sets default_bed_type Textured PEI Plate.
+            assert_eq!(settings["curr_bed_type"], "Textured PEI Plate");
             settings["curr_bed_type"] = json!("High Temp Plate");
             if let Some(&last) = slots.last() {
                 settings["filament_map_mode"] = json!("Manual");

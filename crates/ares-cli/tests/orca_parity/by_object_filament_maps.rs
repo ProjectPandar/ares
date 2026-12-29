@@ -33,13 +33,17 @@ fn by_object_export_slice_info_uses_published_grouping_result() {
             "nozzle-id-diameters/scalars/h2c-inventory-contexts.3mf",
         ),
         ("manual-carryover", H2C_NOZZLE_CARRYOVER),
-        (
-            "manual-hybrid",
-            "filament-group-flush-mechanisms/h2c_manual_multi_nozzle_hybrid.3mf",
-        ),
     ] {
         compare_slice_info(&runner, label, fixture, &manual_by_layer);
         compare_slice_info(&runner, label, fixture, &manual_by_object);
+    }
+    for options in [&manual_by_layer, &manual_by_object] {
+        compare_slice_info_group_error(
+            &runner,
+            "manual-hybrid",
+            "filament-group-flush-mechanisms/h2c_manual_multi_nozzle_hybrid.3mf",
+            options,
+        );
     }
     compare_slice_info(
         &runner,
@@ -121,6 +125,53 @@ fn compare_slice_info(runner: &OrcaRunner, label: &str, fixture: &str, options: 
     let native_xml = read_member(&native.join("out/e.3mf"), "Metadata/slice_info.config");
     let ares_xml = read_member(&ares.join("out/e.3mf"), "Metadata/slice_info.config");
     assert_eq!(ares_xml, native_xml, "{label}: Metadata/slice_info.config");
+}
+
+fn compare_slice_info_group_error(
+    runner: &OrcaRunner,
+    label: &str,
+    fixture: &str,
+    options: &[&str],
+) {
+    // 2.5.5 ToolOrdering.cpp:1949 rejects this manual hybrid grouping with 156.
+    let root = tempfile::Builder::new()
+        .prefix(&format!("by-object-slice-info-{label}-group-error-"))
+        .tempdir_in(crate::artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let input = repo_root().join("tests/parity").join(fixture);
+    let input = input.to_str().unwrap();
+    let args = [
+        "--slice",
+        "0",
+        "--outputdir",
+        "out",
+        "--export-3mf",
+        "e.3mf",
+    ]
+    .into_iter()
+    .chain(options.iter().copied())
+    .chain(std::iter::once(input))
+    .collect::<Vec<_>>();
+    for (side, bin) in [
+        ("native", runner.bin().as_path()),
+        ("ares", std::path::Path::new(env!("CARGO_BIN_EXE_ares"))),
+    ] {
+        let cwd = root.join(side).join("cwd");
+        std::fs::create_dir_all(&cwd).unwrap();
+        assert_eq!(
+            invoke_cli(bin, &cwd, &args),
+            Some(156),
+            "{label} {side} {cwd:?}"
+        );
+    }
+    for channel in ["stdout.log", "stderr.log"] {
+        assert_eq!(
+            std::fs::read(root.join("ares").join(channel)).unwrap(),
+            std::fs::read(root.join("native").join(channel)).unwrap(),
+            "{label} {channel}: {root:?}"
+        );
+    }
 }
 
 fn read_member(archive: &std::path::Path, member: &str) -> String {

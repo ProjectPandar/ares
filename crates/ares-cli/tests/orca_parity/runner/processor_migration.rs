@@ -240,7 +240,7 @@ fn generator_only_requires_exact_final_release_for_each_producer() {
         let version = if brand == "Ares" {
             env!("CARGO_PKG_VERSION")
         } else {
-            "2.5.0"
+            "2.5.5"
         };
         for invalid in [
             valid.replace(version, &format!("{version}-beta")),

@@ -213,7 +213,7 @@ fn compare_sliced(fields: Fields<'_>, saved_x: f64, expected_graph: ResourceGrap
     let native_motion = motion_commands(&native);
     assert_eq!(
         native_motion.len(),
-        1750,
+        1786,
         "Native ordered motion in {work:?}"
     );
 

@@ -1,7 +1,7 @@
 #![cfg(target_os = "linux")]
 
-//! Two loaded filaments with one `filament_is_support` value end with 251 while the settings are
-//! composed (`OrcaSlicer.cpp:3929-3933`), before an empty plate is found.
+//! Two loaded filaments with one `filament_is_support` value: 2.5.5 pads the support vector
+//! (`OrcaSlicer.cpp:3984-3987`), so the empty plate rejection 206 is reported.
 
 use super::{
     OrcaRunner,
@@ -34,8 +34,8 @@ fn compare(name: &str, filaments: usize, status: i32) {
 }
 
 #[test]
-fn support_count_is_checked_before_the_empty_plate() {
-    compare("support-count-two-", 2, 251);
+fn support_count_is_padded_before_the_empty_plate() {
+    compare("support-count-two-", 2, 206);
 }
 
 #[test]
