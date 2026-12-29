@@ -359,7 +359,7 @@ impl PlaterSession {
         Ok(changed)
     }
 
-    fn finish_object_edit(&mut self, object: usize) {
+    pub(super) fn finish_object_edit(&mut self, object: usize) {
         let id = self.project.objects()[object].id();
         if !self.split_objects.contains(&id) {
             self.split_objects.push(id);

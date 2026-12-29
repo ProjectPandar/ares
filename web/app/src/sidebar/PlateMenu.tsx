@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { deletePlateObjects } from "../state/plates";
 import { useApp } from "../state/store";
+import { AddModelsItem } from "./AddModelsItem";
 import { AddPrimitiveMenu } from "./AddPrimitiveMenu";
 
 /**
@@ -41,6 +42,7 @@ export function PlateMenu({
       style={{ left: position[0], top: position[1] }}
     >
       <AddPrimitiveMenu disabled={slicing} onClose={onClose} />
+      <AddModelsItem disabled={slicing} onClose={onClose} />
       <button
         type="button"
         role="menuitem"

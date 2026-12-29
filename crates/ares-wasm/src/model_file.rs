@@ -12,7 +12,7 @@ use crate::scene;
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct DecisionsJson {
+pub(crate) struct DecisionsJson {
     #[serde(default)]
     unit_scale: Option<String>,
     #[serde(default)]
@@ -20,7 +20,7 @@ struct DecisionsJson {
 }
 
 impl DecisionsJson {
-    fn parse(json: &str) -> Result<ModelFileDecisions, JsValue> {
+    pub(crate) fn parse(json: &str) -> Result<ModelFileDecisions, JsValue> {
         let parsed: Self = serde_json::from_str(json).map_err(|error| {
             JsValue::from_str(&format!("invalid model file decisions: {error}"))
         })?;
@@ -49,6 +49,14 @@ pub(crate) fn parse_decisions_json(json: &str) -> Result<ModelFileDecisions, JsV
 pub struct ModelFileHandle {
     loaded: Option<LoadedModelFile>,
     filename: String,
+}
+
+impl ModelFileHandle {
+    pub(crate) fn take_loaded(&mut self) -> Result<LoadedModelFile, JsValue> {
+        self.loaded
+            .take()
+            .ok_or_else(|| crate::plater::js_error("model file handle already finished"))
+    }
 }
 
 #[wasm_bindgen(js_name = readModelFile)]
@@ -128,5 +136,41 @@ impl ModelFileHandle {
         let session = ares_core::PlaterSession::load_loaded_model_with_profiles(&loaded, request)
             .map_err(crate::plater::js_error)?;
         Ok(crate::PlaterSession::from_core(session, filename))
+    }
+}
+
+/// Parsed model files collected for one Add Models action.
+#[wasm_bindgen]
+pub struct ModelFileBatch {
+    files: Vec<(LoadedModelFile, ModelFileDecisions)>,
+}
+
+#[wasm_bindgen]
+impl ModelFileBatch {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self { files: Vec::new() }
+    }
+
+    pub fn push(
+        &mut self,
+        handle: &mut ModelFileHandle,
+        decisions_json: String,
+    ) -> Result<(), JsValue> {
+        let decisions = DecisionsJson::parse(&decisions_json)?;
+        self.files.push((handle.take_loaded()?, decisions));
+        Ok(())
+    }
+}
+
+impl Default for ModelFileBatch {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ModelFileBatch {
+    pub(crate) fn take_files(&mut self) -> Vec<(LoadedModelFile, ModelFileDecisions)> {
+        std::mem::take(&mut self.files)
     }
 }

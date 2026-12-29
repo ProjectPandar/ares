@@ -31,6 +31,7 @@ import init, {
 import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
 import { freeSnapshots, handlePlaterEdit, handlePlaterMisc, sessionFor } from "./platerEdit.js";
+import { handleModelFile } from "./modelFileWorker.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
@@ -53,9 +54,7 @@ import {
   replaceViewer,
   stlResult,
 } from "./workerViewer.js";
-
 declare const self: DedicatedWorkerGlobalScope;
-
 const catalogs = new Map<number, PresetCatalog>();
 const sessions = new Map<number, PlaterSession>();
 const modelFiles = new Map<number, ModelFileHandle>();
@@ -70,13 +69,11 @@ function takeModelFile(handleId: number): ModelFileHandle {
 let clipboard: PlaterClipboard | undefined;
 const platerClipboard = () => (clipboard ??= new PlaterClipboard());
 let jsRunnerUrl: string | undefined;
-
 /** Posts each slicing status of request `id` to the client before the request's response. */
 function reportStatus(id: number) {
   return (percent: number, text: string) =>
     self.postMessage({ id, status: { percent, text } } satisfies WorkerResponse);
 }
-
 async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]> {
   switch (request.kind) {
     case "init":
@@ -268,6 +265,9 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [JSON.parse(session(request.sessionId).plateTicks(request.plate)), []];
     case "platerEdit":
       return handlePlaterEdit(request, sessions, platerClipboard);
+    case "platerAddModelFile":
+    case "platerLoadPartFile":
+      return handleModelFile(request, sessions, modelFiles);
     case "platerPrimitiveSizeFields":
     case "platerSetPartType":
     case "platerTakeSnapshot":
