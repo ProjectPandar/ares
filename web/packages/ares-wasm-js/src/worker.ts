@@ -11,6 +11,7 @@ import init, {
   filamentTypeDisplay,
   guideModels,
   loadScene,
+  optionScopes,
   orcaSlicerVersion,
   parseLayerRangeBound,
   parsePresetBundle,
@@ -74,6 +75,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       const definition: PrintConfigDef = JSON.parse(new TextDecoder().decode(printConfigDef()));
       return [definition, []];
     }
+    case "optionScopes":
+      return [JSON.parse(optionScopes()), []];
     case "resolveDefaultBedType":
       return [resolveDefaultBedType(request.hint, request.modelId), []];
     case "filamentTypeDisplay":

@@ -39,11 +39,15 @@ const configDefs = slicer.printConfigDef().then(({ options }) => {
   useApp.setState({ configDefs: defs });
   return defs;
 });
+const optionScopes = slicer.optionScopes().then((scopes) => {
+  useApp.setState({ optionScopes: scopes });
+  return scopes;
+});
 // GUI_App::on_init_inner shows the main frame only after load_presets selected the stored presets
 // (GUI_App.cpp:3713): the app reads ready, which opens files to the user, after the startup selection.
 // presets.ts evaluates after this module (it imports printer.ts, which imports this one), so the
 // restore promise is read once the definitions arrive.
-configDefs
+Promise.all([configDefs, optionScopes])
   .then(() => sessionRestored)
   .then(
     () => {

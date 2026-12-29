@@ -17,16 +17,13 @@ import type {
   InstanceKey,
   ScaleEdit,
 } from "./types.js";
-
 import type { CatalogAmsRequest, FilamentSlotState } from "./amsSync.js";
 import type { ExtruderSwitchRequest } from "./extruderSwitch.js";
 import type { NozzleCountRequest } from "./nozzleCount.js";
 import type { PlaterProjectOptionRequest } from "./purgeMode.js";
 import type { PlaterAlignEdit } from "./alignProtocol.js";
 import type { LayerRangesEdit } from "./layerRangesProtocol.js";
-
 type Vec3 = [number, number, number];
-
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
 export type { PlaterAlignEdit } from "./alignProtocol.js";
@@ -50,6 +47,8 @@ export type PlaterEdit =
   | { op: "setObjectSupport"; object: number; enabled: boolean | undefined }
   | { op: "setObjectOption"; object: number; key: string; value: string | undefined }
   | { op: "resetObjectOptions"; object: number }
+  | { op: "setVolumeOption"; object: number; volume: number; key: string; value: string | undefined }
+  | { op: "resetVolumeOptions"; object: number; volume: number }
   | LayerRangesEdit
   | { op: "setFilamentCell"; target: FilamentTarget; slot: number; count: number }
   | { op: "remapFilaments"; object: number; targets: readonly number[] }
@@ -85,6 +84,7 @@ export type PlaterEdit =
 export type WorkerRequest =
   | { id: number; kind: "init"; wasmUrl: string; jsRunnerUrl?: string }
   | { id: number; kind: "printConfigDef" }
+  | { id: number; kind: "optionScopes" }
   | { id: number; kind: "resolveDefaultBedType"; hint: string; modelId: string }
   | { id: number; kind: "orcaSlicerVersion" }
   | { id: number; kind: "parseLayerRangeBound"; text: string }

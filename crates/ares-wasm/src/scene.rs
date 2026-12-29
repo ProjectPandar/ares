@@ -9,7 +9,6 @@ use ares_core::{
 };
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
-
 #[derive(Serialize)]
 struct SceneMetadata<'a> {
     format: &'static str,
@@ -64,6 +63,7 @@ struct SceneVolume<'a> {
     index_count: usize,
     /// `ModelVolume::is_splittable` (Model.cpp:2703-2710).
     splittable: bool,
+    options: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Serialize)]
@@ -249,6 +249,7 @@ fn pack_project_scene(
                             index_offset,
                             index_count: mesh.triangles().len() * 3,
                             splittable: volume.is_splittable(),
+                            options: project.volume_options_for_id(index, volume.id()),
                         }
                     })
                     .collect();
@@ -358,6 +359,7 @@ fn model_scene(model: &Model) -> SceneData {
                 index_offset: 0,
                 index_count: vertex_count,
                 splittable: model.is_splittable(),
+                options: BTreeMap::new(),
             }],
             instances: vec![SceneInstance {
                 id: [1, 0, 0],

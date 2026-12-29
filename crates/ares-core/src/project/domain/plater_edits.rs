@@ -120,6 +120,27 @@ impl Project {
                     .expect("the object tab validated the edit");
             }
         }
+        for ((object_id, volume_id), changes) in &edits.volume_config {
+            let Some(object) = self
+                .objects
+                .iter_mut()
+                .find(|object| object.id() == *object_id)
+            else {
+                continue;
+            };
+            let Some(volume) = object
+                .volumes
+                .iter_mut()
+                .find(|volume| volume.id() == *volume_id)
+            else {
+                continue;
+            };
+            for (key, value) in changes {
+                volume
+                    .set_option(key, value.as_deref())
+                    .expect("the part tab validated the edit");
+            }
+        }
         for &change in &edits.slot_remaps {
             self.remap_slot_references(change);
         }

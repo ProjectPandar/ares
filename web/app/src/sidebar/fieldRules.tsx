@@ -166,6 +166,7 @@ export function useFieldRules(
   values: OptionMap | null,
   overrides: Record<string, OptionValue> | undefined,
   variantSlot?: number,
+  writer?: RuleChangeWriter,
 ): FieldRulesState {
   const selection = useApp((state) => state.presetSelection);
   const scene = useApp((state) => state.scene);
@@ -182,6 +183,10 @@ export function useFieldRules(
   const requestId = useRef(0);
   const skipNext = useRef(false);
   const state = useRef<RuleState>({ ...DEFAULT_RULE_STATE });
+  const writerRef = useRef(writer);
+  useEffect(() => {
+    writerRef.current = writer;
+  }, [writer]);
 
   useEffect(() => {
     if (!effective || configDefs.size === 0) return;
@@ -229,7 +234,7 @@ export function useFieldRules(
         sharedMixedSublayerWarned = outcome.state.mixedSublayerWarned;
         if (outcome.changes.length > 0) {
           skipNext.current = true;
-          await applyRuleChanges(outcome.changes, values ?? {});
+          await applyRuleChanges(outcome.changes, values ?? {}, writerRef.current);
         }
         if (!stale && id === requestId.current) setFields(outcome.fields);
       };

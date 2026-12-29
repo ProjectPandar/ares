@@ -21,6 +21,16 @@ export class PlaterObjectConfigMethods extends PlaterSpiralVaseMethods {
     return this.edit({ op: "setObjectSupport", object, enabled });
   }
 
+  /** Sets a part tab key on the volume at `volume` of the object at `object`, or erases it. */
+  setVolumeOption(object: number, volume: number, key: string, value: string | undefined): Promise<PlaterLayout> {
+    return this.edit({ op: "setVolumeOption", object, volume, key, value });
+  }
+
+  /** Erases every part tab key of the volume (`TabPrintModel::reset_model_config`). */
+  resetVolumeOptions(object: number, volume: number): Promise<PlaterLayout> {
+    return this.edit({ op: "resetVolumeOptions", object, volume });
+  }
+
   /** `ObjectList::layers_editing`: adds the first `{0, 2}` range when there is none. */
   layersEditing(object: number): Promise<PlaterLayout> {
     return this.edit({ op: "layersEditing", object });

@@ -46,6 +46,7 @@ pub(crate) use filament::{FilamentEdits, PaintEdits};
 mod layer_height;
 mod layer_ranges;
 mod paint;
+mod volume_config;
 pub use layer_height::LayerHeightProfileEdit;
 pub use paint::{PaintTool, PaintedFacets};
 mod lay_on_face;

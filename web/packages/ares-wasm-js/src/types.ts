@@ -69,6 +69,8 @@ export interface SceneVolume {
   splittable: boolean;
   /** The Color Painting's timestamp: 0 unpainted as loaded, and a new value each time the painting changes. */
   paintTimestamp: number;
+  /** The part tab's keys the volume holds, Orca-serialized (`ModelVolume::config`). */
+  options?: Record<string, string>;
 }
 
 export interface SceneInstance {
@@ -131,7 +133,7 @@ export interface PlaterLayout {
     SceneObject,
     "id" | "filament" | "instances" | "enableSupport" | "usedFilaments" | "mmPainted" | "options" | "layerConfigRanges"
   > & {
-    volumes: Pick<SceneVolume, "id" | "filament" | "effectiveFilament" | "paintTimestamp">[];
+    volumes: Pick<SceneVolume, "id" | "filament" | "effectiveFilament" | "paintTimestamp" | "options">[];
   })[];
   plates: ScenePlate[];
   /** `[wipe_tower_x, wipe_tower_y]` of the project config: the prime tower position per plate. */
@@ -225,6 +227,13 @@ export interface ArrangeSettingsModel {
 
 /** OrcaSlicer option values keyed by config key, as serialized by ares-core. */
 export type OptionMap = Record<string, unknown>;
+
+/** Object tab, part tab and height range tab key scopes (`TabPrintModel::has_key`). */
+export interface OptionScopes {
+  object: string[];
+  part: string[];
+  heightRange: string[];
+}
 
 export interface ProjectSettings {
   printer: OptionMap;

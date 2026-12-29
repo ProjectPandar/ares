@@ -6,7 +6,13 @@ import { filamentOptionEditable, filamentOptionVisible, isFilamentSelectorKey } 
 import type { LayoutGroup, LayoutPage, LayoutRow } from "./layoutTypes";
 import { lineVisible, pageVisible } from "./modes";
 import { OptionControl, OptionField } from "./OptionField";
-import { ConfigRulesDialog, type FieldRulesState, type RuleKind, useFieldRules } from "./fieldRules";
+import {
+  ConfigRulesDialog,
+  type FieldRulesState,
+  type RuleChangeWriter,
+  type RuleKind,
+  useFieldRules,
+} from "./fieldRules";
 import { clearOptionJump, optionPage } from "../state/warningLinks";
 
 interface RowContext {
@@ -16,6 +22,12 @@ interface RowContext {
   slot?: number;
   /** The extruder switch's slot for options with an index (Tab::switch_excluder, Tab.cpp:9340–9344). */
   variantSlot?: number;
+  /** The keys this tab offers (`TabPrintModel::has_key`, Tab.cpp:3967-3970). */
+  keys?: ReadonlySet<string>;
+  /** Writes a field edit to this tab's target instead of the process overrides. */
+  onWrite?: (key: string, value: OptionValue | undefined) => void;
+  /** The object tab keeps Enable support's legacy checkbox name and Reset button. */
+  supportReset?: boolean;
 }
 
 /**
@@ -81,7 +93,9 @@ function Row({
     case "separator":
       return <hr className="optgroup-separator" />;
     case "line": {
-      const options = row.options.filter(({ key }) => key in context.values && defs.has(key));
+      const options = row.options.filter(
+        ({ key }) => key in context.values && defs.has(key) && (!context.keys || context.keys.has(key)),
+      );
       if (row.custom && options.length === 0) {
         const key = row.options[0]?.key;
         return (
@@ -115,6 +129,8 @@ function Row({
                     readOnly={readOnly}
                     disabled={optionLocked(def, values) || rule?.enabled === false}
                     ruleReason={rule?.enabled === false ? rule.reason : undefined}
+                    onWrite={context.onWrite ? (value) => context.onWrite!(key, value) : undefined}
+                    supportReset={context.supportReset}
                   />
                 </span>
               );
@@ -150,6 +166,8 @@ function Row({
           ruleReason={rules?.[row.key]?.enabled === false ? rules[row.key].reason : undefined}
           code={row.kind === "option" && row.code}
           full={row.kind === "option" && row.full}
+          onWrite={context.onWrite ? (value) => context.onWrite!(row.key, value) : undefined}
+          supportReset={context.supportReset}
         />
       );
     }
@@ -183,7 +201,7 @@ function Group({
         rowKeys(row).every((key) => filamentOptionVisible(key, values)) &&
         !rowKeys(row).some((key) => rules?.[key]?.visible === false)) ||
         (focusKey !== undefined && rowKeys(row).includes(focusKey))) &&
-        (row.custom || rowKeys(row).some((key) => key in context.values))),
+        (row.custom || rowKeys(row).some((key) => key in context.values && (!context.keys || context.keys.has(key))))),
   );
   if (!rows.some((row) => row.kind !== "separator")) return null;
   return (
@@ -212,6 +230,7 @@ export function SettingsPages({
   focusKey,
   focusToken,
   ruleKind,
+  ruleWriter,
 }: {
   pages: LayoutPage[];
   context: RowContext | null;
@@ -224,6 +243,8 @@ export function SettingsPages({
   focusToken?: number;
   /** Evaluate the core field rules for this settings kind. */
   ruleKind?: RuleKind;
+  /** Applies the core's rule corrections to this tab's target (process overrides by default). */
+  ruleWriter?: RuleChangeWriter;
 }) {
   const defs = useApp((state) => state.configDefs);
   const mode = useApp((state) => state.mode);
@@ -246,6 +267,7 @@ export function SettingsPages({
     ruleKind ? (context?.values ?? null) : null,
     context?.overrides,
     context?.variantSlot,
+    ruleWriter,
   );
   const current = shown.find((page) => page.title === title) ?? shown[0];
   const appliedTitle = useRef<number | undefined>(undefined);

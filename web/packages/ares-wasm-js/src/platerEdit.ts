@@ -46,6 +46,10 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.setObjectOption(edit.object, edit.key, edit.value);
     case "resetObjectOptions":
       return session.resetObjectOptions(edit.object);
+    case "setVolumeOption":
+      return session.setVolumeOption(edit.object, edit.volume, edit.key, edit.value);
+    case "resetVolumeOptions":
+      return session.resetVolumeOptions(edit.object, edit.volume);
     case "layersEditing":
       return session.layersEditing(edit.object);
     case "editLayerRangeBounds":

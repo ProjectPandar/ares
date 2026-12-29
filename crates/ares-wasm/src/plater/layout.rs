@@ -67,6 +67,7 @@ struct LayoutVolume {
     id: u32,
     #[serde(flatten)]
     filaments: scene::SceneVolumeFilaments,
+    options: std::collections::BTreeMap<String, String>,
 }
 
 #[wasm_bindgen]
@@ -174,9 +175,11 @@ impl PlaterSession {
                     volumes: object
                         .volumes()
                         .iter()
-                        .map(|volume| LayoutVolume {
+                        .enumerate()
+                        .map(|(volume_index, volume)| LayoutVolume {
                             id: volume.id(),
                             filaments: scene::volume_filaments(object, volume),
+                            options: project.volume_options(index, volume_index),
                         })
                         .collect(),
                     used_filaments: scene::used_filaments(self.session.project(), object),

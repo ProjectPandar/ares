@@ -9,6 +9,7 @@ mod filament_legend;
 mod heights_widths;
 mod layer_colors;
 mod moves;
+mod option_scopes;
 mod panic_hook;
 #[cfg(feature = "panic-probe")]
 mod panic_probe;
@@ -30,6 +31,7 @@ pub use direct_project::{
     slice_project_plate_processed_with_catalog_handle, slice_project_plate_with_catalog,
 };
 pub use moves::{SliceOutput, VertexBuffers, option_types};
+pub use option_scopes::option_scopes;
 pub use plater::{
     PlaterClipboard, PlaterSession, PlaterSnapshot, choose_nozzle_count,
     create_plater_session_from_step, create_plater_session_from_step_with_profiles,
