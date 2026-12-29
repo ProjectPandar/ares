@@ -357,17 +357,6 @@ export interface GCodeCheckResult {
   filamentPrintableConflict: number[];
 }
 
-export function emptyGCodeCheckResult(): GCodeCheckResult {
-  return {
-    errorCode: 0,
-    printAreaErrorInfos: {},
-    printHeightErrorInfos: {},
-    toolpathOutside: false,
-    toolHeightOutside: false,
-    filamentPrintableConflict: [],
-  };
-}
-
 export interface SliceResult {
   gcode: Uint8Array<ArrayBuffer>;
   /** Preview data; `null` for `sliceStl`, which the engine does not record moves for yet. */
