@@ -141,7 +141,7 @@ test("OrcaSlicer keyboard shortcuts drive import, camera, slicing, export and pr
 
   // Ctrl+G: export plate sliced file.
   const [download] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("ControlOrMeta+g")]);
-  expect(download.suggestedFilename()).toBe("orca_cli_ender3_plate_1.gcode");
+  expect(download.suggestedFilename()).toBe("orca_cli_ender3_plate_1.gcode.3mf");
   const gcodePath = `${artifacts}${download.suggestedFilename()}`;
   await download.saveAs(gcodePath);
 

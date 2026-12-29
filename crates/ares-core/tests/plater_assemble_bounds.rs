@@ -29,11 +29,12 @@ fn assembly_centers_on_all_volumes_but_grounds_on_model_parts_only() {
     session.assemble(&[0, 1], &[]).unwrap();
     assert_eq!(offset(&session), [95.0, 71.5, 2.5]);
 
-    // With Auto Drop off, ensure_on_bed does not shift; the same all-volume center stays.
+    // The window 3MF load grounds the auto-drop objects; with Auto Drop off
+    // assemble keeps the same center.
     let mut floating = PlaterSession::load(MODIFIER_BOUNDS.to_vec()).unwrap();
     floating.set_auto_drop(&[0, 1], false).unwrap();
     floating.assemble(&[0, 1], &[]).unwrap();
-    assert_eq!(offset(&floating), [95.0, 71.5, 22.5]);
+    assert_eq!(offset(&floating), [95.0, 71.5, 2.5]);
 }
 
 fn slice_live(session: &PlaterSession) -> Vec<u8> {

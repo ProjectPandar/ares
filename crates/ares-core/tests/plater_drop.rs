@@ -115,8 +115,8 @@ fn dropping_multiple_parts_uses_the_selection_minimum() {
 fn dropping_a_part_with_auto_drop_on_grounds_every_instance() {
     let mut session = load(PARTS_INSTANCES);
     let (part_before, _) = volume_z_range(&session, (0, 0), 0);
-    assert_eq!(instance_z(&session, 0, 0), 20.0);
-    assert_eq!(instance_z(&session, 0, 1), 20.0);
+    assert_eq!(instance_z(&session, 0, 0), 0.0);
+    assert_eq!(instance_z(&session, 0, 1), 0.0);
 
     // Dropping only the modifier moves the shared volume in both instances; the
     // model part is still above the bed, so do_move's scene-wide Auto-Drop loop

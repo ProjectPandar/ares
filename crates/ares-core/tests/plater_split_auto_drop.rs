@@ -16,6 +16,16 @@ fn load(bytes: &[u8]) -> PlaterSession {
     PlaterSession::load(bytes.to_vec()).unwrap()
 }
 
+/// The window load grounds auto-drop objects; lift the object 0.06 mm to
+/// exercise the split prompt on a floating object.
+fn floating_auto() -> PlaterSession {
+    let mut session = load(FLOATING_AUTO);
+    session.set_auto_drop(&[0], false).unwrap();
+    session.translate_instance(0, 0, [0.0, 0.0, 0.06]).unwrap();
+    session.set_auto_drop(&[0], true).unwrap();
+    session
+}
+
 fn instance_min_z(session: &PlaterSession, object: usize, instance: usize) -> f64 {
     let item = &session.project().objects()[object];
     let matrix = item.instances()[instance].transform();
@@ -64,7 +74,7 @@ fn all_auto_drop(session: &PlaterSession) -> bool {
 
 #[test]
 fn prompt_query_uses_instance_zero_and_sinking_min_z_threshold() {
-    let mut auto = load(FLOATING_AUTO);
+    let mut auto = floating_auto();
     assert!(auto.would_split_leave_floating_parts(0).unwrap());
 
     let mut off = load(FLOATING_OFF);
@@ -79,7 +89,7 @@ fn prompt_query_uses_instance_zero_and_sinking_min_z_threshold() {
 
 #[test]
 fn split_to_objects_reuses_the_prompt_query_components() {
-    let mut session = load(FLOATING_AUTO);
+    let mut session = floating_auto();
     assert!(session.would_split_leave_floating_parts(0).unwrap());
     session.split_to_objects(0, true).unwrap();
     assert!(!all_auto_drop(&session));
@@ -88,7 +98,7 @@ fn split_to_objects_reuses_the_prompt_query_components() {
 
 #[test]
 fn split_to_objects_yes_disables_auto_drop_and_keeps_floating_z() {
-    let mut session = load(FLOATING_AUTO);
+    let mut session = floating_auto();
     session.split_to_objects(0, true).unwrap();
     assert!(!all_auto_drop(&session));
     assert_all_grounded_or_floating(&session, true);
