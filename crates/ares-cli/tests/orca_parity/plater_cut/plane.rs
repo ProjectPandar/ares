@@ -28,14 +28,21 @@ fn bounds(input: &[u8]) -> ([f64; 3], [f64; 3]) {
         }
         let transform = instance.then(volume.transform());
         for vertex in volume.mesh().vertices() {
-            let point = transform.transform_point(*vertex);
-            for (axis, value) in [point.x, point.y, point.z].into_iter().enumerate() {
-                minimum[axis] = minimum[axis].min(value);
-                maximum[axis] = maximum[axis].max(value);
-            }
+            include(
+                &mut minimum,
+                &mut maximum,
+                transform.transform_point(*vertex),
+            );
         }
     }
     (minimum, maximum)
+}
+
+fn include(minimum: &mut [f64; 3], maximum: &mut [f64; 3], point: ares_core::Point3d) {
+    for (axis, value) in [point.x, point.y, point.z].into_iter().enumerate() {
+        minimum[axis] = minimum[axis].min(value);
+        maximum[axis] = maximum[axis].max(value);
+    }
 }
 
 fn geometry(archive: &[u8]) -> Vec<(usize, usize, [f64; 3], [f64; 3])> {
@@ -51,11 +58,11 @@ fn geometry(archive: &[u8]) -> Vec<(usize, usize, [f64; 3], [f64; 3])> {
                 let mut minimum = [f64::INFINITY; 3];
                 let mut maximum = [f64::NEG_INFINITY; 3];
                 for vertex in volume.mesh().vertices() {
-                    let point = transform.transform_point(*vertex);
-                    for (axis, value) in [point.x, point.y, point.z].into_iter().enumerate() {
-                        minimum[axis] = minimum[axis].min(value);
-                        maximum[axis] = maximum[axis].max(value);
-                    }
+                    include(
+                        &mut minimum,
+                        &mut maximum,
+                        transform.transform_point(*vertex),
+                    );
                 }
                 (
                     volume.mesh().vertices().len(),
