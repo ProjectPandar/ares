@@ -8,7 +8,9 @@ boundary is OrcaSlicer v2.5.0 at `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`:
 `ModelObject::split` (`Model.cpp:2220-2347`). The core work lands in three
 slices: (a) core geometry and manual editing, WASM bindings and web state;
 (b) the gizmo panel, picking, rendering and gesture routing; (c) automatic
-generation. The toolbar button is enabled for a single full instance from slice (b); automatic generation stays disabled until slice (c).
+generation. All three slices are implemented; the toolbar button is enabled for
+a single selected full instance and automatic generation is wired to the
+session.
 
 ## Merge rule correction
 
@@ -45,9 +47,16 @@ gizmo session and by the probe tests:
 - `generate_points` (`:961-978`): Douglas-Peucker with tolerance
   `detection_radius / 1e-6`, assigning the simplified closed list even when it
   has at most four points, then `convex_points`/`concave_points`.
-- `auto_generate` (`:1015-1039`): outer contour first then reversed holes per
-  `ExPolygon`, world XY rounded to `f32` at z = -0.0001, inverse instance
-  matrix, duplicate rejection, and one snapshot per `ExPolygon`.
+- `auto_generate` (`:1015-1039`): implemented by `brim_ears::auto_generate`
+  and the session's per-area methods. Per `ExPolygon`, `brim_ears_auto_generate_area`
+  generates the outer contour first and then each reversed hole, rounds the
+  world XY through `f32` at z = -0.0001, maps through the inverse instance
+  matrix, refuses duplicates, and writes the model when a point is added;
+  `brim_ears_auto_generate_finish` runs `find_single` once after all areas.
+  Existing entries are never cleared first. The web takes one
+  `"Auto generate brim ear"` snapshot before each area even when no point is
+  added (`state.ts`), so one undo reverts the last `ExPolygon` and repeated
+  generation takes a no-op snapshot.
 
 The large-bed global scale is out of scope: upstream
 `Plater::priv::set_bed_shape` (`Plater.cpp:15004-15011`) switches
@@ -87,6 +96,24 @@ Operations and model writes follow the upstream file:
   new-point radius.
 - bad input closing: leave writes the cache back to `brim_points` under the
   leave step.
+- selection rectangle (`:462-487`): screen containment
+  (`GLSelectionRectangle::contains`) followed by the unobscured rule of
+  `MeshRaycaster::get_unobscured_idxs` (`MeshUtils.cpp:506-551`) against the
+  selected instance's `MODEL_PART` meshes: a ray from the ear point (offset by
+  `EPSILON = 1e-4` toward the camera) and from its cone base
+  `position + normal` selects or deselects the ear only when one of the two is
+  unobscured. The browser spec covers one visible and one hidden ear in the
+  same rectangle.
+- activation: `is_single_full_instance` allows a single selected copy of a
+  multi-copy object; the toolbar and `E` shortcut use `selectedInstance` (null
+  only for single-instance objects).
+- panel inputs (`:704-760`): Brim ear radius, Max angle (0–180) and Detection
+  radius (0–`detection_radius_max`) each have a slider and a number field; the
+  Detection radius slider max is `static_cast<int>(detection_radius_max)`.
+  Auto-generate is always enabled and keeps its tooltip "Generate brim ears
+  using Max angle and Detection radius".
+- `Ctrl` + left press with no hovered ear is consumed by the tool (`:420-430`);
+  it neither clears the selection nor starts a rectangle or scene drag.
 
 Default radius is `clamp(float(get_abs_value("initial_layer_line_width",
 nozzle_diameter) * 8.0), 0.1, 100.0)` using the edited printer's first nozzle
@@ -119,16 +146,24 @@ and Ctrl+A are not dispatched to this tool in 2.5.0 (`GLGizmosManager.cpp:571-
 workflow and image packaging). The build recipe runs `brim-ears-cut.py` on the
 pinned `GLGizmoBrimEars.cpp` and compiles the exact extracted bodies of
 `generate_points`, `first_layer_slicer`, `get_detection_radius_max`,
-`make_polygon` and `find_single`; no upstream function is retyped into the
-repository or probe. The probe accepts JSON scenes (meshes, transforms,
-points, query parameters) and emits first-layer polygons, detection radius,
-polygon checks, error flags and generated points.
+`make_polygon`, `find_single`, `add_point_to_cache` and `auto_generate`; no
+upstream function is retyped into the repository or probe. The probe stub only
+supplies the snapshot counter and an empty `update_model_object` so the
+extracted `auto_generate` runs verbatim. The probe accepts JSON scenes (meshes,
+transforms, points, query parameters) and emits first-layer polygons, detection
+radius, polygon checks, error flags, generated points, and auto-generated
+entries, errors and snapshot counts (with an optional repeat pass for duplicate
+rejection).
 
 Parity tests in `crates/ares-cli/tests/orca_parity/brim_ears_geometry.rs` run
 at least 300 randomized scenes through the probe and the Ares core API,
 covering holes, thin walls, two volumes, a negative volume, rotation,
 mirroring, unequal scaling, points outside the first layer, chains of ears
-that validate one another, and radii 0.1 and 100. Every first-layer polygon, ear polygon, error flag and generated point matches
+that validate one another, and radii 0.1 and 100. Its `auto` submodule runs
+180 randomized scenes through the extracted `auto_generate` with varied
+radius, angle and detection radius, including a repeat pass on every third
+scene for duplicate rejection, and compares entries, normals, errors and
+snapshot counts bit-for-bit. Every first-layer polygon, ear polygon, error flag and generated point matches
 the probe exactly. An exact identity instance/volume transform uses
 `TriangleMeshSlicer.cpp:2017-2022`'s single-precision `scaled<float>(p)`
 (`p / float(SCALING_FACTOR)`); the non-identity path prescales the transform
@@ -137,19 +172,25 @@ of a lattice unit before slicing on tie coordinates. The probe binary path comes
 from `ARES_ORCA_BRIM_EARS_BIN`; tests fail when `ARES_REQUIRE_ORCA=1` and the
 probe is missing. Additional tests at the end of the project use original
 GUI-saved project scenes supplied separately (TODO 668) to compare the
-regenerated `Metadata/brim_ear_points.txt` and G-code.
+regenerated `Metadata/brim_ear_points.txt` and G-code. The GUI scenes 2–4
+(holes, rotated/scaled instance, second copy of a multi-copy object) regenerate
+byte-identical brim ears and item transforms through the session auto-generate
+calls (`compare/result.txt`).
 
-## Included in slice (a) and deferred
+## Included and deferred
 
 Slice (a) includes the core geometry functions, per-session editor state and
 all manual add/select/drag/delete/radius operations, exact point persistence
 through `PlaterEdits`, WASM bindings and the pure web state module, the split
 points repair, and the brim-ears probe with randomized geometry tests.
 
-Slice (b) adds the panel (`web/app/src/viewport/brimEars/BrimEarsPanel.tsx`),
+Slice (b) includes the panel (`web/app/src/viewport/brimEars/BrimEarsPanel.tsx`),
 the three.js ear marks and selection rectangle (`overlay.ts`), picking and gesture routing
-(`tool.ts`), and the toolbar/keyboard entry for a single full instance. Its
-Auto-generate button is disabled until slice (c). Slice (c) owns automatic
-generation, the detection-radius slider maximum, and its per-area snapshots.
+(`tool.ts`), and the toolbar/keyboard entry for a single selected full instance.
+
+Slice (c) includes core and session auto-generation, the WASM/worker/web calls,
+the per-`ExPolygon` snapshots, the enabled Auto-generate button and the
+detection-radius slider maximum.
+
 Large-bed `1e-5` scaling is deferred; GUI-saved scene replay is deferred to
 TODO 668.

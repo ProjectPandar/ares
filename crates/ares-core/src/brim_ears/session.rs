@@ -256,6 +256,31 @@ impl PlaterSession {
         Ok(())
     }
 
+    pub fn brim_ears_auto_generate_area(&mut self, area: usize) -> Result<bool, SliceError> {
+        let mut edit = self
+            .take_brim_ears_edit()
+            .ok_or_else(|| SliceError::InvalidInput("brim ears is not open".into()))?;
+        let result = edit.auto_generate_area(self.project_mut(), area);
+        self.set_brim_ears_edit(edit);
+        result
+    }
+
+    pub fn brim_ears_auto_generate_finish(&mut self) -> Result<(), SliceError> {
+        let (object_id, instance) = {
+            let edit = self
+                .brim_ears_edit()
+                .ok_or_else(|| SliceError::InvalidInput("brim ears is not open".into()))?;
+            (edit.object_id, edit.instance)
+        };
+        let transform = BrimEarsEdit::object_transform(self.project(), object_id, instance)?;
+        let mut edit = self
+            .take_brim_ears_edit()
+            .ok_or_else(|| SliceError::InvalidInput("brim ears is not open".into()))?;
+        let result = edit.auto_generate_finish(transform);
+        self.set_brim_ears_edit(edit);
+        result
+    }
+
     pub fn brim_ears_set_brim_type_painted(&mut self) -> Result<(), SliceError> {
         let Some(object_id) = self.brim_ears_edit().map(|edit| edit.object_id) else {
             return Ok(());

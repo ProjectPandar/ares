@@ -14,7 +14,7 @@ use crate::mesh_slicer::{
 };
 use crate::{CancelToken, ProjectVolumeType, SliceError, Transform3d};
 
-const SCALING_FACTOR: f64 = 0.000_001;
+pub(crate) const SCALING_FACTOR: f64 = 0.000_001;
 const POLY_SIDE_COUNT: usize = 24;
 
 pub(crate) struct VolumeSlice<'a> {

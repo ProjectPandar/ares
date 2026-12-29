@@ -49,6 +49,8 @@ export type BrimEarsOperation =
   | { op: "wheelRadius"; up: boolean }
   | { op: "setMaxAngle"; value: number }
   | { op: "setDetectionRadius"; value: number }
+  | { op: "autoGenerateArea"; area: number }
+  | { op: "autoGenerateFinish" }
   | { op: "setBrimTypePainted" };
 
 export interface BrimEarsResponse {
