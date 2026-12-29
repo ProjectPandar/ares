@@ -26,6 +26,7 @@ pub(super) const PRE_MIDDLE_FILAMENT_OPTION_DEFINITIONS: &[OptionDefinition] = &
     definition!("filament_dev_chamber_drying_time", Floats, "0"; true, false, "0"),
     definition!("filament_dev_drying_cooling_temperature", Floats, "0"; true, false, "0"),
     definition!("filament_dev_drying_softening_temperature", Floats, "0"; true, false, "0"),
+    definition!("filament_dev_value_count", Strings, ""; false, false, ""),
     definition!("filament_diameter", Floats, "1.75"; true, false, "1.75"),
     definition!("filament_end_gcode", Strings, " "; true, false, "\" \""),
     definition!("filament_extruder_compatibility", Ints, "0"; true, false, "0"),

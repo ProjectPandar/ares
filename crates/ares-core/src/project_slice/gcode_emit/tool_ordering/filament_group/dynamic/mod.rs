@@ -97,7 +97,11 @@ pub(super) fn plan(
         ranges.push((start, end, combo));
         index = end + 1;
     }
-    let custom_rows = print_sequence::rows(input.settings, input.plate_index)?;
+    let print = &input.settings.project.print;
+    let custom_rows = print_sequence::rows(
+        print.other_layers_print_sequence_nums.0,
+        &print.other_layers_print_sequence.0,
+    );
     let global_custom = custom_sequences(layers, input.settings, &custom_rows, false, seeded);
     let mut fil_nozzle_map = vec![-1_i32; context.total];
     let mut fil_first_nozzle = BTreeMap::<usize, i32>::new();

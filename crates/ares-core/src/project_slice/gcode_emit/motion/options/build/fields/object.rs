@@ -49,6 +49,20 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn apply(
         full.process.object.support_speed.get_at(nozzle_index),
         |value| value.support_speed.get_at(nozzle_index),
     );
+    options.small_support_perimeter_speed = object_config.map_or(
+        full.process
+            .object
+            .small_support_perimeter_speed
+            .get_at(nozzle_index),
+        |value| value.small_support_perimeter_speed.get_at(nozzle_index),
+    );
+    options.small_support_perimeter_threshold = object_config.map_or(
+        full.process
+            .object
+            .small_support_perimeter_threshold
+            .get_at(nozzle_index),
+        |value| value.small_support_perimeter_threshold.get_at(nozzle_index),
+    );
     options.support_flow_ratio = object_config
         .map_or(full.process.object.support_flow_ratio.0, |value| {
             value.support_flow_ratio.0

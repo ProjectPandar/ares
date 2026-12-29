@@ -125,9 +125,11 @@ pub(super) fn place(
     ];
     let conditional = has_bed_exclusion_regions(fixed);
     let printer = &session.project.settings().printer.remaining;
-    let build = session
-        .plates
-        .shared_build_volume(session.current_plate, &printer.extruder_printable_area.0)?;
+    let build = session.plates.shared_build_volume(
+        session.current_plate,
+        &printer.extruder_printable_area.0,
+        &printer.printable_area.0,
+    );
     let mut excludes = Vec::new();
     if !conditional {
         for corners in printer.bed_exclude_area.0.as_chunks::<4>().0 {

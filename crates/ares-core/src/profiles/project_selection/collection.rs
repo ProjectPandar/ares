@@ -4,10 +4,7 @@ pub(super) use selection::SelectionArgs;
 use selection::{FinishArgs, apply_non_connection, inherited_name};
 use serde::Serialize;
 use std::sync::Arc;
-
 mod load;
-pub(in crate::profiles::project_selection) use load::{identity, load_config};
-
 use super::{
     super::{catalog::Catalog, project_refresh::preset::connection},
     config::PresetConfig,
@@ -16,7 +13,7 @@ use crate::{
     ProfileKind, SliceError,
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
-
+pub(in crate::profiles::project_selection) use load::{identity, load_config};
 #[derive(Clone, Debug, Serialize)]
 pub struct PresetRecord {
     pub name: String,
@@ -30,14 +27,12 @@ pub struct PresetRecord {
     pub filament_id: String,
     pub config: PresetConfig,
 }
-
 #[derive(Clone, Copy, Debug)]
 pub(super) enum LoadAndSelect {
     Always,
     Never,
     OnlyIfModified,
 }
-
 #[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PresetOutcome {
@@ -45,7 +40,6 @@ pub enum PresetOutcome {
     ExistingEdited,
     ProjectLocal,
 }
-
 #[derive(Clone, Debug, Serialize)]
 pub struct PresetCollectionState {
     pub outcome: PresetOutcome,
@@ -57,19 +51,24 @@ pub struct PresetCollectionState {
     #[serde(serialize_with = "serialize_records")]
     pub records: Arc<Vec<PresetRecord>>,
 }
-
 fn serialize_records<S: serde::Serializer>(
     records: &Arc<Vec<PresetRecord>>,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     serde::Serialize::serialize(records.as_slice(), serializer)
 }
-
 #[derive(Clone)]
 pub(super) struct Collection {
     pub(super) kind: ProfileKind,
     pub(super) records: Arc<Vec<PresetRecord>>,
     renamed: Vec<(String, usize)>,
+}
+fn copy_compatible(from: &PresetConfig, to: &mut PresetConfig) {
+    for key in ["compatible_printers", "compatible_prints"] {
+        if let Some(value) = from.0.get(key) {
+            to.0.insert(key.to_owned(), value.clone());
+        }
+    }
 }
 
 impl Collection {
@@ -204,13 +203,15 @@ impl Collection {
             project_version,
             filament_id,
             select,
+            preserve_compatible,
         }: SelectionArgs<'_>,
         include_records: bool,
     ) -> Result<PresetCollectionState, SliceError> {
         let identity = identity(self.kind);
         let original = config.string(identity);
         let parent = config.string("inherits");
-        if let Some(index) = self.find(&original).or_else(|| self.find(&parent)) {
+        let found_by_name = self.find(&original);
+        if let Some(index) = found_by_name.or_else(|| self.find(&parent)) {
             if matches!(select, LoadAndSelect::Never)
                 && (self.records[index].name == original || self.records[index].name == parent)
                 && self.records[index].config.same(&config)?
@@ -236,7 +237,7 @@ impl Collection {
             }
             if matches!(select, LoadAndSelect::Always) {
                 let mut edited = self.records[index].config.clone();
-                apply_non_connection(&mut edited, &config);
+                apply_non_connection(&mut edited, &config, preserve_compatible);
                 let modified = self.records[index].config.dirty(&edited)?.0;
                 return self.finish(FinishArgs {
                     index,
@@ -246,6 +247,9 @@ impl Collection {
                     select,
                     include_records,
                 });
+            }
+            if preserve_compatible && self.records[index].project_local {
+                copy_compatible(&self.records[index].config, &mut config);
             }
             if self.records[index].project_local {
                 Arc::make_mut(&mut self.records)[index].config = config;
@@ -294,6 +298,11 @@ impl Collection {
             if found.is_some() {
                 suffix += 1;
                 continue;
+            }
+            if self.kind == ProfileKind::Filament
+                && let Some(index) = found_by_name
+            {
+                copy_compatible(&self.records[index].config, &mut config);
             }
             config.set_string(identity, name.clone());
             Arc::make_mut(&mut self.records).push(PresetRecord {

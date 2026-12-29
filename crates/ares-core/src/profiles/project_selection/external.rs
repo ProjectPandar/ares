@@ -18,6 +18,56 @@ pub(super) struct ExternalFilamentArgs<'a> {
     pub(super) filament_count: usize,
     pub(super) filename: &'a str,
     pub(super) version: &'a str,
+    pub(super) splitter: &'a crate::profiles::project_refresh::FilamentDevValueSplitter,
+}
+
+struct FilamentValueContext<'a> {
+    source: &'a ProjectSettingsRaw,
+    splitter: &'a crate::profiles::project_refresh::FilamentDevValueSplitter,
+    filament: usize,
+    process_multi_extruder: bool,
+    variant_keys: &'a [&'a str],
+    variant_indices: &'a [usize],
+    extruder_variant_count: usize,
+}
+
+fn filament_value(
+    (key, values): (&str, RawConfigValue),
+    context: FilamentValueContext<'_>,
+) -> Result<Option<RawConfigValue>, SliceError> {
+    if crate::profiles::is_filament_dev_key(key) {
+        return Ok(context
+            .splitter
+            .slot_value(context.source, key, context.filament)?
+            .map(RawConfigValue::List));
+    }
+    let RawConfigValue::List(values) = values else {
+        return Ok(Some(values));
+    };
+    if context.process_multi_extruder
+        && (key == "filament_extruder_variant" || context.variant_keys.contains(&key))
+    {
+        let mut values = values;
+        let fallback = first_variant_value(&values)?;
+        values.resize(context.extruder_variant_count, fallback);
+        let start = context.variant_indices[context.filament];
+        let end = context
+            .variant_indices
+            .get(context.filament + 1)
+            .copied()
+            .unwrap_or(context.extruder_variant_count);
+        return Ok(Some(RawConfigValue::List(variant_range(
+            &values, start, end,
+        )?)));
+    }
+    // ConfigOptionVector::get_at (Config.hpp:676-680).
+    Ok(Some(RawConfigValue::List(
+        values
+            .get(context.filament)
+            .or(values.first())
+            .cloned()
+            .map_or_else(Vec::new, |value| vec![value]),
+    )))
 }
 
 pub(super) fn load_external_filaments(
@@ -32,6 +82,7 @@ pub(super) fn load_external_filaments(
         filament_count,
         filename,
         version,
+        splitter,
     }: ExternalFilamentArgs<'_>,
 ) -> Result<Vec<collection::PresetCollectionState>, SliceError> {
     let extruder_variant_count = strings(source, "filament_extruder_variant").len();
@@ -84,28 +135,20 @@ pub(super) fn load_external_filaments(
             if matches!(key.as_str(), "compatible_printers" | "compatible_prints") {
                 continue;
             }
-            let values = if process_multi_extruder
-                && (key == "filament_extruder_variant" || variant_keys.contains(&key.as_str()))
-            {
-                let mut values = values.clone();
-                let fallback = first_variant_value(&values)?;
-                values.resize(extruder_variant_count, fallback);
-                let start = variant_indices[filament];
-                let end = variant_indices
-                    .get(filament + 1)
-                    .copied()
-                    .unwrap_or(extruder_variant_count);
-                RawConfigValue::List(variant_range(&values, start, end)?)
-            } else {
-                // ConfigOptionVector::get_at (Config.hpp:676-680).
-                values
-                    .get(filament)
-                    .or(values.first())
-                    .cloned()
-                    .map_or_else(
-                        || RawConfigValue::List(Vec::new()),
-                        |value| RawConfigValue::List(vec![value]),
-                    )
+            let Some(values) = filament_value(
+                (key.as_str(), RawConfigValue::List(values.clone())),
+                FilamentValueContext {
+                    source,
+                    splitter,
+                    filament,
+                    process_multi_extruder,
+                    variant_keys,
+                    variant_indices: &variant_indices,
+                    extruder_variant_count,
+                },
+            )?
+            else {
+                continue;
             };
             config.0.insert(key.clone(), values);
         }
@@ -180,6 +223,7 @@ pub(super) fn load_external_filaments(
             project_version: version,
             filament_id: filament_ids.get(filament).map(String::as_str).unwrap_or(""),
             select,
+            preserve_compatible: true,
         })?;
         states.push(state);
     }
@@ -259,4 +303,26 @@ fn variant_range(
         ));
     }
     Ok(values[start..end].to_vec())
+}
+
+/// Local preset configs of the project's filament slots (`filament_settings_id`, else the
+/// inherited parent), used to guess missing per-filament device option counts.
+pub(super) fn filament_slot_presets<'a>(
+    catalog: &'a LoadedCatalog,
+    source: &ProjectSettingsRaw,
+    inherited: &[String],
+    count: usize,
+) -> Result<Vec<Option<&'a ProjectSettingsRaw>>, SliceError> {
+    let collection = catalog.collection(ProfileKind::Filament)?;
+    let names = strings(source, "filament_settings_id");
+    Ok((0..count)
+        .map(|slot| {
+            let name = names.get(slot).map(String::as_str).unwrap_or("");
+            let parent = inherited.get(slot + 1).map(String::as_str).unwrap_or("");
+            collection
+                .find(name)
+                .or_else(|| collection.find(parent))
+                .map(|position| &collection.records[position].config.0)
+        })
+        .collect())
 }
