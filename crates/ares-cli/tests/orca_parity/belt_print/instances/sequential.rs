@@ -9,6 +9,12 @@ use crate::runner::native_api_cli::NativeCase;
 const COPIES: &[u8] = include_bytes!("../../../../../../tests/parity/belt-placement/across.3mf");
 pub(super) const DISTINCT: &[u8] =
     include_bytes!("../../../../../../tests/parity/belt-placement/by-object.3mf");
+const INDEPENDENT_PARTS_FIRST: &[u8] =
+    include_bytes!("../../../../../../tests/parity/belt-placement/independent-parts-first.3mf");
+const INDEPENDENT_PARTS_BOTH: &[u8] =
+    include_bytes!("../../../../../../tests/parity/belt-placement/independent-parts-both.3mf");
+const INDEPENDENT_PARTS_ALIGNED: &[u8] =
+    include_bytes!("../../../../../../tests/parity/belt-placement/independent-parts-aligned.3mf");
 const CANTILEVER: &[u8] =
     include_bytes!("../../../../../../tests/parity/belt-tree-support/hybrid-cantilever.3mf");
 const SINGLE_TWO_SLOTS: &[u8] = include_bytes!(
@@ -46,6 +52,40 @@ fn prints_by_object_belt_models_with_an_unused_configured_slot() {
     };
     NativeCase::slice_live(&runner, &input, "belt-sequential-unused-slot-")
         .compare(GenerationMetadata::default());
+}
+
+#[test]
+fn by_object_belt_brim_second_object_reopens_the_fan_band() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped(
+            "belt By-object fan band printing requires Native OrcaSlicer",
+        );
+        return;
+    };
+    for (label, project) in [
+        ("independent-parts-first", INDEPENDENT_PARTS_FIRST),
+        ("independent-parts-both", INDEPENDENT_PARTS_BOTH),
+        ("independent-parts-aligned", INDEPENDENT_PARTS_ALIGNED),
+    ] {
+        let input = with_settings(&duplicate_belt_item(project), |config| {
+            config.insert("print_sequence".into(), json!("by object"));
+            config.insert("extruder_clearance_radius".into(), json!("1"));
+            config.insert("extruder_clearance_max_radius".into(), json!("1"));
+            config.insert("extruder_clearance_height_to_rod".into(), json!("300"));
+            config.insert("extruder_clearance_height_to_lid".into(), json!("300"));
+            config.insert("enable_prime_tower".into(), json!("1"));
+            config.insert("skirt_loops".into(), json!("2"));
+            config.insert("brim_type".into(), json!("outer_only"));
+            config.insert("brim_width".into(), json!("3"));
+        });
+        NativeCase::slice_live_with_args(
+            &runner,
+            &input,
+            &format!("belt-band-second-object-{label}-"),
+            &["--arrange", "1"],
+        )
+        .compare(GenerationMetadata::default());
+    }
 }
 
 #[test]
@@ -263,6 +303,21 @@ pub(super) fn with_settings(input: &[u8], edit: impl Fn(&mut Map<String, Value>)
         let mut config = serde_json::from_slice(&bytes).unwrap();
         edit(&mut config);
         serde_json::to_vec(&config).unwrap()
+    })
+}
+
+fn duplicate_belt_item(input: &[u8]) -> Vec<u8> {
+    super::super::rewrite_project(input, |member, bytes| {
+        if member != "3D/3dmodel.model" {
+            return bytes;
+        }
+        let model = String::from_utf8(bytes).unwrap();
+        let item = r#"<item objectid="3" p:UUID="00000003-b1ec-4553-aec9-835e5b724bb4" transform="1 0 0 0 1 0 0 0 1 155 100 0" printable="1"/>"#;
+        assert_eq!(model.matches(item).count(), 1);
+        let copy = item
+            .replace("00000003", "0000000f")
+            .replace("155 100 0", "195 100 0");
+        model.replace(item, &format!("{item}{copy}")).into_bytes()
     })
 }
 
