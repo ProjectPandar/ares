@@ -11,6 +11,7 @@ const artifacts = fileURLToPath(new URL("../../target/web-e2e/fix-model/", impor
 const DAMAGED = "tests/parity/fix-model/damaged-open.3mf";
 const TWO_PLATES = "tests/parity/fix-model/two-plates-open.3mf";
 const PAINTED = "tests/parity/fix-model/damaged-painted.3mf";
+const CLEAN = "tests/parity/fix-model-info/non-round.3mf";
 const ctrl = "ControlOrMeta";
 
 const rows = (page: Page) => page.getByTestId("object-list").getByRole("treeitem");
@@ -88,7 +89,7 @@ test("plate menu Fix All / Fix All Plates and multi-selection Fix Model", async 
   await expect(fixAllPlates).toBeEnabled();
   await fixAllPlates.click();
   await expect(page.getByTestId("fix-model-notice")).toContainText(
-    /The following model objects? (?:has|have) been repaired:|model objects? needed no repair/,
+    "The following model objects have been repaired:\n   - cube10.stl\n   - cube10.stl",
   );
   await page.screenshot({ path: `${artifacts}plate-fix-all.png` });
 
@@ -104,7 +105,7 @@ test("plate menu Fix All / Fix All Plates and multi-selection Fix Model", async 
   await expect(fix).toBeEnabled();
   await fix.click();
   await expect(page.getByTestId("fix-model-notice")).toContainText(
-    /The following model objects? (?:has|have) been repaired:|model objects? needed no repair/,
+    "The following model objects have been repaired:\n   - cube10.stl\n   - cube10.stl",
   );
   writeFileSync(
     `${artifacts}result.json`,
@@ -152,4 +153,31 @@ test("keep_painting stored value controls whether Fix Model drops painting", asy
   await expect(page.getByTestId("fix-model-notice")).not.toContainText(
     "Custom supports and color painting were removed before repairing.",
   );
+});
+
+test("Escape clears the load info line; selecting shows it again", async ({ page }) => {
+  test.setTimeout(300_000);
+  await load(page, DAMAGED);
+  const info = page.getByTestId("object-info-notice");
+  await expect(info).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(info).toHaveCount(0);
+  await rows(page).filter({ hasText: "cube10.stl" }).first().click();
+  await expect(info).toBeVisible();
+  await expect(info).toContainText("Object name: cube10.stl");
+});
+
+test("Fix Model with no mesh change keeps the sliced plate state", async ({ page }) => {
+  test.setTimeout(300_000);
+  await load(page, CLEAN);
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 120_000 });
+  const row = rows(page).filter({ hasText: "cube10.stl" }).first();
+  await row.click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Object menu" });
+  await menu.getByRole("menuitem", { name: "Fix Model", exact: true }).click();
+  await expect(page.getByTestId("fix-model-notice")).toContainText("1 model object needed no repair.");
+  await expect(page.getByTestId("status")).toContainText("Slice complete");
+  await page.getByRole("link", { name: "Preview", exact: true }).click();
+  await expect(page).toHaveURL(/\/preview$/);
 });

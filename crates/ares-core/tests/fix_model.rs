@@ -1,12 +1,15 @@
 use std::io::{Cursor, Read};
 
-use ares_core::{ConfigOverrides, PlaterSession};
+use ares_core::{ConfigOverrides, ObjectInfoSelection, PlaterSession};
 
 const DAMAGED_OPEN: &[u8] = include_bytes!("../../../tests/parity/fix-model/damaged-open.3mf");
 const DAMAGED_PAINTED: &[u8] =
     include_bytes!("../../../tests/parity/fix-model/damaged-painted.3mf");
 const DAMAGED_FLOATING: &[u8] =
     include_bytes!("../../../tests/parity/fix-model/damaged-open-floating.3mf");
+const NON_ROUND: &[u8] = include_bytes!("../../../tests/parity/fix-model-info/non-round.3mf");
+const TWO_INSTANCES: &[u8] =
+    include_bytes!("../../../tests/parity/planar-cut/clone-two-instance.3mf");
 
 #[test]
 fn damaged_open_repair_reports_message_and_clears_warning() {
@@ -20,10 +23,7 @@ fn damaged_open_repair_reports_message_and_clears_warning() {
             .text
             .contains("Use \"Fix Model\" to repair the mesh.")
     );
-    assert_eq!(
-        session.project().objects()[0].mesh_health().open_edges > 0,
-        true
-    );
+    assert!(session.project().objects()[0].mesh_health().open_edges > 0);
 
     let report = session.fix_model_objects(&[0], false).unwrap();
     assert_eq!(report.repaired, vec!["cube10.stl"]);
@@ -37,11 +37,9 @@ fn damaged_open_repair_reports_message_and_clears_warning() {
     assert!(!after.warning);
     assert_eq!(after.non_manifold_edges, 0);
     assert!(!after.text.contains("Tips:"));
-    assert!(after.text.ends_with("<Error></Error>"));
-    assert_eq!(
-        session.project().objects()[0].mesh_health().warning(),
-        false
-    );
+    assert!(!after.text.contains("<Error>"));
+    assert!(after.text.contains("Triangles: 12\n"));
+    assert!(!session.project().objects()[0].mesh_health().warning());
 }
 
 #[test]
@@ -86,4 +84,69 @@ fn paint_attributes(archive: &[u8]) -> usize {
             .count();
     }
     count
+}
+
+#[test]
+fn selection_info_formats_numbers_and_selection_counts_like_show_object_info() {
+    let session = PlaterSession::load(NON_ROUND.to_vec()).unwrap();
+    let text = session
+        .selection_info(ObjectInfoSelection::Object { object: 0 })
+        .unwrap()
+        .text;
+    assert!(text.starts_with("Object name: "));
+    assert!(
+        text.contains("Size: 12.345 x 12.345 x 12.345 mm\n"),
+        "{text}"
+    );
+    assert!(text.contains("Volume: 1881.37 mm³\n"), "{text}");
+    assert!(text.contains("Triangles: 12\n"), "{text}");
+    assert!(!text.contains("<Error>"));
+
+    assert_eq!(
+        session
+            .selection_info(ObjectInfoSelection::Closed)
+            .unwrap()
+            .text,
+        ""
+    );
+    assert_eq!(
+        session
+            .selection_info(ObjectInfoSelection::MultipleObjects(2))
+            .unwrap()
+            .text,
+        "Number of currently selected objects: 2\n"
+    );
+    assert_eq!(
+        session
+            .selection_info(ObjectInfoSelection::MultipleParts(3))
+            .unwrap()
+            .text,
+        "Number of currently selected parts: 3\n"
+    );
+
+    let instances = PlaterSession::load(TWO_INSTANCES.to_vec()).unwrap();
+    assert_eq!(
+        instances
+            .selection_info(ObjectInfoSelection::Object { object: 0 })
+            .unwrap()
+            .text,
+        "",
+        "whole multi-instance object shows no line"
+    );
+    let second = instances
+        .selection_info(ObjectInfoSelection::Instance {
+            object: 0,
+            instance: 1,
+        })
+        .unwrap();
+    assert!(
+        second.text.contains("Size: 50 x 14 x 12 mm\n"),
+        "{}",
+        second.text
+    );
+    assert!(
+        second.text.contains("Volume: 3504 mm³\n"),
+        "{}",
+        second.text
+    );
 }

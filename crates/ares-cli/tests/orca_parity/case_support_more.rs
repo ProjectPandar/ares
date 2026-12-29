@@ -32,6 +32,8 @@ mod filament_group_support_bowden_count;
 mod fill_support_255;
 #[path = "fix_model.rs"]
 mod fix_model;
+#[path = "fix_model_info.rs"]
+mod fix_model_info;
 #[path = "fix_model_meshes.rs"]
 mod fix_model_meshes;
 #[path = "other_layers_print_sequence.rs"]

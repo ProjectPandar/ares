@@ -23,6 +23,8 @@
 #include <string>
 #include <vector>
 #include <nlohmann/json.hpp>
+#include <boost/format.hpp>
+#include <functional>
 
 using namespace Slic3r;
 using Json = nlohmann::json;
@@ -77,6 +79,218 @@ static std::pair<std::string, std::string> errors_info(size_t obj_idx, int vol_i
     if (sidebar) return {tooltip, info};
     tooltip += "\nClick the icon to repair model object";
     return {tooltip, info};
+}
+
+
+struct wxString {
+    std::string value;
+    wxString() = default;
+    wxString(const char *text) : value(text) {}
+    wxString(const std::string &text) : value(text) {}
+    wxString &operator+=(const wxString &other) { value += other.value; return *this; }
+    wxString &operator+=(const char *other) { value += other; return *this; }
+};
+static inline wxString operator+(const char *left, const wxString &right) {
+    return wxString(std::string(left) + right.value);
+}
+static inline wxString operator+(const wxString &left, const char *right) {
+    return wxString(left.value + right);
+}
+static inline wxString operator+(const wxString &left, const wxString &right) {
+    return wxString(left.value + right.value);
+}
+#define L(x) x
+#define _L(x) wxString(x)
+
+namespace Slic3r::GUI {
+static inline std::string _utf8(const char *text) { return text; }
+static inline std::string _utf8(const wxString &text) { return text.value; }
+static inline std::string into_u8(const wxString &text) { return text.value; }
+
+struct AppConfigInfo {
+    std::string get(const char *key) const { return std::string(key) == "use_inches" ? "0" : ""; }
+};
+
+struct MeshErrorsInfo {
+    wxString tooltip;
+    std::string icon;
+};
+
+struct ObjectListInfo {
+    Model *model = nullptr;
+    int obj_idx = 0;
+    int vol_idx = -1;
+    std::vector<int> volumes;
+    void get_selection_indexes(std::vector<int> &objs, std::vector<int> &vols) const {
+        objs = {obj_idx};
+        vols = volumes;
+    }
+    MeshErrorsInfo get_mesh_errors_info(wxString *info, int *non_manifold_edges) const {
+        auto pair = errors_info(obj_idx, vol_idx, *model, false);
+        if (info) *info = wxString(pair.second);
+        if (non_manifold_edges) {
+            const TriangleMeshStats &stats = vol_idx < 0
+                ? model->objects[obj_idx]->get_object_stl_stats()
+                : model->objects[obj_idx]->volumes[vol_idx]->mesh().stats();
+            *non_manifold_edges = stats.open_edges;
+        }
+        return {wxString(pair.first), ""};
+    }
+};
+
+struct Selection {
+    enum class EMode { Volume, Instance, Layer };
+    std::vector<int> volume_idxs;
+    std::vector<int> content;
+    int object_idx = -1;
+    int instance_idx = -1;
+    bool full_object = false;
+    bool full_instance = false;
+    bool single_volume = false;
+    EMode mode = EMode::Instance;
+    const std::vector<int> &get_volume_idxs() const { return volume_idxs; }
+    int get_object_idx() const { return object_idx; }
+    int get_instance_idx() const { return instance_idx; }
+    bool is_single_full_object() const { return full_object; }
+    bool is_single_full_instance() const { return full_instance; }
+    bool is_single_volume() const { return single_volume; }
+    EMode get_mode() const { return mode; }
+    const std::vector<int> &get_content() const { return content; }
+};
+
+struct NotificationManager {
+    std::string text;
+    bool warning = false;
+    bool hidden = false;
+    void bbl_close_objectsinfo_notification() { text.clear(); warning = false; }
+    void bbl_show_objectsinfo_notification(const std::string &value, bool is_warning, bool is_hidden) {
+        text = value;
+        warning = is_warning;
+        hidden = is_hidden;
+    }
+};
+
+struct GizmoObjectManipulation {
+    static constexpr double mm_to_in = 1.0 / 25.4;
+};
+
+struct SidebarInfo {
+    ObjectListInfo *list = nullptr;
+    ObjectListInfo *obj_list() { return list; }
+};
+
+struct PrivInfo {
+    SidebarInfo sidebar_obj;
+    SidebarInfo *sidebar = &sidebar_obj;
+    int current_panel = 0;
+    int view3D = 1;
+};
+
+struct ModelView {
+    ModelObjectPtrs objects;
+};
+
+struct GUIAppInfo {
+    AppConfigInfo *app_config = nullptr;
+    ObjectListInfo *list = nullptr;
+    ObjectListInfo *obj_list() { return list; }
+};
+static AppConfigInfo g_app_config;
+static GUIAppInfo g_app{&g_app_config, nullptr};
+static GUIAppInfo &wxGetApp() { return g_app; }
+
+struct PlaterInfo {
+    Model *model_ptr = nullptr;
+    Selection selection;
+    NotificationManager notification;
+    ObjectListInfo obj_list;
+    PrivInfo priv;
+    PrivInfo *p = &priv;
+    ModelView model() { return {model_ptr->objects}; }
+    const Selection &get_selection() const { return selection; }
+    NotificationManager *get_notification_manager() { return &notification; }
+    void show_object_info() {
+#include "show_object_info_span.inc"
+    }
+};
+
+}
+
+static Json show_object_info_case(const Model &model, const std::string &selector) {
+    GUI::PlaterInfo plater;
+    plater.model_ptr = const_cast<Model *>(&model);
+    plater.obj_list.model = plater.model_ptr;
+    plater.priv.sidebar_obj.list = &plater.obj_list;
+    GUI::wxGetApp().list = &plater.obj_list;
+    auto parse = [&](const char *prefix, std::vector<int> &out) {
+        size_t start = std::string(prefix).size() + 1;
+        while (start < selector.size()) {
+            size_t end = selector.find(':', start);
+            out.push_back(std::stoi(selector.substr(start, end == std::string::npos ? std::string::npos : end - start)));
+            if (end == std::string::npos) break;
+            start = end + 1;
+        }
+    };
+    if (selector == "closed") {
+        plater.selection.object_idx = -1;
+    } else if (selector.rfind("object:", 0) == 0) {
+        std::vector<int> args;
+        parse("object", args);
+        plater.selection.object_idx = args[0];
+        plater.selection.instance_idx = 0;
+        plater.selection.full_object = true;
+        plater.selection.full_instance = model.objects[args[0]]->instances.size() == 1;
+        plater.selection.volume_idxs.resize(model.objects[args[0]]->volumes.size());
+        plater.obj_list.obj_idx = args[0];
+        plater.obj_list.vol_idx = -1;
+    } else if (selector.rfind("instance:", 0) == 0) {
+        std::vector<int> args;
+        parse("instance", args);
+        plater.selection.object_idx = args[0];
+        plater.selection.instance_idx = args[1];
+        plater.selection.full_instance = true;
+        plater.selection.volume_idxs.resize(model.objects[args[0]]->volumes.size());
+        plater.obj_list.obj_idx = args[0];
+        plater.obj_list.vol_idx = -1;
+    } else if (selector.rfind("part:", 0) == 0) {
+        std::vector<int> args;
+        parse("part", args);
+        plater.selection.object_idx = args[0];
+        plater.selection.instance_idx = args[1];
+        plater.selection.single_volume = true;
+        plater.selection.volume_idxs = {args[2]};
+        plater.obj_list.obj_idx = args[0];
+        plater.obj_list.vol_idx = args[2];
+        plater.obj_list.volumes = {args[2]};
+    } else if (selector.rfind("multi-parts:", 0) == 0) {
+        std::vector<int> args;
+        parse("multi-parts", args);
+        plater.selection.mode = GUI::Selection::EMode::Volume;
+        plater.selection.volume_idxs.resize(args[0]);
+        plater.selection.object_idx = 0;
+    } else if (selector.rfind("multi-objects:", 0) == 0) {
+        std::vector<int> args;
+        parse("multi-objects", args);
+        plater.selection.mode = GUI::Selection::EMode::Instance;
+        plater.selection.volume_idxs.resize(args[0]);
+        plater.selection.content.resize(args[0]);
+        plater.selection.object_idx = 0;
+    } else {
+        throw std::runtime_error("bad info selector " + selector);
+    }
+    plater.show_object_info();
+    std::string raw = plater.notification.text;
+    std::string text = raw;
+    if (auto start = text.find("<Error>"); start != std::string::npos) {
+        text.erase(start, std::string("<Error>").size());
+        if (auto end = text.find("</Error>"); end != std::string::npos)
+            text.erase(end, std::string("</Error>").size());
+    }
+    return {
+        {"source_pin", PIN}, {"mode", "info"}, {"selector", selector}, {"ok", true},
+        {"raw_text", raw}, {"text", text}, {"warning", plater.notification.warning},
+        {"hidden", plater.notification.hidden},
+    };
 }
 
 static Json object_state(const Model &model, size_t object_index) {
@@ -157,6 +371,12 @@ int main(int argc, char **argv) {
     DynamicPrintConfig config;
     Model model = load_model(argv[3], config);
     if (model.objects.empty()) throw std::runtime_error("no objects");
+    if (mode == "info") {
+        Json result = show_object_info_case(model, argv[2]);
+        std::ofstream out(argv[5]);
+        out << result.dump(2) << "\n";
+        return 0;
+    }
     Json before = Json::array();
     for (size_t i = 0; i < model.objects.size(); ++i) before.push_back(object_state(model, i));
 
