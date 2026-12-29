@@ -167,7 +167,7 @@ fn compare(case: &str, args: &[String], code: i32, log: Log<'_>) {
     );
 }
 
-const COMPATIBLE_ERROR: &str = "run 3001: process not compatible with printer.";
+const COMPATIBLE_ERROR: &str = "run 3039: process not compatible with printer.";
 
 fn sla_info() -> Vec<String> {
     with("SLA", &["--info"], &presets(&generic()))

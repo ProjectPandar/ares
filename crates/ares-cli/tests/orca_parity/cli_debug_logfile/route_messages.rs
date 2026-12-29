@@ -51,7 +51,7 @@ fn a_refused_process_ends_the_refresh_before_the_variants() {
             .concat(),
             (
                 239,
-                &format!("{VENDOR}{VENDOR}run 3001: process not compatible with printer.\n"),
+                &format!("{VENDOR}{VENDOR}run 3039: process not compatible with printer.\n"),
             ),
         );
     }
