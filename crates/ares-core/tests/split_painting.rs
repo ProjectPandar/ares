@@ -3,12 +3,14 @@ use std::{
     io::{Cursor, Read},
 };
 
-use ares_core::{ConfigOverrides, PlaterSession};
+use ares_core::{ConfigOverrides, PaintTool, PlaterSession};
 
 const TWO_PARTS: &[u8] =
     include_bytes!("../../../tests/parity/split-painting/two-parts-painted.3mf");
 const ONE_PART_SHELLS: &[u8] =
     include_bytes!("../../../tests/parity/split-painting/one-part-shells-painted.3mf");
+const FLOATING_TWO_PARTS: &[u8] =
+    include_bytes!("../../../tests/parity/split-painting/two-parts-floating-painted.3mf");
 
 type PaintMap = BTreeMap<usize, BTreeMap<String, String>>;
 
@@ -82,6 +84,38 @@ fn split_to_parts_follows_painting_preference() {
         !maps[1].is_empty(),
         "second split part keeps remapped paint"
     );
+}
+
+#[test]
+fn multi_part_split_uses_painting_at_split_time_after_cancelled_prompt() {
+    let mut session = PlaterSession::load(FLOATING_TWO_PARTS.to_vec()).unwrap();
+    assert!(
+        session.would_split_leave_floating_parts(0).unwrap(),
+        "fixture opens the Auto-Drop question"
+    );
+    // Cancel leaves the cached preview in place; painting changes the first part.
+    let (object_id, volume_id, hit) = {
+        let object = &session.project().objects()[0];
+        let volume = &object.volumes()[0];
+        let triangle = volume.mesh().triangles()[3];
+        let points = triangle.map(|index| volume.mesh().vertices()[index as usize]);
+        let hit = [
+            ((points[0].x + points[1].x + points[2].x) / 3.0) as f32,
+            ((points[0].y + points[1].y + points[2].y) / 3.0) as f32,
+            ((points[0].z + points[1].z + points[2].z) / 3.0) as f32,
+        ];
+        (object.id(), volume.id(), hit)
+    };
+    session
+        .paint_facets((object_id, volume_id), (3, hit), (PaintTool::Triangle, 1))
+        .unwrap();
+    let before = paint_maps(&session.save_project(&ConfigOverrides::default()).unwrap());
+    assert_ne!(before, paint_maps(FLOATING_TWO_PARTS));
+    session
+        .split_to_objects_with_painting(0, false, false)
+        .unwrap();
+    let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+    assert_eq!(paint_maps(&saved), before);
 }
 
 fn paint_maps(archive: &[u8]) -> Vec<PaintMap> {
