@@ -174,6 +174,17 @@ deliberately diverges from upstream, where undo leaves the flushing volumes alon
 **Superseded (user, 2026-12-12).** A flush edit is no undo step, as upstream: undo leaves the flushing
 volumes alone (`web-undo-snapshot-model-plates.md`).
 
+## Nozzle flow change recalculation
+
+When the printer settings tab changes one head's `nozzle_volume_type`, `Tab::on_value_change`
+recalculates the flushing volumes under the default `auto_calculate_flush = all`:
+`auto_calc_flushing_volumes(-1, extruder_idx)` loops every physical filament for that one extruder
+(`slic3r/GUI/Tab.cpp:2604-2609`; `slic3r/GUI/Plater.cpp:7004-7034, 7055-7128`; default
+`all` at `libslic3r/AppConfig.cpp:536-537`). Only the switched nozzle's matrix segment changes; the
+other nozzles keep their stored cells. A plater override that changes `nozzle_volume_type` does the
+same for each changed nozzle (`options/flush_matrix/calculation.rs::initialize_nozzle`), instead of
+the CLI's full matrix rebuild (`OrcaSlicer.cpp:3919`).
+
 ## Decision: no `auto_calculate_flush` setting
 
 The web has no Preferences dialog (`slic3r/GUI/Preferences.cpp:1885`). It keeps following the default
