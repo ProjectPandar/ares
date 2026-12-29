@@ -190,14 +190,9 @@ env = {
 
 if mode in ("official", "seeded"):
     probe = "three-mf-import"
-    if (
-        probe not in v
-        or f"{v[probe]}/bin/{probe}" not in checksums
-        or f"{v[probe]}/bin/model-file" not in checksums
-    ):
-        raise SystemExit("pinned oracle image is missing a verified 3MF import/model file observer")
+    if probe not in v or f"{v[probe]}/bin/{probe}" not in checksums:
+        raise SystemExit("pinned oracle image is missing a verified 3MF import observer")
     env["ARES_ORCA_THREE_MF_IMPORT_BIN"] = vpath(probe, f"bin/{probe}")
-    env["ARES_ORCA_MODEL_FILE_BIN"] = vpath(probe, "bin/model-file")
     split_probe = "split" if mode == "official" else "split-seeded"
     if split_probe not in v or f"{v[split_probe]}/bin/split-actions" not in checksums:
         raise SystemExit(f"pinned oracle image is missing a verified {split_probe} observer")
