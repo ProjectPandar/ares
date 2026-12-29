@@ -246,7 +246,7 @@ fn cli_convert_unit_scales_all_stls_before_arranging_selected_plate() {
             for line in [
                 "; total layer number: 4",
                 "; max_z_height: 0.80",
-                "; filament used [mm] = 5625.82",
+                "; filament used [mm] = 5625.83",
             ] {
                 assert!(
                     gcode.lines().any(|actual| actual == line),

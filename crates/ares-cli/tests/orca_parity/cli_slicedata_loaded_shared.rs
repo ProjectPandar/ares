@@ -107,7 +107,7 @@ fn slicedata_shared_export_skips_shared_objects_like_native() {
         (
             "transform-group-ranges",
             "tests/parity/object-layer-profiles/transform-group-ranges.3mf",
-            &["obj_14.json", "obj_15.json"],
+            &["obj_14.json", "obj_15.json", "obj_16.json", "obj_17.json"],
         ),
     ];
     let mut failures = Vec::new();

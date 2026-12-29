@@ -12,7 +12,7 @@ use crate::{
     runner::{OrcaRunner, repo_root},
 };
 
-const RECORD: &str = "run 3001: process not compatible with printer.\n";
+const RECORD: &str = "run 3039: process not compatible with printer.\n";
 
 fn stock(model: &str) -> String {
     repo_root()

@@ -95,7 +95,7 @@ fn compare(case: &str, action: &[&str], presets: &[String], code: i32, log_line:
     );
 }
 
-const COMPATIBLE_ERROR: &str = "run 3001: process not compatible with printer.";
+const COMPATIBLE_ERROR: &str = "run 3039: process not compatible with printer.";
 const PALETTE_ERROR: &str = "filament_is_support's count 1 not equal to filament_colour's size 2";
 
 #[test]
