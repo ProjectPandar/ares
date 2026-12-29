@@ -2,7 +2,8 @@
 //! (`ObjectList::load_modifier`) through the named model-file boundary.
 
 use ares_core::{
-    ConfigOverrides, ModelFileDecisions, PlaterSession, ProjectVolumeType, read_model_file,
+    ConfigOverrides, ModelFileDecisions, PartType, PlaterSession, ProjectVolumeType,
+    read_model_file,
 };
 
 use super::{TWO_PLATES, assert_oracle_like_native, load};
@@ -184,7 +185,7 @@ fn load_part_file_matches_native_placement_and_slices_like_native() {
             (0, 0),
             "folder/part.stl",
             &stl([8., 0., 0.], [4., 4., 4.]),
-            ProjectVolumeType::ModelPart,
+            PartType::ModelPart,
         )
         .unwrap();
     let volume = &session.project().objects()[0].volumes()[index];
@@ -205,7 +206,7 @@ fn load_part_file_negative_and_modifier_extruder_and_refusals() {
             (0, 0),
             "hole.stl",
             &stl([0., 0., 0.], [4., 4., 4.]),
-            ProjectVolumeType::NegativeVolume,
+            PartType::NegativeVolume,
         )
         .unwrap();
     let volume = &session.project().objects()[0].volumes()[negative];
@@ -219,7 +220,7 @@ fn load_part_file_negative_and_modifier_extruder_and_refusals() {
             (0, 0),
             "modifier.stl",
             &stl([0., 0., 0.], [2., 2., 2.]),
-            ProjectVolumeType::ParameterModifier,
+            PartType::ParameterModifier,
         )
         .unwrap();
     assert_eq!(
@@ -232,18 +233,13 @@ fn load_part_file_negative_and_modifier_extruder_and_refusals() {
                 (9, 0),
                 "missing.stl",
                 &stl([0., 0., 0.], [2., 2., 2.]),
-                ProjectVolumeType::NegativeVolume,
+                PartType::NegativeVolume,
             )
             .is_err()
     );
     assert!(
         session
-            .load_part_file(
-                (0, 0),
-                "bad.stl",
-                b"not an stl",
-                ProjectVolumeType::NegativeVolume,
-            )
+            .load_part_file((0, 0), "bad.stl", b"not an stl", PartType::NegativeVolume,)
             .is_err()
     );
 }

@@ -143,8 +143,6 @@ test("parts add, Change Type, refusal, undo/redo and saved slicing match OrcaSli
     .toEqual(["ModelPart", "NegativeVolume", "ParameterModifier", "SupportBlocker", "SupportEnforcer"]);
 
   // Change Type of the base part to Negative Part: last solid part refusal.
-  await page.keyboard.press("Control+z");
-  await expect.poll(types).toEqual(["ModelPart", "ModelPart", "NegativeVolume", "ParameterModifier", "SupportBlocker"]);
   const baseRow = partRows.filter({ hasText: "cube10.stl" }).first();
   await baseRow.click({ button: "right" });
   const refused = await openSubmenu(page, "Change Type");
@@ -153,7 +151,22 @@ test("parts add, Change Type, refusal, undo/redo and saved slicing match OrcaSli
   await expect(alert).toContainText("The type of the last solid object part cannot be changed.");
   await alert.getByRole("button", { name: "OK", exact: true }).click();
   await expect(alert).toHaveCount(0);
+  await expect
+    .poll(types)
+    .toEqual(["ModelPart", "NegativeVolume", "ParameterModifier", "SupportBlocker", "SupportEnforcer"]);
+
+  // A refused change keeps the redo entry: undo, select both model parts, refuse, then redo.
+  await page.keyboard.press("Control+z");
   await expect.poll(types).toEqual(["ModelPart", "ModelPart", "NegativeVolume", "ParameterModifier", "SupportBlocker"]);
+  const addedRowForRefusal = partRows.filter({ hasText: "Generic-Cube" });
+  await baseRow.click();
+  await addedRowForRefusal.click({ modifiers: ["Control"] });
+  await addedRowForRefusal.click({ button: "right" });
+  const refusedAll = await openSubmenu(page, "Change Type");
+  await refusedAll.getByRole("menuitemcheckbox", { name: "Negative Part", exact: true }).click();
+  await expect(alert).toContainText("The type of the last solid object part cannot be changed.");
+  await alert.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(alert).toHaveCount(0);
   await page.keyboard.press("Control+Shift+z");
   await expect
     .poll(types)
