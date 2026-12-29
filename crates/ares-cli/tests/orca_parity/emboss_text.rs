@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use ares_core::emboss::{
-    HorizontalAlign, TextMeshOptions, VerticalAlign, text_shape, text_to_mesh,
+    EmbossFont, HorizontalAlign, TextMeshOptions, TextShapeOptions, VerticalAlign, text_shape,
+    text_to_mesh,
 };
 use serde_json::{Value, json};
 
@@ -15,7 +16,7 @@ use crate::runner::repo_root;
 mod cases;
 
 use cases::{
-    FontSource, OTF, ares_expolygons, build_ttc, canonical_triangles, cases, fonts_root,
+    FONT, FontSource, OTF, ares_expolygons, build_ttc, canonical_triangles, cases, fonts_root,
     glyph_meta, json_expolygons, shape_options,
 };
 
@@ -99,8 +100,9 @@ fn text_emboss_shape_and_mesh_match_original_emboss() {
             panic!("{}: probe error: {error}", case.name);
         }
         let font_data = std::fs::read(font_path).unwrap();
+        let mut font = EmbossFont::load(&font_data).unwrap();
         let shape_options = shape_options(case);
-        let actual = text_shape(case.text, &font_data, &shape_options)
+        let actual = text_shape(case.text, &mut font, &shape_options)
             .unwrap_or_else(|error| panic!("{}: Ares text_shape failed: {error:?}", case.name));
         let native_shapes = response["shapes"].as_array().unwrap();
         assert_eq!(
@@ -147,7 +149,7 @@ fn text_emboss_shape_and_mesh_match_original_emboss() {
             is_outside: case.is_outside,
             from_surface: case.from_surface,
         };
-        let mesh = text_to_mesh(case.text, &font_data, &options)
+        let mesh = text_to_mesh(case.text, &mut font, &options)
             .unwrap_or_else(|error| panic!("{}: Ares text_to_mesh failed: {error:?}", case.name));
         let native_vertices: Vec<[f32; 3]> = response["mesh"]["vertices"]
             .as_array()
@@ -187,4 +189,77 @@ fn text_emboss_shape_and_mesh_match_original_emboss() {
             case.name
         );
     }
+}
+
+#[test]
+fn emboss_font_reuses_glyphs_and_clears_cache_on_style_changes() {
+    let fonts = fonts_root();
+    let data = std::fs::read(fonts.join(FONT)).unwrap();
+    let mut font = EmbossFont::load(&data).unwrap();
+    let mut options = TextShapeOptions::default();
+    let _ = text_shape("AbA", &mut font, &options).unwrap();
+    assert_eq!(font.cached_glyph_count(), 2);
+    let _ = text_shape("A", &mut font, &options).unwrap();
+    assert_eq!(font.cached_glyph_count(), 2);
+    let check = |font: &mut EmbossFont,
+                 options: &TextShapeOptions,
+                 changed: TextShapeOptions,
+                 name: &str| {
+        let _ = text_shape("Ab", font, options).unwrap();
+        assert_eq!(font.cached_glyph_count(), 2, "{name}: baseline");
+        let _ = text_shape("A", font, &changed).unwrap();
+        assert_eq!(font.cached_glyph_count(), 1, "{name}: cache cleared");
+    };
+    let changed = TextShapeOptions {
+        height: 11.0,
+        ..options.clone()
+    };
+    check(&mut font, &options, changed.clone(), "height");
+    options = changed;
+    let changed = TextShapeOptions {
+        char_gap: Some(20),
+        ..options.clone()
+    };
+    check(&mut font, &options, changed.clone(), "char_gap");
+    options = changed;
+    let changed = TextShapeOptions {
+        line_gap: Some(15),
+        ..options.clone()
+    };
+    check(&mut font, &options, changed.clone(), "line_gap");
+    options = changed;
+    let changed = TextShapeOptions {
+        boldness: Some(0.1),
+        ..options.clone()
+    };
+    check(&mut font, &options, changed.clone(), "boldness");
+    options = changed;
+    options.skew = Some(0.2);
+    let _ = text_shape("Ab", &mut font, &options).unwrap();
+    assert_eq!(font.cached_glyph_count(), 2);
+    options.skew = Some(-0.2);
+    let _ = text_shape("A", &mut font, &options).unwrap();
+    assert_eq!(font.cached_glyph_count(), 1);
+
+    let dir = std::env::temp_dir().join(format!("ares-emboss-cache-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ttc_path = dir.join("pair.ttc");
+    std::fs::write(
+        &ttc_path,
+        build_ttc(
+            &std::fs::read(fonts.join("Sarabun-Medium.ttf")).unwrap(),
+            &std::fs::read(fonts.join("Sarabun-SemiBold.ttf")).unwrap(),
+        ),
+    )
+    .unwrap();
+    let mut collection_font = EmbossFont::load(&std::fs::read(ttc_path).unwrap()).unwrap();
+    assert_eq!(collection_font.collection_count(), 2);
+    let mut collection_options = TextShapeOptions::default();
+    let _ = text_shape("Ab", &mut collection_font, &collection_options).unwrap();
+    assert_eq!(collection_font.cached_glyph_count(), 2);
+    collection_options.collection = 1;
+    let _ = text_shape("A", &mut collection_font, &collection_options).unwrap();
+    assert_eq!(collection_font.cached_glyph_count(), 1);
+    collection_font.clear_cache();
+    assert_eq!(collection_font.cached_glyph_count(), 0);
 }
