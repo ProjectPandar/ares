@@ -1,5 +1,7 @@
 #[path = "actual_speed.rs"]
 mod actual_speed;
+#[path = "all_plates_stats.rs"]
+mod all_plates_stats;
 #[path = "bounded_transfer.rs"]
 mod bounded_transfer;
 #[path = "cad_scene_plater.rs"]
