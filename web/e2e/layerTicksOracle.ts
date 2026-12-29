@@ -39,11 +39,15 @@ export async function expectLayerTicksOracle(page: Page, capture: string, saved:
       cause: error,
     });
   }
-  const referenceGcode = normalize(readFileSync(reference, "utf8"), "OrcaSlicer");
-  const core = normalize(readFileSync(corePath, "utf8"), "Ares");
+  // `ConfigBase::load_from_json` canonicalizes `thumbnails` with `, ` when the saved project is loaded;
+  // a preset slice composes the FullPrintConfig default without that load step, so compare the definitions.
+  const thumbnails = (gcode: string) =>
+    gcode.replace(/^; thumbnails = (.+)$/gm, (_, value: string) => `; thumbnails = ${value.replace(/,\s+/g, ",")}`);
+  const referenceGcode = thumbnails(normalize(readFileSync(reference, "utf8"), "OrcaSlicer"));
+  const core = thumbnails(normalize(readFileSync(corePath, "utf8"), "Ares"));
   const browser = await browserGcodeForHeadlessComparison(
     page,
-    normalize(readFileSync(capture, "utf8"), "Ares"),
+    thumbnails(normalize(readFileSync(capture, "utf8"), "Ares")),
     referenceGcode,
   );
   writeFileSync(`${root}/browser.comparable.gcode`, browser);

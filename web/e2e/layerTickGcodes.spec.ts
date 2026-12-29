@@ -95,11 +95,20 @@ async function saveProject(page: Page, path: string) {
   return path;
 }
 
-/** The model layer at print Z `z`: the lines after its ;Z: line and before the next ;Z:. */
+/** The model layer at print Z `z`: the lines after its layer Z tag and before the next tag. */
+function layerZ(line: string): number | null {
+  if (line.startsWith(";Z:")) return Number(line.slice(3));
+  if (line.startsWith("; Z_HEIGHT: ")) return Number(line.slice(12));
+  return null;
+}
+
 function layerLines(lines: string[], z: number) {
-  const start = lines.findIndex((line) => line.startsWith(";Z:") && Math.abs(Number(line.slice(3)) - z) < 0.006);
+  const start = lines.findIndex((line) => {
+    const height = layerZ(line);
+    return height !== null && Math.abs(height - z) < 0.006;
+  });
   expect(start).toBeGreaterThan(0);
-  const end = lines.findIndex((line, index) => index > start && line.startsWith(";Z:"));
+  const end = lines.findIndex((line, index) => index > start && layerZ(line) !== null);
   return lines.slice(start + 1, end < 0 ? undefined : end);
 }
 
