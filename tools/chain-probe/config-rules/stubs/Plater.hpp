@@ -18,4 +18,5 @@ struct Plater {
   PlaterSidebar& sidebar() { return sidebar_obj; }
   PartPlateListStub& get_partplate_list() { return plate_list; }
   void update(){}
+  static int get_next_color_for_filament() { return 0; }
 }; }}

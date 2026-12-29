@@ -14,7 +14,17 @@
 #include <string>
 #include <limits>
 #include <cstdint>
+#include <cstdlib>
+#include <string_view>
 using json = nlohmann::json;
+namespace Slic3r {
+double SCALING_FACTOR = 0.000001;
+double Polygon::area() const { return 0.0; }
+bool Polygon::make_counter_clockwise() { return false; }
+double string_to_double_decimal_point(const std::string_view, size_t*) { return 0.0; }
+}
+extern "C" void* scalable_malloc(std::size_t n) { return std::malloc(n); }
+extern "C" void scalable_free(void* p) { std::free(p); }
 static json events = json::array();
 struct CallRecord { std::string key, call, reason, label; bool enabled; int index; bool checked=false; bool has_checked=false; std::string page; };
 static std::vector<CallRecord> call_records;
@@ -108,6 +118,7 @@ bool is_support_filament(int extruder_id, bool strict_check) {
 
 using namespace Slic3r;
 using namespace Slic3r::GUI;
+static void record_config_change();
 
 namespace Slic3r { namespace GUI {
 
@@ -138,7 +149,8 @@ struct ConfigOptionsGroup {
         auto it = fields.find(key);
         return it == fields.end() ? nullptr : it->second;
     }
-    boost::any get_config_value(const DynamicPrintConfig&, const std::string&, int) const { return boost::any(); }
+    boost::any get_config_value(const DynamicPrintConfig&, const std::string&, int = -1) const { return boost::any(); }
+    void set_value(const std::string&, const boost::any&) {}
 };
 using ConfigOptionsGroupShp = std::shared_ptr<ConfigOptionsGroup>;
 
@@ -147,11 +159,13 @@ struct Page {
     std::vector<ConfigOptionsGroupShp> m_optgroups;
     std::map<std::string, Field*> fields;
     wxString title() const { return title_; }
-    Field* get_field(const std::string& key, int) {
+    Field* get_field(const std::string& key, int = -1) {
         auto it = fields.find(key);
         return it == fields.end() ? nullptr : it->second;
     }
 };
+
+using PageShp = std::shared_ptr<Page>;
 
 struct CheckBox {
     std::string key;
@@ -172,6 +186,7 @@ struct OptionStateRegistryStub {
 };
 
 void update_option_tooltip(Field*, const wxString&) {}
+void show_error(Plater*, const wxString&) {}
 
 struct Choice : Field {
     ComboBox combo;
@@ -200,7 +215,6 @@ struct Tab {
     }
 };
 
-static void record_config_change();
 
 struct TabFilamentRuleContext : Tab {
     struct ParentStub { void Layout() {} };
@@ -220,10 +234,10 @@ struct TabFilamentRuleContext : Tab {
     unsigned int selected_variant_index() const {
         return m_variant_combo ? std::max(0, m_variant_combo->GetSelection()) : 0;
     }
-    void toggle_option(const std::string& key, bool enabled, int index, const wxString& reason) {
+    void toggle_option(const std::string& key, bool enabled, int index = -1, const wxString& reason = wxString()) {
         call_records.push_back({key, "field", reason.s, {}, enabled, index});
     }
-    void toggle_line(const std::string& key, bool enabled, int index, const wxString& reason) {
+    void toggle_line(const std::string& key, bool enabled, int index = -1, const wxString& reason = wxString()) {
         call_records.push_back({key, "line", reason.s, {}, enabled, index});
     }
     void update_dirty() {}
@@ -247,6 +261,10 @@ struct TabFilamentRuleContext : Tab {
     }
 };
 
+inline int imex_cfg_int(const DynamicPrintConfig&, const char*) { return 1; }
+template<typename T> T imex_cfg_enum(const DynamicPrintConfig&, const char*) { return T::FrontLeft; }
+inline bool prune_stale_plugin_overrides(DynamicPrintConfig&, const std::string&) { return false; }
+
 std::vector<InputShaperType> input_shaper_types_for_flavor(GCodeFlavor flavor) {
 #include "printer_input_shaper_types_span.inc"
 }
@@ -266,6 +284,11 @@ struct TabPrinter : Tab {
     struct ParentStub { void Layout() {} };
     Page* m_active_page = nullptr;
     PresetCollection* m_presets = nullptr;
+    Preset::Type m_type = Preset::TYPE_PRINTER;
+    void* m_compatible_prints = nullptr;
+    void* m_compatible_printers = nullptr;
+    std::vector<PageShp> m_pages;
+    bool supports_printer_technology(PrinterTechnology) { return true; }
     OptionStateRegistryStub m_option_state_registry;
     ConfigManipulation& m_config_manipulation;
     bool m_postpone_update_ui = false;
@@ -283,11 +306,11 @@ struct TabPrinter : Tab {
 
     explicit TabPrinter(ConfigManipulation& cm) : m_config_manipulation(cm) {}
     std::string page_token() const { return printer_page_token(m_active_page); }
-    void toggle_option(const std::string& key, bool enabled, int index, const wxString& reason) {
+    void toggle_option(const std::string& key, bool enabled, int index = -1, const wxString& reason = wxString()) {
         call_records.push_back({key, "field", reason.s, {}, enabled, index, false, false, page_token()});
         if (!enabled) probe_registry_enabled(key, enabled, reason.s);
     }
-    void toggle_line(const std::string& key, bool enabled, int index, const wxString& reason) {
+    void toggle_line(const std::string& key, bool enabled, int index = -1, const wxString& reason = wxString()) {
         call_records.push_back({key, "line", reason.s, {}, enabled, index, false, false, page_token()});
     }
     void update_dirty() {}
@@ -328,6 +351,7 @@ struct TabPrinter : Tab {
 #include "printer_tab_change_span.inc"
         }
     }
+    void* parent() { return nullptr; }
     void on_gcode_flavor_changed() {
         auto* flavor_option = m_config->option<ConfigOptionEnum<GCodeFlavor>>("gcode_flavor");
         if (!flavor_option) return;
@@ -1246,6 +1270,8 @@ int main() {
 #include <string>
 #include <limits>
 #include <cstdint>
+#include <cstdlib>
+#include <string_view>
 namespace Slic3r { namespace I18N { using translate_fn_type = std::string (*)(const char*); translate_fn_type translate_fn = nullptr; } }
 namespace Slic3r::GCodeThumbnails {
 std::string get_error_string(const ThumbnailErrors&) { return std::string(); }

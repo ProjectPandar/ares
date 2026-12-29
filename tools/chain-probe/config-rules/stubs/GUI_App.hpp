@@ -7,7 +7,7 @@
 #include <vector>
 namespace Slic3r { namespace GUI {
 struct AppConfig { std::string get(const std::string&) const; void set(const std::string&, const std::string&); };
-struct Preset { enum Type { TYPE_PRINT = 0, TYPE_FILAMENT, TYPE_PRINTER, TYPE_PLATE, TYPE_MODEL, TYPE_COUNT }; DynamicPrintConfig config; std::string type; PrinterTechnology tech = ptFFF; PrinterTechnology printer_technology() const { return tech; } std::string get_printer_type(void* b) const; static double convert_pellet_flow_to_filament_diameter(double pellet_flow_coefficient); static double convert_filament_diameter_to_pellet_flow(double filament_diameter); };
+struct Preset { enum Type { TYPE_PRINT = 0, TYPE_FILAMENT, TYPE_PRINTER, TYPE_PLATE, TYPE_MODEL, TYPE_COUNT }; DynamicPrintConfig config; std::string type; PrinterTechnology tech = ptFFF; PrinterTechnology printer_technology() const { return tech; } std::string get_printer_type(void* b) const; static std::string plugin_overrides_key(Type) { return ""; } static double convert_pellet_flow_to_filament_diameter(double pellet_flow_coefficient); static double convert_filament_diameter_to_pellet_flow(double filament_diameter); };
 struct ConfigOptionsGroup;
 struct SidebarStub {
     void show_SEMM_buttons() {}
@@ -21,6 +21,9 @@ struct SidebarStub {
     void reset_fila_switch() {}
 };
 struct PluginOverride {};
+using Sidebar = PlaterSidebar;
+inline int support_combo_value_for_config(const DynamicPrintConfig&, bool) { return 0; }
+inline int pad_combo_value_for_config(const DynamicPrintConfig&) { return 0; }
 struct TabStub { void update() {} };
 struct PresetCollection {
     Preset edited;
