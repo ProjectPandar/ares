@@ -4,7 +4,7 @@ pub(crate) mod assembly;
 mod auto_orient;
 mod cad;
 mod calibration;
-mod calibration_marks;
+pub(crate) mod calibration_marks;
 mod cli_transform;
 mod clipboard_object;
 mod clone_object;

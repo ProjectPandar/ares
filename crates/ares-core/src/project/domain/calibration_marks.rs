@@ -58,7 +58,7 @@ pub(super) fn printer_dirty_slot(raw: &crate::project::raw_settings::ProjectSett
 
 /// The saved project options do not carry empty preset metadata groups; the
 /// GUI's `full_config()` drops them before the G-code config block.
-pub(super) fn strip_empty_metadata_groups(
+pub(crate) fn strip_empty_metadata_groups(
     raw: &mut crate::project::raw_settings::ProjectSettingsRaw,
 ) {
     for key in [
