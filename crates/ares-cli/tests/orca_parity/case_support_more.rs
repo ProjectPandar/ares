@@ -26,6 +26,8 @@ mod fast_purge_temperature;
 mod filament_gap_fill_wall;
 #[path = "filament_group_support_bowden_count.rs"]
 mod filament_group_support_bowden_count;
+#[path = "fill_support_255.rs"]
+mod fill_support_255;
 #[path = "other_layers_print_sequence.rs"]
 mod other_layers_print_sequence;
 #[path = "outer_brim_width_quantization.rs"]
