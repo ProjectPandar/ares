@@ -24,6 +24,7 @@ export function SaveFilamentDialog({ source, slot, onClose }: { source: string; 
     status?: "valid" | "warning" | "invalid";
     message?: string;
     overwrite?: boolean;
+    project_embedded?: boolean;
     error?: string;
   }>();
   const [saveError, setSaveError] = useState<string>();

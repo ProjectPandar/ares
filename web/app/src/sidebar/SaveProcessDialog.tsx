@@ -21,6 +21,7 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
     status?: "valid" | "warning" | "invalid";
     message?: string;
     overwrite?: boolean;
+    project_embedded?: boolean;
     error?: string;
   }>();
   const [saveError, setSaveError] = useState<string>();
