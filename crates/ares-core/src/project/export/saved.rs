@@ -20,6 +20,34 @@ mod inspection;
 #[path = "saved/instances.rs"]
 mod instances;
 use inspection::has_painted_triangles;
+pub(in crate::project::export) fn saved_extras_from_input(
+    input: &[u8],
+    project: &crate::Project,
+) -> Result<SavedArchiveExtras, SliceError> {
+    let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
+    let paths: std::collections::BTreeSet<_> = project
+        .objects()
+        .iter()
+        .flat_map(|object| object.volumes().iter().map(|part| part.source_model_path()))
+        .collect();
+    let additional = archive
+        .paths()
+        .filter(|path| {
+            let name = path.as_str();
+            !paths.iter().any(|source| source.eq_ignore_ascii_case(name))
+                && !is_loaded_member(name)
+                && !(name.starts_with("3D/") && name.ends_with(".svg"))
+        })
+        .cloned()
+        .collect();
+    let additional = saved_assets::drop_unreachable_splits(&mut archive, project, additional)?;
+    let additional = saved_assets::unsliced_admitted(additional.iter())?;
+    if additional.is_empty() {
+        return Ok(SavedArchiveExtras::default());
+    }
+    saved_assets::load(&mut archive, project, additional)
+}
+
 pub(crate) fn load_saved(input: &[u8], source_filename: &str) -> Result<SavedModel, SliceError> {
     let (project, _) = crate::project::load_project_with_preparation(
         input,

@@ -97,6 +97,7 @@ pub(super) fn run(
                 catalog: catalog.as_ref(),
                 model_metadata: options.model_metadata,
                 overrides: &args.print_overrides,
+                archive_assets: None,
             },
         ),
         context,
