@@ -257,6 +257,7 @@ pub(super) fn projected_parts(
             mm3_per_mm: path.mm3_per_mm,
             width: path.width,
             height: path.height,
+            inset_idx: path.inset_idx,
         })
     };
     (make(suffix), make(prefix))
