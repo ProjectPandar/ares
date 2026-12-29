@@ -21,13 +21,8 @@ let
     nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.unzip ];
     cmakeFlags = old.cmakeFlags ++ [ "-DBUILD_MODULE_Draw=OFF" "-DBUILD_DOC_Overview=OFF" ];
   });
-  expat = pkgs.expat.overrideAttrs (old: {
-    version = "2.10.0";
-    src = pkgs.fetchurl {
-      url = "https://github.com/libexpat/libexpat/releases/download/R_2_10_0/expat-2.10.0.tar.gz";
-      hash = "sha256-VGajQfnGku96lYpogTEb5Zf44c40WYTPeEFPVHk96kw=";
-    };
-  });
+  expat = import ../expat.nix { inherit pkgs; };
+  common = import ../common.nix { inherit pkgs affinity; source = src; };
   wx = builtins.head (builtins.filter
     (dep: pkgs.lib.isDerivation dep && pkgs.lib.hasPrefix "wxwidgets" (pkgs.lib.getName dep))
     pkgs.orca-slicer.nativeBuildInputs);
@@ -45,16 +40,7 @@ let
     '';
     cmakeFlags = [ "-DCMAKE_POSITION_INDEPENDENT_CODE=ON" ];
   };
-  slvs = pkgs.stdenv.mkDerivation ({
-    pname = "libslvs-orca-250";
-    version = "4d870452";
-    src = pkgs.fetchurl {
-      url = "https://github.com/JacobStoren/SolveSpaceLib/archive/4d8704523e4bf212fadf5189f92484244f670fea.zip";
-      hash = "sha256-HEvd6cPG7yDqS1C3NgHeVnafLrExs2kn18ZInxAubDA=";
-    };
-    nativeBuildInputs = [ pkgs.cmake pkgs.unzip ];
-    postPatch = ''cp ${src}/deps/SLVS/CMakeLists.txt.in CMakeLists.txt'';
-  } // affinity);
+  slvs = common.slvs;
 
   # CI leaves this unset. Local users of a shared Nix daemon can bind the
   # oracle builder itself, rather than only pinning the nix client.

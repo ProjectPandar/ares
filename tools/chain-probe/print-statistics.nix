@@ -10,6 +10,7 @@ let
   source = builtins.getEnv "ORCA_PRINT_STATISTICS_SOURCE";
   nixpkgs = builtins.getEnv "ORCA_PRINT_STATISTICS_NIXPKGS";
   pkgs = import nixpkgs {};
+  expat = import ./expat.nix { inherit pkgs; };
 in
 assert source != "";
 assert nixpkgs != "";
@@ -20,5 +21,12 @@ pkgs.orca-slicer.overrideAttrs (old: {
     name = "orca-slicer-${old.version}-seed-replay-source";
     filter = path: type: builtins.baseNameOf path != ".git";
   };
+  buildInputs = builtins.filter
+    (dep: !(pkgs.lib.isDerivation dep && pkgs.lib.getName dep == "expat"))
+    old.buildInputs ++ [ expat ];
+  cmakeFlags = old.cmakeFlags ++ [
+    "-DEXPAT_INCLUDE_DIR=${expat.dev}/include"
+    "-DEXPAT_LIBRARY=${expat}/lib/libexpat.so"
+  ];
   patches = (old.patches or []) ++ [ ./print-statistics.patch ];
 })
