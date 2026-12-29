@@ -32,7 +32,11 @@ pub(super) fn emit_tail(output: &mut Vec<u8>, state: &mut EmitState, ctx: Tail<'
     if ctx.slope_start_z.is_some() {
         return emit_slope(output, state, &ctx);
     }
-    if travel_will_move_z(state, ctx.leg_z) && state.positioned {
+    if travel_will_move_z(state, ctx.leg_z) && (state.positioned || state.belt.is_some()) {
+        // `GCodeWriter.cpp:1121-1126`: with an axis remap and no
+        // `descend_after_xy`, the target is emitted as one remapped XYZ
+        // move even when the source position is unclear; only non-remapped
+        // writers split XY and Z for an unclear position.
         return emit_actual_z(output, state, &ctx);
     }
     emit_same_z(output, state, &ctx)
@@ -142,10 +146,11 @@ fn emit_slope(output: &mut Vec<u8>, state: &mut EmitState, ctx: &Tail<'_>) -> bo
             ctx.live_feedrate,
             ("", ctx.xy_travel_precision.clone()),
         );
-    } else if !state.positioned {
+    } else if !state.positioned && state.belt.is_none() {
         // Unclear position: upstream's `travel_to_xyz` splits into
         // XY (with the travel comment) then a separate `_travel_to_z`
-        // re-statement (`GCodeWriter.cpp:792-798, 753-764`).
+        // re-statement (`GCodeWriter.cpp:792-798, 753-764`). A remapped
+        // writer takes the single remapped XYZ branch (`:1121-1126`).
         travel_emit::xy_with_comment(
             output,
             state,
