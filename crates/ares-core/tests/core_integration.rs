@@ -177,6 +177,8 @@ mod process_float_wire;
 mod process_preset_editor;
 #[path = "processed_filament_config.rs"]
 mod processed_filament_config;
+#[path = "processor_legend_totals.rs"]
+mod processor_legend_totals;
 #[path = "profile_bundle_compat.rs"]
 mod profile_bundle_compat;
 #[path = "profile_entry_overrides.rs"]

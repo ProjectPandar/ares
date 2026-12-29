@@ -36,7 +36,7 @@ export async function checkRoleTimes(page: Page, artifacts: string) {
   expect(cells.rows.length, "roles of the sliced cube").toBeGreaterThanOrEqual(3);
 
   const legend = page.getByTestId("legend");
-  await expect(legend.locator(".legend-header > *")).toHaveText(["Line Type", "Time", "%"]);
+  await expect(legend.locator(".legend-header > *")).toHaveText(["Line Type", "Time", "%", "Usage"]);
   const roles = legend.locator(".legend-list button:not([data-option])");
   await expect(roles.locator(".legend-label")).toHaveText(cells.rows.map((row) => row.label));
   await expect(roles.locator(".legend-time")).toHaveText(cells.rows.map((row) => row.time));
@@ -44,6 +44,7 @@ export async function checkRoleTimes(page: Page, artifacts: string) {
   const travel = legend.locator("[data-option=Travels]");
   await expect(travel.locator(".legend-time")).toHaveText(cells.travelTime);
   await expect(travel.locator(".legend-percent")).toHaveText(cells.travelPercent);
+  await expect(travel.locator(".legend-usage")).toHaveCount(2);
   await legend.screenshot({ path: `${out}legend.png` });
   return cells;
 }
