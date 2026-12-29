@@ -73,6 +73,22 @@ impl DiagnosticLog {
         ));
     }
 
+    pub(crate) fn bed_default_warning(
+        &mut self,
+        overrides: &ares_core::ConfigOverrides,
+        applies: bool,
+        machine_named: bool,
+    ) {
+        if !applies || !machine_named {
+            return;
+        }
+        if let Some(error) = overrides.preset_bundle_error() {
+            self.warning(format_args!(
+                "CLI: no preset bundle for curr_bed_type default: {error}"
+            ));
+        }
+    }
+
     pub(crate) fn slicedata_load_fallback(&mut self, event: ares_core::SliceDataFallback) {
         match event {
             ares_core::SliceDataFallback::PlateError { plate, ret } => {
@@ -170,7 +186,7 @@ impl DiagnosticLog {
             SliceError::NozzleManualAdmission => {
                 // OrcaSlicer.cpp:6829–6835 logs the source line when a Nozzle Manual map is missing.
                 self.error(format_args!(
-                    "6833, can not find filament_volume_map/filament_nozzle_map/filament_map under Nozzle Manual mode"
+                    "6897, can not find filament_volume_map/filament_nozzle_map/filament_map under Nozzle Manual mode"
                 ));
             }
             SliceError::ToolpathOutsidePrintableArea { error_code, .. } => {
@@ -250,7 +266,7 @@ impl DiagnosticLog {
     pub(crate) fn process_not_compatible(&mut self) {
         // OrcaSlicer.cpp:3001 logs before recording CLI_PROCESS_NOT_COMPATIBLE.
         self.error(format_args!(
-            "run 3001: process not compatible with printer."
+            "run 3039: process not compatible with printer."
         ));
     }
 

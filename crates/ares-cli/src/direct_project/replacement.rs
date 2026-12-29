@@ -52,6 +52,11 @@ pub(super) fn slice(
     drop(log);
     let settings = as_load_settings_files(&settings_files);
     let filaments = as_load_settings_files(&filament_files);
+    options.diagnostics.borrow_mut().bed_default_warning(
+        options.overrides,
+        admitted.bed_default_applies(options.overrides),
+        crate::preset_sources::has_named_machine(&settings, &loaded_sources),
+    );
     let (refresh, uptodate) = {
         let mut log = options.diagnostics.borrow_mut();
         native_refresh::load_for_replacement(
