@@ -55,3 +55,14 @@ specs cover two-click line mode.
 - `outside_object` now transforms the real unit connector mesh box
   (`connector.rs`/`snap.rs`, including the frustum dowel `-h..+h`) with
   `T(pos) * R * S(r, r, h)` (`GLGizmoCut.cpp:3311-3322,4104-4137`).
+
+## Delta repairs (2026-12-30)
+
+- Typed rotation shares `applyRotation` and ends its edit on blur.
+- Gesture snapshots are taken inside the drag queue, after the previous
+  gesture's last queued ray; pointer cancel drops the line and rectangle.
+- Connector object-box test covers every shape, type and style at the x, y
+  and z edges; `plug_template` is shared by the cut tests.
+- Visibility of `domain/cut` split helpers is back to `pub(super)`; only
+  `connector_unit_bounds` stays crate-visible.
+- `CutPanel` error setter is named `setPlaneError`.
