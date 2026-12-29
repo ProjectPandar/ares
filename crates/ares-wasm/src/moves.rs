@@ -97,10 +97,15 @@ pub struct VertexBuffers {
     color_print_colors_rgba: Vec<u8>,
     layer_zs: Vec<f32>,
     pub(crate) filament_legend: FilamentLegend,
+    center_of_mass: Option<crate::CenterOfMassBuffers>,
 }
 
 impl VertexBuffers {
-    fn from_viewer(mut viewer: ViewerImpl, spiral_vase_mode: bool) -> Self {
+    fn from_viewer(
+        mut viewer: ViewerImpl,
+        spiral_vase_mode: bool,
+        result: &ares_core::GCodeProcessorResult,
+    ) -> Self {
         let tool_colors: Vec<u8> = viewer
             .get_tool_colors()
             .iter()
@@ -130,6 +135,7 @@ impl VertexBuffers {
             layer_zs: viewer.layers().get_zs(),
             moves_slider: MovesSlider::new(&viewer),
             viewer,
+            center_of_mass: Some(crate::CenterOfMassBuffers::from_result(result)),
             ..Self::default()
         }
     }
@@ -281,6 +287,11 @@ impl VertexBuffers {
     #[wasm_bindgen(js_name = takeLayerZs)]
     pub fn take_layer_zs(&mut self) -> Vec<f32> {
         std::mem::take(&mut self.layer_zs)
+    }
+    /// Center-of-mass records as typed arrays (`CenterOfMassBuffers`).
+    #[wasm_bindgen(js_name = takeCenterOfMass)]
+    pub fn take_center_of_mass(&mut self) -> crate::CenterOfMassBuffers {
+        self.center_of_mass.take().unwrap_or_default()
     }
 }
 

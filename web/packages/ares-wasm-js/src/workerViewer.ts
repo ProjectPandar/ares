@@ -121,6 +121,15 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
     const pathConflict = conflictJson === undefined ? undefined : (JSON.parse(conflictJson) as PathConflict);
     const gcodeCheckResult = JSON.parse(checkJson) as GCodeCheckResult;
     const arrays = readVertexArrays(vertices, rawSegmentArraysRequested());
+    const center = vertices.takeCenterOfMass();
+    const centerOfMass: CenterOfMassRecord = {
+      headers: center.takeHeaders() as Uint32Array<ArrayBuffer>,
+      boxes: center.takeBoxes() as Float64Array<ArrayBuffer>,
+      boxFlags: center.takeBoxFlags() as Uint8Array<ArrayBuffer>,
+      sums: center.takeSums() as Float64Array<ArrayBuffer>,
+      names: center.takeNames(),
+    };
+    center.free();
     const toolpaths: Toolpaths = {
       vertexCount: vertices.count,
       values: arrays.values,
@@ -147,6 +156,7 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
       travelsTime: vertices.travelsTime,
       estimatedTime: vertices.estimatedTime,
       textures: packTextures(vertices, arrays),
+      centerOfMass,
     };
     const {
       values,
@@ -164,6 +174,7 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
       segmentPositions,
       segmentAngles,
       textures,
+      centerOfMass: centerArrays,
     } = toolpaths;
     const rawTransfers = heightsWidths.byteLength
       ? [heightsWidths.buffer, segmentPositions.buffer, segmentAngles.buffer]
@@ -183,6 +194,10 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
         layerZs.buffer,
         extrusionRoles.buffer,
         extrusionRoleTimes.buffer,
+        centerArrays.headers.buffer,
+        centerArrays.boxes.buffer,
+        centerArrays.boxFlags.buffer,
+        centerArrays.sums.buffer,
         ...rawTransfers,
         ...(textures ? [textures.positions.buffer, textures.heightsWidthsAngles.buffer, textures.segments.buffer] : []),
       ],
