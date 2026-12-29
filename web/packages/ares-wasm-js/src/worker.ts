@@ -30,7 +30,6 @@ import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
 import { freeSnapshots, handlePlaterEdit, handlePlaterSnapshots, sessionFor } from "./platerEdit.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
-import { emptyGCodeCheckResult, type SliceResult } from "./toolpaths.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
 import { errorMessage, failureOf, postResponse } from "./workerErrors.js";
@@ -50,6 +49,7 @@ import {
   owned,
   processedResult,
   replaceViewer,
+  stlResult,
 } from "./workerViewer.js";
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -142,13 +142,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     }
     case "sliceStl": {
       replaceViewer();
-      const result: SliceResult = {
-        gcode: owned(await slice_stl(request.input, request.options)),
-        toolpaths: null,
-        gcodeCheckResult: emptyGCodeCheckResult(),
-        warnings: [],
-      };
-      return [result, [result.gcode.buffer]];
+      return stlResult(owned(await slice_stl(request.input, request.options)));
     }
     case "exportPlateSlicedFile": {
       const archive = owned(await exportPlateSlicedFile(request.input, request.filename, request.gcode));
