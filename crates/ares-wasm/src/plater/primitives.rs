@@ -1,7 +1,7 @@
 //! Add Primitive bindings for the plater session (`ObjectList::load_shape_object`,
 //! `GUI_ObjectList.cpp:2547-2805`).
 
-use ares_core::{PartType, PrimitiveShape, PrimitiveSizeField, ProjectVolumeType};
+use ares_core::{PartType, PrimitiveShape, PrimitiveSizeField};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
@@ -27,15 +27,8 @@ fn shape(name: &str) -> Result<PrimitiveShape, JsValue> {
         .ok_or_else(|| js_error(format!("unknown primitive shape {name}")))
 }
 
-pub(crate) fn volume_type(name: &str) -> Result<ProjectVolumeType, JsValue> {
-    Ok(match name {
-        "ModelPart" => ProjectVolumeType::ModelPart,
-        "NegativeVolume" => ProjectVolumeType::NegativeVolume,
-        "ParameterModifier" => ProjectVolumeType::ParameterModifier,
-        "SupportBlocker" => ProjectVolumeType::SupportBlocker,
-        "SupportEnforcer" => ProjectVolumeType::SupportEnforcer,
-        _ => return Err(js_error(format!("unknown volume type {name}"))),
-    })
+pub(crate) fn part_type(name: &str) -> Result<PartType, JsValue> {
+    PartType::from_name(name).ok_or_else(|| js_error(format!("unknown part type {name}")))
 }
 
 #[wasm_bindgen]
@@ -67,6 +60,15 @@ impl PlaterSession {
             .map_err(js_error)
     }
 
+    /// Validate the size before the web layer takes an undo snapshot.
+    #[wasm_bindgen(js_name = checkPrimitiveSize)]
+    pub fn check_primitive_size(&self, type_name: &str, size_json: &str) -> Result<(), JsValue> {
+        let size: Vec<f64> = serde_json::from_str(size_json).map_err(js_error)?;
+        self.session
+            .check_primitive_size(shape(type_name)?, &size)
+            .map_err(js_error)
+    }
+
     /// `ObjectList::load_generic_subobject` (`GUI_ObjectList.cpp:2645-2753`).
     #[wasm_bindgen(js_name = addPart)]
     pub fn add_part(
@@ -86,8 +88,18 @@ impl PlaterSession {
                 (object, instance),
                 shape(type_name)?,
                 &size,
-                volume_type(volume_type_name)?,
+                part_type(volume_type_name)?,
             )
+            .map_err(js_error)
+    }
+
+    /// Ask the core whether `setPartType` would change anything before a snapshot.
+    #[wasm_bindgen(js_name = checkPartType)]
+    pub fn check_part_type(&self, selection_json: &str, target: &str) -> Result<bool, JsValue> {
+        let selection: Vec<(usize, usize)> =
+            serde_json::from_str(selection_json).map_err(js_error)?;
+        self.session
+            .check_part_type(&selection, part_type(target)?)
             .map_err(js_error)
     }
 
@@ -97,10 +109,8 @@ impl PlaterSession {
     pub fn set_part_type(&mut self, selection_json: &str, target: &str) -> Result<bool, JsValue> {
         let selection: Vec<(usize, usize)> =
             serde_json::from_str(selection_json).map_err(js_error)?;
-        let target = PartType::from_name(target)
-            .ok_or_else(|| js_error(format!("unknown part type {target}")))?;
         self.session
-            .set_part_type(&selection, target)
+            .set_part_type(&selection, part_type(target)?)
             .map_err(js_error)
     }
 }
