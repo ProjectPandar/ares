@@ -74,7 +74,8 @@ pub(crate) fn prepare_palette(
             0
         }
     });
-    let has_palette = raw.contains_key("filament_colour");
+    let cli_palette_only = raw.cli_palette_only();
+    let has_palette = raw.contains_key("filament_colour") && !cli_palette_only;
     let mut palette_raw = ProjectSettingsRaw::default();
     // Config.cpp:323–341,1721–1741: option(key, true) clones the registered
     // default before CLI:3862 grows it; a later typed palette is not that option.

@@ -108,7 +108,6 @@ pub(crate) fn parse() -> Cli {
     saved_transform::resolve_route(&mut cli, &matches);
     crate::direct_stl::clone_objects::resolve_route(&cli.direct);
     crate::direct_stl::filament_ids::resolve_route(&cli.direct);
-    crate::direct_stl::skip_objects::resolve_route(&cli.direct);
     crate::direct_stl::time_limit::resolve_actions(&mut cli.direct);
     cli
 }

@@ -193,6 +193,9 @@ impl DiagnosticLog {
                     "plate {plate}: triangle count {count} exceeds the limit:{limit}"
                 ));
             }
+            SliceError::InvalidScaleRatio(_) => {
+                self.error(format_args!("Invalid params:{error}"));
+            }
             SliceError::GroundFacePointMiss => {
                 // OrcaSlicer.cpp:5119-5128 logs the point miss before returning CLI_INVALID_PARAMS.
                 self.error(format_args!(

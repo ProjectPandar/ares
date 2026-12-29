@@ -170,7 +170,7 @@ fn append_stl(mut model: ImportedStl, objects: &mut Vec<ProjectObject>) {
         .collect();
     let filament_slot = model.cli_filament_slot;
     if let Some(offset) = model.cli_source_offset() {
-        model.volume.source_provenance.offset = offset.map(|value| Some(f64::from(value)));
+        model.volume.source_provenance.offset = offset.map(Some);
     }
     for (copy, volume) in std::iter::repeat_n(model.volume, count).enumerate() {
         let mut object = mesh_object(volume, transform, primary_printable, primary_auto_drop);

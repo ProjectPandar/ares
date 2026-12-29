@@ -59,7 +59,7 @@ pub(super) fn export(
         Some(project) => project,
         None => CliPresetProject::open_3mf(Arc::clone(input), true, files[0].1).map_err(failed)?,
     };
-    if let Some(selection) = args.selection {
+    if let Some(selection) = args.selection.filter(|_| !followed) {
         let plate = match project.validate_plate_selection(selection) {
             Ok(plate) => plate,
             Err(error) => {

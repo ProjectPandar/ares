@@ -36,11 +36,21 @@ pub(crate) struct ProjectSettingsRaw(
     Option<String>,
     // Config.cpp:1055,1065: values of a wrong JSON type for the CLI log.
     Vec<String>,
+    // The CLI override supplied filament_colour without a project palette.
+    bool,
 );
 
 impl ProjectSettingsRaw {
     pub(crate) fn embedded_type_errors(&self) -> &[String] {
         &self.4
+    }
+
+    pub(crate) fn cli_palette_only(&self) -> bool {
+        self.5
+    }
+
+    pub(crate) fn note_cli_palette_only(&mut self) {
+        self.5 = true;
     }
 
     pub(crate) fn embedded_parse_error(&self) -> Option<&str> {
