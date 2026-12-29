@@ -48,6 +48,10 @@ mod plate_delete_all;
 mod plate_filament_edits;
 #[path = "plater_plate_offset.rs"]
 mod plate_offset;
+#[path = "plater_primitives.rs"]
+mod primitives;
+#[path = "plater_primitives_parts.rs"]
+mod primitives_parts;
 #[path = "plater_split.rs"]
 mod split;
 #[path = "plater_tower_positions.rs"]
