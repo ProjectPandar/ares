@@ -41,6 +41,8 @@ Only customized rows are written; Reset deletes the key. `cleanShortcutOverrides
 
 Slice B wires Global and canvas rows through one dispatcher; `Redo` keeps the existing `Ctrl+Shift+Z` browser alias in addition to its source default `Ctrl+Y`. Escape stays a fixed canvas/object-list key (`selectObject(null)`) because it is not a registry row.
 
+Slice C wires ObjectList keys, Preview sliders and painting tool setters, and selection move/rotate keys (Shift = 1 mm, Ctrl = camera-space direction for move; PageUp/PageDown = 45 degrees). `Height Range` remains a gap until its painting channel exists. `Backspace` on non-macOS remains a Delete Selected compatibility alias like `Ctrl+Shift+Z` for Redo.
+
 ## Gap list
 
 - `NewProject` (`new_project`) — not wired in the browser yet.
@@ -51,36 +53,15 @@ Slice B wires Global and canvas rows through one dispatcher; `Redo` keeps the ex
 - `PrintHostQueue` (`print_host_queue`) — not wired in the browser yet.
 - `SelectAll` (`select_all`) — not wired in the browser yet.
 - `SelectAllPlates` (`select_all_plates`) — not wired in the browser yet.
-- `DeleteSelected` (`delete_selected`) — not wired in the browser yet.
-- `AddInstance` (`add_instance`) — not wired in the browser yet.
-- `RemoveInstance` (`remove_instance`) — not wired in the browser yet.
 - `ToggleAutoDrop` (`toggle_auto_drop`) — not wired in the browser yet.
 - `ReloadFromDisk` (`reload_from_disk`) — not wired in the browser yet.
-- `MoveSelectionLeft` (`move_selection_left`) — not wired in the browser yet.
-- `MoveSelectionRight` (`move_selection_right`) — not wired in the browser yet.
-- `MoveSelectionUp` (`move_selection_up`) — not wired in the browser yet.
-- `MoveSelectionDown` (`move_selection_down`) — not wired in the browser yet.
-- `RotateSelectionLeft` (`rotate_selection_left`) — not wired in the browser yet.
-- `RotateSelectionRight` (`rotate_selection_right`) — not wired in the browser yet.
 - `GizmoMeshBoolean` (`gizmo_mesh_boolean`) — not wired in the browser yet.
 - `GizmoMmuSegmentation` (`gizmo_mmu_segmentation`) — not wired in the browser yet.
 - `GizmoEmboss` (`gizmo_emboss`) — not wired in the browser yet.
 - `GizmoMeasure` (`gizmo_measure`) — not wired in the browser yet.
 - `GizmoAssembly` (`gizmo_assembly`) — not wired in the browser yet.
 - `GizmoDisplacement` (`gizmo_displacement`) — not wired in the browser yet.
-- `GoToLayer` (`go_to_layer`) — not wired in the browser yet.
-- `LayerSliderUp` (`layer_slider_up`) — not wired in the browser yet.
-- `LayerSliderDown` (`layer_slider_down`) — not wired in the browser yet.
-- `MovesSliderLeft` (`moves_slider_left`) — not wired in the browser yet.
-- `MovesSliderRight` (`moves_slider_right`) — not wired in the browser yet.
-- `MovesSliderStart` (`moves_slider_start`) — not wired in the browser yet.
-- `MovesSliderEnd` (`moves_slider_end`) — not wired in the browser yet.
-- `PaintToolCircle` (`paint_tool_circle`) — not wired in the browser yet.
-- `PaintToolSphere` (`paint_tool_sphere`) — not wired in the browser yet.
-- `PaintToolFill` (`paint_tool_fill`) — not wired in the browser yet.
-- `PaintToolGapFill` (`paint_tool_gap_fill`) — not wired in the browser yet.
-- `PaintToolTriangle` (`paint_tool_triangle`) — not wired in the browser yet.
-- `PaintToolHeightRange` (`paint_tool_height_range`) — not wired in the browser yet.
+- `PaintToolHeightRange` (`paint_tool_height_range`) — awaits the height-range painting channel.
 - `ViewPlate` (`view_plate`) — not wired in the browser yet.
 - `Mouse3DSettings` (`mouse3d_settings`) — not wired in the browser yet.
 - `ShowLabels` (`show_labels`) — not wired in the browser yet.
