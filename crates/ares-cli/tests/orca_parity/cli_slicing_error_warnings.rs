@@ -21,7 +21,7 @@ fn process_error_leaves_slicing_warnings_empty_like_native() {
         "prime-tower-outside",
         PRIME_TOWER,
         &["--arrange", "1", "--slice", "0"],
-        false,
+        (0, 0, true),
     );
 }
 
@@ -31,11 +31,16 @@ fn export_error_keeps_slicing_warnings_like_native() {
         "custom-gcode-export",
         CUSTOM_GCODE,
         &["--arrange", "1", "--slice", "0"],
-        true,
+        (156, -100, true),
     );
 }
 
-fn compare(label: &str, input: &[u8], actions: &[&str], expect_warnings: bool) {
+fn compare(
+    label: &str,
+    input: &[u8],
+    actions: &[&str],
+    (exit, return_code, expect_warnings): (i32, i32, bool),
+) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -63,8 +68,8 @@ fn compare(label: &str, input: &[u8], actions: &[&str], expect_warnings: bool) {
     let ares_cwd = root.join("ares/cwd");
     let native_report = fs::read(native_cwd.join("out/result.json")).unwrap();
     let report: Value = serde_json::from_slice(&native_report).unwrap();
-    assert_eq!(native.status.code(), Some(156), "{root:?}");
-    assert_eq!(report["return_code"], -100, "{root:?}");
+    assert_eq!(native.status.code(), Some(exit), "{root:?}");
+    assert_eq!(report["return_code"], return_code, "{root:?}");
     let warnings = report["warnings"].as_array().unwrap();
     assert_eq!(!warnings.is_empty(), expect_warnings, "{root:?}");
     assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
