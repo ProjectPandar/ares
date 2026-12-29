@@ -157,6 +157,7 @@ impl CliSavedSlicedProject<'_> {
         let source_objects = scoped.objects().to_vec();
         let original_objects = std::mem::take(&mut model.objects);
         let bbl_family = export_full.documents().bbl_family_3mf;
+        let has_repetitions = repetitions.is_some();
         let mut export_project = repetitions.map_or(scoped, |copies| copies.project);
         // bbs_3mf.cpp:1969-1970,6337-6341: loaded Thumbnail_* metadata wins;
         // cover relationships only fill absent items (already merged into
@@ -193,7 +194,7 @@ impl CliSavedSlicedProject<'_> {
         let mut stored_members = Vec::new();
         let mut mesh_resources = None;
         let placed = |project: &crate::Project| {
-            let reset_restored = repetitions.is_some()
+            let reset_restored = has_repetitions
                 && project.cli_repetitions_arranged
                 && project.cli_sliced_count.is_none();
             let (organized, keep) = organized_objects(

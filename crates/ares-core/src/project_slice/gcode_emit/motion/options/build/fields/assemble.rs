@@ -6,7 +6,6 @@ use super::super::super::helpers::{
 };
 use super::super::super::nullable_float_at;
 use super::super::context::Prelude;
-use super::super::crossing;
 use crate::{Nullable, OrcaBool, options::vector_at::fop_at};
 
 pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(

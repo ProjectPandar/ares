@@ -30,7 +30,13 @@ pub(in crate::project::export) fn saved_model(
                 region_overrides: object.region_overrides().clone(),
                 options: Vec::new(),
                 substitutions: Vec::new(),
-                parts: Vec::new(),
+                parts: object
+                    .volumes()
+                    .iter()
+                    .map(|volume| {
+                        crate::project::model_settings::PartSettings::synthetic(volume.id())
+                    })
+                    .collect(),
             });
     }
     let backup_id_floor = if documents.bbl_family_3mf && !project.merged_saved_first {
