@@ -1,11 +1,86 @@
-use std::path::Path;
+use std::{io, path::Path};
 
-use ares_core::ConfigOverrides;
+use ares_core::{ConfigOverrides, SliceError};
 
 use crate::{
     args::{Action, DirectSliceArgs, ProjectActionArgs},
-    failure::CliFailure,
+    diagnostics::DiagnosticLog,
+    failure::{CliFailure, slice_error_to_failure},
 };
+
+pub(super) fn settings_export_failure(
+    error: SliceError,
+    request: &SavedExport<'_>,
+    log: Option<&mut DiagnosticLog>,
+    upward: Vec<String>,
+) -> CliFailure {
+    match error {
+        SliceError::MixedFilamentInvalid { .. } => {
+            crate::failure::mixed_filament_load_failure(error, request.report, upward)
+        }
+        SliceError::NewMachineNotSupported {
+            ref printer_name,
+            ref system_name,
+        } => {
+            if let Some(log) = log {
+                log.new_machine_not_supported(printer_name, system_name);
+            }
+            slice_error_to_failure(
+                error,
+                request.report,
+                #[cfg(target_os = "linux")]
+                0,
+            )
+        }
+        SliceError::PresetAdmission(_)
+        | SliceError::ProcessNotCompatible
+        | SliceError::MachineSwitchDefaultProcess { .. }
+        | SliceError::InvalidValuesInProject(_)
+        | SliceError::InvalidPresetFile(_)
+        | SliceError::FilamentSupportCount { .. }
+        | SliceError::FilamentSupportPaletteMismatch { .. }
+        | SliceError::UnsupportedPresetSource { .. } => {
+            if matches!(error, SliceError::ProcessNotCompatible)
+                && let Some(log) = log
+            {
+                log.process_not_compatible();
+            }
+            let upward = if matches!(
+                error,
+                SliceError::MachineSwitchDefaultProcess { .. }
+                    | SliceError::InvalidValuesInProject(_)
+            ) {
+                upward
+            } else {
+                Vec::new()
+            };
+            slice_error_to_failure(
+                error,
+                request.report,
+                #[cfg(target_os = "linux")]
+                0,
+            )
+            .with_upward_report(upward)
+        }
+        other => io::Error::other(other).into(),
+    }
+}
+
+pub(crate) fn warn_bed_default(
+    log: Option<&mut crate::diagnostics::DiagnosticLog>,
+    project: &ares_core::CliPresetProject,
+    overrides: &ares_core::ConfigOverrides,
+    settings: &[ares_core::LoadSettingsFile<'_>],
+    files: &super::ExportPresets,
+) {
+    if let Some(log) = log {
+        log.bed_default_warning(
+            overrides,
+            project.bed_default_applies(overrides),
+            crate::preset_sources::has_named_machine(settings, &files.sources),
+        );
+    }
+}
 
 pub(crate) fn reject_export_stdout_conflicts(
     args: &DirectSliceArgs,
