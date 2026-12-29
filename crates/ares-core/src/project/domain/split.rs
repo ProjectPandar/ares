@@ -2,15 +2,13 @@
 
 use super::{
     Point3d, Project, ProjectInstance, ProjectMesh, ProjectObject, ProjectVolume,
-    ProjectVolumeType, Transform3d,
+    ProjectVolumeType, Transform3d, painting::restore_painting,
 };
 use crate::{SliceError, options::OrcaInt};
 
 mod components;
-mod painting;
 mod preview;
 use components::{Component, split_mesh, whole_component};
-use painting::remap_component_painting;
 pub(crate) use preview::SplitPreview;
 
 impl Project {
@@ -66,11 +64,19 @@ impl Project {
             if components.is_empty() {
                 continue;
             }
+            let saved_painting = (!multi_volume && keep_painting)
+                .then(|| volume.save_painting())
+                .flatten();
             let volume_overrides = volume.region_overrides.clone();
             let one_component = components.len() == 1;
             for component in &mut components {
                 if !multi_volume {
-                    remap_component_painting(volume, component, keep_painting)?;
+                    restore_painting(
+                        &mut component.mesh,
+                        saved_painting.as_ref(),
+                        component.center,
+                        None,
+                    )?;
                 }
                 let component = component.clone();
                 let volume_id = self.allocate_volume_ids(1);
@@ -134,8 +140,16 @@ impl Project {
             return Ok(());
         }
         let source_volume = source_volume.clone();
+        let saved_painting = keep_painting
+            .then(|| source_volume.save_painting())
+            .flatten();
         for component in &mut components {
-            remap_component_painting(&source_volume, component, keep_painting)?;
+            restore_painting(
+                &mut component.mesh,
+                saved_painting.as_ref(),
+                component.center,
+                None,
+            )?;
         }
         // `ModelVolume::split` (`Model.cpp:3018`) sets every part's extruder
         // to the source volume's extruder id.
@@ -185,7 +199,6 @@ impl Project {
         }
     }
 }
-
 fn settle_split_result(object: &mut ProjectObject, keep_z: bool) {
     if keep_z {
         for instance in object
@@ -206,7 +219,6 @@ fn settle_split_result(object: &mut ProjectObject, keep_z: bool) {
         }
     }
 }
-
 fn set_split_auto_drop(instances: &mut [ProjectInstance], value: bool) {
     for instance in instances {
         instance.auto_drop = value;
