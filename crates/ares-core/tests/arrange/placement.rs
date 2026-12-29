@@ -305,3 +305,87 @@ fn arrange_keeps_relevant_objects_outside_conditional_exclusion_obstacles() {
     }
     assert_disjoint(&items);
 }
+
+#[test]
+fn tall_items_avoid_the_compacted_tower_rod_span() {
+    // Tower Y 180..240 at the right edge, 40 mm rod clearance.
+    let tower = ArrangePolygon {
+        poly: ExPolygon::new(
+            Polygon::new(vec![
+                Point::new(180 * MM, 180 * MM),
+                Point::new(240 * MM, 180 * MM),
+                Point::new(240 * MM, 240 * MM),
+                Point::new(180 * MM, 240 * MM),
+            ]),
+            Vec::new(),
+        ),
+        bed_idx: 0,
+        is_virt_object: true,
+        is_wipe_tower: true,
+        ..ArrangePolygon::default()
+    };
+    let mut p = ArrangeParams {
+        clearance_height_to_rod: 24.0,
+        clearance_dist_to_rod: 40.0,
+        compacted_tower_growth: 0,
+        ..params(2 * MM)
+    };
+    for align in [[0.5, 0.5], [0.3, 0.5], [0.7, 0.5], [0.5, 0.7]] {
+        p.align_center = align;
+        let mut items: Vec<ArrangePolygon> = (0..4)
+            .map(|_| ArrangePolygon {
+                height: 50.0,
+                ..square(40 * MM)
+            })
+            .collect();
+        arrange(&mut items, std::slice::from_ref(&tower), &bed(250, 250), &p);
+        for item in &items {
+            assert_eq!(item.bed_idx, 0);
+            assert!(
+                placed(item).max().y() <= 140 * MM,
+                "align {align:?} item {:?}",
+                placed(item)
+            );
+        }
+    }
+    p.align_center = [0.5, 0.5];
+    let mut low: Vec<ArrangePolygon> = (0..4)
+        .map(|_| ArrangePolygon {
+            height: 10.0,
+            ..square(40 * MM)
+        })
+        .collect();
+    arrange(&mut low, &[tower], &bed(250, 250), &p);
+    assert!(low.iter().any(|item| placed(item).max().y() > 140 * MM));
+}
+
+#[test]
+fn compacted_tower_clearance_uses_nozzle_diameter_for_short_items() {
+    use ares_core::arrangement::{MAX_OUTER_NOZZLE_DIAMETER, compacted_tower_arrange_clearance};
+    let p = ArrangeParams {
+        nozzle_height: 4.0,
+        ..ArrangeParams::default()
+    };
+    let short = ArrangePolygon {
+        height: 3.0,
+        ..ArrangePolygon::default()
+    };
+    let at_nozzle = ArrangePolygon {
+        height: 4.0,
+        ..ArrangePolygon::default()
+    };
+    let tall = ArrangePolygon {
+        height: 30.0,
+        ..ArrangePolygon::default()
+    };
+    assert_eq!(
+        compacted_tower_arrange_clearance(&[short.clone(), at_nozzle], &p, 64.0),
+        MAX_OUTER_NOZZLE_DIAMETER
+    );
+    assert_eq!(
+        compacted_tower_arrange_clearance(&[short, tall.clone()], &p, 64.0),
+        64.0
+    );
+    assert_eq!(compacted_tower_arrange_clearance(&[tall], &p, 64.0), 64.0);
+    assert_eq!(compacted_tower_arrange_clearance(&[], &p, 64.0), 64.0);
+}

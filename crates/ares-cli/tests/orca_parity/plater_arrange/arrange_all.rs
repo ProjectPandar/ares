@@ -224,3 +224,32 @@ fn plater_arrange_keeps_a_model_within_the_height_tolerance_like_native() {
     )];
     assert_arranged_like_native("tall-exact", SINGLE, &edits, settings(false, false));
 }
+
+#[test]
+fn plater_arrange_keeps_a_near_bed_width_item_with_its_skirt_room_like_native() {
+    // 200 x 20 mm items on a 220 mm bed with an 8 mm brim and a 6.84 mm skirt room.
+    let wide = |from: &'static str, to: &'static str| (MODEL, from, to);
+    let edits = [
+        NAMED[0],
+        NAMED[1],
+        BY_LAYER,
+        wide(
+            "1 0 0 0 1 0 0 0 1 50 110 2\"",
+            "20 0 0 0 2 0 0 0 1 50 110 2\"",
+        ),
+        wide(
+            "1 0 0 0 1 0 0 0 1 125 110 2\"",
+            "20 0 0 0 2 0 0 0 1 125 110 2\"",
+        ),
+        wide(
+            "1 0 0 0 1 0 0 0 1 200 110 2\"",
+            "20 0 0 0 2 0 0 0 1 200 110 2\"",
+        ),
+    ];
+    assert_arranged_like_native(
+        "near-bed-width-skirt",
+        CUBES,
+        &edits,
+        settings(false, false),
+    );
+}

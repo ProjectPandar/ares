@@ -41,6 +41,7 @@ fn setting_cases() -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
             ],
         ),
         ("spiral_mode", vec![("spiral_mode", "true")]),
+        ("skirt_start_angle", vec![("skirt_start_angle", "12.5")]),
         ("filament_map_mode", vec![("filament_map_mode", "Manual")]),
         ("filament_maps", vec![("filament_maps", "2 1")]),
         (
@@ -278,6 +279,7 @@ fn assemble_arrange_export_preserves_all_settings_on_two_plates() {
         ("other_layers_print_sequence", "1 2 1"),
         ("other_layers_print_sequence_nums", "1"),
         ("spiral_mode", "true"),
+        ("skirt_start_angle", "12.5"),
         ("filament_map_mode", "Manual"),
         ("filament_maps", "1"),
         ("filament_volume_maps", "0"),

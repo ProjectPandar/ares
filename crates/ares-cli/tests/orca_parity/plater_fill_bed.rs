@@ -13,6 +13,7 @@ use crate::runner::repo_root;
 
 const MODEL: &str = "3D/3dmodel.model";
 const PROJECT: &str = "Metadata/project_settings.config";
+const TWO_FILAMENTS: &str = "tests/parity/print-order-as-obj-list/class-default.3mf";
 const EXPECTED_TOTAL: usize = 16;
 const EXPECTED_ADDED: usize = 15;
 
@@ -229,4 +230,132 @@ fn plater_fill_bed_follows_upstream_gates() {
         before
     );
     assert_eq!(full.project().objects()[0].instances().len(), 1);
+}
+
+/// A two-filament project on a 120 mm bed: object 0 is the fill source at
+/// (80, 30), object 1 stays at (80, 80), and the prime tower sits at (1, 1).
+fn tower_fill_session(compacted: bool, tower: bool) -> PlaterSession {
+    let input = std::fs::read(repo_root().join(TWO_FILAMENTS)).unwrap();
+    let input = rewrite_archive(&input, |name, text| {
+        if name == MODEL {
+            let model = text
+                .replace(
+                    "transform=\"1 0 0 0 1 0 0 0 1 110 116 5\"",
+                    "transform=\"1 0 0 0 1 0 0 0 1 80 30 5\"",
+                )
+                .replace(
+                    "transform=\"1 0 0 0 1 0 0 0 1 110 104 5\"",
+                    "transform=\"1 0 0 0 1 0 0 0 1 80 80 5\"",
+                );
+            assert_ne!(model, text, "fixture build items changed");
+            Some(model)
+        } else if name == PROJECT {
+            let mut value: serde_json::Value = serde_json::from_str(text).unwrap();
+            value["printable_area"] = serde_json::json!(["0x0", "120x0", "120x120", "0x120"]);
+            value["wipe_tower_x"] = serde_json::json!(["1"]);
+            value["wipe_tower_y"] = serde_json::json!(["1"]);
+            value["prime_tower_width"] = serde_json::json!("20");
+            value["wipe_tower_wall_type"] = serde_json::json!("rectangle");
+            value["prime_tower_brim_width"] = serde_json::json!("0");
+            value["purge_in_prime_tower"] = serde_json::json!("0");
+            value["wipe_tower_no_sparse_layers"] =
+                serde_json::json!(if compacted { "1" } else { "0" });
+            value["enable_prime_tower"] = serde_json::json!(if tower { "1" } else { "0" });
+            Some(value.to_string())
+        } else {
+            None
+        }
+    });
+    PlaterSession::load(input).unwrap()
+}
+
+#[test]
+fn plater_fill_bed_keeps_clear_of_normal_and_compacted_prime_tower() {
+    let filled = |compacted: bool, tower: bool, copies: bool| {
+        let mut session = tower_fill_session(compacted, tower);
+        let added = if copies {
+            session.fill_bed_with_copies((0, 0), settings()).unwrap()
+        } else {
+            session.fill_bed_with_instances((0, 0), settings()).unwrap()
+        };
+        (added, session)
+    };
+    let (no_tower_instances, _) = filled(false, false, false);
+    let (normal_instances, _) = filled(false, true, false);
+    let (compacted_instances, _) = filled(true, true, false);
+    let (normal_copies, _) = filled(false, true, true);
+    let (compacted_copies, _) = filled(true, true, true);
+    assert!(normal_instances > 0, "normal tower fill made room");
+    assert!(
+        normal_instances < no_tower_instances,
+        "normal tower is an obstacle"
+    );
+    assert!(compacted_instances > 0, "compacted tower fill made room");
+    assert!(
+        compacted_instances < normal_instances,
+        "compacted tower keeps a larger clearance: {compacted_instances} vs {normal_instances}"
+    );
+    assert_eq!(normal_copies, normal_instances);
+    assert_eq!(compacted_copies, compacted_instances);
+}
+
+/// A two-filament belt project whose object 0 straddles the belt's open edge.
+fn belt_flush_session(axis: &str, angle: i32, beyond_open: bool, open_max: bool) -> PlaterSession {
+    let input = std::fs::read(repo_root().join(TWO_FILAMENTS)).unwrap();
+    let input = rewrite_archive(&input, |name, text| {
+        if name == MODEL {
+            let edge_axis = if axis == "x" { "y" } else { "x" };
+            let center = if beyond_open == open_max { 116 } else { 4 };
+            let (x0, y0) = if edge_axis == "y" {
+                (50, center)
+            } else {
+                (center, 50)
+            };
+            let (x1, y1) = if edge_axis == "y" { (50, 50) } else { (60, 50) };
+            let model = text
+                .replace(
+                    "transform=\"1 0 0 0 1 0 0 0 1 110 116 5\"",
+                    &format!("transform=\"1 0 0 0 1 0 0 0 1 {x0} {y0} 5\""),
+                )
+                .replace(
+                    "transform=\"1 0 0 0 1 0 0 0 1 110 104 5\"",
+                    &format!("transform=\"1 0 0 0 1 0 0 0 1 {x1} {y1} 5\""),
+                );
+            assert_ne!(model, text, "fixture build items changed");
+            Some(model)
+        } else if name == PROJECT {
+            let mut value: serde_json::Value = serde_json::from_str(text).unwrap();
+            value["printable_area"] = serde_json::json!(["0x0", "120x0", "120x120", "0x120"]);
+            value["belt_printer"] = serde_json::json!("1");
+            value["belt_printer_infinite_y"] = serde_json::json!("1");
+            value["belt_slice_rotation"] = serde_json::json!(axis);
+            value["belt_slice_rotation_angle"] = serde_json::json!(angle.to_string());
+            value["enable_prime_tower"] = serde_json::json!("0");
+            Some(value.to_string())
+        } else {
+            None
+        }
+    });
+    PlaterSession::load(input).unwrap()
+}
+
+#[test]
+fn belt_infinite_axis_opens_the_far_or_start_edge_for_plate_membership_and_flush_options() {
+    for (axis, angle, open_max) in [
+        ("x", 45, true),
+        ("x", -45, false),
+        ("y", 45, false),
+        ("y", -45, true),
+    ] {
+        let open = belt_flush_session(axis, angle, true, open_max);
+        assert!(
+            open.shows_flush_options(0).unwrap(),
+            "tilt {axis} {angle}: part across the open edge is on the plate"
+        );
+        let closed = belt_flush_session(axis, angle, false, open_max);
+        assert!(
+            !closed.shows_flush_options(0).unwrap(),
+            "tilt {axis} {angle}: part across the closed opposite edge is outside"
+        );
+    }
 }

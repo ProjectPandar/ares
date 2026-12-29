@@ -34,7 +34,7 @@ fn parallel_mode_rejects_two_colours_without_a_span_partner() {
 fn parallel_mode_rejects_a_model_using_only_a_replay_head() {
     assert_refused(
         "replay-head-only",
-        "IDEX/IQEX mode \"copy\" prints with T0, but this plate's filaments are on T1. Assign a filament loaded on T0, or switch this plate to Primary mode.",
+        "IDEX/IQEX mode \"copy\" prints with T1, but this plate's filaments are on T2. Assign a filament loaded on T1, or switch this plate to Primary mode.",
     );
 }
 
@@ -42,7 +42,7 @@ fn parallel_mode_rejects_a_model_using_only_a_replay_head() {
 fn span_mode_rejects_a_colour_on_an_iqex_replay_head() {
     assert_refused(
         "replay-head-colour",
-        "In this Span mode, colors are printed only by T0/T1, but filament 3 is routed to T2. Use filaments routed to T0/T1, or switch this plate to Primary mode.",
+        "In this Span mode, colors are printed only by T1/T2, but filament 3 is routed to T3. Use filaments routed to T1/T2, or switch this plate to Primary mode.",
     );
 }
 
