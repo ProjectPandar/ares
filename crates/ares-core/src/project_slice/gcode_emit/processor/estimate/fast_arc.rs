@@ -214,9 +214,11 @@ pub(super) fn try_record<'a>(
         );
         let has_xy = block.delta[0] != 0.0 || block.delta[1] != 0.0;
         let extruding = !ctx.state.wiping && block.delta[3] > 0.0;
-        if extruding {
+        if extruding || (ctx.used_filaments.tracks_retraction() && block.delta[3] != 0.0) {
             ctx.used_filaments
-                .motion(block.delta, false, false, ctx.filaments);
+                .motion(block.delta, false, ctx.state.wiping, ctx.filaments);
+        }
+        if extruding {
             if let Some(tracker) = ctx.printable_area.as_mut() {
                 tracker.motion(block.delta, segment_start, end, ctx.filaments.selection().1);
             }

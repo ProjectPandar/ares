@@ -146,6 +146,12 @@ pub(in crate::project_slice::gcode_emit) fn build(
         .map(|index| super::super::tool_ordering::object_options(traversal, index))
         .collect::<Vec<_>>();
     empty_layers::check_print(traversal, &tool_ordering, belt_purge)?;
+    if tool_ordering.tower_type.is_some() {
+        crate::print::validate::validate_tower_layering_deferred(
+            &traversal.project,
+            &traversal.resolved,
+        )?;
+    }
     tool_ordering.install_tower_support_layers(support);
     let mut merged = Vec::new();
     let mut raw_zs = Vec::new();

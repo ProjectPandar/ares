@@ -4,6 +4,7 @@
 
 use super::ProcessorConfig;
 use super::filament_change::FilamentChange;
+use super::retraction_tracking::RetractionTracking;
 
 pub(super) struct UsedFilaments<'a> {
     bbl_printer: bool,
@@ -18,6 +19,7 @@ pub(super) struct UsedFilaments<'a> {
     role_cache: f64,
     flushing: bool,
     virtual_flushing: bool,
+    retraction: Option<RetractionTracking>,
     statistics: crate::PrintEstimatedStatistics,
 }
 
@@ -49,6 +51,7 @@ impl<'a> UsedFilaments<'a> {
             role_cache: 0.0,
             flushing: false,
             virtual_flushing: false,
+            retraction: RetractionTracking::from_config(config),
             statistics: crate::PrintEstimatedStatistics {
                 model_volumes_per_extruder: vec![0.0; count],
                 support_volumes_per_extruder: vec![0.0; count],
@@ -112,9 +115,22 @@ impl<'a> UsedFilaments<'a> {
     }
 
     pub(super) fn tool_change(&mut self, physical: usize, filament: usize) {
-        // ToolChange flushes model/support/total, not the wipe-tower cache.
         self.flush_model_support_total(filament);
+        self.flush_wipe_tower(filament);
+        if let Some(tracking) = &mut self.retraction {
+            tracking.on_toolchange();
+        }
         self.remaining[physical] = self.nozzle_volume(physical);
+    }
+
+    pub(super) fn initial_tool_change(&mut self) {
+        if let Some(tracking) = &mut self.retraction {
+            tracking.on_toolchange();
+        }
+    }
+
+    pub(super) fn tracks_retraction(&self) -> bool {
+        self.retraction.is_some()
     }
 
     fn nozzle_volume(&self, physical: usize) -> f32 {
@@ -151,18 +167,47 @@ impl<'a> UsedFilaments<'a> {
         wiping: bool,
         filaments: &FilamentChange<'_>,
     ) {
-        if wiping || delta[3] <= 0.0 {
-            return;
-        }
         let (physical, active, previous) = filaments.selection();
         let radius = 0.5_f32 * self.diameters[active].0 as f32;
         let area = std::f32::consts::PI * (radius * radius);
-        let volume = (f64::from(area) * delta[3]) as f32;
+        let volume = f64::from(area) * delta[3];
+        if let Some(tracking) = &mut self.retraction
+            && !virtual_move
+        {
+            if !self.flushing && delta[3] != 0.0 {
+                let accounted = tracking.apply(volume, active, area);
+                self.add_accounted(accounted);
+                return;
+            }
+            if wiping
+                || delta[3] <= 0.0
+                || !self.flushing
+                || delta[0] != 0.0
+                || delta[1] != 0.0
+                || delta[2] != 0.0
+            {
+                return;
+            }
+            let volume = volume as f32;
+            let remaining = self.remaining[physical];
+            if remaining > volume {
+                self.update_flush(previous, volume);
+                self.remaining[physical] -= volume;
+            } else {
+                self.update_flush(previous, remaining);
+                self.update_flush(active, volume - remaining);
+                self.remaining[physical] = 0.0;
+            }
+            return;
+        }
+        if wiping || delta[3] <= 0.0 {
+            return;
+        }
         let xy = delta[0] != 0.0 || delta[1] != 0.0;
         if !virtual_move && xy {
-            self.pending[self.bucket] += f64::from(volume);
-            self.total += f64::from(volume);
-            self.role_cache += f64::from(volume);
+            self.pending[self.bucket] += volume;
+            self.total += volume;
+            self.role_cache += volume;
             return;
         }
         let flushing = if virtual_move {
@@ -173,6 +218,7 @@ impl<'a> UsedFilaments<'a> {
         if !flushing || xy || delta[2] != 0.0 {
             return;
         }
+        let volume = volume as f32;
         let remaining = self.remaining[physical];
         if remaining > volume {
             self.update_flush(previous, volume);
@@ -181,6 +227,14 @@ impl<'a> UsedFilaments<'a> {
             self.update_flush(previous, remaining);
             self.update_flush(active, volume - remaining);
             self.remaining[physical] = 0.0;
+        }
+    }
+
+    fn add_accounted(&mut self, volume: f64) {
+        if volume > 0.0 {
+            self.pending[self.bucket] += volume;
+            self.total += volume;
+            self.role_cache += volume;
         }
     }
 

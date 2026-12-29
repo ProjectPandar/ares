@@ -14,6 +14,7 @@ pub(crate) struct ProjectObjectTransformGroups {
 pub(crate) struct GroupedPrintObjects {
     pub(crate) by_object: Vec<ProjectObjectTransformGroups>,
     pub(crate) effective_print_object_count: usize,
+    pub(crate) printable_instance_count: usize,
     pub(crate) belt: bool,
 }
 
@@ -32,6 +33,7 @@ pub(crate) fn group_print_object_transforms(
     belt_shrinkage: Option<f64>,
 ) -> GroupedPrintObjects {
     let mut effective_print_object_count = 0;
+    let mut printable_instance_count = 0;
     let mut by_object = Vec::with_capacity(objects.len());
 
     for (source_object_index, object) in objects.iter().enumerate() {
@@ -70,6 +72,10 @@ pub(crate) fn group_print_object_transforms(
             }
         }
         effective_print_object_count += groups.len();
+        printable_instance_count += groups
+            .iter()
+            .map(|group| group.instance_indices.len())
+            .sum::<usize>();
         by_object.push(ProjectObjectTransformGroups {
             source_object_index,
             groups,
@@ -79,6 +85,7 @@ pub(crate) fn group_print_object_transforms(
     GroupedPrintObjects {
         by_object,
         effective_print_object_count,
+        printable_instance_count,
         belt: belt_shrinkage.is_some(),
     }
 }

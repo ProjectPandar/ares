@@ -22,6 +22,7 @@ mod post_export_check;
 mod pre_heating;
 mod printable_area_check;
 mod retraction;
+mod retraction_tracking;
 pub(super) use retraction::RetractionValues;
 mod schedule;
 mod slot_limits;
@@ -52,16 +53,11 @@ pub(super) struct ProcessorConfig<'a> {
     settings: &'a crate::ProjectSettings,
     pub(super) retraction: RetractionValues,
     detect_layer_based_on_tag: bool,
-    /// Also record `GCodeProcessorResult::moves` (`GCodeProcessor::process_file`).
     record_moves: bool,
-    /// Writer/processor plate offset `Print::get_plate_origin` (`Print.cpp:3998-4015`).
     xy_offset: [f64; 2],
-    /// The export gate reads the final move list (`GCodeProcessor.cpp:2930-3112`).
     check_printable_area: bool,
     mass_locator: Option<super::object_mass::Locator<'a>>,
-    /// `m_writer.extruders()` ids, sorted (`GCode.cpp:1904-1940`).
     writer_extruders: Vec<usize>,
-    /// `m_enable_pre_heating` of `finalize(true)` after the export (`GCodeProcessor.cpp:4000-4005`).
     pre_heating: bool,
     /// `nozzle_group_result.get_nozzle_from_id` consumed by `GCodeProcessor.cpp:2217-2223`.
     nozzle_group_result: &'a [crate::project_slice::gcode_emit::tool_ordering::NozzleGroup],
@@ -168,9 +164,7 @@ impl<'a> ProcessorConfig<'a> {
     }
 }
 
-/// `GCodeProcessor::apply_config` + `process_file`/`process_buffer` and
-/// `finalize` (`GCodeProcessor.hpp:887,905,914-915`; cpp:2025,2677-2709).
-/// `post_process` selects the existing progress pass (`hpp:915::finalize(bool)`).
+/// `GCodeProcessor::apply_config` + `process_file`/`process_buffer` + `finalize`.
 pub fn process_gcode(
     gcode: &str,
     settings: &crate::ProjectSettings,

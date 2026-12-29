@@ -88,7 +88,7 @@ pub(crate) fn validate_actual(
                 continue;
             }
             let max_rise = max_rise(top, &input.layers, &tower_z);
-            let allowed = geometry::allowed_rise(&zone, &instance, max_rise, scale)?;
+            let allowed = geometry::clearance(&zone, &instance, max_rise, scale)?.allowed_rise;
             if max_rise > allowed + EPSILON {
                 return Err(SliceError::Slicing {
                     message: MESSAGE.to_owned(),

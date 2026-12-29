@@ -60,6 +60,7 @@ pub(super) fn validate(
         == ProcessPrintSequence::ByLayer
         && crate::project_slice::gcode_emit::wipe_tower_sparse_layers_skipped(settings)
         && !extruders(project, resolved, &config, false).is_empty()
+        && super::tower::wipe_tower_certain_before_slicing(project, resolved)
     {
         Some((depth, brim))
     } else {
