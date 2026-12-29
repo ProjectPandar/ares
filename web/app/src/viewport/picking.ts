@@ -1,12 +1,13 @@
 import * as THREE from "three";
 
-type PickTarget = { object: number; volume: number } | null;
+type PickTarget = { object: number; volume: number } | { plate: number } | null;
 
-/** The object and volume under a pointer event on `canvas`, or `null`. */
+/** The object/volume or plate surface under a pointer event on `canvas`, or `null`. */
 function pick(
   canvas: HTMLCanvasElement,
   camera: THREE.Camera,
   models: THREE.Object3D,
+  plates: () => THREE.Object3D,
   event: PointerEvent,
 ): PickTarget {
   const rect = canvas.getBoundingClientRect();
@@ -16,9 +17,14 @@ function pick(
   );
   const raycaster = new THREE.Raycaster();
   raycaster.setFromCamera(pointer, camera);
-  const hit = raycaster.intersectObject(models, true)[0];
-  return hit
-    ? { object: hit.object.userData.objectId as number, volume: hit.object.userData.volumeId as number }
+  const objectHit = raycaster.intersectObject(models, true)[0];
+  const plateHit = raycaster
+    .intersectObject(plates(), true)
+    .find((hit) => hit.object.userData.plateIndex !== undefined);
+  if (plateHit && (!objectHit || plateHit.distance < objectHit.distance))
+    return { plate: plateHit.object.userData.plateIndex as number };
+  return objectHit
+    ? { object: objectHit.object.userData.objectId as number, volume: objectHit.object.userData.volumeId as number }
     : null;
 }
 
@@ -30,9 +36,11 @@ export function attachPicking(
   canvas: HTMLCanvasElement,
   camera: THREE.Camera,
   models: THREE.Object3D,
+  plates: () => THREE.Object3D,
   handlers: {
     onPick: (objectId: number | null) => void;
-    onContextPick: (target: PickTarget, at: [number, number]) => void;
+    onPickPlate?: (plate: number) => void;
+    onContextPick: (target: { object: number; volume: number } | null, at: [number, number]) => void;
   },
   signal: AbortSignal,
 ) {
@@ -50,9 +58,13 @@ export function attachPicking(
       const start = down;
       down = null;
       if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) return;
-      const target = pick(canvas, camera, models, event);
-      if (event.button === 0) handlers.onPick(target?.object ?? null);
-      else if (event.button === 2) handlers.onContextPick(target, [event.clientX, event.clientY]);
+      const target = pick(canvas, camera, models, plates, event);
+      if (event.button === 0) {
+        if (target && "plate" in target) handlers.onPickPlate?.(target.plate);
+        else handlers.onPick(target?.object ?? null);
+      } else if (event.button === 2) {
+        handlers.onContextPick(target && "object" in target ? target : null, [event.clientX, event.clientY]);
+      }
     },
     { signal },
   );

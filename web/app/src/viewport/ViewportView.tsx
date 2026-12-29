@@ -5,7 +5,7 @@ import type { ToolpathFilter } from "./toolpathMesh";
 import { cutAvailability } from "../state/cutOps";
 import { selectObject } from "../state/actions";
 import { objectInstanceKeys, selectedInstanceKeys } from "../state/clipboard";
-import { autoOrient, layOnFaceInstance } from "../state/plates";
+import { autoOrient, layOnFaceInstance, selectPlate } from "../state/plates";
 import { togglePrintableSelection } from "../state/printable";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
@@ -124,6 +124,12 @@ export function ViewportView({
       if (disposed) return;
       instance = new ViewportClass(host.current!, themeColors());
       instance.onPick = selectObject;
+      // A left click on a plate body selects that plate and deselects the objects
+      // (GLCanvas3D.cpp:5532-5538 v2.5.5).
+      instance.onPickPlate = (plate) => {
+        selectObject(null);
+        void selectPlate(plate);
+      };
       // A right click on an object selects it and, while no gizmo is open, shows the object menu at the
       // cursor; elsewhere it deselects (GLCanvas3D::on_mouse RightUp, GLCanvas3D.cpp:5411-5471;
       // Plater::priv::on_right_click, Plater.cpp:14201-14263).

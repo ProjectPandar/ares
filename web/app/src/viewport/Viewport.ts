@@ -60,6 +60,8 @@ export class Viewport {
   readonly #layerHeight = new LayerHeightMaterial();
   readonly #flatten: FlattenPlanes;
   onPick?: (objectId: number | null) => void;
+  /** A left click on a plate surface selects that plate (`GLCanvas3D.cpp:5532-5538`). */
+  onPickPlate?: (plate: number) => void;
   /** A right click without a drag where instances can be edited. */
   onContextPick?: (target: { object: number; volume: number } | null, at: [number, number]) => void;
   /** Where one instance can be edited. */
@@ -121,8 +123,10 @@ export class Viewport {
       canvas,
       this.#camera,
       this.#models,
+      () => this.#bed,
       {
         onPick: (objectId) => this.onPick?.(objectId),
+        onPickPlate: (plate) => this.onPickPlate?.(plate),
         onContextPick: (target, at) => this.#edit && this.onContextPick?.(target, at),
       },
       signal,
@@ -358,9 +362,28 @@ export class Viewport {
     this.#renderTask.port2.postMessage(null);
   }
 
+  /** Projected empty-bed corners of every plate, exposed for browser tests (`data-plate-picks`). */
+  #updatePlatePicks() {
+    if (!this.#attached) return;
+    const canvas = this.#renderer.domElement;
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    const xs = this.#bedShape.polygon.map(([x]) => x);
+    const ys = this.#bedShape.polygon.map(([, y]) => y);
+    const inset = 0.05 * Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+    const x = Math.min(...xs) + inset;
+    const y = Math.min(...ys) + inset;
+    const picks = this.#plateOrigins.map(([ox, oy]) => {
+      const projected = new THREE.Vector3(x + ox, y + oy, 0).project(this.#camera);
+      return [Math.round(((projected.x + 1) / 2) * width), Math.round(((1 - projected.y) / 2) * height)];
+    });
+    this.container.dataset.platePicks = JSON.stringify(picks);
+  }
+
   #draw() {
     this.#dirty = false;
     this.#renderer.render(this.#scene, this.#camera);
+    this.#updatePlatePicks();
     delete this.container.dataset.drawing;
     const turn = this.#cameraTurn();
     if (turn.some((value, index) => value !== this.#turn?.[index])) {
