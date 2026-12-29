@@ -24,3 +24,34 @@ in `web/app/src/state/selection.ts`, `web/app/src/shell/EditMenu.tsx` and
 `web/app/src/sidebar/PlateMenu.tsx`; plate duplication is `PlaterSession::duplicate_plate` in
 `crates/ares-core/src/plater/session/plates.rs`, exposed as `duplicatePlate` in the WASM plater
 and `web/app/src/state/plates.ts`.
+
+## Rename, plate name, order, orientation, clone and cut info
+
+- **Rename object/part** (`ObjectList::update_name_in_model`, `GUI_ObjectList.cpp:1200-1290`;
+  `ObjectList::rename_item`, `:6418-6439`; `GUI_Factories.cpp:1058-1065`): the object menu's
+  Rename, F2 and double-clicking a list name open the `Renaming` dialog (`Enter new name:`).
+  Empty text cancels; characters `<>:/\\|?*"` show the illegal-name warning. An object rename
+  also renames its only volume; snapshots are `Rename Object` / `Rename Part`.
+- **Edit Plate Name** (`GUI_Factories.cpp:2738-2768`; `PlateNameEditDialog`,
+  `PlateSettingsDialog.cpp:696-753`; `Plater.cpp:24054-24073`): the plate menu opens the
+  `Edit Plate Name` dialog; Plate Settings has the same `Plate name` field. The snapshot is
+  `Rename Plate`; the name is stored as `plater_name` metadata (also for added plates) and
+  shown as `Plate N (name)` in the list.
+- **Order By** (`GUI_Factories.cpp:2026-2053`; `GUI_ObjectList.cpp:7097-7160`): the plate menu's
+  `Order By` submenu has `Name` (natural compare), `Filament` (object extruder, default 1),
+  `Height` (first instance bounding-box max Z) and `Size` (first instance bounding-box volume),
+  for the current plate and for `All Plates` when there is more than one plate. Sorting is
+  stable within the slots the plate(s) already hold and flips to descending when ascending
+  already holds. The snapshot is `Object order changed`, only when the order changes.
+- **Auto Rotate** (`GUI_Factories.cpp:2022-2030`; `Plater.cpp:14590-14597`): the plate menu's
+  Auto Rotate calls the existing current-plate `auto_orient`; the snapshot name is `Orient`.
+- **Clone on an instance row** (`GUI_Factories.cpp:2375-2385, 2393-2402`; `MainFrame.cpp:3372-3380`):
+  the object menu's Clone is shown for object and instance rows; an instance row opens the
+  Clone dialog for that instance only, an object row for all its instances. The snapshot is
+  `Selection-clone`.
+- **Invalidate cut info** (`GUI_Factories.cpp:1676-1697`; `GUI_ObjectList.cpp:3719-3748`;
+  `Model.cpp:2115-2120`): shown at the top of the object menu only for a cut object; clears
+  the cut identity and every volume connector on all objects sharing it. Snapshot
+  `Invalidate cut info`; saved `Metadata/cut_information.xml` is omitted when empty.
+  Core additions for the cut owner: `Project::invalidate_cut(object)` and
+  `PlaterSession::invalidate_cut(object)`, exposed as wasm `invalidateCut`.
