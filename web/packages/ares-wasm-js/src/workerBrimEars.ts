@@ -72,6 +72,13 @@ export function handleBrimEars(
       return [{ view: JSON.parse(active.brimEarsSetMaxAngle(operation.value)) }, []];
     case "setDetectionRadius":
       return [{ view: JSON.parse(active.brimEarsSetDetectionRadius(operation.value)) }, []];
+    case "autoGenerateArea": {
+      const view = JSON.parse(active.brimEarsAutoGenerateArea(operation.area));
+      changed();
+      return [{ view }, []];
+    }
+    case "autoGenerateFinish":
+      return [{ view: JSON.parse(active.brimEarsAutoGenerateFinish()) }, []];
     case "setBrimTypePainted": {
       const view = JSON.parse(active.brimEarsSetBrimTypePainted());
       changed();

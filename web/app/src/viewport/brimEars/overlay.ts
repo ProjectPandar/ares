@@ -238,6 +238,7 @@ export class BrimEarsOverlay {
       : null;
     this.#container.dataset.brimEars = JSON.stringify({
       entries,
+      visible: instance ? view.entries.map((_, index) => this.#visible(instance, index)) : [],
       selected: view.entries.map((entry) => entry.selected),
       errors: view.entries.map((entry) => entry.isError),
       radii: view.entries.map((entry) => entry.headFrontRadius),

@@ -2,7 +2,7 @@
 
 use super::BrimPoint;
 use super::state::{BRIM_EAR_RADIUS_MAX, BRIM_EAR_RADIUS_MIN, BrimEarEntry, BrimEarsEdit};
-use crate::SliceError;
+use crate::{SliceError, Transform3d};
 
 const EPSILON: f32 = 1e-4;
 
@@ -201,5 +201,39 @@ impl BrimEarsEdit {
 
     pub(crate) fn write_cache(&mut self, project: &mut crate::Project) -> Result<(), SliceError> {
         self.write_model(project)
+    }
+
+    pub(crate) fn auto_generate_area(
+        &mut self,
+        project: &mut crate::Project,
+        area: usize,
+    ) -> Result<bool, SliceError> {
+        let polygon = self
+            .first_layer
+            .get(area)
+            .cloned()
+            .ok_or_else(|| SliceError::InvalidInput("No such brim ears area".into()))?;
+        let transform = Self::object_transform(project, self.object_id, self.instance)?;
+        let normal = super::auto::generated_normal(transform)?;
+        let generated = super::auto::auto_generate_area(
+            &polygon,
+            transform,
+            normal,
+            self.new_point_head_radius,
+            self.max_angle,
+            self.detection_radius,
+        )?;
+        let added = super::auto::append_generated(&mut self.entries, generated);
+        if added {
+            self.write_model(project)?;
+        }
+        Ok(added)
+    }
+
+    pub(crate) fn auto_generate_finish(
+        &mut self,
+        transform: Transform3d,
+    ) -> Result<(), SliceError> {
+        self.find_single(transform)
     }
 }

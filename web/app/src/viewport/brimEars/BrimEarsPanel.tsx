@@ -1,4 +1,5 @@
 import {
+  autoGenerateBrimEars,
   deleteAllBrimEars,
   deleteSelectedBrimEars,
   editBrimEarSelectedRadius,
@@ -116,7 +117,7 @@ export function BrimEarsPanel({ onDone }: { onDone: () => void }) {
             type="button"
             className="button"
             title="Generate brim ears using Max angle and Detection radius"
-            disabled
+            onClick={() => void autoGenerateBrimEars()}
           >
             Auto-generate
           </button>
