@@ -26,6 +26,7 @@ pub enum ConfigRuleCallKind {
     Field,
     Line,
     Label,
+    Override,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,6 +37,7 @@ pub struct ConfigRuleCall {
     pub index: i32,
     pub reason: &'static str,
     pub label: &'static str,
+    pub checked: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -133,6 +135,7 @@ impl Toggle<'_> {
             index,
             reason,
             label: "",
+            checked: false,
         });
     }
 
@@ -150,6 +153,7 @@ impl Toggle<'_> {
             index,
             reason,
             label: "",
+            checked: false,
         });
     }
 
@@ -161,6 +165,7 @@ impl Toggle<'_> {
             index,
             reason: "",
             label,
+            checked: false,
         });
     }
 

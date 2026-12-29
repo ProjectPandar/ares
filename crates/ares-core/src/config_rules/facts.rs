@@ -1,6 +1,17 @@
 use std::collections::BTreeMap;
 
-use crate::{BeltRotationAxis, GCodeFlavor, OptionMode, PrinterStructure, WipeTowerType};
+use crate::{
+    BeltRotationAxis, GCodeFlavor, OptionMode, PrinterStructure, ProjectBedType, WipeTowerType,
+};
+
+/// Filament tab page whose rules are evaluated.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FilamentRulePage {
+    Cooling,
+    Filament,
+    SettingOverrides,
+    Multimaterial,
+}
 
 /// Page whose process settings are being evaluated.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,6 +42,15 @@ pub struct PrinterRuleFacts {
     pub max_layer_height: Vec<f64>,
     /// `extruder_max_nozzle_count`, `None` for a nullable `nil` element.
     pub extruder_max_nozzle_count: Vec<Option<i64>>,
+    pub auxiliary_fan: bool,
+    pub support_air_filtration: bool,
+    pub support_multi_bed_types: bool,
+    pub pellet_modded_printer: bool,
+    pub support_chamber_temp_control: bool,
+    pub enable_long_retraction_when_cut: i64,
+    pub nozzle_diameter: Vec<f64>,
+    pub retract_before_wipe: Vec<f64>,
+    pub retract_after_wipe: Vec<f64>,
 }
 
 /// Filament-preset facts read by the support/filament value-change dialogs.
@@ -47,6 +67,8 @@ pub struct FilamentRuleFacts {
 pub struct ConfigRuleFacts {
     pub printer: PrinterRuleFacts,
     pub page: ConfigRulePage,
+    pub filament_page: FilamentRulePage,
+    pub project_bed_type: Option<ProjectBedType>,
     pub mode: OptionMode,
     pub variant_index: i32,
     pub is_bbl_printer: bool,
@@ -154,6 +176,15 @@ impl PrinterRuleFacts {
             min_layer_height: json_option(config, "min_layer_height")?,
             max_layer_height: json_option(config, "max_layer_height")?,
             extruder_max_nozzle_count: json_option(config, "extruder_max_nozzle_count")?,
+            auxiliary_fan: config.option("auxiliary_fan").bool(),
+            support_air_filtration: config.option("support_air_filtration").bool(),
+            support_multi_bed_types: config.option("support_multi_bed_types").bool(),
+            pellet_modded_printer: config.option("pellet_modded_printer").bool(),
+            support_chamber_temp_control: config.option("support_chamber_temp_control").bool(),
+            enable_long_retraction_when_cut: config.option("enable_long_retraction_when_cut").int(),
+            nozzle_diameter: json_option(config, "nozzle_diameter")?,
+            retract_before_wipe: json_option(config, "retract_before_wipe")?,
+            retract_after_wipe: json_option(config, "retract_after_wipe")?,
         })
     }
 }
