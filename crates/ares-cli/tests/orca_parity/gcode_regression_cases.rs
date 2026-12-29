@@ -353,3 +353,7 @@ mod mixed_sublayer_by_object_toolchange;
 
 #[path = "config_presets_255/mod.rs"]
 mod config_presets_255;
+#[path = "gcode_emission_255.rs"]
+mod gcode_emission_255;
+#[path = "gcode_travel_255.rs"]
+mod gcode_travel_255;
