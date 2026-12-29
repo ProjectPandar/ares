@@ -171,3 +171,29 @@ fn belt_remapped_descent_uses_writer_z_after_xy() {
     );
     assert_eq!(normalized(&ares), normalized(&native));
 }
+
+#[test]
+fn spiral_vase_lifted_travel_descends_after_xy() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::tempdir().unwrap();
+    let input = mutate_settings(
+        "spiral-hole-projected-split/spiral.3mf",
+        &[
+            ("z_hop", json!(["0.4"])),
+            ("z_hop_types", json!(["Normal Lift"])),
+            ("retract_when_changing_layer", json!("1")),
+            ("reduce_crossing_wall", json!("1")),
+            ("layer_change_gcode", json!("G1 X10 Y10 F6000\n")),
+        ],
+    );
+    let native = slice_bytes(runner.bin(), root.path(), &input, "spiral-native");
+    let ares = slice_bytes(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        root.path(),
+        &input,
+        "spiral-ares",
+    );
+    assert_eq!(normalized(&ares), normalized(&native));
+}
