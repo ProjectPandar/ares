@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useRef, useState } from "react";
 import { OrcaIcon } from "../shell/icons";
 import { ctrlLabel } from "../shell/keys";
 import { importFiles } from "../state/actions";
@@ -131,6 +131,7 @@ export function PlaterToolbar({
     ({ plater, loadingFile, arranging, orienting }) => !plater || loadingFile || arranging || orienting,
   );
   const [popup, setPopup] = useState<"arrange" | "layerHeight" | null>(null);
+  const closeGizmo = useCallback(() => onGizmo(null), [onGizmo]);
   const selectedInstance = useApp((state) => state.selectedInstance);
   const input = useRef<HTMLInputElement>(null);
   const index = scene?.objects.findIndex(({ id }) => id === selected) ?? -1;
@@ -277,24 +278,24 @@ export function PlaterToolbar({
       </div>
       {popup === "arrange" && <ArrangePopup onClose={() => setPopup(null)} />}
       {gizmo === "mmuSegmentation" && index >= 0 && (
-        <ColorPaintingPanel key={scene!.objects[index].id} object={scene!.objects[index]} />
+        <ColorPaintingPanel key={scene!.objects[index].id} object={scene!.objects[index]} onClose={closeGizmo} />
       )}
-      {gizmo === "brimEars" && canBrimEars && <BrimEarsPanel onDone={() => onGizmo(null)} />}
+      {gizmo === "brimEars" && canBrimEars && <BrimEarsPanel onDone={closeGizmo} />}
       {gizmo === "supportPainting" && index >= 0 && (
-        <SupportPaintingPanel object={scene!.objects[index]} onClose={() => onGizmo(null)} />
+        <SupportPaintingPanel object={scene!.objects[index]} onClose={closeGizmo} />
       )}
       {gizmo === "seamPainting" && index >= 0 && (
-        <SeamPaintingPanel object={scene!.objects[index]} onClose={() => onGizmo(null)} />
+        <SeamPaintingPanel object={scene!.objects[index]} onClose={closeGizmo} />
       )}
       {gizmo === "fuzzyPainting" && index >= 0 && (
-        <FuzzySkinPaintingPanel object={scene!.objects[index]} onClose={() => onGizmo(null)} />
+        <FuzzySkinPaintingPanel object={scene!.objects[index]} onClose={closeGizmo} />
       )}
       {gizmo === "cut" && cut && (
         <CutPanel
           key={`${scene!.objects[cut.object].id}:${cut.instance}`}
           object={cut.object}
           instance={cut.instance}
-          onClose={() => onGizmo(null)}
+          onClose={closeGizmo}
         />
       )}
       {popup === "layerHeight" && canEditLayerHeight && (
