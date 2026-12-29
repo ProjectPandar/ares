@@ -204,6 +204,13 @@ impl<'a> EstimateSession<'a> {
             self.timing
                 .custom(self.g1_line_id, kind, self.state.klipper, recorder);
         }
+        if matches!(
+            parsed.custom,
+            Some(super::super::moves::tags::CustomTag::ColorChange { filament, .. })
+                if filament == self.filaments.selection().1
+        ) {
+            self.used_filaments.flush_color_change_cache();
+        }
         if is_command(command, "M622") && strtod_word(code, 'J').unwrap_or(0.0).round() == 1.0 {
             self.measure_g29_time = true;
         } else if is_command(command, "M623") {

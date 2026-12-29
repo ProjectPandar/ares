@@ -125,19 +125,23 @@ impl Project {
         } else {
             embedded_count
         };
-        // OrcaSlicer.cpp:4228-4242: reject orphan mixed slots after compatibility
-        // and upward_machines capture (`:3005`), before Ares's filament-count guard.
-        if full_fff_config.is_none() {
-            crate::project::check_mixed_load_raw(&embedded_raw, filament_count)?;
-        }
-        // OrcaSlicer.cpp:2528-2529: with no presets and no filaments loaded the
-        // count stays zero and the CLI run continues.
+        // OrcaSlicer.cpp:3512-3561 builds old_start_indice from the embedded
+        // filament count; loading more files than that reads past it (ARD-0123).
+        // Refuse before the mixed-slot gate can report a different error for the
+        // same undefined input.
         if selected > filament_count {
             return Err(SliceError::LoadedFilamentsExceedProject {
                 loaded: selected,
                 embedded: filament_count,
             });
         }
+        // OrcaSlicer.cpp:4228-4242: reject orphan mixed slots after compatibility
+        // and upward_machines capture (`:3005`).
+        if full_fff_config.is_none() {
+            crate::project::check_mixed_load_raw(&embedded_raw, filament_count)?;
+        }
+        // OrcaSlicer.cpp:2528-2529: with no presets and no filaments loaded the
+        // count stays zero and the CLI run continues.
 
         let filament_indices =
             load_names.map_or(&[][..], |names| names.filament_indices.as_slice());
@@ -317,13 +321,13 @@ impl Project {
         // merged option tokens before the typed builder and `is_value_valid`
         // loop see them. Already-bound bookkeeping is not an input token.
         merged.handle_legacy_after_merge(overrides);
-        if filament_count > 0 {
-            merged.ensure_filament_variant_columns(filament_count);
-        }
         // Absent variant vectors take the full-config defaults here
         // (`OrcaSlicer.cpp:4250-4259`); a composed preset's bundle nils
         // stay absent and inherit at slice time.
         merged.complete_filament_variant_defaults(false)?;
+        // OrcaSlicer.cpp:4304-4311 applies the FullPrintConfig defaults before
+        // ensure_filament_variant_columns.
+        merged.fill_embedded_variant_columns(filament_count);
         if !merged.load_interrupted() {
             merged.normalize_preset_filament_config(
                 crate::project::raw_settings::SelfIndexRule::PresetBundleLoad,

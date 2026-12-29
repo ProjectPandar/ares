@@ -17,6 +17,7 @@ pub(super) struct UsedFilaments<'a> {
     bucket: usize,
     role: crate::ExtrusionRole,
     role_cache: f64,
+    color_change_cache: f64,
     flushing: bool,
     virtual_flushing: bool,
     retraction: Option<RetractionTracking>,
@@ -49,6 +50,7 @@ impl<'a> UsedFilaments<'a> {
             bucket: 0,
             role: crate::ExtrusionRole::None,
             role_cache: 0.0,
+            color_change_cache: 0.0,
             flushing: false,
             virtual_flushing: false,
             retraction: RetractionTracking::from_config(config),
@@ -205,9 +207,7 @@ impl<'a> UsedFilaments<'a> {
         }
         let xy = delta[0] != 0.0 || delta[1] != 0.0;
         if !virtual_move && xy {
-            self.pending[self.bucket] += volume;
-            self.total += volume;
-            self.role_cache += volume;
+            self.add_accounted(volume);
             return;
         }
         let flushing = if virtual_move {
@@ -235,6 +235,19 @@ impl<'a> UsedFilaments<'a> {
             self.pending[self.bucket] += volume;
             self.total += volume;
             self.role_cache += volume;
+            if self.bucket == 0 {
+                self.color_change_cache += volume;
+            }
+        }
+    }
+
+    /// `UsedFilaments::process_color_change_cache` (`GCodeProcessor.cpp:2604-2611`).
+    pub(super) fn flush_color_change_cache(&mut self) {
+        if self.color_change_cache != 0.0 {
+            self.statistics
+                .volumes_per_color_change
+                .push(self.color_change_cache);
+            self.color_change_cache = 0.0;
         }
     }
 
@@ -287,6 +300,7 @@ impl<'a> UsedFilaments<'a> {
     }
 
     pub(super) fn finish(mut self, filament: usize) -> crate::PrintEstimatedStatistics {
+        self.flush_color_change_cache();
         self.process_role_cache(filament);
         self.flush_model_support_total(filament);
         self.flush_wipe_tower(filament);

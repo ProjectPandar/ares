@@ -363,7 +363,6 @@ impl MoveRecorder<'_> {
                 extra: String::new(),
             });
             self.set_option();
-            self.flush_color_change_volume();
         }
     }
 }
