@@ -212,11 +212,7 @@ pub(in crate::profiles) fn filament_parent<'a>(
     find: impl Fn(&str) -> Option<&'a PresetRecord>,
 ) -> Option<&'a PresetRecord> {
     if preset.system || preset.default {
-        return Some(if preset.name == selected.name {
-            selected
-        } else {
-            preset
-        });
+        return Some(selected);
     }
     match preset.config.string("inherits").as_str() {
         "" => None,

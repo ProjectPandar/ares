@@ -12,7 +12,7 @@ mod settings;
 mod source_identity;
 pub use settings::{ProfileSettings, profile_settings};
 pub use source_identity::SourceIdentity;
-mod full_fff_config;
+pub(in crate::profiles) mod full_fff_config;
 mod import;
 pub(crate) use import::project_profile_bundle;
 mod load_settings;
@@ -26,11 +26,14 @@ pub(crate) use project_refresh::{
     loaded_filament_ordinary_values, preset_owns_option, select_imported_project_presets,
     set_filament_dev_options,
 };
-pub(crate) use project_selection::FullFffGroups;
+pub(crate) use project_selection::{FullFffGroups, project_embedded_presets};
 pub use project_selection::{
-    PresetCollectionState, PresetConfig, PresetOutcome, PresetRecord, PresetSelection,
-    add_process_columns_for_new_tools, load_preset_bundle, process_config, process_dirty_options,
-    process_save_as,
+    PresetCollectionState, PresetConfig, PresetDeletePrompt, PresetNameCheck, PresetNameStatus,
+    PresetOutcome, PresetRecord, PresetRef, PresetSaveOptions, PresetSelection, load_preset_bundle,
+    preset_can_delete, preset_check_name, preset_config, preset_delete_prompt,
+    preset_dirty_options, preset_dirty_options_deep, preset_dirty_options_with_count,
+    preset_name_taken, preset_save_as, preset_save_as_with_options, preset_temperature_warning,
+    process_config, process_dirty_options, process_save_as, suppress_filament_temperature_warning,
 };
 
 mod filament_slots;

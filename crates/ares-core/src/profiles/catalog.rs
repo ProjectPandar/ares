@@ -7,6 +7,7 @@ mod document;
 mod filament_id_admission;
 mod filament_slots;
 mod guide;
+mod handle;
 mod includes;
 pub(crate) use includes::is_print_option;
 mod installed_printers;
@@ -285,90 +286,44 @@ impl PresetCatalogHandle {
     /// importer (`PresetBundle.cpp:1304-1549`).
     pub fn add_import(&mut self, input: &[u8], filename: &str) -> Result<(), SliceError> {
         self.materialize_lazy()?;
-        for document in super::import::parse_import_documents(input, filename)? {
+        let documents = super::import::parse_import_documents(input, filename)?;
+        // A stored child may be restored before its parent; insertion is index
+        // based, so resolving happens after the whole batch is in the catalog.
+        for document in documents {
             self.catalog.push_import(document)?;
         }
         Ok(())
     }
 
-    /// Selectable printers in collection order (`Preset.cpp:3355`), grouped
-    /// by their owning vendor. `PresetComboBoxes.cpp:1170-1186` skips presets
-    /// that are not visible: load-time visibility is
-    /// `instantiation != "false"` (`Preset.cpp:1663`), and printers with
-    /// unresolvable parents never enter the collection (`Preset.cpp:1685-1691`).
-    /// The installed printers (`set_installed_printers`) then hide the
-    /// printers `set_visible_from_appconfig` hides. Model and variant are the
-    /// resolved config values.
-    pub fn printers(&self) -> Vec<SelectablePrinter> {
-        let catalog = self.catalog();
-        catalog
-            .printer_identities()
-            .filter(|(position, model, variant)| {
-                catalog.is_visible_printer(*position, (model, variant))
-            })
-            .map(|(position, printer_model, printer_variant)| {
-                let document = catalog.document(position);
-                SelectablePrinter {
-                    vendor: if catalog.is_user_scope(position) {
-                        "user".to_owned()
-                    } else {
-                        catalog.vendor_name(position).to_owned()
-                    },
-                    name: document.name.clone(),
-                    printer_model,
-                    printer_variant,
-                }
-            })
-            .collect()
+    /// Replace an existing user preset document in place, as Save As
+    /// overwriting a user preset does (`Preset.cpp:3496-3650`).
+    pub fn replace_import(&mut self, input: &[u8], filename: &str) -> Result<(), SliceError> {
+        self.materialize_lazy()?;
+        let documents = super::import::parse_import_documents(input, filename)?;
+        for document in documents {
+            self.catalog.replace_user_preset(document)?;
+        }
+        Ok(())
     }
 
-    pub fn process_name_taken(&self, name: &str) -> bool {
-        self.catalog().process_name_taken(name)
+    /// Remove one user preset (`PresetCollection::delete_preset`).
+    pub fn remove_preset(&mut self, kind: ProfileKind, name: &str) -> Result<bool, SliceError> {
+        self.materialize_lazy()?;
+        self.catalog.remove_user_preset(kind, name)
     }
 
-    pub fn filter_compatible(
-        &self,
-        printer: &str,
-        process: Option<&str>,
-    ) -> Result<FilteredPresets, SliceError> {
-        super::compatible::filter_with_catalog(self.catalog(), printer, process)
+    /// `PresetCollection::delete_current_preset`: user preset, and a root
+    /// preset only while no preset inherits it.
+    pub fn delete_preset(&mut self, kind: ProfileKind, name: &str) -> Result<bool, SliceError> {
+        self.materialize_lazy()?;
+        if !self.catalog.can_delete_user(kind, name) {
+            return Ok(false);
+        }
+        self.catalog.remove_user_preset(kind, name)
     }
 
-    /// The print a selection of `printer` holds after `PresetBundle::update_compatible` with
-    /// `PresetSelectCompatibleType::Always`: `current` while compatible, else the best
-    /// `PreferedPrintProfileMatch` against `current` and the printer's `default_print_profile`
-    /// (`PresetBundle.cpp:8635-8639`), or the initialized collection default
-    /// when no ordinary print is compatible. A `current` that names no loaded print, such as
-    /// `""`, is a cleared selection (`Preset.cpp:4335-4357`).
-    pub fn compatible_print(
-        &self,
-        printer: &str,
-        current: Option<&str>,
-    ) -> Result<Option<String>, SliceError> {
-        super::compatible::compatible_print(self.catalog(), printer, current)
-    }
-
-    /// The installed filament set after `PresetBundle::load_installed_filaments`
-    /// seeds it (`PresetBundle.cpp:2541-2600`).
-    pub fn installed_filaments(&self, installed: &[String]) -> Result<Vec<String>, SliceError> {
-        super::compatible::installed_filaments(self.catalog(), installed)
-    }
-
-    /// The filament of each slot after `PresetBundle::update_compatible(Always)`
-    /// (`PresetBundle.cpp:8650-8673`) for the printer and process, with the
-    /// system filaments of `installed` visible.
-    pub fn select_compatible_filaments(
-        &self,
-        (printer, process): (&str, Option<&str>),
-        filaments: &[String],
-        installed: &[String],
-    ) -> Result<Vec<String>, SliceError> {
-        super::compatible::select_compatible_filaments(
-            self.catalog(),
-            (printer, process),
-            filaments,
-            installed,
-        )
+    pub fn preset_has_children(&self, kind: ProfileKind, name: &str) -> bool {
+        self.catalog().has_children(kind, name)
     }
 }
 

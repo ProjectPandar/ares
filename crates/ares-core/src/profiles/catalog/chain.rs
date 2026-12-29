@@ -28,19 +28,98 @@ fn system_alias_matches(document: &ProfileDocument, name: &str) -> bool {
     }
 }
 
+fn document_compatible(document: &ProfileDocument) -> bool {
+    document
+        .fields
+        .get("compatible")
+        .and_then(|value| value.token())
+        .is_none_or(|value| !matches!(value.as_str(), "0" | "false" | "False"))
+}
+
 impl Catalog {
     /// SavePresetDialog.cpp:202-293: names and system aliases are reserved,
     /// even if absent from the current printer's compatibility list.
-    pub(in crate::profiles) fn process_name_taken(&self, name: &str) -> bool {
+    pub(in crate::profiles) fn name_taken(&self, kind: ProfileKind, name: &str) -> bool {
         self.records
             .iter()
-            .filter(|record| record.kind == ProfileKind::Process)
+            .filter(|record| record.kind == kind)
             .any(|record| {
                 let document = &record.document;
                 document.name == name
                     || matches!(record.scope, Scope::Vendor(_))
                         && system_alias_matches(document, name)
             })
+    }
+
+    /// Existing preset for SavePresetDialog::check_preset_name: `(system, project, compatible)`.
+    pub(in crate::profiles) fn existing_preset(
+        &self,
+        kind: ProfileKind,
+        name: &str,
+    ) -> Option<(bool, bool, bool)> {
+        self.records
+            .iter()
+            .find(|record| record.kind == kind && record.document.name == name)
+            .map(|record| {
+                let from = super::document_text(&record.document, "from");
+                let project = from.eq_ignore_ascii_case("project");
+                let system = record.scope != Scope::User || from.eq_ignore_ascii_case("system");
+                (system, project, document_compatible(&record.document))
+            })
+    }
+
+    /// `PresetCollection::get_preset_name_by_alias(name) != name`, which only
+    /// considers visible presets that are compatible or currently selected
+    /// (`Preset.cpp:3891-3906`).
+    pub(in crate::profiles) fn alias_taken(
+        &self,
+        kind: ProfileKind,
+        name: &str,
+        selected: Option<&str>,
+    ) -> bool {
+        self.records.iter().any(|record| {
+            if record.kind != kind
+                || record.document.name == name
+                || !system_alias_matches(&record.document, name)
+            {
+                return false;
+            }
+            let from = super::document_text(&record.document, "from");
+            let system = record.scope != Scope::User || from.eq_ignore_ascii_case("system");
+            let visible = kind != ProfileKind::Machine || !system;
+            let compatible = document_compatible(&record.document);
+            visible && (compatible || selected == Some(record.document.name.as_str()))
+        })
+    }
+
+    pub(in crate::profiles) fn children_names(&self, kind: ProfileKind, name: &str) -> Vec<String> {
+        self.records
+            .iter()
+            .filter(|record| {
+                record.kind == kind && record.document.inherits.as_deref() == Some(name)
+            })
+            .map(|record| record.document.name.clone())
+            .collect()
+    }
+
+    pub(in crate::profiles) fn has_children(&self, kind: ProfileKind, name: &str) -> bool {
+        self.records
+            .iter()
+            .any(|record| record.kind == kind && record.document.inherits.as_deref() == Some(name))
+    }
+
+    pub(in crate::profiles) fn can_delete_user(&self, kind: ProfileKind, name: &str) -> bool {
+        let Some(record) = self.records.iter().find(|record| {
+            record.scope == Scope::User && record.kind == kind && record.document.name == name
+        }) else {
+            return false;
+        };
+        let root = record
+            .document
+            .inherits
+            .as_deref()
+            .is_none_or(str::is_empty);
+        !root || !self.has_children(kind, name)
     }
 
     pub(in crate::profiles) fn selectable_position(
@@ -208,5 +287,50 @@ impl Catalog {
         }
         chain.push(position);
         Ok(())
+    }
+}
+
+impl Catalog {
+    /// Project-embedded presets (`PresetBundle::get_current_project_embedded_presets`,
+    /// `bbs_3mf.cpp:2060-2082,2824-2918,8208-8245`): catalog presets whose `from` is `project`.
+    pub(in crate::profiles) fn project_embedded_presets(
+        &self,
+    ) -> Result<Vec<crate::project::ProjectPreset>, SliceError> {
+        use crate::project::{ProjectPreset, ProjectPresetKind, raw_settings::ProjectSettingsRaw};
+        let mut result = Vec::new();
+        for record in self.records.iter() {
+            let from = super::document_text(&record.document, "from");
+            if !from.eq_ignore_ascii_case("project") {
+                continue;
+            }
+            let kind = match record.kind {
+                ProfileKind::Process => ProjectPresetKind::Print,
+                ProfileKind::Filament => ProjectPresetKind::Filament,
+                ProfileKind::Machine => ProjectPresetKind::Printer,
+            };
+            let mut raw = ProjectSettingsRaw::default();
+            raw.extend(
+                record
+                    .document
+                    .fields
+                    .iter()
+                    .map(|(key, value)| (key.clone(), value.clone())),
+            );
+            let version = record
+                .document
+                .fields
+                .get("version")
+                .and_then(|value| value.token())
+                .filter(|version| !version.is_empty())
+                .unwrap_or_else(|| crate::ORCA_SLICER_COMPATIBILITY_VERSION.to_owned());
+            let bytes =
+                crate::project::export::write_preset_config(&raw, &record.document.name, &version)?;
+            result.push(ProjectPreset {
+                kind,
+                name: record.document.name.clone(),
+                bytes,
+            });
+        }
+        Ok(result)
     }
 }

@@ -5,11 +5,24 @@ mod external;
 pub(super) use external::filament_name_conversion;
 mod groups;
 mod loaded;
-mod process_editor;
+pub(in crate::profiles) mod preset_editor;
+mod preset_name;
+mod preset_save;
+mod preset_temperature;
 mod project_options;
-pub use process_editor::{
-    add_process_columns_for_new_tools, process_config, process_dirty_options, process_save_as,
+mod project_presets;
+pub use preset_editor::{
+    PresetRef, preset_can_delete, preset_config, preset_dirty_options, preset_dirty_options_deep,
+    preset_dirty_options_with_count, preset_name_taken, process_config, process_dirty_options,
 };
+pub use preset_name::{
+    PresetDeletePrompt, PresetNameCheck, PresetNameStatus, preset_check_name, preset_delete_prompt,
+};
+pub use preset_save::{
+    PresetSaveOptions, preset_save_as, preset_save_as_with_options, process_save_as,
+};
+pub use preset_temperature::{preset_temperature_warning, suppress_filament_temperature_warning};
+pub(crate) use project_presets::project_embedded_presets;
 mod typed;
 pub(super) mod variants;
 
@@ -35,6 +48,8 @@ pub struct PresetSelection {
     pub process: PresetCollectionState,
     pub printer: PresetCollectionState,
     pub filament: PresetCollectionState,
+    #[serde(skip)]
+    pub filaments: Vec<PresetCollectionState>,
 }
 
 impl PresetSelection {
@@ -218,6 +233,7 @@ pub(super) fn refresh(
         process,
         printer,
         filament: filament_states[0].clone(),
+        filaments: filament_states.clone(),
     };
     let mut result = raw.clone();
     // full_fff_config starts from FullPrintConfig::defaults() (PresetBundle.cpp:5535-5536): a stored key
@@ -252,22 +268,6 @@ pub(super) fn refresh(
         &mut result,
         &selection.printer.edited.config,
         filament_states.len(),
-    );
-    for (kind, state) in [
-        (ProfileKind::Process, &selection.process),
-        (ProfileKind::Machine, &selection.printer),
-    ] {
-        result.insert(
-            collection::identity(kind).to_owned(),
-            RawConfigValue::Text(state.selected.name.clone()),
-        );
-    }
-    result.insert_strings(
-        "filament_settings_id",
-        &filament_states
-            .iter()
-            .map(|state| state.selected.name.clone())
-            .collect::<Vec<_>>(),
     );
     // sync_loaded_project_filament_config (Plater.cpp:8927-8937), which the plater runs on the
     // loaded project config (Plater.cpp:9755).
