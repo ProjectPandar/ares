@@ -86,8 +86,7 @@ fn selected_plate_slice_with_export_3mf_matches_native() {
             compare(
                 &runner,
                 &format!("{tag}-export"),
-                fixture,
-                plate,
+                (fixture, plate),
                 &["--export-3mf", "export.3mf"],
                 &[],
             );
@@ -105,8 +104,7 @@ fn selected_plate_slice_with_loaded_presets_matches_native() {
             compare(
                 &runner,
                 &format!("{tag}-presets"),
-                fixture,
-                plate,
+                (fixture, plate),
                 &[],
                 &[vendor, printer],
             );
@@ -117,8 +115,7 @@ fn selected_plate_slice_with_loaded_presets_matches_native() {
 fn compare(
     runner: &OrcaRunner,
     tag: &str,
-    fixture: &str,
-    plate: &str,
+    (fixture, plate): (&str, &str),
     flags: &[&str],
     presets: &[&str],
 ) {
