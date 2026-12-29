@@ -3,7 +3,7 @@ import { useEffect, useId } from "react";
 import { enablePaintedFuzzySkin, eraseAllFuzzy, useFuzzyBrush } from "../state/fuzzyPainting";
 import { useApp } from "../state/store";
 import { tabValues } from "../state/typedSettings";
-import { leaveGizmo } from "../state/undoRedo";
+import { enterGizmo, leaveGizmo } from "../state/undoRedo";
 import "./colorPainting.css";
 
 const TOOLS: [name: string, tool: "circle" | "sphere" | "triangle" | "fill"][] = [
@@ -25,6 +25,7 @@ export function FuzzySkinPaintingPanel({ object, onClose }: { object: SceneObjec
   const titleId = useId();
   const brush = useFuzzyBrush();
   useEffect(() => {
+    enterGizmo();
     void useApp
       .getState()
       .plater?.beginPaintTool(object.id, "fuzzy")

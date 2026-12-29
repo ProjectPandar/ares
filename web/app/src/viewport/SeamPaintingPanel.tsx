@@ -2,7 +2,7 @@ import type { SceneObject } from "@ares-slicer/wasm";
 import { useEffect, useId } from "react";
 import { eraseAllSeam, useSeamBrush } from "../state/seamPainting";
 import { useApp } from "../state/store";
-import { leaveGizmo } from "../state/undoRedo";
+import { enterGizmo, leaveGizmo } from "../state/undoRedo";
 import "./colorPainting.css";
 
 const TOOLS: [name: string, tool: "circle" | "sphere"][] = [
@@ -16,6 +16,7 @@ export function SeamPaintingPanel({ object, onClose }: { object: SceneObject; on
   const titleId = useId();
   const brush = useSeamBrush();
   useEffect(() => {
+    enterGizmo();
     void useApp
       .getState()
       .plater?.beginPaintTool(object.id, "seam")

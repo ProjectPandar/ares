@@ -3,7 +3,7 @@ import { useEffect, useId } from "react";
 import { applyGapFill, useGapFill } from "../state/gapFill";
 import { eraseAllSupport, type SupportTool, useSupportBrush } from "../state/supportPainting";
 import { useApp } from "../state/store";
-import { leaveGizmo } from "../state/undoRedo";
+import { enterGizmo, leaveGizmo } from "../state/undoRedo";
 import { tabValues } from "../state/typedSettings";
 import "./supportPainting.css";
 
@@ -28,6 +28,7 @@ export function SupportPaintingPanel({ object, onClose }: { object: SceneObject;
   const autoSupport = supportEnabled && (supportType.endsWith("(auto)") || supportType === "auto");
   const threshold = autoSupport ? Number(option("support_threshold_angle") ?? 0) : 0;
   useEffect(() => {
+    enterGizmo();
     void useApp
       .getState()
       .plater?.beginPaintTool(object.id, "support")
