@@ -23,7 +23,7 @@ pub(crate) fn placed_plain_model(project: &crate::Project) -> Result<SavedModel,
 
 pub(crate) fn placed_stl_model(
     project: &crate::Project,
-    source_offset: Option<[f32; 3]>,
+    source_offset: Option<[f64; 3]>,
     keep_instance_pose: bool,
 ) -> Result<SavedModel, SliceError> {
     Ok(SavedModel {

@@ -1,10 +1,14 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 mod checks;
+mod failure;
 mod masked;
+mod passive;
 mod preflight;
 mod report;
 use checks::{precheck_inputs_supported, with_last_slice};
+use failure::conflict_failure;
+pub(super) use failure::{invalid, report_path};
 use masked::Masked;
 use report::{write_deferred_slice_success, write_success};
 
@@ -15,50 +19,7 @@ use crate::{
     positional_warnings::PositionalWarnings,
 };
 
-fn report_path(args: &DirectSliceArgs) -> PathBuf {
-    args.outputdir
-        .as_deref()
-        .unwrap_or(Path::new("."))
-        .join("result.json")
-}
-
-fn invalid(args: &DirectSliceArgs, detail: String) -> CliFailure {
-    let report = report_path(args);
-    #[cfg(not(target_os = "linux"))]
-    let _ = &report;
-    CliFailure::invalid_parameters(
-        #[cfg(target_os = "linux")]
-        &report,
-        detail,
-    )
-}
-
-fn conflict_failure(
-    args: &mut DirectSliceArgs,
-    admission: &Admission,
-    outcome: Option<&SliceOutcome>,
-    warnings: &mut PositionalWarnings,
-) -> CliFailure {
-    if let Some(outcome) = outcome {
-        CliFailure::slicedata_conflict_after_slice(
-            #[cfg(target_os = "linux")]
-            &report_path(args),
-            outcome,
-        )
-    } else {
-        let report = report_path(args);
-        let (upward, downward) = if is_saved_3mf(args) {
-            preflight::saved_conflict_reports(args, admission, &report, warnings)
-        } else {
-            (Vec::new(), Vec::new())
-        };
-        invalid(args, String::new())
-            .with_upward_report(upward)
-            .with_downward_report(downward)
-    }
-}
-
-fn is_saved_3mf(args: &DirectSliceArgs) -> bool {
+pub(super) fn is_saved_3mf(args: &DirectSliceArgs) -> bool {
     args.inputs.first().is_some_and(|input| {
         input
             .extension()
@@ -208,6 +169,7 @@ async fn run_actions(
             .unwrap_or_else(|| Path::new("."));
         crate::export_stl::reject_unloadable_inputs(&direct.inputs, outputdir)?;
     }
+    let passive_actions = passive::only(&actions);
     let checkable = [
         Action::Help,
         Action::Info,
@@ -220,11 +182,12 @@ async fn run_actions(
     let first = actions
         .iter()
         .find(|action| checkable.contains(action) && **action != Action::Export3mf);
-    if checkable
-        .iter()
-        .filter(|action| direct.actions.contains(**action))
-        .count()
-        >= 2
+    if !direct.inputs.is_empty()
+        && checkable
+            .iter()
+            .filter(|action| direct.actions.contains(**action))
+            .count()
+            >= 2
         && first != Some(&Action::Slice)
         && (direct.actions.contains(Action::Slice) || precheck_inputs_supported(&direct))
     {
@@ -348,6 +311,9 @@ async fn run_actions(
             .map_err(|failure| with_last_slice(&last_slice, failure))?;
         report_written = true;
     }
+    if passive_actions && !slice_ran && !report_written && !direct.inputs.is_empty() {
+        upward = passive::load(&mut direct, admission)?;
+    }
     if let Some(failure) = pending_3mf_failure {
         return Err(failure);
     }
@@ -380,6 +346,7 @@ pub(super) async fn run(
     }
     direct.reject_metadata_mismatch();
     let report = report_path(&direct);
+    direct.saved_transform.validate_scale(&report)?;
     crate::assembly::check_direct_list_conflict(&mut direct, &report)?;
     direct.diagnostics.startup_version();
     let pipe = crate::progress_pipe::ProgressPipe::start_project(&direct);

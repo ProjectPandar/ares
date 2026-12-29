@@ -86,7 +86,16 @@ pub fn export_cli_assemble_3mf(
     // object without shrinking `partplate_list`; exporting without arrange on a
     // multi-object or multi-plate saved BBL 3MF dereferences `objects_data.end()`
     // and writes garbage `object_id="32767"`. Refuse cleanly instead of porting UB.
-    if saved_first && !will_arrange && (merged.objects().len() > 1 || merged.plates().len() > 1) {
+    let saved_has_assemble = merged
+        .objects()
+        .iter()
+        .flat_map(|object| object.instances())
+        .any(|instance| instance.assemble().is_some());
+    if saved_first
+        && !will_arrange
+        && !saved_has_assemble
+        && (merged.objects().len() > 1 || merged.plates().len() > 1)
+    {
         return Err(SliceError::InvalidInput(
             "cannot export assembled multi-object or multi-plate saved 3MF without --arrange 1"
                 .to_owned(),
@@ -97,8 +106,8 @@ pub fn export_cli_assemble_3mf(
         .then(|| merged.capture_cli_refresh_bed(&merged.documents().project_settings_raw))
         .flatten();
     let has_presets = !req.preset_settings.is_empty() || !req.preset_filaments.is_empty();
-    let single_saved_bbl = saved_first && single_input && !has_presets;
-    let mixed_saved_bbl = saved_first && !single_input && !has_presets;
+    let single_saved_bbl = saved_first && single_input;
+    let mixed_saved_bbl = saved_first && !single_input;
     let (mut project, preparation) = if saved_first && !has_presets {
         let mut project = merged;
         let preparation = crate::options::flush_matrix::PreparationContext::capture(
@@ -157,7 +166,8 @@ pub fn export_cli_assemble_3mf(
             orient: false,
             sliced_plate: &mut Default::default(),
         };
-        crate::profiles::entry::load_settings::compose_project_for_model_with_preparation(
+        crate::profiles::entry::load_settings::compose_export_project_with_preparation(
+            saved_first,
             &unarranged,
             preset_request,
             |project, preparation| Ok((project, preparation)),
