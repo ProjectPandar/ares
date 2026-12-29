@@ -49,6 +49,7 @@ mod paint;
 mod paint_stroke;
 pub use layer_height::LayerHeightProfileEdit;
 pub use paint::{PaintBrushPress, PaintSample, PaintStep, PaintTool, PaintedFacets};
+pub use paint_stroke::closest_facet;
 mod lay_on_face;
 mod printable;
 pub use lay_on_face::{

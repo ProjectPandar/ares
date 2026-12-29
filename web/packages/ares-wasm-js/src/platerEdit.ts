@@ -55,7 +55,7 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
     case "beginPaintTool":
       return session.beginPaintTool(edit.object, edit.channel);
     case "releasePaint":
-      return session.releasePaint(edit.object, edit.volume, edit.channel);
+      return session.releasePaint(edit.object, edit.channel);
     case "closePaintTool":
       return session.closePaintTool(edit.object, edit.channel);
     case "gapFill":

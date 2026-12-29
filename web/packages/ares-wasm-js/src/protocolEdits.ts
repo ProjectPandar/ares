@@ -31,7 +31,7 @@ export type PlaterEdit =
   | { op: "setFilamentCell"; target: FilamentTarget; slot: number; count: number }
   | { op: "remapFilaments"; object: number; targets: readonly number[] }
   | { op: "beginPaintTool"; object: number; channel: PaintChannel }
-  | { op: "releasePaint"; object: number; volume: number; channel: PaintChannel }
+  | { op: "releasePaint"; object: number; channel: PaintChannel }
   | { op: "closePaintTool"; object: number; channel: PaintChannel }
   | { op: "gapFill"; object: number; channel: PaintChannel; gapArea: number }
   | { op: "erasePaint"; object: number; channel: PaintChannel }

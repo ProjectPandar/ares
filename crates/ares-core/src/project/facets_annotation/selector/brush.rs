@@ -241,6 +241,9 @@ impl BrushCursor {
 
 pub(crate) trait SelectionCursor {
     fn radius_sqr(&self) -> f32;
+    fn is_height_range(&self) -> bool {
+        false
+    }
     fn world_point(&self, point: Vector) -> Vector;
     fn vertices_inside(&self, vertices: &[Vector], triangle: Triangle) -> usize;
     fn is_pointer_in_triangle(&self, vertices: &[Vector], triangle: Triangle) -> bool;

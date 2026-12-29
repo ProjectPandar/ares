@@ -60,9 +60,12 @@ export class PaintOverlay {
     scene.add(this.#cursor, this.#slope);
   }
 
-  setCursor(shape: "circle" | "sphere" | null, point: [number, number, number] | null, radius: number) {
+  setCursor(shape: "circle" | "sphere" | null, point: [number, number, number] | null, radius: number, color?: string) {
     this.#cursor.visible = shape !== null && point !== null;
     if (!this.#cursor.visible || !point) return;
+    const tint = color ?? "#2f88e9";
+    (this.#ring.material as THREE.MeshBasicMaterial).color.set(tint);
+    (this.#sphere.material as THREE.MeshBasicMaterial).color.set(tint);
     this.#ring.visible = shape === "circle";
     this.#sphere.visible = shape === "sphere";
     this.#cursor.position.set(point[0], point[1], point[2]);
