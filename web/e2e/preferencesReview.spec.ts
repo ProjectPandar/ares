@@ -26,3 +26,17 @@ test("Control+P opens Preferences; other dialogs and modified chords do not", as
   await expect(preferences).toHaveCount(0);
   await expect(shortcuts).toBeVisible();
 });
+
+test("the top menu holds Preferences directly", async ({ page }) => {
+  await ready(page);
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  const menu = page.getByRole("menu", { name: "Menu", exact: true });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem")).toHaveText([/Preferences/]);
+  await expect(page.getByRole("button", { name: "View", exact: true })).toHaveCount(0);
+  await menu.getByRole("menuitem", { name: "Preferences", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Preferences", exact: true });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
