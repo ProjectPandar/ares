@@ -16,7 +16,7 @@ use zip::write::SimpleFileOptions;
 use crate::native_environment;
 use crate::runner::repo_root;
 
-use super::super::plater_archive::rewrite_archive;
+use super::super::super::plater_archive::rewrite_archive;
 
 const PRISM: &str = "tests/parity/planar-cut/cut-prism.3mf";
 const TWO_INSTANCES: &str = "tests/parity/planar-cut/clone-two-instance.3mf";
@@ -404,9 +404,11 @@ fn cut_identity_connector_dowel_and_groove_re_cut_rules() {
 fn cut_identity_synchronizes_related_objects() {
     let probe = Probe::from_env().unwrap();
     let input = with_cut_information(&read(TWO_OBJECTS), &[(7, 1, 0), (7, 1, 0)]);
-    let (native, _) = probe.run(&input, plane_request(false, false));
+    let mut request = plane_request(false, false);
+    request["bed_z"] = json!(-5.0);
+    let (native, _) = probe.run(&input, request);
     let mut session = PlaterSession::load(input).unwrap();
-    session.cut((0, 0), 5.0, [true, true]).unwrap();
+    session.cut((0, 0), -5.0, [true, true]).unwrap();
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
     identities_match(true, probe_identities(&native), cut_entries(&saved));
 }
