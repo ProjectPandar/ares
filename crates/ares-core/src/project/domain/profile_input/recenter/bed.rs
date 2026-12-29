@@ -8,9 +8,20 @@ use super::{
 use crate::SliceError;
 use crate::project::raw_settings::ProjectSettingsRaw;
 
+fn point_bounds(points: &[(f64, f64)]) -> ([f64; 2], [f64; 2]) {
+    let mut min = (f64::INFINITY, f64::INFINITY);
+    let mut max = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for &(x, y) in points {
+        min = (min.0.min(x), min.1.min(y));
+        max = (max.0.max(x), max.1.max(y));
+    }
+    ([min.0, min.1], [max.0, max.1])
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct SavedCliBed {
     size: [i32; 3],
+    shape: crate::project::plate_bounds::Shape,
     exclusion: Vec<(f64, f64)>,
     /// `OrcaSlicer.cpp:4699`: only plates that come from the file are moved.
     has_plates: bool,
@@ -50,14 +61,25 @@ impl Project {
 
     /// `OrcaSlicer.cpp:1899-1921`: the bed `raw` describes before presets merge into it.
     pub(crate) fn capture_cli_refresh_bed(&self, raw: &ProjectSettingsRaw) -> Option<SavedCliBed> {
-        self.documents.cli_bbl_3mf.then(|| SavedCliBed {
-            size: saved_bed_size(raw).map(|extent| extent as i32),
-            exclusion: raw
-                .get("bed_exclude_area")
-                .map_or_else(Vec::new, point_pairs),
-            has_plates: !self.plates.is_empty(),
-            clearance: self.saved_clearance(),
-            translate_old: self.is_pre_1_5_9_project(),
+        self.documents.cli_bbl_3mf.then(|| {
+            let size = saved_bed_size(raw);
+            let shape = raw
+                .get("printable_area")
+                .map(point_pairs)
+                .filter(|points| points.len() >= 4)
+                .map_or(([0.0, 0.0], [size[0], size[1]]), |points| {
+                    point_bounds(&points)
+                });
+            SavedCliBed {
+                size: size.map(|extent| extent as i32),
+                shape,
+                exclusion: raw
+                    .get("bed_exclude_area")
+                    .map_or_else(Vec::new, point_pairs),
+                has_plates: !self.plates.is_empty(),
+                clearance: self.saved_clearance(),
+                translate_old: self.is_pre_1_5_9_project(),
+            }
         })
     }
 }
@@ -121,12 +143,13 @@ impl SavedCliBed {
             project,
             self.translate_old,
             (old, dimensions),
+            self.shape,
             (plate, has_exclusion && !same_exclusion, enable_timelapse),
         )?;
         if old != dimensions {
             return recenter_changed_bed(
                 project,
-                old,
+                (old, self.shape),
                 ChangedBed {
                     new: dimensions,
                     exclusion: exclude,
@@ -148,7 +171,7 @@ impl SavedCliBed {
         project.prepare_import_scope(plate);
         recenter_shrunk_bed(
             project,
-            dimensions,
+            (dimensions, self.shape),
             bed,
             exclude,
             (enable_timelapse, pre_bounds),
