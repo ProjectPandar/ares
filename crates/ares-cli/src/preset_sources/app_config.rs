@@ -157,8 +157,10 @@ fn local_machines_valid(value: &Value) -> bool {
             "dev_name",
             "dev_ip",
             "printer_type",
+            "model_code",
             "printer_agent_id",
             "access_code",
+            "ca_file",
         ]
         .into_iter()
         .all(|key| optional(object, key, Value::is_string))
