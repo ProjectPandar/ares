@@ -4,8 +4,9 @@ use std::path::Path;
 use std::process::Command;
 
 use ares_core::config_rules::{
-    RuleRun, ValueChangeState, change_print_fff_config, check_layer_height, filament_change,
-    filament_toggle_options, filament_update, show_spiral_mode_settings_dialog, tab_value_change,
+    PrinterRuleInput, PrinterRulePage, RuleRun, ValueChangeState, change_print_fff_config,
+    check_layer_height, filament_change, filament_toggle_options, filament_update, printer_change,
+    printer_toggle_options, show_spiral_mode_settings_dialog, tab_value_change,
     update_print_fff_config,
 };
 use ares_core::{DynamicPrintConfig, print_fff_rules};
@@ -106,6 +107,49 @@ pub(super) fn step_outcome(
                 checkboxes,
             )))
         }
+        CaseCall::PrinterToggle {
+            page,
+            answers,
+            checkboxes,
+        } => {
+            let page = PrinterRulePage::parse(page)
+                .ok_or_else(|| format!("unknown printer page {page}"))?;
+            let answers = answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>();
+            Ok(Outcome::Change(printer_toggle_options(
+                config,
+                &step.facts,
+                PrinterRuleInput {
+                    page,
+                    auto_calculate_flush: false,
+                },
+                &answers,
+                checkboxes,
+            )))
+        }
+        CaseCall::PrinterChange {
+            page,
+            opt_key,
+            auto_calculate_flush,
+            answers,
+            checkboxes,
+            ..
+        } => {
+            let page = PrinterRulePage::parse(page)
+                .ok_or_else(|| format!("unknown printer page {page}"))?;
+            let answers = answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>();
+            Ok(Outcome::Change(printer_change(
+                config,
+                &step.facts,
+                state,
+                PrinterRuleInput {
+                    page,
+                    auto_calculate_flush: *auto_calculate_flush,
+                },
+                opt_key,
+                &answers,
+                checkboxes,
+            )))
+        }
         CaseCall::Change {
             opt_key,
             answers,
@@ -180,8 +224,9 @@ pub(super) fn check_sequences(probe: &Path, sequences: &[Sequence]) -> Result<()
                     .set_deserialize_strict(key, value)
                     .map_err(|error| format!("Rust rejected {key}={value}: {error}"))?;
             }
-            if let CaseCall::Tab { opt_key, value, .. } | CaseCall::Change { opt_key, value, .. } =
-                &step.call
+            if let CaseCall::Tab { opt_key, value, .. }
+            | CaseCall::Change { opt_key, value, .. }
+            | CaseCall::PrinterChange { opt_key, value, .. } = &step.call
             {
                 config
                     .set_deserialize_strict(opt_key, value)

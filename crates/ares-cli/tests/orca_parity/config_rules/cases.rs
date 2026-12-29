@@ -50,6 +50,19 @@ pub enum CaseCall {
         answers: Vec<&'static str>,
         checkboxes: Vec<bool>,
     },
+    PrinterToggle {
+        page: &'static str,
+        answers: Vec<&'static str>,
+        checkboxes: Vec<bool>,
+    },
+    PrinterChange {
+        page: &'static str,
+        opt_key: &'static str,
+        value: &'static str,
+        auto_calculate_flush: bool,
+        answers: Vec<&'static str>,
+        checkboxes: Vec<bool>,
+    },
 }
 
 pub struct Sequence {

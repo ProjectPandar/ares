@@ -1,6 +1,7 @@
 use ares_core::config_rules::{
-    DialogAnswer, RuleRun, ValueChangeState, change_print_fff_config, check_layer_height,
-    filament_change, filament_toggle_options, filament_update, show_spiral_mode_settings_dialog,
+    DialogAnswer, PrinterRuleInput, PrinterRulePage, RuleRun, ValueChangeState,
+    change_print_fff_config, check_layer_height, filament_change, filament_toggle_options,
+    filament_update, printer_change, printer_toggle_options, show_spiral_mode_settings_dialog,
     tab_value_change, update_print_fff_config,
 };
 use ares_core::{DynamicPrintConfig, print_fff_rules};
@@ -181,6 +182,28 @@ pub(super) fn case_json(case: &Case) -> Value {
             out["value"] = json!(value);
             ("filament_change", answers.clone(), checkboxes.clone())
         }
+        CaseCall::PrinterToggle {
+            page,
+            answers,
+            checkboxes,
+        } => {
+            out["printer_page"] = json!(page);
+            ("printer_toggle", answers.clone(), checkboxes.clone())
+        }
+        CaseCall::PrinterChange {
+            page,
+            opt_key,
+            value,
+            auto_calculate_flush,
+            answers,
+            checkboxes,
+        } => {
+            out["printer_page"] = json!(page);
+            out["auto_calculate_flush"] = json!(auto_calculate_flush);
+            out["opt_key"] = json!(opt_key);
+            out["value"] = json!(value);
+            ("printer_change", answers.clone(), checkboxes.clone())
+        }
     };
     out["call"] = json!(call);
     if !answers.is_empty() {
@@ -201,7 +224,8 @@ fn build_config(case: &Case) -> Result<DynamicPrintConfig, String> {
     }
     if let CaseCall::Tab { opt_key, value, .. }
     | CaseCall::Change { opt_key, value, .. }
-    | CaseCall::FilamentChange { opt_key, value, .. } = &case.call
+    | CaseCall::FilamentChange { opt_key, value, .. }
+    | CaseCall::PrinterChange { opt_key, value, .. } = &case.call
     {
         let key = opt_key.split('#').next().unwrap_or(opt_key);
         config
@@ -313,6 +337,49 @@ pub(super) fn rust_outcome(case: &Case) -> Result<Outcome, String> {
             Ok(Outcome::Change(filament_change(
                 &mut config,
                 &case.facts,
+                opt_key,
+                &answers,
+                checkboxes,
+            )))
+        }
+        CaseCall::PrinterToggle {
+            page,
+            answers,
+            checkboxes,
+        } => {
+            let page = PrinterRulePage::parse(page)
+                .ok_or_else(|| format!("unknown printer page {page}"))?;
+            let answers = answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>();
+            Ok(Outcome::Change(printer_toggle_options(
+                &mut config,
+                &case.facts,
+                PrinterRuleInput {
+                    page,
+                    auto_calculate_flush: false,
+                },
+                &answers,
+                checkboxes,
+            )))
+        }
+        CaseCall::PrinterChange {
+            page,
+            opt_key,
+            auto_calculate_flush,
+            answers,
+            checkboxes,
+            ..
+        } => {
+            let page = PrinterRulePage::parse(page)
+                .ok_or_else(|| format!("unknown printer page {page}"))?;
+            let answers = answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>();
+            Ok(Outcome::Change(printer_change(
+                &mut config,
+                &case.facts,
+                &mut state,
+                PrinterRuleInput {
+                    page,
+                    auto_calculate_flush: *auto_calculate_flush,
+                },
                 opt_key,
                 &answers,
                 checkboxes,
