@@ -1,5 +1,5 @@
 name: Setup Parity Shard
-description: Restore nextest archive, pinned GHCR v2.5.0 oracles (no Nix), and parity environment
+description: Restore nextest archive, pinned GHCR v2.5.5 oracles (no Nix), and parity environment
 inputs:
   mode:
     description: Parity mode (official or seeded)
@@ -16,7 +16,7 @@ runs:
     - uses: ./.github/actions/restore-generated-fixtures
     - uses: ./.github/actions/checkout-orca-sparse
       with:
-        ref: 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19
+        ref: 3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a
     - uses: ./.github/actions/parity-profile-input
     - uses: taiki-e/install-action@nextest
     - uses: actions/cache/restore@v4
@@ -34,7 +34,7 @@ runs:
         test -d "$GITHUB_WORKSPACE/OrcaSlicer/resources/profiles"
         test -f "$GITHUB_WORKSPACE/OrcaSlicer/resources/printers/bambu_filament_ids.json"
         ln -sT "$GITHUB_WORKSPACE/OrcaSlicer/resources" "$GITHUB_WORKSPACE/target/resources"
-    - name: Restore pinned GHCR v2.5.0 oracles, official AppDir, and Moonraker assets
+    - name: Restore pinned GHCR v2.5.5 oracles, official AppDir, and Moonraker assets
       shell: bash
       env:
         GHCR_TOKEN: ${{ inputs.ghcr-token }}

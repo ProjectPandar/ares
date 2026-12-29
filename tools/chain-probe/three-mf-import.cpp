@@ -79,7 +79,7 @@ int main(int argc, char **argv)
         std::cerr << "usage: three-mf-import project|geometry|mask:N input.3mf resources-dir data-dir output.json\n";
         return 2;
     }
-    Json result = {{"source_pin", "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19"},
+    Json result = {{"source_pin", "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a"},
                    {"entry", "Model::read_from_archive"},
                    {"gui_policy_executed", false}};
     try {

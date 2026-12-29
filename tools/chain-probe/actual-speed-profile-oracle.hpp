@@ -101,7 +101,7 @@ inline bool dump(const Slic3r::GCodeProcessorResult& result, const char* path)
     }
     const nlohmann::json data = {
         { "oracle", "native source-kernel (not full Viewer execution)" },
-        { "upstream", "8500fcdccaa10b5099ac20d252af3a7c560046f1" },
+        { "upstream", "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a" },
         { "vertices", vertices },
         // Settings.hpp:34-35 hide travels and wipes by default.
         { "hidden", profiles(input.vertices, false, false) },

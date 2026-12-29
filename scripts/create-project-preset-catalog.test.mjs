@@ -86,7 +86,7 @@ function verifyOriginals(source, { output, record }) {
 test("catalog preserves complete original release values, copied bytes and hashes", () => {
   const git = spawnSync("git", ["-C", upstream, "rev-parse", "HEAD"], { maxBuffer: 64 * 1024 * 1024 });
   assert.equal(git.status, 0, git.stderr.toString());
-  assert.equal(git.stdout.toString(), "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19\n");
+  assert.equal(git.stdout.toString(), "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a\n");
   const source = join(upstream, "resources", "profiles");
   const result = invoke("release-originals", source);
   assert.equal(result.status, 0, result.stderr.toString());

@@ -1,5 +1,5 @@
 // Test-only: the flushing volume recalculation Plater::priv::on_select_preset runs after a printer pick
-// (Plater.cpp:13035-13036), at 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19. The GUI code below is copied verbatim
+// (Plater.cpp:13035-13036), at 3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a. The GUI code below is copied verbatim
 // from the cited lines; the only changes replace `wxGetApp().preset_bundle` and `wxGetApp().app_config` with the
 // probe's bundle and AppConfig, and drop the sidebar's UI refresh. Included only by src/OrcaSlicer.cpp, which links
 // the GUI (get_min_flush_volumes, Plater.cpp:1252) and wxWidgets (wxColour).

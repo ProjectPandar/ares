@@ -1,5 +1,5 @@
 {
-  "upstreamRevision": "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19",
+  "upstreamRevision": "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a",
   "conversion": {
     "path": "src/slic3r/GUI/LibVGCode/LibVGCodeWrapper.cpp",
     "fileSha256": "150571e58634996482e72168df5e33f72acc654893d6c9772cdfa330374cce86"
@@ -17,7 +17,7 @@
     },
     {
       "path": "src/libslic3r/Utils.hpp",
-      "fileSha256": "fa08fea0cb0aa37b397a05b2543ceaa8318c49193fb6389cc90247f07d793433",
+      "fileSha256": "f882ac1bf88d88a4f60f4d6a820fd7c3a5d0aec8e0a5071f218a8fe86977a038",
       "excerptSha256": "f959688c2bf1c71a7ec13ef8cc4edb0a7c47d8bf821fc1415a1bc3a5aac0c8af"
     }
   ],

@@ -499,7 +499,7 @@ pub(crate) const METADATA: &[OptionMetadata] = &[
         "extruder_printable_height",
         &[],
         Some(0.0),
-        Some(1000.0),
+        Some(214700.0),
         false,
     ),
     meta(
@@ -565,6 +565,7 @@ pub(crate) const METADATA: &[OptionMetadata] = &[
     plain("filament_dev_chamber_drying_time", false),
     plain("filament_dev_drying_cooling_temperature", false),
     plain("filament_dev_drying_softening_temperature", false),
+    plain("filament_dev_value_count", false),
     meta("filament_diameter", &[], Some(0.0), None, false),
     plain("filament_end_gcode", false),
     plain("filament_extruder_compatibility", false),
@@ -710,8 +711,8 @@ pub(crate) const METADATA: &[OptionMetadata] = &[
     meta(
         "filament_retraction_distances_when_cut",
         &[],
-        Some(10.0),
-        Some(18.0),
+        Some(0.0),
+        Some(100.0),
         true,
     ),
     plain("filament_retraction_length", true),
@@ -844,6 +845,7 @@ pub(crate) const METADATA: &[OptionMetadata] = &[
             "PVDF",
             "SBS",
             "TPI",
+            "TPS",
             "TPU",
         ],
         None,
@@ -1651,8 +1653,8 @@ pub(crate) const METADATA: &[OptionMetadata] = &[
     meta(
         "retraction_distances_when_cut",
         &[],
-        Some(10.0),
-        Some(18.0),
+        Some(0.0),
+        Some(100.0),
         false,
     ),
     meta(

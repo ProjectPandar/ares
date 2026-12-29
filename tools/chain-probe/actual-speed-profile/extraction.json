@@ -1,5 +1,5 @@
 {
-  "upstreamRevision": "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19",
+  "upstreamRevision": "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a",
   "conversion": {
     "path": "src/slic3r/GUI/LibVGCode/LibVGCodeWrapper.cpp",
     "fileSha256": "150571e58634996482e72168df5e33f72acc654893d6c9772cdfa330374cce86"
@@ -13,10 +13,10 @@
   "upstream": [
     {
       "path": "src/slic3r/GUI/GCodeViewer.cpp",
-      "fileSha256": "fe0ebd3443b0dbe2996cf27f624918e26dddc6e06f070d072fe4037151009966",
+      "fileSha256": "05dcda584bf297b8bdc66a7ca4846d63796037b388936f63990090957803ef33",
       "lines": [
-        2591,
-        2661
+        2606,
+        2676
       ],
       "excerptSha256": "a8570b751b81173d6dd6365f43db9db31d7448adb8b823f090068f56d86c8c57"
     }
@@ -24,6 +24,6 @@
   "files": {
     "kernel.upstream.hpp": "a8570b751b81173d6dd6365f43db9db31d7448adb8b823f090068f56d86c8c57",
     "kernel.hpp": "9b8e05fa36dc9c75266c06ebd19cc9776ffa485acd28df8b10364956974ab4b2",
-    "kernel.diff": "3c4b91ece00253bd62b33ac36dcfcea6b3f34aae3098b110711b054f33171cdb"
+    "kernel.diff": "90c31c77097fab11002fb0f35a4a72114ec40252e15262b023146f3e7ed12520"
   }
 }

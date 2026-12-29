@@ -2,12 +2,12 @@
 let
   nixpkgs = builtins.getEnv "ORCA_PROCGCODE_NIXPKGS";
   pkgs = import nixpkgs {};
-  revision = "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19";
+  revision = "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a";
   src = pkgs.fetchzip {
     name = revision;
     url = "https://codeload.github.com/SoftFever/OrcaSlicer/tar.gz/${revision}";
     extension = "tar.gz";
-    hash = "sha256-WL3tXUkj/XIltcUSSnHGbOXWWLuYZ/hEeZ6L94w72c0=";
+    hash = "sha256-ekzjq69gqryz6uIttHbKlT+MRdQIUgfu2HAGFQ2XEI8=";
   };
 
   # Satisfy the release's CAD import APIs from deps/OCCT/OCCT.cmake.
@@ -20,6 +20,13 @@ let
     patches = [ ./occt-seam-pcurve.patch ];
     nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.unzip ];
     cmakeFlags = old.cmakeFlags ++ [ "-DBUILD_MODULE_Draw=OFF" "-DBUILD_DOC_Overview=OFF" ];
+  });
+  expat = pkgs.expat.overrideAttrs (old: {
+    version = "2.10.0";
+    src = pkgs.fetchurl {
+      url = "https://github.com/libexpat/libexpat/releases/download/R_2_10_0/expat-2.10.0.tar.gz";
+      hash = "sha256-VGajQfnGku96lYpogTEb5Zf44c40WYTPeEFPVHk96kw=";
+    };
   });
   wx = builtins.head (builtins.filter
     (dep: pkgs.lib.isDerivation dep && pkgs.lib.hasPrefix "wxwidgets" (pkgs.lib.getName dep))
@@ -62,12 +69,12 @@ in
 assert nixpkgs != "";
 pkgs.orca-slicer.overrideAttrs (old: {
   inherit pname src;
-  version = "2.5.0";
+  version = "2.5.5";
   doCheck = false;
   nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.python312 ];
   buildInputs = builtins.filter
-    (dep: !(pkgs.lib.isDerivation dep && builtins.elem (pkgs.lib.getName dep) [ "cgal" "opencascade-occt" ]))
-    old.buildInputs ++ [ pkgs.cgal occt pkgs.assimp pkgs.libjpeg_turbo pkgs.libdatachannel pkgs.python312 pkgs.qhull slvs wxInspector ];
+    (dep: !(pkgs.lib.isDerivation dep && builtins.elem (pkgs.lib.getName dep) [ "cgal" "opencascade-occt" "expat" ]))
+    old.buildInputs ++ [ pkgs.cgal occt expat pkgs.assimp pkgs.libjpeg_turbo pkgs.libdatachannel pkgs.python312 pkgs.qhull slvs wxInspector ];
   patches = [ (builtins.elemAt old.patches 0) (builtins.elemAt old.patches 3)
     ./opencv-components.patch ./fhs-runtime.patch ] ++ patches;
   prePatch = old.prePatch + ''
@@ -76,5 +83,7 @@ pkgs.orca-slicer.overrideAttrs (old: {
   '';
   postPatch = (old.postPatch or "") + postPatch;
   cmakeFlags = builtins.filter (flag: !(pkgs.lib.hasInfix "ORCA_VERSION_CHECK_DEFAULT" flag)) old.cmakeFlags
-    ++ [ "-DORCA_BUNDLED_UV_EXECUTABLE=${pkgs.uv}/bin/uv" ];
+    ++ [ "-DORCA_BUNDLED_UV_EXECUTABLE=${pkgs.uv}/bin/uv"
+         "-DEXPAT_INCLUDE_DIR=${expat.dev}/include"
+         "-DEXPAT_LIBRARY=${expat}/lib/libexpat.so" ];
 } // affinity)

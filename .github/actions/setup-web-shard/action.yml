@@ -1,5 +1,5 @@
 name: Setup Web E2E Shard
-description: Restore prebuilt web/WASM bundle, Bun, Playwright browsers, and pinned GHCR v2.5.0 oracles
+description: Restore prebuilt web/WASM bundle, Bun, Playwright browsers, and pinned GHCR v2.5.5 oracles
 inputs:
   bundle-key:
     description: Actions cache key for prebuilt web and release CLI assets
@@ -20,7 +20,7 @@ runs:
     - uses: ./.github/actions/restore-generated-fixtures
     - uses: ./.github/actions/checkout-orca-sparse
       with:
-        ref: 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19
+        ref: 3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a
     - uses: ./.github/actions/setup-bun
     - if: inputs.parity-archive-key != ''
       uses: taiki-e/install-action@nextest
@@ -62,7 +62,7 @@ runs:
         image="$(bash scripts/ci/toolchain-image.sh ref browsers)"
         echo "$GHCR_TOKEN" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
         bash scripts/ci/restore-playwright.sh "$image" "$HOME/.cache/ms-playwright"
-    - name: Restore pinned GHCR v2.5.0 oracles and official AppDir
+    - name: Restore pinned GHCR v2.5.5 oracles and official AppDir
       shell: bash
       env:
         GHCR_TOKEN: ${{ inputs.ghcr-token }}

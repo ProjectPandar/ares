@@ -1,30 +1,70 @@
 --- a/src/OrcaSlicer.cpp
 +++ b/src/OrcaSlicer.cpp
-@@ -82,0 +83,3 @@
+@@ -111,6 +111,9 @@
+ #include "libslic3r/Format/OBJ.hpp"
+ #include "libslic3r/Format/SL1.hpp"
+ #include "libslic3r/Utils.hpp"
 +#include "PresetSelectProbe.hpp"
 +#include "PresetSelectFlushProbe.hpp"
 +#include "PresetSelectColourWitness.hpp"
-@@ -1200,0 +1203,2 @@
+ #include "libslic3r/Time.hpp"
+ #include "libslic3r/Thread.hpp"
+ #include "libslic3r/BlacklistedLibraryCheck.hpp"
+@@ -1230,6 +1233,8 @@ int CLI::run(int argc, char **argv)
+     set_current_thread_name("orcaslicer_main");
+     // Save the thread ID of the main thread.
+     save_main_thread_id();
 +    if (const char *request = std::getenv("ARES_PRESET_SELECT_REQUEST"))
 +        return Slic3r::PresetSelectProbe::run(request);
-@@ -8196,0 +8201,3 @@
+ 
+ #ifdef __WXGTK__
+     // ------------------------------------------------------------------
+@@ -8254,11 +8254,14 @@
+     // Path from Slic3r binary to resources:
+     boost::filesystem::path path_resources = boost::filesystem::canonical(path_to_binary).parent_path().parent_path() / "resources";
+     //Orca: for build systems that support multiple configurations, the binary may be in a subdirectory like "bin/Release" or "bin/Debug".
+     if( !boost::filesystem::exists(path_resources)) {
+         // If the resources directory does not exist, try to use the resources directory
+         path_resources = boost::filesystem::canonical(path_to_binary).parent_path().parent_path().parent_path() / "resources";
+     }
+ #endif
+ 
 +    if (const char *test_resources = std::getenv("ARES_ORCA_RESOURCES_DIR"))
 +        path_resources = test_resources;
 +
+     set_resources_dir(path_resources.string());
+     set_var_dir((path_resources / "images").string());
 --- a/src/libslic3r/Preset.cpp
 +++ b/src/libslic3r/Preset.cpp
-@@ -32,0 +33,1 @@
+@@ -30,5 +31,6 @@
+ #include "Preset.hpp"
+ #include "PresetBundle.hpp"
 +#include "../PresetSelectProbe.hpp"
-@@ -3069,0 +3071,4 @@
+ #include "AppConfig.hpp"
+ #include "LocalesUtils.hpp"
+ #include "ParallelResolve.hpp"
+@@ -3107,7 +3107,11 @@
+                 return &it->config;
+             }
+             return nullptr;
+         }, &keys);
 +    if (PresetSelectProbe::active)
 +        PresetSelectProbe::materialized.push_back({
 +            {"type", static_cast<int>(m_type)}, {"original_name", original_name},
 +            {"config", PresetSelectProbe::config(cfg)}});
+     // A project stores no filament compatible lists and a process's only as print_compatible_printers, so cfg fills a missing list from the default or parent preset, which is not applied over an existing preset.
+     if (m_type == Preset::TYPE_FILAMENT || (m_type == Preset::TYPE_PRINT && found_by_name && !combined_config.has("compatible_printers")))
+         keys.erase(std::remove_if(keys.begin(), keys.end(),
 --- a/src/slic3r/GUI/Plater.cpp
 +++ b/src/slic3r/GUI/Plater.cpp
-@@ -8905 +8905 @@
+@@ -8921,6 +8921,6 @@
+ // After the settings of a project or a G-code were loaded into the presets: size the per-filament project
+ // lists to the loaded filament count, and drop state only a connected printer may set.
 -static void sync_loaded_project_filament_config(DynamicConfig& proj_cfg)
 +void sync_loaded_project_filament_config(DynamicConfig& proj_cfg)
+ {
+     ConfigOptionStrings* filament_color = proj_cfg.opt<ConfigOptionStrings>("filament_colour");
+     if (filament_color) {
 --- /dev/null
 +++ b/src/PresetSelectProbe.hpp
 @@ -0,0 +1,350 @@
@@ -351,7 +391,7 @@
 +        Json request;
 +        input >> request;
 +        set_data_dir(request.at("data_directory").get<std::string>());
-+        Json result = {{"upstream", "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19"}};
++        Json result = {{"upstream", "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a"}};
 +        if (request.contains("ams_sync")) {
 +            if (request.contains("projects"))
 +                throw std::runtime_error("choose either ams_sync or projects");

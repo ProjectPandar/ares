@@ -43,7 +43,7 @@
 +    config.apply(loaded, true);
 +    Slic3r::DynamicPrintConfig applied;
 +    applied.apply(config);
-+    applied.save_to_json(config_path, "preheat-duration-applied-config", "project", "2.5.0");
++    applied.save_to_json(config_path, "preheat-duration-applied-config", "project", "2.5.5");
 +
 +    // Import resolves the real public nozzle grouping from this same file's config.
 +    // Only that grouping is reused; no imported move or timing becomes an expectation.
@@ -95,7 +95,7 @@
 +            {"volume_type", int(nozzle->volume_type)}});
 +    }
 +    const nlohmann::json data = {
-+        {"upstream", "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19"},
++        {"upstream", "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a"},
 +        {"oracle", "public streaming GCodeProcessor::finalize(false), real libvgcode::convert; no GL execution"},
 +        {"normal_total_bits", bits(result.print_statistics.modes[0].time)},
 +        {"normal_prepare_bits", bits(result.print_statistics.modes[0].prepare_time)},

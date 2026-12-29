@@ -176,7 +176,7 @@ int main(int argc, char **argv)
 
     Json result = {
         {"schema", 10},
-        {"source_pin", "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19"},
+        {"source_pin", "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a"},
         {"object_index", 0},
         {"instance_index", 0},
         {"ok", false},

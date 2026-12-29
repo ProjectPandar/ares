@@ -1,5 +1,5 @@
 # Builds and publishes the versioned GHCR OCI image containing the pinned
-# OrcaSlicer v2.5.0 Nix oracle closure, official AppDir, and preset catalog.
+# OrcaSlicer v2.5.5 Nix oracle closure, official AppDir, and preset catalog.
 # Daily PR and merge queue jobs pull this image without installing Nix or
 # downloading the official AppImage.
 name: Build CI Oracles
@@ -176,7 +176,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: SoftFever/OrcaSlicer
-          ref: 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19
+          ref: 3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a
           path: OrcaSlicer
           filter: blob:none
           sparse-checkout: resources/profiles
@@ -461,4 +461,4 @@ jobs:
             --package "${repo_name}/ci-oracles" \
             --keep "${{ inputs.keep_versions || '3' }}" \
             --keep-tag "${{ needs.plan.outputs.tag }}" \
-            --keep-digest "${ORACLE_IMAGE_DIGEST:-}"
+            --keep-digest "${ORACLE_IMAGE_DIGEST:-${ORACLE_IMAGE_PREVIOUS_DIGEST:-}}"

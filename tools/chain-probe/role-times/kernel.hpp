@@ -18,7 +18,7 @@ inline void load_times(const std::vector<libvgcode::PathVertex>& m_vertices, std
     }
 }
 
-// GCodeViewer::render_legend (GCodeViewer.cpp:4064, 4333-4341, 4565-4577, 4586-4595):
+// GCodeViewer::render_legend (GCodeViewer.cpp:4079, 4348-4356, 4580-4592, 4601-4610):
 // the Feature Type Time and % cells; Usage cells are a later slice.
 template <class Viewer>
 inline void feature_type_cells(const Viewer& m_viewer, const Slic3r::PrintEstimatedStatistics::Mode& time_mode,

@@ -1,4 +1,4 @@
-# Preheat normal move-duration streaming oracle on OrcaSlicer v2.5.0.
+# Preheat normal move-duration streaming oracle on OrcaSlicer v2.5.5.
 import ./orca-release {
   pname = "orca-slicer-preheat-move-durations";
   patches = [
