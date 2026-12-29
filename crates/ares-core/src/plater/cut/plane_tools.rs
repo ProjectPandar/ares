@@ -271,7 +271,7 @@ impl PlaterSession {
             ));
         }
         let mut theta = (x / len).clamp(-1.0, 1.0).acos();
-        if -y < 0.0 {
+        if y < 0.0 {
             theta = std::f64::consts::TAU - theta;
         }
         let state = edit.state();
@@ -283,15 +283,13 @@ impl PlaterSession {
             let step = two_pi / 72.0;
             theta = step * (theta / step).round();
         }
-        if (theta - two_pi).abs() < 1e-12 {
+        if (theta - two_pi).abs() < 1e-4 {
             theta = 0.0;
         }
         if request.axis != 1 {
             theta += half;
         }
-        if theta.abs() > 1e-12 {
-            edit.rotation = start.then(angle_axis(usize::from(request.axis), theta));
-        }
+        edit.rotation = start.then(angle_axis(usize::from(request.axis), theta));
         let state = edit.state();
         self.sync_connectors_to_plane();
         Ok(state)
