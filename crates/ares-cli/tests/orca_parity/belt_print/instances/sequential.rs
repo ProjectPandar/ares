@@ -28,7 +28,7 @@ const STOCK: &str =
 mod helpers;
 #[path = "sequential/multi_filament.rs"]
 mod multi_filament;
-use helpers::{compare, compare_custom_gcode, support_project};
+use helpers::{compare, compare_arranged, compare_custom_gcode, support_project};
 
 #[test]
 fn prints_belt_copies_sequentially_at_their_own_layer_heights() {
@@ -78,13 +78,11 @@ fn by_object_belt_brim_second_object_reopens_the_fan_band() {
             config.insert("brim_type".into(), json!("outer_only"));
             config.insert("brim_width".into(), json!("3"));
         });
-        NativeCase::slice_live_with_args(
+        compare_arranged(
             &runner,
-            &input,
             &format!("belt-band-second-object-{label}-"),
-            &["--arrange", "1"],
-        )
-        .compare(GenerationMetadata::default());
+            &input,
+        );
     }
 }
 
@@ -307,17 +305,31 @@ pub(super) fn with_settings(input: &[u8], edit: impl Fn(&mut Map<String, Value>)
 }
 
 fn duplicate_belt_item(input: &[u8]) -> Vec<u8> {
-    super::super::rewrite_project(input, |member, bytes| {
-        if member != "3D/3dmodel.model" {
-            return bytes;
+    super::super::rewrite_project(input, |member, bytes| match member {
+        "3D/3dmodel.model" => {
+            let text = String::from_utf8(bytes).unwrap();
+            let item = r#"<item objectid="3" p:UUID="00000003-b1ec-4553-aec9-835e5b724bb4" transform="1 0 0 0 1 0 0 0 1 155 100 0" printable="1"/>"#;
+            assert_eq!(text.matches(item).count(), 1);
+            let copy = item
+                .replace("00000003", "0000000f")
+                .replace("155 100 0", "195.0 100 0");
+            text.replace(item, &format!("{item}{copy}")).into_bytes()
         }
-        let model = String::from_utf8(bytes).unwrap();
-        let item = r#"<item objectid="3" p:UUID="00000003-b1ec-4553-aec9-835e5b724bb4" transform="1 0 0 0 1 0 0 0 1 155 100 0" printable="1"/>"#;
-        assert_eq!(model.matches(item).count(), 1);
-        let copy = item
-            .replace("00000003", "0000000f")
-            .replace("155 100 0", "195 100 0");
-        model.replace(item, &format!("{item}{copy}")).into_bytes()
+        "Metadata/model_settings.config" => {
+            let text = String::from_utf8(bytes).unwrap();
+            let instance = r#"    <model_instance>
+      <metadata key="object_id" value="3"/>
+      <metadata key="instance_id" value="0"/>
+      <metadata key="identify_id" value="14"/>
+    </model_instance>"#;
+            assert_eq!(text.matches(instance).count(), 1);
+            let copy = instance
+                .replace("instance_id\" value=\"0", "instance_id\" value=\"1")
+                .replace("identify_id\" value=\"14", "identify_id\" value=\"514");
+            text.replace(instance, &format!("{instance}\n{copy}"))
+                .into_bytes()
+        }
+        _ => bytes,
     })
 }
 
