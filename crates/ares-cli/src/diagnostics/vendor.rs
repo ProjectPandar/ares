@@ -68,12 +68,12 @@ impl DiagnosticLog {
         };
         if machine && !replaced("machine") {
             self.error(format_args!(
-                "operator():3062, can not get printer_extruder_variant or printer_extruder_id from new config"
+                "operator():3100, can not get printer_extruder_variant or printer_extruder_id from new config"
             ));
         }
         if process && !replaced("process") {
             self.error(format_args!(
-                "operator():3062, can not get print_extruder_variant or print_extruder_id from new config"
+                "operator():3100, can not get print_extruder_variant or print_extruder_id from new config"
             ));
         }
     }
@@ -123,6 +123,23 @@ impl DiagnosticLog {
         for _ in 0..source.hybrid_head_count() {
             self.hybrid_nozzle();
         }
+        self.lookup_source_presets(source, files, (refresh, catalog), resources);
+        for _ in 0..source.new_hybrid_head_count() {
+            self.hybrid_nozzle();
+        }
+    }
+
+    fn lookup_source_presets(
+        &mut self,
+        source: &UpwardMachineSource,
+        files: (
+            &[LoadSettingsFile<'_>],
+            &[LoadSettingsFile<'_>],
+            Option<&LoadedPresetSources>,
+        ),
+        (refresh, catalog): (Option<&NativeRefreshPresets>, Option<&PresetCatalogHandle>),
+        resources: Option<&Path>,
+    ) {
         let Ok(resources) = crate::installed_resources::resolve(resources) else {
             return;
         };
