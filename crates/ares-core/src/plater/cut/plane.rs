@@ -122,6 +122,13 @@ impl CutPlaneEdit {
     }
 }
 
+fn include_point(minimum: &mut [f64; 3], maximum: &mut [f64; 3], point: Point3d) {
+    for (axis, value) in [point.x, point.y, point.z].into_iter().enumerate() {
+        minimum[axis] = minimum[axis].min(value);
+        maximum[axis] = maximum[axis].max(value);
+    }
+}
+
 impl PlaterSession {
     fn bounds(&self, object: usize, instance: usize) -> Result<([f64; 3], [f64; 3]), SliceError> {
         let item = self
@@ -141,11 +148,11 @@ impl PlaterSession {
             }
             let transform = selected.transform().then(volume.transform());
             for vertex in volume.mesh().vertices() {
-                let point = transform.transform_point(*vertex);
-                for (axis, value) in [point.x, point.y, point.z].into_iter().enumerate() {
-                    minimum[axis] = minimum[axis].min(value);
-                    maximum[axis] = maximum[axis].max(value);
-                }
+                include_point(
+                    &mut minimum,
+                    &mut maximum,
+                    transform.transform_point(*vertex),
+                );
             }
         }
         if !minimum

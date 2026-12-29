@@ -180,21 +180,19 @@ pub(crate) fn remap_painting(
     target_triangles: &[[u32; 3]],
 ) -> Result<FacetsAnnotation, SliceError> {
     remap_painting_onto(
-        source_painting,
-        source_vertices,
-        source_triangles,
-        target_vertices,
-        target_triangles,
+        (source_painting, source_vertices, source_triangles),
+        (target_vertices, target_triangles),
         None,
     )
 }
 
 pub(crate) fn remap_painting_onto(
-    source_painting: &FacetsAnnotation,
-    source_vertices: &[[f32; 3]],
-    source_triangles: &[[u32; 3]],
-    target_vertices: &[[f32; 3]],
-    target_triangles: &[[u32; 3]],
+    (source_painting, source_vertices, source_triangles): (
+        &FacetsAnnotation,
+        &[[f32; 3]],
+        &[[u32; 3]],
+    ),
+    (target_vertices, target_triangles): (&[[f32; 3]], &[[u32; 3]]),
     existing: Option<&FacetsAnnotation>,
 ) -> Result<FacetsAnnotation, SliceError> {
     if source_painting.codes.is_empty() {
