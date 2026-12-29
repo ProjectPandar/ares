@@ -46,7 +46,7 @@ impl ProjectSettingsRaw {
     pub(crate) fn from_stream_json(bytes: &[u8]) -> Result<Self, EmbeddedLoadError> {
         let map: BTreeMap<String, RawConfigValue> =
             crate::nlohmann_json::parse_prefer_serde(bytes).map_err(EmbeddedLoadError::Parse)?;
-        Ok(Self(map, false, None, None, Vec::new()))
+        Ok(Self(map, false, None, None, Vec::new(), false))
     }
 
     pub(crate) fn load_interrupted(&self) -> bool {

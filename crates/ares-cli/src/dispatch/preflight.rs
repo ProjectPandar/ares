@@ -30,17 +30,39 @@ pub(super) fn export_settings_stdout(args: &DirectSliceArgs) -> Result<(), CliFa
             ),
         ));
     }
-    for (present, flag) in [
-        (args.arrange.requested(), "arrange"),
-        (args.convert_unit, "convert-unit"),
-        (args.repetitions.is_some(), "repetitions"),
+    let mut transforms = Vec::new();
+    for (present, id, flag) in [
+        (args.arrange.requested(), "arrange", "arrange"),
+        (args.repetitions.is_some(), "repetitions", "repetitions"),
+        (
+            args.ensure_on_bed.is_some(),
+            "ensure_on_bed",
+            "ensure-on-bed",
+        ),
+        (args.assemble, "assemble", "assemble"),
+        (args.convert_unit, "convert_unit", "convert-unit"),
+        (args.orient.is_some(), "orient", "orient"),
+        (args.repair.is_some(), "repair", "repair"),
     ] {
-        if present {
-            return Err(invalid(
-                args,
-                format!("--export-settings - cannot be combined with --{flag}\n"),
-            ));
+        if let Some(position) = present.then(|| args.actions.option_position(id)).flatten() {
+            transforms.push((position, flag));
         }
+    }
+    for flag in args.saved_transform.present_flags() {
+        if let Some(position) = args.actions.option_position(&flag.replace('-', "_")) {
+            transforms.push((position, flag));
+        }
+    }
+    for flag in args.ground.ground_present_flags() {
+        if let Some(position) = args.actions.option_position(&flag.replace('-', "_")) {
+            transforms.push((position, flag));
+        }
+    }
+    if let Some((_, flag)) = transforms.into_iter().min_by_key(|(position, _)| *position) {
+        return Err(invalid(
+            args,
+            format!("--export-settings - cannot be combined with --{flag}\n"),
+        ));
     }
     Ok(())
 }

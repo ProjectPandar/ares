@@ -264,7 +264,7 @@ pub(crate) struct DirectSliceArgs {
     pub(crate) actions: ActionOrder,
     #[arg(skip)]
     pub(crate) cli_precheck: bool,
-    #[arg(required_unless_present_any = ["inspect_mesh", "inspect_paint", "info", "export_stl", "export_stls", "export_settings", "export_3mf", "help", "strict", "load_assemble_list", "assemble"], value_parser = path_parser())]
+    #[arg(required_unless_present_any = ["inspect_mesh", "inspect_paint", "info", "selection", "export_stl", "export_stls", "export_settings", "export_3mf", "export_slicedata", "load_slicedata", "load_filament_ids_raw", "skip_objects_raw", "help", "strict", "load_assemble_list", "assemble"], value_parser = path_parser())]
     pub(crate) inputs: Vec<PathBuf>,
 }
 
