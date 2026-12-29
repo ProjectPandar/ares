@@ -24,6 +24,26 @@ Slice 2 of the Calibration menu port (OrcaSlicer v2.5.5 `3c88cf761ea11187b6b7fb4
 - `crates/ares-wasm/src/plater/calibration.rs`: `createPressureAdvanceCalibrationSession` binding; `web/packages/ares-wasm-js` protocol/worker dispatch and `createPressureAdvanceCalibrationSession`; `web/app/src/shell/PressureAdvanceCalibrationDialog.tsx`, menu item and calibration state start the tower using `calib/pressure_advance/tower_with_seam.drc` fetched only on accept.
 - `tools/chain-probe/calibration.cpp` + `calibration-cut.py`: the same upstream-extracted preparation harness as slice 1 adds the `calib_pa`/`_calib_pa_tower`/`_calib_pa_select_added_objects`/`update_speed_parameter` cut names and a `pa_prepare` probe mode; `calibration_pressure_advance.rs` compares object options, geometry and complete G-code against it.
 
+## Session model, preset edits and loading a new model
+
+The prepared tower is an ordinary plater project with edited presets, not a frozen
+config route. `PlaterSession` keeps the prepared model, its object settings and
+`CalibParams`; the preset changes remain recorded in the project settings and
+`different_settings_to_system` columns exactly like a saved project with changed
+presets. On a later slice or save, the request's selected presets are composed
+normally: a preset kind whose selected name still matches the prepared project keeps
+that kind's edited keys (the calibration edits and any later sidebar override); a
+kind whose selected preset changed uses the newly selected preset's values. Request
+`overrides` apply last and win. Saving writes the composed edited project, and
+reopening it takes the ordinary saved-project refresh path.
+
+`Plater.cpp:9004` (`load_files`) resets the calibration mode whenever a model is
+loaded into the session, including when a second model is only added to an open
+tower. Every existing or future session function that loads a model must clear
+`PlaterSession::calibration` (`clear_calibration`); the current static loaders
+initialize it empty and call the same clear hook so adding a model to an open
+calibration session ends its calibration mode.
+
 ## Slice 2 plan and exit criteria
 
 1. **2a core hooks:** `CalibParams.step`, `wipe_inward` calibration override, `is_pa_calib` adaptive-PA suppression, per-layer `M900`/flavor PA text, and whole-G-code parity with the probe (`GCode.cpp:6820-6825,9457,9840-9845`) for flat and belt outputs. Without calibration every output stays byte-identical.

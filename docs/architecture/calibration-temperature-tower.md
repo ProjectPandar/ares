@@ -18,6 +18,26 @@ Slice 1 of the Calibration menu port (target OrcaSlicer v2.5.5 `3c88cf761ea11187
 - 1b: `crates/ares-core/src/plater/calibration.rs` implements `Plater::calib_temp` upright (fresh project from selected presets/model bytes), persistent project/printer/filament/object setting writes (new project mutation API; not slice-only overrides), horizontal model cut/scaling/placement, and returns/stores the active `CalibParams` in the session for the next slice call. The model bytes are supplied by the caller (browser loader); `ares-core` has no file I/O. `crates/ares-wasm/src/plater/calibration.rs` exposes the temperature start with bytes + resolved settings; `web/app/src/shell/` adds the `Calibration` menu and `Temperature calibration` dialog using the exact original texts. `web/app/vite.config.ts`/page build serves the `resources/calib` file next to the built page (lazy `fetch` only when the dialog is accepted), never inside WASM or the initial bundle.
 - 1c: `_calib_apply_belt_mode`, belt sectioned tower and overhang provini preparation/placement/plate custom G-code in `calibration/{belt.rs,temperature.rs}`, plus belt object-relative `calib_z`/Z-span interpolation in `gcode_emit/calibration.rs`.
 
+## Session model, preset edits and loading a new model
+
+The prepared tower is an ordinary plater project with edited presets, not a frozen
+config route. `PlaterSession` keeps the prepared model, its object settings and
+`CalibParams`; the preset changes remain recorded in the project settings and
+`different_settings_to_system` columns exactly like a saved project with changed
+presets. On a later slice or save, the request's selected presets are composed
+normally: a preset kind whose selected name still matches the prepared project keeps
+that kind's edited keys (the calibration edits and any later sidebar override); a
+kind whose selected preset changed uses the newly selected preset's values. Request
+`overrides` apply last and win. Saving writes the composed edited project, and
+reopening it takes the ordinary saved-project refresh path.
+
+`Plater.cpp:9004` (`load_files`) resets the calibration mode whenever a model is
+loaded into the session, including when a second model is only added to an open
+tower. Every existing or future session function that loads a model must clear
+`PlaterSession::calibration` (`clear_calibration`); the current static loaders
+initialize it empty and call the same clear hook so adding a model to an open
+calibration session ends its calibration mode.
+
 ## Model files, probe CI and roadmap settlement
 
 **Model files.** `OrcaSlicer/resources/calib` is 3.6 MB in total and is currently absent from every sparse checkout: CI, the parity shards and the Cloudflare Pages build all use `.github/actions/checkout-orca-sparse/action.yml`, whose defaults checked out only `resources/profiles` among the resource folders. Add `resources/calib` to that action's default paths (so every checkout and cached sparse key includes it); it must also be part of the page build, which copies/serves the files next to the built page rather than embedding them in the WASM bundle. The browser fetches only the file for the calibration the user starts (`fetch` on dialog accept; no startup download), and core receives those bytes from the caller: `ares-core` performs no filesystem access. `resources/calib` remains the single source of model bytes; the web build copies from the checked-out `OrcaSlicer/resources/calib` into the page output.
