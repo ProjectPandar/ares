@@ -17,14 +17,14 @@ Classes: **(a)** already stored in the browser's `StoredConfig` (`web/app/src/st
 | Arrange | Arrange settings | `arrange` section (each `arrange_settings` key) | native plater defaults | `web/app/src/state/arrange.ts:35-91`; `persistence.ts:65-66`; `GLCanvas3D.cpp:1526-1561` | (a) browser stores `arrange` |
 | Filament map | Preferred filament map mode | `prefered_filament_map_mode` | Auto For Flush | `web/app/src/state/extruders.ts:14,60`; `persistence.ts:63-84`; `AppConfig.cpp:566-570` | (a) browser stores `preferredFilamentMapMode` |
 | General / Project | STEP importing values | `linear_deflection`, `angle_deflection`, `is_split_compound` | `0.003`, `0.5`, `false` | `web/app/src/state/stepImport.ts:10-46`; `persistence.ts:69-71`; `AppConfig.cpp:700-708` | (a) browser stores `stepImport` |
-| Developer / Experimental | Keep painted feature after mesh change | `keep_painting` | false | `web/app/src/state/persistence.ts` (W41 `keepPainting` + `keepPaintingAfterMeshChange()`); `Preferences.cpp:2376-2377`; core split/fix paths | (a) W41 stores `keepPainting`; use that field, no second one |
+| Developer / Experimental | Keep painted feature after mesh change | `keep_painting` | false | `web/app/src/state/persistence.ts` `keepPainting` + `keepPaintingAfterMeshChange()`; `Preferences.cpp:2376-2377`; core split/fix paths | (a) that field belongs to the stored config; use it, no second one |
 
 ## General
 
 | Page / group | Text | Key | Default | Effect (`file:line`) | Class |
 |---|---|---|---|---|---|
 | General / Settings | Language | `language` | empty (system/English) | `Preferences.cpp:1697,398-520`; `GUI_App.cpp:72-74` | (c) no translation/UI language bundles in the browser |
-| General / Settings | Units | `use_inches` | `0` (Metric) | `Preferences.cpp:1701`; `GCodeViewer.cpp:3484,4089`; `web/app/src/state/units.ts` | (a) shared `StoredConfig.useInches` (W38 key); Units dialog and fields wired |
+| General / Settings | Units | `use_inches` | `0` (Metric) | `Preferences.cpp:1701`; `GCodeViewer.cpp:3484,4089`; `web/app/src/state/units.ts` | (a) shared `StoredConfig.useInches`; Units dialog and fields wired |
 | General / Settings | Default page | `default_page` | `0` (Home) | `Preferences.cpp:1705`; `GUI_App.cpp:8884`; `web/app/src/shell/Shell.tsx:1` (Prepare is startup route) | no meaning in browser: no Home page exists, Prepare is the only start route; left out |
 | General / Settings | Enable dark Mode | `dark_color_mode` | `0` | `Preferences.cpp:1709,1005-1050`; `GLCanvas3D.cpp:1757`; `web/app/src/shell/Shell.tsx:58-61` | (a) browser stores `theme` instead (general row above) |
 | General / Settings | Allow only one OrcaSlicer instance | `single_instance` | false | `Preferences.cpp:1713-1722`; `GUI_App.cpp:9686` | (c) browser tabs are independent; single-instance is desktop process behavior |
@@ -61,7 +61,7 @@ Classes: **(a)** already stored in the browser's `StoredConfig` (`web/app/src/st
 |---|---|---|---|---|---|
 | Control / Behavior | Auto flush after changing... | `auto_calculate_flush` | `all` (`all` / `color change` / `disabled`) | `Preferences.cpp:1893`; `Plater.cpp:6473,6476`; `web/app/src/state/flushingVolumes.ts:97-140` | (b) browser always recalculates all flushing volumes; no setting |
 | Control / Behavior | Auto arrange plate after cloning | `auto_arrange` | true | `Preferences.cpp:1896`; `CloneDialog.cpp:58`; `Plater.cpp:19390`; `web/app/src/sidebar/CloneDialog.tsx:12-19`; `state/clipboard.ts:139-151` | (b) clone dialog checkbox always defaults on; preference not stored |
-| Control / Behavior | Show options when adding a primitive | `enable_primitive_size_dialog` | true | `Preferences.cpp:1899-1903`; `GUI_ObjectList.cpp:2591-2596`; W45 (684) primitive path | open: browser has no add-primitive flow yet (W45); left out |
+| Control / Behavior | Show options when adding a primitive | `enable_primitive_size_dialog` | true | `Preferences.cpp:1899-1903`; `GUI_ObjectList.cpp:2591-2596` | open: browser has no add-primitive flow yet; left out |
 | Control / Slicing | Auto slice after changes | `auto_slice_after_change`, `auto_slice_change_delay_seconds` | false, `1` sec | `Preferences.cpp:1906-1912,946-1004`; `Plater.cpp:11167,11208,11233`; browser slices only on explicit action (`state/actions.ts:260-285`) | (c) no automatic re-slice timer in the browser |
 | Control / Slicing | Remove mixed temperature restriction | `enable_high_low_temp_mixed_printing` | false | `Preferences.cpp:1912`; `Plater.cpp:11466,22973`; `crates/ares-core/src/print/validate/mixed_temperature.rs:1-120` | (b) browser validation always enforces the restriction |
 | Control / Slicing | Remember last print action | `remember_print_action` | false | `Preferences.cpp:1915`; `MainFrame.cpp:2290,2298`; `web/app/src/shell/TopBar.tsx:164-181` | open: output action is fixed to Export G-code; remembering last print action not wired yet |
@@ -138,7 +138,7 @@ Classes: **(a)** already stored in the browser's `StoredConfig` (`web/app/src/st
 | Developer / Settings | Skip AMS blacklist check | `skip_ams_blacklist_check` | false | `Preferences.cpp:2360`; AMS sync compatibility checks | (c) no AMS blacklist filter |
 | Developer / Settings | Show unsupported presets | `show_unsupported_presets` | false | `Preferences.cpp:2363`; `Plater.cpp` sidebar update_presets; `web/app/src/state/presets.ts:95-158` | (b) browser always filters to compatible presets |
 | Developer / Settings | Export statistics with G-code | `export_statistics` | false | `Preferences.cpp:2366-2372`; `Plater.cpp` export; `crates/ares-core/src/slicer_context.rs:331`; `web/app/src/state/gcodeExport.ts` | (b) browser always exports plain G-code with no statistics sidecar |
-| Developer / Experimental | Keep painted feature after mesh change | `keep_painting` | false | `Preferences.cpp:2376-2377`; `web/app/src/state/persistence.ts` W41 `keepPainting`/`keepPaintingAfterMeshChange()`; W41 `fixModel.ts`/`platerOps.ts` | (a) W41 stores `keepPainting`; use it, do not add another field |
+| Developer / Experimental | Keep painted feature after mesh change | `keep_painting` | false | `Preferences.cpp:2376-2377`; `web/app/src/state/persistence.ts` `keepPainting`/`keepPaintingAfterMeshChange()`; `fixModel.ts`/`platerOps.ts` | (a) that field belongs to the stored config; use it, do not add another field |
 | Developer / Experimental | Use printer agents instead of print hosts | `use_printer_agents` | false | `Preferences.cpp:2379-2384`; `AppConfig.cpp:727`; `Plater.cpp:3859` | (c) no printer plug-in agent route in browser |
 | Developer / Storage | Allow Abnormal Storage | `allow_abnormal_storage` | false | `Preferences.cpp:2388`; `AppConfig.cpp:488` | (c) no printer storage-card management |
 | Developer / Log Level | Log Level | `log_severity_level` | `info` | `Preferences.cpp:2394,671-697`; `AppConfig.cpp:465` | (c) browser console logging has no level setting |
@@ -161,15 +161,15 @@ Classes: **(a)** already stored in the browser's `StoredConfig` (`web/app/src/st
 - Graphics / G-code Preview: `preview_dim_previous_layers`, `preview_dim_previous_layers_brightness`, `preview_translucent_filaments`.
 - Control / Camera: `camera_navigation_style`, `camera_orbit_mult`, `zoom_to_mouse`, `use_free_camera`, `reverse_mouse_wheel_zoom`, `left_mouse_drag_action`, `middle_mouse_drag_action`, `right_mouse_drag_action`.
 - Control / Behavior, Slicing and General / Preset, Project `b` items still one-way: `enable_step_mesh_setting`, `no_warn_when_modified_gcodes`, `enable_primitive_size_dialog`, `remember_print_action`, `remember_printer_config`, `group_filament_presets`, `filaments_area_preferred_count`, `use_inches`, `default_page`, `export_sources_full_pathnames`.
-- `keep_painting`: field belongs to W41's `StoredConfig.keepPainting` (`keepPaintingAfterMeshChange()`), wired there to Fix Model; this branch has no Fix Model path, so no switch is shown yet.
+- `keep_painting`: field is `StoredConfig.keepPainting` (`keepPaintingAfterMeshChange()`), wired there to Fix Model; this branch has no Fix Model path, so no switch is shown yet.
 
 ## Units (`use_inches`)
 
-One stored value: top-level `StoredConfig.useInches` (`persistence.ts`), the key W38's Measure and Assemble tools read. The General / Settings Units combobox is a second place to write it. Original fields following it:
+One stored value: top-level `StoredConfig.useInches` (`persistence.ts`) that the Measure and Assemble tools read. The General / Settings Units combobox is a second place to write it. Original fields following it:
 - `GizmoObjectManipulation` (`GizmoObjectManipulation.cpp:206-216,497-498`): Position and Size (move/size) display `mm_to_in` and commit `in_to_mm`; Rotate stays degrees and Scale stays percent.
 - `GLGizmoCut3D` (`GLGizmoCut.cpp:298-299,611-627,2557-2563`): Cut position, cut Size line, and connector Depth/Size fields; browser CutPanel has Cut position and Size.
-- `GLGizmoMeasure` / Assemble (`GLGizmoMeasure.cpp:1271-1274,2151-2152,2257`; W38 branches): measured distances and units through the same stored key.
+- `GLGizmoMeasure` / Assemble (`GLGizmoMeasure.cpp:1271-1274,2151-2152,2257`; the Measure and Assemble tools): measured distances and units through the same stored key.
 - `GCodeViewer` (`GCodeViewer.cpp:3484,3571-3572,4089,4358-4388,4501-4502,5544`): legend/estimation filament lengths in inches and weights in oz, role usage, travel distances, ColorPrint legend, Statistics of All Plates; wired in browser legend and `all_plates_stats`.
 - Also in upstream: `GLGizmoEmboss`/`GLGizmoSVG` (not present in this browser base), Plater object info tooltip (`Plater.cpp:23792`), SelectMachine/Send pages (cloud pages).
 
-`Load Geometry Only` in the browser currently replaces the scene instead of adding the geometry to the current plate; upstream `Plater::open_3mf_file` takes an `"Import Object"` snapshot and calls `load_files(..., LoadModel)` (`Plater.cpp:19026-19029`). That gap is closed by W45/TODO 684 (Add Models), not by this preference.
+`Load Geometry Only` in the browser currently replaces the scene instead of adding the geometry to the current plate; upstream `Plater::open_3mf_file` takes an `"Import Object"` snapshot and calls `load_files(..., LoadModel)` (`Plater.cpp:19026-19029`). That gap is closed by TODO 721, not by this preference.
