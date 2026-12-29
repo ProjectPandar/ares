@@ -36,6 +36,10 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.scale(edit.object, edit.instance, new Float64Array(edit.factor), edit.coordinates);
     case "measureScale":
       return session.measureScale(edit.ratio);
+    case "assembleAction":
+      return session.assembleAction(edit.action, edit.value);
+    case "assembleSetXyz":
+      return session.assembleSetXyz(edit.axis, edit.value);
     case "mirror":
       return session.mirror(edit.object, edit.instance, edit.axis);
     case "scaleToFit":

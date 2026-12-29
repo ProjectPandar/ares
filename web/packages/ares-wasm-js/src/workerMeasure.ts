@@ -61,6 +61,30 @@ export function handleMeasure(
         ),
         [],
       ];
+    case "platerAssembleOpen":
+      return [
+        JSON.parse(
+          session(request.sessionId).assembleOpen(
+            Uint32Array.from(request.selected),
+            request.useInches ?? false,
+            request.selectionMode,
+          ),
+        ),
+        [],
+      ];
+    case "platerAssembleSetSelection":
+      return [
+        JSON.parse(
+          session(request.sessionId).assembleSetSelection(Uint32Array.from(request.selected), request.selectionMode),
+        ),
+        [],
+      ];
+    case "platerAssembleSetMode":
+      return [JSON.parse(session(request.sessionId).assembleSetMode(request.mode)), []];
+    case "platerAssembleAction":
+      return [JSON.parse(session(request.sessionId).assembleAction(request.action, request.value)), []];
+    case "platerAssembleSetXyz":
+      return [JSON.parse(session(request.sessionId).assembleSetXyz(request.axis, request.value)), []];
     case "platerMeasureReset":
       return [JSON.parse(session(request.sessionId).measureReset(request.which)), []];
     case "platerMeasureEscape":
