@@ -260,7 +260,7 @@ export interface ViewerRenderSettings {
 
 /** Toolpath colors of one view type and its color range (`null` for views without one, such as `FeatureType`). */
 export interface ViewColors {
-  /** RGB of vertex `i` at `3 * i`. */
+  /** RGBA of vertex `i` at `4 * i`. */
   colors: Uint8Array<ArrayBuffer>;
   range: ColorRange | null;
   /** E2E probe of `colors` over the drawn segments, as `ToolpathTextures.probes.colors`; with textures only. */
@@ -314,7 +314,7 @@ export interface MovesView {
   segments: Uint32Array<ArrayBuffer>;
   /** Vertex ids of the enabled option markers. */
   options: Uint32Array<ArrayBuffer>;
-  /** RGB of vertex `i` at `3 * i`, grayed below the top layer before the last stop. */
+  /** RGBA of vertex `i` at `4 * i`, grayed below the top layer before the last stop. */
   colors: Uint8Array<ArrayBuffer>;
   /** E2E probe of `colors`, as `ViewColors.colorsProbe`. */
   colorsProbe?: string;

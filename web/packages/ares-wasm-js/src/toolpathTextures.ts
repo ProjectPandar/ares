@@ -201,7 +201,6 @@ function segmentGeometryProbe(vertices: Uint32Array, positions: Float32Array, he
 }
 
 /**
-/**
  * E2E probe of the segment end colors: segment count and the FNV-1a 32 hash of
  * every start vertex RGB (first three channels of RGBA), then every end vertex RGB.
  */

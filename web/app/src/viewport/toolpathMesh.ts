@@ -104,17 +104,16 @@ export function releaseToolpathMesh(mesh: THREE.Mesh) {
   for (const name of VERTEX_TEXTURES) (uniforms[name].value as THREE.Texture).dispose();
 }
 
-/** Writes per-vertex RGB into the color texture (`TextureData::set_colors`, `ViewerImpl.cpp:490-541`). */
+/** Writes per-vertex RGBA into the color texture (`TextureData::set_colors`, `ViewerImpl.cpp:490-541`). */
 function writeColors(mesh: THREE.Mesh, colors: Uint8Array) {
   const texture = (mesh.material as THREE.ShaderMaterial).uniforms.color_tex.value as THREE.DataTexture;
   const data = texture.image.data as Uint8Array;
-  const count = colors.length / 4;
-  for (let v = 0; v < count; v += 1) data.set(colors.subarray(4 * v, 4 * v + 4), 4 * v);
+  data.set(colors);
   texture.needsUpdate = true;
 }
 
 /**
- * Recolors the toolpath mesh and its option markers with per-vertex RGB
+ * Recolors the toolpath mesh and its option markers with per-vertex RGBA
  * (`ViewColors.colors`): template vertices 0..3 of a segment instance take its
  * start vertex color and 4..7 its end vertex color, as libvgcode's ES segment
  * shader colors by `id_a` / `id_b` (`ShadersES.hpp:101,145`).

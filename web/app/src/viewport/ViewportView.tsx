@@ -85,7 +85,7 @@ export function ViewportView({
   /** Its tab is shown: the canvas, its events and its keys are this view's. */
   shown: boolean;
   toolpaths?: Toolpaths | null;
-  /** Per-vertex RGB of `toolpaths` and its probe (`ViewColors`); `null` keeps `Toolpaths.colors`. */
+  /** Per-vertex RGBA of `toolpaths` and its probe (`ViewColors`); `null` keeps `Toolpaths.colors`. */
   colors?: Pick<ViewColors, "colors" | "colorsProbe"> | null;
   /** Enabled segments and option markers of `toolpaths`; the toolpaths stay hidden until the first. */
   enabled?: MovesView | null;
