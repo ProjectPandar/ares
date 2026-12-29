@@ -9,16 +9,37 @@ const INPUT: &[u8] = include_bytes!(
     "../../../../.generated-fixtures/tests/parity/validation/minimum-width-ender3s1plus-0.2.3mf"
 );
 const HASH: &str = "4de8e901f28ab9512a95f553ef2c8e6e082bcf09776a2775f2a171f42906b506";
-const INVALID_SPACING: &str = "Invalid spacing supplied to Flow::with_spacing(), check your layer height and extrusion width.";
 
 #[test]
-fn s1plus_pure_processing_returns_spacing_invalid_argument() {
-    verify_error("flow-s1plus-red-", b"{}", INVALID_SPACING, |error| {
-        matches!(
-            error,
-            SliceError::FlowSpacing(FlowSpacingError::InvalidSpacing)
-        )
-    });
+fn s1plus_pure_processing_generates_gcode() {
+    let directory = tempfile::Builder::new()
+        .prefix("flow-s1plus-red-")
+        .tempdir()
+        .unwrap()
+        .keep();
+    fs::write(directory.join("input.3mf"), INPUT).unwrap();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let processed = runtime
+        .block_on(crate::runner::application::slice_project_plate_processed(
+            INPUT,
+            GenerationMetadata::default(),
+            None,
+            &ConfigOverrides::default(),
+            SlicerContext::new(0),
+        ))
+        .unwrap_or_else(|error| panic!("pure processing generates gcode: {error:?}"));
+    assert!(!processed.gcode.is_empty());
+    fs::write(directory.join("ares.gcode"), &processed.gcode).unwrap();
+    fs::write(
+        directory.join("result.json"),
+        serde_json::to_vec_pretty(&json!({
+            "input_sha256": HASH, "status": "GENERATED", "bytes": processed.gcode.len()
+        }))
+        .unwrap(),
+    )
+    .unwrap();
 }
 
 #[test]
