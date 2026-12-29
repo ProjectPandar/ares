@@ -365,6 +365,16 @@ test("ticks loaded from a project show at their layers with their labels", async
   await expect(tooltip).toBeVisible();
   await expect(tooltip).toHaveText(pauseTitle);
   await expect(hover).toHaveCount(0);
+  await page.mouse.move(box.x + box.width / 2, (yFor(0) + yFor(1)) / 2);
+  // The last of two overlapping tick boxes wins (IMSlider.cpp:761-775): layer 2's ColorChange
+  // tick has no tooltip, while layer 1's Template tick below it has one.
+  await expect(page.locator(".layer-slider-tick-hover")).toBeVisible();
+  await expect(tooltip).toHaveCount(0);
+  const hoverBox = page.locator(".layer-slider-tick-hover .left");
+  await expect(hoverBox).toHaveCSS("background-color", "rgb(65, 65, 71)");
+  await page.locator('button[title="Light theme"]').evaluate((button) => (button as HTMLElement).click());
+  await expect(hoverBox).toHaveCSS("background-color", "rgb(219, 253, 231)");
+  await page.locator('button[title="Dark theme"]').evaluate((button) => (button as HTMLElement).click());
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await expect(hover).toBeVisible();
   expect(await hover.getAttribute("title")).toMatch(/^\d+[dhms]/);
