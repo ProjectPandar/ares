@@ -197,9 +197,9 @@ fn loaded_vivedino_default_nozzle_volume_type_matches_native() {
     .into_iter()
     .map(OsString::from)
     .collect();
-    let (native_report, native_gcode) = super::slice(runner.bin(), &root, "native", &argv);
+    let (native_report, native_gcode) = super::slice(runner.bin(), root, "native", &argv);
     let (ares_report, ares_gcode) =
-        super::slice(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
+        super::slice(Path::new(env!("CARGO_BIN_EXE_ares")), root, "ares", &argv);
     assert_eq!(ares_report, native_report, "whole report at {root:?}");
     assert!(ares_gcode == native_gcode, "whole G-code at {root:?}");
     let text = std::str::from_utf8(&native_gcode).unwrap();
