@@ -192,7 +192,7 @@ fn cut_plane_rotation_and_frame_cut_matches_probe() {
 
     let mut session = PlaterSession::load(input).unwrap();
     session.cut_plane_open(0, 0).unwrap();
-    let state = session.cut_plane_set_rotation([30.0, 0.0, 0.0]).unwrap();
+    session.cut_plane_set_rotation([30.0, 0.0, 0.0]).unwrap();
     let state = session.cut_plane_set_center(center).unwrap();
     let rotation = state.rotation;
     let actual_normal = [rotation[6], rotation[7], rotation[8]];
