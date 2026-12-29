@@ -68,12 +68,12 @@ impl DiagnosticLog {
         };
         if machine && !replaced("machine") {
             self.error(format_args!(
-                "operator():3062, can not get printer_extruder_variant or printer_extruder_id from new config"
+                "operator():3100, can not get printer_extruder_variant or printer_extruder_id from new config"
             ));
         }
         if process && !replaced("process") {
             self.error(format_args!(
-                "operator():3062, can not get print_extruder_variant or print_extruder_id from new config"
+                "operator():3100, can not get print_extruder_variant or print_extruder_id from new config"
             ));
         }
     }

@@ -241,16 +241,16 @@ impl DiagnosticLog {
     }
 
     pub(crate) fn new_machine_not_supported(&mut self, printer_name: &str, system_name: &str) {
-        // OrcaSlicer.cpp:2988 logs before recording CLI_3MF_NEW_MACHINE_NOT_SUPPORTED.
+        // OrcaSlicer.cpp:3026 logs before recording CLI_3MF_NEW_MACHINE_NOT_SUPPORTED.
         self.error(format_args!(
-            "run 2988 : current 3mf file not support the new printer {printer_name}, new_printer_system_name {system_name}"
+            "run 3026 : current 3mf file not support the new printer {printer_name}, new_printer_system_name {system_name}"
         ));
     }
 
     pub(crate) fn process_not_compatible(&mut self) {
-        // OrcaSlicer.cpp:3001 logs before recording CLI_PROCESS_NOT_COMPATIBLE.
+        // OrcaSlicer.cpp:3039 logs before recording CLI_PROCESS_NOT_COMPATIBLE.
         self.error(format_args!(
-            "run 3001: process not compatible with printer."
+            "run 3039: process not compatible with printer."
         ));
     }
 
