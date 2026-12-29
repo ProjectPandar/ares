@@ -1,4 +1,4 @@
-//! C-locale strtod word semantics consumed by `GCodeReader.cpp:292–322`.
+//! C-locale strtod word semantics consumed by `GCodeReader.cpp:316–345`.
 
 pub(super) fn parse(word: &str) -> Option<f64> {
     if let Ok(value) = word.parse::<f64>() {
