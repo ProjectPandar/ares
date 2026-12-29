@@ -8,8 +8,12 @@ mod filament_cases;
 mod filament_random;
 #[path = "printer_cases.rs"]
 mod printer_cases;
+#[path = "printer_extruder_count_cases.rs"]
+mod printer_extruder_count_cases;
 #[path = "printer_random.rs"]
 mod printer_random;
+#[path = "printer_update_cases.rs"]
+mod printer_update_cases;
 #[path = "printer_variant_cases.rs"]
 mod printer_variant_cases;
 #[path = "probe.rs"]
@@ -234,6 +238,8 @@ fn printer_change_rules_match_the_real_probe() {
     };
     let mut targeted = printer_cases::change_cases();
     targeted.extend(printer_variant_cases::cases());
+    targeted.extend(printer_update_cases::cases());
+    targeted.extend(printer_extruder_count_cases::cases());
     let random_count = std::env::var("ARES_CONFIG_RULES_PRINTER_CHANGE_RANDOM")
         .ok()
         .and_then(|value| value.parse().ok())

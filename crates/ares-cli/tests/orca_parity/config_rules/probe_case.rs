@@ -183,6 +183,33 @@ pub(super) fn case_json(case: &Case) -> Value {
             out["printer_page"] = json!(page);
             ("printer_toggle", answers.clone(), checkboxes.clone())
         }
+        CaseCall::PrinterExtruderCount(count) => {
+            out["printer_page"] = json!(count.page);
+            out["auto_calculate_flush"] = json!(count.auto_calculate_flush);
+            out["active_extruder"] = json!(count.active_extruder);
+            out["extruder_count"] = json!(count.count);
+            (
+                "printer_extruder_count",
+                count.answers.clone(),
+                count.checkboxes.clone(),
+            )
+        }
+        CaseCall::PrinterUpdate(update) => {
+            out["printer_page"] = json!(update.page);
+            out["auto_calculate_flush"] = json!(update.auto_calculate_flush);
+            out["active_extruder"] = json!(update.active_extruder);
+            out["preset_loaded"] = json!(update.preset_loaded);
+            out["printer_state"] = json!({
+                "was_belt_printer": update.was_belt_printer,
+                "belt_synced_tilt_x": update.belt_synced_tilt_x,
+                "belt_synced_tilt_y": update.belt_synced_tilt_y,
+            });
+            (
+                "printer_update",
+                update.answers.clone(),
+                update.checkboxes.clone(),
+            )
+        }
         CaseCall::PrinterChange {
             page,
             opt_key,

@@ -71,6 +71,8 @@ pkgs.orca-slicer.overrideAttrs (old: {
     awk 'NR>=6690 && NR<=6747' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/printer_input_shaper_menu_span.inc
     awk 'NR>=6760 && NR<=7124' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/printer_toggle_span.inc
     awk 'NR>=7130 && NR<=7183' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/printer_on_value_change_span.inc
+    awk 'NR>=7203 && NR<=7253' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/printer_update_fff_span.inc
+    awk 'NR>=5912 && NR<=5935' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/printer_extruders_count_changed_span.inc
     awk 'NR>=2125 && NR<=2664' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/printer_tab_change_span.inc
   '';
   buildInputs = builtins.filter

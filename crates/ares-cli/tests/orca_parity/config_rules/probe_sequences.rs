@@ -6,8 +6,8 @@ use std::process::Command;
 use ares_core::config_rules::{
     PrinterRuleInput, PrinterRulePage, RuleRun, ValueChangeState, change_print_fff_config,
     check_layer_height, filament_change, filament_toggle_options, filament_update, printer_change,
-    printer_toggle_options, show_spiral_mode_settings_dialog, tab_value_change,
-    update_print_fff_config,
+    printer_extruder_count, printer_toggle_options, printer_update,
+    show_spiral_mode_settings_dialog, tab_value_change, update_print_fff_config,
 };
 use ares_core::{DynamicPrintConfig, print_fff_rules};
 use serde_json::{Value, json};
@@ -151,6 +151,53 @@ pub(super) fn step_outcome(
                 opt_key,
                 &answers,
                 checkboxes,
+            )))
+        }
+        CaseCall::PrinterExtruderCount(count) => {
+            let page = PrinterRulePage::parse(count.page)
+                .ok_or_else(|| format!("unknown printer page {}", count.page))?;
+            let answers = count
+                .answers
+                .iter()
+                .map(|a| dialog_answer(a))
+                .collect::<Vec<_>>();
+            Ok(Outcome::Change(printer_extruder_count(
+                config,
+                &step.facts,
+                state,
+                PrinterRuleInput {
+                    page,
+                    auto_calculate_flush: count.auto_calculate_flush,
+                    active_extruder: count.active_extruder,
+                },
+                count.count,
+                &answers,
+                &count.checkboxes,
+            )))
+        }
+        CaseCall::PrinterUpdate(update) => {
+            let page = PrinterRulePage::parse(update.page)
+                .ok_or_else(|| format!("unknown printer page {}", update.page))?;
+            let answers = update
+                .answers
+                .iter()
+                .map(|a| dialog_answer(a))
+                .collect::<Vec<_>>();
+            state.was_belt_printer = update.was_belt_printer;
+            state.belt_synced_tilt_x = update.belt_synced_tilt_x;
+            state.belt_synced_tilt_y = update.belt_synced_tilt_y;
+            Ok(Outcome::Change(printer_update(
+                config,
+                &step.facts,
+                state,
+                PrinterRuleInput {
+                    page,
+                    auto_calculate_flush: update.auto_calculate_flush,
+                    active_extruder: update.active_extruder,
+                },
+                update.preset_loaded,
+                &answers,
+                &update.checkboxes,
             )))
         }
         CaseCall::Change {

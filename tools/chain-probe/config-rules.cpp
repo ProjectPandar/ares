@@ -19,6 +19,16 @@
 using json = nlohmann::json;
 double SCALING_FACTOR = 0.000001;
 namespace Slic3r {
+struct BeltTransformPipeline {
+    struct PhysicalTilt { double tilt_x_deg = 0.; double tilt_y_deg = 0.; };
+    static PhysicalTilt physical_tilt(BeltRotationAxis axis, double angle_deg) {
+        PhysicalTilt t;
+        const double mag = std::abs(angle_deg);
+        if (axis == BeltRotationAxis::X) t.tilt_x_deg = mag;
+        else if (axis == BeltRotationAxis::Y) t.tilt_y_deg = mag;
+        return t;
+    }
+};
 Lines Polygon::lines() const { return {}; }
 double Polygon::area() const { return 0.0; }
 bool Polygon::make_counter_clockwise() { return false; }
@@ -197,7 +207,12 @@ struct Choice : Field {
     void set_value(const boost::any&, bool) {}
 };
 
-struct IMEXModesCtrl { void set_applicable(bool) {} };
+struct IMEXModesCtrl {
+    void set_applicable(bool) {}
+    void set_grid_size(int, int, int) {}
+    bool matches_config(const DynamicPrintConfig&) { return true; }
+    void load_from_config(const DynamicPrintConfig&) {}
+};
 
 struct Tab {
     DynamicPrintConfig* m_config = nullptr;
@@ -212,7 +227,6 @@ struct Tab {
         opt_key = key;
         value = v;
         value_change_span(key, v);
-        update();
     }
 };
 
@@ -328,6 +342,10 @@ static int printer_field_data_index(const std::string& opt_key, int variant, int
     return printer_option_is_per_variant(pure) ? variant : active_extruder;
 }
 
+static void imex_grid_shape(const DynamicPrintConfig*, int&, int&, int&) {}
+
+static void add_selected_process_columns_for_new_tools(PresetBundle&) {}
+
 struct TabPrinter : Tab {
     struct ParentStub { void Layout() {} };
     Page* m_active_page = nullptr;
@@ -346,6 +364,9 @@ struct TabPrinter : Tab {
     int variant_index = 0;
     int m_extruders_count = 1;
     IMEXModesCtrl* m_imex_modes_ctrl = nullptr;
+    bool m_was_belt_printer = false;
+    double m_belt_synced_tilt_x = 0.;
+    double m_belt_synced_tilt_y = 0.;
     ParentStub parent_obj;
     ParentStub* m_parent = &parent_obj;
     Choice imex_layout_field;
@@ -379,6 +400,15 @@ struct TabPrinter : Tab {
         if (m_active_page) return m_active_page->get_field(key, -1);
         return nullptr;
     }
+    void build_unregular_pages() {}
+    void extruders_count_changed(size_t extruders_count) {
+#include "printer_extruders_count_changed_span.inc"
+    }
+    void on_preset_loaded() {
+        m_was_belt_printer = m_config->opt_bool("belt_printer");
+        m_belt_synced_tilt_x = m_config->opt_float("build_plate_tilt_x");
+        m_belt_synced_tilt_y = m_config->opt_float("build_plate_tilt_y");
+    }
     void load_config(const DynamicPrintConfig& new_conf) {
         bool modified = false;
         for (auto key : m_config->diff(new_conf)) {
@@ -391,7 +421,20 @@ struct TabPrinter : Tab {
         record_config_change();
         update();
     }
-    void update() override { if (update_toggles) toggle_options(); }
+    void update_sla() {}
+    void update_fff() {
+#include "printer_update_fff_span.inc"
+    }
+    void update() override {
+        m_update_cnt++;
+        if (m_presets->get_edited_preset().printer_technology() == ptFFF) update_fff();
+        else update_sla();
+        m_update_cnt--;
+        update_description_lines();
+        if (m_parent) m_parent->Layout();
+        if (m_update_cnt == 0 && wxGetApp().mainframe)
+            wxGetApp().mainframe->on_config_changed(m_config);
+    }
     void value_change_span(const std::string& key, const boost::any& v) override {
         opt_key = key;
         value = v;
@@ -1185,6 +1228,7 @@ static json run_case(const json& in) {
         cm_ptr = &cm;
         cm.set_is_BBL_Printer(in.value("is_bbl", false));
         bool trailer_ok = true;
+        json out_printer_state = json::object();
         if (call == "toggle_print_fff_options")
             cm.toggle_print_fff_options(&cfg, variant, is_global);
         else if (call == "update_print_fff_config")
@@ -1230,7 +1274,7 @@ static json run_case(const json& in) {
                 boost::any v = filament_any_value(cfg, key, in);
                 fctx.on_value_change(key, v);
             }
-        } else if (call == "printer_toggle" || call == "printer_change") {
+        } else if (call == "printer_toggle" || call == "printer_change" || call == "printer_update" || call == "printer_preset_loaded" || call == "printer_extruder_count") {
             Page page;
             page.title_ = wxString(printer_page_title(in.value("printer_page", std::string("basic_information"))));
             TabPrinter* pctx_ptr = nullptr;
@@ -1246,7 +1290,8 @@ static json run_case(const json& in) {
             pctx_ptr = &pctx;
             g_bundle.printers.edited.config = cfg;
             g_bundle.printers.selected.config = cfg;
-            pctx.m_config = &cfg;
+            g_bundle.project_config = defaults_dynamic();
+            pctx.m_config = (call == "printer_extruder_count") ? &g_bundle.printers.edited.config : &cfg;
             pctx.m_preset_bundle = &g_bundle;
             pctx.m_presets = &g_bundle.printers;
             pctx.m_active_page = &page;
@@ -1255,16 +1300,35 @@ static json run_case(const json& in) {
             pctx.m_mode = mode == "simple" ? comSimple : (mode == "advanced" ? comAdvanced : (mode == "expert" ? comExpert : comDevelop));
             pctx.variant_index = variant;
             pctx.active_extruder = active_extruder;
-            pctx.update_toggles = call == "printer_toggle";
+            if (in.contains("printer_state") && in["printer_state"].is_object()) {
+                const auto& st = in["printer_state"];
+                pctx.m_was_belt_printer = st.value("was_belt_printer", false);
+                pctx.m_belt_synced_tilt_x = st.value("belt_synced_tilt_x", 0.0);
+                pctx.m_belt_synced_tilt_y = st.value("belt_synced_tilt_y", 0.0);
+            }
             const auto* nd = cfg.option<ConfigOptionFloats>("nozzle_diameter");
             pctx.m_extruders_count = nd && !nd->values.empty() ? (int)nd->values.size() : 1;
-            if (call == "printer_toggle") {
+            if (call == "printer_extruder_count") {
+                pctx.extruders_count_changed((size_t)in.value("extruder_count", 1));
+                cfg = g_bundle.printers.edited.config;
+                pctx.m_config = &cfg;
+            } else if (call == "printer_toggle") {
                 pctx.toggle_options();
+            } else if (call == "printer_preset_loaded") {
+                pctx.on_preset_loaded();
+            } else if (call == "printer_update") {
+                if (in.value("preset_loaded", false)) pctx.on_preset_loaded();
+                pctx.update();
             } else {
                 std::string opt_key = in.at("opt_key").get<std::string>();
                 boost::any v = printer_any_value(cfg, opt_key, in);
                 pctx.on_value_change(opt_key, v);
             }
+            out_printer_state = json({
+                {"was_belt_printer", pctx.m_was_belt_printer},
+                {"belt_synced_tilt_x", pctx.m_belt_synced_tilt_x},
+                {"belt_synced_tilt_y", pctx.m_belt_synced_tilt_y},
+            });
         } else {
             trailer_ok = false;
             events.push_back({{"kind", "error"}, {"message", "unknown call " + call}});
@@ -1327,6 +1391,7 @@ static json run_case(const json& in) {
             {"messages", messages},
             {"changed", diff_map(initial_cfg, cfg)},
             {"changed_app_config", changed_app_config},
+            {"printer_state", out_printer_state},
             {"trailer_ok", trailer_ok},
         };
         std::string serialized = out.dump();

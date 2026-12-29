@@ -51,7 +51,7 @@ struct PresetBundle {
  }
  size_t num_physical_filaments() const { return filament_presets.size(); }
  DynamicPrintConfig full_config() const { return printers.get_edited_preset().config; }
- void on_extruders_count_changed(size_t) {}
+ void on_extruders_count_changed(size_t count) { printers.get_edited_preset().config.set_num_extruders((unsigned int)count); }
  void update_multi_material_filament_presets() {}
  void update_compatible(int) {}
 };
