@@ -248,10 +248,7 @@ impl Project {
             profile.default_bed_type,
             profile.process_sets_bed_type,
             overrides,
-            embedded_raw
-                .get("printer_settings_id")
-                .and_then(super::RawConfigValue::token)
-                .is_none_or(|name| name.is_empty()),
+            original_printer.is_empty(),
         );
         // User overrides apply last (`Config.cpp:461`).
         let loaded_default_nozzle_volume_types =
