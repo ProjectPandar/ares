@@ -22,14 +22,23 @@ interface Snapshot {
   scene: Scene;
   /** `UndoRedo::SnapshotType::GizmoAction`, as opposed to an ordinary `Action`. */
   gizmoAction?: boolean;
+  /** The open gizmo (`GLGizmosManager::m_current`) stored with the snapshot. */
+  gizmo: string | null;
 }
 
+type GizmoId = string | null;
 let snapshots: Snapshot[] = [];
 /** The index of the shown state; `snapshots.length` while it is not saved (the topmost state). */
 let active = 0;
 let restoring = false;
-/** Index of the first GizmoAction snapshot since the painting tool opened, or null. */
+/** Index of the first GizmoAction snapshot since the tool opened, or null. */
 let gizmoFloor: number | null = null;
+let currentGizmo: GizmoId = null;
+let restoreGizmo: ((gizmo: GizmoId) => boolean) | undefined;
+/** The tool that was open before the current activation, for the EnteringGizmo snapshot. */
+let previousGizmo: GizmoId | undefined;
+/** Gizmo a snapshot load is activating: enter/leave effects from that render must not take snapshots. */
+let restoredGizmo: GizmoId | undefined;
 
 useApp.subscribe(({ plater }, previous) => {
   if (plater === previous.plater) return;
@@ -37,6 +46,9 @@ useApp.subscribe(({ plater }, previous) => {
   active = 0;
   restoring = false;
   gizmoFloor = null;
+  currentGizmo = null;
+  previousGizmo = undefined;
+  restoredGizmo = undefined;
 });
 
 function capture(name?: string, gizmoAction = false): Snapshot {
@@ -50,55 +62,86 @@ function capture(name?: string, gizmoAction = false): Snapshot {
     filamentSelection,
     scene: scene!,
     gizmoAction,
+    gizmo: currentGizmo,
+  };
+}
+
+function captureEntering(name?: string): Snapshot {
+  const snapshot = capture(name);
+  snapshot.gizmo = previousGizmo !== undefined ? previousGizmo : currentGizmo;
+  previousGizmo = undefined;
+  return snapshot;
+}
+
+/** The Viewport's open gizmo, stored in snapshots (`GLGizmosManager::save`). */
+export function setOpenGizmo(gizmo: GizmoId, previous: GizmoId) {
+  if (gizmo !== currentGizmo) previousGizmo = gizmo === null ? undefined : previous;
+  currentGizmo = gizmo;
+}
+
+/** The Viewport's gizmo setter used to restore `m_current` when loading a snapshot. */
+export function registerGizmoRestorer(restore: (gizmo: GizmoId) => boolean) {
+  restoreGizmo = restore;
+  return () => {
+    if (restoreGizmo === restore) restoreGizmo = undefined;
   };
 }
 
 /** Saves the plater before an edit (`Plater::TakeSnapshot`). A `gizmoAction` is a painting-tool action. */
 export function takeSnapshot(name?: string, gizmoAction = false) {
+  previousGizmo = undefined;
   const dropped = snapshots.splice(active);
   if (dropped.length) void useApp.getState().plater!.dropSnapshots(dropped.map(({ id }) => id));
-  if (gizmoAction && (gizmoFloor === null || gizmoFloor > snapshots.length)) gizmoFloor = snapshots.length;
   snapshots.push(capture(name, gizmoAction));
   active = snapshots.length;
 }
 
 /**
- * Leaving a painting tool (`GLGizmosManager.cpp:1479-1499`, `Plater.cpp:15365-15373`,
- * `UndoRedo.cpp:983-1007`): drops the redo branch after the shown state, then keeps only the first
- * GizmoAction of every consecutive row since the tool opened, renaming it `name`. Creates no entry.
+ * Opens a gizmo: the EnteringGizmo snapshot cuts the redo branch at the introduction of the open tool
+ * (`Plater.cpp:15363-15365`, `GLGizmosManager.cpp:1492-1500`), and records the start of its action row.
  */
-export async function leaveGizmo(name: string) {
-  const plater = useApp.getState().plater;
-  const dropped = active < snapshots.length ? snapshots.splice(active + 1) : [];
-  const start = gizmoFloor;
+export function enterGizmo() {
+  if (restoredGizmo !== undefined) {
+    const expected = restoredGizmo;
+    restoredGizmo = undefined;
+    if (expected !== null) return;
+  }
+  const dropped = snapshots.splice(active);
+  if (dropped.length) void useApp.getState().plater!.dropSnapshots(dropped.map(({ id }) => id));
+  snapshots.push(captureEntering());
+  active = snapshots.length;
+  gizmoFloor = active;
+}
+
+/**
+ * Leaves a gizmo (`Plater.cpp:15365-15373`, `UndoRedo.cpp:983-1007`): cuts the redo branch, then from
+ * the floor on drops every GizmoAction whose predecessor is a GizmoAction too, keeping the first of
+ * each row. Creates no snapshot.
+ */
+export async function leaveGizmo() {
+  if (restoredGizmo !== undefined) {
+    if (restoredGizmo === null) restoredGizmo = undefined;
+    return;
+  }
+  previousGizmo = undefined;
+  const future = snapshots.splice(active + 1);
+  const floor = gizmoFloor;
   gizmoFloor = null;
-  if (start !== null) {
-    const current = active < snapshots.length ? snapshots[active] : null;
-    const implicit = active === snapshots.length;
+  const dropped = [...future];
+  if (floor !== null) {
+    const shown = active < snapshots.length ? snapshots[active] : null;
     const kept: Snapshot[] = [];
-    const removed = new Set<Snapshot>();
-    let index = 0;
-    while (index < start && index < snapshots.length) kept.push(snapshots[index++]);
-    while (index < snapshots.length) {
-      const snapshot = snapshots[index++];
-      if (!snapshot.gizmoAction) {
-        kept.push(snapshot);
+    for (const [index, snapshot] of snapshots.entries()) {
+      if (index > floor && snapshot.gizmoAction && snapshots[index - 1].gizmoAction) {
+        dropped.push(snapshot);
         continue;
       }
-      snapshot.name = name;
       kept.push(snapshot);
-      while (index < snapshots.length && snapshots[index].gizmoAction) {
-        dropped.push(snapshots[index++]);
-      }
     }
-    for (const snapshot of dropped) if (!kept.includes(snapshot)) removed.add(snapshot);
-    const keptCurrent = current !== null && kept.includes(current);
-    const removedBefore = snapshots.slice(0, active).filter((snapshot) => removed.has(snapshot)).length;
     snapshots = kept;
-    active = implicit || !keptCurrent ? snapshots.length : active - removedBefore;
-  } else {
-    snapshots.splice(active + 1);
+    active = shown !== null && kept.includes(shown) ? kept.indexOf(shown) : kept.length;
   }
+  const plater = useApp.getState().plater;
   if (dropped.length && plater) await plater.dropSnapshots(dropped.map(({ id }) => id));
 }
 
@@ -145,7 +188,7 @@ export async function discardSnapshot() {
 }
 
 async function load(plater: NonNullable<ReturnType<typeof useApp.getState>["plater"]>, index: number) {
-  const { id, currentPlate, selectedObject, selectedInstance, filamentSelection, scene } = snapshots[index];
+  const { id, currentPlate, selectedObject, selectedInstance, filamentSelection, scene, gizmo } = snapshots[index];
   restoring = true;
   try {
     const layout = await plater.loadSnapshot(id);
@@ -153,6 +196,8 @@ async function load(plater: NonNullable<ReturnType<typeof useApp.getState>["plat
     active = index;
     useApp.setState({ selectedObject, selectedInstance, filamentSelection, spiralVasePrompt: null });
     applyLayout(layout, currentPlate, scene.objects, scene);
+    restoredGizmo = undefined;
+    if (restoreGizmo?.(gizmo)) restoredGizmo = gizmo;
   } finally {
     if (useApp.getState().plater === plater) restoring = false;
   }
