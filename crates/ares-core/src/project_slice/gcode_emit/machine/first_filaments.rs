@@ -164,7 +164,6 @@ fn filament_heads(
                 .map(move |&filament| (filament, head(layer, filament)))
         })
 }
-
 pub(in crate::project_slice::gcode_emit) fn resolve(
     traversal: &PreparedPostClassicTraversal,
     schedule: &Schedule,
