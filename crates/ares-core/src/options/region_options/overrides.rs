@@ -42,8 +42,6 @@ macro_rules! declare_region_option_overrides {
             pub(crate) filament_ironing_spacing: Option<OrcaFloatsNullable>,
             pub(crate) filament_ironing_inset: Option<OrcaFloatsNullable>,
             pub(crate) filament_ironing_speed: Option<OrcaFloatsNullable>,
-            pub(crate) small_support_perimeter_speed: Option<OrcaFloatOrPercentsNullable>,
-            pub(crate) small_support_perimeter_threshold: Option<OrcaFloatsNullable>,
             pub(crate) extruder: Option<OrcaInt>,
         }
 
@@ -100,15 +98,6 @@ macro_rules! declare_region_option_overrides {
                     }
                     "filament_ironing_speed" => {
                         self.filament_ironing_speed = Some(deserialize_value(key, value)?);
-                        Ok(true)
-                    }
-                    "small_support_perimeter_speed" => {
-                        self.small_support_perimeter_speed = Some(deserialize_value(key, value)?);
-                        Ok(true)
-                    }
-                    "small_support_perimeter_threshold" => {
-                        self.small_support_perimeter_threshold =
-                            Some(deserialize_value(key, value)?);
                         Ok(true)
                     }
                     "extruder" => {
@@ -188,18 +177,6 @@ macro_rules! declare_region_option_overrides {
                 if let Some(value) = &self.filament_ironing_speed {
                     options.insert("filament_ironing_speed".to_owned(), serialize_option(value)?);
                 }
-                if let Some(value) = &self.small_support_perimeter_speed {
-                    options.insert(
-                        "small_support_perimeter_speed".to_owned(),
-                        serialize_option(value)?,
-                    );
-                }
-                if let Some(value) = &self.small_support_perimeter_threshold {
-                    options.insert(
-                        "small_support_perimeter_threshold".to_owned(),
-                        serialize_option(value)?,
-                    );
-                }
                 if let Some(value) = &self.extruder {
                     options.insert("extruder".to_owned(), serialize_option(value)?);
                 }
@@ -223,10 +200,6 @@ macro_rules! declare_region_option_overrides {
                     "filament_ironing_spacing" => self.filament_ironing_spacing = None,
                     "filament_ironing_inset" => self.filament_ironing_inset = None,
                     "filament_ironing_speed" => self.filament_ironing_speed = None,
-                    "small_support_perimeter_speed" => self.small_support_perimeter_speed = None,
-                    "small_support_perimeter_threshold" => {
-                        self.small_support_perimeter_threshold = None
-                    }
                     "extruder" => self.extruder = None,
                     _ => return false,
                 }
@@ -287,12 +260,6 @@ macro_rules! declare_region_option_overrides_serialize {
                 }
                 if let Some(value) = &self.filament_ironing_speed {
                     map.serialize_entry("filament_ironing_speed", value)?;
-                }
-                if let Some(value) = &self.small_support_perimeter_speed {
-                    map.serialize_entry("small_support_perimeter_speed", value)?;
-                }
-                if let Some(value) = &self.small_support_perimeter_threshold {
-                    map.serialize_entry("small_support_perimeter_threshold", value)?;
                 }
                 if let Some(value) = &self.extruder {
                     map.serialize_entry("extruder", value)?;
