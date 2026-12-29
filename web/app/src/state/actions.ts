@@ -29,6 +29,7 @@ import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
 import { recoverSession } from "./engineRecovery";
 import { decodeSettings } from "./typedSettings";
+import { allPlatesState } from "./allPlatesState";
 import { setSliceResult } from "./gcodeExport";
 import { invalidatedSlices, type SlicedPlate, type Theme, useApp, type ViewMode } from "./store";
 
@@ -159,6 +160,7 @@ export async function importFile(file: File, strategy = 30) {
       orientError: undefined,
       plateSlices: {},
       plateErrors: {},
+      allPlatesStats: false,
       typedSettings,
       selectedObject: null,
       selectedInstance: null,
@@ -226,6 +228,7 @@ export async function newProject() {
     orientError: undefined,
     plateSlices: {},
     plateErrors: {},
+    allPlatesStats: false,
     typedSettings: null,
     selectedObject: null,
     selectedInstance: null,
@@ -262,6 +265,22 @@ export async function slicePlate() {
 export async function sliceAllPlates() {
   const { scene } = useApp.getState();
   await slicePlates(scene?.plates.flatMap(({ instances }, index) => (instances.length ? [index] : [])) ?? []);
+}
+
+/** The plate toolbar's all-plates statistics item: select it and run Slice All (`GLCanvas3D.cpp:10780-10790`). */
+export async function openAllPlatesStats() {
+  const { scene, plateSlices, plateErrors, allPlatesStats, slice } = useApp.getState();
+  if (!scene || slice.status === "slicing") return;
+  const state = allPlatesState({
+    plates: scene.plates,
+    plateSlices,
+    plateErrors,
+    selected: allPlatesStats,
+    slicing: false,
+  });
+  if (state.state === "failed") return;
+  useApp.setState({ allPlatesStats: true });
+  await sliceAllPlates();
 }
 
 async function slicePlates(indices: number[]) {

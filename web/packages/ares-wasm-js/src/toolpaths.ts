@@ -134,7 +134,36 @@ export interface FilamentLegend {
   /** GCodeProcessorResult metadata, indexed by extruder id; volumes are mm³. */
   filamentDiameters: number[];
   filamentDensities: number[];
+  /** Adjusted filament colours, indexed by extruder id. */
+  filamentColors: Rgb[];
+  /** Dense per-extruder mm³ buckets from GCodeProcessorResult::print_statistics. */
+  modelVolumes: number[];
+  supportVolumes: number[];
+  flushedVolumes: number[];
+  towerVolumes: number[];
   stats: LegendStats;
+}
+
+/** Per-plate input of the all-plates statistics (`GCodeViewer.cpp:3452-3760`). */
+export interface AllPlatesInput {
+  modelVolumes: number[];
+  supportVolumes: number[];
+  flushedVolumes: number[];
+  towerVolumes: number[];
+  diameters: number[];
+  densities: number[];
+  colors: Rgb[];
+  extruders: number[];
+  time: number;
+  cost: number;
+}
+
+/** Ready-to-display Statistics of All Plates table from the engine. */
+export interface AllPlatesStats {
+  columns: string[];
+  rows: { extruderId: number; color: Rgb; cells: string[] }[];
+  totalTime: string;
+  totalCost: string;
 }
 
 /**

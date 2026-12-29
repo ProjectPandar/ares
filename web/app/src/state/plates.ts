@@ -26,7 +26,7 @@ export async function selectPlate(index: number) {
   const sliced = plateSlices[index];
   if (sliced?.toolpaths) await plater.preview(index + 1);
   if (useApp.getState().plater !== plater) return;
-  useApp.setState({ currentPlate: index });
+  useApp.setState({ currentPlate: index, allPlatesStats: false });
   // The worker runs requests in order, so an arrange after this reads the new current plate.
   const layout = await plater.selectPlate(index);
   if (useApp.getState().plater !== plater) return;

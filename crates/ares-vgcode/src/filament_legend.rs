@@ -83,6 +83,11 @@ pub struct FilamentLegend {
     /// GCodeProcessorResult metadata for display-only m/g conversion.
     pub filament_diameters: Vec<f32>,
     pub filament_densities: Vec<f32>,
+    pub filament_colors: Vec<Color>,
+    pub model_volumes: Vec<f64>,
+    pub support_volumes: Vec<f64>,
+    pub flushed_volumes: Vec<f64>,
+    pub tower_volumes: Vec<f64>,
     pub stats: LegendStats,
 }
 
@@ -172,6 +177,15 @@ pub fn filament_legend(viewer: &ViewerImpl, result: &GCodeProcessorResult) -> Fi
         rows,
         filament_diameters: result.filament_diameters.clone(),
         filament_densities: result.filament_densities.clone(),
+        filament_colors: viewer
+            .get_tool_colors()
+            .iter()
+            .map(|color| [color[0], color[1], color[2]])
+            .collect(),
+        model_volumes: statistics.model_volumes_per_extruder.clone(),
+        support_volumes: statistics.support_volumes_per_extruder.clone(),
+        flushed_volumes: statistics.flush_per_filament.clone(),
+        tower_volumes: statistics.wipe_tower_volumes_per_extruder.clone(),
         stats: LegendStats {
             role_usages,
             move_type_times,

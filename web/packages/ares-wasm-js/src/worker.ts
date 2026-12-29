@@ -4,6 +4,7 @@ import init, {
   PlaterClipboard,
   type PlaterSession,
   type PresetCatalog,
+  allPlatesStats,
   cadTriangleCount,
   decodeConfigValuesJson,
   encodeConfigValuesJson,
@@ -84,6 +85,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [filamentTypeDisplay(request.config, request.slot), []];
     case "orcaSlicerVersion":
       return [orcaSlicerVersion(), []];
+    case "allPlatesStats":
+      return [JSON.parse(allPlatesStats(JSON.stringify(request.plates))), []];
     case "cadTriangleCount":
       return [cadTriangleCount(request.input, request.linearDeflection, request.angleDeflection), []];
     case "loadScene":
