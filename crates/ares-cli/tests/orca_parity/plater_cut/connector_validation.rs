@@ -188,86 +188,147 @@ fn connector_contour_checks_each_volume() {
 
 #[test]
 fn connector_mesh_box_uses_real_shape_and_style_extents() {
+    use ares_core::{
+        CutConnectorShape as Shape, CutConnectorStyle as Style, CutConnectorType as Kind,
+    };
+    const COS1: f64 = 0.999_847_695_156_391_3;
+    const S3: f64 = 0.866_025_403_784_438_6;
+    const D: f64 = 0.707_106_781_186_547_6;
+    const H: f64 = 0.965_925_826_437_334_3;
+    let radial = |shape: Shape| match shape {
+        Shape::Circle => [-COS1, COS1, -1.0, 1.0],
+        Shape::Triangle => [-S3, S3, -0.5, 1.0],
+        Shape::Square => [-1.0, 1.0, -1.0, 1.0],
+        Shape::Hexagon => [-S3, S3, -1.0, 1.0],
+    };
+    let dowel_frustum = |shape: Shape| match shape {
+        Shape::Circle => [-1.0, 1.0, -1.0, 1.0],
+        Shape::Triangle => [-H, D, -H, D],
+        Shape::Square => [-D, D, -D, D],
+        Shape::Hexagon => [-H, H, -H, H],
+    };
+    // Unit-mesh extents from the original 2.5.5 meshes (its_make_cylinder,
+    // its_make_frustum, its_make_frustum_dowel, its_make_snap).
+    let extents = |kind: Kind, style: Style, shape: Shape| -> [f64; 6] {
+        let xy = match (kind, style) {
+            (Kind::Snap, _) => [
+                -1.130_434_782_608_695_6,
+                1.130_434_782_608_695_6,
+                -0.963_413_268_102_811_7,
+                0.963_413_268_102_811_7,
+            ],
+            (Kind::Dowel, Style::Frustum) => dowel_frustum(shape),
+            _ => radial(shape),
+        };
+        let z = if kind == Kind::Dowel && style == Style::Frustum {
+            (-1.0, 1.0)
+        } else {
+            (0.0, 1.0)
+        };
+        [xy[0], xy[1], xy[2], xy[3], z.0, z.1]
+    };
+    let (mut session, state) = open();
+    let rotated = session.cut_plane_set_rotation([0.0, 0.0, 45.0]).unwrap();
+    let r = rotated.rotation;
+    let radius = 1.25;
+    let height = 3.0;
+    let offset = rotated.instance_offset;
+    let mut checked = 0;
     let shapes = [
-        ares_core::CutConnectorShape::Triangle,
-        ares_core::CutConnectorShape::Square,
-        ares_core::CutConnectorShape::Hexagon,
-        ares_core::CutConnectorShape::Circle,
-    ];
-    let cases: Vec<(ares_core::CutConnectorType, ares_core::CutConnectorStyle)> = vec![
-        (
-            ares_core::CutConnectorType::Plug,
-            ares_core::CutConnectorStyle::Prism,
-        ),
-        (
-            ares_core::CutConnectorType::Plug,
-            ares_core::CutConnectorStyle::Frustum,
-        ),
-        (
-            ares_core::CutConnectorType::Dowel,
-            ares_core::CutConnectorStyle::Prism,
-        ),
-        (
-            ares_core::CutConnectorType::Dowel,
-            ares_core::CutConnectorStyle::Frustum,
-        ),
-        (
-            ares_core::CutConnectorType::Snap,
-            ares_core::CutConnectorStyle::Prism,
-        ),
+        Shape::Triangle,
+        Shape::Square,
+        Shape::Hexagon,
+        Shape::Circle,
     ];
     for shape in shapes {
-        for (kind, style) in &cases {
-            if *kind == ares_core::CutConnectorType::Snap
-                && shape != ares_core::CutConnectorShape::Circle
-            {
-                continue;
-            }
-            for (edge, expected_outside) in [
-                ("x", *kind == ares_core::CutConnectorType::Snap),
-                ("y", *kind == ares_core::CutConnectorType::Snap),
-                (
-                    "z",
-                    *kind == ares_core::CutConnectorType::Dowel
-                        && *style == ares_core::CutConnectorStyle::Frustum,
-                ),
-            ] {
-                let (mut session, state) = open();
-                let center = state.center;
-                let mut connector = plug_template();
-                connector.attributes.kind = *kind;
-                connector.attributes.style = *style;
-                connector.attributes.shape = shape;
-                connector.radius = 1.25;
-                connector.height = 3.0;
-                connector.rotation = state.rotation;
-                let mut center = center;
-                if edge == "x" {
-                    center[0] += 3.7;
-                } else if edge == "y" {
-                    center[1] += 5.7;
-                } else {
-                    center[2] = state.bounds_min[2] + 1.0;
-                    session.cut_plane_set_center(center).unwrap();
-                    connector.height = 3.0;
+        for kind in [Kind::Plug, Kind::Dowel, Kind::Snap] {
+            for style in [Style::Prism, Style::Frustum] {
+                let e = extents(kind, style, shape);
+                let mut x_min = f64::INFINITY;
+                let mut x_max = f64::NEG_INFINITY;
+                let mut y_min = f64::INFINITY;
+                let mut y_max = f64::NEG_INFINITY;
+                let mut z_min = f64::INFINITY;
+                let mut z_max = f64::NEG_INFINITY;
+                for index in 0..8 {
+                    let lx = if index & 1 == 0 { e[0] } else { e[1] } * radius;
+                    let ly = if index & 2 == 0 { e[2] } else { e[3] } * radius;
+                    let lz = if index & 4 == 0 { e[4] } else { e[5] } * height;
+                    let x = r[0] * lx + r[3] * ly + r[6] * lz;
+                    let y = r[1] * lx + r[4] * ly + r[7] * lz;
+                    let z = r[2] * lx + r[5] * ly + r[8] * lz;
+                    x_min = x_min.min(x);
+                    x_max = x_max.max(x);
+                    y_min = y_min.min(y);
+                    y_max = y_max.max(y);
+                    z_min = z_min.min(z);
+                    z_max = z_max.max(z);
                 }
-                connector.position = [
-                    center[0] - state.instance_offset[0],
-                    center[1] - state.instance_offset[1],
-                    center[2] - state.instance_offset[2],
+                let bounds = [rotated.bounds_min, rotated.bounds_max];
+                let cases = [
+                    (
+                        "+x",
+                        [bounds[1][0] - x_max, rotated.center[1], rotated.center[2]],
+                        0,
+                    ),
+                    (
+                        "-x",
+                        [bounds[0][0] - x_min, rotated.center[1], rotated.center[2]],
+                        0,
+                    ),
+                    (
+                        "+y",
+                        [rotated.center[0], bounds[1][1] - y_max, rotated.center[2]],
+                        1,
+                    ),
+                    (
+                        "-y",
+                        [rotated.center[0], bounds[0][1] - y_min, rotated.center[2]],
+                        1,
+                    ),
+                    (
+                        "bottom",
+                        [rotated.center[0], rotated.center[1], bounds[0][2] - z_min],
+                        2,
+                    ),
+                    (
+                        "top",
+                        [rotated.center[0], rotated.center[1], bounds[1][2] - z_max],
+                        2,
+                    ),
                 ];
-                session.cut_connectors_replace(vec![connector]).unwrap();
-                let validation = session.cut_connector_validation().unwrap();
-                assert_eq!(
-                    validation.outside_contour, 0,
-                    "{kind:?}/{style:?}/{shape:?} {edge}: {validation:?}"
-                );
-                assert_eq!(
-                    validation.outside_object,
-                    u32::from(expected_outside),
-                    "{kind:?}/{style:?}/{shape:?} {edge}: {validation:?}"
-                );
+                for (name, base, axis) in cases {
+                    for (sign, expected_outside) in [(-0.01, false), (0.01, true)] {
+                        let mut world = base;
+                        world[axis] += sign;
+                        let mut connector = plug_template();
+                        connector.attributes.kind = kind;
+                        connector.attributes.style = style;
+                        connector.attributes.shape = shape;
+                        connector.radius = radius as f32;
+                        connector.height = height as f32;
+                        connector.rotation = r;
+                        connector.position = [
+                            world[0] - offset[0],
+                            world[1] - offset[1],
+                            world[2] - offset[2],
+                        ];
+                        session.cut_connectors_replace(vec![connector]).unwrap();
+                        let validation = session.cut_connector_validation().unwrap();
+                        assert_eq!(
+                            validation.outside_contour, 0,
+                            "{kind:?}/{style:?}/{shape:?} {name} {sign}: {validation:?}"
+                        );
+                        assert_eq!(
+                            validation.outside_object,
+                            u32::from(expected_outside),
+                            "{kind:?}/{style:?}/{shape:?} {name} {sign}: {validation:?}"
+                        );
+                        checked += 1;
+                    }
+                }
             }
         }
     }
+    assert_eq!(checked, 4 * 3 * 2 * 6 * 2);
 }
