@@ -318,6 +318,7 @@ impl ProjectSettingsRaw {
         overrides: &crate::ConfigOverrides,
         post: impl Fn(&mut Self) -> Result<(), SliceError>,
     ) -> Result<Self, SliceError> {
+        overrides.note_loaded_nozzles(self);
         let mut materialized = self.clone();
         materialized.complete_filament_variant_defaults(false)?;
         for (key, value) in overrides.raw_entries() {
