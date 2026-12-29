@@ -90,6 +90,7 @@ fn support_brush_paints_every_triangle_like_triangle_selector() {
                 camera_mesh: [0.0, 0.0, 120.0],
                 radius: 1.0,
                 smart_fill_angle: 30.0,
+                height: 0.2,
                 highlight: 0.0,
                 gap_area: 0.0,
                 state: 1,
@@ -134,6 +135,7 @@ fn support_brush_paints_every_triangle_like_triangle_selector() {
                     camera_mesh: [0.0, -120.0, 0.0],
                     radius: 20.0,
                     smart_fill_angle: 30.0,
+                    height: 0.2,
                     highlight: raw_threshold,
                     gap_area: 0.0,
                     state: 1,
@@ -190,6 +192,26 @@ fn support_brush_paints_every_triangle_like_triangle_selector() {
                 Tool::GapFill => session
                     .gap_fill(target.0, PaintChannel::Support, action.gap_area)
                     .unwrap(),
+                Tool::HeightRange => {
+                    session
+                        .paint_height_range(
+                            (target.0, 0),
+                            PaintChannel::Support,
+                            (target.1, action.triangle, action.hit),
+                            (action.height, action.state),
+                        )
+                        .unwrap();
+                }
+                Tool::Fill => {
+                    session
+                        .paint_facets_angle(
+                            target,
+                            PaintChannel::Support,
+                            (action.triangle, action.hit),
+                            (PaintTool::Fill, action.state, Some(action.smart_fill_angle)),
+                        )
+                        .unwrap();
+                }
                 tool => {
                     let camera = case.transform.transform_point(Point3d::new(
                         action.camera_mesh[0] as f64,
@@ -246,7 +268,7 @@ fn support_brush_paints_every_triangle_like_triangle_selector() {
             assert_eq!(
                 actual,
                 native,
-                "case {case_index} action {action_index} tool mismatch (mesh {})",
+                "case {case_index} action {action_index} tool mismatch (mesh {}) action {action:?}",
                 case_index % meshes.len()
             );
         }

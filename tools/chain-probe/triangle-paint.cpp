@@ -137,6 +137,13 @@ int main() {
                                 TriangleSelector::SinglePointCursor::cursor_factory(hit, camera_mesh, radius, type, trafo, clipping);
                             selector.select_patch(facet, std::move(cursor), state, trafo_no_translate, true, highlight, up);
                         }
+                    } else if (tool == "heightRange") {
+                        const float height = action.at("height").get<float>();
+                        const Vec3d hit_world = trafo * hit.cast<double>();
+                        const float z_world = static_cast<float>(hit_world.z());
+                        std::unique_ptr<TriangleSelector::Cursor> cursor =
+                            TriangleSelector::SinglePointCursor::cursor_factory(z_world, camera_mesh, height, trafo, clipping);
+                        selector.select_patch(facet, std::move(cursor), state, trafo_no_translate, true, highlight, up);
                     } else if (tool == "gapFill") {
                         GUI::TriangleSelectorPatch::gap_area = action.at("gap_area").get<float>();
                         selector.m_triangle_patches.clear();
