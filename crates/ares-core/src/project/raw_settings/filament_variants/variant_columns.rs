@@ -2,31 +2,24 @@
 
 use super::super::{ProjectSettingsRaw, RawConfigValue};
 
+fn parse_self_index(value: &RawConfigValue) -> Option<Vec<i64>> {
+    match value {
+        RawConfigValue::List(items) => items
+            .iter()
+            .map(|value| value.token()?.parse::<i64>().ok())
+            .collect(),
+        RawConfigValue::Text(token) => token
+            .split(',')
+            .map(|value| value.trim().parse::<i64>().ok())
+            .collect(),
+        _ => None,
+    }
+}
+
 impl ProjectSettingsRaw {
     pub(crate) fn ensure_filament_variant_columns(&mut self, filament_count: usize) {
-        let columns: Vec<i64> = match self.get("filament_self_index") {
-            Some(RawConfigValue::List(items)) => {
-                let mut parsed = Vec::with_capacity(items.len());
-                for value in items {
-                    let Some(value) = value.token().and_then(|token| token.parse::<i64>().ok())
-                    else {
-                        return;
-                    };
-                    parsed.push(value);
-                }
-                parsed
-            }
-            Some(RawConfigValue::Text(token)) => {
-                let mut parsed = Vec::new();
-                for value in token.split(',').map(str::trim) {
-                    let Ok(value) = value.parse::<i64>() else {
-                        return;
-                    };
-                    parsed.push(value);
-                }
-                parsed
-            }
-            _ => return,
+        let Some(columns) = self.get("filament_self_index").and_then(parse_self_index) else {
+            return;
         };
         if columns.len() != filament_count {
             return;
