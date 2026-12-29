@@ -3,16 +3,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { applyLayout } from "../../state/plates";
 import { storedConfig, saveConfig } from "../../state/persistence";
 import { useApp } from "../../state/store";
-import { discardSnapshot, takeSnapshot } from "../../state/undoRedo";
+import { discardSnapshot, leaveGizmo, takeSnapshot } from "../../state/undoRedo";
 import type { Viewport } from "../Viewport";
 import { gripperPoint } from "./gripper";
 import { buildMeasureOverlay, measureLabels } from "./overlay";
+import { MeasurePanel } from "./MeasurePanel";
 import { measureSelectionMode, measureTargets, targetTriples } from "./selection";
 import "./measure.css";
-
 type Hit = { target: [number, number, number]; face: number; point: [number, number, number] };
 type ScaleEdit = { value: string; old: number };
-
 /** GLGizmoMeasure's window: features/centres, points, dimensions, edit-to-scale, units, reset/copy/Done. */
 export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; onClose: () => void }) {
   const plater = useApp((state) => state.plater);
@@ -44,7 +43,6 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
     triplesRef.current = triples;
     selectionModeRef.current = selectionMode;
   }, [state, hover, editingScale, triples, selectionMode]);
-
   const busy = useCallback(<T,>(run: () => Promise<T>): Promise<T> => {
     pendingRef.current += 1;
     setPending(pendingRef.current);
@@ -53,7 +51,6 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
       setPending(pendingRef.current);
     });
   }, []);
-
   useEffect(() => {
     if (!plater) return;
     let cancelled = false;
@@ -73,14 +70,13 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
       void plater.measureClose().catch(() => undefined);
       viewport?.setMeasureOverlay(null);
       viewport?.setMeasureSelection(null);
+      leaveGizmo("Leaving Measure gizmo");
     };
   }, [plater, viewport, busy]);
-
   useEffect(() => {
     if (!viewport) return;
     viewport.setMeasureSelection(triples);
   }, [viewport, triples]);
-
   useEffect(() => {
     if (!plater) return;
     let cancelled = false;
@@ -96,7 +92,6 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
       cancelled = true;
     };
   }, [plater, triples, selectionMode]);
-
   useEffect(() => {
     if (!plater || !scene) return;
     let cancelled = false;
@@ -112,17 +107,14 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
       cancelled = true;
     };
   }, [plater, scene]);
-
   useEffect(() => {
     if (!viewport) return;
     viewport.setMeasureOverlay(state ? buildMeasureOverlay(state, hover, hoverPoint, hoveredCenter, viewport) : null);
   }, [viewport, state, hover, hoverPoint, hoveredCenter]);
-
   useEffect(() => {
     if (!viewport) return;
     return viewport.subscribeDraw(() => setTick((tick) => tick + 1));
   }, [viewport]);
-
   const centerAt = useCallback(
     (clientX: number, clientY: number, current: MeasureState | null): number | null => {
       if (!viewport || !current) return null;
@@ -139,7 +131,6 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
     },
     [viewport],
   );
-
   useEffect(() => {
     if (!viewport || !plater) return;
     const canvas = viewport.container.querySelector("canvas");
@@ -151,7 +142,6 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
     let latestClient: [number, number] | null = null;
     let dirty = false;
     let hovering = false;
-
     const pick = (hit: Hit, pointSelection: boolean, point: [number, number, number]) => {
       setError(null);
       void busy(() => plater.measurePick(hit.target, hit.face, point, pointSelection))
@@ -215,7 +205,6 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
       }
       hovering = false;
     };
-
     canvas.addEventListener(
       "pointerdown",
       (event) => {
@@ -273,7 +262,6 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
       controller.abort();
     };
   }, [viewport, plater, busy, centerAt]);
-
   const rehover = useCallback(() => {
     const client = lastClientRef.current;
     if (!client || !viewport) {
@@ -294,7 +282,6 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
     const size = viewport.measurePixelSize(hit.point);
     setHoverPoint(gripperPoint(feature, ray, size));
   }, [viewport]);
-
   useEffect(() => {
     if (!plater) return;
     const onKey = (event: KeyboardEvent) => {
@@ -338,26 +325,11 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
       window.removeEventListener("keyup", onKey, true);
     };
   }, [plater, onClose, busy, rehover]);
-
   useEffect(() => {
     if (!viewport) return;
     viewport.setMeasureBusy(pending > 0);
     return () => viewport.setMeasureBusy(false);
   }, [viewport, pending]);
-
-  const copy = (label: string, value: string) => {
-    const text = `${label}: ${value}`;
-    if (navigator.clipboard) {
-      void navigator.clipboard.writeText(text).catch(() => undefined);
-      return;
-    }
-    const area = document.createElement("textarea");
-    area.value = text;
-    document.body.append(area);
-    area.select();
-    document.execCommand("copy");
-    area.remove();
-  };
   const apply = <T,>(run: () => Promise<T>, done: (value: T) => void) => {
     setError(null);
     void (async () => {
@@ -380,7 +352,7 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
     if (!Number.isFinite(value) || value <= 0 || old <= 0 || value === old) return;
     const ratio = value / old;
     setError(null);
-    takeSnapshot("Scale");
+    takeSnapshot("Scale", true);
     try {
       const layout = await busy(() => plater.measureScale(ratio));
       applyLayout(layout, useApp.getState().currentPlate);
@@ -392,163 +364,24 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
       setError(String(reason));
     }
   };
-
   const labels = state ? measureLabels(state) : [];
   const buffered = state?.bufferedDistance ?? null;
-
   return (
-    <section
-      className="popup measure-panel"
-      aria-label="Measure"
-      data-measure-hover={hover?.label ?? ""}
-      data-measure-point={hoverPoint ? hoverPoint.join(",") : ""}
-    >
-      <header className="dialog-header">
-        <div className="dialog-heading">
-          <h1>Measure</h1>
-        </div>
-        <div className="measure-units" role="group" aria-label="Units">
-          <button type="button" className="button" aria-pressed={!state?.useInches} onClick={() => inches(false)}>
-            mm
-          </button>
-          <button type="button" className="button" aria-pressed={!!state?.useInches} onClick={() => inches(true)}>
-            in
-          </button>
-        </div>
-      </header>
-      <div className="dialog-body">
-        {[0, 1].map((index) => {
-          const feature = state?.selection[index] ?? null;
-          return (
-            <div key={index} className={`measure-selection measure-${index === 0 ? "first" : "second"}`}>
-              <span className="measure-selection-label">Selection {index + 1}</span>
-              <span className="measure-selection-value">{feature?.label ?? "None"}</span>
-              {feature && (
-                <button
-                  type="button"
-                  className="button measure-reset"
-                  aria-label={`Reset Selection ${index + 1}`}
-                  onClick={() => reset(index === 0 ? 1 : 2)}
-                >
-                  Reset
-                </button>
-              )}
-            </div>
-          );
-        })}
-        {state?.showResetTip && (
-          <p className="measure-reset-tip" role="status">
-            {"Feature 1 has been reset, \nfeature 2 has been feature 1"}
-          </p>
-        )}
-        <table className="measure-table" aria-label="Measurements">
-          <tbody>
-            {(state?.rows ?? []).map((row) => (
-              <tr key={row.label}>
-                <th>{row.label}</th>
-                <td>{row.value}</td>
-                <td>
-                  <button
-                    type="button"
-                    className="button measure-copy"
-                    aria-label={`Copy ${row.label}`}
-                    onClick={() => copy(row.label, row.value)}
-                  >
-                    Copy
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {buffered && (
-          <div className="measure-xyz" aria-label="Distance XYZ coordinates">
-            {(["X", "Y", "Z"] as const).map((axis, index) => (
-              <label key={axis}>
-                {axis}
-                <input
-                  type="number"
-                  aria-label={`Distance ${axis}`}
-                  value={buffered[index].toFixed(2)}
-                  disabled
-                  readOnly
-                />
-              </label>
-            ))}
-          </div>
-        )}
-        <details className="measure-shortcuts">
-          <summary>Shortcuts</summary>
-          <ul>
-            <li>Left mouse button — Select</li>
-            <li>Shift + Left mouse button — Select point</li>
-            <li>Delete — Restart selection</li>
-            <li>Esc — Cancel a feature until exit</li>
-          </ul>
-        </details>
-        {pending > 0 && (
-          <div className="measure-busy" role="status">
-            Measuring…
-          </div>
-        )}
-        {error && (
-          <div className="measure-error" role="alert">
-            {error}
-          </div>
-        )}
-        <p className="measure-hint">Click a vertex, edge, circle or plane. Shift+Click selects a point on it.</p>
-        <div className="measure-actions">
-          <button type="button" className="button" onClick={onClose}>
-            Done
-          </button>
-        </div>
-      </div>
-      {viewport &&
-        labels.map((label) => {
-          const [x, y] = viewport.worldToClient(label.position);
-          return (
-            <div key={label.key} className="measure-dimension-label" style={{ left: x, top: y }}>
-              <span>{label.text}</span>
-              {label.edit && (
-                <button
-                  type="button"
-                  className="measure-edit-scale"
-                  aria-label="Edit to scale"
-                  onClick={() => setEditingScale({ value: (label.value ?? 0).toFixed(3), old: label.value ?? 0 })}
-                >
-                  Edit to scale
-                </button>
-              )}
-            </div>
-          );
-        })}
-      {editingScale && (
-        <div className="measure-scale-popup" role="dialog" aria-label="Edit to scale">
-          <input
-            type="number"
-            aria-label="Scale value"
-            autoFocus
-            value={editingScale.value}
-            onChange={(event) => setEditingScale({ ...editingScale, value: event.target.value })}
-            onKeyDown={(event) => {
-              event.stopPropagation();
-              if (event.key === "Enter") {
-                event.preventDefault();
-                void scaleAll();
-              } else if (event.key === "Escape") {
-                event.preventDefault();
-                setEditingScale(null);
-              }
-            }}
-          />
-          <button type="button" className="button" onClick={() => void scaleAll()}>
-            Scale all
-          </button>
-          <button type="button" className="button" onClick={() => setEditingScale(null)}>
-            Cancel
-          </button>
-        </div>
-      )}
-    </section>
+    <MeasurePanel
+      state={state}
+      hoverLabel={hover?.label ?? ""}
+      hoverPoint={hoverPoint}
+      pending={pending}
+      error={error}
+      buffered={buffered}
+      labels={labels}
+      editingScale={editingScale}
+      setEditingScale={setEditingScale}
+      scaleAll={scaleAll}
+      onReset={reset}
+      onInches={inches}
+      onClose={onClose}
+      viewport={viewport}
+    />
   );
 }

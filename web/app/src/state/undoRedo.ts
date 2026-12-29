@@ -48,7 +48,7 @@ function capture(name?: string): Snapshot {
 }
 
 /** Saves the plater before an edit (`Plater::TakeSnapshot`). */
-export function takeSnapshot(name?: string) {
+export function takeSnapshot(name?: string, _toolAction = false) {
   const dropped = snapshots.splice(active);
   if (dropped.length) void useApp.getState().plater!.dropSnapshots(dropped.map(({ id }) => id));
   snapshots.push(capture(name));
@@ -110,3 +110,6 @@ async function load(plater: NonNullable<ReturnType<typeof useApp.getState>["plat
     if (useApp.getState().plater === plater) restoring = false;
   }
 }
+
+/** W24 will replace this with consecutive tool-action row collapse; calls use the final name. */
+export function leaveGizmo(_name?: string) {}

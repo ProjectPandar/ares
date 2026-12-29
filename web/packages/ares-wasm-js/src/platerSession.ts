@@ -452,6 +452,52 @@ export class PlaterSession extends PlaterNozzleCountMethods {
     })) as MeasureFeatureView | null;
   }
 
+  async assembleOpen(
+    selected: number[],
+    useInches: boolean,
+    selectionMode: "instance" | "volume" = "instance",
+  ): Promise<MeasureState> {
+    return (await this.request({
+      kind: "platerAssembleOpen",
+      sessionId: this.sessionId,
+      selected,
+      useInches,
+      selectionMode,
+    })) as MeasureState;
+  }
+
+  async assembleSetSelection(
+    selected: number[],
+    selectionMode: "instance" | "volume" = "instance",
+  ): Promise<MeasureState> {
+    return (await this.request({
+      kind: "platerAssembleSetSelection",
+      sessionId: this.sessionId,
+      selected,
+      selectionMode,
+    })) as MeasureState;
+  }
+
+  async assembleSetMode(mode: "face" | "point"): Promise<MeasureState> {
+    return (await this.request({
+      kind: "platerAssembleSetMode",
+      sessionId: this.sessionId,
+      mode,
+    })) as MeasureState;
+  }
+
+  assembleAction(action: string, value: number): Promise<PlaterLayout> {
+    return this.edit({ op: "assembleAction", action, value });
+  }
+
+  assembleSetXyz(axis: number, value: number): Promise<PlaterLayout> {
+    return this.edit({ op: "assembleSetXyz", axis, value });
+  }
+
+  async assembleState(): Promise<MeasureState> {
+    return (await this.request({ kind: "platerMeasureState", sessionId: this.sessionId })) as MeasureState;
+  }
+
   async measureReset(which: 0 | 1 | 2): Promise<MeasureState> {
     return (await this.request({
       kind: "platerMeasureReset",

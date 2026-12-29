@@ -43,6 +43,8 @@ export type PlaterEdit =
   | { op: "setScale" | "setSize"; object: number; instance: number; edit: ScaleEdit; coordinates: CoordinateType }
   | { op: "scale"; object: number; instance: number; factor: Vec3; coordinates: CoordinateType }
   | { op: "measureScale"; ratio: number }
+  | { op: "assembleAction"; action: string; value: number }
+  | { op: "assembleSetXyz"; axis: number; value: number }
   | { op: "mirror"; object: number; instance: number; axis: 0 | 1 | 2 }
   | { op: "scaleToFit"; object: number; instance: number }
   | { op: "setFilament"; targets: readonly FilamentTarget[]; slot: number; count: number }
@@ -388,6 +390,17 @@ export type WorkerRequest =
       point: [number, number, number];
       pointSelection?: boolean;
     }
+  | {
+      id: number;
+      kind: "platerAssembleOpen" | "platerAssembleSetSelection";
+      sessionId: number;
+      selected: number[];
+      useInches?: boolean;
+      selectionMode: "instance" | "volume";
+    }
+  | { id: number; kind: "platerAssembleSetMode"; sessionId: number; mode: "face" | "point" }
+  | { id: number; kind: "platerAssembleAction"; sessionId: number; action: string; value: number }
+  | { id: number; kind: "platerAssembleSetXyz"; sessionId: number; axis: number; value: number }
   | { id: number; kind: "platerMeasureReset"; sessionId: number; which: number }
   | { id: number; kind: "platerMeasureEscape"; sessionId: number }
   | { id: number; kind: "platerFree"; sessionId: number }
