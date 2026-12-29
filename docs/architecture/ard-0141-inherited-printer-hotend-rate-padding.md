@@ -66,10 +66,12 @@ was hit.
 | Namma | same 16 | `hotend_heating_rate` | `2,2` | `2` |
 | Namma | same 16 | `different_settings_to_system` printer column | empty (`;;`) | `"hotend_cooling_rate;hotend_heating_rate"` |
 
-A current-tip re-probe of all 45 system printers whose own or inherited config
-has more than one nozzle (`probe45-before.jsonl`, log in `probe45-before.log`)
-finds the 16 Namma rows as the only differences, exactly those three lines per
-row. The other 29 rows are equal: Bambu Lab H2C/H2D/H2D Pro/X2D 12, Z-Bolt Dual
+Before this fix, a current-tip re-probe of all 45 system printers whose own or
+inherited config has more than one nozzle (`probe45-before.jsonl`, log in
+`probe45-before.log`) finds the 16 Namma rows as the only differences, exactly
+those three lines per row; after the fix all 45 rows are equal
+(`probe45-after.jsonl`, log in `probe45-after.log`). The other 29 rows were
+already equal: Bambu Lab H2C/H2D/H2D Pro/X2D 12, Z-Bolt Dual
 10, WonderMaker ZR Ultra S 4, Elegoo Neptune 2D 2, UltiMaker S5 Single
 Extruder 1. Namma's two-nozzle parents (`Namma ANA 300X 0.4 nozzle` and
 siblings) are equal in both engines; only the single-nozzle COPY/MIRROR
