@@ -156,3 +156,98 @@ fn cut_plane_connectors_add_move_project_and_remove() {
     assert!(session.cut_connector_add(world).is_err());
     assert!(session.cut_plane_connectors().is_err());
 }
+
+fn axis_plane(axis: u8) -> [[f64; 3]; 3] {
+    match axis {
+        0 => [[0.0, -1.0, 0.0], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]],
+        1 => [[0.0, 0.0, 1.0], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+        _ => [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+    }
+}
+
+fn multiply_transpose(matrix: [[f64; 3]; 3], vector: [f64; 3]) -> [f64; 3] {
+    [
+        matrix[0][0] * vector[0] + matrix[1][0] * vector[1] + matrix[2][0] * vector[2],
+        matrix[0][1] * vector[0] + matrix[1][1] * vector[1] + matrix[2][1] * vector[2],
+        matrix[0][2] * vector[0] + matrix[1][2] * vector[1] + matrix[2][2] * vector[2],
+    ]
+}
+
+fn expected_rotation(axis: u8, angle: f64) -> [f64; 9] {
+    let (sin, cos) = angle.sin_cos();
+    match axis {
+        0 => [1.0, 0.0, 0.0, 0.0, cos, sin, 0.0, -sin, cos],
+        1 => [cos, 0.0, -sin, 0.0, 1.0, 0.0, sin, 0.0, cos],
+        _ => [cos, sin, 0.0, -sin, cos, 0.0, 0.0, 0.0, 1.0],
+    }
+}
+
+#[test]
+fn cut_plane_rotation_grabbers_follow_original_angle_and_rings() {
+    let (mut session, state) = open();
+    let center = state.center;
+    let coarse = (state.snap_coarse_in + state.snap_coarse_out) * 0.5;
+    let fine = (state.snap_fine_in + state.snap_fine_out) * 0.5;
+    let outside = state.snap_fine_out + 2.0;
+    for axis in 0..3u8 {
+        for degrees in [0.0_f64, 30.0, 90.0, 200.0, 330.0] {
+            for (radius, snap) in [(outside, 0.0_f64), (coarse, 45.0), (fine, 5.0)] {
+                session.cut_plane_reset().unwrap();
+                let angle = degrees.to_radians();
+                let local = [radius * angle.cos(), radius * angle.sin(), 0.0];
+                let plane = axis_plane(axis);
+                let offset = multiply_transpose(plane, local);
+                let world = [
+                    center[0] + offset[0],
+                    center[1] + offset[1],
+                    center[2] + offset[2],
+                ];
+                let normal = multiply_transpose(plane, [0.0, 0.0, 1.0]);
+                let origin = [
+                    world[0] + normal[0] * 5.0,
+                    world[1] + normal[1] * 5.0,
+                    world[2] + normal[2] * 5.0,
+                ];
+                let rotated = session
+                    .cut_plane_drag_rotate(CutPlaneDragRotate {
+                        axis,
+                        start_rotation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+                        ray_origin: origin,
+                        ray_direction: [-normal[0], -normal[1], -normal[2]],
+                    })
+                    .unwrap();
+                let base = if snap > 0.0 {
+                    let step = snap.to_radians();
+                    step * (angle / step).round()
+                } else {
+                    angle
+                };
+                let theta = base
+                    + if axis == 1 {
+                        0.0
+                    } else {
+                        std::f64::consts::FRAC_PI_2
+                    };
+                let expected = expected_rotation(axis, theta);
+                for index in 0..9 {
+                    assert!(
+                        (rotated.rotation[index] - expected[index]).abs() < 1e-9,
+                        "axis {axis} degrees {degrees} radius {radius}: {:?} != {expected:?}",
+                        rotated.rotation
+                    );
+                }
+                if axis == 1 && degrees == 0.0 && snap == 0.0 {
+                    // Y grabber at 0 degrees must write the reset matrix back too.
+                    session
+                        .cut_plane_drag_rotate(CutPlaneDragRotate {
+                            axis,
+                            start_rotation: rotated.rotation,
+                            ray_origin: origin,
+                            ray_direction: [-normal[0], -normal[1], -normal[2]],
+                        })
+                        .unwrap();
+                }
+            }
+        }
+    }
+}
