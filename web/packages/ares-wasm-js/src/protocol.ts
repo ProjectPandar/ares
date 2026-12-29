@@ -324,6 +324,7 @@ export type WorkerRequest =
   | ModelFileRequest
   | { id: number; kind: "platerLayOnFacePlanes"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
+  | { id: number; kind: "platerUsesPlateName"; sessionId: number }
   | { id: number; kind: "platerPlateTicks"; sessionId: number; plate: number }
   | {
       id: number;

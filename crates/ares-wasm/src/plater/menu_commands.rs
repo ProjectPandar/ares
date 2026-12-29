@@ -33,6 +33,13 @@ impl PlaterSession {
         self.session.rename_plate(plate, &name)
     }
 
+    /// Whether the edited config has a template that mentions `plate_name`
+    /// (`PartPlate.cpp:4372-4382`), so renaming invalidates its G-code.
+    #[wasm_bindgen(js_name = usesPlateName)]
+    pub fn uses_plate_name(&self) -> bool {
+        self.session.uses_plate_name()
+    }
+
     /// `ObjectList::order_objects` (`GUI_ObjectList.cpp:7121-7160`): `order` is
     /// `name`, `filament`, `height` or `size`.
     #[wasm_bindgen(js_name = orderObjects)]

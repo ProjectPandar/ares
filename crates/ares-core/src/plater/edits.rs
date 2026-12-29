@@ -12,6 +12,8 @@ use crate::{ProjectObject, Transform3d};
 pub(crate) struct EditedPlate {
     /// The loaded plate whose per-plate documents this plate keeps.
     pub(crate) source: Option<usize>,
+    /// `PartPlate::get_plate_name` (`m_name`), written as `plater_name` metadata.
+    pub(crate) name: String,
     /// `[object_id, instance_id, identify_id]` of each instance on the plate.
     pub(crate) instances: Vec<[u32; 3]>,
     /// The grouping the plate's dialog set, written over the source plate's keys.

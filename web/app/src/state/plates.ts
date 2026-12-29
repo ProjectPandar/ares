@@ -74,6 +74,11 @@ function applySelectedLayout(layout: PlaterLayout, currentPlate: number) {
   applyLayoutState(layout, currentPlate, useApp.getState().scene!.objects, undefined, false);
 }
 
+/** Applies a layout that leaves every plate's slice result as it was. */
+export function applyLayoutKeepingSlices(layout: PlaterLayout, currentPlate: number) {
+  applyLayoutState(layout, currentPlate, useApp.getState().scene!.objects, undefined, false);
+}
+
 function applyLayoutState(
   layout: PlaterLayout,
   currentPlate: number,

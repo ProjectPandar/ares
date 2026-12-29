@@ -261,6 +261,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [JSON.parse(session(request.sessionId).layOnFacePlanes(request.object, request.instance)), []];
     case "platerInvalidValues":
       return [JSON.parse(session(request.sessionId).invalidValues()), []];
+    case "platerUsesPlateName":
+      return [session(request.sessionId).usesPlateName(), []];
     case "platerPlateTicks":
       return [JSON.parse(session(request.sessionId).plateTicks(request.plate)), []];
     case "platerEdit":

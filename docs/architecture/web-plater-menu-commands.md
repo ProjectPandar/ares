@@ -35,10 +35,15 @@ and `web/app/src/state/plates.ts`.
 - **Edit Plate Name** (`GUI_Factories.cpp:2738-2768`; `PlateNameEditDialog`,
   `PlateSettingsDialog.cpp:696-753`; `Plater.cpp:24054-24073`): the plate menu opens the
   `Edit Plate Name` dialog; Plate Settings has the same `Plate name` field. The snapshot is
-  `Rename Plate`; the name is stored as `plater_name` metadata (also for added plates) and
-  shown as `Plate N (name)` in the list.
+  `Rename Plate`; the session's plate name is the single source, written as `plater_name`
+  metadata on save and in slice edits (including added plates and plates moved by deletion),
+  and shown as `Plate N (name)` in the list. Renaming drops the plate's finished G-code and
+  re-slices the current plate only when a string/strings template other than `filename_format`
+  mentions `plate_name` (`PartPlate.cpp:4372-4394`); otherwise the finished result stays valid.
 - **Order By** (`GUI_Factories.cpp:2026-2053`; `GUI_ObjectList.cpp:7097-7160`): the plate menu's
-  `Order By` submenu has `Name` (natural compare), `Filament` (object extruder, default 1),
+  `Order By` submenu has `Name` (`wxCmpNaturalGeneric`: whitespace/punctuation, digit and
+  letter/symbol runs, numeric digit runs, collated case-insensitive letters with lower case
+  before upper case as the final tie-breaker), `Filament` (object extruder, default 1),
   `Height` (first instance bounding-box max Z) and `Size` (first instance bounding-box volume),
   for the current plate and for `All Plates` when there is more than one plate. Sorting is
   stable within the slots the plate(s) already hold and flips to descending when ascending
@@ -51,7 +56,8 @@ and `web/app/src/state/plates.ts`.
   `Selection-clone`.
 - **Invalidate cut info** (`GUI_Factories.cpp:1676-1697`; `GUI_ObjectList.cpp:3719-3748`;
   `Model.cpp:2115-2120`): shown at the top of the object menu only for a cut object; clears
-  the cut identity and every volume connector on all objects sharing it. Snapshot
-  `Invalidate cut info`; saved `Metadata/cut_information.xml` is omitted when empty.
+  the cut identity and every volume connector on all objects sharing it (`CutObjectBase::is_equal`,
+  `ObjectID.hpp:193`: id, check_sum and connectors_cnt). Snapshot `Invalidate cut info`; saved
+  `Metadata/cut_information.xml` is omitted when empty.
   Core additions for the cut owner: `Project::invalidate_cut(object)` and
   `PlaterSession::invalidate_cut(object)`, exposed as wasm `invalidateCut`.

@@ -262,6 +262,11 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     return this.edit({ op: "renamePlate", plate, name });
   }
 
+  /** Whether the edited config has a template that mentions `plate_name` (`PartPlate.cpp:4372-4382`). */
+  async usesPlateName(): Promise<boolean> {
+    return (await this.request({ kind: "platerUsesPlateName", sessionId: this.sessionId })) as boolean;
+  }
+
   orderObjects(order: "name" | "filament" | "height" | "size", allPlates: boolean): Promise<PlaterLayout> {
     return this.edit({ op: "orderObjects", order, allPlates });
   }

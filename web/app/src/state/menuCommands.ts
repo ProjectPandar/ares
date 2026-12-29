@@ -1,5 +1,6 @@
 /** Object/part/plate rename, Order By and cut-info invalidation. */
-import { applyLayout } from "./plates";
+import { slicePlate } from "./actions";
+import { applyLayout, applyLayoutKeepingSlices } from "./plates";
 import { applyRefreshed } from "./platerOps";
 import { useApp } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
@@ -49,7 +50,23 @@ export async function renamePlate(plate: number, name: string) {
   try {
     const layout = await plater.renamePlate(plate, name);
     if (useApp.getState().plater !== plater) return false;
-    applyLayout(layout, currentPlate);
+    const invalidates = await plater.usesPlateName();
+    if (useApp.getState().plater !== plater) return false;
+    const wasValid = plate in useApp.getState().plateSlices;
+    applyLayoutKeepingSlices(layout, currentPlate);
+    if (invalidates) {
+      useApp.setState(({ plateSlices, plateErrors, slice, currentPlate: current }) => {
+        const { [plate]: _dropped, ...kept } = plateSlices;
+        const { [plate]: _droppedError, ...errors } = plateErrors;
+        const idle = current === plate && slice.status !== "slicing";
+        return {
+          plateSlices: kept,
+          plateErrors: errors,
+          ...(idle ? { slice: { status: "idle" as const } } : {}),
+        };
+      });
+      if (wasValid && plate === currentPlate) void slicePlate();
+    }
     return true;
   } catch (error) {
     if (useApp.getState().plater === plater) await discardSnapshot();

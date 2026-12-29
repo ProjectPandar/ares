@@ -65,7 +65,9 @@ pub use domain::{
     PreciseSeamType, Project, ProjectInstance, ProjectMesh, ProjectModel, ProjectObject,
     ProjectVolume, ProjectVolumeType, StlUnit, apply_cli_transforms, pad_wipe_tower_positions,
 };
-pub(crate) use domain::{CliPlatePlacement, InstancePvs, ModelSnapshot, SelectedProfile};
+pub(crate) use domain::{
+    CliPlatePlacement, InstancePvs, ModelSnapshot, SelectedProfile, uses_plate_name,
+};
 pub(crate) use domain::{compute_colum_count, plate_dimensions, plate_origin_at};
 pub use export::{
     AssembleExportRequest, CliAssembleExportRequest, CliSavedSlicedProject, CliUnsliced3mf,

@@ -4,6 +4,8 @@
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
+mod natural;
+
 use super::PlaterSession;
 use crate::SliceError;
 use crate::plater::plate_list::InstanceKey;
@@ -81,7 +83,8 @@ impl PlaterSession {
     }
 
     /// `Plater::rename_plate` (`Plater.cpp:24054-24073`): no-op for a missing
-    /// plate or the same name.
+    /// plate or the same name. The session's `Plate::name` is the source of
+    /// truth; slicing and saving write it into the plate metadata.
     pub fn rename_plate(&mut self, index: usize, name: &str) -> bool {
         let Some(plate) = self.plates.plates.get_mut(index) else {
             return false;
@@ -90,10 +93,14 @@ impl PlaterSession {
             return false;
         }
         plate.name = name.to_owned();
-        if index < self.project.plates().len() {
-            self.project.set_plate_name(index, name);
-        }
         true
+    }
+
+    /// Whether the active config has a string/strings template using
+    /// `plate_name` (`PartPlate.cpp:4372-4382`): `filename_format` is skipped
+    /// because the file name is rendered from the current plate name at export.
+    pub fn uses_plate_name(&self) -> bool {
+        crate::project::uses_plate_name(self.project.settings(), &self.global_process_overrides)
     }
 
     /// `ObjectList::invalidate_cut_info_for_object` (`GUI_ObjectList.cpp:3729-3748`):
@@ -237,44 +244,7 @@ fn remap_keys(keys: &BTreeSet<InstanceKey>, remap: &[usize]) -> BTreeSet<Instanc
         .collect()
 }
 
-/// `wxCmpNatural` for object names: numeric runs compare by value, the rest by
-/// character order.
+/// `wxCmpNatural` for object names (`wxCmpNaturalGeneric` on non-Windows/macOS).
 fn natural_cmp(left: &str, right: &str) -> Ordering {
-    let left = left.as_bytes();
-    let right = right.as_bytes();
-    let (mut i, mut j) = (0, 0);
-    while i < left.len() && j < right.len() {
-        if left[i].is_ascii_digit() && right[j].is_ascii_digit() {
-            let start_i = i;
-            let start_j = j;
-            while i < left.len() && left[i].is_ascii_digit() {
-                i += 1;
-            }
-            while j < right.len() && right[j].is_ascii_digit() {
-                j += 1;
-            }
-            let a = trim_zeros(&left[start_i..i]);
-            let b = trim_zeros(&right[start_j..j]);
-            let order = a.len().cmp(&b.len()).then_with(|| a.cmp(b));
-            if order != Ordering::Equal {
-                return order;
-            }
-        } else {
-            let order = left[i].cmp(&right[j]);
-            if order != Ordering::Equal {
-                return order;
-            }
-            i += 1;
-            j += 1;
-        }
-    }
-    left.len().cmp(&right.len())
-}
-
-fn trim_zeros(bytes: &[u8]) -> &[u8] {
-    let first = bytes
-        .iter()
-        .position(|&byte| byte != b'0')
-        .unwrap_or(bytes.len());
-    &bytes[first..]
+    natural::cmp(left, right)
 }

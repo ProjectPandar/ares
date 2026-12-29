@@ -2,8 +2,12 @@
 //! (`GUI_ObjectList.cpp:1200-1290, 3719-3748`; `Plater.cpp:24054-24073`;
 //! `Model.cpp:2115-2120`).
 
-use super::{PlateMetadata, Project};
-use crate::project::model_settings::{Metadata, PlateSettings};
+use std::collections::BTreeSet;
+
+use super::Project;
+use crate::project::model_settings::PlateSettings;
+use crate::project::raw_settings::RawConfigValue;
+use crate::{ConfigOverrides, OptionValueKind, ProjectSettings};
 
 impl Project {
     /// The saved `plater_name` metadata of the plate at `index` (falling back to
@@ -28,54 +32,11 @@ impl Project {
             .map_or("", |item| item.value.as_str())
     }
 
-    /// `Plater::rename_plate` (`Plater.cpp:24054-24073`): sets the plate's
-    /// `plater_name` metadata; false for a missing plate or the same name.
-    pub(crate) fn set_plate_name(&mut self, index: usize, name: &str) -> bool {
-        let Some(plate_id) = self.plates.get(index).map(PlateMetadata::id) else {
-            return false;
-        };
-        if self.plate_name(index) == name {
-            return false;
-        }
-        let records = &mut self.documents.model_settings.plates;
-        let position = records
-            .iter()
-            .position(|record| record_plate_id(record) == Some(plate_id))
-            .or_else(|| (index < records.len()).then_some(index));
-        if let Some(record) = position.map(|position| &mut records[position]) {
-            if let Some(item) = record
-                .metadata
-                .iter_mut()
-                .rfind(|item| item.key == "plater_name")
-            {
-                item.value = name.to_owned();
-            } else {
-                record.metadata.push(Metadata {
-                    key: "plater_name".to_owned(),
-                    value: name.to_owned(),
-                });
-            }
-            return true;
-        }
-        records.push(PlateSettings {
-            metadata: vec![
-                Metadata {
-                    key: "plater_id".to_owned(),
-                    value: plate_id.to_string(),
-                },
-                Metadata {
-                    key: "plater_name".to_owned(),
-                    value: name.to_owned(),
-                },
-            ],
-            model_instances: Vec::new(),
-        });
-        true
-    }
-
     /// `ModelObject::invalidate_cut` (`Model.cpp:2115-2120`) for every object
-    /// sharing the selected object's cut identity (`GUI_ObjectList.cpp:3734-3746`).
-    /// Returns false when the object is missing or has no valid cut info.
+    /// sharing the selected object's cut identity (`CutObjectBase::is_equal`,
+    /// `ObjectID.hpp:193`: id, check_sum and connectors_cnt;
+    /// `GUI_ObjectList.cpp:3734-3746`). Returns false when the object is missing
+    /// or has no valid cut info.
     pub(crate) fn invalidate_cut(&mut self, object: usize) -> bool {
         let Some(identity) = self
             .objects
@@ -109,4 +70,42 @@ fn record_plate_id(record: &PlateSettings) -> Option<u32> {
         .iter()
         .find(|item| item.key == "plater_id")
         .and_then(|item| item.value.trim().parse().ok())
+}
+
+/// `uses_plate_name` (`PartPlate.cpp:4372-4382`): a string/strings template
+/// other than `filename_format` mentions `plate_name`; `filename_format` is
+/// rendered from the current name at export and never invalidates G-code.
+pub(crate) fn uses_plate_name(settings: &ProjectSettings, overrides: &ConfigOverrides) -> bool {
+    let template_key = |key: &str| {
+        key != "filename_format"
+            && crate::options::registry::option_definition(key).is_some_and(|definition| {
+                matches!(
+                    definition.kind,
+                    OptionValueKind::String | OptionValueKind::Strings
+                )
+            })
+    };
+    let overridden: BTreeSet<&str> = overrides
+        .raw_entries()
+        .map(|(key, _)| key.as_str())
+        .collect();
+    let base = crate::options::collect_config_entries_tolerant(settings).unwrap_or_default();
+    if base.iter().any(|entry| {
+        !overridden.contains(entry.key.as_str())
+            && template_key(&entry.key)
+            && entry.token.contains("plate_name")
+    }) {
+        return true;
+    }
+    overrides
+        .raw_entries()
+        .any(|(key, value)| template_key(key) && raw_mentions_plate_name(&value))
+}
+
+fn raw_mentions_plate_name(value: &RawConfigValue) -> bool {
+    match value {
+        RawConfigValue::Text(text) => text.contains("plate_name"),
+        RawConfigValue::List(values) => values.iter().any(raw_mentions_plate_name),
+        _ => false,
+    }
 }
