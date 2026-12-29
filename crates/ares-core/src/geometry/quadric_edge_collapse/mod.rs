@@ -246,7 +246,7 @@ fn edge_order(errors: [f64; 3]) -> [usize; 3] {
         (true, true, false) => [0, 2, 1],
         (true, false, _) => [2, 0, 1],
         (false, true, true) => [1, 0, 2],
-        (false, true, false) => [1, 2, 0],
-        (false, false, _) => [2, 1, 0],
+        (false, false, true) => [1, 2, 0],
+        (false, _, false) => [2, 1, 0],
     }
 }
