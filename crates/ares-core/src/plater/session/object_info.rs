@@ -47,17 +47,21 @@ impl PlaterSession {
             None => {
                 let mut min = [f64::INFINITY; 3];
                 let mut max = [f64::NEG_INFINITY; 3];
-                let mut volume_value = 0.0;
                 let mut face_count = 0;
                 for part in item.volumes() {
                     face_count += part.mesh().triangles().len();
                     let matrix = instance_transform.then(part.transform());
                     merge_bounds(&mut min, &mut max, part, matrix);
-                    if part.volume_type() == ProjectVolumeType::ModelPart {
-                        volume_value += f64::from(part.mesh().stats_volume())
-                            * matrix.linear_determinant().abs();
-                    }
                 }
+                let volume_value = item
+                    .volumes()
+                    .iter()
+                    .filter(|part| part.volume_type() == ProjectVolumeType::ModelPart)
+                    .map(|part| {
+                        let matrix = instance_transform.then(part.transform());
+                        f64::from(part.mesh().stats_volume()) * matrix.linear_determinant().abs()
+                    })
+                    .sum();
                 (
                     format!("Object name: {}\n", item.name()),
                     face_count,

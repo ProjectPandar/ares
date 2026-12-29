@@ -51,7 +51,7 @@ impl MeshHealth {
             self.repaired_errors,
             plural(self.repaired_errors, "error", "errors")
         );
-        if self.warning() == false {
+        if !self.warning() {
             return String::new();
         }
         if self.open_edges == 0 {

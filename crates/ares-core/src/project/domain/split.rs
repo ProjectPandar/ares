@@ -2,7 +2,8 @@
 
 use super::{
     Point3d, Project, ProjectInstance, ProjectMesh, ProjectObject, ProjectVolume,
-    ProjectVolumeType, Transform3d, painting::restore_painting,
+    ProjectVolumeType, Transform3d,
+    painting::{SavedPainting, restore_painting},
 };
 use crate::{SliceError, options::OrcaInt};
 
@@ -73,17 +74,10 @@ impl Project {
             let saved_painting = (!multi_volume && keep_painting)
                 .then(|| volume.save_painting())
                 .flatten();
+            restore_component_paintings(&mut components, saved_painting.as_ref(), multi_volume)?;
             let volume_overrides = volume.region_overrides.clone();
             let one_component = components.len() == 1;
             for component in &mut components {
-                if !multi_volume {
-                    restore_painting(
-                        &mut component.mesh,
-                        saved_painting.as_ref(),
-                        component.center,
-                        None,
-                    )?;
-                }
                 let component = component.clone();
                 let volume_id = self.allocate_volume_ids(1);
                 let object_id = self.allocate_object_id();
@@ -383,4 +377,18 @@ impl ProjectVolume {
     pub fn is_splittable(&self) -> bool {
         crate::mesh_slicer::has_second_patch(self.mesh().triangles())
     }
+}
+
+fn restore_component_paintings(
+    components: &mut [Component],
+    saved: Option<&SavedPainting>,
+    multi_volume: bool,
+) -> Result<(), SliceError> {
+    if multi_volume {
+        return Ok(());
+    }
+    for component in components {
+        restore_painting(&mut component.mesh, saved, component.center, None)?;
+    }
+    Ok(())
 }
