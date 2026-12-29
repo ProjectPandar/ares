@@ -15,7 +15,7 @@ mod images;
 mod preview;
 mod unsliced;
 pub(super) use images::{ImageChanges, PlateImages, PlatePreviews, PreviewSlot};
-pub(super) use unsliced::drop_unreachable_splits;
+pub(super) use unsliced::{drop_unreachable_splits, unsliced_admitted};
 
 pub(super) const AUXILIARY_COVER: &str = "Auxiliaries/.thumbnails/thumbnail_3mf.png";
 

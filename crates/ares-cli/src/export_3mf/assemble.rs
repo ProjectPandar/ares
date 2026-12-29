@@ -136,6 +136,7 @@ pub(super) async fn run_direct(
             align_to_y_axis: args.arrange.align_to_y_axis,
             orient: args.effective_orient(),
             ensure_on_bed: args.ensure_on_bed == Some(true),
+            repair: args.repair == Some(true),
             selection: args.selection,
             min_save: args.min_save,
             uptodate: args.uptodate,

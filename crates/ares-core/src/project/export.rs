@@ -19,8 +19,8 @@ mod zip_records;
 pub use arranged::export_arranged_sliced_3mf;
 pub(crate) use arranged::{ArrangedExportLayout, arranged_export_layout};
 pub use assemble::{
-    AssembleExportRequest, CliAssembleExportRequest, export_assembled_project_3mf,
-    export_cli_assemble_3mf,
+    AssembleArchiveAssets, AssembleExportRequest, CliAssembleExportRequest,
+    export_assembled_project_3mf, export_cli_assemble_3mf,
 };
 pub(crate) use saved_assets::archive_auxiliaries;
 pub use saved_presets::CliUnsliced3mf;
