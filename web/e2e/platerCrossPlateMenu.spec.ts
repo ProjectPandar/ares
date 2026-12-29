@@ -34,10 +34,14 @@ async function loadFixture(page: Page) {
 
 /** Select both objects in the object list (plain click, then Ctrl-click), then right-click the first. */
 async function selectBothAndOpenMenu(page: Page) {
-  const rows = page.getByTestId("object-list").getByRole("treeitem");
-  // Plate 1 row, object 0, Plate 2 row, object 1.
-  const first = rows.nth(1);
-  const second = rows.nth(3);
+  // PartPlateList::load_from_3mf_structure ends in reload_all_objects() (PartPlate.cpp:8794 v2.5.5),
+  // which puts both instances on plate 1 because both bodies lie within its 270 mm bed.
+  const rows = page
+    .getByTestId("object-list")
+    .getByRole("treeitem")
+    .filter({ hasNotText: /^Plate / });
+  const first = rows.nth(0);
+  const second = rows.nth(1);
   await first.click();
   await expect(first).toHaveAttribute("aria-selected", "true");
   await page.keyboard.down("Control");
@@ -55,38 +59,61 @@ test.beforeEach(async () => {
   mkdirSync(artifacts, { recursive: true });
 });
 
-// The multi-object menu's Align front over a selection spanning two plates
+// The multi-object menu's Align front over a selection of both objects
 // (GLGizmoAlignment.cpp:719-764: the same-plate check sits only in the
-// align_parent branch): object 1 moves to object 0's front and stays on
-// plate 2.
-test("Align front through the object menu moves the plate-2 object across plates", async ({ page }) => {
+// align_parent branch): object 1 moves to object 0's front and keeps its plate.
+test("Align front through the object menu moves the selected object to the first object's front", async ({ page }) => {
   test.setTimeout(180_000);
   await loadFixture(page);
   expect(await translations(page)).toEqual([[[80, 50, 6]], [[200, 80, 6]]]);
-  expect(await plateMembership(page)).toEqual([[[0, 0]], [[1, 0]]]);
+  expect(await plateMembership(page)).toEqual([
+    [
+      [0, 0],
+      [1, 0],
+    ],
+    [],
+  ]);
 
   const menu = await selectBothAndOpenMenu(page);
   await menu.getByRole("menuitem", { name: "Align front", exact: true }).click();
   await expect(menu).toHaveCount(0);
   await expect.poll(async () => translations(page), { timeout: 30_000 }).toEqual([[[80, 50, 6]], [[200, 50, 6]]]);
-  expect(await plateMembership(page)).toEqual([[[0, 0]], [[1, 0]]]);
+  expect(await plateMembership(page)).toEqual([
+    [
+      [0, 0],
+      [1, 0],
+    ],
+    [],
+  ]);
   await page.screenshot({ path: `${artifacts}align-front.png` });
 });
 
-// The multi-object menu's Center over the same cross-plate selection
+// The multi-object menu's Center over the same selection
 // (Selection.cpp:539-552: the displacement targets the selected — current —
 // plate with no same-plate check): both objects shift by the one shared
-// displacement to plate 1's centre and keep their plates.
-test("Center through the object menu centers a cross-plate selection on the current plate", async ({ page }) => {
+// displacement to plate 1's centre and keep their plate.
+test("Center through the object menu centers the selected objects on the current plate", async ({ page }) => {
   test.setTimeout(180_000);
   await loadFixture(page);
   expect(await translations(page)).toEqual([[[80, 50, 6]], [[200, 80, 6]]]);
-  expect(await plateMembership(page)).toEqual([[[0, 0]], [[1, 0]]]);
+  expect(await plateMembership(page)).toEqual([
+    [
+      [0, 0],
+      [1, 0],
+    ],
+    [],
+  ]);
 
   const menu = await selectBothAndOpenMenu(page);
   await menu.getByRole("menuitem", { name: "Center", exact: true }).click();
   await expect(menu).toHaveCount(0);
   await expect.poll(async () => translations(page), { timeout: 30_000 }).toEqual([[[75.5, 121, 6]], [[195.5, 151, 6]]]);
-  expect(await plateMembership(page)).toEqual([[[0, 0]], [[1, 0]]]);
+  expect(await plateMembership(page)).toEqual([
+    [
+      [0, 0],
+      [1, 0],
+    ],
+    [],
+  ]);
   await page.screenshot({ path: `${artifacts}center.png` });
 });
