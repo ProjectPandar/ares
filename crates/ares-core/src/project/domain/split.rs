@@ -189,7 +189,6 @@ impl Project {
             }
         }
     }
-
     fn replace_project_plate_instances(&mut self, old_id: u32, results: &[ProjectObject]) {
         for index in 0..self.plates.len() {
             let mut instances = Vec::new();
@@ -228,7 +227,6 @@ fn set_split_auto_drop(instances: &mut [ProjectInstance], value: bool) {
         instance.auto_drop = value;
     }
 }
-
 fn split_result_min_z(volumes: &[ProjectVolume], instance: Option<&ProjectInstance>) -> f64 {
     let Some(instance) = instance else {
         return 0.0;
@@ -316,7 +314,6 @@ fn extend_split_identities(
     }
     true
 }
-
 fn split_object_name(
     one_component: bool,
     volume: &ProjectVolume,
@@ -356,7 +353,7 @@ fn split_volume_geometry(
     } else {
         Default::default()
     };
-    let volume = ProjectVolume::new(
+    let mut volume = ProjectVolume::new(
         String::new(),
         id,
         component.mesh,
@@ -368,6 +365,13 @@ fn split_volume_geometry(
             Transform3d::IDENTITY,
         ),
     );
+    // The new-mesh constructor copies these; split resets text on the source first.
+    volume.precise_seam = source.precise_seam;
+    volume.cut_connector = source.cut_connector;
+    volume.emboss_shape = source.emboss_shape.clone();
+    if keep_config {
+        volume.other_options = source.other_options.clone();
+    }
     (volume, shift)
 }
 
