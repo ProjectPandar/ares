@@ -240,6 +240,7 @@ impl<'a> Generator<'a> {
             wipe_path: writer.wipe_path,
             contact,
             force_travel: false,
+            unretract_on_arrival: true,
         }
     }
 

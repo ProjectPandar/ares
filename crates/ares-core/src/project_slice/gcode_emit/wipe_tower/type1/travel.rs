@@ -11,9 +11,11 @@ pub(super) fn path(
     end: [f32; 2],
     state: &motion::EmitState,
     context: timelapse::Context<'_>,
-    scale: CoordinateScale,
+    (scale, initial): (CoordinateScale, [f32; 2]),
 ) -> Result<Vec<Point>, crate::SliceError> {
-    let mut start = [0.0_f32; 3];
+    // The change G-code only overwrites the axes it names; the rest keep the
+    // last tracked head position (GCode.cpp:1500-1540, v2.5.5 ae457191).
+    let mut start = [initial[0], initial[1], 0.0_f32];
     super::super::last_position::scan(source, &mut start);
     let tower = state.wipe_tower.as_ref().unwrap();
     let bounds = tower.data.first_layer_bounds.unwrap();

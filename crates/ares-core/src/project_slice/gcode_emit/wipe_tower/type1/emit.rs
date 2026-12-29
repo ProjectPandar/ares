@@ -67,21 +67,26 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
         && (!nozzle_change || nozzle.is_extruder_change);
     if !result.priming && metadata.finish_first {
         motion::tower::retract(output, state);
-        motion::tower::travel_to(output, state, start, |_| Ok(Vec::new()), geometry)?;
+        motion::tower::travel_to(output, state, (start, |_| Ok(Vec::new())), geometry, true)?;
     }
     let current_z = state.writer_z.unwrap_or(0.0);
     let z = z.unwrap_or(current_z);
     let different_z = (z - current_z).abs() >= 1e-4;
     let sparse_skipped = super::super::sparse_layers_skipped(settings);
-    let compacted_below_object = sparse_skipped && z >= 0.0 && f64::from(result.print_z) - z > 1e-4;
-    let defer_compacted_descend =
-        sparse_skipped && !result.priming && !metadata.finish_first && current_z - z > 1e-4;
+    let joined_below_layer = state.layer_joined && !result.priming && (current_z - z) > 1e-4;
+    let compacted_below_object =
+        (sparse_skipped && z >= 0.0 && f64::from(result.print_z) - z > 1e-4) || joined_below_layer;
+    let defer_compacted_descend = (sparse_skipped || joined_below_layer)
+        && !result.priming
+        && !metadata.finish_first
+        && current_z - z > 1e-4;
     if different_z && !defer_compacted_descend {
         motion::tower::change_z(
             output,
             state,
             z,
             "Travel down to the last wipe tower layer.",
+            true,
         );
     }
     let (mut end_filament, close_mask) = templates::end(state, context, result.print_z)?;
@@ -129,6 +134,15 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
         0,
         std::str::from_utf8(&retract).expect("writer G-code is UTF-8"),
     );
+    let plate_origin = state.xy_offset_f32();
+    let position_before_change_gcode = [
+        (geometry.scale.unscale(state.last_scaled_position.0) + state.origin.0
+            - state.extruder_offset.0
+            - f64::from(plate_origin[0])) as f32,
+        (geometry.scale.unscale(state.last_scaled_position.1) + state.origin.1
+            - state.extruder_offset.1
+            - f64::from(plate_origin[1])) as f32,
+    ];
     let source = &context
         .traversal
         .resolved
@@ -137,8 +151,9 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
         .change_filament_gcode
         .0;
     let new_physical = (at(&settings.project.gcode.filament_map.0, tool).0 - 1) as usize;
-    let tool_may_travel = !source.is_empty()
-        || (state.extruder_selected && state.extruders.active_physical() != new_physical);
+    let extruder_changes =
+        state.extruder_selected && state.extruders.active_physical() != new_physical;
+    let tool_may_travel = !source.is_empty() || extruder_changes;
     let mut restore_layer_z = Vec::new();
     if compacted_below_object
         && tool_may_travel
@@ -185,7 +200,13 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
     let mut last_travel = Vec::new();
     if !source.is_empty() {
         let path = if wipe_avoid_perimeter {
-            travel::path(&change, change_start, state, context, geometry.scale)?
+            travel::path(
+                &change,
+                change_start,
+                state,
+                context,
+                (geometry.scale, position_before_change_gcode),
+            )?
         } else {
             vec![motion::tower::object_point_grid(
                 change_start,
@@ -203,6 +224,13 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
                 change.push_str(std::str::from_utf8(&moves).expect("writer G-code is UTF-8"));
             }
         }
+    } else if !result.priming
+        && (extruder_changes || (!nozzle_change && (!metadata.finish_first || joined_below_layer)))
+    {
+        // `GCode.cpp:1520-1531` (v2.5.5 b8b5b1cc): with no change G-code
+        // nothing else moved the head to the tower before the first wipe.
+        let point = motion::tower::object_point_grid(change_start, state, geometry.scale);
+        motion::tower::type1_travel_scaled(&mut last_travel, state, point, geometry)?;
     }
     // GCode.cpp:1563–1573: contact pre-extrusion uses filament_tower_interface_pre_extrusion_length;
     // otherwise PETG with filament switcher adds 2 mm.
@@ -284,6 +312,7 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
             state,
             current_z,
             "Travel back up to the topmost object layer.",
+            true,
         );
     } else {
         // GCode.cpp:1652-1657 prepares the future wipe only on the same Z.

@@ -93,11 +93,64 @@ pub(super) fn fill(
             j += 1;
         }
     }
-    let mut last_z = 0.0;
-    for layer in layers.iter_mut().filter(|layer| layer.has_wipe_tower) {
-        layer.wipe_tower_layer_height = layer.print_z - last_z;
-        last_z = layer.print_z;
+    // `ToolOrdering.cpp:1244-1275` (v2.5.5 135f383e): precise Z height
+    // can leave layers closer than the minimum layer height; a tower layer
+    // that thin joins the tower layer below and keeps its z and height.
+    let min_tower_layer_height = calc_min_layer_height(settings).max(1e-3);
+    let mut wipe_tower_print_z_last = 0.0;
+    let mut tower_layer_end: Option<usize> = None;
+    let mut tower_layer_changes = false;
+    let mut current_extruder: Option<usize> = None;
+    for index in 0..layers.len() {
+        layers[index].wipe_tower_layer_ends = true;
+        let changes = !layers[index].extruders.is_empty()
+            && (current_extruder.is_none()
+                || layers[index].extruders.len() > 1
+                || layers[index].extruders.first().copied() != current_extruder);
+        if let Some(&last) = layers[index].extruders.last() {
+            current_extruder = Some(last);
+        }
+        if !layers[index].has_wipe_tower {
+            continue;
+        }
+        if let Some(end) = tower_layer_end
+            && !layers[index].extruders.is_empty()
+            && layers[index].print_z - wipe_tower_print_z_last + EPSILON < min_tower_layer_height
+        {
+            let (end_print_z, end_height) = (
+                layers[end].wipe_tower_print_z,
+                layers[end].wipe_tower_layer_height,
+            );
+            layers[index].wipe_tower_print_z = end_print_z;
+            layers[index].wipe_tower_layer_height = end_height;
+            if changes || !tower_layer_changes {
+                layers[end].wipe_tower_layer_ends = false;
+                tower_layer_end = Some(index);
+            } else {
+                layers[index].wipe_tower_layer_ends = false;
+            }
+            tower_layer_changes |= changes;
+        } else {
+            layers[index].wipe_tower_print_z = layers[index].print_z;
+            layers[index].wipe_tower_layer_height = layers[index].print_z - wipe_tower_print_z_last;
+            wipe_tower_print_z_last = layers[index].print_z;
+            tower_layer_end = Some(index);
+            tower_layer_changes = changes;
+        }
     }
+}
+
+fn calc_min_layer_height(settings: &ProjectSettings) -> f64 {
+    let print = &settings.project.print;
+    if print.nozzle_diameter.0.is_empty() {
+        return 0.0;
+    }
+    let Some(first) = print.min_layer_height.0.first() else {
+        return 0.0;
+    };
+    (0..print.nozzle_diameter.0.len())
+        .map(|index| print.min_layer_height.0.get(index).unwrap_or(first).0)
+        .fold(f64::MAX, f64::min)
 }
 
 fn continuity(layers: &mut Vec<LayerTools>, max_layer_height: f64) {
