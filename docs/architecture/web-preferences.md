@@ -162,3 +162,12 @@ Classes: **(a)** already stored in the browser's `StoredConfig` (`web/app/src/st
 - Control / Camera: `camera_navigation_style`, `camera_orbit_mult`, `zoom_to_mouse`, `use_free_camera`, `reverse_mouse_wheel_zoom`, `left_mouse_drag_action`, `middle_mouse_drag_action`, `right_mouse_drag_action`.
 - Control / Behavior, Slicing and General / Preset, Project `b` items still one-way: `enable_step_mesh_setting`, `no_warn_when_modified_gcodes`, `enable_primitive_size_dialog`, `remember_print_action`, `remember_printer_config`, `group_filament_presets`, `filaments_area_preferred_count`, `use_inches`, `default_page`, `export_sources_full_pathnames`.
 - `keep_painting`: field belongs to W41's `StoredConfig.keepPainting` (`keepPaintingAfterMeshChange()`), wired there to Fix Model; this branch has no Fix Model path, so no switch is shown yet.
+
+## Units (`use_inches`)
+
+One stored value: top-level `StoredConfig.useInches` (`persistence.ts`), the key W38's Measure and Assemble tools read. The General / Settings Units combobox is a second place to write it. Original fields following it:
+- `GizmoObjectManipulation` (`GizmoObjectManipulation.cpp:206-216,497-498`): Position and Size (move/size) display `mm_to_in` and commit `in_to_mm`; Rotate stays degrees and Scale stays percent.
+- `GLGizmoCut3D` (`GLGizmoCut.cpp:298-299,611-627,2557-2563`): Cut position, cut Size line, and connector Depth/Size fields; browser CutPanel has Cut position and Size.
+- `GLGizmoMeasure` / Assemble (`GLGizmoMeasure.cpp:1271-1274,2151-2152,2257`; W38 branches): measured distances and units through the same stored key.
+- `GCodeViewer` (`GCodeViewer.cpp:3484,3571-3572,4089,4358-4388,4501-4502,5544`): legend/estimation filament lengths in inches and weights in oz, role usage, travel distances, ColorPrint legend, Statistics of All Plates; wired in browser legend and `all_plates_stats`.
+- Also in upstream: `GLGizmoEmboss`/`GLGizmoSVG` (not present in this browser base), Plater object info tooltip (`Plater.cpp:23792`), SelectMachine/Send pages (cloud pages).
