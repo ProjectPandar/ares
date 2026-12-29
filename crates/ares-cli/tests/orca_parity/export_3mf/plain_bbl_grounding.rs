@@ -379,18 +379,9 @@ fn bbl_plain_loaded_presets_mixed_input_matches_native() {
         result_comparison_bytes(&fs::read(native_dir.join("result.json")).unwrap()),
         "result.json differs for mixed input"
     );
-    let native_members = normalized_archive(&native_dir.join("out.3mf"));
-    let ares_members = normalized_archive(&ares_dir.join("out.3mf"));
-    let gcode = |members: &[(String, Vec<u8>)]| {
-        members
-            .iter()
-            .find(|(name, _)| name.ends_with(".gcode"))
-            .map(|(_, bytes)| bytes.clone())
-            .unwrap()
-    };
-    assert_eq!(
-        gcode(&native_members),
-        gcode(&ares_members),
-        "gcode differs for mixed input"
+    compare_archive_members(
+        &normalized_archive(&native_dir.join("out.3mf")),
+        &normalized_archive(&ares_dir.join("out.3mf")),
+        &ares_dir.join("out.3mf"),
     );
 }
