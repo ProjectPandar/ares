@@ -13,6 +13,8 @@ mod filament_legend;
 mod joints_bias_and_palettes;
 #[path = "layer_lookup_and_duration.rs"]
 mod layer_lookup_and_duration;
+#[path = "layers_colorprint.rs"]
+mod layers_colorprint;
 #[path = "range_safety_and_dim_projection.rs"]
 mod range_safety_and_dim_projection;
 #[path = "translucent_and_dim_layers.rs"]

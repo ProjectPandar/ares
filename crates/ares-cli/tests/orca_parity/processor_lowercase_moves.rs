@@ -174,3 +174,69 @@ async fn check_moves(
         );
     }
 }
+
+#[tokio::test]
+async fn reprapfirmware_g10_temperature_changes_match_oracle() {
+    let overrides = r##"{
+        "gcode_flavor": "reprapfirmware",
+        "nozzle_temperature": ["205"],
+        "nozzle_temperature_initial_layer": ["205"],
+        "machine_start_gcode": "M104 S210 T0\nG10 P0 S200\nG90\nM83\nG1 X10 Y10 Z0.2 F3000\nG1 X20 Y10 E1 F1200\nG10 P0 S0\nG1 X30 Y10 E1 F1200\nG10 P0 S190\nG1 X40 Y10 E1 F1200\n"
+    }"##;
+    check_moves("rrf-g10-temperature", overrides, |rows, _| {
+        let temps: Vec<f32> = rows
+            .iter()
+            .map(|row| row[15].parse::<f32>().unwrap())
+            .collect();
+        for expected in [0.0_f32, 190.0] {
+            assert!(
+                temps.iter().any(|&temp| (temp - expected).abs() < 1e-3),
+                "expected Native oracle to record G10 temperature {expected}"
+            );
+        }
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn other_tool_heater_off_keeps_selected_temperature_matches_oracle() {
+    for off in ["M104 S0 T1", "M109 S0 T1", "M109 R0 T1"] {
+        let overrides = format!(
+            r##"{{
+                "nozzle_temperature": ["210"],
+                "nozzle_temperature_initial_layer": ["210"],
+                "machine_start_gcode": "M104 S210 T0\n{off}\nG90\nM83\nG1 X10 Y10 Z0.2 F3000\nG1 X20 Y10 E1 F1200\n"
+            }}"##
+        );
+        let label = format!("other-tool-off-{}", off.replace(' ', "-"));
+        check_moves(&label, &overrides, |rows, _| {
+            let temps: Vec<f32> = rows
+                .iter()
+                .map(|row| row[15].parse::<f32>().unwrap())
+                .collect();
+            assert!(
+                temps.iter().any(|&temp| (temp - 210.0).abs() < 1e-3),
+                "expected Native oracle to keep 210 after {off}"
+            );
+        })
+        .await;
+    }
+}
+
+#[tokio::test]
+async fn selected_tool_without_filament_heats_its_own_filament_matches_oracle() {
+    let overrides = r##"{
+        "nozzle_temperature": ["215"],
+        "nozzle_temperature_initial_layer": ["215"],
+        "machine_start_gcode": "T1\nM109 T1 S215\nG90\nM83\nG1 X10 Y10 Z0.2 F3000\nG1 X20 Y10 E1 F1200\n"
+    }"##;
+    check_moves("selected-tool-no-filament", overrides, |rows, _| {
+        let last = rows.last().expect("native moves");
+        let temperature: f32 = last[15].parse().unwrap();
+        assert!(
+            (temperature - 215.0).abs() < 1e-3,
+            "expected Native oracle to record T1 temperature 215, got {temperature}"
+        );
+    })
+    .await;
+}

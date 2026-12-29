@@ -34,6 +34,8 @@ mod import_slice_parity;
 mod print_validate_parity;
 #[path = "runner/printconfig_wave1/mod.rs"]
 mod printconfig_wave1;
+#[path = "runner/processor_255.rs"]
+mod processor_255;
 #[path = "processor_lowercase_dispatch.rs"]
 mod processor_lowercase_dispatch;
 #[path = "processor_lowercase_moves.rs"]
