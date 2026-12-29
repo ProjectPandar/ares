@@ -86,7 +86,7 @@ fn split_parts(session: &mut CoreSession) {
 }
 
 fn wasm_split_parts(session: &mut WasmSession) {
-    expect(session.split_to_parts(0, 0));
+    expect(session.split_to_parts(0, 0, None));
 }
 
 fn offsets(session: &CoreSession) -> Vec<[f64; 3]> {
