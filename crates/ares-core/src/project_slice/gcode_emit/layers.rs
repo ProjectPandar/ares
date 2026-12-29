@@ -133,6 +133,7 @@ pub(super) fn append(
         tool_ordering,
         scoped_orderings,
         export_ordering,
+        copy_orderings,
         by_object,
         layer_count,
         ..
@@ -208,33 +209,26 @@ pub(super) fn append(
         )
     }
     let mut scoped_chunks: Vec<Vec<(f64, schedule::LayerToPrint)>> = Vec::new();
-    let mut phase_meta = Vec::new();
     if by_object {
-        for (object, (copies, ordering)) in instances.iter().zip(&scoped_orderings).enumerate() {
-            if ordering.first_extruder.is_none() {
-                continue;
-            }
+        for copy in &copy_orderings {
             let object_chunks: Vec<_> = merged
                 .iter()
-                .filter(|(_, entry)| entry.object_index == object)
+                .filter(|(_, entry)| entry.object_index == copy.object)
                 .copied()
                 .collect();
-            for copy in 0..copies.len() {
-                phase_meta.push((object, copy));
-                scoped_chunks.push(object_chunks.clone());
-            }
+            scoped_chunks.push(object_chunks);
         }
     }
     let phases: Vec<DrivePhase<'_>> = if by_object {
         scoped_chunks
             .iter()
-            .zip(&phase_meta)
-            .map(|(merged, (object, copy))| DrivePhase {
-                object: *object,
-                copy: *copy,
-                copy_filter: Some(*copy),
+            .zip(&copy_orderings)
+            .map(|(merged, copy)| DrivePhase {
+                object: copy.object,
+                copy: copy.copy,
+                copy_filter: Some(copy.copy),
                 merged,
-                tool_ordering: &scoped_orderings[*object],
+                tool_ordering: copy.plan.resolve(&scoped_orderings),
             })
             .collect()
     } else {

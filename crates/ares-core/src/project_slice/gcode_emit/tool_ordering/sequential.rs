@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use super::{
     BeltBrimPlan, InstalledSupportLayer, OrderedExtrusionLayer, OrderingScope,
     PreparedPostClassicTraversal, ToolOrdering, collect_layers, finish_layers,
@@ -184,4 +186,179 @@ pub(in crate::project_slice::gcode_emit) fn build(
         .into_iter()
         .map(|ordering| ordering.expect("every print object is planned"))
         .collect())
+}
+
+fn build_scoped(
+    traversal: &PreparedPostClassicTraversal,
+    objects: &[Vec<OrderedExtrusionLayer>],
+    support: &[Vec<InstalledSupportLayer>],
+    brims: &[Option<BeltBrimPlan>],
+    (object, seed_extruder): (usize, Option<usize>),
+) -> Result<ToolOrdering, crate::SliceError> {
+    let seeded = seed_extruder.is_some();
+    let collected = collect_layers(
+        traversal,
+        objects,
+        support,
+        brims,
+        OrderingScope::Object {
+            object,
+            seed_extruder,
+        },
+    )?;
+    finish_layers(traversal, collected, (true, seeded), None)
+}
+
+/// One call of the by-object export loop (`GCode.cpp:4669-4695`): the cached
+/// selector plan or a fresh plan seeded with the previous copy's last tool.
+pub(in crate::project_slice::gcode_emit) enum CopyPlan {
+    Shared(usize),
+    Owned(Arc<ToolOrdering>),
+}
+
+impl CopyPlan {
+    pub(in crate::project_slice::gcode_emit) fn resolve<'a>(
+        &'a self,
+        scoped: &'a [ToolOrdering],
+    ) -> &'a ToolOrdering {
+        match self {
+            Self::Shared(index) => &scoped[*index],
+            Self::Owned(plan) => plan,
+        }
+    }
+}
+
+pub(in crate::project_slice::gcode_emit) struct CopyOrdering {
+    pub(in crate::project_slice::gcode_emit) object: usize,
+    pub(in crate::project_slice::gcode_emit) copy: usize,
+    pub(in crate::project_slice::gcode_emit) plan: CopyPlan,
+}
+
+fn ordered_copies(instances: &[Vec<Instance>]) -> Vec<(usize, usize)> {
+    let mut result = Vec::new();
+    for (object, copies) in instances.iter().enumerate() {
+        for copy in 0..copies.len() {
+            result.push((object, copy));
+        }
+    }
+    result
+}
+
+/// Export-loop plans per copy: a cached selector plan is reused unchanged;
+/// every other copy is re-planned when the object changes or the previous
+/// plan's first extruder differs from the previous copy's final extruder.
+pub(in crate::project_slice::gcode_emit) fn build_copy_orderings(
+    traversal: &PreparedPostClassicTraversal,
+    objects: &[Vec<OrderedExtrusionLayer>],
+    support: &[Vec<InstalledSupportLayer>],
+    (brims, instances): (&[Option<BeltBrimPlan>], &[Vec<Instance>]),
+    (cached, scoped): (bool, &[ToolOrdering]),
+) -> Result<Vec<CopyOrdering>, crate::SliceError> {
+    let mut result = Vec::new();
+    let mut current: Option<Arc<ToolOrdering>> = None;
+    let mut prev_object = None;
+    let mut final_extruder = None;
+    for (object, copy) in ordered_copies(instances) {
+        if cached {
+            let ordering = &scoped[object];
+            if ordering.first_extruder.is_none() {
+                continue;
+            }
+            final_extruder = ordering.last_extruder();
+            prev_object = Some(object);
+            result.push(CopyOrdering {
+                object,
+                copy,
+                plan: CopyPlan::Shared(object),
+            });
+            continue;
+        }
+        let rebuild = prev_object != Some(object)
+            || current
+                .as_ref()
+                .is_none_or(|plan| plan.first_extruder != final_extruder);
+        let plan = if rebuild {
+            let built = build_scoped(traversal, objects, support, brims, (object, final_extruder))?;
+            if built.first_extruder.is_none() {
+                current = Some(Arc::new(built));
+                continue;
+            }
+            let plan = Arc::new(built);
+            final_extruder = plan.last_extruder();
+            current = Some(Arc::clone(&plan));
+            plan
+        } else {
+            Arc::clone(current.as_ref().expect("reuse requires a planned copy"))
+        };
+        prev_object = Some(object);
+        result.push(CopyOrdering {
+            object,
+            copy,
+            plan: CopyPlan::Owned(plan),
+        });
+    }
+    Ok(result)
+}
+
+/// Pre-loop plans (`GCode.cpp:3616-3664`): every instance is planned with
+/// the first printing copy's first extruder once that exists.
+pub(in crate::project_slice::gcode_emit) fn build_startup_orderings(
+    traversal: &PreparedPostClassicTraversal,
+    objects: &[Vec<OrderedExtrusionLayer>],
+    support: &[Vec<InstalledSupportLayer>],
+    (brims, instances): (&[Option<BeltBrimPlan>], &[Vec<Instance>]),
+    (cached, scoped): (bool, &[ToolOrdering]),
+) -> Result<Vec<CopyPlan>, crate::SliceError> {
+    let mut result = Vec::new();
+    let mut initial = None;
+    for (object, _) in ordered_copies(instances) {
+        if cached {
+            let ordering = &scoped[object];
+            if initial.is_none() && ordering.first_extruder.is_some() {
+                initial = ordering.first_extruder;
+            }
+            result.push(CopyPlan::Shared(object));
+            continue;
+        }
+        let ordering = build_scoped(traversal, objects, support, brims, (object, initial))?;
+        if initial.is_none() && ordering.first_extruder.is_some() {
+            initial = ordering.first_extruder;
+        }
+        result.push(CopyPlan::Owned(Arc::new(ordering)));
+    }
+    Ok(result)
+}
+
+/// `Print.cpp:3861-3880` second loop: every instance is planned with the
+/// previous instance plan's first extruder (static) or the cached selector
+/// plan; the running initial extruder is reset when a plan prints nothing.
+pub(in crate::project_slice::gcode_emit) fn build_process_orderings(
+    traversal: &PreparedPostClassicTraversal,
+    objects: &[Vec<OrderedExtrusionLayer>],
+    support: &[Vec<InstalledSupportLayer>],
+    (brims, instances): (&[Option<BeltBrimPlan>], &[Vec<Instance>]),
+    (cached, scoped): (bool, &[ToolOrdering]),
+) -> Result<Vec<CopyOrdering>, crate::SliceError> {
+    let mut result = Vec::new();
+    let mut initial = None;
+    for (object, copy) in ordered_copies(instances) {
+        if cached {
+            let ordering = &scoped[object];
+            initial = ordering.first_extruder;
+            result.push(CopyOrdering {
+                object,
+                copy,
+                plan: CopyPlan::Shared(object),
+            });
+            continue;
+        }
+        let ordering = build_scoped(traversal, objects, support, brims, (object, initial))?;
+        initial = ordering.first_extruder;
+        result.push(CopyOrdering {
+            object,
+            copy,
+            plan: CopyPlan::Owned(Arc::new(ordering)),
+        });
+    }
+    Ok(result)
 }

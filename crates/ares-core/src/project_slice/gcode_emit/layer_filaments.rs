@@ -50,13 +50,12 @@ pub(super) fn layer_filaments(schedule: &Schedule) -> (LayerFilaments, Vec<u32>)
     let mut map: GccHashMap<Vec<u32>, Vec<(u32, u32)>> = GccHashMap::default();
     let mut index = 0u32;
     if schedule.by_object {
-        for (copies, ordering) in schedule.instances.iter().zip(&schedule.scoped_orderings) {
+        for copy in &schedule.copy_orderings {
+            let ordering = copy.plan.resolve(&schedule.scoped_orderings);
             if ordering.first_extruder.is_none() {
                 continue;
             }
-            for _ in copies {
-                visit(&mut map, &mut index, ordering, &mut sequence);
-            }
+            visit(&mut map, &mut index, ordering, &mut sequence);
         }
     } else {
         visit(
