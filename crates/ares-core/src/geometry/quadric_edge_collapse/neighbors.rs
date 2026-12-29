@@ -120,18 +120,37 @@ pub(super) fn create_no_volume(
     let v_info1_end = v_info1.start + v_info1.count - 2;
     for ei0 in v_info0.start..v_info0_end {
         let e_info0 = e_infos[ei0 as usize];
-        let t0 = indices[e_info0.t_index as usize];
+        let t0_index = e_info0.t_index as usize;
+        let t0 = indices[t0_index];
+        // `QuadricEdgeCollapse.cpp` indexes `t0[3]` when a triangle repeats `vi0`; in memory
+        // that is the next triangle's first index. Use it when present; at the last triangle
+        // there is no stable next element, so keep the edge (no collapse).
+        let next_t0_first = indices.get(t0_index + 1).map(|triangle| triangle[0]);
         let mut t0i = 0usize;
-        let mut t0vi0 = t0[t0i];
+        let mut t0vi0 = t0[0];
         if t0vi0 == vi0 {
             t0i += 1;
-            t0vi0 = t0[t0i];
+            t0vi0 = t0[1];
         }
         t0i += 1;
-        let mut t0vi1 = t0[t0i];
+        let mut t0vi1 = if t0i < 3 {
+            t0[t0i]
+        } else {
+            let Some(next) = next_t0_first else {
+                return true;
+            };
+            next
+        };
         if t0vi1 == vi0 {
             t0i += 1;
-            t0vi1 = t0[t0i];
+            t0vi1 = if t0i < 3 {
+                t0[t0i]
+            } else {
+                let Some(next) = next_t0_first else {
+                    return true;
+                };
+                next
+            };
         }
         for ei1 in v_info1.start..v_info1_end {
             let e_info1 = e_infos[ei1 as usize];
