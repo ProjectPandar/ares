@@ -7,6 +7,8 @@ mod cli_several_actions;
 mod amf_export;
 #[path = "cli_assemble/amf_info.rs"]
 mod amf_info;
+#[path = "cli_assemble/archive_details.rs"]
+mod archive_details;
 #[path = "cli_assemble/assemble_arrange_plate.rs"]
 mod assemble_arrange_plate;
 #[path = "cli_assemble/assemble_drc_export.rs"]
