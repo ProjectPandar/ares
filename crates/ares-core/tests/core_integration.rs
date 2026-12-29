@@ -195,6 +195,8 @@ mod profile_settings;
 mod prusa_3mf_import;
 #[path = "qhull_qt_facet_repair.rs"]
 mod qhull_qt_facet_repair;
+#[path = "simplify_keep_painting.rs"]
+mod simplify_keep_painting;
 #[path = "simplify_model.rs"]
 mod simplify_model;
 #[path = "simplify_shared_mesh.rs"]
