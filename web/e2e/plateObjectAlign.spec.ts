@@ -298,13 +298,13 @@ test("plate buttons disable when selected copies span plates and the reference r
     page,
     "two-plates.3mf",
     readFileSync(
-      fileURLToPath(new URL("../../tests/parity/planar-cut/distribute-three-objects-two-plates.3mf", import.meta.url)),
+      fileURLToPath(new URL("../../tests/parity/planar-cut/align-cross-plate-second-plate.3mf", import.meta.url)),
     ),
   );
   const objects = objectList(page).locator(".object-row.object-nested");
-  await expect(objects).toHaveCount(3);
+  await expect(objects).toHaveCount(2);
   await objects.nth(0).click();
-  await objects.nth(2).click({ modifiers: ["Control"] });
+  await objects.nth(1).click({ modifiers: ["Control"] });
   await alignReference(page).selectOption("plate");
   await expect(page.getByRole("button", { name: "Align left", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Align front", exact: true })).toBeDisabled();
