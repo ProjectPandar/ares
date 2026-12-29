@@ -16,6 +16,10 @@ const META_OBJECTS_NATIVE: &[u8] =
     include_bytes!("../../../tests/parity/split-painting/meta-part-objects-native.3mf");
 const META_PARTS_NATIVE: &[u8] =
     include_bytes!("../../../tests/parity/split-painting/meta-part-parts-native.3mf");
+const ASSEMBLY: &[u8] =
+    include_bytes!("../../../tests/parity/split-painting/assembly-two-shells.3mf");
+const ASSEMBLY_NATIVE: &[u8] =
+    include_bytes!("../../../tests/parity/split-painting/assembly-two-shells-objects-native.3mf");
 
 type PaintMap = BTreeMap<usize, BTreeMap<String, String>>;
 
@@ -145,6 +149,74 @@ fn split_preserves_emboss_shape_and_cut_connector_like_native() {
             cut_records(expected),
             "objects={objects} cut information"
         );
+    }
+}
+
+#[test]
+fn split_objects_rewrites_assemble_items_like_native() {
+    let mut session = PlaterSession::load(ASSEMBLY.to_vec()).unwrap();
+    session
+        .split_to_objects_with_painting(0, false, true)
+        .unwrap();
+    let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+    assert_assemblies_match(&assemble_groups(&saved), &assemble_groups(ASSEMBLY_NATIVE));
+}
+
+type AssembleGroup = Vec<(String, Vec<f64>, Vec<f64>)>;
+
+fn assemble_groups(archive: &[u8]) -> Vec<AssembleGroup> {
+    let mut groups: Vec<AssembleGroup> = Vec::new();
+    let mut last_object: Option<String> = None;
+    for xml in archive_members(archive, "model_settings.config") {
+        let mut rest = xml.as_str();
+        while let Some(start) = rest.find("<assemble_item ") {
+            let tail = &rest[start + "<assemble_item ".len()..];
+            let Some(close) = tail.find("/>") else {
+                break;
+            };
+            let attrs = parse_attrs(&tail[..close]);
+            let object = attrs["object_id"].clone();
+            if last_object.as_deref() != Some(object.as_str()) {
+                groups.push(Vec::new());
+                last_object = Some(object);
+            }
+            groups.last_mut().unwrap().push((
+                attrs["instance_id"].clone(),
+                attrs["transform"]
+                    .split_whitespace()
+                    .map(|value| value.parse().unwrap())
+                    .collect(),
+                attrs["offset"]
+                    .split_whitespace()
+                    .map(|value| value.parse().unwrap())
+                    .collect(),
+            ));
+            rest = &tail[close + 2..];
+        }
+    }
+    groups
+}
+
+fn assert_assemblies_match(actual: &[AssembleGroup], expected: &[AssembleGroup]) {
+    assert_eq!(actual.len(), expected.len(), "assemble object groups");
+    for (index, (actual, expected)) in actual.iter().zip(expected).enumerate() {
+        assert_eq!(actual.len(), expected.len(), "group {index} items");
+        for (item, (actual, expected)) in actual.iter().zip(expected).enumerate() {
+            assert_eq!(actual.0, expected.0, "group {index} item {item} instance");
+            assert_eq!(actual.1.len(), expected.1.len());
+            for (axis, (actual, expected)) in actual.1.iter().zip(&expected.1).enumerate() {
+                assert!(
+                    (actual - expected).abs() <= 1e-9,
+                    "group {index} item {item} transform[{axis}]: {actual} != {expected}"
+                );
+            }
+            for (axis, (actual, expected)) in actual.2.iter().zip(&expected.2).enumerate() {
+                assert!(
+                    (actual - expected).abs() <= 1e-9,
+                    "group {index} item {item} offset[{axis}]: {actual} != {expected}"
+                );
+            }
+        }
     }
 }
 

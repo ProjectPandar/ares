@@ -42,6 +42,8 @@ mod outer_brim_width_quantization;
 mod precise_z_joined_tower;
 #[path = "sequential_fan_mover.rs"]
 mod sequential_fan_mover;
+#[path = "split_assembly.rs"]
+mod split_assembly;
 #[path = "split_painting.rs"]
 mod split_painting;
 #[path = "support_only_bowden_filament.rs"]
