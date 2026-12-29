@@ -41,13 +41,13 @@ pub(super) fn write_deferred_slice_success(
         );
         return;
     }
-    let _ = report;
+    let warnings = outcome.map_or_else(|| warnings.take(), |outcome| outcome.warnings.clone());
     crate::result_json::write_action_result(
         &report,
         (0, "Success."),
         (plate_index, args.strict_enabled()),
         &[],
-        &warnings.take(),
+        &warnings,
     );
 }
 
