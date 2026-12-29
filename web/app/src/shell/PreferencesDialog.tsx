@@ -145,6 +145,14 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
                     <option value="load_geometry_only">Load Geometry Only</option>
                   </select>
                 </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.enableStepMeshSetting}
+                    onChange={(event) => setPreference({ enableStepMeshSetting: event.target.checked })}
+                  />
+                  <span>Show options when importing STEP file</span>
+                </label>
                 <label className="field">
                   <span>STEP importing: linear deflection</span>
                   <div className="preferences-number">
@@ -185,6 +193,32 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
                     }}
                   />
                   <span>STEP importing: Split into multiple objects</span>
+                </label>
+              </section>
+              <section className="preferences-group">
+                <h2>Preset</h2>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.rememberPrinterConfig}
+                    onChange={(event) => setPreference({ rememberPrinterConfig: event.target.checked })}
+                  />
+                  <span>Remember printer configuration</span>
+                </label>
+                <label className="field">
+                  <span>Group user filament presets</span>
+                  <select
+                    aria-label="Group user filament presets"
+                    value={preferences.groupFilamentPresets}
+                    onChange={(event) =>
+                      setPreference({ groupFilamentPresets: event.target.value as "0" | "1" | "2" | "3" })
+                    }
+                  >
+                    <option value="0">All</option>
+                    <option value="1">None</option>
+                    <option value="2">By type</option>
+                    <option value="3">By vendor</option>
+                  </select>
                 </label>
               </section>
             </>

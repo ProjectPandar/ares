@@ -205,7 +205,7 @@ async function requestPrinterSelection(
   // pick commits first: its event ran to its end before this one started.
   useApp.setState({ printerSelectionPending: true });
   await filamentPicksCommitted();
-  const { file, presetSelection: previous } = useApp.getState();
+  const { file, scene, presetSelection: previous } = useApp.getState();
   const isLatest = () => request === printerSelectionRequest;
   const stillChoosing = () => {
     const { file: currentFile, presetSelection } = useApp.getState();
@@ -221,7 +221,21 @@ async function requestPrinterSelection(
     const printer = await resolve();
     if (!stillChoosing()) return;
     const saved = printer === null ? undefined : storedConfig.printers[printer];
-    const remembered = printer === null ? null : rememberedSelection(stored ?? saved);
+    const remember = currentPreferences().rememberPrinterConfig;
+    let remembered: ReturnType<typeof rememberedSelection> | null;
+    if (printer === null) remembered = null;
+    else if (!remember && previous) {
+      const fallback = rememberedSelection(undefined);
+      remembered = {
+        ...fallback,
+        process: previous.process ?? "",
+        filaments: previous.filaments,
+        project: {
+          ...fallback.project,
+          ...(previous.filamentProject ?? projectFilamentState(scene?.settings ?? null)),
+        },
+      };
+    } else remembered = rememberedSelection(stored ?? saved);
     const process =
       printer && remembered
         ? ((await (await presetCatalog()).compatiblePrint(printer, remembered.process).catch(() => null)) ?? undefined)

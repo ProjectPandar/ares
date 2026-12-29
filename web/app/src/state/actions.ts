@@ -24,9 +24,9 @@ import {
   cancelSessionImports,
   handOffPreviousSession,
   invalidValuesWarning,
-  openStepImport,
   substitutionsWarning,
 } from "./importSession";
+import { openStepFile } from "./stepImport";
 import { seedNozzleCount } from "./nozzleCount";
 import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
@@ -77,7 +77,7 @@ function dispatchModelFiles(files: File[]) {
     const file = files[0];
     if (isStepFile(file.name)) {
       useApp.setState({ loadingFile: false });
-      void openStepImport(file);
+      void openStepFile(file);
     } else if (isThreeMfFile(file.name)) {
       const action = threeMfLoadAction();
       if (action === "ask") useApp.setState({ loadingFile: false, pendingImportFile: file });

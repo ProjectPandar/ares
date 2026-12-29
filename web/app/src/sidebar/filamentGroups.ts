@@ -55,6 +55,7 @@ export function filamentGroups(
   user: ReadonlySet<string>,
   installed: ReadonlySet<string>,
   selected: string | undefined,
+  grouping: "0" | "1" | "2" | "3" = "1",
 ): PresetGroup[] {
   const visible = compatible.filter((name) => user.has(name) || installed.has(name) || name === selected);
   const users = visible
@@ -69,8 +70,14 @@ export function filamentGroups(
         rank(FIRST_TYPES, info.get(a)?.type ?? "") - rank(FIRST_TYPES, info.get(b)?.type ?? "") ||
         ordinal(a, b),
     );
+  const userPresets = users.map((name): PresetEntry => {
+    if (grouping === "0") return { name, subgroup: "Custom" };
+    if (grouping === "2") return { name, subgroup: info.get(name)?.type || "Unspecified" };
+    if (grouping === "3") return { name, subgroup: vendorOf(info.get(name)) || "Unspecified" };
+    return { name };
+  });
   return [
-    { title: "User presets", presets: users.map((name): PresetEntry => ({ name })) },
+    { title: "User presets", presets: userPresets },
     {
       title: "System presets",
       presets: systems.map((name): PresetEntry => ({ name, subgroup: vendorOf(info.get(name)) })),

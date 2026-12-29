@@ -12,6 +12,12 @@ export interface PreferencesConfig {
   projectLoadBehaviour: ProjectLoadBehaviour;
   /** `enable_high_low_temp_mixed_printing` (`AppConfig.cpp:552-554`). */
   enableHighLowTempMixedPrinting: boolean;
+  /** `enable_step_mesh_setting` (`AppConfig.cpp:699-706`), default true. */
+  enableStepMeshSetting: boolean;
+  /** `remember_printer_config` (`AppConfig.cpp:544-545`), default true. */
+  rememberPrinterConfig: boolean;
+  /** `group_filament_presets` (`AppConfig.cpp:548-550`): 0 All, 1 None, 2 By type, 3 By vendor. */
+  groupFilamentPresets: "0" | "1" | "2" | "3";
   /** `preview_default_view_type` (`AppConfig.cpp:272-273`). */
   previewDefaultViewType: string;
   /** `preview_last_view_type`, written when the preview view type is picked. */
@@ -44,6 +50,9 @@ export const DEFAULT_PREFERENCES: PreferencesConfig = {
   autoArrange: true,
   projectLoadBehaviour: "ask_when_relevant",
   enableHighLowTempMixedPrinting: false,
+  enableStepMeshSetting: true,
+  rememberPrinterConfig: true,
+  groupFilamentPresets: "1",
   previewDefaultViewType: "auto",
   previewLastViewType: "",
   previewDimPreviousLayers: false,
@@ -79,6 +88,10 @@ export function isPreferencesConfig(value: unknown): boolean {
   )
     return false;
   if (value.enableHighLowTempMixedPrinting !== undefined && typeof value.enableHighLowTempMixedPrinting !== "boolean")
+    return false;
+  if (value.enableStepMeshSetting !== undefined && typeof value.enableStepMeshSetting !== "boolean") return false;
+  if (value.rememberPrinterConfig !== undefined && typeof value.rememberPrinterConfig !== "boolean") return false;
+  if (value.groupFilamentPresets !== undefined && !["0", "1", "2", "3"].includes(value.groupFilamentPresets as string))
     return false;
   if (value.previewDefaultViewType !== undefined && typeof value.previewDefaultViewType !== "string") return false;
   if (value.previewLastViewType !== undefined && typeof value.previewLastViewType !== "string") return false;
