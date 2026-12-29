@@ -25,6 +25,8 @@ mod fan_mover_lead_time_endpoint;
 mod fan_mover_split_flush_remainder;
 #[path = "fast_purge_temperature.rs"]
 mod fast_purge_temperature;
+#[path = "layer_ranges.rs"]
+mod layer_ranges;
 #[path = "other_layers_print_sequence.rs"]
 mod other_layers_print_sequence;
 #[path = "outer_brim_width_quantization.rs"]
@@ -47,3 +49,9 @@ mod type2_tower_approach_feedrate;
 mod type2_tower_entry_z;
 #[path = "unclear_travel_lift_cancellation.rs"]
 mod unclear_travel_lift_cancellation;
+
+#[path = "layer_ranges_slice.rs"]
+mod layer_ranges_slice;
+
+#[path = "layer_ranges_keys.rs"]
+mod layer_ranges_keys;
