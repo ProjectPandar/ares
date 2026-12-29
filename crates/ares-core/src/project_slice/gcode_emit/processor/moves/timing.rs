@@ -68,6 +68,7 @@ impl<'a> MoveRecorder<'a> {
             },
             filament_densities: &settings.filament.gcode.filament_density.0,
             total_travel_distance: 0.0,
+            total_travel_moves: 0,
             moves: if full {
                 [MoveVertex::default()].into_iter().collect()
             } else {

@@ -300,14 +300,9 @@
   flex: none;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
 }
-/* The options of the line type view: two columns of checkboxes. */
+/* The Filament view options: one row per used display option. */
 .legend-options {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  column-gap: 16px;
-}
-.legend-options .legend-percent {
-  display: none;
+  display: block;
 }
 .legend-check {
   display: grid;

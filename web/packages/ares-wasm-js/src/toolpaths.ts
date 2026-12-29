@@ -105,40 +105,36 @@ export interface Estimation {
   prepareTime: number;
 }
 
+export interface RoleUsage {
+  /** libvgcode `GCodeExtrusionRole` id. */
+  roleId: number;
+  meters: number;
+  grams: number;
+}
+
+/** Core totals and per-move-type stats (`GCodeViewer.cpp:1713-1731,4612-4617,4724-4752,5086-5106`). */
+export interface LegendStats {
+  roleUsages: RoleUsage[];
+  moveTypeTimes: number[];
+  moveTypeDistances: number[];
+  totalTravelDistance: number;
+  totalTravelMoves: number;
+  totalFilamentChanges: number;
+  totalExtruderChanges: number;
+  totalFilamentLoadTime: number;
+  totalFilamentUnloadTime: number;
+  totalToolChangeTime: number;
+  totalSeamGapDistance: number;
+  totalSeamScarfDistance: number;
+}
+
 export interface FilamentLegend {
-  colorPrint: {
-    visible: boolean;
-    extruders: {
-      extruderId: number;
-      segments: {
-        colorId: number;
-        layerId: number;
-        times: [number, number];
-        color: Rgb;
-      }[];
-      ranges: { color: Rgb; z: [number, number] }[];
-    }[];
-    partialUsage:
-      | {
-          status: "available";
-          rows: {
-            kind: "Print" | "ColorChange" | "Pause";
-            /** One-based CustomGCode::Item extruder id. */
-            extruderId: number;
-            color1: Rgb;
-            color2: Rgb;
-            duration: number;
-            remaining: number;
-            volume: number | null;
-          }[];
-        }
-      | { status: "unavailable"; missingIndex: number };
-  };
   columns: ("Model" | "Support" | "Flushed" | "Tower" | "Total")[];
   rows: { extruderId: number; color: Rgb; volumes: number[] }[];
   /** GCodeProcessorResult metadata, indexed by extruder id; volumes are mm³. */
   filamentDiameters: number[];
   filamentDensities: number[];
+  stats: LegendStats;
 }
 
 /**
