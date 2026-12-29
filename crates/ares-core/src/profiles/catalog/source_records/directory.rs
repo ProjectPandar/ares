@@ -125,7 +125,18 @@ impl LoadedPresetSources {
             for (mut record, authored_name, inherited_parent) in resolved {
                 let position =
                     self.catalog.index[&(Scope::User, record.kind, record.document.name.clone())];
-                let raw = resolved_fields(&self.catalog, position, record.kind)?;
+                let mut raw = resolved_fields(&self.catalog, position, record.kind)?;
+                if record.kind == ProfileKind::Machine
+                    && record
+                        .document
+                        .inherits
+                        .as_deref()
+                        .is_some_and(|name| !name.is_empty())
+                {
+                    super::super::super::preset_normalization::complete_machine_variants(
+                        &mut raw, true,
+                    )?;
+                }
                 record.document.fields = raw.into_entries();
                 record.document.preserve_default_thumbnails =
                     keeps_default_thumbnails(record.kind, &self.catalog.resolved_layers(position)?);
