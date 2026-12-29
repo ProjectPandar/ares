@@ -165,8 +165,20 @@ slices per plate, the Distribute two-plate precedent). A
 real-app test drives the same actions through the object-list
 selection and the multi-object `ObjectMenu` (Center and Align
 front) and asserts the resulting scene instance matrices and
-unchanged plate membership. The existing single-plate
+plate membership. The existing single-plate
 align/distribute/center cases keep passing unchanged.
+
+Opening a project in the app assigns every object to a plate by
+its position, not by the saved `<plate>` record
+(`PartPlate.cpp:8690`, `reload_all_objects` `:7490-7537`), so the
+real-app test uses
+`tests/parity/planar-cut/align-cross-plate-second-plate.3mf`: the
+tracked fixture with the second build item moved by one plate
+stride (324 mm) to (524, 80, 6), saved by the original's
+`--export-3mf`. The Native probe gives (524, 50, 6) for Align
+front, and (-86.5, 121, 6) and (357.5, 151, 6) for Center. After
+Center object 0 lies outside plate 1 and leaves it
+(`PartPlateList::notify_instance_update`, `:7281-7291`).
 
 ## Deferred scope
 
