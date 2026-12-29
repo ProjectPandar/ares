@@ -22,8 +22,12 @@ struct Printer {
     machine_limits: BTreeMap<String, String>,
 }
 
-static CONFIG: LazyLock<Option<CliConfig>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("data/BBL/cli_config.json")).ok());
+static CONFIG: LazyLock<Option<CliConfig>> = LazyLock::new(|| {
+    let bytes =
+        miniz_oxide::inflate::decompress_to_vec(include_bytes!("data/BBL/cli_config.json.deflate"))
+            .ok()?;
+    serde_json::from_slice(&bytes).ok()
+});
 
 pub(super) fn apply(
     raw: &mut ProjectSettingsRaw,

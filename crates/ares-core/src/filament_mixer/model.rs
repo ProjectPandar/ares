@@ -10,7 +10,14 @@ struct Model {
 }
 
 static MODEL: LazyLock<Model> = LazyLock::new(|| {
-    let mut rows = include_str!("data/poly_coefficients.txt")
+    let coefficients = String::from_utf8(
+        miniz_oxide::inflate::decompress_to_vec(include_bytes!(
+            "data/poly_coefficients.txt.deflate"
+        ))
+        .expect("bundled poly coefficient deflate stream is valid"),
+    )
+    .expect("bundled poly coefficients are UTF-8");
+    let mut rows = coefficients
         .lines()
         .filter(|line| !line.starts_with('#'))
         .map(|line| line.split_ascii_whitespace().collect::<Vec<_>>());

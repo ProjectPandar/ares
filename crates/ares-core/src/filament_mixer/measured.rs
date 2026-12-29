@@ -10,7 +10,15 @@ use crate::geometry::fixed_gcc_sort_by;
 
 // OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19: resources/filament_mixing/standard_color_recipes.json
 // SHA256 bb46bea567d4ce4f58a101901eed4369b70c93f23e70118c85e945a979c5965f
-const RECIPES: &str = include_str!("data/standard_color_recipes.json");
+const RECIPES_DEFLATE: &[u8] = include_bytes!("data/standard_color_recipes.json.deflate");
+
+static RECIPES: LazyLock<String> = LazyLock::new(|| {
+    String::from_utf8(
+        miniz_oxide::inflate::decompress_to_vec(RECIPES_DEFLATE)
+            .expect("bundled standard colour recipes deflate stream is valid"),
+    )
+    .expect("bundled standard colour recipes are UTF-8")
+});
 
 #[derive(Deserialize)]
 struct Recipes {
@@ -39,7 +47,7 @@ struct Recipe {
 }
 
 static RECIPES_OF_TWO: LazyLock<Vec<Recipe>> = LazyLock::new(|| {
-    let recipes: Recipes = serde_json::from_str(RECIPES).expect("embedded recipe table");
+    let recipes: Recipes = serde_json::from_str(&RECIPES).expect("embedded recipe table");
     recipes
         .entries
         .into_iter()
