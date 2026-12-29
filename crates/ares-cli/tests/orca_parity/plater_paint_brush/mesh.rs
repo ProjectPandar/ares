@@ -14,6 +14,7 @@ pub(super) enum Tool {
     Circle,
     Sphere,
     SmartFill,
+    GapFill,
     EraseAll,
 }
 
@@ -27,6 +28,7 @@ pub(super) struct Action {
     pub(super) radius: f32,
     pub(super) smart_fill_angle: f32,
     pub(super) highlight: f32,
+    pub(super) gap_area: f32,
     pub(super) state: u8,
     pub(super) up: [f32; 3],
 }
@@ -35,6 +37,8 @@ pub(super) struct Action {
 pub(super) struct Case {
     pub(super) template: &'static [u8],
     pub(super) mesh: Mesh,
+    pub(super) instance_transform: Transform3d,
+    pub(super) part_transform: Transform3d,
     pub(super) transform: Transform3d,
     pub(super) actions: Vec<Action>,
     pub(super) support: bool,
@@ -129,6 +133,13 @@ pub(super) fn sphere_mesh(radius: f32, slices: usize, stacks: usize) -> Mesh {
     }
 }
 
+pub(super) fn slope_mesh(cos: f32, sin: f32) -> Mesh {
+    Mesh {
+        vertices: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, -cos, sin]],
+        triangles: vec![[0, 1, 2]],
+    }
+}
+
 pub(super) fn meshes() -> [Mesh; 5] {
     [
         box_mesh(5.0, 5.0, 5.0, false),
@@ -139,7 +150,20 @@ pub(super) fn meshes() -> [Mesh; 5] {
     ]
 }
 
-pub(super) fn transforms() -> Vec<Transform3d> {
+fn affine_transform(rows: [[f64; 4]; 3]) -> Transform3d {
+    let values = [
+        rows[0][0], rows[1][0], rows[2][0], rows[0][1], rows[1][1], rows[2][1], rows[0][2],
+        rows[1][2], rows[2][2], rows[0][3], rows[1][3], rows[2][3],
+    ];
+    let attr = values
+        .iter()
+        .map(|v| format!("{v:?}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    Transform3d::parse_3mf(&attr).unwrap()
+}
+
+pub(super) fn transforms() -> Vec<(Transform3d, Transform3d)> {
     let mut rows: Vec<[[f64; 4]; 3]> = vec![
         [
             [1.0, 0.0, 0.0, 30.0],
@@ -178,20 +202,36 @@ pub(super) fn transforms() -> Vec<Transform3d> {
             [0.0, 0.0, scale[2], 18.0],
         ]);
     }
-    rows.into_iter()
-        .map(|r| {
-            let values = [
-                r[0][0], r[1][0], r[2][0], r[0][1], r[1][1], r[2][1], r[0][2], r[1][2], r[2][2],
-                r[0][3], r[1][3], r[2][3],
-            ];
-            let attr = values
-                .iter()
-                .map(|v| format!("{v:?}"))
-                .collect::<Vec<_>>()
-                .join(" ");
-            Transform3d::parse_3mf(&attr).unwrap()
-        })
-        .collect()
+    // Uniform scales 1.5 and 3.
+    rows.push([
+        [1.5, 0.0, 0.0, 30.0],
+        [0.0, 1.5, 0.0, 30.0],
+        [0.0, 0.0, 1.5, 20.0],
+    ]);
+    rows.push([
+        [3.0, 0.0, 0.0, 35.0],
+        [0.0, 3.0, 0.0, 32.0],
+        [0.0, 0.0, 3.0, 24.0],
+    ]);
+    let identity = Transform3d::IDENTITY;
+    let mut transforms: Vec<(Transform3d, Transform3d)> = rows
+        .into_iter()
+        .map(|r| (affine_transform(r), identity))
+        .collect();
+    // Skewed transform: part rotated 30 degrees inside an instance scaled 2 / 1 / 0.5.
+    let instance = affine_transform([
+        [2.0, 0.0, 0.0, 30.0],
+        [0.0, 1.0, 0.0, 30.0],
+        [0.0, 0.0, 0.5, 20.0],
+    ]);
+    let (sin, cos) = 30.0_f64.to_radians().sin_cos();
+    let part = affine_transform([
+        [cos, -sin, 0.0, 0.0],
+        [sin, cos, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+    ]);
+    transforms.push((instance, part));
+    transforms
 }
 
 pub(super) fn transform_attr(transform: Transform3d) -> String {
@@ -243,7 +283,15 @@ fn replace_block(text: &str, open: &str, close: &str, replacement: &str) -> Opti
 }
 
 fn replace_item_transform(text: &str, attr: &str) -> Option<String> {
-    let item = text.find("<item ")?;
+    replace_tag_transform(text, "<item ", attr)
+}
+
+fn replace_component_transform(text: &str, attr: &str) -> Option<String> {
+    replace_tag_transform(text, "<component ", attr)
+}
+
+fn replace_tag_transform(text: &str, tag: &str, attr: &str) -> Option<String> {
+    let item = text.find(tag)?;
     let transform = item + text[item..].find("transform=\"")? + "transform=\"".len();
     let end = transform + text[transform..].find('"')?;
     Some(format!("{}{}{}", &text[..transform], attr, &text[end..]))
@@ -252,13 +300,24 @@ fn replace_item_transform(text: &str, attr: &str) -> Option<String> {
 pub(super) fn project_bytes(
     template: &[u8],
     mesh: &Mesh,
-    transform: Transform3d,
+    instance_transform: Transform3d,
+    part_transform: Transform3d,
     support: bool,
 ) -> Vec<u8> {
     let (vertices, triangles) = mesh_xml(mesh);
-    let attr = transform_attr(transform);
+    let attr = transform_attr(instance_transform);
+    let part_attr = transform_attr(part_transform);
     rewrite_archive(template, |name, text| match name {
-        "3D/3dmodel.model" => replace_item_transform(text, &attr),
+        "3D/3dmodel.model" => {
+            let text = replace_item_transform(text, &attr);
+            if part_transform == Transform3d::IDENTITY {
+                text
+            } else if let Some(changed) = &text {
+                replace_component_transform(changed, &part_attr).or(text)
+            } else {
+                None
+            }
+        }
         "Metadata/project_settings.config" if support => {
             Some(text.replace("\"enable_support\": \"0\"", "\"enable_support\": \"1\""))
         }

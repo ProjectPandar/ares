@@ -67,6 +67,9 @@ fn painted_project_with_eighteen_filaments_saves_and_slices() {
             (PaintTool::Triangle, 17),
         )
         .unwrap();
+    session
+        .release_paint(object_id, volume_id, PaintChannel::Color)
+        .unwrap();
 
     let facets = session
         .painted_facets(object_id, volume_id, PaintChannel::Color)
@@ -106,6 +109,7 @@ fn paint_channel_state_ceilings_match_upstream() {
         session
             .paint_facets(target, channel, (triangle, hit), (PaintTool::Triangle, max))
             .unwrap();
+        session.release_paint(target.0, target.1, channel).unwrap();
         assert!(
             session
                 .paint_facets(
@@ -151,12 +155,18 @@ fn channel_edits_replay_and_slot_edits_touch_only_color() {
         )
         .unwrap();
     session
+        .release_paint(target.0, target.1, PaintChannel::Color)
+        .unwrap();
+    session
         .paint_facets(
             target,
             PaintChannel::Support,
             (triangle, hit),
             (PaintTool::Triangle, 1),
         )
+        .unwrap();
+    session
+        .release_paint(target.0, target.1, PaintChannel::Support)
         .unwrap();
     session
         .paint_facets(
@@ -167,12 +177,18 @@ fn channel_edits_replay_and_slot_edits_touch_only_color() {
         )
         .unwrap();
     session
+        .release_paint(target.0, target.1, PaintChannel::Seam)
+        .unwrap();
+    session
         .paint_facets(
             target,
             PaintChannel::Fuzzy,
             (triangle, hit),
             (PaintTool::Triangle, 1),
         )
+        .unwrap();
+    session
+        .release_paint(target.0, target.1, PaintChannel::Fuzzy)
         .unwrap();
 
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
