@@ -75,8 +75,10 @@ test("Dim lower layers and brightness change the one-layer preview", async ({ pa
   test.setTimeout(300_000);
   await ready(page);
   await sliceCube(page);
-  await page.keyboard.press("l");
-  await expect(page.getByRole("slider", { name: "Bottom layer", exact: true })).toHaveCount(0);
+  const topLayer = page.getByRole("slider", { name: "Top layer", exact: true });
+  await topLayer.focus();
+  await page.keyboard.press("PageDown");
+  await expect(topLayer).not.toHaveAttribute("aria-valuenow", "51");
   const normal = await frame(page);
   await setGraphics(page, async (dialog) => {
     await dialog.getByRole("checkbox", { name: "Dim lower layers" }).check();
