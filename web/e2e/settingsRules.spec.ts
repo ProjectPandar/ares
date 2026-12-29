@@ -330,7 +330,7 @@ test("a failing rule call shows the error and keeps the last field state", async
     const post = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (this: Worker, message: unknown, ...rest: unknown[]) {
       const record = message as { kind?: string; request?: string };
-      if (record?.kind === "configRules" && typeof record.request === "string") {
+      if ((record?.kind === "configRules" || record?.kind === "evaluate") && typeof record.request === "string") {
         const request = JSON.parse(record.request) as {
           call?: string;
           optKey?: string;
