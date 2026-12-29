@@ -27,6 +27,7 @@ pub(crate) mod mixed_filament;
 mod mixed_slot;
 mod multipart;
 mod paint_channel;
+pub(crate) mod painting;
 mod placement;
 mod repair;
 mod shared_mesh;

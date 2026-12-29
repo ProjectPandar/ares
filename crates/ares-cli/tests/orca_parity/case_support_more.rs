@@ -47,6 +47,12 @@ mod outer_brim_width_quantization;
 mod precise_z_joined_tower;
 #[path = "sequential_fan_mover.rs"]
 mod sequential_fan_mover;
+#[path = "split_assembly.rs"]
+mod split_assembly;
+#[path = "split_painting.rs"]
+mod split_painting;
+#[path = "../../../../crates/ares-core/tests/split_painting_support.rs"]
+pub(crate) mod split_support;
 #[path = "support_only_bowden_filament.rs"]
 mod support_only_bowden_filament;
 #[path = "timelapse_photo_head_count.rs"]

@@ -126,6 +126,14 @@ impl Transform3d {
         transform
     }
 
+    pub(crate) fn with_translation(self, translation: Point3d) -> Self {
+        let mut transform = self;
+        transform.0[0][3] = translation.x;
+        transform.0[1][3] = translation.y;
+        transform.0[2][3] = translation.z;
+        transform
+    }
+
     pub(crate) fn prescaled_xy(self, factor: f64) -> Self {
         let mut transform = self;
         let reciprocal = 1.0 / factor;

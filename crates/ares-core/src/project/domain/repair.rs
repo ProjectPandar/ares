@@ -11,10 +11,7 @@ use super::{
 };
 use crate::{
     SliceError,
-    project::{
-        export_stl::{RepairFailure, repair_volume},
-        facets_annotation::FacetsAnnotation,
-    },
+    project::export_stl::{RepairFailure, repair_volume},
 };
 
 impl Project {
@@ -118,82 +115,31 @@ impl ProjectVolume {
             GeometryRepair::Failed(reason) => return Ok(VolumeRepair::Failed(reason)),
             GeometryRepair::Repaired(cleaned) => cleaned,
         };
-        let source_vertices: Vec<[f32; 3]> = geometry
-            .vertices()
-            .iter()
-            .map(|point| [point.x as f32, point.y as f32, point.z as f32])
-            .collect();
-        let target_vertices: Vec<[f32; 3]> = vertices
-            .iter()
-            .map(|point| [point.x as f32, point.y as f32, point.z as f32])
-            .collect();
-        let remap_geometry = RemapGeometry {
-            source_vertices: &source_vertices,
-            source_triangles: &geometry.triangles,
-            target_vertices: &target_vertices,
-            target_triangles: &faces,
-        };
-        let (face_properties, annotations) = if keep_painting {
-            let supported =
-                remap_annotation(&self.mesh.supported_facets, &provenance, &remap_geometry)?;
-            let mmu = remap_annotation(
-                &self.mesh.mmu_segmentation_facets,
-                &provenance,
-                &remap_geometry,
-            )?;
-            let fuzzy =
-                remap_annotation(&self.mesh.fuzzy_skin_facets, &provenance, &remap_geometry)?;
-            let seam = remap_annotation(&self.mesh.seam_facets, &provenance, &remap_geometry)?;
-            (
-                remap_face_properties(&geometry.face_properties, &provenance),
-                Some((supported, mmu, fuzzy, seam)),
-            )
+        let saved_painting = if keep_painting {
+            self.save_painting()
         } else {
-            // `restore_painting(std::nullopt)` resets extra facets (Model.cpp:2160-2205).
-            (Vec::new(), None)
+            None
         };
-        if let Some((supported, mmu, fuzzy, seam)) = annotations {
-            self.mesh.supported_facets = supported;
-            self.mesh.mmu_segmentation_facets = mmu;
-            self.mesh.fuzzy_skin_facets = fuzzy;
-            self.mesh.seam_facets = seam;
+        let face_properties = if keep_painting {
+            remap_face_properties(&geometry.face_properties, &provenance)
         } else {
-            self.mesh.supported_facets = FacetsAnnotation::default();
-            self.mesh.mmu_segmentation_facets = FacetsAnnotation::default();
-            self.mesh.fuzzy_skin_facets = FacetsAnnotation::default();
-            self.mesh.seam_facets = FacetsAnnotation::default();
-        }
+            Vec::new()
+        };
         let replacement = Arc::new(geometry.with_triangles(vertices, faces, face_properties));
         self.mesh.geometry = replacement.clone();
         self.mesh.stats_volume = None;
         self.mesh.clear_own_hull();
         self.mesh_preparation.set_geometry(replacement);
+        let target_shift = self.mesh_preparation.init_shift;
+        let provenance = keep_painting.then_some(provenance.as_slice());
+        super::painting::restore_painting(
+            &mut self.mesh,
+            saved_painting.as_ref(),
+            target_shift,
+            provenance,
+        )?;
         Ok(VolumeRepair::Repaired)
     }
-}
-
-struct RemapGeometry<'a> {
-    source_vertices: &'a [[f32; 3]],
-    source_triangles: &'a [[u32; 3]],
-    target_vertices: &'a [[f32; 3]],
-    target_triangles: &'a [[u32; 3]],
-}
-
-fn remap_annotation(
-    annotation: &FacetsAnnotation,
-    provenance: &[Vec<usize>],
-    geometry: &RemapGeometry<'_>,
-) -> Result<FacetsAnnotation, SliceError> {
-    if let Some(remapped) = annotation.remap_onto(provenance) {
-        return Ok(remapped);
-    }
-    crate::project::facets_annotation::remap_painting(
-        annotation,
-        geometry.source_vertices,
-        geometry.source_triangles,
-        geometry.target_vertices,
-        geometry.target_triangles,
-    )
 }
 
 fn remap_face_properties(properties: &[Box<str>], provenance: &[Vec<usize>]) -> Vec<Box<str>> {
