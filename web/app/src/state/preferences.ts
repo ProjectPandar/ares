@@ -11,6 +11,10 @@ export interface PreferencesConfig {
   projectLoadBehaviour: ProjectLoadBehaviour;
   /** `enable_high_low_temp_mixed_printing` (`AppConfig.cpp:552-554`). */
   enableHighLowTempMixedPrinting: boolean;
+  /** `preview_default_view_type` (`AppConfig.cpp:272-273`). */
+  previewDefaultViewType: string;
+  /** `preview_last_view_type`, written when the preview view type is picked. */
+  previewLastViewType: string;
 }
 
 /** `AppConfig::set_defaults` values (`AppConfig.cpp:512-538`). */
@@ -19,6 +23,8 @@ export const DEFAULT_PREFERENCES: PreferencesConfig = {
   autoArrange: true,
   projectLoadBehaviour: "ask_when_relevant",
   enableHighLowTempMixedPrinting: false,
+  previewDefaultViewType: "auto",
+  previewLastViewType: "",
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -42,5 +48,7 @@ export function isPreferencesConfig(value: unknown): boolean {
     return false;
   if (value.enableHighLowTempMixedPrinting !== undefined && typeof value.enableHighLowTempMixedPrinting !== "boolean")
     return false;
+  if (value.previewDefaultViewType !== undefined && typeof value.previewDefaultViewType !== "string") return false;
+  if (value.previewLastViewType !== undefined && typeof value.previewLastViewType !== "string") return false;
   return true;
 }

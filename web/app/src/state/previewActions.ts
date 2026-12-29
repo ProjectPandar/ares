@@ -1,5 +1,7 @@
 import { moveThumb, switchOneLayer } from "../preview/layerRange";
+import { configNameForViewType } from "../preview/viewTypes";
 import { saveConfig } from "./persistence";
+import { setPreference } from "./preferenceActions";
 import { type PreviewView, type Thumb, useApp } from "./store";
 
 function lastLayer() {
@@ -47,5 +49,9 @@ export function toggleGcodeWindow() {
 }
 
 export function setPreview(patch: Partial<PreviewView>) {
+  if (patch.viewType !== undefined) {
+    const name = configNameForViewType(patch.viewType);
+    if (name) setPreference({ previewLastViewType: name });
+  }
   useApp.setState(({ preview }) => ({ preview: { ...preview, ...patch } }));
 }

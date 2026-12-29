@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PREVIEW_VIEW_TYPE_CHOICES } from "../preview/viewTypes";
 import { setTheme } from "../state/actions";
 import { setPreference } from "../state/preferenceActions";
 import { setGcodeWindow } from "../state/previewActions";
@@ -209,6 +210,21 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
           {tab === "graphics" && (
             <section className="preferences-group">
               <h2>G-code Preview</h2>
+              <label className="field">
+                <span>Default view type</span>
+                <select
+                  aria-label="Default view type"
+                  title="The color scheme the sliced preview opens with."
+                  value={preferences.previewDefaultViewType}
+                  onChange={(event) => setPreference({ previewDefaultViewType: event.target.value })}
+                >
+                  {PREVIEW_VIEW_TYPE_CHOICES.map(({ value, label }) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <label className="check">
                 <input
                   type="checkbox"
