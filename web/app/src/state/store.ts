@@ -231,6 +231,8 @@ export interface AppState {
   plateTicks: PlateSliderTicks | null;
   /** Why the last layer-tick load failed, shown by the status bar like the other action errors. */
   plateTicksError?: string;
+  /** A painting or Brim Ears tool worker failure, shown by the error notice. */
+  toolError?: string;
   /** G-code window visibility (GUI_App `show_gcode_window`). */
   gcodeWindow: boolean;
   /** The signed-in Pandar Hub account (GUI_App::is_user_login), if any. */
