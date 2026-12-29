@@ -3,6 +3,7 @@ pub mod arrangement;
 mod brims;
 mod cad;
 mod downward;
+pub mod emboss;
 mod extrusion_entity;
 mod extrusions;
 mod filament_mixer;

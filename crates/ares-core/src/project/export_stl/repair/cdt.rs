@@ -12,7 +12,7 @@ mod constraint;
 mod insert;
 mod legalize;
 
-type Point = [f64; 2];
+pub(crate) type Point = [f64; 2];
 type Edge = (usize, usize);
 type FaceEdge = (usize, usize);
 const INF: usize = usize::MAX;
@@ -39,7 +39,7 @@ struct Cdt<'a> {
 /// Each loop's points precede its constraints (MeshRepair.cpp:705-719).
 /// For a single simple loop, odd nesting is precisely the complement
 /// of the unconstrained flood from infinity used by triangulate_hole.
-pub(super) fn triangulate(points: &[Point], rings: &[Range<usize>]) -> Option<Vec<Face>> {
+pub(crate) fn triangulate(points: &[Point], rings: &[Range<usize>]) -> Option<Vec<[usize; 3]>> {
     let mut mesh = Cdt {
         points,
         faces: Vec::new(),
