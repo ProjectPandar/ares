@@ -3,7 +3,7 @@ use crate::{
     OptionValueKind, ProfileKind, SliceError,
     options::json_deserialize,
     profiles::{
-        catalog::{Catalog, ProfileDocument},
+        catalog::{Catalog, LoadedPresetSources, ProfileDocument},
         project_selection::cli_different_settings,
     },
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
@@ -60,53 +60,8 @@ pub(super) fn load_settings_preset_names(
                 if let Some(RawConfigValue::Text(model)) = document.fields.get("printer_model") {
                     printer_model = model.clone();
                 }
-                if machine_default_bed_type.is_none() {
-                    let data_bundle = request
-                        .loaded_sources
-                        .is_some_and(|sources| sources.has_data_bundle());
-                    let bundle = data_bundle
-                        .then(|| {
-                            request
-                                .loaded_sources
-                                .and_then(|sources| sources.printer_preset(&document.name))
-                        })
-                        .flatten();
-                    let (hint, bed_model) = if let Some(fields) = bundle {
-                        (
-                            fields
-                                .get("default_bed_type")
-                                .and_then(RawConfigValue::token)
-                                .unwrap_or_default(),
-                            fields
-                                .get("printer_model")
-                                .and_then(RawConfigValue::token)
-                                .unwrap_or_default(),
-                        )
-                    } else {
-                        (
-                            document
-                                .fields
-                                .get("default_bed_type")
-                                .and_then(RawConfigValue::token)
-                                .unwrap_or_default(),
-                            document
-                                .fields
-                                .get("printer_model")
-                                .and_then(RawConfigValue::token)
-                                .unwrap_or_default(),
-                        )
-                    };
-                    let model_id = if data_bundle {
-                        request.loaded_sources.map_or_else(String::new, |sources| {
-                            sources.model_id_for_printer_model(&bed_model)
-                        })
-                    } else {
-                        request.loaded_sources.map_or_else(String::new, |sources| {
-                            sources.builtin_model_id_for_printer_model(&bed_model)
-                        })
-                    };
-                    machine_default_bed_type = Some(crate::DefaultBedType(hint).resolve(&model_id));
-                }
+                machine_default_bed_type =
+                    Some(default_bed_type(request.loaded_sources, &document));
                 if direct_stl {
                     let mut raw = ProjectSettingsRaw::default();
                     raw.extend(document.fields);
@@ -159,6 +114,30 @@ pub(super) fn load_settings_preset_names(
         filament_indices: Vec::new(),
         filament_different: Vec::new(),
     })
+}
+
+/// `OrcaSlicer.cpp:3382-3389`: the bundle's own printer of that name answers, else the supplied file.
+fn default_bed_type(
+    sources: Option<&LoadedPresetSources>,
+    document: &ProfileDocument,
+) -> crate::ProjectBedType {
+    let preset = sources.and_then(|sources| sources.printer_preset(&document.name));
+    let token = |key: &str| {
+        preset
+            .as_ref()
+            .map_or_else(|| document.fields.get(key), |fields| fields.get(key))
+            .and_then(RawConfigValue::token)
+            .unwrap_or_default()
+    };
+    let printer_model = token("printer_model");
+    let model_id = sources.map_or_else(String::new, |sources| {
+        if sources.has_data_bundle() {
+            sources.model_id_for_printer_model(&printer_model)
+        } else {
+            sources.builtin_model_id_for_printer_model(&printer_model)
+        }
+    });
+    crate::DefaultBedType(token("default_bed_type")).resolve(&model_id)
 }
 
 fn listed_different_settings(

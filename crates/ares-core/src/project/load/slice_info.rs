@@ -65,15 +65,10 @@ fn open(
         b"filament" => {
             if let Some((_, count, valid)) = current {
                 *count += 1;
-                let groups = element
-                    .attributes()
-                    .flatten()
-                    .find(|attribute| attribute.key.local_name().as_ref() == b"group_id")
-                    .map(|attribute| attribute.value.into_owned())
-                    .unwrap_or_default();
+                let groups = attribute(element, b"group_id").unwrap_or_default();
                 let text = String::from_utf8_lossy(&groups);
                 let mut values: Vec<i32> = text
-                    .split(|c: char| c == ' ' || c == ',')
+                    .split([' ', ','])
                     .filter(|token| !token.is_empty())
                     .filter_map(|token| token.parse().ok())
                     .collect();
@@ -85,23 +80,21 @@ fn open(
             }
         }
         b"metadata" => {
-            if let Some((plate, _, _)) = current {
-                let mut key = None;
-                let mut value = None;
-                for attribute in element.attributes().flatten() {
-                    match attribute.key.local_name().as_ref() {
-                        b"key" => key = Some(attribute.value.into_owned()),
-                        b"value" => value = Some(attribute.value.into_owned()),
-                        _ => {}
-                    }
-                }
-                if key.as_deref().is_some_and(|key| key == b"index")
-                    && let Some(value) = value
-                {
-                    plate.index = String::from_utf8_lossy(&value).trim().parse().ok();
-                }
+            if let Some((plate, _, _)) = current
+                && attribute(element, b"key").as_deref() == Some(b"index")
+                && let Some(value) = attribute(element, b"value")
+            {
+                plate.index = String::from_utf8_lossy(&value).trim().parse().ok();
             }
         }
         _ => {}
     }
+}
+
+fn attribute(element: &quick_xml::events::BytesStart<'_>, name: &[u8]) -> Option<Vec<u8>> {
+    element
+        .attributes()
+        .flatten()
+        .find(|attribute| attribute.key.local_name().as_ref() == name)
+        .map(|attribute| attribute.value.into_owned())
 }

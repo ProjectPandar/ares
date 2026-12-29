@@ -134,7 +134,7 @@ fn compare_success(case: &str, action: &[&str], presets: &[String]) {
     let files = |cwd: &Path| {
         inventory(cwd)
             .into_iter()
-            .filter(|name| !name.ends_with(".log") && !name.ends_with('/'))
+            .filter(|name| !name.ends_with('/'))
             .collect::<Vec<_>>()
     };
     let native_files = files(&native_cwd);
