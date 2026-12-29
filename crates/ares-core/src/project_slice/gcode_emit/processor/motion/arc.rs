@@ -356,5 +356,9 @@ pub(in crate::project_slice::gcode_emit::processor) fn smooth_tangent(
     let y = radial[1] as f32;
     let (tx, ty) = if clockwise { (y, -x) } else { (-y, x) };
     let norm = (tx * tx + ty * ty).sqrt();
-    [tx / norm, ty / norm, 0.0]
+    if norm == 0.0 {
+        [tx, ty, 0.0]
+    } else {
+        [tx / norm, ty / norm, 0.0]
+    }
 }
