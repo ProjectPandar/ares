@@ -90,7 +90,10 @@ export function SaveFilamentDialog({ source, slot, onClose }: { source: string; 
       ref={dialog}
       className="dialog"
       aria-labelledby="save-filament-title"
-      onClose={onClose}
+      onClose={(event) => {
+        event.stopPropagation();
+        onClose();
+      }}
       onCancel={(event) => busy && event.preventDefault()}
     >
       <DialogHeader
@@ -151,8 +154,14 @@ export function SaveFilamentDialog({ source, slot, onClose }: { source: string; 
           ref={warningDialog}
           className="dialog"
           aria-labelledby="temperature-warning-title"
-          onCancel={() => setWarning(null)}
-          onClose={() => setWarning(null)}
+          onCancel={(event) => {
+            event.stopPropagation();
+            setWarning(null);
+          }}
+          onClose={(event) => {
+            event.stopPropagation();
+            setWarning(null);
+          }}
         >
           <DialogHeader
             id="temperature-warning-title"

@@ -209,8 +209,14 @@ export function SettingsDialog({
             ref={confirmDelete}
             className="dialog"
             aria-labelledby="delete-preset-title"
-            onClose={() => setDeletePrompt(null)}
-            onCancel={() => setDeletePrompt(null)}
+            onClose={(event) => {
+              event.stopPropagation();
+              setDeletePrompt(null);
+            }}
+            onCancel={(event) => {
+              event.stopPropagation();
+              setDeletePrompt(null);
+            }}
           >
             <DialogHeader
               id="delete-preset-title"
