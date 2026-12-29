@@ -117,7 +117,6 @@ pub(super) fn layer_height_profile_from_ranges(
 ) -> Vec<f64> {
     let first = parameters.first_object_layer_height;
     let top = parameters.object_print_z_uncompensated_max - parameters.object_print_z_min;
-    let compensated_top = parameters.object_print_z_max - parameters.object_print_z_min;
     let mut profile = Vec::with_capacity(ranges.len() * 4 + 8);
     let mut previous_high = None;
 
@@ -131,7 +130,7 @@ pub(super) fn layer_height_profile_from_ranges(
             continue;
         };
         let mut low = range.min_z();
-        let high = range.max_z().min(compensated_top);
+        let high = range.max_z().min(top);
         if let Some(previous) = previous_high {
             low = low.max(previous);
         }
