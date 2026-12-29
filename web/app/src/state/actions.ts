@@ -154,6 +154,7 @@ export async function importFile(file: File, strategy = 30) {
       arrange,
       importMessage: imported ? importMessage(imported.info) : undefined,
       arrangeError: undefined,
+      plateTicksError: undefined,
       orienting: false,
       orientError: undefined,
       plateSlices: {},
@@ -220,6 +221,7 @@ export async function newProject() {
     currentPlate: 0,
     arrange: null,
     arrangeError: undefined,
+    plateTicksError: undefined,
     orienting: false,
     orientError: undefined,
     plateSlices: {},
@@ -278,6 +280,7 @@ async function slicePlates(indices: number[]) {
     currentPlate: indices[0],
     slice: { status: "slicing", startedAt: firstStartedAt },
     arrangeError: undefined,
+    plateTicksError: undefined,
   });
   const opened = stlSessionOpened();
   await opened;
@@ -303,6 +306,7 @@ async function slicePlates(indices: number[]) {
         ...(pos > 0 ? { currentPlate: index } : {}),
         slice: { status: "slicing", startedAt },
         arrangeError: undefined,
+        plateTicksError: undefined,
         plateErrors: rest,
       };
     });
