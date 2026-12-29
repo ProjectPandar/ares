@@ -256,6 +256,8 @@ pub(super) fn synthetic_catalog() -> Value {
     json!({"vendors": [], "imports": [{"profiles": [
         {"type": "process", "name": "Sys Proc", "print_settings_id": "Sys Proc", "version": "2.5.5.0", "from": "system", "layer_height": "0.2"},
         {"type": "process", "name": "User Proc", "print_settings_id": "User Proc", "version": "2.5.5.0", "from": "User", "inherits": "Sys Proc", "wall_loops": "3"},
-        {"type": "process", "name": "Alias Proc", "print_settings_id": "Alias Proc", "version": "2.5.5.0", "from": "system", "alias": "Alias Name", "layer_height": "0.3"}
+        {"type": "process", "name": "Alias Proc", "print_settings_id": "Alias Proc", "version": "2.5.5.0", "from": "system", "alias": "Alias Name", "layer_height": "0.3"},
+        {"type": "process", "name": "Incompat Proc", "print_settings_id": "Incompat Proc", "version": "2.5.5.0", "from": "User", "inherits": "", "compatible": "false"},
+        {"type": "process", "name": "Hidden Alias Source", "print_settings_id": "Hidden Alias Source", "version": "2.5.5.0", "from": "system", "alias": "Hidden Alias", "compatible": "false"}
     ]}]})
 }

@@ -151,6 +151,8 @@ fn name_check_matches_upstream_check_preset_name() {
         json!({"name": "Sys Proc", "system": true, "config": {}}),
         json!({"name": "User Proc", "system": false, "config": {}}),
         json!({"name": "Alias Proc", "system": true, "alias": "Alias Name", "config": {}}),
+        json!({"name": "Incompat Proc", "system": false, "compatible": false, "config": {}}),
+        json!({"name": "Hidden Alias Source", "system": true, "compatible": false, "alias": "Hidden Alias", "config": {}}),
     ];
     let names = [
         "Fresh",
@@ -165,6 +167,8 @@ fn name_check_matches_upstream_check_preset_name() {
         " Start",
         "End ",
         "Alias Name",
+        "Incompat Proc",
+        "Hidden Alias",
         &"a".repeat(151),
     ];
     for name in names {
