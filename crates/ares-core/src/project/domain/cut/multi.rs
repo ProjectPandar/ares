@@ -169,18 +169,6 @@ impl ProjectObject {
         output: CutOutput<'_>,
         (object_id, volume_id, label): (u32, u32, u32),
     ) -> Result<Vec<Self>, SliceError> {
-        if self
-            .volumes
-            .iter()
-            .any(|volume| volume.mesh.has_painted_facets())
-        {
-            return Err(SliceError::InvalidInput(
-                "painting is not supported on multi-volume or multi-instance cuts: native saves \
-                 painting before reset_extra_facets and restores it in Cut::finalize \
-                 (CutUtils.cpp:293-305, Model.cpp:2179-2205)"
-                    .into(),
-            ));
-        }
         let selected = &self.instances[selected_index];
         let instance_matrix = selected.transform();
         let offset = instance_matrix.transform_point(Point3d::new(0.0, 0.0, 0.0));

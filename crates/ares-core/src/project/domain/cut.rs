@@ -8,6 +8,7 @@ use crate::{
     CutConnectorEntry, SliceError,
     geometry::cut_mesh::{CutMesh, cut_mesh},
     plater::{CutConnectors, CutOutput, CutPlane},
+    project::facets_annotation::{FacetsAnnotation, remap_painting_onto},
 };
 
 mod connector;
@@ -19,8 +20,130 @@ mod one_sided;
 mod oriented;
 mod snap;
 
+#[derive(Clone)]
+struct SavedPainting {
+    supported: FacetsAnnotation,
+    seam: FacetsAnnotation,
+    mmu: FacetsAnnotation,
+    fuzzy: FacetsAnnotation,
+    vertices: Vec<[f32; 3]>,
+    triangles: Vec<[u32; 3]>,
+}
+
+fn transform_its(vertices: &[Point3d], transform: Transform3d) -> Vec<[f32; 3]> {
+    vertices
+        .iter()
+        .map(|vertex| {
+            let point = Point3d::new(
+                f64::from(vertex.x as f32),
+                f64::from(vertex.y as f32),
+                f64::from(vertex.z as f32),
+            );
+            let point = transform.transform_point(point);
+            [point.x as f32, point.y as f32, point.z as f32]
+        })
+        .collect()
+}
+
 impl ProjectObject {
+    fn saved_paintings(&self, instance: usize) -> Result<Vec<SavedPainting>, SliceError> {
+        let Some(selected) = self.instances.get(instance) else {
+            return Err(SliceError::InvalidInput(format!(
+                "no instance {instance} of object {}",
+                self.id
+            )));
+        };
+        let instance_linear = selected.transform().without_translation();
+        let mut saved = Vec::new();
+        for volume in &self.volumes {
+            if volume.volume_type != ProjectVolumeType::ModelPart
+                || volume.mesh.triangles().is_empty()
+                || !volume.mesh.has_painted_facets()
+            {
+                continue;
+            }
+            let transform = instance_linear.then(volume.transform);
+            let vertices = transform_its(volume.mesh.vertices(), transform);
+            let mut triangles = volume.mesh.triangles().to_vec();
+            if transform.linear_determinant() < 0.0 {
+                for triangle in &mut triangles {
+                    triangle.swap(1, 2);
+                }
+            }
+            saved.push(SavedPainting {
+                supported: volume.mesh.supported_facets.clone(),
+                seam: volume.mesh.seam_facets.clone(),
+                mmu: volume.mesh.mmu_segmentation_facets.clone(),
+                fuzzy: volume.mesh.fuzzy_skin_facets.clone(),
+                vertices,
+                triangles,
+            });
+        }
+        Ok(saved)
+    }
+
+    fn restore_paintings(
+        replacements: &mut [Self],
+        saved: &[SavedPainting],
+    ) -> Result<(), SliceError> {
+        if saved.is_empty() {
+            return Ok(());
+        }
+        for object in replacements {
+            for volume in &mut object.volumes {
+                if volume.volume_type != ProjectVolumeType::ModelPart
+                    || volume.cut_connector.is_some()
+                {
+                    continue;
+                }
+                let target_transform =
+                    Transform3d::IDENTITY.pretranslated(volume.mesh_init_shift());
+                let target_vertices = transform_its(volume.mesh.vertices(), target_transform);
+                let target_triangles = volume.mesh.triangles().to_vec();
+                for painting in saved {
+                    let remap = |source: &FacetsAnnotation,
+                                 target: &mut FacetsAnnotation|
+                     -> Result<(), SliceError> {
+                        if source.codes.is_empty() {
+                            return Ok(());
+                        }
+                        let result = remap_painting_onto(
+                            source,
+                            &painting.vertices,
+                            &painting.triangles,
+                            &target_vertices,
+                            &target_triangles,
+                            Some(target),
+                        )?;
+                        if !result.codes.is_empty() {
+                            target.set(result);
+                        }
+                        Ok(())
+                    };
+                    remap(&painting.supported, &mut volume.mesh.supported_facets)?;
+                    remap(&painting.seam, &mut volume.mesh.seam_facets)?;
+                    remap(&painting.mmu, &mut volume.mesh.mmu_segmentation_facets)?;
+                    remap(&painting.fuzzy, &mut volume.mesh.fuzzy_skin_facets)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn cut(
+        &self,
+        instance: usize,
+        plane: &CutPlane,
+        output: CutOutput<'_>,
+        ids: (u32, u32, u32),
+    ) -> Result<Vec<Self>, SliceError> {
+        let saved = self.saved_paintings(instance)?;
+        let mut replacements = self.cut_inner(instance, plane, output, ids)?;
+        Self::restore_paintings(&mut replacements, &saved)?;
+        Ok(replacements)
+    }
+
+    fn cut_inner(
         &self,
         instance: usize,
         plane: &CutPlane,
@@ -305,13 +428,14 @@ impl CutPart {
     ) -> Self {
         let (mesh, center, min_z) = centered_mesh(part);
         let volume_transform = Transform3d::IDENTITY.pretranslated(center);
-        let volume = ProjectVolume::new(
+        let mut volume = ProjectVolume::new(
             source_path.to_owned(),
             volume_id,
             mesh,
             volume_transform,
             (name, kind, overrides, Transform3d::IDENTITY),
         );
+        volume.set_mesh_init_shift(center);
         Self {
             volume,
             uncentered_min_z: min_z,
