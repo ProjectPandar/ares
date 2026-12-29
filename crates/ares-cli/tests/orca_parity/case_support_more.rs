@@ -4,6 +4,8 @@ mod arachne_disconnected_loop;
 mod arachne_ioi_proximity;
 #[path = "arachne_outline_collinear_cleanup.rs"]
 mod arachne_outline_collinear_cleanup;
+#[path = "arrange_hull_empty_routes.rs"]
+mod arrange_hull_empty_routes;
 #[path = "cyclic_toolchange_ordering.rs"]
 mod cyclic_toolchange_ordering;
 #[path = "empty_int_vector_operands.rs"]
