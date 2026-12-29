@@ -2,12 +2,17 @@
 //! probe: prepared object options, geometry and complete G-code.
 
 use ares_core::{
-    CalibMode, CalibParams, ConfigOverrides, GenerationMetadata, GuiProfileSliceRequest, Placement,
-    PlaterSession, ProfileSliceRequest, SlicerContext,
+    CalibMode, CalibParams, ConfigOverrides, GenerationMetadata, GuiProfileSliceRequest, Nullable,
+    Placement, PlaterSession, ProfileSliceRequest, SlicerContext,
 };
+use serde_json::json;
 
-use super::calibration_temperature_prepare::{
-    base_project, check_object_config, compare_geometry, presets, resources, run_probe,
+use super::{
+    calibration_temperature_prepare::{
+        Presets, base_project, check_object_config, compare_geometry, presets, resources, run_probe,
+    },
+    profile_entry::vendor,
+    repo_root,
 };
 
 fn request<'a>(
@@ -124,4 +129,147 @@ fn pressure_advance_tower_preparation_matches_probe() {
             panic!("{label}: G-code diff: {diff}\nartifacts: {root:?}");
         }
     }
+}
+
+fn custom_presets(
+    machine: &str,
+    process: &str,
+    filaments: &[&str],
+    imports: serde_json::Value,
+) -> Presets {
+    let root = repo_root().join("OrcaSlicer/resources/profiles");
+    Presets {
+        catalog: json!({
+            "vendors": [vendor(&root, "OrcaFilamentLibrary"), vendor(&root, "Creality")],
+            "imports": [{"profiles": imports}],
+        })
+        .to_string(),
+        selection: json!({"machine": machine, "process": process, "filaments": filaments})
+            .to_string(),
+    }
+}
+
+fn drc_bytes() -> Option<Vec<u8>> {
+    let path = resources().join("calib/pressure_advance/tower_with_seam.drc");
+    path.is_file().then(|| std::fs::read(path).unwrap())
+}
+
+#[test]
+fn pressure_advance_edits_every_slot_with_the_same_filament_preset() {
+    let Some(drc) = drc_bytes() else {
+        return;
+    };
+    let presets = custom_presets(
+        "Creality Ender-3 0.4 nozzle",
+        "0.20mm Standard @Creality Ender3 0.4",
+        &["Generic PLA @Creality", "Generic PLA @Creality"],
+        json!([]),
+    );
+    let overrides = ConfigOverrides::default();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let session = runtime
+        .block_on(PlaterSession::calibrate_pressure_advance(
+            drc,
+            GuiProfileSliceRequest(ProfileSliceRequest {
+                filename: "tower_with_seam.drc",
+                catalog_json: &presets.catalog,
+                selection_json: &presets.selection,
+                plate: None,
+                overrides: &overrides,
+                placement: Placement::None,
+            }),
+            CalibParams {
+                mode: CalibMode::PaTower,
+                start: 0.0,
+                end: 0.05,
+                step: 0.002,
+                ..CalibParams::default()
+            },
+        ))
+        .unwrap();
+    let slow_down = &session
+        .project()
+        .settings()
+        .filament
+        .print
+        .slow_down_layer_time
+        .0;
+    assert_eq!(slow_down.len(), 2);
+    assert!(slow_down.iter().all(|value| value.0 == 1.0));
+}
+
+#[test]
+fn pressure_advance_speed_reads_only_the_first_filament_preset() {
+    let Some(drc) = drc_bytes() else {
+        return;
+    };
+    let presets = custom_presets(
+        "Creality Ender-3 0.4 nozzle",
+        "0.20mm Standard @Creality Ender3 0.4",
+        &["Slot One", "Slot Two"],
+        json!([
+            {
+                "type": "filament",
+                "name": "Slot One",
+                "inherits": "Generic PLA @Creality",
+                "from": "user",
+                "instantiation": "true",
+                "filament_settings_id": ["Slot One"],
+                "filament_id": "P709",
+                "filament_extruder_variant": ["Bowden Standard"],
+                "filament_max_volumetric_speed": ["11"]
+            },
+            {
+                "type": "filament",
+                "name": "Slot Two",
+                "inherits": "Generic PLA @Creality",
+                "from": "user",
+                "instantiation": "true",
+                "filament_settings_id": ["Slot Two"],
+                "filament_id": "P710",
+                "filament_extruder_variant": ["Direct Drive Standard"],
+                "filament_max_volumetric_speed": ["20"]
+            }
+        ]),
+    );
+    let overrides = ConfigOverrides::default();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let session = runtime
+        .block_on(PlaterSession::calibrate_pressure_advance(
+            drc,
+            GuiProfileSliceRequest(ProfileSliceRequest {
+                filename: "tower_with_seam.drc",
+                catalog_json: &presets.catalog,
+                selection_json: &presets.selection,
+                plate: None,
+                overrides: &overrides,
+                placement: Placement::None,
+            }),
+            CalibParams {
+                mode: CalibMode::PaTower,
+                start: 0.0,
+                end: 0.05,
+                step: 0.002,
+                ..CalibParams::default()
+            },
+        ))
+        .unwrap();
+    let speed = match session
+        .project()
+        .settings()
+        .process
+        .region
+        .outer_wall_speed
+        .0[0]
+    {
+        Nullable::Value(value) => value.0,
+        Nullable::Nil => panic!("outer_wall_speed is nil"),
+    };
+    assert!((100.0..200.0).contains(&speed), "speed was {speed}");
 }
