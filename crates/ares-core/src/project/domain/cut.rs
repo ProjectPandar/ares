@@ -45,6 +45,77 @@ fn transform_its(vertices: &[Point3d], transform: Transform3d) -> Vec<[f32; 3]> 
         .collect()
 }
 
+fn swap_triangle_winding(triangles: &mut [[u32; 3]]) {
+    for triangle in triangles {
+        triangle.swap(1, 2);
+    }
+}
+
+fn is_paint_target(volume: &ProjectVolume) -> bool {
+    volume.volume_type == ProjectVolumeType::ModelPart && volume.cut_connector.is_none()
+}
+
+fn remap_saved_painting(
+    source: &FacetsAnnotation,
+    target: &mut FacetsAnnotation,
+    painting: &SavedPainting,
+    target_vertices: &[[f32; 3]],
+    target_triangles: &[[u32; 3]],
+) -> Result<(), SliceError> {
+    if source.codes.is_empty() {
+        return Ok(());
+    }
+    let result = remap_painting_onto(
+        (source, &painting.vertices, &painting.triangles),
+        (target_vertices, target_triangles),
+        Some(target),
+    )?;
+    if !result.codes.is_empty() {
+        target.set(result);
+    }
+    Ok(())
+}
+
+fn restore_volume_paintings(
+    volume: &mut ProjectVolume,
+    saved: &[SavedPainting],
+) -> Result<(), SliceError> {
+    let target_transform = Transform3d::IDENTITY.pretranslated(volume.mesh_init_shift());
+    let target_vertices = transform_its(volume.mesh.vertices(), target_transform);
+    let target_triangles = volume.mesh.triangles().to_vec();
+    for painting in saved {
+        remap_saved_painting(
+            &painting.supported,
+            &mut volume.mesh.supported_facets,
+            painting,
+            &target_vertices,
+            &target_triangles,
+        )?;
+        remap_saved_painting(
+            &painting.seam,
+            &mut volume.mesh.seam_facets,
+            painting,
+            &target_vertices,
+            &target_triangles,
+        )?;
+        remap_saved_painting(
+            &painting.mmu,
+            &mut volume.mesh.mmu_segmentation_facets,
+            painting,
+            &target_vertices,
+            &target_triangles,
+        )?;
+        remap_saved_painting(
+            &painting.fuzzy,
+            &mut volume.mesh.fuzzy_skin_facets,
+            painting,
+            &target_vertices,
+            &target_triangles,
+        )?;
+    }
+    Ok(())
+}
+
 impl ProjectObject {
     fn saved_paintings(&self, instance: usize) -> Result<Vec<SavedPainting>, SliceError> {
         let Some(selected) = self.instances.get(instance) else {
@@ -66,9 +137,7 @@ impl ProjectObject {
             let vertices = transform_its(volume.mesh.vertices(), transform);
             let mut triangles = volume.mesh.triangles().to_vec();
             if transform.linear_determinant() < 0.0 {
-                for triangle in &mut triangles {
-                    triangle.swap(1, 2);
-                }
+                swap_triangle_winding(&mut triangles);
             }
             saved.push(SavedPainting {
                 supported: volume.mesh.supported_facets.clone(),
@@ -90,41 +159,12 @@ impl ProjectObject {
             return Ok(());
         }
         for object in replacements {
-            for volume in &mut object.volumes {
-                if volume.volume_type != ProjectVolumeType::ModelPart
-                    || volume.cut_connector.is_some()
-                {
-                    continue;
-                }
-                let target_transform =
-                    Transform3d::IDENTITY.pretranslated(volume.mesh_init_shift());
-                let target_vertices = transform_its(volume.mesh.vertices(), target_transform);
-                let target_triangles = volume.mesh.triangles().to_vec();
-                for painting in saved {
-                    let remap = |source: &FacetsAnnotation,
-                                 target: &mut FacetsAnnotation|
-                     -> Result<(), SliceError> {
-                        if source.codes.is_empty() {
-                            return Ok(());
-                        }
-                        let result = remap_painting_onto(
-                            source,
-                            &painting.vertices,
-                            &painting.triangles,
-                            &target_vertices,
-                            &target_triangles,
-                            Some(target),
-                        )?;
-                        if !result.codes.is_empty() {
-                            target.set(result);
-                        }
-                        Ok(())
-                    };
-                    remap(&painting.supported, &mut volume.mesh.supported_facets)?;
-                    remap(&painting.seam, &mut volume.mesh.seam_facets)?;
-                    remap(&painting.mmu, &mut volume.mesh.mmu_segmentation_facets)?;
-                    remap(&painting.fuzzy, &mut volume.mesh.fuzzy_skin_facets)?;
-                }
+            for volume in object
+                .volumes
+                .iter_mut()
+                .filter(|volume| is_paint_target(volume))
+            {
+                restore_volume_paintings(volume, saved)?;
             }
         }
         Ok(())

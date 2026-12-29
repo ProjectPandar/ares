@@ -18,16 +18,15 @@ impl Project {
         }
         self.delete_object(object);
         self.objects.extend(replacements);
-        if let Some(identity) = identity
-            && identity.id != 0
-        {
-            for object in &mut self.objects {
-                if let Some(existing) = object.cut_identity
-                    && existing.id == identity.id
-                    && existing != identity
-                {
-                    object.cut_identity = Some(identity);
-                }
+        let Some(identity) = identity.filter(|identity| identity.id != 0) else {
+            return;
+        };
+        for object in &mut self.objects {
+            let synchronize = object
+                .cut_identity
+                .is_some_and(|existing| existing.id == identity.id && existing != identity);
+            if synchronize {
+                object.cut_identity = Some(identity);
             }
         }
     }
