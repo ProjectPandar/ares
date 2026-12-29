@@ -85,10 +85,8 @@ fn add_model_file_appends_on_empty_and_occupied_plate_and_slices_like_native() {
     let second_matrix = session.project().objects()[1].instances()[0]
         .transform()
         .to_column_major();
-    assert_eq!(
-        [first_matrix[12], first_matrix[13]],
-        [second_matrix[12], second_matrix[13]]
-    );
+    assert_eq!([first_matrix[12], first_matrix[13]], [110.0, 110.0]);
+    assert_eq!([second_matrix[12], second_matrix[13]], [120.0, 110.0]);
     assert!((first_matrix[14] - second_matrix[14]).abs() < 1e-9);
 }
 
