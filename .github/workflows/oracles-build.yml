@@ -66,7 +66,7 @@ jobs:
         run: |
           set -euo pipefail
           args=()
-for variant in merged-oracle seed-replay plate-custom-gcodes preheat-move-durations segment-colors preset-select three-mf-import triangle-paint cut-groove split split-seeded center center-seeded drop drop-seeded center-multi center-multi-seeded align-front align-front-seeded align-back align-back-seeded align-left-right align-left-right-seeded align-center align-center-seeded distribute distribute-seeded align-z align-z-seeded extruder-clip extruder-clip-seeded align-cross-plate align-cross-plate-seeded align-centerz-distributez align-centerz-distributez-seeded align-to-plate align-to-plate-seeded printable-auto-drop printable-auto-drop-seeded clone-selection clone-selection-seeded brim-ears gcode-thumbnails config-rules export-stl export-stl-seeded export-3mf export-3mf-seeded gcode-thumbnails; do
+          for variant in merged-oracle seed-replay plate-custom-gcodes preheat-move-durations segment-colors preset-select three-mf-import triangle-paint cut-groove split split-seeded center center-seeded drop drop-seeded center-multi center-multi-seeded align-front align-front-seeded align-back align-back-seeded align-left-right align-left-right-seeded align-center align-center-seeded distribute distribute-seeded align-z align-z-seeded extruder-clip extruder-clip-seeded align-cross-plate align-cross-plate-seeded align-centerz-distributez align-centerz-distributez-seeded align-to-plate align-to-plate-seeded printable-auto-drop printable-auto-drop-seeded clone-selection clone-selection-seeded brim-ears gcode-thumbnails config-rules export-stl export-stl-seeded export-3mf export-3mf-seeded; do
             key="$(bash scripts/ci/oracle-variant-key.sh "$variant")"
             args+=(--arg "$variant" "$key")
           done
@@ -158,7 +158,7 @@ for variant in merged-oracle seed-replay plate-custom-gcodes preheat-move-durati
           printf '%s\n' "$out" > "$export_dir/store-path.txt"
           # Split runtime closure into upstream cache.nixos.org paths vs custom oracle paths.
           nix path-info -r "$out" > "$export_dir/all-paths.txt"
-          custom_paths='orca-|opencascade-occt-8\.0\.1|libslvs-orca|wxinspector-orca|three-mf-import|triangle-paint|libslvs-cut-plane|python-cut-plane|split-actions|center-actions|drop-actions|center-multi-actions|align-front-actions|align-back-actions|align-left-right-actions|align-center-actions|distribute-actions|align-z-actions|extruder-clip-actions|align-cross-plate-actions|align-centerz-distributez-actions|align-to-plate-actions|printable-auto-drop-actions|clone-selection-actions|brim-ears-probe|gcode-thumbnail-observer|config-rules-actions|export-stl-actions|libslvs-export-stl-actions|export-3mf-actions|libslvs-export-3mf-actions|gcode-thumbnail-observer'
+          custom_paths='orca-|opencascade-occt-8\.0\.1|libslvs-orca|wxinspector-orca|three-mf-import|triangle-paint|libslvs-cut-plane|python-cut-plane|split-actions|center-actions|drop-actions|center-multi-actions|align-front-actions|align-back-actions|align-left-right-actions|align-center-actions|distribute-actions|align-z-actions|extruder-clip-actions|align-cross-plate-actions|align-centerz-distributez-actions|align-to-plate-actions|printable-auto-drop-actions|clone-selection-actions|brim-ears-probe|gcode-thumbnail-observer|config-rules-actions|export-stl-actions|libslvs-export-stl-actions|export-3mf-actions|libslvs-export-3mf-actions'
           grep -E "$custom_paths" "$export_dir/all-paths.txt" > "$export_dir/custom-paths.txt"
           grep -vE "$custom_paths" "$export_dir/all-paths.txt" > "$export_dir/upstream-paths.txt"
           xargs -a "$export_dir/custom-paths.txt" nix-store --export | zstd -3 -T0 -o "$export_dir/custom.nar.zst"
@@ -406,6 +406,8 @@ for variant in merged-oracle seed-replay plate-custom-gcodes preheat-move-durati
           path: ${{ runner.temp }}/imports/brim-ears
           key: ${{ fromJSON(needs.plan.outputs.variant_keys)['brim-ears'] }}
           fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
           path: ${{ runner.temp }}/imports/export-stl
           key: ${{ fromJSON(needs.plan.outputs.variant_keys)['export-stl'] }}
           fail-on-cache-miss: true
@@ -440,7 +442,7 @@ for variant in merged-oracle seed-replay plate-custom-gcodes preheat-move-durati
           # 1. Realise upstream cache.nixos.org runtime deps first so nix-store --import validates references.
           sort -u "$RUNNER_TEMP"/imports/*/upstream-paths.txt | xargs -r nix-store --realise >/dev/null
           # 2. Import the custom oracle derivations and their custom dependencies.
-for v in merged-oracle seed-replay plate-custom-gcodes preheat-move-durations segment-colors preset-select three-mf-import triangle-paint cut-groove split split-seeded center center-seeded drop drop-seeded center-multi center-multi-seeded align-front align-front-seeded align-back align-back-seeded align-left-right align-left-right-seeded align-center align-center-seeded distribute distribute-seeded align-z align-z-seeded extruder-clip extruder-clip-seeded align-cross-plate align-cross-plate-seeded align-centerz-distributez align-centerz-distributez-seeded align-to-plate align-to-plate-seeded printable-auto-drop printable-auto-drop-seeded clone-selection clone-selection-seeded brim-ears gcode-thumbnails config-rules export-stl export-stl-seeded export-3mf export-3mf-seeded gcode-thumbnails; do
+          for v in merged-oracle seed-replay plate-custom-gcodes preheat-move-durations segment-colors preset-select three-mf-import triangle-paint cut-groove split split-seeded center center-seeded drop drop-seeded center-multi center-multi-seeded align-front align-front-seeded align-back align-back-seeded align-left-right align-left-right-seeded align-center align-center-seeded distribute distribute-seeded align-z align-z-seeded extruder-clip extruder-clip-seeded align-cross-plate align-cross-plate-seeded align-centerz-distributez align-centerz-distributez-seeded align-to-plate align-to-plate-seeded printable-auto-drop printable-auto-drop-seeded clone-selection clone-selection-seeded brim-ears gcode-thumbnails config-rules export-stl export-stl-seeded export-3mf export-3mf-seeded; do
             zstd -d -c "$RUNNER_TEMP/imports/$v/custom.nar.zst" | nix-store --import >/dev/null
           done
           export ORACLE_SUBSTITUTE_ONLY=1
