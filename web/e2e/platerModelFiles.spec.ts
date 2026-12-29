@@ -15,9 +15,6 @@ const artifacts = fileURLToPath(new URL("../../target/web-e2e/plater-model-files
 const FIXTURE = "tests/parity/mm-flush-into-infill-labels/project.3mf";
 const objectList = (page: Page) => page.getByTestId("object-list");
 const viewport = (page: Page) => shownTab(page).locator(".viewport");
-const addButton = (page: Page) =>
-  page.getByRole("toolbar", { name: "Main toolbar" }).getByRole("button", { name: "Add", exact: true });
-
 function prepareSaved(path: string) {
   const entries = unzipSync(readFileSync(path));
   const config = JSON.parse(strFromU8(entries["Metadata/project_settings.config"])) as Record<string, unknown>;
@@ -96,14 +93,18 @@ test("Add Models appends a model file and Load adds a part file, with save/reope
   expect(added?.instances[0].matrix[13]).toBeCloseTo(128, 6);
   expect(added?.instances[0].matrix[14]).toBeCloseTo(5, 6);
 
-  // Toolbar Add > Add Models appends another copy.
-  await addButton(page).click();
+  // Plate menu Add Models appends another copy and selects the clicked plate.
   const [secondPicker] = await Promise.all([
     page.waitForEvent("filechooser"),
-    page
-      .getByRole("menu", { name: "Add", exact: true })
-      .getByRole("menuitem", { name: "Add Models", exact: true })
-      .click(),
+    objectList(page)
+      .getByRole("treeitem", { name: /^Plate 1\b/ })
+      .click({ button: "right" })
+      .then(() =>
+        page
+          .getByRole("menu", { name: "Plate menu", exact: true })
+          .getByRole("menuitem", { name: "Add Models", exact: true })
+          .click(),
+      ),
   ]);
   await secondPicker.setFiles(`${repositoryRoot}tests/parity/cube08.stl`);
   const unitDialog = page.getByRole("dialog", { name: "Object too small", exact: true });
