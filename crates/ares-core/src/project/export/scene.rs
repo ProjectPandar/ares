@@ -146,7 +146,7 @@ pub(crate) fn write(
             })
         })
         .collect::<Result<Vec<_>, SliceError>>()?;
-    let scene = SceneLayout::new(project, plates, raw, generic);
+    let scene = SceneLayout::new(project, plates, raw, generic || plates.is_some());
     let settings = project_settings::write_secure(raw)?;
     let previews = pictures
         .map(|pictures| PlateImages::from_pictures(pictures, None))

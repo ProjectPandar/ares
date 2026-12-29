@@ -44,7 +44,7 @@ interface Entry {
 }
 
 function collectSources(options: PlatePictureSource): VolumeSource[] {
-  const { models, scene, painted, kind } = options;
+  const { models, scene, painted } = options;
   if (!scene) return [];
   models.updateMatrixWorld(true);
   const sources: VolumeSource[] = [];
@@ -66,7 +66,7 @@ function collectSources(options: PlatePictureSource): VolumeSource[] {
         box: base.boundingBox!.clone().applyMatrix4(matrix),
         objectId,
         instanceId: instance.id[1],
-        identifyId: kind === "generic" ? instance.runtimeIdentifyId : instance.identifyId,
+        identifyId: instance.runtimeIdentifyId,
         filament: Number(child.userData.filament ?? 1) || 1,
         base,
         painted: painted.geometry(child),
@@ -89,7 +89,7 @@ function plateBounds(shape: BedShape, origin: readonly [number, number]) {
 }
 
 function cloneForCapture(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
-  const copy = geometry.clone();
+  const copy = geometry.index ? geometry.toNonIndexed() : geometry.clone();
   copy.computeVertexNormals();
   return copy;
 }
@@ -207,7 +207,7 @@ function setShading(entries: Entry[], palette: number[], banLight: boolean) {
       });
     } else {
       const index = Math.max(0, Math.min(source.filament - 1, Math.max(0, count - 1)));
-      const color = adjusted([...filamentColor(palette, index), 0.7]);
+      const color = adjusted([...filamentColor(palette, index), 1]);
       const extruderIndex = Math.max(0, source.filament - 1);
       const alpha = banLight ? Math.max(0, 255 - extruderIndex) / 255 : color[3];
       setColor(entry.materials[0], [color[0], color[1], color[2]], alpha);
