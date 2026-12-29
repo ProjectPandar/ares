@@ -6,9 +6,7 @@ use std::{fs, path::PathBuf, process::Command};
 use ares_core::{ConfigOverrides, PlaterSession};
 use serde_json::Value;
 
-#[path = "../../../../crates/ares-core/tests/split_painting_support.rs"]
-mod support;
-use support::{PaintMap, cut_records, paint_maps, part_parametric};
+use super::split_support::{PaintMap, cut_records, paint_maps, part_parametric};
 
 const TWO_PARTS: &[u8] =
     include_bytes!("../../../../tests/parity/split-painting/two-parts-painted.3mf");

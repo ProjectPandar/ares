@@ -153,5 +153,9 @@ fn split_objects_rewrites_assemble_items_like_native() {
         .split_to_objects_with_painting(0, false, true)
         .unwrap();
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-    assert_assemblies_match(&assemble_groups(&saved), &assemble_groups(ASSEMBLY_NATIVE));
+    assert_assemblies_match(
+        &assemble_groups(&saved),
+        &assemble_groups(ASSEMBLY_NATIVE),
+        "split objects",
+    );
 }

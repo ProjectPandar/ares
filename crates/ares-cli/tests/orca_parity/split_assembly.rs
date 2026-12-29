@@ -4,9 +4,7 @@ use std::{fs, path::PathBuf, process::Command};
 
 use ares_core::{ConfigOverrides, PlaterSession};
 
-#[path = "../../../../crates/ares-core/tests/split_painting_support.rs"]
-mod support;
-use support::{assemble_groups, assert_assemblies_match};
+use super::split_support::{assemble_groups, assert_assemblies_match};
 
 const ASSEMBLY: &[u8] =
     include_bytes!("../../../../tests/parity/split-painting/assembly-two-shells.3mf");

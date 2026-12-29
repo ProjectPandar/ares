@@ -53,23 +53,34 @@ pub(crate) fn assemble_groups(archive: &[u8]) -> Vec<AssembleGroup> {
     groups
 }
 
-pub(crate) fn assert_assemblies_match(actual: &[AssembleGroup], expected: &[AssembleGroup]) {
-    assert_eq!(actual.len(), expected.len(), "assemble object groups");
+pub(crate) fn assert_assemblies_match(
+    actual: &[AssembleGroup],
+    expected: &[AssembleGroup],
+    label: &str,
+) {
+    assert_eq!(
+        actual.len(),
+        expected.len(),
+        "{label} assemble object groups"
+    );
     for (index, (actual, expected)) in actual.iter().zip(expected).enumerate() {
-        assert_eq!(actual.len(), expected.len(), "group {index} items");
+        assert_eq!(actual.len(), expected.len(), "{label} group {index} items");
         for (item, (actual, expected)) in actual.iter().zip(expected).enumerate() {
-            assert_eq!(actual.0, expected.0, "group {index} item {item} instance");
+            assert_eq!(
+                actual.0, expected.0,
+                "{label} group {index} item {item} instance"
+            );
             assert_eq!(actual.1.len(), expected.1.len());
             for (axis, (actual, expected)) in actual.1.iter().zip(&expected.1).enumerate() {
                 assert!(
                     (actual - expected).abs() <= 1e-9,
-                    "group {index} item {item} transform[{axis}]: {actual} != {expected}"
+                    "{label} group {index} item {item} transform[{axis}]: {actual} != {expected}"
                 );
             }
             for (axis, (actual, expected)) in actual.2.iter().zip(&expected.2).enumerate() {
                 assert!(
                     (actual - expected).abs() <= 1e-9,
-                    "group {index} item {item} offset[{axis}]: {actual} != {expected}"
+                    "{label} group {index} item {item} offset[{axis}]: {actual} != {expected}"
                 );
             }
         }
