@@ -26,7 +26,16 @@ export type * from "./configDef.js";
 export type * from "./filamentSlots.js";
 export type * from "./layerTicks.js";
 export type * from "./types.js";
-export type { CutPlaneState } from "./cutPlaneProtocol.js";
+export type {
+  CutConnector,
+  CutConnectorShape,
+  CutConnectorStyle,
+  CutConnectorType,
+  CutPlaneCutLine,
+  CutPlaneDragMove,
+  CutPlaneDragRotate,
+  CutPlaneState,
+} from "./cutPlaneProtocol.js";
 
 /** A centered Dovetail groove. Dimensions and clearances are in millimetres. */
 export type CutGroove = {

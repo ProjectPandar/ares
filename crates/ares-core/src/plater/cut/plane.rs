@@ -17,6 +17,8 @@ pub struct CutFrame {
 #[derive(Clone, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CutPlaneState {
+    pub object: usize,
+    pub instance: usize,
     pub center: [f64; 3],
     pub rotation: [f64; 9],
     pub rotation_degrees: [f64; 3],
@@ -25,15 +27,23 @@ pub struct CutPlaneState {
     pub bounds_max: [f64; 3],
     pub radius: f64,
     pub plane_radius: f64,
+    pub connection_length: f64,
+    pub grabber_radius: f64,
+    pub snap_coarse_in: f64,
+    pub snap_coarse_out: f64,
+    pub snap_fine_in: f64,
+    pub snap_fine_out: f64,
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct CutPlaneEdit {
-    center: [f64; 3],
-    rotation: Transform3d,
-    initial_center: [f64; 3],
-    bounds_min: [f64; 3],
-    bounds_max: [f64; 3],
+    pub(super) object: usize,
+    pub(super) instance: usize,
+    pub(super) center: [f64; 3],
+    pub(super) rotation: Transform3d,
+    pub(super) initial_center: [f64; 3],
+    pub(super) bounds_min: [f64; 3],
+    pub(super) bounds_max: [f64; 3],
     radius: f64,
 }
 
@@ -45,9 +55,14 @@ fn column_major(transform: Transform3d) -> [f64; 9] {
 }
 
 impl CutPlaneEdit {
-    fn state(&self) -> CutPlaneState {
+    pub(super) fn state(&self) -> CutPlaneState {
         let radians = transformation::rotation(self.rotation);
+        let connection_length = 0.5 * self.radius;
+        let grabber_radius = connection_length * 0.85;
+        let snap_coarse_in = grabber_radius / 3.0;
         CutPlaneState {
+            object: self.object,
+            instance: self.instance,
             center: self.center,
             rotation: column_major(self.rotation),
             rotation_degrees: radians.map(f64::to_degrees),
@@ -56,12 +71,26 @@ impl CutPlaneEdit {
             bounds_max: self.bounds_max,
             radius: self.radius,
             plane_radius: 1.5 * self.radius,
+            connection_length,
+            grabber_radius,
+            snap_coarse_in,
+            snap_coarse_out: snap_coarse_in * 2.0,
+            snap_fine_in: connection_length * 0.85,
+            snap_fine_out: connection_length * 1.15,
         }
     }
 
-    fn transformed_box(&self, center: [f64; 3]) -> Result<([f64; 3], [f64; 3]), SliceError> {
-        let inverse = self
-            .rotation
+    pub(super) fn normal(&self) -> [f64; 3] {
+        let m = self.rotation.as_matrix();
+        [m[0][2], m[1][2], m[2][2]]
+    }
+
+    pub(super) fn transformed_box(
+        &self,
+        center: [f64; 3],
+        rotation: Transform3d,
+    ) -> Result<([f64; 3], [f64; 3]), SliceError> {
+        let inverse = rotation
             .try_inverse_affine()
             .ok_or_else(|| SliceError::InvalidInput("cut plane rotation is singular".into()))?;
         let mut minimum = [f64::INFINITY; 3];
@@ -93,13 +122,13 @@ impl CutPlaneEdit {
         Ok((minimum, maximum))
     }
 
-    fn set_center(&mut self, center: [f64; 3]) -> Result<(), SliceError> {
+    pub(super) fn set_center(&mut self, center: [f64; 3]) -> Result<(), SliceError> {
         if !center.iter().all(|value| value.is_finite()) {
             return Err(SliceError::InvalidInput(
                 "cut plane center must be finite".into(),
             ));
         }
-        let (minimum, maximum) = self.transformed_box(center)?;
+        let (minimum, maximum) = self.transformed_box(center, self.rotation)?;
         let intersects = maximum[2] > -0.5 && minimum[2] < 0.5;
         let distance = |point: [f64; 3]| {
             (self.initial_center[0] - point[0]).powi(2)
@@ -178,6 +207,8 @@ impl PlaterSession {
         let size: [f64; 3] = std::array::from_fn(|axis| maximum[axis] - minimum[axis]);
         let radius = 0.5 * (size[0] * size[0] + size[1] * size[1] + size[2] * size[2]).sqrt();
         let edit = CutPlaneEdit {
+            object,
+            instance,
             center,
             rotation: Transform3d::IDENTITY,
             initial_center: center,
@@ -187,6 +218,7 @@ impl PlaterSession {
         };
         let state = edit.state();
         self.cut_plane = Some(edit);
+        self.sync_connectors_to_plane();
         Ok(state)
     }
 
@@ -200,7 +232,9 @@ impl PlaterSession {
             .as_mut()
             .ok_or_else(|| SliceError::InvalidInput("cut plane is not open".into()))?;
         edit.set_center(center)?;
-        Ok(edit.state())
+        let state = edit.state();
+        self.sync_connectors_to_plane();
+        Ok(state)
     }
 
     pub fn cut_plane_set_rotation(
@@ -213,7 +247,9 @@ impl PlaterSession {
             .as_mut()
             .ok_or_else(|| SliceError::InvalidInput("cut plane is not open".into()))?;
         edit.rotation = rotation;
-        Ok(edit.state())
+        let state = edit.state();
+        self.sync_connectors_to_plane();
+        Ok(state)
     }
 
     pub fn cut_plane_reset(&mut self) -> Result<CutPlaneState, SliceError> {
@@ -223,7 +259,9 @@ impl PlaterSession {
             .ok_or_else(|| SliceError::InvalidInput("cut plane is not open".into()))?;
         edit.center = edit.initial_center;
         edit.rotation = Transform3d::IDENTITY;
-        Ok(edit.state())
+        let state = edit.state();
+        self.sync_connectors_to_plane();
+        Ok(state)
     }
 
     pub fn cut_plane_close(&mut self) {

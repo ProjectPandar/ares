@@ -90,9 +90,10 @@ export function ViewportView({
   const layerHeightControls = useState({ quality: 0.5, radius: 5, keepMin: false });
   const [viewport, setViewport] = useState<Viewport | null>(null);
   const cutPlane = useCutPlane(({ state }) => state);
+  const cutConnectors = useCutPlane(({ connectors }) => connectors);
   useEffect(() => {
-    viewport?.cutPlane.set(cutPlane);
-  }, [viewport, cutPlane]);
+    viewport?.cutPlane.set(cutPlane, cutConnectors);
+  }, [viewport, cutPlane, cutConnectors]);
   const [active, setActive] = useState<ViewPreset | null>("plate");
   // The open gizmo (GLGizmosManager::m_current), none at first.
   const [gizmo, setGizmo] = useState<GizmoMode | null>(null);

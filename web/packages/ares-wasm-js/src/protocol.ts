@@ -29,7 +29,18 @@ type Vec3 = [number, number, number];
 
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
-export type { CutPlaneRequest, CutPlaneResponse, CutPlaneState } from "./cutPlaneProtocol.js";
+export type {
+  CutConnector,
+  CutConnectorShape,
+  CutConnectorStyle,
+  CutConnectorType,
+  CutPlaneCutLine,
+  CutPlaneDragMove,
+  CutPlaneDragRotate,
+  CutPlaneRequest,
+  CutPlaneResponse,
+  CutPlaneState,
+} from "./cutPlaneProtocol.js";
 export type { PlaterAlignEdit } from "./alignProtocol.js";
 export type { DropEdit } from "./dropProtocol.js";
 

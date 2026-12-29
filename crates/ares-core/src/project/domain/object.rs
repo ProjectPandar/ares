@@ -48,6 +48,8 @@ pub struct ProjectObject {
     pub(super) instances: Vec<ProjectInstance>,
     pub(super) import_instances: Vec<ProjectInstance>,
     pub(in crate::project) brim_points: Vec<crate::project::brim_ear_points::BrimPoint>,
+    /// `ModelObject::cut_connectors`: connectors edited before the cut (`Model.hpp:430`).
+    pub(in crate::project) cut_connectors: Vec<crate::project::CutConnector>,
     /// The ModelConfig keys the plater set (`Some`) or erased (`None`) since the load.
     pub(crate) config_edits: std::collections::BTreeMap<String, Option<String>>,
     /// Set on the copies of the other-vendor instance split
@@ -87,6 +89,7 @@ impl ProjectObject {
             import_instances: instances.clone(),
             instances,
             brim_points: Vec::new(),
+            cut_connectors: Vec::new(),
             config_edits: Default::default(),
             split_allocation: None,
         }
@@ -102,6 +105,14 @@ impl ProjectObject {
         clone.instances.clear();
         clone.import_instances.clear();
         clone
+    }
+
+    pub fn cut_connectors(&self) -> &[crate::project::CutConnector] {
+        &self.cut_connectors
+    }
+
+    pub(crate) fn cut_connectors_mut(&mut self) -> &mut Vec<crate::project::CutConnector> {
+        &mut self.cut_connectors
     }
 
     pub fn id(&self) -> u32 {

@@ -4,16 +4,19 @@ use super::PlaterSession;
 use crate::SliceError;
 use crate::project::CutIdentityUpdate;
 
+mod connectors;
 mod dowel;
 mod groove;
 mod one_sided;
 mod plane;
+mod plane_tools;
 pub use dowel::{CutDowel, CutDowelShape};
 pub use groove::CutGroove;
 pub use one_sided::CutConnectorEntry as CutOneSidedConnector;
 pub use one_sided::{CutConnectorEntry, CutPlug, CutPlugShape, CutPlugStyle, CutSnap};
 pub use plane::{CutFrame, CutPlacement, CutPlacementChoice, CutPlaneState};
 pub(crate) use plane::{CutPlane, CutPlaneEdit};
+pub use plane_tools::{CutPlaneCutLine, CutPlaneDragMove, CutPlaneDragRotate};
 
 #[derive(Clone, Copy, Debug)]
 pub enum CutOrientedConnector {
