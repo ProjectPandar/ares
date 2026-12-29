@@ -23,6 +23,17 @@ describe("Statistics of All Plates item state", () => {
     ).toBe(false);
   });
 
+  test("one filled plate has no item, selection or table even with a stale selected flag", () => {
+    const single = allPlatesState({
+      plates: [{ instances: [1] }, { instances: [] }],
+      plateSlices: { 0: done() },
+      plateErrors: {},
+      selected: true,
+      slicing: false,
+    });
+    expect(single).toMatchObject({ showItem: false, selected: false, showTable: false });
+  });
+
   test("table shows only when selected, every non-empty plate is sliced and every result has moves", () => {
     const partial = allPlatesState({
       plates,

@@ -18,7 +18,9 @@ test("range legends show their title and the Speed view lists Travel under Optio
   const legend = page.getByTestId("legend");
   const viewType = page.getByTestId("view-type");
   await viewType.selectOption({ label: "Speed" });
-  await expect(legend.locator(".legend-title")).toHaveText("Speed (mm/s)");
+  const title = legend.locator(".legend-title");
+  await expect(title).toHaveText("Speed (mm/s)");
+  await expect(title).toHaveCSS("border-bottom-style", "solid");
   await expect(legend.locator(".legend-options-header")).toHaveText("Options");
   await expect(legend.locator(".legend-options [data-option=Travels] .legend-label")).toHaveText("Travel");
   await viewType.selectOption({ label: "Layer Height" });
