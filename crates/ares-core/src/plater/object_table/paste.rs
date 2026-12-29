@@ -14,6 +14,16 @@ pub struct ObjectTablePasteCell {
     pub value: serde_json::Value,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct ObjectTablePasteInput<'a> {
+    pub rows: &'a [ObjectTableRowRef],
+    pub column: ObjectTableColumn,
+    pub text: &'a str,
+    pub source_rows: usize,
+    pub source_cols: usize,
+    pub source_column: Option<ObjectTableColumn>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ObjectTablePastePlan {
@@ -23,17 +33,20 @@ pub struct ObjectTablePastePlan {
 
 pub(super) fn plan(
     session: &PlaterSession,
-    rows: &[ObjectTableRowRef],
-    column: ObjectTableColumn,
-    text: &str,
-    source_rows: usize,
-    source_cols: usize,
-    source_column: Option<ObjectTableColumn>,
+    input: &ObjectTablePasteInput<'_>,
 ) -> Result<ObjectTablePastePlan, SliceError> {
+    let ObjectTablePasteInput {
+        rows,
+        column,
+        text,
+        source_rows,
+        source_cols,
+        source_column,
+    } = *input;
     if text.is_empty() {
         return Ok(ObjectTablePastePlan::default());
     }
-    if source_rows != 1 || source_cols != 1 {
+    if source_rows.max(1) != 1 || source_cols.max(1) != 1 {
         return Ok(ObjectTablePastePlan {
             warning: Some(PASTE_MULTI_CELL_WARNING.to_owned()),
             cells: Vec::new(),
@@ -161,22 +174,9 @@ pub(super) fn plan(
 
 pub(super) fn paste(
     session: &mut PlaterSession,
-    rows: &[ObjectTableRowRef],
-    column: ObjectTableColumn,
-    text: &str,
-    source_rows: usize,
-    source_cols: usize,
-    source_column: Option<ObjectTableColumn>,
+    input: &ObjectTablePasteInput<'_>,
 ) -> Result<ObjectTableOutcome, SliceError> {
-    let plan = plan(
-        session,
-        rows,
-        column,
-        text,
-        source_rows,
-        source_cols,
-        source_column,
-    )?;
+    let plan = plan(session, input)?;
     if let Some(warning) = plan.warning {
         return Ok(ObjectTableOutcome {
             changed: 0,
@@ -184,6 +184,7 @@ pub(super) fn paste(
         });
     }
     let mut changed = 0;
+    let column = input.column;
     for cell in plan.cells {
         if edit_cell(session, cell.row, column, Some(cell.value))? {
             changed += 1;

@@ -264,11 +264,10 @@ pub(super) fn apply_edits(
     let mut changed = 0;
     for edit in edits {
         if edit.key == "extruder" {
-            if let Some(value) = &edit.value {
-                if edit_filament(session, row, value)? {
-                    changed += 1;
-                }
-            }
+            let Some(value) = &edit.value else {
+                continue;
+            };
+            changed += usize::from(edit_filament(session, row, value)?);
             continue;
         }
         let token = match &edit.value {

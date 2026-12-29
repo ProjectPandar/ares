@@ -9,7 +9,7 @@
 use serde::Serialize;
 
 pub mod categories;
-pub use categories::{all_visible_options, object_table_key, part_table_key, visible_options};
+pub use categories::{object_table_key, part_table_key};
 
 pub const CATEGORY_ALL: &str = "All";
 

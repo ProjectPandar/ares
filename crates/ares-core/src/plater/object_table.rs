@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::options::object_table::{ObjectTableColumn, ObjectTableColumnType};
 use crate::{PlaterSession, SliceError};
 
-pub use paste::{ObjectTablePasteCell, ObjectTablePastePlan};
+pub use paste::{ObjectTablePasteCell, ObjectTablePasteInput, ObjectTablePastePlan};
 pub use snapshot::ObjectTableSnapshot;
 pub use values::{
     ObjectTableRowRef, ObjectTableRowType, ObjectTableSort, ObjectTableSortColumn, ObjectTableValue,
@@ -223,43 +223,17 @@ impl PlaterSession {
     /// The paste cells/warning before applying, used by the web rule pass.
     pub fn object_table_paste_plan(
         &self,
-        rows: &[ObjectTableRowRef],
-        column: ObjectTableColumn,
-        text: &str,
-        source_rows: usize,
-        source_cols: usize,
-        source_column: Option<ObjectTableColumn>,
+        input: &ObjectTablePasteInput<'_>,
     ) -> Result<ObjectTablePastePlan, SliceError> {
-        paste::plan(
-            self,
-            rows,
-            column,
-            text,
-            source_rows.max(1),
-            source_cols.max(1),
-            source_column,
-        )
+        paste::plan(self, input)
     }
 
     /// `ObjectGrid::paste_data`: one cell into one or more rows of the same column.
     pub fn object_table_paste(
         &mut self,
-        rows: &[ObjectTableRowRef],
-        column: ObjectTableColumn,
-        text: &str,
-        source_rows: usize,
-        source_cols: usize,
-        source_column: Option<ObjectTableColumn>,
+        input: &ObjectTablePasteInput<'_>,
     ) -> Result<ObjectTableOutcome, SliceError> {
-        paste::paste(
-            self,
-            rows,
-            column,
-            text,
-            source_rows,
-            source_cols,
-            source_column,
-        )
+        paste::paste(self, input)
     }
 
     /// Parses and applies one wasm table request; returns changed count and warnings.
@@ -316,14 +290,14 @@ impl PlaterSession {
             } => {
                 let column = parse_column(&column)?;
                 let source_column = source_column.as_deref().map(parse_column).transpose()?;
-                self.object_table_paste(
-                    &rows,
+                self.object_table_paste(&ObjectTablePasteInput {
+                    rows: &rows,
                     column,
-                    &text,
-                    source_rows.max(1),
-                    source_cols.max(1),
+                    text: &text,
+                    source_rows,
+                    source_cols,
                     source_column,
-                )
+                })
             }
         }
     }

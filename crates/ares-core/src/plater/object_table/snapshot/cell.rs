@@ -8,15 +8,26 @@ use super::super::values::{
 };
 use super::super::{ObjectTableCell, ObjectTableRow};
 
-pub(super) fn build_row(
-    project: &Project,
-    global: &BTreeMap<String, String>,
-    choices: &[String],
-    object_index: usize,
-    volume_index: Option<usize>,
-    plate: Option<u32>,
-    plate_text: &str,
-) -> Result<ObjectTableRow, SliceError> {
+pub(super) struct RowInput<'a> {
+    pub project: &'a Project,
+    pub global: &'a BTreeMap<String, String>,
+    pub choices: &'a [String],
+    pub object_index: usize,
+    pub volume_index: Option<usize>,
+    pub plate: Option<u32>,
+    pub plate_text: &'a str,
+}
+
+pub(super) fn build_row(input: RowInput<'_>) -> Result<ObjectTableRow, SliceError> {
+    let RowInput {
+        project,
+        global,
+        choices,
+        object_index,
+        volume_index,
+        plate,
+        plate_text,
+    } = input;
     let object = &project.objects()[object_index];
     let volume = volume_index.map(|index| &object.volumes()[index]);
     let is_part = volume.is_some();
@@ -27,7 +38,7 @@ pub(super) fn build_row(
     let object_filament = object.filament().filter(|&slot| slot != 0).unwrap_or(1);
     let mut cells = Vec::with_capacity(ObjectTableColumn::ALL.len());
     for &column in &ObjectTableColumn::ALL {
-        cells.push(build_cell(CellInput {
+        cells.push(build_cell(&CellInput {
             column,
             object,
             volume,
@@ -68,19 +79,17 @@ struct CellInput<'a> {
     plate_text: &'a str,
 }
 
-fn build_cell(input: CellInput<'_>) -> Result<ObjectTableCell, SliceError> {
-    let CellInput {
-        column,
-        object,
-        volume,
-        is_part,
-        global,
-        object_options,
-        volume_options,
-        choices,
-        object_filament,
-        plate_text,
-    } = input;
+fn build_cell(input: &CellInput<'_>) -> Result<ObjectTableCell, SliceError> {
+    let column = input.column;
+    let object = input.object;
+    let volume = input.volume;
+    let is_part = input.is_part;
+    let global = input.global;
+    let object_options = input.object_options;
+    let volume_options = input.volume_options;
+    let choices = input.choices;
+    let object_filament = input.object_filament;
+    let plate_text = input.plate_text;
     let empty = ObjectTableCell {
         text: String::new(),
         value: None,
@@ -95,15 +104,8 @@ fn build_cell(input: CellInput<'_>) -> Result<ObjectTableCell, SliceError> {
     }
     if column.icon() {
         let target = column.value_column();
-        let (_, value, _original, modified) = config_values(
-            target,
-            column.config_key().unwrap_or(""),
-            is_part,
-            global,
-            object_options,
-            volume_options,
-            choices,
-        )?;
+        let (_, value, _original, modified) =
+            config_values(input, target.config_key().unwrap_or(""))?;
         return Ok(ObjectTableCell {
             modified: value.is_some() && modified,
             editable: false,
@@ -187,15 +189,7 @@ fn build_cell(input: CellInput<'_>) -> Result<ObjectTableCell, SliceError> {
         }
         _ => {
             let key = column.config_key().expect("config column");
-            let (text, value, original, modified) = config_values(
-                column,
-                key,
-                is_part,
-                global,
-                object_options,
-                volume_options,
-                choices,
-            )?;
+            let (text, value, original, modified) = config_values(input, key)?;
             Ok(ObjectTableCell {
                 text,
                 value,
@@ -229,13 +223,8 @@ fn global_filament(global: &BTreeMap<String, String>) -> i32 {
 }
 
 fn config_values(
-    column: ObjectTableColumn,
+    input: &CellInput<'_>,
     key: &str,
-    is_part: bool,
-    global: &BTreeMap<String, String>,
-    object_options: &BTreeMap<String, String>,
-    volume_options: &BTreeMap<String, String>,
-    choices: &[String],
 ) -> Result<
     (
         String,
@@ -250,21 +239,21 @@ fn config_values(
             .map(|definition| definition.default_wire_value.to_owned())
             .unwrap_or_default()
     };
-    let global_token = global.get(key).cloned().unwrap_or_else(default);
-    let object_token = object_options.get(key).cloned();
-    let origin_token = if is_part {
+    let global_token = input.global.get(key).cloned().unwrap_or_else(default);
+    let object_token = input.object_options.get(key).cloned();
+    let origin_token = if input.is_part {
         object_token.clone().unwrap_or_else(|| global_token.clone())
     } else {
         global_token
     };
-    let target_token = if is_part {
-        volume_options.get(key).cloned()
+    let target_token = if input.is_part {
+        input.volume_options.get(key).cloned()
     } else {
         object_token
     };
     let effective_token = target_token.clone().unwrap_or_else(|| origin_token.clone());
-    let (text, value) = format_token(column, &effective_token, choices)?;
-    let (_, original) = format_token(column, &origin_token, choices)?;
+    let (text, value) = format_token(input.column, &effective_token, input.choices)?;
+    let (_, original) = format_token(input.column, &origin_token, input.choices)?;
     let modified = effective_token != origin_token;
     Ok((text, Some(value), Some(original), modified))
 }

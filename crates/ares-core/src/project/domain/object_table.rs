@@ -10,13 +10,15 @@ impl Project {
     /// Object overrides plus table-only keys the typed object/region configs do not own.
     pub(crate) fn table_object_options(&self, object: usize) -> BTreeMap<String, String> {
         let mut options = self.object_options(object);
-        if let Some(item) = self.objects.get(object) {
-            for (key, value) in &item.config_edits {
-                if let Some(value) = value
-                    && !object_accepts(key)
-                {
-                    options.insert(key.clone(), value.clone());
-                }
+        let Some(item) = self.objects.get(object) else {
+            return options;
+        };
+        for (key, value) in &item.config_edits {
+            let Some(value) = value else {
+                continue;
+            };
+            if !object_accepts(key) {
+                options.insert(key.clone(), value.clone());
             }
         }
         options

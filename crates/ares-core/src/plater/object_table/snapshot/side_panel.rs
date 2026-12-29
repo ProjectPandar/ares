@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
-use crate::options::object_table::{CATEGORY_ALL, all_visible_options, visible_options};
+use crate::options::object_table::CATEGORY_ALL;
+use crate::options::object_table::categories::{all_visible_options, visible_options};
 use crate::{PlaterSession, SliceError};
 
 use super::super::values::{ObjectTableRowRef, global_tokens};
@@ -71,11 +72,7 @@ pub(crate) fn side_panel(
         }
     } else {
         categories.push(ObjectTableSideCategory {
-            name: if category == CATEGORY_ALL {
-                category.to_owned()
-            } else {
-                category.to_owned()
-            },
+            name: category.to_owned(),
             options: fixed
                 .into_iter()
                 .map(|option| ObjectTableSideOption {

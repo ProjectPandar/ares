@@ -6,7 +6,7 @@ use crate::{PlaterSession, SliceError};
 mod cell;
 mod side_panel;
 
-use cell::build_row;
+use cell::{RowInput, build_row};
 
 use super::values::{
     ObjectTableSort, ObjectTableSortColumn, ObjectTableValue, filament_choices, global_tokens,
@@ -50,27 +50,27 @@ pub(super) fn snapshot(
             .position(|plate| plate.instances.contains(&(object_index, 0)))
             .map(|index| index as u32 + 1);
         let plate_text = plate.map_or_else(|| "Outside".to_owned(), |index| index.to_string());
-        let object_row = build_row(
+        let object_row = build_row(RowInput {
             project,
-            &global,
-            &choices,
+            global: &global,
+            choices: &choices,
             object_index,
-            None,
+            volume_index: None,
             plate,
-            &plate_text,
-        )?;
+            plate_text: &plate_text,
+        })?;
         let mut parts = Vec::new();
         if object.volumes().len() > 1 {
             for (volume_index, _volume) in object.volumes().iter().enumerate() {
-                parts.push(build_row(
+                parts.push(build_row(RowInput {
                     project,
-                    &global,
-                    &choices,
+                    global: &global,
+                    choices: &choices,
                     object_index,
-                    Some(volume_index),
+                    volume_index: Some(volume_index),
                     plate,
-                    &plate_text,
-                )?);
+                    plate_text: &plate_text,
+                })?);
             }
         }
         let name = object.name().to_owned();

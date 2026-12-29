@@ -1,4 +1,7 @@
-use ares_core::{ObjectTableColumn, ObjectTableRequest, ObjectTableRowRef, ObjectTableSort};
+use ares_core::{
+    ObjectTableColumn, ObjectTablePasteInput, ObjectTableRequest, ObjectTableRowRef,
+    ObjectTableSort,
+};
 use wasm_bindgen::prelude::*;
 
 use super::PlaterSession;
@@ -68,14 +71,14 @@ impl PlaterSession {
         };
         let plan = self
             .session
-            .object_table_paste_plan(
-                &rows,
+            .object_table_paste_plan(&ObjectTablePasteInput {
+                rows: &rows,
                 column,
-                &text,
-                source_rows.max(1),
-                source_cols.max(1),
+                text: &text,
+                source_rows,
+                source_cols,
                 source_column,
-            )
+            })
             .map_err(super::js_error)?;
         serde_json::to_string(&plan).map_err(super::js_error)
     }
