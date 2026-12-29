@@ -35,6 +35,19 @@ export const PANEL_KEYS = [
   "extruder_type",
   "extruder_variant_list",
   "default_nozzle_volume_type",
+  "gcode_flavor",
+  "belt_printer",
+  "belt_slice_rotation",
+  "belt_slice_rotation_angle",
+  "machine_max_junction_deviation",
+  "single_extruder_multi_material",
+  "wipe_tower_type",
+  "enable_belt_purge_tower",
+  "purge_in_prime_tower",
+  "support_wrapping_detection",
+  "printer_structure",
+  "min_layer_height",
+  "max_layer_height",
 ];
 
 export function printerPanel(

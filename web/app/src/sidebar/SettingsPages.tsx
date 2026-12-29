@@ -6,6 +6,7 @@ import { filamentOptionEditable, filamentOptionVisible, isFilamentSelectorKey } 
 import type { LayoutGroup, LayoutPage, LayoutRow } from "./layoutTypes";
 import { lineVisible, pageVisible } from "./modes";
 import { OptionControl, OptionField } from "./OptionField";
+import { ConfigRulesDialog, type FieldRulesState, type RuleKind, useFieldRules } from "./fieldRules";
 import { clearOptionJump, optionPage } from "../state/warningLinks";
 
 interface RowContext {
@@ -67,11 +68,13 @@ function Row({
   context,
   values,
   defs,
+  rules,
 }: {
   row: LayoutRow;
   context: RowContext;
   values: Record<string, unknown>;
   defs: ReadonlyMap<string, ConfigOptionDef>;
+  rules?: FieldRulesState["fields"];
 }) {
   const readOnly = !context.overrides;
   switch (row.kind) {
@@ -100,7 +103,8 @@ function Row({
           <span className="option-line-fields">
             {options.map(({ key, index, label }) => {
               const def = defs.get(key)!;
-              const text = label ?? def.label ?? "";
+              const rule = rules?.[key];
+              const text = rule?.label ?? label ?? def.label ?? "";
               return (
                 <span className="option-subfield" key={key}>
                   <span className="option-sublabel">{text}</span>
@@ -109,7 +113,8 @@ function Row({
                     {...bound(context, def, index)}
                     label={text}
                     readOnly={readOnly}
-                    disabled={optionLocked(def, values)}
+                    disabled={optionLocked(def, values) || rule?.enabled === false}
+                    ruleReason={rule?.enabled === false ? rule.reason : undefined}
                   />
                 </span>
               );
@@ -139,9 +144,10 @@ function Row({
         <OptionField
           def={def}
           {...bound(context, def, row.index)}
-          label={row.label ?? def.label ?? ""}
+          label={rules?.[row.key]?.label ?? row.label ?? def.label ?? ""}
           readOnly={readOnly || row.kind === "widget"}
-          disabled={optionLocked(def, values)}
+          disabled={optionLocked(def, values) || rules?.[row.key]?.enabled === false}
+          ruleReason={rules?.[row.key]?.enabled === false ? rules[row.key].reason : undefined}
           code={row.kind === "option" && row.code}
           full={row.kind === "option" && row.full}
         />
@@ -159,21 +165,25 @@ function Group({
   values,
   mode,
   focusKey,
+  rules,
 }: {
   group: LayoutGroup;
   context: RowContext;
   values: Record<string, unknown>;
   mode: ViewMode;
   focusKey?: string;
+  rules?: FieldRulesState["fields"];
 }) {
   const defs = useApp((state) => state.configDefs);
   // Lines hidden by the mode, dependency rules or missing config keys are skipped.
   const rows = group.rows.filter(
     (row) =>
       row.kind === "separator" ||
-      (((lineVisible(defs, row, mode) && rowKeys(row).every((key) => filamentOptionVisible(key, values))) ||
+      (((lineVisible(defs, row, mode) &&
+        rowKeys(row).every((key) => filamentOptionVisible(key, values)) &&
+        !rowKeys(row).some((key) => rules?.[key]?.visible === false)) ||
         (focusKey !== undefined && rowKeys(row).includes(focusKey))) &&
-        ((row.kind !== "separator" && row.custom) || rowKeys(row).some((key) => key in context.values))),
+        (row.custom || rowKeys(row).some((key) => key in context.values))),
   );
   if (!rows.some((row) => row.kind !== "separator")) return null;
   return (
@@ -186,7 +196,7 @@ function Group({
       </div>
       <div className="frame-content">
         {rows.map((row, index) => (
-          <Row key={index} row={row} context={context} values={values} defs={defs} />
+          <Row key={index} row={row} context={context} values={values} defs={defs} rules={rules} />
         ))}
       </div>
     </div>
@@ -201,6 +211,7 @@ export function SettingsPages({
   switcher,
   focusKey,
   focusToken,
+  ruleKind,
 }: {
   pages: LayoutPage[];
   context: RowContext | null;
@@ -211,6 +222,8 @@ export function SettingsPages({
   focusKey?: string;
   /** Warning-link click token: each jump acts once. */
   focusToken?: number;
+  /** Evaluate the core field rules for this settings kind. */
+  ruleKind?: RuleKind;
 }) {
   const defs = useApp((state) => state.configDefs);
   const mode = useApp((state) => state.mode);
@@ -227,6 +240,12 @@ export function SettingsPages({
           )
         : pages,
     [defs, pages, mode, focusKey],
+  );
+  const rules = useFieldRules(
+    ruleKind ?? "process",
+    ruleKind ? (context?.values ?? null) : null,
+    context?.overrides,
+    context?.variantSlot,
   );
   const current = shown.find((page) => page.title === title) ?? shown[0];
   const appliedTitle = useRef<number | undefined>(undefined);
@@ -279,8 +298,17 @@ export function SettingsPages({
       {context && switched(current) && switcher}
       {context &&
         current.groups.map((group, index) => (
-          <Group key={index} group={group} context={context} values={values} mode={mode} focusKey={focusKey} />
+          <Group
+            key={index}
+            group={group}
+            context={context}
+            values={values}
+            mode={mode}
+            focusKey={focusKey}
+            rules={rules.fields}
+          />
         ))}
+      {ruleKind && <ConfigRulesDialog dialog={rules.dialog} />}
     </>
   );
 }

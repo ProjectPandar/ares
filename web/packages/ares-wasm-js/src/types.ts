@@ -94,6 +94,8 @@ export interface SceneObject {
   mmPainted: boolean;
   /** `ModelObject::is_cut`: valid cut information is attached. */
   isCut?: boolean;
+  /** `ModelObject::layer_height_profile` has more than four values. */
+  hasVariableLayer?: boolean;
 }
 
 export interface ScenePlate {
