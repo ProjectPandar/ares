@@ -1,4 +1,4 @@
-//! Expat `initScan`/`processXmlDecl` encoding rules (Expat 2.6).
+//! Expat `initScan`/`processXmlDecl` encoding rules (Expat 2.10.0).
 
 use std::borrow::Cow;
 
@@ -100,8 +100,11 @@ fn parse_declaration(text: &str) -> Result<Option<Declaration>, String> {
         pos += 1;
         match name {
             "version" if !seen_version && !seen_encoding && !seen_standalone => {
-                if value.is_empty() {
-                    return Err("empty version".to_owned());
+                // Expat 2.10.0, `xmltok.c` `checkXmlDeclVersionNum`: `1.[0-9]+`.
+                if !value.strip_prefix("1.").is_some_and(|minor| {
+                    !minor.is_empty() && minor.bytes().all(|byte| byte.is_ascii_digit())
+                }) {
+                    return Err("invalid version".to_owned());
                 }
                 seen_version = true;
             }
