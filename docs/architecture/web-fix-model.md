@@ -94,3 +94,27 @@ for a later settings row. `web/e2e/fixModel.spec.ts` covers the damaged-model
 warning/tooltip, info notice, `(Repair)` click, result message, one undo row,
 object menu Fix Model, plate menu Fix All/Fix All Plates and multi-selection
 Fix Model; fixtures are saved by 2.5.5 under `tests/parity/fix-model/`.
+
+## Object info line and selection corrections
+
+`Plater::show_object_info` (`Plater.cpp:23757-23852`) formats every number with
+C++ ostream default precision (6 significant digits, `%g`); the shared
+`crates/ares-core/src/ostream.rs::ostream` moved from `motion/format.rs` is
+used for size and volume. Object `Triangles` (`facets_count`,
+`Model.cpp:2088`) and `Size` (`instance_convex_hull_bounding_box`,
+`Model.cpp:1816`) count **model parts only**; the object volume comes from
+`get_object_stl_stats` (`Model.cpp:2638`), summing in float with
+`instances[0]`. A selected part uses its own volume mesh stats and hull size
+with the selected instance. `<Error>`/`</Error>` are colour markers stripped by
+`NotificationManager::PopNotification::count_lines` (`NotificationManager.cpp:530-550`)
+before display, so the returned text has no markers. A whole object with
+several instances shows no line; more than one selected part/object shows
+`Number of currently selected parts: N` / `Number of currently selected objects: N`.
+Nothing selected shows no line; the load-time line is only for the load itself
+and Escape or a selection change clears it. The probe's `info` mode compiles
+the source-cut `show_object_info` body (`show_object_info_span.inc`) and
+compares its displayed text for the non-round volume, part+modifier,
+scaled/rotated instance, second instance, selected part, multi-selection and
+open-mesh cases. Mesh health caches the open-edge count in `MeshGeometry`
+(`OnceLock`). A repair with `modifiedObjects` empty leaves plate viewers and
+the sliced state untouched.
