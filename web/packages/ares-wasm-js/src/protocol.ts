@@ -28,6 +28,14 @@ export type { PlaterEdit } from "./protocolEdits.js";
 export type WorkerRequest =
   | { id: number; kind: "init"; wasmUrl: string; jsRunnerUrl?: string }
   | { id: number; kind: "printConfigDef" }
+  | {
+      id: number;
+      kind: "settingsSearch";
+      catalogJson: string;
+      query: string;
+      mode: string;
+      optionKind: string;
+    }
   | { id: number; kind: "resolveDefaultBedType"; hint: string; modelId: string }
   | { id: number; kind: "orcaSlicerVersion" }
   | { id: number; kind: "allPlatesStats"; plates: AllPlatesInput[] }
