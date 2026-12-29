@@ -190,7 +190,11 @@ fn to_local_point(gcode: Point, state: &EmitState, scale: CoordinateScale) -> Po
     )
 }
 
-fn planned_travel_z(state: &EmitState, destination_xy: (f64, f64), target_z: f64) -> (f64, f64) {
+pub(super) fn planned_travel_z(
+    state: &EmitState,
+    destination_xy: (f64, f64),
+    target_z: f64,
+) -> (f64, f64) {
     let writer_z = state.writer_z.unwrap_or(0.0);
     let to_lift = state.pending_lift.map_or(0.0, |lift| lift.amount);
     if to_lift.abs() > 1e-4 {
@@ -230,7 +234,9 @@ pub(in crate::project_slice::gcode_emit) fn route_travel(
         .iter()
         .map(|&point| to_gcode_point(point, state, scale))
         .collect();
-    let nominal_writer_z = state.writer_z.unwrap_or(0.0) - state.lifted_amount;
+    // A lifted nozzle travels at its lifted height, so the route is checked from there
+    // (`GCode.cpp:10491 (v2.5.5)`).
+    let live_writer_z = state.writer_z.unwrap_or(0.0);
     let (route_start_z, route_end_z) = if include_planned_lift {
         let destination_xy = point_to_gcode(
             *local.last().expect("checked at least two points"),
@@ -247,7 +253,7 @@ pub(in crate::project_slice::gcode_emit) fn route_travel(
         } else {
             None
         };
-        (start_z_override.unwrap_or(nominal_writer_z), target_z)
+        (start_z_override.unwrap_or(live_writer_z), target_z)
     };
     let rerouted =
         state

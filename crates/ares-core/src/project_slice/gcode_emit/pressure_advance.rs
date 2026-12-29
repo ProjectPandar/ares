@@ -124,7 +124,7 @@ pub(super) fn command(
                 Some(head) => format!(" EXTRUDER=extruder{head}"),
             };
             format!(
-                "SET_PRESSURE_ADVANCE ADVANCE={value}{extruder}; Override pressure advance value\n"
+                "SET_PRESSURE_ADVANCE ADVANCE={value}{extruder} ; Override pressure advance value\n"
             )
         }
         crate::GCodeFlavor::RepRapFirmware => {

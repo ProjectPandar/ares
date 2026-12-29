@@ -119,7 +119,9 @@ pub(super) fn decide(
                 wipe_then_replan(output, state, travel::retract_and_wipe_suppressed_tail)?;
             }
         } else if !hilbert_suppressed {
-            state.extruder.restart_extra = state.options.retract_restart_extra;
+            if travel::stores_restart_extra(state, travel::effective_retraction_length(state)) {
+                state.extruder.restart_extra = state.options.retract_restart_extra;
+            }
             if wipe_eligible {
                 wipe_then_replan(output, state, travel::wipe_only_retract)?;
             }

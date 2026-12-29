@@ -216,13 +216,13 @@ pub(in crate::project_slice::gcode_emit) fn toolchange(
     traversal: &PreparedPostClassicTraversal,
     filament: usize,
     custom: &str,
-) {
+) -> bool {
     let suppress = !state.extruder_selected && state.template_context.imex_mode().is_parallel();
     select(state, traversal, filament);
     let runtime = &traversal.resolved.views.runtime_gcode;
     let is_bbl = super::super::tags::Tags::of(traversal).is_bbl();
     if !state.extruders.multiple() && (runtime.filament_diameter.0.len() <= 1 || is_bbl) {
-        return;
+        return false;
     }
     let prefix = prefix(traversal);
     let comment = if state.options.gcode_comments {
@@ -231,6 +231,7 @@ pub(in crate::project_slice::gcode_emit) fn toolchange(
         ""
     };
     let supplied = suppress || custom_changes_tool(custom, prefix, filament);
+    let emitted = !supplied;
     if !supplied {
         let command = if is_bbl && !runtime.manual_filament_change.0 {
             format!("M1020 S{filament} H{}", state.current_nozzle_id)
@@ -253,6 +254,7 @@ pub(in crate::project_slice::gcode_emit) fn toolchange(
             output.extend_from_slice(format!("G92 E0{comment}\n").as_bytes());
         }
     }
+    emitted
 }
 
 /// `GCodeWriter::toolchange_prefix` (`GCodeWriter.cpp:793-800`), also the cooling buffer's

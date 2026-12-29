@@ -216,7 +216,7 @@ fn place_loop(
         // float promoted to double (`SeamPlacer.cpp:1581`).
         // `min_concave_beta_angle = 0.05f` (`SeamPlacer.cpp:2403`): hairpin
         // corners keep the convex projection branch instead of snapping.
-        let beta_angle = (angle * 0.5).cos();
+        let beta_angle = (angle * 0.5_f32).cos();
         if displacement_squared < depth && f64::from(angle) < -1e-4 && beta_angle > 0.05 {
             let previous = placement.previous.position;
             let next = placement.next.position;
@@ -262,6 +262,28 @@ fn staggered_seam(
     scale: CoordinateScale,
 ) -> (i64, i64) {
     depth = loop_.paths[point.path].width.max(depth);
+    // Whole laps end where they started; dropping them keeps the walk below one lap.
+    let points: Vec<(i64, i64)> = loop_
+        .paths
+        .iter()
+        .flat_map(|path| path.polyline.points.iter().map(|point| (point.x, point.y)))
+        .collect();
+    let norm = |left: (i64, i64), right: (i64, i64)| {
+        let dx = (left.0 - right.0) as f64;
+        let dy = (left.1 - right.1) as f64;
+        (dx * dx + dy * dy).sqrt()
+    };
+    let length = if points.len() > 1 {
+        let mut length = norm(*points.last().unwrap(), points[0]);
+        for pair in points.windows(2) {
+            length += norm(pair[1], pair[0]);
+        }
+        length * scale.factor()
+    } else {
+        0.0
+    };
+    let length = length as f32;
+    depth %= length;
     while depth > 0.0 {
         let mut next = next_loop_point(loop_, &point);
         let a = (scale.unscale(point.x) as f32, scale.unscale(point.y) as f32);

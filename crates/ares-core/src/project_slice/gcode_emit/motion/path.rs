@@ -9,7 +9,7 @@ pub(in crate::project_slice::gcode_emit) mod role_change;
 mod start_travel;
 pub(super) use start_travel::{TowerTravelComment, TowerTravelZ, tower_travel};
 mod travel_emit;
-pub(super) use travel_emit::{xy_with_comment, xyz_with_comment};
+pub(super) use travel_emit::{descend_after_xy, xy_with_comment, xyz_with_comment};
 mod variable;
 
 #[allow(unused_imports)]

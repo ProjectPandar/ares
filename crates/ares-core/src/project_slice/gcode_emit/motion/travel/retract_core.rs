@@ -5,14 +5,17 @@
 
 use super::super::extrusion;
 use super::super::state::EmitState;
+use super::stores_restart_extra;
 
 pub(in crate::project_slice::gcode_emit::motion) fn plain_retract(
     output: &mut Vec<u8>,
     state: &mut EmitState,
 ) {
-    // `Extruder::retract` assigns `m_restart_extra` on every call, even
-    // when no E moves (`Extruder.cpp:66,77`).
-    state.extruder.restart_extra = state.options.retract_restart_extra;
+    // `Extruder::retract` assigns `m_restart_extra` only when the
+    // retraction length is above EPSILON (`Extruder.cpp:105-116 (v2.5.5)`).
+    if stores_restart_extra(state, super::effective_retraction_length(state)) {
+        state.extruder.restart_extra = state.options.retract_restart_extra;
+    }
     if state.options.use_firmware_retraction {
         firmware_retract(output, state);
         return;

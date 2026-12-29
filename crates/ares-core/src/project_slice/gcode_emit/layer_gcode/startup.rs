@@ -33,15 +33,24 @@ pub(in crate::project_slice::gcode_emit) fn append_print_preamble(
         return Ok(());
     }
     // BBL's `init_extruder` already selected the initial extruder
-    // BEFORE its filament-start render (`GCode.cpp:3144-3148`), so
-    // `position` write-backs carry the extruder offset; the non-BBL
-    // extruder is selected inside `set_extruder` AFTER the render
-    // (`GCode.cpp:7736-7746`), so its write-back omits the offset.
+    // BEFORE its filament-start render (`GCode.cpp:3144-3148`); the
+    // non-BBL `set_extruder` now writes the tool command and selects
+    // the extruder before rendering too (`GCode.cpp:11029-11077 (v2.5.5)`).
     if is_bbl {
         super::super::motion::tool_selection::select(state, traversal, filament);
         state.current_hotend = state.initial_filaments.initial_hotend();
         state.current_nozzle_id = state.initial_filaments.initial_nozzle_id();
         state.bbl_init_pending = true;
+    } else {
+        let emitted = super::super::motion::tool_selection::toolchange(
+            output, state, traversal, filament, "",
+        );
+        super::super::motion::tool_selection::sync_active_extruder_config(state, traversal);
+        if emitted {
+            super::super::tool_transition::append_semm_temperature(
+                output, state, traversal, filament,
+            );
+        }
     }
     // BBL renders this explicitly before `;VT` (`GCode.cpp:3143-3154`);
     // compatible printers render it from the initial set_extruder call
@@ -166,7 +175,6 @@ pub(in crate::project_slice::gcode_emit) fn append_print_preamble(
     // write-backs (layer/before/after) apply the extruder offset.
     if !is_bbl {
         super::super::pressure_advance::append_selection(output, state, traversal, filament);
-        super::super::motion::tool_selection::toolchange(output, state, traversal, filament, "");
     }
     if is_bbl {
         let multiple_nozzles = super::super::tool_ordering::nozzle_count(traversal)

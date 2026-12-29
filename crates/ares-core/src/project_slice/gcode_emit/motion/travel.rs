@@ -41,6 +41,13 @@ pub(in crate::project_slice::gcode_emit) fn effective_retraction_length(state: &
     }
 }
 
+pub(in crate::project_slice::gcode_emit::motion) fn stores_restart_extra(
+    state: &EmitState,
+    length: f64,
+) -> bool {
+    state.options.use_firmware_retraction || length > EPSILON
+}
+
 /// The sequential by-object transition retract: `m_enable_cooling_markers
 /// = false` (`GCode.cpp:3308`) strips the `;_WIPE` marker from the wipe,
 /// and `GCode::retract()` (`GCode.cpp:4687,10890-10895`) delegates to
@@ -139,7 +146,9 @@ pub(in crate::project_slice::gcode_emit) fn retract_for_print_end(
     // Upstream `m_writer.retract()` runs regardless of the retracted flag
     // (`GCode.cpp:7672`), so `m_restart_extra` is (re)assigned even on a
     // no-op retract (`Extruder.cpp:77`).
-    state.extruder.restart_extra = state.options.retract_restart_extra;
+    if stores_restart_extra(state, effective_retraction_length(state)) {
+        state.extruder.restart_extra = state.options.retract_restart_extra;
+    }
     if retract_sequence_due(state) {
         retract_and_wipe_with(output, state, false);
         state.extruder.retracted = true;
@@ -157,7 +166,9 @@ pub(in crate::project_slice::gcode_emit) fn retract_for_print_end(
 /// marker — no later cooling pass runs to clean it (print-end retraction
 /// happens after the final layer flushes).
 pub(super) fn retract_for_timelapse(output: &mut Vec<u8>, state: &mut EmitState) {
-    state.extruder.restart_extra = state.options.retract_restart_extra;
+    if stores_restart_extra(state, effective_retraction_length(state)) {
+        state.extruder.restart_extra = state.options.retract_restart_extra;
+    }
     if retract_sequence_due(state) {
         retract_and_wipe(output, state);
         state.extruder.retracted = true;
@@ -178,7 +189,9 @@ pub(super) fn retract_for_timelapse(output: &mut Vec<u8>, state: &mut EmitState)
 /// both, only the eager lift is emitted. The lift itself always runs
 /// (`needs_lift && can_lift` → `eager_lift`, `GCode.cpp:7693-7696`).
 pub(super) fn retract_for_wrapping(output: &mut Vec<u8>, state: &mut EmitState) {
-    state.extruder.restart_extra = state.options.retract_restart_extra;
+    if stores_restart_extra(state, effective_retraction_length(state)) {
+        state.extruder.restart_extra = state.options.retract_restart_extra;
+    }
     if retract_sequence_due(state) {
         retract_and_wipe(output, state);
         state.extruder.retracted = true;
@@ -218,7 +231,10 @@ pub(in crate::project_slice::gcode_emit) fn flush_pending_retract_wipe(
     // Upstream `retract()` assigns `m_restart_extra` even when the extruder
     // is already retracted (`Extruder.cpp:77`), unless the trailing call is
     // suppressed.
-    if change_layer_retract && !suppressed_tail {
+    if change_layer_retract
+        && !suppressed_tail
+        && stores_restart_extra(state, effective_retraction_length(state))
+    {
         state.extruder.restart_extra = state.options.retract_restart_extra;
     }
     if change_layer_retract && retract_sequence_due(state) {
@@ -242,7 +258,11 @@ pub(in crate::project_slice::gcode_emit) fn flush_pending_retract_lift(
 ) {
     let suppressed_tail = state.on_first_layer && state.options.bottom_surface_pattern_hilbert;
     // Same `change_layer` gate as the wipe flush (`GCode.cpp:5693`).
-    if state.pending_layer_retract && will_move_z && !suppressed_tail {
+    if state.pending_layer_retract
+        && will_move_z
+        && !suppressed_tail
+        && stores_restart_extra(state, effective_retraction_length(state))
+    {
         state.extruder.restart_extra = state.options.retract_restart_extra;
     }
     if state.pending_layer_retract
@@ -273,7 +293,9 @@ fn flush_pending_retract_eager_with(output: &mut Vec<u8>, state: &mut EmitState,
     // restart-extra assignment happens even on a no-op
     // (`Extruder.cpp:77`); only a nozzle already at FULL retraction
     // skips the E move.
-    if force || state.pending_layer_retract {
+    if (force || state.pending_layer_retract)
+        && stores_restart_extra(state, effective_retraction_length(state))
+    {
         state.extruder.restart_extra = state.options.retract_restart_extra;
     }
     if force || state.pending_layer_retract {
