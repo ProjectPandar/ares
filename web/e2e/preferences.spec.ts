@@ -203,7 +203,7 @@ test("Load behavior Always Ask, Load All and Load Geometry Only control 3MF open
   await expect(status).toHaveText("Ready to slice", { timeout: 60_000 });
   await expect(page.getByTestId("object-count")).toHaveText("1");
   await expect(page.getByRole("button", { name: "Process preset", exact: true })).toContainText(
-    "0.20mm Standard @MyKlipper",
+    "0.16 Optimal @Snapmaker",
   );
 });
 
