@@ -2,8 +2,9 @@
 
 use super::areas::LayerAreas;
 use crate::geometry::{
-    ClipperError, CoordinateScale, ExPolygon, FillRule, JoinType, difference_polygons_paths,
-    offset_expolygons_paths, offset_paths, union_ex,
+    ClipperError, CoordinateScale, ExPolygon, FillRule, JoinType, Polygon,
+    difference_polygons_paths, intersection_ex_polygons, offset_expolygons_paths, offset_paths,
+    union_ex,
 };
 use crate::project_slice::support_material::layer_input::to_polygons;
 use crate::project_slice::support_material::overhangs::overlaps;
@@ -14,6 +15,7 @@ pub(super) struct HybridExpansion<'a> {
     pub(super) gap_xy: f64,
     pub(super) first_layer_width_scaled: i64,
     pub(super) scale: CoordinateScale,
+    pub(super) bed: &'a [Polygon],
 }
 
 impl HybridExpansion<'_> {
@@ -42,7 +44,7 @@ impl HybridExpansion<'_> {
             }
             expanded.extend(union_ex(&paths, FillRule::NonZero)?);
         }
-        areas.base = expanded;
+        areas.base = intersection_ex_polygons(&expanded, self.bed)?;
         Ok(())
     }
 }
