@@ -27,11 +27,15 @@ export function LayerTickDialogs({
   useEffect(() => {
     modal.current!.showModal();
   }, []);
+  const close = () => {
+    modal.current!.close();
+    onClose();
+  };
   if (dialog.kind === "custom") {
     const submit = () => {
       if (custom.length === 0) return;
       onCustom(custom);
-      modal.current!.close();
+      close();
     };
     return (
       <dialog
@@ -40,7 +44,7 @@ export function LayerTickDialogs({
         aria-labelledby="layer-tick-custom-title"
         onClose={onClose}
       >
-        <DialogHeader id="layer-tick-custom-title" title="Custom G-code" close={() => modal.current!.close()} />
+        <DialogHeader id="layer-tick-custom-title" title="Custom G-code" close={close} />
         <div className="dialog-body">
           <p>Enter Custom G-code used on current layer:</p>
           <textarea
@@ -60,7 +64,7 @@ export function LayerTickDialogs({
           />
         </div>
         <footer className="dialog-footer">
-          <button className="button" type="button" onClick={() => modal.current!.close()}>
+          <button className="button" type="button" onClick={close}>
             Cancel
           </button>
           <button className="button primary" type="button" disabled={custom.length === 0} onClick={submit}>
@@ -77,11 +81,11 @@ export function LayerTickDialogs({
   const submit = () => {
     if (!valid) return;
     onJump(Math.max(0, Math.min(last - 1, number - 1)));
-    modal.current!.close();
+    close();
   };
   return (
     <dialog ref={modal} className="dialog layer-tick-dialog" aria-labelledby="layer-tick-jump-title" onClose={onClose}>
-      <DialogHeader id="layer-tick-jump-title" title="Jump to layer" close={() => modal.current!.close()} />
+      <DialogHeader id="layer-tick-jump-title" title="Jump to layer" close={close} />
       <div className="dialog-body">
         <p>{`Please enter the layer number. (1 - ${last}):`}</p>
         <input
@@ -100,7 +104,7 @@ export function LayerTickDialogs({
         />
       </div>
       <footer className="dialog-footer">
-        <button className="button" type="button" onClick={() => modal.current!.close()}>
+        <button className="button" type="button" onClick={close}>
           Cancel
         </button>
         <button className="button primary" type="button" disabled={!valid} onClick={submit}>
