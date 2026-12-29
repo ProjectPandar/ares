@@ -188,53 +188,23 @@ fn add_part_updates_assemble_with_instance_zero_inverse() {
 
 #[test]
 fn add_part_rejects_singular_instance_matrices() {
-    let mut singular_instance0 = patched(TWO_INSTANCE, |name, text| {
-        (name == "3D/3dmodel.model").then(|| {
-            text.replace(
-                "transform=\"1 0 0 0 1 0 0 0 1 90 110 5\"",
-                "transform=\"0 0 0 0 1 0 0 0 1 90 110 5\"",
-            )
-        })
-    })
-    .unwrap();
-    let volumes = singular_instance0.project().objects()[0].volumes().len();
-    assert!(matches!(
-        singular_instance0.add_part(
-            (0, 1),
-            PrimitiveShape::Cube,
-            &[4.0, 4.0, 4.0],
-            PartType::ModelPart,
-        ),
-        Err(SliceError::InvalidInput(_))
-    ));
-    assert_eq!(
-        singular_instance0.project().objects()[0].volumes().len(),
-        volumes
-    );
-
-    let mut singular_instance1 = patched(TWO_INSTANCE, |name, text| {
-        (name == "3D/3dmodel.model").then(|| {
-            text.replace(
-                "transform=\"1 0 0 0 1 0 0 0 1 130 110 5\"",
-                "transform=\"0 0 0 0 1 0 0 0 1 130 110 5\"",
-            )
-        })
-    })
-    .unwrap();
-    let volumes = singular_instance1.project().objects()[0].volumes().len();
-    assert!(matches!(
-        singular_instance1.add_part(
-            (0, 1),
-            PrimitiveShape::Cube,
-            &[4.0, 4.0, 4.0],
-            PartType::ModelPart,
-        ),
-        Err(SliceError::InvalidInput(_))
-    ));
-    assert_eq!(
-        singular_instance1.project().objects()[0].volumes().len(),
-        volumes
-    );
+    for selected in [0, 1] {
+        let mut session = load(TWO_INSTANCE);
+        session
+            .scale_instance(0, selected, [1e-320, 1.0, 1.0])
+            .unwrap();
+        let volumes = session.project().objects()[0].volumes().len();
+        assert!(matches!(
+            session.add_part(
+                (0, 1),
+                PrimitiveShape::Cube,
+                &[4.0, 4.0, 4.0],
+                PartType::ModelPart,
+            ),
+            Err(SliceError::InvalidInput(_))
+        ));
+        assert_eq!(session.project().objects()[0].volumes().len(), volumes);
+    }
 }
 
 #[test]
@@ -284,7 +254,7 @@ fn part_type_preflight_reports_refusals_and_noops_without_changing_the_model() {
             .unwrap()
     );
     let error = session
-        .check_part_type(&[(0, base)], PartType::NegativeVolume)
+        .check_part_type(&[(0, base), (0, part)], PartType::NegativeVolume)
         .unwrap_err();
     assert_eq!(
         error.to_string(),
