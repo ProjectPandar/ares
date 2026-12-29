@@ -1,4 +1,6 @@
-use crate::{BeltRotationAxis, GCodeFlavor, OptionMode, WipeTowerType};
+use std::collections::BTreeMap;
+
+use crate::{BeltRotationAxis, GCodeFlavor, OptionMode, PrinterStructure, WipeTowerType};
 
 /// Page whose process settings are being evaluated.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,6 +26,17 @@ pub struct PrinterRuleFacts {
     pub enable_belt_purge_tower: bool,
     pub purge_in_prime_tower: bool,
     pub support_wrapping_detection: bool,
+    pub printer_structure: PrinterStructure,
+    pub min_layer_height: Vec<f64>,
+    pub max_layer_height: Vec<f64>,
+}
+
+/// Filament-preset facts read by the support/filament value-change dialogs.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FilamentRuleFacts {
+    pub filament_type: String,
+    pub filament_soluble: bool,
+    pub filament_is_support: bool,
 }
 
 /// Typed facts for the upstream `ConfigManipulation` GUI rules.
@@ -34,10 +47,20 @@ pub struct ConfigRuleFacts {
     pub mode: OptionMode,
     pub variant_index: i32,
     pub is_bbl_printer: bool,
+    pub filaments: Vec<FilamentRuleFacts>,
+    pub mixed_filaments: Vec<bool>,
+    pub model_materials: Vec<String>,
+    pub has_variable_layer: bool,
+    pub no_warn_mixed_sublayer_variable_layer: bool,
+    pub plate_filament_ids: BTreeMap<String, i64>,
 }
 
 impl ConfigRuleFacts {
     pub(crate) fn is_global_config(&self) -> bool {
         self.page == ConfigRulePage::Global
+    }
+
+    pub(crate) fn is_plate_config(&self) -> bool {
+        self.page == ConfigRulePage::Plate
     }
 }

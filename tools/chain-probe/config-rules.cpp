@@ -333,6 +333,15 @@ static json run_case(const json& in) {
         g_current_cfg = &cfg;
         snapshot_config(cfg);
         DynamicPrintConfig initial_cfg = cfg;
+        if (call == "update_print_fff_config") {
+            // Reset the function-local mixed-sublayer warning latch between batch cases.
+            DynamicPrintConfig reset_cfg = defaults_dynamic();
+            ConfigManipulation quiet([]() {},
+                [](const std::string&, bool, int, const wxString&) {},
+                [](const std::string&, bool, int, const wxString&) {},
+                [](const std::string&, const boost::any&) {});
+            quiet.update_print_fff_config(&reset_cfg, true, false);
+        }
         ConfigManipulation cm(
             [&]() { record_config_change(); },
             [&](const std::string& k, bool en, int idx, const wxString& reason) {

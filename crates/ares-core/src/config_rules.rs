@@ -2,9 +2,15 @@
 
 mod facts;
 mod print_toggle;
+mod value_change;
 
-pub use facts::{ConfigRuleFacts, ConfigRulePage, PrinterRuleFacts};
+pub use facts::{ConfigRuleFacts, ConfigRulePage, FilamentRuleFacts, PrinterRuleFacts};
 pub use print_toggle::{ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange, ConfigRuleOutcome};
+pub use value_change::{
+    AppConfigWrite, DialogAnswer, DialogButtons, DialogChoice, DialogMessage, ValueChangeOutcome,
+    ValueChangeResult, check_layer_height, show_spiral_mode_settings_dialog, tab_value_change,
+    update_print_fff_config,
+};
 
 use crate::DynamicPrintConfig;
 
