@@ -18,6 +18,8 @@ import {
 } from "../app/src/shortcuts/chords.ts";
 import { CONTEXT_BITS, ShortcutRegistry, STEP_CTRL, STEP_SHIFT } from "../app/src/shortcuts/registry.ts";
 import { cleanShortcutOverrides } from "../app/src/shortcuts/overrides.ts";
+import { browserMayUseChord } from "../app/src/shortcuts/browserKeys.ts";
+import { captureRejection, globalKeyAdvice, GLOBAL_KEY_RULE } from "../app/src/shortcuts/captureRules.ts";
 
 const repo = fileURLToPath(new URL("../../", import.meta.url));
 const orca = resolve(process.env.ORCA_SLICER_DIR ?? join(repo, "OrcaSlicer"));
@@ -197,4 +199,24 @@ test("registry bind, reset, load, save and per-key cleaning", () => {
     { new_project: "Ctrl+Alt+N", save_project: "none" },
   );
   assert.deepEqual(cleanShortcutOverrides("bad"), {});
+});
+
+test("browser note list and capture refusal rules", () => {
+  assert.equal(browserMayUseChord(chord("Ctrl+N")), true);
+  assert.equal(browserMayUseChord(chord("F5")), true);
+  assert.equal(browserMayUseChord(chord("Ctrl+Shift+Z")), false);
+  assert.equal(browserMayUseChord(null), false);
+
+  const win = new ShortcutRegistry({ platform: "other" });
+  assert.equal(captureRejection(win, "Arrange", chord("B"), false), null);
+  assert.equal(captureRejection(win, "Preferences", chord("B"), false), GLOBAL_KEY_RULE + "\n" + globalKeyAdvice(false));
+  assert.equal(captureRejection(win, "Preferences", chord("Ctrl+Alt+P"), false), null);
+  assert.equal(
+    captureRejection(win, "Arrange", chord("Shift+Left"), false),
+    "Shift and Ctrl with this key belong to Move selection 10mm in negative X direction and cannot be assigned.",
+  );
+  assert.equal(captureRejection(win, "Arrange", chord("Alt+F4"), true), "The system uses this shortcut, so it cannot be assigned.");
+  assert.equal(captureRejection(win, "Arrange", chord("Alt+F4"), false), null);
+  const mac = new ShortcutRegistry({ platform: "mac" });
+  assert.equal(captureRejection(mac, "Preferences", chord("B"), false), GLOBAL_KEY_RULE + "\n" + globalKeyAdvice(true));
 });
