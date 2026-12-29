@@ -55,23 +55,39 @@ Source boundary: OrcaSlicer v2.5.5
 
 ## Ares destination
 
+`crates/ares-core/src/project/domain/painting.rs` owns the shared
+`SavedPainting` type and `ProjectVolume::save_painting` /
+`restore_painting` (`Model.cpp:2177-2218`). `save_painting` returns nothing
+for an unpainted volume, a non-model volume, or an empty mesh.
+`restore_painting` clears all four annotations and, when a painting was saved,
+spatially remaps them to the target mesh translated by its `init_shift`
+(`translation_transform(mesh().get_init_shift())`). Fix Model uses the same
+save/restore pair; its exact repair-provenance remap runs before the spatial
+fallback. Split uses it for single-volume objects and split-to-parts, and
+Simplify can call the same pair.
+
 `crates/ares-core/src/project/domain/split.rs` and
 `crates/ares-core/src/plater/split.rs`:
 
-- `split_object` already keeps the four annotations for a multi-volume
-  object through `whole_component`, matching `COPY_FACETS`; the tests pin
-  that triangle by triangle. It currently drops them for a single-volume
-  object even with `keep_painting=true`; add the `keep_painting` parameter and
-  remap each result shell from the saved source annotations.
-- `split_volume` currently drops painting unconditionally; add the
-  `keep_painting` parameter and apply the same saved-source remap to every
-  part when it is true, otherwise leave the new parts unpainted.
-- The remap calls the existing spatial
-  `project::facets_annotation::remap_painting` used by Fix Model
-  (`project/domain/repair.rs`), with no second implementation. Target
-  vertices are translated by the component centre for the remap so they are
-  in the source mesh frame, matching upstream's
-  `translation_transform(mesh().get_init_shift())`.
+- Multi-volume split-to-objects takes each model-part volume as one whole
+  mesh and copies its four annotations at split time (`COPY_FACETS`), even
+  when `keep_painting` is false. `SplitPreview` caches components only for
+  single-volume geometry; a cancelled Auto-Drop prompt therefore cannot leave
+  stale painting for a later split.
+- Single-volume split-to-objects captures `save_painting` at split time when
+  `keep_painting` is true and remaps it onto each result shell; false clears
+  the result annotations.
+- Split-to-parts captures `save_painting` once when `keep_painting` is true
+  and remaps it onto every result part; false clears them.
+- The new-mesh constructor copies the source precise-seam type, cut connector
+  (`cut_info`), emboss shape and, for split-to-parts, volume config including
+  other options; split resets `text_configuration` on the source before
+  construction (`Model.cpp:2247,2988`), and resets source provenance, source
+  transform and STL conversion as upstream does.
+- Split-to-objects follows `Model.cpp:2338-2352` for every instance: the
+  instance offset receives `get_matrix_no_offset() * new_volume_offset`, the
+  assemble transform becomes `assemble_matrix * instance_inverse *
+  linear_inverse`, and `offset_to_assembly` is the new volume offset.
 - Session methods keep `split_to_objects` / `split_to_parts` as the default
   off wrappers and add `split_to_objects_with_painting` /
   `split_to_parts_with_painting`; wasm `splitToObjects` / `splitToParts` take
@@ -81,11 +97,16 @@ Source boundary: OrcaSlicer v2.5.5
 ## Witnesses
 
 `tests/parity/split-painting/two-parts-painted.3mf` (two model parts, each
-painted with supports, seam, colour and fuzzy skin on specific triangles) and
-`tests/parity/split-painting/one-part-shells-painted.3mf` (one model part
-with two disconnected painted shells). Core tests compare saved project paint
-attributes triangle by triangle; the browser test checks multi-part split to
-objects through the saved project; the model probe
-`tools/chain-probe/split-painting.nix` cuts `ModelObject::split` and
-`ModelVolume::split` from the 2.5.5 source and compares both modes with
-`keep_painting` false and true, including reopened 3MF paint attributes.
+painted with supports, seam, colour and fuzzy skin on specific triangles),
+`one-part-shells-painted.3mf` (one model part with two disconnected painted
+shells), `two-parts-floating-painted.3mf` (multi-part object that opens the
+Auto-Drop question), `meta-part.3mf` (emboss shape, text and cut connector),
+and `assembly-two-shells.3mf` (two instances with linear transforms and
+assemble items). Core tests compare exact saved paint maps against native
+expected fixtures for split-to-parts and remapped single-part split-to-objects,
+and compare parametric, cut and assemble saved 3MF records for metadata and
+assembly. The browser test checks multi-part and single-part split painting
+through the saved project. The model probe `tools/chain-probe/split-painting.nix`
+cuts `ModelObject::split` and `ModelVolume::split` from the 2.5.5 source and
+compares both modes with `keep_painting` false and true, including reopened 3MF
+paint attributes, saved parametric/cut metadata and assemble items.
