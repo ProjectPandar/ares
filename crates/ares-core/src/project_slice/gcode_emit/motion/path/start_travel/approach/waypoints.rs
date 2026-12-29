@@ -156,6 +156,22 @@ fn emit_travel_to_xyz(
         return;
     }
     let feedrate = final_travel_feedrate(state, [point.x, point.y, z]);
+    let xy_delta = ((point.x - state.x).powi(2) + (point.y - state.y).powi(2)).sqrt();
+    if state.lifted_amount > crate::project_slice::gcode_emit::motion::travel::EPSILON
+        && z < live_z - crate::project_slice::gcode_emit::motion::travel::EPSILON
+        && state.positioned
+        && xy_delta > crate::project_slice::gcode_emit::motion::travel::EPSILON
+    {
+        crate::project_slice::gcode_emit::motion::path::travel_emit::descend_after_xy(
+            output,
+            state,
+            (point.x, point.y, z),
+            feedrate,
+            comment,
+        );
+        state.template_lifted = false;
+        return;
+    }
     state.lifted = false;
     state.lifted_amount = 0.0;
     state.template_lifted = false;
@@ -177,11 +193,12 @@ fn emit_travel_to_xyz(
             feedrate,
             (comment, precision.clone()),
         );
-        let z_feedrate = crate::project_slice::gcode_emit::motion::travel::lift_z_feedrate(state);
+        let z_feedrate =
+            crate::project_slice::gcode_emit::motion::travel::lift_z_feedrate_at(state, z);
         output.extend_from_slice(
             format!(
-                "G1 Z{} F{}{comment}\n",
-                precision.axis(z),
+                "G1 {} F{}{comment}\n",
+                state.z_words(z),
                 state.feedrate.format(z_feedrate)
             )
             .as_bytes(),
@@ -192,79 +209,29 @@ fn emit_travel_to_xyz(
 }
 
 /// Emit `route[1..]` — the detour waypoints after the first approach
-/// move.
+/// move (`GCode.cpp:10705-10735 (v2.5.5)`): intermediate legs stay at the
+/// current lifted height; only the last leg applies the target Z when it
+/// is not already reached by the layer-height first leg.
 pub(super) fn emit_detour_waypoints(
     output: &mut Vec<u8>,
     state: &mut EmitState,
     route: &[arc::Point],
-    slope_start_z: Option<f64>,
+    (target_z, explicit, layer_z_first): (f64, bool, bool),
     route_comment: &str,
 ) {
     for (index, point) in route[1..].iter().enumerate() {
         let last = index + 1 == route.len() - 1;
-        if last && let Some(z) = slope_start_z {
-            // The final leg is an ordinary (non-forced) `travel_to_xyz`
-            // (`GCode.cpp:7493-7497`): with `abs(delta(2)) < EPSILON`
-            // it collapses to the commentless XY branch
-            // (`GCodeWriter.cpp:927`, `libslic3r.h:52`) and keeps the
-            // writer z + lift state untouched.
-            // Upstream `will_move_z` (`GCodeWriter.cpp:916-928`): a
-            // lifted nozzle treats a z inside [pos-lifted, pos] as
-            // no-move; only WITHOUT positive lift does the bare
-            // `abs(delta) < EPSILON` shortcut apply.
-            let live_z = state.writer_z.unwrap_or(state.layer_z);
-            let nominal_z = live_z - state.lifted_amount;
-            let no_z_move = if state.lifted_amount > 0.0 {
-                z >= nominal_z && z <= live_z
-            } else {
-                (z - live_z).abs() < 1e-4
-            };
-            let feedrate = if no_z_move {
-                state.pointwise_travel_feedrate([point.x, point.y, live_z])
-            } else {
-                final_travel_feedrate(state, [point.x, point.y, z])
-            };
-            if no_z_move {
-                output.extend_from_slice(
-                    format!(
-                        "G1 {} F{}\n",
-                        state.xy_words((point.x, point.y), None, state.precision()),
-                        state.feedrate.format(feedrate)
-                    )
-                    .as_bytes(),
-                );
-            } else {
-                output.extend_from_slice(
-                    format!(
-                        "G1 {} F{}{route_comment}\n",
-                        state.xy_words((point.x, point.y), Some(z), state.configured_precision()),
-                        state.feedrate.format(feedrate)
-                    )
-                    .as_bytes(),
-                );
-                state.record_z(z);
-                // The final leg's `travel_to_xyz` cancels the lift
-                // state (`GCodeWriter.cpp:782-785`) — the nozzle
-                // already reached its travel destination; without
-                // this, `restate` emits a second descent to the same z.
-                state.lifted = false;
-                state.lifted_amount = 0.0;
-                state.template_lifted = false;
-            }
-            state.current_feedrate = feedrate;
+        if last && (explicit || !layer_z_first) {
+            emit_travel_to_xyz(output, state, *point, target_z, route_comment);
         } else {
-            let feedrate = state.pointwise_travel_feedrate([
-                point.x,
-                point.y,
-                state.writer_z.unwrap_or(state.layer_z),
-            ]);
-            output.extend_from_slice(
-                format!(
-                    "G1 {} F{}{route_comment}\n",
-                    state.xy_words((point.x, point.y), None, state.precision()),
-                    state.feedrate.format(feedrate)
-                )
-                .as_bytes(),
+            let live_z = state.writer_z.unwrap_or(state.layer_z);
+            let feedrate = state.pointwise_travel_feedrate([point.x, point.y, live_z]);
+            crate::project_slice::gcode_emit::motion::path::travel_emit::xy_with_comment(
+                output,
+                state,
+                (point.x, point.y),
+                feedrate,
+                (route_comment, state.precision()),
             );
             state.current_feedrate = feedrate;
         }
