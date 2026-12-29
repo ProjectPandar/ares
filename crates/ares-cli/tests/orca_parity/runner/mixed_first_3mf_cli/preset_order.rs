@@ -85,6 +85,7 @@ fn preset_file_errors_precede_the_orphan_mixed_slot() {
         ("paint", &["--inspect-paint"]),
         ("strict", &["--strict"]),
         ("s0", &["--slice", "0"]),
+        ("s0rep", &["--slice", "0", "--repetitions", "2"]),
         ("s1", &["--slice", "1"]),
         ("s9", &["--slice", "9"]),
         ("stl", &["--export-stl"]),
@@ -111,6 +112,30 @@ fn preset_file_errors_precede_the_orphan_mixed_slot() {
         multi_actions,
         &presets,
         &["@3mf", "@stl"],
+    );
+    let failures = run_table(&runner, &cases);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// `--uptodate` replaces the refused value before the value check (`:4275-4283`), so only the
+/// later refusals of the plate number and of copies remain (`:4938-4949,5291-5297`).
+#[test]
+fn uptodate_refresh_precedes_the_value_check() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let mut cases = Vec::new();
+    push_cases(
+        &mut cases,
+        Fixture::InvalidValue,
+        &[
+            ("v0", &["--slice", "0"]),
+            ("v0rep", &["--slice", "0", "--repetitions", "2"]),
+            ("v9", &["--slice", "9"]),
+            ("v9rep", &["--slice", "9", "--repetitions", "2"]),
+        ],
+        &[("saved", Vec::new()), ("up", vec!["--uptodate".to_owned()])],
+        &["@3mf"],
     );
     let failures = run_table(&runner, &cases);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
