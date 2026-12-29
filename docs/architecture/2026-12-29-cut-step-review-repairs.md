@@ -66,3 +66,13 @@ specs cover two-click line mode.
 - Visibility of `domain/cut` split helpers is back to `pub(super)`; only
   `connector_unit_bounds` stays crate-visible.
 - `CutPanel` error setter is named `setPlaneError`.
+
+## Window parity (section 3/4)
+
+- Cut window shows only Cut position Z plus Size; X/Y/rotation stopgap fields
+  are removed (`render_build_size`, `render_cut_plane_input_window`).
+- Connector Rotation, Bulge and Space have Reset buttons; Dovetail depth,
+  width, angles and count have Reset buttons and depth/width tolerance fields
+  (`render_reset_button`, `render_groove_two_float_input`).
+- Reset settings removed from the connector window; `typeChanged` has one
+  apply path; `flip` uses `run`.
