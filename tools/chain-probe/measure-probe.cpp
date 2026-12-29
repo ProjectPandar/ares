@@ -356,8 +356,13 @@ static Json run_fixture(const Json &spec)
             GUI::GLGizmoMeasure gizmo;
             gizmo.m_parent = parent;
             int pa = act.value("plane_a", 0), pb = act.value("plane_b", 0);
-            auto make_feature = [&](GUI::GLVolume *v, int p) {
-                Measure::SurfaceFeature local = local_features.at(p).back();
+            auto local_plane = [&](const char *face_key, int p) {
+                if (!act.contains(face_key)) return local_features.at(p).back();
+                auto found = measuring.get_feature(act.at(face_key).get<size_t>(), Vec3d::Zero(), Transform3d::Identity(), true);
+                if (!found.has_value()) throw std::runtime_error("no plane feature on face");
+                return *found;
+            };
+            auto make_feature = [&](GUI::GLVolume *v, Measure::SurfaceFeature local) {
                 Transform3d world = v->world_matrix();
                 Transform3d base = Transform3d::Identity();
                 base.linear() = world.linear();
@@ -371,8 +376,8 @@ static Json run_fixture(const Json &spec)
                 gizmo.m_mesh_measure_transform[v] = base;
                 return f;
             };
-            auto fa = make_feature(&va, pa);
-            auto fb = make_feature(&vb, pb);
+            auto fa = make_feature(&va, local_plane("face_a", pa));
+            auto fb = make_feature(&vb, local_plane("face_b", pb));
             gizmo.m_selected_features.first.feature = fa;
             gizmo.m_selected_features.first.source = fa;
             gizmo.m_selected_features.second.feature = fb;
