@@ -143,9 +143,6 @@ impl Catalog {
         }
     }
 
-    /// `PresetBundle::import_json_presets` holding semantics: imports join
-    /// the user scope.
-
     pub(in crate::profiles) fn remove_user_preset(
         &mut self,
         kind: ProfileKind,
@@ -195,7 +192,7 @@ impl Catalog {
     ) -> Result<(), SliceError> {
         let kind = ProfileKind::parse(&document.kind)?;
         let name = document.name.clone();
-        if let Some((system, _)) = self.existing_preset(kind, &name)
+        if let Some((system, _, _)) = self.existing_preset(kind, &name)
             && system
         {
             return Err(invalid(format!(
@@ -206,6 +203,8 @@ impl Catalog {
         self.push_import(document)
     }
 
+    /// `PresetBundle::import_json_presets` holding semantics: imports join
+    /// the user scope.
     pub(in crate::profiles) fn push_import(
         &mut self,
         document: ProfileDocument,

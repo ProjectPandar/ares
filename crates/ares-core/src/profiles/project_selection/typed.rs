@@ -94,7 +94,7 @@ impl Typed {
                             (
                                 right.is_none(),
                                 match (left, right) {
-                                    (Some(l), Some(r)) => approximate(*l, *r),
+                                    (Some(l), Some(r)) => l == r,
                                     (None, None) => true,
                                     _ => false,
                                 },
@@ -158,17 +158,7 @@ impl Typed {
             (Value::Points(left), Value::Points(right)) => left
                 .iter()
                 .enumerate()
-                .map(|(i, left)| {
-                    (
-                        false,
-                        right.get(i).map(|right| {
-                            (
-                                false,
-                                approximate(left[0], right[0]) && approximate(left[1], right[1]),
-                            )
-                        }),
-                    )
-                })
+                .map(|(i, left)| (false, right.get(i).map(|right| (false, left == right))))
                 .collect(),
             _ => return None,
         };
@@ -205,17 +195,7 @@ impl Typed {
             (Value::Ratio(left), Value::Ratio(right)) => {
                 left.percent == right.percent && approximate(left.value, right.value)
             }
-            (Value::Numbers(left), Value::Numbers(right)) => {
-                left.len() == right.len()
-                    && left
-                        .iter()
-                        .zip(right)
-                        .all(|(left, right)| match (left, right) {
-                            (Some(left), Some(right)) => approximate(*left, *right),
-                            (None, None) => true,
-                            _ => false,
-                        })
-            }
+            (Value::Numbers(left), Value::Numbers(right)) => left == right,
             (Value::Ratios(left), Value::Ratios(right)) => {
                 left.len() == right.len()
                     && left

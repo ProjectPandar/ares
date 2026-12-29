@@ -110,21 +110,6 @@ impl ConfigOverrides {
                     .map(|item| item.unwrap_or_else(|| "nil".to_owned()))
                     .collect(),
             };
-            if key == "extruders_count" {
-                if tokens.len() != 1 || tokens[0].parse::<i32>().ok().is_none_or(|count| count < 1)
-                {
-                    return Err(invalid(&key, "extruders_count expects a positive integer"));
-                }
-                values.insert(
-                    key,
-                    OverrideValue {
-                        tokens,
-                        cli_numbers: Vec::new(),
-                        cli_error: None,
-                    },
-                );
-                continue;
-            }
             values.insert(key.clone(), validate_entry(&key, tokens, defer_strings)?);
         }
         Ok(Self {

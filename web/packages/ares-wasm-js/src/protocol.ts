@@ -194,11 +194,19 @@ export type WorkerRequest =
     }
   | {
       id: number;
-      kind: "catalogPresetCanDelete" | "catalogDeletePreset";
+      kind: "catalogPresetCanDelete" | "catalogDeletePreset" | "catalogPresetDeletePrompt";
       catalogId: number;
       presetKind: PresetKind;
       name: string;
     }
+  | {
+      id: number;
+      kind: "catalogPresetTemperatureWarning";
+      catalogId: number;
+      name: string;
+      edits: string;
+    }
+  | { id: number; kind: "catalogSuppressTemperatureWarning"; catalogId: number; name: string }
   | { id: number; kind: "catalogReplaceImport"; catalogId: number; input: Uint8Array; filename: string }
   | {
       id: number;
@@ -208,6 +216,7 @@ export type WorkerRequest =
       name: string;
       edits: string;
       deep: boolean;
+      extrudersCount?: number;
     }
   | {
       id: number;

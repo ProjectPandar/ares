@@ -1,7 +1,8 @@
 use serde::Serialize;
 
 use super::super::project_selection::loaded::loaded_catalog;
-use super::preset_editor::spec;
+use super::preset_editor::{selected, spec};
+use crate::ProfileKind;
 use crate::SliceError;
 
 /// `SavePresetDialog.cpp:202-293` `PresetNameStatus`.
@@ -66,7 +67,7 @@ pub(super) fn check_name(
         );
     }
     let existing = loaded.catalog.existing_preset(spec.kind, name);
-    if let Some((system, project_embedded)) = existing {
+    if let Some((system, project_embedded, compatible)) = existing {
         if system {
             return result(
                 PresetNameStatus::Invalid,
@@ -76,11 +77,16 @@ pub(super) fn check_name(
             );
         }
         if name != selected.unwrap_or_default() {
+            let message = if compatible {
+                format!("Preset \"{name}\" already exists.")
+            } else {
+                format!(
+                    "Preset \"{name}\" already exists and is incompatible with the current printer."
+                )
+            };
             return result(
                 PresetNameStatus::Warning,
-                format!(
-                    "Preset \"{name}\" already exists.\nPlease note that saving will overwrite the current preset."
-                ),
+                format!("{message}\nPlease note that saving will overwrite the current preset."),
                 true,
                 project_embedded,
             );
@@ -150,7 +156,7 @@ pub(super) fn check_name(
             false,
         );
     }
-    if loaded.catalog.alias_taken(spec.kind, name) {
+    if loaded.catalog.alias_taken(spec.kind, name, selected) {
         return result(
             PresetNameStatus::Invalid,
             "The name cannot be the same as a preset alias name.".to_owned(),
@@ -159,7 +165,7 @@ pub(super) fn check_name(
         );
     }
     let (overwrite, project_embedded) =
-        existing.map_or((false, false), |(system, project)| (!system, project));
+        existing.map_or((false, false), |(system, project, _)| (!system, project));
     result(
         PresetNameStatus::Valid,
         String::new(),
@@ -194,4 +200,53 @@ pub(super) fn require_valid_name(
         PresetNameStatus::Warning if !overwrite => Err(invalid(check.message)),
         _ => Ok(check),
     }
+}
+
+/// `PresetCollection::delete_current_preset` messages (`Tab.cpp:8434-8515`):
+/// inherited presets refuse with the child list; otherwise the delete prompt
+/// (root filament presets carry the filament-in-use note).
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct PresetDeletePrompt {
+    pub allowed: bool,
+    pub message: String,
+}
+
+pub fn preset_delete_prompt(
+    catalog_json: &str,
+    kind: &str,
+    name: &str,
+) -> Result<PresetDeletePrompt, SliceError> {
+    let spec = spec(kind)?;
+    let loaded = loaded_catalog(catalog_json)?;
+    let children: Vec<String> = loaded.catalog.children_names(spec.kind, name);
+    if !children.is_empty() {
+        let plural = if children.len() == 1 {
+            "The following preset inherits this preset."
+        } else {
+            "The following presets inherit this preset."
+        };
+        let mut message =
+            format!("Presets inherited by other presets cannot be deleted!\n{plural}");
+        for child in children {
+            message.push_str(&format!("\n - {child}"));
+        }
+        return Ok(PresetDeletePrompt {
+            allowed: false,
+            message,
+        });
+    }
+    let root_filament = spec.kind == ProfileKind::Filament
+        && selected(loaded.collection(ProfileKind::Filament)?, &spec, name)?
+            .config
+            .string("inherits")
+            .is_empty();
+    let message = if root_filament {
+        "Are you sure to delete the selected preset?\nIf the preset corresponds to a filament currently in use on your printer, please reset the filament information for that slot.".to_owned()
+    } else {
+        "Are you sure you want to delete the selected preset?".to_owned()
+    };
+    Ok(PresetDeletePrompt {
+        allowed: true,
+        message,
+    })
 }

@@ -198,46 +198,97 @@ const SAVED_PRESETS: Record<SavedPresetKind, { key: string; type: string; id: st
 };
 
 /** Browser-only store of native preset documents, separate from selections and imported files. */
+let savedPresetNotice: string | null = null;
+
+/** Notice about skipped stored preset documents, shown once in the shell. */
+export function takeSavedPresetNotice(): string | null {
+  const notice = savedPresetNotice;
+  savedPresetNotice = null;
+  return notice;
+}
+
 export function loadSavedPresets(kind: SavedPresetKind): string[] {
   const { key, type, id } = SAVED_PRESETS[kind];
   const raw = localStorage.getItem(key);
   if (raw === null) return [];
+  let record: unknown;
   try {
-    const record: unknown = JSON.parse(raw);
-    if (isRecord(record) && record.version === VERSION && isStrings(record.documents)) {
-      const names = new Set<string>();
-      for (const text of record.documents) {
-        const document: unknown = JSON.parse(text);
-        if (
-          !isRecord(document) ||
-          (document.type !== undefined && document.type !== type) ||
-          document.from !== "User" ||
-          typeof document.name !== "string" ||
-          document.name === "" ||
-          names.has(document.name) ||
-          document.name !== (Array.isArray(document[id]) ? document[id][0] : document[id]) ||
-          typeof document.inherits !== "string" ||
-          document.inherits === document.name ||
-          typeof document.version !== "string" ||
-          !/^\d+(?:\.\d+){1,3}(?:[-+][\w.+-]+)?$/.test(document.version) ||
-          !Object.values(document).every((value) => typeof value === "string" || isStrings(value))
-        ) {
-          throw new Error(`Malformed saved ${kind} preset`);
-        }
-        names.add(document.name);
-      }
-      return record.documents;
-    }
+    record = JSON.parse(raw);
   } catch {
-    // Only the saved preset store is discarded, not app preferences or imports.
+    localStorage.removeItem(key);
+    return [];
   }
-  localStorage.removeItem(key);
-  return [];
+  if (!isRecord(record) || record.version !== VERSION || !isStrings(record.documents)) {
+    localStorage.removeItem(key);
+    return [];
+  }
+  const names = new Set<string>();
+  const kept: string[] = [];
+  let skipped = 0;
+  for (const text of record.documents) {
+    try {
+      const document: unknown = JSON.parse(text);
+      if (
+        !isRecord(document) ||
+        (document.type !== undefined && document.type !== type) ||
+        document.from !== "User" ||
+        typeof document.name !== "string" ||
+        document.name === "" ||
+        names.has(document.name) ||
+        document.name !== (Array.isArray(document[id]) ? document[id][0] : document[id]) ||
+        typeof document.inherits !== "string" ||
+        document.inherits === document.name ||
+        typeof document.version !== "string" ||
+        !/^\d+(?:\.\d+){1,3}(?:[-+][\w.+-]+)?$/.test(document.version) ||
+        !Object.values(document).every((value) => typeof value === "string" || isStrings(value))
+      ) {
+        skipped += 1;
+        continue;
+      }
+      names.add(document.name);
+      kept.push(text);
+    } catch {
+      skipped += 1;
+    }
+  }
+  if (skipped > 0) {
+    savedPresetNotice = `${skipped} stored ${kind} preset ${skipped === 1 ? "document was" : "documents were"} skipped.`;
+  }
+  return kept;
 }
 
 export function savePresetDocuments(kind: SavedPresetKind, documents: readonly string[]) {
   const { key } = SAVED_PRESETS[kind];
-  localStorage.setItem(key, JSON.stringify({ version: VERSION, documents }));
+  const userDocuments: string[] = [];
+  const names = new Set<string>();
+  for (const text of documents) {
+    try {
+      const document = JSON.parse(text) as { from?: unknown; name?: unknown };
+      if (document.from !== "User") continue;
+      userDocuments.push(text);
+      if (typeof document.name === "string") names.add(document.name);
+    } catch {
+      userDocuments.push(text);
+    }
+  }
+  try {
+    const existing: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
+    if (isRecord(existing) && existing.version === VERSION && isStrings(existing.documents)) {
+      for (const text of existing.documents) {
+        try {
+          const document = JSON.parse(text) as { from?: unknown; name?: unknown };
+          if (document.from === "User" && typeof document.name === "string" && names.has(document.name)) continue;
+          if (document.from === "User" && typeof document.name === "string") continue;
+          userDocuments.push(text);
+        } catch {
+          userDocuments.push(text);
+        }
+      }
+    }
+  } catch {
+    // New documents replace only an unreadable versioned record.
+  }
+  localStorage.setItem(key, JSON.stringify({ version: VERSION, documents: userDocuments }));
 }
 
 export function loadSavedProcesses(): string[] {

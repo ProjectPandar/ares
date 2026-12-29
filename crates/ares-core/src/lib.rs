@@ -184,11 +184,12 @@ pub use profiles::{
 pub use profiles::{LoadedPresetSources, PresetVendorMiss, ProjectPresetLookup};
 pub use profiles::{NativeRefreshFile, NativeRefreshPresets, slice_with_load_settings_and_refresh};
 pub use profiles::{
-    PresetCollectionState, PresetConfig, PresetNameCheck, PresetNameStatus, PresetOutcome,
-    PresetRecord, PresetSaveOptions, PresetSelection, load_preset_bundle, preset_can_delete,
-    preset_check_name, preset_config, preset_dirty_options, preset_dirty_options_deep,
-    preset_name_taken, preset_save_as, preset_save_as_with_options, process_config,
-    process_dirty_options, process_save_as,
+    PresetCollectionState, PresetConfig, PresetDeletePrompt, PresetNameCheck, PresetNameStatus,
+    PresetOutcome, PresetRecord, PresetSaveOptions, PresetSelection, load_preset_bundle,
+    preset_can_delete, preset_check_name, preset_config, preset_delete_prompt,
+    preset_dirty_options, preset_dirty_options_deep, preset_dirty_options_with_count,
+    preset_name_taken, preset_save_as, preset_save_as_with_options, preset_temperature_warning,
+    process_config, process_dirty_options, process_save_as, suppress_filament_temperature_warning,
 };
 pub use profiles::{
     slice_cli_with_profiles_validated, slice_with_profiles_processed_validated,

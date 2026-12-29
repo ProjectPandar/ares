@@ -13,6 +13,7 @@ pub(super) fn apply_direct_catalog(
         None => (embedded, false),
     };
     connection_fields.apply_defaults(&mut raw)?;
+    overrides.apply_preset_edits(&mut raw)?;
     preparation.bind_loaded_nozzle_count(&raw)?;
     project.apply_project_preset_refresh(raw, overrides, retained_thumbnails)
 }

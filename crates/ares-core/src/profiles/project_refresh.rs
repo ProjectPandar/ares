@@ -286,6 +286,8 @@ impl<'a> ProjectPresetRefresh<'a> {
                     preset::RefreshScope::Project(None),
                 )?;
                 apply_retained_preset_defaults(&mut refreshed, None)?;
+                let mut refreshed = refreshed;
+                overrides.apply_preset_edits(&mut refreshed)?;
                 let (raw, selection, retained_thumbnails) = super::project_selection::refresh(
                     catalog, &project, &refreshed, filename, None,
                 )?;

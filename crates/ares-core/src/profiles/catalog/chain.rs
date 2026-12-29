@@ -28,6 +28,14 @@ fn system_alias_matches(document: &ProfileDocument, name: &str) -> bool {
     }
 }
 
+fn document_compatible(document: &ProfileDocument) -> bool {
+    document
+        .fields
+        .get("compatible")
+        .and_then(|value| value.token())
+        .is_none_or(|value| !matches!(value.as_str(), "0" | "false" | "False"))
+}
+
 impl Catalog {
     /// SavePresetDialog.cpp:202-293: names and system aliases are reserved,
     /// even if absent from the current printer's compatibility list.
@@ -43,12 +51,12 @@ impl Catalog {
             })
     }
 
-    /// Existing preset for SavePresetDialog::check_preset_name: `(system, project)`.
+    /// Existing preset for SavePresetDialog::check_preset_name: `(system, project, compatible)`.
     pub(in crate::profiles) fn existing_preset(
         &self,
         kind: ProfileKind,
         name: &str,
-    ) -> Option<(bool, bool)> {
+    ) -> Option<(bool, bool, bool)> {
         self.records
             .iter()
             .find(|record| record.kind == kind && record.document.name == name)
@@ -56,17 +64,42 @@ impl Catalog {
                 let from = super::document_text(&record.document, "from");
                 let project = from.eq_ignore_ascii_case("project");
                 let system = record.scope != Scope::User || from.eq_ignore_ascii_case("system");
-                (system, project)
+                (system, project, document_compatible(&record.document))
             })
     }
 
-    /// `PresetCollection::get_preset_name_by_alias(name) != name`.
-    pub(in crate::profiles) fn alias_taken(&self, kind: ProfileKind, name: &str) -> bool {
+    /// `PresetCollection::get_preset_name_by_alias(name) != name`, which only
+    /// considers visible presets that are compatible or currently selected
+    /// (`Preset.cpp:3891-3906`).
+    pub(in crate::profiles) fn alias_taken(
+        &self,
+        kind: ProfileKind,
+        name: &str,
+        selected: Option<&str>,
+    ) -> bool {
         self.records.iter().any(|record| {
-            record.kind == kind
-                && record.document.name != name
-                && system_alias_matches(&record.document, name)
+            if record.kind != kind
+                || record.document.name == name
+                || !system_alias_matches(&record.document, name)
+            {
+                return false;
+            }
+            let from = super::document_text(&record.document, "from");
+            let system = record.scope != Scope::User || from.eq_ignore_ascii_case("system");
+            let visible = kind != ProfileKind::Machine || !system;
+            let compatible = document_compatible(&record.document);
+            visible && (compatible || selected == Some(record.document.name.as_str()))
         })
+    }
+
+    pub(in crate::profiles) fn children_names(&self, kind: ProfileKind, name: &str) -> Vec<String> {
+        self.records
+            .iter()
+            .filter(|record| {
+                record.kind == kind && record.document.inherits.as_deref() == Some(name)
+            })
+            .map(|record| record.document.name.clone())
+            .collect()
     }
 
     pub(in crate::profiles) fn has_children(&self, kind: ProfileKind, name: &str) -> bool {

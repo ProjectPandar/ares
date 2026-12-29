@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DialogHeader } from "../shell/DialogHeader";
 import { presetCatalog } from "../state/presetCatalog";
+import { overrideTokens } from "../state/presetSlice";
 import { saveFilamentPreset } from "../state/presets";
 import { useApp } from "../state/store";
 
@@ -24,7 +25,14 @@ export function SaveFilamentDialog({ source, slot, onClose }: { source: string; 
   }>();
   const [saveError, setSaveError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [warning, setWarning] = useState<string | null>(null);
+  const [warnSuppress, setWarnSuppress] = useState(false);
+  const warningDialog = useRef<HTMLDialogElement>(null);
+  const draft = useApp((state) => state.filamentDraft);
   useEffect(() => dialog.current!.showModal(), []);
+  useEffect(() => {
+    if (warning && warningDialog.current && !warningDialog.current.open) warningDialog.current.showModal();
+  }, [warning]);
   useEffect(() => {
     if (!name) return;
     let stale = false;
@@ -51,6 +59,15 @@ export function SaveFilamentDialog({ source, slot, onClose }: { source: string; 
   const checked = validation?.name === name && validation.imports === imports && validation.vendors === vendors;
   const invalid = !name || !checked || validation?.status === "invalid";
   const message = saveError ?? (checked ? validation.message : undefined);
+  async function checkWarning() {
+    const tokens = await overrideTokens(draft);
+    const warningMessage = await (await presetCatalog()).presetTemperatureWarning(source, tokens);
+    if (warningMessage) {
+      setWarning(warningMessage);
+      return;
+    }
+    await save();
+  }
   async function save() {
     setBusy(true);
     setSaveError(undefined);
@@ -84,7 +101,7 @@ export function SaveFilamentDialog({ source, slot, onClose }: { source: string; 
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (!invalid && !busy) void save();
+          if (!invalid && !busy) void checkWarning();
         }}
       >
         <div className="dialog-body">
@@ -129,6 +146,49 @@ export function SaveFilamentDialog({ source, slot, onClose }: { source: string; 
           </button>
         </footer>
       </form>
+      {warning && (
+        <dialog
+          ref={warningDialog}
+          className="dialog"
+          aria-labelledby="temperature-warning-title"
+          onCancel={() => setWarning(null)}
+          onClose={() => setWarning(null)}
+        >
+          <DialogHeader
+            id="temperature-warning-title"
+            title="Temperature Safety Check"
+            close={() => setWarning(null)}
+          />
+          <div className="dialog-body">
+            <p style={{ whiteSpace: "pre-line" }}>{warning}</p>
+            <label className="option-check-target">
+              <input
+                type="checkbox"
+                checked={warnSuppress}
+                onChange={(event) => setWarnSuppress(event.target.checked)}
+              />
+              <span>Don't warn again for this preset</span>
+            </label>
+          </div>
+          <footer className="dialog-footer">
+            <button type="button" className="button" onClick={() => setWarning(null)}>
+              Back
+            </button>
+            <button
+              type="button"
+              className="button primary"
+              onClick={() => {
+                if (warnSuppress)
+                  void presetCatalog().then((catalog) => catalog.suppressFilamentTemperatureWarning(source));
+                setWarning(null);
+                void save();
+              }}
+            >
+              Continue
+            </button>
+          </footer>
+        </dialog>
+      )}
     </dialog>
   );
 }

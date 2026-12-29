@@ -192,6 +192,9 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "catalogPresetCheckName":
     case "catalogPresetCanDelete":
     case "catalogDeletePreset":
+    case "catalogPresetDeletePrompt":
+    case "catalogPresetTemperatureWarning":
+    case "catalogSuppressTemperatureWarning":
     case "catalogReplaceImport":
     case "catalogPrinterModelInfo":
     case "catalogInstalledFilaments":

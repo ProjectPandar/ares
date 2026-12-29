@@ -135,6 +135,30 @@ impl PresetCatalog {
         serde_json::to_string(&check).map_err(|error| JsValue::from_str(&error.to_string()))
     }
 
+    #[wasm_bindgen(js_name = presetDeletePrompt)]
+    pub fn preset_delete_prompt(&self, kind: &str, name: &str) -> Result<String, JsValue> {
+        let prompt = ares_core::preset_delete_prompt(self.catalog_json(), kind, name)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&prompt).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = presetTemperatureWarning)]
+    pub fn preset_temperature_warning(
+        &self,
+        name: &str,
+        edits: &str,
+    ) -> Result<Option<String>, JsValue> {
+        let edits = ares_core::ConfigOverrides::from_json(edits.as_bytes())
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        ares_core::preset_temperature_warning(self.catalog_json(), name, &edits)
+            .map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = suppressFilamentTemperatureWarning)]
+    pub fn suppress_filament_temperature_warning(&self, name: &str) {
+        ares_core::suppress_filament_temperature_warning(name);
+    }
+
     #[wasm_bindgen(js_name = presetCanDelete)]
     pub fn preset_can_delete(&self, kind: &str, name: &str) -> Result<bool, JsValue> {
         ares_core::preset_can_delete(self.catalog_json(), kind, name)
@@ -148,12 +172,19 @@ impl PresetCatalog {
         name: &str,
         edits: &str,
         deep: bool,
+        extruders_count: Option<i32>,
     ) -> Result<String, JsValue> {
         let edits = ares_core::ConfigOverrides::from_json(edits.as_bytes())
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
-        let keys =
-            ares_core::preset_dirty_options_deep(self.catalog_json(), kind, name, &edits, deep)
-                .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let keys = ares_core::preset_dirty_options_with_count(
+            self.catalog_json(),
+            kind,
+            name,
+            &edits,
+            extruders_count,
+            deep,
+        )
+        .map_err(|error| JsValue::from_str(&error.to_string()))?;
         serde_json::to_string(&keys).map_err(|error| JsValue::from_str(&error.to_string()))
     }
 

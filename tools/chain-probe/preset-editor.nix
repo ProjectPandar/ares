@@ -54,6 +54,10 @@ pkgs.orca-slicer.overrideAttrs (old: {
     VERSION_H
     awk '/^PresetNameStatus check_preset_name\(/ {on=1} on {print} on && /^}/ {exit}' \
       ${source}/src/slic3r/GUI/SavePresetDialog.cpp > preset-editor-gen/PresetEditorNameCheck.inc
+    awk '/^enum class PresetNameStatus/ {print}' \
+      ${source}/src/slic3r/GUI/SavePresetDialog.hpp > preset-editor-gen/PresetEditorDefs.inc
+    awk '/^const char \*PresetBundle::ORCA_/ {print}' \
+      ${source}/src/libslic3r/PresetBundle.cpp >> preset-editor-gen/PresetEditorDefs.inc
   '';
   configurePhase = ":";
   buildPhase = ''

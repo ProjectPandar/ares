@@ -7,7 +7,14 @@ import type {
 } from "@ares-slicer/wasm";
 import type { DialogFilament } from "../sidebar/filamentDialog";
 import { firstString } from "../sidebar/options";
-import { loadSavedPresets, saveConfig, savePresetDocuments, storedConfig, type SavedPresetKind } from "./persistence";
+import {
+  loadSavedPresets,
+  saveConfig,
+  savePresetDocuments,
+  storedConfig,
+  takeSavedPresetNotice,
+  type SavedPresetKind,
+} from "./persistence";
 import { FILAMENT_LIBRARY } from "./projectPresets";
 import { slicer } from "./slicer";
 import { useApp } from "./store";
@@ -36,6 +43,8 @@ export async function restoreSavedProcesses() {
       savedPresets.push({ kind, name, document, input, parsed });
     }
   }
+  const notice = takeSavedPresetNotice();
+  if (notice) useApp.setState({ presetLoadNotice: notice });
 }
 
 export function collidingSavedPreset(
@@ -135,10 +144,11 @@ export function publishPreset(
         throw new Error(`The generated ${kind} preset could not be imported.`);
       }
       const document = new TextDecoder().decode(input);
+      const projectDocument = (JSON.parse(document) as { from?: string }).from === "project";
       const previous = savedPresets
         .filter((entry) => entry.kind === kind && entry.name !== name)
         .map((entry) => entry.document);
-      savePresetDocuments(kind, [...previous, document]);
+      if (!projectDocument) savePresetDocuments(kind, [...previous, document]);
       try {
         if (existing || options.overwrite) await catalog.replaceImport(input, filename);
         else await catalog.addImport(input, filename);
@@ -154,8 +164,10 @@ export function publishPreset(
         );
         throw error;
       }
-      if (existing) savedPresets.splice(savedPresets.indexOf(existing), 1);
-      savedPresets.push({ kind, name, document, input, parsed });
+      if (!projectDocument) {
+        if (existing) savedPresets.splice(savedPresets.indexOf(existing), 1);
+        savedPresets.push({ kind, name, document, input, parsed });
+      }
       publishSavedPresetImports(kind, [
         ...(admittedPresets.get(kind) ?? []).filter((entry) => entry.profiles[0].name !== name),
         parsed,

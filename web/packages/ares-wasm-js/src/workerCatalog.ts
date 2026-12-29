@@ -44,6 +44,9 @@ export type CatalogRequest = Extract<
       | "catalogPresetCheckName"
       | "catalogPresetCanDelete"
       | "catalogDeletePreset"
+      | "catalogPresetDeletePrompt"
+      | "catalogPresetTemperatureWarning"
+      | "catalogSuppressTemperatureWarning"
       | "catalogReplaceImport"
       | "catalogPrinterModelInfo"
       | "catalogInstalledFilaments"
@@ -113,14 +116,29 @@ export function handleCatalog(
       return [JSON.parse(catalog.presetCheckName(request.presetKind, request.name, request.selected)), []];
     case "catalogPresetCanDelete":
       return [catalog.presetCanDelete(request.presetKind, request.name), []];
+    case "catalogPresetDeletePrompt":
+      return [JSON.parse(catalog.presetDeletePrompt(request.presetKind, request.name)), []];
     case "catalogDeletePreset":
       return [catalog.deletePreset(request.presetKind, request.name), []];
+    case "catalogPresetTemperatureWarning":
+      return [catalog.presetTemperatureWarning(request.name, request.edits), []];
+    case "catalogSuppressTemperatureWarning":
+      catalog.suppressFilamentTemperatureWarning(request.name);
+      return [undefined, []];
     case "catalogReplaceImport":
       catalog.replaceImport(request.input, request.filename);
       return [undefined, []];
     case "catalogPresetDirtyOptions":
       return [
-        JSON.parse(catalog.presetDirtyOptions(request.presetKind, request.name, request.edits, request.deep)),
+        JSON.parse(
+          catalog.presetDirtyOptions(
+            request.presetKind,
+            request.name,
+            request.edits,
+            request.deep,
+            request.extrudersCount,
+          ),
+        ),
         [],
       ];
     case "catalogPresetSaveAs": {

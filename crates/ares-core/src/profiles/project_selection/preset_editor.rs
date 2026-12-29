@@ -1,7 +1,6 @@
 use super::{
     PresetConfig, PresetRecord,
     collection::Collection,
-    config::scalar,
     loaded::{LoadedCatalog, loaded_catalog},
 };
 use crate::{ConfigOverrides, ProfileKind, SliceError, project::raw_settings::RawConfigValue};
@@ -56,7 +55,11 @@ pub(super) fn selected<'a>(
         .ok_or_else(|| invalid(format!("{} preset {name:?} is not available", spec.label)))
 }
 
-fn config_for(loaded: &LoadedCatalog, spec: &Spec, name: &str) -> Result<PresetConfig, SliceError> {
+pub(super) fn config_for(
+    loaded: &LoadedCatalog,
+    spec: &Spec,
+    name: &str,
+) -> Result<PresetConfig, SliceError> {
     Ok(selected(loaded.collection(spec.kind)?, spec, name)?
         .config
         .clone())
@@ -77,34 +80,22 @@ pub fn process_config(catalog_json: &str, name: &str) -> Result<PresetConfig, Sl
     preset_config(catalog_json, "process", name)
 }
 
-fn extruders_count(overrides: &ConfigOverrides) -> Result<Option<i32>, SliceError> {
-    let Some(value) = overrides
-        .raw_entries()
-        .find(|(key, _)| key.as_str() == "extruders_count")
-    else {
-        return Ok(None);
-    };
-    let count = scalar(&value.1)?
-        .parse::<i32>()
-        .map_err(|_| invalid("extruders_count expects an integer"))?;
-    if count < 1 {
-        return Err(invalid("extruders_count must be at least 1"));
-    }
-    Ok(Some(count))
-}
-
 pub(super) fn draft(
     spec: &Spec,
     original: &PresetConfig,
     overrides: &ConfigOverrides,
+    count: Option<i32>,
 ) -> Result<(PresetConfig, Option<i32>), SliceError> {
+    if count.is_some_and(|count| count < 1) {
+        return Err(invalid("extruders_count must be at least 1"));
+    }
+    if count.is_some() && spec.kind != ProfileKind::Machine {
+        return Err(invalid(
+            "extruders_count is only valid for a printer preset",
+        ));
+    }
     let mut edited = original.clone();
-    let mut count = None;
     for (key, value) in overrides.raw_entries() {
-        if spec.kind == ProfileKind::Machine && key == "extruders_count" {
-            count = extruders_count(overrides)?;
-            continue;
-        }
         if !original.0.contains_key(&key)
             || matches!(key.as_str(), "inherits")
             || key == spec.id
@@ -129,16 +120,17 @@ fn nozzle_count(config: &PresetConfig) -> i32 {
 
 /// `Preset.cpp:4185-4270` deep diff plus `Tab.cpp:1123-1129` synthetic
 /// `extruders_count` for a printer.
-pub fn preset_dirty_options_deep(
+pub fn preset_dirty_options_with_count(
     catalog_json: &str,
     kind: &str,
     name: &str,
     overrides: &ConfigOverrides,
+    extruders_count: Option<i32>,
     deep: bool,
 ) -> Result<Vec<String>, SliceError> {
     let spec = spec(kind)?;
     let original = preset_config(catalog_json, kind, name)?;
-    let (edited, count) = draft(&spec, &original, overrides)?;
+    let (edited, count) = draft(&spec, &original, overrides, extruders_count)?;
     let mut result = original.dirty_options_deep(&edited, deep)?;
     if spec.kind == ProfileKind::Machine {
         let reference = nozzle_count(&original);
@@ -148,6 +140,16 @@ pub fn preset_dirty_options_deep(
         }
     }
     Ok(result)
+}
+
+pub fn preset_dirty_options_deep(
+    catalog_json: &str,
+    kind: &str,
+    name: &str,
+    overrides: &ConfigOverrides,
+    deep: bool,
+) -> Result<Vec<String>, SliceError> {
+    preset_dirty_options_with_count(catalog_json, kind, name, overrides, None, deep)
 }
 
 pub fn preset_dirty_options(

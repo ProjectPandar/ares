@@ -9,6 +9,7 @@ import { ModeSwitch } from "./ModeSwitch";
 import { SettingsPages } from "./SettingsPages";
 import { FILAMENT_PAGES, PRINTER_PAGES } from "./presetLayout";
 import { SaveFilamentDialog } from "./SaveFilamentDialog";
+import { DialogHeader } from "../shell/DialogHeader";
 
 export type SettingsTab = { kind: "printer" } | { kind: "filament"; slot: number };
 
@@ -72,6 +73,11 @@ export function SettingsDialog({
   const filamentDraft = useApp((state) => state.filamentDraft);
   const imports = useApp((state) => state.presetImports);
   const [saving, setSaving] = useState(false);
+  const [deletePrompt, setDeletePrompt] = useState<{ name: string; allowed: boolean; message: string } | null>(null);
+  const confirmDelete = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (deletePrompt && confirmDelete.current && !confirmDelete.current.open) confirmDelete.current.showModal();
+  }, [deletePrompt]);
   const slot = tab.kind === "filament" ? tab.slot : 0;
   const selectedFilament = selection?.filaments[slot];
   useEffect(() => {
@@ -152,7 +158,15 @@ export function SettingsDialog({
               </button>
             )}
             {canSave && user && typeof name === "string" && (
-              <button className="link-button" type="button" onClick={() => void deleteFilamentPreset(name)}>
+              <button
+                className="link-button"
+                type="button"
+                onClick={() => {
+                  void presetCatalog()
+                    .then((catalog) => catalog.presetDeletePrompt("filament", name))
+                    .then((prompt) => setDeletePrompt({ name, ...prompt }));
+                }}
+              >
                 Delete
               </button>
             )}
@@ -168,7 +182,12 @@ export function SettingsDialog({
                 ...(editable
                   ? {
                       overrides: filamentDraft,
-                      onWrite: (key, value) => setFilamentOverride(selectedFilament ?? "", key, value, values[key]),
+                      onWrite: (key, value) => {
+                        const projectName = Array.isArray(values.filament_settings_id)
+                          ? String(values.filament_settings_id[slot] ?? "")
+                          : String(values.filament_settings_id ?? "");
+                        setFilamentOverride(selectedFilament ?? projectName, key, value, values[key]);
+                      },
                     }
                   : {}),
               }
@@ -179,6 +198,58 @@ export function SettingsDialog({
         </div>
         {saving && canSave && typeof name === "string" && (
           <SaveFilamentDialog source={name} slot={slot} onClose={() => setSaving(false)} />
+        )}
+        {deletePrompt && (
+          <dialog
+            ref={confirmDelete}
+            className="dialog"
+            aria-labelledby="delete-preset-title"
+            onClose={() => setDeletePrompt(null)}
+            onCancel={() => setDeletePrompt(null)}
+          >
+            <DialogHeader
+              id="delete-preset-title"
+              title={deletePrompt.allowed ? "Delete Preset" : "Delete Preset"}
+              close={() => confirmDelete.current?.close()}
+            />
+            <div className="dialog-body">
+              <p style={{ whiteSpace: "pre-line" }}>{deletePrompt.message}</p>
+            </div>
+            <footer className="dialog-footer">
+              {deletePrompt.allowed ? (
+                <>
+                  <button
+                    type="button"
+                    className="button primary"
+                    autoFocus
+                    onClick={() => confirmDelete.current?.close()}
+                  >
+                    No
+                  </button>
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => {
+                      const nameToDelete = deletePrompt.name;
+                      confirmDelete.current?.close();
+                      void deleteFilamentPreset(nameToDelete);
+                    }}
+                  >
+                    Yes
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="button primary"
+                  autoFocus
+                  onClick={() => confirmDelete.current?.close()}
+                >
+                  OK
+                </button>
+              )}
+            </footer>
+          </dialog>
         )}
       </div>
     </dialog>

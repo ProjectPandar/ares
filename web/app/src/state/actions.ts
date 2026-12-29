@@ -146,7 +146,9 @@ export async function importFile(file: File, strategy = 30) {
         : selection && replacesProject && !geometry
           ? { ...selection, filamentProject: undefined }
           : selection,
-      ...(projectPresets ? { compatible: null, printerPanel: null, processDraft: {}, filamentDraft: {} } : {}),
+      ...(projectPresets
+        ? { compatible: null, printerPanel: null, processDraft: {}, filamentDraft: {}, filamentDraftName: "" }
+        : {}),
       file: { kind: "single", name: file.name, bytes },
       scene,
       plater,
@@ -315,16 +317,32 @@ async function slicePlates(indices: number[]) {
       );
     try {
       let result: SliceResult;
+      const projectTokens = (base: typeof overrides) =>
+        overrideTokens({
+          ...base,
+          ...useApp.getState().filamentDraft,
+        });
+      const projectEdits = async () => {
+        const { filamentDraft, filamentDraftName } = useApp.getState();
+        const edits =
+          filamentDraftName && Object.keys(filamentDraft).length ? await overrideTokens(filamentDraft) : undefined;
+        return {
+          overrides: await overrideTokens(overrides),
+          ...(edits
+            ? { preset_edits: [{ kind: "filament" as const, name: filamentDraftName, overrides: edits }] }
+            : {}),
+        };
+      };
       if (presetSelection) {
         result = await sliceWithPresets(file, scene, presetSelection, processDraft, plate, onStatus);
       } else if (file.kind === "stl-batch" || file.kind === "step") {
-        result = await plater!.slice(plate, await overrideTokens(overrides), onStatus);
+        result = await plater!.slice(plate, await projectTokens(overrides), onStatus);
       } else if (plater) {
-        const tokens = await overrideTokens(overrides);
+        const scoped = await projectEdits();
         result = await plater.sliceWithProfiles(
           await presetCatalog(),
           FROM_PROJECT,
-          { plate, seed: 0, placement: "none", overrides: tokens, render_thumbnails: true },
+          { plate, seed: 0, placement: "none", ...scoped, render_thumbnails: true },
           onStatus,
         );
       } else {
@@ -395,7 +413,7 @@ export function setOverride(key: string, value: OptionValue | undefined, origina
 export function resetOverrides() {
   useApp.setState(({ presetSelection, slice }) => ({
     ...(presetSelection?.process ? { processDraft: {} } : { overrides: {} }),
-    ...(presetSelection?.filaments.length ? { filamentDraft: {} } : {}),
+    ...(presetSelection?.filaments.length ? { filamentDraft: {}, filamentDraftName: "" } : {}),
     ...invalidatedSlices(slice),
   }));
 }

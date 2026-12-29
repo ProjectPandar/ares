@@ -211,6 +211,9 @@ fn refresh_model_overrides(
         return Ok(());
     }
     let raw = &model.documents().project_settings_raw;
+    let mut scoped_raw = raw.clone();
+    overrides.apply_preset_edits(&mut scoped_raw)?;
+    let raw = &scoped_raw;
     let keep_tower = !overrides.contains_key("wipe_tower_x")
         && !overrides.contains_key("wipe_tower_y")
         && raw.contains_key("wipe_tower_x")

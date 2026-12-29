@@ -21,6 +21,8 @@ pub struct PresetSaveOptions {
     pub save_to_project: bool,
     #[serde(default)]
     pub active_printer: Option<String>,
+    #[serde(default)]
+    pub extruders_count: Option<i32>,
 }
 
 fn document_value(key: &str, value: &RawConfigValue) -> Result<RawConfigValue, SliceError> {
@@ -154,7 +156,7 @@ pub fn preset_save_as_with_options(
     let check = require_valid_name(&loaded, &spec, name, source, options.overwrite)?;
     let collection = loaded.collection(spec.kind)?;
     let selected = selected(collection, &spec, source)?;
-    let (mut edited, count) = draft(&spec, &selected.config, overrides)?;
+    let (mut edited, _count) = draft(&spec, &selected.config, overrides, options.extruders_count)?;
     let existing = loaded.catalog.existing_preset(spec.kind, name);
     if existing.is_some() && !options.overwrite {
         return Err(invalid("This preset name is unavailable."));
@@ -204,13 +206,11 @@ pub fn preset_save_as_with_options(
             RawConfigValue::List(vec![RawConfigValue::Text(printer.clone())]),
         );
     }
-    if spec.kind == ProfileKind::Machine
-        && count.is_some()
-        && overrides.contains_key("extruders_count")
-    {
-        // The synthetic count is stored in the printer vectors; an unchanged
-        // nozzle list cannot encode a new count here.
-    }
+    let (parent_name, parent) = if parent_name == name {
+        (String::new(), None)
+    } else {
+        (parent_name, parent)
+    };
     edited.set_string("inherits", parent_name.clone());
     edited.set_string(spec.id, name.to_owned());
     let mut document = BTreeMap::new();

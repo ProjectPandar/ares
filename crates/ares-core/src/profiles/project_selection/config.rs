@@ -79,7 +79,7 @@ impl PresetConfig {
                 | "compatible_printers"
                 | "thumbnails"
                 | "wrapping_exclude_area"
-        )
+        ) || crate::options::registry::option_edited_as_whole_list(key)
     }
 
     /// `Preset.cpp:4185-4270` (`deep_diff`) and `:4273-4288` (`dirty_options`).

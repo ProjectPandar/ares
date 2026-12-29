@@ -167,6 +167,28 @@ export class PresetCatalog {
     })) as PresetNameCheck;
   }
 
+  async presetDeletePrompt(kind: PresetKind, name: string): Promise<{ allowed: boolean; message: string }> {
+    return (await this.#call({
+      kind: "catalogPresetDeletePrompt",
+      catalogId: this.#catalogId,
+      presetKind: kind,
+      name,
+    })) as { allowed: boolean; message: string };
+  }
+
+  async presetTemperatureWarning(name: string, edits: Record<string, string | string[]>): Promise<string | null> {
+    return (await this.#call({
+      kind: "catalogPresetTemperatureWarning",
+      catalogId: this.#catalogId,
+      name,
+      edits: JSON.stringify(edits),
+    })) as string | null;
+  }
+
+  async suppressFilamentTemperatureWarning(name: string): Promise<void> {
+    await this.#call({ kind: "catalogSuppressTemperatureWarning", catalogId: this.#catalogId, name });
+  }
+
   async presetCanDelete(kind: PresetKind, name: string): Promise<boolean> {
     return (await this.#call({
       kind: "catalogPresetCanDelete",
@@ -199,6 +221,7 @@ export class PresetCatalog {
     name: string,
     edits: Record<string, string | string[]>,
     deep = true,
+    extrudersCount?: number,
   ): Promise<string[]> {
     return (await this.#call({
       kind: "catalogPresetDirtyOptions",
@@ -207,6 +230,7 @@ export class PresetCatalog {
       name,
       edits: JSON.stringify(edits),
       deep,
+      extrudersCount,
     })) as string[];
   }
 

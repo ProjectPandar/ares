@@ -26,10 +26,8 @@ using wxString = std::string;
 #define _u8L(x) std::string(x)
 #define _(x) std::string(x)
 namespace Slic3r {
-enum class PresetNameStatus { Valid, Warning, Invalid };
 std::string from_u8(const std::string &s) { return s; }
-const char *PresetBundle::ORCA_DEFAULT_FILAMENT_PLACEHOLDER = "Default Filament";
-const char *PresetBundle::ORCA_FILAMENT_LIBRARY = "OrcaFilamentLibrary";
+#include "PresetEditorDefs.inc"
 }
 #include "PresetEditorNameCheck.inc"
 
