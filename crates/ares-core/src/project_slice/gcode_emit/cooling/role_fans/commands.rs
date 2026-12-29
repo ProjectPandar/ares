@@ -1,4 +1,4 @@
-use super::super::{CoolingState, additional_fan_pwm, clamped_part_speed, part_fan_pwm};
+use super::super::{CoolingState, additional_fan_pwm};
 
 /// Inputs for `set_tool_fan`: layer coordinates shared by every ramp
 /// evaluation plus the running baseline of the current tool.
@@ -107,16 +107,12 @@ impl CoolingState {
     }
 
     fn part_fan_command(&self, target: u8) -> Vec<u8> {
-        let emitted = clamped_part_speed(target, self.part_cooling_fan_min_pwm);
-        let comment = if self.gcode_comments {
-            if emitted == 0 {
-                " ; disable fan"
-            } else {
-                " ; enable fan"
-            }
-        } else {
-            ""
-        };
-        format!("M106 S{}{comment}\n", part_fan_pwm(emitted)).into_bytes()
+        super::super::super::fan::command(
+            self.gcode_flavor,
+            u32::from(target),
+            self.gcode_comments,
+            u32::from(self.part_cooling_fan_min_pwm),
+        )
+        .into_bytes()
     }
 }

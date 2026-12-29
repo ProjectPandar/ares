@@ -279,6 +279,7 @@ impl FanMover {
         }
         if front.is_kickstart && front.fan_speed < self.front_buffer_fan_speed {
             self.output.push_str(&set_fan_line(
+                self.flavor,
                 front.fan_speed,
                 self.gcode_comments,
                 self.part_cooling_fan_min_pwm,

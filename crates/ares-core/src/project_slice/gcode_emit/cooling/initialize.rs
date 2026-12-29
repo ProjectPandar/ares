@@ -232,6 +232,7 @@ impl CoolingState {
             auxiliary_fan: runtime.auxiliary_fan.0,
             part_cooling_fan_min_pwm: runtime.part_cooling_fan_min_pwm.0.clamp(0, 100) as u8,
             gcode_comments: full.process.print.gcode_comments.0,
+            gcode_flavor: full.printer.gcode.gcode_flavor,
             equalizer_error: (
                 traversal.project.first_plate_id(),
                 f64::from(full.process.object.layer_height.0 as f32),

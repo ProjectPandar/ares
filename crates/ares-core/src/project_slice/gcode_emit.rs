@@ -12,6 +12,7 @@ mod emit_helpers;
 use emit_helpers::{append_layer_end_timelapse, layer_boundary_slices_rc, trailing_gcode_xy};
 pub(crate) mod cooling;
 pub(crate) mod expression;
+mod fan;
 mod fan_mover;
 mod file_start;
 mod filename;
@@ -36,6 +37,7 @@ pub(in crate::project_slice) mod placeholders;
 mod preamble;
 mod pressure_advance;
 pub(crate) mod processor;
+mod progress;
 mod retained_output;
 mod simplify_plugin;
 pub use simplify_plugin::{
