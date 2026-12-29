@@ -5,7 +5,10 @@
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read, Write};
 
-use ares_core::{LayerConfigRange, PlaterSession, parse_layer_range_bound};
+use ares_core::{
+    LayerConfigRange, LayerRangeBoundSide, PlaterSession, edit_layer_range_bound,
+    parse_layer_range_bound,
+};
 use serde_json::{Value, json};
 
 #[path = "layer_ranges/sequences.rs"]
@@ -224,17 +227,6 @@ fn apply_sequence(sequence: &Value, result: &Value) -> Result<(), String> {
                     ));
                 }
             }
-            "edit_height" => {
-                let (min, max) = value_range(op);
-                let actual = session
-                    .edit_layer_range_height(0, (min, max), op["height"].as_f64().unwrap())
-                    .map_err(|error| format!("op {index} edit_height: {error}"))?;
-                if actual != observed["result"].as_bool().unwrap() {
-                    return Err(format!(
-                        "op {index} edit_height result {actual} != {observed}"
-                    ));
-                }
-            }
             "add_after_current" => {
                 let (min, max) = value_range(op);
                 session
@@ -333,4 +325,39 @@ fn height_range_edits_match_the_real_probe() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+#[test]
+fn bounds_rule_and_invalid_object_refusals() {
+    assert_eq!(
+        edit_layer_range_bound((0.0, 2.0), LayerRangeBoundSide::Min, 0.0),
+        None
+    );
+    assert_eq!(
+        edit_layer_range_bound((0.0, 2.0), LayerRangeBoundSide::Min, 3.0),
+        Some((3.0, 3.5))
+    );
+    assert_eq!(
+        edit_layer_range_bound((0.0, 2.0), LayerRangeBoundSide::Max, 1.5),
+        Some((0.0, 1.5))
+    );
+    assert_eq!(
+        edit_layer_range_bound((0.0, 2.0), LayerRangeBoundSide::Max, 1.0),
+        None
+    );
+    assert_eq!(
+        edit_layer_range_bound((0.0, 2.0), LayerRangeBoundSide::Max, 2.0),
+        None
+    );
+    let mut session = PlaterSession::load(FIXTURE.to_vec()).unwrap();
+    assert!(
+        session
+            .add_layer_range_after_current(99, (0.0, 2.0))
+            .is_err()
+    );
+    assert!(
+        session
+            .set_layer_range_option(99, (0.0, 2.0), "layer_height", Some("0.1"))
+            .is_err()
+    );
 }

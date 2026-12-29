@@ -93,11 +93,6 @@ pub(super) fn sequences() -> Vec<Value> {
             json!([{"min":0,"max":2,"options":{"layer_height":0.2,"extruder":0}}]),
             json!([{"op":"layers_editing"}]),
         ),
-        (
-            "edit_height_limits",
-            json!([{"min":0,"max":2,"options":{"layer_height":0.2,"extruder":2}}]),
-            json!([{"op":"edit_height","range":[0,2],"height":0.3},{"op":"edit_height","range":[0,2],"height":0.5},{"op":"edit_height","range":[0,2],"height":0.6},{"op":"edit_height","range":[0,2],"height":0.0}]),
-        ),
     ];
     for (name, ranges, ops) in cases {
         out.push(json!({
@@ -171,7 +166,7 @@ pub(super) fn sequences() -> Vec<Value> {
             }
             let index = next(keys.len() as u64) as usize;
             let (min, max, extruder) = keys[index];
-            match next(7) {
+            match next(6) {
                 0 => {
                     ops.push(json!({"op":"add_after_current","range":[min,max]}));
                     if index + 1 == keys.len() {
@@ -205,14 +200,11 @@ pub(super) fn sequences() -> Vec<Value> {
                     keys.remove(index);
                     assign(&mut keys, (new_min, new_max, extruder));
                 }
-                2 => ops.push(
-                    json!({"op":"edit_height","range":[min,max],"height":(next(15) as f64) / 20.0}),
-                ),
-                3 => {
+                2 => {
                     ops.push(json!({"op":"delete","range":[min,max],"selection":"layer"}));
                     keys.remove(index);
                 }
-                4 => {
+                3 => {
                     let root = next(2) == 0;
                     ops.push(json!({"op":"copy","selection":if root {"root"} else {"layer"},"range":[min,max]}));
                     if root {
@@ -226,7 +218,7 @@ pub(super) fn sequences() -> Vec<Value> {
                         clipboard.push((min, max, extruder));
                     }
                 }
-                5 => {
+                4 => {
                     ops.push(json!({"op":"paste"}));
                     for key in &clipboard {
                         assign(&mut keys, *key);

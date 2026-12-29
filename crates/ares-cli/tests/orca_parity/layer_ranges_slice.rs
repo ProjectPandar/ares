@@ -5,11 +5,11 @@ use std::fs;
 use std::io::{Cursor, Read};
 use std::path::Path;
 
-use ares_core::{ConfigOverrides, PlaterSession};
+use ares_core::{ConfigOverrides, LayerRangeBoundSide, PlaterSession, edit_layer_range_bound};
 use zip::ZipArchive;
 
 use crate::OrcaRunner;
-use crate::runner::native_api_cli::NativeCase;
+use crate::runner::{native_api_cli::NativeCase, native_command};
 
 const RANGES: &str = "Metadata/layer_config_ranges.xml";
 const BASELINE: &[u8] = include_bytes!("../../../../tests/parity/object-layer-ranges/baseline.3mf");
@@ -30,13 +30,13 @@ fn native_export(runner: &OrcaRunner, root: &Path, input: &[u8], label: &str) ->
     let cwd = root.join(label);
     fs::create_dir_all(&cwd).unwrap();
     fs::write(cwd.join("input.3mf"), input).unwrap();
-    let result = std::process::Command::new(runner.bin())
+    let mut command = std::process::Command::new(runner.bin());
+    command
         .current_dir(&cwd)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
-        .args(["--arrange", "0", "--export-3mf", "export.3mf", "input.3mf"])
-        .output()
-        .unwrap();
+        .args(["--arrange", "0", "--export-3mf", "export.3mf", "input.3mf"]);
+    let result = native_command::run(&mut command, &cwd.join("capture"));
     assert!(
         result.status.success(),
         "Native export failed in {cwd:?}: {}",
@@ -132,7 +132,12 @@ fn edited_height_ranges_save_and_slice_like_native() {
     };
     let mut session = PlaterSession::load(BASELINE.to_vec()).unwrap();
     assert!(session.layers_editing(0).unwrap());
-    assert!(session.edit_layer_range_max(0, (0.0, 2.0), 3.5).unwrap());
+    let next = edit_layer_range_bound((0.0, 2.0), LayerRangeBoundSide::Max, 3.5).unwrap();
+    assert!(
+        session
+            .edit_layer_range_bounds(0, (0.0, 2.0), next)
+            .unwrap()
+    );
     session
         .set_layer_range_option(0, (0.0, 3.5), "layer_height", Some("0.15"))
         .unwrap();

@@ -19,7 +19,6 @@ SIGNATURES = [
     ("GUI_ObjectList.cpp", r"void ObjectList::add_layer_range_after_current\(const t_layer_height_range current_range\)"),
     ("GUI_ObjectList.cpp", r"wxString ObjectList::can_add_new_range_after_current\(const t_layer_height_range current_range\)"),
     ("GUI_ObjectList.cpp", r"void ObjectList::add_layer_item\(const t_layer_height_range& range,\s*\n\s*const wxDataViewItem layers_item,\s*\n\s*const int layer_idx /\* = -1\*/\)"),
-    ("GUI_ObjectList.cpp", r"bool ObjectList::edit_layer_range\(const t_layer_height_range& range, coordf_t layer_height\)"),
     ("GUI_ObjectList.cpp", r"bool ObjectList::edit_layer_range\(const t_layer_height_range& range, const t_layer_height_range& new_range, bool dont_update_ui\)"),
     ("GUI_ObjectLayers.cpp", r"coordf_t LayerRangeEditor::get_value\(\)"),
 ]
