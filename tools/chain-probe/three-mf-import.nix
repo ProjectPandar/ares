@@ -3,13 +3,20 @@
 let
   nixpkgs = builtins.getEnv "ORCA_PROCGCODE_NIXPKGS";
   pkgs = import nixpkgs {};
-  pin = "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19";
+  pin = "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a";
   source = pkgs.fetchzip {
     name = pin;
     url = "https://codeload.github.com/SoftFever/OrcaSlicer/tar.gz/${pin}";
     extension = "tar.gz";
-    hash = "sha256-WL3tXUkj/XIltcUSSnHGbOXWWLuYZ/hEeZ6L94w72c0=";
+    hash = "sha256-ekzjq69gqryz6uIttHbKlT+MRdQIUgfu2HAGFQ2XEI8=";
   };
+  expat = pkgs.expat.overrideAttrs (old: {
+    version = "2.10.0";
+    src = pkgs.fetchurl {
+      url = "https://github.com/libexpat/libexpat/releases/download/R_2_10_0/expat-2.10.0.tar.gz";
+      hash = "sha256-VGajQfnGku96lYpogTEb5Zf44c40WYTPeEFPVHk96kw=";
+    };
+  });
   python = pkgs.stdenv.mkDerivation {
     pname = "python-three-mf-import";
     version = "3.12.13";
@@ -72,8 +79,8 @@ pkgs.orca-slicer.overrideAttrs (old: {
   '';
   postPatch = "";
   buildInputs = (builtins.filter
-    (p: !(builtins.elem (pkgs.lib.getName p) [ "cgal" "opencascade-occt" ]))
-    old.buildInputs) ++ [ pkgs.cgal pkgs.opencascade-occt pkgs.assimp pkgs.libdatachannel slvs python ];
+    (p: !(builtins.elem (pkgs.lib.getName p) [ "cgal" "opencascade-occt" "expat" ]))
+    old.buildInputs) ++ [ pkgs.cgal pkgs.opencascade-occt expat pkgs.assimp pkgs.libdatachannel slvs python ];
   nativeBuildInputs = old.nativeBuildInputs ++ [ python ];
   cmakeFlags = old.cmakeFlags ++ [
     "-DSLIC3R_GUI=OFF" "-DSLIC3R_CAD=OFF" "-DSLIC3R_PCH=OFF"
@@ -83,6 +90,8 @@ pkgs.orca-slicer.overrideAttrs (old: {
     "-DCMAKE_PROJECT_INCLUDE=${injection}"
     "-DIlmBase_DIR=${ilmBase}/lib/cmake/IlmBase"
     "-DCMAKE_FIND_PACKAGE_PREFER_CONFIG=ON"
+    "-DEXPAT_INCLUDE_DIR=${expat.dev}/include"
+    "-DEXPAT_LIBRARY=${expat}/lib/libexpat.so"
   ];
   buildPhase = ''
     runHook preBuild

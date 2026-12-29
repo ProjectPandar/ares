@@ -28,7 +28,7 @@ test('pinned source generation reproduces all twelve committed contextual record
     mkdirSync(artifacts);
     const source = spawnSync('git', ['-C', join(repo, 'OrcaSlicer'), 'rev-parse', 'HEAD']);
     assert.equal(source.status, 0, source.stderr.toString());
-    assert.equal(source.stdout.toString().trim(), '40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19');
+    assert.equal(source.stdout.toString().trim(), '3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a');
     const stdoutPath = join(artifacts, 'stdout.json');
     const stdout = openSync(stdoutPath, 'w');
     const result = spawnSync(process.execPath, [join(repo, 'scripts/gen-configdef.mjs'), '--dump'], {

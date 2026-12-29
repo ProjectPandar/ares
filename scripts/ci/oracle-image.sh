@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds, tags, and prunes the versioned GHCR OCI image carrying the pinned
-# OrcaSlicer v2.5.0 Nix oracle closure, official AppDir, and preset catalog so
+# OrcaSlicer v2.5.5 Nix oracle closure, official AppDir, and preset catalog so
 # daily CI shards run without installing Nix or downloading the official AppImage.
 set -euo pipefail
 
@@ -121,7 +121,7 @@ compute_tag() {
       )
     } | sha256sum | cut -c1-12
   )"
-  printf 'v2.5.0-%s\n' "$hash"
+  printf 'v2.5.5-%s\n' "$hash"
 }
 
 image_ref() {
@@ -406,7 +406,7 @@ build_image() {
   cat > "$staging/Dockerfile" <<EOF
 FROM scratch
 LABEL org.opencontainers.image.source="$source_url"
-LABEL org.opencontainers.image.description="Pinned OrcaSlicer v2.5.0 CI oracle closure for Ares"
+LABEL org.opencontainers.image.description="Pinned OrcaSlicer v2.5.5 CI oracle closure for Ares"
 COPY nix /nix
 COPY opt /opt
 EOF
