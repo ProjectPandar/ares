@@ -84,6 +84,19 @@ export function activatePlateViewer(sessionId: number, plate: number): boolean {
   return plateViewer !== undefined;
 }
 
+/** A plain STL slice records no moves, so it has neither preview data nor a printable-area check. */
+export function stlResult(gcode: Uint8Array<ArrayBuffer>): [SliceResult, Transferable[]] {
+  const gcodeCheckResult: GCodeCheckResult = {
+    errorCode: 0,
+    printAreaErrorInfos: {},
+    printHeightErrorInfos: {},
+    toolpathOutside: false,
+    toolHeightOutside: false,
+    filamentPrintableConflict: [],
+  };
+  return [{ gcode, toolpaths: null, gcodeCheckResult, warnings: [] }, [gcode.buffer]];
+}
+
 export function processedResult(output: SliceOutput): [SliceResult, Transferable[]] {
   let vertices: VertexBuffers | undefined;
   let retained = false;
