@@ -50,6 +50,16 @@ pub struct AppConfigWrite {
 
 pub(super) type Pair = (&'static str, String, ConfigValue);
 
+impl DialogMessage {
+    fn record_change(&mut self, key: &'static str, token: String) {
+        if let Some(existing) = self.changes.iter_mut().find(|change| change.key == key) {
+            existing.value = token;
+            return;
+        }
+        self.changes.push(ConfigRuleChange { key, value: token });
+    }
+}
+
 pub(super) struct DialogSpec {
     pub text: String,
     pub title: &'static str,
@@ -142,7 +152,7 @@ impl<'a> Session<'a> {
         if current != *value {
             return true;
         }
-        float_or_percent(self, key) && percent_flag(self.token(key)) != percent_flag(token)
+        float_or_percent(key) && percent_flag(self.token(key)) != percent_flag(token)
     }
 
     pub fn planned_changes(&self, pairs: &[Pair]) -> Vec<ConfigRuleChange> {
@@ -172,12 +182,7 @@ impl<'a> Session<'a> {
                 .set_deserialize_strict(key, &token)
                 .expect("value-change rule sets a registered option");
             if let Some(message) = self.messages.last_mut() {
-                if let Some(existing) = message.changes.iter_mut().find(|change| change.key == key)
-                {
-                    existing.value = token.clone();
-                } else {
-                    message.changes.push(ConfigRuleChange { key, value: token });
-                }
+                message.record_change(key, token);
             }
         }
         changed
@@ -261,7 +266,7 @@ fn percent_flag(token: &str) -> bool {
     token.trim_end().ends_with('%')
 }
 
-fn float_or_percent(_session: &Session<'_>, key: &str) -> bool {
+fn float_or_percent(key: &str) -> bool {
     option_definition(key).is_some_and(|def| def.kind == OptionValueKind::FloatOrPercent)
 }
 
