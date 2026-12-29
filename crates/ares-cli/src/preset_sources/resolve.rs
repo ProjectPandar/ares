@@ -176,12 +176,14 @@ fn load_bundle_model_ids(datadir: &Path, sources: &mut LoadedPresetSources) {
     let Ok(entries) = std::fs::read_dir(&system) else {
         return;
     };
+    let mut paths: Vec<_> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("json"))
+        .collect();
+    paths.sort();
     let mut model_ids = Vec::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
-            continue;
-        }
+    for path in paths {
         let Some(id) = path.file_stem().and_then(|stem| stem.to_str()) else {
             continue;
         };
