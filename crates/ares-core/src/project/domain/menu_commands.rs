@@ -84,13 +84,15 @@ impl Project {
         else {
             return false;
         };
-        for item in &mut self.objects {
-            if item.cut_identity == Some(identity) {
-                item.cut_identity = None;
-                for volume in &mut item.volumes {
-                    volume.cut_connector = None;
-                }
-            }
+        for item in self
+            .objects
+            .iter_mut()
+            .filter(|item| item.cut_identity == Some(identity))
+        {
+            item.cut_identity = None;
+            item.volumes
+                .iter_mut()
+                .for_each(|volume| volume.cut_connector = None);
         }
         true
     }

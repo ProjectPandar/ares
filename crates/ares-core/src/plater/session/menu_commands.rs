@@ -167,59 +167,67 @@ impl PlaterSession {
             let Some(plate) = self.plates.plates.get(plate_index) else {
                 continue;
             };
-            let mut slots = Vec::new();
-            let mut objects = Vec::new();
-            for (position, &object_index) in result.iter().enumerate() {
-                if plate.instances.contains(&(object_index, 0)) {
-                    slots.push(position);
-                    objects.push(object_index);
-                }
-            }
+            let (slots, objects): (Vec<usize>, Vec<usize>) = result
+                .iter()
+                .enumerate()
+                .filter_map(|(position, &object)| {
+                    plate
+                        .instances
+                        .contains(&(object, 0))
+                        .then_some((position, object))
+                })
+                .unzip();
             let mut entries: Vec<(String, f64, usize)> = objects
                 .iter()
-                .map(|&object_index| {
-                    let object = &self.project.objects()[object_index];
-                    let value = match order {
-                        ObjectOrder::Filament => object.filament().unwrap_or(1) as f64,
-                        ObjectOrder::Height | ObjectOrder::Size => {
-                            let (min, max) = if object.instances().is_empty() {
-                                ([0.0; 3], [0.0; 3])
-                            } else {
-                                self.project.instance_bounding_box(object_index, 0)
-                            };
-                            if order == ObjectOrder::Height {
-                                max[2]
-                            } else {
-                                (max[0] - min[0]) * (max[1] - min[1]) * (max[2] - min[2])
-                            }
-                        }
-                        ObjectOrder::Name => 0.0,
-                    };
-                    let name = if order == ObjectOrder::Name {
-                        object.name().to_owned()
-                    } else {
-                        String::new()
-                    };
-                    (name, value, object_index)
-                })
+                .map(|&object_index| self.order_entry(object_index, order))
                 .collect();
-            entries.sort_by(|left, right| {
-                let (a, b) = if descending {
-                    (right, left)
-                } else {
-                    (left, right)
-                };
-                if order == ObjectOrder::Name {
-                    natural_cmp(&a.0, &b.0)
-                } else {
-                    a.1.partial_cmp(&b.1).unwrap_or(Ordering::Equal)
-                }
-            });
+            entries.sort_by(|left, right| compare_entries(order, descending, left, right));
             for (slot, entry) in slots.into_iter().zip(entries) {
                 result[slot] = entry.2;
             }
         }
         Ok(result)
+    }
+
+    fn order_entry(&self, object_index: usize, order: ObjectOrder) -> (String, f64, usize) {
+        let object = &self.project.objects()[object_index];
+        let value = match order {
+            ObjectOrder::Name => 0.0,
+            ObjectOrder::Filament => object.filament().unwrap_or(1) as f64,
+            ObjectOrder::Height => self.order_bounds(object_index).1[2],
+            ObjectOrder::Size => {
+                let (min, max) = self.order_bounds(object_index);
+                (max[0] - min[0]) * (max[1] - min[1]) * (max[2] - min[2])
+            }
+        };
+        let name = (order == ObjectOrder::Name).then(|| object.name().to_owned());
+        (name.unwrap_or_default(), value, object_index)
+    }
+
+    fn order_bounds(&self, object_index: usize) -> ([f64; 3], [f64; 3]) {
+        if self.project.objects()[object_index].instances().is_empty() {
+            ([0.0; 3], [0.0; 3])
+        } else {
+            self.project.instance_bounding_box(object_index, 0)
+        }
+    }
+}
+
+fn compare_entries(
+    order: ObjectOrder,
+    descending: bool,
+    left: &(String, f64, usize),
+    right: &(String, f64, usize),
+) -> Ordering {
+    let (a, b) = if descending {
+        (right, left)
+    } else {
+        (left, right)
+    };
+    if order == ObjectOrder::Name {
+        natural_cmp(&a.0, &b.0)
+    } else {
+        a.1.partial_cmp(&b.1).unwrap_or(Ordering::Equal)
     }
 }
 
