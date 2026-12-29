@@ -53,11 +53,11 @@ pub(crate) fn prepare_stl_settings_export(
 
 pub(crate) fn prepare(
     settings: &mut ProjectSettings,
-    raw: &ProjectSettingsRaw,
+    raw: &mut ProjectSettingsRaw,
     context: &PreparationContext,
     overrides: &crate::ConfigOverrides,
 ) -> Result<(), SliceError> {
-    if let Some(grown) = prepare_palette(settings, raw, context.filament_count)? {
+    if let Some(grown) = prepare_palette(settings, &*raw, context.filament_count)? {
         rebuild_matrix(settings, raw, context, overrides, grown)?;
     }
     Ok(())
@@ -135,7 +135,7 @@ pub(crate) fn recoloured(
 
 pub(crate) fn rebuild_matrix(
     settings: &mut ProjectSettings,
-    raw: &ProjectSettingsRaw,
+    raw: &mut ProjectSettingsRaw,
     context: &PreparationContext,
     overrides: &crate::ConfigOverrides,
     grown: bool,
@@ -184,10 +184,17 @@ pub(crate) fn rebuild_matrix(
     if diameter.len() < count {
         let fill = diameter.first().copied().unwrap_or(OrcaFloat(1.75));
         diameter.resize(count, fill);
+        let values: Vec<_> = diameter.iter().map(|v| format_number(v.0)).collect();
+        raw.insert_strings("filament_diameter", &values);
     }
     let support_values = &mut settings.filament.gcode.filament_is_support.0;
     if support_values.len() < count {
         support_values.resize(count, OrcaBool(false));
+        let values: Vec<_> = support_values
+            .iter()
+            .map(|v| if v.0 { "1".to_owned() } else { "0".to_owned() })
+            .collect();
+        raw.insert_strings("filament_is_support", &values);
     }
     let support = &settings.filament.gcode.filament_is_support.0;
     // OrcaSlicer.cpp:3925–3934 checks before completing the FFF defaults.

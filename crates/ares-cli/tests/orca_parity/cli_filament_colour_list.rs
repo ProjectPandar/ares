@@ -126,6 +126,10 @@ fn without_palette(input: &[u8]) -> Vec<u8> {
 }
 
 fn matches_native(input: &[u8], action: &[&str], colours: &str, extra: &[&str]) {
+    matches_native_with(input, action, Some(colours), extra);
+}
+
+fn matches_native_with(input: &[u8], action: &[&str], colours: Option<&str>, extra: &[&str]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -136,14 +140,16 @@ fn matches_native(input: &[u8], action: &[&str], colours: &str, extra: &[&str]) 
         .keep();
     let project = root.join("input.3mf");
     fs::write(&project, input).unwrap();
-    let argv: Vec<OsString> = ["--debug", "0", "--outputdir", "out"]
+    let mut argv: Vec<OsString> = ["--debug", "0", "--outputdir", "out"]
         .iter()
         .chain(action)
-        .chain(&["--filament-colour", colours])
-        .chain(extra)
-        .chain(&[project.to_str().unwrap()])
         .map(OsString::from)
         .collect();
+    if let Some(colours) = colours {
+        argv.extend(["--filament-colour".into(), colours.into()]);
+    }
+    argv.extend(extra.iter().map(OsString::from));
+    argv.push(project.into_os_string());
     fs::write(root.join("argv"), format!("{argv:?}\n")).unwrap();
     let native = run(runner.bin(), &root, "native", &argv);
     let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
@@ -170,5 +176,24 @@ fn matches_native(input: &[u8], action: &[&str], colours: &str, extra: &[&str]) 
                 == fs::read(native.join("out/settings.json")).unwrap(),
             "settings differ: {context}"
         ),
+    }
+}
+
+#[test]
+fn short_filament_vectors_are_padded_only_by_the_rebuild_trigger() {
+    for key in ["filament_is_support", "filament_diameter"] {
+        let input = rewrite_project(&fixture(TWO), |name, text| {
+            if name != "Metadata/project_settings.config" {
+                return text.to_owned();
+            }
+            let mut config: Value = serde_json::from_str(text).unwrap();
+            let values = config[key].as_array().unwrap();
+            config[key] = Value::Array(values[..1].to_vec());
+            config.to_string()
+        });
+        for action in [SLICE, EXPORT_3MF, EXPORT_SETTINGS] {
+            matches_native_with(&input, action, None, &TWO_ARGS);
+            matches_native(&input, action, "#FF0000;#00FF00", &TWO_ARGS);
+        }
     }
 }

@@ -56,12 +56,8 @@ pub(crate) fn prepared_source(
     overrides: &crate::ConfigOverrides,
 ) -> Result<ProjectSettings, SliceError> {
     let mut source = project.settings().clone();
-    crate::options::flush_matrix::prepare(
-        &mut source,
-        &project.documents().project_settings_raw,
-        context,
-        overrides,
-    )?;
+    let mut raw = project.documents().project_settings_raw.clone();
+    crate::options::flush_matrix::prepare(&mut source, &mut raw, context, overrides)?;
     crate::options::normalize_cli_filament_map(
         &mut source.project.gcode.filament_map,
         source.filament.gcode.filament_diameter.0.len(),
