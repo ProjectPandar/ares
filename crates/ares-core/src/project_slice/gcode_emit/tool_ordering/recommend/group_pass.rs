@@ -1,6 +1,5 @@
 //! Single pass of `ToolOrdering.cpp:2858-3095` filament grouping and map write-back.
 
-use super::super::layered_group::LayeredNozzleGroupResult;
 use super::super::{LayerTools, NozzleGroup, ToolOrdering};
 use super::filament_group;
 use super::manual_nozzle;
@@ -33,7 +32,6 @@ pub(super) struct Context<'a> {
 pub(super) enum Mode {
     Full,
     Listing,
-    Static,
 }
 
 pub(super) struct PassResult {
@@ -45,7 +43,6 @@ pub(super) struct PassResult {
     pub(super) manual_group: Option<manual_nozzle::Grouping>,
     pub(super) assignments_published: bool,
     pub(super) published_maps: Option<crate::project::effective_config::types::ManualNozzleMaps>,
-    pub(super) static_layered_group: Option<LayeredNozzleGroupResult>,
 }
 
 impl PassResult {
@@ -67,9 +64,6 @@ pub(super) fn run(
     regroup: bool,
     mode: Mode,
 ) -> Result<PassResult, SliceError> {
-    if mode == Mode::Static {
-        return Ok(static_map(horizontal, layers));
-    }
     let traversal = &mut horizontal.predecessor;
     let mut used = used_filaments(layers);
     let current = &traversal.resolved.views.full;
@@ -156,7 +150,6 @@ pub(super) fn run(
         manual_group,
         assignments_published: false,
         published_maps: None,
-        static_layered_group: None,
     };
     if publish || sequential {
         publish_maps(
@@ -168,36 +161,6 @@ pub(super) fn run(
         )?;
     }
     Ok(result)
-}
-
-fn static_map(
-    horizontal: &PreparedPostHorizontalShellPropagation,
-    layers: &[LayerTools],
-) -> PassResult {
-    let traversal = &horizontal.predecessor;
-    let current = &traversal.resolved.views.full;
-    let used = used_filaments(layers);
-    let nozzles = super::super::nozzle_group::static_groups(current);
-    let map = current
-        .project
-        .gcode
-        .filament_map
-        .0
-        .iter()
-        .map(|value| value.0 - 1)
-        .collect::<Vec<_>>();
-    let static_layered_group = LayeredNozzleGroupResult::single(map, &nozzles, &used);
-    PassResult {
-        used,
-        nozzle_groups: None,
-        dynamic_order: None,
-        scoped_orderings: Vec::new(),
-        sequential_dynamic_multi: false,
-        manual_group: None,
-        assignments_published: false,
-        published_maps: None,
-        static_layered_group,
-    }
 }
 
 fn should_publish(

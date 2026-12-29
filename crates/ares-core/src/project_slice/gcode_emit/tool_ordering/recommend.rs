@@ -70,7 +70,6 @@ fn build_ordering_fields(
         dynamic_order,
         manual_group,
         mut assignments_published,
-        static_layered_group,
         ..
     } = pass;
     let mut nozzle_groups = nozzle_groups;
@@ -86,8 +85,8 @@ fn build_ordering_fields(
     if let Some(groups) = nozzle_groups {
         ordering.nozzle_groups = groups;
     }
-    ordering.layered_group = static_layered_group
-        .or_else(|| dynamic_order.map(|order| order.layered))
+    ordering.layered_group = dynamic_order
+        .map(|order| order.layered)
         .or_else(|| manual_empty.then(Default::default));
     traversal.resolved.process_nozzle_assignments = assignments_published.then(|| {
         let nozzle_map = traversal.resolved.published_maps.as_ref().map_or(
@@ -167,10 +166,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     )
     .is_some();
     let needs_sequential_listing = sequential && tower_planned;
-    let static_map = sequential && tower_planned && context.objects.len() > 1;
-    let mode = if static_map {
-        group_pass::Mode::Static
-    } else if sequential && !tower_planned {
+    let mode = if sequential && !tower_planned {
         group_pass::Mode::Listing
     } else {
         group_pass::Mode::Full
@@ -196,17 +192,13 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     // ToolOrdering.cpp:468-475: when the dedicated wipe-tower filament is
     // inserted into any layer, re-run grouping, map write-back, and reorder.
     if partitions::insert_extruder(&mut layers, &horizontal.predecessor.resolved.views.full) {
-        if static_map {
-            apply_reorder(&mut layers, &horizontal.predecessor, (false, false), None)?;
-        } else {
-            pass = group_pass::run(horizontal, &layers, &context, true, mode)?;
-            apply_reorder(
-                &mut layers,
-                &horizontal.predecessor,
-                (false, false),
-                pass.dynamic_for_global(),
-            )?;
-        }
+        pass = group_pass::run(horizontal, &layers, &context, true, mode)?;
+        apply_reorder(
+            &mut layers,
+            &horizontal.predecessor,
+            (false, false),
+            pass.dynamic_for_global(),
+        )?;
         let max_height = max_layer_height(
             &horizontal.predecessor.resolved.views.full,
             collected.max_object_layer_height,
