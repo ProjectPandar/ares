@@ -223,10 +223,20 @@ struct Tab {
     virtual ~Tab() = default;
     virtual void update() {}
     virtual void value_change_span(const std::string&, const boost::any&) {}
+    virtual bool value_span_updates() const { return false; }
     void on_value_change(const std::string& key, const boost::any& v) {
         opt_key = key;
         value = v;
         value_change_span(key, v);
+        if (!value_span_updates()) {
+            {
+#include "filament_tab_diameter_span.inc"
+            }
+            {
+#include "filament_tab_long_retractions_span.inc"
+            }
+            update();
+        }
     }
 };
 
@@ -435,6 +445,7 @@ struct TabPrinter : Tab {
         if (m_update_cnt == 0 && wxGetApp().mainframe)
             wxGetApp().mainframe->on_config_changed(m_config);
     }
+    bool value_span_updates() const override { return true; }
     void value_change_span(const std::string& key, const boost::any& v) override {
         opt_key = key;
         value = v;
