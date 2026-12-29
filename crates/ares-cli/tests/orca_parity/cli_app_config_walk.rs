@@ -36,6 +36,12 @@ fn app_config_section_walk_matches_native_semantics() {
             "local-scalar-value",
             format!(r#"{{{app},"local_machines":{{"a":5}}}}"#),
         ),
+        (
+            "local-machine-string-fields",
+            format!(
+                r#"{{{app},"local_machines":{{"a":{{"model_code":"m","printer_agent_id":"p","access_code":"c","ca_file":"ca.pem"}}}}}}"#
+            ),
+        ),
         ("unknown-scalar", format!(r#"{{{app},"extras":5}}"#)),
         (
             "unknown-fields",
@@ -228,6 +234,50 @@ fn app_config_section_walk_matches_native_semantics() {
         (
             "local-access-code",
             format!(r#"{{{app},"local_machines":{{"a":{{"access_code":5}}}}}}"#),
+        ),
+        (
+            "local-model-code-number",
+            format!(r#"{{{app},"local_machines":{{"a":{{"model_code":5}}}}}}"#),
+        ),
+        (
+            "local-model-code-bool",
+            format!(r#"{{{app},"local_machines":{{"a":{{"model_code":true}}}}}}"#),
+        ),
+        (
+            "local-model-code-null",
+            format!(r#"{{{app},"local_machines":{{"a":{{"model_code":null}}}}}}"#),
+        ),
+        (
+            "local-model-code-list",
+            format!(r#"{{{app},"local_machines":{{"a":{{"model_code":["m"]}}}}}}"#),
+        ),
+        (
+            "local-ca-file-number",
+            format!(r#"{{{app},"local_machines":{{"a":{{"ca_file":5}}}}}}"#),
+        ),
+        (
+            "local-ca-file-bool",
+            format!(r#"{{{app},"local_machines":{{"a":{{"ca_file":false}}}}}}"#),
+        ),
+        (
+            "local-ca-file-null",
+            format!(r#"{{{app},"local_machines":{{"a":{{"ca_file":null}}}}}}"#),
+        ),
+        (
+            "local-ca-file-list",
+            format!(r#"{{{app},"local_machines":{{"a":{{"ca_file":["ca.pem"]}}}}}}"#),
+        ),
+        (
+            "local-model-code-first",
+            format!(r#"{{{app},"local_machines":{{"a":{{"model_code":5,"ca_file":"ca.pem"}}}}}}"#),
+        ),
+        (
+            "local-ca-file-second",
+            format!(r#"{{{app},"local_machines":{{"a":{{"model_code":"m","ca_file":5}}}}}}"#),
+        ),
+        (
+            "local-both-keys-wrong",
+            format!(r#"{{{app},"local_machines":{{"a":{{"ca_file":false,"model_code":5}}}}}}"#),
         ),
         ("local-scalar", format!(r#"{{{app},"local_machines":5}}"#)),
         (
