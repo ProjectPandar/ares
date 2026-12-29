@@ -3,6 +3,8 @@
 use super::{ProjectSettingsRaw, RawConfigValue};
 use crate::SliceError;
 
+mod variant_columns;
+
 /// Which upstream self-index regeneration rule a load site ports.
 #[derive(Clone, Copy)]
 pub(crate) enum SelfIndexRule {
@@ -53,37 +55,6 @@ impl ProjectSettingsRaw {
                     values[index].clone()
                 })
                 .collect();
-        }
-    }
-    /// `PrintConfig.cpp:11467-11480` (v2.5.5): name the `filament_extruder_variant` column of every
-    /// filament when `filament_self_index` numbers one column per filament.
-    pub(crate) fn ensure_filament_variant_columns(&mut self, filament_count: usize) {
-        let Some(RawConfigValue::List(columns)) = self.get("filament_self_index") else {
-            return;
-        };
-        if columns.len() != filament_count {
-            return;
-        }
-        let one_per_filament = columns.iter().enumerate().all(|(index, value)| {
-            value.token().and_then(|token| token.parse::<i64>().ok()) == Some(index as i64 + 1)
-        });
-        if !one_per_filament {
-            return;
-        }
-        let standard = RawConfigValue::Text("Direct Drive Standard".to_owned());
-        match self.get_mut("filament_extruder_variant") {
-            Some(RawConfigValue::List(variants)) => {
-                if variants.len() < filament_count {
-                    variants.resize(filament_count, standard);
-                }
-            }
-            None => {
-                self.insert(
-                    "filament_extruder_variant".to_owned(),
-                    RawConfigValue::List(vec![standard; filament_count]),
-                );
-            }
-            Some(_) => {}
         }
     }
     /// `OrcaSlicer.cpp:4250-4259`: the CLI completes the config with the full print config

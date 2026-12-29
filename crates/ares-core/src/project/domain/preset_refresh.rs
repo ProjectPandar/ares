@@ -84,7 +84,7 @@ impl Project {
     fn store_bound_project_config(
         &mut self,
         raw: ProjectSettingsRaw,
-        materialized_raw: ProjectSettingsRaw,
+        mut materialized_raw: ProjectSettingsRaw,
         legacy_overrides: &ConfigOverrides,
         retained_thumbnails: bool,
     ) -> Result<(), SliceError> {
@@ -99,6 +99,13 @@ impl Project {
             crate::project::raw_settings::SelfIndexRule::PresetBundleLoad
         };
         raw.normalize_preset_filament_config(self_index_rule)?;
+        // OrcaSlicer.cpp:4304-4311 applies the FullPrintConfig defaults and
+        // then fills filament_extruder_variant from filament_self_index.
+        let variant_filament_count = raw.decoded_vector_len("filament_diameter");
+        if variant_filament_count > 0 {
+            raw.ensure_filament_variant_columns(variant_filament_count);
+            materialized_raw.ensure_filament_variant_columns(variant_filament_count);
+        }
         // CLI:3193 copies the preset scalar after JSON-load composite conversion.
         let input = materialized_raw.into_object();
         self.settings = if retained_thumbnails {

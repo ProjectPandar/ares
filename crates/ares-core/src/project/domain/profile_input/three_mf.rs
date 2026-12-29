@@ -317,13 +317,13 @@ impl Project {
         // merged option tokens before the typed builder and `is_value_valid`
         // loop see them. Already-bound bookkeeping is not an input token.
         merged.handle_legacy_after_merge(overrides);
-        if filament_count > 0 {
-            merged.ensure_filament_variant_columns(filament_count);
-        }
         // Absent variant vectors take the full-config defaults here
         // (`OrcaSlicer.cpp:4250-4259`); a composed preset's bundle nils
         // stay absent and inherit at slice time.
         merged.complete_filament_variant_defaults(false)?;
+        // OrcaSlicer.cpp:4304-4311 applies the FullPrintConfig defaults before
+        // ensure_filament_variant_columns.
+        merged.fill_embedded_variant_columns(filament_count);
         if !merged.load_interrupted() {
             merged.normalize_preset_filament_config(
                 crate::project::raw_settings::SelfIndexRule::PresetBundleLoad,
