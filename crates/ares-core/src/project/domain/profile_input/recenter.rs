@@ -108,7 +108,7 @@ fn recenter_shrunk_bed(
                 .map(|plate| project.imported_plate_bbox(plate, None))
                 .collect();
             let (project, tower_bounds) =
-                cli_shrink_tower_bounds(project, old, &object_bounds, enable_timelapse)?;
+                cli_shrink_tower_bounds(project, old_bed, &object_bounds, enable_timelapse)?;
             (project, object_bounds, tower_bounds)
         }
     };
@@ -147,32 +147,33 @@ fn recenter_shrunk_bed(
 }
 
 fn translate_to_larger_bed(
-    mut project: Project,
+    project: Project,
     old: [i32; 3],
     new: [i32; 3],
     old_shape: crate::project::plate_bounds::Shape,
 ) -> Project {
     let center = larger_bed_offset([old[0], old[1]], [new[0], new[1]]);
-    let count = project.plates.len();
-    if count == 1 {
-        translate_plate(&mut project, center);
-        return project;
-    }
+    // `OrcaSlicer.cpp:4753-4759`: the saved bed decides which objects a plate moves.
     let mut project = crate::plater::reload_plate_membership_with_grid(
         project,
         (old[0], old[1]),
         old[2],
         old_shape,
     );
-    let cols = compute_colum_count(count);
-    // `translate_models`: the world shift includes the change in grid origin.
-    let offsets = (0..count).map(|index| {
-        let (old_x, old_y) = plate_origin_at(index, cols, (old[0], old[1]));
-        let (new_x, new_y) = plate_origin_at(index, cols, (new[0], new[1]));
-        [new_x - old_x + center[0], new_y - old_y + center[1]]
-    });
-    translate_saved_plates(&mut project, offsets);
-    shift_stored_plate_anchors(&mut project, std::iter::repeat_n(center, count), true);
+    let count = project.plates.len();
+    if count == 1 {
+        translate_plate(&mut project, center);
+    } else {
+        let cols = compute_colum_count(count);
+        // `translate_models`: the world shift includes the change in grid origin.
+        let offsets = (0..count).map(|index| {
+            let (old_x, old_y) = plate_origin_at(index, cols, (old[0], old[1]));
+            let (new_x, new_y) = plate_origin_at(index, cols, (new[0], new[1]));
+            [new_x - old_x + center[0], new_y - old_y + center[1]]
+        });
+        translate_saved_plates(&mut project, offsets);
+        shift_stored_plate_anchors(&mut project, std::iter::repeat_n(center, count), true);
+    }
     let shape = crate::project::plate_bounds::shape(project.settings());
     crate::plater::reload_plate_membership_with_grid(project, (new[0], new[1]), new[2], shape)
 }
@@ -247,8 +248,7 @@ fn shift_stored_plate_anchors(
 }
 
 fn translate_plate(project: &mut Project, offset: [f64; 2]) {
-    project.cli_plate_placement = CliPlatePlacement::Translated;
-    project.translate_all_instances(offset);
+    translate_saved_plates(project, std::iter::once(offset));
     let print = &mut project.settings.project.print;
     let defaults = [
         print.wipe_tower_x.0.first().map_or(0.0, |value| value.0),
