@@ -110,34 +110,91 @@ const rows = (page: Page) =>
         elements.map((row) => [row.querySelector("th")!.textContent!, row.querySelector("td")!.textContent!] as const),
       ),
     );
+const objects = (page: Page) => page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "cube10.stl" });
+const position = (page: Page, axis: "X" | "Y" | "Z") =>
+  page.getByRole("textbox", { name: `Position ${axis}`, exact: true });
 
 async function settled(page: Page) {
   await expect(viewport(page)).not.toHaveAttribute("data-drawing");
 }
 
+// Fit to objects in the Top view frames the union of the D-prism (x 110..115, y 105..115, z 0..2)
+// and the cube (x 135..145, y 105..115, z 0..10): centre (127.5, 110, 5), half size (17.5, 5, 5).
+const CENTER: Vec3 = [127.5, 110, 5];
+const BOX_MIN: Vec3 = [110, 105, 0];
+const BOX_MAX: Vec3 = [145, 115, 10];
+const EYE = {
+  top: [0, -1e-4, 1] as Vec3,
+  bottom: [0, -1e-4, -1] as Vec3,
+};
+let currentView: keyof typeof EYE = "top";
+
+const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const mul = (a: Vec3, s: number): Vec3 => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Vec3, b: Vec3): Vec3 => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+const norm = (a: Vec3) => Math.hypot(...a);
+const unit = (a: Vec3): Vec3 => mul(a, 1 / norm(a));
+
+function basis(eye: Vec3, aspect: number) {
+  const z = unit(eye);
+  const right = unit(cross([0, 0, 1], z));
+  const up = cross(z, right);
+  const forward = mul(z, -1);
+  const tanY = Math.tan((35 * Math.PI) / 360);
+  const tanX = tanY * aspect;
+  let distance = 0;
+  for (const x of [BOX_MIN[0], BOX_MAX[0]]) {
+    for (const y of [BOX_MIN[1], BOX_MAX[1]]) {
+      for (const zz of [BOX_MIN[2], BOX_MAX[2]]) {
+        const corner = sub([x, y, zz], CENTER);
+        const depth = dot(corner, forward) * 1.25;
+        distance = Math.max(
+          distance,
+          (Math.abs(dot(corner, right)) * 1.25) / tanX - depth,
+          (Math.abs(dot(corner, up)) * 1.25) / tanY - depth,
+        );
+      }
+    }
+  }
+  return { right, up, forward, tanX, tanY, distance };
+}
+
 async function screenPoint(page: Page, point: Vec3): Promise<[number, number]> {
   await settled(page);
-  return viewport(page).evaluate((element, world) => {
-    const project = (element as HTMLElement & { measureProject?: (value: number[]) => [number, number] })
-      .measureProject;
-    if (!project) throw new Error("the viewport projection hook is missing");
-    return project(world);
-  }, point);
+  const canvas = viewport(page).locator("canvas");
+  const box = (await canvas.boundingBox())!;
+  const camera = basis(EYE[currentView], box.width / box.height);
+  const relative = sub(point, CENTER);
+  const depth = camera.distance + dot(relative, camera.forward);
+  const ndcX = dot(relative, camera.right) / (depth * camera.tanX);
+  const ndcY = dot(relative, camera.up) / (depth * camera.tanY);
+  return [box.x + ((ndcX + 1) / 2) * box.width, box.y + ((1 - ndcY) / 2) * box.height];
 }
 
-async function clickWorld(page: Page, point: Vec3, shift = false) {
+async function clickWorld(page: Page, point: Vec3) {
   const [x, y] = await screenPoint(page, point);
-  if (shift) await page.keyboard.down("Shift");
   await page.mouse.click(x, y);
-  if (shift) await page.keyboard.up("Shift");
 }
 
-async function view(page: Page, name: "Top" | "Bottom" | "Iso") {
-  if (name === "Iso") {
-    await page.getByTestId("view-toolbar").getByRole("button", { name: "Iso view" }).click();
-  } else {
-    await page.keyboard.press(name === "Top" ? "ControlOrMeta+1" : "ControlOrMeta+2");
-  }
+async function shiftClickWorld(page: Page, point: Vec3) {
+  const [x, y] = await screenPoint(page, point);
+  await page.mouse.move(x, y);
+  await poll(async () => (await panel(page).getAttribute("data-measure-hover")) ?? "").not.toBe("");
+  await page.keyboard.down("Shift");
+  await poll(async () => (await panel(page).getAttribute("data-measure-point")) ?? "").not.toBe("");
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+}
+
+async function view(page: Page, name: "Top" | "Bottom") {
+  await page.keyboard.press(name === "Top" ? "ControlOrMeta+1" : "ControlOrMeta+2");
+  currentView = name === "Top" ? "top" : "bottom";
   await settled(page);
 }
 
@@ -146,22 +203,39 @@ async function openMeasure(page: Page) {
   await expect(panel(page)).toBeVisible();
 }
 
+async function selectBoth(page: Page) {
+  await expect(objects(page)).toHaveCount(2);
+  await objects(page).nth(0).click();
+  await objects(page)
+    .nth(1)
+    .click({ modifiers: ["Control"] });
+}
+
+async function fitObjects(page: Page) {
+  currentView = "top";
+  await view(page, "Top");
+  await shownTab(page).getByTestId("view-toolbar").getByRole("button", { name: "Fit to objects" }).click();
+  await settled(page);
+}
+
 const R = 5;
-const CIRCLE_POINT: Vec3 = [
+const CIRCLE_XY: [number, number] = [
   110 + (R - 0.3) * Math.cos((7.5 * Math.PI) / 180),
   110 + (R - 0.3) * Math.sin((7.5 * Math.PI) / 180),
-  0,
 ];
+const CIRCLE_POINT: Vec3 = [CIRCLE_XY[0], CIRCLE_XY[1], 0];
+const CIRCLE_TOP: Vec3 = [CIRCLE_XY[0], CIRCLE_XY[1], 2];
+const CENTER_TOP: Vec3 = [110, 110, 2];
+const CENTER_BOTTOM: Vec3 = [110, 110, 0];
 const D_TOP: Vec3 = [112, 110, 2];
 const D_BOTTOM: Vec3 = [112, 110, 0];
 const D_CHORD: Vec3 = [110.3, 110, 0];
 const CUBE_TOP: Vec3 = [140, 110, 10];
-const CUBE_LEFT: Vec3 = [135, 110, 5];
-const CUBE_EDGE: Vec3 = [140, 114.7, 10];
+const CUBE_BOTTOM_EDGE: Vec3 = [140, 114.7, 0];
 const CUBE_A: Vec3 = [135.3, 105.3, 10];
 const CUBE_B: Vec3 = [135.3, 114.7, 10];
 
-test("Measure window selects known faces, edges, circles and points, units, copy, reset, keys and plates", async ({
+test("Measure selects faces, edges, circles and centres; points, dimensions, units, copy, keys and plates", async ({
   page,
 }) => {
   test.setTimeout(300_000);
@@ -170,43 +244,79 @@ test("Measure window selects known faces, edges, circles and points, units, copy
   await importAppFixture(page, "measure.3mf", new Uint8Array(fixture()));
   await poll(async () => (await uiProbe(page)).objects.length).toBe(2);
   await expect(viewport(page).locator("canvas")).toBeVisible();
-  await settled(page);
-  await view(page, "Top");
-
+  await selectBoth(page);
+  await fitObjects(page);
   await openMeasure(page);
   await expect(
     page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Measure", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
 
-  // Two parallel faces: the D-prism top and bottom, 2 mm apart.
+  // Two parallel faces: distance, dimension label, Edit-to-scale (one volume) and the reset-first tip.
   await clickWorld(page, D_TOP);
   await poll(() => selection(page, 0).textContent()).toBe("Plane");
   await view(page, "Bottom");
   await clickWorld(page, D_BOTTOM);
   await poll(() => selection(page, 1).textContent()).toBe("Plane");
   await poll(() => rows(page)).toEqual({ Distance: "2.000 mm" });
-  // A circle on the bottom face shows its 10 mm diameter (radius 5), and the chord edge its 10 mm length.
+  await expect(panel(page).locator(".measure-dimension-label")).toContainText("2.000 mm");
+  await expect(panel(page).getByRole("button", { name: "Edit to scale" })).toBeVisible();
+  await panel(page).getByRole("button", { name: "Reset Selection 1" }).click();
+  await poll(() => selection(page, 1).textContent()).toBe("None");
+  await poll(() => selection(page, 0).textContent()).toBe("Plane");
+  await poll(() => panel(page).locator(".measure-reset-tip").textContent()).toBe(
+    "Feature 1 has been reset, \nfeature 2 has been feature 1",
+  );
   await page.keyboard.press("Delete");
   await poll(() => selection(page, 0).textContent()).toBe("None");
+
+  // Circle twice deselects; feature <-> centre switches in place; hole centre to hole centre.
+  await view(page, "Top");
+  await clickWorld(page, CIRCLE_TOP);
+  await poll(() => selection(page, 0).textContent()).toBe("Circle (Diameter: 10.000 mm)");
+  await clickWorld(page, CIRCLE_TOP);
+  await poll(() => selection(page, 0).textContent()).toBe("None");
+  await clickWorld(page, CIRCLE_TOP);
+  await poll(() => selection(page, 0).textContent()).toBe("Circle (Diameter: 10.000 mm)");
+  await clickWorld(page, CENTER_TOP);
+  await poll(() => selection(page, 0).textContent()).toBe("Center of circle");
+  await clickWorld(page, CIRCLE_TOP);
+  await poll(() => selection(page, 0).textContent()).toBe("Circle (Diameter: 10.000 mm)");
+  await clickWorld(page, CENTER_TOP);
+  await poll(() => selection(page, 0).textContent()).toBe("Center of circle");
+  await view(page, "Bottom");
+  await clickWorld(page, CIRCLE_POINT);
+  await poll(() => selection(page, 1).textContent()).toBe("Circle (Diameter: 10.000 mm)");
+  await clickWorld(page, CENTER_BOTTOM);
+  await poll(() => selection(page, 1).textContent()).toBe("Center of circle");
+  await poll(() => rows(page)).toEqual({
+    "Direct distance": "2.000 mm",
+    "Distance XYZ": "X: 0.000, Y: -0.000, Z: -2.000",
+  });
+  await rowDelete(page);
+
+  // Shift+click picks a point on the hovered feature; the single circle shows its radius and edit label.
+  await view(page, "Top");
+  await clickWorld(page, D_TOP);
+  await poll(() => selection(page, 0).textContent()).toBe("Plane");
+  await shiftClickWorld(page, D_TOP);
+  await poll(() => selection(page, 1).textContent()).toBe("Point on plane");
+  await rowDelete(page);
+  await view(page, "Bottom");
   await clickWorld(page, CIRCLE_POINT);
   await poll(() => selection(page, 0).textContent()).toBe("Circle (Diameter: 10.000 mm)");
+  await expect(panel(page).locator(".measure-dimension-label")).toContainText("5.000 mm");
+  await rowDelete(page);
+
+  // Two bottom edges: 90 degree angle and 25 mm distance, with angle and distance labels.
   await clickWorld(page, D_CHORD);
+  await poll(() => selection(page, 0).textContent()).toBe("Edge (Length: 10.000 mm)");
+  await clickWorld(page, CUBE_BOTTOM_EDGE);
   await poll(() => selection(page, 1).textContent()).toBe("Edge (Length: 10.000 mm)");
+  await poll(() => rows(page)).toEqual({ Angle: "90.000°", Distance: "25.000 mm" });
+  await rowDelete(page);
 
-  // Nonparallel faces of the cube show a 90 degree angle.
-  await page.keyboard.press("Delete");
-  await poll(() => selection(page, 0).textContent()).toBe("None");
+  // Cube vertices: direct/XYZ rows, read-only X/Y/Z boxes, dimension label, copy and remembered unit.
   await view(page, "Top");
-  await view(page, "Iso");
-  await clickWorld(page, CUBE_TOP);
-  await poll(() => selection(page, 0).textContent()).toBe("Plane");
-  await clickWorld(page, CUBE_LEFT);
-  await poll(() => selection(page, 1).textContent()).toBe("Plane");
-  await poll(() => rows(page)).toEqual({ Angle: "90.000°" });
-  await view(page, "Top");
-
-  // Two cube vertices are 10 mm apart along Y.
-  await page.keyboard.press("Delete");
   await clickWorld(page, CUBE_A);
   await poll(() => selection(page, 0).textContent()).toBe("Vertex");
   await clickWorld(page, CUBE_B);
@@ -214,25 +324,9 @@ test("Measure window selects known faces, edges, circles and points, units, copy
   await expect
     .poll(() => rows(page))
     .toEqual({ "Direct distance": "10.000 mm", "Distance XYZ": "X: 0.000, Y: 10.000, Z: 0.000" });
-
-  // Shift+Click picks a point on the D plane; against the cube top edge it shows both distances.
-  await page.keyboard.press("Delete");
-  await clickWorld(page, D_TOP, true);
-  await poll(() => selection(page, 0).textContent()).toBe("Point on plane");
-  await clickWorld(page, CUBE_EDGE);
-  await poll(() => selection(page, 1).textContent()).toBe("Edge (Length: 10.000 mm)");
-  await poll(() => rows(page)).toEqual({
-    "Perpendicular distance": "9.434 mm",
-    "Direct distance": "24.860 mm",
-  });
-  await page.keyboard.press("Delete");
-
-  // mm/inch toggle, copy, and the Reset button / Delete / Escape cancellation.
-  await clickWorld(page, CUBE_A);
-  await clickWorld(page, CUBE_B);
-  await expect
-    .poll(() => rows(page))
-    .toEqual({ "Direct distance": "10.000 mm", "Distance XYZ": "X: 0.000, Y: 10.000, Z: 0.000" });
+  await expect(panel(page).getByRole("spinbutton", { name: "Distance X" })).toBeDisabled();
+  await expect(panel(page).getByRole("spinbutton", { name: "Distance Y" })).toHaveValue("10.00");
+  await expect(panel(page).getByRole("spinbutton", { name: "Distance Z" })).toBeDisabled();
   await panel(page)
     .getByRole("group", { name: "Units", exact: true })
     .getByRole("button", { name: "in", exact: true })
@@ -243,38 +337,30 @@ test("Measure window selects known faces, edges, circles and points, units, copy
   });
   await panel(page).getByRole("button", { name: "Copy Direct distance", exact: true }).click();
   await poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("Direct distance: 0.394 in");
+  await panel(page).getByRole("button", { name: "Done", exact: true }).click();
+  await expect(panel(page)).toHaveCount(0);
+
+  // Reopening remembers inches and keeps the selected volumes; shortcuts are listed.
+  await openMeasure(page);
+  await expect(
+    panel(page).getByRole("group", { name: "Units" }).getByRole("button", { name: "in", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await panel(page).locator("summary").click();
+  await expect(panel(page).locator(".measure-shortcuts")).toContainText("Select point");
+  await expect(panel(page).locator(".measure-shortcuts")).toContainText("Restart selection");
+  await expect(panel(page).locator(".measure-shortcuts")).toContainText("Cancel a feature until exit");
   await panel(page)
     .getByRole("group", { name: "Units", exact: true })
     .getByRole("button", { name: "mm", exact: true })
     .click();
-  await expect
-    .poll(() => rows(page))
-    .toEqual({ "Direct distance": "10.000 mm", "Distance XYZ": "X: 0.000, Y: 10.000, Z: 0.000" });
+  await rowDelete(page);
 
-  await panel(page).getByRole("button", { name: "Reset Selection 2", exact: true }).click();
-  await poll(() => selection(page, 1).textContent()).toBe("None");
-  await poll(() => selection(page, 0).textContent()).toBe("Vertex");
-  await clickWorld(page, CUBE_B);
-  await poll(() => selection(page, 1).textContent()).toBe("Vertex");
-  await page.keyboard.press("Escape");
-  await poll(() => selection(page, 1).textContent()).toBe("None");
-  await expect(panel(page)).toBeVisible();
-  await page.keyboard.press("Escape");
-  await poll(() => selection(page, 0).textContent()).toBe("None");
-  await expect(panel(page)).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(panel(page)).toHaveCount(0);
-
-  // Reopen, measure across the second object (D top at z=2 and cube top at z=10 are 8 mm apart).
-  await openMeasure(page);
-  await view(page, "Top");
+  // Cross-object parallel faces, plate switch keeps the window and measurement, Done closes.
   await clickWorld(page, D_TOP);
   await poll(() => selection(page, 0).textContent()).toBe("Plane");
   await clickWorld(page, CUBE_TOP);
   await poll(() => selection(page, 1).textContent()).toBe("Plane");
   await poll(() => rows(page)).toEqual({ Distance: "8.000 mm" });
-
-  // Changing the plate keeps the window open and the selection usable.
   await page
     .getByTestId("object-list")
     .getByRole("treeitem", { name: /^Plate 2\b/u })
@@ -289,13 +375,112 @@ test("Measure window selects known faces, edges, circles and points, units, copy
     .locator(".object-name")
     .click();
   await expect.poll(async () => (await viewport(page).getAttribute("data-plates"))?.includes('"current":0')).toBe(true);
+  await panel(page).getByRole("button", { name: "Done", exact: true }).click();
+  await expect(panel(page)).toHaveCount(0);
+  await page.keyboard.press("u");
   await expect(panel(page)).toBeVisible();
+  await page.keyboard.press("u");
+  await expect(panel(page)).toHaveCount(0);
+});
+
+async function rowDelete(page: Page) {
+  await page.keyboard.press("Delete");
+  await poll(() => selection(page, 0).textContent()).toBe("None");
+  await poll(() => selection(page, 1).textContent()).toBe("None");
+}
+
+test("Measure resets on undo, position move and list delete; measures selected volumes only; edits to scale once", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await openApp(page);
+  await importAppFixture(page, "measure.3mf", new Uint8Array(fixture()));
+  await poll(async () => (await uiProbe(page)).objects.length).toBe(2);
+  await expect(objects(page)).toHaveCount(2);
+  await objects(page).nth(0).click();
+  await fitObjects(page);
+
+  // The cube is not selected, so it is hidden and cannot be measured; a click beside the model
+  // neither closes the tool nor changes the selection.
+  await openMeasure(page);
+  await clickWorld(page, CUBE_TOP);
+  await poll(() => selection(page, 0).textContent()).toBe("None");
+  await expect(panel(page)).toBeVisible();
+  await expect(objects(page).nth(0)).toHaveAttribute("aria-selected", "true");
+
+  await clickWorld(page, D_TOP);
+  await poll(() => selection(page, 0).textContent()).toBe("Plane");
+  await view(page, "Bottom");
+  await clickWorld(page, D_BOTTOM);
+  await poll(() => selection(page, 1).textContent()).toBe("Plane");
+  await poll(() => rows(page)).toEqual({ Distance: "2.000 mm" });
+
+  // Move via the Position field: picks clear, the next pick is the new position.
+  await expect(position(page, "X")).toHaveValue("112.50");
+  await position(page, "X").fill("122.50");
+  await position(page, "X").press("Enter");
+  await expect(position(page, "X")).toHaveValue("122.50");
+  await poll(() => selection(page, 0).textContent()).toBe("None");
+  await poll(() => selection(page, 1).textContent()).toBe("None");
+  await view(page, "Top");
+  await clickWorld(page, [122, 110, 2]);
+  await poll(() => selection(page, 0).textContent()).toBe("Plane");
+
+  // Ctrl+Z restores the model and clears the picks; the old position picks again.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(position(page, "X")).toHaveValue("112.50");
+  await poll(() => selection(page, 0).textContent()).toBe("None");
+  await poll(() => selection(page, 1).textContent()).toBe("None");
+  await clickWorld(page, D_TOP);
+  await poll(() => selection(page, 0).textContent()).toBe("Plane");
+
+  // Delete the measured object from the list: the window stays with both selections empty; the
+  // remaining object can be selected and measured.
+  await objects(page).nth(0).click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Object menu" });
+  await expect(menu).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await expect(objects(page)).toHaveCount(1);
+  await expect(panel(page)).toBeVisible();
+  await poll(() => selection(page, 0).textContent()).toBe("None");
+  await poll(() => selection(page, 1).textContent()).toBe("None");
+  await objects(page).nth(0).click();
+  await clickWorld(page, CUBE_TOP);
+  await poll(() => selection(page, 0).textContent()).toBe("Plane");
+
   await panel(page).getByRole("button", { name: "Done", exact: true }).click();
   await expect(panel(page)).toHaveCount(0);
 
-  // U opens and closes the tool.
-  await page.keyboard.press("u");
-  await expect(panel(page)).toBeVisible();
-  await page.keyboard.press("u");
-  await expect(panel(page)).toHaveCount(0);
+  // Edit to scale on a single circle: Cancel, Scale all and Enter; one undo step reverts the scale.
+  await openApp(page);
+  await importAppFixture(page, "measure-scale.3mf", new Uint8Array(fixture()));
+  await poll(async () => (await uiProbe(page)).objects.length).toBe(2);
+  await expect(objects(page)).toHaveCount(2);
+  await objects(page).nth(0).click();
+  await fitObjects(page);
+  await view(page, "Bottom");
+  await openMeasure(page);
+  await clickWorld(page, CIRCLE_POINT);
+  await poll(() => selection(page, 0).textContent()).toBe("Circle (Diameter: 10.000 mm)");
+  await panel(page).getByRole("button", { name: "Edit to scale" }).click();
+  const dialog = panel(page).getByRole("dialog", { name: "Edit to scale" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("spinbutton")).toHaveValue("5.000");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  await poll(() => selection(page, 0).textContent()).toBe("Circle (Diameter: 10.000 mm)");
+  await panel(page).getByRole("button", { name: "Edit to scale" }).click();
+  await dialog.getByRole("spinbutton").fill("10");
+  await dialog.getByRole("button", { name: "Scale all" }).click();
+  await poll(() => selection(page, 0).textContent()).toBe("Circle (Diameter: 20.000 mm)");
+  await expect(panel(page).locator(".measure-dimension-label")).toContainText("10.000 mm");
+  await page.keyboard.press("ControlOrMeta+z");
+  await poll(() => selection(page, 0).textContent()).toBe("None");
+  await clickWorld(page, CIRCLE_POINT);
+  await poll(() => selection(page, 0).textContent()).toBe("Circle (Diameter: 10.000 mm)");
+  await panel(page).getByRole("button", { name: "Edit to scale" }).click();
+  await dialog.getByRole("spinbutton").fill("10");
+  await dialog.getByRole("spinbutton").press("Enter");
+  await poll(() => selection(page, 0).textContent()).toBe("Circle (Diameter: 20.000 mm)");
 });

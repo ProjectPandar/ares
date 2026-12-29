@@ -42,7 +42,8 @@ fn centroid(session: &PlaterSession, face: usize) -> Vec3 {
 #[test]
 fn measure_session_selects_measures_units_resets_and_releases() {
     let mut session = PlaterSession::load(CUBES.to_vec()).unwrap();
-    let open: Value = serde_json::from_str(&session.measure_open()).unwrap();
+    let open: Value =
+        serde_json::from_str(&session.measure_open(&[0, 0, 0], false).unwrap()).unwrap();
     assert_eq!(open["selection"], serde_json::json!([null, null]));
     let first = centroid(&session, 0);
     let picked: Value =
@@ -79,4 +80,43 @@ fn measure_session_selects_measures_units_resets_and_releases() {
     session.measure_close();
     let closed: Value = serde_json::from_str(&session.measure_state()).unwrap();
     assert_eq!(closed["selection"], serde_json::json!([null, null]));
+}
+
+#[test]
+fn measure_model_change_and_selection_gate() {
+    let mut session = PlaterSession::load(CUBES.to_vec()).unwrap();
+    let empty: Value = serde_json::from_str(&session.measure_open(&[], false).unwrap()).unwrap();
+    assert_eq!(empty["selection"], serde_json::json!([null, null]));
+    let first = centroid(&session, 0);
+    let blocked: Value =
+        serde_json::from_str(&session.measure_pick((0, 0, 0), 0, first, false).unwrap()).unwrap();
+    assert_eq!(blocked["selection"], serde_json::json!([null, null]));
+    session.measure_close();
+    let _: Value = serde_json::from_str(&session.measure_open(&[0, 0, 0], false).unwrap()).unwrap();
+    let _: Value =
+        serde_json::from_str(&session.measure_pick((0, 0, 0), 0, first, false).unwrap()).unwrap();
+    let n0 = world_normal(&session, 0);
+    let other = (1..session.project().objects()[0].volumes()[0]
+        .mesh()
+        .triangles()
+        .len())
+        .find(|&face| {
+            let n = world_normal(&session, face);
+            n[0] * n0[0] + n[1] * n0[1] + n[2] * n0[2] < 0.5
+        })
+        .unwrap();
+    let picked: Value = serde_json::from_str(
+        &session
+            .measure_pick((0, 0, 0), other, centroid(&session, other), false)
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(picked["selection"][1].is_object());
+    session.translate_instance(0, 0, [25.0, 0.0, 0.0]).unwrap();
+    let cleared: Value = serde_json::from_str(&session.measure_state()).unwrap();
+    assert_eq!(cleared["selection"], serde_json::json!([null, null]));
+    let moved = centroid(&session, 0);
+    let next: Value =
+        serde_json::from_str(&session.measure_pick((0, 0, 0), 0, moved, false).unwrap()).unwrap();
+    assert!(next["selection"][0].is_object());
 }
