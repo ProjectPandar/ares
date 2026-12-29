@@ -15,7 +15,7 @@ Source-cited Rust rewrite slice aligning Ares's `--assemble` and `--load-assembl
 - **Input loading and plate reset (`src/OrcaSlicer.cpp:1724-2007,2036-2040`):**
   - `is_bbl_3mf` is reset to `false` on each file (`:1744`) and set `true` only for Bambu/Orca 3MFs (`:1767`). Non-BBL 3MFs (including PrusaSlicer 3MFs carrying `Metadata/model_settings.config`) keep `need_arrange = true` (`:1919`).
 - **`--uptodate` preset refresh and variant logging (`src/OrcaSlicer.cpp:2530-3550`):**
-  - `:3056-3066` (called at `:3212` and `:3378`) logs `operator():3062, can not get printer_extruder_variant or printer_extruder_id from new config` and `operator():3062, can not get print_extruder_variant or print_extruder_id from new config` whenever `up_config_to_date` is set and machine/process config names were not loaded.
+  - `:3086-3108` (called at `:3212` and `:3378`) logs `operator():3100, can not get printer_extruder_variant or printer_extruder_id from new config` and `operator():3100, can not get print_extruder_variant or print_extruder_id from new config` whenever `up_config_to_date` is set and machine/process config names were not loaded.
   - `:4420-4424` logs printable-size reduction when the loaded machine bed is smaller than the saved bed.
   - Preserves the existing typed refusal when a project has more loaded than embedded filaments (ARD-0123).
 - **Model merge, `--assemble` transform, arrangement, and action loop (`src/OrcaSlicer.cpp:4018-4032,4909-5330,5375-6269,6295-7405`):**
@@ -35,7 +35,7 @@ Source-cited Rust rewrite slice aligning Ares's `--assemble` and `--load-assembl
 - `crates/ares-cli/src/assembly.rs`, `crates/ares-cli/src/assembly/actions.rs`, `crates/ares-cli/src/assembly/export_3mf.rs`, `crates/ares-cli/src/export_3mf.rs`, `crates/ares-cli/src/export_3mf/assemble.rs`, `crates/ares-cli/src/dispatch.rs`, `crates/ares-cli/src/args.rs`, `crates/ares-cli/src/args/saved_transform.rs`, `crates/ares-cli/src/direct_stl.rs`, `crates/ares-cli/src/direct_stl/ground.rs`, `crates/ares-cli/src/direct_project.rs`: BBL-family detection on `ares slice`, complete `CLITransformConfigDef` conflict guard for `--load-assemble-list`, multi-plate `--slice` selection, action dispatch (`--info`, `--export-stl`/`--export-stls`, `--export-3mf`, `--slice`) for `--load-assemble-list`, `--assemble --export-3mf` packaging and UB3 refusal (`CLI_PROJECT_EXPORT_ERROR`, exit `243`), and `--orient` vs `--assemble` CLI transform order.
 - `crates/ares-core/src/project/domain/assembly/{assemble.rs,list.rs,list/append.rs}`, `crates/ares-core/src/project/domain/{clone_object.rs,import_scope.rs,object_id.rs}`, `crates/ares-core/src/project/export/assemble.rs`, `crates/ares-core/src/profiles/entry/load_settings/assembly.rs`: list diagnostics, `construct_assemble_list` object IDs, plate-scoped skipped-volume `ObjectID` accounting, saved multi-plate preservation and pre-assemble plate-entry repetition under `--assemble`, assembly STL/info helpers, and unsliced/sliced 3MF packaging for `--assemble` and `--load-assemble-list`.
 - `crates/ares-core/src/plater/plate_list/extruders.rs`: `get_extruders_under_cli` behavior for assembled saved plates before arrange.
-- `crates/ares-cli/src/diagnostics/vendor.rs`, `crates/ares-cli/src/direct_stl.rs`, `crates/ares-cli/src/cli_info.rs`: `--uptodate` `:3062` logs, multi-input saved-3MF refresh, bed-reduction log, clone+assemble log, and merged `--assemble --info` for `3MF + STL`.
+- `crates/ares-cli/src/diagnostics/vendor.rs`, `crates/ares-cli/src/direct_stl.rs`, `crates/ares-cli/src/cli_info.rs`: `--uptodate` `:3100` logs, multi-input saved-3MF refresh, bed-reduction log, clone+assemble log, and merged `--assemble --info` for `3MF + STL`.
 
 ## Included vs Deferred
 
@@ -48,7 +48,7 @@ Source-cited Rust rewrite slice aligning Ares's `--assemble` and `--load-assembl
   - `--orient 1` vs `--assemble` argument-order handling (`--orient 1 --assemble` discards pre-assemble orientation; `--assemble --orient 1` orients the assembly).
   - Pre-assemble plate-entry duplication under `--slice N --assemble --repetitions K` (`PartPlate.cpp:4785-4821`).
   - `construct_assemble_list` `ObjectID` alignment.
-  - `--uptodate` `:3062` logs, multi-input `3MF + STL` `--uptodate` refresh, bed-reduction log, and clone+assemble conflict log.
+  - `--uptodate` `:3100` logs, multi-input `3MF + STL` `--uptodate` refresh, bed-reduction log, and clone+assemble conflict log.
   - Merged `Assembly` output for `3MF + STL` with `--assemble --info`.
   - `--assemble --export-3mf` (unsliced and `--slice 1`) across single/multiple STLs, plain 3MF, saved BBL 3MF (single-object or `--arrange 1`, including 2-plate saved 3MF), and `3MF + STL`.
   - UB3 typed refusal (`CLI_PROJECT_EXPORT_ERROR`, exit `243`) on multi-object or multi-plate saved BBL 3MF `--assemble --export-3mf` without `--arrange 1`.
