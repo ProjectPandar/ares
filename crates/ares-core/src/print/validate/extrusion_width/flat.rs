@@ -5,8 +5,9 @@ use crate::{
 };
 
 use super::{
-    NozzleDiameters, REGION_WIDTH_KEYS, WidthContext, bridge_widths, check_organic_support,
-    layer_heights, nozzle_bounds, object_widths, region_widths, width,
+    LOCKED_ZAG_WIDTH_KEYS, NozzleDiameters, REGION_WIDTH_KEYS, WidthContext, bridge_widths,
+    check_organic_support, layer_heights, locked_zag_widths, nozzle_bounds, object_widths,
+    region_widths, width,
 };
 
 pub(in crate::print::validate) fn flat_usage(settings: &ProjectSettings) -> BoundedProjectUsage {
@@ -54,6 +55,14 @@ pub(in crate::print::validate) fn flat_validate(
     object_widths(&object, nozzles, &context)?;
     for (value, key) in region_widths(&region).into_iter().zip(REGION_WIDTH_KEYS) {
         width(value, object.layer_height.0, nozzles, &context, Some(key))?;
+    }
+    if region.sparse_infill_pattern == crate::ProcessInfillPattern::LockedZag {
+        for (value, key) in locked_zag_widths(&region)
+            .into_iter()
+            .zip(LOCKED_ZAG_WIDTH_KEYS)
+        {
+            width(value, object.layer_height.0, nozzles, &context, Some(key))?;
+        }
     }
     bridge_widths(
         nozzle_diameters,
