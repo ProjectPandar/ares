@@ -34,13 +34,28 @@ fn assert_tail_matches(label: &str, (native, ares): (Vec<u8>, Vec<u8>)) {
 }
 
 #[test]
-fn tower_below_the_last_layer_skips_the_final_purge_like_native() {
+fn tower_below_the_last_layer_prints_the_semm_final_unload_like_native() {
     assert_tail_matches(
-        "final-purge-short-tower",
+        "final-purge-short-tower-singleton",
         slice_fixture(
             "tests/parity/mk4-layer-change/mk4base.3mf",
-            "final-purge-short-tower",
+            "final-purge-short-tower-singleton",
             &[],
+        ),
+    );
+}
+
+#[test]
+fn tower_below_the_last_layer_without_semm_skips_the_final_purge_like_native() {
+    assert_tail_matches(
+        "final-purge-short-tower-toolchanger",
+        slice_fixture(
+            "tests/parity/mk4-layer-change/mk4base.3mf",
+            "final-purge-short-tower-toolchanger",
+            &[(
+                "\"single_extruder_multi_material\": \"1\"",
+                "\"single_extruder_multi_material\": \"0\"",
+            )],
         ),
     );
 }
