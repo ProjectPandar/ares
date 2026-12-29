@@ -9,6 +9,8 @@ use ares_core::{ConfigOverrides, PlaterSession, ProjectVolumeType, paint_summary
 mod keep_paint;
 #[path = "plater_cut/plane.rs"]
 mod plane;
+#[path = "plater_cut/plane_tools.rs"]
+mod plane_tools;
 
 use super::super::plater_archive::rewrite_archive;
 use super::assert_oracle_like_native;
