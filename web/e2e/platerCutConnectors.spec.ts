@@ -145,3 +145,18 @@ test("Cut Dovetail mode runs a groove cut", async ({ page }) => {
   await expect(cutPanel(page)).toHaveCount(0);
   await expect.poll(async () => (await uiProbe(page)).objects.length).toBeGreaterThan(0);
 });
+
+test("Connector number fields keep typed digits and show two decimals", async ({ page }) => {
+  test.setTimeout(120_000);
+  const { panel, grabbers, at } = await openConnectorPanel(page);
+  const handles = (await grabbers())!;
+  await page.mouse.click(...at(handles.center));
+  await expect.poll(async () => (await connectorProbe(page)).length).toBe(1);
+  const size = panel.getByLabel("Size", { exact: true });
+  await size.focus();
+  await page.keyboard.press("ControlOrMeta+a");
+  await size.pressSequentially("4.25");
+  await expect.poll(async () => (await connectorProbe(page))[0]?.radius).toBeCloseTo(2.125, 5);
+  await size.blur();
+  await expect(size).toHaveValue("4.25");
+});

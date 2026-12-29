@@ -323,3 +323,31 @@ test("Cut plane grabbers drag, flip, Shift cut line and leave collapses rows", a
   await expect.poll(async () => (await plane())!.center[0]).toBeCloseTo(beforeEdits[0], 6);
   await expect.poll(async () => Math.round((await plane())!.rotationDegrees[2])).toBe(0);
 });
+
+test("Shift click, move and click cuts the line too", async ({ page }) => {
+  test.setTimeout(180_000);
+  const name = "cut-prism.3mf";
+  const bytes = new Uint8Array(readFileSync(`${PLANAR}${name}`));
+  await openApp(page);
+  await importAppFixture(page, name, bytes);
+  const row = objectRow(page);
+  await row.click();
+  await expect(row).toHaveAttribute("aria-selected", "true");
+  await openCut(page);
+  const plane = async () => {
+    const raw = await page.locator("[data-cut-plane]").first().getAttribute("data-cut-plane");
+    return raw ? JSON.parse(raw) : null;
+  };
+  const grabbers = async () =>
+    JSON.parse((await page.locator("[data-cut-grabbers]").first().getAttribute("data-cut-grabbers"))!);
+  await expect.poll(async () => (await grabbers())?.center).toBeTruthy();
+  const box = (await page.getByTestId("viewport").first().boundingBox())!;
+  const center = (await grabbers()).center as [number, number];
+  await page.keyboard.down("Shift");
+  await page.mouse.click(box.x + center[0] - 90, box.y + center[1]);
+  await page.keyboard.down("Shift");
+  await page.mouse.move(box.x + center[0] + 90, box.y + center[1]);
+  await page.mouse.click(box.x + center[0] + 90, box.y + center[1]);
+  await page.keyboard.up("Shift");
+  await expect.poll(async () => (await plane())!.rotation[8]).toBeLessThan(0.9);
+});

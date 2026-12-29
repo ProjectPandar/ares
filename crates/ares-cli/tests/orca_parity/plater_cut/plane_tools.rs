@@ -358,7 +358,7 @@ fn cut_plane_transformed_box_uses_volume_vertices() {
         "fixture must expose corner inflation"
     );
     let distance = 0.5 * (old_max_z + hull_max_z);
-    let normal = [r[2], r[5], r[8]];
+    let normal = [r[6], r[7], r[8]];
     let target = [
         rotated.initial_center[0] + normal[0] * distance,
         rotated.initial_center[1] + normal[1] * distance,

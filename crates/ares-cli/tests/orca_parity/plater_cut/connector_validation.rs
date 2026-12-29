@@ -205,50 +205,45 @@ fn connector_contour_checks_each_volume() {
 }
 
 #[test]
-fn connector_shape_box_matches_mesh_extent() {
+fn connector_mesh_box_uses_real_shape_and_style_extents() {
     let (mut session, state) = open();
-    session.cut_plane_set_rotation([45.0, 0.0, 0.0]).unwrap();
-    let rotated = session.cut_plane_state().unwrap();
-    let matrix = rotated.rotation;
-    let center = rotated.center;
-    let normal = [matrix[2], matrix[5], matrix[8]];
+    let center = state.center;
     let mut template = plug_template();
-    template.attributes.shape = ares_core::CutConnectorShape::Triangle;
-    let local_y = 4.3;
-    let world = [
-        center[0] + matrix[1] * local_y,
-        center[1] + matrix[4] * local_y,
-        center[2] + matrix[7] * local_y,
-    ];
-    let _ = (normal, state);
+    template.attributes.kind = ares_core::CutConnectorType::Snap;
+    template.attributes.shape = ares_core::CutConnectorShape::Circle;
+    template.attributes.style = ares_core::CutConnectorStyle::Prism;
+    template.radius = 1.25;
+    template.height = 3.0;
+    template.bulge_proportion = 0.15;
+    template.position = [3.7, 0.0, 0.0];
+    template.rotation = state.rotation;
     session
         .cut_connectors_replace(vec![template.clone()])
         .unwrap();
-    let connector = session.cut_plane_connectors().unwrap()[0].clone();
-    let offset = connector.position;
-    let _ = offset;
-    // Place the connector directly through replace, then project on the plane.
-    let mut placed = template;
-    placed.position = [
-        world[0]
-            - session.project().objects()[0].instances()[0]
-                .transform()
-                .transform_point(ares_core::Point3d::new(0.0, 0.0, 0.0))
-                .x,
-        world[1]
-            - session.project().objects()[0].instances()[0]
-                .transform()
-                .transform_point(ares_core::Point3d::new(0.0, 0.0, 0.0))
-                .y,
-        world[2]
-            - session.project().objects()[0].instances()[0]
-                .transform()
-                .transform_point(ares_core::Point3d::new(0.0, 0.0, 0.0))
-                .z,
-    ];
-    placed.rotation = rotated.rotation;
-    session.cut_connectors_replace(vec![placed]).unwrap();
     let validation = session.cut_connector_validation().unwrap();
     assert_eq!(validation.outside_contour, 0, "{validation:?}");
-    assert_eq!(validation.outside_object, 0, "{validation:?}");
+    assert_eq!(
+        validation.outside_object, 1,
+        "snap bulge extends past x: {validation:?}"
+    );
+
+    let bottom = state.bounds_min[2] + 1.0;
+    session
+        .cut_plane_set_center([center[0], center[1], bottom])
+        .unwrap();
+    let mut dowel = plug_template();
+    dowel.attributes.kind = ares_core::CutConnectorType::Dowel;
+    dowel.attributes.style = ares_core::CutConnectorStyle::Frustum;
+    dowel.attributes.shape = ares_core::CutConnectorShape::Square;
+    dowel.radius = 1.25;
+    dowel.height = 2.0;
+    dowel.position = [0.0, 0.0, bottom - state.instance_offset[2]];
+    dowel.rotation = state.rotation;
+    session.cut_connectors_replace(vec![dowel]).unwrap();
+    let validation = session.cut_connector_validation().unwrap();
+    assert_eq!(validation.outside_contour, 0, "{validation:?}");
+    assert_eq!(
+        validation.outside_object, 1,
+        "frustum dowel reaches -h: {validation:?}"
+    );
 }
