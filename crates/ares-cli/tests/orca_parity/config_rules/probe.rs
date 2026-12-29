@@ -4,13 +4,13 @@ use std::path::Path;
 use std::process::Command;
 
 use ares_core::config_rules::{
-    DialogAnswer, check_layer_height, show_spiral_mode_settings_dialog, tab_value_change,
-    update_print_fff_config,
+    DialogAnswer, RuleRun, ValueChangeState, change_print_fff_config, check_layer_height,
+    show_spiral_mode_settings_dialog, tab_value_change, update_print_fff_config,
 };
 use ares_core::{DynamicPrintConfig, print_fff_rules};
 use serde_json::{Value, json};
 
-use super::cases::{Case, CaseCall};
+use super::cases::{Case, CaseCall, Sequence};
 use super::compare::{Outcome, compare};
 use super::tokens::mode_token;
 
@@ -36,7 +36,7 @@ fn dialog_answer(token: &str) -> DialogAnswer {
     }
 }
 
-fn case_json(case: &Case) -> Value {
+pub(super) fn case_json(case: &Case) -> Value {
     let printer = &case.facts.printer;
     let printer_json = json!({
         "gcode_flavor": serde_json::to_value(printer.gcode_flavor).unwrap(),
@@ -51,6 +51,7 @@ fn case_json(case: &Case) -> Value {
         "printer_structure": serde_json::to_value(printer.printer_structure).unwrap(),
         "min_layer_height": printer.min_layer_height,
         "max_layer_height": printer.max_layer_height,
+        "extruder_max_nozzle_count": printer.extruder_max_nozzle_count,
     });
     let config: serde_json::Map<String, Value> = case
         .config
@@ -140,6 +141,16 @@ fn case_json(case: &Case) -> Value {
             out["value"] = json!(value);
             ("tab_on_value_change", answers.clone(), checkboxes.clone())
         }
+        CaseCall::Change {
+            opt_key,
+            value,
+            answers,
+            checkboxes,
+        } => {
+            out["opt_key"] = json!(opt_key);
+            out["value"] = json!(value);
+            ("change", answers.clone(), checkboxes.clone())
+        }
     };
     out["call"] = json!(call);
     if !answers.is_empty() {
@@ -158,7 +169,9 @@ fn build_config(case: &Case) -> Result<DynamicPrintConfig, String> {
             .set_deserialize_strict(key, value)
             .map_err(|error| format!("Rust rejected {key}={value}: {error}"))?;
     }
-    if let CaseCall::Tab { opt_key, value, .. } = &case.call {
+    if let CaseCall::Tab { opt_key, value, .. } | CaseCall::Change { opt_key, value, .. } =
+        &case.call
+    {
         config
             .set_deserialize_strict(opt_key, value)
             .map_err(|error| format!("Rust rejected {opt_key}={value}: {error}"))?;
@@ -168,17 +181,24 @@ fn build_config(case: &Case) -> Result<DynamicPrintConfig, String> {
 
 fn rust_outcome(case: &Case) -> Result<Outcome, String> {
     let mut config = build_config(case)?;
+    let mut state = ValueChangeState::default();
     match &case.call {
         CaseCall::Toggle => Ok(Outcome::Toggle(print_fff_rules(&mut config, &case.facts))),
         CaseCall::Update {
             answers,
             checkboxes,
-        } => Ok(Outcome::Value(update_print_fff_config(
-            &mut config,
-            &case.facts,
-            &answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>(),
-            checkboxes,
-        ))),
+        } => {
+            let answers = answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>();
+            Ok(Outcome::Value(update_print_fff_config(
+                &mut config,
+                RuleRun {
+                    facts: &case.facts,
+                    state: &mut state,
+                    answers: &answers,
+                    checkboxes,
+                },
+            )))
+        }
         CaseCall::CheckLayerHeight {
             answers,
             checkboxes,
@@ -204,13 +224,37 @@ fn rust_outcome(case: &Case) -> Result<Outcome, String> {
             answers,
             checkboxes,
             ..
-        } => Ok(Outcome::Value(tab_value_change(
-            &mut config,
-            &case.facts,
+        } => {
+            let answers = answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>();
+            Ok(Outcome::Value(tab_value_change(
+                &mut config,
+                RuleRun {
+                    facts: &case.facts,
+                    state: &mut state,
+                    answers: &answers,
+                    checkboxes,
+                },
+                opt_key,
+            )))
+        }
+        CaseCall::Change {
             opt_key,
-            &answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>(),
+            answers,
             checkboxes,
-        ))),
+            ..
+        } => {
+            let answers = answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>();
+            Ok(Outcome::Change(change_print_fff_config(
+                &mut config,
+                RuleRun {
+                    facts: &case.facts,
+                    state: &mut state,
+                    answers: &answers,
+                    checkboxes,
+                },
+                opt_key,
+            )))
+        }
     }
 }
 
