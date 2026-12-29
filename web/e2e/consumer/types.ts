@@ -11,6 +11,7 @@ import {
   type PrinterModel,
   type CurrentPrinter,
   PresetCatalog,
+  type CenterOfMass,
   type ColorRange,
   type ConfigOverrides,
   type CoordinateType,
@@ -72,6 +73,7 @@ export const checks = [
     >
   >(),
   assert<Equal<ReturnType<AresSlicer["sliceProject"]>, Promise<SliceResult>>>(),
+  assert<Equal<Toolpaths["centerOfMass"], CenterOfMass>>(),
   assert<
     Equal<
       Parameters<AresSlicer["sliceWithProfiles"]>,
