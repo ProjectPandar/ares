@@ -1,4 +1,6 @@
-# ARD-0129: Unmatched nozzle flush dataset and short `nozzle_volume_type` boundary
+# ARD-0129: Unmatched nozzle flush dataset and short `nozzle_volume_type` boundary (superseded)
+
+Superseded for the v2.5.5 target by [ARD-0137](ard-0137-orca-255-command-line.md): v2.5.5 defines one volume type per nozzle, sizes short stored lists, and reads column 0 for an unlisted printer variant. The v2.5.0 observations below are retained as history.
 
 ## Upstream boundary
 
