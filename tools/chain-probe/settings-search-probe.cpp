@@ -11,6 +11,7 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <clocale>
 #include <map>
 #include <set>
 #include <string>
@@ -192,6 +193,9 @@ struct Found {
 };
 
 int main(int argc, char **argv) {
+    // wxWidgets sets the user locale before the dialog runs; do the same for towlower.
+    if (!std::setlocale(LC_ALL, "C.UTF-8"))
+        std::setlocale(LC_ALL, "");
     if (argc < 3 || argc > 4) {
         std::cerr << "usage: settings-search-probe catalog.json queries.json [out.json]\n";
         return 2;

@@ -220,5 +220,12 @@ fn extruder_entries_and_unicode_folding() {
             ),
         ]
     );
-    assert!(search("über", "expert", "all").is_empty());
+    assert_eq!(
+        search("über", "expert", "all")
+            .iter()
+            .map(row)
+            .map(|r| (r.0, r.4, r.3))
+            .collect::<Vec<_>>(),
+        vec![("accent", 378, "Accent : <b>Über</b>hang Größe")]
+    );
 }

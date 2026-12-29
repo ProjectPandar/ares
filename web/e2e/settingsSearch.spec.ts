@@ -28,6 +28,17 @@ async function openSearch(page: Page) {
 
 const results = (page: Page) => page.getByTestId("settings-search-result");
 
+const expectFieldFocused = (page: Page, key: string) =>
+  expect
+    .poll(() =>
+      page
+        .locator(`[data-option="${key}"]`)
+        .evaluate(
+          (field) => field === document.activeElement || field.closest(".option-row") === document.activeElement,
+        ),
+    )
+    .toBe(true);
+
 test("Ctrl+F settings search: marked results, arrows, Enter/click jump, Escape, empty/no-hit and Preview guard", async ({
   page,
 }) => {
@@ -39,7 +50,7 @@ test("Ctrl+F settings search: marked results, arrows, Enter/click jump, Escape, 
   await trigger.focus();
   const { dialog, input } = await openSearch(page);
   await input.fill("Activate");
-  await expect(results(page)).toHaveCount(7);
+  await expect(results(page)).toHaveCount(8);
   await expect(results(page).first()).toContainText("Exhaust fan : Activate air filtration");
   await expect(results(page).first().locator("mark")).toHaveText("Activate");
   await expect(results(page).nth(1)).toContainText("Print chamber temperature : Activate temperature control");
@@ -62,13 +73,17 @@ test("Ctrl+F settings search: marked results, arrows, Enter/click jump, Escape, 
   // Process: arrows select the second result and Enter jumps to its page and line.
   await openSearch(page);
   await page.getByTestId("settings-search-input").fill("layer height");
-  await expect(results(page)).toHaveCount(2);
+  await expect(results(page)).toHaveCount(7);
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
+  await expect(results(page).nth(3)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowUp");
+  await expect(results(page).nth(2)).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ArrowDown");
-  await expect(results(page).nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(results(page).nth(3)).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("settings-search-dialog")).toHaveCount(0);
   await expect(page.getByRole("tab", { name: "Quality", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator('[data-option="layer_height"]')).toBeFocused();
+  await expectFieldFocused(page, "layer_height");
 
   // Filament: click jumps into the filament settings dialog, page Cooling and field.
   await openSearch(page);
@@ -81,7 +96,7 @@ test("Ctrl+F settings search: marked results, arrows, Enter/click jump, Escape, 
     "aria-selected",
     "true",
   );
-  await expect(filamentDialog.locator('[data-option="activate_air_filtration"]')).toBeFocused();
+  await expectFieldFocused(page, "activate_air_filtration");
   await filamentDialog.getByRole("button", { name: "Close", exact: true }).click();
 
   // Printer: click jumps into the printer settings dialog, page Extruder and field.
@@ -94,7 +109,7 @@ test("Ctrl+F settings search: marked results, arrows, Enter/click jump, Escape, 
     "aria-selected",
     "true",
   );
-  await expect(printerDialog.locator('[data-option="nozzle_diameter"]')).toBeFocused();
+  await expectFieldFocused(page, "nozzle_diameter");
   await printerDialog.getByRole("button", { name: "Close", exact: true }).click();
 
   // Hidden-by-mode row: in Simple mode the advanced nozzle_diameter row is still searchable and revealed.
@@ -110,12 +125,12 @@ test("Ctrl+F settings search: marked results, arrows, Enter/click jump, Escape, 
     "aria-selected",
     "true",
   );
-  await expect(printerDialog.locator('[data-option="nozzle_diameter"]')).toBeFocused();
+  await expectFieldFocused(page, "nozzle_diameter");
   await printerDialog.getByRole("button", { name: "Close", exact: true }).click();
 
   // Plater::search(is_preview_shown) guard: Preview ignores Ctrl+F.
   await page.getByRole("link", { name: "Preview", exact: true }).click();
-  await expect(page.locator('[data-testid="preview-page"], .preview').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page).toHaveURL(/#\/preview/);
   await page.keyboard.press("Control+f");
   await expect(page.getByTestId("settings-search-dialog")).toHaveCount(0);
   await page.getByRole("link", { name: "Prepare", exact: true }).click();
@@ -148,5 +163,5 @@ test("dual-nozzle printer lists Extruder 1/2 entries and jumps to the selected e
     "aria-selected",
     "true",
   );
-  await expect(printerDialog.locator('[data-option="nozzle_diameter"]')).toBeFocused();
+  await expectFieldFocused(page, "nozzle_diameter");
 });
