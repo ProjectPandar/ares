@@ -10,7 +10,7 @@ use ares_core::config_rules::{
 use ares_core::{DynamicPrintConfig, print_fff_rules};
 use serde_json::{Value, json};
 
-use super::cases::{Case, CaseCall, Sequence};
+use super::cases::{Case, CaseCall};
 use super::compare::{Outcome, compare};
 use super::tokens::mode_token;
 
@@ -27,7 +27,7 @@ fn page_token(page: ares_core::config_rules::ConfigRulePage) -> &'static str {
     }
 }
 
-fn dialog_answer(token: &str) -> DialogAnswer {
+pub(super) fn dialog_answer(token: &str) -> DialogAnswer {
     match token {
         "yes" => DialogAnswer::Yes,
         "no" => DialogAnswer::No,

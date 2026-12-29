@@ -3,11 +3,11 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::Command;
 
-use ares_core::DynamicPrintConfig;
 use ares_core::config_rules::{
     RuleRun, ValueChangeState, change_print_fff_config, check_layer_height,
     show_spiral_mode_settings_dialog, tab_value_change, update_print_fff_config,
 };
+use ares_core::{DynamicPrintConfig, print_fff_rules};
 use serde_json::{Value, json};
 
 use super::cases::{Case, CaseCall, Sequence};
