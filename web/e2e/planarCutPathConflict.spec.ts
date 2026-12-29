@@ -26,7 +26,7 @@ type Receipt = {
 };
 
 function nativeSlice(mode: Case, info: TestInfo): { receipt: Receipt; project: string } {
-  const probe = oraclePath("ARES_ORCA_PATH_CONFLICT_BIN", "Orca processed cut path-conflict probe", "Cut engine probe");
+  const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Cut chain probe", "tools/chain-probe/cut-plane.nix");
   test.skip(probe === null, "Orca processed cut path-conflict probe was not provisioned");
   const cpu = process.env.ORCA_REPLAY_CPU;
   if (!cpu || !/^\d+$/.test(cpu))

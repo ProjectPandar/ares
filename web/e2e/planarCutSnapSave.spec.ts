@@ -129,7 +129,7 @@ async function save(page: Page, path: string) {
 
 function witness(info: TestInfo, mode: "snap" | "two-snaps" = "snap") {
   const probe = oraclePath(
-    mode === "snap" ? "ARES_ORCA_CUT_SNAP_BIN" : "ARES_ORCA_CUT_MULTIPLE_SNAPS_BIN",
+    mode === "snap" ? "ARES_ORCA_CUT_PLANE_BIN" : "ARES_ORCA_CUT_PLANE_BIN",
     "Orca planar Snap probe",
     "pinned Cut::perform_with_plane",
   );

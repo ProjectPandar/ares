@@ -78,7 +78,7 @@ type SnapProportions = { spaceProportion?: number; bulgeProportion?: number };
 
 function native(info: TestInfo, tilt: number, variant?: { name: string; proportions: SnapProportions }) {
   const probe = oraclePath(
-    "ARES_ORCA_CUT_TILTED_DOWEL_BIN",
+    "ARES_ORCA_CUT_PLANE_BIN",
     "Orca frame-scoped connector cut probe",
     "pinned Cut::perform_with_plane",
   );

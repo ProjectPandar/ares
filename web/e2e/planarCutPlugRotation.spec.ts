@@ -81,7 +81,7 @@ test.afterAll(async () => server?.close());
 
 test("Planar Cut square Prism Plug rotation preserves the control and 45 degree witness", async ({ page }, info) => {
   const probe = oraclePath(
-    "ARES_ORCA_CUT_CONNECTOR_LIST_BIN",
+    "ARES_ORCA_CUT_PLANE_BIN",
     "Orca ordered connector-list cut probe",
     "pinned Cut::perform_with_plane",
   );

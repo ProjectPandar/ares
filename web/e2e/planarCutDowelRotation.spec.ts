@@ -66,7 +66,7 @@ test.afterAll(async () => server?.close());
 
 test("Planar Cut square Dowel rotation preserves holes and an unrotated pin", async ({ page }, info) => {
   const probe = oraclePath(
-    "ARES_ORCA_CUT_CONNECTOR_LIST_BIN",
+    "ARES_ORCA_CUT_PLANE_BIN",
     "Orca ordered connector-list cut probe",
     "pinned Cut::perform_with_plane",
   );

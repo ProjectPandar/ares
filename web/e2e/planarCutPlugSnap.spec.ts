@@ -119,11 +119,7 @@ async function expectArchive(page: Page, path: string, { order }: CutCase, retai
 }
 
 async function oracle(page: Page, scenario: CutCase, info: TestInfo) {
-  const probe = oraclePath(
-    "ARES_ORCA_CUT_PLUG_SNAP_BIN",
-    "Orca Plug and Snap cut probe",
-    "pinned Cut::perform_with_plane",
-  );
+  const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Plug and Snap cut probe", "pinned Cut::perform_with_plane");
   test.skip(probe === null, "The Plug and Snap cut probe is required");
   test.skip(
     lanes.some((lane) => orcaPlateReference(lane) === null),

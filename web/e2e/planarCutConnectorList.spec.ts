@@ -144,7 +144,7 @@ const otherMembers = (ids: readonly string[], member: number) => ids.filter((_, 
 
 async function oracle(page: Page, scenario: CutCase, lane: Lane, info: TestInfo) {
   const probe = oraclePath(
-    "ARES_ORCA_CUT_CONNECTOR_LIST_BIN",
+    "ARES_ORCA_CUT_PLANE_BIN",
     "Orca ordered connector-list cut probe",
     "pinned Cut::perform_with_plane",
   );

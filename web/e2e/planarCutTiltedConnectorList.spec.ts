@@ -136,7 +136,7 @@ function nativeInput(info: TestInfo, mode: string, connectors: Connector[]) {
 
 function native(info: TestInfo, mode: string, connectors: Connector[]): NativeResult {
   const probe = oraclePath(
-    "ARES_ORCA_CUT_TILTED_DOWEL_BIN",
+    "ARES_ORCA_CUT_PLANE_BIN",
     "Orca tilted connector-list cut probe",
     "pinned Cut::perform_with_plane",
   );

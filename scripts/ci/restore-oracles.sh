@@ -128,9 +128,9 @@ def vpath(name: str, sub: str = "") -> str:
     full = f"{base}/{sub}" if sub else base
     return str(resolve(full))
 
-cut_groove_key = f"{v.get('cut-groove', '')}/bin/cut-groove"
-if "cut-groove" not in v or cut_groove_key not in checksums:
-    raise SystemExit("pinned oracle image is missing a verified cut-groove observer")
+cut_plane_key = f"{v.get('cut-plane', '')}/bin/cut-plane"
+if "cut-plane" not in v or cut_plane_key not in checksums:
+    raise SystemExit("pinned oracle image is missing a verified cut-plane observer")
 
 merged_wrapped_key = f"{v['merged-oracle']}/bin/.orca-slicer-wrapped"
 seed_wrapped_key = f"{v['seed-replay']}/bin/.orca-slicer-wrapped"
@@ -185,7 +185,7 @@ env = {
     "ARES_ORCA_SEEDED_NATIVE_BIN": vpath("seed-replay", "bin/.orca-slicer-wrapped"),
     "ARES_ORCA_SEEDED_NATIVE_SHA256": checksums[seed_wrapped_key],
     "ARES_ORCA_SEEDED_RESOURCES_DIR": vpath("seed-replay", "share/OrcaSlicer"),
-    "ARES_ORCA_CUT_GROOVE_BIN": vpath("cut-groove", "bin/cut-groove"),
+    "ARES_ORCA_CUT_PLANE_BIN": vpath("cut-plane", "bin/cut-plane"),
 }
 
 if mode in ("official", "seeded"):

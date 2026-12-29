@@ -58,7 +58,7 @@ async function openProject(page: Page, bytes: number[], filename: string) {
 }
 
 test("Save Project reopens a dowel cut family and slices each member like Native", async ({ page, context }, info) => {
-  const probe = oraclePath("ARES_ORCA_CUT_DOWEL_BIN", "Orca planar dowel probe", "pinned Cut::perform_with_plane");
+  const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Cut chain probe", "tools/chain-probe/cut-plane.nix");
   test.skip(probe === null, "Planar dowel probe was not provisioned");
   test.skip(
     lanes.some((lane) => orcaPlateReference(lane) === null),
@@ -138,11 +138,7 @@ for (const { title, mode, connectors } of [
   },
 ]) {
   test(title, async ({ page }, info) => {
-    const probe = oraclePath(
-      "ARES_ORCA_CUT_MULTIPLE_DOWELS_BIN",
-      "Orca Dowel list probe",
-      "pinned Cut::perform_with_plane",
-    );
+    const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Dowel list probe", "pinned Cut::perform_with_plane");
     test.skip(probe === null, "Planar Dowel list probe was not provisioned");
     test.skip(
       lanes.some((lane) => orcaPlateReference(lane) === null),

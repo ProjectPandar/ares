@@ -80,7 +80,7 @@ test.afterAll(async () => server?.close());
 
 test("Planar Cut accepts a typed horizontal Hexagon Prism Plug like Native", async ({ page }, info) => {
   const probe = oraclePath(
-    "ARES_ORCA_CUT_CONNECTOR_LIST_BIN",
+    "ARES_ORCA_CUT_PLANE_BIN",
     "Orca ordered connector-list cut probe",
     "pinned Cut::perform_with_plane",
   );
@@ -106,7 +106,7 @@ for (const style of ["prism", "frustum"] as const) {
     page,
     context,
   }, info) => {
-    const probe = oraclePath("ARES_ORCA_CUT_PLUG_BIN", "Orca planar plug probe", "pinned Cut::perform_with_plane");
+    const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Cut chain probe", "tools/chain-probe/cut-plane.nix");
     test.skip(probe === null, "Planar plug probe was not provisioned");
     test.skip(
       lanes.some((lane) => orcaPlateReference(lane) === null),
@@ -177,7 +177,7 @@ for (const { mode, member } of [
   const round = mode.startsWith("round-");
   test(`Plug profile parity for ${mode} ${role}`, async ({ page }, info) => {
     const probe = oraclePath(
-      frustum ? "ARES_ORCA_CUT_ROUND_FRUSTUM_BIN" : "ARES_ORCA_CUT_ROUND_PLUG_BIN",
+      frustum ? "ARES_ORCA_CUT_PLANE_BIN" : "ARES_ORCA_CUT_PLANE_BIN",
       "Orca round Plug probe",
       "pinned Cut::perform_with_plane",
     );

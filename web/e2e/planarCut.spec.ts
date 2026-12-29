@@ -201,11 +201,7 @@ const tiltedCases = [
 
 for (const [half, choice, mode, placement] of tiltedCases) {
   test(`Tilted Cut ${half} ${choice}`, async ({ page }, info) => {
-    const probe = oraclePath(
-      "ARES_ORCA_TILTED_CUT_PLANE_BIN",
-      "Orca tilted Cut probe",
-      "tools/chain-probe/cut-plane.nix",
-    );
+    const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca tilted Cut probe", "tools/chain-probe/cut-plane.nix");
     test.skip(probe === null, "Tilted Cut probe was not provisioned");
     test.skip(
       lanes.some((lane) => orcaPlateReference(lane) === null),
@@ -292,7 +288,7 @@ for (const [half, choice, mode, placement] of tiltedCases) {
 
 for (const mode of ["horizontal-parts", "tilted-parts", "horizontal-separate-keep"] as const) {
   test(`Cut to parts ${mode}`, async ({ page }, info) => {
-    const probe = oraclePath("ARES_ORCA_CUT_PARTS_BIN", "Orca Cut to parts probe", "tools/chain-probe/cut-plane.nix");
+    const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Cut chain probe", "tools/chain-probe/cut-plane.nix");
     test.skip(probe === null, "Cut to parts probe was not provisioned");
     const grouped = mode !== "horizontal-separate-keep";
     test.skip(

@@ -89,7 +89,7 @@ test.afterAll(async () => server?.close());
 
 for (const [member, role] of ["upper", "lower", "pin"].entries()) {
   test(`Planar Cut with a square dowel slices the isolated ${role} like Native`, async ({ page }, info) => {
-    const probe = oraclePath("ARES_ORCA_CUT_DOWEL_BIN", "Orca planar dowel probe", "pinned Cut::perform_with_plane");
+    const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Cut chain probe", "tools/chain-probe/cut-plane.nix");
     test.skip(probe === null, "Planar dowel probe was not provisioned");
     test.skip(
       lanes.some((lane) => orcaPlateReference(lane) === null),

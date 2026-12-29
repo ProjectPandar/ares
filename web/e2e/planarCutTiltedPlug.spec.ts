@@ -83,11 +83,7 @@ async function saveUnchanged(page: Page, path: string, before: PublicScene) {
 }
 
 async function oracle(page: Page, lane: Lane, tilted: boolean, info: TestInfo) {
-  const probe = oraclePath(
-    "ARES_ORCA_TILTED_CUT_PLUG_BIN",
-    "Orca tilted Plug cut probe",
-    "pinned Cut::perform_with_plane",
-  );
+  const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca tilted Plug cut probe", "pinned Cut::perform_with_plane");
   test.skip(probe === null, "Tilted Plug probe was not provisioned");
   test.skip(orcaPlateReference(lane) === null, `The ${lane} Orca reference is required`);
   const input = info.outputPath("plug-request.json");

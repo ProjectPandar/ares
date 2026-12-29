@@ -60,7 +60,7 @@ const identity: Rotation = [0, 0, 0];
 
 function grooveReference(info: TestInfo, geometry: Groove, sourceFixture: string) {
   const { depth, width, flapAngleDegrees, grooveAngleDegrees, depthTolerance, widthTolerance, count, gap } = geometry;
-  const probe = oraclePath("ARES_ORCA_CUT_GROOVE_BIN", "Orca Dovetail cut probe", "tools/chain-probe/cut-groove.nix");
+  const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Cut chain probe", "tools/chain-probe/cut-plane.nix");
   test.skip(probe === null, "The Dovetail cut probe is required");
   mkdirSync(info.outputDir, { recursive: true });
   const request = info.outputPath("groove.json");

@@ -78,7 +78,7 @@ test.afterAll(async () => server?.close());
 
 test("Planar Cut horizontal Dowel shapes preserve profiles and the pin", async ({ page }, info) => {
   const probe = oraclePath(
-    "ARES_ORCA_CUT_CONNECTOR_LIST_BIN",
+    "ARES_ORCA_CUT_PLANE_BIN",
     "Orca ordered connector-list cut probe",
     "pinned Cut::perform_with_plane",
   );

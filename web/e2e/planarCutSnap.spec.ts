@@ -165,7 +165,7 @@ const vertexBits = (positions: number[]) => new Uint32Array(new Float32Array(pos
 for (const shape of ["stock", "tetra"] as const) {
   for (const mode of ["snap", "no-connector"] as const) {
     test(`Planar Cut ordered ${shape} ${mode} live mesh matches Native`, async ({ page }, info) => {
-      const probe = oraclePath("ARES_ORCA_CUT_SNAP_BIN", "Orca planar Snap probe", "pinned Cut::perform_with_plane");
+      const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Cut chain probe", "tools/chain-probe/cut-plane.nix");
       test.skip(probe === null, "Planar Snap probe was not provisioned");
       const stock = readFileSync(fixture);
       const input = shape === "stock" ? stock : tetrahedron(stock);
@@ -232,7 +232,7 @@ for (const shape of ["stock", "tetra"] as const) {
 }
 
 test("Planar Cut with a round Snap slices both live pieces like Native", async ({ page, context }, info) => {
-  const probe = oraclePath("ARES_ORCA_CUT_SNAP_BIN", "Orca planar Snap probe", "pinned Cut::perform_with_plane");
+  const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Cut chain probe", "tools/chain-probe/cut-plane.nix");
   test.skip(probe === null, "Planar Snap probe was not provisioned");
   test.skip(
     lanes.some((lane) => orcaPlateReference(lane) === null),
