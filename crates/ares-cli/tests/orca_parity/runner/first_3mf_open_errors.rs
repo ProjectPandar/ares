@@ -247,20 +247,16 @@ pub(crate) fn observe_inputs(
     let input = inputs.first().copied().unwrap_or_else(|| Path::new(""));
     let cwd = root.join("run").join(fixture).join(route).join(lane);
     fs::create_dir_all(cwd.join("out")).unwrap();
-    let mut command = Command::new(bin);
-    command
+    let output = Command::new(bin)
         .current_dir(&cwd)
         .env("ORCA_JOB_APPDIR", job)
         .env("ORCA_250_JOB_APPDIR", job)
         .arg("--debug")
         .arg("0")
         .args(args)
-        .args(inputs);
-    let output = if crate::runner::native_command::is_native(bin) {
-        crate::runner::native_command::run(&mut command, &cwd.with_extension("oracle"))
-    } else {
-        command.output().unwrap()
-    };
+        .args(inputs)
+        .output()
+        .unwrap();
     observation(&cwd, (root, input), &output)
 }
 
