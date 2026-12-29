@@ -43,6 +43,7 @@ pub struct CutFrame {
     pub rotation: [f64; 9],
 }
 
+#[derive(Clone, Copy)]
 pub(crate) struct CutPlane {
     center: Option<[f64; 2]>,
     z: f64,
@@ -132,6 +133,30 @@ impl CutPlane {
             CutPlacementChoice::PlaceOnCut => flip.then(self.inverse),
         }
     }
+}
+
+fn horizontal_center(project: &crate::Project, object: usize, instance: usize) -> Option<[f64; 2]> {
+    let source = &project.objects()[object];
+    let instance_matrix = source.instances().get(instance)?.transform();
+    let mut min = [f64::INFINITY; 2];
+    let mut max = [f64::NEG_INFINITY; 2];
+    let mut any = false;
+    for volume in source
+        .volumes()
+        .iter()
+        .filter(|volume| volume.volume_type() == crate::ProjectVolumeType::ModelPart)
+    {
+        let matrix = instance_matrix.then(volume.transform());
+        for vertex in volume.mesh().vertices() {
+            let point = matrix.transform_point(*vertex);
+            min[0] = min[0].min(point.x);
+            min[1] = min[1].min(point.y);
+            max[0] = max[0].max(point.x);
+            max[1] = max[1].max(point.y);
+            any = true;
+        }
+    }
+    any.then(|| [0.5 * (min[0] + max[0]), 0.5 * (min[1] + max[1])])
 }
 
 fn frame_rotation(rotation: [f64; 9], transpose: bool) -> Transform3d {
@@ -311,6 +336,15 @@ impl PlaterSession {
             .ok_or_else(|| SliceError::InvalidInput(format!("there is no object {object}")))?
             .id();
         self.check(object, instance)?;
+        let plane = if plane.center.is_none() {
+            horizontal_center(&self.project, object, instance).map_or(*plane, |center| CutPlane {
+                center: Some(center),
+                ..*plane
+            })
+        } else {
+            *plane
+        };
+        let plane = &plane;
         let object_id = self.project.allocate_object_id();
         let volume_id = self.project.next_volume_id();
         let objects = self.project.objects();

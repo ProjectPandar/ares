@@ -66,11 +66,7 @@ impl ProjectObject {
             );
         }
         let has_frame = plane.has_frame();
-        let to_cut = if has_frame {
-            instance_to_cut.then(instance_linear).then(volume.transform)
-        } else {
-            instance_to_cut.then(instance_linear.then(volume.transform))
-        };
+        let to_cut = instance_to_cut.then(instance_linear).then(volume.transform);
         let mut triangles = volume.mesh.triangles().to_vec();
         if to_cut.linear_determinant() < 0.0 {
             for facet in &mut triangles {
@@ -81,10 +77,10 @@ impl ProjectObject {
             .mesh
             .vertices()
             .iter()
-            .map(|&point| cut_vertex(to_cut, point, has_frame))
+            .map(|&point| cut_vertex(to_cut, point))
             .collect();
         let parts = cut_mesh(vertices, &triangles, 0.0)?;
-        let materialize = |part, id| CutPart::new(part, (from_cut, has_frame), volume, id);
+        let materialize = |part, id| CutPart::new(part, from_cut, volume, id);
         let placement = match output {
             CutOutput::Separate(placement) => placement,
             CutOutput::Groove(_) => unreachable!(),
@@ -276,14 +272,14 @@ struct CutPart {
 impl CutPart {
     fn new(
         mut part: CutMesh,
-        (from_cut, has_frame): (Transform3d, bool),
+        from_cut: Transform3d,
         source: &ProjectVolume,
         volume_id: u32,
     ) -> Self {
         // `add_cut_volume` transforms the mesh back before `add_volume` centers it.
         for point in &mut part.vertices {
             let [x, y, z] = point.map(f64::from);
-            *point = cut_vertex(from_cut, Point3d::new(x, y, z), has_frame);
+            *point = cut_vertex(from_cut, Point3d::new(x, y, z));
         }
         Self::centered(
             part,
@@ -368,10 +364,7 @@ fn center_vertices(vertices: &mut [[f32; 3]]) -> (Point3d, f64) {
     )
 }
 
-fn cut_vertex(frame: Transform3d, point: Point3d, has_frame: bool) -> [f32; 3] {
-    if !has_frame {
-        return frame.transform_point_f32(point);
-    }
+fn cut_vertex(frame: Transform3d, point: Point3d) -> [f32; 3] {
     // `its_transform` widens the mesh vertex before applying its double affine matrix.
     let point = Point3d::new(
         f64::from(point.x as f32),

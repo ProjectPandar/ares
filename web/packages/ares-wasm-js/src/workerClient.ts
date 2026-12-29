@@ -94,6 +94,9 @@ export class WorkerClient {
     if ((request.kind === "sliceProject" || request.kind === "projectSessionReplace") && request.plugin) {
       transfer.push(request.plugin.wasm.buffer);
     }
+    if ("pictures" in request && request.pictures) {
+      transfer.push(request.pictures.pixels.buffer);
+    }
     return new Promise<T>((resolve, reject) => {
       this.#pending.set(id, { resolve: resolve as (value: unknown) => void, reject, onStatus });
       try {
@@ -147,23 +150,41 @@ export function presetFields(
 }
 
 export function presetRequest<
-  Kind extends "platerProfileSettings" | "platerSaveProjectWithProfiles" | "platerSliceWithProfiles",
+  Kind extends
+    | "platerProfileSettings"
+    | "platerSaveProjectWithProfiles"
+    | "platerExportGeneric3mfWithProfiles"
+    | "platerSliceWithProfiles",
 >(
   kind: Kind,
   sessionId: number,
   catalog: string | PresetCatalog,
   selection: ProfileSelection | ProjectPresetSelection,
   options: ProfileSliceOptions,
+  pictures?: import("./types.js").PlatePictures,
 ) {
-  return { kind, sessionId, ...presetFields(catalog, selection, options) };
+  return {
+    kind,
+    sessionId,
+    ...presetFields(catalog, selection, options),
+    ...(pictures ? { pictures } : {}),
+  };
 }
 
-export function platerOverridesRequest<Kind extends "platerCurrentProfiles" | "platerSaveProject">(
+export function platerOverridesRequest<
+  Kind extends "platerCurrentProfiles" | "platerSaveProject" | "platerExportGeneric3mf" | "platerExportSliced",
+>(
   kind: Kind,
   sessionId: number,
   overrides: Record<string, string | string[]>,
+  pictures?: import("./types.js").PlatePictures,
 ) {
-  return { kind, sessionId, overrides: JSON.stringify(overrides) };
+  return {
+    kind,
+    sessionId,
+    overrides: JSON.stringify(overrides),
+    ...(pictures ? { pictures } : {}),
+  };
 }
 
 export function sliceRequest(

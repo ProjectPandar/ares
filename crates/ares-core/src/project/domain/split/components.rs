@@ -146,3 +146,47 @@ fn component(mesh: &ProjectMesh, faces: &[usize]) -> Component {
         center,
     }
 }
+
+/// `its_split` (`MeshSplitImpl.hpp:122-190`) without `TriangleMesh::split`'s
+/// centering or volume flip: vertices are compacted in facet discovery order
+/// and face vertex order is kept verbatim for CSG export transforms.
+pub(crate) fn raw_split_mesh(mesh: &ProjectMesh) -> Result<Vec<ProjectMesh>, SliceError> {
+    if mesh.triangles().is_empty() {
+        return Ok(Vec::new());
+    }
+    let topology = index_mesh_edges(mesh.triangles())?;
+    let neighbors = topology.build_face_neighbors();
+    let mut visited = vec![false; mesh.triangles().len()];
+    let mut parts = Vec::new();
+    for first in 0..visited.len() {
+        if visited[first] {
+            continue;
+        }
+        let faces = collect_component_faces(first, &neighbors, &mut visited);
+        let mut vertices = Vec::new();
+        let mut remap = std::collections::BTreeMap::new();
+        let mut triangles = Vec::with_capacity(faces.len());
+        for &face in &faces {
+            let triangle = mesh.triangles()[face]
+                .map(|index| compact_vertex(mesh, index, &mut vertices, &mut remap));
+            triangles.push(triangle);
+        }
+        parts.push(ProjectMesh::new(vertices, triangles, Vec::new()));
+    }
+    Ok(parts)
+}
+
+fn compact_vertex(
+    mesh: &ProjectMesh,
+    index: u32,
+    vertices: &mut Vec<Point3d>,
+    remap: &mut std::collections::BTreeMap<u32, u32>,
+) -> u32 {
+    if let Some(&mapped) = remap.get(&index) {
+        return mapped;
+    }
+    let mapped = vertices.len() as u32;
+    vertices.push(mesh.vertices()[index as usize]);
+    remap.insert(index, mapped);
+    mapped
+}

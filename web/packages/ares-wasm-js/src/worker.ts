@@ -15,7 +15,6 @@ import init, {
   parsePresetBundle,
   placementScene,
   printConfigDef,
-  processExtruderSwitch,
   profileSettings,
   recalculateFlushingVolumes,
   resolveDefaultBedType,
@@ -26,48 +25,31 @@ import init, {
   sliceWithProfilesProcessed,
   slice_stl,
 } from "./wasm/ares_wasm.js";
-import { currentProfiles, importArchive } from "./archiveImport.js";
+import { importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
-import { freeSnapshots, handlePlaterEdit, handlePlaterSnapshots, sessionFor } from "./platerEdit.js";
+
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
 import { errorMessage, failureOf, postResponse } from "./workerErrors.js";
+
 import { loadJsRunner } from "./workerJsRunner.js";
-import { paintedFacets } from "./workerPaint.js";
-import { handlePlaterSource } from "./workerPlaterSource.js";
+
+import { handlePlater, isPlaterRequest } from "./workerPlater.js";
 import { sceneResult } from "./workerScene.js";
-import { handleSpiralVase } from "./workerSpiralVase.js";
-import { handleProjectOption } from "./workerProjectOptions.js";
+
 import { handleProjectSession } from "./workerProjectSession.js";
-import {
-  activatePlateViewer,
-  dropPlateViewer,
-  dropPlateViewers,
-  handleViewer,
-  keepPlateViewer,
-  owned,
-  processedResult,
-  replaceViewer,
-  stlResult,
-} from "./workerViewer.js";
+import { handleViewer, owned, processedResult, replaceViewer, stlResult } from "./workerViewer.js";
 
 declare const self: DedicatedWorkerGlobalScope;
-
 const catalogs = new Map<number, PresetCatalog>();
 const sessions = new Map<number, PlaterSession>();
-const session = (id: number) => sessionFor(id, sessions);
 let clipboard: PlaterClipboard | undefined;
 const platerClipboard = () => (clipboard ??= new PlaterClipboard());
 let jsRunnerUrl: string | undefined;
 
-/** Posts each slicing status of request `id` to the client before the request's response. */
-function reportStatus(id: number) {
-  return (percent: number, text: string) =>
-    self.postMessage({ id, status: { percent, text } } satisfies WorkerResponse);
-}
-
 async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]> {
+  if (isPlaterRequest(request)) return handlePlater(request, { sessions, catalogs, platerClipboard });
   switch (request.kind) {
     case "init":
       await init({ module_or_path: request.wasmUrl });
@@ -86,7 +68,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "cadTriangleCount":
       return [cadTriangleCount(request.input, request.linearDeflection, request.angleDeflection), []];
     case "loadScene":
-      return sceneResult(loadScene(request.input));
+      return sceneResult(loadScene(request.input, request.filename));
     case "placementScene": {
       const { input, filename, catalog, selection, options } = request;
       return sceneResult(placementScene(input, filename, catalogHandleFor(catalog, catalogs), selection, options));
@@ -188,157 +170,6 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return handleCatalog(request, catalogs);
     case "importThreeMf":
       return [importArchive(request, sessions, catalogs), []];
-    case "platerCurrentProfiles":
-      return [currentProfiles(request, sessions), []];
-    case "platerCreate":
-    case "platerCreateWithProfiles":
-    case "platerCreateFromStlFiles":
-    case "platerCreateFromStlFilesWithProfiles":
-    case "platerCreateFromStep":
-    case "platerCreateFromStepWithProfiles":
-    case "platerProfileSettings":
-      return [handlePlaterSource(request, sessions, catalogs), []];
-    case "platerScene":
-      return sceneResult(session(request.sessionId).scene());
-    case "platerLayOnFacePlanes":
-      return [JSON.parse(session(request.sessionId).layOnFacePlanes(request.object, request.instance)), []];
-    case "platerInvalidValues":
-      return [JSON.parse(session(request.sessionId).invalidValues()), []];
-    case "platerPlateTicks":
-      return [JSON.parse(session(request.sessionId).plateTicks(request.plate)), []];
-    case "platerEdit":
-      return handlePlaterEdit(request, sessions, platerClipboard);
-    case "platerTakeSnapshot":
-    case "platerLoadSnapshot":
-    case "platerDropSnapshots":
-      return handlePlaterSnapshots(request, sessions);
-    case "platerArrangeSettings": {
-      const active = session(request.sessionId);
-      const settings = {
-        defaults: JSON.parse(active.defaultArrangeSettings()),
-        key: active.arrangeSettingsKey(),
-        showsCalibrationRegion: active.showsCalibrationRegion(),
-      };
-      return [settings, []];
-    }
-    case "platerShownArrangeSettings":
-      return [JSON.parse(session(request.sessionId).shownArrangeSettings(JSON.stringify(request.settings))), []];
-    case "platerSetInstalledVendors":
-      session(request.sessionId).setInstalledVendors(catalogFor(request.catalogId, catalogs));
-      return [undefined, []];
-    case "platerBoundingSphere":
-      return [[...session(request.sessionId).boundingSphere(request.object, request.instance)], []];
-    case "platerAbsoluteRotation":
-      return [[...session(request.sessionId).absoluteRotation(request.object, request.instance)], []];
-    case "platerInstanceFrame":
-      return [
-        JSON.parse(session(request.sessionId).instanceFrame(request.object, request.instance, request.coordinates)),
-        [],
-      ];
-    case "platerScaleAndSize": {
-      const values = session(request.sessionId).scaleAndSize(request.object, request.instance, request.coordinates);
-      return [{ scale: [...values.subarray(0, 3)], size: [...values.subarray(3)] }, []];
-    }
-    case "platerSlice": {
-      const result = processedResult(
-        await session(request.sessionId).sliceProcessed(request.plate, request.overrides, reportStatus(request.id)),
-      );
-      keepPlateViewer(request.sessionId, request.plate);
-      return result;
-    }
-    case "platerSliceWithProfiles": {
-      const { sessionId, plate, catalog, selection, options } = request;
-      const result = processedResult(
-        await session(sessionId).sliceWithProfilesProcessed(
-          catalogHandleFor(catalog, catalogs),
-          selection,
-          options,
-          reportStatus(request.id),
-        ),
-      );
-      keepPlateViewer(sessionId, plate);
-      return result;
-    }
-    case "platerLayerHeightProfile": {
-      const { sessionId, object, edit, settings } = request;
-      const active = session(sessionId);
-      const json = JSON.stringify(edit);
-      const profile =
-        "overrides" in settings
-          ? active.editLayerHeightProfile(object, json, settings.overrides)
-          : active.editLayerHeightProfileWithProfiles(
-              object,
-              json,
-              catalogHandleFor(settings.catalog, catalogs),
-              JSON.stringify([settings.selection, settings.options]),
-            );
-      if (edit.op === "adaptive" || edit.op === "smooth" || edit.op === "reset" || edit.op === "brushAccept")
-        dropPlateViewers(sessionId);
-      return [profile, [profile.buffer]];
-    }
-    case "platerLayerHeightTexture": {
-      const texture = session(request.sessionId).layerHeightBrushTexture(request.object);
-      return [texture, [texture.buffer]];
-    }
-    case "platerPaintedFacets":
-      return paintedFacets(session(request.sessionId), request.object, request.volume);
-    case "platerSaveProject": {
-      const project = session(request.sessionId).saveProject(request.overrides);
-      return [project, [project.buffer]];
-    }
-    case "processExtruderSwitch":
-      return [JSON.parse(processExtruderSwitch(request.config)), []];
-    case "platerPurgeMode":
-    case "printerPurgeMode":
-    case "platerNozzleCount":
-    case "printerNozzleCount":
-    case "chooseNozzleCount":
-    case "platerFlushingVolumes":
-      return [handleProjectOption(request, sessions, catalogs), []];
-    case "platerSaveProjectWithProfiles": {
-      const { sessionId, catalog, selection, options } = request;
-      const project = session(sessionId).saveProjectWithProfiles(
-        catalogHandleFor(catalog, catalogs),
-        selection,
-        options,
-      );
-      return [project, [project.buffer]];
-    }
-    case "platerPreview":
-      return [activatePlateViewer(request.sessionId, request.plate), []];
-    case "platerPlateFilamentGrouping":
-      return [JSON.parse(session(request.sessionId).plateFilamentGrouping(request.index)), []];
-    case "platerShowsFlushOptions":
-      return [session(request.sessionId).showsFlushOptions(request.object), []];
-    case "platerWouldSplitLeaveFloatingParts":
-      return [session(request.sessionId).wouldSplitLeaveFloatingParts(request.object), []];
-    case "platerCanDropObjects":
-      return [session(request.sessionId).canDropObjects(Uint32Array.from(request.selection.flat())), []];
-    case "platerCanDropParts":
-      return [session(request.sessionId).canDropParts(Uint32Array.from(request.parts.flat())), []];
-    case "platerSetPlateFilamentGrouping": {
-      const { sessionId, index, mode, maps } = request;
-      const changed = session(sessionId).setPlateFilamentGrouping(index, mode, maps && Int32Array.from(maps));
-      if (changed) dropPlateViewer(sessionId, index + 1);
-      return [changed, []];
-    }
-    case "platerPlateFilamentSequences":
-      return [JSON.parse(session(request.sessionId).plateFilamentSequences(request.index)), []];
-    case "platerSetPlateFilamentSequences": {
-      const { sessionId, index, sequences } = request;
-      const changed = session(sessionId).setPlateFilamentSequences(index, sequences);
-      if (changed) dropPlateViewer(sessionId, index + 1);
-      return [changed, []];
-    }
-    case "platerPlateSpiralMode":
-    case "platerSetPlateSpiralMode":
-      return handleSpiralVase(request, sessions, dropPlateViewer);
-    case "platerFree":
-      dropPlateViewers(request.sessionId);
-      freeSnapshots(request.sessionId);
-      sessions.get(request.sessionId)?.free();
-      sessions.delete(request.sessionId);
-      return [undefined, []];
     case "decodeConfigValues":
       try {
         return [JSON.parse(decodeConfigValuesJson(JSON.stringify(request.entries))), []];

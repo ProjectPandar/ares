@@ -2,6 +2,7 @@ import { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PlaterEdit } from "./protocol.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 import type {
+  PlatePictures,
   FilamentTarget,
   FlushingVolumes,
   FlushingVolumesRoute,
@@ -103,8 +104,11 @@ export class PlaterGroupingMethods extends PlaterSessionHandle {
   }
 
   /** Saves the edited scene with the project's own presets. */
-  async saveProject(overrides: Record<string, string | string[]> = {}): Promise<Uint8Array<ArrayBuffer>> {
-    const request = worker.platerOverridesRequest("platerSaveProject", this.sessionId, overrides);
+  async saveProject(
+    overrides: Record<string, string | string[]> = {},
+    pictures?: PlatePictures,
+  ): Promise<Uint8Array<ArrayBuffer>> {
+    const request = worker.platerOverridesRequest("platerSaveProject", this.sessionId, overrides, pictures);
     return this.request(request) as Promise<Uint8Array<ArrayBuffer>>;
   }
 
@@ -118,8 +122,16 @@ export class PlaterGroupingMethods extends PlaterSessionHandle {
     catalog: string | PresetCatalog,
     selection: ProfileSelection | ProjectPresetSelection,
     options: ProfileSliceOptions,
+    pictures?: PlatePictures,
   ): Promise<Uint8Array<ArrayBuffer>> {
-    const request = worker.presetRequest("platerSaveProjectWithProfiles", this.sessionId, catalog, selection, options);
+    const request = worker.presetRequest(
+      "platerSaveProjectWithProfiles",
+      this.sessionId,
+      catalog,
+      selection,
+      options,
+      pictures,
+    );
     return (await this.request(request)) as Uint8Array<ArrayBuffer>;
   }
 }

@@ -21,6 +21,7 @@ import { PlaterToolbar } from "./PlaterToolbar";
 import { ViewCube } from "./ViewCube";
 import type { Viewport } from "./Viewport";
 import { useColorPainting } from "./useColorPainting";
+import { registerPlatePictures } from "./plateCapture";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
 
@@ -149,6 +150,12 @@ export function ViewportView({
     };
   }, []);
 
+  useEffect(() => {
+    if (!viewport || !editable) return;
+    registerPlatePictures(viewport);
+    return () => registerPlatePictures(null);
+  }, [viewport, editable]);
+
   // set_current_panel binds the shown canvas's events and unbinds the hidden one's
   // (GLCanvas3D::bind_event_handlers / unbind_event_handlers, Plater.cpp:12740-12787).
   useEffect(() => {
@@ -234,7 +241,7 @@ export function ViewportView({
       !instance ||
       scene!.objects[index].instances.length !== 1
     ) {
-      viewport?.setFlattenPlanes([], [], undefined);
+      viewport?.flatten.set([], [], undefined);
       return;
     }
     let cancelled = false;
@@ -242,7 +249,7 @@ export function ViewportView({
       .layOnFacePlanes(index, 0)
       .then((planes) => {
         if (cancelled) return;
-        viewport.setFlattenPlanes(
+        viewport.flatten.set(
           planes,
           instance.matrix,
           (plane) => void layOnFaceInstance({ object: index, instance: 0 }, plane.normal),
@@ -251,7 +258,7 @@ export function ViewportView({
       .catch(() => undefined);
     return () => {
       cancelled = true;
-      viewport.setFlattenPlanes([], [], undefined);
+      viewport.flatten.set([], [], undefined);
     };
   }, [viewport, scene, selected, editable, plater, gizmo]);
   // Plater::priv::update_plate_thumbnails: the View3D canvas renders every plate for the Preview's

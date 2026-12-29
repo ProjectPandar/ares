@@ -15,10 +15,10 @@ pub(super) use sync::ensure_not_below_bed;
 pub(super) use sync::{SyncRotationType, synchronize_unselected_instances};
 
 /// `SINKING_Z_THRESHOLD` (`Model.hpp:1781`, a `float`).
-pub(super) const SINKING_Z_THRESHOLD: f64 = -0.001_f32 as f64;
+pub(crate) const SINKING_Z_THRESHOLD: f64 = -0.001_f32 as f64;
 /// `SINKING_MIN_Z_THRESHOLD` (`Model.hpp:1968`): the floating-part threshold of
 /// `Plater::priv::split_object` (`Plater.cpp:11016`).
-pub(super) const SINKING_MIN_Z_THRESHOLD: f64 = 0.05;
+pub(crate) const SINKING_MIN_Z_THRESHOLD: f64 = 0.05;
 
 pub(super) fn instance_transform(
     project: &Project,

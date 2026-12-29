@@ -304,7 +304,7 @@ impl Piece {
 
 fn transformed(matrix: Transform3d, vertex: [f32; 3]) -> [f32; 3] {
     let [x, y, z] = vertex.map(f64::from);
-    cut_vertex(matrix, Point3d::new(x, y, z), true)
+    cut_vertex(matrix, Point3d::new(x, y, z))
 }
 
 fn merge(pieces: impl IntoIterator<Item = Piece>) -> CutMesh {
