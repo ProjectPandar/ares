@@ -19,6 +19,7 @@ const ZIP64_LOCATOR: &[u8; 4] = b"PK\x06\x07";
 
 pub(super) struct EntryMetadata {
     pub path: PackagePath,
+    pub raw_name: Box<[u8]>,
     pub compressed_size: u64,
     pub size: u64,
     pub crc32: u32,
@@ -123,6 +124,7 @@ pub(super) fn preflight(
         )?;
         entries.push(EntryMetadata {
             path,
+            raw_name: raw_name.to_vec().into_boxed_slice(),
             compressed_size,
             size,
             crc32,

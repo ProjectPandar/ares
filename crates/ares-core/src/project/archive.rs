@@ -14,9 +14,16 @@ use central::preflight;
 pub(crate) use limits::ArchiveLimits;
 pub(crate) use path::PackagePath;
 
+struct ArchiveEntry {
+    index: usize,
+    size: u64,
+    is_directory: bool,
+    raw_name: Box<[u8]>,
+}
+
 pub(crate) struct ProjectArchive<'a> {
     archive: ZipArchive<Cursor<&'a [u8]>>,
-    entries: BTreeMap<PackagePath, (usize, u64, bool)>,
+    entries: BTreeMap<PackagePath, ArchiveEntry>,
 }
 
 impl<'a> ProjectArchive<'a> {
@@ -52,7 +59,15 @@ impl<'a> ProjectArchive<'a> {
             }
             // bbs_3mf.cpp:2132–2134 skips unrecognized members, including an empty name.
             if !file.name_raw().is_empty() {
-                entries.insert(path, (index, expected.size, expected.is_directory));
+                entries.insert(
+                    path,
+                    ArchiveEntry {
+                        index,
+                        size: expected.size,
+                        is_directory: expected.is_directory,
+                        raw_name: expected.raw_name,
+                    },
+                );
             }
         }
         Ok(Self { archive, entries })
@@ -63,13 +78,22 @@ impl<'a> ProjectArchive<'a> {
             .locate(path)
             .cloned()
             .ok_or_else(|| invalid_entry(path, "is missing"))?;
-        let &(index, declared_size, _) = self
+        self.read_entry(path, &located)
+    }
+
+    fn read_entry(
+        &mut self,
+        path: &PackagePath,
+        located: &PackagePath,
+    ) -> Result<Vec<u8>, SliceError> {
+        let entry = self
             .entries
-            .get(&located)
+            .get(located)
             .ok_or_else(|| invalid_entry(path, "is missing"))?;
+        let declared_size = entry.size;
         let file = self
             .archive
-            .by_index(index)
+            .by_index(entry.index)
             .map_err(|error| invalid_entry(path, &format!("cannot be opened: {error}")))?;
         let limit = declared_size
             .checked_add(1)
@@ -107,12 +131,35 @@ impl<'a> ProjectArchive<'a> {
             })
     }
 
+    /// `_extract_from_archive` (`bbs_3mf.cpp:2533-2564`) locates relationship
+    /// parts by the raw ZIP name, so a backslash spelling is not found.
+    pub(crate) fn locate_relationship(&self, path: &PackagePath) -> Option<&PackagePath> {
+        self.entries
+            .iter()
+            .find(|(_, entry)| {
+                entry
+                    .raw_name
+                    .eq_ignore_ascii_case(path.as_str().as_bytes())
+            })
+            .map(|(found, _)| found)
+    }
+
+    pub(crate) fn read_relationship(&mut self, path: &PackagePath) -> Result<Vec<u8>, SliceError> {
+        let located = self
+            .locate_relationship(path)
+            .cloned()
+            .ok_or_else(|| invalid_entry(path, "is missing"))?;
+        self.read_entry(path, &located)
+    }
+
     pub(crate) fn entry_index(&self, path: &PackagePath) -> usize {
-        self.entries[path].0
+        self.entries[path].index
     }
 
     pub(crate) fn entry_is_directory(&self, path: &PackagePath) -> bool {
-        self.entries.get(path).is_some_and(|entry| entry.2)
+        self.entries
+            .get(path)
+            .is_some_and(|entry| entry.is_directory)
     }
 
     pub(crate) fn entry_name(&mut self, path: &PackagePath) -> Result<String, SliceError> {
