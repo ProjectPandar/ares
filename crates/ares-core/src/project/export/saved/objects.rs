@@ -95,6 +95,21 @@ pub(in crate::project::export) fn saved_model(
                     Ok(part)
                 })
                 .collect::<Result<_, SliceError>>()?;
+            let mut metadata: Vec<Metadata> = options
+                .into_iter()
+                .map(|(key, value)| Metadata { key, value })
+                .collect();
+            // bbs_3mf.cpp:8319-8321 writes the module name after the object
+            // name and before its config keys.
+            if !settings.module.is_empty() {
+                metadata.insert(
+                    0,
+                    Metadata {
+                        key: "module".into(),
+                        value: settings.module.clone(),
+                    },
+                );
+            }
             Ok(Object {
                 name: object.name().to_owned(),
                 creation_order: 0,
@@ -103,10 +118,7 @@ pub(in crate::project::export) fn saved_model(
                 instances: saved_instances,
                 // bbs_3mf.cpp:8324-8326 writes each object's own config
                 // keys with the typed values re-serialized, sorted.
-                metadata: options
-                    .into_iter()
-                    .map(|(key, value)| Metadata { key, value })
-                    .collect(),
+                metadata,
                 // bbs_3mf.cpp:4502 reads the object flag and :8313 writes it back.
                 auto_drop: instances.first().map_or_else(
                     || settings.auto_drop.as_deref().is_none_or(|v| v != "0"),
