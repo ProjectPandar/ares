@@ -20,13 +20,14 @@ all actions move/rotate only the second selected feature's body, writing the vol
 transform for two parts of one object and the instance transform for two objects, with the
 GLCanvas3D auto-drop step; action snapshots; panel/overlay reuse of the Measure tool.
 
+v2.5.5 measurement behaviour kept as-is:
+- The unit switch multiplies the shown distance vector by `mm_to_in` (`GLGizmoMeasure.cpp:2257-2263`);
+  the X/Y/Z move applies the typed difference directly as model millimetres without converting
+  it back (`:1999-2009`), so inch values move by that numeric amount in mm.
+- "Parallel distance" is always raw model millimetres and has no unit suffix
+  (`:2126-2132`, `:2260`).
+
 Deliberate differences from v2.5.5:
-- X/Y/Z typed values are converted back to millimetres when `use_inches` is on. The
-  original passes the inch number to `set_distance` as millimetres
-  (`GLGizmoMeasure.cpp:1997-2010` with `m_distance` already multiplied by `mm_to_in` at
-  `:2258-2263`); treated as a unit bug, not a rule.
-- Parallel distance input follows the inch/mm switch and shows its unit; the original
-  displays raw model millimetres without a unit (`:2125-2133`, `:2704-2736`).
 - Inputs commit on blur or Enter (one commit = one action/undo step).
 - The web app has no AssembleView canvas/explosion ratio, so that activation/title branch
   and the AssembleView no-drop rotation branch are omitted; the Prepare canvas uses the
@@ -39,14 +40,14 @@ Deliberate differences from v2.5.5:
 
 ## Ares destination
 
-- `ares-core`: `plater/session/measure.rs` + `measure/{assembly_actions.rs,view.rs,select.rs}`
+- `ares-core`: `plater/session/measure.rs` + `measure/{assembly_actions.rs,assembly_rules.rs,pick.rs,view.rs,view_facts.rs,select.rs}`
   (`MeasureMode`, `AssemblyMode`, selection gating, action methods, feature update via the
   measure delta pattern, snapshot JSON), `plater/eigen.rs` (`mat_around_a_point_rotate`),
   `plater/selection.rs` shared scale selection + scale mode, `project/domain/plater_edits.rs`
   (`set_volume_transform`).
 - `ares-wasm`: `assembleOpen/Close/State/SetSelection/SetMode/Action/SetXyz` bindings,
   worker protocol and `PlaterSession` client methods.
-- `web/app/src/viewport/measure/AssemblyTool.tsx`, shared `overlay.ts`/`gripper.ts`/
-  `selection.ts`, `MeasureTool.tsx` split into panel/labels/dimensions components under
-  400 lines; toolbar/key wiring for `Assemble` (`Y`); `undoRedo.takeSnapshot(name, true)` /
-  `leaveGizmo(name)` integration.
+- `web/app/src/viewport/measure/AssemblyTool.tsx`, `useAssemblyTool.ts`, shared
+  `overlay.ts`/`gripper.ts`/`selection.ts`, `MeasureTool.tsx` split into panel/labels/dimensions
+  components under 400 lines; toolbar/key wiring for `Assemble` (`Y`);
+  `undoRedo.enterGizmo()` / `takeSnapshot(name, true)` / `leaveGizmo()` integration.

@@ -8,7 +8,7 @@ use crate::plater::eigen::{
     mat_around_a_point_rotate, rotation_from_two_vectors, translation_transform,
 };
 use crate::plater::transformation::{affine, rotated_instance};
-use crate::{SliceError, Transform3d};
+use crate::{Point3d, SliceError, Transform3d};
 
 use super::super::PlaterSession;
 use super::assembly_rules::*;
@@ -76,7 +76,7 @@ impl PlaterSession {
         self.finish_transform(&objects, min_zs);
     }
 
-    fn translate_target(
+    fn translate_selection(
         &mut self,
         same_object: bool,
         target: VolumeKey,
@@ -92,6 +92,41 @@ impl PlaterSession {
                 target.1,
                 translation_transform(displacement).then(old),
             );
+        }
+        Ok(())
+    }
+
+    fn translate_set_distance(
+        &mut self,
+        same_object: bool,
+        target: VolumeKey,
+        displacement: [f64; 3],
+    ) -> Result<(), SliceError> {
+        let world = if same_object {
+            let inst = self.project.objects()[target.0].instances()[target.1].transform();
+            let volume = self.project.objects()[target.0].volumes()[target.2].transform();
+            inst.then(volume)
+        } else {
+            self.project.objects()[target.0].instances()[target.1].transform()
+        };
+        let inverse = world
+            .without_translation()
+            .try_inverse_affine()
+            .ok_or_else(|| SliceError::InvalidInput("assembly transform is singular".into()))?;
+        let local = inverse.transform_point(Point3d::new(
+            displacement[0],
+            displacement[1],
+            displacement[2],
+        ));
+        let shift = translation_transform([local.x, local.y, local.z]);
+        if same_object {
+            let volume = self.project.objects()[target.0].volumes()[target.2].transform();
+            self.project
+                .set_volume_transform(target.0, target.2, volume.then(shift));
+        } else {
+            let old = self.project.objects()[target.0].instances()[target.1].transform();
+            self.project
+                .set_instance_transform(target.0, target.1, old.then(shift));
         }
         Ok(())
     }
@@ -179,7 +214,7 @@ impl PlaterSession {
             let target = Self::target_key(&self.measure.selected[1].as_ref().unwrap())?;
             let before = self.worlds();
             let min_zs = self.min_zs();
-            self.translate_target(same, target, displacement)?;
+            self.translate_set_distance(same, target, displacement)?;
             self.finish_assembly_edit(same, target, min_zs);
             self.update_selected_features_after(&before, 1.0);
         }
@@ -232,7 +267,7 @@ impl PlaterSession {
             return Ok(());
         }
         let (_, normal, center) = second.feature.get_plane();
-        let radians: f32 = (degrees as f64).to_radians() as f32;
+        let radians: f32 = (std::f64::consts::PI as f32) * degrees / 180.0_f32;
         let angle = radians as f64;
         let target = Self::target_key(&second)?;
         let before = self.worlds();
@@ -274,7 +309,7 @@ impl PlaterSession {
         let target = Self::target_key(&second)?;
         let before = self.worlds();
         let min_zs = self.min_zs();
-        self.translate_target(same, target, displacement.0)?;
+        self.translate_selection(same, target, displacement.0)?;
         self.finish_assembly_edit(same, target, min_zs);
         self.update_selected_features_after(&before, 1.0);
         Ok(())
@@ -285,7 +320,7 @@ impl PlaterSession {
         let target = Self::target_key(&second)?;
         let before = self.worlds();
         let min_zs = self.min_zs();
-        self.translate_target(same, target, displacement)?;
+        self.translate_set_distance(same, target, displacement)?;
         self.finish_assembly_edit(same, target, min_zs);
         self.update_selected_features_after(&before, 1.0);
         Ok(())
@@ -315,11 +350,7 @@ impl PlaterSession {
         }
         let (first, second, _) = self.assembly_parts()?;
         let distance = get_measurement(&first.feature, &second.feature, true);
-        let model_vector = distance
-            .distance_xyz
-            .or_else(|| distance.distance_infinite.map(|d| d.to.minus(d.from)))
-            .or_else(|| distance.distance_strict.map(|d| d.to.minus(d.from)))
-            .unwrap_or(Vec3::ZERO);
+        let model_vector = super::view_facts::distance_vector(&distance);
         let scale = if self.measure.use_inches {
             super::MM_TO_IN
         } else {
@@ -330,13 +361,8 @@ impl PlaterSession {
         if delta_display.abs() <= EPSILON {
             return Ok(self.measure_snapshot().to_string());
         }
-        let delta_mm = if self.measure.use_inches {
-            delta_display / super::MM_TO_IN
-        } else {
-            delta_display
-        };
         let mut displacement = [0.0; 3];
-        displacement[axis] = delta_mm;
+        displacement[axis] = delta_display;
         self.move_by_displacement(displacement)?;
         Ok(self.measure_snapshot().to_string())
     }

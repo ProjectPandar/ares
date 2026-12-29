@@ -8,8 +8,8 @@ use crate::measure::{
     types::EPSILON,
 };
 
-use super::super::select::{feature_offset, is_feature_with_center};
-use super::super::{AssemblyMode, MM_TO_IN, MeasureState, Selection};
+use super::select::{feature_offset, is_feature_with_center};
+use super::{AssemblyMode, MM_TO_IN, MeasureState, Selection};
 
 pub(crate) fn units(state: &MeasureState) -> &'static str {
     if state.use_inches { " in" } else { " mm" }
@@ -130,6 +130,20 @@ pub(crate) fn feature_value_with(
         SurfaceFeatureType::Undef => {}
     }
     out
+}
+
+pub(super) fn distance_vector(measure: &MeasurementResult) -> Vec3 {
+    if let Some(xyz) = measure.distance_xyz
+        && xyz.norm() > EPSILON
+    {
+        xyz
+    } else if let Some(infinite) = measure.distance_infinite {
+        infinite.to.minus(infinite.from)
+    } else if let Some(strict) = measure.distance_strict {
+        strict.to.minus(strict.from)
+    } else {
+        Vec3::ZERO
+    }
 }
 
 pub(crate) fn feature_view(selection: &Selection, state: &MeasureState) -> Value {

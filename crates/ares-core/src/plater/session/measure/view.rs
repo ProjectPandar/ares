@@ -1,13 +1,11 @@
 //! Measure tool snapshot facts (`GLGizmoMeasure.cpp` show_selection_ui).
 
-#[path = "view_facts.rs"]
-mod facts;
-pub(super) use facts::*;
+pub(super) use super::view_facts::*;
 
 use serde_json::{Value, json};
 
 use crate::measure::{
-    SurfaceFeatureType, Vec3, can_set_xyz_distance, get_assembly_action, get_measurement,
+    SurfaceFeatureType, can_set_xyz_distance, get_assembly_action, get_measurement,
 };
 
 use super::{AssemblyMode, MeasureMode, MeasureState};
@@ -64,11 +62,7 @@ pub(super) fn snapshot(state: &MeasureState) -> Value {
     };
     let mut display_buffer = buffered_distance.clone();
     if assembly && let Some(measure) = &selected_measure {
-        let vector = measure
-            .distance_xyz
-            .or_else(|| measure.distance_infinite.map(|d| d.to.minus(d.from)))
-            .or_else(|| measure.distance_strict.map(|d| d.to.minus(d.from)))
-            .unwrap_or(Vec3::ZERO);
+        let vector = super::view_facts::distance_vector(measure);
         let scale = display_scale(state);
         display_buffer = Some(json!([
             vector.0[0] * scale,
@@ -103,10 +97,9 @@ pub(super) fn snapshot(state: &MeasureState) -> Value {
             &state.selected[1].as_ref()?.feature,
         ))
     });
-    let scale = display_scale(state);
     let parallel_distance = action
         .as_ref()
-        .map_or(0.0, |a| f64::from(a.parallel_distance) * scale);
+        .map_or(0.0, |a| f64::from(a.parallel_distance));
     let (tip, captions) = match (state.mode, state.assembly_mode) {
         (MeasureMode::OnlyMeasure, _) => (
             "Click a vertex, edge, circle or plane. Shift+Click selects a point on it.".to_owned(),

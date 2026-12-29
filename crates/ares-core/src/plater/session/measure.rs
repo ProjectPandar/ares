@@ -22,6 +22,8 @@ mod select;
 #[cfg(test)]
 mod tests;
 mod view;
+#[path = "measure/view_facts.rs"]
+mod view_facts;
 
 pub(super) const MM_TO_IN: f64 = 0.0393700787;
 
@@ -301,6 +303,7 @@ impl PlaterSession {
 
     pub fn measure_reset(&mut self, which: usize) -> String {
         self.measure.sync(&self.project);
+        self.measure.wrong_feature = false;
         match which {
             1 => {
                 if self.measure.selected[1].is_some() {
@@ -311,7 +314,10 @@ impl PlaterSession {
                     self.measure.reset_tip = false;
                 }
             }
-            2 => self.measure.selected[1] = None,
+            2 => {
+                self.measure.selected[1] = None;
+                self.measure.reset_tip = false;
+            }
             _ => self.measure.clear_features(),
         }
         self.measure_snapshot().to_string()
@@ -329,6 +335,9 @@ impl PlaterSession {
             false
         };
         self.measure.reset_tip = false;
+        if handled {
+            self.measure.wrong_feature = false;
+        }
         json!({"handled": handled, "state": self.measure_snapshot()}).to_string()
     }
 }
