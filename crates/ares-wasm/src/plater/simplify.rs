@@ -11,15 +11,26 @@ impl PlaterSession {
     #[wasm_bindgen(js_name = applySimplifiedMesh)]
     pub fn apply_simplified_mesh(
         &mut self,
-        object: u32,
-        volume: u32,
+        target: Vec<u32>,
         vertices: Vec<f32>,
         indices: Vec<u32>,
+        keep_painting: bool,
     ) -> Result<bool, JsValue> {
+        if target.len() != 2 {
+            return Err(js_error("expected [object, volume] target ids"));
+        }
         let (vertices, triangles) =
             crate::simplify::mesh_from_arrays(vertices, indices).map_err(js_error)?;
         self.session
-            .apply_simplified_mesh(object, volume, vertices, triangles)
+            .apply_simplified_mesh(
+                target[0],
+                target[1],
+                ares_core::IndexedTriangleSet {
+                    vertices,
+                    indices: triangles,
+                },
+                keep_painting,
+            )
             .map_err(js_error)
     }
 }

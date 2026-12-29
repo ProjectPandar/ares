@@ -332,6 +332,7 @@ export class PlaterSession extends PlaterNozzleCountMethods {
     volume: number,
     vertices: Float32Array,
     indices: Uint32Array,
+    keepPainting: boolean,
   ): Promise<{ paintingRemoved: boolean; layout: PlaterLayout }> {
     const request = {
       kind: "platerApplySimplifiedMesh",
@@ -340,6 +341,7 @@ export class PlaterSession extends PlaterNozzleCountMethods {
       volume,
       vertices: vertices.slice(),
       indices: indices.slice(),
+      keepPainting,
     } as const;
     return (await this.request(request)) as { paintingRemoved: boolean; layout: PlaterLayout };
   }

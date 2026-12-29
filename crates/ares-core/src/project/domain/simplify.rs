@@ -1,21 +1,39 @@
 //! `GLGizmoSimplify::apply_simplify` model changes: replace one volume's mesh with the collapse
-//! result and clear painting on every volume of the object (`Plater::clear_before_change_mesh`).
+//! result. Painting is cleared on every volume when `keep_painting` is off, or saved on the
+//! worked volume and restored onto its new mesh with the shared `restore_painting` remap when on.
 
 use super::{Point3d, Project, ProjectMesh, ProjectVolume};
 use crate::SliceError;
+use crate::project::facets_annotation::{FacetsAnnotation, remap_painting};
+
+struct SavedPainting {
+    supported: FacetsAnnotation,
+    seam: FacetsAnnotation,
+    mmu: FacetsAnnotation,
+    fuzzy: FacetsAnnotation,
+    vertices: Vec<[f32; 3]>,
+    triangles: Vec<[u32; 3]>,
+}
 
 impl Project {
-    /// Replaces volume `volume` of object `object` with the given f32 mesh. All support, seam,
-    /// colour and fuzzy-skin painting of the object's volumes is cleared; returns whether any
-    /// painting was removed. The volume's transform, name, settings, cut data and source
-    /// provenance stay; repair statistics reset to the zeroed values of `TriangleMesh(its)`.
+    /// Replaces volume `volume` of object `object` with the given f32 mesh. When `keep_painting`
+    /// is off, all support, seam, colour and fuzzy-skin painting of the object's volumes is
+    /// cleared; returns whether any painting was removed. When on, the worked volume's painting
+    /// is saved before the mesh change and restored after it, matching
+    /// `GLGizmoSimplify.cpp:562-571` (`ModelVolume::save_painting` / `restore_painting`). The
+    /// volume's transform, name, settings, cut data and source provenance stay; repair statistics
+    /// reset to the zeroed values of `TriangleMesh(its)`.
     pub(crate) fn apply_simplified_mesh(
         &mut self,
         object: u32,
         volume: u32,
-        vertices: Vec<[f32; 3]>,
-        triangles: Vec<[u32; 3]>,
+        mesh: crate::IndexedTriangleSet,
+        keep_painting: bool,
     ) -> Result<bool, SliceError> {
+        let crate::IndexedTriangleSet {
+            vertices,
+            indices: triangles,
+        } = mesh;
         if indices_out_of_range(&triangles, vertices.len()) {
             return Err(SliceError::InvalidInput(
                 "simplified triangle index is out of range".into(),
@@ -32,11 +50,30 @@ impl Project {
             .position(|candidate| candidate.id() == volume)
             .ok_or_else(|| SliceError::InvalidInput("No such volume".into()))?;
         let mut removed = false;
-        for volume in &mut object.volumes {
-            removed |= volume.mesh.clear_painting();
+        if !keep_painting {
+            for volume in &mut object.volumes {
+                removed |= volume.mesh.clear_painting();
+            }
         }
-        let points = vertices
-            .into_iter()
+        let saved = if keep_painting {
+            let old = &object.volumes[volume_index].mesh;
+            Some(SavedPainting {
+                supported: old.supported_facets.clone(),
+                seam: old.seam_facets.clone(),
+                mmu: old.mmu_segmentation_facets.clone(),
+                fuzzy: old.fuzzy_skin_facets.clone(),
+                vertices: old
+                    .vertices()
+                    .iter()
+                    .map(|point| [point.x as f32, point.y as f32, point.z as f32])
+                    .collect(),
+                triangles: old.triangles().to_vec(),
+            })
+        } else {
+            None
+        };
+        let points: Vec<Point3d> = vertices
+            .iter()
             .map(|vertex| {
                 Point3d::new(
                     f64::from(vertex[0]),
@@ -46,7 +83,24 @@ impl Project {
             })
             .collect();
         let working: &mut ProjectVolume = &mut object.volumes[volume_index];
-        working.replace_mesh(ProjectMesh::new(points, triangles, Vec::new()));
+        let mut new_mesh = ProjectMesh::new(points, triangles, Vec::new());
+        if let Some(saved) = saved {
+            let new_triangles = new_mesh.triangles().to_vec();
+            let remap = |source: &FacetsAnnotation| {
+                remap_painting(
+                    source,
+                    &saved.vertices,
+                    &saved.triangles,
+                    &vertices,
+                    &new_triangles,
+                )
+            };
+            new_mesh.supported_facets = remap(&saved.supported)?;
+            new_mesh.seam_facets = remap(&saved.seam)?;
+            new_mesh.mmu_segmentation_facets = remap(&saved.mmu)?;
+            new_mesh.fuzzy_skin_facets = remap(&saved.fuzzy)?;
+        }
+        working.replace_mesh(new_mesh);
         object.ensure_on_bed();
         // The reloaded input applies `import_instances`; keep them on the current placed pose.
         object.import_instances = object.instances.clone();

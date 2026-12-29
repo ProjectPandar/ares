@@ -268,6 +268,7 @@ export async function applySimplify() {
       tool.volumeId,
       tool.preview.vertices,
       tool.preview.indices,
+      false,
     );
     if (useApp.getState().plater !== plater) return;
     const refreshed = await applyRefreshed(plater, result.layout as PlaterLayout, useApp.getState().currentPlate);

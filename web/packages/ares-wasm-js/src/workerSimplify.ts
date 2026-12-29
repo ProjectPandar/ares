@@ -6,6 +6,11 @@ export function handlePlaterSimplify(
   request: Extract<WorkerRequest, { kind: "platerApplySimplifiedMesh" }>,
   active: PlaterSession,
 ): [unknown, Transferable[]] {
-  const paintingRemoved = active.applySimplifiedMesh(request.object, request.volume, request.vertices, request.indices);
+  const paintingRemoved = active.applySimplifiedMesh(
+    new Uint32Array([request.object, request.volume]),
+    request.vertices,
+    request.indices,
+    request.keepPainting,
+  );
   return [{ paintingRemoved, layout: JSON.parse(active.layout() as string) }, []];
 }

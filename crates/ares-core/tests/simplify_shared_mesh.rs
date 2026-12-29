@@ -110,8 +110,11 @@ fn simplifying_one_of_two_shared_mesh_objects_saves_two_meshes_and_reloads_equal
         .apply_simplified_mesh(
             first_id,
             worked,
-            expected.vertices.clone(),
-            expected.indices.clone(),
+            IndexedTriangleSet {
+                vertices: expected.vertices.clone(),
+                indices: expected.indices.clone(),
+            },
+            false,
         )
         .unwrap();
     assert_eq!(

@@ -275,6 +275,7 @@ export type WorkerRequest =
       volume: number;
       vertices: Float32Array;
       indices: Uint32Array;
+      keepPainting: boolean;
     }
   | { id: number; kind: "platerLayOnFacePlanes"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
