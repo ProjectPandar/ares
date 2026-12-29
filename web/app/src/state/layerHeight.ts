@@ -26,7 +26,7 @@ async function target() {
   } else {
     const tokens = await overrideTokens(overrides);
     settings =
-      file.kind === "stl-batch" || file.kind === "step"
+      file.kind === "stl-batch" || file.kind === "step" || file.kind === "model"
         ? tokens
         : [await presetCatalog(), FROM_PROJECT, { seed: 0, placement: "none", overrides: tokens }];
   }

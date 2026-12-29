@@ -2,6 +2,7 @@ import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { OrcaIcon } from "../shell/icons";
 import { ctrlLabel } from "../shell/keys";
 import { importFiles } from "../state/actions";
+import { MODEL_FILE_ACCEPT } from "../state/modelFiles";
 import { addPlate, autoOrient, changeInstances, MAX_PLATES } from "../state/plates";
 import { cutAvailability } from "../state/cutOps";
 import { splitToObjects, splitToParts } from "../state/platerOps";
@@ -153,7 +154,7 @@ export function PlaterToolbar({
           <input
             ref={input}
             type="file"
-            accept=".3mf,.stl,.step,.stp,.scad,.zip"
+            accept={MODEL_FILE_ACCEPT}
             multiple
             hidden
             onChange={(event) => {
