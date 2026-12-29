@@ -187,12 +187,29 @@ fn remap_annotation(
     if let Some(remapped) = annotation.remap_onto(provenance) {
         return Ok(remapped);
     }
-    crate::project::facets_annotation::remap_painting(
+    remap_painting_spatial(
         annotation,
         geometry.source_vertices,
         geometry.source_triangles,
         geometry.target_vertices,
         geometry.target_triangles,
+    )
+}
+
+/// Spatial `TriangleSelector::remap_painting` shared by Fix Model and split.
+pub(crate) fn remap_painting_spatial(
+    annotation: &FacetsAnnotation,
+    source_vertices: &[[f32; 3]],
+    source_triangles: &[[u32; 3]],
+    target_vertices: &[[f32; 3]],
+    target_triangles: &[[u32; 3]],
+) -> Result<FacetsAnnotation, SliceError> {
+    crate::project::facets_annotation::remap_painting(
+        annotation,
+        source_vertices,
+        source_triangles,
+        target_vertices,
+        target_triangles,
     )
 }
 

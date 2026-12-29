@@ -7,8 +7,10 @@ use super::{
 use crate::{SliceError, options::OrcaInt};
 
 mod components;
+mod painting;
 mod preview;
 use components::{Component, split_mesh, whole_component};
+use painting::remap_component_painting;
 pub(crate) use preview::SplitPreview;
 
 impl Project {
@@ -28,6 +30,7 @@ impl Project {
         &mut self,
         object: usize,
         preview: Option<&SplitPreview>,
+        keep_painting: bool,
     ) -> Result<Vec<ProjectObject>, SliceError> {
         let source = self
             .objects
@@ -53,7 +56,7 @@ impl Project {
             if volume.volume_type != ProjectVolumeType::ModelPart {
                 continue;
             }
-            let components = if let Some(components) =
+            let mut components = if let Some(components) =
                 preview.and_then(|preview| preview.components.get(volume_index))
             {
                 components.clone()
@@ -65,7 +68,11 @@ impl Project {
             }
             let volume_overrides = volume.region_overrides.clone();
             let one_component = components.len() == 1;
-            for component in components {
+            for component in &mut components {
+                if !multi_volume {
+                    remap_component_painting(volume, component, keep_painting)?;
+                }
+                let component = component.clone();
                 let volume_id = self.allocate_volume_ids(1);
                 let object_id = self.allocate_object_id();
                 let name = split_object_name(one_component, volume, &source, object_counter);
@@ -101,7 +108,12 @@ impl Project {
         Ok(results)
     }
 
-    pub(crate) fn split_volume(&mut self, object: usize, volume: usize) -> Result<(), SliceError> {
+    pub(crate) fn split_volume(
+        &mut self,
+        object: usize,
+        volume: usize,
+        keep_painting: bool,
+    ) -> Result<(), SliceError> {
         let source = self
             .objects
             .get(object)
@@ -114,7 +126,7 @@ impl Project {
                 "The target object contains only one part and can not be split.".to_owned(),
             ));
         }
-        let components: Vec<Component> = split_mesh(&source_volume.mesh)?
+        let mut components: Vec<Component> = split_mesh(&source_volume.mesh)?
             .into_iter()
             .filter(|component| component.mesh.convex_hull_3d().is_some())
             .collect();
@@ -122,6 +134,9 @@ impl Project {
             return Ok(());
         }
         let source_volume = source_volume.clone();
+        for component in &mut components {
+            remap_component_painting(&source_volume, component, keep_painting)?;
+        }
         // `ModelVolume::split` (`Model.cpp:3018`) sets every part's extruder
         // to the source volume's extruder id.
         let extruder = source_volume.effective_filament(source);
@@ -134,14 +149,6 @@ impl Project {
                     split_volume_geometry(&source_volume, component, id, true, true);
                 volume.region_overrides.extruder = Some(OrcaInt(extruder));
                 volume.name = format!("{}_{}", source_volume.name, index + 1);
-                // `ModelVolume::split` constructs each part with the new-mesh
-                // constructor (no facet annotations copied) and then
-                // `restore_painting(saved_painting)` resets them; saved paint is
-                // only kept for model parts with keep_painting on.
-                volume.mesh.supported_facets = Default::default();
-                volume.mesh.mmu_segmentation_facets = Default::default();
-                volume.mesh.fuzzy_skin_facets = Default::default();
-                volume.mesh.seam_facets = Default::default();
                 volume
             })
             .collect::<Vec<_>>();

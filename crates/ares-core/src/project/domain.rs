@@ -13,6 +13,7 @@ mod documents;
 mod facet_paint;
 mod fix_model;
 pub(crate) use fix_model::{FixSelection, ProjectFix};
+pub(crate) use repair::remap_painting_spatial;
 mod filament;
 mod filament_remap;
 mod filament_selectors;

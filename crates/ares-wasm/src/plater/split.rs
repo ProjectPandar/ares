@@ -10,9 +10,14 @@ impl PlaterSession {
     /// Splits one object into its disconnected model components. `keep_z` is the Yes
     /// answer to the floating Auto-Drop question.
     #[wasm_bindgen(js_name = splitToObjects)]
-    pub fn split_to_objects(&mut self, object: usize, keep_z: bool) -> Result<(), JsValue> {
+    pub fn split_to_objects(
+        &mut self,
+        object: usize,
+        keep_z: bool,
+        keep_painting: Option<bool>,
+    ) -> Result<(), JsValue> {
         self.session
-            .split_to_objects(object, keep_z)
+            .split_to_objects_with_painting(object, keep_z, keep_painting.unwrap_or(false))
             .map_err(js_error)
     }
 
@@ -26,9 +31,14 @@ impl PlaterSession {
 
     /// Splits one volume into disconnected parts in its owning object.
     #[wasm_bindgen(js_name = splitToParts)]
-    pub fn split_to_parts(&mut self, object: usize, volume: usize) -> Result<(), JsValue> {
+    pub fn split_to_parts(
+        &mut self,
+        object: usize,
+        volume: usize,
+        keep_painting: Option<bool>,
+    ) -> Result<(), JsValue> {
         self.session
-            .split_to_parts(object, volume)
+            .split_to_parts_with_painting(object, volume, keep_painting.unwrap_or(false))
             .map_err(js_error)
     }
 }

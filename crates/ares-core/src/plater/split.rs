@@ -9,6 +9,16 @@ impl PlaterSession {
     /// `keep_z` is the Yes answer to `Plater::priv::split_object`'s floating
     /// Auto-Drop question: it disables Auto Drop on every result and keeps Z.
     pub fn split_to_objects(&mut self, object: usize, keep_z: bool) -> Result<(), SliceError> {
+        self.split_to_objects_with_painting(object, keep_z, false)
+    }
+
+    /// `Plater::priv::split_object` with the app-config `keep_painting` value.
+    pub fn split_to_objects_with_painting(
+        &mut self,
+        object: usize,
+        keep_z: bool,
+        keep_painting: bool,
+    ) -> Result<(), SliceError> {
         self.project
             .objects()
             .get(object)
@@ -33,7 +43,9 @@ impl PlaterSession {
             .filter_map(|&(item, instance)| (item == object).then_some(instance))
             .collect::<Vec<_>>();
         let preview = self.split_preview.take();
-        let replacements = self.project.split_object(object, preview.as_ref())?;
+        let replacements = self
+            .project
+            .split_object(object, preview.as_ref(), keep_painting)?;
         let first = self.project.objects().len() - replacements.len();
         self.project.settle_split_objects(first, keep_z);
         self.plates.notify_object_removed(object);
@@ -92,7 +104,17 @@ impl PlaterSession {
 
     /// Appends each disconnected shell in a volume to its owning object.
     pub fn split_to_parts(&mut self, object: usize, volume: usize) -> Result<(), SliceError> {
-        self.project.split_volume(object, volume)?;
+        self.split_to_parts_with_painting(object, volume, false)
+    }
+
+    /// `ModelVolume::split` with the app-config `keep_painting` value.
+    pub fn split_to_parts_with_painting(
+        &mut self,
+        object: usize,
+        volume: usize,
+        keep_painting: bool,
+    ) -> Result<(), SliceError> {
+        self.project.split_volume(object, volume, keep_painting)?;
         let id = self.project.objects()[object].id();
         if !self.split_objects.contains(&id) {
             self.split_objects.push(id);

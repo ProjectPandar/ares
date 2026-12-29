@@ -57,8 +57,8 @@ export type PlaterEdit =
   | { op: "selectPlate"; index: number }
   | { op: "increaseInstances" | "decreaseInstances"; object: number; num: number }
   | { op: "deleteObject"; object: number }
-  | { op: "splitToObjects"; object: number; keepZ: boolean }
-  | { op: "splitToParts"; object: number; volume: number }
+  | { op: "splitToObjects"; object: number; keepZ: boolean; keepPainting?: boolean }
+  | { op: "splitToParts"; object: number; volume: number; keepPainting?: boolean }
   | { op: "centerObject"; object: number }
   | { op: "centerObjects"; objects: readonly number[] }
   | PlaterAlignEdit
