@@ -142,6 +142,7 @@ pub fn change_random_cases(count: usize) -> Vec<Case> {
             let (opt_key, value) = keys[(rng.next() % keys.len() as u64) as usize];
             let mut entries = random_entries(&mut rng);
             entries.insert(opt_key.split('#').next().unwrap(), value.to_owned());
+            let active_extruder = facts.variant_index.max(0);
             Case {
                 label: format!("printer change random {index}"),
                 config: entries,
@@ -151,6 +152,7 @@ pub fn change_random_cases(count: usize) -> Vec<Case> {
                     opt_key,
                     value,
                     auto_calculate_flush: rng.next() & 1 == 0,
+                    active_extruder,
                     answers: vec![["yes", "no", "ok"][(rng.next() % 3) as usize]],
                     checkboxes: Vec::new(),
                 },

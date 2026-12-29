@@ -10,10 +10,14 @@ mod filament_random;
 mod printer_cases;
 #[path = "printer_random.rs"]
 mod printer_random;
+#[path = "printer_variant_cases.rs"]
+mod printer_variant_cases;
 #[path = "probe.rs"]
 mod probe;
 #[path = "probe_case.rs"]
 mod probe_case;
+#[path = "probe_rust.rs"]
+mod probe_rust;
 #[path = "probe_sequences.rs"]
 mod probe_sequences;
 #[path = "tokens.rs"]
@@ -228,7 +232,8 @@ fn printer_change_rules_match_the_real_probe() {
     let Some(probe) = crate::native_environment::binary("ARES_ORCA_CONFIG_RULES_BIN") else {
         return;
     };
-    let targeted = printer_cases::change_cases();
+    let mut targeted = printer_cases::change_cases();
+    targeted.extend(printer_variant_cases::cases());
     let random_count = std::env::var("ARES_CONFIG_RULES_PRINTER_CHANGE_RANDOM")
         .ok()
         .and_then(|value| value.parse().ok())
@@ -274,6 +279,7 @@ fn printer_extruder_dead_retract_length_and_last_wipe_distance_call() {
         PrinterRuleInput {
             page: PrinterRulePage::Extruder,
             auto_calculate_flush: true,
+            active_extruder: 0,
         },
         &[ares_core::config_rules::DialogAnswer::Yes],
         &[],

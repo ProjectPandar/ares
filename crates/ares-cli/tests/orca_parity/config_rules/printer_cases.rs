@@ -62,6 +62,7 @@ fn change(
             opt_key,
             value,
             auto_calculate_flush,
+            active_extruder: 0,
             answers: answers.to_vec(),
             checkboxes: Vec::new(),
         },
@@ -363,7 +364,7 @@ pub fn change_cases() -> Vec<Case> {
     ));
     cases.push(change(
         "change pellet diameter conversion",
-        "filament",
+        "basic_information",
         "pellet_flow_coefficient",
         "0.5",
         &[("pellet_flow_coefficient", "0.5")],
@@ -373,7 +374,7 @@ pub fn change_cases() -> Vec<Case> {
     ));
     cases.push(change(
         "change filament diameter conversion",
-        "filament",
+        "basic_information",
         "filament_diameter",
         "1.75",
         &[("filament_diameter", "1.75")],

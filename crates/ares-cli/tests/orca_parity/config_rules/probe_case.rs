@@ -1,14 +1,7 @@
-use ares_core::config_rules::{
-    DialogAnswer, PrinterRuleInput, PrinterRulePage, RuleRun, ValueChangeState,
-    change_print_fff_config, check_layer_height, filament_change, filament_toggle_options,
-    filament_update, printer_change, printer_toggle_options, show_spiral_mode_settings_dialog,
-    tab_value_change, update_print_fff_config,
-};
-use ares_core::{DynamicPrintConfig, print_fff_rules};
+use ares_core::config_rules::DialogAnswer;
 use serde_json::{Value, json};
 
 use super::cases::{Case, CaseCall};
-use super::compare::Outcome;
 use super::tokens::mode_token;
 
 fn filament_page_token(page: ares_core::config_rules::FilamentRulePage) -> &'static str {
@@ -195,11 +188,13 @@ pub(super) fn case_json(case: &Case) -> Value {
             opt_key,
             value,
             auto_calculate_flush,
+            active_extruder,
             answers,
             checkboxes,
         } => {
             out["printer_page"] = json!(page);
             out["auto_calculate_flush"] = json!(auto_calculate_flush);
+            out["active_extruder"] = json!(active_extruder);
             out["opt_key"] = json!(opt_key);
             out["value"] = json!(value);
             ("printer_change", answers.clone(), checkboxes.clone())
@@ -215,175 +210,4 @@ pub(super) fn case_json(case: &Case) -> Value {
     out
 }
 
-fn build_config(case: &Case) -> Result<DynamicPrintConfig, String> {
-    let mut config = DynamicPrintConfig::full_print_config();
-    for (key, value) in &case.config {
-        config
-            .set_deserialize_strict(key, value)
-            .map_err(|error| format!("Rust rejected {key}={value}: {error}"))?;
-    }
-    if let CaseCall::Tab { opt_key, value, .. }
-    | CaseCall::Change { opt_key, value, .. }
-    | CaseCall::FilamentChange { opt_key, value, .. }
-    | CaseCall::PrinterChange { opt_key, value, .. } = &case.call
-    {
-        let key = opt_key.split('#').next().unwrap_or(opt_key);
-        config
-            .set_deserialize_strict(key, value)
-            .map_err(|error| format!("Rust rejected {key}={value}: {error}"))?;
-    }
-    Ok(config)
-}
-
-pub(super) fn rust_outcome(case: &Case) -> Result<Outcome, String> {
-    let mut config = build_config(case)?;
-    let mut state = ValueChangeState::default();
-    match &case.call {
-        CaseCall::Toggle => Ok(Outcome::Toggle(print_fff_rules(&mut config, &case.facts))),
-        CaseCall::Update {
-            answers,
-            checkboxes,
-        } => {
-            let answers = answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>();
-            Ok(Outcome::Value(update_print_fff_config(
-                &mut config,
-                RuleRun {
-                    facts: &case.facts,
-                    state: &mut state,
-                    answers: &answers,
-                    checkboxes,
-                },
-            )))
-        }
-        CaseCall::CheckLayerHeight {
-            answers,
-            checkboxes,
-        } => Ok(Outcome::Value(check_layer_height(
-            &mut config,
-            &case.facts,
-            &answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>(),
-            checkboxes,
-        ))),
-        CaseCall::ShowSpiral {
-            is_object_config,
-            answers,
-            checkboxes,
-        } => Ok(Outcome::Value(show_spiral_mode_settings_dialog(
-            &mut config,
-            &case.facts,
-            *is_object_config,
-            &answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>(),
-            checkboxes,
-        ))),
-        CaseCall::Tab {
-            opt_key,
-            answers,
-            checkboxes,
-            ..
-        } => {
-            let answers = answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>();
-            Ok(Outcome::Value(tab_value_change(
-                &mut config,
-                RuleRun {
-                    facts: &case.facts,
-                    state: &mut state,
-                    answers: &answers,
-                    checkboxes,
-                },
-                opt_key,
-            )))
-        }
-        CaseCall::Change {
-            opt_key,
-            answers,
-            checkboxes,
-            ..
-        } => {
-            let answers = answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>();
-            Ok(Outcome::Change(change_print_fff_config(
-                &mut config,
-                RuleRun {
-                    facts: &case.facts,
-                    state: &mut state,
-                    answers: &answers,
-                    checkboxes,
-                },
-                opt_key,
-            )))
-        }
-        CaseCall::FilamentToggle => Ok(Outcome::Toggle(filament_toggle_options(
-            &mut config,
-            &case.facts,
-        ))),
-        CaseCall::FilamentUpdate {
-            answers,
-            checkboxes,
-        } => {
-            let answers = answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>();
-            Ok(Outcome::Change(filament_update(
-                &mut config,
-                &case.facts,
-                &answers,
-                checkboxes,
-            )))
-        }
-        CaseCall::FilamentChange {
-            opt_key,
-            answers,
-            checkboxes,
-            ..
-        } => {
-            let answers = answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>();
-            Ok(Outcome::Change(filament_change(
-                &mut config,
-                &case.facts,
-                opt_key,
-                &answers,
-                checkboxes,
-            )))
-        }
-        CaseCall::PrinterToggle {
-            page,
-            answers,
-            checkboxes,
-        } => {
-            let page = PrinterRulePage::parse(page)
-                .ok_or_else(|| format!("unknown printer page {page}"))?;
-            let answers = answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>();
-            Ok(Outcome::Change(printer_toggle_options(
-                &mut config,
-                &case.facts,
-                PrinterRuleInput {
-                    page,
-                    auto_calculate_flush: false,
-                },
-                &answers,
-                checkboxes,
-            )))
-        }
-        CaseCall::PrinterChange {
-            page,
-            opt_key,
-            auto_calculate_flush,
-            answers,
-            checkboxes,
-            ..
-        } => {
-            let page = PrinterRulePage::parse(page)
-                .ok_or_else(|| format!("unknown printer page {page}"))?;
-            let answers = answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>();
-            Ok(Outcome::Change(printer_change(
-                &mut config,
-                &case.facts,
-                &mut state,
-                PrinterRuleInput {
-                    page,
-                    auto_calculate_flush: *auto_calculate_flush,
-                },
-                opt_key,
-                &answers,
-                checkboxes,
-            )))
-        }
-    }
-}
+pub(super) use super::probe_rust::rust_outcome;

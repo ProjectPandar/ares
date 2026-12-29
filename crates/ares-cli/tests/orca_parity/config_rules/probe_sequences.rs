@@ -121,6 +121,7 @@ pub(super) fn step_outcome(
                 PrinterRuleInput {
                     page,
                     auto_calculate_flush: false,
+                    active_extruder: 0,
                 },
                 &answers,
                 checkboxes,
@@ -130,6 +131,7 @@ pub(super) fn step_outcome(
             page,
             opt_key,
             auto_calculate_flush,
+            active_extruder,
             answers,
             checkboxes,
             ..
@@ -144,6 +146,7 @@ pub(super) fn step_outcome(
                 PrinterRuleInput {
                     page,
                     auto_calculate_flush: *auto_calculate_flush,
+                    active_extruder: *active_extruder,
                 },
                 opt_key,
                 &answers,

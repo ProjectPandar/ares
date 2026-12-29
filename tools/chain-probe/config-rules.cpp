@@ -287,6 +287,47 @@ static std::string printer_page_token(const Page* page) {
     return "";
 }
 
+static bool printer_option_on_extruder_page(const std::string& key) {
+    static const char* const keys[] = {
+        "nozzle_diameter", "nozzle_type", "nozzle_volume", "extruder_printable_height",
+        "extruder_printable_area", "extruder_bed_exclude_volumes", "min_layer_height",
+        "max_layer_height", "extruder_offset", "retraction_length", "z_hop", "travel_slope",
+        "retract_lift_above", "retract_lift_below", "retract_lift_enforce", "z_hop_types",
+        "retraction_speed", "deretraction_speed", "retraction_minimum_travel",
+        "retract_when_changing_layer", "wipe", "wipe_distance", "retract_before_wipe",
+        "retract_after_wipe", "retract_length_toolchange", "retract_restart_extra",
+        "retract_restart_extra_toolchange", "long_retractions_when_cut",
+        "retraction_distances_when_cut", "hotend_cooling_rate", "hotend_heating_rate",
+        "nozzle_flush_dataset",
+    };
+    for (const char* entry : keys)
+        if (key == entry) return true;
+    return false;
+}
+static bool printer_option_is_per_variant(const std::string& key) {
+    static const char* const keys[] = {
+        "nozzle_volume", "retraction_length", "z_hop", "travel_slope", "retract_lift_above",
+        "retract_lift_below", "retract_lift_enforce", "z_hop_types", "retraction_speed",
+        "deretraction_speed", "retraction_minimum_travel", "retract_when_changing_layer",
+        "wipe", "wipe_distance", "retract_before_wipe", "retract_after_wipe",
+        "retract_length_toolchange", "retract_restart_extra", "retract_restart_extra_toolchange",
+        "long_retractions_when_cut", "retraction_distances_when_cut", "nozzle_type",
+        "printer_extruder_id", "printer_extruder_variant", "hotend_cooling_rate",
+        "hotend_heating_rate", "nozzle_flush_dataset",
+    };
+    for (const char* entry : keys)
+        if (key == entry) return true;
+    return false;
+}
+static int printer_field_data_index(const std::string& opt_key, int variant, int active_extruder) {
+    const auto hash = opt_key.find('#');
+    if (hash == std::string::npos || hash == 0) return -1;
+    if (opt_key.substr(hash + 1) != "0") return -1;
+    const std::string pure = opt_key.substr(0, hash);
+    if (!printer_option_on_extruder_page(pure)) return -1;
+    return printer_option_is_per_variant(pure) ? variant : active_extruder;
+}
+
 struct TabPrinter : Tab {
     struct ParentStub { void Layout() {} };
     Page* m_active_page = nullptr;
@@ -328,7 +369,7 @@ struct TabPrinter : Tab {
     void compatible_widget_reload(void*) {}
     void update_wiping_button_visibility() {}
     void update_all_extruder_variants(int = 0) {}
-    int extruder_page_data_index(const std::string&) const { return -1; }
+    int extruder_page_data_index(const std::string& key) const;
     int get_current_active_extruder() { return active_extruder; }
     int extruder_variant_index(int) { return variant_index; }
     Field* get_field(const std::string& key, Page** owning = nullptr) {
@@ -367,13 +408,16 @@ struct TabPrinter : Tab {
     void update_input_shaper_menu(GCodeFlavor flavor) {
 #include "printer_input_shaper_menu_span.inc"
     }
-    void on_value_change(const std::string& key, const boost::any& v) {
+    void on_value_change(const std::string& opt_key, const boost::any& value) {
 #include "printer_on_value_change_span.inc"
     }
     void toggle_options() {
 #include "printer_toggle_span.inc"
     }
 };
+int TabPrinter::extruder_page_data_index(const std::string& key) const {
+    return printer_field_data_index(key, variant_index, active_extruder);
+}
 
 double Preset::convert_pellet_flow_to_filament_diameter(double pellet_flow_coefficient) {
     return std::sqrt(4.0 / (3.14159265358979323846 * pellet_flow_coefficient));
@@ -718,53 +762,55 @@ static void assign_ctx_value(TabRuleContext& ctx, DynamicPrintConfig& cfg, const
     else ctx.value = v.get<std::string>();
 }
 
+static double probe_double(const json& v) {
+    if (v.is_number()) return v.get<double>();
+    if (v.is_boolean()) return v.get<bool>() ? 1.0 : 0.0;
+    std::string text = v.is_string() ? v.get<std::string>() : "0";
+    if (text == "nil") return std::numeric_limits<double>::quiet_NaN();
+    if (!text.empty() && text.back() == '%') text.pop_back();
+    try { return std::stod(text); } catch (...) { return 0.0; }
+}
+static int probe_int(const json& v) {
+    if (v.is_number_integer()) return v.get<int>();
+    if (v.is_number()) return (int)v.get<double>();
+    if (v.is_boolean()) return v.get<bool>() ? 1 : 0;
+    std::string text = v.is_string() ? v.get<std::string>() : "0";
+    try { return std::stoi(text); } catch (...) { return 0; }
+}
+static bool probe_bool(const json& v) {
+    if (v.is_boolean()) return v.get<bool>();
+    if (v.is_number()) return v.get<double>() != 0.0;
+    if (v.is_string()) {
+        const std::string text = v.get<std::string>();
+        return text == "1" || text == "true";
+    }
+    return false;
+}
+
 static boost::any printer_any_value(const DynamicPrintConfig& cfg, const std::string& opt_key, const json& in) {
     std::string pure = opt_key.substr(0, opt_key.find('#'));
-    if (pure == "retract_after_wipe" || pure == "retract_before_wipe") {
-        const json& v = in.contains("value") ? in["value"] : json(0.0);
-        if (v.is_number()) return boost::any(v.get<double>());
-        std::string text = v.is_string() ? v.get<std::string>() : "0";
-        if (text == "nil") return boost::any(std::numeric_limits<double>::quiet_NaN());
-        if (!text.empty() && text.back() == '%') text.pop_back();
-        return boost::any(std::stod(text));
-    }
-    if (pure == "long_retractions_when_cut") {
-        bool active = false;
-        if (in.contains("value")) {
-            const json& v = in["value"];
-            if (v.is_boolean()) active = v.get<bool>();
-            else if (v.is_number()) active = v.get<double>() != 0.0;
-            else if (v.is_string()) {
-                const std::string text = v.get<std::string>();
-                active = text == "1" || text == "true";
-            }
-        }
-        return boost::any((unsigned char)(active ? 1 : 0));
-    }
+    const json v = in.contains("value") ? in["value"] : json(0.0);
+    if (pure == "retract_after_wipe" || pure == "retract_before_wipe")
+        return boost::any(probe_double(v));
+    if (pure == "long_retractions_when_cut")
+        return boost::any((unsigned char)(probe_bool(v) ? 1 : 0));
     if (const ConfigOption* opt = cfg.option(pure)) {
-        if (dynamic_cast<const ConfigOptionBool*>(opt)) {
-            bool value = in.contains("value") ? in["value"].get<bool>() : false;
-            return boost::any(value);
-        }
-        if (dynamic_cast<const ConfigOptionInt*>(opt)) {
-            int value = in.contains("value") ? in["value"].get<int>() : 0;
-            return boost::any(value);
-        }
-        if (dynamic_cast<const ConfigOptionFloat*>(opt)) {
-            double value = in.contains("value") ? in["value"].get<double>() : 0.0;
-            return boost::any(value);
-        }
+        if (dynamic_cast<const ConfigOptionBool*>(opt)) return boost::any(probe_bool(v));
+        if (dynamic_cast<const ConfigOptionInt*>(opt)) return boost::any(probe_int(v));
+        if (dynamic_cast<const ConfigOptionFloat*>(opt)) return boost::any(probe_double(v));
+        if (dynamic_cast<const ConfigOptionFloats*>(opt) ||
+            dynamic_cast<const ConfigOptionFloatsNullable*>(opt)) return boost::any(probe_double(v));
+        if (dynamic_cast<const ConfigOptionInts*>(opt) ||
+            dynamic_cast<const ConfigOptionIntsNullable*>(opt)) return boost::any(probe_int(v));
         if (dynamic_cast<const ConfigOptionString*>(opt)) {
-            std::string value = in.contains("value") && in["value"].is_string() ? in["value"].get<std::string>() : "";
-            return boost::any(value);
+            if (v.is_string()) return boost::any(v.get<std::string>());
+            return boost::any(std::string());
         }
     }
-    if (in.contains("value")) {
-        if (in["value"].is_boolean()) return boost::any(in["value"].get<bool>());
-        if (in["value"].is_number_integer()) return boost::any(in["value"].get<int>());
-        if (in["value"].is_number()) return boost::any(in["value"].get<double>());
-        return boost::any(in["value"].get<std::string>());
-    }
+    if (v.is_boolean()) return boost::any(v.get<bool>());
+    if (v.is_number_integer()) return boost::any(v.get<int>());
+    if (v.is_number()) return boost::any(v.get<double>());
+    if (v.is_string()) return boost::any(v.get<std::string>());
     return boost::any(0);
 }
 
@@ -920,6 +966,32 @@ static void run_sequence_step(const json& in) {
     emit_case_output(initial_cfg, st.cfg, events, call_records, g_app_config_before, trailer_ok);
 }
 
+static void set_option_at(DynamicPrintConfig& cfg, const std::string& key, const json& value, int index) {
+    const ConfigOption* opt = cfg.option(key);
+    if (!opt || index < 0) {
+        cfg.set_deserialize_strict(key, scalar_token(value));
+        return;
+    }
+    std::string wire = opt->serialize();
+    std::vector<std::string> parts;
+    size_t start = 0;
+    while (true) {
+        size_t comma = wire.find(',', start);
+        parts.push_back(wire.substr(start, comma == std::string::npos ? std::string::npos : comma - start));
+        if (comma == std::string::npos) break;
+        start = comma + 1;
+    }
+    if (parts.empty()) parts.push_back("");
+    if ((int)parts.size() <= index) parts.resize((size_t)index + 1, parts.front());
+    parts[(size_t)index] = scalar_token(value);
+    std::string joined;
+    for (size_t i = 0; i < parts.size(); ++i) {
+        if (i) joined += ",";
+        joined += parts[i];
+    }
+    cfg.set_deserialize_strict(key, joined);
+}
+
 static json run_case(const json& in) {
         if (in.contains("sequence_id")) { run_sequence_step(in); return json(); }
         std::string call = in.value("call", "toggle_print_fff_options");
@@ -1055,12 +1127,23 @@ static json run_case(const json& in) {
         }
         if (in.contains("checkboxes"))
             for (auto& c : in["checkboxes"]) g_checkboxes.push_back(c.get<bool>());
+        const int variant = in.value("variant_index", 0);
+        const int active_extruder = in.value("active_extruder", variant);
         bool tab_call = call == "tab_on_value_change" || call == "change" || call == "filament_change" || call == "printer_change";
         if (tab_call && in.contains("value")) {
             std::string config_key = in.at("opt_key").get<std::string>();
             auto hash = config_key.find('#');
-            if (hash != std::string::npos) config_key = config_key.substr(0, hash);
-            cfg.set_deserialize_strict(config_key, scalar_token(in.at("value")));
+            std::string pure = hash != std::string::npos ? config_key.substr(0, hash) : config_key;
+            if (call == "printer_change" && hash != std::string::npos && hash > 0) {
+                int idx = printer_field_data_index(config_key, variant, active_extruder);
+                if (idx < 0) {
+                    int suffix = std::atoi(config_key.substr(hash + 1).c_str());
+                    idx = suffix >= 0 ? suffix : 0;
+                }
+                set_option_at(cfg, pure, in.at("value"), idx);
+            } else {
+                cfg.set_deserialize_strict(pure, scalar_token(in.at("value")));
+            }
         }
         g_dialogs.clear();
         events = json::array();
@@ -1101,7 +1184,6 @@ static json run_case(const json& in) {
             });
         cm_ptr = &cm;
         cm.set_is_BBL_Printer(in.value("is_bbl", false));
-        int variant = in.value("variant_index", 0);
         bool trailer_ok = true;
         if (call == "toggle_print_fff_options")
             cm.toggle_print_fff_options(&cfg, variant, is_global);
@@ -1172,7 +1254,7 @@ static json run_case(const json& in) {
             std::string mode = in.value("mode", "simple");
             pctx.m_mode = mode == "simple" ? comSimple : (mode == "advanced" ? comAdvanced : (mode == "expert" ? comExpert : comDevelop));
             pctx.variant_index = variant;
-            pctx.active_extruder = variant;
+            pctx.active_extruder = active_extruder;
             pctx.update_toggles = call == "printer_toggle";
             const auto* nd = cfg.option<ConfigOptionFloats>("nozzle_diameter");
             pctx.m_extruders_count = nd && !nd->values.empty() ? (int)nd->values.size() : 1;
