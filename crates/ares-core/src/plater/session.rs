@@ -165,7 +165,8 @@ impl PlaterSession {
             },
             |[width, depth, height]| ((width, depth), height),
         );
-        Self::from_source_with_grid(input, project, size, height)
+        let shape = crate::project::plate_bounds::shape(project.settings());
+        Self::from_source_with_grid(input, project, size, height, shape)
     }
 
     pub(super) fn from_source_with_grid(
@@ -173,6 +174,7 @@ impl PlaterSession {
         project: Project,
         size: (i32, i32),
         height: i32,
+        shape: crate::project::plate_bounds::Shape,
     ) -> Self {
         let mut plates = project
             .plates()
@@ -190,7 +192,6 @@ impl PlaterSession {
         if plates.is_empty() {
             plates.push(BTreeSet::new());
         }
-        let shape = crate::project::plate_bounds::shape(project.settings());
         let mut plates = PlateList::new(plates, size, height, shape);
         let loaded_instances = project
             .objects()
