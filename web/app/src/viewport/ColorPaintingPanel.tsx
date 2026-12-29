@@ -5,6 +5,7 @@ import { applyGapFill, useGapFill } from "../state/gapFill";
 import { activeFilamentNames, remapFilaments } from "../state/filamentAssignment";
 import { slotColours, swatchStyle } from "../state/filamentColours";
 import { useApp } from "../state/store";
+import { leaveGizmo } from "../state/undoRedo";
 import "./colorPainting.css";
 
 const limitNotice = (count: number) =>
@@ -51,6 +52,7 @@ export function ColorPaintingPanel({ object }: { object: SceneObject }) {
       .plater?.beginPaintTool(object.id, "color")
       .catch(() => undefined);
     return () => {
+      void leaveGizmo("Color painting editing");
       void useApp
         .getState()
         .plater?.closePaintTool(object.id, "color")

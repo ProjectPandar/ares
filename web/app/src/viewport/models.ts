@@ -146,14 +146,14 @@ export function applySelectionMaterials(
         node.add(overlay);
       }
       overlay.geometry = paint;
-      const support = painted?.active === "support";
-      overlay.material = support
-        ? [
-            materials.get(type, selected, filament),
-            materials.get("SupportEnforcer", selected, 1),
-            materials.get("SupportBlocker", selected, 2),
-          ]
-        : PAINT_STATES.map((state) => materials.get(type, selected, state || filament));
+      overlay.material =
+        painted?.active === "color"
+          ? PAINT_STATES.map((state) => materials.get(type, selected, state || filament))
+          : [
+              materials.get(type, selected, filament),
+              materials.get("SupportEnforcer", selected, 1),
+              materials.get("SupportBlocker", selected, 2),
+            ];
       overlay.visible = true;
     } else if (overlay) {
       overlay.visible = false;

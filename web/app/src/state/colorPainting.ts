@@ -48,7 +48,7 @@ export async function paintPress({
 export async function eraseAllPaint(object: number) {
   const { plater, currentPlate } = useApp.getState();
   if (!plater) return;
-  takeSnapshot("Reset selection");
+  takeSnapshot("Reset selection", true);
   try {
     const layout = await plater.erasePaint(object, "color");
     if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);

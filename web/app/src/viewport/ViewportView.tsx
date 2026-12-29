@@ -62,6 +62,8 @@ const GIZMO_KEYS: Record<string, GizmoMode> = {
   f: "flatten",
   c: "cut",
   l: "supportPainting",
+  p: "seamPainting",
+  h: "fuzzyPainting",
 };
 
 export function ViewportView({
@@ -214,7 +216,16 @@ export function ViewportView({
   // `theme` switches the CSS variables that themeColors() reads.
   // oxlint-disable-next-line react/exhaustive-effect-dependencies
   useEffect(() => viewport?.setColors(themeColors()), [viewport, theme]);
-  useColorPainting(viewport, scene, gizmo === "mmuSegmentation" || gizmo === "supportPainting");
+  const paintChannel =
+    gizmo === "supportPainting"
+      ? "support"
+      : gizmo === "seamPainting"
+        ? "seam"
+        : gizmo === "fuzzyPainting"
+          ? "fuzzy"
+          : "color";
+  const painting = gizmo === "mmuSegmentation" || paintChannel !== "color" || gizmo === "supportPainting";
+  useColorPainting(viewport, scene, painting, paintChannel);
   useSupportPainting(viewport, scene, gizmo === "supportPainting");
 
   // The Preview canvas draws the current plate only (GLCanvas3D::_render: `only_current` off the View3D canvas).

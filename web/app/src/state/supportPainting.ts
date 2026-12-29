@@ -69,7 +69,7 @@ export async function paintSupportPress({
 export async function eraseAllSupport(object: number) {
   const { plater, currentPlate } = useApp.getState();
   if (!plater) return;
-  takeSnapshot("Reset selection");
+  takeSnapshot("Reset selection", true);
   try {
     const layout = await plater.erasePaint(object, "support");
     if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
