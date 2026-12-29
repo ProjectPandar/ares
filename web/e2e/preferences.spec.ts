@@ -166,3 +166,35 @@ test("Auto flush None leaves printer, filament and colour changes untouched", as
   await recolourSlot(page);
   await expect.poll(async () => (await remembered(page)).flushVolumesMatrix).toEqual(STORED);
 });
+
+test("Auto arrange plate after cloning controls the Clone dialog default", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(fixture("planar-cut/clone-single.3mf"));
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  let dialog = await openPreferences(page);
+  await dialog.getByRole("tab", { name: "Control", exact: true }).click();
+  await dialog.getByRole("checkbox", { name: "Auto arrange plate after cloning" }).uncheck();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  const openClone = async () => {
+    const row = page.getByTestId("object-list").getByRole("treeitem").nth(1);
+    await row.click({ button: "right" });
+    await page.getByRole("menu", { name: "Object menu" }).getByRole("menuitem", { name: /Clone/ }).click();
+    const clone = page.getByRole("dialog", { name: "Clone", exact: true });
+    await expect(clone).toBeVisible();
+    return clone;
+  };
+  let clone = await openClone();
+  await expect(clone.getByLabel(/Auto arrange plate after cloning/)).not.toBeChecked();
+  await clone.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(clone).toHaveCount(0);
+  dialog = await openPreferences(page);
+  await dialog.getByRole("tab", { name: "Control", exact: true }).click();
+  await dialog.getByRole("checkbox", { name: "Auto arrange plate after cloning" }).check();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  clone = await openClone();
+  await expect(clone.getByLabel(/Auto arrange plate after cloning/)).toBeChecked();
+});
