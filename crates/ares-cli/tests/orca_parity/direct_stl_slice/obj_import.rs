@@ -4,6 +4,8 @@ use std::fs;
 mod fixture;
 #[path = "obj_import/harness.rs"]
 mod harness;
+#[path = "obj_import/numbers.rs"]
+mod numbers;
 #[path = "obj_import/rework.rs"]
 mod rework;
 
