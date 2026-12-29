@@ -107,6 +107,16 @@ pub(super) fn export(
     } else {
         None
     };
+    args.diagnostics.project_vendors(
+        project.upward_source().ok().flatten(),
+        (
+            &settings,
+            &filaments,
+            loaded.map(|presets| &presets.sources),
+        ),
+        (refresh.as_ref(), catalog.as_ref(), args.uptodate),
+        None,
+    );
     let mut project = match project.into_refreshed_project(
         &request,
         refresh.as_ref(),
@@ -115,7 +125,7 @@ pub(super) fn export(
     ) {
         Ok(project) => project,
         Err(error @ SliceError::MixedFilamentInvalid { .. }) => {
-            args.diagnostics.error(format_args!("{error}"));
+            args.diagnostics.project_slice_error(None, 0, &error);
             return Err(mixed_filament_load_failure(error, report, upward));
         }
         Err(error @ SliceError::MachineSwitchDefaultProcess { .. }) => {

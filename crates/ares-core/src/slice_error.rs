@@ -272,6 +272,8 @@ pub enum SliceError {
     /// `CLI_MIXED_FILAMENT_INVALID` (`OrcaSlicer.cpp:4229-4240,6680-6721`).
     MixedFilamentInvalid {
         plate_index: u32,
+        /// 1-based slot and loaded filament count for the load-time orphan slot log.
+        missing_slot: Option<(usize, usize)>,
     },
     /// `OrcaSlicer.cpp:6763,6885`: a filament cannot be mapped under auto or manual mode.
     FilamentCanNotMap {

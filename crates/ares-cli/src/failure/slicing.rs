@@ -207,7 +207,7 @@ pub(crate) fn selected_failure(
             | SliceError::ColoredObjFilamentColourOverride
             | SliceError::MissingProjectPlate(_)
             | SliceError::InvalidPlateSelection { .. }
-            | SliceError::MixedFilamentInvalid { plate_index: 0 }
+            | SliceError::MixedFilamentInvalid { plate_index: 0, .. }
     );
     let failure = CliFailure::selected_project_error(error, output, (plate, saved));
     #[cfg(target_os = "linux")]
