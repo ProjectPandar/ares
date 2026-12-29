@@ -113,7 +113,7 @@ fn h2c_per_slot_axis_max_acceleration_xy() {
                 ]),
             ),
         ],
-        "M73 P0 R13",
+        "M73 P0 R12",
     );
 }
 

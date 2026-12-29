@@ -9,13 +9,15 @@ use std::{
 
 use serde_json::{Value, json};
 
-use crate::{native_wall_clock::result_comparison_bytes, runner::EarlyExit};
+use crate::native_wall_clock::result_comparison_bytes;
 
 #[test]
 fn cli_filament_support_palette_mismatch_matches_native() {
     let Some(runner) = crate::runner::OrcaRunner::from_env().unwrap() else {
         return;
     };
+    // 2.5.5 OrcaSlicer.cpp:3984-3987 pads filament_is_support to the project
+    // filament count, so the two-colour override with one support flag slices.
     let artifacts = tempfile::Builder::new()
         .prefix("cli-filament-support-palette-")
         .tempdir()
@@ -25,65 +27,49 @@ fn cli_filament_support_palette_mismatch_matches_native() {
         .join("../../tests/parity/classic-layer-id/m-later-owner.3mf");
     let project = artifacts.join("filament-support-palette-mismatch.3mf");
     fs::write(&project, with_two_colors(&fs::read(source).unwrap())).unwrap();
-    let native = runner
-        .early_cli_reference(&project, EarlyExit::FilamentSupportPaletteMismatch)
-        .unwrap();
-    fs::write(artifacts.join("native.stdout"), &native.stdout).unwrap();
-    fs::write(artifacts.join("native.stderr"), &native.stderr).unwrap();
-    fs::write(artifacts.join("native.result.json"), &native.result_json).unwrap();
-    let receipt = fs::read(native.directory.join("receipt.json")).unwrap();
-    fs::write(artifacts.join("native.receipt.json"), &receipt).unwrap();
-    let receipt: Value = serde_json::from_slice(&receipt).unwrap();
-    let native_exit = receipt["exit"].as_i64().unwrap() as i32;
-    let native_report: Value = serde_json::from_slice(&native.result_json).unwrap();
-    assert_eq!(native_report["return_code"], -5);
-    assert_eq!(native_exit, 251);
-    assert!(native.gcode.is_none());
-
-    let gcode = artifacts.join("plate_1.gcode");
-    let overrides = json!({
-        "filament_colour": ["#FFFFFF", "#000000"],
-        "filament_is_support": ["0"]
-    })
-    .to_string();
-    // Use the direct project route with the reference's system preset resources.
-    let resources = crate::native_environment::value("ARES_ORCA_RESOURCES_DIR")
-        .expect("Native reference resources");
-    let argv = vec![
-        "slice".to_owned(),
-        "--resources-dir".to_owned(),
-        resources.to_string_lossy().into_owned(),
-        project.to_string_lossy().into_owned(),
-        "-o".to_owned(),
-        gcode.to_string_lossy().into_owned(),
-        "--overrides".to_owned(),
-        overrides,
-    ];
-    fs::write(
-        artifacts.join("ares.argv.json"),
-        serde_json::to_vec_pretty(&argv).unwrap(),
-    )
-    .unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_ares"))
-        .args(&argv)
-        .output()
-        .unwrap();
-    fs::write(artifacts.join("stdout"), &output.stdout).unwrap();
-    fs::write(artifacts.join("stderr"), &output.stderr).unwrap();
-    fs::write(
-        artifacts.join("exit.json"),
-        json!({"code": output.status.code()}).to_string(),
-    )
-    .unwrap();
-    assert_eq!(output.status.code(), Some(native_exit), "{artifacts:?}");
-    assert_eq!(output.stdout, native.stdout, "stdout: {artifacts:?}");
-    assert_eq!(output.stderr, native.stderr, "stderr: {artifacts:?}");
-    assert_eq!(
-        result_comparison_bytes(&fs::read(artifacts.join("result.json")).unwrap()),
-        result_comparison_bytes(&native.result_json),
-        "complete result.json: {artifacts:?}"
-    );
-    assert_eq!(gcode.exists(), native.gcode.is_some(), "{artifacts:?}");
+    let run = |side: &str, binary: &Path| {
+        let cwd = artifacts.join(side);
+        fs::create_dir_all(&cwd).unwrap();
+        let output = Command::new(binary)
+            .current_dir(&cwd)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .env_remove("LD_LIBRARY_PATH")
+            .args([
+                "--slice",
+                "1",
+                "--arrange",
+                "0",
+                "--filament-colour",
+                "#FFFFFF;#000000",
+                "--filament-is-support=0",
+                "--outputdir",
+                "out",
+            ])
+            .arg(&project)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{side}: {artifacts:?}");
+        output
+    };
+    let native = run("native", runner.bin());
+    let ares = run("ares", Path::new(env!("CARGO_BIN_EXE_ares")));
+    assert_eq!(ares.stdout, native.stdout, "{artifacts:?}");
+    assert_eq!(ares.stderr, native.stderr, "{artifacts:?}");
+    for name in ["out/plate_1.gcode", "out/result.json"] {
+        let native_bytes = fs::read(artifacts.join("native").join(name)).unwrap();
+        let ares_bytes = fs::read(artifacts.join("ares").join(name)).unwrap();
+        if name.ends_with(".gcode") {
+            crate::golden::compare_ordered_bytes_generator_only(&native_bytes, &ares_bytes)
+                .unwrap_or_else(|error| panic!("{name}: {error}; {artifacts:?}"));
+        } else {
+            assert_eq!(
+                result_comparison_bytes(&ares_bytes),
+                result_comparison_bytes(&native_bytes),
+                "{artifacts:?}"
+            );
+        }
+    }
 }
 
 fn with_two_colors(input: &[u8]) -> Vec<u8> {
