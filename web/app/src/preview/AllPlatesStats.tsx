@@ -18,6 +18,7 @@ interface StatsState {
  */
 export function AllPlatesStats({ nonempty }: { nonempty: readonly number[] }) {
   const plateSlices = useApp((state) => state.plateSlices);
+  const useInches = useApp((state) => state.useInches);
   const [state, setState] = useState<StatsState | null>(null);
   useEffect(() => {
     let stale = false;
@@ -41,7 +42,7 @@ export function AllPlatesStats({ nonempty }: { nonempty: readonly number[] }) {
         },
       ];
     });
-    slicer.allPlatesStats(inputs).then(
+    slicer.allPlatesStats(inputs, useInches).then(
       (stats) => {
         if (!stale) setState({ plateSlices, nonempty, stats });
       },
@@ -53,7 +54,7 @@ export function AllPlatesStats({ nonempty }: { nonempty: readonly number[] }) {
     return () => {
       stale = true;
     };
-  }, [plateSlices, nonempty]);
+  }, [plateSlices, nonempty, useInches]);
   const current = state?.plateSlices === plateSlices && state.nonempty === nonempty ? state : null;
   return (
     <section

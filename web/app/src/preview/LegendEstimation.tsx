@@ -1,4 +1,5 @@
 import type { Estimation, FilamentLegend } from "@ares-slicer/wasm";
+import { IN_TO_MM } from "../state/units";
 import { compactWeight, printf, shortTime, timeDhms } from "./toolPositionFormat";
 import "./estimation.css";
 
@@ -9,15 +10,16 @@ const EXCLUDED = ["Support", "Flushed", "Tower"] as const;
  * flushed (:3597-3611) and wipe-tower (:3581-3595) totals, each a double sum
  * over the used extruders of `get_used_filament_from_volume` (:3443-3447).
  */
-function excluded({ columns, rows, filamentDiameters, filamentDensities }: FilamentLegend) {
+function excluded({ columns, rows, filamentDiameters, filamentDensities }: FilamentLegend, useInches: boolean) {
   let [m, g] = [0, 0];
+  const lengthFactor = useInches ? 1 / IN_TO_MM : 0.001;
   for (const column of EXCLUDED) {
     const index = columns.indexOf(column);
     let [columnM, columnG] = [0, 0];
     if (index >= 0)
       for (const { extruderId, volumes } of rows) {
         const radius = 0.5 * Math.fround(filamentDiameters[extruderId]);
-        columnM += (0.001 * volumes[index]) / (Math.PI * (radius * radius));
+        columnM += (lengthFactor * volumes[index]) / (Math.PI * (radius * radius));
         columnG += volumes[index] * Math.fround(filamentDensities[extruderId]) * 0.001;
       }
     m += columnM;
@@ -35,20 +37,29 @@ export function EstimationRows({
   estimation,
   legend,
   featureType,
+  useInches = false,
 }: {
   estimation: Estimation;
   legend: FilamentLegend;
   featureType: boolean;
+  useInches?: boolean;
 }) {
   const { totalUsedFilament, totalWeight, totalCost, time, prepareTime } = estimation;
+  const totalLength = useInches ? totalUsedFilament / IN_TO_MM : totalUsedFilament / 1000;
   const rows: [string, string][] = [];
   if (featureType) {
-    const [m, g] = excluded(legend);
+    const [m, g] = excluded(legend, useInches);
     rows.push(
-      // :4605-4608, `koef` 1000.0 at :3559.
-      ["Total Filament", `${printf(totalUsedFilament / 1000, 2)} m  ${compactWeight(totalWeight)}`],
+      // :5553-5556, `koef` 1000.0 metric, in_to_mm imperial at :4501.
+      [
+        "Total Filament",
+        `${printf(totalLength, 2)} ${useInches ? "in" : "m"}  ${compactWeight(totalWeight, useInches)}`,
+      ],
       // :4615-4618: total minus the support, flushed and wipe-tower usage.
-      ["Model Filament", `${printf(totalUsedFilament / 1000 - m, 2)} m  ${compactWeight(totalWeight - g)}`],
+      [
+        "Model Filament",
+        `${printf(totalLength - m, 2)} ${useInches ? "in" : "m"}  ${compactWeight(totalWeight - g, useInches)}`,
+      ],
       // :4624.
       ["Cost", printf(totalCost, 2)],
     );
@@ -74,11 +85,20 @@ export function EstimationRows({
 }
 
 /** The collapsed slicing result's one line: the total filament and cost in the feature type view, and the total time. */
-export function EstimationBrief({ estimation, featureType }: { estimation: Estimation; featureType: boolean }) {
+export function EstimationBrief({
+  estimation,
+  featureType,
+  useInches = false,
+}: {
+  estimation: Estimation;
+  featureType: boolean;
+  useInches?: boolean;
+}) {
   const { totalUsedFilament, totalWeight, totalCost, time } = estimation;
+  const length = useInches ? totalUsedFilament / IN_TO_MM : totalUsedFilament / 1000;
   const rows: [string, string][] = featureType
     ? [
-        ["Total", `${printf(totalUsedFilament / 1000, 2)} m / ${compactWeight(totalWeight)}`],
+        ["Total", `${printf(length, 2)} ${useInches ? "in" : "m"} / ${compactWeight(totalWeight, useInches)}`],
         ["Cost", printf(totalCost, 2)],
       ]
     : [];

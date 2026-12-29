@@ -236,6 +236,8 @@ export interface AppState {
   gcodeWindow: boolean;
   /** The wired Preferences dialog values (`persistence.ts` `StoredConfig.preferences`). */
   preferences: PreferencesConfig;
+  /** `use_inches` (`StoredConfig.useInches`), shared with the Measure and Assemble tools. */
+  useInches: boolean;
   /** The signed-in Pandar Hub account (GUI_App::is_user_login), if any. */
   cloud: CloudAccount | null;
 }
@@ -317,6 +319,7 @@ export const useApp = create<AppState>(() => ({
   preview: DEFAULT_PREVIEW,
   gcodeWindow: storedConfig.gcodeWindow,
   preferences: { ...DEFAULT_PREFERENCES, ...storedConfig.preferences },
+  useInches: storedConfig.useInches ?? false,
   cloud:
     storedCloud?.session && Date.parse(storedCloud.session.expiresAt) > Date.now()
       ? { hubUrl: storedCloud.hubUrl, ...storedCloud.session }

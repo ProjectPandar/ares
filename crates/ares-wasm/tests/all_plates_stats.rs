@@ -29,7 +29,7 @@ fn all_plates_stats_aggregates_volumes_units_and_totals() {
         }
     ]);
     let stats: serde_json::Value =
-        serde_json::from_str(&all_plates_stats(&input.to_string()).unwrap()).unwrap();
+        serde_json::from_str(&all_plates_stats(&input.to_string(), false).unwrap()).unwrap();
     assert_eq!(
         stats["columns"],
         serde_json::json!(["Filament", "Model", "Support", "Flushed", "Tower", "Total"])
@@ -67,7 +67,7 @@ fn all_plates_stats_aggregates_volumes_units_and_totals() {
         "cost": 0.0
     }]);
     let stats: serde_json::Value =
-        serde_json::from_str(&all_plates_stats(&model_only.to_string()).unwrap()).unwrap();
+        serde_json::from_str(&all_plates_stats(&model_only.to_string(), false).unwrap()).unwrap();
     assert_eq!(stats["columns"], serde_json::json!(["Filament", "Model"]));
     assert_eq!(
         stats["rows"][0]["cells"],

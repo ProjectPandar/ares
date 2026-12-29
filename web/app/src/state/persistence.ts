@@ -69,6 +69,8 @@ export interface StoredConfig {
   arrange?: Record<string, string>;
   /** STEP import defaults (`linear_deflection`, `angle_deflection`, `is_split_compound`, AppConfig.cpp:699-706). */
   stepImport?: CadImportOptions;
+  /** `use_inches` (`AppConfig.cpp:210-211`); also the Measure and Assemble tools' unit (`StoredConfig.useInches`). */
+  useInches?: boolean;
   /** The Pandar Hub of the Cloud menu; absent until a first sign-in. */
   cloud?: CloudConfig;
 }
@@ -85,6 +87,7 @@ const DEFAULTS: StoredConfig = {
   nozzleVolumeTypes: {},
   // AppConfig.cpp:456-457.
   preferredFilamentMapMode: "Auto For Flush",
+  useInches: false,
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -155,6 +158,7 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
     (value.arrange === undefined ||
       (isRecord(value.arrange) && Object.values(value.arrange).every((item) => typeof item === "string"))) &&
     (value.stepImport === undefined || isStepImport(value.stepImport)) &&
+    (value.useInches === undefined || typeof value.useInches === "boolean") &&
     (value.cloud === undefined || isCloudConfig(value.cloud))
   );
 }

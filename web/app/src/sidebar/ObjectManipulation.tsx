@@ -10,6 +10,7 @@ import {
   setInstanceSize,
 } from "../state/plates";
 import { setCoordinateType, useApp } from "../state/store";
+import { lengthFromDisplay, lengthToDisplay, lengthUnit } from "../state/units";
 import { takeSnapshot } from "../state/undoRedo";
 import { Section } from "./Section";
 import { ObjectManipulationAlign } from "./ObjectManipulationAlign";
@@ -119,6 +120,7 @@ export function ObjectManipulation() {
   const selectedInstance = useApp((state) => state.selectedInstance);
   const selection = useApp((state) => state.filamentSelection);
   const slicing = useApp((state) => state.slice.status === "slicing");
+  const useInches = useApp((state) => state.useInches);
   const object = scene && plater ? scene.objects.findIndex(({ id }) => id === selected) : -1;
   const item = object < 0 ? null : scene!.objects[object];
   const partSelected = selection.some((target) => target.volume !== undefined);
@@ -153,6 +155,7 @@ export function ObjectManipulation() {
   if (!matrix) return null;
   const target = { object, instance };
   const disabled = slicing || partSelected;
+  const unit = lengthUnit(useInches);
   const world = effective === "world";
   const currentPosition = world ? [matrix[12], matrix[13], matrix[14]] : [0, 0, 0];
   const radians = (axis: Axis, degrees: number) =>
@@ -181,11 +184,12 @@ export function ObjectManipulation() {
       </div>
       <Fields
         name={world ? "Position" : "Relative"}
-        values={currentPosition}
-        unit="mm"
+        values={currentPosition.map((value) => lengthToDisplay(value, useInches))}
+        unit={unit}
         disabled={disabled}
         onCommit={(axis, value) => {
-          if (changes(currentPosition[axis], value)) void setInstancePosition(target, axis, value, effective);
+          const mm = lengthFromDisplay(value, useInches);
+          if (changes(currentPosition[axis], mm)) void setInstancePosition(target, axis, mm, effective);
         }}
       />
       <Fields
@@ -234,12 +238,13 @@ export function ObjectManipulation() {
           )}
           <Fields
             name="Size"
-            values={currentFields.size}
-            unit="mm"
+            values={currentFields.size.map((value) => lengthToDisplay(value, useInches))}
+            unit={unit}
             disabled={disabled}
             onCommit={(axis, value) => {
-              if (value > 0 && changes(currentFields.size[axis], value))
-                void setInstanceSize(target, { axis, value, uniform }, effective);
+              const mm = lengthFromDisplay(value, useInches);
+              if (mm > 0 && changes(currentFields.size[axis], mm))
+                void setInstanceSize(target, { axis, value: mm, uniform }, effective);
             }}
           />
           <label className="manipulation-toggle">

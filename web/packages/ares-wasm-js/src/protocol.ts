@@ -30,7 +30,7 @@ export type WorkerRequest =
   | { id: number; kind: "printConfigDef" }
   | { id: number; kind: "resolveDefaultBedType"; hint: string; modelId: string }
   | { id: number; kind: "orcaSlicerVersion" }
-  | { id: number; kind: "allPlatesStats"; plates: AllPlatesInput[] }
+  | { id: number; kind: "allPlatesStats"; plates: AllPlatesInput[]; useInches?: boolean }
   | { id: number; kind: "cadTriangleCount"; input: Uint8Array; linearDeflection?: number; angleDeflection?: number }
   | { id: number; kind: "loadScene"; input: Uint8Array; filename?: string }
   | { id: number; kind: "modelFileRead"; handleId: number; input: Uint8Array; filename: string }

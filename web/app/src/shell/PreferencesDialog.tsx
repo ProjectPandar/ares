@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PREVIEW_VIEW_TYPE_CHOICES } from "../preview/viewTypes";
 import { setTheme } from "../state/actions";
-import { setPreference } from "../state/preferenceActions";
+import { setPreference, setUseInches } from "../state/preferenceActions";
 import { setGcodeWindow } from "../state/previewActions";
 import { useApp } from "../state/store";
 import {
@@ -35,6 +35,7 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
   const theme = useApp((state) => state.theme);
   const gcodeWindow = useApp((state) => state.gcodeWindow);
   const preferences = useApp((state) => state.preferences);
+  const useInches = useApp((state) => state.useInches);
   const [orbitText, setOrbitText] = useState(preferences.cameraOrbitMult);
   const [step, setStep] = useState(savedStepImportOptions);
   const [stepText, setStepText] = useState(() => ({
@@ -104,6 +105,17 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
             <>
               <section className="preferences-group">
                 <h2>Settings</h2>
+                <label className="field">
+                  <span>Units</span>
+                  <select
+                    aria-label="Units"
+                    value={useInches ? "1" : "0"}
+                    onChange={(event) => setUseInches(event.target.value === "1")}
+                  >
+                    <option value="0">Metric (mm, g)</option>
+                    <option value="1">Imperial (in, oz)</option>
+                  </select>
+                </label>
                 <label className="check">
                   <input
                     type="checkbox"

@@ -7,6 +7,12 @@ export function currentPreferences(): PreferencesConfig {
   return { ...DEFAULT_PREFERENCES, ...storedConfig.preferences };
 }
 
+/** Writes the shared `use_inches` value into `StoredConfig` (the key W38's tools read). */
+export function setUseInches(useInches: boolean) {
+  saveConfig({ useInches });
+  useApp.setState({ useInches });
+}
+
 /** Writes one preference into `StoredConfig` and mirrors it for live UI reads. */
 export function setPreference(patch: Partial<PreferencesConfig>) {
   const preferences = { ...currentPreferences(), ...patch };

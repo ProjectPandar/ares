@@ -97,7 +97,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "orcaSlicerVersion":
       return [orcaSlicerVersion(), []];
     case "allPlatesStats":
-      return [JSON.parse(allPlatesStats(JSON.stringify(request.plates))), []];
+      return [JSON.parse(allPlatesStats(JSON.stringify(request.plates), request.useInches ?? false)), []];
     case "cadTriangleCount":
       return [cadTriangleCount(request.input, request.linearDeflection, request.angleDeflection), []];
     case "loadScene":

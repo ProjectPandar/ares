@@ -1,13 +1,14 @@
 import type { Estimation, FilamentLegend } from "@ares-slicer/wasm";
 import { compactCount } from "./legendRows";
 import { css } from "./LegendRange";
+import { IN_TO_MM, OZ_TO_G } from "../state/units";
 import { printf } from "./toolPositionFormat";
 import "./filament.css";
 
 type Usage = [m: number, g: number];
 
-/** `format_compact_weight` (GCodeViewer.cpp:128-150), metric display. */
-function weight(grams: number) {
+function weight(grams: number, useInches: boolean) {
+  if (useInches) return `${(grams / OZ_TO_G).toFixed(2)} oz`;
   const abs = Math.abs(grams);
   const [value, unit] = abs >= 1e6 ? [abs / 1e6, "t"] : abs >= 1000 ? [abs / 1000, "kg"] : [abs, "g"];
   return `${grams < 0 ? "-" : ""}${value.toFixed(2)}${unit}`;
@@ -18,7 +19,15 @@ function weight(grams: number) {
  * columns/rows are authoritative; only metric units and text are composed here.
  * GCodeViewer.cpp:3443-3448, 4044-4141, 5086-5106; metadata loaded at :2622-2627.
  */
-export default function FilamentRows({ legend, estimation }: { legend: FilamentLegend; estimation: Estimation }) {
+export default function FilamentRows({
+  legend,
+  estimation,
+  useInches = false,
+}: {
+  legend: FilamentLegend;
+  estimation: Estimation;
+  useInches?: boolean;
+}) {
   const { columns, rows, filamentDiameters, filamentDensities, stats } = legend;
   const summed = columns.includes("Total");
   const totals: Usage[] = columns.filter((column) => column !== "Total").map(() => [0, 0]);
@@ -41,7 +50,10 @@ export default function FilamentRows({ legend, estimation }: { legend: FilamentL
     return cells;
   });
   if (summed) totals.push(totals.reduce<Usage>(([m, g], value) => [m + value[0], g + value[1]], [0, 0]));
-  const cell = ([m, g]: Usage) => `${m.toFixed(2)} m${summed ? "\n" : "    "}${weight(g)}`;
+  const cell = ([m, g]: Usage) => {
+    const length = useInches ? m / (IN_TO_MM / 1000) : m;
+    return `${length.toFixed(2)} ${useInches ? "in" : "m"}${summed ? "\n" : "    "}${weight(g, useInches)}`;
+  };
   return (
     <>
       <table className="filament-legend" data-testid="filament-legend" aria-label="Filament usage">
