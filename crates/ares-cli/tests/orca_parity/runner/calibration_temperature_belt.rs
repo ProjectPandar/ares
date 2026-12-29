@@ -86,9 +86,7 @@ fn check_custom_gcodes(session: &PlaterSession, expected: &Value, label: &str) {
 fn compare_slice(
     session: &PlaterSession,
     presets: &Presets,
-    filename: &str,
-    expected: &[u8],
-    label: &str,
+    (filename, expected, label): (&str, &[u8], &str),
     root: &Path,
 ) {
     let overrides = ConfigOverrides::default();
@@ -183,6 +181,11 @@ fn belt_temperature_preparation_matches_probe() {
         }
         compare_geometry(&session, &expected["geometry"], label);
         check_custom_gcodes(&session, &expected["custom_gcodes"], label);
-        compare_slice(&session, &presets, filename, &expected_gcode, label, &root);
+        compare_slice(
+            &session,
+            &presets,
+            (filename, &expected_gcode, label),
+            &root,
+        );
     }
 }
