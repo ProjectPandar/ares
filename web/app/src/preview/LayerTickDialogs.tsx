@@ -42,7 +42,10 @@ export function LayerTickDialogs({
         ref={modal}
         className="dialog layer-tick-dialog"
         aria-labelledby="layer-tick-custom-title"
-        onClose={onClose}
+        onCancel={(event) => {
+          event.preventDefault();
+          close();
+        }}
       >
         <DialogHeader id="layer-tick-custom-title" title="Custom G-code" close={close} />
         <div className="dialog-body">
@@ -84,7 +87,15 @@ export function LayerTickDialogs({
     close();
   };
   return (
-    <dialog ref={modal} className="dialog layer-tick-dialog" aria-labelledby="layer-tick-jump-title" onClose={onClose}>
+    <dialog
+      ref={modal}
+      className="dialog layer-tick-dialog"
+      aria-labelledby="layer-tick-jump-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+    >
       <DialogHeader id="layer-tick-jump-title" title="Jump to layer" close={close} />
       <div className="dialog-body">
         <p>{`Please enter the layer number. (1 - ${last}):`}</p>

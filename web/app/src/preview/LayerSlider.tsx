@@ -80,7 +80,12 @@ export function LayerSlider({
   // The plate's ticks, read for the slider as `SetTicksValues` is given them; a
   // scene change can change the plate's filaments, and with them the mode.
   useEffect(() => {
-    if (plater && scene) void loadPlateTicks(currentPlate, { presetSelection: selection, processDraft, overrides });
+    if (plater && scene)
+      void loadPlateTicks(currentPlate, {
+        presetSelection: selection,
+        processDraft,
+        overrides,
+      });
   }, [plater, scene, currentPlate, selection, processDraft, overrides]);
 
   // IMSlider::on_mouse_wheel: one layer per notch, x5 with Shift or Ctrl/Cmd.
@@ -96,6 +101,17 @@ export function LayerSlider({
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
   }, []);
+
+  // Native dialogs return focus to the previously focused element, which the closing menu already removed.
+  useEffect(() => {
+    if (!dialog) return;
+    const element = root.current;
+    return () => {
+      if (!element?.isConnected) return;
+      const label = selected === 1 ? "Top layer" : "Bottom layer";
+      element.querySelector<HTMLElement>(`[role="slider"][aria-label="${label}"]`)?.focus();
+    };
+  }, [dialog, selected]);
 
   // GLCanvas3D Shift+G opens Jump to layer (Shortcuts.cpp:124,207, GLCanvas3D.cpp:4291-4296).
   useEffect(() => {
@@ -178,7 +194,9 @@ export function LayerSlider({
           <div
             className="layer-slider-band"
             data-testid="layer-slider-band"
-            style={{ background: swatches[Math.max(0, onlyExtruder - 1)]?.primary ?? "transparent" }}
+            style={{
+              background: swatches[Math.max(0, onlyExtruder - 1)]?.primary ?? "transparent",
+            }}
           >
             {toolChanges.map((marker) => (
               <div
@@ -194,7 +212,10 @@ export function LayerSlider({
         )}
         <div
           className="layer-slider-fill"
-          style={{ bottom: `${fraction(value[0]) * 100}%`, top: `${(1 - fraction(value[1])) * 100}%` }}
+          style={{
+            bottom: `${fraction(value[0]) * 100}%`,
+            top: `${(1 - fraction(value[1])) * 100}%`,
+          }}
         />
         {markers.map((marker) => {
           const { layer, label } = marker;
