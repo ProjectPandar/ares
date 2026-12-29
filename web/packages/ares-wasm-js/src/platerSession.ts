@@ -4,12 +4,15 @@ import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { PurgeMode, PurgeModeOperation, PurgeModeState } from "./purgeMode.js";
+import type { SliceResult } from "./toolpaths.js";
 import type {
   ArrangeSettings,
   CoordinateType,
   ArrangeSettingsModel,
   FilamentTarget,
   InstanceKey,
+  FlushingVolumes,
+  FlushingVolumesRoute,
   LayerHeightProfileEdit,
   LayOnFacePlane,
   LayerHeightProfileSettings,
@@ -18,7 +21,9 @@ import type {
   PlaterLayout,
   ProfileSelection,
   ProfileSliceOptions,
+  ProjectPresetSelection,
   Scene,
+  SlicingStatus,
 } from "./types.js";
 import * as worker from "./workerClient.js";
 
@@ -283,11 +288,32 @@ export class PlaterSession extends PlaterMeasureMethods {
     return (await this.request(request)) as ArrangeSettings;
   }
 
+  /** Slices a 1-based plate like `AresSlicer.sliceProject` and reports status in order. Defaults to plate 1. */
+  async slice(
+    plate?: number,
+    overrides: Record<string, string | string[]> = {},
+    onStatus?: (status: SlicingStatus) => void,
+  ): Promise<SliceResult> {
+    return this.request(worker.sliceRequest(this.sessionId, plate, overrides), onStatus) as Promise<SliceResult>;
+  }
+
+  /** Slices `options.plate` like `AresSlicer.sliceWithProfiles` and reports status in order. */
+  async sliceWithProfiles(
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection | ProjectPresetSelection,
+    options: ProfileSliceOptions,
+    onStatus?: (status: SlicingStatus) => void,
+  ): Promise<SliceResult> {
+    const request = worker.presetRequest("platerSliceWithProfiles", this.sessionId, catalog, selection, options);
+    return this.request({ ...request, plate: options.plate }, onStatus) as Promise<SliceResult>;
+  }
+
   layerHeightBrushTexture(object: number): Promise<Uint8Array<ArrayBuffer>> {
     return this.request({ kind: "platerLayerHeightTexture", sessionId: this.sessionId, object }) as Promise<
       Uint8Array<ArrayBuffer>
     >;
   }
+
   editLayerHeightProfile(
     object: number,
     edit: LayerHeightProfileEdit,
@@ -296,6 +322,38 @@ export class PlaterSession extends PlaterMeasureMethods {
     const request = worker.layerHeightProfileRequest(this.sessionId, object, edit, settings);
     return this.request(request) as Promise<Float64Array<ArrayBuffer>>;
   }
+
+  /** Saves the edited scene with the project's own presets. */
+  async saveProject(overrides: Record<string, string | string[]> = {}): Promise<Uint8Array<ArrayBuffer>> {
+    const request = worker.platerOverridesRequest("platerSaveProject", this.sessionId, overrides);
+    return this.request(request) as Promise<Uint8Array<ArrayBuffer>>;
+  }
+
+  /** The Flushing volumes dialog's data, composed as the matching save composes the project. */
+  async flushingVolumes(route: FlushingVolumesRoute<PresetCatalog>): Promise<FlushingVolumes> {
+    return (await this.request(worker.flushingVolumesRequest(this.sessionId, route))) as FlushingVolumes;
+  }
+
+  /** Saves the edited scene with the selected presets and option edits. */
+  async saveProjectWithProfiles(
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection | ProjectPresetSelection,
+    options: ProfileSliceOptions,
+  ): Promise<Uint8Array<ArrayBuffer>> {
+    const request = worker.presetRequest("platerSaveProjectWithProfiles", this.sessionId, catalog, selection, options);
+    return (await this.request(request)) as Uint8Array<ArrayBuffer>;
+  }
+
+  /**
+   * Makes the latest slice of plate `plate` (1-based) the toolpaths `AresSlicer.viewRange` and the
+   * other view calls apply to, as switching plates reloads that plate's G-code preview
+   * (`PartPlateList::get_current_slice_result`). Each plate's latest slice is kept until an edit.
+   * Resolves `false` when the plate has no slice to show.
+   */
+  async preview(plate: number): Promise<boolean> {
+    return (await this.request({ kind: "platerPreview", sessionId: this.sessionId, plate })) as boolean;
+  }
+
   /** Applies a filament choice to the scene ids in selection order. */
   setFilament(targets: readonly FilamentTarget[], slot: number, count: number): Promise<PlaterLayout> {
     return this.edit({ op: "setFilament", targets, slot, count });
@@ -305,4 +363,5 @@ export class PlaterSession extends PlaterMeasureMethods {
   setFilamentCell(target: FilamentTarget, slot: number, count: number): Promise<PlaterLayout> {
     return this.edit({ op: "setFilamentCell", target, slot, count });
   }
+  /** Opens the Measure tool: clears selections and previously cached volume partitions. */
 }

@@ -1,14 +1,8 @@
 import type { MeasureFeatureView, MeasureState, PlaterLayout } from "./types.js";
-import { PlaterSliceExportMethods } from "./platerSliceExportMethods.js";
-import type { PlaterSessionHandle } from "./platerSessionHandle.js";
+import { PlaterNozzleCountMethods } from "./platerNozzleCount.js";
 
-/** Measure tool session methods (`GLGizmoMeasure` / `measure_*` bindings). */
-export class PlaterMeasureMethods extends PlaterSliceExportMethods {
-  protected constructor(...args: ConstructorParameters<typeof PlaterSessionHandle>) {
-    super(...args);
-  }
-
-  /** Opens the Measure tool: clears selections and previously cached volume partitions. */
+/** Measure tool session methods. */
+export class PlaterMeasureMethods extends PlaterNozzleCountMethods {
   async measureOpen(
     selected: number[],
     useInches: boolean,

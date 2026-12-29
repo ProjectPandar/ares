@@ -6,7 +6,7 @@ use crate::plater::selection::{
     SyncRotationType, TransformationType, selection_bounding_box_center,
     synchronize_unselected_instances, unscaled_instance_box_size, world_box_size,
 };
-use crate::{Point3d, Project, SliceError};
+use crate::{Point3d, Project, SliceError, Transform3d};
 
 /// `Selection::EMode` for a scaling selection.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -52,6 +52,12 @@ fn volume_selection_box(project: &Project, keys: &BTreeSet<VolumeKey>) -> Boundi
 /// (`Selection.cpp:1627-1706`, `transform_instance_relative` :3372, `transform_volume_relative` :3389).
 /// Instance mode scales each selected instance around the joint selection box centre and
 /// synchronizes the object's other instances; Volume mode scales only the selected volumes.
+fn inverse(transform: Transform3d) -> Result<Transform3d, SliceError> {
+    transform
+        .try_inverse_affine()
+        .ok_or_else(|| SliceError::InvalidInput("singular instance transform".into()))
+}
+
 pub(crate) fn scale_selection(
     project: &mut Project,
     mode: SelectionScaleMode,
@@ -104,19 +110,16 @@ pub(crate) fn scale_selection(
                     .and_then(|o| o.volumes().get(volume))
                     .ok_or_else(|| SliceError::InvalidInput("missing scale volume".into()))?
                     .transform();
-                let inst_pivot = if let Some(pivot) = pivot {
-                    let inv = inst.try_inverse_affine().ok_or_else(|| {
-                        SliceError::InvalidInput("singular instance transform".into())
-                    })?;
-                    let p = inv.transform_point(Point3d::new(pivot[0], pivot[1], pivot[2]));
-                    [p.x, p.y, p.z]
-                } else {
-                    crate::plater::transformation::get_offset(vol)
+                let inst_pivot = match pivot {
+                    Some(pivot) => {
+                        let inv = inverse(inst)?;
+                        let p = inv.transform_point(Point3d::new(pivot[0], pivot[1], pivot[2]));
+                        [p.x, p.y, p.z]
+                    }
+                    None => crate::plater::transformation::get_offset(vol),
                 };
                 let no_offset = inst.without_translation();
-                let inverse = no_offset.try_inverse_affine().ok_or_else(|| {
-                    SliceError::InvalidInput("singular instance transform".into())
-                })?;
+                let inverse = inverse(no_offset)?;
                 let trafo = translation_transform(inst_pivot)
                     .then(inverse)
                     .then(scale)
