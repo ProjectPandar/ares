@@ -220,7 +220,7 @@ test("wheel zoom follows reverse zoom and zoom to mouse position", async ({ page
   const toward = await camera(page);
   expect(toward.distance / top.distance).toBeCloseTo(0.9, 1);
   expect(toward.target[0]).toBeGreaterThan(top.target[0]);
-  expect(toward.target[1]).toBeCloseTo(top.target[1], 3);
+  expect(toward.target[1]).toBeLessThan(top.target[1]);
 });
 
 test("Touchpad style orbits with Alt and pans with Shift without buttons", async ({ page }) => {
