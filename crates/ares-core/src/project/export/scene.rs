@@ -38,6 +38,7 @@ pub(super) struct SceneLayout<'a> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ProjectExportMode {
     Project,
+    Window,
     Generic,
 }
 
@@ -60,6 +61,7 @@ pub(crate) fn write(
     pictures: Option<&PlatePictures>,
 ) -> Result<Vec<u8>, SliceError> {
     let generic = mode == ProjectExportMode::Generic;
+    let runtime_identify = mode != ProjectExportMode::Project;
     let docs = &project.documents().model_settings;
     let objects = project
         .objects()
@@ -105,10 +107,12 @@ pub(crate) fn write(
                     if generic {
                         let live = part.transform;
                         part.matrix = live.then(volume.source_transform());
+                        part.apply_loaded_source(&volume.source_provenance);
                     }
-                    part.apply_loaded_source(&volume.source_provenance);
                     if let Some(settings) = settings {
-                        retain_part_settings(&mut part, settings);
+                        retain_part_settings(&mut part, settings, !generic);
+                    } else if generic {
+                        part.strip_source_directory();
                     }
                     part.metadata
                         .extend(geometry::volume_config_metadata(volume)?);
@@ -146,7 +150,7 @@ pub(crate) fn write(
             })
         })
         .collect::<Result<Vec<_>, SliceError>>()?;
-    let scene = SceneLayout::new(project, plates, raw, generic || plates.is_some());
+    let scene = SceneLayout::new(project, plates, raw, runtime_identify);
     let settings = project_settings::write_secure(raw)?;
     let previews = pictures
         .map(|pictures| PlateImages::from_pictures(pictures, None))
@@ -181,7 +185,10 @@ fn shift_mesh_z(mesh: &mut geometry::Mesh, shift: f64) {
     }
 }
 
-fn retain_part_settings(part: &mut geometry::Part, settings: &PartSettings) {
+fn retain_part_settings(part: &mut geometry::Part, settings: &PartSettings, loaded_source: bool) {
+    if loaded_source {
+        part.apply_loaded_source(&settings.source_provenance);
+    }
     part.strip_source_directory();
     part.mesh_stat = settings.mesh_stat.clone();
 }

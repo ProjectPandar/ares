@@ -8,7 +8,7 @@ use crate::{ConfigOverrides, Placement, ProfileRequest, ProfileSliceRequest, Sli
 impl PlaterSession {
     /// Saves the edited model and its project presets without slicing any plate.
     pub fn save_project(&self, overrides: &ConfigOverrides) -> Result<Vec<u8>, SliceError> {
-        self.save_project_with_pictures(overrides, None)
+        self.save_project_in_mode(overrides, None, ProjectExportMode::Project)
     }
 
     /// Saves the edited project with the GUI-rendered plate pictures.
@@ -17,10 +17,19 @@ impl PlaterSession {
         overrides: &ConfigOverrides,
         pictures: Option<&PlatePictures>,
     ) -> Result<Vec<u8>, SliceError> {
+        self.save_project_in_mode(overrides, pictures, ProjectExportMode::Window)
+    }
+
+    fn save_project_in_mode(
+        &self,
+        overrides: &ConfigOverrides,
+        pictures: Option<&PlatePictures>,
+        mode: ProjectExportMode,
+    ) -> Result<Vec<u8>, SliceError> {
         self.with_session_project(overrides, |project| {
             self.save_with_config(
                 project.documents().project_settings_raw.clone(),
-                ProjectExportMode::Project,
+                mode,
                 pictures,
             )
         })
@@ -52,7 +61,7 @@ impl PlaterSession {
         &self,
         request: impl ProfileRequest<'a>,
     ) -> Result<Vec<u8>, SliceError> {
-        self.save_project_with_profiles_and_pictures(request, None)
+        self.save_project_with_profiles_in_mode(request, None, ProjectExportMode::Project)
     }
 
     /// Saves the composed project archive with the GUI-rendered plate pictures.
@@ -61,10 +70,19 @@ impl PlaterSession {
         request: impl ProfileRequest<'a>,
         pictures: Option<&PlatePictures>,
     ) -> Result<Vec<u8>, SliceError> {
+        self.save_project_with_profiles_in_mode(request, pictures, ProjectExportMode::Window)
+    }
+
+    fn save_project_with_profiles_in_mode<'a>(
+        &self,
+        request: impl ProfileRequest<'a>,
+        pictures: Option<&PlatePictures>,
+        mode: ProjectExportMode,
+    ) -> Result<Vec<u8>, SliceError> {
         self.with_profile_project(request, |project| {
             self.save_with_config(
                 project.documents().project_settings_raw.clone(),
-                ProjectExportMode::Project,
+                mode,
                 pictures,
             )
         })
@@ -137,7 +155,12 @@ impl PlaterSession {
             let raw =
                 self.window_project_settings(project.documents().project_settings_raw.clone())?;
             let settings = crate::project::export::write_secure_project_settings(&raw)?;
-            crate::project::export::export_window_sliced_3mf(project, settings, selected, pictures)
+            crate::project::export::export_window_sliced_3mf(
+                self.project(),
+                settings,
+                selected,
+                pictures,
+            )
         })
     }
 
