@@ -4,7 +4,9 @@ use std::path::Path;
 use std::process::Command;
 
 use ares_core::ProjectVolumeType;
-use ares_core::brim_ears::{BrimEarsVolume, BrimPoint, auto_generate, first_layer};
+use ares_core::brim_ears::{
+    BrimEarsAutoGenerate, BrimEarsVolume, BrimPoint, auto_generate, first_layer,
+};
 use serde_json::{Value, json};
 
 use super::random::scene;
@@ -162,15 +164,12 @@ fn brim_ears_auto_generate_matches_original_probe() {
             .collect();
         let layer = first_layer(&volumes).unwrap();
         let (radius, angle, detection) = config(index);
-        let entries = auto_generate(
-            &scene.points,
-            &layer,
-            scene.instance,
-            radius,
-            angle,
-            detection,
-        )
-        .unwrap();
+        let settings = BrimEarsAutoGenerate {
+            new_point_head_radius: radius,
+            max_angle: angle,
+            detection_radius: detection,
+        };
+        let entries = auto_generate(&scene.points, &layer, scene.instance, settings).unwrap();
         assert_result(
             &entries,
             &original["auto_generate"],
@@ -183,8 +182,7 @@ fn brim_ears_auto_generate_matches_original_probe() {
         }
         if index % 3 == 0 {
             let points: Vec<BrimPoint> = entries.iter().map(|entry| entry.point).collect();
-            let repeated =
-                auto_generate(&points, &layer, scene.instance, radius, angle, detection).unwrap();
+            let repeated = auto_generate(&points, &layer, scene.instance, settings).unwrap();
             assert_eq!(repeated.len(), entries.len(), "{context}: duplicate added");
             assert_result(
                 &repeated,
