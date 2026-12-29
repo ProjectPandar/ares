@@ -142,7 +142,7 @@ fn model_parts(object: &ProjectObject) -> impl Iterator<Item = &crate::ProjectVo
 
 /// `ModelObject::convex_hull_2d`: project each part's 3D hull, translate its 2D hull,
 /// then form the hull of all parts.
-pub(in crate::plater) fn convex_hull_2d(object: &ProjectObject, instance: Transform3d) -> Polygon {
+pub(crate) fn convex_hull_2d(object: &ProjectObject, instance: Transform3d) -> Polygon {
     let mut points = Vec::new();
     for volume in model_parts(object) {
         let matrix = instance.then(volume.transform());

@@ -92,6 +92,7 @@ mod stl_files;
 pub use stl_files::{StlFile, StlImportOptions};
 pub(crate) mod transformation;
 
+pub(crate) use arrange_job::convex_hull_2d;
 pub use arrange_job::{ArrangeScope, ArrangeSettings};
 pub(crate) use arrange_job::{
     arrange_cli_assembly, arrange_cli_plain_project, arrange_cli_plain_project_with_order,
