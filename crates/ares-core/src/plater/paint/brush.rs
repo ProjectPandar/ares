@@ -145,17 +145,6 @@ impl PlaterSession {
                 "Brush radius must be positive".into(),
             ));
         }
-        if !matches!(
-            base.tool,
-            PaintTool::Circle
-                | PaintTool::Sphere
-                | PaintTool::Triangle
-                | PaintTool::Fill
-                | PaintTool::SmartFill
-                | PaintTool::HeightRange
-        ) {
-            unreachable!("all PaintTool variants are handled");
-        }
         let groups = super::super::paint_stroke::project_groups(
             &self.project,
             object,

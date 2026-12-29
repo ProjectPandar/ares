@@ -203,5 +203,8 @@ constrain Circle/Sphere/Triangle drags and are mutually exclusive. Fill's Edge d
 (default on) controls the Smart fill angle slider (0..90°, default 30°); off sends -1, disabling the
 angle limit (`:598-621`). Height Range has a 0.1..8.0 slab slider (default 0.2) and selects the
 world-Z slab starting at the hit across every model part (`get_projected_height_range`,
-`GLGizmoPainterBase.cpp:666-730`, `TriangleSelector` HeightRange cursor `:1167-1197`). Press errors
-propagate through the viewport handler; release keeps the snapshot if its commit fails.
+`GLGizmoPainterBase.cpp:666-730`). Its cursor collects every facet of a part touching the slab and
+walks from each, and `select_patch` gives it edge limit 0.1 (`TriangleSelector.cpp:308-375`); the
+double `EPSILON` bounds and double-quotient `radius_sqr` match `TriangleSelector.cpp:1167-1197`.
+Press errors propagate through the viewport handler; release also propagates a commit error while
+keeping the snapshot so the failed stroke can be undone.

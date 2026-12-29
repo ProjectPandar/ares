@@ -153,7 +153,8 @@ impl Selector {
         self.select_triangle_cursor(facet, cursor, new_state, options)
     }
 
-    /// Height Range press (`TriangleSelector.cpp:1167-1197`): selects the slab's facets from `facet_start`.
+    /// Height Range press (`TriangleSelector.cpp:301-375,1167-1197`): selects every connected component
+    /// with a facet touching the slab.
     pub(crate) fn paint_height_range(
         &mut self,
         facet_start: usize,
@@ -161,7 +162,7 @@ impl Selector {
         trafo: Transform3d,
         state: u8,
     ) {
-        let cursor = super::brush::HeightRangeCursor::new(z_world, height, trafo);
+        let cursor = super::HeightRangeCursor::new(z_world, height, trafo);
         self.select_patch_cursor(
             facet_start,
             &cursor,
@@ -191,8 +192,13 @@ impl Selector {
         ): (Option<Transform3d>, bool, bool, f32, Vector),
     ) {
         if self.old_cursor_radius_sqr != cursor.radius_sqr() {
-            self.set_edge_limit_cursor((cursor.radius_sqr().sqrt() / 5.0).min(0.05));
-            self.old_cursor_radius_sqr = cursor.radius_sqr();
+            if cursor.is_height_range() {
+                self.set_edge_limit_cursor(0.1);
+                self.old_cursor_radius_sqr = 0.1;
+            } else {
+                self.set_edge_limit_cursor((cursor.radius_sqr().sqrt() / 5.0).min(0.05));
+                self.old_cursor_radius_sqr = cursor.radius_sqr();
+            }
         }
         let filter = (
             normal_transform(trafo_no_translate),
@@ -201,11 +207,35 @@ impl Selector {
         );
         let options = (triangle_splitting, select_partially);
         let mut visited = vec![false; self.face_neighbors.len()];
-        let mut facets_to_check = vec![facet_start];
+        let start_facets = if cursor.is_height_range() {
+            (0..self.face_neighbors.len())
+                .filter(|&facet| {
+                    cursor.is_edge_inside_cursor(&self.vertices, self.triangles[facet])
+                })
+                .collect::<Vec<_>>()
+        } else {
+            vec![facet_start]
+        };
+        for start in start_facets {
+            if visited[start] {
+                continue;
+            }
+            self.visit_patch_component((start, &mut visited), cursor, (new_state, options), filter);
+        }
+    }
+
+    fn visit_patch_component(
+        &mut self,
+        (start, visited): (usize, &mut [bool]),
+        cursor: &dyn SelectionCursor,
+        state_options: (u8, (bool, bool)),
+        filter: ([[f32; 3]; 3], Option<f32>, Vector),
+    ) {
+        let mut facets_to_check = vec![start];
         let mut facet_index = 0;
         while facet_index < facets_to_check.len() {
             let facet = facets_to_check[facet_index];
-            if self.select_patch_visit((facet, &visited), cursor, (new_state, options), filter) {
+            if self.select_patch_visit((facet, visited), cursor, state_options, filter) {
                 facets_to_check.extend(
                     self.face_neighbors[facet]
                         .into_iter()

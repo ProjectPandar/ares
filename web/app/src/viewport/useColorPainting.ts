@@ -166,12 +166,8 @@ export function useColorPainting(
                 ? "Remove painted color"
                 : `Painted using: Filament ${useColorBrush.getState().filament - 1}`;
       takeSnapshot(name, true);
-      try {
-        const layout = await state.plater.releasePaint(first.object, activeChannel);
-        if (layout && useApp.getState().plater === state.plater) applyLayout(layout, state.currentPlate);
-      } catch {
-        // Keep the snapshot so the failed stroke can be undone.
-      }
+      const layout = await state.plater.releasePaint(first.object, activeChannel);
+      if (layout && useApp.getState().plater === state.plater) applyLayout(layout, state.currentPlate);
     };
     const offPress = viewport?.painted.handlePress(async (target) => {
       const activeChannel = viewport.painted.active;
