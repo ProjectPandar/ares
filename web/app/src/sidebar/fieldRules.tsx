@@ -88,6 +88,7 @@ export function ConfigRulesDialog({ dialog }: { dialog: PendingDialog | null }) 
     const element = ref.current;
     if (!element) return;
     if (!element.open) element.showModal();
+    element.querySelector<HTMLButtonElement>("button.primary")?.focus();
   }, [message]);
   if (!dialog || !message) return null;
   const yesNo = message.buttons === "yesNo";
