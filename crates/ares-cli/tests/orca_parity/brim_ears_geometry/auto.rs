@@ -90,10 +90,10 @@ fn assert_entry(
     assert_eq!(entry.selected, expected["selected"].as_bool().unwrap());
     if normal {
         let values = expected["normal"].as_array().unwrap();
-        for axis in 0..3 {
+        for (axis, value) in values.iter().enumerate() {
             assert_f32(
                 entry.normal[axis],
-                &values[axis],
+                value,
                 &format!("{context} normal[{axis}]"),
             );
         }
