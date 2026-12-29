@@ -37,6 +37,27 @@ fn world_min_z(object: &ProjectObject) -> f64 {
         .fold(f64::MAX, f64::min)
 }
 
+fn patched_fan_direction(name: &str, text: &str, fan_name: &str) -> Option<String> {
+    if name != "Metadata/project_settings.config" {
+        return None;
+    }
+    let mut config: serde_json::Value = serde_json::from_str(text).unwrap();
+    config["fan_direction"] = serde_json::Value::String(fan_name.to_owned());
+    Some(serde_json::to_string(&config).unwrap())
+}
+
+fn vertex_bounds(raw: &[[f32; 3]]) -> ([f64; 3], [f64; 3]) {
+    let mut min = [f64::INFINITY; 3];
+    let mut max = [f64::NEG_INFINITY; 3];
+    for vertex in raw {
+        for (axis, value) in vertex.iter().enumerate() {
+            min[axis] = min[axis].min(f64::from(*value));
+            max[axis] = max[axis].max(f64::from(*value));
+        }
+    }
+    (min, max)
+}
+
 fn saved_and_slice_like_native(label: &str, session: &PlaterSession) {
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
     let reopened = PlaterSession::load(saved.clone()).unwrap();
@@ -56,12 +77,7 @@ fn add_part_uses_the_plain_create_mesh_for_every_shape_and_fan_direction() {
     for (fan_name, fan) in [("left", FanDirection::Left), ("right", FanDirection::Right)] {
         for (shape, size) in &sizes {
             let mut session = patched(TWO_PLATES, |name, text| {
-                if name != "Metadata/project_settings.config" {
-                    return None;
-                }
-                let mut config: serde_json::Value = serde_json::from_str(text).unwrap();
-                config["fan_direction"] = serde_json::Value::String(fan_name.to_owned());
-                Some(serde_json::to_string(&config).unwrap())
+                patched_fan_direction(name, text, fan_name)
             })
             .unwrap();
             assert_eq!(
@@ -78,14 +94,7 @@ fn add_part_uses_the_plain_create_mesh_for_every_shape_and_fan_direction() {
                 .iter()
                 .map(|point| [point.x as f32, point.y as f32, point.z as f32])
                 .collect();
-            let mut min = [f64::INFINITY; 3];
-            let mut max = [f64::NEG_INFINITY; 3];
-            for vertex in &raw {
-                for (axis, value) in vertex.iter().enumerate() {
-                    min[axis] = min[axis].min(f64::from(*value));
-                    max[axis] = max[axis].max(f64::from(*value));
-                }
-            }
+            let (min, max) = vertex_bounds(&raw);
             let center: [f32; 3] =
                 std::array::from_fn(|axis| ((min[axis] + max[axis]) * 0.5) as f32);
             let expected_vertices: Vec<[f32; 3]> = raw
