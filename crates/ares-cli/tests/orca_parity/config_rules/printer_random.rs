@@ -74,7 +74,10 @@ fn random_entries(rng: &mut Rng) -> BTreeMap<&'static str, String> {
             "imex_tool_layout",
             &["front_left", "front_right", "rear_left", "rear_right"][..],
         ),
-        ("z_hop_types", &["normal", "spiral", "slope"][..]),
+        (
+            "z_hop_types",
+            &["Normal Lift", "Spiral Lift", "Slope Lift"][..],
+        ),
         ("bed_exclude_volume_mode", &["shared", "per_extruder"][..]),
         ("retraction_length", &["0", "0.8", "1.2"][..]),
         ("retract_before_wipe", &["0", "50", "100"][..]),
@@ -86,7 +89,6 @@ fn random_entries(rng: &mut Rng) -> BTreeMap<&'static str, String> {
         ("min_layer_height", &["0.1,0.2", "0.05"][..]),
         ("max_layer_height", &["0.3,0.4", "0.2"][..]),
         ("parallel_printheads_count", &["0", "2"][..]),
-        ("extruders_count", &["1", "2"][..]),
     ] {
         let token = values[(rng.next() % values.len() as u64) as usize];
         entries.insert(key, token.to_owned());
