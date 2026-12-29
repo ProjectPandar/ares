@@ -13,6 +13,7 @@ use crate::plater::SelectionScaleMode;
 
 use super::PlaterSession;
 
+mod assembly_actions;
 mod fingerprint;
 mod scale;
 mod select;
@@ -23,6 +24,20 @@ mod view;
 pub(super) const MM_TO_IN: f64 = 0.0393700787;
 
 pub(super) type VolumeKey = (usize, usize, usize);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MeasureMode {
+    #[default]
+    OnlyMeasure,
+    OnlyAssembly,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AssemblyMode {
+    #[default]
+    FaceFace,
+    PointPoint,
+}
 pub(super) type Outline = Vec<Vec<Vec3>>;
 
 #[derive(Clone, Debug)]
@@ -37,6 +52,9 @@ pub(crate) struct MeasureState {
     pub(super) selected: [Option<Selection>; 2],
     pub(super) use_inches: bool,
     pub(super) selection_mode: SelectionScaleMode,
+    pub(super) mode: MeasureMode,
+    pub(super) assembly_mode: AssemblyMode,
+    pub(super) wrong_feature: bool,
     pub(super) allowed: Option<BTreeSet<VolumeKey>>,
     pub(super) fingerprint: u64,
     pub(super) reset_tip: bool,
@@ -61,6 +79,7 @@ impl MeasureState {
     fn clear_features(&mut self) {
         self.selected = [None, None];
         self.reset_tip = false;
+        self.wrong_feature = false;
     }
 
     fn clear_all(&mut self) {
@@ -137,6 +156,8 @@ impl PlaterSession {
         self.measure.allowed = Some(allowed);
         self.measure.use_inches = use_inches;
         self.measure.selection_mode = mode;
+        self.measure.mode = MeasureMode::OnlyMeasure;
+        self.measure.assembly_mode = AssemblyMode::FaceFace;
         self.measure.fingerprint = fingerprint::project_fingerprint(&self.project);
         Ok(self.measure_snapshot().to_string())
     }
@@ -151,6 +172,42 @@ impl PlaterSession {
         self.measure.allowed = Some(allowed);
         self.measure.selection_mode = mode;
         Ok(self.measure_snapshot().to_string())
+    }
+
+    pub fn assemble_open(
+        &mut self,
+        selected: &[u32],
+        use_inches: bool,
+        mode: SelectionScaleMode,
+    ) -> Result<String, SliceError> {
+        let allowed = parse_selection(&self.project, selected)?;
+        self.measure.clear_all();
+        self.measure.allowed = Some(allowed);
+        self.measure.use_inches = use_inches;
+        self.measure.selection_mode = mode;
+        self.measure.mode = MeasureMode::OnlyAssembly;
+        self.measure.assembly_mode = AssemblyMode::FaceFace;
+        self.measure.fingerprint = fingerprint::project_fingerprint(&self.project);
+        Ok(self.measure_snapshot().to_string())
+    }
+
+    pub fn assemble_set_selection(
+        &mut self,
+        selected: &[u32],
+        mode: SelectionScaleMode,
+    ) -> Result<String, SliceError> {
+        let allowed = parse_selection(&self.project, selected)?;
+        self.measure.caches.retain(|key, _| allowed.contains(key));
+        self.measure.allowed = Some(allowed);
+        self.measure.selection_mode = mode;
+        Ok(self.measure_snapshot().to_string())
+    }
+
+    pub fn assemble_set_mode(&mut self, mode: AssemblyMode) -> String {
+        self.measure.sync(&self.project);
+        self.measure.assembly_mode = mode;
+        self.measure.clear_features();
+        self.measure_snapshot().to_string()
     }
 
     pub fn measure_close(&mut self) {
@@ -181,19 +238,30 @@ impl PlaterSession {
         if !self.measure_allows(key) {
             return Ok(self.measure_snapshot().to_string());
         }
+        let only_plane = self.measure.mode == MeasureMode::OnlyAssembly
+            && self.measure.assembly_mode == AssemblyMode::FaceFace;
         let (feature, overlay) = {
             let cache = self.measure_cache(key)?;
-            feature_at(cache, face, point, false)?
+            feature_at(cache, face, point, only_plane)?
         };
         let Some(feature) = feature else {
             return Ok(self.measure_snapshot().to_string());
         };
-        self.measure.reset_tip = false;
         let selection = if point_selection {
             select::item_point_on(feature, point, Some(key))
         } else {
             select::item_at(feature, Some(key), overlay, false)
         };
+        if !assembly_actions::pick_allowed(
+            self.measure.mode,
+            self.measure.assembly_mode,
+            &selection,
+        ) {
+            self.measure.wrong_feature = true;
+            return Ok(self.measure_snapshot().to_string());
+        }
+        self.measure.reset_tip = false;
+        self.measure.wrong_feature = false;
         self.measure.apply_item(selection);
         Ok(self.measure_snapshot().to_string())
     }
@@ -217,13 +285,19 @@ impl PlaterSession {
         if !self.measure_allows(key) {
             return Ok("null".to_owned());
         }
+        let only_plane = self.measure.mode == MeasureMode::OnlyAssembly
+            && self.measure.assembly_mode == AssemblyMode::FaceFace;
         let (feature, _) = {
             let cache = self.measure_cache(key)?;
-            feature_at(cache, face, point, false)?
+            feature_at(cache, face, point, only_plane)?
         };
         let Some(feature) = feature else {
             return Ok("null".to_owned());
         };
+        if !assembly_actions::hover_allowed(self.measure.mode, self.measure.assembly_mode, &feature)
+        {
+            return Ok("null".to_owned());
+        }
         Ok(view::feature_value(&feature, &feature, &self.measure).to_string())
     }
 

@@ -79,6 +79,29 @@ fn transform_selection(selection: &mut super::Selection, delta: Transform3d, rat
 }
 
 impl PlaterSession {
+    pub(super) fn update_selected_features_after(
+        &mut self,
+        before: &[(VolumeKey, Transform3d)],
+        ratio: f64,
+    ) {
+        for selection in self.measure.selected.iter_mut().flatten() {
+            let delta = selection.volume.and_then(|key| {
+                let (_, old_world) = before.iter().find(|(k, _)| *k == key)?;
+                let object = &self.project.objects()[key.0];
+                let volume = &object.volumes()[key.2];
+                let new_world = object.instances()[key.1]
+                    .transform()
+                    .then(volume.transform());
+                Some(new_world.then(old_world.try_inverse_affine()?))
+            });
+            if let Some(delta) = delta {
+                transform_selection(selection, delta, ratio);
+            }
+        }
+    }
+}
+
+impl PlaterSession {
     /// Measure Edit to scale: `selection.scale(ratio * Ones, world|relative|joint)`
     /// (`GLGizmoMeasure.cpp:1321-1345`) through the shared selection scale path,
     /// keeping the picks and transforming their features by the final world delta.

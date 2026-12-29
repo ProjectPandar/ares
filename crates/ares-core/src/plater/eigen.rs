@@ -282,3 +282,29 @@ pub(super) fn euler_angles_210(m: [[f64; 3]; 3]) -> [f64; 3] {
     res[2] = (s1 * m[k][i] - c1 * m[j][i]).atan2(c1 * m[j][j] - s1 * m[k][j]);
     res
 }
+
+/// `Geometry::mat_around_a_point_rotate` (`Geometry.cpp:826-854`), including the
+/// float `rotate_theta_radian` argument and the `T(pt) · R · T(-pt) · M` product.
+pub(super) fn mat_around_a_point_rotate(
+    matrix: Transform3d,
+    point: [f64; 3],
+    axis: [f64; 3],
+    angle: f64,
+) -> Transform3d {
+    let r = Quaternion::from_angle_axis(angle as f32 as f64, axis)
+        .normalized()
+        .to_rotation_matrix();
+    let m = matrix.as_matrix();
+    let mut rows = [[0.0; 4]; 4];
+    for row in 0..3 {
+        rows[row][0] = r[row][0] * m[0][0] + r[row][1] * m[1][0] + r[row][2] * m[2][0];
+        rows[row][1] = r[row][0] * m[0][1] + r[row][1] * m[1][1] + r[row][2] * m[2][1];
+        rows[row][2] = r[row][0] * m[0][2] + r[row][1] * m[1][2] + r[row][2] * m[2][2];
+        let dx = m[0][3] - point[0];
+        let dy = m[1][3] - point[1];
+        let dz = m[2][3] - point[2];
+        rows[row][3] = point[row] + (r[row][0] * dx + r[row][1] * dy + r[row][2] * dz);
+    }
+    rows[3][3] = 1.0;
+    Transform3d::from_rows(rows)
+}

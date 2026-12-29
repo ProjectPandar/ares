@@ -1,6 +1,7 @@
 //! Measure tool bindings (`GLGizmoMeasure` / `Measure::Measuring` session state).
 
 use ares_core::measure::Vec3;
+use ares_core::plater::AssemblyMode;
 use ares_core::plater::SelectionScaleMode;
 use wasm_bindgen::prelude::*;
 
@@ -18,6 +19,14 @@ fn parse_selection_mode(value: &str) -> Result<SelectionScaleMode, JsValue> {
         "instance" => Ok(SelectionScaleMode::Instance),
         "volume" => Ok(SelectionScaleMode::Volume),
         _ => Err(js_error("expected selection mode instance or volume")),
+    }
+}
+
+fn assembly_mode(value: &str) -> Result<AssemblyMode, JsValue> {
+    match value {
+        "face" => Ok(AssemblyMode::FaceFace),
+        "point" => Ok(AssemblyMode::PointPoint),
+        _ => Err(js_error("expected assembly mode face or point")),
     }
 }
 
@@ -109,6 +118,46 @@ impl PlaterSession {
             .measure_scale(ratio)
             .map(|_| ())
             .map_err(js_error)
+    }
+
+    #[wasm_bindgen(js_name = assembleOpen)]
+    pub fn assemble_open(
+        &mut self,
+        selected: Vec<u32>,
+        use_inches: bool,
+        selection_mode: &str,
+    ) -> Result<String, JsValue> {
+        self.session
+            .assemble_open(&selected, use_inches, parse_selection_mode(selection_mode)?)
+            .map_err(js_error)
+    }
+
+    #[wasm_bindgen(js_name = assembleSetSelection)]
+    pub fn assemble_set_selection(
+        &mut self,
+        selected: Vec<u32>,
+        selection_mode: &str,
+    ) -> Result<String, JsValue> {
+        self.session
+            .assemble_set_selection(&selected, parse_selection_mode(selection_mode)?)
+            .map_err(js_error)
+    }
+
+    #[wasm_bindgen(js_name = assembleSetMode)]
+    pub fn assemble_set_mode(&mut self, mode: &str) -> Result<String, JsValue> {
+        Ok(self.session.assemble_set_mode(assembly_mode(mode)?))
+    }
+
+    #[wasm_bindgen(js_name = assembleAction)]
+    pub fn assemble_action(&mut self, action: &str, value: f64) -> Result<String, JsValue> {
+        self.session
+            .assemble_action(action, value)
+            .map_err(js_error)
+    }
+
+    #[wasm_bindgen(js_name = assembleSetXyz)]
+    pub fn assemble_set_xyz(&mut self, axis: usize, value: f64) -> Result<String, JsValue> {
+        self.session.assemble_set_xyz(axis, value).map_err(js_error)
     }
 
     #[wasm_bindgen(js_name = measureReset)]
