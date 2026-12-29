@@ -1,5 +1,6 @@
 use ares_core::PlaterSession;
 use ares_core::measure::Vec3;
+use ares_core::plater::SelectionScaleMode;
 use serde_json::Value;
 
 const CUBES: &[u8] = include_bytes!("../../../tests/parity/bbl-type1-tower/whole-cubes-off.3mf");
@@ -42,8 +43,12 @@ fn centroid(session: &PlaterSession, face: usize) -> Vec3 {
 #[test]
 fn measure_session_selects_measures_units_resets_and_releases() {
     let mut session = PlaterSession::load(CUBES.to_vec()).unwrap();
-    let open: Value =
-        serde_json::from_str(&session.measure_open(&[0, 0, 0], false).unwrap()).unwrap();
+    let open: Value = serde_json::from_str(
+        &session
+            .measure_open(&[0, 0, 0], false, SelectionScaleMode::Instance)
+            .unwrap(),
+    )
+    .unwrap();
     assert_eq!(open["selection"], serde_json::json!([null, null]));
     let first = centroid(&session, 0);
     let picked: Value =
@@ -85,14 +90,24 @@ fn measure_session_selects_measures_units_resets_and_releases() {
 #[test]
 fn measure_model_change_and_selection_gate() {
     let mut session = PlaterSession::load(CUBES.to_vec()).unwrap();
-    let empty: Value = serde_json::from_str(&session.measure_open(&[], false).unwrap()).unwrap();
+    let empty: Value = serde_json::from_str(
+        &session
+            .measure_open(&[], false, SelectionScaleMode::Instance)
+            .unwrap(),
+    )
+    .unwrap();
     assert_eq!(empty["selection"], serde_json::json!([null, null]));
     let first = centroid(&session, 0);
     let blocked: Value =
         serde_json::from_str(&session.measure_pick((0, 0, 0), 0, first, false).unwrap()).unwrap();
     assert_eq!(blocked["selection"], serde_json::json!([null, null]));
     session.measure_close();
-    let _: Value = serde_json::from_str(&session.measure_open(&[0, 0, 0], false).unwrap()).unwrap();
+    let _: Value = serde_json::from_str(
+        &session
+            .measure_open(&[0, 0, 0], false, SelectionScaleMode::Instance)
+            .unwrap(),
+    )
+    .unwrap();
     let _: Value =
         serde_json::from_str(&session.measure_pick((0, 0, 0), 0, first, false).unwrap()).unwrap();
     let n0 = world_normal(&session, 0);
@@ -119,4 +134,56 @@ fn measure_model_change_and_selection_gate() {
     let next: Value =
         serde_json::from_str(&session.measure_pick((0, 0, 0), 0, moved, false).unwrap()).unwrap();
     assert!(next["selection"][0].is_object());
+}
+
+const MULTIPART: &[u8] =
+    include_bytes!("../../../tests/parity/belt-placement/ir3-v2-multipart-two-slots.3mf");
+
+#[test]
+fn measure_scale_instance_and_volume_modes() {
+    let mut whole = PlaterSession::load(MULTIPART.to_vec()).unwrap();
+    assert_eq!(whole.project().objects()[0].volumes().len(), 2);
+    let instance_before = whole.project().objects()[0].instances()[0].transform();
+    let volumes_before: Vec<_> = whole.project().objects()[0]
+        .volumes()
+        .iter()
+        .map(|v| v.transform())
+        .collect();
+    let _ = whole
+        .measure_open(&[0, 0, 0, 0, 0, 1], false, SelectionScaleMode::Instance)
+        .unwrap();
+    let _ = whole.measure_scale(2.0).unwrap();
+    assert_ne!(
+        whole.project().objects()[0].instances()[0].transform(),
+        instance_before
+    );
+    for (volume, before) in whole.project().objects()[0]
+        .volumes()
+        .iter()
+        .zip(&volumes_before)
+    {
+        assert_eq!(volume.transform(), *before);
+    }
+    whole.measure_close();
+
+    let mut part = PlaterSession::load(MULTIPART.to_vec()).unwrap();
+    let instance_before = part.project().objects()[0].instances()[0].transform();
+    let selected_before = part.project().objects()[0].volumes()[1].transform();
+    let other_before = part.project().objects()[0].volumes()[0].transform();
+    let _ = part
+        .measure_open(&[0, 0, 1], false, SelectionScaleMode::Volume)
+        .unwrap();
+    let _ = part.measure_scale(2.0).unwrap();
+    assert_eq!(
+        part.project().objects()[0].instances()[0].transform(),
+        instance_before
+    );
+    assert_ne!(
+        part.project().objects()[0].volumes()[1].transform(),
+        selected_before
+    );
+    assert_eq!(
+        part.project().objects()[0].volumes()[0].transform(),
+        other_before
+    );
 }
