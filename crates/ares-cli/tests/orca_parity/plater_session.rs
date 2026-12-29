@@ -34,6 +34,8 @@ mod drop;
 mod fill_bed;
 #[path = "plater_instances.rs"]
 mod instances;
+#[path = "plater_model_files.rs"]
+mod model_files;
 #[path = "plater_moves.rs"]
 mod moves;
 #[path = "plater_number_of_instances.rs"]
@@ -52,6 +54,8 @@ mod plate_offset;
 mod primitives;
 #[path = "plater_primitives_parts.rs"]
 mod primitives_parts;
+#[path = "slice_compare.rs"]
+mod slice_compare;
 #[path = "plater_split.rs"]
 mod split;
 #[path = "plater_tower_positions.rs"]
@@ -305,7 +309,7 @@ fn assert_oracle_like_native(label: &str, session: &PlaterSession, oracle: Vec<u
         .unwrap();
     let case = runner.slice_selected_plate_case(&exported, plate).unwrap();
     let actual = slice_session(session, plate);
-    let outcome = crate::golden::compare_ordered_bytes_generator_only(&case.reference, &actual);
+    let outcome = slice_compare::compare(&case.reference, &actual);
     assert!(
         outcome.is_ok(),
         "{label}: plate {plate} diverged from Native: {outcome:?}"
