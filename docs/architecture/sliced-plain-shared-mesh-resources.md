@@ -36,5 +36,6 @@
 The parity test slices
 `three-mf-geometry-import/{other-components-instances, prusa-components-instances, prusa-future-format, prusa-versioned-components}`
 with `tests/parity/bbl-explicit-settings/{machine,process,pla}.json` and
-compares the complete archive with Native in both official and seeded lanes,
-including `--ensure-on-bed` and `--arrange 1`.
+compares the exported `3D/3dmodel.model` resource/component graph with Native
+in both official and seeded lanes, including `--ensure-on-bed` and
+`--arrange 1`.
