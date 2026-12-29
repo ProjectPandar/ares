@@ -388,3 +388,26 @@ fn lifted_travel_after_spiral_lift_descends_after_xy() {
     assert_eq!(body(&ares), body(&native));
     assert!(native.contains("\nG1 X84.65 Y87.924\nG1 Z.4\n"));
 }
+
+#[test]
+fn estimated_first_layer_time_comment_reports_the_first_layer_time() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::tempdir().unwrap();
+    let fixture_rel = "custom-gcode-overview/two-plates.3mf";
+    let native = slice(runner.bin(), root.path(), fixture_rel, "first-layer-native");
+    let ares = slice(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        root.path(),
+        fixture_rel,
+        "first-layer-ares",
+    );
+    let comment = |gcode: &str| {
+        gcode
+            .lines()
+            .find(|line| line.starts_with("; estimated first layer printing time"))
+            .map(str::to_owned)
+    };
+    assert_eq!(comment(&ares), comment(&native));
+}
