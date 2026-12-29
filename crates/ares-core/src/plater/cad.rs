@@ -14,6 +14,29 @@ impl PlaterSession {
         }
     }
 
+    /// Named fresh model loader for the browser plater (`Plater::load_files`):
+    /// the new formats use the named model boundary and place on the bed.
+    pub fn load_model_file(input: &[u8], filename: &str) -> Result<Self, SliceError> {
+        let loaded = crate::read_model_file(filename, input)?;
+        let orientation = loaded
+            .project
+            .settings()
+            .printer
+            .remaining
+            .preferred_orientation
+            .0;
+        let bed = crate::project_slice::bed_center(
+            &loaded.project.settings().printer.remaining.printable_area,
+        );
+        let project = crate::finish_model_file(
+            loaded,
+            crate::ModelFileDecisions::default(),
+            orientation,
+            bed,
+        )?;
+        Ok(Self::with_project(input.to_vec(), project))
+    }
+
     pub fn load_step(
         input: &[u8],
         filename: &str,

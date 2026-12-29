@@ -35,6 +35,7 @@ compute_tag() {
           tools/chain-probe/preset-select-flush.hpp \
           tools/chain-probe/three-mf-import.nix \
           tools/chain-probe/three-mf-import.cpp \
+          tools/chain-probe/model-file.cpp \
           tools/chain-probe/cut-groove.nix \
           tools/chain-probe/cut-groove.cpp \
           tools/chain-probe/cut-groove.patch \
@@ -279,6 +280,11 @@ for key, store_path in sorted(spec["variants"].items()):
             raise SystemExit(f"{label} observer source pin does not match {orca_ref}")
         checksums[f"{store_path}/bin/{dirname}"] = sha256_file(probe)
         checksums[f"{store_path}/share/{dirname}/source-pin"] = sha256_file(pin)
+        if key == "three-mf-import":
+            model_file = base / "bin" / "model-file"
+            if not model_file.is_file() or not os.access(model_file, os.X_OK):
+                raise SystemExit(f"incomplete {label} observer package: {base} (model-file)")
+            checksums[f"{store_path}/bin/model-file"] = sha256_file(model_file)
     if key == "gcode-thumbnails":
         probe = base / "bin/gcode-thumbnail-observer"
         if not probe.is_file() or not os.access(probe, os.X_OK):
