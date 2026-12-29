@@ -5,11 +5,13 @@ import type {
   PresetCatalog,
   PresetKind,
 } from "@ares-slicer/wasm";
+import { strToU8, zipSync } from "fflate";
 import type { DialogFilament } from "../sidebar/filamentDialog";
 import { firstString } from "../sidebar/options";
 import {
   loadSavedPresets,
   saveConfig,
+  replaceImports,
   savePresetDocuments,
   storedConfig,
   takeSavedPresetNotice,
@@ -20,7 +22,13 @@ import { slicer } from "./slicer";
 import { useApp } from "./store";
 
 /** Imported preset files, in import order, for the engine catalog. */
-const importFiles: { input: Uint8Array; filename: string }[] = [];
+type ImportFile = {
+  input: Uint8Array;
+  filename: string;
+  parsed: ParsedPresetBundle;
+  key?: IDBValidKey;
+};
+const importFiles: ImportFile[] = [];
 type SavedPreset = {
   kind: SavedPresetKind;
   name: string;
@@ -69,8 +77,53 @@ let synced: {
 } | null = null;
 let syncing: Promise<unknown> = Promise.resolve();
 
-export function addImportFiles(files: readonly { input: Uint8Array; filename: string }[]) {
+export function addImportFiles(files: readonly ImportFile[]) {
   importFiles.push(...files);
+}
+
+function bundleBytes(profiles: readonly unknown[]): Uint8Array {
+  const members: Record<string, Uint8Array> = {};
+  profiles.forEach((profile, index) => {
+    members[`preset_${index}.json`] = strToU8(JSON.stringify(profile));
+  });
+  return zipSync(members);
+}
+
+async function persistImportFiles() {
+  const keys = await replaceImports(importFiles.map(({ filename, input }) => ({ filename, bytes: input })));
+  importFiles.forEach((entry, index) => {
+    entry.key = keys[index];
+  });
+  if (synced) synced.imports = importFiles.length;
+}
+
+function findImportedPreset(kind: SavedPresetKind, name: string): ImportFile | undefined {
+  return importFiles.find((entry) =>
+    entry.parsed.profiles.some((profile) => profile.type === kind && profile.name === name),
+  );
+}
+
+async function removeImportedPreset(kind: SavedPresetKind, name: string): Promise<boolean> {
+  const entry = findImportedPreset(kind, name);
+  if (!entry) return false;
+  const oldParsed = entry.parsed;
+  const remaining = oldParsed.profiles.filter((profile) => !(profile.type === kind && profile.name === name));
+  let replacement: ParsedPresetBundle | undefined;
+  if (remaining.length === 0) {
+    importFiles.splice(importFiles.indexOf(entry), 1);
+  } else {
+    const bytes = bundleBytes(remaining);
+    replacement = await slicer.parsePresetBundle(bytes, entry.filename);
+    entry.input = bytes;
+    entry.parsed = replacement;
+    if (!entry.filename.endsWith(".orca_bundle"))
+      entry.filename = `${entry.filename.replace(/\.json$/i, "")}.orca_bundle`;
+  }
+  useApp.setState(({ presetImports }) => ({
+    presetImports: [...presetImports.filter((parsed) => parsed !== oldParsed), ...(replacement ? [replacement] : [])],
+  }));
+  await persistImportFiles();
+  return true;
 }
 
 /**
@@ -101,10 +154,7 @@ function catalogOperation<T>(operation: () => Promise<T>): Promise<T> {
 export function deleteSavedPreset(kind: SavedPresetKind, name: string) {
   return catalogOperation(async () => {
     const catalog = await syncCatalog(true);
-    const deleted =
-      kind === "process"
-        ? await catalog.deletePreset(kind as PresetKind, name)
-        : await catalog.deletePreset(kind as PresetKind, name);
+    const deleted = await catalog.deletePreset(kind as PresetKind, name);
     if (!deleted) throw new Error("The preset cannot be deleted.");
     const removed = savedPresets.find((entry) => entry.kind === kind && entry.name === name);
     if (removed) {
@@ -116,6 +166,7 @@ export function deleteSavedPreset(kind: SavedPresetKind, name: string) {
       const admitted = (admittedPresets.get(kind) ?? []).filter((entry) => entry.profiles[0].name !== name);
       publishSavedPresetImports(kind, admitted);
     }
+    await removeImportedPreset(kind, name);
     return true;
   });
 }
@@ -136,7 +187,7 @@ export function publishPreset(
       if (existing && !options.overwrite) throw new Error("This preset name is unavailable.");
       const input =
         kind === "process"
-          ? await catalog.processSaveAs(source, name, edits)
+          ? await catalog.processSaveAs(source, name, edits, options)
           : await catalog.presetSaveAs(kind as PresetKind, source, name, edits, options);
       const filename = presetFilename(kind);
       const parsed = await slicer.parsePresetBundle(input, filename);
@@ -145,12 +196,13 @@ export function publishPreset(
       }
       const document = new TextDecoder().decode(input);
       const projectDocument = (JSON.parse(document) as { from?: string }).from === "project";
+      const imported = findImportedPreset(kind, name);
       const previous = savedPresets
         .filter((entry) => entry.kind === kind && entry.name !== name)
         .map((entry) => entry.document);
       if (!projectDocument) savePresetDocuments(kind, [...previous, document]);
       try {
-        if (existing || options.overwrite) await catalog.replaceImport(input, filename);
+        if (existing || imported || options.overwrite) await catalog.replaceImport(input, filename);
         else await catalog.addImport(input, filename);
         await catalog.loadPresetBundle();
         rememberSelection();
@@ -164,6 +216,7 @@ export function publishPreset(
         );
         throw error;
       }
+      if (imported) await removeImportedPreset(kind, name);
       if (!projectDocument) {
         if (existing) savedPresets.splice(savedPresets.indexOf(existing), 1);
         savedPresets.push({ kind, name, document, input, parsed });
@@ -183,8 +236,9 @@ export function publishProcess(
   name: string,
   edits: Record<string, string | string[]>,
   rememberSelection: () => void,
+  options: import("@ares-slicer/wasm").PresetSaveOptions = {},
 ) {
-  return publishPreset("process", source, name, edits, rememberSelection);
+  return publishPreset("process", source, name, edits, rememberSelection, options);
 }
 
 function publishSavedPresetImports(kind: SavedPresetKind, admitted: ParsedPresetBundle[]) {

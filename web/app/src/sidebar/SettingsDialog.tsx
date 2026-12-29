@@ -240,11 +240,7 @@ export function SettingsDialog({
               setDeletePrompt(null);
             }}
           >
-            <DialogHeader
-              id="delete-preset-title"
-              title={deletePrompt.allowed ? "Delete Preset" : "Delete Preset"}
-              close={() => confirmDelete.current?.close()}
-            />
+            <DialogHeader id="delete-preset-title" title="Delete Preset" close={() => confirmDelete.current?.close()} />
             <div className="dialog-body">
               <p style={{ whiteSpace: "pre-line" }}>{deletePrompt.message}</p>
             </div>

@@ -28,12 +28,13 @@ pub(crate) use project_refresh::{
 };
 pub(crate) use project_selection::{FullFffGroups, project_embedded_presets};
 pub use project_selection::{
-    PresetCollectionState, PresetConfig, PresetDeletePrompt, PresetNameCheck, PresetNameStatus,
-    PresetOutcome, PresetRecord, PresetRef, PresetSaveOptions, PresetSelection, load_preset_bundle,
-    preset_can_delete, preset_check_name, preset_config, preset_delete_prompt,
-    preset_dirty_options, preset_dirty_options_deep, preset_dirty_options_with_count,
-    preset_name_taken, preset_save_as, preset_save_as_with_options, preset_temperature_warning,
-    process_config, process_dirty_options, process_save_as, suppress_filament_temperature_warning,
+    PresetCollectionState, PresetConfig, PresetDeletePrompt, PresetInfo, PresetNameCheck,
+    PresetNameContext, PresetNameStatus, PresetOutcome, PresetRecord, PresetRef, PresetSaveOptions,
+    PresetSelection, load_preset_bundle, preset_can_delete, preset_check_name, preset_config,
+    preset_delete_prompt, preset_dirty_options, preset_dirty_options_deep,
+    preset_dirty_options_with_count, preset_info, preset_name_taken, preset_save_as,
+    preset_save_as_with_options, preset_temperature_warning, process_config, process_dirty_options,
+    process_save_as, process_save_as_with_options,
 };
 
 mod filament_slots;

@@ -15,4 +15,14 @@ export interface PresetSaveOptions {
   detach?: boolean;
   save_to_project?: boolean;
   active_printer?: string;
+  active_process?: string;
+  installed_filaments?: string[];
+}
+
+export interface PresetInfo {
+  system: boolean;
+  project_embedded: boolean;
+  default: boolean;
+  inherits: string;
+  alias: string;
 }

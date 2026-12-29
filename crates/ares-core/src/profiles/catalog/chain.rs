@@ -28,14 +28,6 @@ fn system_alias_matches(document: &ProfileDocument, name: &str) -> bool {
     }
 }
 
-fn document_compatible(document: &ProfileDocument) -> bool {
-    document
-        .fields
-        .get("compatible")
-        .and_then(|value| value.token())
-        .is_none_or(|value| !matches!(value.as_str(), "0" | "false" | "False"))
-}
-
 impl Catalog {
     /// SavePresetDialog.cpp:202-293: names and system aliases are reserved,
     /// even if absent from the current printer's compatibility list.
@@ -56,6 +48,7 @@ impl Catalog {
         &self,
         kind: ProfileKind,
         name: &str,
+        context: Option<&super::super::project_selection::PresetNameContext>,
     ) -> Option<(bool, bool, bool)> {
         self.records
             .iter()
@@ -63,9 +56,33 @@ impl Catalog {
             .map(|record| {
                 let from = super::document_text(&record.document, "from");
                 let project = from.eq_ignore_ascii_case("project");
-                let system = record.scope != Scope::User || from.eq_ignore_ascii_case("system");
-                (system, project, document_compatible(&record.document))
+                let system = record.scope != Scope::User;
+                let compatible = crate::profiles::compatible::preset_compatible(
+                    self,
+                    kind,
+                    name,
+                    context.and_then(|context| context.printer.as_deref()),
+                    context.and_then(|context| context.process.as_deref()),
+                );
+                (system, project, compatible)
             })
+    }
+
+    pub(in crate::profiles) fn preset_info(
+        &self,
+        kind: ProfileKind,
+        name: &str,
+    ) -> Option<super::super::project_selection::PresetInfo> {
+        let position = self.selectable_position(kind, name)?;
+        let record = &self.records[position];
+        let from = super::document_text(&record.document, "from");
+        Some(super::super::project_selection::PresetInfo {
+            system: record.scope != Scope::User,
+            project_embedded: from.eq_ignore_ascii_case("project"),
+            default: self.is_default(position),
+            inherits: record.document.inherits.clone().unwrap_or_default(),
+            alias: super::document_text(&record.document, "alias"),
+        })
     }
 
     /// `PresetCollection::get_preset_name_by_alias(name) != name`, which only
@@ -76,6 +93,7 @@ impl Catalog {
         kind: ProfileKind,
         name: &str,
         selected: Option<&str>,
+        context: Option<&super::super::project_selection::PresetNameContext>,
     ) -> bool {
         self.records.iter().any(|record| {
             if record.kind != kind
@@ -84,10 +102,34 @@ impl Catalog {
             {
                 return false;
             }
-            let from = super::document_text(&record.document, "from");
-            let system = record.scope != Scope::User || from.eq_ignore_ascii_case("system");
-            let visible = kind != ProfileKind::Machine || !system;
-            let compatible = document_compatible(&record.document);
+            let system = record.scope != Scope::User;
+            let visible = match kind {
+                ProfileKind::Machine => !system,
+                ProfileKind::Filament => {
+                    !system
+                        || context.is_some_and(|context| {
+                            context.installed.iter().any(|installed| {
+                                installed == &record.document.name
+                                    || record
+                                        .document
+                                        .fields
+                                        .get("renamed_from")
+                                        .and_then(|value| value.token())
+                                        .is_some_and(|names| {
+                                            names.split(';').any(|name| name == installed)
+                                        })
+                            })
+                        })
+                }
+                ProfileKind::Process => true,
+            };
+            let compatible = crate::profiles::compatible::preset_compatible(
+                self,
+                kind,
+                &record.document.name,
+                context.and_then(|context| context.printer.as_deref()),
+                context.and_then(|context| context.process.as_deref()),
+            );
             visible && (compatible || selected == Some(record.document.name.as_str()))
         })
     }

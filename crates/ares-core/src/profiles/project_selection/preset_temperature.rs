@@ -1,9 +1,6 @@
 //! `Tab::validate_filament_temperature_pairs` (`Tab.cpp:8870-8962`): first-layer and
 //! other-layer nozzle / bed temperature pairs of a dirty filament preset.
 
-use std::collections::HashSet;
-use std::sync::{Mutex, OnceLock};
-
 use super::{
     config::scalar,
     loaded::loaded_catalog,
@@ -50,21 +47,6 @@ const BED_RULES: [(&str, &str, &str, i32); 6] = [
     ),
 ];
 
-fn suppressed() -> &'static Mutex<HashSet<String>> {
-    static SET: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-    SET.get_or_init(|| Mutex::new(HashSet::new()))
-}
-
-/// The session opt-out checkbox: no preset data or file is changed.
-pub fn suppress_filament_temperature_warning(name: &str) {
-    if !name.is_empty() {
-        suppressed()
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(name.to_owned());
-    }
-}
-
 fn first_int(config: &super::PresetConfig, key: &str) -> Option<i32> {
     match config.0.get(key)? {
         RawConfigValue::List(values) => values
@@ -75,8 +57,8 @@ fn first_int(config: &super::PresetConfig, key: &str) -> Option<i32> {
     }
 }
 
-/// Warning text for a dirty filament preset (`None` when clean, suppressed or
-/// within limits). The caller shows Continue / Back and the session checkbox.
+/// Warning text for a dirty filament preset (`None` when clean or within limits).
+/// The page keeps the per-preset session opt-out and skips asking.
 pub fn preset_temperature_warning(
     catalog_json: &str,
     name: &str,
@@ -87,13 +69,6 @@ pub fn preset_temperature_warning(
     let original = super::preset_editor::config_for(&loaded, &spec, name)?;
     let (edited, _) = draft(&spec, &original, overrides, None)?;
     if edited.dirty_options_deep(&original, true)?.is_empty() {
-        return Ok(None);
-    }
-    if suppressed()
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .contains(name)
-    {
         return Ok(None);
     }
     let mut rules: Vec<(&str, &str, &str, i32)> = vec![(

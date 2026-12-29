@@ -25,15 +25,7 @@ export async function profileRequest(
   includeOverrides = true,
 ) {
   const { filamentDrafts } = useApp.getState();
-  const presetEdits = await Promise.all(
-    Object.entries(filamentDrafts)
-      .filter(([, draft]) => Object.keys(draft).length > 0)
-      .map(async ([name, draft]) => ({
-        kind: "filament" as const,
-        name,
-        overrides: await overrideTokens(draft),
-      })),
-  );
+  const presetEdits = await filamentPresetEdits(filamentDrafts);
   const edits = presetEdits.length ? presetEdits : undefined;
   const options: ProfileSliceOptions = {
     plate,
@@ -51,6 +43,20 @@ export async function profileRequest(
  * Sidebar edits as engine override tokens: text edits already hold the option's
  * `serialize()` text (the Field.cpp commit), typed values are encoded by the engine.
  */
+export async function filamentPresetEdits(
+  filamentDrafts: Readonly<Record<string, ConfigOverrides>>,
+): Promise<{ kind: "filament"; name: string; overrides: Record<string, string | string[]> }[]> {
+  return Promise.all(
+    Object.entries(filamentDrafts)
+      .filter(([, draft]) => Object.keys(draft).length > 0)
+      .map(async ([name, draft]) => ({
+        kind: "filament" as const,
+        name,
+        overrides: await overrideTokens(draft),
+      })),
+  );
+}
+
 export async function overrideTokens(overrides: ConfigOverrides): Promise<Record<string, string | string[]>> {
   const edits = Object.entries(overrides);
   if (edits.length === 0) return {};

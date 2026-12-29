@@ -18,7 +18,7 @@ import type {
 } from "./types.js";
 import { profilePayload } from "./workerClient.js";
 import type { PresetSaveOptions } from "./presetCatalogTypes.js";
-export type { PresetNameCheck, PresetSaveOptions } from "./presetCatalogTypes.js";
+export type { PresetInfo, PresetNameCheck, PresetSaveOptions } from "./presetCatalogTypes.js";
 
 /**
  * Preset catalog held in the slicer worker (`PresetBundle` holding semantics):
@@ -179,6 +179,7 @@ export class PresetCatalog extends PresetCatalogBase {
     source: string,
     name: string,
     edits: Record<string, string | string[]>,
+    options: PresetSaveOptions = {},
   ): Promise<Uint8Array<ArrayBuffer>> {
     return (await this.call({
       kind: "catalogProcessSaveAs",
@@ -186,6 +187,7 @@ export class PresetCatalog extends PresetCatalogBase {
       source,
       name,
       edits: JSON.stringify(edits),
+      options: JSON.stringify(options),
     })) as Uint8Array<ArrayBuffer>;
   }
 

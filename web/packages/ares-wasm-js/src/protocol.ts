@@ -125,7 +125,15 @@ export type WorkerRequest =
     }
   | { id: number; kind: "catalogProcessConfig" | "catalogProcessNameTaken"; catalogId: number; name: string }
   | { id: number; kind: "catalogProcessDirtyOptions"; catalogId: number; name: string; edits: string }
-  | { id: number; kind: "catalogProcessSaveAs"; catalogId: number; source: string; name: string; edits: string }
+  | {
+      id: number;
+      kind: "catalogProcessSaveAs";
+      catalogId: number;
+      source: string;
+      name: string;
+      edits: string;
+      options: string;
+    }
   | {
       id: number;
       kind: "catalogPresetConfig" | "catalogPresetNameTaken";
@@ -140,6 +148,14 @@ export type WorkerRequest =
       presetKind: PresetKind;
       name: string;
       selected?: string;
+      context?: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetInfo";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
     }
   | {
       id: number;
@@ -155,7 +171,6 @@ export type WorkerRequest =
       name: string;
       edits: string;
     }
-  | { id: number; kind: "catalogSuppressTemperatureWarning"; catalogId: number; name: string }
   | { id: number; kind: "catalogReplaceImport"; catalogId: number; input: Uint8Array; filename: string }
   | {
       id: number;

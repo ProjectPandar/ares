@@ -20,8 +20,9 @@ impl ConfigOverrides {
             })
             .map(|(key, override_value)| {
                 let tokens = &override_value.tokens;
-                let definition = option_definition(key);
-                let value = if definition.is_none_or(|definition| is_scalar(definition.kind)) {
+                let definition =
+                    option_definition(key).expect("override key has an option definition");
+                let value = if is_scalar(definition.kind) {
                     RawConfigValue::Text(tokens[0].clone())
                 } else {
                     RawConfigValue::List(

@@ -22,6 +22,10 @@ pub struct PresetSaveOptions {
     #[serde(default)]
     pub active_printer: Option<String>,
     #[serde(default)]
+    pub active_process: Option<String>,
+    #[serde(default)]
+    pub installed_filaments: Vec<String>,
+    #[serde(default)]
     pub extruders_count: Option<i32>,
 }
 
@@ -153,11 +157,25 @@ pub fn preset_save_as_with_options(
     let PresetRef { kind, name: source } = source;
     let spec = spec(kind)?;
     let loaded = loaded_catalog(catalog_json)?;
-    let check = require_valid_name(&loaded, &spec, name, source, options.overwrite)?;
+    let context = super::PresetNameContext {
+        printer: options.active_printer.clone(),
+        process: options.active_process.clone(),
+        installed: options.installed_filaments.clone(),
+    };
+    let check = require_valid_name(
+        &loaded,
+        &spec,
+        name,
+        source,
+        options.overwrite,
+        Some(&context),
+    )?;
     let collection = loaded.collection(spec.kind)?;
     let selected = selected(collection, &spec, source)?;
     let (mut edited, _count) = draft(&spec, &selected.config, overrides, options.extruders_count)?;
-    let existing = loaded.catalog.existing_preset(spec.kind, name);
+    let existing = loaded
+        .catalog
+        .existing_preset(spec.kind, name, Some(&context));
     if existing.is_some() && !options.overwrite {
         return Err(invalid("This preset name is unavailable."));
     }
@@ -284,4 +302,23 @@ pub fn process_save_as(
     overrides: &ConfigOverrides,
 ) -> Result<Vec<u8>, SliceError> {
     preset_save_as(catalog_json, "process", source, name, overrides)
+}
+
+pub fn process_save_as_with_options(
+    catalog_json: &str,
+    source: &str,
+    name: &str,
+    overrides: &ConfigOverrides,
+    options: &PresetSaveOptions,
+) -> Result<Vec<u8>, SliceError> {
+    preset_save_as_with_options(
+        catalog_json,
+        PresetRef {
+            kind: "process",
+            name: source,
+        },
+        name,
+        overrides,
+        options,
+    )
 }

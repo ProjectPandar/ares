@@ -179,7 +179,7 @@ impl Catalog {
     ) -> Result<(), SliceError> {
         let kind = ProfileKind::parse(&document.kind)?;
         let name = document.name.clone();
-        if let Some((system, _, _)) = self.existing_preset(kind, &name)
+        if let Some((system, _, _)) = self.existing_preset(kind, &name, None)
             && system
         {
             return Err(invalid(format!(

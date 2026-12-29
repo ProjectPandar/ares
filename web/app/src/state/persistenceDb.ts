@@ -55,12 +55,25 @@ export async function loadImports(): Promise<{ key: IDBValidKey; file: StoredImp
   return entries;
 }
 
-export async function saveImports(files: StoredImport[]) {
+export async function saveImports(files: StoredImport[]): Promise<IDBValidKey[]> {
   const db = await openDb();
   const transaction = db.transaction(IMPORTS, "readwrite");
-  for (const { filename, bytes } of files) transaction.objectStore(IMPORTS).add({ version: VERSION, filename, bytes });
+  const store = transaction.objectStore(IMPORTS);
+  const requests = files.map(({ filename, bytes }) => store.add({ version: VERSION, filename, bytes }));
   await done(transaction);
   db.close();
+  return requests.map((request) => request.result);
+}
+
+export async function replaceImports(files: StoredImport[]): Promise<IDBValidKey[]> {
+  const db = await openDb();
+  const transaction = db.transaction(IMPORTS, "readwrite");
+  const store = transaction.objectStore(IMPORTS);
+  store.clear();
+  const requests = files.map(({ filename, bytes }) => store.add({ version: VERSION, filename, bytes }));
+  await done(transaction);
+  db.close();
+  return requests.map((request) => request.result);
 }
 
 /** Deletes an import whose file no longer parses. */

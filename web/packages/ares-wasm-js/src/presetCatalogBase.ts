@@ -1,5 +1,5 @@
 import type { OptionMap, PresetKind } from "./types.js";
-import type { PresetNameCheck } from "./presetCatalogTypes.js";
+import type { PresetInfo, PresetNameCheck } from "./presetCatalogTypes.js";
 import type { Call } from "./presetCatalogTypes.js";
 
 export class PresetCatalogBase {
@@ -51,14 +51,24 @@ export class PresetCatalogBase {
     })) as boolean;
   }
 
-  async presetCheckName(kind: PresetKind, name: string, selected?: string): Promise<PresetNameCheck> {
+  async presetCheckName(kind: PresetKind, name: string, selected?: string, context?: string): Promise<PresetNameCheck> {
     return (await this.call({
       kind: "catalogPresetCheckName",
       catalogId: this.catalogId,
       presetKind: kind,
       name,
       selected,
+      context,
     })) as PresetNameCheck;
+  }
+
+  async presetInfo(kind: PresetKind, name: string): Promise<PresetInfo> {
+    return (await this.call({
+      kind: "catalogPresetInfo",
+      catalogId: this.catalogId,
+      presetKind: kind,
+      name,
+    })) as PresetInfo;
   }
 
   async presetDeletePrompt(kind: PresetKind, name: string): Promise<{ allowed: boolean; message: string }> {
@@ -77,10 +87,6 @@ export class PresetCatalogBase {
       name,
       edits: JSON.stringify(edits),
     })) as string | null;
-  }
-
-  async suppressFilamentTemperatureWarning(name: string): Promise<void> {
-    await this.call({ kind: "catalogSuppressTemperatureWarning", catalogId: this.catalogId, name });
   }
 
   async presetCanDelete(kind: PresetKind, name: string): Promise<boolean> {

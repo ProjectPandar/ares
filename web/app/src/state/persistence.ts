@@ -48,6 +48,8 @@ export interface StoredConfig {
   theme: Theme;
   /** `user_mode` (GUI_App.cpp:7775-7802). */
   mode: ViewMode;
+  /** `developer_mode` (GUI_App.cpp:8904). */
+  developerMode?: boolean;
   /** `show_gcode_window` (AppConfig.cpp:301-302). */
   gcodeWindow: boolean;
   /** Section `vendors` (`AppConfig::VendorMap`): the setup wizard's installed printer models and nozzles. */
@@ -74,6 +76,7 @@ const DEFAULTS: StoredConfig = {
   theme: "dark",
   // OrcaSlicer starts in simple mode (GUI_App::get_saved_mode).
   mode: "simple",
+  developerMode: false,
   gcodeWindow: true,
   installedPrinters: {},
   printer: null,
@@ -136,6 +139,7 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
   return (
     (value.theme === "dark" || value.theme === "light") &&
     (value.mode === "simple" || value.mode === "advanced" || value.mode === "expert") &&
+    (value.developerMode === undefined || typeof value.developerMode === "boolean") &&
     typeof value.gcodeWindow === "boolean" &&
     isRecord(value.installedPrinters) &&
     Object.values(value.installedPrinters).every(
@@ -300,4 +304,4 @@ export function saveProcessDocuments(documents: readonly string[]) {
 }
 
 export type { RecoveryRecord, StoredImport } from "./persistenceDb";
-export { deleteImport, loadImports, saveImports, saveRecovery, takeRecovery } from "./persistenceDb";
+export { deleteImport, loadImports, replaceImports, saveImports, saveRecovery, takeRecovery } from "./persistenceDb";

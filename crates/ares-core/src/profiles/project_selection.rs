@@ -16,12 +16,14 @@ pub use preset_editor::{
     preset_dirty_options_with_count, preset_name_taken, process_config, process_dirty_options,
 };
 pub use preset_name::{
-    PresetDeletePrompt, PresetNameCheck, PresetNameStatus, preset_check_name, preset_delete_prompt,
+    PresetDeletePrompt, PresetInfo, PresetNameCheck, PresetNameContext, PresetNameStatus,
+    preset_check_name, preset_delete_prompt, preset_info,
 };
 pub use preset_save::{
     PresetSaveOptions, preset_save_as, preset_save_as_with_options, process_save_as,
+    process_save_as_with_options,
 };
-pub use preset_temperature::{preset_temperature_warning, suppress_filament_temperature_warning};
+pub use preset_temperature::preset_temperature_warning;
 pub(crate) use project_presets::project_embedded_presets;
 mod typed;
 pub(super) mod variants;

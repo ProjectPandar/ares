@@ -1,7 +1,17 @@
+function withoutFilamentDraft(
+  drafts: Readonly<Record<string, ConfigOverrides>>,
+  ...names: string[]
+): Record<string, ConfigOverrides> {
+  const next = { ...drafts };
+  for (const name of names) delete next[name];
+  return next;
+}
+
 import { publishPreset, presetCatalog, deleteSavedPreset } from "./presetCatalog";
 import { overrideTokens } from "./presetSlice";
 import { saveSelection } from "./presetPersistence";
 import { clearFilamentSlotName, replaceFilamentSlotName } from "./filamentPresetSlots";
+import type { ConfigOverrides } from "@ares-slicer/wasm";
 import { invalidatedSlices, useApp } from "./store";
 import { updateCompatible } from "./presets";
 
@@ -10,7 +20,14 @@ export async function saveFilamentPreset(
   source: string,
   name: string,
   slot: number,
-  options: { overwrite?: boolean; detach?: boolean; save_to_project?: boolean; active_printer?: string },
+  options: {
+    overwrite?: boolean;
+    detach?: boolean;
+    save_to_project?: boolean;
+    active_printer?: string;
+    active_process?: string;
+    installed_filaments?: string[];
+  },
 ) {
   const { presetSelection, filamentDrafts, vendors } = useApp.getState();
   const filamentDraft = filamentDrafts[source] ?? {};
@@ -50,7 +67,7 @@ export async function saveFilamentPreset(
         if (replaced.length === names.length && replaced[slot] === source) replaced[slot] = name;
         useApp.setState(({ slice }) => ({
           overrides: { ...state.overrides, ...draftEdits, filament_settings_id: replaced },
-          filamentDrafts: {},
+          filamentDrafts: withoutFilamentDraft(state.filamentDrafts, source),
           ...invalidatedSlices(slice),
         }));
         return;
@@ -58,7 +75,7 @@ export async function saveFilamentPreset(
       const filaments = replaceFilamentSlotName(state.presetSelection.filaments, source, name);
       if (filaments[slot] === source) filaments[slot] = name;
       const next = { ...state.presetSelection, filaments };
-      useApp.setState({ presetSelection: next, filamentDrafts: {} });
+      useApp.setState({ presetSelection: next, filamentDrafts: withoutFilamentDraft(state.filamentDrafts, source) });
       saveSelection(next);
     },
     options,
@@ -89,7 +106,7 @@ export async function deleteFilamentPreset(name: string) {
     await deleteSavedPreset("filament", name);
     useApp.setState(({ slice }) => ({
       overrides: { ...state.overrides, filament_settings_id: filled },
-      filamentDrafts: {},
+      filamentDrafts: withoutFilamentDraft(state.filamentDrafts, name),
       ...invalidatedSlices(slice),
     }));
     return;
@@ -109,7 +126,10 @@ export async function deleteFilamentPreset(name: string) {
     }
   }
   const next = { ...current, filaments };
-  useApp.setState({ presetSelection: next, filamentDrafts: {} });
+  useApp.setState({
+    presetSelection: next,
+    filamentDrafts: withoutFilamentDraft(useApp.getState().filamentDrafts, name),
+  });
   saveSelection(next);
   await updateCompatible();
 }

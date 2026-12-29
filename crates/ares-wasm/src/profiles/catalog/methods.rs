@@ -127,16 +127,43 @@ impl CatalogJson {
         let mut imports: Vec<String> = Vec::new();
         let mut replaced = false;
         for import in parsed.imports {
-            let value: serde_json::Value =
+            let mut value: serde_json::Value =
                 serde_json::from_str(import.get()).expect("validated import JSON");
-            if !import_matches(&value, kind, name) {
+            let matched = value
+                .get_mut("profiles")
+                .and_then(serde_json::Value::as_array_mut)
+                .is_some_and(|profiles| {
+                    let before = profiles.len();
+                    profiles.retain(|profile| !import_matches_profile(profile, kind, name));
+                    profiles.len() != before
+                });
+            if !matched {
                 imports.push(import.get().to_owned());
                 continue;
             }
-            if let Some(replacement) = replacement {
-                imports.push(replacement.to_owned());
-            }
             replaced = true;
+            if let Some(replacement) = replacement {
+                let replacement_value: serde_json::Value =
+                    serde_json::from_str(replacement).expect("validated replacement bundle JSON");
+                let added = replacement_value
+                    .get("profiles")
+                    .and_then(serde_json::Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
+                if let Some(profiles) = value
+                    .get_mut("profiles")
+                    .and_then(serde_json::Value::as_array_mut)
+                {
+                    profiles.extend(added);
+                }
+                imports.push(value.to_string());
+            } else if value
+                .get("profiles")
+                .and_then(serde_json::Value::as_array)
+                .is_some_and(|profiles| !profiles.is_empty())
+            {
+                imports.push(value.to_string());
+            }
         }
         if let Some(replacement) = replacement
             && !replaced
@@ -156,14 +183,9 @@ impl CatalogJson {
     }
 }
 
-fn import_matches(value: &serde_json::Value, kind: &str, name: &str) -> bool {
-    let Some(profiles) = value.get("profiles").and_then(serde_json::Value::as_array) else {
-        return false;
-    };
-    profiles.iter().any(|profile| {
-        profile.get("type").and_then(serde_json::Value::as_str) == Some(kind)
-            && profile.get("name").and_then(serde_json::Value::as_str) == Some(name)
-    })
+fn import_matches_profile(profile: &serde_json::Value, kind: &str, name: &str) -> bool {
+    profile.get("type").and_then(serde_json::Value::as_str) == Some(kind)
+        && profile.get("name").and_then(serde_json::Value::as_str) == Some(name)
 }
 
 impl PresetCatalog {

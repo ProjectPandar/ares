@@ -147,11 +147,24 @@ impl PresetCatalog {
         kind: &str,
         name: &str,
         selected: Option<String>,
+        context: Option<String>,
     ) -> Result<String, JsValue> {
-        let check =
-            ares_core::preset_check_name(self.catalog_json(), kind, name, selected.as_deref())
-                .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let check = ares_core::preset_check_name(
+            self.catalog_json(),
+            kind,
+            name,
+            selected.as_deref(),
+            context.as_deref(),
+        )
+        .map_err(|error| JsValue::from_str(&error.to_string()))?;
         serde_json::to_string(&check).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = presetInfo)]
+    pub fn preset_info(&self, kind: &str, name: &str) -> Result<String, JsValue> {
+        let info = ares_core::preset_info(self.catalog_json(), kind, name)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&info).map_err(|error| JsValue::from_str(&error.to_string()))
     }
 
     #[wasm_bindgen(js_name = presetDeletePrompt)]
@@ -171,11 +184,6 @@ impl PresetCatalog {
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
         ares_core::preset_temperature_warning(self.catalog_json(), name, &edits)
             .map_err(|error| JsValue::from_str(&error.to_string()))
-    }
-
-    #[wasm_bindgen(js_name = suppressFilamentTemperatureWarning)]
-    pub fn suppress_filament_temperature_warning(&self, name: &str) {
-        ares_core::suppress_filament_temperature_warning(name);
     }
 
     #[wasm_bindgen(js_name = presetCanDelete)]
@@ -279,10 +287,18 @@ impl PresetCatalog {
         source: &str,
         name: &str,
         edits: &str,
+        options: Option<String>,
     ) -> Result<Vec<u8>, JsValue> {
         let edits = ares_core::ConfigOverrides::from_json(edits.as_bytes())
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
-        ares_core::process_save_as(self.catalog_json(), source, name, &edits)
+        let options = options
+            .map(|options| {
+                serde_json::from_str(&options)
+                    .map_err(|error| JsValue::from_str(&format!("invalid save options: {error}")))
+            })
+            .transpose()?
+            .unwrap_or_default();
+        ares_core::process_save_as_with_options(self.catalog_json(), source, name, &edits, &options)
             .map_err(|error| JsValue::from_str(&error.to_string()))
     }
 

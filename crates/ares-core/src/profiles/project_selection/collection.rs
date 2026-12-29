@@ -95,9 +95,7 @@ impl Collection {
                 continue;
             }
             let document = catalog.document(position);
-            let system = !catalog.is_user_scope(position)
-                || crate::profiles::catalog::document_text(document, "from")
-                    .eq_ignore_ascii_case("system");
+            let system = !catalog.is_user_scope(position);
             let (config, filament_id) = load_config(catalog, kind, position)?;
             records.push(PresetRecord {
                 name: document.name.clone(),

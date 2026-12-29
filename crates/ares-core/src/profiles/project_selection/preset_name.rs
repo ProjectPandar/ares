@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::super::project_selection::loaded::loaded_catalog;
 use super::preset_editor::{selected, spec};
@@ -26,11 +26,34 @@ fn invalid(message: impl Into<String>) -> SliceError {
     SliceError::InvalidInput(message.into())
 }
 
+/// The active selection a SavePresetDialog compatibility check runs against.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct PresetNameContext {
+    #[serde(default)]
+    pub printer: Option<String>,
+    #[serde(default)]
+    pub process: Option<String>,
+    #[serde(default)]
+    pub installed: Vec<String>,
+}
+
+/// Metadata of the selected preset for SavePresetDialog's initial name, radios and
+/// Developer-mode parent row.
+#[derive(Clone, Debug, Serialize)]
+pub struct PresetInfo {
+    pub system: bool,
+    pub project_embedded: bool,
+    pub default: bool,
+    pub inherits: String,
+    pub alias: String,
+}
+
 pub(super) fn check_name(
     loaded: &super::super::project_selection::loaded::LoadedCatalog,
     spec: &super::preset_editor::Spec,
     name: &str,
     selected: Option<&str>,
+    context: Option<&PresetNameContext>,
 ) -> PresetNameCheck {
     let result = |status, message: String, overwrite, project_embedded| PresetNameCheck {
         status,
@@ -66,7 +89,7 @@ pub(super) fn check_name(
             false,
         );
     }
-    let existing = loaded.catalog.existing_preset(spec.kind, name);
+    let existing = loaded.catalog.existing_preset(spec.kind, name, context);
     if let Some((system, project_embedded, compatible)) = existing {
         if system {
             return result(
@@ -156,7 +179,10 @@ pub(super) fn check_name(
             false,
         );
     }
-    if loaded.catalog.alias_taken(spec.kind, name, selected) {
+    if loaded
+        .catalog
+        .alias_taken(spec.kind, name, selected, context)
+    {
         return result(
             PresetNameStatus::Invalid,
             "The name cannot be the same as a preset alias name.".to_owned(),
@@ -181,10 +207,25 @@ pub fn preset_check_name(
     kind: &str,
     name: &str,
     selected: Option<&str>,
+    context_json: Option<&str>,
 ) -> Result<PresetNameCheck, SliceError> {
     let spec = spec(kind)?;
     let loaded = loaded_catalog(catalog_json)?;
-    Ok(check_name(&loaded, &spec, name, selected))
+    let context = context_json
+        .map(serde_json::from_str)
+        .transpose()
+        .map_err(|error| invalid(format!("invalid preset name context: {error}")))?;
+    Ok(check_name(&loaded, &spec, name, selected, context.as_ref()))
+}
+
+/// The selected preset's scope and metadata for SavePresetDialog.
+pub fn preset_info(catalog_json: &str, kind: &str, name: &str) -> Result<PresetInfo, SliceError> {
+    let spec = spec(kind)?;
+    let loaded = loaded_catalog(catalog_json)?;
+    loaded
+        .catalog
+        .preset_info(spec.kind, name)
+        .ok_or_else(|| invalid(format!("{} preset {name:?} was not found", spec.label)))
 }
 
 pub(super) fn require_valid_name(
@@ -193,8 +234,9 @@ pub(super) fn require_valid_name(
     name: &str,
     selected: &str,
     overwrite: bool,
+    context: Option<&PresetNameContext>,
 ) -> Result<PresetNameCheck, SliceError> {
-    let check = check_name(loaded, spec, name, Some(selected));
+    let check = check_name(loaded, spec, name, Some(selected), context);
     match check.status {
         PresetNameStatus::Invalid => Err(invalid(check.message)),
         PresetNameStatus::Warning if !overwrite => Err(invalid(check.message)),

@@ -13,7 +13,7 @@ import {
   updateCompatible,
 } from "./presets";
 import { mayReplaceProcess } from "./processDraft";
-import { overrideTokens, sliceWithPresets } from "./presetSlice";
+import { filamentPresetEdits, overrideTokens, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { stlSessionOpened } from "./stlSession";
 import {
@@ -315,18 +315,8 @@ async function slicePlates(indices: number[]) {
       );
     try {
       let result: SliceResult;
-      const projectTokens = (base: typeof overrides) => overrideTokens(base);
       const projectEdits = async () => {
-        const { filamentDrafts } = useApp.getState();
-        const edits = await Promise.all(
-          Object.entries(filamentDrafts)
-            .filter(([, draft]) => Object.keys(draft).length > 0)
-            .map(async ([name, draft]) => ({
-              kind: "filament" as const,
-              name,
-              overrides: await overrideTokens(draft),
-            })),
-        );
+        const edits = await filamentPresetEdits(useApp.getState().filamentDrafts);
         return {
           overrides: await overrideTokens(overrides),
           ...(edits.length ? { preset_edits: edits } : {}),
@@ -335,7 +325,7 @@ async function slicePlates(indices: number[]) {
       if (presetSelection) {
         result = await sliceWithPresets(file, scene, presetSelection, processDraft, plate, onStatus);
       } else if (file.kind === "stl-batch" || file.kind === "step") {
-        result = await plater!.slice(plate, await projectTokens(overrides), onStatus);
+        result = await plater!.slice(plate, await overrideTokens(overrides), onStatus);
       } else if (plater) {
         const scoped = await projectEdits();
         result = await plater.sliceWithProfiles(

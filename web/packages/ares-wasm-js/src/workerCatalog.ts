@@ -44,11 +44,11 @@ export type CatalogRequest = Extract<
       | "catalogPresetDirtyOptions"
       | "catalogPresetSaveAs"
       | "catalogPresetCheckName"
+      | "catalogPresetInfo"
       | "catalogPresetCanDelete"
       | "catalogDeletePreset"
       | "catalogPresetDeletePrompt"
       | "catalogPresetTemperatureWarning"
-      | "catalogSuppressTemperatureWarning"
       | "catalogReplaceImport"
       | "catalogPrinterModelInfo"
       | "catalogInstalledFilaments"
@@ -113,7 +113,7 @@ export function handleCatalog(
     case "catalogProcessDirtyOptions":
       return [JSON.parse(catalog.processDirtyOptions(request.name, request.edits)), []];
     case "catalogProcessSaveAs": {
-      const bytes = catalog.processSaveAs(request.source, request.name, request.edits);
+      const bytes = catalog.processSaveAs(request.source, request.name, request.edits, request.options);
       return [bytes, [bytes.buffer]];
     }
     case "catalogPresetConfig":
@@ -121,7 +121,12 @@ export function handleCatalog(
     case "catalogPresetNameTaken":
       return [catalog.presetNameTaken(request.presetKind, request.name), []];
     case "catalogPresetCheckName":
-      return [JSON.parse(catalog.presetCheckName(request.presetKind, request.name, request.selected)), []];
+      return [
+        JSON.parse(catalog.presetCheckName(request.presetKind, request.name, request.selected, request.context)),
+        [],
+      ];
+    case "catalogPresetInfo":
+      return [JSON.parse(catalog.presetInfo(request.presetKind, request.name)), []];
     case "catalogPresetCanDelete":
       return [catalog.presetCanDelete(request.presetKind, request.name), []];
     case "catalogPresetDeletePrompt":
@@ -130,9 +135,6 @@ export function handleCatalog(
       return [catalog.deletePreset(request.presetKind, request.name), []];
     case "catalogPresetTemperatureWarning":
       return [catalog.presetTemperatureWarning(request.name, request.edits), []];
-    case "catalogSuppressTemperatureWarning":
-      catalog.suppressFilamentTemperatureWarning(request.name);
-      return [undefined, []];
     case "catalogReplaceImport":
       catalog.replaceImport(request.input, request.filename);
       return [undefined, []];
