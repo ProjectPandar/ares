@@ -30,13 +30,10 @@ let
         endif()
         find_package(EXPAT REQUIRED MODULE)
         add_executable(three-mf-import ${./three-mf-import.cpp})
-        add_executable(model-file ${./model-file.cpp})
-        foreach(probe three-mf-import model-file)
-          target_compile_features(''${probe} PRIVATE cxx_std_17)
-          target_include_directories(''${probe} PRIVATE
-            "''${CMAKE_SOURCE_DIR}/src" "''${CMAKE_SOURCE_DIR}/deps_src")
-          target_link_libraries(''${probe} PRIVATE libslic3r EXPAT::EXPAT)
-        endforeach()
+        target_compile_features(three-mf-import PRIVATE cxx_std_17)
+        target_include_directories(three-mf-import PRIVATE
+          "''${CMAKE_SOURCE_DIR}/src" "''${CMAKE_SOURCE_DIR}/deps_src")
+        target_link_libraries(three-mf-import PRIVATE libslic3r EXPAT::EXPAT)
       endfunction()
       cmake_language(DEFER CALL ares_add_import_probe)
     endif()
@@ -69,7 +66,7 @@ pkgs.orca-slicer.overrideAttrs (old: {
   ];
   buildPhase = ''
     runHook preBuild
-    cmake --build . --target three-mf-import model-file --parallel "$NIX_BUILD_CORES"
+    cmake --build . --target three-mf-import --parallel "$NIX_BUILD_CORES"
     runHook postBuild
   '';
   postBuild = "";
@@ -77,7 +74,6 @@ pkgs.orca-slicer.overrideAttrs (old: {
   installPhase = ''
     mkdir -p $out/bin $out/share/three-mf-import
     install -m755 three-mf-import $out/bin/three-mf-import
-    install -m755 model-file $out/bin/model-file
     cp -r ../resources $out/share/three-mf-import/resources
     printf '%s\n' '${pin}' > $out/share/three-mf-import/source-pin
   '';
