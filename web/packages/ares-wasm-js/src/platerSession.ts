@@ -1,6 +1,7 @@
 import { PlaterBrimEarsMethods } from "./platerBrimEars.js";
 import type { CutArgs, CutEdit } from "./protocol.js";
 import type { FilamentSlotEdit } from "./filamentSlots.js";
+import type { ProjectRuleFacts } from "./configRules.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { PurgeMode, PurgeModeOperation, PurgeModeState } from "./purgeMode.js";
@@ -109,6 +110,15 @@ export class PlaterSession extends PlaterBrimEarsMethods {
    */
   async invalidValues(): Promise<Record<string, string>> {
     return (await this.request({ kind: "platerInvalidValues", sessionId: this.sessionId })) as Record<string, string>;
+  }
+
+  /** Project-derived process rule facts: model materials, plater filament values and variable layer. */
+  async configRuleProjectFacts(processConfig: Record<string, unknown>): Promise<ProjectRuleFacts> {
+    return (await this.request({
+      kind: "platerConfigRuleProjectFacts",
+      sessionId: this.sessionId,
+      processConfig: JSON.stringify(processConfig),
+    })) as ProjectRuleFacts;
   }
 
   /** Selected-profile settings composed from the session's complete original model. */

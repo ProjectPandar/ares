@@ -395,3 +395,14 @@ export interface SliceResult {
   /** Core slicing and validation warnings for this plate, in report order. */
   warnings: SlicingWarning[];
 }
+
+export function emptyGCodeCheckResult(): GCodeCheckResult {
+  return {
+    errorCode: 0,
+    printAreaErrorInfos: {},
+    printHeightErrorInfos: {},
+    toolpathOutside: false,
+    toolHeightOutside: false,
+    filamentPrintableConflict: [],
+  };
+}

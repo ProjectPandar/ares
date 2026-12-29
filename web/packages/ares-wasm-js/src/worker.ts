@@ -18,6 +18,7 @@ import init, {
   placementScene,
   printConfigDef,
   processExtruderSwitch,
+  configRules,
   readModelFile,
   profileSettings,
   recalculateFlushingVolumes,
@@ -363,6 +364,10 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     }
     case "processExtruderSwitch":
       return [JSON.parse(processExtruderSwitch(request.config)), []];
+    case "configRules":
+      return [JSON.parse(configRules(request.request)), []];
+    case "platerConfigRuleProjectFacts":
+      return [JSON.parse(session(request.sessionId).configRuleProjectFacts(request.processConfig)), []];
     case "platerPurgeMode":
     case "printerPurgeMode":
     case "platerNozzleCount":

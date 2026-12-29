@@ -1,5 +1,5 @@
 import { SliceFailureError } from "@ares-slicer/wasm";
-import type { OptionValue, PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/wasm";
+import type { PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/wasm";
 import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { importModelFile } from "./modelImport";
@@ -14,7 +14,7 @@ import {
   sessionRestored,
   updateCompatible,
 } from "./presets";
-import { mayReplaceProcess, setProcessOverride } from "./processDraft";
+import { mayReplaceProcess } from "./processDraft";
 import { overrideTokens, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { stlSessionOpened } from "./stlSession";
@@ -33,7 +33,7 @@ import { recoverSession } from "./engineRecovery";
 import { decodeSettings } from "./typedSettings";
 import { allPlatesState } from "./allPlatesState";
 import { setSliceResult } from "./gcodeExport";
-import { invalidatedSlices, type SlicedPlate, type Theme, useApp, type ViewMode } from "./store";
+import { type SlicedPlate, type Theme, useApp, type ViewMode } from "./store";
 
 const configDefs = slicer.printConfigDef().then(({ options }) => {
   const defs = new Map(options.map((def) => [def.key, def]));
@@ -401,27 +401,4 @@ export {
   toggleOneLayer,
 } from "./previewActions";
 
-/**
- * Edits one process option; `undefined` or the project value drops the edit.
- * Any edit invalidates the current slice, as a config change does in
- * `Plater::on_config_change`.
- */
-export function setOverride(key: string, value: OptionValue | undefined, original: unknown) {
-  const process = useApp.getState().presetSelection?.process;
-  if (process) {
-    setProcessOverride(process, key, value, original);
-    return;
-  }
-  useApp.setState(({ overrides, slice }) => {
-    const next = { ...overrides };
-    if (value === undefined || JSON.stringify(value) === JSON.stringify(original)) delete next[key];
-    else next[key] = value;
-    return { overrides: next, ...invalidatedSlices(slice) };
-  });
-}
-export function resetOverrides() {
-  useApp.setState(({ presetSelection, slice }) => ({
-    ...(presetSelection?.process ? { processDraft: {} } : { overrides: {} }),
-    ...invalidatedSlices(slice),
-  }));
-}
+export { resetOverrides, setOverride } from "./overrideEdits";
