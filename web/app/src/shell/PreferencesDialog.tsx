@@ -16,7 +16,6 @@ import {
   STEP_LINEAR_STEP,
 } from "../state/stepImport";
 import { DialogHeader } from "./DialogHeader";
-import { ctrlLabel, mac } from "./keys";
 
 type Tab = "general" | "control" | "graphics";
 const TABS: [Tab, string][] = [
@@ -402,7 +401,6 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
               </label>
             </section>
           )}
-          {tab === "general" && <p className="preferences-shortcut muted">{shortcut} opens this dialog</p>}
         </div>
       </div>
     </dialog>
