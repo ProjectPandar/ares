@@ -7,7 +7,9 @@ import { build } from "vite";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const outDir = `${repositoryRoot}target/web-e2e/panic-probe`;
+// The same settings as build-wasm.mjs, so that ares-core is compiled only once.
 const wasmEnv = {
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1",
   ...process.env,
   RUSTFLAGS: [process.env.RUSTFLAGS, "-C target-feature=+simd128"].filter(Boolean).join(" "),
 };
