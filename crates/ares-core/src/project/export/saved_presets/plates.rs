@@ -107,4 +107,3 @@ pub(in crate::project::export) fn assign_geometric(
         }
     }
 }
-
