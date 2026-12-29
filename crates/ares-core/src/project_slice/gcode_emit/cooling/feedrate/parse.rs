@@ -109,9 +109,16 @@ pub(super) fn layer(gcode: &[u8], state: &mut State) -> ParseSummary {
             }
         } else if text.starts_with(b"G4 ") {
             line.kind = TYPE_G4;
-            line.time = word_value(text, b'S')
-                .or_else(|| word_value(text, b'P').map(|value| value * 0.001))
-                .unwrap_or(0.0);
+            // `CoolingBuffer.cpp:562-566`: `find('S', 3)` returns npos when S
+            // is absent, and `npos > 0` selects the first branch, so P-only
+            // waits parse from the beginning (`atof("G4 P100") == 0`).
+            line.time = text
+                .iter()
+                .skip(3)
+                .position(|byte| *byte == b'S')
+                .and_then(|offset| std::str::from_utf8(&text[3 + offset + 1..]).ok())
+                .map(crate::project::atof_decimal_point)
+                .unwrap_or(0.0) as f32;
             line.maximum_time = line.time;
         } else if is_native_fan_marker(raw_line) {
             // CoolingBuffer.cpp:547-577 stores the marker lines too; they take
@@ -372,22 +379,6 @@ fn arc_length(start: [f32; 2], end: [f32; 2], center: [f32; 2], ccw: bool) -> f3
         }
     };
     radius * radians
-}
-
-fn word_value(line: &[u8], word: u8) -> Option<f32> {
-    let command = line.split(|byte| *byte == b';').next().unwrap_or(line);
-    command
-        .split(|byte| byte.is_ascii_whitespace())
-        .filter(|token| !token.is_empty())
-        .find_map(|token| {
-            let (&first, value) = token.split_first()?;
-            (first == word)
-                .then(|| {
-                    crate::project_slice::gcode_emit::emit_helpers::parse_f64_fast(value, true)
-                        .map(|value| value as f32)
-                })
-                .flatten()
-        })
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
