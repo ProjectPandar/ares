@@ -257,3 +257,55 @@ fn plater_arrange_without_the_prime_tower_packs_two_filaments_like_native() {
         settings(false, false),
     );
 }
+
+#[test]
+fn plater_arrange_keeps_tall_objects_clear_of_a_compacted_prime_tower() {
+    // The compacted tower growth is a GUI arrange job rule (`ArrangeJob.cpp:165-207`);
+    // the CLI global arrange does not grow the tower, so assert the session clearance.
+    use ares_core::{ArrangeScope, PlaterSession};
+
+    let compacted = (
+        PROJECT,
+        "\"wipe_tower_no_sparse_layers\": \"0\"",
+        "\"wipe_tower_no_sparse_layers\": \"1\"",
+    );
+    let tall_first = (
+        MODEL,
+        "1 0 0 0 1 0 0 0 1 110 116 5\"",
+        "1 0 0 0 1 0 0 0 5 110 116 5\"",
+    );
+    let tall_second = (
+        MODEL,
+        "1 0 0 0 1 0 0 0 1 110 104 5\"",
+        "1 0 0 0 1 0 0 0 5 110 104 5\"",
+    );
+    let edits = [
+        NAMED[0],
+        NAMED[1],
+        NO_TOWER_BRIM,
+        RECTANGLE_TOWER[0],
+        RECTANGLE_TOWER[1],
+        PRIME_VOLUME_PURGE,
+        TWO_FILAMENTS_CORNER[0],
+        TWO_FILAMENTS_CORNER[1],
+        compacted,
+        tall_first,
+        tall_second,
+    ];
+    let input = super::edited_input("tower-compacted-tall", (TWO_FILAMENTS, &edits));
+    let mut session = PlaterSession::load(input).unwrap();
+    session
+        .arrange(ArrangeScope::All, settings(false, false))
+        .unwrap();
+    // Tower footprint at (1, 1) is 20 x 11.25 mm; the toolhead radius 47 mm keeps
+    // the tall cubes beyond it and the rod clearance keeps their Y span away.
+    for object in 0..2 {
+        let transform = session.instance_transform(object, 0).unwrap();
+        let translation = transform.to_column_major();
+        let (x, y) = (translation[12], translation[13]);
+        assert!(
+            x >= 21.0 + 47.0 - 1e-3 || y >= 12.25 + 47.0 - 1e-3,
+            "object {object} at ({x}, {y}) stays clear of the compacted tower"
+        );
+    }
+}

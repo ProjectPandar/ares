@@ -170,3 +170,24 @@ fn plater_cut_multivolume_parts_like_native() {
     let oracle = session.save_project(&ConfigOverrides::default()).unwrap();
     assert_oracle_like_native("cut-multivolume-parts", &session, oracle, 1);
 }
+
+#[test]
+fn plater_cut_keeps_each_other_instances_relative_z_rotation() {
+    let mut session = PlaterSession::load(read(PRISM)).unwrap();
+    session.increase_instances(0, 1).unwrap();
+    session.set_absolute_rotation(0, 0, 2, 30.0).unwrap();
+    session.set_absolute_rotation(0, 1, 2, 60.0).unwrap();
+    session.cut((0, 0), 5.0, [true, true]).unwrap();
+    for object in 0..2 {
+        let selected = session.absolute_rotation(object, 0).unwrap();
+        let other = session.absolute_rotation(object, 1).unwrap();
+        assert!(
+            selected[2].abs() < 1e-4,
+            "object {object} selected {selected:?}"
+        );
+        assert!(
+            (other[2] - 30.0).abs() < 1e-4,
+            "object {object} other keeps its 30 degree relative turn: {other:?}"
+        );
+    }
+}
