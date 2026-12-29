@@ -1,6 +1,7 @@
 import type { SceneObject } from "@ares-slicer/wasm";
 import { useEffect, useId, useState } from "react";
 import { eraseAllPaint, type PaintTool, useColorBrush } from "../state/colorPainting";
+import { applyGapFill, useGapFill } from "../state/gapFill";
 import { activeFilamentNames, remapFilaments } from "../state/filamentAssignment";
 import { slotColours, swatchStyle } from "../state/filamentColours";
 import { useApp } from "../state/store";
@@ -19,7 +20,7 @@ const TOOLS: [name: string, tool?: PaintTool][] = [
   ["Triangle", "triangle"],
   ["Height Range"],
   ["Fill", "fill"],
-  ["Gap Fill"],
+  ["Gap Fill", "gapFill"],
 ];
 
 /**
@@ -43,8 +44,19 @@ export function ColorPaintingPanel({ object }: { object: SceneObject }) {
   const [open, setOpen] = useState<number | null>(null);
   const mapping = targets.some((target, index) => target !== index + 1);
   const brush = useColorBrush();
-  // The window opens on the first filament (`init_extruders_data`) and on Triangle, the one ported brush.
-  useEffect(() => useColorBrush.setState({ filament: 1, tool: "triangle" }), []);
+  const gapArea = useGapFill((state) => state.gapArea);
+  useEffect(() => {
+    void useApp
+      .getState()
+      .plater?.beginPaintTool(object.id, "color")
+      .catch(() => undefined);
+    return () => {
+      void useApp
+        .getState()
+        .plater?.closePaintTool(object.id, "color")
+        .catch(() => undefined);
+    };
+  }, [object.id]);
   // `init_extruders_data` (v2.5.5 `6adcdcb1`): keep the selected filament while it is in range; reset to the first
   // when a filament or mixed slot list change removes it.
   useEffect(() => {
@@ -92,6 +104,30 @@ export function ColorPaintingPanel({ object }: { object: SceneObject }) {
             </button>
           ))}
         </div>
+        {brush.tool === "gapFill" && (
+          <>
+            <label className="paint-slider">
+              <span>Gap area</span>
+              <input
+                type="range"
+                min="0"
+                max="5"
+                step="0.2"
+                value={gapArea}
+                onChange={(event) => useGapFill.setState({ gapArea: Number(event.target.value) })}
+              />
+              <span>{gapArea.toFixed(2)}</span>
+            </label>
+            <button
+              type="button"
+              className="button"
+              disabled={slicing}
+              onClick={() => void applyGapFill(object.id, "color")}
+            >
+              Apply
+            </button>
+          </>
+        )}
         <button
           type="button"
           className="button"

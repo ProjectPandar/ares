@@ -277,11 +277,7 @@ export function PlaterToolbar({
       )}
       {gizmo === "brimEars" && canBrimEars && <BrimEarsPanel onDone={() => onGizmo(null)} />}
       {gizmo === "supportPainting" && index >= 0 && (
-        <SupportPaintingPanel
-          key={scene!.objects[index].id}
-          object={scene!.objects[index]}
-          onClose={() => onGizmo(null)}
-        />
+        <SupportPaintingPanel object={scene!.objects[index]} onClose={() => onGizmo(null)} />
       )}
       {gizmo === "cut" && cut && (
         <CutPanel

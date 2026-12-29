@@ -50,8 +50,14 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.setFilamentCell(JSON.stringify(edit.target), edit.slot, edit.count);
     case "remapFilaments":
       return session.remapFilaments(edit.object, new Int32Array(edit.targets));
-    case "paintFacets":
-      return session.paintFacets(edit.object, edit.volume, edit.channel, JSON.stringify(edit.press));
+    case "beginPaintTool":
+      return session.beginPaintTool(edit.object, edit.channel);
+    case "releasePaint":
+      return session.releasePaint(edit.object, edit.volume, edit.channel);
+    case "closePaintTool":
+      return session.closePaintTool(edit.object, edit.channel);
+    case "gapFill":
+      return session.gapFill(edit.object, edit.channel, edit.gapArea);
     case "erasePaint":
       return session.erasePaint(edit.object, edit.channel);
     case "editFilamentSlots":

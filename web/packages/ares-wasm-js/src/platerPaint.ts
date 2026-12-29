@@ -24,6 +24,13 @@ export interface PaintPress {
   /** Highlight overhang threshold in degrees; 0 disables the filter. */
   overhangThresholdDeg?: number;
   upDirection?: [number, number, number];
+  /** Ray hits sampled along the drag from the current screen position back to the last one. */
+  samples?: { volume: number; triangle: number; hit: [number, number, number] }[];
+}
+
+/** The leaves of a paint step (the last touched part), for live drawing before release. */
+export interface PaintStepResult extends PaintedFacets {
+  volume: number;
 }
 
 /** A model part's painted leaves by state (`TriangleSelector::get_facets`); an empty painting has none. */
@@ -43,8 +50,37 @@ export class PlaterPaintMethods extends PlaterGeometryMethods {
   }
 
   /** A press on model part `volume` (a `SceneVolume.id`) of scene object `object` (a `SceneObject.id`). */
-  async paintFacets(object: number, volume: number, channel: PaintChannel, press: PaintPress): Promise<PlaterLayout> {
-    const edit = { op: "paintFacets", object, volume, channel, press } as const;
+  async paintFacets(
+    object: number,
+    volume: number,
+    channel: PaintChannel,
+    press: PaintPress,
+  ): Promise<PaintStepResult> {
+    const request = { kind: "platerPaintStep", sessionId: this.sessionId, object, volume, channel, press } as const;
+    return (await this.request(request)) as PaintStepResult;
+  }
+
+  /** Opens the painting tool on scene object `object` and channel: loads one live selector per model part. */
+  async beginPaintTool(object: number, channel: PaintChannel): Promise<PlaterLayout> {
+    const edit = { op: "beginPaintTool", object, channel } as const;
+    return (await this.request({ kind: "platerEdit", sessionId: this.sessionId, edit })) as PlaterLayout;
+  }
+
+  /** Stroke end on model part `volume` of `object`: serialises the live selector into the painting. */
+  async releasePaint(object: number, volume: number, channel: PaintChannel): Promise<PlaterLayout> {
+    const edit = { op: "releasePaint", object, volume, channel } as const;
+    return (await this.request({ kind: "platerEdit", sessionId: this.sessionId, edit })) as PlaterLayout;
+  }
+
+  /** Gap Fill Apply (`GLGizmoPainterBase.cpp:408-417`): recolours fragments below `gapArea` on `object`. */
+  async gapFill(object: number, channel: PaintChannel, gapArea: number): Promise<PlaterLayout> {
+    const edit = { op: "gapFill", object, channel, gapArea } as const;
+    return (await this.request({ kind: "platerEdit", sessionId: this.sessionId, edit })) as PlaterLayout;
+  }
+
+  /** Drops the live selectors of `object` on `channel` when the painting tool closes. */
+  async closePaintTool(object: number, channel: PaintChannel): Promise<PlaterLayout> {
+    const edit = { op: "closePaintTool", object, channel } as const;
     return (await this.request({ kind: "platerEdit", sessionId: this.sessionId, edit })) as PlaterLayout;
   }
 

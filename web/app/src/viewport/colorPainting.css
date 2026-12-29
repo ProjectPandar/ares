@@ -50,4 +50,14 @@
     display: flex;
     gap: 6px;
   }
+  & .paint-slider {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 4px 8px;
+    margin: 10px 0;
+  }
+  & .paint-slider > span:first-child {
+    grid-column: 1 / -1;
+  }
 }

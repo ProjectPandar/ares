@@ -43,6 +43,7 @@ impl PlaterSession {
         self.project.load_model_snapshot(&snapshot.model);
         self.filament_edits.clone_from(&snapshot.filament);
         self.paint_edits.clone_from(&snapshot.paint);
+        self.paint_selectors.clear();
         self.slot_remaps.clone_from(&snapshot.slot_remaps);
         self.plates.clone_from(&snapshot.plates);
         self.arrange_orders.clone_from(&snapshot.arrange_orders);

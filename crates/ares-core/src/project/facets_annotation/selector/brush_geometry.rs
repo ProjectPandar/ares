@@ -2,49 +2,58 @@
 //! Capsule2D/Capsule3D edge tests, normal transforms and overhang normal dots.
 
 use super::{Vector, cross, dot, normalized, squared_norm, sub};
-use crate::{Point3d, Transform3d};
+use crate::Transform3d;
 
 pub(super) fn add(a: Vector, b: Vector) -> Vector {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 
+/// `Transform<float, 3, Affine> * Vec3f` on the float matrix `Cursor` stores (`trafo_.cast<float>()`).
 pub(super) fn transform_point(transform: Transform3d, point: Vector) -> Vector {
-    transform.transform_point_f32(Point3d::new(
-        f64::from(point[0]),
-        f64::from(point[1]),
-        f64::from(point[2]),
-    ))
-}
-
-pub(super) fn scale_factors(transform: Transform3d) -> [f64; 3] {
-    let matrix = transform.as_matrix();
-    std::array::from_fn(|column| {
-        (matrix[0][column] * matrix[0][column]
-            + matrix[1][column] * matrix[1][column]
-            + matrix[2][column] * matrix[2][column])
-            .sqrt()
+    let m = transform.as_matrix();
+    let matrix: [[f32; 4]; 3] =
+        std::array::from_fn(|row| std::array::from_fn(|column| m[row][column] as f32));
+    std::array::from_fn(|row| {
+        matrix[row][0] * point[0]
+            + matrix[row][1] * point[1]
+            + matrix[row][2] * point[2]
+            + matrix[row][3]
     })
 }
 
-pub(super) fn inverse_transpose(transform: Transform3d) -> [[f32; 3]; 3] {
-    let matrix = transform.as_matrix();
-    let a = [
-        [matrix[0][0], matrix[0][1], matrix[0][2]],
-        [matrix[1][0], matrix[1][1], matrix[1][2]],
-        [matrix[2][0], matrix[2][1], matrix[2][2]],
-    ];
+// Eigen's 3x3 cofactor / determinant formula, in f64 then cast (overhang normal matrix).
+fn cofactor_f64(a: [[f64; 3]; 3], row: usize, column: usize) -> f64 {
+    let (r1, r2) = ((row + 1) % 3, (row + 2) % 3);
+    let (c1, c2) = ((column + 1) % 3, (column + 2) % 3);
+    a[r1][c1] * a[r2][c2] - a[r1][c2] * a[r2][c1]
+}
+
+fn inverse_transpose_f64(a: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    let c00 = cofactor_f64(a, 0, 0);
+    let c10 = cofactor_f64(a, 1, 0);
+    let c20 = cofactor_f64(a, 2, 0);
+    let det = c00 * a[0][0] + c10 * a[1][0] + c20 * a[2][0];
+    let invdet = 1.0 / det;
+    // (A^-1)^T = cofactor / det; `compute_inverse_size3_helper` multiplies each cofactor by invdet.
+    std::array::from_fn(|row| std::array::from_fn(|column| cofactor_f64(a, row, column) * invdet))
+}
+
+// Eigen's 3x3 inverse of the float linear part, transposed: `trafo.linear().inverse().transpose()`.
+pub(super) fn float_inverse_transpose(transform: Transform3d) -> [[f32; 3]; 3] {
+    let m = transform.as_matrix();
+    let a: [[f32; 3]; 3] =
+        std::array::from_fn(|row| std::array::from_fn(|column| m[row][column] as f32));
     let cofactor = |row: usize, column: usize| {
-        let r1 = (row + 1) % 3;
-        let r2 = (row + 2) % 3;
-        let c1 = (column + 1) % 3;
-        let c2 = (column + 2) % 3;
+        let (r1, r2) = ((row + 1) % 3, (row + 2) % 3);
+        let (c1, c2) = ((column + 1) % 3, (column + 2) % 3);
         a[r1][c1] * a[r2][c2] - a[r1][c2] * a[r2][c1]
     };
-    let det = a[0][0] * cofactor(0, 0) + a[0][1] * cofactor(0, 1) + a[0][2] * cofactor(0, 2);
-    let inverse = std::array::from_fn::<_, 3, _>(|row| {
-        std::array::from_fn::<_, 3, _>(|column| cofactor(column, row) / det)
-    });
-    std::array::from_fn(|row| std::array::from_fn(|column| inverse[column][row] as f32))
+    let c00 = cofactor(0, 0);
+    let c10 = cofactor(1, 0);
+    let c20 = cofactor(2, 0);
+    let det = c00 * a[0][0] + c10 * a[1][0] + c20 * a[2][0];
+    let invdet = 1.0_f32 / det;
+    std::array::from_fn(|row| std::array::from_fn(|column| cofactor(row, column) * invdet))
 }
 
 pub(super) fn world_normal_dot(
@@ -61,10 +70,13 @@ pub(super) fn world_normal_dot(
 }
 
 pub(super) fn normal_transform(transform_no_translate: Option<Transform3d>) -> [[f32; 3]; 3] {
-    transform_no_translate.map_or(
-        [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-        inverse_transpose,
-    )
+    let Some(transform) = transform_no_translate else {
+        return [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    };
+    let m = transform.as_matrix();
+    let a: [[f64; 3]; 3] = std::array::from_fn(|row| std::array::from_fn(|column| m[row][column]));
+    let c = inverse_transpose_f64(a);
+    std::array::from_fn(|row| std::array::from_fn(|column| c[row][column] as f32))
 }
 
 pub(super) fn test_line_inside_sphere(a: Vector, b: Vector, center: Vector, radius: f32) -> bool {

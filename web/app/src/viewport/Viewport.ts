@@ -13,6 +13,7 @@ import { attachInstanceDrag, instanceDragHit, type EditHandlers } from "./instan
 import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTexture";
 import { applySelectionMaterials, buildInstances, type ModelMaterials, updateInstances } from "./models";
 import { useSupportBrush } from "../state/supportPainting";
+import { PaintOverlay } from "./paintOverlay";
 import { PaintedVolumes } from "./paintedVolumes";
 import { attachPicking } from "./picking";
 import { plateThumbnails } from "./plateThumbnails";
@@ -61,6 +62,7 @@ export class Viewport {
   readonly #selection = new SelectionState(this.#models);
   readonly #layerHeight = new LayerHeightMaterial();
   readonly #flatten: FlattenPlanes;
+  readonly #paintOverlay: PaintOverlay;
   onPick?: (objectId: number | null) => void;
   /** A right click without a drag where instances can be edited. */
   onContextPick?: (target: { object: number; volume: number } | null, at: [number, number]) => void;
@@ -103,6 +105,7 @@ export class Viewport {
     fill.position.set(1, 0.8, 0.6);
     this.#scene.add(hemisphere, key, fill, this.#models, this.#bed);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
+    this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
     this.#flatten = new FlattenPlanes(this.#scene, this.#camera, () => this.render());
     this.brimEars = new BrimEarsTool(this.#camera, this.#scene, this.#models, container, () => this.render());
@@ -128,6 +131,25 @@ export class Viewport {
       return { x: event.clientX, y: event.clientY };
     });
     this.brimEars.attach(canvas, signal);
+    canvas.addEventListener(
+      "wheel",
+      (event) => {
+        if (!event.ctrlKey || !painting()) return;
+        if (this.painted.active !== "support") return;
+        const brush = useSupportBrush.getState();
+        if (brush.tool === "circle" || brush.tool === "sphere") {
+          event.preventDefault();
+          const step = event.deltaY < 0 ? 0.2 : -0.2;
+          const radius = Math.min(8, Math.max(0.4, brush.radius + step));
+          useSupportBrush.setState({ radius: Math.round(radius * 100) / 100 });
+        } else if (brush.tool === "fill") {
+          event.preventDefault();
+          const step = event.deltaY < 0 ? 1 : -1;
+          useSupportBrush.setState({ smartFillAngle: Math.min(90, Math.max(0, brush.smartFillAngle + step)) });
+        }
+      },
+      { signal },
+    );
     this.#controls.connect(canvas);
     attachPicking(
       canvas,
@@ -377,6 +399,18 @@ export class Viewport {
     }
   }
 
+  /** The painting gizmo's brush cursor at a world point. */
+  setPaintCursor(shape: "circle" | "sphere" | null, point: [number, number, number] | null, radius: number) {
+    this.#paintOverlay.setCursor(shape, point, radius);
+    this.render();
+  }
+
+  /** Support Painting's overhang slope shading (`use_slope`). */
+  setPaintSlope(angleDeg: number | null) {
+    this.#paintOverlay.setSlope(this.#selection.group(), angleDeg);
+    this.render();
+  }
+
   /** Frees this viewport's geometry; the context and its materials stay. */
   dispose() {
     this.#renderTask.port1.close();
@@ -387,6 +421,7 @@ export class Viewport {
     this.#flatten.dispose();
     this.brimEars.dispose();
     this.#gizmos.dispose();
+    this.#paintOverlay.dispose();
     this.#layerHeight.dispose();
     this.#toolpaths.dispose();
   }
