@@ -24,7 +24,7 @@ mod wipe_tower;
 pub(super) use prepare::plate_sequence;
 pub(super) use wipe_tower::{TowerPositions, check_positions_for_new_plate, set_at};
 
-pub(super) use polygon::convex_hull_2d;
+pub(crate) use polygon::{convex_hull_2d, instance_hull_frame};
 
 use std::collections::{BTreeMap, BTreeSet};
 

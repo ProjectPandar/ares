@@ -143,7 +143,7 @@ fn model_parts(object: &ProjectObject) -> impl Iterator<Item = &crate::ProjectVo
 
 /// `ModelObject::convex_hull_2d`: project each part's 3D hull, translate its 2D hull,
 /// then form the hull of all parts.
-pub(in crate::plater) fn convex_hull_2d(object: &ProjectObject, instance: Transform3d) -> Polygon {
+pub(crate) fn convex_hull_2d(object: &ProjectObject, instance: Transform3d) -> Polygon {
     let mut points = Vec::new();
     for volume in model_parts(object) {
         let matrix = instance.then(volume.transform());
@@ -203,6 +203,13 @@ fn bed_temperatures(settings: &ProjectSettings) -> Option<(&[crate::OrcaInt], &[
         ProjectBedType::DefaultPlate => return None,
     };
     Some((&other.0, &first.0))
+}
+
+/// The centred instance frame used by both arrangement and sequential clearance:
+/// `Geometry::assemble_transform({0, 0, offset.z}, rotation, scaling_factor, mirror)`
+/// (skew dropped, XY offset zero).
+pub(crate) fn instance_hull_frame(transform: Transform3d) -> Transform3d {
+    transformation::instance_hull_frame(transform)
 }
 
 /// `get_instance_arrange_poly` of the instance `key`; `bed_idx` 0 keeps an unarranged item's

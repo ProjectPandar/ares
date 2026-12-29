@@ -4,8 +4,8 @@ use crate::{
     ObjectRef, PrintValidationKind, ProcessPrintSequence, ProcessTimelapseType, Project,
     ProjectObject, ProjectVolumeType, SliceError, WarningLink,
     geometry::{
-        BoundingBox, CoordinateScale, JoinType, Point, Polygon, convex_hull,
-        intersection_polygons_paths, offset_paths,
+        BoundingBox, CoordinateScale, JoinType, Point, Polygon, intersection_polygons_paths,
+        offset_paths,
     },
     print::{
         nozzle_diameters::NozzleDiameters,
@@ -20,6 +20,7 @@ struct Instance<'a> {
     instance_index: usize,
     object_ref: ObjectRef,
     hull: Polygon,
+    translation: Point,
     max_z: f64,
     height: f64,
 }
@@ -75,7 +76,7 @@ pub(super) fn validate(
         });
     }
     let scale = CoordinateScale::Normal;
-    let instances = instances(project, resolved, scale)?;
+    let instances = instances(project, resolved);
     let short = instances
         .iter()
         .all(|i| i.height < settings.printer.remaining.nozzle_height.0);
@@ -112,6 +113,17 @@ pub(super) fn validate(
         .into_iter()
         .next()
         .unwrap_or_else(|| Polygon::new(Vec::new()));
+        let hull = Polygon::new(
+            hull.points()
+                .iter()
+                .map(|point| {
+                    Point::new(
+                        point.x() + instance.translation.x(),
+                        point.y() + instance.translation.y(),
+                    )
+                })
+                .collect(),
+        );
         if let (Some(exclusion), Some(resolved_object)) = (&exclusion, instance.resolved_object)
             && let Some(message) = exclusion.collision_message(
                 project,
@@ -191,8 +203,7 @@ pub(super) fn validate(
 fn instances<'a>(
     project: &'a Project,
     resolved: &'a BoundedResolvedProjectConfig,
-    scale: CoordinateScale,
-) -> Result<Vec<Instance<'a>>, SliceError> {
+) -> Vec<Instance<'a>> {
     let mut output = Vec::new();
     for (object, resolved_object, instance_index, instance) in
         project.objects().iter().enumerate().flat_map(|(oi, obj)| {
@@ -210,7 +221,12 @@ fn instances<'a>(
             continue;
         }
         let transform = instance.transform();
-        let mut points = Vec::new();
+        let offset = transform.as_matrix();
+        let scale = CoordinateScale::Normal;
+        let translation = Point::new(
+            scale.scaled_delta(offset[0][3]) as i64,
+            scale.scaled_delta(offset[1][3]) as i64,
+        );
         let mut min_z = f64::INFINITY;
         let mut max_z = f64::NEG_INFINITY;
         for volume in object
@@ -221,7 +237,6 @@ fn instances<'a>(
             let matrix = transform.then(volume.transform());
             for vertex in volume.mesh().vertices() {
                 let p = matrix.transform_point(*vertex);
-                points.push(point(scale, p.x, p.y)?);
                 min_z = min_z.min(p.z);
                 max_z = max_z.max(p.z);
             }
@@ -231,22 +246,16 @@ fn instances<'a>(
             resolved_object,
             instance_index,
             object_ref: ObjectRef::from_instance(object, instance),
-            hull: Polygon::new(convex_hull(&points)),
+            hull: crate::plater::convex_hull_2d(
+                object,
+                crate::plater::instance_hull_frame(transform),
+            ),
+            translation,
             max_z,
             height: max_z - min_z,
         });
     }
-    Ok(output)
-}
-
-fn point(scale: CoordinateScale, x: f64, y: f64) -> Result<Point, SliceError> {
-    let x = scale.checked_scale(x).ok_or_else(|| {
-        SliceError::InvalidInput("sequential clearance coordinate out of range".to_owned())
-    })?;
-    let y = scale.checked_scale(y).ok_or_else(|| {
-        SliceError::InvalidInput("sequential clearance coordinate out of range".to_owned())
-    })?;
-    Ok(Point::new(x, y))
+    output
 }
 
 fn intersects(first: &Polygon, second: &Polygon) -> Result<bool, SliceError> {

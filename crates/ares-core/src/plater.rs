@@ -98,6 +98,7 @@ pub(crate) use arrange_job::{
     arrange_cli_project_plate, arrange_cli_saved_project, arrange_cli_stl,
     arrange_cli_stl_with_options, arrange_cli_stl_with_options_prepared, place_cli_assembly_list,
 };
+pub(crate) use arrange_job::{convex_hull_2d, instance_hull_frame};
 pub use clipboard::Clipboard;
 pub use coordinates::{CoordinateType, InstanceFrame, PositionEdit};
 pub use edits::PlaterEdits;
