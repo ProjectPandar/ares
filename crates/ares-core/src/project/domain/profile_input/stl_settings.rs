@@ -222,17 +222,13 @@ pub(in crate::project::domain) fn compose(
     if variants.len() > settings.filament.gcode.filament_extruder_variant.0.len() {
         settings.filament.gcode.filament_extruder_variant.0 = variants;
     }
-    if let Some(bed) = profile
-        .load_names
-        .and_then(|names| names.machine_default_bed_type)
-        && !raw.contains_key("curr_bed_type")
-        && !overrides.contains_key("curr_bed_type")
-        && overrides.preset_bundle_error().is_none()
-    {
-        raw.insert(
-            "curr_bed_type".to_owned(),
-            RawConfigValue::Text(bed.as_str().to_owned()),
-        );
+    if let Some(bed) = super::bed_default::apply(
+        &mut raw,
+        profile.default_bed_type,
+        profile.process_sets_bed_type,
+        overrides,
+        true,
+    ) {
         settings.project.print.curr_bed_type = bed;
     }
     preparation.bind_filament_count(logical_filaments);
