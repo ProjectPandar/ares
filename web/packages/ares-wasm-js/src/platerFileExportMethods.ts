@@ -15,10 +15,15 @@ export class PlaterFileExportMethods extends PlaterNozzleCountMethods {
    */
   async exportSlicedFile(
     plateIds: readonly number[],
+    gcodes: readonly Uint8Array[],
     overrides: Record<string, string | string[]> = {},
     pictures?: PlatePictures,
   ): Promise<Uint8Array<ArrayBuffer>> {
     const request = worker.platerOverridesRequest("platerExportSliced", this.sessionId, overrides, pictures);
-    return (await this.request({ ...request, plateIds: [...plateIds] })) as Uint8Array<ArrayBuffer>;
+    return (await this.request({
+      ...request,
+      plateIds: [...plateIds],
+      gcodes: gcodes.map((gcode) => gcode.slice()),
+    })) as Uint8Array<ArrayBuffer>;
   }
 }

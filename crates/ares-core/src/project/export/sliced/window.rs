@@ -13,7 +13,7 @@ use crate::{ConfigOverrides, PlatePictures, Project, SliceError, WindowSliceSnap
 pub(crate) fn export_window_sliced_3mf(
     project: &Project,
     settings: Vec<u8>,
-    slices: &[(u32, WindowSliceSnapshot)],
+    slices: Vec<(u32, &WindowSliceSnapshot, Vec<u8>)>,
     pictures: Option<&PlatePictures>,
 ) -> Result<Vec<u8>, SliceError> {
     if slices.is_empty() {
@@ -21,9 +21,7 @@ pub(crate) fn export_window_sliced_3mf(
             "sliced export requires a ready sliced plate".into(),
         ));
     }
-    let mut selected: Vec<(u32, &WindowSliceSnapshot)> =
-        slices.iter().map(|(plate, snap)| (*plate, snap)).collect();
-    selected.sort_by_key(|(plate, _)| *plate);
+    let selected = slices;
     let plate_count = project.plates().len().max(1);
     let plate_settings = EffectivePlate::for_project(project, &ConfigOverrides::default());
     let volumes: u32 = project
@@ -42,26 +40,24 @@ pub(crate) fn export_window_sliced_3mf(
         instances,
         plate_count as u32,
     ) + project.cli_repair_id_offset;
+    let selected_plate = (selected.len() == 1).then_some(selected[0].0);
     let members: Vec<_> = selected
-        .iter()
-        .map(|(plate, snapshot)| {
+        .into_iter()
+        .map(|(plate, snapshot, gcode)| {
             sliced_member_snapshot(
                 snapshot,
-                (*plate, first_id),
-                EffectivePlate::find(&plate_settings, *plate),
+                (plate, first_id),
+                EffectivePlate::find(&plate_settings, plate),
+                gcode,
             )
         })
         .collect();
-    let archive_custom = selected[0].1.archive.custom_gcodes.clone();
-    let custom_gcodes = custom_gcodes::write_for_archive(
-        &archive_custom.0,
-        (&archive_custom.1, &archive_custom.2),
-        Some(&settings),
-    );
+    let (custom_plates, pause, template) = custom_gcodes::archive_inputs(project);
+    let custom_gcodes =
+        custom_gcodes::write_for_archive(&custom_plates, (&pause, &template), Some(&settings));
     let mut model = placed_stl_model(project, None, true)?;
     model.metadata = project.documents().model_metadata.clone();
     let cut_information = model.cut_information.take();
-    let selected_plate = (selected.len() == 1).then_some(selected[0].0);
     let previews = pictures
         .map(|pictures| PlateImages::from_pictures(pictures, selected_plate))
         .transpose()?;

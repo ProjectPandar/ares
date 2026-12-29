@@ -112,6 +112,7 @@ export type PlaterWorkerRequest =
       sessionId: number;
       overrides: string;
       plateIds?: number[];
+      gcodes?: Uint8Array[];
       pictures?: PlatePictures;
     }
   | {

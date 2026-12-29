@@ -172,10 +172,11 @@ export async function exportSlicedFile(all: boolean) {
         .sort((left, right) => left - right)
     : [state.currentPlate];
   const plateIds = indexes.map((index) => scene.plates[index]?.id ?? index + 1);
+  const gcodes = indexes.map((index) => state.plateSlices[index]?.gcode ?? new Uint8Array());
   useApp.setState({ exportNotices: [] });
   try {
     const pictures = await captureExportPlatePictures("sliced");
-    const bytes = await plater.exportSlicedFile(plateIds, await overrideTokens(state.overrides), pictures);
+    const bytes = await plater.exportSlicedFile(plateIds, gcodes, await overrideTokens(state.overrides), pictures);
     if (useApp.getState().file !== selectedFile || useApp.getState().plater !== plater) return;
     const name = all
       ? `${stem(selectedFile.name)}.gcode.3mf`

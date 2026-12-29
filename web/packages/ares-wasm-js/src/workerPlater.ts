@@ -193,14 +193,9 @@ export async function handlePlater(
     }
     case "platerExportSliced": {
       const [meta, pixels] = picturePayload(request.pictures);
-      return bytesResult(
-        session(request.sessionId).exportSlicedFile(
-          request.overrides,
-          JSON.stringify(request.plateIds ?? []),
-          meta,
-          pixels,
-        ),
-      );
+      const ids = request.plateIds ?? [];
+      const plates = ids.map((id, index) => [id, request.gcodes?.[index] ?? new Uint8Array()]);
+      return bytesResult(session(request.sessionId).exportSlicedFile(request.overrides, plates, meta, pixels));
     }
     case "platerExportStl":
       return exportStlResult(session(request.sessionId), request.targetsJson, request.selectionJson, request.multiStls);

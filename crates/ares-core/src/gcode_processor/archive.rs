@@ -133,12 +133,11 @@ pub struct SlicedArchive {
     pub(crate) statistics: Option<Vec<u8>>,
 }
 
-/// The facts a session keeps from one successful plate slice for the
-/// window sliced-file export (`Plater::export_gcode_3mf`): the G-code and
-/// the plate's package facts, without the viewer moves.
+/// The package facts a session keeps from one successful plate slice for the
+/// window sliced-file export (`Plater::export_gcode_3mf`), without the viewer
+/// moves or the G-code (the page hands in the chosen plates' G-code at export).
 #[derive(Clone, Debug)]
 pub struct WindowSliceSnapshot {
-    pub gcode: Vec<u8>,
     pub archive: SlicedArchive,
     pub print_statistics: crate::PrintStatistics,
     pub normal_time: f64,
@@ -154,7 +153,6 @@ impl WindowSliceSnapshot {
     pub fn take_from(output: &mut crate::ProcessedGCode) -> Option<Self> {
         let archive = output.archive.take()?;
         Some(Self {
-            gcode: output.gcode.clone(),
             archive,
             print_statistics: output.print_statistics,
             normal_time: output.result.print_statistics.normal_time,

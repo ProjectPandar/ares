@@ -39,14 +39,30 @@ now pass `ArchiveSource::saved(SavedArchiveConfig::Secure)` to
 `slice_source_with_archive`, so the existing slicing pipeline's
 `ArchivePlate` facts are captured without re-slicing. Immediately after a
 successful slice, the wasm session takes one `WindowSliceSnapshot`
-(`gcode_processor/archive.rs`): the G-code bytes, the `SlicedArchive` plate
-facts, and the small scalar summary fields that `slice_info.config` reads from
-`ProcessedGCode` (time prediction, first-layer time, weight, timelapse warning
-code and G-code check warnings). The preview moves stay in the JS `SliceResult`
-and are not retained. The snapshots live in `PlaterSession` keyed by 1-based
-plate id; a re-slice overwrites the entry. Edits invalidate the JS
-`plateSlices` map, and the export request only sends the ready plate ids, so a
-stale snapshot can never be exported.
+(`gcode_processor/archive.rs`): the `SlicedArchive` plate facts and the small
+scalar summary fields that `slice_info.config` reads from `ProcessedGCode`
+(time prediction, first-layer time, weight, timelapse warning code and G-code
+check warnings). The G-code is no longer copied into the session; the page
+already keeps it in `plateSlices[index].gcode`, and passes the chosen plates'
+G-code (moved once from JS into wasm and then into the archive) at export.
+The preview moves stay in the JS `SliceResult` and are not retained. The
+snapshots live in `PlaterSession` keyed by 1-based plate id; a re-slice
+overwrites the entry. Edits invalidate the JS `plateSlices` map, and the
+export request only sends the ready plate ids, so a stale snapshot can never
+be exported.
+
+Snapshot vs project state audit (`Plater::export_gcode_3mf`, `Plater.cpp:19666-19749`):
+
+| value | source at window export | why |
+|---|---|---|
+| G-code bytes | caller (`plateSlices[index].gcode`) | the page owns the ready slice text; moved into `Metadata/plate_<N>.gcode` without an extra clone |
+| `custom_gcode_per_layer.xml` | current session project `plates_custom_gcodes` and current `machine_pause_gcode` / `template_custom_gcode` | original writes the current model, so a pause added on plate 2 after plate 1 was sliced is included |
+| `plate_<N>.json`, `slice_info.config`, `filament_sequence.json`, `Metadata/plate_<N>.gcode.md5`, plate package vectors and statistics | `WindowSliceSnapshot` archive/summary | they describe that plate's finished slice and must stay paired with its G-code |
+| project settings, embedded presets, model metadata, cut information, layer-height stored members, plate picture selection | current session project | serialized at export time through the shared Save Project writers |
+
+`export_gcode_3mf_with_pictures` borrows the stored snapshots rather than
+cloning them, and `sliced_member_snapshot` moves the caller's G-code into
+`SlicedMembers`.
 
 Password/private print-host fields and plugin-manifest cleanup are not taken
 from the CLI archive settings. The export reloads the session project with the
@@ -78,8 +94,7 @@ project, then calls the existing `write_package` with `skip_model: true` and
   gcode members);
 - project settings, embedded project presets, custom G-codes, layer-height
   stored members, cut information and model metadata reuse the same serializers
-  as Save Project. Thumbnail/plate picture members are deliberately left for
-  slice 4 (the half-page picture design), matching the other window exports.
+  as Save Project. Thumbnail/plate picture members come from the same rendered `PlatePictures` payload as Save Project and Generic 3MF.
 
 The requested names follow the browser Export G-code name plus `.gcode.3mf`:
 current plate `<project-stem>_plate_<plate-id>.gcode.3mf`;

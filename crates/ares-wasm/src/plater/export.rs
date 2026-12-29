@@ -93,21 +93,37 @@ fn stored_zip(files: &[ares_core::WindowStlFile]) -> Result<Vec<u8>, String> {
 impl PlaterSession {
     /// File > `Export plate sliced file...` / `Export all plate sliced file...`
     /// (`Plater::export_gcode_3mf`, `Plater.cpp:19666-19749` at v2.5.5):
-    /// packages the session's stored slice snapshots of the 1-based `plateIds`.
+    /// packages the session's stored slice facts and the caller's per-plate G-code.
     #[wasm_bindgen(js_name = exportSlicedFile)]
     pub fn export_sliced_file(
         &self,
         overrides_json: Option<String>,
-        plate_ids_json: String,
+        plates: js_sys::Array,
         pictures_meta_json: Option<String>,
         pictures_pixels: Option<Vec<u8>>,
     ) -> Result<Vec<u8>, JsValue> {
+        use wasm_bindgen::JsCast;
         let overrides = crate::parse_overrides(overrides_json.as_deref()).map_err(js_error)?;
-        let plates: Vec<u32> = serde_json::from_str(&plate_ids_json).map_err(js_error)?;
+        let mut selected = Vec::with_capacity(plates.length() as usize);
+        for item in plates.iter() {
+            let pair = item
+                .dyn_into::<js_sys::Array>()
+                .map_err(|_| js_error("each sliced plate must be [plate_id, gcode]"))?;
+            let id = pair
+                .get(0)
+                .as_f64()
+                .ok_or_else(|| js_error("missing plate id"))? as u32;
+            let gcode = pair
+                .get(1)
+                .dyn_into::<js_sys::Uint8Array>()
+                .map_err(|_| js_error("missing plate gcode"))?
+                .to_vec();
+            selected.push((id, gcode));
+        }
         let pictures = super::pictures::parse(pictures_meta_json.as_deref(), pictures_pixels)
             .map_err(js_error)?;
         self.session
-            .export_gcode_3mf_with_pictures(&overrides, &plates, pictures.as_ref())
+            .export_gcode_3mf_with_pictures(&overrides, selected, pictures.as_ref())
             .map_err(js_error)
     }
 }

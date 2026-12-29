@@ -87,6 +87,7 @@ pub(in crate::project::export) fn sliced_member_snapshot(
     snapshot: &WindowSliceSnapshot,
     (plate, first_print_object_id): (u32, u32),
     plate_setting: Option<&EffectivePlate>,
+    gcode: Vec<u8>,
 ) -> SlicedMembers {
     let archive = &snapshot.archive;
     let plate_maps = plate_maps(false, DEFAULT_SLICED_FILAMENT_MAP, archive, plate_setting);
@@ -119,7 +120,7 @@ pub(in crate::project::export) fn sliced_member_snapshot(
             .unwrap_or_else(|| archive.resolved_filament_map.clone()),
         filament_sequence: archive.filament_sequence.clone(),
         enable_filament_dynamic_map: archive.enable_filament_dynamic_map,
-        gcode: snapshot.gcode.clone(),
+        gcode,
         statistics: archive.statistics.clone(),
     }
 }

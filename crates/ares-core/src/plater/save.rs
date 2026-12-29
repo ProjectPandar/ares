@@ -105,7 +105,7 @@ impl PlaterSession {
     pub fn export_gcode_3mf(
         &self,
         overrides: &ConfigOverrides,
-        plates: &[u32],
+        plates: Vec<(u32, Vec<u8>)>,
     ) -> Result<Vec<u8>, SliceError> {
         self.export_gcode_3mf_with_pictures(overrides, plates, None)
     }
@@ -114,20 +114,20 @@ impl PlaterSession {
     pub fn export_gcode_3mf_with_pictures(
         &self,
         overrides: &ConfigOverrides,
-        plates: &[u32],
+        plates: Vec<(u32, Vec<u8>)>,
         pictures: Option<&PlatePictures>,
     ) -> Result<Vec<u8>, SliceError> {
-        let mut ids = plates.to_vec();
-        ids.sort_unstable();
-        ids.dedup();
-        let selected: Vec<(u32, crate::WindowSliceSnapshot)> = ids
-            .into_iter()
-            .filter_map(|id| {
-                self.window_slices
-                    .get(&id)
-                    .map(|snapshot| (id, snapshot.clone()))
-            })
-            .collect();
+        let mut gcodes: Vec<(u32, Vec<u8>)> = plates;
+        gcodes.sort_by_key(|(id, _)| *id);
+        let mut selected: Vec<(u32, &crate::WindowSliceSnapshot, Vec<u8>)> = Vec::new();
+        for (id, gcode) in gcodes {
+            if selected.iter().any(|(seen, _, _)| *seen == id) {
+                continue;
+            }
+            if let Some(snapshot) = self.window_slices.get(&id) {
+                selected.push((id, snapshot, gcode));
+            }
+        }
         if selected.is_empty() {
             return Err(SliceError::InvalidInput(
                 "sliced export requires a ready sliced plate".into(),
@@ -137,7 +137,7 @@ impl PlaterSession {
             let raw =
                 self.window_project_settings(project.documents().project_settings_raw.clone())?;
             let settings = crate::project::export::write_secure_project_settings(&raw)?;
-            crate::project::export::export_window_sliced_3mf(project, settings, &selected, pictures)
+            crate::project::export::export_window_sliced_3mf(project, settings, selected, pictures)
         })
     }
 
