@@ -20,14 +20,13 @@ import { ObjectMenuAlignDistribute } from "./ObjectMenuAlignDistribute";
 import { ObjectMenuFillBed } from "./ObjectMenuFillBed";
 import { DropItem, VolumeDropItems, useDropMenu } from "./ObjectMenuDrop";
 import { ObjectMenuSplit } from "./ObjectMenuSplit";
-
+import { SimplifyMenuItem } from "./SimplifyMenuItem";
 /** MenuFactory::append_menu_item_transform's mirror items (GUI_Factories.cpp:1353-1363). */
 const MIRROR = [
   { label: "Along X Axis", tooltip: "Mirror along the X axis" },
   { label: "Along Y Axis", tooltip: "Mirror along the Y axis" },
   { label: "Along Z Axis", tooltip: "Mirror along the Z axis" },
 ] as const;
-
 /**
  * `can_increase_instances` / `can_decrease_instances` (Plater.cpp:15097-15118): "Add instance" needs
  * every instance printable, "Remove instance" more than one instance.
@@ -314,7 +313,12 @@ export function ObjectMenu({
       {parts && multiObjects.length <= 1 && (
         <ObjectMenuAlignDistribute parts={parts} slicing={busy} onClose={onClose} />
       )}
-      {singleTarget && <ObjectMenuSplit target={singleTarget} disabled={busy} onClose={onClose} />}
+      {singleTarget && (
+        <>
+          <ObjectMenuSplit target={singleTarget} disabled={busy} onClose={onClose} />
+          <SimplifyMenuItem objectId={objectId} volume={volume} disabled={busy} onClose={onClose} />
+        </>
+      )}
       {volume === undefined && targets.length > 1 && assembleAvailability(scene ?? null, targets) && (
         <button
           type="button"
