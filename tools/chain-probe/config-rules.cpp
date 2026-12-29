@@ -104,6 +104,15 @@ using namespace Slic3r;
 using namespace Slic3r::GUI;
 static DynamicPrintConfig* g_current_cfg = nullptr;
 static DynamicPrintConfig g_snapshot;
+struct SequenceState {
+    DynamicPrintConfig cfg;
+    DynamicPrintConfig plate_cfg;
+    std::unique_ptr<ConfigManipulation> cm;
+    bool is_global = true;
+    bool is_plate = false;
+    std::string last_sparse_rotate;
+};
+static std::map<int, std::unique_ptr<SequenceState>> g_sequences;
 static void snapshot_config(const DynamicPrintConfig& c) { g_snapshot = c; }
 static json diff_map(const DynamicPrintConfig& before, const DynamicPrintConfig& after) {
     json out = json::object();
@@ -161,6 +170,7 @@ struct TabRuleContext {
     std::string opt_key;
     boost::any value;
     DynamicPrintConfig* m_config = nullptr;
+    Slic3r::GUI::PresetBundle* m_preset_bundle = nullptr;
     ConfigOptionMode m_mode = comSimple;
     ConfigManipulation& m_config_manipulation;
     TabRuleContext(ConfigManipulation& cm) : m_config_manipulation(cm) {}
@@ -170,6 +180,8 @@ struct TabRuleContext {
         nested.value = v;
         nested.run_span();
     }
+    std::string m_last_sparse_infill_rotate_template_value;
+    void update_wiping_button_visibility() {}
     void run_span() {
 #include "tab_change_span.inc"
     }
@@ -193,7 +205,236 @@ static std::string json_escape(const std::string& input) {
     return out;
 }
 
+
+static void emit_case_output(
+    const DynamicPrintConfig& initial_cfg,
+    const DynamicPrintConfig& cfg,
+    const json& events,
+    const std::vector<CallRecord>& call_records,
+    const std::map<std::string, std::string>& app_before,
+    bool trailer_ok) {
+    json messages = json::array();
+    for (const auto& e : events) {
+        if (e.value("kind", "") == "dialog") {
+            json m = e;
+            m["changes"] = json::object();
+            messages.push_back(m);
+        } else if (e.value("kind", "") == "config") {
+            if (!messages.empty()) {
+                auto& m = messages.back();
+                for (auto it = e["changes"].begin(); it != e["changes"].end(); ++it)
+                    m["changes"][it.key()] = it.value();
+            }
+        }
+    }
+    json changed_app_config = json::object();
+    for (auto& kv : g_app_config.vals)
+        if (!app_before.count(kv.first) || app_before.at(kv.first) != kv.second)
+            changed_app_config[kv.first] = kv.second;
+    std::string calls_out;
+    calls_out.reserve(call_records.size() * 180 + 4);
+    calls_out += "[";
+    for (size_t i = 0; i < call_records.size(); ++i) {
+        const auto& c = call_records[i];
+        if (i) calls_out += ",";
+        calls_out += "{\"call\":\"";
+        calls_out += c.call;
+        calls_out += "\",\"index\":";
+        calls_out += std::to_string(c.index);
+        calls_out += ",\"key\":\"";
+        calls_out += json_escape(c.key);
+        calls_out += "\",";
+        if (c.call == "label") {
+            calls_out += "\"label\":\"";
+            calls_out += json_escape(c.label);
+            calls_out += "\"}";
+        } else {
+            calls_out += "\"enabled\":";
+            calls_out += c.enabled ? "true" : "false";
+            calls_out += ",\"reason\":\"";
+            calls_out += json_escape(c.reason);
+            calls_out += "\"}";
+        }
+    }
+    calls_out += "]";
+    json out = {
+        {"calls", nullptr},
+        {"events", events},
+        {"messages", messages},
+        {"changed", diff_map(initial_cfg, cfg)},
+        {"changed_app_config", changed_app_config},
+        {"trailer_ok", trailer_ok},
+    };
+    std::string serialized = out.dump();
+    const std::string placeholder = "\"calls\":null";
+    size_t pos = serialized.find(placeholder);
+    serialized.replace(pos, placeholder.size(), "\"calls\":" + calls_out);
+    serialized.push_back('\n');
+    std::cout << serialized;
+}
+
+static void assign_ctx_value(TabRuleContext& ctx, DynamicPrintConfig& cfg, const std::string& key, const json& v) {
+    if (key == "timelapse_type") {
+        ctx.value = (int)cfg.opt_enum<TimelapseType>(key);
+    } else if (const ConfigOption* opt = cfg.option(key)) {
+        if (dynamic_cast<const ConfigOptionBool*>(opt)) ctx.value = cfg.opt_bool(key);
+        else if (dynamic_cast<const ConfigOptionInt*>(opt)) ctx.value = cfg.opt_int(key);
+        else if (dynamic_cast<const ConfigOptionFloat*>(opt)) ctx.value = cfg.opt_float(key);
+        else if (dynamic_cast<const ConfigOptionString*>(opt)) ctx.value = cfg.opt_string(key);
+        else if (v.is_boolean()) ctx.value = v.get<bool>();
+        else if (v.is_number_integer()) ctx.value = v.get<int>();
+        else ctx.value = v.get<std::string>();
+    } else if (v.is_boolean()) ctx.value = v.get<bool>();
+    else if (v.is_number_integer()) ctx.value = v.get<int>();
+    else ctx.value = v.get<std::string>();
+}
+
+static void run_sequence_step(const json& in) {
+    int seq_id = in.at("sequence_id").get<int>();
+    auto it = g_sequences.find(seq_id);
+    bool fresh = it == g_sequences.end();
+    if (fresh) {
+        auto st = std::make_unique<SequenceState>();
+        st->cfg = defaults_dynamic();
+        apply_overrides(st->cfg, in.value("config", json::object()));
+        st->plate_cfg = defaults_dynamic();
+        apply_overrides(st->plate_cfg, in.value("plate_config", json::object()));
+        SequenceState* raw = st.get();
+        st->cm = std::make_unique<ConfigManipulation>(
+            [raw]() {
+                record_config_change();
+                if (raw->cm && !raw->cm->is_applying())
+                    raw->cm->update_print_fff_config(&raw->cfg, raw->is_global, raw->is_plate);
+            },
+            [](const std::string& k, bool en, int idx, const wxString& reason) {
+                call_records.push_back({k, "field", reason.s, {}, en, idx});
+            },
+            [](const std::string& k, bool en, int idx, const wxString& reason) {
+                call_records.push_back({k, "line", reason.s, {}, en, idx});
+            },
+            [](const std::string&, const boost::any&) {},
+            nullptr, nullptr,
+            [](const std::string& k, const wxString& label, int idx) {
+                call_records.push_back({k, "label", {}, label.s, false, idx});
+            });
+        it = g_sequences.emplace(seq_id, std::move(st)).first;
+    }
+    SequenceState& st = *it->second;
+    // Refresh the shared globals from the facts carried by the step.
+    DynamicPrintConfig printer = defaults_dynamic();
+    apply_overrides(printer, in.value("printer", json::object()));
+    g_bundle.printers.edited.config = printer;
+    g_bundle.printers.selected.config = printer;
+    for (auto* p : g_owned_filaments) delete p;
+    g_owned_filaments.clear();
+    g_filaments.clear();
+    g_bundle.filaments.presets.clear();
+    g_bundle.filament_presets.clear();
+    std::string call = in.value("call", "update_print_fff_config");
+    bool needs_filaments = call != "toggle_print_fff_options" || in.contains("filament_types");
+    if (needs_filaments) {
+        int fcount = in.value("filament_count", 0);
+        for (int i = 0; i < fcount; ++i) {
+            std::string name = "f" + std::to_string(i);
+            Preset* p = new Preset();
+            g_owned_filaments.push_back(p);
+            p->config = defaults_dynamic();
+            if (in.contains("filament_types") && i < (int)in["filament_types"].size()) {
+                auto* o = p->config.option<ConfigOptionStrings>("filament_type");
+                if (o) { o->values.clear(); o->values.push_back(in["filament_types"][i].get<std::string>()); }
+            }
+            if (in.contains("filament_soluble") && i < (int)in["filament_soluble"].size()) {
+                auto* o = p->config.option<ConfigOptionBools>("filament_soluble");
+                if (o) { o->values.clear(); o->values.push_back(in["filament_soluble"][i].get<bool>()); }
+            }
+            if (in.contains("filament_is_support") && i < (int)in["filament_is_support"].size()) {
+                auto* o = p->config.option<ConfigOptionBools>("filament_is_support");
+                if (o) { o->values.clear(); o->values.push_back(in["filament_is_support"][i].get<bool>()); }
+            }
+            g_filaments[name] = p;
+            g_bundle.filaments.presets.push_back(name);
+            g_bundle.filament_presets.push_back(name);
+        }
+    }
+    g_app.preset_bundle = &g_bundle;
+    g_app.app_config = &g_app_config;
+    g_app.plater_ptr = &g_plater;
+    g_app.printer_type = in.value("printer_type", std::string());
+    g_app.config_flag_support_wrapping = in.value("support_wrapping_detection", true);
+    g_app.mixed = in.value("mixed_filaments", std::vector<bool>{});
+    g_app.model_materials = in.value("model_materials", std::vector<std::string>{});
+    if (fresh) {
+        g_app_config.vals.clear();
+        if (in.contains("app_config") && in["app_config"].is_object())
+            for (auto it2 = in["app_config"].begin(); it2 != in["app_config"].end(); ++it2)
+                g_app_config.vals[it2.key()] = scalar_token(it2.value());
+    }
+    g_app.model_obj.objects.clear();
+    g_app.model_obj.stubs.clear();
+    if (in.value("has_variable_layer", false)) {
+        g_app.model_obj.stubs.resize(1);
+        g_app.model_obj.stubs[0].layer_height_profile.v = {0, 1, 2, 3, 4};
+        g_app.model_obj.objects.push_back(&g_app.model_obj.stubs[0]);
+    }
+    g_plater.cfg = &st.plate_cfg;
+    g_answers.clear();
+    g_checkboxes.clear();
+    if (in.contains("answers")) {
+        for (auto& a : in["answers"]) {
+            if (a.is_number()) { g_answers.push_back(a.get<int>()); continue; }
+            std::string s = a.get<std::string>();
+            g_answers.push_back(s == "yes" ? wxID_YES : (s == "no" ? wxID_NO : (s == "cancel" ? wxID_CANCEL : wxID_OK)));
+        }
+    }
+    if (in.contains("checkboxes"))
+        for (auto& c : in["checkboxes"]) g_checkboxes.push_back(c.get<bool>());
+    apply_overrides(st.cfg, in.value("config", json::object()));
+    if ((call == "tab_on_value_change" || call == "change") && in.contains("value"))
+        st.cfg.set_deserialize_strict(in.at("opt_key").get<std::string>(), scalar_token(in.at("value")));
+    st.is_global = in.value("page_kind", "global") == "global";
+    st.is_plate = in.value("page_kind", "global") == "plate";
+    st.cm->set_is_BBL_Printer(in.value("is_bbl", false));
+    g_dialogs.clear();
+    events = json::array();
+    call_records.clear();
+    g_app_config_before = g_app_config.vals;
+    g_current_cfg = &st.cfg;
+    snapshot_config(st.cfg);
+    DynamicPrintConfig initial_cfg = st.cfg;
+    bool trailer_ok = true;
+    if (call == "update_print_fff_config")
+        st.cm->update_print_fff_config(&st.cfg, st.is_global, st.is_plate);
+    else if (call == "check_layer_height") {
+        bool r = st.cm->check_layer_height(&st.cfg);
+        events.push_back({{"kind", "result"}, {"bool", r}});
+    } else if (call == "show_spiral_mode_settings_dialog") {
+        int answer = st.cm->show_spiral_mode_settings_dialog(in.value("is_object_config", false));
+        events.push_back({{"kind", "result"}, {"answer", answer_name(answer)}});
+    } else if (call == "tab_on_value_change" || call == "change") {
+        TabRuleContext ctx(*st.cm);
+        ctx.opt_key = in.at("opt_key").get<std::string>();
+        ctx.m_config = &st.cfg;
+        ctx.m_preset_bundle = &g_bundle;
+        ctx.m_last_sparse_infill_rotate_template_value = st.last_sparse_rotate;
+        std::string mode = in.value("mode", "simple");
+        ctx.m_mode = mode == "simple" ? comSimple : (mode == "advanced" ? comAdvanced : (mode == "expert" ? comExpert : comDevelop));
+        json v = in.contains("value") ? in["value"] : json("0");
+        assign_ctx_value(ctx, st.cfg, ctx.opt_key, v);
+        ctx.run_span();
+        st.last_sparse_rotate = ctx.m_last_sparse_infill_rotate_template_value;
+        if (call == "change") {
+            st.cm->update_print_fff_config(&st.cfg, st.is_global, st.is_plate);
+            st.cm->toggle_print_fff_options(&st.cfg, in.value("variant_index", 0), st.is_global);
+        }
+    } else {
+        trailer_ok = false;
+        events.push_back({{"kind", "error"}, {"message", "unknown call " + call}});
+    }
+    emit_case_output(initial_cfg, st.cfg, events, call_records, g_app_config_before, trailer_ok);
+}
+
 static json run_case(const json& in) {
+        if (in.contains("sequence_id")) { run_sequence_step(in); return json(); }
         std::string call = in.value("call", "toggle_print_fff_options");
         DynamicPrintConfig cfg = defaults_dynamic();
         apply_overrides(cfg, in.value("config", json::object()));
@@ -323,7 +564,7 @@ static json run_case(const json& in) {
         }
         if (in.contains("checkboxes"))
             for (auto& c : in["checkboxes"]) g_checkboxes.push_back(c.get<bool>());
-        bool tab_call = call == "tab_on_value_change";
+        bool tab_call = call == "tab_on_value_change" || call == "change";
         if (tab_call && in.contains("value"))
             cfg.set_deserialize_strict(in.at("opt_key").get<std::string>(), scalar_token(in.at("value")));
         g_dialogs.clear();
@@ -342,8 +583,16 @@ static json run_case(const json& in) {
                 [](const std::string&, const boost::any&) {});
             quiet.update_print_fff_config(&reset_cfg, true, false);
         }
+        std::string page = in.value("page_kind", "global");
+        bool is_global = page == "global";
+        bool is_plate = page == "plate";
+        ConfigManipulation* cm_ptr = nullptr;
         ConfigManipulation cm(
-            [&]() { record_config_change(); },
+            [&]() {
+                record_config_change();
+                if (cm_ptr && !cm_ptr->is_applying())
+                    cm_ptr->update_print_fff_config(&cfg, is_global, is_plate);
+            },
             [&](const std::string& k, bool en, int idx, const wxString& reason) {
                 call_records.push_back({k, "field", reason.s, {}, en, idx});
             },
@@ -355,10 +604,8 @@ static json run_case(const json& in) {
             [&](const std::string& k, const wxString& label, int idx) {
                 call_records.push_back({k, "label", {}, label.s, false, idx});
             });
+        cm_ptr = &cm;
         cm.set_is_BBL_Printer(in.value("is_bbl", false));
-        std::string page = in.value("page_kind", "global");
-        bool is_global = page == "global";
-        bool is_plate = page == "plate";
         int variant = in.value("variant_index", 0);
         bool trailer_ok = true;
         if (call == "toggle_print_fff_options")
@@ -372,17 +619,20 @@ static json run_case(const json& in) {
             bool is_object = in.value("is_object_config", false);
             int answer = cm.show_spiral_mode_settings_dialog(is_object);
             events.push_back({{"kind", "result"}, {"answer", answer_name(answer)}});
-        } else if (call == "tab_on_value_change") {
+        } else if (call == "tab_on_value_change" || call == "change") {
             TabRuleContext ctx(cm);
             ctx.opt_key = in.at("opt_key").get<std::string>();
             ctx.m_config = &cfg;
+            ctx.m_preset_bundle = &g_bundle;
             std::string mode = in.value("mode", "simple");
             ctx.m_mode = mode == "simple" ? comSimple : (mode == "advanced" ? comAdvanced : (mode == "expert" ? comExpert : comDevelop));
             json v = in.contains("value") ? in["value"] : json("0");
-            if (v.is_boolean()) ctx.value = v.get<bool>();
-            else if (v.is_number_integer()) ctx.value = v.get<int>();
-            else if (v.is_string()) ctx.value = v.get<std::string>();
+            assign_ctx_value(ctx, cfg, ctx.opt_key, v);
             ctx.run_span();
+            if (call == "change") {
+                cm.update_print_fff_config(&cfg, is_global, is_plate);
+                cm.toggle_print_fff_options(&cfg, variant, is_global);
+            }
         } else {
             trailer_ok = false;
             events.push_back({{"kind", "error"}, {"message", "unknown call " + call}});

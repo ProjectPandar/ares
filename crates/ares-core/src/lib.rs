@@ -42,8 +42,9 @@ mod stod;
 
 pub use cad::CadImportOptions;
 pub use config_rules::{
-    ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange, ConfigRuleFacts, ConfigRuleOutcome,
-    ConfigRulePage, PrinterRuleFacts, print_fff_rules,
+    ConfigChangeOutcome, ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange, ConfigRuleFacts,
+    ConfigRuleOutcome, ConfigRulePage, PrinterRuleFacts, RuleRun, ValueChangeState,
+    change_print_fff_config, open_print_fff_config, print_fff_rules,
 };
 pub use step::{StepImportOptions, load_step_model, load_step_project, step_triangle_count};
 

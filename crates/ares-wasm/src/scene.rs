@@ -51,6 +51,9 @@ struct SceneObject<'a> {
     /// `ModelObject::is_cut`: valid cut information is attached.
     #[serde(rename = "isCut")]
     is_cut: bool,
+    /// `ModelObject::layer_height_profile` has more than four values.
+    #[serde(rename = "hasVariableLayer")]
+    has_variable_layer: bool,
 }
 
 #[derive(Serialize)]
@@ -247,6 +250,7 @@ pub(super) fn pack_project_scene(
                 used_filaments: used_filaments(project, object),
                 painted: painted_channels(object),
                 is_cut: object.is_cut(),
+                has_variable_layer: object.has_variable_layer_height(),
             }
         })
         .collect();
@@ -347,6 +351,7 @@ pub(super) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
             used_filaments: vec![1],
             painted: PaintedChannels::default(),
             is_cut: false,
+            has_variable_layer: false,
         }],
         plates: Vec::new(),
         model_file: None,

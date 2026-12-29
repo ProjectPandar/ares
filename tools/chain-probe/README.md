@@ -561,3 +561,10 @@ changes, final changed keys, changed app config). The recipe has no `.patch`: it
 runs a standalone `g++` build phase inside `pkgs.orca-slicer.overrideAttrs` so it
 does not depend on the root CMake configure gate (whose base nixpkgs expat is 2.8.2
 while v2.5.5 requires 2.10.0).
+
+
+The `config-rules` probe also accepts a `sequence_id` on successive JSON lines: those
+lines reuse one `ConfigManipulation` object and evolving config, so the 3-6 step random
+edit sequences compare the support/mixed-sublayer latches, dialog order and final changes
+after every step. Dialog answers include `cancel`, and the `load_config` callback re-runs
+`update_print_fff_config` on `apply` unless the dialog guard is set, as `Tab::update` does.

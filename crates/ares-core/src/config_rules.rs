@@ -1,15 +1,18 @@
 //! UI-free ports of `OrcaSlicer/src/slic3r/GUI/ConfigManipulation.cpp` rules.
 
-mod facts;
+pub(crate) mod facts;
 mod print_toggle;
 mod value_change;
 
-pub use facts::{ConfigRuleFacts, ConfigRulePage, FilamentRuleFacts, PrinterRuleFacts};
+pub use facts::{
+    ConfigRuleFacts, ConfigRulePage, FilamentRuleFacts, PrinterRuleFacts, config_from_option_map,
+};
 pub use print_toggle::{ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange, ConfigRuleOutcome};
 pub use value_change::{
-    AppConfigWrite, DialogAnswer, DialogButtons, DialogChoice, DialogMessage, ValueChangeOutcome,
-    ValueChangeResult, check_layer_height, show_spiral_mode_settings_dialog, tab_value_change,
-    update_print_fff_config,
+    AppConfigWrite, ConfigChangeOutcome, DialogAnswer, DialogButtons, DialogChoice, DialogMessage,
+    RuleRun, ValueChangeOutcome, ValueChangeResult, ValueChangeState, change_print_fff_config,
+    check_layer_height, fields_print_fff_config, open_print_fff_config,
+    show_spiral_mode_settings_dialog, tab_value_change, update_print_fff_config,
 };
 
 use crate::DynamicPrintConfig;
