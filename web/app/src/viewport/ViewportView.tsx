@@ -21,6 +21,7 @@ import { PlaterToolbar } from "./PlaterToolbar";
 import { ViewCube } from "./ViewCube";
 import type { Viewport } from "./Viewport";
 import { useColorPainting } from "./useColorPainting";
+import { useSimplifyPreview } from "./useSimplifyPreview";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
 
@@ -209,9 +210,10 @@ export function ViewportView({
   useColorPainting(viewport, scene);
 
   // The Preview canvas draws the current plate only (GLCanvas3D::_render: `only_current` off the View3D canvas).
+  const previewScene = useSimplifyPreview(viewport, scene, editable);
   const drawn = useMemo(
-    () => (editable || !scene ? scene : currentPlateScene(scene, currentPlate)),
-    [editable, scene, currentPlate],
+    () => (editable || !previewScene ? previewScene : currentPlateScene(previewScene, currentPlate)),
+    [editable, previewScene, currentPlate],
   );
   useEffect(() => {
     const origins = scene?.plates.map(({ origin }): [number, number] => origin ?? [0, 0]);

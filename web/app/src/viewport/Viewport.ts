@@ -20,9 +20,7 @@ import type { ViewportColors } from "./viewportColors";
 import { ViewportToolpaths } from "./viewportToolpaths";
 
 export type { ViewportColors } from "./viewportColors";
-
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
-
 /** Three.js plater canvas: bed plus object instances, orbit camera, and picking. */
 export class Viewport {
   readonly #gl: SharedGl;
@@ -32,6 +30,8 @@ export class Viewport {
   readonly #controls: OrbitControls;
   readonly #resize: ResizeObserver;
   readonly #models = new THREE.Group();
+  readonly #wireframe = new THREE.Group();
+  readonly #wireframeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
   #bed = new THREE.Group();
   readonly #toolpaths: ViewportToolpaths;
   #bedShape: BedShape = {
@@ -73,7 +73,6 @@ export class Viewport {
   /** The camera's world-to-view rotation as last drawn. */
   #turn: readonly number[] | null = null;
   readonly #turnListeners = new Set<() => void>();
-
   constructor(
     readonly container: HTMLElement,
     colors: ViewportColors,
@@ -92,13 +91,12 @@ export class Viewport {
     this.#controls.addEventListener("change", () => this.#placeGizmo());
     this.#controls.addEventListener("start", () => this.onOrbit?.());
     this.#camera.position.set(0, -500, 500);
-
     const hemisphere = new THREE.HemisphereLight(0xffffff, 0x404048, 1.6);
     const key = new THREE.DirectionalLight(0xffffff, 1.6);
     key.position.set(-0.6, -1, 1.4);
     const fill = new THREE.DirectionalLight(0xffffff, 0.5);
     fill.position.set(1, 0.8, 0.6);
-    this.#scene.add(hemisphere, key, fill, this.#models, this.#bed);
+    this.#scene.add(hemisphere, key, fill, this.#models, this.#bed, this.#wireframe);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
     this.#flatten = new FlattenPlanes(this.#scene, this.#camera, () => this.render());
@@ -106,7 +104,6 @@ export class Viewport {
     this.#resize.observe(container);
     this.setColors(colors);
   }
-
   /** Its tab is shown: take the shared canvas and its events, fit it, and draw. */
   attach() {
     const canvas = this.#renderer.domElement;
@@ -140,20 +137,17 @@ export class Viewport {
     this.#size = [0, 0];
     this.#fitCanvas();
   }
-
   /** Its tab is hidden: the canvas's events leave it and it draws nothing. */
   detach() {
     this.#attached = false;
     this.#listeners!.abort();
     this.#controls.disconnect();
   }
-
   setColors(colors: ViewportColors) {
     this.#scene.background = new THREE.Color(colors.background);
     recolorPlates(this.#bed, this.#currentPlate, this.#plateMaterials, colors);
     this.render();
   }
-
   /** The bed shape at every plate origin; toolpaths and plate zoom follow the current plate. */
   setBed(shape: BedShape, origins: readonly (readonly [number, number])[] = [[0, 0]], current = 0) {
     this.#bedShape = shape;
@@ -167,11 +161,9 @@ export class Viewport {
     this.#toolpaths.place(this.#origin);
     this.render();
   }
-
   get #origin(): readonly [number, number] {
     return this.#plateOrigins[this.#currentPlate] ?? [0, 0];
   }
-
   setScene(scene: Scene | null, colours: readonly string[]) {
     this.#modelMaterials.setFilaments(colours);
     if (scene && scene.positions === this.#positions && updateInstances(this.#models, scene)) {
@@ -187,7 +179,6 @@ export class Viewport {
     this.#models.updateMatrixWorld(true);
     this.setSelected(this.#selection.object);
   }
-
   /** The open gizmo on the selected object's first instance, while instances can be edited. */
   #placeGizmo() {
     const group = this.#edit && this.#models.visible ? this.#selection.group() : undefined;
@@ -203,7 +194,6 @@ export class Viewport {
       ? { target: group.userData.ref as InstanceRef, group, point: gizmo?.point ?? hit!.point, gizmo }
       : null;
   }
-
   setFlattenPlanes(
     planes: readonly import("@ares-slicer/wasm").LayOnFacePlane[],
     instanceMatrix: readonly number[],
@@ -211,14 +201,12 @@ export class Viewport {
   ) {
     this.#flatten.set(planes, instanceMatrix, pick);
   }
-
   setEditHandlers(edit: EditHandlers | undefined, mode: GizmoMode | null) {
     this.#edit = edit;
     this.#gizmos.mode = mode;
     this.#selection.refresh(this.#gizmos, this.#edit);
     this.#placeGizmo();
   }
-
   setSelected(
     objectId: number | null,
     overlay: LayerHeightOverlay | null = this.#layerHeight.overlay ?? null,
@@ -270,6 +258,18 @@ export class Viewport {
   setModelsVisible(visible: boolean) {
     this.#models.visible = visible;
     this.#placeGizmo();
+    this.render();
+  }
+
+  /** The Simplify tool's Show wireframe overlay in world coordinates. */
+  setWireframe(positions: Float32Array | null) {
+    disposeGeometries(this.#wireframe);
+    this.#wireframe.clear();
+    if (positions?.length) {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      this.#wireframe.add(new THREE.LineSegments(geometry, this.#wireframeMaterial));
+    }
     this.render();
   }
 

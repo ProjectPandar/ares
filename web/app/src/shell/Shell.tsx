@@ -11,6 +11,7 @@ import { usePlacedScene } from "../viewport/usePlacedScene";
 import { AboutDialog } from "./AboutDialog";
 import { cmdDown, isShortcut } from "./keys";
 import { LoadWarning } from "./LoadWarning";
+import { SimplifyNotices } from "./SimplifyNotices";
 import { TowerNotices } from "./TowerNotices";
 import { MultipartDialog } from "./MultipartDialog";
 import { CloudSignInDialog, PrintHostSendDialog } from "./PrintHostDialogs";
@@ -133,6 +134,7 @@ export function Shell() {
         <div className="notifications">
           <LoadWarning />
           <TowerNotices />
+          <SimplifyNotices />
           <SliceWarnings />
           <SliceConflictNotice />
           <SliceCheckNotice />
