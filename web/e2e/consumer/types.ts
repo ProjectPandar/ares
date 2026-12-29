@@ -164,7 +164,7 @@ export const checks = [
       }
     >
   >(),
-  assert<Equal<Scene["format"], "3mf" | "stl" | "step">>(),
+  assert<Equal<Scene["format"], "3mf" | "stl" | "step" | "obj" | "amf" | "drc">>(),
   assert<Equal<Scene["positions"], Float32Array<ArrayBuffer>>>(),
   assert<Equal<Scene["indices"], Uint32Array<ArrayBuffer>>>(),
   assert<Equal<Scene["settings"], ProjectSettings | null>>(),
