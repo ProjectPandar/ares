@@ -40,6 +40,22 @@ object, part or range:
 - Height range: `TabPrintLayer` keys (`layer_height` + part keys) on the selected range; the
   parent object effective values are inherited.
 
+Model pages use the print tab's `ExtruderSwitch` / `useExtruderSwitch` (`Tab.cpp:8937-9363`).
+Edits store the key even when its value equals the inherited one (`Tab.cpp:4026` `bool set =
+true`): only the back-to-system arrow erases a key. Edited indicators (arrow, colour and
+`Overridden`) come from the keys the target holds (`m_all_keys`); for nullable vectors each
+non-`nil` slot is a held `key#i` (`variant_keys`, `Tab.cpp:3833-3848`). Editing one slot stores
+the target's own vector resized to the tab value, or a `nil` vector of that size, with only the
+edited slot set (`Tab.cpp:4056-4066`); reverting one slot sets it to `nil` and erases the key only
+when all slots are `nil` (`:4034-4048`). Part and range inheritance merges the object's nullable
+vector slot by slot over the global vector instead of replacing the whole key.
+
+`PlaterSession::plate_rule_values` copies the current plate's `plate_keys` (`Tab.cpp:148,
+3853-3856`: `curr_bed_type`, `skirt_start_angle`, the two sequence/choice pairs, `print_sequence`
+and `spiral_mode`) into the model tab's base values; `Scene` and `PlaterLayout` carry them as
+`plateRuleValues`. Object overrides apply above them, and the rules' `bedType` fact reads the
+effective `curr_bed_type`.
+
 `TabPrintModel::build` (`Tab.cpp:3795-3822`) prepends the Frequent page and removes options/groups
 not in the tab's key set. Web filters `processLayout.ts` with the core scopes and prepends the same
 Frequent rows (object: `layer_height`, `sparse_infill_density`, `wall_loops`, `enable_support`;
@@ -86,7 +102,14 @@ probe test records the exact key sets.
 
 - `web/e2e/modelSettingsPages.spec.ts`: object layer-height rule dialog/Adjust inside one undo
   step, saved object metadata and undo; part key filter, edit, undo, Reset Options and saved part
-  metadata; height-range layer-height rule, undo and saved `layer_config_ranges.xml`.
+  metadata; height-range layer-height rule, undo and saved `layer_config_ranges.xml`; equal
+  inherited edit stays stored/marked and reverts; nozzle vector slot stores `nil` elsewhere and
+  reverts slot/key; part inherits the object vector slot by slot; plate spiral reaches the object
+  page rules.
+- `crates/ares-core/tests/model_settings_pages.rs`: object/part/range setters keep equal values
+  and partial-`nil` vectors in saved XML; `plate_rule_values` returns the current plate's keys.
+- `runner/config_block_roundtrip/nullable_vectors/overlays.rs`: a saved H2D project with a
+  partial-`nil` object vector matches the v2.5.5 command line for both nozzles.
 - Existing object tests remain green: `objectSupport.spec.ts` (checkbox/Reset compatibility),
   `objectFrequentSettings.spec.ts` (Frequent fields, revert, undo, reset, save/slice) and the
   object warning-jump specs.
