@@ -213,13 +213,8 @@ fn simplify_gap_entity(
     arc_fitting: crate::ArcFittingMode,
     scratch: &mut Vec<(f64, f64)>,
 ) {
-    match entity {
-        GapFillEntity::Path(path) => simplify_path3(path, scale, tolerance, arc_fitting, scratch),
-        GapFillEntity::Loop(paths) => {
-            for path in paths {
-                simplify_path3(path, scale, tolerance, arc_fitting, scratch);
-            }
-        }
+    for path in entity.paths_mut() {
+        simplify_path3(path, scale, tolerance, arc_fitting, scratch);
     }
 }
 

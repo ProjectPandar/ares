@@ -82,7 +82,7 @@ fn fill_component(
         corner_smoothing::smooth(
             polyline,
             params.smooth_factor,
-            params.resolution / scale.factor(),
+            corner_smoothing::corner_smoothing_tolerance(params.resolution) / scale.factor(),
         );
     }
     let clip = expolygon_polygons(&expolygon);

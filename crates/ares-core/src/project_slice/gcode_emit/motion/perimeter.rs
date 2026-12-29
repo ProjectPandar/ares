@@ -1,6 +1,6 @@
 //! `GCode.cpp:8889-8933`, region-scoped perimeter passes and printed wipe support.
 
-mod multi_path;
+pub(super) mod multi_path;
 
 use super::{
     local_cursor, loop_paths, loop_paths::wipe_inward::WipeInwardSupport, state::EmitState,
