@@ -13,6 +13,8 @@ import { attachInstanceDrag, instanceDragHit, type EditHandlers } from "./instan
 import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTexture";
 import { applySelectionMaterials, buildInstances, type ModelMaterials, updateInstances } from "./models";
 import { useSupportBrush } from "../state/supportPainting";
+import { useSeamBrush } from "../state/seamPainting";
+import { useFuzzyBrush } from "../state/fuzzyPainting";
 import { PaintOverlay } from "./paintOverlay";
 import { PaintedVolumes } from "./paintedVolumes";
 import { attachPicking } from "./picking";
@@ -121,13 +123,21 @@ export class Viewport {
     this.#listeners = new AbortController();
     const { signal } = this.#listeners;
     const painting = () =>
-      this.#edit && (this.#gizmos.mode === "mmuSegmentation" || this.#gizmos.mode === "supportPainting")
+      this.#edit &&
+      (this.#gizmos.mode === "mmuSegmentation" ||
+        this.#gizmos.mode === "supportPainting" ||
+        this.#gizmos.mode === "seamPainting" ||
+        this.#gizmos.mode === "fuzzyPainting")
         ? this.#selection.group()
         : undefined;
     this.painted.attach(canvas, this.#camera, painting, signal, (event, start) => {
-      const brush = useSupportBrush.getState();
-      if (brush.verticalOnly) return { x: start.x, y: event.clientY };
-      if (brush.horizontalOnly) return { x: event.clientX, y: start.y };
+      if (this.painted.active === "support") {
+        const brush = useSupportBrush.getState();
+        if (brush.verticalOnly) return { x: start.x, y: event.clientY };
+        if (brush.horizontalOnly) return { x: event.clientX, y: start.y };
+      } else if (this.painted.active === "seam" && useSeamBrush.getState().verticalOnly) {
+        return { x: start.x, y: event.clientY };
+      }
       return { x: event.clientX, y: event.clientY };
     });
     this.brimEars.attach(canvas, signal);
@@ -135,17 +145,31 @@ export class Viewport {
       "wheel",
       (event) => {
         if (!event.ctrlKey || !painting()) return;
-        if (this.painted.active !== "support") return;
-        const brush = useSupportBrush.getState();
-        if (brush.tool === "circle" || brush.tool === "sphere") {
+        const step = event.deltaY < 0 ? 1 : -1;
+        if (this.painted.active === "support") {
+          const brush = useSupportBrush.getState();
+          if (brush.tool === "circle" || brush.tool === "sphere") {
+            event.preventDefault();
+            const radius = Math.min(8, Math.max(0.4, brush.radius + step * 0.2));
+            useSupportBrush.setState({ radius: Math.round(radius * 100) / 100 });
+          } else if (brush.tool === "fill") {
+            event.preventDefault();
+            useSupportBrush.setState({ smartFillAngle: Math.min(90, Math.max(0, brush.smartFillAngle + step)) });
+          }
+        } else if (this.painted.active === "seam") {
           event.preventDefault();
-          const step = event.deltaY < 0 ? 0.2 : -0.2;
-          const radius = Math.min(8, Math.max(0.4, brush.radius + step));
-          useSupportBrush.setState({ radius: Math.round(radius * 100) / 100 });
-        } else if (brush.tool === "fill") {
-          event.preventDefault();
-          const step = event.deltaY < 0 ? 1 : -1;
-          useSupportBrush.setState({ smartFillAngle: Math.min(90, Math.max(0, brush.smartFillAngle + step)) });
+          const radius = Math.min(8, Math.max(0.05, useSeamBrush.getState().radius + step * 0.2));
+          useSeamBrush.setState({ radius: Math.round(radius * 100) / 100 });
+        } else if (this.painted.active === "fuzzy") {
+          const brush = useFuzzyBrush.getState();
+          if (brush.tool === "circle" || brush.tool === "sphere") {
+            event.preventDefault();
+            const radius = Math.min(8, Math.max(0.4, brush.radius + step * 0.2));
+            useFuzzyBrush.setState({ radius: Math.round(radius * 100) / 100 });
+          } else if (brush.tool === "fill") {
+            event.preventDefault();
+            useFuzzyBrush.setState({ smartFillAngle: Math.min(90, Math.max(0, brush.smartFillAngle + step)) });
+          }
         }
       },
       { signal },
@@ -244,7 +268,15 @@ export class Viewport {
   setEditHandlers(edit: EditHandlers | undefined, mode: GizmoMode | null) {
     this.#edit = edit;
     this.#gizmos.mode = mode;
-    this.painted.setActive(mode === "supportPainting" ? "support" : "color");
+    this.painted.setActive(
+      mode === "supportPainting"
+        ? "support"
+        : mode === "seamPainting"
+          ? "seam"
+          : mode === "fuzzyPainting"
+            ? "fuzzy"
+            : "color",
+    );
     this.#selection.refresh(this.#gizmos, this.#edit);
     this.#placeGizmo();
   }

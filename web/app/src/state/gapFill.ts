@@ -11,7 +11,7 @@ export const useGapFill = create<{ gapArea: number }>(() => ({ gapArea: 0 }));
 export async function applyGapFill(object: number, channel: PaintChannel) {
   const { plater, currentPlate } = useApp.getState();
   if (!plater) return;
-  takeSnapshot("Gap fill");
+  takeSnapshot("Gap fill", true);
   try {
     const layout = await plater.gapFill(object, channel, useGapFill.getState().gapArea);
     if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);

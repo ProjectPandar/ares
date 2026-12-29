@@ -3,6 +3,7 @@ import { useEffect, useId } from "react";
 import { applyGapFill, useGapFill } from "../state/gapFill";
 import { eraseAllSupport, type SupportTool, useSupportBrush } from "../state/supportPainting";
 import { useApp } from "../state/store";
+import { leaveGizmo } from "../state/undoRedo";
 import { tabValues } from "../state/typedSettings";
 import "./supportPainting.css";
 
@@ -32,6 +33,7 @@ export function SupportPaintingPanel({ object, onClose }: { object: SceneObject;
       .plater?.beginPaintTool(object.id, "support")
       .catch(() => undefined);
     return () => {
+      void leaveGizmo("Paint-on supports editing");
       void useApp
         .getState()
         .plater?.closePaintTool(object.id, "support")
