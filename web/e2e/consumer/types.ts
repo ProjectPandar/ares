@@ -98,6 +98,11 @@ export const checks = [
         seed: number;
         render_thumbnails?: boolean;
         overrides?: Record<string, string | string[]>;
+        preset_edits?: {
+          kind: "filament" | "process" | "machine";
+          name: string;
+          overrides: Record<string, string | string[]>;
+        }[];
         placement?: "none" | "center";
       }
     >
