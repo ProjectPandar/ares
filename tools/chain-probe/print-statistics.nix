@@ -10,13 +10,7 @@ let
   source = builtins.getEnv "ORCA_PRINT_STATISTICS_SOURCE";
   nixpkgs = builtins.getEnv "ORCA_PRINT_STATISTICS_NIXPKGS";
   pkgs = import nixpkgs {};
-  expat = pkgs.expat.overrideAttrs (old: {
-    version = "2.10.0";
-    src = pkgs.fetchurl {
-      url = "https://github.com/libexpat/libexpat/releases/download/R_2_10_0/expat-2.10.0.tar.gz";
-      hash = "sha256-VGajQfnGku96lYpogTEb5Zf44c40WYTPeEFPVHk96kw=";
-    };
-  });
+  expat = import ./expat.nix { inherit pkgs; };
 in
 assert source != "";
 assert nixpkgs != "";
