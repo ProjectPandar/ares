@@ -33,13 +33,6 @@ async function editMenu(page: Page, name: string) {
   return menu.getByRole("menuitem", { name, exact: true });
 }
 
-async function plateMenu(page: Page, plate: number, name: string) {
-  await plateRow(page, plate).click({ button: "right" });
-  const menu = page.getByRole("menu", { name: "Plate menu", exact: true });
-  await expect(menu).toBeVisible();
-  return menu.getByRole("menuitem", { name, exact: true });
-}
-
 function prepareSaved(path: string) {
   const entries = unzipSync(readFileSync(path));
   const config = JSON.parse(strFromU8(entries["Metadata/project_settings.config"])) as Record<string, unknown>;
@@ -55,16 +48,19 @@ test("Select All, Select All Plates and Deselect All follow the Edit menu, plate
   await expect(objectRows(page)).toHaveCount(2);
   await expect(plateRow(page, 1)).toHaveAttribute("aria-selected", "true");
 
-  const editSelectAll = await editMenu(page, "Select All");
-  await expect(editSelectAll).toBeEnabled();
-  await expect(await editMenu(page, "Deselect All")).toBeDisabled();
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const edit = page.getByRole("menu", { name: "Edit", exact: true });
+  await expect(edit).toBeVisible();
+  await expect(edit.getByRole("menuitem", { name: "Select All", exact: true })).toBeEnabled();
+  await expect(edit.getByRole("menuitem", { name: "Deselect All", exact: true })).toBeDisabled();
   await page.keyboard.press("Escape");
 
-  const selectAll = await plateMenu(page, 1, "Select All");
-  await expect(selectAll).toBeEnabled();
-  await expect(await plateMenu(page, 1, "Select All Plates")).toBeEnabled();
-  await selectAll.click();
+  await plateRow(page, 1).click({ button: "right" });
+  const plate = page.getByRole("menu", { name: "Plate menu", exact: true });
+  await expect(plate).toBeVisible();
+  await expect(plate.getByRole("menuitem", { name: "Select All", exact: true })).toBeEnabled();
+  await expect(plate.getByRole("menuitem", { name: "Select All Plates", exact: true })).toBeEnabled();
+  await plate.getByRole("menuitem", { name: "Select All", exact: true }).click();
   await expect(objectRows(page).nth(0)).toHaveAttribute("aria-selected", "true");
   await expect(objectRows(page).nth(1)).toHaveAttribute("aria-selected", "false");
 
