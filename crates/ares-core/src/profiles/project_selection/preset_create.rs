@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 
 mod choices;
 mod clone;
+mod edit;
+mod printer;
 pub use choices::{
     FilamentBaseChoice, FilamentCreateChoices, PrinterFilamentChoice, PrinterPresetRow,
     filament_create_choices,
@@ -19,6 +21,11 @@ pub use choices::{
 pub use clone::{
     CloneFilamentPresetsRequest, ClonePresetsResult, FilamentCloneSource, GeneratedPreset,
     clone_presets_for_filament,
+};
+pub use edit::{FilamentEditGroup, FilamentEditInfo, filament_edit_groups};
+pub use printer::{
+    CreatePrinterPresetsRequest, PrinterCreateInput, PrinterCreatePlan, create_printer_presets,
+    generate_process_presets_data, printer_create_plan,
 };
 
 const SPECIAL_KEYS: [char; 6] = ['\n', '\t', '\r', '\x0b', '@', ';'];
