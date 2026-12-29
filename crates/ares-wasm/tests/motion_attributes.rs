@@ -109,3 +109,57 @@ fn motion_view_types_expose_processor_values_and_ranges() {
     assert_eq!(range(&mut vertices, "Acceleration", 0), [1000.0, 1500.0]);
     assert_eq!(range(&mut vertices, "Jerk", 0), [8.0, 10.5]);
 }
+
+#[test]
+fn preview_layer_colors_keep_filament_colors_when_pause_is_part_of_toolchange() {
+    let color = |has_toolchange: bool| {
+        let vertex = |move_type, x| MoveVertex {
+            move_type,
+            extrusion_role: ares_core::ExtrusionRole::Perimeter,
+            position: [x, 0.0, 0.2],
+            width: 0.4,
+            height: 0.2,
+            mm3_per_mm: 0.05,
+            ..MoveVertex::default()
+        };
+        let mut moves = vec![MoveVertex::default(), vertex(EMoveType::Extrude, 1.0)];
+        if has_toolchange {
+            moves.push(vertex(EMoveType::ToolChange, 1.5));
+        }
+        moves.extend([
+            vertex(EMoveType::PausePrint, 1.6),
+            vertex(EMoveType::Extrude, 2.0),
+        ]);
+        let mut output = SliceOutput::from_processed(ProcessedGCode {
+            warnings: Vec::new(),
+            validation_warnings: Vec::new(),
+            gcode: Vec::new(),
+            result: GCodeProcessorResult {
+                moves: moves.into(),
+                extruder_colors: vec!["#FF0000".into()],
+                ..Default::default()
+            },
+            print_statistics: Default::default(),
+            archive: None,
+        });
+        let mut vertices = output.take_vertices();
+        vertices
+            .prepare_vertex_colors("ColorPrint", ALL_ROLES, u16::MAX)
+            .unwrap();
+        vertices
+            .vertex_colors_rgba_range(0, vertices.count() as u32)
+            .unwrap()
+    };
+    let red = [255, 48, 48, 255];
+    let has_red = |bytes: &[u8]| bytes.as_chunks::<4>().0.contains(&red);
+    let with_toolchange = color(true);
+    let without_toolchange = color(false);
+    assert!(
+        has_red(&with_toolchange),
+        "pause after toolchange stays colored: {with_toolchange:?}"
+    );
+    assert!(
+        !has_red(&without_toolchange),
+        "pause without toolchange grays the layer: {without_toolchange:?}"
+    );
+}
