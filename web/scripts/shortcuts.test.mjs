@@ -115,6 +115,16 @@ test("fromKeyboardEvent reads event.key, falls back to event.code and folds the 
   assert.equal(formatChord(chordFromEvent(event({ key: "Tab", code: "Tab", ctrlKey: true }), true)), "RawCtrl+Tab");
   assert.equal(formatChord(chordFromEvent(event({ key: "Tab", code: "Tab", ctrlKey: true }), false)), "Ctrl+Tab");
   assert.equal(formatChord(chordFromEvent(event({ key: "1", code: "Digit1", altKey: true }), false)), "Alt+1");
+  assert.equal(formatChord(chordFromEvent(event({ key: "ArrowLeft", code: "Numpad4" }), false)), "Left");
+  assert.equal(formatChord(chordFromEvent(event({ key: "ArrowRight", code: "Numpad6" }), false)), "Right");
+  assert.equal(formatChord(chordFromEvent(event({ key: "ArrowUp", code: "Numpad8" }), false)), "Up");
+  assert.equal(formatChord(chordFromEvent(event({ key: "ArrowDown", code: "Numpad2" }), false)), "Down");
+  assert.equal(formatChord(chordFromEvent(event({ key: "Insert", code: "Numpad0" }), false)), "Ins");
+  assert.equal(formatChord(chordFromEvent(event({ key: "Delete", code: "NumpadDecimal" }), false)), "Del");
+  assert.equal(formatChord(chordFromEvent(event({ key: "PageUp", code: "Numpad9" }), false)), "PgUp");
+  assert.equal(formatChord(chordFromEvent(event({ key: "PageDown", code: "Numpad3" }), false)), "PgDn");
+  assert.equal(formatChord(chordFromEvent(event({ key: "Escape", code: "NumpadDecimal" }), false)), "Esc");
+  assert.equal(formatChord(chordFromEvent(event({ key: "ф", code: "Digit2" }), false)), "2");
 });
 
 test("registry defaults, lookup, step matching, conflicts and owners", () => {

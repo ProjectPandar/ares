@@ -1,3 +1,5 @@
+import { mkdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 
@@ -18,6 +20,10 @@ test("editor pages, conflict question, reset and unbound overrides", async ({ pa
   for (const tab of ["Global", "Prepare", "Painting", "Objects list", "Preview"])
     await expect(dialog.getByRole("tab", { name: tab, exact: true })).toBeVisible();
   await expect(dialog.getByRole("tab", { name: "Prepare", exact: true })).toHaveAttribute("aria-selected", "true");
+  mkdirSync(fileURLToPath(new URL("../../target/web-e2e/shortcuts/", import.meta.url)), { recursive: true });
+  await page.screenshot({
+    path: fileURLToPath(new URL("../../target/web-e2e/shortcuts/editor-page.png", import.meta.url)),
+  });
   await expect(row(page, "Arrange").locator("kbd")).toHaveText("A");
   await expect(row(page, "Arrange").getByRole("button", { name: "Reset Arrange all objects" })).toHaveCount(0);
 
