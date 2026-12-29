@@ -1,7 +1,5 @@
-use ares_core::{
-    ObjectTableColumn, ObjectTablePasteInput, ObjectTableRequest, ObjectTableRowRef,
-    ObjectTableSort,
-};
+use ares_core::{ObjectTableColumn, ObjectTablePasteInput, ObjectTableRowRef, ObjectTableSort};
+use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
 use super::PlaterSession;
@@ -47,22 +45,10 @@ impl PlaterSession {
     /// The paste plan (warning or typed cells) as JSON.
     #[wasm_bindgen(js_name = objectTablePastePlan)]
     pub fn object_table_paste_plan(&self, request_json: &str) -> Result<String, JsValue> {
-        let request: ObjectTableRequest =
-            serde_json::from_str(request_json).map_err(super::js_error)?;
-        let ObjectTableRequest::Paste {
-            rows,
-            column,
-            text,
-            source_rows,
-            source_cols,
-            source_column,
-        } = request
-        else {
-            return Err(super::js_error("expected a paste request"));
-        };
-        let column = ObjectTableColumn::from_key(&column)
+        let request: PasteRequest = serde_json::from_str(request_json).map_err(super::js_error)?;
+        let column = ObjectTableColumn::from_key(&request.column)
             .ok_or_else(|| super::js_error("unknown column"))?;
-        let source_column = match source_column.as_deref() {
+        let source_column = match request.source_column.as_deref() {
             Some(key) => Some(
                 ObjectTableColumn::from_key(key)
                     .ok_or_else(|| super::js_error("unknown column"))?,
@@ -72,14 +58,28 @@ impl PlaterSession {
         let plan = self
             .session
             .object_table_paste_plan(&ObjectTablePasteInput {
-                rows: &rows,
+                rows: &request.rows,
                 column,
-                text: &text,
-                source_rows,
-                source_cols,
+                text: &request.text,
+                source_rows: request.source_rows,
+                source_cols: request.source_cols,
                 source_column,
             })
             .map_err(super::js_error)?;
         serde_json::to_string(&plan).map_err(super::js_error)
     }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PasteRequest {
+    rows: Vec<ObjectTableRowRef>,
+    column: String,
+    text: String,
+    #[serde(default, rename = "sourceRows")]
+    source_rows: usize,
+    #[serde(default, rename = "sourceCols")]
+    source_cols: usize,
+    #[serde(default, rename = "sourceColumn")]
+    source_column: Option<String>,
 }

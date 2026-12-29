@@ -122,7 +122,6 @@ pub(super) fn token_number(value: &serde_json::Value) -> Option<f64> {
 pub(super) fn format_token(
     column: ObjectTableColumn,
     token: &str,
-    filament_choices: &[String],
 ) -> Result<(String, ObjectTableValue), SliceError> {
     let key = column.config_key().unwrap_or(column.key());
     let decoded = decode_token(key, token)?;
@@ -147,14 +146,6 @@ pub(super) fn format_token(
             let text = decoded.as_str().unwrap_or_default().to_owned();
             Ok((text.clone(), ObjectTableValue::String(text)))
         }
-        ObjectTableColumnType::Enum if column == ObjectTableColumn::Filament => {
-            let slot = decoded.as_i64().unwrap_or(1) as i32;
-            let display_slot = if slot > 0 { slot } else { 1 };
-            Ok((
-                filament_text(display_slot, filament_choices),
-                ObjectTableValue::Int(i64::from(display_slot)),
-            ))
-        }
         ObjectTableColumnType::Enum => {
             let token = decoded.as_str().unwrap_or_default();
             let text = ObjectTableColumn::brim_values()
@@ -168,7 +159,7 @@ pub(super) fn format_token(
     }
 }
 
-pub(super) fn typed_number(_column: ObjectTableColumn, value: &serde_json::Value) -> Option<f64> {
+pub(super) fn typed_number(value: &serde_json::Value) -> Option<f64> {
     let number = match value {
         serde_json::Value::Number(number) => number.as_f64()?,
         serde_json::Value::String(text) => text.trim().parse::<f64>().ok()?,
@@ -177,7 +168,7 @@ pub(super) fn typed_number(_column: ObjectTableColumn, value: &serde_json::Value
     number.is_finite().then_some(number)
 }
 
-pub(super) fn typed_int(_column: ObjectTableColumn, value: &serde_json::Value) -> Option<i64> {
+pub(super) fn typed_int(value: &serde_json::Value) -> Option<i64> {
     let number = match value {
         serde_json::Value::Number(number) => number.as_i64()?,
         serde_json::Value::String(text) => text.trim().parse::<i64>().ok()?,
@@ -191,21 +182,6 @@ pub(super) fn within_bounds(key: &str, value: f64) -> bool {
         return true;
     };
     metadata.min.is_none_or(|min| value >= min) && metadata.max.is_none_or(|max| value <= max)
-}
-
-pub(super) fn token_for_number(
-    column: ObjectTableColumn,
-    value: f64,
-) -> Result<String, SliceError> {
-    let key = column.config_key().unwrap_or(column.key());
-    match column.value_type() {
-        ObjectTableColumnType::Int => encode_typed(key, &serde_json::json!(value as i64)),
-        // `outer_wall_speed` is `ConfigOptionFloatsNullable`; only slot 0 is edited.
-        ObjectTableColumnType::Float if key == "outer_wall_speed" => {
-            encode_typed(key, &serde_json::json!([value]))
-        }
-        _ => encode_typed(key, &serde_json::json!(value)),
-    }
 }
 
 /// Typed equality of two serialized tokens (`ConfigOption::operator==`).

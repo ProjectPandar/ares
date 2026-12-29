@@ -146,22 +146,8 @@ fn compare_plate(a: &Group, b: &Group, descending: bool) -> Ordering {
             group.plate_text.parse::<i32>().unwrap_or(0)
         }
     };
-    let (pa, pb) = (plate(a), plate(b));
-    if !descending {
-        if pa < pb {
-            Ordering::Less
-        } else if a.plate_text == b.plate_text {
-            a.name.cmp(&b.name)
-        } else {
-            Ordering::Equal
-        }
-    } else if pb < pa {
-        Ordering::Less
-    } else if pa == pb {
-        b.name.cmp(&a.name)
-    } else {
-        Ordering::Equal
-    }
+    let order = plate(a).cmp(&plate(b)).then_with(|| a.name.cmp(&b.name));
+    if descending { order.reverse() } else { order }
 }
 
 pub(crate) use side_panel::side_panel;

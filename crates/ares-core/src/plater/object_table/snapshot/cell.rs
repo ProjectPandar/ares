@@ -4,7 +4,7 @@ use crate::options::object_table::ObjectTableColumn;
 use crate::{Project, ProjectObject, ProjectVolume, ProjectVolumeType, SliceError};
 
 use super::super::values::{
-    ObjectTableRowType, ObjectTableValue, decode_token, filament_text, format_token,
+    ObjectTableRowType, ObjectTableValue, decode_token, filament_text, format_token, same_value,
 };
 use super::super::{ObjectTableCell, ObjectTableRow};
 
@@ -250,8 +250,8 @@ fn config_values(
         object_token
     };
     let effective_token = target_token.clone().unwrap_or_else(|| origin_token.clone());
-    let (text, value) = format_token(input.column, &effective_token, input.choices)?;
-    let (_, original) = format_token(input.column, &origin_token, input.choices)?;
-    let modified = effective_token != origin_token;
+    let (text, value) = format_token(input.column, &effective_token)?;
+    let (_, original) = format_token(input.column, &origin_token)?;
+    let modified = !same_value(key, &effective_token, &origin_token);
     Ok((text, Some(value), Some(original), modified))
 }

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use crate::options::object_table::categories::{all_visible_options, visible_options};
 use crate::{PlaterSession, SliceError};
 
-use super::super::values::{ObjectTableRowRef, global_tokens};
+use super::super::values::{ObjectTableRowRef, global_tokens, same_value};
 use super::super::{ObjectTableSideCategory, ObjectTableSideOption, ObjectTableSidePanel};
 
 pub(crate) fn side_panel(
@@ -49,7 +49,7 @@ pub(crate) fn side_panel(
     let modified = |key: &str| -> bool {
         overrides
             .get(key)
-            .is_some_and(|token| *token != origin_token(key))
+            .is_some_and(|token| !same_value(key, token, &origin_token(key)))
     };
     let fixed = visible_options(category, is_part);
     let mut categories = Vec::new();

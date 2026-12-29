@@ -14,6 +14,7 @@ export interface ObjectTableColumnDef {
   editable: boolean;
   fromConfig: boolean;
   category: string;
+  decimals?: number | null;
   targetKey?: string;
 }
 

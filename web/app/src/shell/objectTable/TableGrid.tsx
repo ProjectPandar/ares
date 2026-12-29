@@ -19,8 +19,14 @@ export function selectionBlock(selection: TableSelection) {
   return { top, bottom, left, right, rows: bottom - top + 1, cols: right - left + 1 };
 }
 
+export function cellText(cell: ObjectTableCell, column: ObjectTableColumnDef): string {
+  if (column.decimals != null && typeof cell.value === "number") return cell.value.toFixed(column.decimals);
+  return cell.text;
+}
+
 export function copyText(cell: ObjectTableCell, column: ObjectTableColumnDef): string {
   if (column.key === "printable" || column.key === "enable_support") return cell.value === true ? "1" : "0";
+  if (column.decimals != null && typeof cell.value === "number") return cell.value.toFixed(2);
   return cell.text;
 }
 
@@ -61,6 +67,7 @@ function EditableInput({
       className="object-table-input"
       aria-label={label}
       value={draft}
+      data-stored={value}
       disabled={disabled}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={() => void commit()}
@@ -109,6 +116,8 @@ export function TableGrid({
       tabIndex={0}
       onKeyDown={(event) => {
         if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+        const target = event.target;
+        if (target instanceof HTMLInputElement && target.value !== target.dataset.stored) return;
         const key = event.key.toLowerCase();
         if (key === "c") {
           event.preventDefault();
@@ -236,14 +245,14 @@ export function TableGrid({
                         </select>
                       ) : cell.editable ? (
                         <EditableInput
-                          key={`${rowIndex}:${colIndex}:${cell.text}`}
-                          value={cell.text}
+                          key={`${rowIndex}:${colIndex}:${cellText(cell, column)}`}
+                          value={cellText(cell, column)}
                           label={label}
                           disabled={busy}
                           onCommit={(text) => onCommit(rowIndex, colIndex, text)}
                         />
                       ) : (
-                        <span className="object-table-readonly">{cell.text}</span>
+                        <span className="object-table-readonly">{cellText(cell, column)}</span>
                       )}
                     </td>
                   );

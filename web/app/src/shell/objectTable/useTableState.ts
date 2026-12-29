@@ -145,7 +145,7 @@ export function useTableState() {
         setSide(context.side);
         const runner = runnerRef.current;
         if (!runner) return;
-        const sourceKey = `${row.objectId}:${row.volumeId ?? "object"}:${column.category}:${context.side.overrides}`;
+        const sourceKey = `${row.objectId}:${row.volumeId ?? "object"}:${column.category}:${JSON.stringify(context.side.overrides)}`;
         runner.setLatest({
           sourceKey,
           kind: context.kind,
@@ -213,7 +213,6 @@ export function useTableState() {
     setSelection,
     side,
     fields,
-    setFields,
     dialog,
     ruleError,
     error,

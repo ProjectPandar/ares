@@ -139,34 +139,41 @@ export function ObjectTableDialog() {
     const row = snap?.rows[rowIndex];
     const column = snap?.columns[colIndex];
     const cell = row?.cells[colIndex];
-    if (!row || !column || !cell || busy) return false;
+    if (!row || !column || !cell || !plater || busy) return false;
     const target = { object: row.object, volume: row.volume };
-    if (column.key === "printable") {
-      return directEdit({ op: "cell", ...target, column: "printable", value: value === true }, "printable");
+    const text =
+      column.key === "printable"
+        ? value === true
+          ? "1"
+          : "0"
+        : column.key === "extruder"
+          ? String(Number(value))
+          : String(value);
+    let plan;
+    try {
+      plan = await plater.objectTablePastePlan({
+        op: "paste",
+        rows: [target],
+        column: column.key,
+        text,
+        sourceRows: 1,
+        sourceCols: 1,
+        sourceColumn: column.key,
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+      return false;
     }
-    if (column.key === "name") {
-      return directEdit({ op: "cell", ...target, column: "name", value: String(value) }, "name", true);
-    }
-    if (column.key === "extruder") {
-      return directEdit({ op: "cell", ...target, column: "extruder", value: Number(value) }, "extruder");
+    const parsed = plan.cells[0]?.value as OptionValue | undefined;
+    if (!plan.cells.length || parsed === undefined) return false;
+    if (column.key === "printable" || column.key === "name" || column.key === "extruder") {
+      return directEdit(
+        { op: "cell", ...target, column: column.key, value: parsed },
+        column.key,
+        column.key === "name",
+      );
     }
     const key = column.targetKey ?? column.key;
-    let parsed: OptionValue;
-    if (column.kind === "bool") parsed = value === true;
-    else if (column.kind === "int") {
-      const number = Number(String(value).trim());
-      if (!Number.isInteger(number)) return false;
-      parsed = number;
-    } else if (column.kind === "float" || column.kind === "percent") {
-      const text = String(value).trim();
-      const number = Number(text);
-      if (text === "" || !Number.isFinite(number)) return false;
-      const def = defs.get(key);
-      if (def?.min != null && number < def.min) return false;
-      if (def?.max != null && number > def.max) return false;
-      if (key === "sparse_infill_density" && (number < 0 || number > 100)) return false;
-      parsed = number;
-    } else parsed = String(value);
     return ruleEdit(target, column.category, key, parsed, cell.original);
   };
 

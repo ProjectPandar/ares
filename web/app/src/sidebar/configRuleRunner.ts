@@ -284,6 +284,8 @@ export class RuleRunner {
         const resolvedOriginal = original ?? values[key];
         const merged = { ...values, ...this.#currentDraft(writer) };
         if (value === undefined || JSON.stringify(value) === JSON.stringify(resolvedOriginal)) delete merged[key];
+        else if (Array.isArray(values[key]) && !Array.isArray(value))
+          merged[key] = (values[key] as unknown[]).map((item, index) => (index === 0 ? value : item)) as OptionValue;
         else merged[key] = value;
         const outcome = await this.#evaluate(token, {
           call: this.#latest.kind === "filament" ? "filament_change" : "change",

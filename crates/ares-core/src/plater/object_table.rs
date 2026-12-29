@@ -3,6 +3,7 @@
 //! (`ObjectTablePanel::load_data`); every committed edit is one undo step in the web layer.
 
 mod edit;
+mod input;
 mod paste;
 mod snapshot;
 mod values;
@@ -20,11 +21,6 @@ pub use values::{
     ObjectTableRowRef, ObjectTableRowType, ObjectTableSort, ObjectTableSortColumn, ObjectTableValue,
 };
 
-/// `Plater::PopupObjectTable` (`Plater.cpp:24234-24242`).
-pub const TABLE_TITLE: &str = "Object/Part Settings";
-pub const REFUSAL_TITLE: &str = "Not available";
-pub const MULTI_EXTRUDER_REFUSAL: &str =
-    "Currently, the object configuration form cannot be used with a multiple-extruder printer.";
 /// `ObjectGrid::paste_data` (`GUI_ObjectTable.cpp:1133-1135`, `:1161`).
 pub const PASTE_SAME_COLUMN_WARNING: &str =
     "One cell can only be copied to one or more cells in the same column.";
@@ -41,6 +37,7 @@ pub struct ObjectTableColumnDef {
     pub editable: bool,
     pub from_config: bool,
     pub category: &'static str,
+    pub decimals: Option<u8>,
     pub target_key: Option<&'static str>,
 }
 
@@ -55,6 +52,7 @@ impl ObjectTableColumnDef {
             editable: column.editable(),
             from_config: column.from_config(),
             category: column.category(),
+            decimals: column.decimals(),
             target_key: column.config_key(),
         }
     }
@@ -136,23 +134,6 @@ pub enum ObjectTableRequest {
         category: String,
         edits: Vec<ObjectTableOptionEdit>,
     },
-    Reset {
-        object: usize,
-        #[serde(default)]
-        volume: Option<usize>,
-        column: String,
-    },
-    Paste {
-        rows: Vec<ObjectTableRowRef>,
-        column: String,
-        text: String,
-        #[serde(default, rename = "sourceRows")]
-        source_rows: usize,
-        #[serde(default, rename = "sourceCols")]
-        source_cols: usize,
-        #[serde(default, rename = "sourceColumn")]
-        source_column: Option<String>,
-    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -211,29 +192,12 @@ impl PlaterSession {
         edit::apply_edits(self, row, category, edits)
     }
 
-    /// A reset-icon click: restores the origin value (erases the override) and reloads the category.
-    pub fn object_table_reset(
-        &mut self,
-        row: ObjectTableRowRef,
-        column: ObjectTableColumn,
-    ) -> Result<bool, SliceError> {
-        edit::reset_cell(self, row, column)
-    }
-
     /// The paste cells/warning before applying, used by the web rule pass.
     pub fn object_table_paste_plan(
         &self,
         input: &ObjectTablePasteInput<'_>,
     ) -> Result<ObjectTablePastePlan, SliceError> {
         paste::plan(self, input)
-    }
-
-    /// `ObjectGrid::paste_data`: one cell into one or more rows of the same column.
-    pub fn object_table_paste(
-        &mut self,
-        input: &ObjectTablePasteInput<'_>,
-    ) -> Result<ObjectTableOutcome, SliceError> {
-        paste::paste(self, input)
     }
 
     /// Parses and applies one wasm table request; returns changed count and warnings.
@@ -269,36 +233,6 @@ impl PlaterSession {
                     warning: None,
                 })
             }
-            ObjectTableRequest::Reset {
-                object,
-                volume,
-                column,
-            } => {
-                let column = parse_column(&column)?;
-                let row = ObjectTableRowRef { object, volume };
-                Ok(ObjectTableOutcome::changed(
-                    self.object_table_reset(row, column)?,
-                ))
-            }
-            ObjectTableRequest::Paste {
-                rows,
-                column,
-                text,
-                source_rows,
-                source_cols,
-                source_column,
-            } => {
-                let column = parse_column(&column)?;
-                let source_column = source_column.as_deref().map(parse_column).transpose()?;
-                self.object_table_paste(&ObjectTablePasteInput {
-                    rows: &rows,
-                    column,
-                    text: &text,
-                    source_rows,
-                    source_cols,
-                    source_column,
-                })
-            }
         }
     }
 }
@@ -306,9 +240,4 @@ impl PlaterSession {
 fn parse_column(key: &str) -> Result<ObjectTableColumn, SliceError> {
     ObjectTableColumn::from_key(key)
         .ok_or_else(|| SliceError::InvalidInput(format!("unknown object table column {key}")))
-}
-
-/// Builds the refusal outcome used by both dialog entries (`Plater::PopupObjectTable`).
-pub fn object_table_refusal(extruder_count: usize) -> Option<(&'static str, &'static str)> {
-    (extruder_count > 1).then_some((REFUSAL_TITLE, MULTI_EXTRUDER_REFUSAL))
 }
