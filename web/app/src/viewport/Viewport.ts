@@ -3,7 +3,8 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { buildPlates, type PlateMaterials, recolorPlates } from "./bed";
 import type { BedShape } from "./bedShape";
-import { rotateOnSphere, selectView, type ViewPreset, zoomToBox, type ZoomTarget } from "./camera";
+import { rotateOnSphere, selectView, type ViewPreset, zoomToBox, type ZoomTarget, cameraTurn } from "./camera";
+import { CutPlaneOverlay } from "./cutPlane";
 import { disposeGeometries } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
@@ -65,6 +66,7 @@ export class Viewport {
   /** Where one instance can be edited. */
   #edit?: EditHandlers;
   readonly #gizmos: Gizmos;
+  readonly cutPlane: CutPlaneOverlay;
   readonly painted = new PaintedVolumes(() => this.setSelected(this.#selection.object));
   /** Mesh data of the drawn scene. */
   #positions: Float32Array | null = null;
@@ -101,6 +103,7 @@ export class Viewport {
     this.#scene.add(hemisphere, key, fill, this.#models, this.#bed);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
+    this.cutPlane = new CutPlaneOverlay(this.#scene, container, () => this.render());
     this.#flatten = new FlattenPlanes(this.#scene, this.#camera, () => this.render());
     this.#resize = new ResizeObserver(() => this.#fitCanvas());
     this.#resize.observe(container);
@@ -295,13 +298,7 @@ export class Viewport {
   };
 
   get turn(): readonly number[] {
-    return (this.#turn ??= this.#cameraTurn());
-  }
-
-  #cameraTurn() {
-    this.#camera.updateMatrixWorld();
-    const e = this.#camera.matrixWorldInverse.elements;
-    return [e[0], e[1], e[2], e[4], e[5], e[6], e[8], e[9], e[10]];
+    return (this.#turn ??= cameraTurn(this.#camera));
   }
 
   /** Camera::update_zoom: each step scales the zoom by 1 / (1 - 0.1 * delta), delta clamped to ±4. */
@@ -362,7 +359,7 @@ export class Viewport {
     this.#dirty = false;
     this.#renderer.render(this.#scene, this.#camera);
     delete this.container.dataset.drawing;
-    const turn = this.#cameraTurn();
+    const turn = cameraTurn(this.#camera);
     if (turn.some((value, index) => value !== this.#turn?.[index])) {
       this.#turn = turn;
       for (const listener of this.#turnListeners) listener();
@@ -378,6 +375,7 @@ export class Viewport {
     disposeGeometries(this.#bed);
     this.#flatten.dispose();
     this.#gizmos.dispose();
+    this.cutPlane.dispose();
     this.#layerHeight.dispose();
     this.#toolpaths.dispose();
   }

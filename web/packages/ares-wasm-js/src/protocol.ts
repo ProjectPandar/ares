@@ -1,6 +1,7 @@
 import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { ClipboardEdit } from "./clipboardProtocol.js";
 import type { CutEdit } from "./cutProtocol.js";
+import type { CutPlaneRequest } from "./cutPlaneProtocol.js";
 import type { DropEdit } from "./dropProtocol.js";
 import type { PlateTicks } from "./layerTicks.js";
 import type { PaintPress } from "./platerPaint.js";
@@ -28,6 +29,7 @@ type Vec3 = [number, number, number];
 
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
+export type { CutPlaneRequest, CutPlaneResponse, CutPlaneState } from "./cutPlaneProtocol.js";
 export type { PlaterAlignEdit } from "./alignProtocol.js";
 export type { DropEdit } from "./dropProtocol.js";
 
@@ -273,6 +275,7 @@ export type WorkerRequest =
       edit: PlaterEdit;
       globalOverrides?: Record<string, string | string[]>;
     }
+  | CutPlaneRequest
   | {
       id: number;
       kind: "platerLayerHeightProfile";

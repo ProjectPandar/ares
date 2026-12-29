@@ -175,8 +175,57 @@ impl PlaterSession {
     }
 }
 
+fn cut_plane_json(state: &ares_core::CutPlaneState) -> Result<String, JsValue> {
+    serde_json::to_string(state).map_err(js_error)
+}
+
 #[wasm_bindgen]
 impl PlaterSession {
+    #[wasm_bindgen(js_name = cutPlaneOpen)]
+    pub fn cut_plane_open(&mut self, object: usize, instance: usize) -> Result<String, JsValue> {
+        let state = self
+            .session
+            .cut_plane_open(object, instance)
+            .map_err(js_error)?;
+        cut_plane_json(&state)
+    }
+
+    #[wasm_bindgen(js_name = cutPlaneState)]
+    pub fn cut_plane_state(&self) -> Option<String> {
+        self.session
+            .cut_plane_state()
+            .and_then(|state| cut_plane_json(&state).ok())
+    }
+
+    #[wasm_bindgen(js_name = cutPlaneSetCenter)]
+    pub fn cut_plane_set_center(&mut self, x: f64, y: f64, z: f64) -> Result<String, JsValue> {
+        let state = self
+            .session
+            .cut_plane_set_center([x, y, z])
+            .map_err(js_error)?;
+        cut_plane_json(&state)
+    }
+
+    #[wasm_bindgen(js_name = cutPlaneSetRotation)]
+    pub fn cut_plane_set_rotation(&mut self, x: f64, y: f64, z: f64) -> Result<String, JsValue> {
+        let state = self
+            .session
+            .cut_plane_set_rotation([x, y, z])
+            .map_err(js_error)?;
+        cut_plane_json(&state)
+    }
+
+    #[wasm_bindgen(js_name = cutPlaneReset)]
+    pub fn cut_plane_reset(&mut self) -> Result<String, JsValue> {
+        let state = self.session.cut_plane_reset().map_err(js_error)?;
+        cut_plane_json(&state)
+    }
+
+    #[wasm_bindgen(js_name = cutPlaneClose)]
+    pub fn cut_plane_close(&mut self) {
+        self.session.cut_plane_close();
+    }
+
     pub fn cut(
         &mut self,
         object: usize,

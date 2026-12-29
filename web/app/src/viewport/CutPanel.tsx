@@ -1,40 +1,8 @@
 import type { CutPlacement } from "@ares-slicer/wasm";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { cutFrame, useCutPlane } from "../state/cutPlane";
 import { cutObject, cutObjectToParts } from "../state/cutOps";
-import { useApp } from "../state/store";
 import "./cutPanel.css";
-
-function transform(matrix: readonly number[], point: readonly [number, number, number]) {
-  return [
-    matrix[0] * point[0] + matrix[4] * point[1] + matrix[8] * point[2] + matrix[12],
-    matrix[1] * point[0] + matrix[5] * point[1] + matrix[9] * point[2] + matrix[13],
-    matrix[2] * point[0] + matrix[6] * point[1] + matrix[10] * point[2] + matrix[14],
-  ] as const;
-}
-
-function instanceCenterZ(objectIndex: number, instanceIndex: number): number {
-  const scene = useApp.getState().scene;
-  const object = scene?.objects[objectIndex];
-  const instance = object?.instances[instanceIndex];
-  if (!scene || !object || !instance) return 0;
-  let minimum = Number.POSITIVE_INFINITY;
-  let maximum = Number.NEGATIVE_INFINITY;
-  for (const volume of object.volumes) {
-    if (volume.type !== "ModelPart") continue;
-    for (let index = 0; index < volume.vertexCount; index += 1) {
-      const offset = (volume.vertexOffset + index) * 3;
-      const local = transform(volume.matrix, [
-        scene.positions[offset],
-        scene.positions[offset + 1],
-        scene.positions[offset + 2],
-      ]);
-      const world = transform(instance.matrix, local);
-      minimum = Math.min(minimum, world[2]);
-      maximum = Math.max(maximum, world[2]);
-    }
-  }
-  return Number.isFinite(minimum) ? (minimum + maximum) / 2 : 0;
-}
 
 function SideControls({
   side,
@@ -104,8 +72,12 @@ function SideControls({
  */
 export function CutPanel({ object, instance, onClose }: { object: number; instance: number; onClose: () => void }) {
   const titleId = useId();
-  const [initialZ] = useState(() => instanceCenterZ(object, instance));
-  const [z, setZ] = useState(initialZ);
+  const plane = useCutPlane(({ state }) => state);
+  const openPlane = useCutPlane(({ open }) => open);
+  const closePlane = useCutPlane(({ close }) => close);
+  const setPlaneCenter = useCutPlane(({ setCenter }) => setCenter);
+  const setPlaneRotation = useCutPlane(({ setRotation }) => setRotation);
+  const resetPlane = useCutPlane(({ reset }) => reset);
   const [keepUpper, setKeepUpper] = useState(true);
   const [keepLower, setKeepLower] = useState(true);
   const [placeUpper, setPlaceUpper] = useState(true);
@@ -115,8 +87,40 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
   const [keepAsParts, setKeepAsParts] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    void openPlane(object, instance);
+    return () => {
+      void closePlane();
+    };
+  }, [object, instance, openPlane, closePlane]);
+  const edit = (action: () => Promise<void>) => {
+    setError(null);
+    action().catch((failure: Error) => setError(failure.message));
+  };
+  const number = (label: string, value: number, apply: (next: number) => Promise<void>) => (
+    <label className="cut-field">
+      <span>{label}</span>
+      <input
+        type="number"
+        className="option-field"
+        aria-label={label}
+        step="0.01"
+        value={Number.isFinite(value) ? value : ""}
+        disabled={busy || !plane}
+        onChange={(event) => {
+          const next = Number(event.target.value);
+          if (event.target.value !== "" && Number.isFinite(next)) edit(() => apply(next));
+        }}
+      />
+      <span className="cut-unit">{label.startsWith("Cut rotation") ? "°" : "mm"}</span>
+    </label>
+  );
+  const atInitial =
+    !plane ||
+    (plane.center.every((value, axis) => value === plane.initialCenter[axis]) &&
+      plane.rotationDegrees.every((value) => value === 0));
   const partsDisabled = busy || keepAsParts;
-  const canPerform = !busy && Number.isFinite(z) && (keepAsParts || keepUpper || keepLower);
+  const canPerform = !busy && plane !== null && (keepAsParts || keepUpper || keepLower);
   const toggleParts = (checked: boolean) => {
     setKeepAsParts(checked);
     if (checked) {
@@ -136,8 +140,9 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
       lower: placeLower ? "placeOnCut" : flipLower ? "flip" : "keepOrientation",
     };
     try {
-      if (keepAsParts) await cutObjectToParts(object, instance, z);
-      else await cutObject(object, instance, z, keepUpper, keepLower, placement);
+      const frame = cutFrame(plane);
+      if (keepAsParts) await cutObjectToParts(object, instance, frame);
+      else await cutObject(object, instance, frame, keepUpper, keepLower, placement);
       onClose();
     } catch (failure) {
       setError((failure as Error).message);
@@ -152,25 +157,29 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
         </div>
       </header>
       <div className="dialog-body">
-        <label className="cut-field">
-          <span>Cut position</span>
-          <input
-            type="number"
-            className="option-field"
-            aria-label="Cut position"
-            step="0.01"
-            value={Number.isFinite(z) ? z : ""}
-            disabled={busy}
-            onChange={(event) => setZ(event.target.value === "" ? Number.NaN : Number(event.target.value))}
-          />
-          <span className="cut-unit">mm</span>
-        </label>
-        <button
-          type="button"
-          className="button"
-          disabled={busy || Math.abs(z - initialZ) < 1e-9}
-          onClick={() => setZ(initialZ)}
-        >
+        {plane && (
+          <>
+            {number("Cut position X", plane.center[0], (value) =>
+              setPlaneCenter([value, plane.center[1], plane.center[2]]),
+            )}
+            {number("Cut position Y", plane.center[1], (value) =>
+              setPlaneCenter([plane.center[0], value, plane.center[2]]),
+            )}
+            {number("Cut position", plane.center[2], (value) =>
+              setPlaneCenter([plane.center[0], plane.center[1], value]),
+            )}
+            {number("Cut rotation X", plane.rotationDegrees[0], (value) =>
+              setPlaneRotation([value, plane.rotationDegrees[1], plane.rotationDegrees[2]]),
+            )}
+            {number("Cut rotation Y", plane.rotationDegrees[1], (value) =>
+              setPlaneRotation([plane.rotationDegrees[0], value, plane.rotationDegrees[2]]),
+            )}
+            {number("Cut rotation Z", plane.rotationDegrees[2], (value) =>
+              setPlaneRotation([plane.rotationDegrees[0], plane.rotationDegrees[1], value]),
+            )}
+          </>
+        )}
+        <button type="button" className="button" disabled={busy || atInitial} onClick={() => edit(resetPlane)}>
           Reset cutting plane
         </button>
         <div className="cut-section-title">After cut</div>

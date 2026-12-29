@@ -1,5 +1,5 @@
 import { PlaterNozzleCountMethods } from "./platerNozzleCount.js";
-import type { CutArgs, CutEdit } from "./protocol.js";
+import type { CutArgs, CutEdit, CutPlaneRequest, CutPlaneResponse, CutPlaneState } from "./protocol.js";
 import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
@@ -76,6 +76,40 @@ export class PlaterSession extends PlaterNozzleCountMethods {
     const result = typeof keepUpper === "boolean" ? { keepUpper, keepLower, placement } : keepUpper;
     // CutArgs already pairs each cut result with its plane form.
     return this.edit({ op: "cut", object, instance, plane, result } as CutEdit);
+  }
+
+  async cutPlaneOpen(object: number, instance: number): Promise<CutPlaneState | null> {
+    return (await this.#cutPlane({ op: "open", object, instance })).state;
+  }
+
+  async cutPlane(): Promise<CutPlaneState | null> {
+    return (await this.#cutPlane({ op: "state" })).state;
+  }
+
+  async cutPlaneSetCenter(center: [number, number, number]): Promise<CutPlaneState | null> {
+    return (await this.#cutPlane({ op: "setCenter", center })).state;
+  }
+
+  async cutPlaneSetRotation(degrees: [number, number, number]): Promise<CutPlaneState | null> {
+    return (await this.#cutPlane({ op: "setRotation", degrees })).state;
+  }
+
+  async cutPlaneReset(): Promise<CutPlaneState | null> {
+    return (await this.#cutPlane({ op: "reset" })).state;
+  }
+
+  async cutPlaneClose(): Promise<void> {
+    await this.#cutPlane({ op: "close" });
+  }
+
+  async #cutPlane(operation: CutPlaneRequest["operation"]): Promise<CutPlaneResponse> {
+    const globalOverrides = await this.globalOverrides();
+    return (await this.request({
+      kind: "platerCutPlane",
+      sessionId: this.sessionId,
+      operation,
+      ...(globalOverrides === undefined ? {} : { globalOverrides }),
+    })) as CutPlaneResponse;
   }
 
   editFilamentSlots(edit: FilamentSlotEdit): Promise<PlaterLayout> {

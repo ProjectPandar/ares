@@ -19,6 +19,7 @@ pub struct PlaterSnapshot {
     plates: PlateList,
     arrange_orders: BTreeMap<(u32, u32), i32>,
     wipe_tower: Option<TowerPositions>,
+    cut_plane: Option<super::CutPlaneEdit>,
     current_plate: usize,
 }
 
@@ -32,6 +33,7 @@ impl PlaterSession {
             plates: self.plates.clone(),
             arrange_orders: self.arrange_orders.clone(),
             wipe_tower: self.wipe_tower.clone(),
+            cut_plane: self.cut_plane.clone(),
             current_plate: self.current_plate,
         }
     }
@@ -45,6 +47,7 @@ impl PlaterSession {
         self.plates.clone_from(&snapshot.plates);
         self.arrange_orders.clone_from(&snapshot.arrange_orders);
         self.wipe_tower.clone_from(&snapshot.wipe_tower);
+        self.cut_plane.clone_from(&snapshot.cut_plane);
         self.current_plate = snapshot.current_plate;
         self.spiral_vase_notices.clear();
         self.tower_move_notices.clear();
