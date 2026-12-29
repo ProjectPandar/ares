@@ -139,17 +139,8 @@ impl PlaterSession {
         let saved_filaments = if need_skip {
             0
         } else {
-            let infos = &self.project.documents().slice_plates;
-            let id = self
-                .project
-                .plates()
-                .get(plate)
-                .map_or(plate as i32 + 1, |metadata| metadata.id() as i32);
-            let indexed = infos.iter().any(|info| info.index.is_some());
-            infos
-                .iter()
-                .find(|info| info.index == Some(id))
-                .or_else(|| (!indexed).then(|| infos.get(plate)).flatten())
+            self.project
+                .slice_info_plate(plate)
                 .map_or(0, |info| info.filament_count)
         };
         let filament_count = if saved_filaments == 0 {

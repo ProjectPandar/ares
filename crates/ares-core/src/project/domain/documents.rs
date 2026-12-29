@@ -43,6 +43,27 @@ impl PlateMetadata {
 }
 
 impl super::Project {
+    /// `bbs_3mf.cpp:4774-4780, 4848-4850, 4968-4976`: a slice-info plate
+    /// attaches only by an `index` naming a project plate; the first plate
+    /// without one stops the parser, so its and later plates are not read.
+    pub(crate) fn slice_info_plate(&self, plate: usize) -> Option<&SliceInfoPlate> {
+        let id = self
+            .plates
+            .get(plate)
+            .map_or(plate as i32 + 1, |metadata| metadata.id() as i32);
+        self.documents
+            .slice_plates
+            .iter()
+            .take_while(|info| {
+                info.index.is_some_and(|index| {
+                    self.plates
+                        .iter()
+                        .any(|metadata| metadata.id() as i32 == index)
+                })
+            })
+            .find(|info| info.index == Some(id))
+    }
+
     pub(crate) fn replace_plate_instances(&mut self, index: usize, instances: Vec<[u32; 3]>) {
         self.plates[index].instances = instances;
     }
