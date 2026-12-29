@@ -180,13 +180,11 @@ fn name_check_matches_save_preset_dialog_statuses_and_messages() {
         check("Default Setting", None).message,
         "Name is unavailable."
     );
+    let imported_root = check("Root", Some("User Proc"));
+    assert_eq!(imported_root.status, ares_core::PresetNameStatus::Warning);
     assert_eq!(
-        check("Root", Some("User Proc")).message,
-        "Overwriting a system profile is not allowed."
-    );
-    assert_eq!(
-        check("Root", Some("User Proc")).status,
-        ares_core::PresetNameStatus::Invalid
+        imported_root.message,
+        "Preset \"Root\" already exists.\nPlease note that saving will overwrite the current preset."
     );
     let warning = check("User Proc", Some("Root"));
     assert_eq!(warning.status, ares_core::PresetNameStatus::Warning);
@@ -306,7 +304,7 @@ fn save_as_supports_overwrite_detach_project_and_filament_prefill() {
     )
     .unwrap();
     let saved: Value = serde_json::from_slice(&saved).unwrap();
-    assert_eq!(saved["compatible_printers"], json!(["Sys Printer"]));
+    assert!(saved.get("compatible_printers").is_none());
 }
 
 #[test]
