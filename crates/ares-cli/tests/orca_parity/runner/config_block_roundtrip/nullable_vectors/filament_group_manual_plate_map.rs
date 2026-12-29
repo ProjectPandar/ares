@@ -86,7 +86,8 @@ fn short_plate_map_manual_checks_used_slots() {
     case.compare(metadata());
 
     let both = project("Manual", "1", "both");
-    compare_refusal(&both, "manual-map-short-both-", 188);
+    let case = NativeCase::slice_live(&runner, &both, "manual-map-short-both-");
+    case.compare(metadata());
 }
 
 #[test]
@@ -100,48 +101,4 @@ fn too_long_plate_map_keeps_extra_entries() {
             NativeCase::slice_live(&runner, &project, &format!("manual-map-long-{printed}-"));
         case.compare(metadata());
     }
-}
-
-fn compare_refusal(project: &[u8], prefix: &str, code: i32) {
-    let runner = OrcaRunner::from_env()
-        .unwrap()
-        .expect("Native harness required");
-    let root = tempfile::Builder::new()
-        .prefix(prefix)
-        .tempdir_in(crate::artifacts::root_from_env().unwrap())
-        .unwrap()
-        .keep();
-    let input = root.join("input.3mf");
-    let out = root.join("native");
-    fs::write(&input, project).unwrap();
-    fs::create_dir(&out).unwrap();
-    let native = stages::run_live(
-        runner.bin(),
-        [
-            "--slice".into(),
-            "0".into(),
-            "--outputdir".into(),
-            out.to_str().unwrap().into(),
-            input.to_str().unwrap().into(),
-        ],
-        stages::Stage::Slice,
-        &root,
-    )
-    .unwrap_err()
-    .captured
-    .unwrap();
-    assert_eq!(native.code, Some(code), "{root:?}");
-    let ares_out = root.join("ares.gcode");
-    let cli = application::cli_command()
-        .current_dir(&root)
-        .args(["slice", "-o"])
-        .arg(&ares_out)
-        .arg(&input)
-        .output()
-        .unwrap();
-    fs::write(root.join("ares.stderr"), &cli.stderr).unwrap();
-    assert_eq!(cli.status.code(), native.code, "{root:?}");
-    assert_eq!(cli.stdout, native.stdout);
-    assert_eq!(cli.stderr, native.stderr);
-    assert!(!ares_out.exists());
 }
