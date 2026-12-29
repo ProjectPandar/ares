@@ -96,32 +96,45 @@ pub(super) fn zone(
     }))
 }
 
-pub(super) fn allowed_rise(
+pub(super) struct Clearance {
+    pub(super) allowed_rise: f64,
+    pub(super) near_nozzle: bool,
+    pub(super) near_body: bool,
+}
+
+pub(super) fn clearance(
     zone: &Zone,
     instance: &Polygon,
     rise: f64,
     scale: CoordinateScale,
-) -> Result<f64, SliceError> {
+) -> Result<Clearance, SliceError> {
     let (min_y, max_y) = y_band(instance, zone.rod_margin);
-    let mut allowed = if max_y.min(zone.tower_y.1) > min_y.max(zone.tower_y.0) {
+    let far = if max_y.min(zone.tower_y.1) > min_y.max(zone.tower_y.0) {
         zone.far_rod
     } else {
         zone.far_lid
     };
-    if overlaps(
+    let near_nozzle = overlaps(
         &zone.grown_nozzle,
         &round_offset(instance, zone.nozzle_half, scale)?,
-    )? {
-        allowed = 0.0;
-    } else if rise > zone.nozzle_height + EPSILON
+    )?;
+    let near_body = rise > zone.nozzle_height + EPSILON
         && overlaps(
             &zone.grown_body,
             &round_offset(instance, zone.body_half, scale)?,
-        )?
-    {
-        allowed = allowed.min(zone.nozzle_height);
-    }
-    Ok(allowed)
+        )?;
+    let allowed_rise = if near_nozzle {
+        0.0
+    } else if near_body {
+        far.min(zone.nozzle_height)
+    } else {
+        far
+    };
+    Ok(Clearance {
+        allowed_rise,
+        near_nozzle,
+        near_body,
+    })
 }
 
 pub(super) fn object_top(
