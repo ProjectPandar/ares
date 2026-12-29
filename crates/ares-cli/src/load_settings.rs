@@ -54,6 +54,11 @@ pub(super) async fn slice(
         ),
     })?;
     let refresh = crate::native_refresh::load_admitted(args, &admitted, load_filaments, log)?;
+    log.bed_default_warning(
+        overrides,
+        admitted.bed_default_applies(overrides),
+        crate::preset_sources::has_named_machine(&settings, &loaded_sources),
+    );
     let mut sliced_plate = ares_core::SlicedPlate::default();
     let gcode = match admitted.slice_with_load_settings(
         ares_core::LoadSettingsSliceRequest {
