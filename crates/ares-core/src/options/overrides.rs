@@ -26,7 +26,7 @@ use crate::{SliceError, project::raw_settings::RawConfigValue};
 /// Boundary-validated `{key: serialized value}` map. `Default`/empty is a
 /// no-op: slicing with no overrides is byte-identical to the unedited
 /// project.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ConfigOverrides {
     /// Per-key element tokens in the document's array-of-strings shape.
     /// Scalar options carry exactly one token; vector options carry one
@@ -62,6 +62,12 @@ struct OverrideValue {
 enum OverrideEntry {
     Text(String),
     List(Vec<String>),
+}
+
+impl Default for ConfigOverrides {
+    fn default() -> Self {
+        Self::empty()
+    }
 }
 
 impl ConfigOverrides {
