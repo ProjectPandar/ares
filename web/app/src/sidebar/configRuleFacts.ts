@@ -8,7 +8,7 @@ import type {
   RuleSceneFacts,
 } from "@ares-slicer/wasm";
 import { saveConfig, storedConfig } from "../state/persistence";
-import { presetCatalog } from "../state/presetCatalog";
+import { presetCatalog, presetCatalogRevision } from "../state/presetCatalog";
 import { slicer } from "../state/slicer";
 import { invalidatedSlices, useApp, type ViewMode } from "../state/store";
 import { decodeRuleValues } from "./configRulesWorkerClient";
@@ -79,6 +79,16 @@ let printerKeysPromise: Promise<string[]> | null = null;
 let plateSelectorsPromise: Promise<{ key: string; defaultValue: number }[]> | null = null;
 const printerValuesCache = new Map<string, Promise<OptionMap>>();
 const selectedFactsCache = new Map<string, Promise<RuleFilamentSlotFacts[] | undefined>>();
+let seenCatalogRevision = -1;
+
+/** Drops cached preset-name facts when the catalog contents change. */
+function refreshFactsCaches() {
+  const revision = presetCatalogRevision();
+  if (revision === seenCatalogRevision) return;
+  seenCatalogRevision = revision;
+  printerValuesCache.clear();
+  selectedFactsCache.clear();
+}
 
 function loadPrinterKeys() {
   if (!printerKeysPromise) {
@@ -114,6 +124,7 @@ export async function loadPrinterValues(
   selection: AppState["presetSelection"],
   scene: AppState["scene"],
 ): Promise<OptionMap> {
+  refreshFactsCaches();
   if (panel?.options) return panel.options;
   if (scene?.settings) return { ...scene.settings.project, ...scene.settings.printer };
   if (!selection) return {};
@@ -153,6 +164,7 @@ async function selectedFilamentFacts(
   selection: AppState["presetSelection"],
   scene: AppState["scene"],
 ): Promise<RuleFilamentSlotFacts[] | undefined> {
+  refreshFactsCaches();
   if (!selection) return undefined;
   const key = selectedFactsKey(selection, scene);
   let promise = selectedFactsCache.get(key);
@@ -195,6 +207,7 @@ export async function loadRuleFacts(
   printerPanel: AppState["printerPanel"],
   plater: AppState["plater"],
 ): Promise<RuleFacts> {
+  refreshFactsCaches();
   const [printer, selected, sceneFacts, selectors] = await Promise.all([
     loadPrinterValues(printerPanel, selection, scene),
     selectedFilamentFacts(selection, scene),
@@ -240,6 +253,7 @@ export async function loadRuleFacts(
 }
 
 function prefetchRuleFacts() {
+  refreshFactsCaches();
   const { plater, scene, presetSelection, printerPanel } = useApp.getState();
   if (plater && scene) void sceneFactsFor(plater, scene).catch(() => undefined);
   void loadPrinterKeys().catch(() => undefined);
@@ -260,7 +274,10 @@ export function ensureRuleFactsPrefetch() {
       state.plater !== previous.plater ||
       state.scene !== previous.scene ||
       state.presetSelection !== previous.presetSelection ||
-      state.printerPanel !== previous.printerPanel
+      state.printerPanel !== previous.printerPanel ||
+      state.presetImports !== previous.presetImports ||
+      state.vendors !== previous.vendors ||
+      state.installedPrinters !== previous.installedPrinters
     ) {
       prefetchRuleFacts();
     }
