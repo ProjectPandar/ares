@@ -166,32 +166,45 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
             </>
           )}
           {tab === "control" && (
-            <section className="preferences-group">
-              <h2>Behavior</h2>
-              <label className="field">
-                <span>Auto flush after changing...</span>
-                <select
-                  aria-label="Auto flush after changing..."
-                  title="Auto calculate flushing volumes when selected values changed"
-                  value={preferences.autoCalculateFlush}
-                  onChange={(event) =>
-                    setPreference({ autoCalculateFlush: event.target.value as typeof preferences.autoCalculateFlush })
-                  }
-                >
-                  <option value="all">All</option>
-                  <option value="color change">Color</option>
-                  <option value="disabled">None</option>
-                </select>
-              </label>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={preferences.autoArrange}
-                  onChange={(event) => setPreference({ autoArrange: event.target.checked })}
-                />
-                <span>Auto arrange plate after cloning</span>
-              </label>
-            </section>
+            <>
+              <section className="preferences-group">
+                <h2>Behavior</h2>
+                <label className="field">
+                  <span>Auto flush after changing...</span>
+                  <select
+                    aria-label="Auto flush after changing..."
+                    title="Auto calculate flushing volumes when selected values changed"
+                    value={preferences.autoCalculateFlush}
+                    onChange={(event) =>
+                      setPreference({ autoCalculateFlush: event.target.value as typeof preferences.autoCalculateFlush })
+                    }
+                  >
+                    <option value="all">All</option>
+                    <option value="color change">Color</option>
+                    <option value="disabled">None</option>
+                  </select>
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.autoArrange}
+                    onChange={(event) => setPreference({ autoArrange: event.target.checked })}
+                  />
+                  <span>Auto arrange plate after cloning</span>
+                </label>
+              </section>
+              <section className="preferences-group">
+                <h2>Slicing</h2>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.enableHighLowTempMixedPrinting}
+                    onChange={(event) => setPreference({ enableHighLowTempMixedPrinting: event.target.checked })}
+                  />
+                  <span>Remove mixed temperature restriction</span>
+                </label>
+              </section>
+            </>
           )}
           {tab === "graphics" && (
             <section className="preferences-group">

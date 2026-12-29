@@ -293,8 +293,12 @@ export class PlaterSession extends PlaterBrimEarsMethods {
     plate?: number,
     overrides: Record<string, string | string[]> = {},
     onStatus?: (status: SlicingStatus) => void,
+    options?: { allowMixTemp?: boolean },
   ): Promise<SliceResult> {
-    return this.request(worker.sliceRequest(this.sessionId, plate, overrides), onStatus) as Promise<SliceResult>;
+    return this.request(
+      worker.sliceRequest(this.sessionId, plate, overrides, options?.allowMixTemp),
+      onStatus,
+    ) as Promise<SliceResult>;
   }
 
   /** Slices `options.plate` like `AresSlicer.sliceWithProfiles` and reports status in order. */

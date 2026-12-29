@@ -308,7 +308,12 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     }
     case "platerSlice": {
       const result = processedResult(
-        await session(request.sessionId).sliceProcessed(request.plate, request.overrides, reportStatus(request.id)),
+        await session(request.sessionId).sliceProcessed(
+          request.plate,
+          request.overrides,
+          request.allowMixTemp ?? false,
+          reportStatus(request.id),
+        ),
       );
       keepPlateViewer(request.sessionId, request.plate);
       return result;

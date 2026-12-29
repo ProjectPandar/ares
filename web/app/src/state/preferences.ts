@@ -9,6 +9,8 @@ export interface PreferencesConfig {
   autoArrange: boolean;
   /** `project_load_behaviour` (`AppConfig.hpp:22-26`). */
   projectLoadBehaviour: ProjectLoadBehaviour;
+  /** `enable_high_low_temp_mixed_printing` (`AppConfig.cpp:552-554`). */
+  enableHighLowTempMixedPrinting: boolean;
 }
 
 /** `AppConfig::set_defaults` values (`AppConfig.cpp:512-538`). */
@@ -16,6 +18,7 @@ export const DEFAULT_PREFERENCES: PreferencesConfig = {
   autoCalculateFlush: "all",
   autoArrange: true,
   projectLoadBehaviour: "ask_when_relevant",
+  enableHighLowTempMixedPrinting: false,
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -36,6 +39,8 @@ export function isPreferencesConfig(value: unknown): boolean {
       value.projectLoadBehaviour as string,
     )
   )
+    return false;
+  if (value.enableHighLowTempMixedPrinting !== undefined && typeof value.enableHighLowTempMixedPrinting !== "boolean")
     return false;
   return true;
 }

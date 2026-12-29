@@ -325,7 +325,14 @@ export type WorkerRequest =
   | { id: number; kind: "platerSetInstalledVendors"; sessionId: number; catalogId: number }
   | { id: number; kind: "platerArrangeSettings"; sessionId: number }
   | { id: number; kind: "platerShownArrangeSettings"; sessionId: number; settings: ArrangeSettings }
-  | { id: number; kind: "platerSlice"; sessionId: number; plate: number | undefined; overrides: string }
+  | {
+      id: number;
+      kind: "platerSlice";
+      sessionId: number;
+      plate: number | undefined;
+      overrides: string;
+      allowMixTemp?: boolean;
+    }
   | {
       id: number;
       kind: "platerSliceWithProfiles";

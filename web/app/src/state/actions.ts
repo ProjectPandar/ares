@@ -5,7 +5,7 @@ import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./three
 import { importModelFile } from "./modelImport";
 import { isNamedModelFile, isStepFile, isThreeMfFile } from "./modelFiles";
 import { saveConfig } from "./persistence";
-import { threeMfLoadAction } from "./preferenceActions";
+import { currentPreferences, threeMfLoadAction } from "./preferenceActions";
 import { presetCatalog } from "./presetCatalog";
 import {
   filamentPicksCommitted,
@@ -352,13 +352,22 @@ async function slicePlates(indices: number[]) {
       if (presetSelection) {
         result = await sliceWithPresets(file, scene, presetSelection, processDraft, plate, onStatus);
       } else if (file.kind === "stl-batch" || file.kind === "step" || file.kind === "model") {
-        result = await plater!.slice(plate, await overrideTokens(overrides), onStatus);
+        result = await plater!.slice(plate, await overrideTokens(overrides), onStatus, {
+          allowMixTemp: currentPreferences().enableHighLowTempMixedPrinting,
+        });
       } else if (plater) {
         const tokens = await overrideTokens(overrides);
         result = await plater.sliceWithProfiles(
           await presetCatalog(),
           FROM_PROJECT,
-          { plate, seed: 0, placement: "none", overrides: tokens, render_thumbnails: true },
+          {
+            plate,
+            seed: 0,
+            placement: "none",
+            overrides: tokens,
+            render_thumbnails: true,
+            allow_mix_temp: currentPreferences().enableHighLowTempMixedPrinting,
+          },
           onStatus,
         );
       } else {
