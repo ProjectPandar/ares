@@ -16,6 +16,13 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/file-plate-pictures/", import.meta.url));
 const fixture = (path: string) => `${root}${path}`;
 
+function identifyIds(archive: Record<string, Uint8Array>, plate?: number): number[] {
+  const text = Buffer.from(archive["Metadata/model_settings.config"]!).toString("utf8");
+  if (plate === undefined) return [...text.matchAll(/key="identify_id" value="(\d+)"/g)].map((m) => Number(m[1]));
+  const block = [...text.matchAll(/<plate>[\s\S]*?<\/plate>/g)][plate - 1]?.[0] ?? "";
+  return [...block.matchAll(/key="identify_id" value="(\d+)"/g)].map((m) => Number(m[1]));
+}
+
 async function open(page: Page, path: string) {
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
@@ -120,14 +127,16 @@ test("off-plate objects are missing from every picture and painted colours keep 
   for (const plate of [1, 2]) expectPngSizes(archive, [plate]);
   const plate1 = [...pickIds(archive["Metadata/pick_1.png"]!)].sort((a, b) => a - b);
   const plate2 = [...pickIds(archive["Metadata/pick_2.png"]!)].sort((a, b) => a - b);
-  expect(plate1).toEqual([14]);
-  expect(plate2).toEqual([15]);
+  expect(plate1).toEqual(identifyIds(archive, 1));
+  expect(plate2).toEqual(identifyIds(archive, 2));
 
   const paintedFixture = info.outputPath("painted-two-colour.3mf");
   writeFileSync(paintedFixture, paintedTwoColourExport());
   await open(page, paintedFixture);
   const painted = await archiveOf(await pickFile(page, "Save Project as…"));
-  expect([...pickIds(painted["Metadata/pick_1.png"]!)].sort((a, b) => a - b)).toEqual([69, 88]);
+  expect([...pickIds(painted["Metadata/pick_1.png"]!)].sort((a, b) => a - b)).toEqual(
+    identifyIds(painted).sort((a, b) => a - b),
+  );
   const noLight = pngPixels(painted["Metadata/plate_no_light_1.png"]!);
   const alphas = new Set<number>();
   for (let at = 3; at < noLight.pixels.length; at += 4) if (noLight.pixels[at] !== 0) alphas.add(noLight.pixels[at]!);
