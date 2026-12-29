@@ -20,10 +20,7 @@ fn damaged_open_repair_reports_message_and_clears_warning() {
             .text
             .contains("Use \"Fix Model\" to repair the mesh.")
     );
-    assert_eq!(
-        session.project().objects()[0].mesh_health().open_edges > 0,
-        true
-    );
+    assert!(session.project().objects()[0].mesh_health().open_edges > 0);
 
     let report = session.fix_model_objects(&[0], false).unwrap();
     assert_eq!(report.repaired, vec!["cube10.stl"]);
@@ -38,10 +35,7 @@ fn damaged_open_repair_reports_message_and_clears_warning() {
     assert_eq!(after.non_manifold_edges, 0);
     assert!(!after.text.contains("Tips:"));
     assert!(after.text.ends_with("<Error></Error>"));
-    assert_eq!(
-        session.project().objects()[0].mesh_health().warning(),
-        false
-    );
+    assert!(!session.project().objects()[0].mesh_health().warning());
 }
 
 #[test]

@@ -22,102 +22,101 @@ const META_PART: &[u8] = include_bytes!("../../../../tests/parity/split-painting
 
 #[test]
 fn split_painting_matches_native_model_probe() {
-    let Some(probe) = std::env::var_os("ARES_ORCA_SPLIT_PAINTING_BIN").map(PathBuf::from) else {
-        eprintln!(
-            "SKIPPED: ARES_ORCA_SPLIT_PAINTING_BIN is unset; split painting probe not executed"
-        );
+    let Some(probe) = probe_environment("split painting probe") else {
         return;
     };
-    let resources = std::env::var_os("ARES_ORCA_RESOURCES_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| crate::runner::repo_root().join("OrcaSlicer/resources"));
     for (fixture, bytes, modes) in [
         ("two-parts", TWO_PARTS, &["objects"][..]),
         ("one-part-shells", ONE_PART, &["objects", "parts"][..]),
     ] {
         for &mode in modes {
             for keep in [false, true] {
-                let root = tempfile::Builder::new()
-                    .prefix("split-painting-probe-")
-                    .tempdir_in(crate::artifacts::root_from_env().unwrap())
-                    .unwrap()
-                    .keep();
-                let input = root.join("input.3mf");
-                fs::write(&input, bytes).unwrap();
-                let data = root.join("data");
-                fs::create_dir_all(&data).unwrap();
-                let out = root.join("native.3mf");
-                let manifest = root.join("manifest.json");
-                let output = Command::new(&probe)
-                    .args([mode, if keep { "1" } else { "0" }])
-                    .arg(&input)
-                    .arg(&resources)
-                    .arg(&data)
-                    .arg(&out)
-                    .arg(&manifest)
-                    .env("LC_ALL", "C")
-                    .output()
-                    .unwrap();
-                assert!(
-                    output.status.success(),
-                    "{fixture} {mode} keep={keep}: {}",
-                    String::from_utf8_lossy(&output.stderr)
-                );
-                let native: Value = serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
-                assert_eq!(native["ok"], true);
-
-                let mut session = PlaterSession::load(bytes.to_vec()).unwrap();
-                if mode == "objects" {
-                    session
-                        .split_to_objects_with_painting(0, false, keep)
-                        .unwrap();
-                } else {
-                    session.split_to_parts_with_painting(0, 0, keep).unwrap();
-                }
-                let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-                let actual = paint_maps(&saved);
-                let expected = probe_paint_maps(&native["reopened"]);
-                assert_eq!(
-                    actual, expected,
-                    "{fixture} {mode} keep={keep}: painting triangle by triangle"
-                );
-                let native_before = probe_paint_maps(&native["after_split"]);
-                assert_eq!(
-                    expected, native_before,
-                    "{fixture} {mode} keep={keep}: native reopened painting"
-                );
+                check_painting_case(&probe, fixture, bytes, mode, keep);
             }
         }
     }
 }
 
+fn check_painting_case(probe: &Probe, fixture: &str, bytes: &[u8], mode: &str, keep: bool) {
+    let (native_saved, native) = probe.run(bytes, mode, keep, "split-painting-probe-");
+    assert_eq!(native["ok"], true);
+    let mut session = PlaterSession::load(bytes.to_vec()).unwrap();
+    if mode == "objects" {
+        session
+            .split_to_objects_with_painting(0, false, keep)
+            .unwrap();
+    } else {
+        session.split_to_parts_with_painting(0, 0, keep).unwrap();
+    }
+    let actual = paint_maps(&session.save_project(&ConfigOverrides::default()).unwrap());
+    let expected = probe_paint_maps(&native["reopened"]);
+    assert_eq!(
+        actual, expected,
+        "{fixture} {mode} keep={keep}: painting triangle by triangle"
+    );
+    let native_before = probe_paint_maps(&native["after_split"]);
+    assert_eq!(
+        expected, native_before,
+        "{fixture} {mode} keep={keep}: native reopened painting"
+    );
+    let _ = native_saved;
+}
+
 #[test]
 fn split_metadata_matches_native_probe() {
-    let Some(probe) = std::env::var_os("ARES_ORCA_SPLIT_PAINTING_BIN").map(PathBuf::from) else {
-        eprintln!(
-            "SKIPPED: ARES_ORCA_SPLIT_PAINTING_BIN is unset; split metadata probe not executed"
-        );
+    let Some(probe) = probe_environment("split metadata probe") else {
         return;
     };
-    let resources = std::env::var_os("ARES_ORCA_RESOURCES_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| crate::runner::repo_root().join("OrcaSlicer/resources"));
     for (mode, objects) in [("objects", true), ("parts", false)] {
+        check_metadata_case(&probe, mode, objects);
+    }
+}
+
+fn check_metadata_case(probe: &Probe, mode: &str, objects: bool) {
+    let (native_saved, _) = probe.run(META_PART, mode, true, "split-meta-probe-");
+    let mut session = PlaterSession::load(META_PART.to_vec()).unwrap();
+    if objects {
+        session
+            .split_to_objects_with_painting(0, false, true)
+            .unwrap();
+    } else {
+        session.split_to_parts_with_painting(0, 0, true).unwrap();
+    }
+    let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+    assert_eq!(
+        part_parametric(&saved),
+        part_parametric(&native_saved),
+        "meta {mode}: parametric part tags"
+    );
+    assert_eq!(
+        cut_records(&saved),
+        cut_records(&native_saved),
+        "meta {mode}: cut information"
+    );
+}
+
+struct Probe {
+    binary: PathBuf,
+    resources: PathBuf,
+}
+
+impl Probe {
+    fn run(&self, bytes: &[u8], mode: &str, keep: bool, prefix: &str) -> (Vec<u8>, Value) {
         let root = tempfile::Builder::new()
-            .prefix("split-meta-probe-")
+            .prefix(prefix)
             .tempdir_in(crate::artifacts::root_from_env().unwrap())
             .unwrap()
             .keep();
         let input = root.join("input.3mf");
-        fs::write(&input, META_PART).unwrap();
+        fs::write(&input, bytes).unwrap();
         let data = root.join("data");
         fs::create_dir_all(&data).unwrap();
         let out = root.join("native.3mf");
         let manifest = root.join("manifest.json");
-        let output = Command::new(&probe)
-            .args([mode, "1"])
+        let output = Command::new(&self.binary)
+            .args([mode, if keep { "1" } else { "0" }])
             .arg(&input)
-            .arg(&resources)
+            .arg(&self.resources)
             .arg(&data)
             .arg(&out)
             .arg(&manifest)
@@ -126,30 +125,50 @@ fn split_metadata_matches_native_probe() {
             .unwrap();
         assert!(
             output.status.success(),
-            "meta {mode}: {}",
+            "{prefix}{mode} keep={keep}: {}",
             String::from_utf8_lossy(&output.stderr)
         );
-        let native_saved = fs::read(&out).unwrap();
-        let mut session = PlaterSession::load(META_PART.to_vec()).unwrap();
-        if objects {
-            session
-                .split_to_objects_with_painting(0, false, true)
-                .unwrap();
-        } else {
-            session.split_to_parts_with_painting(0, 0, true).unwrap();
-        }
-        let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-        assert_eq!(
-            part_parametric(&saved),
-            part_parametric(&native_saved),
-            "meta {mode}: parametric part tags"
-        );
-        assert_eq!(
-            cut_records(&saved),
-            cut_records(&native_saved),
-            "meta {mode}: cut information"
-        );
+        let native = serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
+        (fs::read(&out).unwrap(), native)
     }
+}
+
+fn probe_environment(skip: &str) -> Option<Probe> {
+    let Some(binary) = std::env::var_os("ARES_ORCA_SPLIT_PAINTING_BIN").map(PathBuf::from) else {
+        eprintln!("SKIPPED: ARES_ORCA_SPLIT_PAINTING_BIN is unset; {skip} not executed");
+        return None;
+    };
+    let resources = std::env::var_os("ARES_ORCA_RESOURCES_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| crate::runner::repo_root().join("OrcaSlicer/resources"));
+    Some(Probe { binary, resources })
+}
+
+fn volume_paint_map(volume: &Value) -> PaintMap {
+    let mut map = PaintMap::new();
+    for (key, field) in [
+        ("supports", "paint_supports"),
+        ("seam", "paint_seam"),
+        ("color", "paint_color"),
+        ("fuzzy", "paint_fuzzy_skin"),
+    ] {
+        for (triangle, code) in volume["paint"][key].as_object().unwrap() {
+            map.entry(triangle.parse().unwrap())
+                .or_default()
+                .insert(field.to_owned(), code.as_str().unwrap().to_owned());
+        }
+    }
+    map
+}
+
+fn probe_paint_maps(model: &Value) -> Vec<PaintMap> {
+    let mut maps = Vec::new();
+    for object in model["objects"].as_array().unwrap() {
+        for volume in object["volumes"].as_array().unwrap() {
+            maps.push(volume_paint_map(volume));
+        }
+    }
+    maps
 }
 
 fn archive_members(archive: &[u8], suffix: &str) -> Vec<String> {
@@ -188,6 +207,41 @@ fn parse_attrs(text: &str) -> BTreeMap<String, String> {
     attrs
 }
 
+fn tags_named(body: &str, name: &str) -> Vec<BTreeMap<String, String>> {
+    let needle = format!("<{name} ");
+    let mut tags = Vec::new();
+    let mut rest = body;
+    while let Some(start) = rest.find(&needle) {
+        let tail = &rest[start + needle.len()..];
+        let Some(close) = tail.find("/>") else {
+            break;
+        };
+        tags.push(parse_attrs(&tail[..close]));
+        rest = &tail[close + 2..];
+    }
+    tags
+}
+
+fn object_part_tags(object: &str) -> Vec<Vec<(String, BTreeMap<String, String>)>> {
+    let mut parts = Vec::new();
+    for part in object.split("<part ").skip(1) {
+        let Some(part_end) = part.find("</part>") else {
+            continue;
+        };
+        let body = &part[..part_end];
+        let mut tags = Vec::new();
+        for name in ["slic3rpe:shape", "slic3rpe:text"] {
+            tags.extend(
+                tags_named(body, name)
+                    .into_iter()
+                    .map(|attrs| (name.to_owned(), attrs)),
+            );
+        }
+        parts.push(tags);
+    }
+    parts
+}
+
 fn part_parametric(archive: &[u8]) -> Vec<Vec<(String, BTreeMap<String, String>)>> {
     let mut parts = Vec::new();
     for xml in archive_members(archive, "model_settings.config") {
@@ -195,26 +249,7 @@ fn part_parametric(archive: &[u8]) -> Vec<Vec<(String, BTreeMap<String, String>)
             let Some(end) = object.find("</object>") else {
                 continue;
             };
-            for part in object[..end].split("<part ").skip(1) {
-                let Some(part_end) = part.find("</part>") else {
-                    continue;
-                };
-                let body = &part[..part_end];
-                let mut tags = Vec::new();
-                for name in ["slic3rpe:shape", "slic3rpe:text"] {
-                    let needle = format!("<{name} ");
-                    let mut rest = body;
-                    while let Some(start) = rest.find(&needle) {
-                        let tail = &rest[start + needle.len()..];
-                        let Some(close) = tail.find("/>") else {
-                            break;
-                        };
-                        tags.push((name.to_owned(), parse_attrs(&tail[..close])));
-                        rest = &tail[close + 2..];
-                    }
-                }
-                parts.push(tags);
-            }
+            parts.extend(object_part_tags(&object[..end]));
         }
     }
     parts
@@ -224,92 +259,57 @@ fn cut_records(archive: &[u8]) -> Vec<(String, BTreeMap<String, String>)> {
     let mut records = Vec::new();
     for xml in archive_members(archive, "cut_information.xml") {
         for name in ["cut_id", "connector"] {
-            let needle = format!("<{name} ");
-            let mut rest = xml.as_str();
-            while let Some(start) = rest.find(&needle) {
-                let tail = &rest[start + needle.len()..];
-                let Some(close) = tail.find("/>") else {
-                    break;
-                };
-                records.push((name.to_owned(), parse_attrs(&tail[..close])));
-                rest = &tail[close + 2..];
-            }
+            records.extend(
+                tags_named(&xml, name)
+                    .into_iter()
+                    .map(|attrs| (name.to_owned(), attrs)),
+            );
         }
     }
     records
 }
 
-fn probe_paint_maps(model: &Value) -> Vec<PaintMap> {
-    let mut maps = Vec::new();
-    for object in model["objects"].as_array().unwrap() {
-        for volume in object["volumes"].as_array().unwrap() {
-            let mut map = PaintMap::new();
-            for (key, field) in [
-                ("supports", "paint_supports"),
-                ("seam", "paint_seam"),
-                ("color", "paint_color"),
-                ("fuzzy", "paint_fuzzy_skin"),
-            ] {
-                for (triangle, code) in volume["paint"][key].as_object().unwrap() {
-                    map.entry(triangle.parse().unwrap())
-                        .or_default()
-                        .insert(field.to_owned(), code.as_str().unwrap().to_owned());
-                }
+fn paint_attrs(tag: &str) -> BTreeMap<String, String> {
+    tag.split_whitespace()
+        .filter_map(|item| {
+            let (key, value) = item.split_once("=\"")?;
+            if !key.starts_with("paint_") {
+                return None;
             }
-            maps.push(map);
+            Some((
+                key.to_owned(),
+                value.trim_end_matches(['"', '/']).to_owned(),
+            ))
+        })
+        .collect()
+}
+
+fn paint_map_for(triangles: &str) -> PaintMap {
+    let mut map = PaintMap::new();
+    for (triangle, part) in triangles.split("<triangle ").skip(1).enumerate() {
+        let tag = &part[..part.find('>').unwrap()];
+        let attrs = paint_attrs(tag);
+        if !attrs.is_empty() {
+            map.insert(triangle, attrs);
         }
     }
-    maps
+    map
 }
 
 fn paint_maps(archive: &[u8]) -> Vec<PaintMap> {
-    let mut zip = zip::ZipArchive::new(Cursor::new(archive)).unwrap();
     let mut maps = Vec::new();
-    for index in 0..zip.len() {
-        let mut member = zip.by_index(index).unwrap();
-        if !member.name().ends_with(".model") {
-            continue;
-        }
-        let mut bytes = Vec::new();
-        member.read_to_end(&mut bytes).unwrap();
-        let Ok(xml) = String::from_utf8(bytes) else {
-            continue;
-        };
+    for xml in archive_members(archive, ".model") {
         let mut rest = xml.as_str();
         while let Some(start) = rest.find("<object ") {
             let tail = &rest[start..];
             let end = tail.find("</object>").unwrap();
             let object = &tail[..end];
+            rest = &tail[end + "</object>".len()..];
             let Some(triangles) = object.find("<triangles>") else {
-                rest = &tail[end + "</object>".len()..];
                 continue;
             };
             let body_end = object[triangles..].find("</triangles>").unwrap() + triangles;
-            let mut map = PaintMap::new();
-            for (triangle, part) in object[triangles..body_end]
-                .split("<triangle ")
-                .skip(1)
-                .enumerate()
-            {
-                let tag = &part[..part.find('>').unwrap()];
-                let attrs: BTreeMap<String, String> = tag
-                    .split_whitespace()
-                    .filter_map(|item| {
-                        let (key, value) = item.split_once("=\"")?;
-                        key.starts_with("paint_").then(|| {
-                            (
-                                key.to_owned(),
-                                value.trim_end_matches(['"', '/']).to_owned(),
-                            )
-                        })
-                    })
-                    .collect();
-                if !attrs.is_empty() {
-                    map.insert(triangle, attrs);
-                }
-            }
-            maps.push(map);
-            rest = &tail[end + "</object>".len()..];
+            maps.push(paint_map_for(&object[triangles..body_end]));
         }
     }
     maps

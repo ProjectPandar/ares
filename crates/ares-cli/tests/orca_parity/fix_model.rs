@@ -9,7 +9,8 @@ use super::fix_model_meshes::{
 };
 use crate::{artifacts, runner::OrcaRunner};
 
-const CASES: [(&str, fn() -> Mesh); 6] = [
+type MeshCase = (&'static str, fn() -> Mesh);
+const CASES: [MeshCase; 6] = [
     ("open-edges", open_edges),
     ("flipped-faces", flipped_faces),
     ("duplicated-faces", duplicated_faces),
