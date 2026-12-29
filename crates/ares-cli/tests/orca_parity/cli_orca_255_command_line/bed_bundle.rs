@@ -97,21 +97,18 @@ fn default_bed_type_uses_only_data_folder_vendors() {
 
 pub(super) fn flatten_machine(profiles: &std::path::Path, name: &str) -> serde_json::Value {
     fn find(dir: &std::path::Path, name: &str) -> Option<serde_json::Value> {
-        for entry in fs::read_dir(dir).unwrap().flatten() {
+        fs::read_dir(dir).unwrap().flatten().find_map(|entry| {
             let path = entry.path();
             if path.is_dir() {
-                if let Some(found) = find(&path, name) {
-                    return Some(found);
-                }
-            } else if path.extension().is_some_and(|ext| ext == "json") {
-                let value: serde_json::Value =
-                    serde_json::from_slice(&fs::read(&path).unwrap()).unwrap_or_default();
-                if value.get("name").and_then(serde_json::Value::as_str) == Some(name) {
-                    return Some(value);
-                }
+                return find(&path, name);
             }
-        }
-        None
+            if path.extension().is_none_or(|ext| ext != "json") {
+                return None;
+            }
+            let value: serde_json::Value =
+                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap_or_default();
+            (value.get("name").and_then(serde_json::Value::as_str) == Some(name)).then_some(value)
+        })
     }
     let mut preset = find(&profiles.join("BBL"), name).expect("BBL machine preset");
     let parent = preset
