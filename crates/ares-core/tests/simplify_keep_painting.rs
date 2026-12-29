@@ -136,66 +136,81 @@ fn empty_maps() -> BTreeMap<String, BTreeMap<usize, String>> {
     .collect()
 }
 
+struct ModelMaps {
+    models: BTreeMap<usize, BTreeMap<String, BTreeMap<usize, String>>>,
+    current: Option<usize>,
+    triangle: usize,
+}
+
+fn object_id(start: &quick_xml::events::BytesStart<'_>) -> usize {
+    for attribute in start.attributes() {
+        let attribute = attribute.unwrap();
+        if attribute.key.as_ref() == b"id" {
+            return String::from_utf8(attribute.value.as_ref().to_vec())
+                .unwrap()
+                .parse()
+                .unwrap();
+        }
+    }
+    panic!("object has no id");
+}
+
+fn record_triangle(start: &quick_xml::events::BytesStart<'_>, state: &mut ModelMaps) {
+    let Some(id) = state.current else { return };
+    let maps = state.models.entry(id).or_insert_with(empty_maps);
+    for attribute in start.attributes() {
+        let attribute = attribute.unwrap();
+        let key = String::from_utf8(attribute.key.as_ref().to_vec()).unwrap();
+        if let Some(map) = maps.get_mut(&key) {
+            let value = String::from_utf8(attribute.value.as_ref().to_vec()).unwrap();
+            map.insert(state.triangle, value);
+        }
+    }
+    state.triangle += 1;
+}
+
+fn record_event(event: Event<'_>, state: &mut ModelMaps) {
+    match event {
+        Event::Start(start) | Event::Empty(start) if start.local_name().as_ref() == b"object" => {
+            let id = object_id(&start);
+            state.current = Some(id);
+            state.triangle = 0;
+            state.models.entry(id).or_insert_with(empty_maps);
+        }
+        Event::End(end) if end.local_name().as_ref() == b"object" => state.current = None,
+        Event::Start(start) | Event::Empty(start) if start.local_name().as_ref() == b"triangle" => {
+            record_triangle(&start, state);
+        }
+        _ => {}
+    }
+}
+
 fn model_maps_by_object(
     session: &PlaterSession,
 ) -> BTreeMap<usize, BTreeMap<String, BTreeMap<usize, String>>> {
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
     let archive = zip::ZipArchive::new(Cursor::new(&saved)).unwrap();
-    let mut models: BTreeMap<usize, BTreeMap<String, BTreeMap<usize, String>>> = BTreeMap::new();
+    let mut state = ModelMaps {
+        models: BTreeMap::new(),
+        current: None,
+        triangle: 0,
+    };
     for name in archive.file_names() {
         if !name.starts_with("3D/Objects/") || !name.ends_with(".model") {
             continue;
         }
         let xml = read_member(&saved, name);
         let mut reader = Reader::from_str(&xml);
-        let mut current: Option<usize> = None;
-        let mut triangle = 0usize;
         loop {
-            match reader.read_event().unwrap() {
-                Event::Start(start) | Event::Empty(start)
-                    if start.local_name().as_ref() == b"object" =>
-                {
-                    let id = start
-                        .attributes()
-                        .find(|attribute| {
-                            attribute
-                                .as_ref()
-                                .is_ok_and(|attribute| attribute.key.as_ref() == b"id")
-                        })
-                        .unwrap()
-                        .unwrap();
-                    current = Some(
-                        String::from_utf8(id.value.as_ref().to_vec())
-                            .unwrap()
-                            .parse()
-                            .unwrap(),
-                    );
-                    triangle = 0;
-                    models.entry(current.unwrap()).or_insert_with(empty_maps);
-                }
-                Event::End(end) if end.local_name().as_ref() == b"object" => current = None,
-                Event::Start(start) | Event::Empty(start)
-                    if start.local_name().as_ref() == b"triangle" =>
-                {
-                    let Some(id) = current else { continue };
-                    let maps = models.entry(id).or_insert_with(empty_maps);
-                    for attribute in start.attributes() {
-                        let attribute = attribute.unwrap();
-                        let key = String::from_utf8(attribute.key.as_ref().to_vec()).unwrap();
-                        if let Some(map) = maps.get_mut(&key) {
-                            let value =
-                                String::from_utf8(attribute.value.as_ref().to_vec()).unwrap();
-                            map.insert(triangle, value);
-                        }
-                    }
-                    triangle += 1;
-                }
-                Event::Eof => break,
-                _ => {}
+            let event = reader.read_event().unwrap();
+            let eof = matches!(&event, Event::Eof);
+            record_event(event, &mut state);
+            if eof {
+                break;
             }
         }
     }
-    models
+    state.models
 }
 
 fn probe_maps(
