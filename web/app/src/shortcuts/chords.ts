@@ -67,6 +67,18 @@ const DISPLAY_KEYS: Record<string, string> = {
   Down: "Arrow Down",
 };
 const SHORT_SPECIAL = new Map(SPECIAL_KEYS.map((key) => [key.toLowerCase(), key]));
+/** Browser KeyboardEvent.key names mapped to the canonical KeyChord key names. */
+const BROWSER_SPECIAL = new Map([
+  ["arrowleft", "Left"],
+  ["arrowright", "Right"],
+  ["arrowup", "Up"],
+  ["arrowdown", "Down"],
+  ["escape", "Esc"],
+  ["delete", "Del"],
+  ["insert", "Ins"],
+  ["pageup", "PgUp"],
+  ["pagedown", "PgDn"],
+]);
 const CODE_KEYS: Record<string, string> = {
   Backspace: "Backspace",
   Tab: "Tab",
@@ -282,7 +294,7 @@ function eventKey(event: Pick<KeyboardEvent, "key" | "code">): { key: string; dr
   }
   if (key === " " || key === "Spacebar") return { key: "Space", dropShift: false };
   if (typeof key === "string") {
-    const special = SHORT_SPECIAL.get(key.toLowerCase());
+    const special = SHORT_SPECIAL.get(key.toLowerCase()) ?? BROWSER_SPECIAL.get(key.toLowerCase());
     if (special) return { key: special, dropShift: false };
     if (isFunctionKey(key)) return { key, dropShift: false };
   }

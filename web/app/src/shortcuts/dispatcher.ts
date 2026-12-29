@@ -1,7 +1,6 @@
-import { isShortcut } from "../shell/keys";
 import { selectObject } from "../state/actions";
 import { useApp } from "../state/store";
-import { chordFromEvent, formatChord } from "./chords";
+import { chordFromEvent, editsText, formatChord } from "./chords";
 import { shortcutHost } from "./host";
 import type { ShortcutContext, ShortcutMatch } from "./registry";
 import { shortcutRegistry } from "./registryInstance";
@@ -21,6 +20,7 @@ function tryAction(
   context: ShortcutContext,
   chord: NonNullable<ReturnType<typeof chordFromEvent>>,
   event: KeyboardEvent,
+  beforeRun?: () => void,
 ) {
   let match: ShortcutMatch | null = shortcutRegistry.match(context, chord);
   if (!match && context === "Plater" && formatChord(chord) === REDO_ALIAS) match = { id: "Redo", stepModifiers: 0 };
@@ -30,15 +30,40 @@ function tryAction(
   const action = SHORTCUT_ACTIONS[match.id as keyof typeof SHORTCUT_ACTIONS];
   if (!action || !action.available(event, match, context)) return false;
   event.preventDefault();
-  if (!event.repeat || shortcutRegistry.info(match.id).repeatable) void action.run(event, match, context);
+  if (!event.repeat || shortcutRegistry.info(match.id).repeatable) {
+    beforeRun?.();
+    void action.run(event, match, context);
+  }
   return true;
+}
+
+const FIELD_SELECTOR = "input, textarea, select, [contenteditable]";
+
+function fieldFocused(event: KeyboardEvent): boolean {
+  const target = event.target;
+  return target instanceof Element && target.closest(FIELD_SELECTOR) !== null;
+}
+
+function commitFocusedField(event: KeyboardEvent) {
+  const target = event.target;
+  const field =
+    target instanceof HTMLElement && target.matches(FIELD_SELECTOR)
+      ? target
+      : document.activeElement instanceof HTMLElement && document.activeElement.matches(FIELD_SELECTOR)
+        ? document.activeElement
+        : null;
+  field?.blur();
 }
 
 /** One keydown dispatcher for Global and canvas shortcuts; returns whether the event was handled. */
 export function handleShortcutEvent(event: KeyboardEvent): boolean {
-  if (!isShortcut(event) || event.isComposing) return false;
+  if (event.defaultPrevented || event.isComposing || document.querySelector("dialog[open]")) return false;
   const chord = chordFromEvent(event, shortcutRegistry.platform === "mac");
   if (!chord) return false;
+  if (fieldFocused(event)) {
+    if (editsText(chord, shortcutRegistry.platform === "mac")) return false;
+    return tryAction("Global", chord, event, () => commitFocusedField(event));
+  }
   if (tryAction("Global", chord, event)) return true;
   const route = routePath();
   const context: ShortcutContext | null = route === "/preview" ? "Preview" : route === "/prepare" ? "Plater" : null;
