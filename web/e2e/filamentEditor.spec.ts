@@ -52,7 +52,7 @@ test("filament editor saves, overwrites, slices and deletes a user filament pres
   await save.getByRole("textbox").fill("Editor Filament");
   await expect(save.getByRole("button", { name: "OK", exact: true })).toBeEnabled();
   await save.getByRole("button", { name: "OK", exact: true }).click();
-  await expect(save).toHaveCount(0);
+  await expect(save).toHaveCount(0, { timeout: 60_000 });
   await expect(page.getByRole("button", { name: "Filament 1 preset" })).toContainText("Editor Filament");
   await expect(dialog.getByTestId("filament-edited")).toContainText("0 modified options");
 

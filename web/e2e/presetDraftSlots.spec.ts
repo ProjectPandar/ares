@@ -12,6 +12,16 @@ const artifacts = `${root}target/web-e2e/preset-draft-slots/`;
 const H2D_FIXTURE = `${root}tests/parity/master-extruder-id/stock-right-only.3mf`;
 const CONFIG = "Metadata/project_settings.config";
 
+async function openFilamentSettings(page: Page, slot: number) {
+  const direct = page.getByRole("button", { name: `Edit filament ${slot} settings`, exact: true });
+  if ((await direct.count()) > 0) {
+    await direct.click();
+    return;
+  }
+  await page.getByRole("button", { name: `Filament ${slot} actions`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+}
+
 async function expertMode(page: Page) {
   const switcher = page.getByTestId("sidebar").getByRole("slider", { name: "Settings mode" });
   const box = (await switcher.boundingBox())!;
@@ -20,7 +30,7 @@ async function expertMode(page: Page) {
 }
 
 async function editDensity(page: Page, slot: number, value: string) {
-  await page.getByRole("button", { name: `Edit filament ${slot} settings`, exact: true }).click();
+  await openFilamentSettings(page, slot);
   const dialog = page.getByRole("dialog", { name: "Filament settings", exact: true });
   await dialog.getByRole("tab", { name: "Filament", exact: true }).click();
   const density = dialog.getByRole("textbox", { name: "filament_density", exact: true });

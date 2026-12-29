@@ -11,6 +11,16 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = `${root}target/web-e2e/project-preset-save/`;
 const CONFIG = "Metadata/project_settings.config";
 
+async function openFilamentSettings(page: Page, slot: number) {
+  const direct = page.getByRole("button", { name: `Edit filament ${slot} settings`, exact: true });
+  if ((await direct.count()) > 0) {
+    await direct.click();
+    return;
+  }
+  await page.getByRole("button", { name: `Filament ${slot} actions`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+}
+
 async function expertMode(page: Page) {
   const switcher = page.getByTestId("sidebar").getByRole("slider", { name: "Settings mode" });
   const box = (await switcher.boundingBox())!;
@@ -31,7 +41,7 @@ test("a filament preset saved inside the project survives Save Project and reope
   writeFileSync(input, zipSync(entries));
   await openProject(page, input);
   await expertMode(page);
-  await page.getByRole("button", { name: "Edit filament 1 settings", exact: true }).click();
+  await openFilamentSettings(page, 1);
   const dialog = page.getByRole("dialog", { name: "Filament settings", exact: true });
   await dialog.getByRole("tab", { name: "Filament", exact: true }).click();
   const density = dialog.getByRole("textbox", { name: "filament_density", exact: true });
