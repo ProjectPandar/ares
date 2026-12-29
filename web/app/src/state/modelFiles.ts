@@ -30,7 +30,7 @@ export async function addModels(files: File[]) {
           "Object too small",
           `The object from file ${file.name} is too small, and may be in meters or inches.\nDo you want to scale to millimeters?`,
         );
-        decisions.unitScale = answer?.yes ? info.unitHint : "none";
+        decisions.unitScale = answer?.yes ? info.unitHint : null;
       }
       if (info.multipart) {
         const answer = await askModelFileQuestion(

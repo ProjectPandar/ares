@@ -190,6 +190,7 @@ env = {
     "ARES_ORCA_SEEDED_RESOURCES_DIR": vpath("seed-replay", "share/OrcaSlicer"),
     "ARES_ORCA_CUT_GROOVE_BIN": vpath("cut-groove", "bin/cut-groove"),
     "ARES_TRIANGLE_PAINT_BIN": vpath("triangle-paint", "bin/triangle-paint"),
+    "ARES_PRIMITIVES_BIN": vpath("primitives", "bin/primitives-probe"),
 }
 if "measure-probe" not in v or f"{v['measure-probe']}/bin/measure-probe" not in checksums:
     raise SystemExit("pinned oracle image is missing a verified measure-probe observer")
