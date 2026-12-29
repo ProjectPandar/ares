@@ -38,7 +38,8 @@ noncomparable = {"size", "gcode_start_byte", "gcode_end_byte", "uuid", "modified
 native = exports["native"]
 for label, record in exports.items():
     assert record.get("slicer") == "OrcaSlicer", (label, "slicer", record.get("slicer"))
-    expected_version = "2.5.0" if label == "native" else f"Ares-{ares_version}"
+    # v2.5.5 GCode.cpp:4233-4242 writes SoftFever_VERSION 2.5.5.
+    expected_version = "2.5.5" if label == "native" else f"Ares-{ares_version}"
     assert record.get("slicer_version") == expected_version, (
         label, "slicer_version", record.get("slicer_version")
     )
