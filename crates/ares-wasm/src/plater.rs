@@ -12,6 +12,7 @@ use crate::scene::{self, ScenePlate};
 
 mod assemble;
 mod clipboard;
+mod config_rules;
 mod custom_gcodes;
 mod filament;
 mod flushing_volumes;
@@ -42,6 +43,7 @@ mod split;
 mod step;
 mod stl_files;
 mod transform;
+mod volume_config;
 pub use import::{import_three_mf, import_three_mf_with_catalog};
 
 pub use step::{create_plater_session_from_step, create_plater_session_from_step_with_profiles};

@@ -1,6 +1,7 @@
 mod actual_speed_profile;
 mod color_print;
 mod colors;
+mod config_rules;
 mod custom_gcode_overview;
 mod direct_project;
 mod estimation;
@@ -8,6 +9,7 @@ mod filament_legend;
 mod heights_widths;
 mod layer_colors;
 mod moves;
+mod option_scopes;
 mod panic_hook;
 #[cfg(feature = "panic-probe")]
 mod panic_probe;
@@ -22,12 +24,14 @@ mod status;
 mod warnings;
 
 pub use colors::{option_colors, role_colors, view_types};
+pub use config_rules::config_rules_text;
 pub use direct_project::{
     slice_project_plate_processed_with_catalog, slice_project_plate_processed_with_catalog_bytes,
     slice_project_plate_processed_with_catalog_failure_bytes,
     slice_project_plate_processed_with_catalog_handle, slice_project_plate_with_catalog,
 };
 pub use moves::{SliceOutput, VertexBuffers, option_types};
+pub use option_scopes::option_scopes;
 pub use plater::{
     PlaterClipboard, PlaterSession, PlaterSnapshot, choose_nozzle_count,
     create_plater_session_from_step, create_plater_session_from_step_with_profiles,

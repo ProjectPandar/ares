@@ -40,6 +40,10 @@ export interface FieldProps {
   onWrite?: (value: OptionValue | undefined) => void;
   /** A dependency rule disables the control; unlike a read-only tab, the row stays editable. */
   disabled?: boolean;
+  /** The core rule's reason shown as the disabled field's tooltip. */
+  ruleReason?: string;
+  /** The object tab's Enable support keeps its legacy checkbox name and Reset button. */
+  supportReset?: boolean;
 }
 
 /** The element option of a vector option: `floats` edits as `float`, `floats_or_percents` as `float_or_percent`. */
@@ -60,7 +64,13 @@ function slotElement(value: OptionValue, original: unknown) {
 /** Stores `value`, or reverts it with `undefined`; a vector slot edit stores the vector. */
 function write({ def, original, vector, onWrite }: FieldProps, value: OptionValue | undefined) {
   if (onWrite) {
-    onWrite(value);
+    if (!vector) {
+      onWrite(value);
+      return;
+    }
+    const { at, values, original: originals } = vector;
+    const element = value === undefined ? originals[at] : slotElement(value, originals[at]);
+    onWrite(values.map((item, index) => (index === at ? element : item)) as OptionValue);
     return;
   }
   if (!vector) {
@@ -114,8 +124,9 @@ function FilamentOptionControl({
   value,
   readOnly,
   disabled,
+  ruleReason,
   onSelect,
-}: Pick<FieldProps, "def" | "index" | "readOnly" | "disabled"> & {
+}: Pick<FieldProps, "def" | "index" | "readOnly" | "disabled" | "ruleReason"> & {
   value: unknown;
   onSelect: (slot: number) => void;
 }) {
@@ -135,7 +146,7 @@ function FilamentOptionControl({
       menuLabel={def.key}
       triggerLabel={def.key}
       triggerClassName="option-select filament-select"
-      triggerTitle={tooltipOf(def, index)}
+      triggerTitle={ruleReason || tooltipOf(def, index)}
       triggerData={{ option: def.key, filamentValue: String(selected.slot) }}
       triggerContent={
         selected.slot ? (
@@ -159,7 +170,7 @@ function FilamentOptionControl({
 
 /** The control of one `Field` (Field.cpp TextCtrl / SpinCtrl / Choice) with its sidetext. */
 export const OptionControl = memo(function OptionControl(props: FieldProps) {
-  const { def, index, label, original, edited, readOnly, code, disabled } = props;
+  const { def, index, label, original, edited, readOnly, code, disabled, ruleReason, supportReset } = props;
   const value = edited ?? original;
   const control = controlOf(def, code, index);
   const error = useApp((state) => (state.fieldError?.key === def.key ? state.fieldError.message : null));
@@ -179,7 +190,7 @@ export const OptionControl = memo(function OptionControl(props: FieldProps) {
   const commit = () => {
     if (draft === null) return;
     setDraft(null);
-    if (Array.isArray(original)) {
+    if (Array.isArray(original) && !props.onWrite) {
       setOverride(
         def.key,
         draft.split(",").map((item) => item.trim()),
@@ -188,11 +199,27 @@ export const OptionControl = memo(function OptionControl(props: FieldProps) {
       return;
     }
     const option = props.vector ? elementDef(def) : def;
+    if (Array.isArray(original)) {
+      const parts = draft.split(",").map((item) => item.trim());
+      const element = elementDef(def);
+      const results = parts.map((part) =>
+        control === "combo" ? commitChoice(element, part, label) : commitText(element, part, label),
+      );
+      const failure = results.find((result) => result.error);
+      showFieldError(failure?.error ? { key: def.key, message: failure.error } : null);
+      if (!failure) write(props, results.map((result) => result.value) as OptionValue);
+      return;
+    }
     const result = control === "combo" ? commitChoice(option, draft, label) : commitText(option, draft, label);
     showFieldError(result.error ? { key: def.key, message: result.error } : null);
     write(props, result.value);
   };
-  const attributes = { "aria-label": def.key, "data-option": def.key, title: tooltipOf(def, index) };
+  const attributes = {
+    // The object tab's Enable support checkbox keeps the legacy accessible name.
+    "aria-label": supportReset && def.key === "enable_support" ? label : def.key,
+    "data-option": def.key,
+    title: ruleReason || tooltipOf(def, index),
+  };
   const editing = {
     value: draft ?? shown,
     readOnly: readOnly || (typeof original === "object" && !Array.isArray(original)),
@@ -246,6 +273,7 @@ export const OptionControl = memo(function OptionControl(props: FieldProps) {
         value={value}
         readOnly={readOnly}
         disabled={disabled}
+        ruleReason={ruleReason}
         onSelect={(slot) => write(props, slot)}
       />
     );
@@ -313,21 +341,34 @@ export const OptionControl = memo(function OptionControl(props: FieldProps) {
 
 /** One single-option `Line` of an OrcaSlicer optgroup; the label carries the field tooltip (OptionsGroup.cpp:597-599). */
 export const OptionField = memo(function OptionField({ full, ...field }: FieldProps & { full?: boolean }) {
-  const { def, index, label, edited, readOnly } = field;
+  const { def, index, label, edited, readOnly, supportReset } = field;
   return (
     <div className={`option-row${edited === undefined ? "" : " edited"}${full ? " full" : ""}`}>
       <span className="option-label" title={tooltipOf(def, index)}>
         {label}
       </span>
-      {edited !== undefined && !readOnly && (
+      {supportReset && def.key === "enable_support" ? (
         <button
           className="option-reset"
-          title="Revert to original value"
-          aria-label={`Revert ${def.key}`}
+          title="Reset"
+          aria-label="Reset Enable support"
+          disabled={readOnly || edited === undefined}
           onClick={() => write(field, undefined)}
         >
           ↺
         </button>
+      ) : (
+        edited !== undefined &&
+        !readOnly && (
+          <button
+            className="option-reset"
+            title="Revert to original value"
+            aria-label={`Revert ${def.key}`}
+            onClick={() => write(field, undefined)}
+          >
+            ↺
+          </button>
+        )
       )}
       <OptionControl {...field} />
     </div>

@@ -1,5 +1,5 @@
 import { SliceFailureError } from "@ares-slicer/wasm";
-import type { OptionValue, PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/wasm";
+import type { PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/wasm";
 import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { resetLayerRangeState, selectObjectState } from "./layerRanges";
@@ -13,7 +13,7 @@ import {
   sessionRestored,
   updateCompatible,
 } from "./presets";
-import { mayReplaceProcess, setProcessOverride } from "./processDraft";
+import { mayReplaceProcess } from "./processDraft";
 import { overrideTokens, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { stlSessionOpened } from "./stlSession";
@@ -31,7 +31,7 @@ import { slicer } from "./slicer";
 import { recoverSession } from "./engineRecovery";
 import { decodeSettings } from "./typedSettings";
 import { setSliceResult } from "./gcodeExport";
-import { invalidatedSlices, type SlicedPlate, type Theme, useApp, type ViewMode } from "./store";
+import { type SlicedPlate, type Theme, useApp, type ViewMode } from "./store";
 
 const configDefs = slicer.printConfigDef().then(({ options }) => {
   const defs = new Map(options.map((def) => [def.key, def]));
@@ -39,11 +39,15 @@ const configDefs = slicer.printConfigDef().then(({ options }) => {
   useApp.setState({ configDefs: defs });
   return defs;
 });
+const optionScopes = slicer.optionScopes().then((scopes) => {
+  useApp.setState({ optionScopes: scopes });
+  return scopes;
+});
 // GUI_App::on_init_inner shows the main frame only after load_presets selected the stored presets
 // (GUI_App.cpp:3713): the app reads ready, which opens files to the user, after the startup selection.
 // presets.ts evaluates after this module (it imports printer.ts, which imports this one), so the
 // restore promise is read once the definitions arrive.
-configDefs
+Promise.all([configDefs, optionScopes])
   .then(() => sessionRestored)
   .then(
     () => {
@@ -372,27 +376,4 @@ export {
   toggleOneLayer,
 } from "./previewActions";
 
-/**
- * Edits one process option; `undefined` or the project value drops the edit.
- * Any edit invalidates the current slice, as a config change does in
- * `Plater::on_config_change`.
- */
-export function setOverride(key: string, value: OptionValue | undefined, original: unknown) {
-  const process = useApp.getState().presetSelection?.process;
-  if (process) {
-    setProcessOverride(process, key, value, original);
-    return;
-  }
-  useApp.setState(({ overrides, slice }) => {
-    const next = { ...overrides };
-    if (value === undefined || JSON.stringify(value) === JSON.stringify(original)) delete next[key];
-    else next[key] = value;
-    return { overrides: next, ...invalidatedSlices(slice) };
-  });
-}
-export function resetOverrides() {
-  useApp.setState(({ presetSelection, slice }) => ({
-    ...(presetSelection?.process ? { processDraft: {} } : { overrides: {} }),
-    ...invalidatedSlices(slice),
-  }));
-}
+export { resetOverrides, setOverride } from "./overrideEdits";

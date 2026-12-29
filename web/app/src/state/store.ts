@@ -11,6 +11,7 @@ import type {
   InstalledPrinters,
   NozzleCountState,
   OptionMap,
+  OptionScopes,
   ParsedPresetBundle,
   SliceResult,
   PlaterSession,
@@ -121,6 +122,8 @@ export interface AppState {
   engineCrash?: string;
   /** `PrintConfigDef` by key, loaded with the engine. */
   configDefs: ReadonlyMap<string, ConfigOptionDef>;
+  /** Object, part and height range tab key scopes (`TabPrintModel::has_key`). */
+  optionScopes: OptionScopes | null;
   /** Settings mode (GUI_App `get_mode` / `save_mode`). */
   mode: ViewMode;
   /** Last `Field::show_error` message, at the field that raised it. */
@@ -262,6 +265,7 @@ export const useApp = create<AppState>(() => ({
   theme: storedConfig.theme,
   engine: "loading",
   configDefs: new Map(),
+  optionScopes: null,
   mode: storedConfig.mode,
   fieldError: null,
   file: null,

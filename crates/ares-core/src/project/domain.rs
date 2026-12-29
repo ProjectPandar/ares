@@ -58,6 +58,7 @@ mod profile_input;
 pub(crate) use profile_input::SavedCliBed;
 mod purge_mode;
 pub(crate) mod stl_units;
+mod volume_config;
 mod volume_offsets;
 mod wipe_tower_positions;
 mod wrapping;
@@ -288,6 +289,8 @@ pub struct ProjectVolume {
     pub(in crate::project) other_options: Vec<super::model_settings::Metadata>,
     pub(in crate::project) emboss_shape: Option<EmbossShape>,
     pub(in crate::project) text_configuration: Option<TextConfiguration>,
+    /// The part tab's keys the plater set (`Some`) or erased (`None`) since the load.
+    pub(crate) config_edits: std::collections::BTreeMap<String, Option<String>>,
 }
 
 impl ProjectVolume {
@@ -327,6 +330,7 @@ impl ProjectVolume {
             other_options: Vec::new(),
             emboss_shape: None,
             text_configuration: None,
+            config_edits: std::collections::BTreeMap::new(),
         }
     }
     pub fn id(&self) -> u32 {

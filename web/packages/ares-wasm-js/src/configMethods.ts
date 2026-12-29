@@ -1,8 +1,9 @@
 import type { PrintConfigDef } from "./configDef.js";
+import type { ConfigRulesRequest, ConfigRulesResult } from "./configRules.js";
 import type { ProcessExtruderSwitch, ProcessExtruderSwitchInput } from "./extruderSwitch.js";
 import type { NozzleCountState } from "./nozzleCount.js";
 import type { PurgeModeState } from "./purgeMode.js";
-import type { ConfigValue, OptionMap } from "./types.js";
+import type { ConfigValue, OptionMap, OptionScopes } from "./types.js";
 import { type ViewerChannel, ViewerMethods } from "./viewerMethods.js";
 
 /** Option metadata and option value calls of `AresSlicer`. */
@@ -17,6 +18,11 @@ export class ConfigMethods extends ViewerMethods {
   /** `PrintConfigDef` option metadata (labels, units, enums, ranges, modes) for settings UIs. */
   printConfigDef(): Promise<PrintConfigDef> {
     return this.#client.call({ kind: "printConfigDef" });
+  }
+
+  /** Object tab, part tab and height range tab key scopes (`TabPrintModel::has_key`). */
+  optionScopes(): Promise<OptionScopes> {
+    return this.#client.call({ kind: "optionScopes" });
   }
 
   /** `Preset::get_default_bed_type`, with an inherited hint and resolved catalog model ID. */
@@ -46,6 +52,11 @@ export class ConfigMethods extends ViewerMethods {
   /** The print tab's extruder switch tags and slots (Tab.cpp:8937–9097, 9279–9363). */
   processExtruderSwitch(input: ProcessExtruderSwitchInput): Promise<ProcessExtruderSwitch> {
     return this.#client.call({ kind: "processExtruderSwitch", config: JSON.stringify(input) });
+  }
+
+  /** Field states and change outcome of the OrcaSlicer 2.5.5 `ConfigManipulation` rules. */
+  evaluateConfigRules(request: ConfigRulesRequest): Promise<ConfigRulesResult> {
+    return this.#client.call({ kind: "configRules", request: JSON.stringify(request) });
   }
 
   /**

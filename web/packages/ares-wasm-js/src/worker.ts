@@ -11,12 +11,14 @@ import init, {
   filamentTypeDisplay,
   guideModels,
   loadScene,
+  optionScopes,
   orcaSlicerVersion,
   parseLayerRangeBound,
   parsePresetBundle,
   placementScene,
   printConfigDef,
   processExtruderSwitch,
+  configRules,
   profileSettings,
   recalculateFlushingVolumes,
   resolveDefaultBedType,
@@ -25,20 +27,18 @@ import init, {
   sliceProjectPlateProcessedWithCatalogHandle,
   sliceProjectPlateProcessedWithPlugin,
   sliceWithProfilesProcessed,
-  slice_stl,
 } from "./wasm/ares_wasm.js";
 import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
 import { freeSnapshots, handlePlaterEdit, handlePlaterSnapshots, sessionFor } from "./platerEdit.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
-import { emptyGCodeCheckResult } from "./emptyGCodeCheckResult.js";
-import type { SliceResult } from "./toolpaths.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
 import { errorMessage, failureOf, postResponse } from "./workerErrors.js";
 import { loadJsRunner } from "./workerJsRunner.js";
 import { paintedFacets } from "./workerPaint.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
+import { sliceStlResult } from "./workerSliceStl.js";
 import { sceneResult } from "./workerScene.js";
 import { handleSpiralVase } from "./workerSpiralVase.js";
 import { handleProjectOption } from "./workerProjectOptions.js";
@@ -51,7 +51,6 @@ import {
   keepPlateViewer,
   owned,
   processedResult,
-  replaceViewer,
 } from "./workerViewer.js";
 declare const self: DedicatedWorkerGlobalScope;
 const catalogs = new Map<number, PresetCatalog>();
@@ -65,6 +64,7 @@ function reportStatus(id: number) {
   return (percent: number, text: string) =>
     self.postMessage({ id, status: { percent, text } } satisfies WorkerResponse);
 }
+
 async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]> {
   switch (request.kind) {
     case "init":
@@ -75,6 +75,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       const definition: PrintConfigDef = JSON.parse(new TextDecoder().decode(printConfigDef()));
       return [definition, []];
     }
+    case "optionScopes":
+      return [JSON.parse(optionScopes()), []];
     case "resolveDefaultBedType":
       return [resolveDefaultBedType(request.hint, request.modelId), []];
     case "filamentTypeDisplay":
@@ -140,16 +142,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       const { catalogId, selection, options, slot } = request;
       return [JSON.parse(recalculateFlushingVolumes(catalogFor(catalogId, catalogs), selection, options, slot)), []];
     }
-    case "sliceStl": {
-      replaceViewer();
-      const result: SliceResult = {
-        gcode: owned(await slice_stl(request.input, request.options)),
-        toolpaths: null,
-        gcodeCheckResult: emptyGCodeCheckResult(),
-        warnings: [],
-      };
-      return [result, [result.gcode.buffer]];
-    }
+    case "sliceStl":
+      return sliceStlResult(request.input, request.options);
     case "exportPlateSlicedFile": {
       const archive = owned(await exportPlateSlicedFile(request.input, request.filename, request.gcode));
       return [archive, [archive.buffer]];
@@ -292,6 +286,10 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     }
     case "processExtruderSwitch":
       return [JSON.parse(processExtruderSwitch(request.config)), []];
+    case "configRules":
+      return [JSON.parse(configRules(request.request)), []];
+    case "platerConfigRuleProjectFacts":
+      return [JSON.parse(session(request.sessionId).configRuleProjectFacts(request.processConfig)), []];
     case "platerPurgeMode":
     case "printerPurgeMode":
     case "platerNozzleCount":
