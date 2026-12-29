@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { build, preview, type PreviewServer } from "vite";
-import { normalize } from "./orcaGcode";
+import { normalize, probeGcode } from "./orcaGcode";
 import { test } from "./failureDiagnostics";
 import { type PublicScene } from "./planarCutOracle";
 import { expectSplitScene, runSplitProbe, splitProbeForLane, type SplitReceipt } from "./platerSplitOracle";
@@ -70,13 +70,13 @@ async function expectLane(page: Page, info: TestInfo, lane: Lane, mode: "objects
   expect(nativeSlices).toHaveLength(after.objects.length);
   if (mode === "parts") {
     const actual = await call<string>(page, "slice", 1);
-    const expected = readFileSync(nativeSlices[0].path!, "utf8");
+    const expected = probeGcode(nativeSlices[0].path!);
     expect(normalize(actual, "Ares"), `${lane} ${mode} whole-object G-code`).toBe(normalize(expected, "OrcaSlicer"));
     return;
   }
   for (let index = 0; index < after.objects.length; index += 1) {
     const actual = await isolatedGcode(page, mode, index);
-    const expected = readFileSync(nativeSlices[index].path!, "utf8");
+    const expected = probeGcode(nativeSlices[index].path!);
     expect(normalize(actual, "Ares"), `${lane} ${mode} object ${index} G-code`).toBe(normalize(expected, "OrcaSlicer"));
   }
 }

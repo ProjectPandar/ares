@@ -1,7 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { strFromU8, unzipSync } from "fflate";
 import { fileURLToPath } from "node:url";
 import { expect, type TestInfo } from "@playwright/test";
 import { columnMajor, meshSha1, type PublicScene } from "./planarCutOracle";
@@ -106,17 +105,7 @@ export function nativeArrangedGcode(stored: string, lane: "official" | "seeded",
       env: { ...process.env, ORCA_REPLAY_SEED: "0", ORCA_REPLAY_CPU: cpu },
     },
   );
-  const gcode = readFileSync(`${work}/plate_1.gcode`, "utf8");
-  // The CLI sizes nozzle_volume_type to one entry per nozzle (OrcaSlicer.cpp:3415-3495, 2dff8748),
-  // while the plater's full_fff_config keeps the stored short vector (PresetBundle.cpp:4429-4449).
-  const config = JSON.parse(strFromU8(unzipSync(readFileSync(stored))["Metadata/project_settings.config"])) as {
-    nozzle_volume_type?: string | string[];
-  };
-  if (config.nozzle_volume_type === undefined) return gcode;
-  const value = Array.isArray(config.nozzle_volume_type)
-    ? config.nozzle_volume_type.join(",")
-    : config.nozzle_volume_type;
-  return gcode.replace(/^; nozzle_volume_type = .*$/m, `; nozzle_volume_type = ${value}`);
+  return readFileSync(`${work}/plate_1.gcode`, "utf8");
 }
 
 /** `ModelVolumeType` (Model.hpp:355-370) as the scene names it (precise-seam subtypes read as modifiers). */
