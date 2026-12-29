@@ -62,6 +62,8 @@ pub struct PlaterSession {
     /// Components computed by the split-to-objects prompt query, reused by the
     /// split that follows when the source object is unchanged.
     pub(super) split_preview: Option<SplitPreview>,
+    /// `ObjectList::m_clipboard` range cache (GUI_ObjectList.cpp:1340-1396).
+    pub(super) layer_range_clipboard: Vec<crate::LayerConfigRange>,
 }
 
 /// One plate of the session: its grid origin and instances.
@@ -243,6 +245,7 @@ impl PlaterSession {
             spiral_vase_notices: Vec::new(),
             tower_move_notices: Vec::new(),
             split_preview: None,
+            layer_range_clipboard: Vec::new(),
         }
     }
 

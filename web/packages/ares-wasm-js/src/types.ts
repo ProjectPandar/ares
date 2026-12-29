@@ -79,11 +79,19 @@ export interface SceneInstance {
   matrix: Matrix4;
 }
 
+export interface LayerConfigRange {
+  minZ: number;
+  maxZ: number;
+  options: Record<string, string>;
+}
+
 export interface SceneObject {
   filament: number | null;
   enableSupport?: boolean | null;
   /** The object tab's keys the object holds, Orca-serialized (`ModelObject::config`). */
   options?: Record<string, string>;
+  /** `ModelObject::layer_config_ranges`, in model order. */
+  layerConfigRanges?: LayerConfigRange[];
   id: number;
   name: string;
   volumes: SceneVolume[];
@@ -119,7 +127,7 @@ export interface PlaterLayout {
    */
   objects: (Pick<
     SceneObject,
-    "id" | "filament" | "instances" | "enableSupport" | "usedFilaments" | "mmPainted" | "options"
+    "id" | "filament" | "instances" | "enableSupport" | "usedFilaments" | "mmPainted" | "options" | "layerConfigRanges"
   > & {
     volumes: Pick<SceneVolume, "id" | "filament" | "effectiveFilament" | "paintTimestamp">[];
   })[];

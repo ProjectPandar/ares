@@ -2,6 +2,7 @@ import { SliceFailureError } from "@ares-slicer/wasm";
 import type { OptionValue, PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/wasm";
 import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
+import { resetLayerRangeState, selectObjectState } from "./layerRanges";
 import { saveConfig } from "./persistence";
 import { presetCatalog } from "./presetCatalog";
 import {
@@ -162,6 +163,7 @@ export async function importFile(file: File, strategy = 30) {
       selectedObject: null,
       selectedInstance: null,
       filamentSelection: [],
+      ...resetLayerRangeState,
       optionJump: null,
       overrides: geometry ? useApp.getState().overrides : {},
       slice: { status: "idle" },
@@ -228,6 +230,7 @@ export async function newProject() {
     selectedObject: null,
     selectedInstance: null,
     filamentSelection: [],
+    ...resetLayerRangeState,
     optionJump: null,
     spiralVasePrompt: null,
     slice: { status: "idle" },
@@ -240,12 +243,7 @@ export async function newProject() {
 }
 
 export function selectObject(id: number | null) {
-  useApp.setState({
-    selectedObject: id,
-    selectedInstance: null,
-    filamentSelection: id === null ? [] : [{ object: id }],
-    optionJump: null,
-  });
+  useApp.setState(selectObjectState(id));
 }
 
 /** Slices the current plate ("Slice plate", BackgroundSlicingProcess::start in the worker). */

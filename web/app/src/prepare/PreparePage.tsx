@@ -2,6 +2,7 @@ import type { Scene } from "@ares-slicer/wasm";
 import { useEffect } from "react";
 import { cmdDown, isShortcut } from "../shell/keys";
 import { copyObjects, cutObjects, pasteClipboard } from "../state/clipboard";
+import { copyLayerRanges, pasteLayerRanges } from "../state/layerRanges";
 import { deleteAllObjects } from "../state/plates";
 import { useApp } from "../state/store";
 import { redo, undo } from "../state/undoRedo";
@@ -29,7 +30,12 @@ export function PreparePage({ shown, placed }: { shown: boolean; placed: Scene |
         const text = window.getSelection();
         if ((key === "c" || key === "x") && text && !text.isCollapsed) return;
         event.preventDefault();
-        void (key === "c" ? copyObjects() : key === "x" ? cutObjects() : pasteClipboard());
+        const state = useApp.getState();
+        if (state.layerRangeSelection) {
+          void (key === "v" ? pasteLayerRanges() : copyLayerRanges());
+        } else {
+          void (key === "c" ? copyObjects() : key === "x" ? cutObjects() : pasteClipboard());
+        }
         return;
       }
       if (event.shiftKey || key !== "d") return;

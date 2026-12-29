@@ -21,6 +21,7 @@ pub use flushing_volumes::recalculate_flushing_volumes;
 mod extruder_switch;
 mod import;
 mod layer_height;
+pub(crate) mod layer_ranges;
 mod layout;
 mod paint;
 pub use extruder_switch::process_extruder_switch;

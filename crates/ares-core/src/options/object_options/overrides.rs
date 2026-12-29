@@ -28,6 +28,10 @@ where
 macro_rules! implement_object_option_overrides {
     ($($field:ident => $key:literal: $ty:ty = $default:expr),* $(,)?) => {
         impl ObjectOptionOverrides {
+            pub(crate) fn accepts_key(key: &str) -> bool {
+                matches!(key, $($key)|*)
+            }
+
             pub(crate) fn deserialize_known_field(
                 &mut self,
                 key: &str,

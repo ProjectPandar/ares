@@ -12,6 +12,7 @@ import init, {
   guideModels,
   loadScene,
   orcaSlicerVersion,
+  parseLayerRangeBound,
   parsePresetBundle,
   placementScene,
   printConfigDef,
@@ -30,7 +31,7 @@ import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
 import { freeSnapshots, handlePlaterEdit, handlePlaterSnapshots, sessionFor } from "./platerEdit.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
-import type { SliceResult } from "./toolpaths.js";
+import { emptyGCodeCheckResult, type SliceResult } from "./toolpaths.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
 import { errorMessage, failureOf, postResponse } from "./workerErrors.js";
@@ -51,16 +52,13 @@ import {
   processedResult,
   replaceViewer,
 } from "./workerViewer.js";
-
 declare const self: DedicatedWorkerGlobalScope;
-
 const catalogs = new Map<number, PresetCatalog>();
 const sessions = new Map<number, PlaterSession>();
 const session = (id: number) => sessionFor(id, sessions);
 let clipboard: PlaterClipboard | undefined;
 const platerClipboard = () => (clipboard ??= new PlaterClipboard());
 let jsRunnerUrl: string | undefined;
-
 /** Posts each slicing status of request `id` to the client before the request's response. */
 function reportStatus(id: number) {
   return (percent: number, text: string) =>
@@ -83,6 +81,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [filamentTypeDisplay(request.config, request.slot), []];
     case "orcaSlicerVersion":
       return [orcaSlicerVersion(), []];
+    case "parseLayerRangeBound":
+      return [parseLayerRangeBound(request.text), []];
     case "cadTriangleCount":
       return [cadTriangleCount(request.input, request.linearDeflection, request.angleDeflection), []];
     case "loadScene":
@@ -145,6 +145,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       const result: SliceResult = {
         gcode: owned(await slice_stl(request.input, request.options)),
         toolpaths: null,
+        gcodeCheckResult: emptyGCodeCheckResult(),
         warnings: [],
       };
       return [result, [result.gcode.buffer]];

@@ -43,6 +43,7 @@ mod flush_options;
 pub use filament::FilamentTarget;
 pub(crate) use filament::{FilamentEdits, PaintEdits};
 mod layer_height;
+mod layer_ranges;
 mod paint;
 pub use layer_height::LayerHeightProfileEdit;
 pub use paint::{PaintTool, PaintedFacets};

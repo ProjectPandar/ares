@@ -10,6 +10,7 @@ import { type GizmoMode, Gizmos } from "./gizmos";
 import { SelectionState } from "./selectionState";
 import { attachInstanceDrag, type DragHit, type EditHandlers, type InstanceRef } from "./instanceDrag";
 import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTexture";
+import { LayerRangeHints, type LayerRangeHint } from "./layerRangeHints";
 import { applySelectionMaterials, buildInstances, type ModelMaterials, updateInstances } from "./models";
 import { PaintedVolumes } from "./paintedVolumes";
 import { attachPicking } from "./picking";
@@ -18,11 +19,8 @@ import { type SharedGl, sharedGl } from "./sharedGl";
 import type { ToolpathFilter } from "./toolpathMesh";
 import type { ViewportColors } from "./viewportColors";
 import { ViewportToolpaths } from "./viewportToolpaths";
-
 export type { ViewportColors } from "./viewportColors";
-
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
-
 /** Three.js plater canvas: bed plus object instances, orbit camera, and picking. */
 export class Viewport {
   readonly #gl: SharedGl;
@@ -58,6 +56,7 @@ export class Viewport {
   #size: [number, number] = [0, 0];
   readonly #selection = new SelectionState(this.#models);
   readonly #layerHeight = new LayerHeightMaterial();
+  readonly #layerRangeHints: LayerRangeHints;
   readonly #flatten: FlattenPlanes;
   onPick?: (objectId: number | null) => void;
   /** A right click without a drag where instances can be edited. */
@@ -73,7 +72,6 @@ export class Viewport {
   /** The camera's world-to-view rotation as last drawn. */
   #turn: readonly number[] | null = null;
   readonly #turnListeners = new Set<() => void>();
-
   constructor(
     readonly container: HTMLElement,
     colors: ViewportColors,
@@ -92,7 +90,6 @@ export class Viewport {
     this.#controls.addEventListener("change", () => this.#placeGizmo());
     this.#controls.addEventListener("start", () => this.onOrbit?.());
     this.#camera.position.set(0, -500, 500);
-
     const hemisphere = new THREE.HemisphereLight(0xffffff, 0x404048, 1.6);
     const key = new THREE.DirectionalLight(0xffffff, 1.6);
     key.position.set(-0.6, -1, 1.4);
@@ -102,11 +99,11 @@ export class Viewport {
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
     this.#flatten = new FlattenPlanes(this.#scene, this.#camera, () => this.render());
+    this.#layerRangeHints = new LayerRangeHints(this.#scene);
     this.#resize = new ResizeObserver(() => this.#fitCanvas());
     this.#resize.observe(container);
     this.setColors(colors);
   }
-
   /** Its tab is shown: take the shared canvas and its events, fit it, and draw. */
   attach() {
     const canvas = this.#renderer.domElement;
@@ -140,20 +137,17 @@ export class Viewport {
     this.#size = [0, 0];
     this.#fitCanvas();
   }
-
   /** Its tab is hidden: the canvas's events leave it and it draws nothing. */
   detach() {
     this.#attached = false;
     this.#listeners!.abort();
     this.#controls.disconnect();
   }
-
   setColors(colors: ViewportColors) {
     this.#scene.background = new THREE.Color(colors.background);
     recolorPlates(this.#bed, this.#currentPlate, this.#plateMaterials, colors);
     this.render();
   }
-
   /** The bed shape at every plate origin; toolpaths and plate zoom follow the current plate. */
   setBed(shape: BedShape, origins: readonly (readonly [number, number])[] = [[0, 0]], current = 0) {
     this.#bedShape = shape;
@@ -167,11 +161,9 @@ export class Viewport {
     this.#toolpaths.place(this.#origin);
     this.render();
   }
-
   get #origin(): readonly [number, number] {
     return this.#plateOrigins[this.#currentPlate] ?? [0, 0];
   }
-
   setScene(scene: Scene | null, colours: readonly string[]) {
     this.#modelMaterials.setFilaments(colours);
     if (scene && scene.positions === this.#positions && updateInstances(this.#models, scene)) {
@@ -187,7 +179,6 @@ export class Viewport {
     this.#models.updateMatrixWorld(true);
     this.setSelected(this.#selection.object);
   }
-
   /** The open gizmo on the selected object's first instance, while instances can be edited. */
   #placeGizmo() {
     const group = this.#edit && this.#models.visible ? this.#selection.group() : undefined;
@@ -210,6 +201,11 @@ export class Viewport {
     pick?: (plane: import("@ares-slicer/wasm").LayOnFacePlane) => void,
   ) {
     this.#flatten.set(planes, instanceMatrix, pick);
+  }
+
+  setLayerRangeHint(hint: LayerRangeHint | null, objectId: number | null, instance: number | null) {
+    this.#layerRangeHints.setFromModels(hint, this.#models.children, objectId, instance);
+    this.render();
   }
 
   setEditHandlers(edit: EditHandlers | undefined, mode: GizmoMode | null) {
@@ -360,6 +356,7 @@ export class Viewport {
 
   #draw() {
     this.#dirty = false;
+    this.#layerRangeHints.updateCamera(this.#camera);
     this.#renderer.render(this.#scene, this.#camera);
     delete this.container.dataset.drawing;
     const turn = this.#cameraTurn();
@@ -377,6 +374,7 @@ export class Viewport {
     disposeGeometries(this.#models);
     disposeGeometries(this.#bed);
     this.#flatten.dispose();
+    this.#layerRangeHints.dispose();
     this.#gizmos.dispose();
     this.#layerHeight.dispose();
     this.#toolpaths.dispose();

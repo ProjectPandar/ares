@@ -90,6 +90,12 @@ impl PlaterSession {
                 .filter(|object| !object.config_edits.is_empty())
                 .map(|object| (object.id(), object.config_edits.clone()))
                 .collect(),
+            layer_config_ranges: self
+                .project
+                .objects()
+                .iter()
+                .map(|object| (object.id(), object.layer_config_ranges().to_vec()))
+                .collect(),
             filament: self.filament_edits.clone(),
             paint: self.paint_edits.clone(),
             slot_changes: self.slot_changes.clone(),

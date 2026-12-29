@@ -11,6 +11,13 @@ import {
   pasteClipboard,
   selectedInstanceKeys,
 } from "../state/clipboard";
+import {
+  canCopyLayerRanges,
+  canPasteLayerRanges,
+  copyLayerRanges,
+  deleteLayerRangeSelection,
+  pasteLayerRanges,
+} from "../state/layerRanges";
 import { deleteAllObjects } from "../state/plates";
 import { useApp } from "../state/store";
 import { canRedo, canUndo, redo, undo } from "../state/undoRedo";
@@ -67,10 +74,29 @@ function EditMenuRows({ onClose }: { onClose: () => void }) {
     one("Undo", () => void undo(), prepare && canUndo(), "Z"),
     one("Redo", () => void redo(), prepare && canRedo(), "Y"),
     "-",
-    one("Cut", () => void cutObjects(), prepare && canCopyObjects(state), "X"),
-    one("Copy", () => void copyObjects(), prepare && canCopyObjects(state), "C"),
-    one("Paste", () => void pasteClipboard(), prepare && canPasteClipboard(state), "V"),
-    one("Delete Selected", () => void deleteSelection(), prepare && canDeleteSelection(state)),
+    one(
+      "Cut",
+      () => void (state.layerRangeSelection ? copyLayerRanges() : cutObjects()),
+      prepare && (state.layerRangeSelection ? canCopyLayerRanges() : canCopyObjects(state)),
+      "X",
+    ),
+    one(
+      "Copy",
+      () => void (state.layerRangeSelection ? copyLayerRanges() : copyObjects()),
+      prepare && (state.layerRangeSelection ? canCopyLayerRanges() : canCopyObjects(state)),
+      "C",
+    ),
+    one(
+      "Paste",
+      () => void (state.layerRangeSelection ? pasteLayerRanges() : pasteClipboard()),
+      prepare && (state.layerRangeSelection ? canPasteLayerRanges() : canPasteClipboard(state)),
+      "V",
+    ),
+    one(
+      "Delete Selected",
+      () => void (state.layerRangeSelection ? deleteLayerRangeSelection() : deleteSelection()),
+      prepare && (state.layerRangeSelection ? true : canDeleteSelection(state)),
+    ),
     one(
       "Delete All",
       () => void deleteAllObjects(),
