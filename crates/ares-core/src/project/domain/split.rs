@@ -54,9 +54,13 @@ impl Project {
             if volume.volume_type != ProjectVolumeType::ModelPart {
                 continue;
             }
-            let mut components = if let Some(components) =
+            // Multi-part COPY_FACETS uses the painting at split time, not the preview's.
+            let preview_components = if multi_volume {
+                None
+            } else {
                 preview.and_then(|preview| preview.components.get(volume_index))
-            {
+            };
+            let mut components = if let Some(components) = preview_components {
                 components.clone()
             } else {
                 object_split_components(&volume.mesh, multi_volume)?
@@ -241,7 +245,6 @@ fn split_result_min_z(volumes: &[ProjectVolume], instance: Option<&ProjectInstan
     }
     if min_z.is_finite() { min_z } else { 0.0 }
 }
-
 fn translate_split_result_z(object: &mut ProjectObject, dz: f64) {
     for instance in object
         .instances
@@ -251,7 +254,6 @@ fn translate_split_result_z(object: &mut ProjectObject, dz: f64) {
         instance.transform = instance.transform.pretranslated(Point3d::new(0.0, 0.0, dz));
     }
 }
-
 fn object_split_components(
     mesh: &ProjectMesh,
     multi_volume: bool,
@@ -261,7 +263,6 @@ fn object_split_components(
     components.retain(|component| component.mesh.triangles().len() >= 3);
     Ok(components)
 }
-
 fn split_components(mesh: &ProjectMesh, multi_volume: bool) -> Result<Vec<Component>, SliceError> {
     if !multi_volume {
         return split_mesh(mesh);
@@ -271,7 +272,6 @@ fn split_components(mesh: &ProjectMesh, multi_volume: bool) -> Result<Vec<Compon
     }
     Ok(vec![whole_component(mesh)])
 }
-
 fn apply_split_metadata(
     result: &mut ProjectObject,
     source_metadata: &[crate::project::model_settings::Metadata],
@@ -292,7 +292,6 @@ fn apply_split_metadata(
     }
     Ok(())
 }
-
 fn extend_split_identities(
     instances: &mut Vec<[u32; 3]>,
     identity: [u32; 3],

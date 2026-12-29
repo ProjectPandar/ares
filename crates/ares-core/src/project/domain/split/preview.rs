@@ -41,7 +41,7 @@ impl Project {
                         >= threshold;
                 kept.push(component);
             }
-            all_components.push(kept);
+            all_components.push(if multi_volume { Vec::new() } else { kept });
         }
         let preview = SplitPreview {
             geometries: source
