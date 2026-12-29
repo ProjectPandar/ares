@@ -37,6 +37,7 @@ import { loadJsRunner } from "./workerJsRunner.js";
 import { paintedFacets } from "./workerPaint.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
 import { sceneResult } from "./workerScene.js";
+import { handlePlaterSimplify } from "./workerSimplify.js";
 import { handleSpiralVase } from "./workerSpiralVase.js";
 import { handleProjectOption } from "./workerProjectOptions.js";
 import { handleProjectSession } from "./workerProjectSession.js";
@@ -51,16 +52,13 @@ import {
   replaceViewer,
   stlResult,
 } from "./workerViewer.js";
-
 declare const self: DedicatedWorkerGlobalScope;
-
 const catalogs = new Map<number, PresetCatalog>();
 const sessions = new Map<number, PlaterSession>();
 const session = (id: number) => sessionFor(id, sessions);
 let clipboard: PlaterClipboard | undefined;
 const platerClipboard = () => (clipboard ??= new PlaterClipboard());
 let jsRunnerUrl: string | undefined;
-
 /** Posts each slicing status of request `id` to the client before the request's response. */
 function reportStatus(id: number) {
   return (percent: number, text: string) =>
@@ -208,6 +206,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [JSON.parse(session(request.sessionId).plateTicks(request.plate)), []];
     case "platerEdit":
       return handlePlaterEdit(request, sessions, platerClipboard);
+    case "platerApplySimplifiedMesh":
+      return handlePlaterSimplify(request, session(request.sessionId));
     case "platerTakeSnapshot":
     case "platerLoadSnapshot":
     case "platerDropSnapshots":
