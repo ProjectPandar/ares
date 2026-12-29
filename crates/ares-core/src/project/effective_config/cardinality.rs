@@ -51,10 +51,14 @@ pub(super) fn validate(
     }
 
     let filament_map = &settings.project.gcode.filament_map.0;
-    if filament_map.len() < logical_filament_count
-        || filament_map
-            .iter()
-            .any(|entry| entry.0 <= 0 || entry.0 as usize > physical_extruder_count)
+    // OrcaSlicer.cpp:6975-6980 only grows and resets the loaded filaments' slots.
+    if filament_map
+        .get(..logical_filament_count)
+        .is_none_or(|slots| {
+            slots
+                .iter()
+                .any(|entry| entry.0 <= 0 || entry.0 as usize > physical_extruder_count)
+        })
     {
         return Err(invalid_option("filament_map"));
     }
