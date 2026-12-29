@@ -1,6 +1,8 @@
 import type { MeasureFeatureView, MeasureState } from "@ares-slicer/wasm";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
 import { applyLayout } from "../../state/plates";
+import { showToolError } from "../../state/toolError";
 import { storedConfig } from "../../state/persistence";
 import { useApp } from "../../state/store";
 import { discardSnapshot, enterGizmo, leaveGizmo, takeSnapshot } from "../../state/undoRedo";
@@ -9,9 +11,15 @@ import { gripperPoint } from "./gripper";
 import { buildMeasureOverlay } from "./overlay";
 import { measureSelectionMode, measureTargets, targetTriples } from "./selection";
 
+let flipVolume2 = false;
+
 type Hit = { target: [number, number, number]; face: number; point: [number, number, number] };
 
 export function useAssemblyTool(viewport: Viewport | null, onClose: () => void) {
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
   const plater = useApp((s) => s.plater);
   const scene = useApp((s) => s.scene);
   const filamentSelection = useApp((s) => s.filamentSelection);
@@ -20,8 +28,12 @@ export function useAssemblyTool(viewport: Viewport | null, onClose: () => void) 
   const [hoverPoint, setHoverPoint] = useState<[number, number, number] | null>(null);
   const [pending, setPending] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [flip, setFlip] = useState(false);
-  const [angleInput, setAngleInput] = useState("");
+  const [flip, setFlipState] = useState(flipVolume2);
+  const setFlip = (checked: boolean) => {
+    flipVolume2 = checked;
+    setFlipState(checked);
+  };
+  const [angle, setAngle] = useState(0);
   const stateRef = useRef<MeasureState | null>(null);
   const hoverRef = useRef<MeasureFeatureView | null>(null);
   const shiftRef = useRef(false);
@@ -56,7 +68,10 @@ export function useAssemblyTool(viewport: Viewport | null, onClose: () => void) 
         );
         if (!cancelled) setState(next);
       } catch (reason) {
-        if (!cancelled) setError(String(reason));
+        if (!cancelled) {
+          onCloseRef.current();
+          showToolError(reason);
+        }
       }
     })();
     return () => {
@@ -77,8 +92,8 @@ export function useAssemblyTool(viewport: Viewport | null, onClose: () => void) 
       try {
         const next = await plater.assembleSetSelection(triples, selectionMode);
         if (!cancelled) setState(next);
-      } catch {
-        // session may close while the request is in flight
+      } catch (reason) {
+        if (!cancelled) setError(String(reason));
       }
     })();
     return () => {
@@ -92,8 +107,8 @@ export function useAssemblyTool(viewport: Viewport | null, onClose: () => void) 
       try {
         const next = await plater.assembleState();
         if (!cancelled) setState(next);
-      } catch {
-        // session may close while the request is in flight
+      } catch (reason) {
+        if (!cancelled) setError(String(reason));
       }
     })();
     return () => {
@@ -249,14 +264,20 @@ export function useAssemblyTool(viewport: Viewport | null, onClose: () => void) 
       const layout = await busy(() => plater.assembleAction(name, value));
       applyLayout(layout, useApp.getState().currentPlate);
       setState(await plater.assembleState());
-      if (name === "around_center") setAngleInput("");
+      if (name === "around_center") setAngle(0);
     } catch (reason) {
       await discardSnapshot();
+      if (name === "reverse_rotation") {
+        flipVolume2 = !flipVolume2;
+        setFlipState(flipVolume2);
+      }
       setError(String(reason));
     }
   };
   const xyz = async (axis: number, value: number) => {
     if (!plater || !Number.isFinite(value)) return;
+    const shown = (state?.bufferedDistance as [number, number, number] | null)?.[axis];
+    if (shown !== undefined && Math.abs(value - shown) <= 1e-4) return;
     setError(null);
     takeSnapshot("MoveInMeasure", true);
     try {
@@ -268,14 +289,11 @@ export function useAssemblyTool(viewport: Viewport | null, onClose: () => void) 
       setError(String(reason));
     }
   };
-  const commitParallel = (input: string) => {
-    const value = Number(input);
+  const commitParallel = (value: number) => {
     if (!state || !Number.isFinite(value) || Math.abs(value - state.parallelDistance) <= 1e-4) return;
-    const mm = state.useInches ? value / 0.0393700787 : value;
-    void action("parallel_distance", mm, "SetParallelDistanceInMeasure");
+    void action("parallel_distance", value, "SetParallelDistanceInMeasure");
   };
-  const commitAngle = () => {
-    const value = Number(angleInput);
+  const commitAngle = (value: number) => {
     if (!Number.isFinite(value) || Math.abs(value) <= 1e-4) return;
     void action("around_center", value, "ReverseRotateInMeasure");
   };
@@ -283,23 +301,22 @@ export function useAssemblyTool(viewport: Viewport | null, onClose: () => void) 
   const face = state?.assemblyMode === "face";
   const point = state?.assemblyMode === "point";
   const buffered = state?.bufferedDistance ?? null;
-  const units = state?.units ?? " mm";
 
   return {
     plater,
     state,
     setState,
+    setError,
     setHover,
     hoverPoint,
     pending,
     error,
     flip,
     setFlip,
-    angleInput,
-    setAngleInput,
+    angle,
+    setAngle,
     action,
     busy,
-    units,
     buffered,
     bothPlanes,
     face,

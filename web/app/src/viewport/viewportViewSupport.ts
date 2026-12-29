@@ -36,4 +36,5 @@ export const GIZMO_KEYS: Record<string, GizmoMode> = {
   f: "flatten",
   c: "cut",
   u: "measure",
+  y: "assemble",
 };

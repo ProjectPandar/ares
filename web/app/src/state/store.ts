@@ -222,6 +222,8 @@ export interface AppState {
    * (`IMSlider::SetTicksValues` after `Preview::update_layers_slider_mode`).
    */
   plateTicks: PlateSliderTicks | null;
+  /** A painting or Brim Ears tool worker failure, shown by the error notice. */
+  toolError?: string;
   /** G-code window visibility (GUI_App `show_gcode_window`). */
   gcodeWindow: boolean;
   /** The signed-in Pandar Hub account (GUI_App::is_user_login), if any. */

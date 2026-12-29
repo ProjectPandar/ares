@@ -1,7 +1,59 @@
+import { useEffect, useRef, useState } from "react";
 import { saveConfig } from "../../state/persistence";
 import { leaveGizmo } from "../../state/undoRedo";
 import { useAssemblyTool } from "./useAssemblyTool";
 import "./measure.css";
+
+/** Controlled two-decimal field that commits only when the typed value changed. */
+function NumberField({
+  label,
+  value,
+  disabled,
+  onCommit,
+}: {
+  label: string;
+  value: number;
+  disabled?: boolean;
+  onCommit: (value: number) => void;
+}) {
+  const formatted = value.toFixed(2);
+  const [text, setText] = useState(formatted);
+  const base = useRef(formatted);
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focused.current) setText(formatted);
+  }, [formatted]);
+  const finish = (input?: HTMLInputElement) => {
+    if (!focused.current) return;
+    focused.current = false;
+    const next = input?.value ?? text;
+    const parsed = Number(next);
+    if (next.trim() === "" || next === base.current || parsed === Number(base.current) || !Number.isFinite(parsed)) {
+      setText(formatted);
+      return;
+    }
+    base.current = next;
+    onCommit(parsed);
+    setText(formatted);
+  };
+  return (
+    <input
+      type="number"
+      aria-label={label}
+      disabled={disabled}
+      value={text}
+      onFocus={(event) => {
+        focused.current = true;
+        base.current = event.currentTarget.value;
+      }}
+      onChange={(event) => setText(event.target.value)}
+      onBlur={(event) => finish(event.currentTarget)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+      }}
+    />
+  );
+}
 
 /** GLGizmoAssembly's ONLY_ASSEMBLY window (`GLGizmoAssembly.cpp`, v2.5.5). */
 export function AssemblyTool({
@@ -15,16 +67,16 @@ export function AssemblyTool({
     plater,
     state,
     setState,
+    setError,
     setHover,
     pending,
     error,
     flip,
     setFlip,
-    angleInput,
-    setAngleInput,
+    angle,
+    setAngle,
     action,
     busy,
-    units,
     buffered,
     bothPlanes,
     face,
@@ -46,7 +98,10 @@ export function AssemblyTool({
             aria-pressed={!state?.useInches}
             onClick={() => {
               saveConfig({ useInches: false });
-              void plater?.measureSetInches(false).then(setState);
+              void plater
+                ?.measureSetInches(false)
+                .then(setState)
+                .catch((reason: unknown) => setError(String(reason)));
             }}
           >
             mm
@@ -57,7 +112,10 @@ export function AssemblyTool({
             aria-pressed={!!state?.useInches}
             onClick={() => {
               saveConfig({ useInches: true });
-              void plater?.measureSetInches(true).then(setState);
+              void plater
+                ?.measureSetInches(true)
+                .then(setState)
+                .catch((reason: unknown) => setError(String(reason)));
             }}
           >
             in
@@ -74,10 +132,14 @@ export function AssemblyTool({
               const mode = event.target.value as "face" | "point";
               void (async () => {
                 if (!plater) return;
-                const next = await plater.assembleSetMode(mode);
-                setState(next);
-                setHover(null);
-                setAngleInput("");
+                try {
+                  const next = await plater.assembleSetMode(mode);
+                  setState(next);
+                  setHover(null);
+                  setAngle(0);
+                } catch (reason) {
+                  setError(String(reason));
+                }
               })();
             }}
           >
@@ -150,33 +212,13 @@ export function AssemblyTool({
             {state.assemblyAction?.hasParallelDistance && (
               <label className="measure-selection">
                 Parallel distance:
-                <input
-                  type="number"
-                  aria-label="Parallel distance"
-                  key={`parallel-${state.parallelDistance.toFixed(4)}`}
-                  defaultValue={state.parallelDistance.toFixed(2)}
-                  onBlur={(event) => commitParallel(event.currentTarget.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") commitParallel(event.currentTarget.value);
-                  }}
-                />
-                {units.trim()}
+                <NumberField label="Parallel distance" value={state.parallelDistance} onCommit={commitParallel} />
               </label>
             )}
             {state.assemblyAction?.canAroundCenterOfFaces && (
               <label className="measure-selection">
                 Rotate around center:
-                <input
-                  type="number"
-                  aria-label="Rotate around center"
-                  value={angleInput}
-                  onChange={(event) => setAngleInput(event.target.value)}
-                  onBlur={commitAngle}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") commitAngle();
-                  }}
-                />
-                °
+                <NumberField label="Rotate around center" value={angle} onCommit={commitAngle} />°
               </label>
             )}
           </>
@@ -210,18 +252,11 @@ export function AssemblyTool({
             {(["X", "Y", "Z"] as const).map((axis, index) => (
               <label key={axis}>
                 {axis}
-                <input
-                  type="number"
-                  aria-label={`Distance ${axis}`}
-                  defaultValue={buffered[index].toFixed(2)}
+                <NumberField
+                  label={`Distance ${axis}`}
+                  value={buffered[index]}
                   disabled={!state?.xyzEnabled[index]}
-                  onBlur={(event) => {
-                    if (state?.xyzEnabled[index]) void xyz(index, Number(event.target.value));
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" && state?.xyzEnabled[index])
-                      void xyz(index, Number(event.currentTarget.value));
-                  }}
+                  onCommit={(value) => void xyz(index, value)}
                 />
               </label>
             ))}
