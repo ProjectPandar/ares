@@ -4,9 +4,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use md5::{Digest, Md5};
+
 use super::super::compare_archive_members;
-use super::normalized_archive;
+use super::archive_members;
 use crate::OrcaRunner;
+use crate::load_settings_cli::banner_normalized;
 use crate::runner::repo_root;
 
 const PROJECTS: [&str; 2] = [
@@ -61,4 +64,22 @@ fn mixed_bbl_multi_instance_export_matches_native() {
             &ares,
         );
     }
+}
+
+fn normalized_archive(path: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut members = archive_members(path);
+    let gcode = members
+        .iter()
+        .find(|(name, _)| name.ends_with(".gcode"))
+        .map(|(_, bytes)| banner_normalized(bytes))
+        .unwrap();
+    let digest = format!("{:X}", Md5::digest(&gcode)).into_bytes();
+    for (name, bytes) in &mut members {
+        if name.ends_with(".gcode") {
+            *bytes = gcode.clone();
+        } else if name.ends_with(".gcode.md5") {
+            *bytes = digest.clone();
+        }
+    }
+    members
 }
