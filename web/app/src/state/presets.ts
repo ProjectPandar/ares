@@ -322,7 +322,12 @@ async function activateProcess(process: string, remember = true) {
   await filamentPicksCommitted();
   const { presetSelection, slice } = useApp.getState();
   if (!presetSelection) return;
-  useApp.setState({ presetSelection: { ...presetSelection, process }, processDraft: {}, ...invalidatedSlices(slice) });
+  useApp.setState({
+    presetSelection: { ...presetSelection, process },
+    processDraft: {},
+    filamentDrafts: {},
+    ...invalidatedSlices(slice),
+  });
   await updateCompatible();
   if (remember && useApp.getState().presetSelection?.process === process) saveSelection();
 }
@@ -345,6 +350,8 @@ export async function saveProcessAs(source: string, name: string) {
   });
   if (current()) await activateProcess(name, false);
 }
+
+export { deleteFilamentPreset, saveFilamentPreset } from "./filamentPresetActions";
 
 let filamentPicks: Promise<void> = Promise.resolve();
 
@@ -383,7 +390,7 @@ async function commitFilamentPick(slot: number, filament: string) {
   picked[slot] = filament;
   const committed = { ...current, filaments: picked, filamentProject: project };
   const recorded = failure ? undefined : recordRecalculation(slot + 1);
-  useApp.setState({ presetSelection: committed });
+  useApp.setState({ presetSelection: committed, filamentDrafts: {} });
   saveSelection(committed);
   if (failure) throw failure;
   await recorded;

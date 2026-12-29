@@ -1,5 +1,5 @@
 import { SliceFailureError } from "@ares-slicer/wasm";
-import type { OptionValue, PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/wasm";
+import type { PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/wasm";
 import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { saveConfig } from "./persistence";
@@ -12,7 +12,7 @@ import {
   sessionRestored,
   updateCompatible,
 } from "./presets";
-import { mayReplaceProcess, setProcessOverride } from "./processDraft";
+import { mayReplaceProcess } from "./processDraft";
 import { overrideTokens, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { stlSessionOpened } from "./stlSession";
@@ -30,7 +30,7 @@ import { slicer } from "./slicer";
 import { recoverSession } from "./engineRecovery";
 import { decodeSettings } from "./typedSettings";
 import { setSliceResult } from "./gcodeExport";
-import { invalidatedSlices, type SlicedPlate, type Theme, useApp, type ViewMode } from "./store";
+import { type SlicedPlate, type Theme, useApp, type ViewMode } from "./store";
 
 const configDefs = slicer.printConfigDef().then(({ options }) => {
   const defs = new Map(options.map((def) => [def.key, def]));
@@ -146,7 +146,7 @@ export async function importFile(file: File, strategy = 30) {
         : selection && replacesProject && !geometry
           ? { ...selection, filamentProject: undefined }
           : selection,
-      ...(projectPresets ? { compatible: null, printerPanel: null, processDraft: {} } : {}),
+      ...(projectPresets ? { compatible: null, printerPanel: null, processDraft: {}, filamentDrafts: {} } : {}),
       file: { kind: "single", name: file.name, bytes },
       scene,
       plater,
@@ -315,16 +315,33 @@ async function slicePlates(indices: number[]) {
       );
     try {
       let result: SliceResult;
+      const projectTokens = (base: typeof overrides) => overrideTokens(base);
+      const projectEdits = async () => {
+        const { filamentDrafts } = useApp.getState();
+        const edits = await Promise.all(
+          Object.entries(filamentDrafts)
+            .filter(([, draft]) => Object.keys(draft).length > 0)
+            .map(async ([name, draft]) => ({
+              kind: "filament" as const,
+              name,
+              overrides: await overrideTokens(draft),
+            })),
+        );
+        return {
+          overrides: await overrideTokens(overrides),
+          ...(edits.length ? { preset_edits: edits } : {}),
+        };
+      };
       if (presetSelection) {
         result = await sliceWithPresets(file, scene, presetSelection, processDraft, plate, onStatus);
       } else if (file.kind === "stl-batch" || file.kind === "step") {
-        result = await plater!.slice(plate, await overrideTokens(overrides), onStatus);
+        result = await plater!.slice(plate, await projectTokens(overrides), onStatus);
       } else if (plater) {
-        const tokens = await overrideTokens(overrides);
+        const scoped = await projectEdits();
         result = await plater.sliceWithProfiles(
           await presetCatalog(),
           FROM_PROJECT,
-          { plate, seed: 0, placement: "none", overrides: tokens, render_thumbnails: true },
+          { plate, seed: 0, placement: "none", ...scoped, render_thumbnails: true },
           onStatus,
         );
       } else {
@@ -374,27 +391,4 @@ export {
   toggleOneLayer,
 } from "./previewActions";
 
-/**
- * Edits one process option; `undefined` or the project value drops the edit.
- * Any edit invalidates the current slice, as a config change does in
- * `Plater::on_config_change`.
- */
-export function setOverride(key: string, value: OptionValue | undefined, original: unknown) {
-  const process = useApp.getState().presetSelection?.process;
-  if (process) {
-    setProcessOverride(process, key, value, original);
-    return;
-  }
-  useApp.setState(({ overrides, slice }) => {
-    const next = { ...overrides };
-    if (value === undefined || JSON.stringify(value) === JSON.stringify(original)) delete next[key];
-    else next[key] = value;
-    return { overrides: next, ...invalidatedSlices(slice) };
-  });
-}
-export function resetOverrides() {
-  useApp.setState(({ presetSelection, slice }) => ({
-    ...(presetSelection?.process ? { processDraft: {} } : { overrides: {} }),
-    ...invalidatedSlices(slice),
-  }));
-}
+export { resetOverrides, setOverride } from "./overrideActions";

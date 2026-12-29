@@ -49,15 +49,26 @@ export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; 
     if (!stillOpen()) return;
     bytes = await plater!.saveProjectWithProfiles(await presetCatalog(), profiles, request);
   } else {
+    const { filamentDrafts } = state;
     const tokens = await overrideTokens(overrides);
+    const preset_edits = await Promise.all(
+      Object.entries(filamentDrafts)
+        .filter(([, draft]) => Object.keys(draft).length > 0)
+        .map(async ([name, draft]) => ({
+          kind: "filament" as const,
+          name,
+          overrides: await overrideTokens(draft),
+        })),
+    );
     if (!stillOpen()) return;
     bytes =
       file!.kind === "stl-batch" || file!.kind === "step"
-        ? await plater!.saveProject(tokens)
+        ? await plater!.saveProject(await overrideTokens(overrides))
         : await plater!.saveProjectWithProfiles(await presetCatalog(), FROM_PROJECT, {
             seed: 0,
             placement: "none",
             overrides: tokens,
+            ...(preset_edits.length ? { preset_edits } : {}),
           });
   }
   if (!stillOpen()) return undefined;
