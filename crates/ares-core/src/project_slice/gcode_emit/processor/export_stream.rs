@@ -29,7 +29,7 @@ pub(super) struct StreamPass<'a> {
     pub(super) estimate: &'a Estimate,
     pub(super) materials: &'a MaterialStatistics,
     pub(super) deferred: &'a [String; DEFERRED_PLACEHOLDERS.len()],
-    pub(super) prepare_time: f64,
+    pub(super) initial_layer_time: f64,
     pub(super) model_time: f64,
 }
 
@@ -283,7 +283,7 @@ fn emit_reserved_tag(
         result.append(header)?;
         result.append(format!(
             "; estimated first layer printing time (normal mode) = {}\n",
-            duration(pass.prepare_time),
+            duration(pass.initial_layer_time),
         ))?;
         return Ok(true);
     }

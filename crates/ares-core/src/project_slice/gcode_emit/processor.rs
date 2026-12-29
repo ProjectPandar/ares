@@ -238,6 +238,7 @@ pub(super) fn process_to_sink<'a>(
         let materials =
             material_statistics::MaterialStatistics::new(&estimate.print_statistics, config);
         let prepare_time = estimate.prepare;
+        let initial_layer_time = f64::from(estimate.initial_layer_time);
         let model_time = (estimate.total - prepare_time).max(0.0);
         let deferred = stats::values(
             estimate.total,
@@ -254,7 +255,7 @@ pub(super) fn process_to_sink<'a>(
             estimate: &estimate,
             materials: &materials,
             deferred: &deferred,
-            prepare_time,
+            initial_layer_time,
             model_time,
         };
         let mut limit_filament_maps = Vec::new();
