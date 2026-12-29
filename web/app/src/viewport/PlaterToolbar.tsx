@@ -13,6 +13,8 @@ import { filamentNames } from "../sidebar/options";
 import { ArrangeButton, ArrangePopup } from "./ArrangeMenu";
 import { ColorPaintingPanel } from "./ColorPaintingPanel";
 import { SupportPaintingPanel } from "./SupportPaintingPanel";
+import { SeamPaintingPanel } from "./SeamPaintingPanel";
+import { FuzzySkinPaintingPanel } from "./FuzzySkinPaintingPanel";
 import { CutPanel } from "./CutPanel";
 import { BrimEarsPanel } from "./brimEars/BrimEarsPanel";
 import { type LayerHeightControls, LayerHeightPopup } from "./LayerHeightPopup";
@@ -45,6 +47,8 @@ const MODES: Record<string, GizmoMode> = {
   Cut: "cut",
   "Lay on Face": "flatten",
   "Support Painting": "supportPainting",
+  "Seam painting": "seamPainting",
+  "Paint-on fuzzy skin": "fuzzyPainting",
   "Color Painting": "mmuSegmentation",
   "Brim Ears": "brimEars",
 };
@@ -278,6 +282,12 @@ export function PlaterToolbar({
       {gizmo === "brimEars" && canBrimEars && <BrimEarsPanel onDone={() => onGizmo(null)} />}
       {gizmo === "supportPainting" && index >= 0 && (
         <SupportPaintingPanel object={scene!.objects[index]} onClose={() => onGizmo(null)} />
+      )}
+      {gizmo === "seamPainting" && index >= 0 && (
+        <SeamPaintingPanel object={scene!.objects[index]} onClose={() => onGizmo(null)} />
+      )}
+      {gizmo === "fuzzyPainting" && index >= 0 && (
+        <FuzzySkinPaintingPanel object={scene!.objects[index]} onClose={() => onGizmo(null)} />
       )}
       {gizmo === "cut" && cut && (
         <CutPanel

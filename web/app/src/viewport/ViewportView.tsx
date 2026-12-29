@@ -64,6 +64,8 @@ const GIZMO_KEYS: Record<string, GizmoMode> = {
   c: "cut",
   e: "brimEars",
   l: "supportPainting",
+  p: "seamPainting",
+  h: "fuzzyPainting",
 };
 
 export function ViewportView({
@@ -223,7 +225,16 @@ export function ViewportView({
   // `theme` switches the CSS variables that themeColors() reads.
   // oxlint-disable-next-line react/exhaustive-effect-dependencies
   useEffect(() => viewport?.setColors(themeColors()), [viewport, theme]);
-  useColorPainting(viewport, scene, gizmo === "mmuSegmentation" || gizmo === "supportPainting");
+  const paintChannel =
+    gizmo === "supportPainting"
+      ? "support"
+      : gizmo === "seamPainting"
+        ? "seam"
+        : gizmo === "fuzzyPainting"
+          ? "fuzzy"
+          : "color";
+  const painting = gizmo === "mmuSegmentation" || paintChannel !== "color" || gizmo === "supportPainting";
+  useColorPainting(viewport, scene, painting, paintChannel);
   useBrimEarsTool(viewport, editable && gizmo === "brimEars", selected, selectedInstance, resetGizmo);
   useSupportPainting(viewport, scene, gizmo === "supportPainting");
 

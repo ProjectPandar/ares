@@ -87,7 +87,7 @@ export function normalizeFilamentSelectors(
 export async function remapFilaments(object: number, targets: readonly number[]) {
   const { plater, currentPlate } = useApp.getState();
   if (!plater) return;
-  takeSnapshot("Remap filament assignments");
+  takeSnapshot("Remap filament assignments", true);
   try {
     const layout = await plater.remapFilaments(object, targets);
     if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);

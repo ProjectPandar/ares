@@ -61,3 +61,18 @@
     grid-column: 1 / -1;
   }
 }
+.fuzzy-warning {
+  margin: 10px 0;
+  color: var(--warning, #f0b429);
+}
+.fuzzy-warning p {
+  margin: 0 0 6px;
+}
+.fuzzy-warning .link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent, #2f88e9);
+  text-decoration: underline;
+  cursor: pointer;
+}

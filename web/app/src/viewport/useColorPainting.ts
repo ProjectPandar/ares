@@ -1,33 +1,53 @@
-import type { Scene } from "@ares-slicer/wasm";
+import type { PaintChannel, Scene } from "@ares-slicer/wasm";
 import { useEffect, useRef } from "react";
 import { useColorBrush, paintPress } from "../state/colorPainting";
+import { paintFuzzyPress, useFuzzyBrush } from "../state/fuzzyPainting";
 import { applyLayout } from "../state/plates";
+import { paintSeamPress, useSeamBrush } from "../state/seamPainting";
 import { paintSupportPress, useSupportBrush } from "../state/supportPainting";
 import { useApp } from "../state/store";
 import { takeSnapshot } from "../state/undoRedo";
 import type { PaintPressTarget } from "./paintedVolumes";
 import type { Viewport } from "./Viewport";
 
-const paintTimestamp = (scene: Scene | null, object: number, volume: number) =>
-  scene?.objects.find(({ id }) => id === object)?.volumes.find(({ id }) => id === volume)?.paintTimestamps.color;
+const paintTimestamp = (scene: Scene | null, object: number, volume: number, channel: PaintChannel) =>
+  scene?.objects.find(({ id }) => id === object)?.volumes.find(({ id }) => id === volume)?.paintTimestamps[channel];
 
 /**
  * Draws each model part's Color Painting, fetching its facets when its timestamp differs from the drawn one, as
  * GLVolume::simple_render rebuilds its models on a timestamp change (3DScene.cpp:708-790), and sends the gizmo's
  * presses to the plater.
  */
-export function useColorPainting(viewport: Viewport | null, scene: Scene | null, active = true) {
+export function useColorPainting(
+  viewport: Viewport | null,
+  scene: Scene | null,
+  active = true,
+  channel: PaintChannel = "color",
+) {
   const plater = useApp((state) => state.plater);
   const supportBrush = useSupportBrush();
+  const seamBrush = useSeamBrush();
+  const fuzzyBrush = useFuzzyBrush();
   const hover = useRef<PaintPressTarget | null>(null);
   useEffect(() => {
-    if (!viewport || !active || viewport.painted.active !== "support") {
+    if (!viewport || !active) {
       viewport?.setPaintCursor(null, null, 1);
       return;
     }
     const update = () => {
-      const shape = supportBrush.tool === "circle" ? "circle" : supportBrush.tool === "sphere" ? "sphere" : null;
-      viewport.setPaintCursor(shape, hover.current?.world ?? null, supportBrush.radius);
+      let shape: "circle" | "sphere" | null = null;
+      let radius = 1;
+      if (channel === "support") {
+        shape = supportBrush.tool === "circle" ? "circle" : supportBrush.tool === "sphere" ? "sphere" : null;
+        radius = supportBrush.radius;
+      } else if (channel === "seam") {
+        shape = seamBrush.tool;
+        radius = seamBrush.radius;
+      } else if (channel === "fuzzy") {
+        shape = fuzzyBrush.tool === "circle" ? "circle" : fuzzyBrush.tool === "sphere" ? "sphere" : null;
+        radius = fuzzyBrush.radius;
+      }
+      viewport.setPaintCursor(shape, hover.current?.world ?? null, radius);
     };
     update();
     const offHover = viewport.painted.handleHover((target) => {
@@ -38,7 +58,17 @@ export function useColorPainting(viewport: Viewport | null, scene: Scene | null,
       offHover();
       viewport.setPaintCursor(null, null, 1);
     };
-  }, [viewport, active, supportBrush.tool, supportBrush.radius]);
+  }, [
+    viewport,
+    active,
+    channel,
+    supportBrush.tool,
+    supportBrush.radius,
+    seamBrush.tool,
+    seamBrush.radius,
+    fuzzyBrush.tool,
+    fuzzyBrush.radius,
+  ]);
   useEffect(() => {
     if (!viewport || !plater || !scene) return;
     for (const object of scene.objects) {
@@ -56,7 +86,10 @@ export function useColorPainting(viewport: Viewport | null, scene: Scene | null,
           .paintedFacets(object.id, volume.id, "color")
           .then((facets) => {
             const state = useApp.getState();
-            if (state.plater === plater && paintTimestamp(state.scene, object.id, volume.id) === facets.timestamp)
+            if (
+              state.plater === plater &&
+              paintTimestamp(state.scene, object.id, volume.id, "color") === facets.timestamp
+            )
               viewport.painted.set(object.id, volume.id, "color", facets);
           })
           .catch(() => undefined);
@@ -64,29 +97,66 @@ export function useColorPainting(viewport: Viewport | null, scene: Scene | null,
     }
   }, [viewport, plater, scene]);
   useEffect(() => {
+    if (!viewport || !plater || !scene || (channel !== "seam" && channel !== "fuzzy")) return;
+    for (const object of scene.objects) {
+      for (const volume of object.volumes) {
+        if (
+          volume.type !== "ModelPart" ||
+          viewport.painted.timestamp(object.id, volume.id, channel) === volume.paintTimestamps[channel]
+        )
+          continue;
+        if (!volume.paintTimestamps[channel]) {
+          viewport.painted.set(object.id, volume.id, channel, null);
+          continue;
+        }
+        void plater
+          .paintedFacets(object.id, volume.id, channel)
+          .then((facets) => {
+            const state = useApp.getState();
+            if (
+              state.plater === plater &&
+              paintTimestamp(state.scene, object.id, volume.id, channel) === facets.timestamp
+            )
+              viewport.painted.set(object.id, volume.id, channel, facets);
+          })
+          .catch(() => undefined);
+      }
+    }
+  }, [viewport, plater, scene, channel]);
+  useEffect(() => {
     const release = async (targets: PaintPressTarget[]) => {
       if (!viewport) return;
       const state = useApp.getState();
       const first = targets[0];
       if (!state.plater || !first) return;
-      const channel = viewport.painted.active;
-      if (channel === "support" && useSupportBrush.getState().tool === "gapFill") return;
-      if (channel === "color" && useColorBrush.getState().tool === "gapFill") return;
+      const activeChannel = viewport.painted.active;
+      if (activeChannel === "support" && useSupportBrush.getState().tool === "gapFill") return;
+      if (activeChannel === "color" && useColorBrush.getState().tool === "gapFill") return;
       const name =
-        channel === "support"
+        activeChannel === "support"
           ? first.erase
             ? "Unselect all"
             : first.button === 2
               ? "Block supports"
               : "Enforce supports"
-          : first.erase
-            ? "Remove painted color"
-            : `Painted using: Filament ${useColorBrush.getState().filament - 1}`;
-      takeSnapshot(name);
+          : activeChannel === "seam"
+            ? first.erase
+              ? "Remove selection"
+              : first.button === 2
+                ? "Block seam"
+                : "Enforce seam"
+            : activeChannel === "fuzzy"
+              ? first.erase
+                ? "Remove fuzzy skin"
+                : "Add fuzzy skin"
+              : first.erase
+                ? "Remove painted color"
+                : `Painted using: Filament ${useColorBrush.getState().filament - 1}`;
+      takeSnapshot(name, true);
       try {
         let layout;
         for (const target of targets) {
-          layout = await state.plater.releasePaint(target.object, target.volume, channel);
+          layout = await state.plater.releasePaint(target.object, target.volume, activeChannel);
         }
         if (layout && useApp.getState().plater === state.plater) applyLayout(layout, state.currentPlate);
       } catch {
@@ -95,8 +165,16 @@ export function useColorPainting(viewport: Viewport | null, scene: Scene | null,
     };
     const offPress = viewport?.painted.handlePress(async (target) => {
       try {
-        const step = viewport.painted.active === "support" ? await paintSupportPress(target) : await paintPress(target);
-        if (step) viewport.painted.set(target.object, step.volume, viewport.painted.active, step);
+        const activeChannel = viewport.painted.active;
+        const step =
+          activeChannel === "support"
+            ? await paintSupportPress(target)
+            : activeChannel === "seam"
+              ? await paintSeamPress(target)
+              : activeChannel === "fuzzy"
+                ? await paintFuzzyPress(target)
+                : await paintPress(target);
+        if (step) viewport.painted.set(target.object, step.volume, activeChannel, step);
       } catch {
         // The stroke error surfaces when the release commits.
       }
