@@ -1,6 +1,6 @@
 --- a/src/OrcaSlicer.cpp
 +++ b/src/OrcaSlicer.cpp
-@@ -111,6 +111,9 @@
+@@ -113,6 +113,9 @@
  #include "libslic3r/Format/OBJ.hpp"
  #include "libslic3r/Format/SL1.hpp"
  #include "libslic3r/Utils.hpp"
@@ -10,7 +10,7 @@
  #include "libslic3r/Time.hpp"
  #include "libslic3r/Thread.hpp"
  #include "libslic3r/BlacklistedLibraryCheck.hpp"
-@@ -1230,6 +1233,8 @@ int CLI::run(int argc, char **argv)
+@@ -1231,6 +1234,8 @@ int CLI::run(int argc, char **argv)
      set_current_thread_name("orcaslicer_main");
      // Save the thread ID of the main thread.
      save_main_thread_id();
@@ -19,13 +19,7 @@
  
  #ifdef __WXGTK__
      // ------------------------------------------------------------------
-@@ -8254,11 +8254,14 @@
-     // Path from Slic3r binary to resources:
-     boost::filesystem::path path_resources = boost::filesystem::canonical(path_to_binary).parent_path().parent_path() / "resources";
-     //Orca: for build systems that support multiple configurations, the binary may be in a subdirectory like "bin/Release" or "bin/Debug".
-     if( !boost::filesystem::exists(path_resources)) {
-         // If the resources directory does not exist, try to use the resources directory
-         path_resources = boost::filesystem::canonical(path_to_binary).parent_path().parent_path().parent_path() / "resources";
+@@ -8260,6 +8265,9 @@
      }
  #endif
  
@@ -34,16 +28,17 @@
 +
      set_resources_dir(path_resources.string());
      set_var_dir((path_resources / "images").string());
+     set_local_dir((path_resources / "i18n").string());
 --- a/src/libslic3r/Preset.cpp
 +++ b/src/libslic3r/Preset.cpp
-@@ -30,5 +31,6 @@
+@@ -32,5 +32,6 @@
  #include "Preset.hpp"
  #include "PresetBundle.hpp"
 +#include "../PresetSelectProbe.hpp"
  #include "AppConfig.hpp"
  #include "LocalesUtils.hpp"
  #include "ParallelResolve.hpp"
-@@ -3107,7 +3107,11 @@
+@@ -3108,7 +3109,11 @@
                  return &it->config;
              }
              return nullptr;
