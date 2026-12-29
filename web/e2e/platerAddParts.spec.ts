@@ -5,7 +5,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { saveProject, sliceAndExport } from "./colourPaintingProject";
-import { comparableGcode, normalize } from "./orcaGcode";
+import { normalize } from "./orcaGcode";
 import { orcaPlate } from "./platerOracle";
 import { withoutCliGroups } from "./platerExport";
 import { shownTab } from "./shownTab";
@@ -190,7 +190,7 @@ test("parts add, Change Type, refusal, undo/redo and saved slicing match OrcaSli
   const gcodePath = `${artifacts}browser.gcode`;
   await sliceAndExport(page, gcodePath);
   const gcode = readFileSync(gcodePath, "utf8");
-  const browser = comparableGcode(normalize(gcode, "Ares").replaceAll(`(${basename(saved)})`, ""));
+  const browser = normalize(gcode, "Ares").replaceAll(`(${basename(saved)})`, "");
   const legs = {
     official: orcaPlate(saved, 1, "official"),
     seeded: orcaPlate(saved, 1, "seeded"),
@@ -200,7 +200,7 @@ test("parts add, Change Type, refusal, undo/redo and saved slicing match OrcaSli
       leg,
       native === null
         ? "skipped"
-        : comparableGcode(withoutCliGroups(native, { full_fff_config: JSON.stringify(savedConfig) })) === browser
+        : withoutCliGroups(native, { full_fff_config: JSON.stringify(savedConfig) }) === browser
           ? "PASS"
           : "FAIL",
     ]),
