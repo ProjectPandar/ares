@@ -102,6 +102,10 @@ impl LoadedPresetSources {
         self.data_bundle.is_some()
     }
 
+    pub(crate) fn builtin_model_id_for_printer_model(&self, printer_model: &str) -> String {
+        self.catalog.model_id_for_printer_model(printer_model)
+    }
+
     /// Data-folder vendor model ids without loading every preset file.
     pub fn set_bundle_model_ids(&mut self, model_ids: impl IntoIterator<Item = (String, String)>) {
         let mut bundle = LoadedPresetSources::new();
