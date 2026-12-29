@@ -9,6 +9,7 @@ const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/split-painting/", import.meta.url));
 const TWO_PARTS = "tests/parity/split-painting/two-parts-painted.3mf";
 const ONE_PART = "tests/parity/split-painting/one-part-shells-painted.3mf";
+const ONE_PART_OBJECTS_NATIVE = "tests/parity/split-painting/one-part-shells-objects-native.3mf";
 
 type PaintMap = Map<number, Record<string, string>>;
 
@@ -128,7 +129,6 @@ test("single-part split to objects follows keep_painting off and on", async ({ p
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await splitToObjects(page);
   const kept = paintMaps(await saveProject(page, `${artifacts}one-part-on.3mf`));
-  expect(kept).toHaveLength(2);
-  expect(kept[0].size).toBeGreaterThan(0);
-  expect(kept[1].size).toBeGreaterThan(0);
+  const expected = paintMaps(new Uint8Array(readFileSync(`${repositoryRoot}${ONE_PART_OBJECTS_NATIVE}`)));
+  expect(kept).toEqual(expected);
 });

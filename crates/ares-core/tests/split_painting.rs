@@ -20,6 +20,10 @@ const ASSEMBLY: &[u8] =
     include_bytes!("../../../tests/parity/split-painting/assembly-two-shells.3mf");
 const ASSEMBLY_NATIVE: &[u8] =
     include_bytes!("../../../tests/parity/split-painting/assembly-two-shells-objects-native.3mf");
+const ONE_PART_OBJECTS_NATIVE: &[u8] =
+    include_bytes!("../../../tests/parity/split-painting/one-part-shells-objects-native.3mf");
+const ONE_PART_PARTS_NATIVE: &[u8] =
+    include_bytes!("../../../tests/parity/split-painting/one-part-shells-parts-native.3mf");
 
 type PaintMap = BTreeMap<usize, BTreeMap<String, String>>;
 
@@ -69,9 +73,7 @@ fn single_part_split_to_objects_with_painting_remaps_each_shell() {
     assert_eq!(session.project().objects().len(), 2);
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
     let maps = paint_maps(&saved);
-    assert_eq!(maps.len(), 2);
-    assert!(!maps[0].is_empty(), "first shell keeps paint");
-    assert!(!maps[1].is_empty(), "second shell keeps paint");
+    assert_eq!(maps, paint_maps(ONE_PART_OBJECTS_NATIVE));
 }
 
 #[test]
@@ -87,12 +89,7 @@ fn split_to_parts_follows_painting_preference() {
     assert_eq!(kept.project().objects()[0].volumes().len(), 2);
     let saved = kept.save_project(&ConfigOverrides::default()).unwrap();
     let maps = paint_maps(&saved);
-    assert_eq!(maps.len(), 2, "two split parts");
-    assert!(!maps[0].is_empty(), "first split part keeps remapped paint");
-    assert!(
-        !maps[1].is_empty(),
-        "second split part keeps remapped paint"
-    );
+    assert_eq!(maps, paint_maps(ONE_PART_PARTS_NATIVE));
 }
 
 #[test]
