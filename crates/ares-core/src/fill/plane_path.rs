@@ -12,7 +12,7 @@ use output::InfillPolylineOutput;
 use super::{
     checked_rotate::{rotate_points, rotate_points_with_trig},
     connect::{FillConnectionParams, connect_infill},
-    corner_smoothing::CornerSmoothing,
+    corner_smoothing::{CornerSmoothing, corner_smoothing_tolerance},
     multiline_offset,
 };
 use crate::{
@@ -142,7 +142,10 @@ fn fill_component(
         max_y,
         CornerSmoothing {
             factor: params.smooth_factor,
-            tolerance: resolution,
+            tolerance: {
+                let unit = distance * scale.factor();
+                corner_smoothing_tolerance(resolution * unit) / unit
+            },
         },
         &mut generated,
     )?;
@@ -160,6 +163,7 @@ fn fill_component(
     )?;
     let clip = expolygon_polygons(&rotated);
     let clipped = intersection_open_polylines(&polylines, &clip)?;
+    let clipped = crate::fill::join_close_ends::join_cut_outlines(clipped, params.multiline, scale);
     if clipped.is_empty() {
         return Ok(Vec::new());
     }

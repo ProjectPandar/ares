@@ -165,10 +165,7 @@ fn fill(collection: &FillExtrusionCollection, scale: CoordinateScale) -> f64 {
 }
 
 fn gap(entity: &GapFillEntity, scale: CoordinateScale) -> f64 {
-    match entity {
-        GapFillEntity::Path(p) => path(p, scale),
-        GapFillEntity::Loop(paths) => paths.iter().map(|p| path(p, scale)).sum(),
-    }
+    entity.paths().iter().map(|p| path(p, scale)).sum()
 }
 
 fn path(path: &ExtrusionPath, scale: CoordinateScale) -> f64 {

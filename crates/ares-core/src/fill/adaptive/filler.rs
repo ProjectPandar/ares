@@ -214,6 +214,8 @@ pub(crate) fn fill_surface(
     // Crop all polylines (`FillAdaptive.cpp:1383`).
     let clip = expolygon_polygons(surface);
     all_polylines = crate::geometry::intersection_open_polylines(&all_polylines, &clip)?;
+    all_polylines =
+        crate::fill::join_close_ends::join_cut_outlines(all_polylines, multiline, scale);
 
     if all_polylines.is_empty() {
         return Ok(all_polylines);

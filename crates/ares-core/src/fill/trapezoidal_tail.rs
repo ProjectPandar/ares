@@ -18,7 +18,7 @@ pub(super) fn finish(
     scale: CoordinateScale,
 ) -> Result<Vec<Polyline>, ClipperError> {
     if corner_smoothing::sanitize_factor(smooth_factor) > 0.0 {
-        let tolerance = resolution / scale.factor();
+        let tolerance = corner_smoothing::corner_smoothing_tolerance(resolution) / scale.factor();
         for line in &mut lines {
             corner_smoothing::smooth(line, smooth_factor, tolerance);
         }

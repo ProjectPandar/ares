@@ -70,6 +70,7 @@ pub(super) fn polylines(
         extrusion_role: ExtrusionRole::Ironing,
         loop_clipping: 0,
         role_speed: 0.0,
+        role_flow_ratio: 1.0,
         lateral_lattice_angle_1: -45.0,
         lateral_lattice_angle_2: 45.0,
         infill_lock_depth: 1.0,

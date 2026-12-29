@@ -176,11 +176,8 @@ fn bordering_entities(
             FillExtrusionEntity::Path(path) | FillExtrusionEntity::Oriented(path) => {
                 append(&path.polyline.points);
             }
-            FillExtrusionEntity::VariableWidth(GapFillEntity::Path(path)) => {
-                append(&path.polyline.points);
-            }
-            FillExtrusionEntity::VariableWidth(GapFillEntity::Loop(paths)) => {
-                for path in paths {
+            FillExtrusionEntity::VariableWidth(entity) => {
+                for path in entity.paths() {
                     append(&path.polyline.points);
                 }
             }
@@ -230,6 +227,12 @@ fn entity_item(entity: &FillExtrusionEntity) -> Item {
             // ExtrusionLoop::last_point (ExtrusionEntity.hpp:495) equals first_point.
             let first = paths[0].polyline.points[0];
             (first, first)
+        }
+        FillExtrusionEntity::VariableWidth(GapFillEntity::MultiPath(paths)) => {
+            let first = paths[0].polyline.points[0];
+            let last = paths[paths.len() - 1].polyline.points
+                [paths[paths.len() - 1].polyline.points.len() - 1];
+            (first, last)
         }
     };
     Item {
