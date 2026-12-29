@@ -255,7 +255,7 @@ fn two_filament_palette_succeeds_export_3mf_like_native() {
 fn two_filament_palette_succeeds_export_settings_like_native() {
     compare_success(
         "twofil-export-settings",
-        &["--export-settings", "s.json"],
+        &["--export-settings", "out/s.json"],
         &two_filaments(),
     );
 }
