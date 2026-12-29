@@ -5,9 +5,12 @@ import type { PlaterSession } from "./wasm/ares_wasm.js";
 function response(active: PlaterSession, accepted?: boolean, closed = false): [CutPlaneResponse, Transferable[]] {
   if (closed) return [{ state: null, connectors: [], ...(accepted === undefined ? {} : { accepted }) }, []];
   const raw = active.cutPlaneState();
+  if (raw === undefined) {
+    return [{ state: null, connectors: [], ...(accepted === undefined ? {} : { accepted }) }, []];
+  }
   return [
     {
-      state: raw === undefined ? null : JSON.parse(raw),
+      state: JSON.parse(raw),
       connectors: JSON.parse(active.cutPlaneConnectors()),
       ...(accepted === undefined ? {} : { accepted }),
     },

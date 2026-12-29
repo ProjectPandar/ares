@@ -68,6 +68,11 @@ export const useCutPlane = create<CutPlaneStore>((set, get) => {
     open: async (object, instance) => {
       const plater = useApp.getState().plater;
       if (!plater) return;
+      const existing = await plater.cutPlane();
+      if (existing.state && existing.state.object === object && existing.state.instance === instance) {
+        set(apply(existing));
+        return;
+      }
       set(apply(await plater.cutPlaneOpen(object, instance)));
     },
     close: async () => {
