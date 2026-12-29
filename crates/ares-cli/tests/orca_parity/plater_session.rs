@@ -16,6 +16,8 @@ mod assemble;
 mod brim_plate_origin;
 #[path = "plater_copy_paste.rs"]
 mod copy_paste;
+#[path = "plater_session/custom_gcodes.rs"]
+mod custom_gcodes;
 #[path = "plater_cut.rs"]
 mod cut;
 #[path = "plater_delete_all.rs"]
@@ -277,6 +279,7 @@ fn export(session: &PlaterSession) -> Vec<u8> {
             session,
         )),
         "Metadata/filament_sequence.json" => Some(rewrite_sequences(text, session)),
+        "Metadata/custom_gcode_per_layer.xml" => custom_gcodes::rewrite(session),
         _ => None,
     })
 }
