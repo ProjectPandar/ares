@@ -237,6 +237,17 @@ fn invalid(reason: impl Display) -> SliceError {
     ))
 }
 
+fn remapped_plate_index(index: i32, deleted: usize, old_len: usize) -> Option<i32> {
+    if index < 0 || index as usize >= old_len {
+        return Some(index);
+    }
+    let index = index as usize;
+    if index == deleted {
+        return None;
+    }
+    Some(if index > deleted { index - 1 } else { index } as i32)
+}
+
 impl Project {
     pub(crate) fn replace_plate_custom_gcodes(
         &mut self,
@@ -249,6 +260,18 @@ impl Project {
     /// (`Plater.cpp:8200`): the plate's own entry, leaving the others.
     pub(crate) fn set_plate_custom_gcodes(&mut self, plate_index: i32, info: CustomGCodeInfo) {
         self.plates_custom_gcodes.insert(plate_index, info);
+    }
+
+    /// `PartPlateList::remap_custom_gcodes` after deleting `deleted` of `old_len` plates
+    /// (`PartPlate.cpp:6763-6790, 7137-7200`): later plates move their entries down by one;
+    /// entries keyed past the old plate list keep their index.
+    pub(crate) fn remove_plate_custom_gcodes(&mut self, deleted: usize, old_len: usize) {
+        self.plates_custom_gcodes = std::mem::take(&mut self.plates_custom_gcodes)
+            .into_iter()
+            .filter_map(|(index, info)| {
+                remapped_plate_index(index, deleted, old_len).map(|index| (index, info))
+            })
+            .collect();
     }
 
     /// `CLI::run` (`OrcaSlicer.cpp:4117–4134`) removes only Custom items.

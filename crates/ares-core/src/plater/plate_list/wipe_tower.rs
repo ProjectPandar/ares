@@ -316,30 +316,37 @@ impl Towers<'_> {
         .fold(0.0_f64, f64::max);
         brim += bulge as f32;
         let margin = (WIPE_TOWER_MARGIN + f64::from(brim)) as f32;
-        let x_hi = margin.max(plate_width as f32 - w - margin);
-        let y_hi = margin.max(plate_depth as f32 - depth - margin);
+        let [bed_x, bed_y] = self.plates.shape.0.map(|value| value as f32);
+        let x_lo = bed_x + margin;
+        let y_lo = bed_y + margin;
+        let x_hi = x_lo.max(bed_x + plate_width as f32 - w - margin);
+        let y_hi = y_lo.max(bed_y + plate_depth as f32 - depth - margin);
         let margin_c = WIPE_TOWER_AUTO_MARGIN as f32 + brim;
-        let (mut x_lo_c, mut x_hi_c) = (margin_c, plate_width as f32 - w - margin_c);
+        let (mut x_lo_c, mut x_hi_c) =
+            (bed_x + margin_c, bed_x + plate_width as f32 - w - margin_c);
         if x_lo_c > x_hi_c {
-            (x_lo_c, x_hi_c) = (margin, x_hi);
+            (x_lo_c, x_hi_c) = (x_lo, x_hi);
         }
-        let (mut y_lo_c, mut y_hi_c) = (margin_c, plate_depth as f32 - depth - margin_c);
+        let (mut y_lo_c, mut y_hi_c) = (
+            bed_y + margin_c,
+            bed_y + plate_depth as f32 - depth - margin_c,
+        );
         if y_lo_c > y_hi_c {
-            (y_lo_c, y_hi_c) = (margin, y_hi);
+            (y_lo_c, y_hi_c) = (y_lo, y_hi);
         }
         let tol = 5.0_f32;
         let (saved_x, saved_y) = (x, y);
-        let replace_x = x < margin - tol || x > x_hi + tol;
-        let replace_y = y < margin - tol || y > y_hi + tol;
+        let replace_x = x < x_lo - tol || x > x_hi + tol;
+        let replace_y = y < y_lo - tol || y > y_hi + tol;
         x = if replace_x {
             clamp(x, x_lo_c, x_hi_c)
         } else {
-            clamp(x, margin, x_hi)
+            clamp(x, x_lo, x_hi)
         };
         y = if replace_y {
             clamp(y, y_lo_c, y_hi_c)
         } else {
-            clamp(y, margin, y_hi)
+            clamp(y, y_lo, y_hi)
         };
         if let Some(relocation) = relocation.filter(|_| replace_x || replace_y) {
             relocation.moved = true;
@@ -351,7 +358,7 @@ impl Towers<'_> {
                 Point::new(scaled_f32(x_hi_c), scaled_f32(y_hi_c)),
             );
             let valid = (
-                Point::new(scaled_f32(margin), scaled_f32(margin)),
+                Point::new(scaled_f32(x_lo), scaled_f32(y_lo)),
                 Point::new(scaled_f32(x_hi), scaled_f32(y_hi)),
             );
             match self.relocate(index, &tower, (placed, saved), [comfort, valid]) {

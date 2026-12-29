@@ -29,10 +29,7 @@ export function buildPlates(
     group.add(plate);
   });
   group.add(
-    buildAxes(
-      0.1 * Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), shape.height),
-      materials.axes,
-    ),
+    buildAxes(0.1 * Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)), materials.axes),
   );
   return group;
 }
