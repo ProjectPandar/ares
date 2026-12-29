@@ -290,8 +290,8 @@ test("OrcaSlicer settings tabs render PrintConfigDef metadata per mode; unedited
   const filament = page.getByRole("dialog", { name: "Filament settings" });
   const filamentCoverage = await checkTab(page, filament, filament.locator(".dialog-body"), "filament", FILAMENT_PAGES);
   await expect(
-    filament.locator("input:not([readonly]):not([disabled]), textarea:not([readonly]), select:not([disabled])"),
-  ).toHaveCount(0);
+    filament.locator("input:not([readonly]):not([disabled]), textarea:not([readonly]), select:not([disabled])").first(),
+  ).toBeVisible();
   await filament.getByRole("tab", { name: "Filament", exact: true }).click();
   // Tab.cpp:3981-3982: "Print temperature" is one "Nozzle" line (initial layer, other layers).
   await expect(filament.getByTestId("line-Nozzle").locator("[data-option]")).toHaveCount(2);

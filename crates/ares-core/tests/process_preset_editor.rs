@@ -92,7 +92,7 @@ fn generic_editor_handles_printer_and_filament_presets() {
     let bytes =
         ares_core::preset_save_as(&input, "machine", "Printer", "Printer Copy", &edits).unwrap();
     let saved: Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(saved["type"], "machine");
+    assert!(saved.get("type").is_none());
     assert_eq!(saved["printer_settings_id"], "Printer Copy");
     assert_eq!(saved["machine_start_gcode"], "G29");
     let filament_edits = ConfigOverrides::from_json(br#"{"filament_type":["PETG"]}"#).unwrap();
@@ -105,7 +105,232 @@ fn generic_editor_handles_printer_and_filament_presets() {
     )
     .unwrap();
     let saved: Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(saved["type"], "filament");
+    assert!(saved.get("type").is_none());
     assert_eq!(saved["filament_settings_id"], json!(["Filament Copy"]));
     assert_eq!(saved["filament_type"][0], "PETG");
+}
+
+fn lifecycle_catalog() -> Value {
+    json!({"vendors": [], "imports": [{"profiles": [
+        {"type": "process", "name": "Root", "print_settings_id": "Root", "version": "2.5.5.0", "from": "system", "outer_wall_speed": ["100"], "layer_height": "0.2"},
+        {"type": "process", "name": "User Proc", "print_settings_id": "User Proc", "version": "2.5.5.0", "from": "User", "inherits": "Root", "wall_loops": "3"},
+        {"type": "process", "name": "Vendor Process", "print_settings_id": "Vendor Process", "version": "2.5.5.0", "from": "system", "alias": "Vendor Alias", "layer_height": "0.3"},
+        {"type": "machine", "name": "Sys Printer", "printer_settings_id": "Sys Printer", "version": "2.5.5.0", "from": "system", "nozzle_diameter": ["0.4", "0.4"], "printer_model": "Test", "printer_variant": "0.4"},
+        {"type": "machine", "name": "User Printer", "printer_settings_id": "User Printer", "version": "2.5.5.0", "from": "User", "inherits": "Sys Printer", "nozzle_diameter": ["0.4", "0.4"]},
+        {"type": "filament", "name": "Sys Filament", "filament_settings_id": ["Sys Filament"], "version": "2.5.5.0", "from": "system", "filament_id": "GF001", "filament_type": ["PLA"], "filament_flow_ratio": ["1"], "compatible_printers": []},
+        {"type": "filament", "name": "User Filament", "filament_settings_id": ["User Filament"], "version": "2.5.5.0", "from": "User", "inherits": "Sys Filament", "nozzle_temperature": ["210"]}
+    ]}]})
+}
+
+#[test]
+fn deep_dirty_options_report_indexed_nullable_and_printer_count_entries() {
+    let input = lifecycle_catalog().to_string();
+    let edits = ConfigOverrides::from_json(br#"{"outer_wall_speed":["100","200"]}"#).unwrap();
+    assert_eq!(
+        ares_core::preset_dirty_options_deep(&input, "process", "User Proc", &edits, true).unwrap(),
+        ["outer_wall_speed#1"]
+    );
+    let nil = ConfigOverrides::from_json(br#"{"filament_flow_ratio":["nil"]}"#).unwrap();
+    assert_eq!(
+        ares_core::preset_dirty_options_deep(&input, "filament", "User Filament", &nil, true)
+            .unwrap(),
+        ["filament_flow_ratio#0"]
+    );
+    let count = ConfigOverrides::from_json(br#"{"extruders_count":"1"}"#).unwrap();
+    assert_eq!(
+        ares_core::preset_dirty_options_deep(&input, "machine", "User Printer", &count, true)
+            .unwrap(),
+        ["extruders_count"]
+    );
+    let nozzle = ConfigOverrides::from_json(br#"{"nozzle_diameter":["0.4"]}"#).unwrap();
+    let dirty =
+        ares_core::preset_dirty_options_deep(&input, "machine", "User Printer", &nozzle, true)
+            .unwrap();
+    assert_eq!(dirty, ["extruders_count"]);
+}
+
+#[test]
+fn name_check_matches_save_preset_dialog_statuses_and_messages() {
+    let input = lifecycle_catalog().to_string();
+    let check = |name: &str, selected: Option<&str>| {
+        ares_core::preset_check_name(&input, "process", name, selected).unwrap()
+    };
+    assert_eq!(
+        check("Fresh", None).status,
+        ares_core::PresetNameStatus::Valid
+    );
+    assert_eq!(
+        check("bad/name", None).message,
+        "Name is invalid;\nillegal characters: <>[]:/\\|?*\""
+    );
+    assert_eq!(
+        check("Copy (modified)", None).message,
+        "Name is invalid;\nillegal suffix:\n\t (modified)"
+    );
+    assert_eq!(
+        check("Default Setting", None).message,
+        "Name is unavailable."
+    );
+    assert_eq!(
+        check("Root", Some("User Proc")).message,
+        "Overwriting a system profile is not allowed."
+    );
+    assert_eq!(
+        check("Root", Some("User Proc")).status,
+        ares_core::PresetNameStatus::Invalid
+    );
+    let warning = check("User Proc", Some("Root"));
+    assert_eq!(warning.status, ares_core::PresetNameStatus::Warning);
+    assert!(warning.overwrite);
+    assert_eq!(
+        warning.message,
+        "Preset \"User Proc\" already exists.\nPlease note that saving will overwrite the current preset."
+    );
+    assert_eq!(
+        check("", None).message,
+        "The name field is not allowed to be empty."
+    );
+    assert_eq!(
+        check("bad\tname", None).message,
+        "Name is invalid;\ncontrol characters are not allowed."
+    );
+    assert_eq!(
+        check("CON.json", None).message,
+        "The name is a reserved system name."
+    );
+    assert_eq!(
+        check(" Start", None).message,
+        "The name is not allowed to start with a space."
+    );
+    assert_eq!(
+        check("End ", None).message,
+        "The name is not allowed to end with a space."
+    );
+    assert_eq!(
+        check("Vendor Alias", None).message,
+        "The name cannot be the same as a preset alias name."
+    );
+    assert_eq!(
+        check(&"a".repeat(151), None).message,
+        "The name is too long."
+    );
+}
+
+#[test]
+fn save_as_supports_overwrite_detach_project_and_filament_prefill() {
+    let input = lifecycle_catalog().to_string();
+    let edits = ConfigOverrides::from_json(br#"{"layer_height":"0.3"}"#).unwrap();
+    assert!(ares_core::preset_save_as(&input, "process", "Root", "User Proc", &edits).is_err());
+    let overwrite = ares_core::PresetSaveOptions {
+        overwrite: true,
+        ..Default::default()
+    };
+    let saved = ares_core::preset_save_as_with_options(
+        &input,
+        "process",
+        "Root",
+        "User Proc",
+        &edits,
+        &overwrite,
+    )
+    .unwrap();
+    let saved: Value = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(saved["inherits"], "Root");
+    assert_eq!(saved["print_settings_id"], "User Proc");
+    assert_eq!(saved["layer_height"], "0.3");
+    assert_eq!(saved["from"], "User");
+
+    let detach = ares_core::PresetSaveOptions {
+        detach: true,
+        ..Default::default()
+    };
+    let saved = ares_core::preset_save_as_with_options(
+        &input,
+        "filament",
+        "User Filament",
+        "Detached",
+        &ConfigOverrides::default(),
+        &detach,
+    )
+    .unwrap();
+    let saved: Value = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(saved["inherits"], "");
+    assert_eq!(saved["filament_id"], "GF001");
+    assert_eq!(saved["filament_settings_id"], json!(["Detached"]));
+
+    let project = ares_core::PresetSaveOptions {
+        save_to_project: true,
+        ..Default::default()
+    };
+    let saved = ares_core::preset_save_as_with_options(
+        &input,
+        "filament",
+        "Sys Filament",
+        "Project Filament",
+        &ConfigOverrides::default(),
+        &project,
+    )
+    .unwrap();
+    let saved: Value = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(saved["from"], "project");
+    assert_eq!(saved["inherits"], "Sys Filament");
+
+    let prefill = ares_core::PresetSaveOptions {
+        active_printer: Some("Sys Printer".to_owned()),
+        ..Default::default()
+    };
+    let saved = ares_core::preset_save_as_with_options(
+        &input,
+        "filament",
+        "Sys Filament",
+        "Prefilled",
+        &ConfigOverrides::default(),
+        &prefill,
+    )
+    .unwrap();
+    let saved: Value = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(saved["compatible_printers"], json!(["Sys Printer"]));
+}
+
+#[test]
+fn catalog_replace_delete_and_child_before_parent_restore() {
+    let child_first = json!({"vendors": [], "imports": [{"profiles": [
+        {"type": "process", "name": "Child", "print_settings_id": "Child", "version": "2.5.5.0", "from": "User", "inherits": "Parent", "wall_loops": "4"},
+        {"type": "process", "name": "Parent", "print_settings_id": "Parent", "version": "2.5.5.0", "from": "User", "inherits": "Root", "layer_height": "0.25"},
+        {"type": "process", "name": "Root", "print_settings_id": "Root", "version": "2.5.5.0", "from": "system", "layer_height": "0.2"}
+    ]}]})
+    .to_string();
+    let child =
+        serde_json::to_value(ares_core::preset_config(&child_first, "process", "Child").unwrap())
+            .unwrap();
+    assert_eq!(child["layer_height"], "0.25");
+    assert_eq!(child["wall_loops"], "4");
+
+    let input = lifecycle_catalog().to_string();
+    let mut handle = ares_core::PresetCatalogHandle::from_json(&input).unwrap();
+    assert!(handle.preset_has_children(ares_core::ProfileKind::Process, "Root"));
+    assert!(!ares_core::preset_can_delete(&input, "process", "Root").unwrap());
+    assert!(ares_core::preset_can_delete(&input, "process", "User Proc").unwrap());
+    assert!(
+        !handle
+            .delete_preset(ares_core::ProfileKind::Process, "Root")
+            .unwrap()
+    );
+    assert!(
+        handle
+            .delete_preset(ares_core::ProfileKind::Process, "User Proc")
+            .unwrap()
+    );
+    assert!(!handle.name_taken(ares_core::ProfileKind::Process, "User Proc"));
+    let replacement = json!({"type": "process", "name": "Vendor Process", "print_settings_id": "Vendor Process", "version": "2.5.5.0", "from": "User", "inherits": "Root", "wall_loops": "5"}).to_string();
+    assert!(
+        handle
+            .replace_import(replacement.as_bytes(), "process.json")
+            .is_err()
+    );
+    let replacement = json!({"type": "process", "name": "User Proc", "print_settings_id": "User Proc", "version": "2.5.5.0", "from": "User", "inherits": "Root", "wall_loops": "6"}).to_string();
+    handle
+        .replace_import(replacement.as_bytes(), "process.json")
+        .unwrap();
+    assert!(handle.name_taken(ares_core::ProfileKind::Process, "User Proc"));
 }

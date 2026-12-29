@@ -15,6 +15,7 @@ import {
   type ConfigOverrides,
   type CoordinateType,
   type SlicingStatus,
+  type GCodeCheckResult,
   type Rgb,
   type ViewColors,
   type ConfigValue,
@@ -158,6 +159,7 @@ export const checks = [
         gcode: Uint8Array<ArrayBuffer>;
         toolpaths: Toolpaths | null;
         pathConflict?: { objectNames: [string, string]; bottomZMm: number };
+        gcodeCheckResult: GCodeCheckResult;
         warnings: SlicingWarning[];
       }
     >
