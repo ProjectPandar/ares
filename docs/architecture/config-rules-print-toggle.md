@@ -71,11 +71,12 @@ the pinned source at build time (v2.5.5); no stored original output is checked i
 
 The `orca_parity` test module under `crates/ares-cli/tests/orca_parity/config_rules/`
 drives the probe at run time and compares its output with `print_fff_rules` on every
-option switched alone, 1000 random configurations by default (5000 with
+option switched alone, 500 random configurations by default (5000 with
 `ARES_CONFIG_RULES_RANDOM=5000`), and contexts across page kinds and printer facts
 (BBL, flat/tilted belt, Klipper, Marlin 2, multi-head).
 
 Empty nullable float lists such as `"default_acceleration": []` and
-`"default_jerk": []` pass the project loader (they are not in the empty-slicing-vector
-rejection list) and reach the rules as empty vectors; `float_at`/`bool_at` read them as
-`0.0`/`false` (the nullable-vector upstream fallback) instead of panicking.
+`"default_jerk": []` are accepted by `load_project` and normalized to a single zero
+element (`[Value(OrcaFloat(0.0))]`) before the rules; independently `float_at`/`bool_at`
+also read an empty vector as `0.0`/`false` (the nullable-vector upstream fallback), so a
+direct empty token cannot panic.
