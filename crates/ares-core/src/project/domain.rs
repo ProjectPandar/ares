@@ -25,6 +25,7 @@ pub use mesh_health::MeshHealth;
 pub(crate) mod mixed_filament;
 mod mixed_slot;
 mod multipart;
+mod painting;
 mod placement;
 mod repair;
 mod shared_mesh;
