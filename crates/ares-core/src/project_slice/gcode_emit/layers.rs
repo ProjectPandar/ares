@@ -5,6 +5,7 @@ mod brim_emit;
 mod context;
 mod cooling_result;
 mod custom_gcode;
+mod drive_preamble;
 mod entry;
 mod entry_builder;
 mod fan_setup;

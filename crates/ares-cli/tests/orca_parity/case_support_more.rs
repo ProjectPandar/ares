@@ -62,3 +62,15 @@ mod type2_tower_approach_feedrate;
 mod type2_tower_entry_z;
 #[path = "unclear_travel_lift_cancellation.rs"]
 mod unclear_travel_lift_cancellation;
+
+#[path = "fan_mover_tower_wrap.rs"]
+mod fan_mover_tower_wrap;
+
+#[path = "avoid_crossing_top_surface_union.rs"]
+mod avoid_crossing_top_surface_union;
+
+#[path = "avoid_crossing_perimeter_spacing.rs"]
+mod avoid_crossing_perimeter_spacing;
+
+#[path = "timelapse_picker_hole_edge.rs"]
+mod timelapse_picker_hole_edge;
