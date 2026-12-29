@@ -27,10 +27,13 @@ pub(in crate::project_slice) fn prepare_project_source(
         skip_objects: source.input.skip_objects().to_vec(),
         sliced_count: source.input.sliced_count(),
         cli_precheck,
-        cli_selected_import: matches!(
-            source.input,
-            super::super::ProjectInput::SavedCliBytes { .. }
-        ) && source.plate.is_some_and(|plate| plate > 0),
+        cli_selected_import: source.cli
+            && matches!(
+                source.input,
+                super::super::ProjectInput::Bytes(_)
+                    | super::super::ProjectInput::SavedCliBytes { .. }
+            )
+            && source.plate.is_some_and(|plate| plate > 0),
         ..Default::default()
     };
     let overrides = source.overrides;
