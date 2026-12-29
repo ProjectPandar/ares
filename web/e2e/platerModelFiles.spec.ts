@@ -5,7 +5,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { saveProject, sliceAndExport } from "./colourPaintingProject";
-import { comparableGcode as comparable, normalize } from "./orcaGcode";
+import { normalize } from "./orcaGcode";
 import { orcaPlate } from "./platerOracle";
 import { withoutCliGroups } from "./platerExport";
 import { shownTab } from "./shownTab";
@@ -44,7 +44,7 @@ async function deletePlateOneObjects(page: Page) {
 async function oracleCompare(page: Page, saved: string, config: Record<string, unknown>, label: string) {
   const gcodePath = `${artifacts}${label}.gcode`;
   await sliceAndExport(page, gcodePath);
-  const browser = comparable(normalize(readFileSync(gcodePath, "utf8"), "Ares").replaceAll(`(${basename(saved)})`, ""));
+  const browser = normalize(readFileSync(gcodePath, "utf8"), "Ares").replaceAll(`(${basename(saved)})`, "");
   const legs = {
     official: orcaPlate(saved, 1, "official"),
     seeded: orcaPlate(saved, 1, "seeded"),
@@ -54,7 +54,7 @@ async function oracleCompare(page: Page, saved: string, config: Record<string, u
       leg,
       native === null
         ? "skipped"
-        : comparable(withoutCliGroups(native, { full_fff_config: JSON.stringify(config) })) === browser
+        : withoutCliGroups(native, { full_fff_config: JSON.stringify(config) }) === browser
           ? "PASS"
           : "FAIL",
     ]),
