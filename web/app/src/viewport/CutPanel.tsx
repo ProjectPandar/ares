@@ -1,5 +1,5 @@
 import type { CutGroove, CutPlacement } from "@ares-slicer/wasm";
-import { useId, useLayoutEffect, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { cutFrame, useCutPlane } from "../state/cutPlane";
 import { cutObject, cutObjectToParts, cutObjectWithConnectors, cutObjectWithGroove } from "../state/cutOps";
 import { enterGizmo, leaveGizmo } from "../state/undoRedo";
@@ -112,18 +112,22 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
   useLayoutEffect(() => {
     enterGizmo();
     openPlane(object, instance).catch((failure: Error) => {
       setPlaneError(failure.message);
       useApp.setState({ loadWarning: failure.message });
-      onClose();
+      closeRef.current();
     });
     return () => {
       void leaveGizmo();
       void closePlane();
     };
-  }, [object, instance, openPlane, closePlane, setPlaneError, onClose]);
+  }, [object, instance, openPlane, closePlane, setPlaneError]);
   const edit = (action: () => Promise<void>) => {
     setError(null);
     setPlaneError(null);
