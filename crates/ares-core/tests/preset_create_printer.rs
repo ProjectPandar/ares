@@ -1,0 +1,203 @@
+use ares_core::{
+    CreatePrinterPresetsRequest, PrinterCreateInput, create_printer_presets, filament_edit_groups,
+    generate_process_presets_data, printer_create_plan,
+};
+use serde_json::json;
+
+fn catalog() -> String {
+    json!({"vendors": [], "imports": [{"profiles": [
+        {"type": "machine", "name": "Acme M 0.4 nozzle", "printer_settings_id": "Acme M 0.4 nozzle", "version": "2.5.5.0", "from": "User", "inherits": "", "printer_model": "Acme M", "printer_variant": "0.4", "nozzle_diameter": ["0.4"], "printable_area": ["0x0", "250x0", "250x250", "0x250"], "printable_height": "250"},
+        {"type": "machine", "name": "Acme M 0.6 nozzle", "printer_settings_id": "Acme M 0.6 nozzle", "version": "2.5.5.0", "from": "User", "inherits": "", "printer_model": "Acme M", "printer_variant": "0.6", "nozzle_diameter": ["0.6"], "printable_area": ["0x0", "250x0", "250x250", "0x250"], "printable_height": "250"},
+        {"type": "filament", "name": "Acme PLA @Acme M 0.4 nozzle", "filament_settings_id": ["Acme PLA @Acme M 0.4 nozzle"], "version": "2.5.5.0", "from": "User", "inherits": "", "filament_id": "GFAC01", "filament_vendor": ["Acme"], "filament_type": ["PLA"], "compatible_printers": ["Acme M 0.4 nozzle"]},
+        {"type": "process", "name": "0.20mm Standard @Acme M 0.4 nozzle", "print_settings_id": "0.20mm Standard @Acme M 0.4 nozzle", "version": "2.5.5.0", "from": "User", "inherits": "", "layer_height": "0.2", "initial_layer_print_height": "0.2", "line_width": "0.4", "initial_layer_line_width": "0.4", "outer_wall_line_width": "0.4", "inner_wall_line_width": "0.4", "top_surface_line_width": "0.4", "sparse_infill_line_width": "0.4", "internal_solid_infill_line_width": "0.4", "support_line_width": "0.4", "wall_loops": "2", "top_shell_layers": "5", "bottom_shell_layers": "3", "compatible_printers": ["Acme M 0.4 nozzle"]}
+    ]}]})
+    .to_string()
+}
+
+#[test]
+fn printer_plan_checks_names_nozzle_and_printable_area() {
+    let input = PrinterCreateInput {
+        create_nozzle: false,
+        vendor: " New ".into(),
+        model: " Printer ".into(),
+        source_printer: "Acme M 0.4 nozzle".into(),
+        nozzle: "0,6".into(),
+        bed_x: "220".into(),
+        bed_y: "250".into(),
+        origin_x: "10".into(),
+        origin_y: "15".into(),
+        max_height: "200".into(),
+    };
+    let plan = printer_create_plan(&catalog(), &input).unwrap();
+    assert_eq!(plan.model_name, "New Printer");
+    assert_eq!(plan.nozzle, "0.6");
+    assert_eq!(plan.printer_name, "New Printer 0.6 nozzle");
+    assert_eq!(
+        plan.printable_area.unwrap(),
+        ["-10x-15", "210x-15", "210x235", "-10x235"]
+    );
+    assert_eq!(plan.printable_height, Some(200.0));
+    let nozzle = printer_create_plan(
+        &catalog(),
+        &PrinterCreateInput {
+            create_nozzle: true,
+            vendor: "".into(),
+            model: "".into(),
+            nozzle: "0.6".into(),
+            ..input
+        },
+    )
+    .unwrap();
+    assert_eq!(nozzle.model_name, "Acme M");
+    assert_eq!(nozzle.printer_name, "Acme M 0.6 nozzle");
+    assert!(nozzle.printable_area.is_none());
+    let bad = printer_create_plan(
+        &catalog(),
+        &PrinterCreateInput {
+            vendor: "".into(),
+            ..nozzle_input()
+        },
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(bad.contains("You have not selected the vendor and model"));
+    let bad = printer_create_plan(
+        &catalog(),
+        &PrinterCreateInput {
+            nozzle: "0".into(),
+            ..nozzle_input()
+        },
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(bad.contains("The entered nozzle diameter is invalid"));
+    let bad = printer_create_plan(
+        &catalog(),
+        &PrinterCreateInput {
+            origin_x: "220".into(),
+            ..nozzle_input()
+        },
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(bad.contains("Please check bed printable shape and origin input"));
+}
+
+fn nozzle_input() -> PrinterCreateInput {
+    PrinterCreateInput {
+        create_nozzle: false,
+        vendor: "New".into(),
+        model: "Printer".into(),
+        source_printer: "Acme M 0.4 nozzle".into(),
+        nozzle: "0.6".into(),
+        bed_x: "220".into(),
+        bed_y: "220".into(),
+        origin_x: "0".into(),
+        origin_y: "0".into(),
+        max_height: "200".into(),
+    }
+}
+
+#[test]
+fn process_generation_matches_the_upstream_formulas() {
+    let small = generate_process_presets_data(0.2);
+    assert_eq!(small[0], ("layer_height", "0.1".to_owned()));
+    assert_eq!(small[2], ("line_width", "0.2".to_owned()));
+    assert_eq!(small[10], ("wall_loops", "4".to_owned()));
+    assert_eq!(small[11], ("top_shell_layers", "10".to_owned()));
+    assert_eq!(small[12], ("bottom_shell_layers", "6".to_owned()));
+    let normal = generate_process_presets_data(0.4);
+    assert_eq!(normal[10].1, "2");
+    assert_eq!(normal[11].1, "5");
+    assert_eq!(normal[12].1, "3");
+}
+
+#[test]
+fn printer_creation_clones_filament_process_and_printer_with_conflicts() {
+    let input = nozzle_input();
+    let request = CreatePrinterPresetsRequest {
+        input: input.clone(),
+        filament_sources: vec!["Acme PLA @Acme M 0.4 nozzle".into()],
+        process_sources: vec!["0.20mm Standard @Acme M 0.4 nozzle".into()],
+        process_template: true,
+        force_rewritten: false,
+        timestamp: "2026_12_30_05_00_00".into(),
+    };
+    let result = create_printer_presets(&catalog(), &request).unwrap();
+    assert_eq!(result.failures, Vec::<String>::new());
+    assert_eq!(
+        result
+            .presets
+            .iter()
+            .map(|p| (p.kind, p.name.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("filament", "Acme PLA @New Printer 0.6 nozzle"),
+            ("process", "0.20mm Standard @New Printer 0.6 nozzle"),
+            ("machine", "New Printer 0.6 nozzle"),
+        ]
+    );
+    let filament = &result.presets[0].document;
+    assert_eq!(
+        filament["filament_settings_id"],
+        json!(["Acme PLA @New Printer 0.6 nozzle"])
+    );
+    assert_eq!(
+        filament["compatible_printers"],
+        json!(["New Printer 0.6 nozzle"])
+    );
+    assert_eq!(filament["filament_id"], "GFAC01");
+    let process = &result.presets[1].document;
+    assert_eq!(process["layer_height"], "0.3");
+    assert_eq!(process["line_width"], "0.6");
+    assert_eq!(
+        process["compatible_printers"],
+        json!(["New Printer 0.6 nozzle"])
+    );
+    let machine = &result.presets[2].document;
+    assert_eq!(machine["printer_model"], "New Printer");
+    assert_eq!(machine["printer_variant"], "0.6");
+    assert_eq!(machine["nozzle_diameter"], json!(["0.6"]));
+    assert_eq!(
+        machine["printable_area"],
+        json!(["0x0", "220x0", "220x220", "0x220"])
+    );
+    assert_eq!(machine["printable_height"], "200");
+    assert_eq!(machine["printer_settings_id"], "New Printer 0.6 nozzle");
+    let conflict = create_printer_presets(&catalog(), &request).unwrap();
+    assert_eq!(conflict.presets.len(), 3);
+    let existing = format!(
+        "{{\"vendors\":[],\"imports\":[{{\"profiles\":{}}}]}}",
+        serde_json::to_string(&json!([
+            {"type":"machine","name":"Acme M 0.4 nozzle","printer_settings_id":"Acme M 0.4 nozzle","version":"2.5.5.0","from":"User","inherits":"","printer_model":"Acme M","printer_variant":"0.4","nozzle_diameter":["0.4"]},
+            {"type":"filament","name":"Acme PLA @Acme M 0.4 nozzle","filament_settings_id":["Acme PLA @Acme M 0.4 nozzle"],"version":"2.5.5.0","from":"User","inherits":"","filament_id":"GFAC01","filament_vendor":["Acme"],"filament_type":["PLA"],"compatible_printers":["Acme M 0.4 nozzle"]},
+            {"type":"process","name":"0.20mm Standard @Acme M 0.4 nozzle","print_settings_id":"0.20mm Standard @Acme M 0.4 nozzle","version":"2.5.5.0","from":"User","inherits":"","layer_height":"0.2"},
+            {"type":"filament","name":"Acme PLA @New Printer 0.6 nozzle","filament_settings_id":["Acme PLA @New Printer 0.6 nozzle"],"version":"2.5.5.0","from":"User","inherits":"","filament_id":"GFAC01","filament_type":["PLA"]},
+            {"type":"process","name":"0.20mm Standard @New Printer 0.6 nozzle","print_settings_id":"0.20mm Standard @New Printer 0.6 nozzle","version":"2.5.5.0","from":"User","inherits":"","layer_height":"0.2"},
+            {"type":"machine","name":"New Printer 0.6 nozzle","printer_settings_id":"New Printer 0.6 nozzle","version":"2.5.5.0","from":"User","inherits":"","printer_model":"New Printer","printer_variant":"0.6","nozzle_diameter":["0.6"]}
+        ])).unwrap()
+    );
+    let failed = create_printer_presets(&existing, &request).unwrap();
+    assert!(failed.presets.is_empty());
+    assert_eq!(failed.failures.len(), 3);
+    let forced = create_printer_presets(
+        &existing,
+        &CreatePrinterPresetsRequest {
+            force_rewritten: true,
+            ..request
+        },
+    )
+    .unwrap();
+    assert_eq!(forced.presets.len(), 3);
+}
+
+#[test]
+fn edit_groups_collect_same_filament_id_presets_by_printer() {
+    let info = filament_edit_groups(&catalog(), "GFAC01").unwrap();
+    assert_eq!(info.vendor, "Acme");
+    assert_eq!(info.filament_type, "PLA");
+    assert_eq!(info.serial, "");
+    assert_eq!(info.presets, ["Acme PLA @Acme M 0.4 nozzle"]);
+    assert_eq!(info.groups.len(), 1);
+    assert_eq!(info.groups[0].printer, "Acme M 0.4 nozzle");
+}

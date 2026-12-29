@@ -50,3 +50,7 @@ path = "tests/arrange/main.rs"
 [[test]]
 name = "preset_create"
 path = "tests/preset_create.rs"
+
+[[test]]
+name = "preset_create_printer"
+path = "tests/preset_create_printer.rs"
