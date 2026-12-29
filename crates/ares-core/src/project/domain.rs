@@ -103,7 +103,7 @@ impl Point3d {
 #[derive(Clone, Debug)]
 pub struct Project {
     models: Vec<ProjectModel>,
-    objects: Vec<ProjectObject>,
+    pub(crate) objects: Vec<ProjectObject>,
     plates: Vec<PlateMetadata>,
     settings: ProjectSettings,
     documents: ProjectDocuments,

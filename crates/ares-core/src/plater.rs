@@ -84,6 +84,7 @@ mod nozzle_stats;
 pub use nozzle_stats::{NozzleCountDialog, NozzleCountPrinter, NozzleCountRow, NozzleCountState};
 mod purge_mode;
 pub use purge_mode::{PurgeModePrinter, PurgeModeState};
+mod geometry;
 mod model_file;
 mod part_file;
 mod plate_sequences;

@@ -3,7 +3,7 @@
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
-use crate::ModelFileBatch;
+use crate::{GeometryFileBatch, ModelFileBatch};
 
 use super::PlaterSession;
 use super::primitives::part_type;
@@ -30,6 +30,22 @@ impl PlaterSession {
                 .add_model_files(files, merge_files, auto_drop)
                 .map_err(super::js_error)?;
         }
+        self.layout()
+    }
+
+    /// Finish geometry files into this open plater and return the layout JSON
+    /// (`Plater::load_files` + `load_model_objects`).
+    #[wasm_bindgen(js_name = addGeometryFiles)]
+    pub fn add_geometry_files(
+        &mut self,
+        batch: &mut GeometryFileBatch,
+        merge_files: bool,
+        auto_drop: bool,
+    ) -> Result<String, JsValue> {
+        let files = batch.take_files();
+        self.session
+            .add_geometry_files(files, merge_files, auto_drop)
+            .map_err(super::js_error)?;
         self.layout()
     }
 

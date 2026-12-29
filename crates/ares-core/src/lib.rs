@@ -235,7 +235,8 @@ pub use project::{
     export_stls_with_presets, export_stls_with_source_paths, finish_model_file, import_three_mf,
     is_saved_project_input, leaf_name, load_project, pad_wipe_tower_positions, paint_summary,
     paint_summary_json, parse_layer_range_bound, print_object_id, project_config_substitutions,
-    read_model_file, replace_invalid_utf8, saved_project_is_bbl_family, saved_project_is_empty,
+    read_model_file, read_model_file_geometry, read_step_geometry, read_three_mf_geometry,
+    replace_invalid_utf8, saved_project_is_bbl_family, saved_project_is_empty,
     uses_model_file, validate_project_version, validate_stl_preset_stages,
 };
 pub use project_slice::{
