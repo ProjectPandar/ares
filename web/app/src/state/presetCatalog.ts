@@ -82,11 +82,12 @@ export function addImportFiles(files: readonly ImportFile[]) {
   importFiles.push(...files);
 }
 
-function bundleBytes(profiles: readonly unknown[]): Uint8Array {
+function bundleBytes(profiles: readonly unknown[], bundle: unknown): Uint8Array {
   const members: Record<string, Uint8Array> = {};
   profiles.forEach((profile, index) => {
     members[`preset_${index}.json`] = strToU8(JSON.stringify(profile));
   });
+  if (bundle) members["bundle_structure.json"] = strToU8(JSON.stringify(bundle));
   return zipSync(members);
 }
 
@@ -106,7 +107,7 @@ async function removeImportedPreset(kind: SavedPresetKind, name: string): Promis
     importFiles.splice(importFiles.indexOf(entry), 1);
     if (entry.key !== undefined) await deleteImport(entry.key);
   } else {
-    const bytes = bundleBytes(remaining);
+    const bytes = bundleBytes(remaining, oldParsed.bundle);
     replacement = await slicer.parsePresetBundle(bytes, entry.filename);
     entry.input = bytes;
     entry.parsed = replacement;
