@@ -243,6 +243,9 @@ impl Project {
         if let Some(groups) = full_fff_config {
             groups.apply(&mut merged);
         }
+        if full_fff_config.is_some() {
+            super::overlay::preserve_embedded_edits(&embedded_raw, &mut merged, settings)?;
+        }
         // `GLCanvas3D::reload_scene` writes the fitted tower into project_config
         // after load; the overlay above otherwise restores the stored position.
         if let Some((x, y)) = &edits.wipe_tower {

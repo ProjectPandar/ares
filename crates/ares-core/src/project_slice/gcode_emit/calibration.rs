@@ -94,8 +94,7 @@ pub(super) fn append_layer(
     }
     let sectioned = if belt {
         object_name
-            .and_then(|name| name.strip_prefix("temp_"))
-            .and_then(|rest| rest.parse::<i32>().ok())
+            .and_then(sectioned_temperature)
             .filter(|&temperature| temperature > 0)
             .map(|temperature| temperature as f32)
     } else {
@@ -124,6 +123,26 @@ pub(super) fn append_layer(
         false,
         tool,
     );
+}
+
+/// `sscanf(name, "temp_%d", &temperature)`: leading digits are enough and the
+/// rest of the object name is ignored (`temp_230 copy` is 230).
+fn sectioned_temperature(name: &str) -> Option<i32> {
+    let rest = name.strip_prefix("temp_")?.trim_start();
+    let bytes = rest.as_bytes();
+    let mut end = usize::from(
+        bytes
+            .first()
+            .is_some_and(|byte| *byte == b'+' || *byte == b'-'),
+    );
+    let digits_start = end;
+    while end < bytes.len() && bytes[end].is_ascii_digit() {
+        end += 1;
+    }
+    if end == digits_start {
+        return None;
+    }
+    rest[..end].parse().ok()
 }
 
 fn band_value(start_value: f32, end_value: f32, step: f32, ratio: f32) -> f32 {
@@ -168,4 +187,19 @@ pub(crate) fn interpolate_value_across_layers(
     }
     let ratio = (layer_index as f32) / ((layer_count as f32) - 1.0);
     band_value(start_value, end_value, step, ratio)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sectioned_temperature;
+
+    #[test]
+    fn sectioned_temperature_reads_sscanf_prefix() {
+        assert_eq!(sectioned_temperature("temp_230"), Some(230));
+        assert_eq!(sectioned_temperature("temp_230 copy"), Some(230));
+        assert_eq!(sectioned_temperature("temp_230x"), Some(230));
+        assert_eq!(sectioned_temperature("temp_+230"), Some(230));
+        assert_eq!(sectioned_temperature("temp_abc"), None);
+        assert_eq!(sectioned_temperature("other_230"), None);
+    }
 }

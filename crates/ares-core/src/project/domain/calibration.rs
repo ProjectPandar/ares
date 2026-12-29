@@ -1,9 +1,11 @@
 //! Persistent project-config edits of `Plater::calib_temp`
-//! (`Plater.cpp:17395-17560`): printer/filament/process keys written into
+//! (`Plater.cpp:17448-17647`): printer/filament/process keys written into
 //! the project settings raw map so they survive save, not slice overrides.
 
 use super::Project;
-use super::calibration_marks::{mark_filament_dirty, mark_preset_dirty, printer_dirty_slot};
+use super::calibration_marks::{
+    mark_matching_filament_dirty, mark_preset_dirty, matching_filament_slots, printer_dirty_slot,
+};
 use crate::SliceError;
 use crate::options::{OrcaBool, OrcaFloat, OrcaInt, OrcaInts};
 use crate::project::raw_settings::RawConfigValue;
@@ -26,21 +28,30 @@ fn filament_self_indices(
         .collect()
 }
 
-fn active_slots(ids: Option<&[i32]>, len: usize) -> Option<Vec<bool>> {
-    let ids = ids?;
-    let active = *ids.first()?;
-    if ids.len() == len {
-        return Some(ids.iter().map(|id| *id == active).collect());
-    }
-    if !ids.is_empty() && len.is_multiple_of(ids.len()) {
-        let group = len / ids.len();
-        return Some(
-            ids.iter()
-                .flat_map(|id| std::iter::repeat_n(*id == active, group))
-                .collect(),
-        );
-    }
-    None
+fn active_slots(
+    ids: Option<&[i32]>,
+    len: usize,
+    filament_count: usize,
+    matching: &[bool],
+) -> Vec<bool> {
+    let owner = |index: usize| -> usize {
+        if let Some(ids) = ids {
+            if ids.len() == len {
+                return usize::try_from(ids[index] - 1).unwrap_or(0);
+            }
+            if !ids.is_empty() && len.is_multiple_of(ids.len()) {
+                let group = len / ids.len();
+                return usize::try_from(ids[index / group] - 1).unwrap_or(0);
+            }
+        }
+        if filament_count > 0 && len.is_multiple_of(filament_count) {
+            return index / (len / filament_count);
+        }
+        index.min(matching.len().saturating_sub(1))
+    };
+    (0..len)
+        .map(|index| matching.get(owner(index)).copied().unwrap_or(false))
+        .collect()
 }
 
 fn active_slot(mask: Option<&[bool]>, index: usize) -> bool {
@@ -156,7 +167,7 @@ fn temperature_slots(
 }
 
 impl Project {
-    /// `Plater::calib_temp` upright setting writes (`Plater.cpp:17454-17496`):
+    /// `Plater::calib_temp` upright setting writes (`Plater.cpp:17610-17633`):
     /// printer `resonance_avoidance = false`; every filament temperature slot
     /// set to the start temperature; `enable_wrapping_detection = false`; and
     /// when resizing, `initial_layer_print_height = nozzle / 2`.
@@ -208,18 +219,21 @@ impl Project {
             .max(raw_printer_variants)
             .max(1);
         let target_len = filament_count * printer_variants;
-        let mask = active_slots(ids.as_deref(), target_len);
+        let matching_slots = matching_filament_slots(&self.documents.project_settings_raw);
+        let matching_mask: Vec<bool> = (0..filament_count)
+            .map(|slot| matching_slots.contains(&slot))
+            .collect();
+        let mask = active_slots(ids.as_deref(), target_len, filament_count, &matching_mask);
         for key in ["nozzle_temperature_initial_layer", "nozzle_temperature"] {
             if temperature_slots(
                 self,
                 key,
                 start_temp,
                 (target_len, filament_count),
-                mask.as_deref(),
+                Some(mask.as_slice()),
             )? {
-                mark_filament_dirty(
+                mark_matching_filament_dirty(
                     &mut self.documents.project_settings_raw,
-                    0,
                     &["nozzle_temperature", "nozzle_temperature_initial_layer"],
                 )?;
             }
@@ -274,14 +288,13 @@ impl Project {
                 RawConfigValue::List(vec![RawConfigValue::Text(temperature.to_string())]),
             );
         }
-        mark_filament_dirty(
+        mark_matching_filament_dirty(
             &mut self.documents.project_settings_raw,
-            0,
             &["nozzle_temperature", "nozzle_temperature_initial_layer"],
         )
     }
 
-    /// `_calib_temp_belt_sectioned` (`Plater.cpp:17689-17725`): printer/filament/process
+    /// `_calib_temp_belt_sectioned` (`Plater.cpp:17648-17738`): printer/filament/process
     /// settings of the belt Standard temperature tower.
     pub(crate) fn apply_belt_sectioned_calibration_settings(
         &mut self,
@@ -342,7 +355,7 @@ impl Project {
         Ok(())
     }
 
-    /// The belt Overhang branch (`Plater.cpp:17487-17510`): filament temperatures reset to
+    /// The belt Overhang branch (`Plater.cpp:17541-17552`): filament temperatures reset to
     /// a one-value vector holding the first temperature, printer resonance avoidance off.
     pub(crate) fn apply_belt_overhang_calibration_settings(
         &mut self,

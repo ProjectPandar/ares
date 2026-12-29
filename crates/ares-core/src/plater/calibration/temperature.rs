@@ -1,4 +1,4 @@
-//! `Plater::calib_temp` preparation (`Plater.cpp:17395-17730`): a fresh
+//! `Plater::calib_temp` preparation (`Plater.cpp:17448-17740`): a fresh
 //! project from the selected presets with the calibration model loaded and
 //! edited through the ordinary plater operations. The model bytes are given
 //! by the caller; `ares-core` has no filesystem access.
@@ -12,7 +12,7 @@ use crate::{
 use crate::{CutPlacement, CutPlacementChoice, PlaterSession};
 
 impl PlaterSession {
-    /// `Plater::calib_temp` (`Plater.cpp:17395-17560`) with a fresh project
+    /// `Plater::calib_temp` (`Plater.cpp:17448-17647`) with a fresh project
     /// from the caller's selected presets. The DRC model bytes are supplied by
     /// the caller; calibration parameters stay execution-local on the session
     /// and are never written into the saved project.
@@ -30,6 +30,7 @@ impl PlaterSession {
         session.prepare_temperature(params)?;
         if params.mode == CalibMode::TempTower {
             session.project.refresh_calibration_settings()?;
+            session.refresh_calibration_input();
         }
         Ok(session)
     }
@@ -115,6 +116,11 @@ impl PlaterSession {
         Ok(())
     }
 
+    pub(super) fn refresh_calibration_input(&mut self) {
+        self.input =
+            super::super::session::SessionInput::Model(Box::new(self.project.copy_stl_model()));
+    }
+
     /// Store the prepared project as the saved 3MF representation the refresh
     /// pass and the pinned probe load.
     fn finish_temperature_calibration(
@@ -122,7 +128,6 @@ impl PlaterSession {
         params: Option<CalibParams>,
     ) -> Result<(), SliceError> {
         self.calibration = params;
-        self.calibration_project = true;
         self.loaded_instances = self
             .project
             .objects()
@@ -138,13 +143,7 @@ impl PlaterSession {
                 )
             })
             .collect();
-        let raw = self.project.documents().project_settings_raw.clone();
-        let prepared = crate::project::export::write_plater_project(
-            &self.project,
-            &raw,
-            Some(&self.plates()),
-        )?;
-        self.input = super::super::session::SessionInput::Bytes(prepared);
+        self.refresh_calibration_input();
         Ok(())
     }
 

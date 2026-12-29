@@ -56,6 +56,32 @@ pub(super) fn printer_dirty_slot(raw: &crate::project::raw_settings::ProjectSett
         .map_or(1, |value| value.len() + 1)
 }
 
+/// Slots sharing slot 1's selected filament preset (`PresetBundle.cpp:5955-5966`).
+pub(super) fn matching_filament_slots(
+    raw: &crate::project::raw_settings::ProjectSettingsRaw,
+) -> Vec<usize> {
+    let Some(value) = raw.get("filament_settings_id") else {
+        return vec![0];
+    };
+    if value.len() == 0 {
+        return vec![0];
+    }
+    let first = value.element(0).and_then(RawConfigValue::token);
+    (0..value.len())
+        .filter(|&slot| value.element(slot).and_then(RawConfigValue::token) == first)
+        .collect()
+}
+
+pub(super) fn mark_matching_filament_dirty(
+    raw: &mut crate::project::raw_settings::ProjectSettingsRaw,
+    keys: &[&str],
+) -> Result<(), SliceError> {
+    for slot in matching_filament_slots(raw) {
+        mark_filament_dirty(raw, slot, keys)?;
+    }
+    Ok(())
+}
+
 /// The saved project options do not carry empty preset metadata groups; the
 /// GUI's `full_config()` drops them before the G-code config block.
 pub(crate) fn strip_empty_metadata_groups(

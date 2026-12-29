@@ -1,5 +1,5 @@
 //! `Plater::calib_pa` + `_calib_pa_tower` preparation
-//! (`Plater.cpp:16902-17262`): a fresh pressure-advance tower project with
+//! (`Plater.cpp:16903-17249`): a fresh pressure-advance tower project with
 //! printed speed caps, object overrides, optional height cut and belt
 //! counter-rotation/support setup. Calibration parameters stay execution-local.
 
@@ -12,7 +12,7 @@ use crate::{
 };
 
 impl PlaterSession {
-    /// `Plater::calib_pa` (`Plater.cpp:16902-16945`) for the PA Tower method.
+    /// `Plater::calib_pa` (`Plater.cpp:16903-16940`) for the PA Tower method.
     pub async fn calibrate_pressure_advance<'a>(
         input: Vec<u8>,
         request: impl crate::ProfileRequest<'a>,
@@ -29,6 +29,7 @@ impl PlaterSession {
         }
         session.prepare_pa_tower(params)?;
         session.project.refresh_calibration_settings()?;
+        session.refresh_calibration_input();
         Ok(session)
     }
 
@@ -181,7 +182,6 @@ impl PlaterSession {
         params: Option<CalibParams>,
     ) -> Result<(), SliceError> {
         self.calibration = params;
-        self.calibration_project = true;
         self.loaded_instances = self
             .project
             .objects()
@@ -197,13 +197,7 @@ impl PlaterSession {
                 )
             })
             .collect();
-        let raw = self.project.documents().project_settings_raw.clone();
-        let prepared = crate::project::export::write_plater_project(
-            &self.project,
-            &raw,
-            Some(&self.plates()),
-        )?;
-        self.input = super::super::session::SessionInput::Bytes(prepared);
+        self.refresh_calibration_input();
         Ok(())
     }
 }

@@ -1,13 +1,13 @@
 //! Source-cited constants and geometry cuts of `Plater::calib_temp`
-//! (`Plater.cpp:17395-17730`). Shared by the upright and belt preparations.
+//! (`Plater.cpp:17448-17740`). Shared by the upright and belt preparations.
 
 use crate::OrcaFloat;
 
-/// `base_temp_tower_nozzle_diameter` (`Plater.cpp:17396`).
+/// `base_temp_tower_nozzle_diameter` (`Plater.cpp:17449`).
 pub(crate) const BASE_NOZZLE_DIAMETER: f64 = 0.4;
-/// `base_temp_tower_block_height` (`Plater.cpp:17397`).
+/// `base_temp_tower_block_height` (`Plater.cpp:17450`).
 pub(crate) const BASE_BLOCK_HEIGHT: f64 = 10.0;
-/// `base_temp_tower_temp_step` (`Plater.cpp:17398`).
+/// `base_temp_tower_temp_step` (`Plater.cpp:17451`).
 pub(crate) const TEMPERATURE_STEP: i32 = 5;
 /// `libslic3r.h:52` `EPSILON`.
 pub(crate) const EPSILON: f64 = 1e-4;
@@ -17,7 +17,7 @@ pub(crate) fn rounded_temperature(value: f64) -> i32 {
     value.round() as i32
 }
 
-/// `Plater.cpp:17520-17532`: the selected extruder's nozzle diameter with
+/// `Plater.cpp:17569-17580`: the selected extruder's nozzle diameter with
 /// the 0.4 mm reference fallback.
 pub(crate) fn nozzle_diameter(values: &[OrcaFloat], extruder_id: i32) -> f64 {
     let index = usize::try_from(extruder_id.max(0)).unwrap_or(usize::MAX);
@@ -35,7 +35,7 @@ pub(crate) fn nozzle_diameter(values: &[OrcaFloat], extruder_id: i32) -> f64 {
     }
 }
 
-/// Upright tower block cuts (`Plater.cpp:17540-17567`): upper height
+/// Upright tower block cuts (`Plater.cpp:17583-17602`): upper height
 /// `(500 - end) / 5 + 1` blocks with the flat-surface epsilon subtracted;
 /// lower height `(500 - start) / 5` blocks with the epsilon added. `None`
 /// means the block count is zero (no cut); the height check happens in the

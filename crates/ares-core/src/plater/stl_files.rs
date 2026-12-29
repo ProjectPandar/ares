@@ -68,6 +68,8 @@ impl PlaterSession {
 
     pub(super) fn with_stl_model(project: Project) -> Self {
         let original = project.copy_stl_model();
-        Self::from_source(SessionInput::Model(Box::new(original)), project)
+        let mut session = Self::from_source(SessionInput::Model(Box::new(original)), project);
+        session.clear_calibration();
+        session
     }
 }

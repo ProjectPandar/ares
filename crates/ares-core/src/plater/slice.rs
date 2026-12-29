@@ -97,44 +97,6 @@ pub async fn slice_plater_with_profiles<'a>(
     };
     let context = with_session_calibration(session, context).with_gui_toolpath_outside_ok(true);
     let edits = session.edits_with_reloaded_towers()?;
-    if session.calibration_project {
-        // The prepared calibration project is already the live project the
-        // plater operations edited; slice it directly without re-reading a
-        // saved archive so mesh and setting precision match the probe.
-        return slice_source(
-            ProjectSource {
-                filename: "",
-                loaded: None,
-                input: crate::project_slice::ProjectInput::Model(&session.project),
-                plate: request.plate,
-                profile: None,
-                refresh: None,
-                system_catalog: None,
-                overrides: request.overrides,
-                validate_print,
-                validate_post_process: false,
-                allow_mix_temp: false,
-                cli: false,
-                cli_mixed_filament_checks: false,
-                validate_config: false,
-                validate_loaded_config: false,
-                skip_modified_gcodes: false,
-                orient: false,
-                transforms: Vec::new(),
-                upward: None,
-                sliced_plate: None,
-                max_triangle_count: 0,
-                custom_gcodes: None,
-                downward: None,
-                hub_ams: None,
-                edits: &super::NO_EDITS,
-                orientation_diagnostic: None,
-            },
-            metadata,
-            true,
-            context,
-        );
-    }
     let request = (request, composition);
     crate::profiles::with_edited_profile_source(session.source(), request, &edits, |mut source| {
         source.validate_print = validate_print;

@@ -82,10 +82,6 @@ pub struct PlaterSession {
     /// `Print::m_calib_params` (`Print.hpp:1588`, `Print.cpp:661-663`): the
     /// execution-local calibration of this session's next slice.
     pub(super) calibration: Option<crate::CalibParams>,
-    /// The session is a calibration project prepared by `calibrate_temperature`;
-    /// slicing and saving use its edited project rather than re-composing the
-    /// selected presets over the original DRC bytes.
-    pub(super) calibration_project: bool,
 }
 
 /// One plate of the session: its grid origin and instances.
@@ -177,6 +173,11 @@ impl PlaterSession {
         let mut session = Self::with_project(input, project);
         session.reload_wipe_tower_positions()?;
         Ok(session)
+    }
+
+    /// Marks this session's plate list as the CLI `PartPlateList` (`m_plater == nullptr`).
+    pub(super) fn mark_command_line(&mut self) {
+        self.plates.mark_command_line();
     }
 
     pub(super) fn from_source(input: SessionInput, project: Project) -> Self {
@@ -275,7 +276,6 @@ impl PlaterSession {
             brim_ears_prefs: crate::brim_ears::BrimEarsPrefs::default(),
             measure: measure::MeasureState::default(),
             calibration: None,
-            calibration_project: false,
         }
     }
 

@@ -1,9 +1,11 @@
 //! Persistent project-config edits of `Plater::calib_pa` / `_calib_pa_tower`
-//! (`Plater.cpp:16851-17262`) and `CalibUtils::update_speed_parameter`.
+//! (`Plater.cpp:16903-17249`) and `CalibUtils::update_speed_parameter`.
 
 use super::Project;
 use super::calibration::insert_scalar;
-use super::calibration_marks::{mark_filament_dirty, mark_preset_dirty, printer_dirty_slot};
+use super::calibration_marks::{
+    mark_matching_filament_dirty, mark_preset_dirty, matching_filament_slots, printer_dirty_slot,
+};
 use crate::SliceError;
 use crate::options::{
     ExtruderType, FloatOrPercent, NozzleVolumeType, Nullable, OrcaBool, OrcaFloat, OrcaInt,
@@ -65,6 +67,31 @@ fn single_float_token(key: &str, value: &Nullable<OrcaFloat>) -> Result<String, 
 }
 
 impl Project {
+    fn slot_one_filament_speeds(&self) -> (Vec<String>, Vec<f64>) {
+        let variants = &self.settings.filament.gcode.filament_extruder_variant.0;
+        let speeds = &self.settings.filament.gcode.filament_max_volumetric_speed.0;
+        let owners = &self.settings.project.preset.filament_self_index.0;
+        if owners.len() == variants.len() {
+            let slot: Vec<_> = variants
+                .iter()
+                .zip(speeds)
+                .enumerate()
+                .filter(|(index, _)| owners.get(*index).map(|owner| owner.0) == Some(1))
+                .map(|(_, pair)| pair)
+                .collect();
+            if !slot.is_empty() {
+                return (
+                    slot.iter().map(|(variant, _)| (*variant).clone()).collect(),
+                    slot.iter().map(|(_, speed)| speed.0).collect(),
+                );
+            }
+        }
+        (
+            variants.clone(),
+            speeds.iter().map(|speed| speed.0).collect(),
+        )
+    }
+
     fn speed_updates(
         &self,
         key: &str,
@@ -73,22 +100,26 @@ impl Project {
     ) -> Vec<(usize, f64)> {
         let extruder_types = &self.settings.printer.gcode.extruder_type.0;
         let volume_types = &self.settings.project.gcode.nozzle_volume_type.0;
-        let filament_speeds = &self.settings.filament.gcode.filament_max_volumetric_speed.0;
+        let (filament_variants, filament_speeds) = self.slot_one_filament_speeds();
+        let groups = &self.settings.printer.remaining.extruder_variant_list.0;
         let mut updates = Vec::with_capacity(extruder_nums);
         for index in 0..extruder_nums {
             let extruder_type = extruder_types.get(index).copied().unwrap_or_default();
             let volume_type = volume_types.get(index).copied().unwrap_or_default();
-            let filament_index = parameter_index(
-                &self.settings,
-                "filament_max_volumetric_speed",
-                index as i32,
-                extruder_type,
-                volume_type,
-            );
+            let variant = crate::options::canonical_variant(extruder_type, volume_type);
+            let filament_index = crate::options::get_index_for_extruder(
+                (index as i32 + 1, &variant),
+                None,
+                &filament_variants,
+                groups,
+                1,
+            )
+            .unwrap_or(0);
             let max_volumetric_speed = filament_speeds
                 .get(filament_index)
                 .or_else(|| filament_speeds.first())
-                .map_or(0.0, |value| value.0);
+                .copied()
+                .unwrap_or(0.0);
             let max_speed = max_volumetric_speed / flow_volume;
             let index = parameter_index(
                 &self.settings,
@@ -101,6 +132,27 @@ impl Project {
         }
         updates
     }
+}
+
+fn set_slow_down_values(values: &mut Vec<OrcaFloat>, matching: &[usize]) -> bool {
+    let changed = matching.iter().any(|&slot| {
+        values
+            .get(slot)
+            .or_else(|| values.first())
+            .is_none_or(|value| value.0 != 1.0)
+    });
+    if values.is_empty() {
+        values.push(OrcaFloat(1.0));
+        return changed;
+    }
+    for &slot in matching {
+        match values.get_mut(slot) {
+            Some(value) => *value = OrcaFloat(1.0),
+            None if slot == 0 => values[0] = OrcaFloat(1.0),
+            None => {}
+        }
+    }
+    changed
 }
 
 fn update_speed_slots(
@@ -139,7 +191,7 @@ fn raw_speed_values(target: &[Nullable<OrcaFloat>]) -> Vec<RawConfigValue> {
 
 impl Project {
     /// `Plater::calib_pa` + `_calib_pa_tower` setting writes
-    /// (`Plater.cpp:16902-16945,17200-17202`): printer/filament/process keys
+    /// (`Plater.cpp:16903-16940,17200-17249`): printer/filament/process keys
     /// written into the project settings raw map and typed settings.
     pub(crate) fn apply_pressure_advance_calibration_settings(&mut self) -> Result<(), SliceError> {
         super::calibration_marks::strip_empty_metadata_groups(
@@ -219,13 +271,9 @@ impl Project {
                 &changed_process,
             )?;
         }
+        let matching = matching_filament_slots(&self.documents.project_settings_raw);
         let slow_down = &mut self.settings.filament.print.slow_down_layer_time.0;
-        let slow_down_changed = slow_down.first().is_none_or(|value| value.0 != 1.0);
-        if let Some(first) = slow_down.first_mut() {
-            *first = OrcaFloat(1.0);
-        } else {
-            slow_down.push(OrcaFloat(1.0));
-        }
+        let slow_down_changed = set_slow_down_values(slow_down, &matching);
         let slow_down_item =
             single_float_token("slow_down_layer_time", &Nullable::Value(OrcaFloat(1.0)))?;
         let existing_slow_down = self
@@ -236,21 +284,27 @@ impl Project {
                 RawConfigValue::List(items) => Some(items.clone()),
                 _ => None,
             });
-        let slow_down_raw = match existing_slow_down {
-            Some(mut items) if !items.is_empty() => {
-                items[0] = RawConfigValue::Text(slow_down_item);
-                items
+        let mut slow_down_raw = existing_slow_down.unwrap_or_default();
+        if slow_down_raw.is_empty() {
+            slow_down_raw.push(RawConfigValue::Text(slow_down_item.clone()));
+        }
+        for &slot in &matching {
+            if slow_down_raw.len() <= slot {
+                let pad = slow_down_raw
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| RawConfigValue::Text(slow_down_item.clone()));
+                slow_down_raw.resize(slot + 1, pad);
             }
-            _ => vec![RawConfigValue::Text(slow_down_item)],
-        };
+            slow_down_raw[slot] = RawConfigValue::Text(slow_down_item.clone());
+        }
         self.documents.project_settings_raw.insert(
             "slow_down_layer_time".to_owned(),
             RawConfigValue::List(slow_down_raw),
         );
         if slow_down_changed {
-            mark_filament_dirty(
+            mark_matching_filament_dirty(
                 &mut self.documents.project_settings_raw,
-                0,
                 &["slow_down_layer_time"],
             )?;
         }

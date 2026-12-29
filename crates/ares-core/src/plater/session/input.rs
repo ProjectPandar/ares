@@ -36,11 +36,6 @@ impl PlaterSession {
         &self,
         request: impl ProfileRequest<'a>,
     ) -> Result<ProfileSettings, SliceError> {
-        if self.calibration_project {
-            return Ok(ProfileSettings(
-                self.project.documents().project_settings_raw.clone(),
-            ));
-        }
         crate::profiles::with_edited_profile_source(
             self.source(),
             (request.request(), request.composition()),
@@ -61,5 +56,18 @@ impl PlaterSession {
     /// Marks this session's plate list as the CLI `PartPlateList` (`m_plater == nullptr`).
     pub(in crate::plater) fn mark_command_line(&mut self) {
         self.plates.mark_command_line();
+    }
+}
+
+impl PlaterSession {
+    pub(in crate::plater) fn with_project(input: Vec<u8>, project: Project) -> Self {
+        let mut session = Self::from_source(SessionInput::Bytes(input), project);
+        session.clear_calibration();
+        session
+    }
+
+    /// `Plater.cpp:9004` (`load_files`): loading a model ends calibration mode.
+    pub(in crate::plater) fn clear_calibration(&mut self) {
+        self.calibration = None;
     }
 }
