@@ -21,7 +21,7 @@ export function SeamPaintingPanel({ object, onClose }: { object: SceneObject; on
       .plater?.beginPaintTool(object.id, "seam")
       .catch(() => undefined);
     return () => {
-      void leaveGizmo("Paint-on seam editing");
+      void leaveGizmo();
       void useApp
         .getState()
         .plater?.closePaintTool(object.id, "seam")

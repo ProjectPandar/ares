@@ -53,7 +53,7 @@ export function ColorPaintingPanel({ object }: { object: SceneObject }) {
       .plater?.beginPaintTool(object.id, "color")
       .catch(() => undefined);
     return () => {
-      void leaveGizmo("Color painting editing");
+      void leaveGizmo();
       void useApp
         .getState()
         .plater?.closePaintTool(object.id, "color")

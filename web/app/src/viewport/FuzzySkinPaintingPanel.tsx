@@ -30,7 +30,7 @@ export function FuzzySkinPaintingPanel({ object, onClose }: { object: SceneObjec
       .plater?.beginPaintTool(object.id, "fuzzy")
       .catch(() => undefined);
     return () => {
-      void leaveGizmo("Paint-on fuzzy skin editing");
+      void leaveGizmo();
       void useApp
         .getState()
         .plater?.closePaintTool(object.id, "fuzzy")
