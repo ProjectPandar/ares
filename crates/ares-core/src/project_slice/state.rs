@@ -259,12 +259,12 @@ pub(super) fn apply_plate(
         if validation.cli {
             project.reapply_plate_cli_overrides(overrides)?;
         }
-        project.apply_cli_filament_maps(overrides, new_extruder_count)?;
         project.normalize_cli_nozzle_volume_types(
             overrides,
             new_extruder_count,
             &loaded_default_volume_types,
         )?;
+        project.apply_cli_filament_maps(overrides, new_extruder_count)?;
     }
     if validation.cli_mixed_filament_checks {
         mixed_filament::check_plate(&project, plate_id)?;
