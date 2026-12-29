@@ -142,19 +142,23 @@ impl Toggle<'_> {
 
     pub(super) fn float_at(&self, key: &str, index: i32) -> f64 {
         match self.config.option(key) {
-            ConfigValue::Floats(values) if !values.is_empty() => {
-                values.get(index as usize).copied().unwrap_or(values[0])
-            }
-            other => panic!("{key} is not a non-empty float vector: {other:?}"),
+            ConfigValue::Floats(values) => values
+                .get(index as usize)
+                .or_else(|| values.first())
+                .copied()
+                .unwrap_or(0.0),
+            other => panic!("{key} is not a float vector: {other:?}"),
         }
     }
 
     pub(super) fn bool_at(&self, key: &str, index: i32) -> bool {
         match self.config.option(key) {
-            ConfigValue::Bools(values) if !values.is_empty() => {
-                *values.get(index as usize).unwrap_or(&values[0])
-            }
-            other => panic!("{key} is not a non-empty bool vector: {other:?}"),
+            ConfigValue::Bools(values) => values
+                .get(index as usize)
+                .or_else(|| values.first())
+                .copied()
+                .unwrap_or(false),
+            other => panic!("{key} is not a bool vector: {other:?}"),
         }
     }
 

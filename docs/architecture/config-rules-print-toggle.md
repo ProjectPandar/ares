@@ -53,22 +53,29 @@ printer type. `is_BBL_Printer` is the caller flag (`ConfigManipulation.hpp:39`).
 
 ## Probe oracle
 
-`tools/config-rules-probe/` builds a native probe against the real pinned source tree
-without copying it: `build.sh` compiles
-`OrcaSlicer/src/slic3r/GUI/ConfigManipulation.cpp` unmodified with stub wx/GUI headers
-and mechanically cuts the `Tab.cpp` change-handler span between two source markers
-(v2.5.5 lines 2425-2506) into a generated include. The source tree is the single pin
-(`ORCA_SRC`, default the worktree `OrcaSlicer` link); the probe does not duplicate a
-version or commit pin, and reads `version.inc` for the generated version header.
-`ORCA_DEPS` points at an existing OrcaSlicer dependency build when it is not inside
-the source tree. The probe accepts one JSON case per line on stdin
-(process config, printer facts, filaments, page kind, mode, scripted dialog answers)
-and emits one JSON result per line: ordered `calls` (key, field/line/label, enabled,
-index, reason/label), `events`, `messages` (text, title, buttons/labels, answer,
-checkbox, changes after that answer), final `changed` keys and `changed_app_config`.
-`ConfigManipulation.cpp` is always read from the pinned source at build time (v2.5.5); no
-stored original output is checked in.
+`tools/chain-probe/config-rules.nix` builds a native probe against the real pinned
+source tree without copying it: the recipe compiles
+`OrcaSlicer/src/slic3r/GUI/ConfigManipulation.cpp` unmodified with the stub wx/GUI
+headers in `tools/chain-probe/config-rules/stubs/` and mechanically cuts the `Tab.cpp`
+change-handler span between two source markers (v2.5.5 lines 2425-2506) into a
+generated include. The recipe carries the single source pin and extracts the version
+header from `version.inc`; it uses the `pkgs.orca-slicer.overrideAttrs` dependency set
+and builds the standalone `config-rules-actions` binary without CMake configure. The CI
+oracle variant is `config-rules` and exports `ARES_ORCA_CONFIG_RULES_BIN`. The probe
+accepts one JSON case per line on stdin (process config, printer facts, filaments, page
+kind, mode, scripted dialog answers) and emits one JSON result per line: ordered
+`calls` (key, field/line/label, enabled, index, reason/label), `events`, `messages`
+(text, title, buttons/labels, answer, checkbox, changes after that answer), final
+`changed` keys and `changed_app_config`. `ConfigManipulation.cpp` is always read from
+the pinned source at build time (v2.5.5); no stored original output is checked in.
 
-The integration test drives the probe at run time and compares its output with
-`print_fff_rules` on every option switched alone and on random configurations across
-page kinds and printer facts (BBL, flat/tilted belt, Klipper, Marlin 2, multi-head).
+The `orca_parity` test module under `crates/ares-cli/tests/orca_parity/config_rules/`
+drives the probe at run time and compares its output with `print_fff_rules` on every
+option switched alone, 1000 random configurations by default (5000 with
+`ARES_CONFIG_RULES_RANDOM=5000`), and contexts across page kinds and printer facts
+(BBL, flat/tilted belt, Klipper, Marlin 2, multi-head).
+
+Empty nullable float lists such as `"default_acceleration": []` and
+`"default_jerk": []` pass the project loader (they are not in the empty-slicing-vector
+rejection list) and reach the rules as empty vectors; `float_at`/`bool_at` read them as
+`0.0`/`false` (the nullable-vector upstream fallback) instead of panicking.
