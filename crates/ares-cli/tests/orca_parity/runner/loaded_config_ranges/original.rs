@@ -66,6 +66,23 @@ pub(super) async fn original_profile(case: &RangeCase<'_>) {
         if case.error_lines.is_empty() {
             outcome.unwrap_or_else(|error| panic!("native accepted: {error:?}; {directory:?}"));
             assert!(directory.join("native.3mf").is_file(), "{directory:?}");
+            stages::run(
+                runner.bin(),
+                [
+                    "--slice".to_owned(),
+                    "0".to_owned(),
+                    "--outputdir".to_owned(),
+                    path("native-output"),
+                    path("native.3mf"),
+                ],
+                stages::Stage::Slice,
+                &directory,
+            )
+            .unwrap_or_else(|error| panic!("native slice rejected: {error:?}; {directory:?}"));
+            assert!(
+                directory.join("native-output/plate_1.gcode").is_file(),
+                "{directory:?}"
+            );
             json!({"code": 0})
         } else {
             let failure = outcome.unwrap_err();
@@ -98,13 +115,25 @@ pub(super) async fn original_profile(case: &RangeCase<'_>) {
         "placed scene must allow editing invalid config; evidence {directory:?}"
     );
     let validated = ares_core::validate_with_profiles(&input, request);
-    let sliced = ares_core::slice_with_profiles_validated(
-        &input,
-        request,
-        GenerationMetadata::default(),
-        SlicerContext::new(0),
-    )
-    .await;
+    let sliced = if case.error_lines.is_empty() {
+        let project = fs::read(directory.join("native.3mf")).unwrap();
+        crate::runner::application::slice_project_plate_validated(
+            &project,
+            GenerationMetadata::default(),
+            None,
+            &ConfigOverrides::default(),
+            SlicerContext::new(0),
+        )
+        .await
+    } else {
+        ares_core::slice_with_profiles_validated(
+            &input,
+            request,
+            GenerationMetadata::default(),
+            SlicerContext::new(0),
+        )
+        .await
+    };
     if let Ok(gcode) = &sliced {
         fs::write(directory.join("ares.gcode"), gcode).unwrap();
     }
@@ -129,6 +158,9 @@ pub(super) async fn original_profile(case: &RangeCase<'_>) {
             "sliced rejected: {sliced:?}; {directory:?}"
         );
         assert!(directory.join("ares.gcode").is_file(), "{directory:?}");
+        let native_gcode = fs::read(directory.join("native-output/plate_1.gcode")).unwrap();
+        crate::golden::compare_ordered_bytes_generator_only(&native_gcode, &sliced.unwrap())
+            .unwrap_or_else(|error| panic!("{error}; {directory:?}"));
     } else {
         assert!(
             matches!(validated, Err(SliceError::InvalidValuesInProject(text)) if text == case.error_lines),

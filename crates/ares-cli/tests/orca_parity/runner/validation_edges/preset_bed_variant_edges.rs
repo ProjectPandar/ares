@@ -29,9 +29,11 @@ fn write_presets(stl_dir: &Path, cwd: &Path, edits: [(&str, &str, Value); 3]) {
 
 fn assert_equal(runner: &OrcaRunner, root: &Path, argv: Vec<OsString>, setup: impl Fn(&Path)) {
     let (native, ares) = run_both(runner, root, &argv, "out/result.json", setup);
+    // 2.5.5 resolves the degenerate bed shape into the layer-collision family
+    // (CLI_OBJECT_COLLISION_IN_LAYER_PRINT, Utils.hpp:85), exit 192.
     assert_eq!(
         native.code,
-        Some(206),
+        Some(192),
         "native exit for {root:?}\n{}",
         native.stderr
     );

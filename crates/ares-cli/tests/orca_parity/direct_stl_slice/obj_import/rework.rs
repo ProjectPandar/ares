@@ -5,8 +5,8 @@ use serde_json::json;
 use super::{
     fixture,
     harness::{
-        Harness, assemble_args, compare_success, export_native_3mf, harness, slice_args,
-        stage_files,
+        Harness, assemble_args, compare_failure, compare_success, export_native_3mf, harness,
+        slice_args, stage_files,
     },
 };
 
@@ -321,12 +321,15 @@ fn assemble_obj_per_island_pillar_segmentation_matches_native() {
 fn assemble_obj_hex_float_numbers_match_native() {
     let harness = harness("rework-hex");
     let obj = hex_float_obj();
-    assemble_entries(
-        &harness,
-        "hex-float",
-        &[("a.obj", &obj)],
-        &[fixture::entry("a.obj", json!({}))],
-    );
+    let list = fixture::list_entries(&[fixture::entry("a.obj", json!({}))]);
+    let native = assemble_args(&harness, "list.json", true, true);
+    let ares = assemble_args(&harness, "list.json", false, true);
+    compare_failure(&harness, "hex-float", 250, (&native, &ares), &|cwd| {
+        stage_files(
+            cwd,
+            &[("a.obj", obj.as_slice()), ("list.json", list.as_slice())],
+        );
+    });
 }
 
 #[test]

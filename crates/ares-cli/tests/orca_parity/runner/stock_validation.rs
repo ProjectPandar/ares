@@ -142,7 +142,7 @@ async fn compare(vendor_name: &str, printer: &str, expected: &str, loaded_error:
         placement: Placement::None,
     };
     let validated = ares_core::validate_with_profiles(&input, request);
-    let sliced = if loaded_error {
+    let sliced = if loaded_error && !accepted {
         ares_core::slice_with_profiles_validated(
             &input,
             request,
