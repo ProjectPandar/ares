@@ -9,6 +9,7 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const x1c = `${root}tests/parity/adaptive-cubic-bodies/x1c-adaptive.3mf`;
 const seam = `${root}tests/parity/coints-comma-regression/seam-variant.3mf`;
 const h2c = `${root}tests/parity/h2c-startup-hotend.3mf`;
+const x1cVector = `${root}tests/parity/object-table/outer_wall180_object_255.3mf`;
 
 const status = (page: Page) => page.getByTestId("status");
 const tree = (page: Page) => page.getByTestId("object-list");
@@ -196,4 +197,65 @@ test("the table refuses printers with several extruders", async ({ page }) => {
   );
   await page.keyboard.press("Escape");
   await expect(refusal).toHaveCount(0);
+});
+
+test("display decimals follow the column renderers and copy uses GetValue", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page, x1c);
+  await openFromMenu(page, "compound.stl");
+  await expect(cell(page, "layer_height").locator("input")).toHaveValue("0.20");
+  await expect(cell(page, "sparse_infill_density").locator("input")).toHaveValue("15.0");
+  await expect(cell(page, "outer_wall_speed").locator("input")).toHaveValue("200");
+  await cell(page, "outer_wall_speed").click();
+  await page.keyboard.press("ControlOrMeta+c");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("200.00");
+  await closeDialog(page);
+});
+
+test("an outer wall speed edit keeps the other nozzle variants and typing 200 removes it", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  await open(page, x1c);
+  await openFromMenu(page, "compound.stl");
+  const speed = cell(page, "outer_wall_speed").locator("input");
+  await expect(speed).toHaveValue("200");
+  await speed.fill("180");
+  await speed.press("Enter");
+  await expect(speed).toHaveValue("180");
+  await closeDialog(page);
+  let xml = xmlOf(await saveProject(page, info, "outer180"), "Metadata/model_settings.config");
+  expect(objectMetadata(xml)["compound.stl"].outer_wall_speed).toBe("180,350");
+
+  await open(page, x1cVector);
+  await openFromMenu(page, "compound.stl");
+  const savedSpeed = cell(page, "outer_wall_speed").locator("input");
+  await expect(savedSpeed).toHaveValue("180");
+  await savedSpeed.fill("200");
+  await savedSpeed.press("Enter");
+  await expect(savedSpeed).toHaveValue("200");
+  await closeDialog(page);
+  xml = xmlOf(await saveProject(page, info, "outer200"), "Metadata/model_settings.config");
+  expect(objectMetadata(xml)["compound.stl"]).not.toHaveProperty("outer_wall_speed");
+});
+
+test("copy and paste shortcuts leave a changed cell draft to the input", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page, seam);
+  await page.getByRole("button", { name: "View all object's settings", exact: true }).click();
+  await expect(dialog(page)).toBeVisible();
+  const objectWalls = cell(page, "wall_loops").locator("input");
+  await objectWalls.fill("7");
+  await objectWalls.press("Enter");
+  await expect(objectWalls).toHaveValue("7");
+  await cell(page, "wall_loops").click();
+  await page.keyboard.press("ControlOrMeta+c");
+  await page.evaluate(() => navigator.clipboard.writeText("9"));
+  const partWalls = cell(page, "wall_loops", 1).locator("input");
+  await partWalls.click();
+  await partWalls.fill("5");
+  await expect(partWalls).toHaveValue("5");
+  await partWalls.press("ControlOrMeta+a");
+  await partWalls.press("ControlOrMeta+v");
+  await expect(partWalls).toHaveValue("9");
 });

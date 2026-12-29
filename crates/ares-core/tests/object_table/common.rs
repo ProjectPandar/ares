@@ -1,6 +1,9 @@
 use std::collections::BTreeMap;
 
-use ares_core::{ObjectTableRow, ObjectTableRowRef};
+use ares_core::{
+    ObjectTableColumn, ObjectTableOutcome, ObjectTablePasteInput, ObjectTablePastePlan,
+    ObjectTableRow, ObjectTableRowRef, PlaterSession,
+};
 use regex::Regex;
 
 pub(super) const X1C: &[u8] =
@@ -15,6 +18,10 @@ pub(super) const TWO_FIL: &[u8] =
     include_bytes!("../../../../tests/parity/additional-fan-height-ranges/above.3mf");
 pub(super) const TWO_OBJECTS: &[u8] =
     include_bytes!("../../../../tests/parity/aligned-seam-rotated-object/rotated-two-cubes.3mf");
+pub(super) const OUTER_WALL_OBJECT: &[u8] =
+    include_bytes!("../../../../tests/parity/object-table/outer_wall180_object_255.3mf");
+pub(super) const OUTER_WALL_PART: &[u8] =
+    include_bytes!("../../../../tests/parity/object-table/outer_wall180_part_255.3mf");
 
 pub(super) fn entry(bytes: &[u8], name: &str) -> String {
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
@@ -67,4 +74,54 @@ pub(super) fn row_ref(row: &ObjectTableRow) -> ObjectTableRowRef {
         object: row.object,
         volume: row.volume,
     }
+}
+
+/// Applies a grid/rule edit the way the dialog's rule writer does (`op: "apply"`).
+pub(super) fn apply_edit(
+    session: &mut PlaterSession,
+    row: ObjectTableRowRef,
+    key: &str,
+    value: Option<serde_json::Value>,
+) -> Result<ObjectTableOutcome, ares_core::SliceError> {
+    let category = ObjectTableColumn::from_key(key).map_or("All", ObjectTableColumn::category);
+    let mut edit = serde_json::json!({ "key": key });
+    if let Some(value) = value {
+        edit["value"] = value;
+    }
+    let request = serde_json::json!({
+        "op": "apply",
+        "object": row.object,
+        "volume": row.volume,
+        "category": category,
+        "edits": [edit],
+    });
+    session.object_table_request(&request.to_string())
+}
+
+/// Edits a non-config cell the way the dialog's direct `op: "cell"` path does.
+pub(super) fn cell_edit(
+    session: &mut PlaterSession,
+    row: ObjectTableRowRef,
+    column: ObjectTableColumn,
+    value: Option<serde_json::Value>,
+) -> bool {
+    let request = serde_json::json!({
+        "op": "cell",
+        "object": row.object,
+        "volume": row.volume,
+        "column": column.key(),
+        "value": value,
+    });
+    session
+        .object_table_request(&request.to_string())
+        .unwrap()
+        .changed
+        > 0
+}
+
+pub(super) fn paste_plan(
+    session: &PlaterSession,
+    input: &ObjectTablePasteInput<'_>,
+) -> Result<ObjectTablePastePlan, ares_core::SliceError> {
+    session.object_table_paste_plan(input)
 }
