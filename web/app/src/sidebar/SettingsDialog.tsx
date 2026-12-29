@@ -152,7 +152,7 @@ export function SettingsDialog({
               </button>
             )}
             {canSave && user && typeof name === "string" && (
-              <button className="link-button" type="button" onClick={() => void deleteFilamentPreset(name, slot)}>
+              <button className="link-button" type="button" onClick={() => void deleteFilamentPreset(name)}>
                 Delete
               </button>
             )}

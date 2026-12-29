@@ -34,6 +34,7 @@ import {
 } from "./flushingVolumes";
 import { seedNozzleCount } from "./nozzleCount";
 import { printerBedType, updatePrinterPanel } from "./printer";
+import { clearFilamentSlotName, replaceFilamentSlotName } from "./filamentPresetSlots";
 import { mayReplaceProcess } from "./processDraft";
 import { slicer } from "./slicer";
 import { invalidatedSlices, type PresetSelection, useApp } from "./store";
@@ -365,8 +366,8 @@ export async function saveFilamentPreset(
     () => {
       if (!current()) throw new Error("The filament selection or edits changed. Try again.");
       const state = useApp.getState();
-      const filaments = [...state.presetSelection!.filaments];
-      filaments[slot] = name;
+      const filaments = replaceFilamentSlotName(state.presetSelection!.filaments, source, name);
+      if (filaments[slot] === source) filaments[slot] = name;
       const next = { ...state.presetSelection!, filaments };
       useApp.setState({ presetSelection: next, filamentDraft: {}, filamentDraftName: "" });
       saveSelection(next);
@@ -377,21 +378,22 @@ export async function saveFilamentPreset(
 }
 
 /** Delete a saved user Filament preset and replace its slot with a compatible filament. */
-export async function deleteFilamentPreset(name: string, slot: number) {
+export async function deleteFilamentPreset(name: string) {
   const selection = useApp.getState().presetSelection;
   if (!selection) return;
   await deleteSavedPreset("filament", name);
   const state = useApp.getState();
   const current = state.presetSelection;
   if (!current) return;
-  const filaments = [...current.filaments];
-  if (filaments[slot] === name) {
-    filaments[slot] = "";
+  const filaments = clearFilamentSlotName(current.filaments, name);
+  if (filaments.some((filament) => filament === "")) {
     const catalog = await presetCatalog();
     const chosen = await catalog.selectCompatibleFilaments(current.printer, current.process, filaments, [
       ...useApp.getState().installedFilaments,
     ]);
-    filaments[slot] = chosen[slot] ?? "";
+    for (let index = 0; index < filaments.length; index += 1) {
+      if (filaments[index] === "") filaments[index] = chosen[index] ?? "";
+    }
   }
   const next = { ...current, filaments };
   useApp.setState({ presetSelection: next, filamentDraft: {}, filamentDraftName: "" });
