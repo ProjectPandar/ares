@@ -1,5 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { EXTRUSION_ROLES, type Scene, type Toolpaths, type ViewColors } from "@ares-slicer/wasm";
+import {
+  EXTRUSION_ROLES,
+  type Scene,
+  type Toolpaths,
+  type ViewColors,
+  type ViewerRenderSettings,
+} from "@ares-slicer/wasm";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { cmdDown, isShortcut } from "../shell/keys";
 import { setPreview, slicePlate, stepLayers, stepTopLayer, toggleGcodeWindow, toggleOneLayer } from "../state/actions";
@@ -44,7 +50,13 @@ const ALL_ROLES = (1 << EXTRUSION_ROLES.length) - 1;
  * (GCodeViewer `refresh` after the view type combo or a legend toggle). The
  * line type view is `Toolpaths.colors`, which has no range to follow toggles.
  */
-function useViewColors(toolpaths: Toolpaths | null, viewType: string, hiddenRoles: number, visibleOptions: number) {
+function useViewColors(
+  toolpaths: Toolpaths | null,
+  viewType: string,
+  hiddenRoles: number,
+  visibleOptions: number,
+  settings: ViewerRenderSettings,
+) {
   const [state, setState] = useState<{
     toolpaths: Toolpaths;
     colors: ViewColors;
@@ -53,7 +65,7 @@ function useViewColors(toolpaths: Toolpaths | null, viewType: string, hiddenRole
   useEffect(() => {
     if (!toolpaths || lineType) return;
     let stale = false;
-    void slicer.viewColors(viewType, ALL_ROLES & ~hiddenRoles, visibleOptions).then(
+    void slicer.viewColors(viewType, ALL_ROLES & ~hiddenRoles, visibleOptions, settings).then(
       (colors) => {
         if (!stale) setState({ toolpaths, colors });
       },
@@ -62,7 +74,7 @@ function useViewColors(toolpaths: Toolpaths | null, viewType: string, hiddenRole
     return () => {
       stale = true;
     };
-  }, [toolpaths, lineType, viewType, hiddenRoles, visibleOptions]);
+  }, [toolpaths, lineType, viewType, hiddenRoles, visibleOptions, settings]);
   if (!toolpaths) return null;
   if (lineType) return { colors: toolpaths.colors, range: null, colorsProbe: toolpaths.textures?.probes?.colors };
   return state?.toolpaths === toolpaths ? state.colors : null;
@@ -77,6 +89,19 @@ export function PreviewPage({ shown, placed }: { shown: boolean; placed: Scene |
   const plateErrors = useApp((state) => state.plateErrors);
   const allPlatesStats = useApp((state) => state.allPlatesStats);
   const view = useApp((state) => state.preview);
+  const preferences = useApp((state) => state.preferences);
+  const renderSettings = useMemo<ViewerRenderSettings>(
+    () => ({
+      dimPreviousLayers: preferences.previewDimPreviousLayers,
+      dimBrightness: preferences.previewDimPreviousLayersBrightness / 100,
+      translucent: preferences.previewTranslucentFilaments,
+    }),
+    [
+      preferences.previewDimPreviousLayers,
+      preferences.previewDimPreviousLayersBrightness,
+      preferences.previewTranslucentFilaments,
+    ],
+  );
   const toolpaths = slice.status === "done" ? slice.toolpaths : null;
   const gcodeWindow = useApp((state) => state.gcodeWindow);
   const slicing = slice.status === "slicing";
@@ -97,7 +122,7 @@ export function PreviewPage({ shown, placed }: { shown: boolean; placed: Scene |
     return () => window.removeEventListener("keydown", onPreviewKey);
   }, [shown]);
   const options = useMemo(() => (toolpaths ? usedOptions(toolpaths) : []), [toolpaths]);
-  const colors = useViewColors(toolpaths, view.viewType, view.hiddenRoles, view.visibleOptions);
+  const colors = useViewColors(toolpaths, view.viewType, view.hiddenRoles, view.visibleOptions, renderSettings);
   const [movesState, setMoves] = useState<MovesState | null>(null);
   const live = movesState?.toolpaths === toolpaths ? movesState : null;
   const moves = live?.view ?? null;
@@ -214,7 +239,14 @@ export function PreviewPage({ shown, placed }: { shown: boolean; placed: Scene |
         )}
         {toolpaths && (
           <Suspense>
-            <MovesSlider toolpaths={toolpaths} view={view} onMoves={setMoves} steps={LAYER_STEPS} shown={shown} />
+            <MovesSlider
+              toolpaths={toolpaths}
+              view={view}
+              onMoves={setMoves}
+              steps={LAYER_STEPS}
+              shown={shown}
+              renderSettings={renderSettings}
+            />
           </Suspense>
         )}
       </ViewportView>

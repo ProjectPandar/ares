@@ -17,6 +17,7 @@ import {
   type SlicingStatus,
   type Rgb,
   type ViewColors,
+  type ViewerRenderSettings,
   type ConfigValue,
   type CustomGCodeOverviewRow,
   EXTRUSION_ROLES,
@@ -198,7 +199,7 @@ export const checks = [
       { label: "Pause" | "Template" | "Tool Change" | "Custom" | "Unknown"; layer: number; time: number }
     >
   >(),
-  assert<Equal<Parameters<AresSlicer["viewColors"]>, [string, number, number]>>(),
+  assert<Equal<Parameters<AresSlicer["viewColors"]>, [string, number, number, ViewerRenderSettings?]>>(),
   assert<Equal<ReturnType<AresSlicer["viewColors"]>, Promise<ViewColors>>>(),
   assert<Equal<ViewColors["colors"], Uint8Array<ArrayBuffer>>>(),
   assert<Equal<ViewColors["range"], ColorRange | null>>(),
@@ -214,7 +215,7 @@ export const checks = [
   assert<Equal<MovesSlider["thumbs"], [lower: number, higher: number]>>(),
   assert<Equal<MovesView["thumbs"], [lower: number, higher: number]>>(),
   assert<Equal<MovesSlider["gcodeIds"], Uint32Array<ArrayBuffer>>>(),
-  assert<Equal<Parameters<AresSlicer["movesHigher"]>, [number, string, number, number]>>(),
+  assert<Equal<Parameters<AresSlicer["movesHigher"]>, [number, string, number, number, ViewerRenderSettings?]>>(),
   assert<Equal<ReturnType<AresSlicer["movesHigher"]>, Promise<MovesView>>>(),
   assert<Equal<MovesView["range"], ViewRange>>(),
   assert<Equal<MovesView["segments"] | MovesView["options"], Uint32Array<ArrayBuffer>>>(),

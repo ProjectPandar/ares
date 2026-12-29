@@ -250,10 +250,20 @@ export interface ColorRange {
   palette: Rgb[];
 }
 
+/** Layer dimming and filament translucency settings (`ViewerImpl.cpp:1586-1607`). */
+export interface ViewerRenderSettings {
+  dimPreviousLayers?: boolean;
+  /** `dim_previous_layers_brightness`, 0..1. */
+  dimBrightness?: number;
+  translucent?: boolean;
+}
+
 /** Toolpath colors of one view type and its color range (`null` for views without one, such as `FeatureType`). */
 export interface ViewColors {
   /** RGB of vertex `i` at `3 * i`. */
   colors: Uint8Array<ArrayBuffer>;
+  /** RGBA of vertex `i` at `4 * i`, including the filament alpha. */
+  colorsRgba?: Uint8Array<ArrayBuffer>;
   range: ColorRange | null;
   /** E2E probe of `colors` over the drawn segments, as `ToolpathTextures.probes.colors`; with textures only. */
   colorsProbe?: string;
@@ -308,6 +318,8 @@ export interface MovesView {
   options: Uint32Array<ArrayBuffer>;
   /** RGB of vertex `i` at `3 * i`, grayed below the top layer before the last stop. */
   colors: Uint8Array<ArrayBuffer>;
+  /** RGBA of vertex `i` at `4 * i`, including the filament alpha. */
+  colorsRgba?: Uint8Array<ArrayBuffer>;
   /** E2E probe of `colors`, as `ViewColors.colorsProbe`. */
   colorsProbe?: string;
   /** The tool marker; `null` while hidden. */

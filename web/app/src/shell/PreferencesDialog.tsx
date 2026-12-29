@@ -325,6 +325,42 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
               <label className="check">
                 <input
                   type="checkbox"
+                  checked={preferences.previewDimPreviousLayers}
+                  onChange={(event) => setPreference({ previewDimPreviousLayers: event.target.checked })}
+                />
+                <span>Dim lower layers</span>
+              </label>
+              <label className="field">
+                <span>Dimmed layer brightness</span>
+                <div className="preferences-number">
+                  <input
+                    type="number"
+                    aria-label="Dimmed layer brightness"
+                    min={0}
+                    max={99}
+                    step={1}
+                    disabled={!preferences.previewDimPreviousLayers}
+                    value={preferences.previewDimPreviousLayersBrightness}
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      if (Number.isInteger(value) && value >= 0 && value <= 99)
+                        setPreference({ previewDimPreviousLayersBrightness: value });
+                    }}
+                  />
+                  <span className="muted">%</span>
+                </div>
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={preferences.previewTranslucentFilaments}
+                  onChange={(event) => setPreference({ previewTranslucentFilaments: event.target.checked })}
+                />
+                <span>Translucent filaments</span>
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
                   checked={gcodeWindow}
                   onChange={(event) => setGcodeWindow(event.target.checked)}
                 />

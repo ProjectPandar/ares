@@ -393,7 +393,16 @@ export type WorkerRequest =
   | { id: number; kind: "decodeConfigValues"; entries: [string, string][] }
   | { id: number; kind: "encodeConfigValues"; entries: [string, ConfigValue][] }
   | { id: number; kind: "viewRange"; layers: [number, number]; visibleRoles: number; visibleOptions: number }
-  | { id: number; kind: "viewColors"; viewType: string; visibleRoles: number; visibleOptions: number }
+  | {
+      id: number;
+      kind: "viewColors";
+      viewType: string;
+      visibleRoles: number;
+      visibleOptions: number;
+      dimPreviousLayers?: boolean;
+      dimBrightness?: number;
+      translucent?: boolean;
+    }
   | {
       id: number;
       kind: "prepareViewerTextures";
@@ -417,6 +426,9 @@ export type WorkerRequest =
       visibleRoles: number;
       visibleOptions: number;
       cachedColors?: boolean;
+      dimPreviousLayers?: boolean;
+      dimBrightness?: number;
+      translucent?: boolean;
     };
 
 export type { RequestBody, WorkerResponse } from "./workerMessages.js";

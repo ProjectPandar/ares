@@ -329,8 +329,8 @@ export class Viewport {
   }
 
   /** Recolors the current toolpaths with per-vertex RGB of the same toolpaths and its optional E2E probe (`ViewColors.colorsProbe`). */
-  setToolpathColors(colors: Uint8Array, probe?: string) {
-    if (this.#toolpaths.setColors(colors, probe)) this.render();
+  setToolpathColors(colors: Uint8Array, probe?: string, colorsRgba?: Uint8Array) {
+    if (this.#toolpaths.setColors(colors, probe, colorsRgba)) this.render();
   }
 
   /** Shows only the enabled segments and option markers of the current toolpaths. */

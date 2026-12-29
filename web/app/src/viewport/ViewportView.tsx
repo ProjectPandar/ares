@@ -86,7 +86,7 @@ export function ViewportView({
   shown: boolean;
   toolpaths?: Toolpaths | null;
   /** Per-vertex RGB of `toolpaths` and its probe (`ViewColors`); `null` keeps `Toolpaths.colors`. */
-  colors?: Pick<ViewColors, "colors" | "colorsProbe"> | null;
+  colors?: (Pick<ViewColors, "colors" | "colorsProbe"> & { colorsRgba?: Uint8Array }) | null;
   /** Enabled segments and option markers of `toolpaths`; the toolpaths stay hidden until the first. */
   enabled?: MovesView | null;
   view?: ToolpathFilter;
@@ -365,7 +365,7 @@ export function ViewportView({
     if (view) viewport?.setPreviewView(view);
   }, [viewport, view]);
   useLayoutEffect(() => {
-    if (colors) viewport?.setToolpathColors(colors.colors, colors.colorsProbe);
+    if (colors) viewport?.setToolpathColors(colors.colors, colors.colorsProbe, colors.colorsRgba);
   }, [viewport, colors]);
   useLayoutEffect(() => {
     if (!enabled || !toolpaths) return;

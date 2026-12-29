@@ -16,6 +16,12 @@ export interface PreferencesConfig {
   previewDefaultViewType: string;
   /** `preview_last_view_type`, written when the preview view type is picked. */
   previewLastViewType: string;
+  /** `preview_dim_previous_layers` (`AppConfig.cpp:...`). */
+  previewDimPreviousLayers: boolean;
+  /** `preview_dim_previous_layers_brightness`, 0..99 percent. */
+  previewDimPreviousLayersBrightness: number;
+  /** `preview_translucent_filaments` (default true). */
+  previewTranslucentFilaments: boolean;
   /** `camera_navigation_style` (Preferences.cpp:1922): 0 Default, 1 Touchpad. */
   cameraNavigationStyle: "0" | "1";
   /** `camera_orbit_mult` (Preferences.cpp:791-838): kept as the AppConfig string, clamped 0.05..2.0. */
@@ -40,6 +46,9 @@ export const DEFAULT_PREFERENCES: PreferencesConfig = {
   enableHighLowTempMixedPrinting: false,
   previewDefaultViewType: "auto",
   previewLastViewType: "",
+  previewDimPreviousLayers: false,
+  previewDimPreviousLayersBrightness: 40,
+  previewTranslucentFilaments: true,
   cameraNavigationStyle: "0",
   cameraOrbitMult: "1.0",
   zoomToMouse: false,
@@ -73,6 +82,16 @@ export function isPreferencesConfig(value: unknown): boolean {
     return false;
   if (value.previewDefaultViewType !== undefined && typeof value.previewDefaultViewType !== "string") return false;
   if (value.previewLastViewType !== undefined && typeof value.previewLastViewType !== "string") return false;
+  if (value.previewDimPreviousLayers !== undefined && typeof value.previewDimPreviousLayers !== "boolean") return false;
+  if (
+    value.previewDimPreviousLayersBrightness !== undefined &&
+    (!Number.isInteger(value.previewDimPreviousLayersBrightness) ||
+      (value.previewDimPreviousLayersBrightness as number) < 0 ||
+      (value.previewDimPreviousLayersBrightness as number) > 99)
+  )
+    return false;
+  if (value.previewTranslucentFilaments !== undefined && typeof value.previewTranslucentFilaments !== "boolean")
+    return false;
   if (value.cameraNavigationStyle !== undefined && !["0", "1"].includes(value.cameraNavigationStyle as string))
     return false;
   if (value.cameraOrbitMult !== undefined) {

@@ -35,6 +35,7 @@ export function toolpathMaterial() {
     fragmentShader,
     // Face culling is off while drawing segments (`ViewerImpl.cpp:1929,1942`).
     side: THREE.DoubleSide,
+    transparent: true,
     uniforms: {
       position_tex: { value: null },
       height_width_angle_tex: { value: null },
@@ -104,14 +105,22 @@ export function releaseToolpathMesh(mesh: THREE.Mesh) {
 }
 
 /** Writes per-vertex RGB into the color texture (`TextureData::set_colors`, `ViewerImpl.cpp:490-541`). */
-function writeColors(mesh: THREE.Mesh, colors: Uint8Array) {
+function writeColors(mesh: THREE.Mesh, colors: Uint8Array, colorsRgba?: Uint8Array) {
   const texture = (mesh.material as THREE.ShaderMaterial).uniforms.color_tex.value as THREE.DataTexture;
   const data = texture.image.data as Uint8Array;
-  for (let v = 0; v < colors.length / 3; v++) {
-    data[4 * v] = colors[3 * v];
-    data[4 * v + 1] = colors[3 * v + 1];
-    data[4 * v + 2] = colors[3 * v + 2];
-    data[4 * v + 3] = 255;
+  const count = colorsRgba ? colorsRgba.length / 4 : colors.length / 3;
+  for (let v = 0; v < count; v++) {
+    if (colorsRgba) {
+      data[4 * v] = colorsRgba[4 * v];
+      data[4 * v + 1] = colorsRgba[4 * v + 1];
+      data[4 * v + 2] = colorsRgba[4 * v + 2];
+      data[4 * v + 3] = colorsRgba[4 * v + 3];
+    } else {
+      data[4 * v] = colors[3 * v];
+      data[4 * v + 1] = colors[3 * v + 1];
+      data[4 * v + 2] = colors[3 * v + 2];
+      data[4 * v + 3] = 255;
+    }
   }
   texture.needsUpdate = true;
 }
@@ -122,8 +131,8 @@ function writeColors(mesh: THREE.Mesh, colors: Uint8Array) {
  * start vertex color and 4..7 its end vertex color, as libvgcode's ES segment
  * shader colors by `id_a` / `id_b` (`ShadersES.hpp:101,145`).
  */
-export function applyVertexColors(mesh: THREE.Mesh, colors: Uint8Array) {
-  writeColors(mesh, colors);
+export function applyVertexColors(mesh: THREE.Mesh, colors: Uint8Array, colorsRgba?: Uint8Array) {
+  writeColors(mesh, colors, colorsRgba);
   for (const node of mesh.children) {
     if (!(node instanceof THREE.Mesh)) continue;
     const vertices = node.userData.vertices as Uint32Array;

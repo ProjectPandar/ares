@@ -29,6 +29,7 @@ uniform vec2 uLayers;
 uniform int uHiddenRoles;
 uniform int uOptions;
 out vec3 color;
+flat out float alpha;
 
 float lighting(vec3 eye_position, vec3 eye_normal) {
   float top_diffuse = light_top_diffuse * max(dot(eye_normal, light_top_dir), 0.0);
@@ -145,6 +146,7 @@ void main() {
   vec3 eye_normal = (viewMatrix * vec4(normalize(pos - endpoint_pos), 0.0)).xyz;
   int color_id = vertex_id < 4 ? id_a : id_b;
   color = texelFetch(color_tex, tex_coord(color_tex, color_id), 0).rgb * lighting(eye_position, eye_normal);
+  alpha = texelFetch(color_tex, tex_coord(color_tex, id_a), 0).a;
   gl_Position = projectionMatrix * vec4(eye_position, 1.0);
 }
 `;
@@ -152,8 +154,9 @@ void main() {
 // libvgcode `Segments_Fragment_Shader_ES` (`ShadersES.hpp:150-157`).
 export const fragmentShader = /* glsl */ `
 in vec3 color;
+flat in float alpha;
 out vec4 fragment_color;
 void main() {
-  fragment_color = vec4(color, 1.0);
+  fragment_color = vec4(color, alpha);
 }
 `;

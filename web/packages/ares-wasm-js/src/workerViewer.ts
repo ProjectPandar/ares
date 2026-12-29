@@ -21,7 +21,7 @@ import type {
   ViewRange,
 } from "./toolpaths.js";
 import { colorsProbe, packTextures, prepareViewerTextures, rawSegmentArraysRequested } from "./toolpathTextures.js";
-import { readColors, readEnabled, readRanges, readVertexArrays } from "./workerTransfer.js";
+import { readColors, readColorsRgba, readEnabled, readRanges, readVertexArrays } from "./workerTransfer.js";
 
 // wasm-bindgen returns `Vec<u8>` as a `.slice()` copy out of wasm memory: always a fresh, transferable ArrayBuffer.
 export const owned = (bytes: Uint8Array) => bytes as Uint8Array<ArrayBuffer>;
@@ -208,6 +208,13 @@ export interface WireMovesView extends Omit<MovesView, "colors"> {
   colors?: Uint8Array<ArrayBuffer>;
 }
 
+function applyRenderSettings(vertices: VertexBuffers, request: ViewerRequest) {
+  if (request.kind !== "viewColors" && request.kind !== "movesHigher") return;
+  vertices.setDimPreviousLayers(request.dimPreviousLayers ?? false);
+  vertices.setDimPreviousLayersBrightness(request.dimBrightness ?? 0.4);
+  vertices.setTranslucentFilaments(request.translucent ?? true);
+}
+
 export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] {
   switch (request.kind) {
     case "viewRange": {
@@ -219,13 +226,16 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
     case "viewColors": {
       if (!viewer) throw new Error("No toolpaths: slice a project first");
       const { viewType, visibleRoles, visibleOptions } = request;
+      applyRenderSettings(viewer, request);
       const colors = readColors(viewer, viewType, visibleRoles, visibleOptions);
+      const colorsRgba = readColorsRgba(viewer, viewType, visibleRoles, visibleOptions);
       const value: ViewColors = {
         colors,
+        colorsRgba,
         range: JSON.parse(viewer.colorRange(viewType)) as ColorRange | null,
         colorsProbe: colorsProbe(viewer, colors),
       };
-      return [value, [colors.buffer]];
+      return [value, [colors.buffer, colorsRgba.buffer]];
     }
     case "prepareViewerTextures":
       viewerColorEpoch++;
@@ -247,6 +257,7 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
     case "movesHigher": {
       if (!viewer) throw new Error("No toolpaths: slice a project first");
       const { higher, viewType, visibleRoles, visibleOptions, cachedColors } = request;
+      applyRenderSettings(viewer, request);
       const [lower, high] = viewer.setMovesHigher(higher);
       const range = [...viewer.setMovesRange()] as ViewRange;
       viewer.prepareVertexColors(viewType, visibleRoles, visibleOptions);
@@ -255,17 +266,23 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
         sentColorsEpoch = viewerColorEpoch;
         sentMovesColors.clear();
       }
-      const colorKey = `${viewerColorEpoch}:${viewType}:${visibleRoles}:${visibleOptions}:${grayed ? 1 : 0}`;
+      const settingsKey = `${request.dimPreviousLayers ? 1 : 0}:${request.dimBrightness ?? 0.4}:${request.translucent === false ? 0 : 1}`;
+      const colorKey = `${viewerColorEpoch}:${viewType}:${visibleRoles}:${visibleOptions}:${grayed ? 1 : 0}:${settingsKey}`;
       const reuseColors = cachedColors === true && sentMovesColors.has(colorKey);
       const colors = reuseColors
         ? undefined
         : readRanges(new Uint8Array(3 * viewer.count), 3, (first, count) => viewer!.vertexColorsRange(first, count));
+      const colorsRgba = reuseColors
+        ? undefined
+        : readRanges(new Uint8Array(4 * viewer.count), 4, (first, count) =>
+            viewer!.vertexColorsRgbaRange(first, count),
+          );
       const value: WireMovesView = {
         range,
         thumbs: [lower, high],
         ...readEnabled(viewer),
         ...(cachedColors === true ? { colorKey } : {}),
-        ...(colors ? { colors, colorsProbe: colorsProbe(viewer, colors) } : {}),
+        ...(colors ? { colors, colorsRgba, colorsProbe: colorsProbe(viewer, colors) } : {}),
         marker: null,
       };
       const [vertex, windowVertex] = viewer.toolMarker();
@@ -276,7 +293,15 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
         value.marker = { vertex, windowVertex, time: { elapsedSeconds, vertexSeconds }, actualSpeed };
       }
       if (!reuseColors) sentMovesColors.add(colorKey);
-      return [value, [value.segments.buffer, value.options.buffer, ...(colors ? [colors.buffer] : [])]];
+      return [
+        value,
+        [
+          value.segments.buffer,
+          value.options.buffer,
+          ...(colors ? [colors.buffer] : []),
+          ...(colorsRgba ? [colorsRgba.buffer] : []),
+        ],
+      ];
     }
   }
 }

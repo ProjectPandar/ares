@@ -1,4 +1,11 @@
-import type { MovesSlider, MovesView, ViewColors, ViewRange, ViewerTextureOptions } from "./toolpaths.js";
+import type {
+  MovesSlider,
+  MovesView,
+  ViewColors,
+  ViewRange,
+  ViewerRenderSettings,
+  ViewerTextureOptions,
+} from "./toolpaths.js";
 import type { RequestBody } from "./protocol.js";
 
 export interface ViewerChannel {
@@ -9,7 +16,10 @@ export interface ViewerChannel {
 export class ViewerMethods {
   readonly #client: ViewerChannel;
   #movesColorEpoch = "";
-  readonly #movesColors = new Map<string, { colors: Uint8Array<ArrayBuffer>; colorsProbe?: string }>();
+  readonly #movesColors = new Map<
+    string,
+    { colors: Uint8Array<ArrayBuffer>; colorsRgba?: Uint8Array<ArrayBuffer>; colorsProbe?: string }
+  >();
 
   protected constructor(client: ViewerChannel) {
     this.#client = client;
@@ -36,8 +46,19 @@ export class ViewerMethods {
    * (see `viewRange`), which the color ranges cover. Also returns the view's
    * color range for the legend.
    */
-  viewColors(viewType: string, visibleRoles: number, visibleOptions: number): Promise<ViewColors> {
-    return this.#client.call({ kind: "viewColors", viewType, visibleRoles, visibleOptions });
+  viewColors(
+    viewType: string,
+    visibleRoles: number,
+    visibleOptions: number,
+    settings: ViewerRenderSettings = {},
+  ): Promise<ViewColors> {
+    return this.#client.call({
+      kind: "viewColors",
+      viewType,
+      visibleRoles,
+      visibleOptions,
+      ...settings,
+    });
   }
 
   /** From now on the worker packs `Toolpaths.textures` of each slice result, in rows of up to `maxTextureSize` texels. */
@@ -82,9 +103,14 @@ export class ViewerMethods {
     viewType: string,
     visibleRoles: number,
     visibleOptions: number,
+    settings: ViewerRenderSettings = {},
   ): Promise<MovesView> {
     const raw = await this.#client.call<
-      Omit<MovesView, "colors"> & { colorKey?: string; colors?: Uint8Array<ArrayBuffer> }
+      Omit<MovesView, "colors"> & {
+        colorKey?: string;
+        colors?: Uint8Array<ArrayBuffer>;
+        colorsRgba?: Uint8Array<ArrayBuffer>;
+      }
     >({
       kind: "movesHigher",
       higher,
@@ -92,8 +118,9 @@ export class ViewerMethods {
       visibleRoles,
       visibleOptions,
       cachedColors: true,
+      ...settings,
     });
-    const { colorKey, colors, colorsProbe, ...rest } = raw;
+    const { colorKey, colors, colorsRgba, colorsProbe, ...rest } = raw;
     if (colorKey !== undefined) {
       const epoch = colorKey.slice(0, colorKey.indexOf(":"));
       if (epoch !== this.#movesColorEpoch) {
@@ -101,11 +128,16 @@ export class ViewerMethods {
         this.#movesColorEpoch = epoch;
       }
       if (colors !== undefined) {
-        this.#movesColors.set(colorKey, { colors, colorsProbe });
+        this.#movesColors.set(colorKey, { colors, colorsRgba, colorsProbe });
       }
       const cached = this.#movesColors.get(colorKey)!;
-      return { ...rest, colors: cached.colors, colorsProbe: cached.colorsProbe };
+      return {
+        ...rest,
+        colors: cached.colors,
+        colorsRgba: cached.colorsRgba,
+        colorsProbe: cached.colorsProbe,
+      };
     }
-    return { ...rest, colors: colors!, colorsProbe };
+    return { ...rest, colors: colors!, colorsRgba, colorsProbe };
   }
 }
