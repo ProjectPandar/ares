@@ -1,6 +1,7 @@
-import type { FilamentLegend } from "@ares-slicer/wasm";
+import type { Estimation, FilamentLegend } from "@ares-slicer/wasm";
+import { compactCount } from "./legendRows";
 import { css } from "./LegendRange";
-import ColorPrintDetails from "./LegendColorPrint";
+import { printf } from "./toolPositionFormat";
 import "./filament.css";
 
 type Usage = [m: number, g: number];
@@ -15,10 +16,10 @@ function weight(grams: number) {
 /**
  * ColorPrint's dense table inherits the preview's tokens and swatches. Engine
  * columns/rows are authoritative; only metric units and text are composed here.
- * GCodeViewer.cpp:3443-3448, 4044-4141; metadata loaded at :2622-2627.
+ * GCodeViewer.cpp:3443-3448, 4044-4141, 5086-5106; metadata loaded at :2622-2627.
  */
-export default function FilamentRows({ legend }: { legend: FilamentLegend }) {
-  const { columns, rows, filamentDiameters, filamentDensities } = legend;
+export default function FilamentRows({ legend, estimation }: { legend: FilamentLegend; estimation: Estimation }) {
+  const { columns, rows, filamentDiameters, filamentDensities, stats } = legend;
   const summed = columns.includes("Total");
   const totals: Usage[] = columns.filter((column) => column !== "Total").map(() => [0, 0]);
   const usageRows = rows.map(({ extruderId, volumes }) => {
@@ -52,7 +53,6 @@ export default function FilamentRows({ legend }: { legend: FilamentLegend }) {
                 {column}
               </th>
             ))}
-            <th scope="col">Display</th>
           </tr>
         </thead>
         <tbody>
@@ -77,7 +77,11 @@ export default function FilamentRows({ legend }: { legend: FilamentLegend }) {
           )}
         </tbody>
       </table>
-      <ColorPrintDetails legend={legend} />
+      <div className="filament-footer" data-testid="filament-footer">
+        <div data-testid="filament-changes">Filament change times: {compactCount(stats.totalFilamentChanges)}</div>
+        <div data-testid="tool-changes">Tool changes: {compactCount(stats.totalExtruderChanges)}</div>
+        <div data-testid="filament-cost">Cost: {printf(estimation.totalCost, 2)}</div>
+      </div>
     </>
   );
 }

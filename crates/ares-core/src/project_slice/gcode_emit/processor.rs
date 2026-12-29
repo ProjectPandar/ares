@@ -185,6 +185,7 @@ pub fn process_gcode(
             // `finalize(bool)` (`GCodeProcessor.cpp:3217,3558-3560`).
             settings.printer.gcode.machine_load_filament_time.0,
             (0.0, 0.0),
+            (0.0, 0.0),
         ),
         &limits.with_settings(settings).recording_moves(true),
         (None, None, None, false, &[]),
@@ -196,7 +197,12 @@ pub fn process_gcode(
 
 pub(super) fn process_to_sink<'a>(
     output: Vec<u8>,
-    (post_process, machine_load_filament_time, tower_statistics): (bool, f64, (f64, f64)),
+    (post_process, machine_load_filament_time, tower_statistics, seam_totals): (
+        bool,
+        f64,
+        (f64, f64),
+        (f32, f32),
+    ),
     config: &'a ProcessorConfig<'a>,
     check: check_context::CheckContext<'a, '_>,
     sink: &mut dyn crate::GCodeSink,
@@ -231,6 +237,8 @@ pub(super) fn process_to_sink<'a>(
             );
             PrecomputedPass1(estimate, recorder)
         });
+        estimate.print_statistics.total_seam_gap_distance = seam_totals.0;
+        estimate.print_statistics.total_seam_scarf_distance = seam_totals.1;
         let line_count = estimate.line_count;
         let print_statistics = summarize_estimate(&mut estimate, config.settings, |id| {
             config.writer_extruders.contains(&id)
