@@ -5,8 +5,6 @@ use std::process::Command;
 #[cfg(target_os = "linux")]
 use self::plain_multi_support::{export, zip_members, zip_write};
 use super::{archive_members, compare_archive_members};
-#[cfg(target_os = "linux")]
-use crate::load_settings_cli::banner_normalized;
 use crate::{OrcaRunner, runner::repo_root};
 
 #[test]
@@ -133,26 +131,6 @@ fn component_twice_3mf() -> Vec<u8> {
         }
     }
     zip_write(&members)
-}
-
-#[cfg(target_os = "linux")]
-fn normalized_archive(path: &Path) -> Vec<(String, Vec<u8>)> {
-    use md5::{Digest, Md5};
-    let mut members = archive_members(path);
-    let gcode = members
-        .iter()
-        .find(|(name, _)| name.ends_with(".gcode"))
-        .map(|(_, bytes)| banner_normalized(bytes))
-        .unwrap();
-    let digest = format!("{:X}", Md5::digest(&gcode)).into_bytes();
-    for (name, bytes) in &mut members {
-        if name.ends_with(".gcode") {
-            *bytes = gcode.clone();
-        } else if name.ends_with(".gcode.md5") {
-            *bytes = digest.clone();
-        }
-    }
-    members
 }
 
 #[cfg(target_os = "linux")]
