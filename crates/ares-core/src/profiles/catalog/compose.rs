@@ -166,8 +166,8 @@ impl Catalog {
             process,
             filaments,
             runtime.resolve(),
-            process_sets_bed_type,
         );
+        composed.process_sets_bed_type = process_sets_bed_type;
         if let Some(overlay) = cli_overlay {
             let settings = &mut composed.settings;
             settings.printer = overlay.printer.resolve();
