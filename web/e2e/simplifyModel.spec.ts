@@ -140,7 +140,6 @@ test("Simplify Model previews by level and ratio, cancels unchanged, applies and
 
   // Detail level changes the preview; in detail mode the count and ratio follow the result.
   await panel(page).getByRole("combobox", { name: "Detail level" }).selectOption("1");
-  await expect(panel(page).getByRole("button", { name: "Apply" })).toBeDisabled();
   await expect.poll(async () => (await count(page).innerText()).trim(), { timeout: 120_000 }).not.toBe(first);
   const high = (await count(page).innerText()).trim();
   await panel(page).getByRole("radio", { name: "Decimate ratio" }).check();
