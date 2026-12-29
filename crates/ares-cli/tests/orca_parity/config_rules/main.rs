@@ -285,8 +285,12 @@ fn printer_extruder_dead_retract_length_and_last_wipe_distance_call() {
         .iter()
         .filter(|call| call.key == "wipe_distance")
         .collect();
-    assert_eq!(wipe_distance.len(), 2);
-    assert_eq!(wipe_distance[0].enabled, Some(false));
-    assert_eq!(wipe_distance[1].enabled, Some(true));
+    assert_eq!(wipe_distance.len(), 4);
+    assert!(
+        wipe_distance[..3]
+            .iter()
+            .all(|call| call.enabled == Some(false))
+    );
+    assert_eq!(wipe_distance[3].enabled, Some(true));
     assert!(calls.iter().all(|call| call.page == "extruder"));
 }
