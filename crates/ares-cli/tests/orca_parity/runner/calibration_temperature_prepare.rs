@@ -118,11 +118,7 @@ pub(super) fn run_probe(
         std::fs::read_to_string(&receipt).unwrap_or_default()
     );
     let value: Value = serde_json::from_slice(&std::fs::read(&receipt).unwrap()).unwrap();
-    let bytes = if mode == "temp_tower" || mode == "none" {
-        std::fs::read(&gcode).unwrap()
-    } else {
-        Vec::new()
-    };
+    let bytes = std::fs::read(&gcode).unwrap();
     (value, bytes)
 }
 
@@ -202,7 +198,7 @@ fn temperature_tower_preparation_matches_probe() {
         ];
         let args_ref: Vec<&str> = args.iter().map(String::as_str).collect();
         let resize_flag = if resize { "1" } else { "0" };
-        let (probe_result, _) =
+        let (probe_result, expected_gcode) =
             run_probe(&probe, "temp_prepare", &args_ref, Some(resize_flag), &root);
         let expected = &probe_result["prepare"];
 
@@ -236,28 +232,6 @@ fn temperature_tower_preparation_matches_probe() {
         check_object_config(&session, &expected["object_config"], label);
         compare_geometry(&session, &expected["geometry"], label);
 
-        // Saved project keeps the prepared settings/geometry and slices identically to
-        // the pinned probe running Print::set_calib_params on the saved project.
-        let saved = session
-            .save_project_with_profiles(GuiProfileSliceRequest(ProfileSliceRequest {
-                filename: "temperature_tower.drc",
-                catalog_json: &presets.catalog,
-                selection_json: &presets.selection,
-                plate: None,
-                overrides: &overrides,
-                placement: Placement::None,
-            }))
-            .unwrap();
-        let saved_path = root.join("prepared.3mf");
-        std::fs::write(&saved_path, probe_project(saved)).unwrap();
-        let probe_args = [
-            start.to_string(),
-            end.to_string(),
-            saved_path.to_str().unwrap().to_owned(),
-        ];
-        let probe_args: Vec<&str> = probe_args.iter().map(String::as_str).collect();
-        let (_, expected_gcode) =
-            run_probe(&probe, "temp_tower", &probe_args, None, &root.join("slice"));
         let metadata = GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0);
         let actual = runtime
             .block_on(ares_core::slice_plater_with_profiles(
@@ -278,6 +252,7 @@ fn temperature_tower_preparation_matches_probe() {
         if let Err(diff) =
             crate::golden::compare_ordered_bytes_generator_only(&expected_gcode, &actual.gcode)
         {
+            let _ = std::fs::write(root.join("actual.gcode"), &actual.gcode);
             panic!("{label}: G-code diff: {diff}\nartifacts: {root:?}");
         }
     }

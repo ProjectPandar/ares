@@ -8,6 +8,7 @@ assert recipe != "";
   pname = "orca-calibration-observer";
   postPatch = (old.postPatch or "") + ''
     cp ${./calibration.cpp} src/calibration-observer.cpp
+    python3 ${./calibration-cut.py} . src/calibration-extracted.inc
     cat >> CMakeLists.txt <<'CMAKE'
     add_executable(calibration-probe src/calibration-observer.cpp)
     target_include_directories(calibration-probe PRIVATE "''${CMAKE_SOURCE_DIR}/src" "''${CMAKE_BINARY_DIR}/src")

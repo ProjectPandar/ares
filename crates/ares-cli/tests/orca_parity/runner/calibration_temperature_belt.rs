@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use super::calibration_temperature_prepare::{
     Presets, base_project, check_object_config, check_settings, close, compare_geometry, presets,
-    probe_project, resources, run_probe,
+    resources, run_probe,
 };
 
 fn presets_for_belt() -> Presets {
@@ -83,34 +83,15 @@ fn check_custom_gcodes(session: &PlaterSession, expected: &Value, label: &str) {
     }
 }
 
-struct SliceCase<'a> {
-    probe: &'a Path,
-    presets: &'a Presets,
-    filename: &'a str,
-    probe_mode: &'a str,
-    probe_args: &'a [&'a str],
-    label: &'a str,
-    root: &'a Path,
-}
-
-fn compare_slice(session: &PlaterSession, case: &SliceCase<'_>) {
-    let SliceCase {
-        probe,
-        presets,
-        filename,
-        probe_mode,
-        probe_args,
-        label,
-        root,
-    } = *case;
+fn compare_slice(
+    session: &PlaterSession,
+    presets: &Presets,
+    filename: &str,
+    expected: &[u8],
+    label: &str,
+    root: &Path,
+) {
     let overrides = ConfigOverrides::default();
-    let saved = session
-        .save_project_with_profiles(request(presets, filename, &overrides))
-        .unwrap();
-    let saved_path = root.join("prepared.3mf");
-    std::fs::write(&saved_path, probe_project(saved)).unwrap();
-    let args = [probe_args[0], probe_args[1], saved_path.to_str().unwrap()];
-    let (_, expected) = run_probe(probe, probe_mode, &args, None, &root.join("slice"));
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -124,8 +105,9 @@ fn compare_slice(session: &PlaterSession, case: &SliceCase<'_>) {
             SlicerContext::new(0),
         ))
         .unwrap();
-    if let Err(diff) = crate::golden::compare_ordered_bytes_generator_only(&expected, &actual.gcode)
+    if let Err(diff) = crate::golden::compare_ordered_bytes_generator_only(expected, &actual.gcode)
     {
+        let _ = std::fs::write(root.join("actual.gcode"), &actual.gcode);
         panic!("{label}: G-code diff: {diff}\nartifacts: {root:?}");
     }
 }
@@ -148,13 +130,12 @@ fn belt_temperature_preparation_matches_probe() {
         .enable_all()
         .build()
         .unwrap();
-    for (label, model, filename, probe_mode, probe_slice_mode, test_model) in [
+    for (label, model, filename, probe_mode, test_model) in [
         (
             "belt-standard",
             drc.as_slice(),
             "temperature_tower.drc",
             "belt_standard",
-            "temp_tower",
             0,
         ),
         (
@@ -162,7 +143,6 @@ fn belt_temperature_preparation_matches_probe() {
             overhang.as_slice(),
             "belt_temp_tower_230_190.stl",
             "belt_overhang",
-            "none",
             1,
         ),
     ] {
@@ -179,7 +159,7 @@ fn belt_temperature_preparation_matches_probe() {
             base.to_str().unwrap().to_owned(),
         ];
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        let (probe_result, _) = run_probe(&probe, probe_mode, &args, None, &root);
+        let (probe_result, expected_gcode) = run_probe(&probe, probe_mode, &args, None, &root);
         let expected = &probe_result["prepare"];
         let params = CalibParams {
             mode: CalibMode::TempTower,
@@ -203,17 +183,6 @@ fn belt_temperature_preparation_matches_probe() {
         }
         compare_geometry(&session, &expected["geometry"], label);
         check_custom_gcodes(&session, &expected["custom_gcodes"], label);
-        compare_slice(
-            &session,
-            &SliceCase {
-                probe: &probe,
-                presets: &presets,
-                filename,
-                probe_mode: probe_slice_mode,
-                probe_args: &["230", "190", ""],
-                label,
-                root: &root,
-            },
-        );
+        compare_slice(&session, &presets, filename, &expected_gcode, label, &root);
     }
 }

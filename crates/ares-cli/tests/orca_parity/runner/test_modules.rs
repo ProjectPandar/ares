@@ -45,6 +45,9 @@ mod calibration_flowrate_special_order;
 #[path = "calibration_pa_pattern_custom_gcode.rs"]
 mod calibration_pa_pattern_custom_gcode;
 #[cfg(test)]
+#[path = "calibration_pressure_advance.rs"]
+mod calibration_pressure_advance;
+
 #[path = "calibration_temperature.rs"]
 mod calibration_temperature;
 #[cfg(test)]
