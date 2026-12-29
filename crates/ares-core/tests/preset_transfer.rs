@@ -83,7 +83,7 @@ fn save_puts_unticked_options_back_to_the_old_value() {
 #[test]
 fn filament_type_change_disables_transfer_and_printer_variants_drop_indexed_rows() {
     let input = catalog();
-    let edits = ConfigOverrides::from_json(br#"{"filament_type":["PETG"]}"#).unwrap();
+    let edits = ConfigOverrides::from_json(br#"{"filament_type":["ABS"]}"#).unwrap();
     let result = ares_core::preset_transfer(
         &input,
         PresetRef {
