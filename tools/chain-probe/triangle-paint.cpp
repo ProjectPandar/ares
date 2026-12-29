@@ -1,15 +1,68 @@
 // Runtime observer for TriangleSelector brush/fill painting in libslic3r v2.5.5.
 // Reads one JSON request per line and writes the per-action paint strings (`get_triangle_as_string`) as JSON.
+// nanosvg is header-only; libslic3r references it from its 3MF/SVG code without the implementation.
+#define NANOSVG_IMPLEMENTATION
+#include "nanosvg/nanosvg.h"
+#define NANOSVGRAST_IMPLEMENTATION
+#include "nanosvg/nanosvgrast.h"
 #include "libslic3r/TriangleSelector.hpp"
+#include "libslic3r/Model.hpp"
 #include "libslic3r/TriangleMesh.hpp"
 #include "libslic3r/Geometry.hpp"
 #include <nlohmann/json.hpp>
 #include <cmath>
 #include <iostream>
+#include <queue>
+#include <set>
 #include <string>
 
 using namespace Slic3r;
 using Json = nlohmann::json;
+
+namespace Slic3r { namespace GUI {
+
+struct PlaterStub {
+    bool is_wireframe_enabled() const { return false; }
+    bool is_show_wireframe() const { return false; }
+};
+struct AppStub {
+    PlaterStub value;
+    PlaterStub *plater() { return &value; }
+};
+inline AppStub &wxGetApp() {
+    static AppStub app;
+    return app;
+}
+
+struct TrianglePatch {
+    std::vector<float> patch_vertices;
+    std::vector<int> triangle_indices;
+    std::vector<int> facet_indices;
+    EnforcerBlockerType type = EnforcerBlockerType::NONE;
+    std::set<EnforcerBlockerType> neighbor_types;
+    float area = 0.f;
+    bool is_fragment() const;
+};
+
+class TriangleSelectorPatch : public TriangleSelector {
+public:
+    explicit TriangleSelectorPatch(const TriangleMesh &mesh, float edge_limit = 0.6f)
+        : TriangleSelector(mesh, edge_limit) {}
+    void update_selector_triangles();
+    void update_triangles_per_patch();
+    static constexpr float GapAreaMin = 0.f;
+    static constexpr float GapAreaMax = 5.f;
+    static constexpr float GapAreaStep = 0.2f;
+    static float gap_area;
+    std::vector<TrianglePatch> m_triangle_patches;
+    bool m_need_wireframe = false;
+    bool m_filter_state = false;
+};
+
+#include "triangle-paint-extracted.inc"
+
+}}
+
 
 static Vec3f vec3(const Json &value) {
     return Vec3f(value[0].get<float>(), value[1].get<float>(), value[2].get<float>());
@@ -23,28 +76,17 @@ static Transform3d transform(const Json &rows) {
     return Transform3d(matrix);
 }
 
-static Json paint_strings(const TriangleSelector &selector, size_t triangles) {
-    const TriangleSelector::TriangleSplittingData data = selector.serialize();
+static Json paint_strings(const TriangleSelector &selector, const TriangleMesh &mesh, size_t triangles) {
+    Model model;
+    ModelObject *object = model.add_object();
+    ModelVolume *volume = object->add_volume(mesh, false);
+    volume->supported_facets.set(selector);
     Json result = Json::object();
-    for (size_t index = 0; index < data.triangles_to_split.size(); ++index) {
-        const auto &entry = data.triangles_to_split[index];
-        const int start = entry.bitstream_start_idx;
-        const int end = index + 1 == data.triangles_to_split.size()
-            ? int(data.bitstream.size())
-            : data.triangles_to_split[index + 1].bitstream_start_idx;
-        std::string out;
-        for (int offset = start; offset < end; offset += 4) {
-            int next_code = 0;
-            for (int bit = 3; bit >= 0; --bit) {
-                next_code = next_code << 1;
-                next_code |= int(data.bitstream[offset + bit]);
-            }
-            char digit = next_code < 10 ? char(next_code + '0') : char(next_code - 10 + 'A');
-            out.insert(out.begin(), digit);
-        }
-        result[std::to_string(entry.triangle_idx)] = out;
+    for (size_t index = 0; index < triangles; ++index) {
+        const std::string text = volume->supported_facets.get_triangle_as_string(int(index));
+        if (!text.empty())
+            result[std::to_string(index)] = text;
     }
-    (void)triangles;
     return result;
 }
 
@@ -62,7 +104,7 @@ int main() {
                 its.indices.emplace_back(triangle[0].get<int>(), triangle[1].get<int>(), triangle[2].get<int>());
             const size_t triangle_count = its.indices.size();
             TriangleMesh mesh(its);
-            TriangleSelector selector(mesh, 0.6f);
+            GUI::TriangleSelectorPatch selector(mesh, 0.6f);
             const TriangleSelector::ClippingPlane clipping;
             Json states = Json::array();
             for (const auto &action : request.at("actions")) {
@@ -94,6 +136,11 @@ int main() {
                                 TriangleSelector::SinglePointCursor::cursor_factory(hit, camera_mesh, radius, type, trafo, clipping);
                             selector.select_patch(facet, std::move(cursor), state, trafo_no_translate, true, highlight, up);
                         }
+                    } else if (tool == "gapFill") {
+                        GUI::TriangleSelectorPatch::gap_area = action.at("gap_area").get<float>();
+                        selector.m_triangle_patches.clear();
+                        selector.update_triangles_per_patch();
+                        selector.update_selector_triangles();
                     } else if (tool == "smartFill") {
                         const float angle = action.at("smart_fill_angle").get<float>();
                         selector.seed_fill_select_triangles(hit, facet, trafo_no_translate, clipping, angle, highlight, up, true);
@@ -103,7 +150,7 @@ int main() {
                         throw std::runtime_error("unknown tool: " + tool);
                     }
                 }
-                states.push_back(paint_strings(selector, triangle_count));
+                states.push_back(paint_strings(selector, mesh, triangle_count));
             }
             std::cout << Json{{"states", states}}.dump() << std::endl;
         } catch (const std::exception &error) {
