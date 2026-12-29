@@ -100,9 +100,7 @@ impl PlaterSession {
                 .filter(|volume| {
                     matches!(
                         volume.volume_type(),
-                        ProjectVolumeType::ModelPart
-                            | ProjectVolumeType::ParameterModifier
-                            | ProjectVolumeType::SupportEnforcer
+                        ProjectVolumeType::ModelPart | ProjectVolumeType::ParameterModifier
                     )
                 })
                 .flat_map(|volume| volume_extruders(object, volume));
