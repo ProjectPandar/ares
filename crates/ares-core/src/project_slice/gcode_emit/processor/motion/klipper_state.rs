@@ -101,8 +101,7 @@ impl MotionState {
         let move_flag = klipper_param(code, "MOVE", "0") != "0";
         let block = if move_flag {
             let mut speed = state.feedrate;
-            if let Ok(value) = klipper_param(code, "MOVE_SPEED", "").parse::<f32>()
-                && value.is_finite()
+            if let Some(value) = crate::options::cxx_stof(&klipper_param(code, "MOVE_SPEED", ""))
                 && value > 0.0
             {
                 speed = f64::from(value);
