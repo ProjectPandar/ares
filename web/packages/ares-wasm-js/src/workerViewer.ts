@@ -9,6 +9,7 @@ import {
 import type { WorkerRequest } from "./protocol.js";
 import type {
   ActualSpeedProfile,
+  CenterOfMass,
   ColorRange,
   GCodeCheckResult,
   MovesSlider,
@@ -122,7 +123,8 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
     const gcodeCheckResult = JSON.parse(checkJson) as GCodeCheckResult;
     const arrays = readVertexArrays(vertices, rawSegmentArraysRequested());
     const center = vertices.takeCenterOfMass();
-    const centerOfMass: CenterOfMassRecord = {
+    const centerOfMass: CenterOfMass = {
+      count: center.count,
       headers: center.takeHeaders() as Uint32Array<ArrayBuffer>,
       boxes: center.takeBoxes() as Float64Array<ArrayBuffer>,
       boxFlags: center.takeBoxFlags() as Uint8Array<ArrayBuffer>,

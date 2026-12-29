@@ -58,8 +58,10 @@ export interface Toolpaths {
   centerOfMass: CenterOfMass;
 }
 
-/** One mass's cumulative layers in printed order, plus its box in the stored and belt frames. */
-export interface CenterOfMassRecord {
+/** The plate, object instances, bodies and supports' center-of-mass records. */
+export interface CenterOfMass {
+  /** Number of mass records. */
+  count: number;
   /** `[kind (0 plate, 1 object, 2 body, 3 support), assembly, instance, layer count]` per record. */
   headers: Uint32Array<ArrayBuffer>;
   /** Record box min/max xyz followed by belt-box min/max xyz, stride 12. */
