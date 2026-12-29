@@ -101,7 +101,10 @@ pub(crate) fn generate_raw(
         TrapezoidationConfig {
             transitioning_angle: strategy.transitioning_angle(),
             discretization_step_size: config.coordinate_scale.checked_scale(0.8).unwrap(),
-            transition_filter_dist: config.coordinate_scale.checked_scale(100.0).unwrap(),
+            transition_filter_dist: config
+                .coordinate_scale
+                .checked_scale_f32(100.0_f32)
+                .unwrap(),
             allowed_filter_deviation: config.transition_filter_deviation,
             beading_propagation_transition_dist: config.transition_length,
             coordinate_scale: config.coordinate_scale,
