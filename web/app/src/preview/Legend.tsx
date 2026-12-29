@@ -2,7 +2,7 @@ import { lazy, type ReactNode, Suspense } from "react";
 import type { ColorRange, ExtrusionRole, MoveType, Toolpaths } from "@ares-slicer/wasm";
 import { EXTRUSION_ROLES, MOVE_TYPES } from "@ares-slicer/wasm";
 import type { PreviewView } from "../state/store";
-import { css, RangeRows, VIEW_TYPE_ITEMS } from "./LegendRange";
+import { css, RangeRows, VIEW_TYPE_ITEMS, VIEW_TYPE_TITLES } from "./LegendRange";
 import { CustomGCodeRows } from "./LegendCustomGCode";
 import { EstimationBrief, EstimationRows } from "./LegendEstimation";
 import { SummaryRows } from "./LegendSummary";
@@ -155,9 +155,15 @@ export function Legend({
           <SummaryRows estimation={toolpaths.estimation} />
         ) : !featureType ? (
           <>
+            {VIEW_TYPE_TITLES[view.viewType] && <h4 className="legend-title">{VIEW_TYPE_TITLES[view.viewType]}</h4>}
             {range && item?.decimals !== undefined && <RangeRows range={range} decimals={item.decimals} />}
             {TRAVEL_ROW_VIEWS.has(view.viewType) && (
-              <ul className="legend-list">{optionRow(optionTypes.indexOf("Travels"), false)}</ul>
+              <>
+                <div className="legend-header legend-options-header" aria-hidden="true">
+                  <span>Options</span>
+                </div>
+                <ul className="legend-list legend-options">{optionRow(optionTypes.indexOf("Travels"), false)}</ul>
+              </>
             )}
           </>
         ) : (

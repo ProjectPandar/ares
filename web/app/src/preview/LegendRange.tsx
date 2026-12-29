@@ -26,6 +26,22 @@ export const VIEW_TYPE_ITEMS: { view: string; label: string; decimals?: number }
   { view: "PressureAdvance", label: "Pressure Advance", decimals: 3 },
 ];
 
+export const VIEW_TYPE_TITLES: Record<string, string> = {
+  Height: "Layer height (mm)",
+  Width: "Line width (mm)",
+  Speed: "Speed (mm/s)",
+  ActualSpeed: "Actual Speed (mm/s)",
+  Acceleration: "Acceleration (mm/s²)",
+  Jerk: "Jerk (mm/s)",
+  VolumetricFlowRate: "Volumetric flow rate (mm³/s)",
+  ActualVolumetricFlowRate: "Actual volumetric flow rate (mm³/s)",
+  LayerTimeLinear: "Layer Time",
+  LayerTimeLogarithmic: "Layer Time (log)",
+  FanSpeed: "Fan speed (%)",
+  Temperature: "Temperature (℃)",
+  PressureAdvance: "Pressure Advance",
+};
+
 export const css = ([r, g, b]: Iterable<number>) => `rgb(${r} ${g} ${b})`;
 
 /**
