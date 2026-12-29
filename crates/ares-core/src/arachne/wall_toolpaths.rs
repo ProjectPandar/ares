@@ -101,10 +101,7 @@ pub(crate) fn generate_raw(
         TrapezoidationConfig {
             transitioning_angle: strategy.transitioning_angle(),
             discretization_step_size: config.coordinate_scale.checked_scale(0.8).unwrap(),
-            transition_filter_dist: config
-                .coordinate_scale
-                .checked_scale_f32(100.0_f32)
-                .unwrap(),
+            transition_filter_dist: transition_filter_distance(config.coordinate_scale),
             allowed_filter_deviation: config.transition_filter_deviation,
             beading_propagation_transition_dist: config.transition_length,
             coordinate_scale: config.coordinate_scale,
@@ -142,4 +139,23 @@ pub(crate) fn generate(
         toolpaths,
         inner_contour,
     })
+}
+
+fn transition_filter_distance(scale: crate::geometry::CoordinateScale) -> i64 {
+    // `WallToolPaths.cpp:551`: `scaled<coord_t>(100.f)` divides in f32.
+    scale.checked_scale_f32(100.0_f32).unwrap()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn transition_filter_distance_uses_f32_scale() {
+        let scale = crate::geometry::CoordinateScale::Normal;
+        assert_eq!(
+            transition_filter_distance(scale),
+            scale.checked_scale_f32(100.0_f32).unwrap()
+        );
+    }
 }

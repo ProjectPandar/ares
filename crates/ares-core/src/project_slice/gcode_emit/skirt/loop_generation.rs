@@ -41,18 +41,9 @@ pub(super) fn make_loops(
             break;
         };
         let tolerance = checked_scale(scale, 0.05)? as f64;
-        let simplified_polygons = crate::geometry::simplification::polygons_simplify(
-            vec![loop_polygon.clone()],
-            tolerance,
-        )
-        .map_err(|_| SliceError::InvalidInput("skirt offset failed".into()))?;
-        let Some(simplified) = simplified_polygons.first() else {
+        let Some(simplified) = simplify_skirt_loop(loop_polygon, tolerance)? else {
             break;
         };
-        let simplified = simplified.points().to_vec();
-        if simplified.len() < 3 {
-            break;
-        }
         if minimum_filament > 0.0 {
             extruded_filament[extruder] +=
                 closed_length(&simplified) * scale.factor() * e_per_path_mm[extruder];
@@ -66,4 +57,34 @@ pub(super) fn make_loops(
         remaining -= 1;
     }
     Ok(group_loops)
+}
+
+fn simplify_skirt_loop(
+    polygon: &Polygon,
+    tolerance: f64,
+) -> Result<Option<Vec<Point>>, SliceError> {
+    let polygons =
+        crate::geometry::simplification::polygons_simplify(vec![polygon.clone()], tolerance)
+            .map_err(|_| SliceError::InvalidInput("skirt offset failed".into()))?;
+    Ok(polygons
+        .first()
+        .map(|polygon| polygon.points().to_vec())
+        .filter(|points| points.len() >= 3))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn skirt_loop_is_clipper_simplified() {
+        let bowtie = Polygon::new(vec![
+            Point::new(0, 0),
+            Point::new(10, 10),
+            Point::new(10, 0),
+            Point::new(0, 10),
+        ]);
+        let simplified = simplify_skirt_loop(&bowtie, 0.0).unwrap().unwrap();
+        assert_ne!(simplified.len(), 4);
+    }
 }
