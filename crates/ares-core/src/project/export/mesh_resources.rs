@@ -59,27 +59,41 @@ impl MeshResources {
 
     /// The clones of one CLI input keep its mesh (`OrcaSlicer.cpp:1953-1967`).
     pub(super) fn for_clones(objects: &[Object]) -> Option<Self> {
-        let mut owners = BTreeMap::new();
-        let plan: Vec<Vec<Slot>> = objects
-            .iter()
-            .enumerate()
-            .map(|(index, object)| {
-                let owned = object
-                    .parts
-                    .iter()
-                    .filter_map(|part| part.mesh.loaded.as_ref());
-                owned
-                    .map(|mesh| {
-                        let owner = *owners.entry(mesh.geometry_identity()).or_insert(index);
-                        Slot {
-                            offset: 0,
-                            fresh: owner == index,
-                            owner: (owner != index).then_some((owner, 0)),
-                        }
-                    })
-                    .collect()
-            })
-            .collect();
+        let mut owners: BTreeMap<usize, Owner<'_>> = BTreeMap::new();
+        let mut plan = Vec::with_capacity(objects.len());
+        for (index, object) in objects.iter().enumerate() {
+            let mut slots = Vec::with_capacity(object.parts.len());
+            let mut next_offset = 0;
+            for part in &object.parts {
+                let Some(mesh) = part.mesh.loaded.as_ref() else {
+                    continue;
+                };
+                let key = mesh.geometry_identity();
+                let facets = model_facets(part);
+                let slot = match owners.get(&key) {
+                    Some(owner) if owner.facets == facets => Slot {
+                        offset: owner.offset,
+                        fresh: false,
+                        owner: (owner.object != index).then_some((owner.object, owner.offset)),
+                    },
+                    Some(_) => Slot::fresh(next_offset),
+                    None => {
+                        owners.insert(
+                            key,
+                            Owner {
+                                facets,
+                                object: index,
+                                offset: next_offset,
+                            },
+                        );
+                        Slot::fresh(next_offset)
+                    }
+                };
+                next_offset += u32::from(slot.fresh);
+                slots.push(slot);
+            }
+            plan.push(slots);
+        }
         plan.iter()
             .flatten()
             .any(|slot| !slot.fresh)
@@ -145,6 +159,16 @@ fn slot_for<'a>(
 // bbs_3mf.cpp:7377-7382 compares every facet annotation. Texture slots
 // have no Ares loader storage and the gate refuses texture paint on
 // both routes, so admitted meshes carry empty texture facets here.
+fn model_facets(part: &Part) -> [&FacetsAnnotation; 4] {
+    let mesh = &part.mesh;
+    [
+        &mesh.paint_supports,
+        &mesh.paint_seam,
+        &mesh.paint_color,
+        &mesh.paint_fuzzy_skin,
+    ]
+}
+
 fn facets(volume: &ProjectVolume) -> [&FacetsAnnotation; 4] {
     let mesh = volume.mesh();
     [
