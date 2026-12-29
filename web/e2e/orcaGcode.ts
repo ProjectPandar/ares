@@ -29,15 +29,21 @@ export function normalize(gcode: string, slicer: "OrcaSlicer" | "Ares") {
 }
 
 /**
- * G-code of a reference program that opens a project without the settings tabs. In the window these leave
- * one nozzle volume type per nozzle, new entries as Standard (`Tab::update_extruder_variants`,
- * Tab.cpp:8983-8990, reached from Plater.cpp:9757); a window save of clone-single.3mf stores four entries.
+ * The stored nozzle volume types `types` with one entry per nozzle, new entries as Standard. The settings tabs of the
+ * window size them while a project opens (`Tab::update_extruder_variants`, Tab.cpp:8983-8990, reached from
+ * Plater.cpp:9757): a window save of clone-single.3mf stores four entries. The reference programs have no settings
+ * tabs and keep the stored list.
  */
+export function windowNozzleTypes(nozzles: string[], types: string[]) {
+  return nozzles.map((_nozzle, index) => types[index] ?? "Standard");
+}
+
+/** G-code of a reference program, with the nozzle volume types of the window. */
 export function probeGcode(path: string) {
   const gcode = readFileSync(path, "utf8");
   const nozzles = /^; nozzle_diameter = (.*)$/m.exec(gcode)![1].split(",");
-  return gcode.replace(/^(; nozzle_volume_type = )(.*)$/m, (_line, key: string, stored: string) => {
-    const types = stored.split(",");
-    return key + nozzles.map((_nozzle, index) => types[index] ?? "Standard").join(",");
-  });
+  return gcode.replace(
+    /^(; nozzle_volume_type = )(.*)$/m,
+    (_line, key: string, stored: string) => key + windowNozzleTypes(nozzles, stored.split(",")).join(","),
+  );
 }
