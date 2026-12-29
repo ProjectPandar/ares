@@ -64,9 +64,14 @@ fn transform_selection(selection: &mut super::Selection, delta: Transform3d, rat
             selection.feature.value *= ratio;
         }
     }
-    if let Some(outline) = &mut selection.outline {
-        for border in outline {
+    if let Some(overlay) = &mut selection.overlay {
+        for border in &mut overlay.outline {
             for p in border {
+                *p = point(delta, *p);
+            }
+        }
+        for tri in &mut overlay.triangles {
+            for p in tri {
                 *p = point(delta, *p);
             }
         }
@@ -104,14 +109,16 @@ impl PlaterSession {
                 "measured volume no longer exists".into(),
             ));
         }
-        let min_zs = self.min_zs();
+        let mut min_zs = self.min_zs();
+        for (_, min_z) in &mut min_zs {
+            *min_z = crate::plater::selection::SINKING_Z_THRESHOLD;
+        }
         crate::plater::selection::scale_selection(
             &mut self.project,
             self.measure.selection_mode,
             &keys,
             [ratio; 3],
-        )
-        .ok_or_else(|| SliceError::InvalidInput("measured volume transform is singular".into()))?;
+        )?;
         let objects: BTreeSet<usize> = keys.iter().map(|&(object, _, _)| object).collect();
         if self.measure.selection_mode == crate::plater::SelectionScaleMode::Volume {
             for &object in &objects {

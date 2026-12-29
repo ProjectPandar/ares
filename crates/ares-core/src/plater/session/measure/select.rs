@@ -33,7 +33,7 @@ pub(super) fn feature_offset(feature: &SurfaceFeature) -> Option<Vec3> {
 pub(super) fn item_at(
     feature: SurfaceFeature,
     volume: Option<VolumeKey>,
-    outline: Option<super::Outline>,
+    overlay: Option<super::PlaneOverlay>,
     point_selection: bool,
 ) -> Selection {
     if point_selection {
@@ -43,7 +43,7 @@ pub(super) fn item_at(
             source: feature,
             feature: SurfaceFeature::point(snapped),
             volume,
-            outline: None,
+            overlay: None,
         }
     } else {
         Selection {
@@ -51,7 +51,7 @@ pub(super) fn item_at(
             source: feature.clone(),
             feature,
             volume,
-            outline,
+            overlay,
         }
     }
 }
@@ -67,7 +67,7 @@ pub(super) fn item_point_on(
         source: feature,
         feature: SurfaceFeature::point(snapped),
         volume,
-        outline: None,
+        overlay: None,
     }
 }
 
@@ -110,7 +110,7 @@ impl MeasureState {
                 source: current.source.clone(),
                 feature: SurfaceFeature::point(feature_offset(&current.source)?),
                 volume: current.volume,
-                outline: None,
+                overlay: None,
             })
         } else if is_feature_with_center(&current.feature) {
             Some(Selection {
@@ -118,7 +118,7 @@ impl MeasureState {
                 source: current.feature.clone(),
                 feature: SurfaceFeature::point(feature_offset(&current.feature)?),
                 volume: current.volume,
-                outline: None,
+                overlay: None,
             })
         } else {
             Some(current.clone())

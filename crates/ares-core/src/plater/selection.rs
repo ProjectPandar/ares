@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use super::eigen::{rotation_transform, scale_transform, translation_transform};
+use super::eigen::{rotation_transform, translation_transform};
 use super::min_sphere;
 use super::plate_list::{BoundingBox, InstanceKey};
 use super::transformation::without_scaling_factor;
@@ -20,124 +20,9 @@ pub(super) const SINKING_Z_THRESHOLD: f64 = -0.001_f32 as f64;
 /// `Plater::priv::split_object` (`Plater.cpp:11016`).
 pub(super) const SINKING_MIN_Z_THRESHOLD: f64 = 0.05;
 
-/// `Selection::EMode` for a scaling selection.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum SelectionScaleMode {
-    #[default]
-    Instance,
-    Volume,
-}
-
-type VolumeKey = (usize, usize, usize);
-
-/// `Selection::get_bounding_box()` over selected volume meshes (world vertices).
-fn volume_selection_box(project: &Project, keys: &BTreeSet<VolumeKey>) -> BoundingBox {
-    let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
-    for &(object, instance, volume) in keys {
-        let Some(instance) = project
-            .objects()
-            .get(object)
-            .and_then(|o| o.instances().get(instance))
-        else {
-            continue;
-        };
-        let Some(volume) = project
-            .objects()
-            .get(object)
-            .and_then(|o| o.volumes().get(volume))
-        else {
-            continue;
-        };
-        let world = instance.transform().then(volume.transform());
-        for vertex in volume.mesh().vertices() {
-            let p = world.transform_point(*vertex);
-            for (axis, value) in [p.x, p.y, p.z].into_iter().enumerate() {
-                bbox.0[axis] = bbox.0[axis].min(value);
-                bbox.1[axis] = bbox.1[axis].max(value);
-            }
-        }
-    }
-    bbox
-}
-
-/// `Selection::scale` / `Selection::scale_and_translate` world-relative joint scale
-/// (`Selection.cpp:1627-1706`, `transform_instance_relative` :3372, `transform_volume_relative` :3389).
-/// Instance mode scales each selected instance around the joint selection box centre and
-/// synchronizes the object's other instances; Volume mode scales only the selected volumes.
-pub(super) fn scale_selection(
-    project: &mut Project,
-    mode: SelectionScaleMode,
-    keys: &BTreeSet<VolumeKey>,
-    relative: [f64; 3],
-) -> Option<()> {
-    if keys.is_empty() {
-        return Some(());
-    }
-    let objects: BTreeSet<usize> = keys.iter().map(|&(o, _, _)| o).collect();
-    match mode {
-        SelectionScaleMode::Instance => {
-            let instances: BTreeSet<InstanceKey> = keys.iter().map(|&(o, i, _)| (o, i)).collect();
-            let pivot = selection_bounding_box_center(project, &instances);
-            let trafo = translation_transform(pivot)
-                .then(scale_transform(relative))
-                .then(translation_transform(pivot.map(|value| -value)));
-            let mut old_transforms = Vec::new();
-            for &(object, instance) in &instances {
-                let old = project
-                    .objects()
-                    .get(object)?
-                    .instances()
-                    .get(instance)?
-                    .transform();
-                project.set_instance_transform(object, instance, trafo.then(old));
-                old_transforms.push(((object, instance), old));
-            }
-            synchronize_unselected_instances(project, &old_transforms, SyncRotationType::General);
-        }
-        SelectionScaleMode::Volume => {
-            let pivot = if keys.len() == 1 {
-                None
-            } else {
-                let box_ = volume_selection_box(project, keys);
-                Some(std::array::from_fn::<f64, 3, _>(|axis| {
-                    0.5 * (box_.0[axis] + box_.1[axis])
-                }))
-            };
-            let scale = scale_transform(relative);
-            for &(object, instance, volume) in keys {
-                let inst = project
-                    .objects()
-                    .get(object)?
-                    .instances()
-                    .get(instance)?
-                    .transform();
-                let vol = project
-                    .objects()
-                    .get(object)?
-                    .volumes()
-                    .get(volume)?
-                    .transform();
-                let inst_pivot = if let Some(pivot) = pivot {
-                    let inv = inst.try_inverse_affine()?;
-                    let p = inv.transform_point(Point3d::new(pivot[0], pivot[1], pivot[2]));
-                    [p.x, p.y, p.z]
-                } else {
-                    super::transformation::get_offset(vol)
-                };
-                let no_offset = inst.without_translation();
-                let inverse = no_offset.try_inverse_affine()?;
-                let trafo = translation_transform(inst_pivot)
-                    .then(inverse)
-                    .then(scale)
-                    .then(no_offset)
-                    .then(translation_transform(inst_pivot.map(|value| -value)));
-                project.set_volume_transform(object, volume, trafo.then(vol));
-            }
-            let _ = objects;
-        }
-    }
-    Some(())
-}
+mod scale;
+pub use scale::SelectionScaleMode;
+pub(super) use scale::{scale, scale_selection};
 
 pub(super) fn instance_transform(
     project: &Project,
@@ -221,36 +106,6 @@ pub(super) fn rotate(project: &mut Project, selected: &BTreeSet<InstanceKey>, ro
 pub(super) enum TransformationType {
     Absolute,
     Relative,
-}
-
-/// `Selection::scale_and_translate` for a full instance in world coordinates without a translation
-/// (`Selection.cpp:1627-1650`; `scale` `:1475-1478`, `mirror` `:1708-1712`): an absolute factor is
-/// made relative through the full unscaled instance box, then applied about the dragging centre
-/// (`transform_instance_relative`, `:3364-3372`, `setup_cache`'s centre `:2547`), and the object's
-/// other instances are synchronized (`synchronize_unselected_instances(GENERAL)`, `:1693-1697,
-/// 3045-3095`; a mirror's flipped handedness takes the same linear sync).
-pub(super) fn scale(
-    project: &mut Project,
-    key: InstanceKey,
-    (scale, transformation_type): ([f64; 3], TransformationType),
-) {
-    let relative: [f64; 3] = match transformation_type {
-        TransformationType::Absolute => {
-            let current_size = world_box_size(project, key);
-            let original_size = unscaled_instance_box_size(project, key, false);
-            std::array::from_fn(|axis| {
-                if current_size[axis] > 0.0 {
-                    original_size[axis] * scale[axis] / current_size[axis]
-                } else {
-                    1.0
-                }
-            })
-        }
-        TransformationType::Relative => scale,
-    };
-    let volumes = project.objects()[key.0].volumes().len();
-    let keys: BTreeSet<VolumeKey> = (0..volumes).map(|v| (key.0, key.1, v)).collect();
-    let _ = scale_selection(project, SelectionScaleMode::Instance, &keys, relative);
 }
 
 /// The size of `Selection::get_bounding_box_in_reference_system(World)`

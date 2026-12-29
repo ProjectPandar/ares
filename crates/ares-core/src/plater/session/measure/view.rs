@@ -147,15 +147,24 @@ pub(super) fn feature_view(selection: &Selection, state: &MeasureState) -> Value
     } else {
         out["sourceFeature"] = Value::Null;
     }
-    if let Some(outline) = &selection.outline {
+    if let Some(overlay) = &selection.overlay {
         out["outline"] = json!(
-            outline
+            overlay
+                .outline
                 .iter()
                 .map(|border| border.iter().map(|v| vec3_value(*v)).collect::<Vec<_>>())
                 .collect::<Vec<_>>()
         );
+        out["triangles"] = json!(
+            overlay
+                .triangles
+                .iter()
+                .map(|tri| tri.iter().map(|v| vec3_value(*v)).collect::<Vec<_>>())
+                .collect::<Vec<_>>()
+        );
     } else {
         out["outline"] = Value::Null;
+        out["triangles"] = Value::Null;
     }
     out
 }

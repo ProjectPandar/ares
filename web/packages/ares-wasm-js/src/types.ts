@@ -328,6 +328,7 @@ export interface MeasureFeatureView {
   radius: number | null;
   center: [number, number, number] | null;
   outline: [number, number, number][][] | null;
+  triangles: [Vec3, Vec3, Vec3][] | null;
   sourceFeature: MeasureFeatureView | null;
 }
 

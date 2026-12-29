@@ -25,6 +25,12 @@ pub(super) const MM_TO_IN: f64 = 0.0393700787;
 pub(super) type VolumeKey = (usize, usize, usize);
 pub(super) type Outline = Vec<Vec<Vec3>>;
 
+#[derive(Clone, Debug)]
+pub(super) struct PlaneOverlay {
+    pub(super) outline: Outline,
+    pub(super) triangles: Vec<[Vec3; 3]>,
+}
+
 #[derive(Default)]
 pub(crate) struct MeasureState {
     pub(super) caches: BTreeMap<VolumeKey, VolumeCache>,
@@ -48,7 +54,7 @@ pub(super) struct Selection {
     pub(super) source: SurfaceFeature,
     pub(super) feature: SurfaceFeature,
     pub(super) volume: Option<VolumeKey>,
-    pub(super) outline: Option<Outline>,
+    pub(super) overlay: Option<PlaneOverlay>,
 }
 
 impl MeasureState {
@@ -175,7 +181,7 @@ impl PlaterSession {
         if !self.measure_allows(key) {
             return Ok(self.measure_snapshot().to_string());
         }
-        let (feature, outline) = {
+        let (feature, overlay) = {
             let cache = self.measure_cache(key)?;
             feature_at(cache, face, point, false)?
         };
@@ -186,7 +192,7 @@ impl PlaterSession {
         let selection = if point_selection {
             select::item_point_on(feature, point, Some(key))
         } else {
-            select::item_at(feature, Some(key), outline, false)
+            select::item_at(feature, Some(key), overlay, false)
         };
         self.measure.apply_item(selection);
         Ok(self.measure_snapshot().to_string())
@@ -300,7 +306,7 @@ fn feature_at(
     face: usize,
     world_point: Vec3,
     only_select_plane: bool,
-) -> Result<(Option<SurfaceFeature>, Option<Outline>), SliceError> {
+) -> Result<(Option<SurfaceFeature>, Option<PlaneOverlay>), SliceError> {
     let world_inv = cache
         .world
         .try_inverse_affine()
@@ -324,7 +330,7 @@ fn feature_at(
     else {
         return Ok((None, None));
     };
-    let mut outline: Option<Outline> = None;
+    let mut overlay: Option<PlaneOverlay> = None;
     if feature.get_type() == SurfaceFeatureType::Plane {
         let plane_idx = feature.get_plane().0 as usize;
         let world_features: Vec<SurfaceFeature> = cache
@@ -339,23 +345,32 @@ fn feature_at(
             .collect();
         feature.world_tran = feature_tran;
         feature.world_plane_features = Some(Arc::new(world_features));
-        outline = Some(
-            cache
-                .measuring
-                .plane_borders(plane_idx)
-                .iter()
-                .map(|border| {
-                    border
-                        .iter()
-                        .map(|&v| {
-                            let p =
-                                feature_tran.transform_point(Point3d::new(v.0[0], v.0[1], v.0[2]));
-                            Vec3::new(p.x, p.y, p.z)
-                        })
-                        .collect()
+        let to_world = |v: Vec3| {
+            let p = feature_tran.transform_point(Point3d::new(v.0[0], v.0[1], v.0[2]));
+            Vec3::new(p.x, p.y, p.z)
+        };
+        let outline = cache
+            .measuring
+            .plane_borders(plane_idx)
+            .iter()
+            .map(|border| border.iter().map(|&v| to_world(v)).collect())
+            .collect();
+        let vertices = cache.measuring.vertices();
+        let triangles = cache
+            .measuring
+            .get_plane_triangle_indices(plane_idx)
+            .iter()
+            .map(|&tri_index| {
+                cache.measuring.triangles()[tri_index as usize].map(|index| {
+                    to_world(Vec3::new(
+                        vertices[index as usize].x,
+                        vertices[index as usize].y,
+                        vertices[index as usize].z,
+                    ))
                 })
-                .collect(),
-        );
+            })
+            .collect();
+        overlay = Some(PlaneOverlay { outline, triangles });
     }
-    Ok((Some(feature), outline))
+    Ok((Some(feature), overlay))
 }

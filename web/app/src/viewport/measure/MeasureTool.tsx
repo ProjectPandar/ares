@@ -11,7 +11,7 @@ import { measureSelectionMode, measureTargets, targetTriples } from "./selection
 import "./measure.css";
 
 type Hit = { target: [number, number, number]; face: number; point: [number, number, number] };
-type ScaleEdit = { value: string; old: number };
+type ScaleEdit = { value: string };
 
 /** GLGizmoMeasure's window: features/centres, points, dimensions, edit-to-scale, units, reset/copy/Done. */
 export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; onClose: () => void }) {
@@ -88,8 +88,8 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
       try {
         const next = await plater.measureSetSelection(triples, selectionMode);
         if (!cancelled) setState(next);
-      } catch {
-        // The session may close while the selection request is in flight.
+      } catch (reason) {
+        if (!cancelled) setError(String(reason));
       }
     })();
     return () => {
@@ -104,8 +104,8 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
       try {
         const next = await plater.measureState();
         if (!cancelled) setState(next);
-      } catch {
-        // The session may close while the refresh request is in flight.
+      } catch (reason) {
+        if (!cancelled) setError(String(reason));
       }
     })();
     return () => {
@@ -393,6 +393,13 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
     }
   };
 
+  const scaleDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = scaleDialog.current;
+    if (!dialog) return;
+    if (editingScale && !dialog.open) dialog.showModal();
+    if (!editingScale && dialog.open) dialog.close();
+  }, [editingScale]);
   const labels = state ? measureLabels(state) : [];
   const buffered = state?.bufferedDistance ?? null;
 
@@ -514,7 +521,7 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
                   type="button"
                   className="measure-edit-scale"
                   aria-label="Edit to scale"
-                  onClick={() => setEditingScale({ value: (label.value ?? 0).toFixed(3), old: label.value ?? 0 })}
+                  onClick={() => setEditingScale({ value: (label.value ?? 0).toFixed(3) })}
                 >
                   Edit to scale
                 </button>
@@ -522,33 +529,39 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
             </div>
           );
         })}
-      {editingScale && (
-        <div className="measure-scale-popup" role="dialog" aria-label="Edit to scale">
-          <input
-            type="number"
-            aria-label="Scale value"
-            autoFocus
-            value={editingScale.value}
-            onChange={(event) => setEditingScale({ ...editingScale, value: event.target.value })}
-            onKeyDown={(event) => {
-              event.stopPropagation();
-              if (event.key === "Enter") {
-                event.preventDefault();
-                void scaleAll();
-              } else if (event.key === "Escape") {
-                event.preventDefault();
-                setEditingScale(null);
-              }
-            }}
-          />
-          <button type="button" className="button" onClick={() => void scaleAll()}>
-            Scale all
-          </button>
-          <button type="button" className="button" onClick={() => setEditingScale(null)}>
-            Cancel
-          </button>
-        </div>
-      )}
+      <dialog
+        ref={scaleDialog}
+        className="dialog measure-scale-popup"
+        aria-label="Edit to scale"
+        onCancel={(event) => {
+          event.preventDefault();
+          setEditingScale(null);
+        }}
+      >
+        <input
+          type="number"
+          aria-label="Scale value"
+          autoFocus
+          value={editingScale.value}
+          onChange={(event) => setEditingScale({ ...editingScale, value: event.target.value })}
+          onKeyDown={(event) => {
+            event.stopPropagation();
+            if (event.key === "Enter") {
+              event.preventDefault();
+              void scaleAll();
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              setEditingScale(null);
+            }
+          }}
+        />
+        <button type="button" className="button" onClick={() => void scaleAll()}>
+          Scale all
+        </button>
+        <button type="button" className="button" onClick={() => setEditingScale(null)}>
+          Cancel
+        </button>
+      </dialog>
     </section>
   );
 }

@@ -65,19 +65,11 @@ function torus(center: THREE.Vector3, radius: number, normal: THREE.Vector3, tub
 }
 
 function planeFill(feature: MeasureFeatureView, color: number): THREE.Mesh | null {
-  const loops = feature.outline;
-  if (!loops?.length || !feature.p1) return null;
+  if (!feature.triangles?.length) return null;
   const positions: number[] = [];
-  for (const loop of loops) {
-    if (loop.length < 3) continue;
-    const origin = vec(loop[0]);
-    for (let i = 1; i + 1 < loop.length; i++) {
-      const b = vec(loop[i]);
-      const c = vec(loop[i + 1]);
-      positions.push(origin.x, origin.y, origin.z, b.x, b.y, b.z, c.x, c.y, c.z);
-    }
+  for (const triangle of feature.triangles) {
+    for (const point of triangle) positions.push(point[0], point[1], point[2]);
   }
-  if (!positions.length) return null;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   const mesh = new THREE.Mesh(

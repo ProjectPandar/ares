@@ -369,7 +369,7 @@ export class PlaterSession extends PlaterNozzleCountMethods {
   async measureOpen(
     selected: number[],
     useInches: boolean,
-    selectionMode: "instance" | "volume" = "instance",
+    selectionMode: "instance" | "volume",
   ): Promise<MeasureState> {
     return (await this.request({
       kind: "platerMeasureOpen",
@@ -380,10 +380,7 @@ export class PlaterSession extends PlaterNozzleCountMethods {
     })) as MeasureState;
   }
 
-  async measureSetSelection(
-    selected: number[],
-    selectionMode: "instance" | "volume" = "instance",
-  ): Promise<MeasureState> {
+  async measureSetSelection(selected: number[], selectionMode: "instance" | "volume"): Promise<MeasureState> {
     return (await this.request({
       kind: "platerMeasureSetSelection",
       sessionId: this.sessionId,

@@ -9,7 +9,7 @@ fn selection(source: SurfaceFeature, feature: SurfaceFeature) -> Selection {
         source,
         feature,
         volume: None,
-        outline: None,
+        overlay: None,
     }
 }
 
@@ -57,7 +57,7 @@ fn center_switches_with_its_feature_and_promotes_second() {
         source: circle.clone(),
         feature: SurfaceFeature::point(Vec3::new(1.0, 2.0, 3.0)),
         volume: None,
-        outline: None,
+        overlay: None,
     };
     state.apply_item(center);
     assert!(state.selected[0].as_ref().unwrap().is_center);
