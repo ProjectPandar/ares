@@ -32,7 +32,7 @@ impl Project {
         let source = self.settings.clone();
         crate::options::flush_matrix::prepare(
             &mut self.settings,
-            &self.documents.project_settings_raw,
+            &mut self.documents.project_settings_raw,
             context,
             overrides,
         )?;
