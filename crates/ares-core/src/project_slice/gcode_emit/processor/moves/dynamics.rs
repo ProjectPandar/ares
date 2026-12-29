@@ -3,7 +3,7 @@
 //! (`:5031-5060`). Values are the Normal-mode `float` machine state.
 
 use super::super::motion::MotionState;
-use super::super::motion_util::{is_command, word};
+use super::super::motion_util::{is_command, strtod_word};
 use crate::gcode_processor::EMoveType;
 use crate::options::GCodeFlavor;
 
@@ -98,9 +98,9 @@ pub(super) fn pressure_advance(
     flavor: GCodeFlavor,
 ) -> Option<f32> {
     let value = if is_command(command, "M900") {
-        word(code, 'K')? as f32
+        strtod_word(code, 'K')? as f32
     } else if is_command(command, "M572") {
-        word(code, 'S')? as f32
+        strtod_word(code, 'S')? as f32
     } else if flavor == GCodeFlavor::Klipper && command.eq_ignore_ascii_case("SET_PRESSURE_ADVANCE")
     {
         set_pressure_advance(raw)?
