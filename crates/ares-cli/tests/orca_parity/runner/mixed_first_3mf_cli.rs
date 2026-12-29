@@ -51,6 +51,7 @@ fn files(work: &Path) -> Files {
             let input = matches!(
                 name.as_str(),
                 "orphan.3mf"
+                    | "invalid-value.3mf"
                     | "warning.3mf"
                     | "cube10.stl"
                     | "damaged.stl"
