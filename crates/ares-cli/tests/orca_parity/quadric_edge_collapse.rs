@@ -113,8 +113,10 @@ fn run_probe(
         "probe failed at {root:?}: {output:?}"
     );
     let meta: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let bytes = fs::read(&out_path).unwrap();
+    assert_eq!(raw_bytes(&from_raw(&bytes)), bytes, "{root:?}");
     Outcome {
-        bytes: fs::read(&out_path).unwrap(),
+        bytes,
         max_error_bits: meta["max_error_bits"].as_u64().map(|bits| bits as u32),
         canceled: meta["canceled"].as_bool().unwrap(),
         callbacks: meta["callbacks"].as_u64().unwrap(),
