@@ -26,8 +26,8 @@ fn compare(project: &[u8], sha: &str, label: &str) {
                     "Native must retain the tower exit lift until after XY at Z.8"
                 );
                 assert!(
-                    native.contains("\nM624 AgAAAAAAAAA=\nG1 X134.855 Y122.355 Z1\n"),
-                    "Native must cancel the tower exit lift and combine XYZ at Z1"
+                    native.contains("\nM624 AgAAAAAAAAA=\nG1 X134.855 Y122.355\nG1 Z1\n"),
+                    "Native must cancel the tower exit lift and emit XY then Z1"
                 );
             }
         }),
