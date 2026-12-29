@@ -232,6 +232,42 @@ test("Remove mixed temperature restriction lets a mixed-temperature project slic
   ).toHaveAttribute("data-kind", "validation");
 });
 
+test("Preview Default view type opens the sliced preview in that view", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  const setDefaultView = async (label: string) => {
+    const dialog = await openPreferences(page);
+    await dialog.getByRole("tab", { name: "Graphics", exact: true }).click();
+    const select = dialog.getByRole("combobox", { name: "Default view type" });
+    await expect(select).toBeVisible();
+    await select.selectOption({ label });
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  };
+  const sliceCube = async () => {
+    await page.getByTestId("import-input").setInputFiles(fixture("cube10.stl"));
+    await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+    await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+    await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
+  };
+  await setDefaultView("Height");
+  await sliceCube();
+  const viewType = page.getByTestId("view-type");
+  await expect(viewType).toHaveValue("Height");
+  await viewType.selectOption("Width");
+  await setDefaultView("Last used");
+  await page.reload();
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await sliceCube();
+  await expect(viewType).toHaveValue("Width");
+  await setDefaultView("Automatic");
+  await page.reload();
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await sliceCube();
+  await expect(viewType).toHaveValue("FeatureType");
+});
+
 test("Auto arrange plate after cloning controls the Clone dialog default", async ({ page }) => {
   test.setTimeout(180_000);
   await page.goto("/");
