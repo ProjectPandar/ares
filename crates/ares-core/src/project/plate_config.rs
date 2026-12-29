@@ -12,7 +12,7 @@
 use serde::{Deserialize, de::value::StrDeserializer};
 
 use crate::options::{
-    NozzleInventory, NozzleVolumeType, OrcaBool, OrcaInt, OrcaInts, OrcaString,
+    NozzleInventory, NozzleVolumeType, OrcaBool, OrcaFloat, OrcaInt, OrcaInts, OrcaString,
     ProcessPrintSequence, ProjectBedType, ProjectFilamentMapMode, ProjectSettings,
 };
 
@@ -181,6 +181,11 @@ pub(super) fn apply_plate_config_overrides(settings: &mut ProjectSettings, metad
             "spiral_mode" => {
                 settings.process.print.spiral_mode = OrcaBool(parse_plate_spiral_mode(&item.value));
             }
+            "skirt_start_angle" => {
+                if let Some(angle) = parse_plate_skirt_start_angle(&item.value) {
+                    settings.process.object.skirt_start_angle = OrcaFloat(angle);
+                }
+            }
             _ => {}
         }
     }
@@ -204,6 +209,30 @@ pub(crate) fn write_plate_spiral_mode(metadata: &mut Vec<Metadata>, value: Optio
             value: if value { "true" } else { "false" }.to_owned(),
         });
     }
+}
+
+/// The loaded plate's own `skirt_start_angle` (`bbs_3mf.cpp:4668-4675`):
+/// only a parsed value within [-180, 180] is accepted.
+pub(crate) fn parse_plate_skirt_start_angle(value: &str) -> Option<f64> {
+    if value
+        .as_bytes()
+        .first()
+        .is_some_and(u8::is_ascii_whitespace)
+    {
+        return None;
+    }
+    let prefix = crate::options::scalar_float_prefix(value)?;
+    let parsed = prefix.parse::<f64>().ok()?;
+    (!prefix.is_empty() && (-180.0..=180.0).contains(&parsed)).then_some(parsed)
+}
+
+/// The loaded plate's own `skirt_start_angle` metadata, last one wins.
+pub(crate) fn own_skirt_start_angle(metadata: &[Metadata]) -> Option<f64> {
+    metadata
+        .iter()
+        .rev()
+        .filter(|item| item.key == "skirt_start_angle")
+        .find_map(|item| parse_plate_skirt_start_angle(&item.value))
 }
 
 /// The loaded plate's own map mode (`PartPlate.cpp:264,5782–5788`) and map.

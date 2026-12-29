@@ -2,7 +2,10 @@
 
 use crate::{
     CancelToken, ProjectObject, ProjectVolumeType, SliceError,
-    geometry::{BoundingBox, ExPolygon, intersection_ex},
+    geometry::{
+        BoundingBox, ExPolygon, Point, clip_clipper_expolygons_with_subject_bbox, intersection_ex,
+        intersection_polygons_paths,
+    },
     mesh_slicer::index_mesh_edges,
     project_slice::{
         fill_entities::geometry_error,
@@ -135,18 +138,43 @@ fn join_layers(
             if a_root == b_root {
                 continue;
             }
-            let intersection = intersection_ex(
-                std::slice::from_ref(&lower_slices[a]),
-                std::slice::from_ref(&upper_slices[b]),
-            )
-            .map_err(geometry_error)?;
-            if !intersection.is_empty() {
+            if islands_overlap(&lower_slices[a], a_box, &upper_slices[b], b_box)? {
                 parent[a_root] = b_root;
                 a_root = b_root;
             }
         }
     }
     Ok(())
+}
+
+/// `ConnectedBodies.cpp:27-38`: shared area lies inside the overlap of the two
+/// boxes, so only the clipped outlines need intersecting.
+fn islands_overlap(
+    a: &ExPolygon,
+    a_box: BoundingBox,
+    b: &ExPolygon,
+    b_box: BoundingBox,
+) -> Result<bool, SliceError> {
+    let min = Point::new(
+        a_box.min().x().max(b_box.min().x()),
+        a_box.min().y().max(b_box.min().y()),
+    );
+    let max = Point::new(
+        a_box.max().x().min(b_box.max().x()),
+        a_box.max().y().min(b_box.max().y()),
+    );
+    let bounds = BoundingBox::new(min, max);
+    let a_clipped = clip_clipper_expolygons_with_subject_bbox(std::slice::from_ref(a), bounds);
+    if a_clipped.is_empty() {
+        return Ok(false);
+    }
+    let b_clipped = clip_clipper_expolygons_with_subject_bbox(std::slice::from_ref(b), bounds);
+    if b_clipped.is_empty() {
+        return Ok(false);
+    }
+    Ok(!intersection_polygons_paths(&a_clipped, &b_clipped)
+        .map_err(geometry_error)?
+        .is_empty())
 }
 
 fn root(parent: &mut [usize], mut id: usize) -> usize {
