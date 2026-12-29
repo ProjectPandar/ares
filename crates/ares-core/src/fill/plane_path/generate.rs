@@ -16,6 +16,7 @@ pub(super) fn generate(
     min_y: i64,
     max_x: i64,
     max_y: i64,
+    resolution: f64,
     smoothing: CornerSmoothing,
     output: &mut InfillPolylineOutput,
 ) -> Result<(), ClipperError> {
@@ -26,7 +27,7 @@ pub(super) fn generate(
             smoothing,
         ),
         PlanePathPattern::ArchimedeanChords => {
-            generate_archimedean(max_x, max_y, smoothing.tolerance, output)
+            generate_archimedean(max_x, max_y, resolution, output)
         }
         PlanePathPattern::OctagramSpiral => {
             generate_path(Generator::Octagram([max_x, max_y]), output, smoothing)
