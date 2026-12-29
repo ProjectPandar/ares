@@ -150,23 +150,32 @@ The guess order is right in outline; the code changes the boundary as follows:
 
 ## 5. Slice A implementation notes (as built)
 
-Files: `crates/ares-core/src/emboss/{mod,font,shape,heal,mesh}.rs`, parity test
+Files: `crates/ares-core/src/emboss/{mod,font,shape,heal,mesh}.rs` plus
+`emboss/font/outline.rs`, parity test
 `crates/ares-cli/tests/orca_parity/emboss_text.rs` (+ `emboss_text/cases.rs`), probe
 `tools/chain-probe/emboss-text.cpp` + `.nix`, fixture
-`tests/parity/emboss/texgyreheros-regular.otf`.
+`tests/parity/emboss/texgyreheros-regular.otf`. The fixture is TeX Gyre Heros Regular,
+version 2.004 (internal `Version 2.004; PS 2.004`), copyright 2006, 2009 B. Jackowski and
+J.M. Nowacki / GUST e-foundry, distributed in `gyre-fonts` 2.501 under the GUST Font License
+(version 1.0, 22 June 2009); the licence text is in `tests/parity/emboss/GUST-FONT-LICENSE.txt`.
 
 - Font tables/outlines/metrics use `ttf-parser 0.25.1`. For `glyf` faces its implied on-curve
   midpoints are `f32` halves (`(a+b)/2`); stb_truetype uses integer `(a+b)>>1` (floor). Flattening
   uses that floor for `glyf`; CFF cubic output is used directly. `stbtt__tesselate_curve` and
   `stbtt__tesselate_cubic` (including `n > 16`, float operation order) and `stbtt_FlattenCurves`
   are ported exactly; `flatness = ascent * 0.0125 / height`, clamped to `0.0125`.
-- `polygons2model` triangulates with the existing CGAL-compatible CDT port
-  (`project/export_stl/repair/cdt.rs`, exposed crate-internally) rather than the GLU boundary
-  triangulator, because `Triangulation::triangulate` (`Triangulation.cpp:103-185`) is constrained
-  Delaunay; boundary quads, front/back order, offset `-0.015` / `0.015 - depth` plus
-  `from_surface` and scale match `EmbossJob.cpp:958-980`. Heal/union follows `Emboss.cpp`
-  (`heal_polygons` clean/duplicate 3x3 union, `heal_expolygons` duplicate 3x3 subtraction,
-  `union_with_delta` 50/10 for the baked shape).
+- `polygons2model` triangulates with the shared CGAL-compatible CDT port in `geometry/cdt.rs`
+  (`geometry/cdt/{constraint,insert,legalize,predicates,exact}.rs`, also used by `MeshRepair`)
+  rather than the GLU boundary triangulator, because `Triangulation::triangulate`
+  (`Triangulation.cpp:103-185`) is constrained Delaunay; boundary quads, front/back order, offset
+  `-0.015` / `0.015 - depth` plus `from_surface` and scale match `EmbossJob.cpp:958-980`.
+  Heal/union follows `Emboss.cpp` (`heal_polygons` clean/duplicate 3x3 union, `heal_expolygons`
+  duplicate 3x3 subtraction, `union_with_delta` 50/10 for the baked shape), and geometry errors
+  propagate as `EmbossError`.
+- `EmbossFont` owns the font bytes and metrics loaded once and the glyph cache
+  (`FontFileWithCache`); `text_shape` / `text_to_mesh` take `&mut EmbossFont`. The cache clears
+  when height, char/line gap, boldness, skew or collection changes, and the selected face is
+  parsed once per shape call instead of once per glyph.
 - Probe coverage: Latin, Chinese, missing glyph, all nine alignments, positive/negative char and
   line gaps, boldness and skew, heal overlap, height 0.1 and 500, TTC collection 0/1 (built from
   two bundled TTFs without adding a fixture), OTF CFF, compound glyphs with `from_surface`.
