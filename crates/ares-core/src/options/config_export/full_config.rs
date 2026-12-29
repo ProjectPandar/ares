@@ -17,7 +17,10 @@ fn enum_vector_is_nil(key: &str, token: &str) -> bool {
     })
 }
 
-fn is_banned_key(key: &str) -> bool {
+fn is_banned_key(key: &str, is_bbl: bool) -> bool {
+    if !is_bbl && key == "bed_temperature_formula" {
+        return true;
+    }
     matches!(
         key,
         "filament_extruder_compatibility"
@@ -59,10 +62,11 @@ pub(super) fn write_entries(
     settings: &ProjectSettings,
     plate_index: usize,
     entries: &[ConfigEntry],
-    (raw_settings, composer, applied_filament_map): (
+    (raw_settings, composer, applied_filament_map, is_bbl): (
         &ProjectSettingsRaw,
         crate::project::ConfigComposer,
         Option<&crate::OrcaInts>,
+        bool,
     ),
     output: &mut Vec<u8>,
 ) -> Result<(), SliceError> {
@@ -82,11 +86,10 @@ pub(super) fn write_entries(
     fn emit<'a>(
         lines: &mut Vec<(String, String)>,
         emitted_keys: &mut HashSet<&'a str>,
-        key: &'a str,
-        token: String,
-        is_nil: bool,
+        (key, token, is_nil): (&'a str, String, bool),
+        is_bbl: bool,
     ) {
-        if is_banned_key(key) || is_nil {
+        if is_banned_key(key, is_bbl) || is_nil {
             return;
         }
         emitted_keys.insert(key);
@@ -107,9 +110,8 @@ pub(super) fn write_entries(
             emit(
                 &mut lines,
                 &mut emitted_keys,
-                &entry.key,
-                format!("{:.3}", value.0),
-                false,
+                (&entry.key, format!("{:.3}", value.0), false),
+                is_bbl,
             );
             // GCode.cpp:8342-8347 also writes the ordinary serialization.
         }
@@ -126,9 +128,8 @@ pub(super) fn write_entries(
             emit(
                 &mut lines,
                 &mut emitted_keys,
-                &entry.key,
-                colour.token,
-                false,
+                (&entry.key, colour.token, false),
+                is_bbl,
             );
             continue;
         }
@@ -136,9 +137,8 @@ pub(super) fn write_entries(
         emit(
             &mut lines,
             &mut emitted_keys,
-            &entry.key,
-            entry.token.clone(),
-            is_nil,
+            (&entry.key, entry.token.clone(), is_nil),
+            is_bbl,
         );
     }
     for (key_ref, value) in raw_settings.entries() {
@@ -207,9 +207,8 @@ pub(super) fn write_entries(
         emit(
             &mut lines,
             &mut emitted_keys,
-            key,
-            rendered.to_owned(),
-            raw_is_nil,
+            (key, rendered.to_owned(), raw_is_nil),
+            is_bbl,
         );
     }
     // FullPrintConfig/default preset construction owns absent defaults, not a
@@ -226,9 +225,12 @@ pub(super) fn write_entries(
         emit(
             &mut lines,
             &mut emitted_keys,
-            definition.key,
-            definition.default_wire_value.to_owned(),
-            false,
+            (
+                definition.key,
+                definition.default_wire_value.to_owned(),
+                false,
+            ),
+            is_bbl,
         );
     }
     applied_filament_maps(settings, raw_settings, applied_filament_map, &mut lines);
@@ -244,9 +246,8 @@ pub(super) fn write_entries(
                 emit(
                     &mut lines,
                     &mut emitted_keys,
-                    key,
-                    definition.default_wire_value.to_owned(),
-                    false,
+                    (key, definition.default_wire_value.to_owned(), false),
+                    is_bbl,
                 );
             }
         }
@@ -260,9 +261,8 @@ pub(super) fn write_entries(
             emit(
                 &mut lines,
                 &mut emitted_keys,
-                key,
-                ";".repeat(filament_count + 1),
-                false,
+                (key, ";".repeat(filament_count + 1), false),
+                is_bbl,
             );
         }
     }

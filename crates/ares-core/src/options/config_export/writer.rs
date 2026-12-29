@@ -49,6 +49,7 @@ pub(crate) fn write_config_block(
             &normalized_raw,
             raw_settings.1,
             views.applied_filament_map.as_ref(),
+            is_bbl,
         ),
         &mut scratch,
     )?;
