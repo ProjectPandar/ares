@@ -237,7 +237,7 @@ pub(in crate::project::domain) fn compose(
     }
     preparation.bind_filament_count(logical_filaments);
     let source_settings = settings.clone();
-    crate::options::flush_matrix::prepare(&mut settings, &raw, &preparation, overrides)?;
+    crate::options::flush_matrix::prepare(&mut settings, &mut raw, &preparation, overrides)?;
     crate::project::write_flush(&mut raw, &settings, &source_settings);
     if profile.full_fff_config.is_some() {
         crate::profiles::FullFffGroups::store(&mut raw);

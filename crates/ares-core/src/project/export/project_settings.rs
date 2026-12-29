@@ -189,7 +189,7 @@ pub(super) fn saved_settings(
 /// Shared `OrcaSlicer.cpp:4226` normalization for every exported settings
 /// serializer (3MF project settings and standalone `--export-settings`).
 pub(crate) fn normalize_export_settings(raw: &mut ProjectSettingsRaw) {
-    vectors::resize_cli_export_vectors(raw);
+    vectors::resize_export_nozzle_volume_types(raw);
     crate::options::project_fdm_normalization::normalize_fdm(raw);
     raw.normalize_filament_values_to_variants();
 }
