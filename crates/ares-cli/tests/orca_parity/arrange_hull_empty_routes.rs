@@ -79,6 +79,43 @@ fn arrange_hull_two_copy_by_object_uses_3d_hull() {
     }
 }
 
+#[test]
+fn sequential_clearance_uses_rebuilt_centred_hull_frame() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let input =
+        fs::read(repo_root().join("tests/parity/sequential-clearance-skewed/witness.3mf")).unwrap();
+    let (native, ares, root) = run_pair(
+        &runner,
+        "sequential-clearance-skewed",
+        &["--slice", "0"],
+        &input,
+    );
+    assert_eq!(
+        native.status.code(),
+        Some(0),
+        "native stderr: {}",
+        String::from_utf8_lossy(&native.stderr)
+    );
+    assert_eq!(
+        ares.status.code(),
+        native.status.code(),
+        "Ares stderr: {}",
+        String::from_utf8_lossy(&ares.stderr)
+    );
+    assert_eq!(ares.stdout, native.stdout);
+    assert_eq!(ares.stderr, native.stderr);
+    assert_eq!(
+        result_comparison_bytes(&fs::read(ares_dir(&root).join("out/result.json")).unwrap()),
+        result_comparison_bytes(&fs::read(native_dir(&root).join("out/result.json")).unwrap())
+    );
+    assert_eq!(
+        cli_inventory(&ares_dir(&root)),
+        cli_inventory(&native_dir(&root))
+    );
+}
+
 fn compare_case(runner: &OrcaRunner, file: &str, label: &str, route: &[&str], input: &[u8]) {
     let (native, ares, root) = run_pair(runner, label, route, input);
     assert_eq!(ares.status.code(), native.status.code(), "{file} {label}");
