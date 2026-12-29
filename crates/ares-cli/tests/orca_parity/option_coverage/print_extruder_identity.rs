@@ -122,7 +122,14 @@ async fn compare_identity(runner: &OrcaRunner, case: &Case) -> PathBuf {
         json!(["Direct Drive"])
     };
     assert_eq!(settings["extruder_type"], types);
-    assert_eq!(settings["nozzle_volume_type"], json!(["Standard"]));
+    // PrintApply.cpp:1169 / PrintConfig.cpp:9004-9055 materialize one
+    // nozzle_volume_type per physical slot of the H2D.
+    let volume_types = if printer == "Bambu Lab H2D 0.4 nozzle" {
+        json!(["Standard", "Standard"])
+    } else {
+        json!(["Standard"])
+    };
+    assert_eq!(settings["nozzle_volume_type"], volume_types);
     let input = directory.join("input.3mf");
     fs::write(&input, &project).unwrap();
     let native_dir = directory.join("native");
