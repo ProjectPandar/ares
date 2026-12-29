@@ -1,3 +1,4 @@
+#![cfg(target_os = "linux")]
 //! Fix Model wasm route against original 2.5.5 `--repair` on damaged meshes.
 
 use std::{ffi::OsString, fs, path::Path, process::Command};

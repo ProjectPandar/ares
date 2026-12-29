@@ -1,3 +1,4 @@
+#![cfg(target_os = "linux")]
 //! Damaged cube fixtures for the Fix Model parity matrix.
 
 use std::{
