@@ -349,7 +349,7 @@ export async function saveFilamentPreset(
   options: { overwrite?: boolean; detach?: boolean; save_to_project?: boolean; active_printer?: string },
 ) {
   const { presetSelection, filamentDraft, vendors } = useApp.getState();
-  const current = () => {
+  const selectionCurrent = () => {
     const state = useApp.getState();
     return (
       presetSelection?.filaments[slot] === source &&
@@ -358,6 +358,13 @@ export async function saveFilamentPreset(
       state.filamentDraft === filamentDraft
     );
   };
+  const projectMode = presetSelection === null;
+  const current = projectMode
+    ? () => {
+        const state = useApp.getState();
+        return state.filamentDraft === filamentDraft && state.vendors === vendors;
+      }
+    : selectionCurrent;
   await publishPreset(
     "filament",
     source,
@@ -366,9 +373,26 @@ export async function saveFilamentPreset(
     () => {
       if (!current()) throw new Error("The filament selection or edits changed. Try again.");
       const state = useApp.getState();
-      const filaments = replaceFilamentSlotName(state.presetSelection!.filaments, source, name);
+      if (!state.presetSelection) {
+        const scene = state.scene;
+        const names =
+          scene?.filamentSlots?.slots.map((entry) => entry.preset) ??
+          (Array.isArray(scene?.settings?.project?.filament_settings_id)
+            ? (scene.settings.project.filament_settings_id as unknown[]).map(String)
+            : []);
+        const replaced = replaceFilamentSlotName(names, source, name);
+        if (replaced.length === names.length && replaced[slot] === source) replaced[slot] = name;
+        useApp.setState(({ slice }) => ({
+          overrides: { ...state.overrides, filament_settings_id: replaced },
+          filamentDraft: {},
+          filamentDraftName: "",
+          ...invalidatedSlices(slice),
+        }));
+        return;
+      }
+      const filaments = replaceFilamentSlotName(state.presetSelection.filaments, source, name);
       if (filaments[slot] === source) filaments[slot] = name;
-      const next = { ...state.presetSelection!, filaments };
+      const next = { ...state.presetSelection, filaments };
       useApp.setState({ presetSelection: next, filamentDraft: {}, filamentDraftName: "" });
       saveSelection(next);
     },
@@ -380,7 +404,32 @@ export async function saveFilamentPreset(
 /** Delete a saved user Filament preset and replace its slot with a compatible filament. */
 export async function deleteFilamentPreset(name: string) {
   const selection = useApp.getState().presetSelection;
-  if (!selection) return;
+  if (!selection) {
+    const state = useApp.getState();
+    const scene = state.scene;
+    const names =
+      scene?.filamentSlots?.slots.map((entry) => entry.preset) ??
+      (Array.isArray(scene?.settings?.project?.filament_settings_id)
+        ? (scene.settings.project.filament_settings_id as unknown[]).map(String)
+        : []);
+    const remaining = clearFilamentSlotName(names, name);
+    const catalog = await presetCatalog();
+    const chosen = await catalog.selectCompatibleFilaments(
+      String(scene?.settings?.printer?.printer_settings_id ?? ""),
+      String(scene?.settings?.process?.print_settings_id ?? ""),
+      remaining.length ? remaining : [""],
+      [...state.installedFilaments],
+    );
+    const filled = remaining.map((entry, index) => (entry === "" ? (chosen[index] ?? "") : entry));
+    await deleteSavedPreset("filament", name);
+    useApp.setState(({ slice }) => ({
+      overrides: { ...state.overrides, filament_settings_id: filled },
+      filamentDraft: {},
+      filamentDraftName: "",
+      ...invalidatedSlices(slice),
+    }));
+    return;
+  }
   await deleteSavedPreset("filament", name);
   const state = useApp.getState();
   const current = state.presetSelection;

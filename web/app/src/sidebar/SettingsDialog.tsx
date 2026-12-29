@@ -121,16 +121,21 @@ export function SettingsDialog({
   const title = printer ? "Printer settings" : "Filament settings";
   const presetKey = printer ? "printer_settings_id" : "filament_settings_id";
   const preset = selection ? (printer ? selection.printer : selection.filaments) : values?.[presetKey];
+  const fallbackName = Array.isArray(values?.filament_settings_id)
+    ? String(values.filament_settings_id[slot] ?? "")
+    : String(values?.filament_settings_id ?? "");
   const name =
     project && !printer && !selection
-      ? slots?.slots[tab.slot]?.preset
+      ? (slots?.slots[tab.slot]?.preset ?? fallbackName)
       : Array.isArray(preset)
         ? preset[printer ? 0 : tab.slot]
         : preset;
   const editable = !printer && !!values && (selection !== null || project !== null);
-  const canSave = editable && selection !== null && typeof name === "string";
+  const canSave = editable && typeof name === "string" && name.length > 0;
   const modified = Object.keys(filamentDraft).length;
-  const user = typeof name === "string" && importedNames(imports, "filament").has(name);
+  const user =
+    typeof name === "string" &&
+    (importedNames(imports, "filament").has(name) || (project !== null && selection === null));
   return (
     <dialog ref={dialog} className="dialog settings sheet" aria-labelledby="settings-title" onClose={onClose}>
       <header className="dialog-header">
