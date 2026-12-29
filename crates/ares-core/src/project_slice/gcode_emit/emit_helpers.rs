@@ -214,7 +214,7 @@ pub(super) fn parse_f64_fast(bytes: &[u8], allow_leading_plus: bool) -> Option<f
         return if len == 0 {
             None
         } else {
-            parse_f64_slow(bytes)
+            parse_f64_slow(bytes, allow_leading_plus)
         };
     }
     let mut mantissa: u64 = 0;
@@ -230,7 +230,7 @@ pub(super) fn parse_f64_fast(bytes: &[u8], allow_leading_plus: bool) -> Option<f
         } else if b == b'.' && !seen_dot {
             seen_dot = true;
         } else {
-            return parse_f64_slow(bytes);
+            return parse_f64_slow(bytes, allow_leading_plus);
         }
     }
     if digits == 0 {
@@ -244,27 +244,19 @@ pub(super) fn parse_f64_fast(bytes: &[u8], allow_leading_plus: bool) -> Option<f
         };
         return Some(if negative { -val } else { val });
     }
-    parse_f64_slow(bytes)
+    parse_f64_slow(bytes, allow_leading_plus)
 }
 
 #[cold]
 #[inline(never)]
-fn parse_f64_slow(bytes: &[u8]) -> Option<f64> {
-    let text = std::str::from_utf8(bytes).ok()?;
-    if let Ok(value) = text.parse::<f64>() {
-        return Some(value);
-    }
-    // `GCodeReader.cpp:94` (`fast_float::from_chars`) and `CoolingBuffer.cpp:408`
-    // (`atof_decimal_point`): accept IEEE `nan(char-seq)` payloads.
-    let unsigned = text.strip_prefix(['+', '-']).unwrap_or(text);
-    let (name, payload) = unsigned.split_once('(')?;
-    (name.eq_ignore_ascii_case("nan")
-        && payload.strip_suffix(')').is_some_and(|inner| {
-            inner
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
-        }))
-    .then_some(f64::NAN)
+fn parse_f64_slow(bytes: &[u8], allow_leading_plus: bool) -> Option<f64> {
+    let bytes = if allow_leading_plus && bytes.first() == Some(&b'+') {
+        &bytes[1..]
+    } else {
+        bytes
+    };
+    let (value, parsed) = crate::project::parse_decimal_prefix_bytes(bytes);
+    (parsed == bytes.len() && !bytes.is_empty()).then_some(value)
 }
 
 /// Safe 64-bit SWAR single-byte search (`memchr` equivalent without external deps).
