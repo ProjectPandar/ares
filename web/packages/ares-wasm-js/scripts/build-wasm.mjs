@@ -4,9 +4,8 @@ import { fileURLToPath } from "node:url";
 
 const repositoryRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 const outDir = fileURLToPath(new URL("../src/wasm/", import.meta.url));
-// Cloudflare Pages refuses files above 25 MiB: one codegen unit per crate makes the engine 9 % smaller.
+// Cloudflare Pages refuses files above 25 MiB; the wasm-release profile keeps the engine small.
 const wasmEnv = {
-  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1",
   ...process.env,
   RUSTFLAGS: [process.env.RUSTFLAGS, "-C target-feature=+simd128"].filter(Boolean).join(" "),
 };
