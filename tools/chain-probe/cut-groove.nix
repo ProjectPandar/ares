@@ -40,7 +40,10 @@ pkgs.orca-slicer.overrideAttrs (old: {
   prePatch = ''
     substituteInPlace src/libslic3r/Feature/FuzzySkin/FuzzySkin.cpp --replace-fail 'libnoise/' 'noise/'
   '';
-  postPatch = ''cp ${./cut-groove.cpp} cut-groove.cpp'';
+  postPatch = ''
+    cp ${./cut-groove.cpp} cut-groove.cpp
+    ${python}/bin/python3 ${./cut-keep-cut.py} src/slic3r/GUI/Gizmos/GLGizmoCut.cpp cut-keep-extracted.inc
+  '';
   buildInputs = (builtins.filter
     (p: !(builtins.elem (pkgs.lib.getName p) [ "cgal" "opencascade-occt" "expat" ]))
     old.buildInputs) ++ [ pkgs.cgal pkgs.opencascade-occt expat pkgs.assimp pkgs.libdatachannel slvs python ];

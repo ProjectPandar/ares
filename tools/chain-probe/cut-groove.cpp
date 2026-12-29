@@ -8,6 +8,8 @@
 #include "libslic3r/Preset.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/Utils.hpp"
+#include "libslic3r/ObjectID.hpp"
+#include "libslic3r/TriangleSelector.hpp"
 #include <boost/uuid/detail/sha1.hpp>
 #include <nlohmann/json.hpp>
 #include <algorithm>
@@ -18,6 +20,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <memory>
 #include <iterator>
 #include <sstream>
 #include <stdexcept>
@@ -26,7 +29,12 @@
 #include <vector>
 
 using namespace Slic3r;
+using namespace Slic3r::GUI;
 using Json = nlohmann::json;
+
+namespace Slic3r { namespace GUI {
+#include "cut-keep-extracted.inc"
+} }
 
 static std::string digest_hex(boost::uuids::detail::sha1 &hash)
 {
@@ -86,6 +94,17 @@ static Json matrix_json(const Transform3d &transform)
     return rows;
 }
 
+static Json paint_json(const FacetsAnnotation &annotation, size_t triangle_count)
+{
+    Json map = Json::object();
+    for (size_t triangle = 0; triangle < triangle_count; ++triangle) {
+        std::string codes = annotation.get_triangle_as_string(static_cast<int>(triangle));
+        if (!codes.empty())
+            map[std::to_string(triangle)] = codes;
+    }
+    return map;
+}
+
 static Json object_json(const ModelObject &object)
 {
     Json volumes = Json::array();
@@ -105,6 +124,10 @@ static Json object_json(const ModelObject &object)
             {"vertices", mesh.vertices.size()},
             {"triangles", mesh.indices.size()},
             {"mesh_sha1_f32le_indices_u32le", mesh_sha1(mesh)},
+            {"paint_supports", paint_json(volume->supported_facets, mesh.indices.size())},
+            {"paint_seam", paint_json(volume->seam_facets, mesh.indices.size())},
+            {"paint_color", paint_json(volume->mmu_segmentation_facets, mesh.indices.size())},
+            {"paint_fuzzy_skin", paint_json(volume->fuzzy_skin_facets, mesh.indices.size())},
             {"transform", matrix_json(volume->get_matrix())},
             {"bed_bounds", {{bounds.min.x(), bounds.max.x()}, {bounds.min.y(), bounds.max.y()},
                             {bounds.min.z(), bounds.max.z()}}},
@@ -183,7 +206,9 @@ int main(int argc, char **argv)
     };
     try {
         const auto request = Json::parse(read_bytes(argv[1]));
+        const std::string operation = request.value("operation", "groove");
         const double bed_z = request.at("bed_z").get<double>();
+        result["operation"] = operation;
         result["mode"] = request.at("name").get<std::string>();
         result["bed_z"] = bed_z;
         result["input_sha1"] = sha1_bytes(read_bytes(argv[2]));
@@ -209,7 +234,7 @@ int main(int argc, char **argv)
         if (config.empty() || model.objects.size() != 1)
             throw std::runtime_error("fixture must contain embedded settings and exactly one object");
         ModelObject *source = model.objects.front();
-        if (source->instances.size() != 1 || source->volumes.size() != 1 || !source->volumes.front()->is_model_part())
+        if (operation == "groove" && (source->instances.size() != 1 || source->volumes.size() != 1 || !source->volumes.front()->is_model_part()))
             throw std::runtime_error("fixture must contain exactly one solid volume and one instance");
 
         const Vec3d offset = source->instances.front()->get_offset();
@@ -231,49 +256,88 @@ int main(int argc, char **argv)
         result["rotation_degrees"] = {degrees.x(), degrees.y(), degrees.z()};
         result["cut_frame"] = matrix_json(frame);
         using Attribute = ModelObjectCutAttribute;
-        const ModelObjectCutAttributes attributes = Attribute::KeepUpper |
-                                                     Attribute::KeepLower |
-                                                     Attribute::PlaceOnCutUpper;
-        const auto &input = request.at("groove");
-        Cut::Groove groove;
-        const float inverse_zoom = request.at("inverse_zoom").get<float>();
-        const float default_depth = std::max(1.f, 0.5f * float(32. * inverse_zoom));
-        const float radius = float(source->bounding_box_exact().radius());
-        groove.depth = input.value("depth", default_depth);
-        groove.width = input.value("width", 4.f * default_depth);
-        groove.flaps_angle = input.contains("flaps_angle_degrees") ?
-            float(input.at("flaps_angle_degrees").get<double>() * PI / 180.) : float(PI) / 3.f;
-        groove.angle = float(input.value("angle_degrees", 0.) * PI / 180.);
-        groove.depth_tolerance = input.value("depth_tolerance", 0.1f);
-        groove.width_tolerance = input.value("width_tolerance", 0.1f);
-        const int groove_count = input.value("count", 1);
-        const float groove_gap = input.value("gap", 10.f);
-        if (groove_count < 1 || groove_count > 100)
-            throw std::runtime_error("Count outside GUI range");
-        result["groove"] = {{"depth", groove.depth}, {"width", groove.width},
-                             {"flaps_angle_degrees", groove.flaps_angle * 180.f / float(PI)},
-                             {"angle_degrees", groove.angle * 180.f / float(PI)},
-                             {"depth_tolerance", groove.depth_tolerance}, {"width_tolerance", groove.width_tolerance},
-                             {"count", groove_count}, {"gap", groove_gap},
-                             {"inverse_zoom", inverse_zoom}, {"bbox_radius", radius},
-                             {"calculated_width", Cut::calculate_groove_width(groove, radius)}};
-        const bool flaps_fit = -2.f * groove.depth / tan(groove.flaps_angle) <= groove.width;
-        const Json hits = groove_line_hits(*source, Geometry::translation_transform(center) * rotation, groove, radius, groove_count, groove_gap);
-        const bool admitted = flaps_fit && std::all_of(hits.begin(), hits.end(), [](const Json &hit) { return hit.get<bool>(); });
-        result["admission"] = {{"flaps_fit", flaps_fit}, {"line_hits", hits}, {"allowed", admitted}};
-        if (!admitted) {
-            result["ok"] = true;
-            std::ofstream(argv[6]) << result.dump(2) << '\n';
-            return 0;
+        auto only_if = [](bool condition, Attribute attribute) {
+            return condition ? ModelObjectCutAttributes(attribute) : ModelObjectCutAttributes();
+        };
+        CutObjectBase cut_id = source->cut_id;
+        ModelObjectPtrs cut_objects;
+        std::unique_ptr<Cut> cut;
+        if (operation == "plane") {
+            const bool has_connectors = request.value("has_connectors", false);
+            const int dowels_count = request.value("dowels_count", 0);
+            const bool keep_upper = has_connectors ? true : request.value("keep_upper", true);
+            const bool keep_lower = has_connectors ? true : request.value("keep_lower", true);
+            const bool keep_as_parts = has_connectors ? false : request.value("keep_as_parts", false);
+            const bool keep_paint = request.value("keep_paint", false);
+            const bool invalidate = !has_connectors && source->cut_id.id().invalid();
+            const ModelObjectCutAttributes attributes =
+                only_if(keep_upper, Attribute::KeepUpper) |
+                only_if(keep_lower, Attribute::KeepLower) |
+                only_if(keep_as_parts, Attribute::KeepAsParts) |
+                only_if(request.value("place_on_cut_upper", true), Attribute::PlaceOnCutUpper) |
+                only_if(request.value("place_on_cut_lower", false), Attribute::PlaceOnCutLower) |
+                only_if(request.value("flip_upper", false), Attribute::FlipUpper) |
+                only_if(request.value("flip_lower", false), Attribute::FlipLower) |
+                only_if(dowels_count > 0, Attribute::CreateDowels) |
+                only_if(invalidate, Attribute::InvalidateCutInfo) |
+                only_if(keep_paint, Attribute::KeepPaint);
+            const int connectors_delta = request.value("connectors_cnt_delta", 0);
+            if (connectors_delta > 0)
+                source->cut_id.increase_connectors_cnt(static_cast<size_t>(connectors_delta));
+            update_object_cut_id(source->cut_id, attributes, dowels_count);
+            cut_id = source->cut_id;
+            cut = std::make_unique<Cut>(source, 0, frame, attributes);
+            cut_objects = cut->perform_with_plane();
+            result["entry"] = "Cut::perform_with_plane";
+            result["cut_z"] = 0.;
+            result["keep_paint"] = keep_paint;
+        } else {
+            const bool keep_paint = request.value("keep_paint", false);
+            const ModelObjectCutAttributes attributes = Attribute::KeepUpper |
+                                                         Attribute::KeepLower |
+                                                         Attribute::PlaceOnCutUpper |
+                                                         only_if(keep_paint, Attribute::KeepPaint);
+            const auto &input = request.at("groove");
+            Cut::Groove groove;
+            const float inverse_zoom = request.at("inverse_zoom").get<float>();
+            const float default_depth = std::max(1.f, 0.5f * float(32. * inverse_zoom));
+            const float radius = float(source->bounding_box_exact().radius());
+            groove.depth = input.value("depth", default_depth);
+            groove.width = input.value("width", 4.f * default_depth);
+            groove.flaps_angle = input.contains("flaps_angle_degrees") ?
+                float(input.at("flaps_angle_degrees").get<double>() * PI / 180.) : float(PI) / 3.f;
+            groove.angle = float(input.value("angle_degrees", 0.) * PI / 180.);
+            groove.depth_tolerance = input.value("depth_tolerance", 0.1f);
+            groove.width_tolerance = input.value("width_tolerance", 0.1f);
+            const int groove_count = input.value("count", 1);
+            const float groove_gap = input.value("gap", 10.f);
+            if (groove_count < 1 || groove_count > 100)
+                throw std::runtime_error("Count outside GUI range");
+            result["groove"] = {{"depth", groove.depth}, {"width", groove.width},
+                                 {"flaps_angle_degrees", groove.flaps_angle * 180.f / float(PI)},
+                                 {"angle_degrees", groove.angle * 180.f / float(PI)},
+                                 {"depth_tolerance", groove.depth_tolerance}, {"width_tolerance", groove.width_tolerance},
+                                 {"count", groove_count}, {"gap", groove_gap},
+                                 {"inverse_zoom", inverse_zoom}, {"bbox_radius", radius},
+                                 {"calculated_width", Cut::calculate_groove_width(groove, radius)}};
+            const bool flaps_fit = -2.f * groove.depth / tan(groove.flaps_angle) <= groove.width;
+            const Json hits = groove_line_hits(*source, Geometry::translation_transform(center) * rotation, groove, radius, groove_count, groove_gap);
+            const bool admitted = flaps_fit && std::all_of(hits.begin(), hits.end(), [](const Json &hit) { return hit.get<bool>(); });
+            result["admission"] = {{"flaps_fit", flaps_fit}, {"line_hits", hits}, {"allowed", admitted}};
+            if (!admitted) {
+                result["ok"] = true;
+                std::ofstream(argv[6]) << result.dump(2) << '\n';
+                return 0;
+            }
+            result["attributes"] = {"KeepUpper", "KeepLower", "PlaceOnCutUpper"};
+            update_object_cut_id(source->cut_id, attributes, 0);
+            cut_id = source->cut_id;
+            cut = std::make_unique<Cut>(source, 0, frame, attributes);
+            cut_objects = cut->perform_with_groove(groove, rotation, groove_count, groove_gap, radius);
+            result["entry"] = "Cut::perform_with_groove";
+            result["cut_z"] = 0.;
+            result["keep_paint"] = keep_paint;
         }
-        result["attributes"] = {"KeepUpper", "KeepLower", "PlaceOnCutUpper"};
-        if (source->cut_id.id().invalid())
-            source->cut_id.init();
-        source->cut_id.increase_check_sum(1);
-        Cut cut(source, 0, frame, attributes);
-        const ModelObjectPtrs &cut_objects = cut.perform_with_groove(groove, rotation, groove_count, groove_gap, radius);
-        result["entry"] = "Cut::perform_with_groove";
-        result["cut_z"] = 0.;
 
         result["before_drop"] = Json::array();
         for (const ModelObject *object : cut_objects)
@@ -282,6 +346,7 @@ int main(int argc, char **argv)
         // Plater::apply_cut_object_to_model loads with auto_drop=true and allow_negative_z=false.
         for (const ModelObject *object : cut_objects)
             model.add_object(*object)->ensure_on_bed(false);
+        synchronize_model_after_cut(model, cut_id);
 
         result["file_version"] = version.to_string();
         result["source_origin"] = static_cast<int>(origin);
