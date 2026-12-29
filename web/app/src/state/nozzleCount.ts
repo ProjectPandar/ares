@@ -49,6 +49,7 @@ export async function setNozzleCounts(dialog: NozzleCountDialog) {
 export async function switchNozzleVolume(extruder: number) {
   const { plater } = useApp.getState();
   if (!plater) return;
-  const state = await plater.switchNozzleVolume(extruder, extruderState().volumeTypes);
+  // Tab.cpp:2607 gates this on auto_calculate_flush == "all"; the Preferences dialog will supply it.
+  const state = await plater.switchNozzleVolume(extruder, extruderState().volumeTypes, true);
   if (useApp.getState().plater === plater) useApp.setState({ nozzleCount: state });
 }
