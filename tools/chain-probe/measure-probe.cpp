@@ -1,4 +1,5 @@
 #include "libslic3r/Measure.hpp"
+#include "assembly-probe.hpp"
 #include "libslic3r/TriangleMesh.hpp"
 #include "libslic3r/Point.hpp"
 #include <Eigen/Geometry>
@@ -328,6 +329,110 @@ static Json run_fixture(const Json &spec)
         tjson[tname] = Json{{"features", wfeatures}, {"pairs", pairs}};
     }
     out["transforms"] = tjson;
+    Json actions_out = Json::array();
+    if (spec.contains("actions")) {
+        for (const auto &act : spec.at("actions")) {
+            GUI::GLVolume va, vb;
+            bool same = act.value("same_object", false);
+            std::string ia = act.value("inst_a", "identity"), ib = act.value("inst_b", "identity");
+            std::string oa = act.value("vol_a", "identity"), ob = act.value("vol_b", "identity");
+            va.obj = 0; va.inst_i = 0; va.vol_i = 0;
+            vb.obj = same ? 0 : 1; vb.inst_i = 0; vb.vol_i = 1;
+            va.composite_id.object_id = va.obj; vb.composite_id.object_id = vb.obj;
+            va.inst = Geometry::Transformation(transforms.at(ia));
+            vb.inst = Geometry::Transformation(transforms.at(ib));
+            va.vol = Geometry::Transformation(transforms.at(oa));
+            vb.vol = Geometry::Transformation(transforms.at(ob));
+            va.model_inst = va.inst; va.model_vol = va.vol;
+            vb.model_inst = vb.inst; vb.model_vol = vb.vol;
+            va.mesh = &its; vb.mesh = &its;
+            std::vector<GUI::GLVolume *> vols{&va, &vb};
+            GUI::Parent parent;
+            parent.selection.volumes = &vols;
+            GUI::plater().parent = &parent;
+            GUI::plater().canvas.volumes = &vols;
+            GUI::plater().canvas.parent = &parent;
+            GUI::plater().snapshots.clear();
+            GUI::GLGizmoMeasure gizmo;
+            gizmo.m_parent = parent;
+            int pa = act.value("plane_a", 0), pb = act.value("plane_b", 0);
+            auto make_feature = [&](GUI::GLVolume *v, int p) {
+                Measure::SurfaceFeature local = local_features.at(p).back();
+                Transform3d world = v->world_matrix();
+                Transform3d base = Transform3d::Identity();
+                base.linear() = world.linear();
+                Measure::SurfaceFeature origin = local;
+                origin.translate(base);
+                Measure::SurfaceFeature f = local;
+                f.translate(world);
+                f.volume = v;
+                f.origin_surface_feature = std::make_shared<Measure::SurfaceFeature>(origin);
+                f.world_tran = world;
+                gizmo.m_mesh_measure_transform[v] = base;
+                return f;
+            };
+            auto fa = make_feature(&va, pa);
+            auto fb = make_feature(&vb, pb);
+            gizmo.m_selected_features.first.feature = fa;
+            gizmo.m_selected_features.first.source = fa;
+            gizmo.m_selected_features.second.feature = fb;
+            gizmo.m_selected_features.second.source = fb;
+            gizmo.m_hit_different_volumes = vols;
+            gizmo.m_hit_order_volumes = vols;
+            gizmo.m_assembly_action = Measure::get_assembly_action(fa, fb);
+            std::string action = act.value("action", "parallel");
+            if (action == "parallel") gizmo.set_to_parallel(same, true, false);
+            else if (action == "center_coincidence") gizmo.set_to_center_coincidence(same);
+            else if (action == "reverse_rotation") gizmo.set_to_reverse_rotation(same, 1);
+            else if (action == "around_center") gizmo.set_to_around_center_of_faces(same, static_cast<float>(act.value("value", 0.0)));
+            else if (action == "parallel_distance") gizmo.set_parallel_distance(same, static_cast<float>(act.value("value", 0.0)));
+            else if (action == "set_xyz") {
+                // GLGizmoMeasure::show_distance_xyz_ui source expression (:2250-2263, :1999-2009).
+                const Measure::MeasurementResult &m = Measure::get_measurement(fa, fb, true);
+                Vec3d distance = Vec3d::Zero();
+                if (m.distance_xyz.has_value() && m.distance_xyz->norm() > 1e-4)
+                    distance = *m.distance_xyz;
+                else if (m.distance_infinite.has_value())
+                    distance = m.distance_infinite->to - m.distance_infinite->from;
+                else if (m.distance_strict.has_value())
+                    distance = m.distance_strict->to - m.distance_strict->from;
+                if (act.value("use_inches", false)) distance = 0.0393700787 * distance;
+                int axis = act.value("axis", 0);
+                double shown = act.value("value", 0.0);
+                Vec3d displacement = Vec3d::Zero();
+                if (std::abs(shown - distance[axis]) > 1e-4) displacement[axis] = shown - distance[axis];
+                if (displacement.norm() > 0.0f) gizmo.set_distance(same, displacement);
+            }
+            auto matrix_json = [](const Transform3d &m) {
+                Json out = Json::array();
+                for (int r = 0; r < 4; ++r)
+                    for (int c = 0; c < 4; ++c)
+                        out.push_back(double_hex(m(r, c)));
+                return out;
+            };
+            Json warnings = Json::array();
+            if (act.value("single_mesh", false))
+                warnings.push_back("Warning: please select two different meshes.");
+            if (act.value("wrong_feature", false)) {
+                if (act.value("mode", "face") == "point")
+                    warnings.push_back("Warning: please select Point's or Circle's feature.");
+                else
+                    warnings.push_back("Warning: please select Plane's feature.");
+            }
+            if (!same && !act.value("single_mesh", false))
+                warnings.push_back("Warning: It is recommended to assemble objects first,\nbecause they are restricted to the bed\nand only parts can be lifted.");
+            actions_out.push_back(Json{
+                {"action", action},
+                {"a_inst", matrix_json(va.inst.get_matrix())},
+                {"a_vol", matrix_json(va.vol.get_matrix())},
+                {"b_inst", matrix_json(vb.inst.get_matrix())},
+                {"b_vol", matrix_json(vb.vol.get_matrix())},
+                {"warnings", warnings},
+                {"snapshots", GUI::plater().snapshots},
+            });
+        }
+    }
+    if (spec.contains("actions")) out["actions"] = actions_out;
     return out;
 }
 
