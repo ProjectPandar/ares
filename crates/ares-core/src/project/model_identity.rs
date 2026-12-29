@@ -27,7 +27,7 @@ impl ModelIdentity {
     pub(super) fn read(archive: &mut ProjectArchive<'_>) -> Result<Self, SliceError> {
         let root = PackagePath::root();
         let relationships: Relationships = deserialize_xml(
-            &archive.read(&PackagePath::entry(b"_rels/.rels"))?,
+            &archive.read_relationship(&PackagePath::entry(b"_rels/.rels"))?,
             XmlRole::Relationships,
         )?;
         let model_path = relationships.resolve_required(&root, MODEL_RELATIONSHIP_TYPE)?;

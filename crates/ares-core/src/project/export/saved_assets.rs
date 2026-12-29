@@ -89,7 +89,7 @@ pub(super) fn cover_targets(
     archive: &mut ProjectArchive<'_>,
 ) -> Result<[Option<String>; 2], SliceError> {
     // bbs_3mf.cpp:5163–5166,1969–1970: copy cover relationship targets into model metadata.
-    let root = archive.read(&PackagePath::entry(b"_rels/.rels"))?;
+    let root = archive.read_relationship(&PackagePath::entry(b"_rels/.rels"))?;
     let rels: Relationships = deserialize_xml(&root, XmlRole::Relationships)?;
     Ok([
         COVER_THUMBNAIL_MIDDLE_RELATIONSHIP_TYPE,

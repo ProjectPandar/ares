@@ -192,6 +192,32 @@ impl<'a> ProjectArchive<'a> {
         self.entries.iter().position(|entry| &entry.path == path)
     }
 
+    /// `_extract_from_archive` (`bbs_3mf.cpp:2533-2564`) locates relationship
+    /// parts by the raw ZIP name, so a backslash spelling is not found.
+    pub(crate) fn locate_relationship(&self, path: &PackagePath) -> Option<&PackagePath> {
+        self.entries
+            .iter()
+            .find(|entry| {
+                entry
+                    .raw_name
+                    .eq_ignore_ascii_case(path.as_str().as_bytes())
+            })
+            .map(|entry| &entry.path)
+    }
+
+    pub(crate) fn read_relationship(&mut self, path: &PackagePath) -> Result<Vec<u8>, SliceError> {
+        let index = self
+            .entries
+            .iter()
+            .position(|entry| {
+                entry
+                    .raw_name
+                    .eq_ignore_ascii_case(path.as_str().as_bytes())
+            })
+            .ok_or_else(|| invalid_entry(path, "is missing"))?;
+        self.read_index(index)
+    }
+
     pub(crate) fn entry_index(&self, path: &PackagePath) -> usize {
         self.member_index(path).expect("archive path exists")
     }

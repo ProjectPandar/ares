@@ -138,7 +138,7 @@ pub(in crate::project::export) fn from_saved_selection(
     }
     let root = PackagePath::root();
     let root_rels: Relationships = deserialize_xml(
-        &archive.read(&PackagePath::entry(b"_rels/.rels"))?,
+        &archive.read_relationship(&PackagePath::entry(b"_rels/.rels"))?,
         XmlRole::Relationships,
     )?;
     let model_path = root_rels.resolve_required(&root, MODEL_RELATIONSHIP_TYPE)?;

@@ -153,7 +153,7 @@ pub(crate) fn prepare_plain(
         .matching_entries("Metadata/model_settings.config")
         .is_empty();
     let relationships = archive
-        .read(&PackagePath::entry(b"_rels/.rels"))
+        .read_relationship(&PackagePath::entry(b"_rels/.rels"))
         .map_err(SliceError::model_read)?;
     let relationships: super::super::super::relationships::Relationships =
         crate::project::xml::deserialize_xml(

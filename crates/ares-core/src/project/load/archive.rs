@@ -95,7 +95,7 @@ fn read_archive(
     // runs `PrusaFileParser`.
     let detector = request.is_some()
         && archive
-            .locate(&PackagePath::entry(b"3D/_rels/3dmodel.model.rels"))
+            .locate_relationship(&PackagePath::entry(b"3D/_rels/3dmodel.model.rels"))
             .is_none();
     let identity = ArchiveIdentity::from_metadata(&graph.root().document.metadata, detector);
     if identity.origin == ThreeMfOrigin::Prusa && identity.format_version > 1 {
