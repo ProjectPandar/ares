@@ -176,10 +176,15 @@ fn arrange_cli_all_impl(
         && session.plates.plates.len() > 1
         && session.plates.plates.last().unwrap().instances.is_empty()
     {
-        session.plates.delete_plate(
-            session.plates.plates.len() - 1,
-            &mut Model(&mut session.project),
-        );
+        let index = session.plates.plates.len() - 1;
+        let old_len = session.plates.plates.len();
+        if !session
+            .plates
+            .delete_plate(index, &mut Model(&mut session.project))
+        {
+            break;
+        }
+        session.project.remove_plate_custom_gcodes(index, old_len);
     }
     let persist_tower = has_plate_records || !session.project.cli_used_filaments().is_empty();
     let mut edits = session.edits();
