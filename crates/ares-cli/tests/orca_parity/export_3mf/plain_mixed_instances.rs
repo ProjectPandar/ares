@@ -15,8 +15,11 @@ const PROJECTS: [&str; 2] = [
 fn invoke(bin: &Path, dir: &Path, first: &str, second: &str) -> std::process::Output {
     let path = dir.join("export.3mf");
     let _ = fs::remove_file(&path);
+    let tmp = dir.join("tmp");
+    fs::create_dir_all(&tmp).unwrap();
     Command::new(bin)
         .current_dir(dir)
+        .env("TMPDIR", &tmp)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
         .args(["--debug", "0", "--export-3mf", "export.3mf", first, second])
