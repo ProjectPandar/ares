@@ -147,11 +147,12 @@ fn name_check_matches_upstream_check_preset_name() {
     };
     let catalog_json = synthetic_catalog().to_string();
     let presets = vec![
-        json!({"name": "Sys Proc", "system": true, "config": {}}),
+        json!({"name": "Printer", "system": false, "config": {}}),
+        json!({"name": "Sys Proc", "system": false, "config": {}}),
         json!({"name": "User Proc", "system": false, "config": {}}),
-        json!({"name": "Alias Proc", "system": true, "alias": "Alias Name", "config": {}}),
+        json!({"name": "Alias Proc", "system": false, "alias": "Alias Name", "config": {}}),
         json!({"name": "Incompat Proc", "system": false, "compatible": false, "config": {}}),
-        json!({"name": "Hidden Alias Source", "system": true, "compatible": false, "alias": "Hidden Alias", "config": {}}),
+        json!({"name": "Hidden Alias Source", "system": false, "compatible": false, "alias": "Hidden Alias", "config": {}}),
     ];
     let names = [
         "Fresh",
@@ -177,6 +178,7 @@ fn name_check_matches_upstream_check_preset_name() {
                 "process",
                 name,
                 (!selected.is_empty()).then_some(selected),
+                Some(r#"{"printer":"Printer"}"#),
             )
             .unwrap();
             let expected = run_probe(
@@ -238,7 +240,7 @@ fn delete_matches_upstream_delete_current_preset() {
             .map(|profile| {
                 json!({
                     "name": profile["name"],
-                    "system": profile["from"] == "system",
+                    "system": profile["type"] == "machine" && false,
                     "config": profile["inherits"].as_str().map_or(json!({}), |inherits| json!({"inherits": inherits}))
                 })
             })

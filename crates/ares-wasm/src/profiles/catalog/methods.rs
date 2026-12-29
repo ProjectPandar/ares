@@ -4,6 +4,8 @@ use serde_json::value::RawValue;
 use super::PresetCatalog;
 
 mod extra;
+#[cfg(test)]
+mod tests;
 
 const EMPTY_CATALOG: &str = r#"{"vendors":[],"imports":[]}"#;
 const VENDORS_PREFIX_LEN: usize = r#"{"vendors":["#.len();

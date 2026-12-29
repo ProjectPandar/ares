@@ -162,7 +162,7 @@ fn deep_dirty_options_report_indexed_nullable_and_printer_count_entries() {
 fn name_check_matches_save_preset_dialog_statuses_and_messages() {
     let input = lifecycle_catalog().to_string();
     let check = |name: &str, selected: Option<&str>| {
-        ares_core::preset_check_name(&input, "process", name, selected).unwrap()
+        ares_core::preset_check_name(&input, "process", name, selected, None).unwrap()
     };
     assert_eq!(
         check("Fresh", None).status,

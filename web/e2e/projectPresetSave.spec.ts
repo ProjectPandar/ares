@@ -62,7 +62,7 @@ test("a filament preset saved inside the project survives Save Project and reope
   await dialog.getByRole("button", { name: "Save As", exact: true }).click();
   const save = page.getByRole("dialog", { name: "Save preset", exact: true });
   await save.getByRole("textbox").fill("Project Filament");
-  await save.getByText("Save preset inside project").click();
+  await save.getByText("Preset Inside Project").click();
   await save.getByRole("button", { name: "OK", exact: true }).click();
   await expect(save).toHaveCount(0, { timeout: 60_000 });
   await dialog.locator("button.close").first().click();
@@ -118,7 +118,7 @@ test("a project-stored filament preset can be deleted, saved and stays gone on r
   await dialog.getByRole("button", { name: "Save As", exact: true }).click();
   const save = page.getByRole("dialog", { name: "Save preset", exact: true });
   await save.getByRole("textbox").fill("Project Delete Filament");
-  await save.getByText("Save preset inside project").click();
+  await save.getByText("Preset Inside Project").click();
   await save.getByRole("button", { name: "OK", exact: true }).click();
   await expect(save).toHaveCount(0, { timeout: 60_000 });
   await expect(dialog.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
