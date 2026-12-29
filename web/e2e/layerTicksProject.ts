@@ -61,6 +61,9 @@ export function layerTickGcodesProject(path: string) {
   const config = JSON.parse(strFromU8(entries["Metadata/project_settings.config"])) as Record<string, unknown>;
   config.machine_pause_gcode = "M117 PAUSE_TICK";
   config.template_custom_gcode = "M117 TEMPLATE_TICK";
+  const dirty = config.different_settings_to_system as string[];
+  const machine = dirty.length - 1;
+  dirty[machine] = [dirty[machine], "machine_pause_gcode", "template_custom_gcode"].filter(Boolean).join(";");
   entries["Metadata/project_settings.config"] = strToU8(JSON.stringify(config));
   writeFileSync(path, zipSync(entries));
   return path;
