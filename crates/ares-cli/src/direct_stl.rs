@@ -179,6 +179,11 @@ pub(super) async fn run(
             inputs::read_presets(args, &output, warnings)?;
         let settings = as_load_settings_files(&settings_files);
         let mut filaments = as_load_settings_files(&filament_files);
+        args.diagnostics.bed_default_warning(
+            &args.print_overrides,
+            !args.print_overrides.has_override("curr_bed_type"),
+            crate::preset_sources::has_named_machine(&settings, &loaded_sources),
+        );
         if args.load_defaultfila && !filaments.is_empty() {
             let first = filaments
                 .iter()

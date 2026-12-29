@@ -358,6 +358,13 @@ fn export_explicit(
     )?;
     let settings = as_load_settings_files(&files.settings);
     let filaments = as_load_settings_files(&files.filaments);
+    if let Some(log) = log.as_deref_mut() {
+        log.bed_default_warning(
+            request.overrides,
+            project.bed_default_applies(request.overrides),
+            crate::preset_sources::has_named_machine(&settings, &files.sources),
+        );
+    }
     let load_request = files.request(&settings, &filaments, request.overrides);
     // OrcaSlicer.cpp:3197-3199 still refreshes retained machine/process values
     // when --load-filaments supplies explicit filament files.
