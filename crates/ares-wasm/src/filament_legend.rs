@@ -11,6 +11,11 @@ struct FilamentLegendView<'a> {
     rows: Vec<FilamentRowView<'a>>,
     filament_diameters: &'a [f32],
     filament_densities: &'a [f32],
+    filament_colors: &'a [Color],
+    model_volumes: &'a [f64],
+    support_volumes: &'a [f64],
+    flushed_volumes: &'a [f64],
+    tower_volumes: &'a [f64],
     stats: LegendStatsView,
 }
 
@@ -93,6 +98,11 @@ impl<'a> From<&'a FilamentLegend> for FilamentLegendView<'a> {
                 .collect(),
             filament_diameters: &legend.filament_diameters,
             filament_densities: &legend.filament_densities,
+            filament_colors: &legend.filament_colors,
+            model_volumes: &legend.model_volumes,
+            support_volumes: &legend.support_volumes,
+            flushed_volumes: &legend.flushed_volumes,
+            tower_volumes: &legend.tower_volumes,
             stats: LegendStatsView::from(&legend.stats),
         }
     }

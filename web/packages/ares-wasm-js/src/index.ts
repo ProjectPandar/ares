@@ -2,7 +2,7 @@ import { PlaterSession } from "./platerSession.js";
 import { PresetCatalog } from "./presetCatalog.js";
 import type { RequestBody } from "./protocol.js";
 import { ProjectSliceSession } from "./projectSliceSession.js";
-import type { SliceResult } from "./toolpaths.js";
+import type { AllPlatesInput, AllPlatesStats, SliceResult } from "./toolpaths.js";
 import type {
   AresSlicerOptions,
   CadImportOptions,
@@ -57,6 +57,11 @@ export class AresSlicer extends ConfigMethods {
   /** The OrcaSlicer release whose behaviour the engine ports, such as `"2.5.0"`. */
   orcaSlicerVersion(): Promise<string> {
     return this.#client.call({ kind: "orcaSlicerVersion" });
+  }
+
+  /** Statistics of All Plates from the core slice results (`GCodeViewer.cpp:3452-3760`). */
+  allPlatesStats(plates: AllPlatesInput[]): Promise<AllPlatesStats> {
+    return this.#client.call({ kind: "allPlatesStats", plates });
   }
 
   /** Preview facet count for a STEP CAD file (`Step::get_triangle_num`). */
