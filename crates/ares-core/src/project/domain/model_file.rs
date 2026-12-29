@@ -104,10 +104,11 @@ fn read_object(
                 .map_err(|error| SliceError::InvalidInput(error.stderr_message().to_owned()))?;
             Ok((loaded.objects, false, loaded.use_inches))
         }
+        ModelFileFormat::ThreeMf | ModelFileFormat::Step => Err(failed()),
     }
 }
 
-fn object_volume(object: &ProjectObject) -> f32 {
+pub(crate) fn object_volume(object: &ProjectObject) -> f32 {
     let instance = object.instances.first().map(|instance| instance.transform);
     let mut total = 0.0_f32;
     for volume in &object.volumes {
@@ -125,7 +126,7 @@ fn object_volume(object: &ProjectObject) -> f32 {
     total
 }
 
-fn object_min_z(object: &ProjectObject) -> f64 {
+pub(crate) fn object_min_z(object: &ProjectObject) -> f64 {
     // `ModelObject::min_z` (`Model.cpp:1645-1684`): the zero-initialized exact
     // bounding box when there is no instance; DBL_MAX with instances but no model part.
     let Some(instance) = object.instances.first() else {
@@ -155,7 +156,7 @@ fn config_key_count(object: &ProjectObject) -> usize {
             .map_or(0, |options| options.len())
 }
 
-fn looks_like_multipart(objects: &[ProjectObject]) -> bool {
+pub(crate) fn looks_like_multipart(objects: &[ProjectObject]) -> bool {
     if objects.len() <= 1 {
         return false;
     }
@@ -252,15 +253,18 @@ pub(crate) fn read(filename: &str, bytes: &[u8]) -> Result<LoadedModelFile, Slic
         multipart,
         colors_dropped,
         must_not_center: format == ModelFileFormat::Amf,
+        too_large: Vec::new(),
     };
     Ok(LoadedModelFile { project, info })
 }
 
 mod finish;
+mod too_large;
 mod transform;
 pub(crate) use finish::{finish, prepare_raw};
+pub(crate) use too_large::{measure_too_large, scale_object_mesh};
 pub(crate) use transform::merge_multipart;
-pub(super) use transform::{center_raw_volumes, detach_all_meshes, scale_objects_for_unit};
+pub(crate) use transform::{center_raw_volumes, detach_all_meshes, scale_objects_for_unit};
 
 impl Project {
     /// Takes the finished loaded objects out of the temporary project.
@@ -269,7 +273,9 @@ impl Project {
     }
 
     /// Appends finished model-file objects with fresh object/volume/label ids;
-    /// returns every newly created `(object, instance)`.
+    /// returns every newly created `(object, instance)`. Object metadata
+    /// (part types, paint, object/part overrides, ranges, profiles, cut
+    /// identity) is kept from the loaded object.
     pub(crate) fn append_finished_model_objects(
         &mut self,
         objects: Vec<ProjectObject>,
@@ -288,31 +294,17 @@ impl Project {
             for (index, old) in object.instances.iter().enumerate() {
                 let label = *next_label;
                 *next_label += 1;
-                let mut instance = ProjectInstance::new(
+                instances.push(cloned_instance(
+                    old,
                     [object_id, index as u32, label],
-                    old.printable(),
                     auto_drop,
-                    old.transform(),
-                );
-                instance.set_assemble((old.transform(), [0.0; 3]));
-                instances.push(instance);
+                ));
             }
-            let mut new_object = ProjectObject::new(
-                object.source_model_path.clone(),
-                object_id,
-                (
-                    object.name.clone(),
-                    object.module.clone(),
-                    object.object_overrides().clone(),
-                    object.region_overrides().clone(),
-                ),
-                std::mem::take(&mut object.volumes),
-                instances,
-            );
-            new_object.layer_config_ranges = object.layer_config_ranges;
-            new_object.layer_height_profile = object.layer_height_profile;
-            new_object.brim_points = object.brim_points;
-            new_object.config_edits = object.config_edits;
+            let mut new_object = object.clone();
+            new_object.id = object_id;
+            new_object.volumes = std::mem::take(&mut object.volumes);
+            new_object.instances = instances;
+            new_object.import_instances = new_object.instances.clone();
             let index = self.objects.len();
             self.objects.push(new_object);
             if let Some(model) = self.models.first_mut() {
@@ -369,4 +361,17 @@ impl Project {
             .position(|volume| volume.id == id)
             .expect("the loaded volume is present")
     }
+}
+
+fn cloned_instance(old: &ProjectInstance, ids: [u32; 3], auto_drop: bool) -> ProjectInstance {
+    let mut instance = ProjectInstance::new(
+        ids,
+        old.printable(),
+        auto_drop && old.auto_drop(),
+        old.transform(),
+    );
+    if let Some((transform, offset)) = old.assemble() {
+        instance.set_assemble((transform, offset));
+    }
+    instance
 }

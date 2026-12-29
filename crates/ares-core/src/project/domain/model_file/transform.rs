@@ -24,7 +24,7 @@ pub(crate) fn scale_objects_for_unit(
     }
 }
 
-fn scale_shared_volume(
+pub(crate) fn scale_shared_volume(
     project: &mut Project,
     object_index: usize,
     volume_index: usize,

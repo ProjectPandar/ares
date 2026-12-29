@@ -44,7 +44,10 @@ pub use warnings::SliceFailure;
 use ares_core::{SliceError, SliceOptions};
 use wasm_bindgen::prelude::*;
 
-pub use model_file::{ModelFileBatch, ModelFileHandle, read_model_file_wasm};
+pub use model_file::{
+    GeometryFileBatch, ModelFileBatch, ModelFileHandle, read_model_file_geometry_wasm,
+    read_model_file_wasm, read_step_geometry_wasm, read_three_mf_geometry_wasm,
+};
 pub use profiles::{
     PresetCatalog, filter_compatible_presets_json, guide_models, guide_models_json,
     parse_preset_bundle, parse_preset_bundle_json, placement_scene, profile_settings,
