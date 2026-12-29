@@ -82,7 +82,7 @@ fn mixed_walls_split_by_inset_index_matches_native() {
         OsString::from(settings),
         OsString::from("--load-filaments"),
         OsString::from(filaments),
-        repo.join("OrcaSlicer/resources/profiles/MagicMaker/magicmaker_hotend.stl")
+        repo.join("OrcaSlicer/resources/profiles/MagicMaker/MM_hotend.stl")
             .into_os_string(),
     ];
     compare_cli(Path::new(&root), &argv, &runner);
