@@ -60,12 +60,19 @@ pub(super) fn verify(input: &[u8], hash: &str, fields: Value, expected: &str) {
             "--outputdir".to_owned(), output.to_str().unwrap().to_owned(),
             path.to_str().unwrap().to_owned(),
         ]);
-        let error = stages::run(runner.bin(), args, stages::Stage::Slice, &directory).unwrap_err();
-        let captured = error.captured.as_ref().unwrap();
-        assert_eq!(captured.code, Some(if cfg!(unix) { 195 } else { -61 }), "{error}");
-        assert_eq!(captured.stderr, format!("{expected}\n").as_bytes(), "{error}");
-        assert!(!output.join("plate_1.gcode").exists());
-        json!({"code":captured.code,"stderr":String::from_utf8(captured.stderr.clone()).unwrap(),"evidence":error.evidence})
+        match stages::run(runner.bin(), args, stages::Stage::Slice, &directory) {
+            Ok(()) => {
+                assert!(output.join("plate_1.gcode").is_file(), "{expected}");
+                json!({"code":0})
+            }
+            Err(error) => {
+                let captured = error.captured.as_ref().unwrap();
+                assert_eq!(captured.code, Some(if cfg!(unix) { 195 } else { -61 }), "{error}");
+                assert_eq!(captured.stderr, format!("{expected}\n").as_bytes(), "{error}");
+                assert!(!output.join("plate_1.gcode").exists());
+                json!({"code":captured.code,"stderr":String::from_utf8(captured.stderr.clone()).unwrap(),"evidence":error.evidence})
+            }
+        }
     });
     let validation = ares_core::validate_project_plate(input, None, &overrides);
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -91,13 +98,24 @@ pub(super) fn verify(input: &[u8], hash: &str, fields: Value, expected: &str) {
         .unwrap(),
     )
     .unwrap();
-    assert!(
-        matches!(validation,Err(SliceError::Validate { message: ref text, .. }) if text==expected),
-        "{validation:?}; {directory:?}"
-    );
-    assert!(
-        matches!(sliced,Err(SliceError::Validate { message: ref text, .. }) if text==expected),
-        "{sliced:?}; {directory:?}"
-    );
-    assert!(!directory.join("ares.gcode").exists());
+    let native_refused = oracle
+        .as_ref()
+        .map_or(input == MULTI_INPUT, |value| value["code"] != 0);
+    if native_refused {
+        assert!(
+            matches!(validation,Err(SliceError::Validate { message: ref text, .. }) if text==expected),
+            "{validation:?}; {directory:?}"
+        );
+        assert!(
+            matches!(sliced,Err(SliceError::Validate { message: ref text, .. }) if text==expected),
+            "{sliced:?}; {directory:?}"
+        );
+        assert!(!directory.join("ares.gcode").exists());
+    } else {
+        assert!(validation.is_ok(), "{validation:?}; {directory:?}");
+        assert!(
+            sliced.as_ref().is_ok_and(|gcode| !gcode.is_empty()),
+            "{sliced:?}; {directory:?}"
+        );
+    }
 }

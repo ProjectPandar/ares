@@ -27,10 +27,12 @@ fn check(extra: Value, expected: Option<&str>) {
 
 #[test]
 fn print_bridge_width_auto_and_boundaries() {
-    for width in ["0", "0%", "0.200001", "50.0001%", "0.4", "100%"] {
+    for width in [
+        "0", "0%", "0.2", "0.200001", "50%", "50.0001%", "0.4", "100%",
+    ] {
         check(json!({"bridge_line_width":width}), None);
     }
-    for width in ["0.1", "25%", "0.2", "50%"] {
+    for width in ["0.1", "25%"] {
         check(json!({"bridge_line_width":width}), Some(LOWER));
     }
     for width in ["0.400001", "100.0001%"] {

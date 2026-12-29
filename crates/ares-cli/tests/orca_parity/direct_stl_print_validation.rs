@@ -94,7 +94,10 @@ fn reject(presets: (&str, &str, &str, &str), reason: &str) {
     let argv = slice_args(
         &root,
         presets,
-        ("enable_prime_tower", json!("0")),
+        &[
+            ("enable_prime_tower", json!("0")),
+            ("line_width", json!("90%")),
+        ],
         (&["--slice", "1"], &cube),
     );
     let (native, ares) = run_pair(&runner, &root, &argv);
@@ -142,7 +145,7 @@ fn direct_stl_accepts_a_post_process_value_in_loaded_settings() {
             "0.20 Standard @Snapmaker U1 (0.4 nozzle)",
             "Snapmaker/filament/Generic PETG @U1 0.4 nozzle.json",
         ),
-        ("post_process", json!([""])),
+        &[("post_process", json!([""]))],
         (&["--arrange", "1", "--slice", "0"], &cube),
     );
     let (native, ares) = run_pair(&runner, &root, &argv);
@@ -191,13 +194,13 @@ fn run_pair(
 fn slice_args(
     root: &Path,
     (vendor, machine, process, filament): (&str, &str, &str, &str),
-    (key, value): (&str, Value),
+    fields: &[(&str, Value)],
     (actions, cube): (&[&str], &Path),
 ) -> Vec<OsString> {
     let source = crate::runner::repo_root().join("OrcaSlicer/resources/profiles");
     let profiles = root.join("profiles");
     let process = format!("{process}.json");
-    stage_process(&source, &profiles, (vendor, &process), (key, value));
+    stage_process(&source, &profiles, (vendor, &process), fields);
     let machine = profiles
         .join(vendor)
         .join("machine")
@@ -221,7 +224,7 @@ fn stage_process(
     source: &Path,
     profiles: &Path,
     (vendor, filename): (&str, &str),
-    (key, value): (&str, Value),
+    fields: &[(&str, Value)],
 ) {
     // PresetBundle.cpp resolves inherited system presets through their adjacent manifests.
     let process_dir = profiles.join(vendor).join("process");
@@ -243,10 +246,12 @@ fn stage_process(
         let entry = entry.unwrap();
         let output = process_dir.join(entry.file_name());
         if entry.file_name() == filename {
-            let mut fields: Value =
+            let mut staged: Value =
                 serde_json::from_slice(&fs::read(entry.path()).unwrap()).unwrap();
-            fields[key] = value.clone();
-            fs::write(output, serde_json::to_vec_pretty(&fields).unwrap()).unwrap();
+            for (key, value) in fields {
+                staged[*key] = value.clone();
+            }
+            fs::write(output, serde_json::to_vec_pretty(&staged).unwrap()).unwrap();
         } else {
             symlink(entry.path(), output).unwrap();
         }

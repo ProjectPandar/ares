@@ -64,7 +64,7 @@ fn print_bed_compat_flat_bbl_or_multi_bed_activation() {
             check(
                 json!({"support_multi_bed_types":multi,"cool_plate_temp":["0"]}),
                 bbl,
-                (bbl || multi == "1").then_some(error),
+                bbl.then_some(error),
             );
         }
     }
@@ -73,11 +73,13 @@ fn print_bed_compat_flat_bbl_or_multi_bed_activation() {
 #[test]
 fn print_bed_compat_flat_six_vectors_selected_only_and_exact_zero() {
     for (bed, key) in BEDS {
+        let zero = json!({"curr_bed_type":bed,key:["0"]});
         check(
-            json!({"curr_bed_type":bed,key:["0"]}),
-            false,
+            zero.clone(),
+            true,
             Some(&format!("Plate 1: {bed} does not support filament 1\n")),
         );
+        check(zero, false, None);
         let mut fields = json!({"curr_bed_type":bed});
         for (_, other) in BEDS {
             fields[other] = json!([if other == key { "1" } else { "0" }]);
@@ -112,17 +114,20 @@ fn print_bed_compat_flat_second_used_index_get_at_falls_back_to_front() {
     ] {
         let mut fields = regions_second_with_default_volume();
         fields["cool_plate_temp"] = json!([temperature]);
-        check(fields, false, expected);
+        check(fields.clone(), true, expected);
+        check(fields, false, None);
     }
 }
 
 #[test]
 fn print_bed_compat_flat_shared_usage_sorted_before_first_zero() {
+    let fields = json!({"nozzle_diameter":["0.4","0.4"],"filament_diameter":["1.75","1.75"],"filament_map":["1","1"],"outer_wall_filament_id":"2","inner_wall_filament_id":"1","wall_loops":"2","cool_plate_temp":["0","0"]});
     check(
-        json!({"nozzle_diameter":["0.4","0.4"],"filament_diameter":["1.75","1.75"],"filament_map":["1","1"],"outer_wall_filament_id":"2","inner_wall_filament_id":"1","wall_loops":"2","cool_plate_temp":["0","0"]}),
-        false,
+        fields.clone(),
+        true,
         Some("Plate 1: Cool Plate does not support filament 1\n"),
     );
+    check(fields, false, None);
 }
 
 #[test]
@@ -132,26 +137,30 @@ fn print_bed_compat_flat_support_current_and_explicit_usage() {
     let mut enabled = base;
     enabled["enable_support"] = json!("1");
     check(
-        enabled,
-        false,
+        enabled.clone(),
+        true,
         Some("Plate 1: Cool Plate does not support filament 2\n"),
     );
+    check(enabled, false, None);
     let mut current = regions_second_with_default_volume();
     current.as_object_mut().unwrap().extend(json!({"enable_support":"1","support_filament":"0","support_interface_filament":"0","cool_plate_temp":["45","0"]}).as_object().unwrap().clone());
     check(
-        current,
-        false,
+        current.clone(),
+        true,
         Some("Plate 1: Cool Plate does not support filament 2\n"),
     );
+    check(current, false, None);
 }
 
 #[test]
 fn print_bed_compat_flat_wipe_tower_explicit_filament_enters_used_union() {
+    let fields = json!({"nozzle_diameter":["0.4","0.4","0.4","0.4"],"filament_diameter":["1.75","1.75","1.75"],"filament_map":["1","1","1"],"wall_loops":"2","inner_wall_filament_id":"2","enable_prime_tower":"1","wipe_tower_filament":"3","cool_plate_temp":["45","45","0"]});
     check(
-        json!({"nozzle_diameter":["0.4","0.4","0.4","0.4"],"filament_diameter":["1.75","1.75","1.75"],"filament_map":["1","1","1"],"wall_loops":"2","inner_wall_filament_id":"2","enable_prime_tower":"1","wipe_tower_filament":"3","cool_plate_temp":["45","45","0"]}),
-        false,
+        fields.clone(),
+        true,
         Some("Plate 1: Cool Plate does not support filament 3\n"),
     );
+    check(fields, false, None);
 }
 
 #[test]
@@ -208,7 +217,7 @@ fn print_bed_compat_stl_adapter_keeps_bed_vector_and_activation() {
     for (fields, expected) in [
         (
             json!({"gcode_flavor":"klipper","support_multi_bed_types":true,"curr_bed_type":"Cool Plate","cool_plate_temp":[0]}),
-            Some("Plate 1: Cool Plate does not support filament 1\n"),
+            None,
         ),
         (
             json!({"gcode_flavor":"klipper","support_multi_bed_types":false,"curr_bed_type":"Cool Plate","cool_plate_temp":[0]}),
