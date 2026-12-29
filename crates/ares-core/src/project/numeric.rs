@@ -34,20 +34,8 @@ pub(crate) fn parse_decimal_prefix_bytes(bytes: &[u8]) -> (f64, usize) {
     let start = usize::from(negative);
     let rest = &bytes[start..];
     if rest.len() >= 3 && rest[..3].eq_ignore_ascii_case(b"nan") {
-        let mut end = start + 3;
-        if rest.get(3) == Some(&b'(') {
-            for (offset, &byte) in rest.iter().enumerate().skip(4) {
-                if byte == b')' {
-                    end = start + offset + 1;
-                    break;
-                }
-                if !(byte.is_ascii_alphanumeric() || byte == b'_') {
-                    break;
-                }
-            }
-        }
         let value = if negative { -f64::NAN } else { f64::NAN };
-        return (value, end);
+        return (value, nan_payload_end(rest, start));
     }
     if rest.len() >= 3 && rest[..3].eq_ignore_ascii_case(b"inf") {
         let end = if rest.len() >= 8 && rest[3..8].eq_ignore_ascii_case(b"inity") {
@@ -97,6 +85,21 @@ pub(crate) fn parse_decimal_prefix_bytes(bytes: &[u8]) -> (f64, usize) {
         .and_then(|text| text.parse::<f64>().ok())
         .unwrap_or(0.0);
     (value, end)
+}
+
+fn nan_payload_end(rest: &[u8], start: usize) -> usize {
+    let after_name = start + 3;
+    if rest.get(3) != Some(&b'(') {
+        return after_name;
+    }
+    for (offset, &byte) in rest.iter().enumerate().skip(4) {
+        match byte {
+            b')' => return start + offset + 1,
+            byte if byte.is_ascii_alphanumeric() || byte == b'_' => {}
+            _ => break,
+        }
+    }
+    after_name
 }
 
 /// `string_to_double_decimal_point` (`LocalesUtils.cpp:86-93`) for text.
