@@ -7,7 +7,7 @@ use std::fs;
 
 use serde_json::{Value, json};
 
-use super::{compare_slice, spiral_project_resave::native_resave, temp_root};
+use super::{compare_refusal, compare_slice, spiral_project_resave::native_resave, temp_root};
 use crate::runner::{OrcaRunner, repo_root};
 
 fn run_case(label: &str, relative: &str, edits: &[(&str, Value)]) {
@@ -31,6 +31,28 @@ fn run_case(label: &str, relative: &str, edits: &[(&str, Value)]) {
     compare_slice(&runner, &root, &argv);
 }
 
+fn run_refusal_case(label: &str, relative: &str, edits: &[(&str, Value)]) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = temp_root(&format!("spiral-toolchange-layer-{label}-"));
+    let source = fs::read(repo_root().join(relative)).unwrap();
+    let saved = native_resave(&runner, &root, &source, edits);
+    let input = root.join("input.3mf");
+    fs::write(&input, saved).unwrap();
+    let argv = [
+        "--debug".into(),
+        "0".into(),
+        "--slice".into(),
+        "0".into(),
+        "--outputdir".into(),
+        "out".into(),
+        input.into_os_string(),
+    ];
+    // 2.5.5 Print.cpp:2458 refuses spiral mode for multi-material objects (205).
+    compare_refusal(&runner, &root, &argv, 205);
+}
+
 fn spiral_only() -> Vec<(&'static str, Value)> {
     vec![("spiral_mode", json!("1"))]
 }
@@ -46,7 +68,7 @@ fn x1c_custom_layer_toolchange_is_not_spiral_matches_native() {
 
 #[test]
 fn modifier_filament_layer_is_not_spiral_matches_native() {
-    run_case(
+    run_refusal_case(
         "modifier-filament",
         "tests/parity/modifier-feature-filament/sparse_infill.3mf",
         &spiral_only(),
