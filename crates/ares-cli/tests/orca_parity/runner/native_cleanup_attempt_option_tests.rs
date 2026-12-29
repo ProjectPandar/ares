@@ -144,3 +144,40 @@ fn export_obj_and_amf_outputs_are_mapped() {
         fs::remove_file(source.join("mesh.out")).unwrap();
     }
 }
+
+#[test]
+fn empty_inline_output_value_takes_the_next_word_and_skips_when_missing() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("cwd");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("input.3mf"), b"input").unwrap();
+    let input = source.join("input.3mf");
+    let argv = args(&["--outputdir=", "out.dir", input.to_str().unwrap()]);
+    let plan =
+        AttemptPlan::create(&argv, &source, &temp.path().join("artifact/attempt-1")).unwrap();
+    assert_eq!(plan.args[0], "--outputdir=");
+    assert_eq!(plan.args[1], "out.dir");
+    assert_eq!(plan.args[2], input.clone().into_os_string());
+    write_file(&plan.cwd.join("out.dir"), "plate_1.gcode", b"gcode");
+    plan.materialize().unwrap();
+    assert_eq!(
+        fs::read(source.join("out.dir/plate_1.gcode")).unwrap(),
+        b"gcode"
+    );
+
+    for (index, missing) in [
+        args(&["--slice", "1", input.to_str().unwrap(), "--outputdir="]),
+        args(&["--slice", "1", input.to_str().unwrap(), "--outputdir"]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let plan = AttemptPlan::create(
+            &missing,
+            &source,
+            &temp.path().join(format!("artifact/attempt-{}", index + 2)),
+        )
+        .unwrap();
+        assert_eq!(plan.args, missing);
+    }
+}
