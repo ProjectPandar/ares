@@ -77,3 +77,13 @@ the timing/comment/M73/indent/Klipper changes and public processor preview
 tests for the temperature and pressure-advance state. Deferred: tower
 filament accounting and belt open-edge processor changes owned by other
 packages, and the seeded v2.5.5 probe lane until its reference exists.
+
+Review follow-up (own commits):
+- Smooth-arc `exit_direction` copies the pre-tangent enter direction before the
+  first chord's start tangent replaces it (`GCodeProcessor.cpp:5543-5558`).
+- `smooth_tangent` returns the unnormalized zero vector when the radial length
+  is zero, matching Eigen `normalized()` for an arc ending at its centre.
+- `selected_tool` follows every `process_T` caller: the manual
+  `; MANUAL_TOOL_CHANGE T<n>` tag when `manual_filament_change` is on, and
+  `M108 T<n>` (Sailfish) / `M135 T<n>` (MakerWare); `M1020` still does not.
+- Klipper `MOVE_SPEED` parses the leading C++ float prefix via `cxx_stof`.
