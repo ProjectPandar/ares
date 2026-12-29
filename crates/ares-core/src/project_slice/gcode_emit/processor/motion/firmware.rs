@@ -2,9 +2,15 @@
 //! expand to a fake G1 with the literal E word and the
 //! retraction/deretraction feedrate.
 
-use super::super::motion_util::is_command;
+use super::super::motion_util::{is_command, word};
 use super::MotionKind;
 use super::MotionState;
+
+pub(super) fn rrf_g10_parameters(code: &str) -> bool {
+    ['P', 'R', 'S', 'L', 'X', 'Y', 'Z']
+        .into_iter()
+        .any(|letter| word(code, letter).is_some())
+}
 
 pub(super) fn emulate_firmware_retraction(
     state: &mut MotionState,

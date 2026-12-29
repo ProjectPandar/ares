@@ -13,6 +13,12 @@ impl MotionState {
         code: &str,
     ) -> Option<MotionBlock> {
         let command = command_word(code);
+        if self.gcode_flavor == GCodeFlavor::Klipper
+            && (is_command(command, "SAVE_GCODE_STATE")
+                || is_command(command, "RESTORE_GCODE_STATE"))
+        {
+            return self.klipper_state_command(code);
+        }
         if is_command(command, "G20") {
             self.units = 25.4;
             return None;
@@ -45,6 +51,12 @@ impl MotionState {
             return None;
         }
         if is_command(command, "G10") || is_command(command, "G11") {
+            if is_command(command, "G10")
+                && self.gcode_flavor == GCodeFlavor::RepRapFirmware
+                && firmware::rrf_g10_parameters(code)
+            {
+                return None;
+            }
             // `GCodeProcessor::process_G10/G11` (`GCodeProcessor.cpp:4873-
             // 4893`): emulate a G1 with the retraction E delta and the
             // retraction/deretraction feedrate — the fake G1's line id was
@@ -226,7 +238,7 @@ impl MotionState {
     }
 
     #[inline]
-    fn finish_motion_block(
+    pub(super) fn finish_motion_block(
         &self,
         distance: f64,
         delta: [f64; 4],
@@ -270,6 +282,7 @@ impl MotionState {
                 MotionKind::Regular
             },
             e_only,
+            smooth_arc: None,
         })
     }
 }

@@ -120,6 +120,7 @@ pub(super) fn tool_change_block(klipper: KlipperConfig) -> MotionBlock {
         // the G1 ID, including zero-duration transitions.
         e_only: true,
         kind: MotionKind::ToolChange,
+        smooth_arc: None,
     }
 }
 
@@ -176,7 +177,8 @@ pub(super) fn classify_motion_seams(
         || is_command(command, "G1")
         || is_command(command, "G28")
         || is_command(command, "G10")
-        || is_command(command, "G11"))
+        || is_command(command, "G11")
+        || is_command(command, "RESTORE_GCODE_STATE"))
         && let Some(IndexedMotion { block, .. }) = motion_blocks.first()
     {
         let extruding = !state.wiping

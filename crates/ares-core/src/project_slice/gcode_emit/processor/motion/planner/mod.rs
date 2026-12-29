@@ -21,7 +21,7 @@ struct PlannedBlock {
     trapezoid: Trapezoid,
     nominal_length: bool,
     recalculate: bool,
-    direction: [f32; 4],
+    exit_direction: [f32; 4],
     jd_direction: [f32; 4],
     axis_feedrate: [f64; 4],
 }
@@ -190,7 +190,7 @@ fn prepare(
             trapezoid: Trapezoid::default(),
             nominal_length: false,
             recalculate: false,
-            direction: [0.0; 4],
+            exit_direction: [0.0; 4],
             jd_direction: [0.0; 4],
             axis_feedrate: [0.0; 4],
         };
@@ -231,14 +231,34 @@ fn prepare(
         direction[1] /= direction_norm;
         direction[2] /= direction_norm;
     }
-    // Centripetal cruise limit (`GCodeProcessor.cpp:4016-4041`):
-    // XY-projected unit vectors via the naive norm, the junction angle
-    // from double `atan2` cast to float, and the radius from the raw XY
-    // deltas.
-    if let Some(previous) = previous {
+    let mut exit_direction = direction;
+    if let Some(arc) = block.smooth_arc
+        && arc.first_chord
+    {
+        direction = [
+            arc.start_tangent[0],
+            arc.start_tangent[1],
+            arc.start_tangent[2],
+            0.0,
+        ];
+    }
+    if let Some(arc) = block.smooth_arc
+        && arc.last_chord
+    {
+        exit_direction = [
+            arc.end_tangent[0],
+            arc.end_tangent[1],
+            arc.end_tangent[2],
+            0.0,
+        ];
+    }
+    // Centripetal cruise limit (`GCodeProcessor.cpp:4016-4041,5576-5604` v2.5.5).
+    if let Some(arc) = block.smooth_arc {
+        feedrate = feedrate.min(((block.centripetal_acceleration as f32) * arc.radius).sqrt());
+    } else if let Some(previous) = previous {
         feedrate = centripetal::limit(
             delta,
-            previous.direction,
+            previous.exit_direction,
             direction,
             block.centripetal_acceleration,
             feedrate,
@@ -307,7 +327,12 @@ fn prepare(
         safe
     };
     let max_entry = junction_deviation.unwrap_or_else(|| {
-        if has_junction && let Some(previous) = previous {
+        if has_junction
+            && previous.is_some_and(|previous| previous.cruise > 0.0001)
+            && block.smooth_arc.is_some_and(|arc| !arc.first_chord)
+        {
+            previous.map_or(safe, |previous| previous.cruise.min(cruise))
+        } else if has_junction && let Some(previous) = previous {
             junction_speed(
                 previous,
                 JunctionInput {
@@ -337,7 +362,7 @@ fn prepare(
         trapezoid: Trapezoid::default(),
         nominal_length: cruise <= allowable,
         recalculate: true,
-        direction,
+        exit_direction,
         jd_direction,
         axis_feedrate,
     }

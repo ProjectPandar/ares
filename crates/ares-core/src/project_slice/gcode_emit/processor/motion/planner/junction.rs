@@ -102,7 +102,7 @@ pub(super) fn junction_speed(previous: PlannedBlock, current: JunctionInput) -> 
     let mut limited = false;
 
     let mut exit = previous
-        .direction
+        .exit_direction
         .map(|direction| previous.cruise * direction);
     if previous_larger {
         exit.iter_mut().for_each(|value| *value *= smaller_factor);
