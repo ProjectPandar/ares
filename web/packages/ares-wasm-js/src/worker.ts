@@ -19,6 +19,7 @@ import init, {
   printConfigDef,
   processExtruderSwitch,
   configRules,
+  configRulePrinterKeys,
   readModelFile,
   profileSettings,
   recalculateFlushingVolumes,
@@ -366,8 +367,13 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [JSON.parse(processExtruderSwitch(request.config)), []];
     case "configRules":
       return [JSON.parse(configRules(request.request)), []];
+    case "configRulePrinterKeys":
+      return [JSON.parse(configRulePrinterKeys()), []];
     case "platerConfigRuleProjectFacts":
-      return [JSON.parse(session(request.sessionId).configRuleProjectFacts(request.processConfig)), []];
+      return [
+        JSON.parse(session(request.sessionId).configRuleProjectFacts(request.processConfig, request.filamentFacts)),
+        [],
+      ];
     case "platerPurgeMode":
     case "printerPurgeMode":
     case "platerNozzleCount":
@@ -445,7 +451,6 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
 }
 
 let messageQueue = Promise.resolve();
-
 async function processMessage(request: WorkerRequest): Promise<void> {
   if (crash !== undefined) {
     postResponse(self, request.id, { id: request.id, ok: false, error: crash }, []);

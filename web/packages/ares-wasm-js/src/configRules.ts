@@ -10,6 +10,10 @@ export interface RuleFilamentFacts {
   filamentIsSupport?: boolean;
 }
 
+export interface RuleFilamentSlotFacts extends RuleFilamentFacts {
+  isMixed?: boolean;
+}
+
 export interface RuleFacts {
   /** The printer option map as presets/projects store it; the core reads its keys. */
   printer: Record<string, unknown>;
