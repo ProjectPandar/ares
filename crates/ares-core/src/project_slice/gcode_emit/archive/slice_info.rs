@@ -195,15 +195,24 @@ pub(super) fn mixed_filaments(
     schedule: &Schedule,
 ) -> Vec<MixedFilamentInfo> {
     // Print.cpp:3785–3793,3805–3814 takes the union across sequential objects.
-    let orderings = if schedule.scoped_orderings.is_empty() {
-        std::slice::from_ref(&schedule.tool_ordering)
+    let mut slots = std::collections::BTreeSet::new();
+    if !schedule.process_orderings.is_empty() {
+        for copy in &schedule.process_orderings {
+            slots.extend(
+                copy.plan
+                    .resolve(&schedule.scoped_orderings)
+                    .used_mixed_filaments
+                    .iter()
+                    .copied(),
+            );
+        }
+    } else if schedule.scoped_orderings.is_empty() {
+        slots.extend(schedule.tool_ordering.used_mixed_filaments.iter().copied());
     } else {
-        &schedule.scoped_orderings
-    };
-    let slots = orderings
-        .iter()
-        .flat_map(|ordering| ordering.used_mixed_filaments.iter().copied())
-        .collect::<std::collections::BTreeSet<_>>();
+        for ordering in &schedule.scoped_orderings {
+            slots.extend(ordering.used_mixed_filaments.iter().copied());
+        }
+    }
     let filament = &settings.filament.gcode;
     let components = raw.get("filament_mixed_components");
     // PartPlate.cpp:8510–8519 leaves missing entries empty.
