@@ -69,7 +69,9 @@ All citations are OrcaSlicer v2.5.5 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`)
 4. `curr_bed_type` is filled from the machine preset only when no embedded
    project supplies one and a preset bundle is available; without a bundle it
    keeps the existing default. The lookup uses the loaded printer's model, not
-   a previously selected preset.
+   a previously selected preset. `ConfigOverrides::default()` is the empty
+   available set; only the CLI adapter marks the bundle unavailable when its
+   data directory lacks `system/`.
 5. Retargeting a saved project to a different bed reloads plate membership with
    the saved `printable_area` shape before moving instances and with the current
    shape after moving them.
