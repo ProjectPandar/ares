@@ -54,6 +54,7 @@ export interface ConfigRulesRequest {
   checkboxes?: boolean[];
   printerPage?: string;
   autoCalculateFlush?: boolean;
+  activeExtruder?: number;
 }
 
 export interface RuleSceneFacts {

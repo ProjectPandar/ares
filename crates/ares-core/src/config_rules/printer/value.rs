@@ -128,7 +128,16 @@ pub(super) fn final_changes(
 
 pub(super) fn enum_at_index(config: &DynamicPrintConfig, key: &str, index: usize) -> String {
     match config.option(key) {
-        ConfigValue::Enum(value) | ConfigValue::Text(value) => value,
+        ConfigValue::Enum(value) => value,
+        ConfigValue::Text(value) => {
+            let values: Vec<String> =
+                serde_json::from_str(&value).unwrap_or_else(|_| vec![value.clone()]);
+            values
+                .get(index)
+                .or_else(|| values.first())
+                .cloned()
+                .unwrap_or_default()
+        }
         ConfigValue::Strings(values) => values
             .get(index)
             .or_else(|| values.first())

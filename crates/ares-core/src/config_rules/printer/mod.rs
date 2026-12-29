@@ -50,11 +50,99 @@ impl PrinterRulePage {
 pub struct PrinterRuleInput {
     pub page: PrinterRulePage,
     pub auto_calculate_flush: bool,
+    pub active_extruder: i32,
 }
 
 impl Default for PrinterRulePage {
     fn default() -> Self {
         Self::BasicInformation
+    }
+}
+
+const EXTRUDER_PAGE_OPTIONS: &[&str] = &[
+    "nozzle_diameter",
+    "nozzle_type",
+    "nozzle_volume",
+    "extruder_printable_height",
+    "extruder_printable_area",
+    "extruder_bed_exclude_volumes",
+    "min_layer_height",
+    "max_layer_height",
+    "extruder_offset",
+    "retraction_length",
+    "z_hop",
+    "travel_slope",
+    "retract_lift_above",
+    "retract_lift_below",
+    "retract_lift_enforce",
+    "z_hop_types",
+    "retraction_speed",
+    "deretraction_speed",
+    "retraction_minimum_travel",
+    "retract_when_changing_layer",
+    "wipe",
+    "wipe_distance",
+    "retract_before_wipe",
+    "retract_after_wipe",
+    "retract_length_toolchange",
+    "retract_restart_extra",
+    "retract_restart_extra_toolchange",
+    "long_retractions_when_cut",
+    "retraction_distances_when_cut",
+    "hotend_cooling_rate",
+    "hotend_heating_rate",
+    "nozzle_flush_dataset",
+];
+const PER_VARIANT_OPTIONS: &[&str] = &[
+    "nozzle_volume",
+    "retraction_length",
+    "z_hop",
+    "travel_slope",
+    "retract_lift_above",
+    "retract_lift_below",
+    "retract_lift_enforce",
+    "z_hop_types",
+    "retraction_speed",
+    "deretraction_speed",
+    "retraction_minimum_travel",
+    "retract_when_changing_layer",
+    "wipe",
+    "wipe_distance",
+    "retract_before_wipe",
+    "retract_after_wipe",
+    "retract_length_toolchange",
+    "retract_restart_extra",
+    "retract_restart_extra_toolchange",
+    "long_retractions_when_cut",
+    "retraction_distances_when_cut",
+    "nozzle_type",
+    "printer_extruder_id",
+    "printer_extruder_variant",
+    "hotend_cooling_rate",
+    "hotend_heating_rate",
+    "nozzle_flush_dataset",
+];
+
+/// `TabPrinter::extruder_page_data_index` for the single Extruder page: field ids are
+/// built with index 0 and re-targeted to the active extruder's variant index (per-variant
+/// options) or the active extruder (per-extruder options).
+pub(super) fn extruder_page_data_index(
+    opt_key: &str,
+    facts: &ConfigRuleFacts,
+    input: PrinterRuleInput,
+) -> Option<usize> {
+    let pos = opt_key.find('#')?;
+    if pos == 0 || &opt_key[pos + 1..] != "0" {
+        return None;
+    }
+    let pure = &opt_key[..pos];
+    if !EXTRUDER_PAGE_OPTIONS.contains(&pure) {
+        return None;
+    }
+    if PER_VARIANT_OPTIONS.contains(&pure) {
+        Some(facts.variant_index.max(0) as usize)
+    } else {
+        Some(input.active_extruder.max(0) as usize)
     }
 }
 

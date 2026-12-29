@@ -5,9 +5,13 @@ use crate::config_rules::value_change::tab;
 use crate::config_rules::{ConfigChangeOutcome, ConfigRuleFacts, ValueChangeState};
 
 use super::toggle::update_input_shaper_for_flavor;
-use super::{PrinterRuleInput, value};
+use super::{PrinterRuleInput, extruder_page_data_index, value};
 
-fn retract_wipe_clamp(config: &mut crate::DynamicPrintConfig, opt_key: &str) {
+fn retract_wipe_clamp(
+    config: &mut crate::DynamicPrintConfig,
+    opt_key: &str,
+    data_idx: Option<usize>,
+) {
     let Some(pos) = opt_key.find('#').filter(|&pos| pos > 0) else {
         return;
     };
@@ -15,7 +19,7 @@ fn retract_wipe_clamp(config: &mut crate::DynamicPrintConfig, opt_key: &str) {
     if pure != "retract_after_wipe" && pure != "retract_before_wipe" {
         return;
     }
-    let index = opt_key[pos + 1..].parse::<usize>().unwrap_or(0);
+    let index = data_idx.unwrap_or_else(|| opt_key[pos + 1..].parse::<usize>().unwrap_or(0));
     let incoming = value::float_at(config, pure, index);
     let before_raw = if pure == "retract_before_wipe" {
         incoming
@@ -126,13 +130,24 @@ pub fn printer_change(
     config: &mut crate::DynamicPrintConfig,
     facts: &ConfigRuleFacts,
     state: &mut ValueChangeState,
-    _input: PrinterRuleInput,
+    input: PrinterRuleInput,
     opt_key: &str,
     answers: &[DialogAnswer],
     checkboxes: &[bool],
 ) -> ConfigChangeOutcome {
     let initial = config.clone();
-    retract_wipe_clamp(config, opt_key);
+    let pos = opt_key.find('#').filter(|&pos| pos > 0);
+    let data_idx = pos.and_then(|_| extruder_page_data_index(opt_key, facts, input));
+    let opt_idx = data_idx.unwrap_or_else(|| {
+        pos.map(|pos| opt_key[pos + 1..].parse::<usize>().unwrap_or(0))
+            .unwrap_or(0)
+    });
+    let tab_key = if let (Some(pos), Some(_)) = (pos, data_idx) {
+        format!("{}#{}", &opt_key[..pos], input.active_extruder.max(0))
+    } else {
+        opt_key.to_owned()
+    };
+    retract_wipe_clamp(config, opt_key, data_idx);
     let mut session = Session::new(config, facts, state, answers, checkboxes);
     let pure = opt_key.split('#').next().unwrap_or(opt_key);
     match pure {
@@ -147,22 +162,18 @@ pub fn printer_change(
         "pellet_flow_coefficient" | "filament_diameter" => pellet_diameter(session.config, pure),
         _ => {}
     }
-    tab::run(&mut session, opt_key);
-    if pure == "long_retractions_when_cut" {
-        let index = opt_key
-            .find('#')
-            .and_then(|pos| opt_key[pos + 1..].parse::<usize>().ok())
-            .unwrap_or(0);
-        if value::bool_at(session.config, "long_retractions_when_cut", index) {
-            long_retractions_warning(&mut session, true);
-        }
+    tab::run(&mut session, &tab_key);
+    if pure == "long_retractions_when_cut"
+        && value::bool_at(session.config, "long_retractions_when_cut", opt_idx)
+    {
+        long_retractions_warning(&mut session, true);
     }
     if pure == "single_extruder_multi_material" && !value::bool_at(session.config, pure, 0) {
         value::set_token(session.config, "purge_in_prime_tower", "0");
     }
     if pure == "min_layer_height" || pure == "max_layer_height" {
         let count = value::extruder_count(session.config);
-        propagate_layer_height(session.config, opt_key, count, facts.is_bbl_printer);
+        propagate_layer_height(session.config, &tab_key, count, facts.is_bbl_printer);
     }
     let changes = value::final_changes(&initial, session.config);
     let mut outcome = session.finish();

@@ -156,6 +156,7 @@ pub(super) struct Request {
     pub(super) checkboxes: Vec<bool>,
     pub(super) printer_page: Option<String>,
     pub(super) auto_calculate_flush: Option<bool>,
+    pub(super) active_extruder: Option<i32>,
 }
 
 fn parse_bool_value(value: &Value) -> Result<bool, String> {

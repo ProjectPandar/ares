@@ -78,6 +78,7 @@ fn result_json(result: &ValueChangeResult) -> Value {
 fn printer_input(
     page: Option<&str>,
     auto_calculate_flush: bool,
+    active_extruder: Option<i32>,
 ) -> Result<PrinterRuleInput, String> {
     let page = page
         .map(|token| {
@@ -88,6 +89,7 @@ fn printer_input(
     Ok(PrinterRuleInput {
         page,
         auto_calculate_flush,
+        active_extruder: active_extruder.unwrap_or(0),
     })
 }
 
@@ -287,6 +289,7 @@ pub fn config_rules_text(request_json: &str) -> Result<String, String> {
             let input = printer_input(
                 request.printer_page.as_deref(),
                 request.auto_calculate_flush.unwrap_or(false),
+                request.active_extruder,
             )?;
             printer_toggle_options(&mut config, &facts, input, &answers, &request.checkboxes).into()
         }
@@ -298,6 +301,7 @@ pub fn config_rules_text(request_json: &str) -> Result<String, String> {
             let input = printer_input(
                 request.printer_page.as_deref(),
                 request.auto_calculate_flush.unwrap_or(false),
+                request.active_extruder,
             )?;
             printer_change(
                 &mut config,
