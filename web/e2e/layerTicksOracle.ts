@@ -8,6 +8,10 @@ import { normalize } from "./orcaGcode";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 
+/** Both native load paths write the canonical thumbnail list, but `--load-settings` keeps the preset default spacing. */
+const normalizeGcode = (gcode: string, slicer: "OrcaSlicer" | "Ares") =>
+  normalize(gcode, slicer).replace(/^(; thumbnails = .*)$/gm, (line) => line.replace(/,\s+/g, ","));
+
 /**
  * Compares a browser G-code capture and the saved project with Native and the Ares core on the same
  * bytes. The runner test slices the saved project with Native and with the core API/CLI, checks that
@@ -39,11 +43,11 @@ export async function expectLayerTicksOracle(page: Page, capture: string, saved:
       cause: error,
     });
   }
-  const referenceGcode = normalize(readFileSync(reference, "utf8"), "OrcaSlicer");
-  const core = normalize(readFileSync(corePath, "utf8"), "Ares");
+  const referenceGcode = normalizeGcode(readFileSync(reference, "utf8"), "OrcaSlicer");
+  const core = normalizeGcode(readFileSync(corePath, "utf8"), "Ares");
   const browser = await browserGcodeForHeadlessComparison(
     page,
-    normalize(readFileSync(capture, "utf8"), "Ares"),
+    normalizeGcode(readFileSync(capture, "utf8"), "Ares"),
     referenceGcode,
   );
   writeFileSync(`${root}/browser.comparable.gcode`, browser);
