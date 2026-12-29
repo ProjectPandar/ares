@@ -35,8 +35,10 @@ export async function fixModel(target: FixModelTarget) {
       result = await plater.fixModelVolumes(target.object, target.volumes, keepPainting);
     else result = await plater.fixAllModels(target.allPlates, keepPainting);
     if (useApp.getState().plater !== plater) return;
-    const refreshed = await applyRefreshed(plater, result.layout as PlaterLayout, currentPlate);
-    if (!refreshed) return;
+    if (result.outcome.modifiedObjects.length > 0) {
+      const refreshed = await applyRefreshed(plater, result.layout as PlaterLayout, currentPlate);
+      if (!refreshed) return;
+    }
     const notices: FixModelNotice[] = [];
     if (result.outcome.paintingNotice)
       notices.push({ id: ++nextNoticeId, level: "warning", text: result.outcome.paintingNotice });

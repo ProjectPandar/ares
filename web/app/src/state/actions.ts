@@ -168,6 +168,7 @@ export async function importFile(file: File, strategy = 30) {
       loadWarning,
       wipeTowerNotices: [],
       fixModelNotices: [],
+      objectInfoLoad: scene?.objects[0]?.id ?? null,
     });
     pending = null;
     // Any other file keeps the edited printer's nozzle stats.
@@ -236,16 +237,17 @@ export async function newProject() {
     saveError: undefined,
     loadWarning: undefined,
     fixModelNotices: [],
+    objectInfoLoad: null,
   });
   void plater?.free();
   if (selection) await updateCompatible();
 }
-
 export function selectObject(id: number | null) {
   useApp.setState({
     selectedObject: id,
     selectedInstance: null,
     filamentSelection: id === null ? [] : [{ object: id }],
+    objectInfoLoad: null,
     optionJump: null,
   });
 }
@@ -253,7 +255,6 @@ export function selectObject(id: number | null) {
 export async function slicePlate() {
   await slicePlates([useApp.getState().currentPlate]);
 }
-
 /**
  * "Slice all" (Plater::priv::on_action_slice_all, Plater.cpp:10176-10197): selects and slices
  * each plate in turn, ending on the last; plates without instances have nothing to slice.
@@ -362,7 +363,6 @@ async function slicePlates(indices: number[]) {
     }
   }
 }
-
 export { download, exportAllGcode, exportGcode, gcodeFileName, setSliceResult } from "./gcodeExport";
 
 export {

@@ -3,12 +3,7 @@ import type { PlaterLayout } from "./types.js";
 /** One `ObjectList::fix_through_cgal` / `fix_all_through_cgal` invocation. */
 export type PlaterFixModelEdit =
   | { mode: "objects"; objects: readonly number[]; keepPainting: boolean }
-  | {
-      mode: "volumes";
-      object: number;
-      volumes: readonly number[];
-      keepPainting: boolean;
-    }
+  | { mode: "volumes"; object: number; volumes: readonly number[]; keepPainting: boolean }
   | { mode: "all"; allPlates: boolean; keepPainting: boolean };
 
 /** Exact messages and lists built by `GUI_ObjectList.cpp:6527-6589`. */
@@ -28,6 +23,15 @@ export interface FixModelResult {
   layout: PlaterLayout;
 }
 
+/** `Plater::show_object_info` selection (`Plater.cpp:23757-23852`). */
+export type ObjectInfoSelection =
+  | { kind: "closed" }
+  | { kind: "object"; object: number }
+  | { kind: "instance"; object: number; instance: number }
+  | { kind: "part"; object: number; instance: number; volume: number }
+  | { kind: "multipleObjects"; count: number }
+  | { kind: "multipleParts"; count: number };
+
 export interface ObjectInfoResult {
   text: string;
   warning: boolean;
@@ -35,17 +39,5 @@ export interface ObjectInfoResult {
 }
 
 export type PlaterFixModelRequest =
-  | {
-      id: number;
-      kind: "platerFixModel";
-      sessionId: number;
-      edit: PlaterFixModelEdit;
-    }
-  | {
-      id: number;
-      kind: "platerObjectInfo";
-      sessionId: number;
-      object: number;
-      instance: number;
-      volume: number | undefined;
-    };
+  | { id: number; kind: "platerFixModel"; sessionId: number; edit: PlaterFixModelEdit }
+  | { id: number; kind: "platerObjectInfo"; sessionId: number; selection: ObjectInfoSelection };

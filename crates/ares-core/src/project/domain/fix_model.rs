@@ -25,6 +25,12 @@ pub(crate) struct ProjectFix {
     pub(crate) painting_removed: bool,
 }
 
+#[derive(Default)]
+struct FixRun {
+    cache: RepairCache,
+    result: ProjectFix,
+}
+
 impl Project {
     /// Runs `fix_model_with_cgal_gui`/`ObjectList::fix_through_cgal` repairs for one
     /// plater selection, including the per-modified-target `ensure_on_bed`.
@@ -33,35 +39,24 @@ impl Project {
         selection: FixSelection<'_>,
         keep_painting: bool,
     ) -> Result<ProjectFix, SliceError> {
-        let mut cache = RepairCache::default();
-        let mut result = ProjectFix::default();
+        let mut run = FixRun::default();
         match selection {
             FixSelection::Objects(objects) => {
                 for &object_index in objects {
-                    let target = self.fix_object_target(
-                        object_index,
-                        None,
-                        keep_painting,
-                        &mut cache,
-                        &mut result,
-                    )?;
-                    result.targets.push(target);
+                    let target =
+                        self.fix_object_target(object_index, None, keep_painting, &mut run)?;
+                    run.result.targets.push(target);
                 }
             }
             FixSelection::Volumes { object, volumes } => {
                 for &volume in volumes {
-                    let target = self.fix_object_target(
-                        object,
-                        Some(volume),
-                        keep_painting,
-                        &mut cache,
-                        &mut result,
-                    )?;
-                    result.targets.push(target);
+                    let target =
+                        self.fix_object_target(object, Some(volume), keep_painting, &mut run)?;
+                    run.result.targets.push(target);
                 }
             }
         }
-        Ok(result)
+        Ok(run.result)
     }
 
     fn fix_object_target(
@@ -69,9 +64,9 @@ impl Project {
         object_index: usize,
         volume_only: Option<usize>,
         keep_painting: bool,
-        cache: &mut RepairCache,
-        result: &mut ProjectFix,
+        run: &mut FixRun,
     ) -> Result<FixTarget, SliceError> {
+        let FixRun { cache, result } = run;
         let object = &mut self.objects[object_index];
         let painted_before = painted_volumes(object);
         let (name, volume_indices): (String, Vec<usize>) = match volume_only {

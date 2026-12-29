@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import type { ObjectInfoResult, PlaterSession, Scene } from "@ares-slicer/wasm";
+import type { ObjectInfoResult, ObjectInfoSelection, PlaterSession, Scene } from "@ares-slicer/wasm";
 import { fixModel, type FixModelTarget } from "../state/fixModel";
 import { useApp } from "../state/store";
 
 /**
  * NotificationManager::bbl_show_objectsinfo_notification (`NotificationManager.cpp:3436-3470`,
- * `Plater.cpp:23756-23855`): object info line with clickable " (Repair)" when open edges remain.
+ * `Plater.cpp:23757-23852`): object info line with clickable " (Repair)" when open edges remain.
  */
 export function ObjectInfoNotice() {
   const scene = useApp((state) => state.scene);
@@ -13,63 +13,70 @@ export function ObjectInfoNotice() {
   const selectedObject = useApp((state) => state.selectedObject);
   const selectedInstance = useApp((state) => state.selectedInstance);
   const selection = useApp((state) => state.filamentSelection);
-  let object = selectedObject === null ? -1 : (scene?.objects.findIndex(({ id }) => id === selectedObject) ?? -1);
-  const instance = selectedInstance ?? 0;
-  let volume: number | undefined;
-  let target: FixModelTarget | null = null;
-  if (object >= 0 && scene) {
-    const singleVolume = selection.length === 1 ? selection[0] : null;
-    if (
-      singleVolume &&
-      singleVolume.object === selectedObject &&
-      singleVolume.volume !== undefined &&
-      (singleVolume.instance === undefined || singleVolume.instance === (selectedInstance ?? undefined))
-    ) {
-      volume = scene.objects[object].volumes.findIndex(({ id }) => id === singleVolume.volume);
-      if (volume < 0) volume = undefined;
-      else target = { kind: "volumes", object, volumes: [volume] };
+  const loadObject = useApp((state) => state.objectInfoLoad);
+  if (!scene || !plater) return null;
+  const objectIndex = (id: number) => scene.objects.findIndex(({ id: candidate }) => candidate === id);
+  const volumeIndex = (object: number, id: number) =>
+    scene.objects[object]?.volumes.findIndex(({ id: candidate }) => candidate === id) ?? -1;
+  let infoSelection: ObjectInfoSelection;
+  let repair: FixModelTarget | null = null;
+  if (selection.length > 1) {
+    infoSelection = selection.every((item) => item.volume !== undefined)
+      ? { kind: "multipleParts", count: selection.length }
+      : { kind: "multipleObjects", count: selection.length };
+  } else if (selection.length === 1) {
+    const target = selection[0];
+    const object = objectIndex(target.object);
+    if (object < 0) return null;
+    if (target.volume !== undefined) {
+      const volume = volumeIndex(object, target.volume);
+      if (volume < 0) return null;
+      const instance = target.instance ?? selectedInstance ?? 0;
+      infoSelection = { kind: "part", object, instance, volume };
+      repair = { kind: "volumes", object, volumes: [volume] };
+    } else if (target.instance !== undefined || selectedInstance !== null) {
+      const instance = target.instance ?? selectedInstance ?? 0;
+      infoSelection = { kind: "instance", object, instance };
+      repair = { kind: "objects", objects: [object] };
+    } else {
+      infoSelection = { kind: "object", object };
+      repair = { kind: "objects", objects: [object] };
     }
-    if (!target) target = { kind: "objects", objects: [object] };
-  } else if (scene && selectedObject === null) {
-    // Native selects loaded geometry and shows its info; pick the first damaged object on load.
-    object = scene.objects.findIndex(({ warning }) => warning);
-    if (object >= 0) target = { kind: "objects", objects: [object] };
+  } else if (selectedObject !== null) {
+    const object = objectIndex(selectedObject);
+    if (object < 0) return null;
+    infoSelection =
+      selectedInstance === null ? { kind: "object", object } : { kind: "instance", object, instance: selectedInstance };
+    repair = { kind: "objects", objects: [object] };
+  } else if (loadObject !== null) {
+    const object = objectIndex(loadObject);
+    if (object < 0) return null;
+    infoSelection = { kind: "object", object };
+    repair = { kind: "objects", objects: [object] };
+  } else {
+    return null;
   }
-  if (!plater || !scene || object < 0 || !target) return null;
-  return (
-    <ObjectInfoLoader
-      key={`${object}-${instance}-${volume ?? "-"}`}
-      plater={plater}
-      scene={scene}
-      object={object}
-      instance={instance}
-      volume={volume}
-      target={target}
-    />
-  );
+  const key = JSON.stringify(infoSelection);
+  return <ObjectInfoLoader key={key} plater={plater} scene={scene} selection={infoSelection} repair={repair} />;
 }
 
 function ObjectInfoLoader({
   plater,
   scene,
-  object,
-  instance,
-  volume,
-  target,
+  selection,
+  repair,
 }: {
   plater: PlaterSession;
   scene: Scene;
-  object: number;
-  instance: number;
-  volume?: number;
-  target: FixModelTarget;
+  selection: ObjectInfoSelection;
+  repair: FixModelTarget | null;
 }) {
   const [result, setResult] = useState<ObjectInfoResult | null>(null);
   useEffect(() => {
     if (!scene) return;
     let stale = false;
     void plater
-      .objectInfo(object, instance, volume)
+      .objectInfo(selection)
       .then((answer) => {
         if (!stale) setResult(answer);
       })
@@ -79,8 +86,8 @@ function ObjectInfoLoader({
     return () => {
       stale = true;
     };
-  }, [plater, scene, object, instance, volume]);
-  if (!result) return null;
+  }, [plater, scene, selection]);
+  if (!result || !result.text) return null;
   return (
     <div
       className={`notification${result.warning ? " warning" : ""}`}
@@ -89,12 +96,12 @@ function ObjectInfoLoader({
       data-warning={result.warning}
     >
       <p>{result.text}</p>
-      {result.warning && (
+      {result.warning && repair && (
         <button
           type="button"
           className="notification-link"
           data-testid="object-info-repair"
-          onClick={() => void fixModel(target)}
+          onClick={() => void fixModel(repair)}
         >
           {" (Repair)"}
         </button>

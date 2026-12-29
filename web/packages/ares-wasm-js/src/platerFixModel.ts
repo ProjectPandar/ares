@@ -15,9 +15,10 @@ export function handlePlaterFixModel(
       : edit.mode === "volumes"
         ? session.fixModelVolumes(edit.object, Uint32Array.from(edit.volumes), edit.keepPainting)
         : session.fixAll(edit.allPlates, edit.keepPainting);
-  dropPlateViewers(request.sessionId);
+  const parsed = JSON.parse(outcome) as FixModelResult["outcome"];
+  if (parsed.modifiedObjects.length > 0) dropPlateViewers(request.sessionId);
   return {
-    outcome: JSON.parse(outcome) as FixModelResult["outcome"],
+    outcome: parsed,
     layout: JSON.parse(session.layout()) as FixModelResult["layout"],
   };
 }

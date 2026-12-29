@@ -1,7 +1,7 @@
 //! Wasm bindings for Fix Model / Fix All / Fix All Plates (`web-fix-model.md`).
 
-use ares_core::FixModelReport;
-use serde::Serialize;
+use ares_core::{FixModelReport, ObjectInfoSelection};
+use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 use super::{PlaterSession, js_error};
@@ -105,11 +105,72 @@ impl PlaterSession {
                 volume.map(|index| index as usize),
             )
             .map_err(js_error)?;
-        serde_json::to_string(&serde_json::json!({
-            "text": report.text,
-            "warning": report.warning,
-            "nonManifoldEdges": report.non_manifold_edges,
-        }))
-        .map_err(js_error)
+        info_json(report)
     }
+
+    /// `Plater::show_object_info` for the browser selection model (empty for no line).
+    #[wasm_bindgen(js_name = selectionInfo)]
+    pub fn selection_info(&self, selection_json: &str) -> Result<String, JsValue> {
+        let input: SelectionInput = serde_json::from_str(selection_json).map_err(js_error)?;
+        let selection = match input {
+            SelectionInput::Closed => ObjectInfoSelection::Closed,
+            SelectionInput::Object { object } => ObjectInfoSelection::Object {
+                object: object as usize,
+            },
+            SelectionInput::Instance { object, instance } => ObjectInfoSelection::Instance {
+                object: object as usize,
+                instance: instance as usize,
+            },
+            SelectionInput::Part {
+                object,
+                instance,
+                volume,
+            } => ObjectInfoSelection::Part {
+                object: object as usize,
+                instance: instance as usize,
+                volume: volume as usize,
+            },
+            SelectionInput::MultipleObjects { count } => {
+                ObjectInfoSelection::MultipleObjects(count)
+            }
+            SelectionInput::MultipleParts { count } => ObjectInfoSelection::MultipleParts(count),
+        };
+        let report = self.session.selection_info(selection).map_err(js_error)?;
+        info_json(report)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+enum SelectionInput {
+    Closed,
+    Object {
+        object: u32,
+    },
+    Instance {
+        object: u32,
+        instance: u32,
+    },
+    Part {
+        object: u32,
+        instance: u32,
+        volume: u32,
+    },
+    #[serde(rename = "multipleObjects")]
+    MultipleObjects {
+        count: usize,
+    },
+    #[serde(rename = "multipleParts")]
+    MultipleParts {
+        count: usize,
+    },
+}
+
+fn info_json(report: ares_core::ObjectInfoReport) -> Result<String, JsValue> {
+    serde_json::to_string(&serde_json::json!({
+        "text": report.text,
+        "warning": report.warning,
+        "nonManifoldEdges": report.non_manifold_edges,
+    }))
+    .map_err(js_error)
 }

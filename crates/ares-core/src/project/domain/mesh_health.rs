@@ -1,7 +1,7 @@
 //! `TriangleMeshStats` health for the object list warning icon and tooltips
 //! (`GUI_ObjectList.cpp:614-679`, `Model.cpp:2638-2670,2909-2916`).
 
-use super::{ProjectObject, ProjectVolume, print_info};
+use super::{ProjectObject, ProjectVolume};
 
 /// Remaining open edges and repaired-error counter totals (`TriangleMeshStats`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -51,7 +51,7 @@ impl MeshHealth {
             self.repaired_errors,
             plural(self.repaired_errors, "error", "errors")
         );
-        if self.warning() == false {
+        if !self.warning() {
             return String::new();
         }
         if self.open_edges == 0 {
@@ -92,7 +92,7 @@ impl ProjectVolume {
     pub fn mesh_health(&self) -> MeshHealth {
         let mesh = self.mesh();
         MeshHealth {
-            open_edges: print_info::open_edges(mesh.triangles()),
+            open_edges: mesh.open_edges(),
             repaired_errors: repaired_count(mesh.repair_statistics()),
         }
     }

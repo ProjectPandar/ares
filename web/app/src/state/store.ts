@@ -176,6 +176,8 @@ export interface AppState {
   wipeTowerNotices: (WipeTowerNotice & { id: number })[];
   /** Fix Model result and painting-removed notifications (`GUI_ObjectList.cpp:6555-6589`). */
   fixModelNotices: FixModelNotice[];
+  /** Object shown by `show_object_info` for the load itself, cleared by selection/Escape. */
+  objectInfoLoad: number | null;
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
   loadWarning?: string;
   filamentSelection: FilamentSelection[];
@@ -284,6 +286,7 @@ export const useApp = create<AppState>(() => ({
   spiralVasePrompt: null,
   wipeTowerNotices: [],
   fixModelNotices: [],
+  objectInfoLoad: null,
   selectedObject: null,
   selectedInstance: null,
   filamentSelection: [],

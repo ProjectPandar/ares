@@ -1,6 +1,6 @@
 import { PlaterNozzleCountMethods } from "./platerNozzleCount.js";
 import type { CutArgs, CutEdit } from "./protocol.js";
-import type { FixModelResult, ObjectInfoResult, PlaterFixModelEdit } from "./fixModelProtocol.js";
+import type { FixModelResult, ObjectInfoResult, ObjectInfoSelection, PlaterFixModelEdit } from "./fixModelProtocol.js";
 import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
@@ -68,13 +68,11 @@ export class PlaterSession extends PlaterNozzleCountMethods {
     return this.request({ kind: "platerFixModel", sessionId: this.sessionId, edit }) as Promise<FixModelResult>;
   }
   /** `Plater::show_object_info` for one selected object/instance/volume. */
-  async objectInfo(object: number, instance: number, volume?: number): Promise<ObjectInfoResult> {
+  async objectInfo(selection: ObjectInfoSelection): Promise<ObjectInfoResult> {
     return (await this.request({
       kind: "platerObjectInfo",
       sessionId: this.sessionId,
-      object,
-      instance,
-      volume,
+      selection,
     })) as ObjectInfoResult;
   }
 

@@ -21,6 +21,7 @@ mod model;
 
 pub mod nlohmann_json;
 mod options;
+mod ostream;
 pub(crate) mod parallel;
 mod perimeters;
 pub mod plater;
@@ -118,12 +119,12 @@ pub use plater::{
     FilamentSlot, FilamentSlotEdit, FilamentSlots, FilamentTarget, FixModelFailure, FixModelReport,
     FlushData, FlushNozzle, FlushingVolumes, InstanceFrame, LayOnFacePlane, LayerHeightProfileEdit,
     LayerSequence, LayerSliderMode, NozzleCountDialog, NozzleCountPrinter, NozzleCountRow,
-    NozzleCountState, ObjectInfoReport, PaintTool, PaintedFacets, PlateFilamentGrouping,
-    PlateGrouping, PlateSequences, PlateSpiralMode, PlateSpiralModeChoice, PlaterEdits,
-    PlaterPlate, PlaterSession, PlaterSlice, PlaterSnapshot, PositionEdit, ProcessExtruderSwitch,
-    PurgeModePrinter, PurgeModeState, ScaleEdit, SlotPalette, SpiralVaseNotice, StlFile,
-    StlImportOptions, lay_on_face_planes, lay_on_face_rotation, recalculate_flushing_volumes,
-    slice_plater_plate, slice_plater_with_profiles,
+    NozzleCountState, ObjectInfoReport, ObjectInfoSelection, PaintTool, PaintedFacets,
+    PlateFilamentGrouping, PlateGrouping, PlateSequences, PlateSpiralMode, PlateSpiralModeChoice,
+    PlaterEdits, PlaterPlate, PlaterSession, PlaterSlice, PlaterSnapshot, PositionEdit,
+    ProcessExtruderSwitch, PurgeModePrinter, PurgeModeState, ScaleEdit, SlotPalette,
+    SpiralVaseNotice, StlFile, StlImportOptions, lay_on_face_planes, lay_on_face_rotation,
+    recalculate_flushing_volumes, slice_plater_plate, slice_plater_with_profiles,
 };
 pub use print::validate::{validate_print, validate_project_plate, validate_stl};
 pub use print::warnings::{
