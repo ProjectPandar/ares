@@ -87,7 +87,10 @@ category is shown. Side-panel fields reuse `OptionField`.
    own step.
 2. **Stored as differences:** a value equal to the inherited one erases the
    target key; the object filament is always stored. A part filament equal to
-   the object's effective slot erases the part override.
+   the object's effective slot erases the part override. The original stores a
+   float cell as a `(float)` cast of the entered value and so can keep an
+   override that looks equal; Ares compares the typed value and removes an
+   equal override.
 3. **Copy/paste:** one cell only, same column only, with the original warning
    texts (`One cell can only be copied to one or more cells in the same
    column.` and `Copying multiple cells is not supported.`). A value copied
