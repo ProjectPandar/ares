@@ -126,6 +126,33 @@ fn rotation_matrix_transform(rotation: [[f64; 3]; 3]) -> Transform3d {
     identity.then(Transform3d::from_rows(rows))
 }
 
+/// `Transform3d::rotate(const Eigen::AngleAxisd&)` (`Transform.h:899-903`):
+/// `linear() *= Eigen::AngleAxis::toRotationMatrix()` (`AngleAxis.h:217-241`).
+/// Eigen builds the angle-axis matrix from `sin`/`cos`, not the quaternion
+/// matrix, so the rounding differs.
+pub(super) fn angle_axis_transform(angle: f64, axis: [f64; 3]) -> Transform3d {
+    let (sin, cos) = (
+        crate::scalar_math::sin_f64(angle),
+        crate::scalar_math::cos_f64(angle),
+    );
+    let sin_axis = axis.map(|value| sin * value);
+    let cos1_axis = axis.map(|value| (1.0 - cos) * value);
+    let mut tmp = cos1_axis[0] * axis[1];
+    let mut rotation = [[0.0; 3]; 3];
+    rotation[0][1] = tmp - sin_axis[2];
+    rotation[1][0] = tmp + sin_axis[2];
+    tmp = cos1_axis[0] * axis[2];
+    rotation[0][2] = tmp + sin_axis[1];
+    rotation[2][0] = tmp - sin_axis[1];
+    tmp = cos1_axis[1] * axis[2];
+    rotation[1][2] = tmp - sin_axis[0];
+    rotation[2][1] = tmp + sin_axis[0];
+    for index in 0..3 {
+        rotation[index][index] = cos1_axis[index] * axis[index] + cos;
+    }
+    rotation_matrix_transform(rotation)
+}
+
 /// `Geometry::rotation_transform` (`Geometry.cpp:348-359`): the quaternion
 /// `AngleAxis(z, Z) * AngleAxis(y, Y) * AngleAxis(x, X)`.
 pub(super) fn rotation_transform(rotation: [f64; 3]) -> Transform3d {

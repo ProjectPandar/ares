@@ -2,6 +2,7 @@
 //! selecting a rotation is separate from applying it to a project or instance.
 mod candidates;
 mod cooling;
+mod for_cooling;
 mod mesh;
 mod project;
 pub(crate) use project::apply_cli_orientation;
@@ -12,6 +13,7 @@ use super::eigen::{euler_angles_210, rotation_from_two_vectors};
 use crate::geometry::mesh_normals::dot;
 use crate::geometry::{GccHashKey, GccHashMap, fixed_gcc_sort_by};
 use crate::{ProjectMesh, SliceError};
+pub(crate) use for_cooling::orient_for_cooling;
 pub use types::{
     CoolingOrientation, OrientMesh, OrientParams, Orientation, OrientationCost,
     OrientationDiagnostic, OrientationReport,

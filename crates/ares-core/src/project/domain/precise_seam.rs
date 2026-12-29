@@ -24,7 +24,7 @@ impl PreciseSeamType {
         })
     }
 
-    pub(crate) fn wire(self) -> &'static str {
+    pub fn wire(self) -> &'static str {
         match self {
             Self::Center => "precise_seam_center",
             Self::Left => "precise_seam_left",

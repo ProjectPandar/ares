@@ -118,12 +118,12 @@ pub use plater::{
     FilamentSlot, FilamentSlotEdit, FilamentSlots, FilamentTarget, FlushData, FlushNozzle,
     FlushingVolumes, InstanceFrame, LayOnFacePlane, LayerHeightProfileEdit, LayerSequence,
     LayerSliderMode, NozzleCountDialog, NozzleCountPrinter, NozzleCountRow, NozzleCountState,
-    PaintTool, PaintedFacets, PlateFilamentGrouping, PlateGrouping, PlateSequences,
+    PaintTool, PaintedFacets, PartType, PlateFilamentGrouping, PlateGrouping, PlateSequences,
     PlateSpiralMode, PlateSpiralModeChoice, PlaterEdits, PlaterPlate, PlaterSession, PlaterSlice,
-    PlaterSnapshot, PositionEdit, ProcessExtruderSwitch, PurgeModePrinter, PurgeModeState,
-    ScaleEdit, SlotPalette, SpiralVaseNotice, StlFile, StlImportOptions, lay_on_face_planes,
-    lay_on_face_rotation, recalculate_flushing_volumes, slice_plater_plate,
-    slice_plater_with_profiles,
+    PlaterSnapshot, PositionEdit, PrimitiveShape, PrimitiveSizeField, ProcessExtruderSwitch,
+    PurgeModePrinter, PurgeModeState, ScaleEdit, SlotPalette, SpiralVaseNotice, StlFile,
+    StlImportOptions, create_primitive_mesh, lay_on_face_planes, lay_on_face_rotation,
+    recalculate_flushing_volumes, slice_plater_plate, slice_plater_with_profiles,
 };
 pub use print::validate::{validate_print, validate_project_plate, validate_stl};
 pub use print::warnings::{
@@ -197,8 +197,8 @@ pub use project::{
     CliSavedSlicedProject, CliTransformTarget, CliUnsliced3mf, ConfigSubstitution, CustomGCodeInfo,
     CustomGCodeMode, ImportedStl, LayerConfigRange, LoadStrategy, LoadedModelFile,
     ModelFileDecisions, ModelFileFormat, ModelFileInfo, ModelUnitHint, ModelUnitScale,
-    PlateMetadata, Point3d, Project, ProjectInstance, ProjectMesh, ProjectModel, ProjectObject,
-    ProjectVolume, ProjectVolumeType, SavedPrinterIdentity, SavedSlicedReplacement,
+    PlateMetadata, Point3d, PreciseSeamType, Project, ProjectInstance, ProjectMesh, ProjectModel,
+    ProjectObject, ProjectVolume, ProjectVolumeType, SavedPrinterIdentity, SavedSlicedReplacement,
     SavedStlExportOptions, SettingsArrange, StlArrangeOptions, StlExport, StlUnit, ThreeMfImport,
     ThreeMfImportDecision, ThreeMfImportInfo, ThreeMfOrigin, Transform3d, UpwardMachineInput,
     UpwardMachineSource, apply_cli_transforms, export_3mf, export_arranged_sliced_3mf,

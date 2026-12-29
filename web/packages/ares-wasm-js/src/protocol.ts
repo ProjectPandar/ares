@@ -1,6 +1,7 @@
 import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { ClipboardEdit } from "./clipboardProtocol.js";
 import type { CutEdit } from "./cutProtocol.js";
+import type { PrimitiveEdit, SetPartTypeRequest } from "./primitiveProtocol.js";
 import type { DropEdit } from "./dropProtocol.js";
 import type { PlateTicks } from "./layerTicks.js";
 import type { PaintPress } from "./platerPaint.js";
@@ -15,6 +16,7 @@ import type {
   LayerHeightProfileEdit,
   CoordinateType,
   InstanceKey,
+  PrimitiveShape,
   ScaleEdit,
 } from "./types.js";
 
@@ -62,6 +64,7 @@ export type PlaterEdit =
   | { op: "deleteObject"; object: number }
   | { op: "splitToObjects"; object: number; keepZ: boolean }
   | { op: "splitToParts"; object: number; volume: number }
+  | PrimitiveEdit
   | { op: "centerObject"; object: number }
   | { op: "centerObjects"; objects: readonly number[] }
   | PlaterAlignEdit
@@ -263,6 +266,8 @@ export type WorkerRequest =
       options: string;
     }
   | { id: number; kind: "platerScene"; sessionId: number }
+  | { id: number; kind: "platerPrimitiveSizeFields"; sessionId: number; shape: PrimitiveShape }
+  | SetPartTypeRequest
   | { id: number; kind: "platerLayOnFacePlanes"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
   | { id: number; kind: "platerPlateTicks"; sessionId: number; plate: number }
