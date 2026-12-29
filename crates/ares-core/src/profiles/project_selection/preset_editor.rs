@@ -10,6 +10,7 @@ const MACHINE_VARIANT_KEYS: [&str; 2] = ["printer_extruder_id", "printer_extrude
 const FILAMENT_VARIANT_KEYS: [&str; 1] = ["filament_extruder_variant"];
 
 /// A preset target: the collection kind and the loaded preset name.
+#[derive(Clone, Copy)]
 pub struct PresetRef<'a> {
     pub kind: &'a str,
     pub name: &'a str,

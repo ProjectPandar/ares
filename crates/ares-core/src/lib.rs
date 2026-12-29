@@ -182,16 +182,17 @@ pub use profiles::{
     slice_with_profiles_processed, validate_stl_export_presets, validate_with_profiles,
 };
 pub use profiles::{LoadedPresetSources, PresetVendorMiss, ProjectPresetLookup};
-pub use profiles::{NativeRefreshFile, NativeRefreshPresets, slice_with_load_settings_and_refresh};
 pub use profiles::{
-    PresetCollectionState, PresetConfig, PresetDeletePrompt, PresetInfo, PresetNameCheck,
-    PresetNameContext, PresetNameStatus, PresetOutcome, PresetRecord, PresetRef, PresetSaveOptions,
-    PresetSelection, load_preset_bundle, preset_can_delete, preset_check_name, preset_config,
+    NO_TRANSFER_VARIANT_MESSAGE, PresetChangeRow, PresetCollectionState, PresetConfig,
+    PresetDeletePrompt, PresetInfo, PresetNameCheck, PresetNameContext, PresetNameStatus,
+    PresetOutcome, PresetRecord, PresetRef, PresetSaveOptions, PresetSelection, PresetTransfer,
+    load_preset_bundle, preset_can_delete, preset_change_rows, preset_check_name, preset_config,
     preset_delete_prompt, preset_dirty_options, preset_dirty_options_deep,
     preset_dirty_options_with_count, preset_info, preset_name_taken, preset_save_as,
-    preset_save_as_with_options, preset_temperature_warning, process_config, process_dirty_options,
-    process_save_as, process_save_as_with_options,
+    preset_save_as_with_options, preset_saved_config, preset_temperature_warning, preset_transfer,
+    process_config, process_dirty_options, process_save_as, process_save_as_with_options,
 };
+pub use profiles::{NativeRefreshFile, NativeRefreshPresets, slice_with_load_settings_and_refresh};
 pub use profiles::{
     slice_cli_with_profiles_validated, slice_with_profiles_processed_validated,
     slice_with_profiles_processed_validated_with_custom_gcodes, slice_with_profiles_validated,

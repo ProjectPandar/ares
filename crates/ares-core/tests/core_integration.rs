@@ -173,6 +173,8 @@ mod preset_editor_corrections;
 mod preset_edits;
 #[path = "preset_source_admission.rs"]
 mod preset_source_admission;
+#[path = "preset_transfer.rs"]
+mod preset_transfer;
 #[path = "printer_models.rs"]
 mod printer_models;
 #[path = "process_float_wire.rs"]

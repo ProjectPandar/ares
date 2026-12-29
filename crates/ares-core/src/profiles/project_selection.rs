@@ -9,6 +9,7 @@ pub(in crate::profiles) mod preset_editor;
 mod preset_name;
 mod preset_save;
 mod preset_temperature;
+mod preset_transfer;
 mod project_options;
 mod project_presets;
 pub use preset_editor::{
@@ -24,6 +25,10 @@ pub use preset_save::{
     process_save_as_with_options,
 };
 pub use preset_temperature::preset_temperature_warning;
+pub use preset_transfer::{
+    NO_TRANSFER_VARIANT_MESSAGE, PresetChangeRow, PresetTransfer, preset_change_rows,
+    preset_saved_config, preset_transfer,
+};
 pub(crate) use project_presets::project_embedded_presets;
 mod typed;
 pub(super) mod variants;
