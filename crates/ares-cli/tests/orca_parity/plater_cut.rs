@@ -5,6 +5,9 @@
 
 use ares_core::{ConfigOverrides, PlaterSession, ProjectVolumeType, SliceError};
 
+#[path = "plater_cut/keep_paint.rs"]
+mod keep_paint;
+
 use super::super::plater_archive::rewrite_archive;
 use super::assert_oracle_like_native;
 use crate::runner::repo_root;
