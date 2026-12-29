@@ -20,11 +20,10 @@ pub(crate) fn default_value(key: &str) -> Result<Option<RawConfigValue>, SliceEr
     let Some(definition) = option_definition(key) else {
         return Ok(None);
     };
-    // A nil-by-default nullable override (`PrintConfigDef::nullable` with a nil default) is
-    // stored as nil; options with a real PrintConfigDef default keep it (`PresetBundle.cpp:508-518`
-    // only nils the default filament preset's override keys; missing project keys take the
-    // FullPrintConfig default, `PresetBundle.cpp:5535-5536`).
-    let wire = if definition.default_is_nil {
+    // `PresetBundle.cpp:508-518` sets every nullable filament extruder-override key of the
+    // default filament preset to nil; other options keep the PrintConfigDef default. Missing
+    // project-config keys take FullPrintConfig::defaults() through `full_config_value`, not here.
+    let wire = if definition.default_is_nil || is_filament_extruder_override_key(key) {
         "nil"
     } else {
         definition.default_wire_value

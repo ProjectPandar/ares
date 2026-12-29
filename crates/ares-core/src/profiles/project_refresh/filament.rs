@@ -338,7 +338,7 @@ fn vacant_slot_values(
                 _ => Vec::new(),
             }
         }
-        _ => vector(&keys::default_value(key)?.unwrap()),
+        _ => vector(&keys::definition_default(key)?.unwrap()),
     };
     if defaults.is_empty() {
         if matches!(key, "different_settings_to_system" | "inherits_group") {

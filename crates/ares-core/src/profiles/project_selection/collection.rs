@@ -153,7 +153,16 @@ impl Collection {
         } else {
             self.find(&parent)
         };
-        let refreshed = !protected.is_empty() && base.is_some();
+        // Preset.cpp:1106-1113 refreshes non-dirty values from the base only when
+        // `different_settings_to_system` names a difference (`different_settings_list` non-empty);
+        // the identity keys `dirty_keys` always adds do not count (`project_different_keys`).
+        let different = protected.iter().any(|key| {
+            !matches!(
+                key.as_str(),
+                "inherits" | "print_settings_id" | "filament_settings_id" | "printer_settings_id"
+            )
+        });
+        let refreshed = different && base.is_some();
         if refreshed && let Some(index) = base {
             super::variants::refresh(
                 &mut config,

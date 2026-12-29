@@ -42,7 +42,8 @@ pub(super) fn apply(
             }
             protected.contains(key)
         } else {
-            !(skip_modified_gcodes && super::preset::is_gcode_key(key)) && project.contains_key(key)
+            !(skip_modified_gcodes && super::preset::is_gcode_key(key))
+                && (project.contains_key(key) || keys::full_config_value(key)?.is_some())
         };
         if let Some((group, length, index)) = match key.as_str() {
             "compatible_printers_condition" => {
@@ -107,7 +108,7 @@ pub(super) fn apply(
             }
             let mut values = match result.get(key).map(vector) {
                 Some(values) if !values.is_empty() => values,
-                _ => vector(&keys::default_value(key)?.unwrap()),
+                _ => vector(&keys::definition_default(key)?.unwrap()),
             };
             let first = source[0].clone();
             if values.len() <= slot {
