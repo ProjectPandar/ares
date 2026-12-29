@@ -1,5 +1,8 @@
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 
+use crate::options::json_deserialize::with_overrides::deserialize_config_values_ref_with_overrides;
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 use crate::{NozzleVolumeType, OrcaBool, OrcaFloat, OrcaStrings, ProjectSettings, SliceError};
 
@@ -44,6 +47,7 @@ pub(crate) fn prepare_stl_settings_export(
             &values.into_iter().map(format_number).collect::<Vec<_>>(),
         );
     }
+    restore_cli_padded_overrides(settings, overrides)?;
     Ok(())
 }
 
@@ -234,6 +238,7 @@ pub(crate) fn rebuild_matrix(
         && has_variant_without_type
         && context.current_nozzle_count == new_nozzle_count
     {
+        restore_cli_padded_overrides(settings, overrides)?;
         return Ok(());
     }
     let datasets = requires_dataset.then(|| {
@@ -254,6 +259,7 @@ pub(crate) fn rebuild_matrix(
         ));
     }
     if overrides.contains_key("flush_volumes_matrix") {
+        restore_cli_padded_overrides(settings, overrides)?;
         return Ok(());
     }
     let colors: Vec<_> = colors.iter().map(|color| rgba(color)).collect();
@@ -294,6 +300,29 @@ pub(crate) fn rebuild_matrix(
                 .for_each(|value| *value = 0.0);
         }
     }
+    restore_cli_padded_overrides(settings, overrides)?;
+    Ok(())
+}
+
+/// `OrcaSlicer.cpp:4218` reapplies `m_extra_config` after the flush rebuild
+/// padded `filament_is_support`/`filament_diameter` at `:3984-3987`; the
+/// padded values drive the matrix computation, while a CLI override remains
+/// the final option value and is what the config block prints.
+fn restore_cli_padded_overrides(
+    settings: &mut crate::ProjectSettings,
+    overrides: &crate::ConfigOverrides,
+) -> Result<(), SliceError> {
+    let values: BTreeMap<_, _> = overrides
+        .raw_entries()
+        .filter(|(key, _)| matches!(key.as_str(), "filament_is_support" | "filament_diameter"))
+        .map(|(key, value)| (key.clone(), value))
+        .collect();
+    if values.is_empty() {
+        return Ok(());
+    }
+    deserialize_config_values_ref_with_overrides(&values, overrides)
+        .map_err(SliceError::InvalidInput)?
+        .apply_present(settings);
     Ok(())
 }
 
