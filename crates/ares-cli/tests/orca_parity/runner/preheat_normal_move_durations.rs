@@ -5,7 +5,7 @@ use ares_core::gcode_processor::{EMoveType, MoveVertex};
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, fs, process::Command};
 
-const UPSTREAM: &str = "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19";
+const UPSTREAM: &str = "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a";
 const INPUT: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../tests/parity/preheat-normal-move-durations/x2d-two-prisms.3mf"
