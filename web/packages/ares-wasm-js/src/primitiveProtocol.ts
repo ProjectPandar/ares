@@ -3,6 +3,7 @@ import type { ModelFileDecisions, PartVolumeType, PrimitiveShape } from "./types
 /** Add Primitive / Add Part edits and the Change Type result request. */
 export type PrimitiveEdit =
   | { op: "addPrimitive"; shape: PrimitiveShape; size: number[]; selectionActive: boolean }
+  | { op: "checkPrimitiveSize"; shape: PrimitiveShape; size: number[] }
   | {
       op: "addPart";
       object: number;
@@ -18,6 +19,7 @@ export type SetPartTypeRequest = {
   sessionId: number;
   selection: readonly (readonly [number, number])[];
   target: PartVolumeType;
+  check?: boolean;
 };
 
 export type ModelFileRequest =

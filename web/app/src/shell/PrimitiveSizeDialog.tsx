@@ -1,5 +1,5 @@
 import type { PrimitivePrompt } from "../state/primitiveSize";
-import { parsePrimitiveInput } from "../state/primitiveSize";
+import { formatPrimitiveSize, parsePrimitiveInput } from "../state/primitiveSize";
 import { useApp } from "../state/store";
 import { useEffect, useRef, useState } from "react";
 import { DialogHeader } from "./DialogHeader";
@@ -15,7 +15,7 @@ function Dialog({ prompt }: { prompt: PrimitivePrompt }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const settled = useRef(false);
   const inputs = useRef<HTMLInputElement[]>([]);
-  const [texts, setTexts] = useState(() => prompt.fields.map((field) => field.value.toFixed(2)));
+  const [texts, setTexts] = useState(() => prompt.fields.map((field) => formatPrimitiveSize(field.value)));
   const [lastValues, setLastValues] = useState(() => prompt.fields.map((field) => field.value));
   const [uniform, setUniform] = useState(false);
   const [saveDefault, setSaveDefault] = useState(false);
@@ -38,7 +38,7 @@ function Dialog({ prompt }: { prompt: PrimitivePrompt }) {
       for (let other = 0; other < nextLast.length; other += 1) {
         if (other === index) continue;
         nextLast[other] *= ratio;
-        next[other] = nextLast[other].toFixed(2);
+        next[other] = formatPrimitiveSize(nextLast[other]);
       }
       nextLast[index] = parsed.value;
       setLastValues(nextLast);
