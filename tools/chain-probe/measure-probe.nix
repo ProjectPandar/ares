@@ -48,10 +48,13 @@ pkgs.clangStdenv.mkDerivation ({
     CXXFLAGS="-std=c++17 -O3 -DNDEBUG -ffunction-sections -fdata-sections -I. -Isrc -Ideps_src -I${pkgs.eigen_5}/include/eigen3 -I${pkgs.lib.getDev pkgs.boost186}/include -I${pkgs.cereal}/include -I${pkgs.lib.getDev pkgs.onetbb}/include $NIX_CFLAGS_COMPILE"
     $CXX $CXXFLAGS -c src/libslic3r/Measure.cpp -o Measure.o
     $CXX $CXXFLAGS -c src/libslic3r/Geometry/Circle.cpp -o Circle.o
+    cp ${./assembly-probe.hpp} assembly-probe.hpp
     $CXX $CXXFLAGS -c ${./measure-probe.cpp} -o Probe.o
     ${pkgs.python312}/bin/python3 ${./measure-probe-cut.py} src/libslic3r/TriangleMesh.cpp src/libslic3r/MeshSplitImpl.hpp measure-probe-cut.cpp
     $CXX $CXXFLAGS -I. -c measure-probe-cut.cpp -o Cut.o
-    $CXX -Wl,--gc-sections -o measure-probe Measure.o Circle.o Probe.o Cut.o -L${pkgs.onetbb}/lib -ltbb -pthread
+    ${pkgs.python312}/bin/python3 ${./measure-probe-actions-cut.py} src/slic3r/GUI/Gizmos/GLGizmoMeasure.cpp src/libslic3r/Geometry.cpp measure-probe-actions-cut.cpp
+    $CXX $CXXFLAGS -I. -c measure-probe-actions-cut.cpp -o Actions.o
+    $CXX -Wl,--gc-sections -o measure-probe Measure.o Circle.o Probe.o Cut.o Actions.o -L${pkgs.onetbb}/lib -ltbb -pthread
     runHook postBuild
   '';
   doCheck = false;
