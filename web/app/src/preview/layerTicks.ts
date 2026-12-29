@@ -39,11 +39,6 @@ export function tickLayer(zs: Float32Array, printZ: number): number | undefined 
   return layer < 0 ? undefined : layer;
 }
 
-/**
- * The plate's ticks on the slider, in layer order. A layer keeps the first tick
- * of the set's order that lands on it, as the slider's set keyed by tick does
- * (`SetTicksValues`, IMSlider.cpp:284-288).
- */
 export function tickTooltip(marker: TickMarker, machinePause: string, template: string): string {
   switch (marker.tick.type) {
     case "PausePrint":
@@ -59,6 +54,11 @@ export function tickTooltip(marker: TickMarker, machinePause: string, template: 
   }
 }
 
+/**
+ * The plate's ticks on the slider, in layer order. A layer keeps the first tick
+ * of the set's order that lands on it, as the slider's set keyed by tick does
+ * (`SetTicksValues`, IMSlider.cpp:284-288).
+ */
 export function tickMarkers(ticks: readonly LayerTick[], zs: Float32Array): TickMarker[] {
   const byLayer = new Map<number, TickMarker>();
   for (const tick of ticks) {

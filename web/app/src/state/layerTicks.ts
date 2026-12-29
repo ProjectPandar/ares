@@ -3,22 +3,65 @@
  * committed as `EVT_CUSTOMEVT_TICKSCHANGED` does (Plater.cpp:8195-8215). See
  * docs/architecture/web-layer-ticks.md.
  */
-import type { LayerTick, TickType } from "@ares-slicer/wasm";
+import type { LayerTick, PlateTicksSettings, TickType } from "@ares-slicer/wasm";
 import { tickMarkers } from "../preview/layerTicks";
+import { presetCatalog } from "./presetCatalog";
+import { overrideTokens, profileSliceRequest } from "./presetSlice";
+import { FROM_PROJECT } from "./projectPresets";
 import { type AppState, useApp } from "./store";
+
+async function plateTickSettings(
+  plate: number,
+  presetSelection: AppState["presetSelection"],
+  processDraft: AppState["processDraft"],
+  overrides: AppState["overrides"],
+): Promise<PlateTicksSettings | undefined> {
+  const { file, scene } = useApp.getState();
+  if (!file || !scene) return undefined;
+  const plateId = scene.plates[plate]?.id;
+  if (presetSelection) {
+    const { profiles, request } = await profileSliceRequest(scene, presetSelection, processDraft, plateId);
+    return [await presetCatalog(), profiles, request];
+  }
+  const tokens = await overrideTokens(overrides);
+  if (file.kind === "stl-batch" || file.kind === "step") return tokens;
+  return [await presetCatalog(), FROM_PROJECT, { plate: plateId, seed: 0, placement: "none", overrides: tokens }];
+}
 
 /**
  * The 0-based plate's ticks and the slider's mode for it, read when the Preview
  * shows the plate (`SetTicksValues` after `update_layers_slider_mode`). A plate
  * the session has since left keeps its own.
  */
-export async function loadPlateTicks(plate: number) {
-  const { plater } = useApp.getState();
+export async function loadPlateTicks(
+  plate: number,
+  snapshot?: Pick<AppState, "presetSelection" | "processDraft" | "overrides">,
+) {
+  const initial = useApp.getState();
+  const { plater } = initial;
   if (!plater) {
     useApp.setState({ plateTicks: null });
     return;
   }
-  let plateTicks = await plater.plateTicks(plate);
+  const presetSelection = snapshot?.presetSelection ?? initial.presetSelection;
+  const processDraft = snapshot?.processDraft ?? initial.processDraft;
+  const overrides = snapshot?.overrides ?? initial.overrides;
+  const settings = await plateTickSettings(plate, presetSelection, processDraft, overrides);
+  const isCurrent = () => {
+    const state = useApp.getState();
+    return (
+      state.plater === plater &&
+      state.currentPlate === plate &&
+      state.file === initial.file &&
+      state.scene === initial.scene &&
+      state.presetSelection === presetSelection &&
+      state.processDraft === processDraft &&
+      state.overrides === overrides
+    );
+  };
+  if (!isCurrent()) return;
+  let plateTicks = await plater.plateTicks(plate, settings);
+  if (!isCurrent()) return;
   const cleaned =
     plateTicks.spiralVase || plateTicks.sequential
       ? []
@@ -29,10 +72,11 @@ export async function loadPlateTicks(plate: number) {
     // SetTicksValues cleans loaded ticks and posts a default (Unknown) tick change event
     // (IMSlider.cpp:294-318), which keeps the plate's slice.
     await plater.setPlateTicks(plate, { mode: plateTicks.mode, ticks: cleaned }, "Unknown");
-    plateTicks = await plater.plateTicks(plate);
+    if (!isCurrent()) return;
+    plateTicks = await plater.plateTicks(plate, settings);
+    if (!isCurrent()) return;
   }
-  const state = useApp.getState();
-  if (state.plater === plater && state.currentPlate === plate) useApp.setState({ plateTicks });
+  useApp.setState({ plateTicks });
 }
 
 /**

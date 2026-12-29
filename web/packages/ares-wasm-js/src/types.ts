@@ -199,6 +199,9 @@ export type LayerHeightProfileEdit =
 export type LayerHeightProfileSettings =
   Record<string, string | string[]> | [PresetCatalog, ProfileSelection | ProjectPresetSelection, ProfileSliceOptions];
 
+/** The same two settings shapes for the slider's profile-dependent tooltip scripts. */
+export type PlateTicksSettings = LayerHeightProfileSettings;
+
 /**
  * One Scale or Size field edit (`GizmoObjectManipulation`): the axis, its new value (percent or
  * millimetres) and the panel's uniform toggle, which applies the edited axis's factor to all three.

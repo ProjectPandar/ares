@@ -1,14 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { activeFilamentNames } from "../state/filamentAssignment";
 import { slotColours, swatchStyle } from "../state/filamentColours";
-import { addCodeAsTick, addCustomGcode, deleteTick, switchFilamentChange } from "../state/layerTicks";
+import { addCodeAsTick, deleteTick, switchFilamentChange } from "../state/layerTicks";
 import { useApp } from "../state/store";
 import type { TickMarker } from "./layerTicks";
-
-/** The slider menu is enabled whenever the plate has a slider; only an exported G-code view has none. */
-export function hasTickMenu(_filaments: number, _marker: TickMarker | undefined) {
-  return true;
-}
 
 /**
  * The layer slider's right-click menu for the selected thumb's layer (`render_menu`,
@@ -192,9 +187,4 @@ export function LayerTickMenu({
       )}
     </div>
   );
-}
-
-/** Kept for the add-menu path's explicit custom commit when the dialog belongs to the slider. */
-export async function commitCustomGcode(zs: Float32Array, layer: number, text: string) {
-  await addCustomGcode(zs, layer, text);
 }
