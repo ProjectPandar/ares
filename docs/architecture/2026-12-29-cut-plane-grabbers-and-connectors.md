@@ -26,11 +26,13 @@ line and the editable connector data model with undo-row integration:
   (`:530-570`) projects stored connectors onto the moved plane (`put_connectors_on_cut_plane`,
   `:503-520`).
 - Undo rows: `GLGizmoCut3D` marks plane/connector actions `GizmoAction`
-  (`:1865-1894,2607,3892,3922,3949`) and `Plater.cpp:15366-15373` collapses
-  consecutive tool rows on leave (`UndoRedo.cpp:983-1007`). W24's shared
-  `takeSnapshot(name, true)` / `leaveGizmo(name)` commit is cherry-picked as
-  `4f38223e71`; cut uses `takeSnapshot(..., true)` for its GizmoAction rows and
-  `leaveGizmo("Cut gizmo editing")` on panel close.
+  (`:1865-1894,2607,3892,3922,3949`) and `Plater.cpp:15363-15373` keeps the
+  EnteringGizmo snapshot, cuts the redo branch on enter, and collapses
+  consecutive tool rows on leave (`UndoRedo.cpp:983-1007`). The shared W24
+  calls (`f482b6b24f..b631d03ca0`) are used: `enterGizmo()` when the panel
+  opens, `takeSnapshot(name, true)` for each tool step, and `leaveGizmo()` on
+  close; the open tool is restored from snapshots on undo/redo, and the plane
+  state is kept by the session snapshot rather than re-opened.
 
 ## Ares destination
 
@@ -53,8 +55,9 @@ line and the editable connector data model with undo-row integration:
   and connection line, publishes `data-cut-grabbers`, handles pointer hover
   hits/drags, plane click flip, Shift-drawn cut line, and queues core requests.
   `state/cutPlane.ts` adds preview drag actions, `complete` snapshot commit,
-  flip/cut-line/connector actions and GizmoAction snapshots. `CutPanel` leaves
-  the tool through `leaveGizmo("Cut gizmo editing")`.
+  flip/cut-line/connector actions and GizmoAction snapshots. `CutPanel` enters
+  through `enterGizmo()`, leaves through `leaveGizmo()`, and `open` reuses the
+  session's restored plane frame when undo/redo brings the tool back.
 - Connector editor UI rendering and applying stored connectors to a cut are
   step 3; this step stores and edits them in the core and exposes the list.
 
