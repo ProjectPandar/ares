@@ -338,4 +338,25 @@ test("ticks loaded from a project show at their layers with their labels", async
     "Pause at layer 8",
     "Custom at layer 50",
   ]);
+  const track = slider(page).locator(".layer-slider-track");
+  const box = (await track.boundingBox())!;
+  const last = Number(await topThumb(page).getAttribute("aria-valuemax")) - 1;
+  const yFor = (layer: number) => box.y + box.height - (box.height * layer) / last;
+  const hover = slider(page).locator(".layer-slider-hover-tick");
+  await page.mouse.move(box.x + box.width / 2, yFor(0));
+  await expect(hover).toBeVisible();
+  expect(await hover.getAttribute("title")).toMatch(/^\d+[dhms]/);
+  const template = slider(page).getByRole("img", { name: "Template at layer 1", exact: true });
+  expect(await template.getAttribute("title")).toMatch(/^Custom Template: "/);
+  await page.mouse.move(box.x + box.width / 2, yFor(4));
+  await expect(hover).toBeVisible();
+  const pausePrefix = await hover.getAttribute("title");
+  expect(pausePrefix).toMatch(/^\d+[dhms]/);
+  const pause = slider(page).getByRole("img", { name: "Pause at layer 6", exact: true });
+  const pauseTitle = (await pause.getAttribute("title"))!;
+  expect(pauseTitle).toMatch(/^[^\n]+\nPause: "/);
+  expect(pauseTitle.split("\n")[0]).toBe(pausePrefix);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(hover).toBeVisible();
+  expect(await hover.getAttribute("title")).toMatch(/^\d+[dhms]/);
 });
