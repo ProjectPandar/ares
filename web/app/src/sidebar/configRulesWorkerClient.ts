@@ -2,49 +2,76 @@
 import type { ConfigRulesRequest, ConfigRulesResult, ConfigValue } from "@ares-slicer/wasm";
 import wasmUrl from "@ares-slicer/wasm/ares_wasm_bg.wasm?url";
 
-type Reply = { id: number; ok: true; result: unknown } | { id: number; ok: false; error: string };
+type Reply = { id: number; ok: true; result: unknown } | { id: number; ok: false; error: string; fatal?: boolean };
+
+let client: RulesWorkerClient | null = null;
 
 class RulesWorkerClient {
-  #worker = new Worker(new URL("./configRulesWorker.ts", import.meta.url), { type: "module" });
+  #worker: Worker | null = null;
   #nextId = 1;
   #pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
   #ready: Promise<void>;
+  #dead = false;
 
   constructor() {
     this.#ready = new Promise<void>((resolve, reject) => {
-      this.#pending.set(0, {
-        resolve: () => resolve(),
-        reject: (error) => reject(error),
-      });
-      void fetchWasm()
-        .then((bytes) => WebAssembly.compile(bytes))
-        .then(
-          (module) => this.#worker.postMessage({ kind: "init", module }),
-          (error: unknown) => reject(error instanceof Error ? error : new Error(String(error))),
-        );
+      this.#pending.set(0, { resolve: () => resolve(), reject: (error) => reject(error) });
     });
-    this.#worker.onmessage = (event: MessageEvent<Reply>) => {
+    const worker = new Worker(new URL("./configRulesWorker.ts", import.meta.url), { type: "module" });
+    this.#worker = worker;
+    worker.onmessage = (event: MessageEvent<Reply>) => {
       const reply = event.data;
       const waiter = this.#pending.get(reply.id);
       if (!waiter) return;
       this.#pending.delete(reply.id);
-      if (reply.ok) waiter.resolve(reply.result);
-      else waiter.reject(new Error(reply.error));
+      if (reply.ok) {
+        waiter.resolve(reply.result);
+        return;
+      }
+      const error = new Error(reply.error);
+      waiter.reject(error);
+      if (reply.fatal || reply.id === 0) this.#fail(error);
     };
-    this.#worker.onerror = (event) => {
-      const error = new Error(event.message || "rules worker failed");
-      for (const waiter of this.#pending.values()) waiter.reject(error);
-      this.#pending.clear();
-      this.#worker.terminate();
+    worker.onerror = (event) => {
+      this.#fail(new Error(event.message || "rules worker failed"));
     };
+    void fetchWasm()
+      .then((bytes) => WebAssembly.compile(bytes))
+      .then(
+        (module) => {
+          if (!this.#dead) worker.postMessage({ kind: "init", module });
+        },
+        (error: unknown) => this.#fail(error instanceof Error ? error : new Error(String(error))),
+      );
+  }
+
+  #fail(error: Error) {
+    if (this.#dead) return;
+    this.#dead = true;
+    const pending = [...this.#pending.values()];
+    this.#pending.clear();
+    for (const waiter of pending) waiter.reject(error);
+    const worker = this.#worker;
+    this.#worker = null;
+    worker?.terminate();
+    if (client === this) client = null;
   }
 
   async call<T>(message: Record<string, unknown>): Promise<T> {
     await this.#ready;
+    if (this.#dead || !this.#worker) throw new Error("rules worker is not running");
     const id = this.#nextId++;
+    const worker = this.#worker;
     return new Promise<T>((resolve, reject) => {
       this.#pending.set(id, { resolve: (value) => resolve(value as T), reject });
-      this.#worker.postMessage({ ...message, id });
+      try {
+        worker.postMessage({ ...message, id });
+      } catch (error) {
+        this.#pending.delete(id);
+        const failure = error instanceof Error ? error : new Error(String(error));
+        reject(failure);
+        this.#fail(failure);
+      }
     });
   }
 }
@@ -55,7 +82,6 @@ async function fetchWasm(): Promise<ArrayBuffer> {
   return response.arrayBuffer();
 }
 
-let client: RulesWorkerClient | null = null;
 function rulesWorker(): RulesWorkerClient {
   client ??= new RulesWorkerClient();
   return client;

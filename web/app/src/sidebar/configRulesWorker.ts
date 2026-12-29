@@ -33,7 +33,13 @@ scope.onmessage = (event) => {
           : JSON.parse(decodeConfigValuesJson(JSON.stringify(message.entries)));
       scope.postMessage({ id: message.id, ok: true, result });
     } catch (error) {
-      scope.postMessage({ id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) });
+      const fatal = error instanceof Error && error.name === "RuntimeError";
+      scope.postMessage({
+        id: message.id,
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+        ...(fatal ? { fatal: true } : {}),
+      });
     }
   })();
 };
