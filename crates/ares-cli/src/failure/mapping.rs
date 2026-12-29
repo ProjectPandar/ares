@@ -85,6 +85,7 @@ pub(crate) fn slice_error_to_failure_staged(
         // OrcaSlicer.cpp:5291–5295 rejects before slicing, with plate index 0.
         SliceError::MissingProjectPlate(_)
         | SliceError::InvalidPlateSelection { .. }
+        | SliceError::RepetitionsOfAllPlates
         | SliceError::GroundFacePointMiss => family(
             -2,
             #[cfg(target_os = "linux")]

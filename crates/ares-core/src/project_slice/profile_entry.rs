@@ -312,6 +312,10 @@ pub(super) fn load_profile_slice(
     if project.skip_modified_gcodes {
         loaded.remove_custom_plate_gcodes();
     }
+    if let Err(error) = project.input.admit_repetitions(project.plate) {
+        crate::downward::check_project(&loaded, project.plate, project.downward.take());
+        return Err(error);
+    }
     let (mut loaded, arranged_without_rotations) = load_helpers::arrange_profile_loaded(
         loaded,
         project,
