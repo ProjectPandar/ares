@@ -68,7 +68,10 @@ function jsonF64(value) {
 
 function renderEntry(def, definitions) {
     const owned = definitions.get(def.key);
-    const valueKind = owned ? owned.kind : 'unknown';
+    // A nullable default on a plain definition (extruder_printable_height,
+    // small_support_perimeter_threshold) leaves def->type non-nullable.
+    const kind = owned ? owned.kind : 'unknown';
+    const valueKind = def.nullable ? kind : kind.replace(/_nullable$/, '');
     const defaultValue = owned ? owned.default_value : '';
     return `{${[
         `"key":${JSON.stringify(def.key)}`,
