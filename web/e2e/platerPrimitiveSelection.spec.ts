@@ -33,7 +33,7 @@ test("plate row right click selects the plate and clears the object selection be
   await dialog.getByRole("button", { name: "OK", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(plate2).toHaveAttribute("aria-selected", "true");
-  const cubeRow = objectList.locator(".object-row[data-object-id]").filter({ hasText: "Cube" });
+  const cubeRow = objectList.getByRole("treeitem", { name: "Cube", exact: true });
   await expect(cubeRow).toBeVisible();
   await expect(cubeRow).toHaveAttribute("aria-selected", "true");
   const probe = JSON.parse((await shownTab(page).locator(".viewport").getAttribute("data-instances"))!) as {
@@ -41,7 +41,6 @@ test("plate row right click selects the plate and clears the object selection be
   };
   const cube = probe.probe.objects.find(({ name }) => name === "Cube");
   expect(cube).toBeDefined();
-  const cubeIndex = probe.probe.objects.findIndex(({ id }) => id === cube!.id);
-  expect(probe.probe.plates[1].instances).toContainEqual([cubeIndex, 0]);
-  expect(probe.probe.plates[0].instances).not.toContainEqual([cubeIndex, 0]);
+  expect(probe.probe.plates[1].instances.some(([id, instance]) => id === cube!.id && instance === 0)).toBe(true);
+  expect(probe.probe.plates[0].instances.some(([id, instance]) => id === cube!.id && instance === 0)).toBe(false);
 });

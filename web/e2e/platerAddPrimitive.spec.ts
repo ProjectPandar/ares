@@ -73,6 +73,8 @@ test("Add Primitive adds the six shapes, persists dialog defaults and matches Or
   await expect(coneDialog).toHaveCount(0);
   await expect(page.getByTestId("object-count")).toHaveText("1");
 
+  const field = (dialog: ReturnType<Page["getByRole"]>, name: string) =>
+    dialog.getByRole("textbox", { name, exact: true });
   // Default menu Add Primitive > Disc: double_to_string defaults keep 0.2.
   await openPrimitiveSubmenu(page, "Disc");
   const discDialog = page.getByRole("dialog", { name: "Disc", exact: true });
@@ -86,8 +88,6 @@ test("Add Primitive adds the six shapes, persists dialog defaults and matches Or
   await openPrimitiveSubmenu(page, "Cube");
   const cubeDialog = page.getByRole("dialog", { name: "Cube", exact: true });
   await expect(cubeDialog).toBeVisible();
-  const field = (dialog: ReturnType<Page["getByRole"]>, name: string) =>
-    dialog.getByRole("textbox", { name, exact: true });
   await expect(field(cubeDialog, "X")).toHaveValue("22");
   await expect(field(cubeDialog, "Y")).toHaveValue("22");
   await expect(field(cubeDialog, "Z")).toHaveValue("22");
