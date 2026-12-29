@@ -209,12 +209,6 @@ fn map_output(
     root: &Path,
 ) -> Result<MappedOutput, String> {
     let path = output_path(output).ok_or_else(|| format!("output {} has no path", output.flag))?;
-    if output.value.is_empty() {
-        return Err(format!(
-            "output flag {} resolves to the working directory",
-            output.flag
-        ));
-    }
     let absolute = Path::new(&output.value).is_absolute();
     let canonical = if absolute {
         normalize_lexical(&path)
@@ -302,8 +296,27 @@ fn output_path(output: &ParsedOutput) -> Option<PathBuf> {
     match (output.flag.as_str(), output.value.as_str()) {
         ("--export-settings", "-") => None,
         ("--logfile", "") => None,
+        ("--pipe", _) => None,
         _ => Some(PathBuf::from(&output.value)),
     }
+}
+
+fn output_value(
+    args: &[OsString],
+    arg: &str,
+    flag: &str,
+    index: &mut usize,
+    inline: bool,
+) -> Option<(String, bool)> {
+    if inline {
+        let value = arg.strip_prefix(&format!("{flag}=")).unwrap_or_default();
+        if !value.is_empty() {
+            return Some((value.to_owned(), true));
+        }
+    }
+    let next = args.get(*index + 1)?;
+    *index += 1;
+    Some((next.to_string_lossy().into_owned(), false))
 }
 
 fn parse_outputs(args: &[OsString]) -> Result<Vec<ParsedOutput>, String> {
@@ -325,38 +338,20 @@ fn parse_outputs(args: &[OsString]) -> Result<Vec<ParsedOutput>, String> {
                 | "--export-slicedata"
                 | "--export-settings"
                 | "--logfile"
+                | "--pipe"
                 | "--dump-moves"
                 | "--dump-color-change"
                 | "--dump-move-dynamics"
         );
         if recognized {
-            let (value, value_index, inline) = if inline {
-                let value = arg
-                    .strip_prefix(&format!("{flag}="))
-                    .unwrap_or_default()
-                    .to_owned();
-                if value.is_empty() {
-                    let Some(next) = args.get(index + 1) else {
-                        index += 1;
-                        continue;
-                    };
-                    index += 1;
-                    (next.to_string_lossy().into_owned(), index, false)
-                } else {
-                    (value, index, true)
-                }
-            } else {
-                let Some(next) = args.get(index + 1) else {
-                    index += 1;
-                    continue;
-                };
+            let Some((value, inline)) = output_value(args, &arg, &flag, &mut index, inline) else {
                 index += 1;
-                (next.to_string_lossy().into_owned(), index, false)
+                continue;
             };
             outputs.push(ParsedOutput {
                 flag,
                 value,
-                value_index,
+                value_index: index,
                 inline,
             });
         } else if matches!(
@@ -364,7 +359,7 @@ fn parse_outputs(args: &[OsString]) -> Result<Vec<ParsedOutput>, String> {
             "--export-stl" | "--min-save" | "--export-statistics"
         ) {
             // No-path output modifiers; handled by caller scanning the arguments.
-        } else if matches!(flag.as_str(), "--output" | "-o" | "--pipe")
+        } else if matches!(flag.as_str(), "--output" | "-o")
             || flag.starts_with("--export-")
             || flag.starts_with("--dump-")
         {
