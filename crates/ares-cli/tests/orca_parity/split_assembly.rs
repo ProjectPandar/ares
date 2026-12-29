@@ -1,14 +1,12 @@
 //! Split assembly item updates against the 2.5.5 model probe.
 
-use std::{
-    collections::BTreeMap,
-    fs,
-    io::{Cursor, Read},
-    path::PathBuf,
-    process::Command,
-};
+use std::{fs, path::PathBuf, process::Command};
 
 use ares_core::{ConfigOverrides, PlaterSession};
+
+#[path = "../../../../crates/ares-core/tests/split_painting_support.rs"]
+mod support;
+use support::{assemble_groups, assert_assemblies_match};
 
 const ASSEMBLY: &[u8] =
     include_bytes!("../../../../tests/parity/split-painting/assembly-two-shells.3mf");
@@ -76,120 +74,4 @@ fn check_assembly_case(
         &assemble_groups(&native_saved),
         mode,
     );
-}
-
-type AssembleGroup = Vec<(String, Vec<f64>, Vec<f64>)>;
-
-fn parse_numbers(value: &str) -> Vec<f64> {
-    value
-        .split_whitespace()
-        .map(|v| v.parse().unwrap())
-        .collect()
-}
-
-fn parse_assemble_items(xml: &str) -> Vec<(String, String, Vec<f64>, Vec<f64>)> {
-    let mut items = Vec::new();
-    let mut rest = xml;
-    while let Some(start) = rest.find("<assemble_item ") {
-        let tail = &rest[start + "<assemble_item ".len()..];
-        let Some(close) = tail.find("/>") else {
-            break;
-        };
-        let attrs = parse_attrs(&tail[..close]);
-        items.push((
-            attrs["object_id"].clone(),
-            attrs["instance_id"].clone(),
-            parse_numbers(&attrs["transform"]),
-            parse_numbers(&attrs["offset"]),
-        ));
-        rest = &tail[close + 2..];
-    }
-    items
-}
-
-fn assemble_groups(archive: &[u8]) -> Vec<AssembleGroup> {
-    let mut groups: Vec<AssembleGroup> = Vec::new();
-    let mut last_object: Option<String> = None;
-    for xml in archive_members(archive, "model_settings.config") {
-        for (object, instance, transform, offset) in parse_assemble_items(&xml) {
-            if last_object.as_deref() != Some(object.as_str()) {
-                groups.push(Vec::new());
-                last_object = Some(object);
-            }
-            groups
-                .last_mut()
-                .unwrap()
-                .push((instance, transform, offset));
-        }
-    }
-    groups
-}
-
-fn assert_assemblies_match(actual: &[AssembleGroup], expected: &[AssembleGroup], mode: &str) {
-    assert_eq!(
-        actual.len(),
-        expected.len(),
-        "assembly {mode} object groups"
-    );
-    for (index, (actual, expected)) in actual.iter().zip(expected).enumerate() {
-        assert_eq!(
-            actual.len(),
-            expected.len(),
-            "assembly {mode} group {index} items"
-        );
-        for (item, (actual, expected)) in actual.iter().zip(expected).enumerate() {
-            assert_eq!(
-                actual.0, expected.0,
-                "assembly {mode} group {index} item {item} instance"
-            );
-            for (axis, (actual, expected)) in actual.1.iter().zip(&expected.1).enumerate() {
-                assert!(
-                    (actual - expected).abs() <= 1e-9,
-                    "assembly {mode} group {index} item {item} transform[{axis}]: {actual} != {expected}"
-                );
-            }
-            for (axis, (actual, expected)) in actual.2.iter().zip(&expected.2).enumerate() {
-                assert!(
-                    (actual - expected).abs() <= 1e-9,
-                    "assembly {mode} group {index} item {item} offset[{axis}]: {actual} != {expected}"
-                );
-            }
-        }
-    }
-}
-
-fn archive_members(archive: &[u8], suffix: &str) -> Vec<String> {
-    let mut zip = zip::ZipArchive::new(Cursor::new(archive)).unwrap();
-    let mut out = Vec::new();
-    for index in 0..zip.len() {
-        let mut member = zip.by_index(index).unwrap();
-        if !member.name().ends_with(suffix) {
-            continue;
-        }
-        let mut bytes = Vec::new();
-        member.read_to_end(&mut bytes).unwrap();
-        if let Ok(text) = String::from_utf8(bytes) {
-            out.push(text);
-        }
-    }
-    out
-}
-
-fn parse_attrs(text: &str) -> BTreeMap<String, String> {
-    let mut attrs = BTreeMap::new();
-    let mut rest = text;
-    while let Some(eq) = rest.find('=') {
-        let key = rest[..eq].trim();
-        let after = rest[eq + 1..].trim_start();
-        if !after.starts_with('"') {
-            break;
-        }
-        let tail = &after[1..];
-        let Some(end) = tail.find('"') else {
-            break;
-        };
-        attrs.insert(key.to_owned(), tail[..end].to_owned());
-        rest = &tail[end + 1..];
-    }
-    attrs
 }

@@ -1,18 +1,14 @@
 //! Split painting preservation and remapping against the 2.5.5 model probe
 //! (`tools/chain-probe/split-painting.nix`: Model.cpp:2233-2360,2978-3040).
 
-use std::{
-    collections::BTreeMap,
-    fs,
-    io::{Cursor, Read},
-    path::PathBuf,
-    process::Command,
-};
+use std::{fs, path::PathBuf, process::Command};
 
 use ares_core::{ConfigOverrides, PlaterSession};
 use serde_json::Value;
 
-type PaintMap = BTreeMap<usize, BTreeMap<String, String>>;
+#[path = "../../../../crates/ares-core/tests/split_painting_support.rs"]
+mod support;
+use support::{PaintMap, cut_records, paint_maps, part_parametric};
 
 const TWO_PARTS: &[u8] =
     include_bytes!("../../../../tests/parity/split-painting/two-parts-painted.3mf");
@@ -38,7 +34,7 @@ fn split_painting_matches_native_model_probe() {
 }
 
 fn check_painting_case(probe: &Probe, fixture: &str, bytes: &[u8], mode: &str, keep: bool) {
-    let (native_saved, native) = probe.run(bytes, mode, keep, "split-painting-probe-");
+    let (_, native) = probe.run(bytes, mode, keep, "split-painting-probe-");
     assert_eq!(native["ok"], true);
     let mut session = PlaterSession::load(bytes.to_vec()).unwrap();
     if mode == "objects" {
@@ -59,7 +55,6 @@ fn check_painting_case(probe: &Probe, fixture: &str, bytes: &[u8], mode: &str, k
         expected, native_before,
         "{fixture} {mode} keep={keep}: native reopened painting"
     );
-    let _ = native_saved;
 }
 
 #[test]
@@ -166,150 +161,6 @@ fn probe_paint_maps(model: &Value) -> Vec<PaintMap> {
     for object in model["objects"].as_array().unwrap() {
         for volume in object["volumes"].as_array().unwrap() {
             maps.push(volume_paint_map(volume));
-        }
-    }
-    maps
-}
-
-fn archive_members(archive: &[u8], suffix: &str) -> Vec<String> {
-    let mut zip = zip::ZipArchive::new(Cursor::new(archive)).unwrap();
-    let mut out = Vec::new();
-    for index in 0..zip.len() {
-        let mut member = zip.by_index(index).unwrap();
-        if !member.name().ends_with(suffix) {
-            continue;
-        }
-        let mut bytes = Vec::new();
-        member.read_to_end(&mut bytes).unwrap();
-        if let Ok(text) = String::from_utf8(bytes) {
-            out.push(text);
-        }
-    }
-    out
-}
-
-fn parse_attrs(text: &str) -> BTreeMap<String, String> {
-    let mut attrs = BTreeMap::new();
-    let mut rest = text;
-    while let Some(eq) = rest.find('=') {
-        let key = rest[..eq].trim();
-        let after = rest[eq + 1..].trim_start();
-        if !after.starts_with('"') {
-            break;
-        }
-        let tail = &after[1..];
-        let Some(end) = tail.find('"') else {
-            break;
-        };
-        attrs.insert(key.to_owned(), tail[..end].to_owned());
-        rest = &tail[end + 1..];
-    }
-    attrs
-}
-
-fn tags_named(body: &str, name: &str) -> Vec<BTreeMap<String, String>> {
-    let needle = format!("<{name} ");
-    let mut tags = Vec::new();
-    let mut rest = body;
-    while let Some(start) = rest.find(&needle) {
-        let tail = &rest[start + needle.len()..];
-        let Some(close) = tail.find("/>") else {
-            break;
-        };
-        tags.push(parse_attrs(&tail[..close]));
-        rest = &tail[close + 2..];
-    }
-    tags
-}
-
-fn object_part_tags(object: &str) -> Vec<Vec<(String, BTreeMap<String, String>)>> {
-    let mut parts = Vec::new();
-    for part in object.split("<part ").skip(1) {
-        let Some(part_end) = part.find("</part>") else {
-            continue;
-        };
-        let body = &part[..part_end];
-        let mut tags = Vec::new();
-        for name in ["slic3rpe:shape", "slic3rpe:text"] {
-            tags.extend(
-                tags_named(body, name)
-                    .into_iter()
-                    .map(|attrs| (name.to_owned(), attrs)),
-            );
-        }
-        parts.push(tags);
-    }
-    parts
-}
-
-fn part_parametric(archive: &[u8]) -> Vec<Vec<(String, BTreeMap<String, String>)>> {
-    let mut parts = Vec::new();
-    for xml in archive_members(archive, "model_settings.config") {
-        for object in xml.split("<object ").skip(1) {
-            let Some(end) = object.find("</object>") else {
-                continue;
-            };
-            parts.extend(object_part_tags(&object[..end]));
-        }
-    }
-    parts
-}
-
-fn cut_records(archive: &[u8]) -> Vec<(String, BTreeMap<String, String>)> {
-    let mut records = Vec::new();
-    for xml in archive_members(archive, "cut_information.xml") {
-        for name in ["cut_id", "connector"] {
-            records.extend(
-                tags_named(&xml, name)
-                    .into_iter()
-                    .map(|attrs| (name.to_owned(), attrs)),
-            );
-        }
-    }
-    records
-}
-
-fn paint_attrs(tag: &str) -> BTreeMap<String, String> {
-    tag.split_whitespace()
-        .filter_map(|item| {
-            let (key, value) = item.split_once("=\"")?;
-            if !key.starts_with("paint_") {
-                return None;
-            }
-            Some((
-                key.to_owned(),
-                value.trim_end_matches(['"', '/']).to_owned(),
-            ))
-        })
-        .collect()
-}
-
-fn paint_map_for(triangles: &str) -> PaintMap {
-    let mut map = PaintMap::new();
-    for (triangle, part) in triangles.split("<triangle ").skip(1).enumerate() {
-        let tag = &part[..part.find('>').unwrap()];
-        let attrs = paint_attrs(tag);
-        if !attrs.is_empty() {
-            map.insert(triangle, attrs);
-        }
-    }
-    map
-}
-
-fn paint_maps(archive: &[u8]) -> Vec<PaintMap> {
-    let mut maps = Vec::new();
-    for xml in archive_members(archive, ".model") {
-        let mut rest = xml.as_str();
-        while let Some(start) = rest.find("<object ") {
-            let tail = &rest[start..];
-            let end = tail.find("</object>").unwrap();
-            let object = &tail[..end];
-            rest = &tail[end + "</object>".len()..];
-            let Some(triangles) = object.find("<triangles>") else {
-                continue;
-            };
-            let body_end = object[triangles..].find("</triangles>").unwrap() + triangles;
-            maps.push(paint_map_for(&object[triangles..body_end]));
         }
     }
     maps
