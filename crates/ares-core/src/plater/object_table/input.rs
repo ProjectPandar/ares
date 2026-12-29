@@ -6,8 +6,8 @@ use crate::options::object_table::{ObjectTableColumn, ObjectTableColumnType};
 use crate::{PlaterSession, Project, ProjectVolumeType, SliceError};
 
 use super::values::{
-    ObjectTableRowRef, decode_token, encode_typed, filament_choices, global_tokens, same_value,
-    typed_int, typed_number, within_bounds,
+    ObjectTableRowRef, decode_token, encode_typed, filament_choices, same_value, typed_int,
+    typed_number, within_bounds,
 };
 
 pub(super) fn validate_row(project: &Project, row: ObjectTableRowRef) -> Result<(), SliceError> {
@@ -214,43 +214,7 @@ pub(super) fn encode_side_edit(
     global: &BTreeMap<String, String>,
     value: &Value,
 ) -> Result<Option<String>, SliceError> {
-    if let Some(column) = ObjectTableColumn::ALL
-        .into_iter()
-        .find(|column| column.config_key() == Some(key))
-    {
-        if let Some(parsed) = parse_cell_from_project(project, row, column, value)? {
-            return encode_cell(project, row, column, global, &parsed);
-        }
-        return Ok(None);
-    }
     let encoded = encode_typed(key, value)?;
     let origin = origin_token(project, row, key, global);
     Ok((!same_value(key, &encoded, &origin)).then_some(encoded))
-}
-
-fn parse_cell_from_project(
-    project: &Project,
-    row: ObjectTableRowRef,
-    column: ObjectTableColumn,
-    value: &Value,
-) -> Result<Option<Value>, SliceError> {
-    validate_row(project, row)?;
-    if row.volume.is_some() && column.object_only() || !column.editable() {
-        return Ok(None);
-    }
-    let Some(key) = column.config_key() else {
-        return Ok(None);
-    };
-    if row.volume.is_some() && !crate::part_table_key(key) {
-        return Ok(None);
-    }
-    if row.volume.is_none() && !crate::object_table_key(key) {
-        return Ok(None);
-    }
-    let parsed = parse_config_value(column, value, key);
-    Ok(parsed)
-}
-
-pub(super) fn global_for(project: &Project) -> Result<BTreeMap<String, String>, SliceError> {
-    global_tokens(project)
 }

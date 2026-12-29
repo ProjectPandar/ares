@@ -2,7 +2,7 @@ use crate::options::object_table::ObjectTableColumn;
 use crate::{PlaterSession, SliceError};
 
 use super::ObjectTableOptionEdit;
-use super::input::{encode_cell, encode_side_edit, global_for, parse_cell, validate_row};
+use super::input::{encode_cell, encode_side_edit, parse_cell, validate_row};
 use super::values::{ObjectTableRowRef, global_tokens};
 
 mod reload;
@@ -117,7 +117,7 @@ pub(super) fn apply_edits(
     edits: &[ObjectTableOptionEdit],
 ) -> Result<usize, SliceError> {
     validate_row(session.project(), row)?;
-    let global = global_for(session.project())?;
+    let global = global_tokens(session.project())?;
     let mut changed = 0;
     for edit in edits {
         if edit.key == "extruder" {

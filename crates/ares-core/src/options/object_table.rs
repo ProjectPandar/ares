@@ -97,7 +97,6 @@ impl ObjectTableColumn {
         }
     }
 
-    /// Header shown above the value column (`ObjectTablePanel::load_data`, `:2933-2958`).
     /// `wxGridCellFloatRenderer(6, decimals)` for numeric columns.
     pub fn decimals(self) -> Option<u8> {
         match self {
@@ -108,6 +107,7 @@ impl ObjectTableColumn {
         }
     }
 
+    /// Header shown above the value column (`ObjectTablePanel::load_data`, `:2933-2958`).
     pub fn header(self) -> &'static str {
         match self {
             Self::Printable => "Printable",
