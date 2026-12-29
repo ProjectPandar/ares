@@ -23,6 +23,8 @@ The browser shortcut system ports OrcaSlicer 2.5.5's `ShortcutRegistry`, `KeyCho
 - `bind(id, chord)` stores an override, or removes it when the chord equals the platform default; `null` is an explicit unbound override; `reset` removes one override; `resetAll` removes all; index rebuilds on every change. `load`/save follow AppConfig `[shortcuts]`: only overrides are stored, `"none"` means unbound, malformed/unknown entries are ignored per key, and a Global row cannot load a chord that is not a menu accelerator.
 - Browser-owned chords: no hard/preventable sets and no extra capture refusal. The only rule is that the dispatcher calls `preventDefault()` when an action matched and is available. A short browser list is used only to show the note "The browser may use this key itself" on affected rows: Ctrl/Cmd+N, Ctrl/Cmd+T, Ctrl/Cmd+W, Ctrl/Cmd+Shift+N/T/W, Ctrl+Tab, Ctrl+Shift+Tab, F5, Ctrl+Shift+R, Ctrl/Cmd+1..9, Ctrl/Cmd+Shift+I/J/C, F11/F12, Alt+F4, Alt+Space, Cmd+Q. Original default chords stay unchanged.
 
+Global shortcuts also run from a focused text field when the chord does not edit text (`KeyChord::edits_text`, MainFrame.cpp:848-852); the dispatcher blurs the field first so its typed value commits before the action runs, while canvas and list contexts stay off while a field has focus. Numpad keys with NumLock off arrive as `event.key` names (ArrowLeft/ArrowRight/ArrowUp/ArrowDown, Insert, Delete, PageUp, PageDown, Escape) and are looked up before falling back to `event.code`.
+
 ## Storage
 
 One browser AppConfig store remains `StoredConfig` in `web/app/src/state/persistence.ts` (localStorage `ares.config`, version 1). Add:
