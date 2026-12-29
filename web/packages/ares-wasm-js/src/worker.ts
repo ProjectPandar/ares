@@ -39,6 +39,7 @@ import { handlePlaterSource } from "./workerPlaterSource.js";
 import { sceneResult } from "./workerScene.js";
 import { handleSpiralVase } from "./workerSpiralVase.js";
 import { handleProjectOption } from "./workerProjectOptions.js";
+import { handleCutPlane } from "./workerCutPlane.js";
 import { handleProjectSession } from "./workerProjectSession.js";
 import {
   activatePlateViewer,
@@ -208,6 +209,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [JSON.parse(session(request.sessionId).plateTicks(request.plate)), []];
     case "platerEdit":
       return handlePlaterEdit(request, sessions, platerClipboard);
+    case "platerCutPlane":
+      return handleCutPlane(request, sessions);
     case "platerTakeSnapshot":
     case "platerLoadSnapshot":
     case "platerDropSnapshots":

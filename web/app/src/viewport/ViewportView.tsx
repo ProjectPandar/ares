@@ -8,6 +8,7 @@ import { objectInstanceKeys, selectedInstanceKeys } from "../state/clipboard";
 import { autoOrient, layOnFaceInstance } from "../state/plates";
 import { togglePrintableSelection } from "../state/printable";
 import { slicer } from "../state/slicer";
+import { useCutPlane } from "../state/cutPlane";
 import { useApp } from "../state/store";
 import { CloneDialog } from "../sidebar/CloneDialog";
 import { CopiesDialog } from "../sidebar/CopiesDialog";
@@ -88,6 +89,10 @@ export function ViewportView({
   const brushWidth = useRef(2);
   const layerHeightControls = useState({ quality: 0.5, radius: 5, keepMin: false });
   const [viewport, setViewport] = useState<Viewport | null>(null);
+  const cutPlane = useCutPlane(({ state }) => state);
+  useEffect(() => {
+    viewport?.cutPlane.set(cutPlane);
+  }, [viewport, cutPlane]);
   const [active, setActive] = useState<ViewPreset | null>("plate");
   // The open gizmo (GLGizmosManager::m_current), none at first.
   const [gizmo, setGizmo] = useState<GizmoMode | null>(null);
