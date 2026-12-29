@@ -211,7 +211,7 @@ pub fn preset_transfer(
     let no_transfer_variant = kind.kind == crate::ProfileKind::Machine
         && variant_count(edited.0.get("printer_extruder_variant"))
             != variant_count(target.0.get("printer_extruder_variant"));
-    let selected_keys = selected_keys.unwrap_or_else(|| &[]);
+    let selected_keys = selected_keys.unwrap_or(&[]);
     let mut config = target.clone();
     let mut dropped_variant_options = Vec::new();
     let selected_row = |row: &PresetChangeRow| {
@@ -250,12 +250,12 @@ pub fn preset_transfer(
 
 fn apply_selected(
     config: &mut PresetConfig,
-    original: &PresetConfig,
-    edited: &PresetConfig,
+    inputs: (&PresetConfig, &PresetConfig),
     rows: &[PresetChangeRow],
     selected_keys: &[String],
     transfer: bool,
 ) -> Result<(), SliceError> {
+    let (original, edited) = inputs;
     let ticked = |key: &str| selected_keys.iter().any(|selected| selected == key);
     for row in rows {
         let base = pure_key(&row.key);
@@ -289,7 +289,13 @@ pub fn preset_saved_config(
     let (original, edited) = edited_config(catalog_json, source, overrides)?;
     let rows = rows_of(&original, &edited)?;
     let mut config = edited.clone();
-    apply_selected(&mut config, &original, &edited, &rows, selected_keys, false)?;
+    apply_selected(
+        &mut config,
+        (&original, &edited),
+        &rows,
+        selected_keys,
+        false,
+    )?;
     Ok(config)
 }
 

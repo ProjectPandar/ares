@@ -5,6 +5,7 @@ mod external;
 pub(super) use external::filament_name_conversion;
 mod groups;
 mod loaded;
+mod preset_create;
 pub(in crate::profiles) mod preset_editor;
 mod preset_name;
 mod preset_save;
@@ -12,6 +13,13 @@ mod preset_temperature;
 mod preset_transfer;
 mod project_options;
 mod project_presets;
+pub use preset_create::{
+    CloneFilamentPresetsRequest, ClonePresetsResult, FilamentBaseChoice, FilamentCloneSource,
+    FilamentCreateChoices, FilamentCreateInput, FilamentCreatePlan, GeneratedPreset,
+    PrinterFilamentChoice, PrinterPresetRow, all_digits, clone_presets_for_filament,
+    filament_create_choices, filament_create_id, filament_create_name, filament_create_plan,
+    remove_special_key,
+};
 pub use preset_editor::{
     PresetRef, preset_can_delete, preset_config, preset_dirty_options, preset_dirty_options_deep,
     preset_dirty_options_with_count, preset_name_taken, process_config, process_dirty_options,

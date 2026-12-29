@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use super::Catalog;
 use super::Scope;
-use super::{ProfileDocument, invalid};
+use super::{ProfileDocument, Record, invalid};
 use crate::SliceError;
 use crate::profiles::ProfileKind;
 
@@ -26,6 +26,26 @@ fn system_alias_matches(document: &ProfileDocument, name: &str) -> bool {
     } else {
         alias == name
     }
+}
+
+fn installed_alias(
+    record: &Record,
+    context: Option<&super::super::project_selection::PresetNameContext>,
+) -> bool {
+    let Some(context) = context else {
+        return false;
+    };
+    let renamed = record
+        .document
+        .fields
+        .get("renamed_from")
+        .and_then(|value| value.token());
+    context.installed.iter().any(|installed| {
+        installed == &record.document.name
+            || renamed
+                .as_ref()
+                .is_some_and(|names| names.split(';').any(|name| name == installed))
+    })
 }
 
 impl Catalog {
@@ -106,22 +126,7 @@ impl Catalog {
             let system = record.scope != Scope::User;
             let visible = match kind {
                 ProfileKind::Machine => !system,
-                ProfileKind::Filament => {
-                    !system
-                        || context.is_some_and(|context| {
-                            context.installed.iter().any(|installed| {
-                                installed == &record.document.name
-                                    || record
-                                        .document
-                                        .fields
-                                        .get("renamed_from")
-                                        .and_then(|value| value.token())
-                                        .is_some_and(|names| {
-                                            names.split(';').any(|name| name == installed)
-                                        })
-                            })
-                        })
-                }
+                ProfileKind::Filament => !system || installed_alias(record, context),
                 ProfileKind::Process => true,
             };
             let compatible = crate::profiles::compatible::preset_compatible(
