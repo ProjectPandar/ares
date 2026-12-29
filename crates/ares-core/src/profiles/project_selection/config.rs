@@ -70,7 +70,7 @@ impl PresetConfig {
         Ok(result)
     }
 
-    fn whole_list(key: &str) -> bool {
+    pub(super) fn whole_list(key: &str) -> bool {
         matches!(
             key,
             "printable_area"

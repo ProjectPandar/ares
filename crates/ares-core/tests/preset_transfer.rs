@@ -1,4 +1,4 @@
-use ares_core::{ConfigOverrides, PresetRef};
+use ares_core::{ConfigOverrides, PresetRef, TransferTarget};
 use serde_json::json;
 
 fn catalog() -> String {
@@ -8,7 +8,8 @@ fn catalog() -> String {
         {"type": "filament", "name": "F PLA", "filament_settings_id": ["F PLA"], "version": "2.5.5.0", "from": "User", "inherits": "", "filament_type": ["PLA"], "filament_density": ["1.24"]},
         {"type": "filament", "name": "F PETG", "filament_settings_id": ["F PETG"], "version": "2.5.5.0", "from": "User", "inherits": "", "filament_type": ["PETG"], "filament_density": ["1.27"]},
         {"type": "machine", "name": "M1", "printer_settings_id": "M1", "version": "2.5.5.0", "from": "User", "inherits": "", "printer_extruder_variant": ["Direct Drive Standard"], "nozzle_diameter": ["0.4", "0.4"]},
-        {"type": "machine", "name": "M2", "printer_settings_id": "M2", "version": "2.5.5.0", "from": "User", "inherits": "", "printer_extruder_variant": ["Direct Drive Standard", "Direct Drive Standard"], "nozzle_diameter": ["0.4", "0.4"]}
+        {"type": "machine", "name": "M2", "printer_settings_id": "M2", "version": "2.5.5.0", "from": "User", "inherits": "", "printer_extruder_variant": ["Direct Drive Standard", "Direct Drive Standard"], "nozzle_diameter": ["0.4", "0.4"]},
+        {"type": "machine", "name": "M4", "printer_settings_id": "M4", "version": "2.5.5.0", "from": "User", "inherits": "", "printer_extruder_variant": ["Direct Drive High Flow"], "nozzle_diameter": ["0.4", "0.4"]}
     ]}]})
     .to_string()
 }
@@ -50,8 +51,12 @@ fn transfer_keeps_only_ticked_options_on_the_target() {
             name: "P1",
         },
         &edits,
-        "P2",
-        Some(&selected),
+        TransferTarget {
+            name: "P2",
+            selected: Some(&selected),
+            old_printer: None,
+            new_printer: None,
+        },
     )
     .unwrap();
     assert!(result.transferable);
@@ -91,8 +96,12 @@ fn filament_type_change_disables_transfer_and_printer_presets_never_transfer() {
             name: "F PLA",
         },
         &edits,
-        "F PETG",
-        None,
+        TransferTarget {
+            name: "F PETG",
+            selected: None,
+            old_printer: None,
+            new_printer: None,
+        },
     )
     .unwrap();
     assert!(!result.transferable);
@@ -104,8 +113,12 @@ fn filament_type_change_disables_transfer_and_printer_presets_never_transfer() {
             name: "M1",
         },
         &edits,
-        "M2",
-        None,
+        TransferTarget {
+            name: "M2",
+            selected: None,
+            old_printer: None,
+            new_printer: None,
+        },
     )
     .unwrap();
     assert!(!result.transferable);
@@ -123,8 +136,12 @@ fn an_empty_selection_transfers_nothing() {
             name: "P1",
         },
         &edits,
-        "P2",
-        Some(&selected),
+        TransferTarget {
+            name: "P2",
+            selected: Some(&selected),
+            old_printer: None,
+            new_printer: None,
+        },
     )
     .unwrap();
     let target = serde_json::to_value(&result.config).unwrap();
@@ -136,6 +153,11 @@ fn an_empty_selection_transfers_nothing() {
 fn project_and_remembered_choices_follow_the_source_masks() {
     use ares_core::{UnsavedAction, UnsavedLeave};
     let fresh = ares_core::project_preset_prompt(UnsavedLeave::NewProject, false).unwrap();
+    assert_eq!(fresh.title, "Creating a new project");
+    assert_eq!(
+        fresh.header,
+        "You have previously modified your settings.\nYou can discard the preset values you have modified, or choose to transfer the modified values to the new project"
+    );
     assert_eq!(
         fresh.actions,
         [
@@ -146,6 +168,10 @@ fn project_and_remembered_choices_follow_the_source_masks() {
     );
     assert!(fresh.remember);
     let saved = ares_core::project_preset_prompt(UnsavedLeave::NewProject, true).unwrap();
+    assert_eq!(
+        saved.header,
+        "You have previously modified your settings.\nYou can save or discard the preset values you have modified."
+    );
     assert_eq!(
         saved.actions,
         [UnsavedAction::Transfer, UnsavedAction::Discard]
@@ -188,7 +214,7 @@ fn project_and_remembered_choices_follow_the_source_masks() {
     );
     assert_eq!(
         ares_core::unsaved_header("", false),
-        "You can save or discard the preset values you have modified."
+        "You have previously modified your settings.\nYou can save or discard the preset values you have modified."
     );
     assert_eq!(
         ares_core::transfer_missing(ares_core::ProfileKind::Filament, true, false, false),
@@ -220,4 +246,49 @@ fn project_and_remembered_choices_follow_the_source_masks() {
     assert!(ares_core::save_needs_name_dialog(&info(true, false, false)));
     assert!(ares_core::save_needs_name_dialog(&info(false, false, true)));
     assert!(ares_core::save_needs_name_dialog(&info(false, true, false)));
+}
+
+#[test]
+fn printer_switch_compares_variant_lists_and_drops_entrywise_vector_rows() {
+    let input = catalog();
+    let edits = ConfigOverrides::from_json(br#"{"outer_wall_speed":["120","130"]}"#).unwrap();
+    let selected = vec!["outer_wall_speed#1".to_owned()];
+    let result = ares_core::preset_transfer(
+        &input,
+        PresetRef {
+            kind: "process",
+            name: "P1",
+        },
+        &edits,
+        TransferTarget {
+            name: "P2",
+            selected: Some(&selected),
+            old_printer: Some("M1"),
+            new_printer: Some("M4"),
+        },
+    )
+    .unwrap();
+    assert!(result.transferable);
+    assert!(result.no_transfer_variant);
+    assert_eq!(result.dropped_variant_options, ["outer_wall_speed#1"]);
+    let target = serde_json::to_value(&result.config).unwrap();
+    assert_eq!(target["outer_wall_speed"], json!(["100"]));
+}
+
+#[test]
+fn keep_in_new_project_takes_only_whole_rows_and_extruders_count() {
+    let input = catalog();
+    let edits = ConfigOverrides::from_json(br#"{"nozzle_diameter":["0.4","0.4","0.4"]}"#).unwrap();
+    let config = ares_core::preset_keep_config(
+        &input,
+        PresetRef {
+            kind: "machine",
+            name: "M1",
+        },
+        &edits,
+        None,
+    )
+    .unwrap();
+    let value = serde_json::to_value(&config).unwrap();
+    assert_eq!(value["nozzle_diameter"], json!(["0.4", "0.4", "0.4"]));
 }
