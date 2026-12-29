@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 
 use crate::gcode_sink::ChunkWriter;
 use crate::{GCodeFlavor, GCodeSink, OrcaInts, ProjectSettings, SliceError};
-use reader::{axis, command, is_start};
+use reader::{command, is_start, strtod_word};
 
 struct LineData {
     line: String,
@@ -277,9 +277,9 @@ impl<'a, 's> ExportLines<'a, 's> {
             }
             if current == "M104"
                 && data.line.contains("cooldown")
-                && axis(&data.line, 'T').is_some_and(|id| {
+                && strtod_word(&data.line, 'T').is_some_and(|id| {
                     // External G-code: only defined casts can match a non-negative tool.
-                    id > -1.0 && id < i32::MAX as f32 && id as i32 == physical as i32
+                    id > -1.0 && id < f64::from(i32::MAX as f32) && id as i32 == physical as i32
                 })
             {
                 self.size -= data.line.len();

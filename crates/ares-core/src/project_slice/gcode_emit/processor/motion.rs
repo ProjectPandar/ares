@@ -3,6 +3,7 @@ pub(super) mod arc;
 mod cached_feedrate;
 mod config_commands;
 mod firmware;
+pub(in crate::project_slice::gcode_emit::processor) use firmware::rrf_g10_parameters;
 mod homing;
 mod klipper_config;
 mod klipper_state;
