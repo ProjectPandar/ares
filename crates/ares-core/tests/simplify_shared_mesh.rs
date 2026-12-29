@@ -112,6 +112,7 @@ fn simplifying_one_of_two_shared_mesh_objects_saves_two_meshes_and_reloads_equal
             worked,
             expected.vertices.clone(),
             expected.indices.clone(),
+            false,
         )
         .unwrap();
     assert_eq!(

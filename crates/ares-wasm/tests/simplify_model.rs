@@ -103,7 +103,13 @@ fn plater_session_applies_simplified_mesh_and_snapshot_restores_original() {
 
     let snapshot = session.take_snapshot();
     let removed = session
-        .apply_simplified_mesh(object, volume, simplified_vertices, simplified_indices)
+        .apply_simplified_mesh(
+            object,
+            volume,
+            simplified_vertices,
+            simplified_indices,
+            false,
+        )
         .unwrap();
     assert!(!removed);
     let saved = session.save_project(None).unwrap();

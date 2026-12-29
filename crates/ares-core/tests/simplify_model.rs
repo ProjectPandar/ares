@@ -190,6 +190,7 @@ fn apply_writes_the_collapsed_mesh_clears_all_painting_and_undo_restores_it() {
             worked,
             expected.vertices.clone(),
             expected.indices.clone(),
+            false,
         )
         .unwrap();
     assert!(removed);
@@ -273,6 +274,7 @@ fn apply_keeps_source_transform_name_settings_and_zeroes_mesh_stat() {
             worked,
             expected.vertices.clone(),
             expected.indices.clone(),
+            false,
         )
         .unwrap();
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
@@ -327,7 +329,7 @@ fn malformed_simplified_meshes_are_rejected_without_changing_the_model() {
     ] {
         assert!(
             session
-                .apply_simplified_mesh(object_id, worked, vertices, indices)
+                .apply_simplified_mesh(object_id, worked, vertices, indices, false)
                 .is_err()
         );
         assert_eq!(mesh_bits(&session, object, worked), before);
