@@ -1,5 +1,5 @@
-//! `OrcaSlicer.cpp:3000-3003`: the single `CLI_PROCESS_NOT_COMPATIBLE` exit logs
-//! `run 3001: process not compatible with printer.` at error level before
+//! `OrcaSlicer.cpp:3035-3042`: the single `CLI_PROCESS_NOT_COMPATIBLE` exit logs
+//! `run 3039: process not compatible with printer.` at error level before
 //! recording the report (spec: docs/architecture/cli-process-incompatible-log.md).
 
 use std::{ffi::OsString, fs, path::Path};
@@ -12,7 +12,7 @@ use crate::{
     runner::{OrcaRunner, repo_root},
 };
 
-const RECORD: &str = "run 3001: process not compatible with printer.\n";
+const RECORD: &str = "run 3039: process not compatible with printer.\n";
 
 fn stock(model: &str) -> String {
     repo_root()

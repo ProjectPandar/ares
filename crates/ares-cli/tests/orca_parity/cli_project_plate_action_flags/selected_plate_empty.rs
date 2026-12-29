@@ -204,12 +204,14 @@ fn preset_bed_resize_reports_unrotated_reason() {
             .join("process/0.20mm Standard @Voron.json")
             .display()
     );
+    // v2.5.5 loads the Voron 2.4 350 bed override and slices plate 2
+    // (OrcaSlicer.cpp:4402-4507); the unrotated refusal does not fire.
     compare(
         (&runner, "smaller-bed"),
         (SMALL_BED, "2"),
         &["--load-settings", &presets, "--arrange", "1"],
-        Some(206),
-        Some((UNROTATED, Some(2))),
+        Some(0),
+        None,
     );
 }
 
