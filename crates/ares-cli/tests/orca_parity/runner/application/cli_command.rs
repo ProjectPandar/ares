@@ -30,25 +30,34 @@ impl CliCommand {
     }
 
     pub(crate) fn output(&mut self) -> io::Result<Output> {
-        let explicit = self.0.get_args().any(|arg| {
-            arg.to_str().is_some_and(|arg| {
-                matches!(
-                    arg.split_once('=').map_or(arg, |(flag, _)| flag),
-                    "--project-preset-catalog"
-                        | "--load-settings"
-                        | "--load-filaments"
-                        | "--resources-dir"
-                        | "--uptodate"
-                )
-            })
-        });
-        if !explicit
+        let given = |flags: &[&str]| {
+            self.0
+                .get_args()
+                .filter_map(OsStr::to_str)
+                .map(|arg| arg.split_once('=').map_or(arg, |(flag, _)| flag))
+                .any(|flag| flags.contains(&flag))
+        };
+        let explicit = given(&[
+            "--project-preset-catalog",
+            "--load-settings",
+            "--load-filaments",
+            "--resources-dir",
+            "--uptodate",
+        ]);
+        let folder = !given(&["--project-preset-catalog", "--datadir"])
+            && self.0.get_args().next().is_some_and(|arg| arg == "slice");
+        if (!explicit || folder)
             && let Some(supply) = super::project_presets::project_supply()
                 .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error.to_string()))?
         {
-            self.0
-                .arg("--project-preset-catalog")
-                .arg(&supply.catalog_path);
+            if explicit {
+                // `native_arguments` starts the original with the same data folder.
+                self.0.arg("--datadir").arg(&supply.native_dir);
+            } else {
+                self.0
+                    .arg("--project-preset-catalog")
+                    .arg(&supply.catalog_path);
+            }
         }
         self.0.output()
     }
