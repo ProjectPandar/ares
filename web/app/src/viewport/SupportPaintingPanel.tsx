@@ -33,7 +33,7 @@ export function SupportPaintingPanel({ object, onClose }: { object: SceneObject;
       .plater?.beginPaintTool(object.id, "support")
       .catch(() => undefined);
     return () => {
-      void leaveGizmo("Paint-on supports editing");
+      void leaveGizmo();
       void useApp
         .getState()
         .plater?.closePaintTool(object.id, "support")
