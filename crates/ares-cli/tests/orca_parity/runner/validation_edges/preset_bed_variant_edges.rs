@@ -27,13 +27,17 @@ fn write_presets(stl_dir: &Path, cwd: &Path, edits: [(&str, &str, Value); 3]) {
     }
 }
 
-fn assert_equal(runner: &OrcaRunner, root: &Path, argv: Vec<OsString>, setup: impl Fn(&Path)) {
+fn assert_equal(
+    runner: &OrcaRunner,
+    root: &Path,
+    argv: Vec<OsString>,
+    setup: impl Fn(&Path),
+    expected_code: i32,
+) {
     let (native, ares) = run_both(runner, root, &argv, "out/result.json", setup);
-    // 2.5.5 resolves the degenerate bed shape into the layer-collision family
-    // (CLI_OBJECT_COLLISION_IN_LAYER_PRINT, Utils.hpp:85), exit 192.
     assert_eq!(
         native.code,
-        Some(192),
+        Some(expected_code),
         "native exit for {root:?}\n{}",
         native.stderr
     );
@@ -47,14 +51,22 @@ fn invalid_bed_print_volume_matches_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
+    // 2.5.5 rejects the unarranged fully-outside object as a layer collision
+    // (CLI_OBJECT_COLLISION_IN_LAYER_PRINT, Utils.hpp:85), exit 192; the other
+    // invalid-bed shapes and arranged runs exit 206 (nothing to slice).
     let cases = [
-        ("nozzle-reader-clearance/left.3mf", "0x0"),
-        ("nozzle-reader-clearance/left.3mf", "400x400,500x500"),
-        ("nozzle-reader-clearance/left.3mf", "0x0,200x0"),
-        ("partial-volume/fully-outside.3mf", "0x0"),
+        ("nozzle-reader-clearance/left.3mf", "0x0", 206, 206),
+        (
+            "nozzle-reader-clearance/left.3mf",
+            "400x400,500x500",
+            206,
+            206,
+        ),
+        ("nozzle-reader-clearance/left.3mf", "0x0,200x0", 206, 206),
+        ("partial-volume/fully-outside.3mf", "0x0", 192, 206),
     ];
-    for (project, area) in cases {
-        for arrange in [None, Some("1")] {
+    for (project, area, unarranged, arranged) in cases {
+        for (arrange, expected_code) in [(None, unarranged), (Some("1"), arranged)] {
             let root = work_root(&format!("bed-invalid-{arrange:?}-"));
             let saved = repo_root().join("tests/parity").join(project);
             let mut argv: Vec<OsString> = vec![
@@ -68,9 +80,15 @@ fn invalid_bed_print_volume_matches_native() {
                 argv.extend(["--arrange".into(), mode.into()]);
             }
             argv.push(saved.into_os_string());
-            assert_equal(&runner, &root, argv, |cwd| {
-                fs::create_dir_all(cwd.join("out")).unwrap();
-            });
+            assert_equal(
+                &runner,
+                &root,
+                argv,
+                |cwd| {
+                    fs::create_dir_all(cwd.join("out")).unwrap();
+                },
+                expected_code,
+            );
         }
     }
 }
