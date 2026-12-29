@@ -128,7 +128,7 @@ pub(super) fn run(t: &mut Toggle<'_>) {
     );
     t.field(
         "travel_slope",
-        t.enum_at_index("z_hop_types", variant) != "normal",
+        t.enum_at_index("z_hop_types", variant) != "Normal Lift",
         i,
         TRAVEL_SLOPE,
     );

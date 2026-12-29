@@ -74,11 +74,11 @@ pub(super) fn run(t: &mut Toggle<'_>) {
     if is_imex {
         let gantry_count = t.int("imex_gantry_count", 0).max(1);
         let layout = t.enum_text("imex_tool_layout");
-        if gantry_count == 1 && (layout == "rear_left" || layout == "rear_right") {
-            let normalized = if layout == "rear_left" {
-                "front_left"
+        if gantry_count == 1 && (layout == "rear-left" || layout == "rear-right") {
+            let normalized = if layout == "rear-left" {
+                "front-left"
             } else {
-                "front_right"
+                "front-right"
             };
             t.reload_silent(|config| {
                 value::set_token(config, "imex_tool_layout", normalized);
