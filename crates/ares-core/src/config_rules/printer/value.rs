@@ -87,22 +87,6 @@ pub(super) fn set_bools(config: &mut DynamicPrintConfig, key: &str, values: &[bo
     set_token(config, key, &encode(key, &values))
 }
 
-pub(super) fn set_bools_token(key: &str, values: &[bool]) -> String {
-    encode(key, &values)
-}
-
-pub(super) fn set_ints_token(key: &str, values: &[i64]) -> String {
-    encode(key, &values)
-}
-
-pub(super) fn set_floats_token(key: &str, values: &[f64]) -> String {
-    encode(key, &values)
-}
-
-pub(super) fn set_strings_token(key: &str, values: &[String]) -> String {
-    encode(key, &values)
-}
-
 pub(super) fn set_float(config: &mut DynamicPrintConfig, key: &str, value: f64) -> bool {
     set_token(config, key, &encode(key, &value))
 }
