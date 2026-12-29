@@ -8,7 +8,7 @@ use super::super::{
     preset_malformed::support as preset_support,
 };
 use super::support::{
-    FIXTURE2, INFO, SENTINEL, SETTINGS, SLICE_0, assert_cli_filament_map_empty_refusal,
+    EXPORT_FAILED, FIXTURE2, INFO, SETTINGS, SLICE_0, assert_cli_filament_map_empty_refusal,
     check_native_abort_refusal, compare_cli_filament_map,
 };
 
@@ -37,12 +37,13 @@ fn loaded_machine_filament_map_sentinel_keeps_mixed_temperature_error() {
                 route,
             );
         }
+        // OrcaSlicer.cpp:8476 reports the generic project-export failure after the abort.
         check_native_abort_refusal(
             &runner,
             &root,
             &format!("{label}-export-3mf"),
             (FIXTURE2, &[("machine.json", "filament_map", value.clone())]),
-            (&["--export-3mf", "out/x.3mf"], SENTINEL),
+            (&["--export-3mf", "out/x.3mf"], EXPORT_FAILED),
         );
     }
 }
