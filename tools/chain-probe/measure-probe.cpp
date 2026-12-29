@@ -376,8 +376,24 @@ static Json run_fixture(const Json &spec)
                 gizmo.m_mesh_measure_transform[v] = base;
                 return f;
             };
-            auto fa = make_feature(&va, local_plane("face_a", pa));
-            auto fb = make_feature(&vb, local_plane("face_b", pb));
+            auto make_point = [&](GUI::GLVolume *v, const Json &pt) {
+                Vec3d wp = vec3_from_json(pt);
+                Transform3d world = v->world_matrix();
+                Transform3d base = Transform3d::Identity();
+                base.linear() = world.linear();
+                Vec3d raw = world.inverse() * wp;
+                Vec3d origin_pt = base * raw;
+                Measure::SurfaceFeature origin(origin_pt);
+                Measure::SurfaceFeature f(wp);
+                f.volume = v;
+                f.origin_surface_feature = std::make_shared<Measure::SurfaceFeature>(origin);
+                f.world_tran = world;
+                gizmo.m_mesh_measure_transform[v] = base;
+                return f;
+            };
+            bool points = act.contains("point_a");
+            auto fa = points ? make_point(&va, act.at("point_a")) : make_feature(&va, local_plane("face_a", pa));
+            auto fb = points ? make_point(&vb, act.at("point_b")) : make_feature(&vb, local_plane("face_b", pb));
             gizmo.m_selected_features.first.feature = fa;
             gizmo.m_selected_features.first.source = fa;
             gizmo.m_selected_features.second.feature = fb;

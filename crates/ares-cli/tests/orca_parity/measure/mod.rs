@@ -132,129 +132,327 @@ fn measure_probe_matches_upstream_exact_bits() {
     }
 }
 
+fn patched_3mf(template: &[u8], from: &str, to: &str) -> Vec<u8> {
+    use std::io::{Cursor, Read, Write};
+    let mut input = zip::ZipArchive::new(Cursor::new(template)).unwrap();
+    let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..input.len() {
+        let mut member = input.by_index(index).unwrap();
+        let name = member.name().to_owned();
+        let mut data = Vec::new();
+        member.read_to_end(&mut data).unwrap();
+        if name == "3D/3dmodel.model" {
+            let text = String::from_utf8(data).unwrap().replace(from, to);
+            data = text.into_bytes();
+        }
+        let options =
+            zip::write::SimpleFileOptions::default().compression_method(member.compression());
+        output.start_file(name, options).unwrap();
+        output.write_all(&data).unwrap();
+    }
+    output.finish().unwrap().into_inner()
+}
+
+fn transform_matrix_bits(m: ares_core::Transform3d) -> Value {
+    let column_major = m.to_column_major();
+    let mut out = Vec::with_capacity(16);
+    for row in 0..4 {
+        for column in 0..4 {
+            out.push(json!(bits64(column_major[column * 4 + row])));
+        }
+    }
+    Value::Array(out)
+}
+
+fn vec3_hex(v: ares_core::measure::Vec3) -> Value {
+    Value::Array(vec![
+        json!(bits64(v.0[0])),
+        json!(bits64(v.0[1])),
+        json!(bits64(v.0[2])),
+    ])
+}
+
+struct ActionCase<'a> {
+    name: &'a str,
+    template: &'a [u8],
+    from: Option<(&'a str, &'a str)>,
+    same_object: bool,
+    face_a: usize,
+    face_b: usize,
+    volume_a: usize,
+    volume_b: usize,
+    action: &'a str,
+    value: f64,
+    point: Option<(usize, f64)>, // (axis, delta)
+}
+
 #[test]
 fn assemble_probe_actions_match_core_exact_bits() {
     use ares_core::PlaterSession;
-    use ares_core::plater::SelectionScaleMode;
+    use ares_core::plater::{AssemblyMode, SelectionScaleMode};
     let Some(binary) = native_environment::binary("ARES_ORCA_MEASURE_BIN") else {
         return;
     };
+    let root = native_environment::value("ARES_PARITY_ARTIFACT_ROOT").map(PathBuf::from);
+    if let Some(root) = &root {
+        assert!(root.is_absolute());
+        fs::create_dir_all(root).unwrap();
+    }
     let cubes: &[u8] =
         include_bytes!("../../../../../tests/parity/bbl-type1-tower/whole-cubes-off.3mf");
-    let load = || PlaterSession::load(cubes.to_vec()).unwrap();
-    let session0 = load();
-    let object0 = &session0.project().objects()[0];
-    let volume0 = &object0.volumes()[0];
-    let mesh = volume0.mesh();
-    let vertices: Vec<Value> = mesh
-        .vertices()
-        .iter()
-        .map(|v| {
-            Value::Array(vec![
-                json!(bits32(v.x as f32)),
-                json!(bits32(v.y as f32)),
-                json!(bits32(v.z as f32)),
-            ])
-        })
-        .collect();
-    let indices: Vec<Value> = mesh.triangles().iter().map(|t| json!(t)).collect();
-    let mut transforms = Map::new();
-    let matrix_bits = |m: ares_core::Transform3d| {
-        let rows = m.as_matrix();
-        let mut out = Vec::with_capacity(16);
-        for row in rows {
-            for v in row {
-                out.push(json!(bits64(v)));
-            }
-        }
-        Value::Array(out)
-    };
-    transforms.insert(
-        "a".into(),
-        matrix_bits(session0.project().objects()[0].instances()[0].transform()),
-    );
-    transforms.insert(
-        "b".into(),
-        matrix_bits(session0.project().objects()[1].instances()[0].transform()),
-    );
-    let cases: [(&str, f64); 5] = [
+    let parts: &[u8] =
+        include_bytes!("../../../../../tests/parity/belt-placement/ir3-v2-multipart-two-slots.3mf");
+    let instance_tf = "1 0 0 0 1 0 0 0 1 128 122 5";
+    let instance_new = "0 1.5 0 -0.75 0 0 0 0 2 128 122 5";
+    let component_tf = "1 0 0 0 1 0 0 0 1 2 6 0";
+    let component_new = "0 1.2 0 -0.6 0 0 0 0 1.5 2 6 0";
+    let actions: [(&str, f64); 5] = [
         ("parallel", 0.0),
         ("center_coincidence", 0.0),
         ("reverse_rotation", 0.0),
         ("around_center", 30.0),
         ("parallel_distance", 4.0),
     ];
-    for (action, value) in cases {
-        let spec = json!({
-            "name": format!("assemble-{action}"),
-            "vertices": vertices,
-            "indices": indices,
-            "transforms": transforms,
-            "pairs": "none",
-            "clicks": [],
-            "actions": [{
-                "action": action,
-                "same_object": false,
-                "inst_a": "a",
-                "inst_b": "b",
-                "vol_a": "identity",
-                "vol_b": "identity",
-                "face_a": 0,
-                "face_b": 0,
-                "value": value,
-            }],
+    let mut cases = Vec::new();
+    for (action, value) in actions {
+        cases.push(ActionCase {
+            name: action,
+            template: cubes,
+            from: None,
+            same_object: false,
+            face_a: 0,
+            face_b: 0,
+            volume_a: 0,
+            volume_b: 0,
+            action,
+            value,
+            point: None,
         });
-        let probe = run_probe(
-            &binary,
-            &spec,
-            &Path::new("."),
-            &format!("assemble-{action}"),
-        );
-        let mut session = load();
-        let _: Value = serde_json::from_str(
-            &session
-                .assemble_open(&[0, 0, 0, 1, 0, 0], false, SelectionScaleMode::Instance)
-                .unwrap(),
-        )
-        .unwrap();
-        let pick = |session: &mut PlaterSession, object: usize, face: usize| {
-            let volume = &session.project().objects()[object].volumes()[0];
-            let world = session.project().objects()[object].instances()[0]
+        cases.push(ActionCase {
+            name: action,
+            template: parts,
+            from: None,
+            same_object: true,
+            face_a: 0,
+            face_b: 0,
+            volume_a: 0,
+            volume_b: 1,
+            action,
+            value,
+            point: None,
+        });
+        cases.push(ActionCase {
+            name: action,
+            template: cubes,
+            from: Some((instance_tf, instance_new)),
+            same_object: false,
+            face_a: 0,
+            face_b: 0,
+            volume_a: 0,
+            volume_b: 0,
+            action,
+            value,
+            point: None,
+        });
+        cases.push(ActionCase {
+            name: action,
+            template: parts,
+            from: Some((component_tf, component_new)),
+            same_object: true,
+            face_a: 0,
+            face_b: 0,
+            volume_a: 0,
+            volume_b: 1,
+            action,
+            value,
+            point: None,
+        });
+    }
+    cases.push(ActionCase {
+        name: "opposite-normals",
+        template: cubes,
+        from: None,
+        same_object: false,
+        face_a: 0,
+        face_b: 2,
+        volume_a: 0,
+        volume_b: 0,
+        action: "center_coincidence",
+        value: 0.0,
+        point: None,
+    });
+    cases.push(ActionCase {
+        name: "equal-normals",
+        template: cubes,
+        from: None,
+        same_object: false,
+        face_a: 0,
+        face_b: 0,
+        volume_a: 0,
+        volume_b: 0,
+        action: "parallel",
+        value: 0.0,
+        point: None,
+    });
+    for axis in 0..3 {
+        let parts_case = axis == 2;
+        cases.push(ActionCase {
+            name: "point-point-xyz",
+            template: if parts_case { parts } else { cubes },
+            from: None,
+            same_object: parts_case,
+            face_a: 0,
+            face_b: 0,
+            volume_a: 0,
+            volume_b: if parts_case { 1 } else { 0 },
+            action: "set_xyz",
+            value: 0.0,
+            point: Some((axis, 2.0)),
+        });
+    }
+    for case in &cases {
+        let bytes = match case.from {
+            Some((from, to)) => patched_3mf(case.template, from, to),
+            None => case.template.to_vec(),
+        };
+        let mut session = PlaterSession::load(bytes.clone()).unwrap();
+        let key_a = (0usize, 0usize, case.volume_a);
+        let key_b = (if case.same_object { 0 } else { 1 }, 0usize, case.volume_b);
+        let mesh = session.project().objects()[key_a.0].volumes()[key_a.2].mesh();
+        let vertices: Vec<Value> = mesh
+            .vertices()
+            .iter()
+            .map(|v| {
+                Value::Array(vec![
+                    json!(bits32(v.x as f32)),
+                    json!(bits32(v.y as f32)),
+                    json!(bits32(v.z as f32)),
+                ])
+            })
+            .collect();
+        let indices: Vec<Value> = mesh.triangles().iter().map(|t| json!(t)).collect();
+        let inst_a = session.project().objects()[key_a.0].instances()[key_a.1].transform();
+        let inst_b = session.project().objects()[key_b.0].instances()[key_b.1].transform();
+        let vol_a = session.project().objects()[key_a.0].volumes()[key_a.2].transform();
+        let vol_b = session.project().objects()[key_b.0].volumes()[key_b.2].transform();
+        let mut transforms = Map::new();
+        transforms.insert("a".into(), transform_matrix_bits(inst_a));
+        transforms.insert("b".into(), transform_matrix_bits(inst_b));
+        transforms.insert("va".into(), transform_matrix_bits(vol_a));
+        transforms.insert("vb".into(), transform_matrix_bits(vol_b));
+        let centroid = |session: &PlaterSession, key: (usize, usize, usize), face: usize| {
+            let obj = &session.project().objects()[key.0];
+            let world = obj.instances()[key.1]
                 .transform()
-                .then(volume.transform());
-            let tri = volume.mesh().triangles()[face];
+                .then(obj.volumes()[key.2].transform());
+            let mesh = obj.volumes()[key.2].mesh();
             let mut sum = [0.0; 3];
-            for &index in &tri {
-                let q = world.transform_point(volume.mesh().vertices()[index as usize]);
+            for &index in &mesh.triangles()[face] {
+                let q = world.transform_point(mesh.vertices()[index as usize]);
                 sum[0] += q.x;
                 sum[1] += q.y;
                 sum[2] += q.z;
             }
             ares_core::measure::Vec3::new(sum[0] / 3.0, sum[1] / 3.0, sum[2] / 3.0)
         };
-        let p0 = pick(&mut session, 0, 0);
-        let _: Value =
-            serde_json::from_str(&session.measure_pick((0, 0, 0), 0, p0, false).unwrap()).unwrap();
-        let p1 = pick(&mut session, 1, 0);
-        let state: Value =
-            serde_json::from_str(&session.measure_pick((1, 0, 0), 0, p1, false).unwrap()).unwrap();
-        let after: Value = if action == "parallel_distance" {
-            serde_json::from_str(&session.assemble_action(action, value).unwrap()).unwrap()
+        let p0 = centroid(&session, key_a, case.face_a);
+        let p1 = centroid(&session, key_b, case.face_b);
+        let mut value = case.value;
+        let mut action_json = json!({
+            "action": case.action,
+            "same_object": case.same_object,
+            "inst_a": "a",
+            "inst_b": "b",
+            "vol_a": "va",
+            "vol_b": "vb",
+            "face_a": case.face_a,
+            "face_b": case.face_b,
+            "value": value,
+        });
+        if let Some((axis, delta)) = case.point {
+            value = (p1.0[axis] - p0.0[axis]) + delta;
+            action_json["value"] = json!(value);
+            action_json["axis"] = json!(axis);
+            action_json["point_a"] = vec3_hex(p0);
+            action_json["point_b"] = vec3_hex(p1);
+        }
+        let spec = json!({
+            "name": format!("assemble-{}-{}", case.name, case.same_object),
+            "vertices": vertices,
+            "indices": indices,
+            "transforms": transforms,
+            "pairs": "none",
+            "clicks": [],
+            "actions": [action_json],
+        });
+        let dir = artifact_dir(root.as_deref());
+        let probe = run_probe(&binary, &spec, &dir, &format!("assemble-{}", case.name));
+        let _: Value = serde_json::from_str(
+            &session
+                .assemble_open(
+                    &[0, 0, key_a.2 as u32, key_b.0 as u32, 0, key_b.2 as u32],
+                    false,
+                    SelectionScaleMode::Instance,
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        if case.point.is_some() {
+            session.assemble_set_mode(AssemblyMode::PointPoint);
+        }
+        let point_pick = case.point.is_some();
+        let _: Value = serde_json::from_str(
+            &session
+                .measure_pick(key_a, case.face_a, p0, point_pick)
+                .unwrap(),
+        )
+        .unwrap();
+        let after: Value = if case.action == "set_xyz" {
+            let _: Value = serde_json::from_str(
+                &session
+                    .measure_pick(key_b, case.face_b, p1, point_pick)
+                    .unwrap(),
+            )
+            .unwrap();
+            serde_json::from_str(
+                &session
+                    .assemble_set_xyz(case.point.unwrap().0, value)
+                    .unwrap(),
+            )
+            .unwrap()
         } else {
-            let _ = state;
-            serde_json::from_str(&session.assemble_action(action, value).unwrap()).unwrap()
+            let _: Value =
+                serde_json::from_str(&session.measure_pick(key_b, case.face_b, p1, false).unwrap())
+                    .unwrap();
+            serde_json::from_str(&session.assemble_action(case.action, value).unwrap()).unwrap()
         };
-        let actual_inst = matrix_bits(session.project().objects()[1].instances()[0].transform());
-        let actual_vol = matrix_bits(session.project().objects()[1].volumes()[0].transform());
+        let actual_inst = transform_matrix_bits(
+            session.project().objects()[key_b.0].instances()[key_b.1].transform(),
+        );
+        let actual_vol = transform_matrix_bits(
+            session.project().objects()[key_b.0].volumes()[key_b.2].transform(),
+        );
         let a = &probe["actions"][0];
         assert_eq!(
-            a["b_inst"], actual_inst,
-            "b_inst mismatch for {action}: {a:?}"
+            a["b_inst"],
+            actual_inst,
+            "b_inst mismatch for {} same={} ({})",
+            case.name,
+            case.same_object,
+            dir.display()
         );
-        assert_eq!(a["b_vol"], actual_vol, "b_vol mismatch for {action}");
+        assert_eq!(
+            a["b_vol"],
+            actual_vol,
+            "b_vol mismatch for {} same={} ({})",
+            case.name,
+            case.same_object,
+            dir.display()
+        );
         assert_eq!(
             a["warnings"], after["warnings"],
-            "warnings mismatch for {action}"
+            "warnings mismatch for {}",
+            case.name
         );
     }
 }
