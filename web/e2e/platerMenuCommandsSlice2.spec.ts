@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { strFromU8, unzipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { expect, type Page } from "@playwright/test";
-import { saveProject } from "./colourPaintingProject";
+import { action, saveProject, sliceAndExport } from "./colourPaintingProject";
 import { test } from "./failureDiagnostics";
 import { prismProject } from "./prismProject";
 import { shownTab } from "./shownTab";
@@ -241,4 +241,60 @@ test("Invalidate cut info clears cut identity and removes saved cut information"
   const saved = `${artifacts}invalidated.3mf`;
   await saveProject(page, saved);
   expect(Object.keys(unzipSync(readFileSync(saved)))).not.toContain("Metadata/cut_information.xml");
+});
+
+function templateProject(name: string, edit: (config: Record<string, unknown>) => void) {
+  const entries = unzipSync(readFileSync(`${repositoryRoot}${TWO_PLATES}`));
+  const config = JSON.parse(strFromU8(entries["Metadata/project_settings.config"])) as Record<string, unknown>;
+  config.print_compatible_printers = [];
+  edit(config);
+  entries["Metadata/project_settings.config"] = strToU8(JSON.stringify(config));
+  const path = `${artifacts}${name}.3mf`;
+  writeFileSync(path, zipSync(entries));
+  return path;
+}
+
+async function renamePlateWithMenu(page: Page, name: string) {
+  await objectList(page)
+    .getByRole("treeitem", { name: /^Plate 1\b/ })
+    .click({ button: "right" });
+  await page
+    .getByRole("menu", { name: "Plate menu", exact: true })
+    .getByRole("menuitem", { name: "Edit Plate Name", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Edit Plate Name", exact: true });
+  await dialog.getByRole("textbox").fill(name);
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(objectList(page).getByRole("treeitem", { name: new RegExp(`^Plate 1 \\(${name}\\)`) })).toBeVisible();
+}
+
+test("Plate rename invalidates only templates that use plate_name", async ({ page }) => {
+  test.setTimeout(300_000);
+  rmSync(artifacts, { recursive: true, force: true });
+  mkdirSync(artifacts, { recursive: true });
+  const startTemplate = templateProject("start-template", (config) => {
+    config.machine_start_gcode = `${String(config.machine_start_gcode ?? "")}\n; PLATE={plate_name}\n`;
+  });
+  await openPath(page, startTemplate);
+  await sliceAndExport(page, `${artifacts}before.gcode`);
+  expect(readFileSync(`${artifacts}before.gcode`, "utf8")).toContain("; PLATE=");
+  await renamePlateWithMenu(page, "Renamed Plate");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    action(page, "Export G-code file").click({ timeout: 240_000 }),
+  ]);
+  await download.saveAs(`${artifacts}after.gcode`);
+  expect(readFileSync(`${artifacts}after.gcode`, "utf8")).toContain("; PLATE=Renamed Plate");
+
+  const filenameTemplate = templateProject("filename-template", (config) => {
+    config.filename_format = "{plate_name}.gcode";
+  });
+  await openPath(page, filenameTemplate);
+  await sliceAndExport(page, `${artifacts}filename-before.gcode`);
+  const baseline = readFileSync(`${artifacts}filename-before.gcode`);
+  await renamePlateWithMenu(page, "Filename Plate");
+  await expect(page.getByTestId("status")).toContainText("Slice complete");
+  const [kept] = await Promise.all([page.waitForEvent("download"), action(page, "Export G-code file").click()]);
+  await kept.saveAs(`${artifacts}filename-after.gcode`);
+  expect(readFileSync(`${artifacts}filename-after.gcode`).equals(baseline)).toBe(true);
 });

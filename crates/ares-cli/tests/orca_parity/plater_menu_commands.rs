@@ -272,3 +272,89 @@ fn invalidate_cut_clears_cut_identity_and_saved_cut_information() {
             .all(|object| !object.is_cut())
     );
 }
+
+fn slice_plate_with_plate_name_templates(session: &PlaterSession, plate: u32) -> (String, String) {
+    let overrides = ConfigOverrides::from_json(
+        br#"{"machine_start_gcode":"G90\nM83\nG28\n; PLATE={plate_name}\n","filename_format":"plate_{plate_name}.gcode"}"#,
+    )
+    .unwrap();
+    let filename = std::cell::RefCell::new(None);
+    let context = ares_core::SlicerContext::new(0).with_gcode_filename("input.3mf", &filename);
+    let output = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap()
+        .block_on(ares_core::slice_plater_plate(
+            session,
+            ares_core::PlaterSlice {
+                plate: Some(plate),
+                overrides: &overrides,
+                validate_print: false,
+            },
+            ares_core::GenerationMetadata::default(),
+            context,
+        ))
+        .unwrap();
+    let filename = filename.into_inner().unwrap().unwrap();
+    (String::from_utf8(output.gcode).unwrap(), filename)
+}
+
+#[test]
+fn renamed_added_and_moved_plates_slice_with_their_names() {
+    let mut added = load(TWO_PLATES);
+    assert!(added.rename_plate(0, "First Plate"));
+    added.add_plate().unwrap();
+    added.select_plate(2).unwrap();
+    add_cube(&mut added, "added.stl", [4.0, 4.0, 4.0]);
+    assert!(added.rename_plate(2, "Added Plate"));
+    let (gcode, filename) = slice_plate_with_plate_name_templates(&added, 3);
+    assert!(gcode.contains("; PLATE=Added Plate"), "{gcode}");
+    assert_eq!(filename, "plate_Added Plate.gcode");
+
+    let mut moved = load(TWO_PLATES);
+    moved.add_plate().unwrap();
+    assert!(moved.rename_plate(0, "Removed Plate"));
+    assert!(moved.rename_plate(1, "Moved Plate"));
+    assert!(moved.delete_plate(0));
+    let (gcode, filename) = slice_plate_with_plate_name_templates(&moved, 1);
+    assert!(gcode.contains("; PLATE=Moved Plate"), "{gcode}");
+    assert_eq!(filename, "plate_Moved Plate.gcode");
+    assert!(moved.rename_plate(0, "Moved Again"));
+    let (gcode, filename) = slice_plate_with_plate_name_templates(&moved, 1);
+    assert!(gcode.contains("; PLATE=Moved Again"), "{gcode}");
+    assert_eq!(filename, "plate_Moved Again.gcode");
+}
+
+#[test]
+fn order_objects_sorts_names_with_wx_natural_collation() {
+    let mut session = load(ENDER3);
+    session.delete_all_objects().unwrap();
+    for name in ["Zebra", "apple", "élan", "Banana", "cherry 10", "cherry 2"] {
+        let object = add_cube(&mut session, &format!("{name}.stl"), [4.0, 4.0, 4.0]);
+        session.rename_object(object, name).unwrap();
+    }
+    assert!(session.order_objects(ObjectOrder::Name, false).unwrap());
+    assert_eq!(
+        session
+            .project()
+            .objects()
+            .iter()
+            .map(|object| object.name())
+            .collect::<Vec<_>>(),
+        vec!["apple", "Banana", "cherry 2", "cherry 10", "élan", "Zebra"]
+    );
+    session.delete_all_objects().unwrap();
+    for name in ["a1", "a_1", "a 1"] {
+        let object = add_cube(&mut session, &format!("{name}.stl"), [4.0, 4.0, 4.0]);
+        session.rename_object(object, name).unwrap();
+    }
+    assert!(session.order_objects(ObjectOrder::Name, false).unwrap());
+    assert_eq!(
+        session
+            .project()
+            .objects()
+            .iter()
+            .map(|object| object.name())
+            .collect::<Vec<_>>(),
+        vec!["a 1", "a_1", "a1"]
+    );
+}
