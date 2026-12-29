@@ -18,8 +18,9 @@ use crate::{
 pub(in crate::profiles) fn compose(
     catalog: &LoadedCatalog,
     selection: &ProfileSelection,
+    edits: &[crate::PresetEdit],
 ) -> Result<(ComposedSelection, FullFffGroups), SliceError> {
-    let mut composed = catalog.catalog.compose(selection)?;
+    let mut composed = catalog.catalog.compose_with_edits(selection, edits)?;
     let processes = catalog.collection(ProfileKind::Process)?;
     let printers = catalog.collection(ProfileKind::Machine)?;
     let filaments = catalog.collection(ProfileKind::Filament)?;

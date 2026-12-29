@@ -38,6 +38,16 @@ pub struct ConfigOverrides {
     cli_print_option_keys: BTreeSet<String>,
     /// `OrcaSlicer.cpp:4246`: the technology state written after the CLI values are recorded.
     printer_technology_state: Option<u8>,
+    /// Edits of a named preset applied to its resolved config before slots compose.
+    preset_edits: Vec<PresetEdit>,
+}
+
+/// One named preset's draft edits (`PresetBundle::full_fff_config` uses the edited copy per slot).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PresetEdit {
+    pub kind: crate::ProfileKind,
+    pub name: String,
+    pub overrides: ConfigOverrides,
 }
 
 /// Explicit filament map arguments for the Orca-compatible CLI.
@@ -74,6 +84,7 @@ impl ConfigOverrides {
             cli_print_options: false,
             cli_print_option_keys: BTreeSet::new(),
             printer_technology_state: None,
+            preset_edits: Vec::new(),
         }
     }
 
@@ -120,6 +131,17 @@ impl ConfigOverrides {
             values,
             ..Self::empty()
         })
+    }
+
+    /// Attach named preset edits for the profile composition; they do not enter
+    /// the project-settings overrides themselves.
+    pub fn with_preset_edits(mut self, edits: Vec<PresetEdit>) -> Self {
+        self.preset_edits = edits;
+        self
+    }
+
+    pub(crate) fn preset_edits(&self) -> &[PresetEdit] {
+        &self.preset_edits
     }
 
     /// Decodes direct print options for subsequent [`Self::validate_cli_config`] validation.

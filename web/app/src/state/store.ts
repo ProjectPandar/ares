@@ -187,6 +187,8 @@ export interface AppState {
   processDraft: ConfigOverrides;
   /** Filament option edits on top of the selected filament preset. */
   filamentDraft: ConfigOverrides;
+  /** Preset name the filament draft edits (other slots keep their own values). */
+  filamentDraftName: string;
   /** The chosen process preset's composed values shown by `ProcessSettings`. */
   processBaseValues: { process: string; values: OptionMap } | null;
   confirmProcessDiscard: ((discard: boolean) => void) | null;
@@ -286,6 +288,7 @@ export const useApp = create<AppState>(() => ({
   overrides: {},
   processDraft: {},
   filamentDraft: {},
+  filamentDraftName: "",
   processBaseValues: null,
   confirmProcessDiscard: null,
   splitAutoDropPrompt: null,

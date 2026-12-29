@@ -314,6 +314,7 @@ async function activateProcess(process: string, remember = true) {
     presetSelection: { ...presetSelection, process },
     processDraft: {},
     filamentDraft: {},
+    filamentDraftName: "",
     ...invalidatedSlices(slice),
   });
   await updateCompatible();
@@ -367,7 +368,7 @@ export async function saveFilamentPreset(
       const filaments = [...state.presetSelection!.filaments];
       filaments[slot] = name;
       const next = { ...state.presetSelection!, filaments };
-      useApp.setState({ presetSelection: next, filamentDraft: {} });
+      useApp.setState({ presetSelection: next, filamentDraft: {}, filamentDraftName: "" });
       saveSelection(next);
     },
     options,
@@ -393,7 +394,7 @@ export async function deleteFilamentPreset(name: string, slot: number) {
     filaments[slot] = chosen[slot] ?? "";
   }
   const next = { ...current, filaments };
-  useApp.setState({ presetSelection: next, filamentDraft: {} });
+  useApp.setState({ presetSelection: next, filamentDraft: {}, filamentDraftName: "" });
   saveSelection(next);
   await updateCompatible();
 }
@@ -435,7 +436,7 @@ async function commitFilamentPick(slot: number, filament: string) {
   picked[slot] = filament;
   const committed = { ...current, filaments: picked, filamentProject: project };
   const recorded = failure ? undefined : recordRecalculation(slot + 1);
-  useApp.setState({ presetSelection: committed, filamentDraft: {} });
+  useApp.setState({ presetSelection: committed, filamentDraft: {}, filamentDraftName: "" });
   saveSelection(committed);
   if (failure) throw failure;
   await recorded;

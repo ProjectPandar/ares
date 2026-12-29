@@ -24,12 +24,18 @@ export async function profileRequest(
   plate = scene.plates[0]?.id,
   includeOverrides = true,
 ) {
+  const { filamentDraft, filamentDraftName } = useApp.getState();
+  const presetEdits =
+    filamentDraftName && Object.keys(filamentDraft).length
+      ? [{ kind: "filament" as const, name: filamentDraftName, overrides: await overrideTokens(filamentDraft) }]
+      : undefined;
   const options: ProfileSliceOptions = {
     plate,
     seed: 0,
     placement: scene.format === "3mf" ? "none" : "center",
+    ...(presetEdits ? { preset_edits: presetEdits } : {}),
     overrides: includeOverrides
-      ? await overrideTokens({ ...filamentProject, ...useApp.getState().filamentDraft })
+      ? await overrideTokens({ ...filamentProject, ...useApp.getState().processDraft })
       : undefined,
   };
   return { selection: { machine: printer, process: process!, filaments }, options };
@@ -71,7 +77,6 @@ export async function profileSliceRequest(
   const project: ConfigOverrides = {
     ...(selection.bedType === undefined ? {} : { curr_bed_type: selection.bedType }),
     ...selection.filamentProject,
-    ...useApp.getState().filamentDraft,
     ...extruderOverrides(selection, selection.filaments.length),
   };
   return { profiles, request: { ...options, overrides: await overrideTokens({ ...overrides, ...project }) } };

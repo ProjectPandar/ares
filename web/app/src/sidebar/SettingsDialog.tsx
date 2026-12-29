@@ -166,7 +166,7 @@ export function SettingsDialog({
                 ...(editable
                   ? {
                       overrides: filamentDraft,
-                      onWrite: (key, value) => setFilamentOverride(key, value, values[key]),
+                      onWrite: (key, value) => setFilamentOverride(selectedFilament ?? "", key, value, values[key]),
                     }
                   : {}),
               }
