@@ -283,24 +283,20 @@ pub(crate) fn validate_spiral_copies(
     // `collect_object_filaments` yields zero-based logical slot
     // indices; upstream indexes `filament_is_mixed[ext]` directly.
     let raw = &project.documents().project_settings_raw;
-    let uses_mixed_filament = extruders
-        .iter()
-        .flatten()
-        .any(|&slot| crate::options::slot_is_mixed(raw, slot));
-    if uses_mixed_filament {
-        return Err(spiral_material_error(settings, plate_number));
-    }
-    if let Some(first) = resolved.objects.first()
-        && first.all_regions.len() > 1
-        && first.all_regions[1..].iter().any(|other| {
-            !crate::project_slice::is_perimeter_compatible(
-                &first.all_regions[0],
-                other,
-                &resolved.applied_filament_map.0,
-            )
-        })
-    {
-        return Err(spiral_material_error(settings, plate_number));
+    for (resolved_object, object_extruders) in resolved.objects.iter().zip(&extruders) {
+        let source = &project.objects()[resolved_object.source_object_index];
+        let used_filaments = crate::project_slice::extruders::painted_everywhere_filaments(
+            source,
+            &resolved_object.object,
+        )
+        .unwrap_or_else(|| object_extruders.clone());
+        if used_filaments.len() > 1
+            || used_filaments
+                .iter()
+                .any(|&slot| crate::options::slot_is_mixed(raw, slot))
+        {
+            return Err(spiral_material_error(settings, plate_number));
+        }
     }
     Ok(())
 }

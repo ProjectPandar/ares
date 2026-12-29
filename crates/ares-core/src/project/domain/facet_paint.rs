@@ -14,6 +14,12 @@ impl ProjectVolume {
         !self.mesh.mmu_segmentation_facets.mapping.is_empty()
     }
 
+    /// `ModelVolume::is_mm_painted_everywhere` (Model.cpp:3180-3186).
+    pub(crate) fn is_mm_painted_everywhere(&self) -> bool {
+        self.mesh.mmu_segmentation_facets.mapping.len() == self.mesh.triangles().len()
+            && !self.mesh.mmu_segmentation_facets.used_states()[0]
+    }
+
     /// The painting's `ObjectWithTimestamp::timestamp`: it changes with the painting.
     pub fn mmu_segmentation_timestamp(&self) -> u64 {
         self.mesh.mmu_segmentation_facets.timestamp()
