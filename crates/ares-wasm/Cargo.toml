@@ -32,6 +32,10 @@ zip = { workspace = true }
 panic-probe = []
 
 [[test]]
+name = "model_file"
+path = "tests/model_file.rs"
+
+[[test]]
 name = "wasm_integration"
 path = "tests/wasm_integration.rs"
 
