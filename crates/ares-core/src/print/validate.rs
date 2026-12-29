@@ -82,6 +82,25 @@ fn validate_layer_templates(
     })
 }
 
+pub(crate) fn validate_tower_layering_deferred(
+    project: &Project,
+    resolved: &BoundedResolvedProjectConfig,
+) -> Result<(), SliceError> {
+    if tower::wipe_tower_certain_before_slicing(project, resolved) {
+        return Ok(());
+    }
+    match tower::validate_layering(project, resolved) {
+        Ok(()) => Ok(()),
+        Err(tower::LayeringError::Other(error)) => Err(error),
+        Err(tower::LayeringError::Invalid { message, .. }) => Err(SliceError::slicing(
+            &resolved.views.full,
+            project.first_plate_id(),
+            message,
+            false,
+        )),
+    }
+}
+
 pub(crate) fn validate_loaded_project(
     project: Project,
     plate: Option<u32>,

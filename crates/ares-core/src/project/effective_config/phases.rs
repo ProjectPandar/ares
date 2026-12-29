@@ -163,12 +163,13 @@ fn resolve_with_observer(
     );
 
     let print_object_count = grouped.effective_print_object_count;
+    let printable_instance_count = grouped.printable_instance_count;
     let mut unnormalized = first.clone();
     let first_changed_keys = call_normalize_fdm_2(
         &mut first,
         NormalizeFdm2Pass::FirstLate,
         (
-            print_object_count,
+            printable_instance_count,
             first_pre_region.supported_used_filaments.len(),
         ),
         has_mixed_filament,
@@ -228,7 +229,7 @@ fn resolve_with_observer(
         &mut unnormalized,
         NormalizeFdm2Pass::PostRegion,
         (
-            print_object_count,
+            printable_instance_count,
             post_region_usage.supported_used_filaments.len(),
         ),
         has_mixed_filament,
