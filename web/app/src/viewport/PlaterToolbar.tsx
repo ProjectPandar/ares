@@ -13,6 +13,7 @@ import { ArrangeButton, ArrangePopup } from "./ArrangeMenu";
 import { ColorPaintingPanel } from "./ColorPaintingPanel";
 import { CutPanel } from "./CutPanel";
 import { MeasureTool } from "./measure/MeasureTool";
+import { AssemblyTool } from "./measure/AssemblyTool";
 import { measureTargets } from "./measure/selection";
 import { type LayerHeightControls, LayerHeightPopup } from "./LayerHeightPopup";
 import type { GizmoMode } from "./gizmos";
@@ -46,6 +47,7 @@ const MODES: Record<string, GizmoMode> = {
   "Lay on Face": "flatten",
   "Color Painting": "mmuSegmentation",
   Measure: "measure",
+  Assemble: "assemble",
 };
 
 function Item({
@@ -234,13 +236,16 @@ export function PlaterToolbar({
             const mode = MODES[name];
             const transform = mode === "move" || mode === "rotate" || mode === "scale";
             const measure = mode === "measure";
+            const assemble = mode === "assemble";
             // GLGizmoMove3D / Rotate3D / Scale3D::on_get_name without a selection.
             const title =
               transform && index < 0
                 ? `${name}:\nPlease select at least one object. [${key}]`
                 : measure && measured.length === 0
                   ? `${name}:\nPlease select at least one object.`
-                  : `${name} [${key}]`;
+                  : assemble && measured.length < 2
+                    ? `${name}:\nPlease select at least two volumes.`
+                    : `${name} [${key}]`;
             // GLToolbar::render picks the `_dark` icons in the dark theme; Texture displacement has one.
             const themePair = file !== "toolbar_texture_displacement";
             return (
@@ -254,7 +259,9 @@ export function PlaterToolbar({
                   !!mode &&
                   (measure
                     ? scene !== null && measured.length > 0
-                    : index >= 0 && (transform || (mode === "cut" ? canCut : canFlatten)))
+                    : assemble
+                      ? scene !== null && measured.length >= 2
+                      : index >= 0 && (transform || (mode === "cut" ? canCut : canFlatten)))
                 }
                 pressed={gizmo === mode && !!mode}
                 onClick={() => onGizmo(gizmo === mode ? null : mode)}
@@ -272,6 +279,7 @@ export function PlaterToolbar({
         <ColorPaintingPanel key={scene!.objects[index].id} object={scene!.objects[index]} />
       )}
       {gizmo === "measure" && scene && <MeasureTool viewport={viewport} onClose={() => onGizmo(null)} />}
+      {gizmo === "assemble" && scene && <AssemblyTool viewport={viewport} onClose={() => onGizmo(null)} />}
       {gizmo === "cut" && cut && (
         <CutPanel
           key={`${scene!.objects[cut.object].id}:${cut.instance}`}
