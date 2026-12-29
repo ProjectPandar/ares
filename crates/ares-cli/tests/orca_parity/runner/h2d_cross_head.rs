@@ -108,7 +108,8 @@ fn h2d_slower_hotend_cooling_raises_the_idle_head_target() {
     let variant = slice(&runner, "h2d-cooling-rate-", |settings| {
         set_vector(settings, "hotend_cooling_rate", "0.25");
     });
-    for (gcode, target) in [(&control, 25), (&variant, 45)] {
+    // 2.5.5 GCode.cpp:11011 computes the pre-cooling target as 49 for rate 0.25.
+    for (gcode, target) in [(&control, 25), (&variant, 49)] {
         assert_eq!(
             t1_thermal_command(gcode, ";Multi extruder pre cooling"),
             format!("M104 T1 S{target} N0 ;Multi extruder pre cooling"),

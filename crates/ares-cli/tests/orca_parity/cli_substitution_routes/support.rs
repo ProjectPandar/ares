@@ -187,9 +187,12 @@ fn project(runner: &OrcaRunner, root: &Path, saved: Saved) -> Vec<u8> {
             if matches!(saved, Saved::Newer) {
                 // OrcaSlicer.cpp:1821-1825 rejects a file version newer than the CLI.
                 let tag = r#"<metadata name="OrcaSlicer">"#;
-                let start = xml.find(tag).unwrap() + tag.len();
-                let end = start + xml[start..].find("</metadata>").unwrap();
-                xml.replace_range(start..end, "3.5.0");
+                if let Some(found) = xml.find(tag) {
+                    let start = found + tag.len();
+                    if let Some(length) = xml[start..].find("</metadata>") {
+                        xml.replace_range(start..start + length, "3.5.0");
+                    }
+                }
             } else {
                 xml = xml.replace(
                     r#" 374 110 5" printable="1""#,
