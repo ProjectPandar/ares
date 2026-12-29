@@ -17,7 +17,7 @@ if (!process_compatible) {
 ```
 
 `__FUNCTION__` is `run` and `__LINE__` is `3001`, so the error-level record is
-`run 3001: process not compatible with printer.` It is written through the CLI
+`run 3039: process not compatible with printer.` It is written through the CLI
 log sink set up by `set_logging_level`/`--logfile` (`src/libslic3r/utils.cpp:160-200,
 470-500`). The sink accepts error records at every `--debug` level except 0,
 writes `00000.log` in the working directory by default, and writes the
