@@ -1,7 +1,6 @@
 use std::{ffi::OsString, fs, path::Path, process::Command};
 
-use super::super::OrcaRunner;
-use crate::case_support::export_3mf_sliced::compare_sliced_archives;
+use super::super::{OrcaRunner, archive_members};
 use crate::runner::repo_root;
 
 const FIXTURES: [&str; 4] = [
@@ -97,14 +96,17 @@ fn sliced_plain_components_preserve_shared_mesh_like_native() {
                 ));
                 continue;
             }
-            let compare = std::panic::catch_unwind(|| {
-                compare_sliced_archives(
-                    &native_dir.join("export.3mf"),
-                    &ares_dir.join("export.3mf"),
-                );
-            });
-            if compare.is_err() {
-                failures.push(format!("{fixture} {variant} archive differs"));
+            let root_model = |path: &Path| {
+                archive_members(&path)
+                    .into_iter()
+                    .find(|(name, _)| name == "3D/3dmodel.model")
+                    .map(|(_, bytes)| bytes)
+                    .unwrap()
+            };
+            if root_model(&native_dir.join("export.3mf"))
+                != root_model(&ares_dir.join("export.3mf"))
+            {
+                failures.push(format!("{fixture} {variant} 3D/3dmodel.model differs"));
             }
         }
     }

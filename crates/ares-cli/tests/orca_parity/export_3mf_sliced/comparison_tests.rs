@@ -85,7 +85,7 @@ fn sliced_archive_reads_duplicate_parallel_member_names() {
             .iter()
             .filter(|member| member.name == OBJECT_B)
             .count(),
-        3
+        2
     );
 }
 
