@@ -133,7 +133,7 @@ fn compare_non_bbl_catalog_modes(
     (catalog, datadir): (&Path, &Path),
     label: &str,
     (native_extra, ares_extra): (&[&str], &[&str]),
-    also_without_catalog: bool,
+    without_catalog: &[&str],
 ) {
     let project = repo_root().join("tests/parity/cli-arrange-copies/fa-n2sup.3mf");
     let native_dir = run_native_dir(runner, (datadir, &project), (label, "0"), native_extra);
@@ -174,19 +174,22 @@ fn compare_non_bbl_catalog_modes(
         &out_dir,
     );
 
-    if also_without_catalog {
-        let nocat_file = runner.work.join(format!("ares-{label}-nocat.gcode"));
-        let mut nocat_args = vec![
-            "slice".to_owned(),
-            "-o".to_owned(),
-            nocat_file.to_string_lossy().into_owned(),
-        ];
-        nocat_args.extend(ares_extra.iter().map(|arg| (*arg).to_owned()));
-        nocat_args.push(project.to_string_lossy().into_owned());
-        run_ares(&runner.work, &format!("ares-{label}-nocat"), &nocat_args);
-        compare_ordered_bytes_generator_only(&native_bytes, &fs::read(&nocat_file).unwrap())
-            .unwrap_or_else(|error| panic!("{label} (-o nocat): {:?}: {error}", runner.work));
-    }
+    let nocat_file = runner.work.join(format!("ares-{label}-nocat.gcode"));
+    let mut nocat_args = vec![
+        "slice".to_owned(),
+        "-o".to_owned(),
+        nocat_file.to_string_lossy().into_owned(),
+    ];
+    nocat_args.extend(
+        ares_extra
+            .iter()
+            .chain(without_catalog)
+            .map(|arg| (*arg).to_owned()),
+    );
+    nocat_args.push(project.to_string_lossy().into_owned());
+    run_ares(&runner.work, &format!("ares-{label}-nocat"), &nocat_args);
+    compare_ordered_bytes_generator_only(&native_bytes, &fs::read(&nocat_file).unwrap())
+        .unwrap_or_else(|error| panic!("{label} (-o nocat): {:?}: {error}", runner.work));
 }
 
 #[test]
@@ -195,7 +198,7 @@ fn non_bbl_3mf_catalog_matches_native_placement_and_config() {
         return;
     };
     let (catalog, datadir) = catalog_paths(&runner);
-    compare_non_bbl_catalog_modes(&runner, (&catalog, &datadir), "plain", (&[], &[]), true);
+    compare_non_bbl_catalog_modes(&runner, (&catalog, &datadir), "plain", (&[], &[]), &[]);
 }
 
 #[test]
@@ -212,7 +215,7 @@ fn non_bbl_3mf_catalog_with_overrides_matches_native() {
             &["--layer-height=0.3"],
             &["--overrides", r#"{"layer_height":"0.3"}"#],
         ),
-        true,
+        &[],
     );
 }
 
@@ -227,7 +230,7 @@ fn non_bbl_3mf_catalog_uptodate_matches_native() {
         (&catalog, &datadir),
         "uptodate",
         (&["--uptodate"], &["--uptodate"]),
-        true,
+        &[],
     );
 }
 
@@ -250,7 +253,7 @@ fn non_bbl_3mf_catalog_partial_load_settings_matches_native() {
                 &["--load-settings", &preset_str],
                 &["--load-settings", &preset_str],
             ),
-            true,
+            &["--datadir", datadir.to_str().unwrap()],
         );
     }
 }
