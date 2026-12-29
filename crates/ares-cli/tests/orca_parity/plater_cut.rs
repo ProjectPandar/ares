@@ -150,7 +150,7 @@ fn plater_cut_multivolume_drops_nonintersecting_modifier_like_native() {
 fn plater_cut_multi_instance_painted_keeps_paint() {
     let mut session = PlaterSession::load(painted_prism()).unwrap();
     session.increase_instances(0, 1).unwrap();
-    session.cut((0, 0), 5.0, [true, true], false).unwrap();
+    session.cut((0, 0), 5.0, [true, true], true).unwrap();
     let summary = paint_summary(session.project(), &[]).unwrap();
     let objects = summary["objects"].as_array().unwrap();
     assert_eq!(objects.len(), 2);

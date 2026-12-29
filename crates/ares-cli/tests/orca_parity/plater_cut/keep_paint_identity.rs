@@ -76,9 +76,15 @@ fn cut_identity_connector_dowel_and_groove_re_cut_rules() {
 
     for (input, keep_id) in [(&plain, false), (&recut, true)] {
         let mut dowel_request = request("plane", 5.0);
-        dowel_request["has_connectors"] = json!(true);
-        dowel_request["connectors_cnt_delta"] = json!(1);
-        dowel_request["dowels_count"] = json!(1);
+        dowel_request["connectors"] = json!([{
+            "position": [0.0, 0.0, -1.0],
+            "radius": 2.0,
+            "height": 2.0,
+            "radius_tolerance": 0.1,
+            "height_tolerance": 0.1,
+            "z_angle": 0.0,
+            "attributes": { "type": 1, "style": 0, "shape": 3 },
+        }]);
         let (native, _) = probe.run(input, dowel_request);
         let mut session = PlaterSession::load(input.to_vec()).unwrap();
         session
@@ -100,7 +106,7 @@ fn cut_identity_connector_dowel_and_groove_re_cut_rules() {
         let saved = session.save_project(&ConfigOverrides::default()).unwrap();
         let probe_entries = probe_identities(&native);
         let ares_entries = cut_entries(&saved);
-        assert_eq!(probe_entries.len(), 2);
+        assert_eq!(probe_entries.len(), 3);
         assert_eq!(ares_entries.len(), 3);
         assert!(ares_entries.iter().all(|entry| *entry == ares_entries[0]));
         assert!(probe_entries.iter().all(|entry| *entry == probe_entries[0]));

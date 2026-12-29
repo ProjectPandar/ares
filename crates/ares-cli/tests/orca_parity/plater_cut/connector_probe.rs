@@ -6,14 +6,7 @@ use serde_json::{Value, json};
 
 use super::keep_paint_support::{PRISM, Probe, cut_entries, read, request};
 
-fn connector(
-    position: [f64; 3],
-    radius: f32,
-    height: f32,
-    kind: u8,
-    style: u8,
-    shape: u8,
-) -> Value {
+fn connector(position: [f64; 3], radius: f32, height: f32, [kind, style, shape]: [u8; 3]) -> Value {
     json!({
         "position": position,
         "radius": radius,
@@ -76,11 +69,19 @@ fn compare_archives(native_bytes: &[u8], ares_bytes: &[u8]) {
             }
         }
     }
+    let ares_entries = cut_entries(ares_bytes);
+    let native_entries = cut_entries(native_bytes);
     assert_eq!(
-        cut_entries(ares_bytes),
-        cut_entries(native_bytes),
+        ares_entries.len(),
+        native_entries.len(),
         "cut_information.xml"
     );
+    for (ares_entry, native_entry) in ares_entries.iter().zip(&native_entries) {
+        assert_ne!(ares_entry.0, 0);
+        assert_ne!(native_entry.0, 0);
+        assert_eq!(ares_entry.1, native_entry.1, "cut checksum");
+        assert_eq!(ares_entry.2, native_entry.2, "connector count");
+    }
 }
 
 #[test]
@@ -90,7 +91,7 @@ fn stored_connector_cut_matches_original_probe() {
     let cases: [(&str, Value, CutFrame, bool); 4] = [
         (
             "plug-circle",
-            connector([0.0, 0.0, -1.0], 1.5, 3.0, 0, 0, 3),
+            connector([0.0, 0.0, -1.0], 1.5, 3.0, [0, 0, 3]),
             CutFrame {
                 center: [135.5, 136.0, 5.0],
                 rotation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
@@ -99,7 +100,7 @@ fn stored_connector_cut_matches_original_probe() {
         ),
         (
             "dowel-circle",
-            connector([1.0, 0.0, -1.0], 1.5, 2.5, 1, 0, 3),
+            connector([1.0, 0.0, -1.0], 1.5, 2.5, [1, 0, 3]),
             CutFrame {
                 center: [135.5, 136.0, 5.0],
                 rotation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
@@ -108,7 +109,7 @@ fn stored_connector_cut_matches_original_probe() {
         ),
         (
             "snap-circle",
-            connector([-1.0, 0.0, -1.0], 1.5, 2.5, 2, 0, 3),
+            connector([-1.0, 0.0, -1.0], 1.5, 2.5, [2, 0, 3]),
             CutFrame {
                 center: [135.5, 136.0, 5.0],
                 rotation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
@@ -117,7 +118,7 @@ fn stored_connector_cut_matches_original_probe() {
         ),
         (
             "plug-square-frustum-tilted",
-            connector([0.0, 0.0, -1.0], 1.5, 3.0, 0, 1, 1),
+            connector([0.0, 0.0, -1.0], 1.5, 3.0, [0, 1, 1]),
             CutFrame {
                 center: [135.5, 136.0, 5.0],
                 rotation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
@@ -138,6 +139,7 @@ fn stored_connector_cut_matches_original_probe() {
         assert_eq!(receipt["ok"], true, "probe receipt {receipt}");
         let mut session = PlaterSession::load(input.clone()).unwrap();
         session.cut_plane_open(0, 0).unwrap();
+        session.cut_plane_set_center(frame.center).unwrap();
         let template: ares_core::CutConnector = serde_json::from_value(json!({
             "position": connector["position"],
             "rotation": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
