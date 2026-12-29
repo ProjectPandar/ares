@@ -69,15 +69,13 @@ pub(super) fn load_settings_preset_names(
                         .get("default_bed_type")
                         .and_then(RawConfigValue::token)
                         .unwrap_or_default();
-                    let model_id = {
-                        let found = catalog.model_id_for_printer_model(&printer_model);
-                        if found.is_empty() {
-                            request.loaded_sources.map_or_else(String::new, |sources| {
-                                sources.model_id_for_printer_model(&printer_model)
-                            })
-                        } else {
-                            found
-                        }
+                    let found = catalog.model_id_for_printer_model(&printer_model);
+                    let model_id = if found.is_empty() {
+                        request.loaded_sources.map_or_else(String::new, |sources| {
+                            sources.model_id_for_printer_model(&printer_model)
+                        })
+                    } else {
+                        found
                     };
                     machine_default_bed_type = Some(crate::DefaultBedType(hint).resolve(&model_id));
                 }
