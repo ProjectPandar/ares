@@ -38,12 +38,12 @@ function upstreamList(file: string, line: number, anchor: string) {
 function guiHeldKeys() {
   const filament = upstreamList(
     "src/libslic3r/Preset.cpp",
-    1524,
+    1506,
     "static std::vector<std::string> s_Preset_filament_options {",
   );
   const variant = upstreamList(
     "src/libslic3r/PrintConfig.cpp",
-    10153,
+    10190,
     "std::set<std::string> filament_options_with_variant = {",
   );
   return new Set([...filament].filter((key) => !variant.has(key)));
