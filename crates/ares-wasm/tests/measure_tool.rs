@@ -187,3 +187,54 @@ fn measure_scale_instance_and_volume_modes() {
         other_before
     );
 }
+
+fn object_min_z(session: &PlaterSession, object: usize) -> f64 {
+    let object = &session.project().objects()[object];
+    let mut min_z = f64::MAX;
+    for instance in object.instances() {
+        for volume in object.volumes() {
+            let world = instance.transform().then(volume.transform());
+            for vertex in volume.mesh().vertices() {
+                min_z = min_z.min(world.transform_point(*vertex).z);
+            }
+        }
+    }
+    min_z
+}
+
+#[test]
+fn measure_scale_drops_all_sunk_instances_like_empty_snapshot_do_scale() {
+    let mut session = PlaterSession::load(CUBES.to_vec()).unwrap();
+    session.set_auto_drop(&[0, 1], false).unwrap();
+    session.translate_instance(0, 0, [0.0, 0.0, -10.0]).unwrap();
+    session.translate_instance(1, 0, [0.0, 0.0, -10.0]).unwrap();
+    session.set_auto_drop(&[0, 1], true).unwrap();
+    assert!(object_min_z(&session, 0) < -1.0);
+    assert!(object_min_z(&session, 1) < -1.0);
+    let _: Value = serde_json::from_str(
+        &session
+            .measure_open(&[0, 0, 0], false, SelectionScaleMode::Instance)
+            .unwrap(),
+    )
+    .unwrap();
+    let _ = session.measure_scale(2.0).unwrap();
+    assert!((object_min_z(&session, 0)).abs() < 1e-4);
+    assert!((object_min_z(&session, 1)).abs() < 1e-4);
+    session.measure_close();
+
+    let mut manual = PlaterSession::load(CUBES.to_vec()).unwrap();
+    manual.set_auto_drop(&[0, 1], false).unwrap();
+    manual.translate_instance(0, 0, [0.0, 0.0, -10.0]).unwrap();
+    manual.translate_instance(1, 0, [0.0, 0.0, -10.0]).unwrap();
+    manual.set_auto_drop(&[0], true).unwrap();
+    manual.set_auto_drop(&[1], false).unwrap();
+    let _: Value = serde_json::from_str(
+        &manual
+            .measure_open(&[0, 0, 0], false, SelectionScaleMode::Instance)
+            .unwrap(),
+    )
+    .unwrap();
+    let _ = manual.measure_scale(2.0).unwrap();
+    assert!((object_min_z(&manual, 0)).abs() < 1e-4);
+    assert!(object_min_z(&manual, 1) < -1.0);
+}
