@@ -127,9 +127,11 @@ test("drag-drop import, object list, camera views", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
 
-  // Only .3mf/.stl/.step/.stp are importable; anything else is rejected before the worker.
+  // Unknown endings reach the named model loader, which reports the original text.
   await dropFiles(page, [{ name: "notes.txt", bytes: Buffer.from("not a model") }]);
-  await expect(status).toHaveText("Import failed: notes.txt is not a 3MF, STL, or STEP file");
+  await expect(status).toHaveText(
+    "Import failed: Unknown file format: input file must have .stl, .obj, or .amf(.xml) extension.",
+  );
   await dropFiles(page, [
     { name: "a.stl", bytes: readFileSync(cube) },
     { name: "b.stl", bytes: readFileSync(cube) },
