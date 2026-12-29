@@ -89,14 +89,30 @@ OrcaSlicer v2.5.5 (`Preset.cpp:4185-4270` `deep_diff`, `:4273-4288`
 
 ## Unsaved preset changes (TODO 719)
 
-Source: `Tab::select_preset` (`Tab.cpp:7532-7860`), `may_discard_current_dirty_preset` (`:7864-7990`),
-`UnsavedChangesDialog` (`UnsavedChangesDialog.cpp:869-1990`), `cache_config_diff`/`apply_config_from_cache`
-(`Tab.cpp:2795-2870`), `check_and_save_current_preset_changes` / `check_and_keep_current_preset_changes`
-(`GUI_App.cpp:9304-9480`).
+Source: `Tab.cpp:7532-7683,7864-7938`, `UnsavedChangesDialog.cpp:898-1955`,
+`GUI_App.cpp:9358-9490`, `Plater.cpp:12975-13110,16113-16136,16205-16240,18225-18250,19265-19300`,
+`PresetComboBoxes.cpp:1066-1085`, `MainFrame.cpp:700-715`.
 
-| Leaving an edited preset | Dialog and buttons | Transfer | Listed options | Remembered | Ares today |
-|---|---|---|---|---|---|
-| Same tab: another process, filament or printer preset | Unsaved changes: Transfer / Discard / Save / Cancel; Save opens Save Preset dialog; Discard reverts edits | Present when the target preset can take the dirty options (`no_transfer` when it cannot; filament type change suppresses Transfer; printer has no transfer for its own dirty preset and uses `no_transfer_variant` for variant mismatch) | Every dirty option grouped by category/group with Settings, Old Value, New Value; `key#idx` for vectors; `extruders_count` handled separately for printer | `remember_choice` and per-dialog choice in AppConfig (`UnsavedChangesDialog` remembered answer) | Process switches use `mayReplaceProcess` with simple Discard/Cancel switch prompt; filament and printer drafts are kept silently; no Transfer/Save dialog |
-| Another printer making process or filament incompatible | Same dialog for the dependent process/filament preset; ordered dirty-preset checks (printer, then process, filament) | Present where target compatible; incompatible target suppresses it | Same dirty option table for that preset | Same remembered choice | Printer change silently checks process via `mayReplaceProcess`; filament changes re-select compatible filaments without dialog |
-| New project / open project / close | `check_and_keep_current_preset_changes`: Save / Discard / Cancel; same dialog when multiple dirty presets, processed in tab order | Transfer not applicable between projects; Save keeps preset | Dirty options of each dirty preset | Remembered choice where upstream stores it | Open/new project resets drafts; no prompt on close |
-| Delete preset | Delete confirmation (`Delete Preset`, Yes / No); dirty state does not open Unsaved changes | Not applicable | Delete prompt lists inheriting presets; root filament note | None | Delete prompt exists; dirty drafts for other presets are preserved (only deleted preset's draft removed) |
+Every option row of the dialog has its own check box; type, category and group headers have boxes
+(half ticked = partly). Save puts unticked options back to the old value before saving; Transfer
+moves only ticked options; Discard moves nothing. The dialog groups all dirty presets in one view
+by preset type. The dialog never lists dirty options the settings search does not know
+(`printer_model`, `default_print_profile`, `printer_settings_id`); they are never transferred and
+Save keeps them. If no row remains, new/open project drop the edits without a question.
+
+| Leaving an edited preset | Dialog and buttons | Transfer | Remembered | Ares today |
+|---|---|---|---|---|
+| Same tab: another preset | "Transfer or discard changes": Transfer / Discard / Save / Cancel. Save uses the save dialog for system/default/bundle presets; user/project presets save under their own name directly; Cancel from save returns here. One save dialog asks all needed names. | Present when a target name exists, the target can be loaded, and (filament only) `filament_type[0]` of the edited preset equals the target; printer's own preset never transfers. Incompatible target keeps Transfer. | Switching a preset has no remember box and never uses `save_preset_choise`. | Process uses `mayReplaceProcess` (Discard/Cancel only); filament/printer drafts are kept silently. |
+| Printer change: dirty process and/or filament | One dialog for ALL dirty presets (process and filament, compatible or not); Cancel stops the switch only when that preset is not compatible; compatible presets keep edits. Dirty incompatible edits are dropped after the answer. | Same rules; `no_transfer_variant` (`printer_extruder_variant` differs) keeps the button, drops ticked `key#index` options and shows "Switching to a printer with different extruder types or numbers will discard or reset changes to extruder or multi-nozzle-related parameters." (title "Use Modified Value", OK only). | No remember box for preset switching. | `mayReplaceProcess` checks only process; filament silently refreshes. |
+| Another process with a dirty filament | The process tab also asks for the dirty filament with the same Cancel rule (stops only when filament is not compatible with the new process). | Same. | No remember box. | No filament dialog. |
+| Filament slot | Several filaments: choosing another preset for a slot in the sidebar asks nothing; the question comes when the editor opens for a slot with another preset (`switch_to_tab`). One filament: asks at once. One edited filament preset; all slots with that name use edited values. | Same; edited filament type mismatch suppresses Transfer. | No remember box. | Per-preset draft map; several drafts exist. |
+| New project | First question: "The current project has unsaved changes. Would you like to save before continuing?" Yes / No / Cancel, remembered in `save_project_choise` (`yes`/`no`). Then Transfer (KEEP) / Discard / Save only if the project was not saved just now, with "Remember my choice". | Same. | `save_preset_choise` = action number (1 Transfer, 2 Discard, 3 Save); key used only if matching button is offered; remembered Save still shows the dialog and fills names (fix of original bug). | No project question. |
+| Open project / open G-code project | Same first question as new project; after Yes only if project was not saved just now: Discard / Save, with "Remember my choice"; no Transfer. | Not offered. | Same. | No question. |
+| Close | Same as open project; in the browser only the browser's general close question is possible (difference). | Not offered. | Same. | No question. |
+| Delete preset | Delete confirmation only; no question for edits. Next selection: parent; else next visible behind it; else before it. Deleting an own ROOT printer also deletes process/filament presets made for it. | Not applicable. | None. | Drafts for other presets preserved. |
+
+Texts (`update()`): title "Transfer or discard changes"; "You have changed some settings of
+preset \"%1%\"." plus "\nYou can save or discard the preset values you have modified." or
+"..., or choose to transfer the values you have modified to the new preset." Remembered answer:
+`save_preset_choise` (1 Transfer, 2 Discard, 3 Save) for dialogs with the box, only when the
+matching button is offered; `save_project_choise` (`yes`/`no`) for new/open/close.

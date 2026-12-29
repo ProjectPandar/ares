@@ -347,3 +347,51 @@ fn catalog_replace_delete_and_child_before_parent_restore() {
         .unwrap();
     assert!(handle.name_taken(ares_core::ProfileKind::Process, "User Proc"));
 }
+
+#[test]
+fn system_filament_prefill_names_the_selected_printer_base() {
+    let input = json!({"vendors": [{
+        "id": "Acme",
+        "index": {
+            "name": "Acme",
+            "machine_model_list": [{"name": "A1", "sub_path": "model.json"}],
+            "machine_list": [{"sub_path": "machine.json"}],
+            "process_list": [{"sub_path": "process.json"}],
+            "filament_list": [{"sub_path": "filament.json"}]
+        },
+        "files": {
+            "model.json": {"name": "A1", "nozzle_diameter": "0.4"},
+            "machine.json": {
+                "type": "machine", "name": "Printer", "from": "system", "instantiation": "true",
+                "printer_model": "A1", "printer_variant": "0.4", "nozzle_diameter": ["0.4"],
+                "printable_area": ["0x0", "256x0", "256x256", "0x256"]
+            },
+            "process.json": {
+                "type": "process", "name": "P", "from": "system", "instantiation": "true",
+                "layer_height": "0.2"
+            },
+            "filament.json": {
+                "type": "filament", "name": "Sys Filament", "from": "system", "instantiation": "true",
+                "filament_density": ["1.24"], "filament_type": ["PLA"], "compatible_printers": []
+            }
+        }
+    }], "imports": []})
+    .to_string();
+    let options = PresetSaveOptions {
+        active_printer: Some("Printer".to_owned()),
+        ..Default::default()
+    };
+    let saved = ares_core::preset_save_as_with_options(
+        &input,
+        ares_core::PresetRef {
+            kind: "filament",
+            name: "Sys Filament",
+        },
+        "Copy Filament",
+        &ConfigOverrides::default(),
+        &options,
+    )
+    .unwrap();
+    let saved: Value = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(saved["compatible_printers"], json!(["Printer"]));
+}
