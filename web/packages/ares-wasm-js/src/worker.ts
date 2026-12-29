@@ -40,6 +40,7 @@ import { sceneResult } from "./workerScene.js";
 import { handleSpiralVase } from "./workerSpiralVase.js";
 import { handleProjectOption } from "./workerProjectOptions.js";
 import { handleProjectSession } from "./workerProjectSession.js";
+import { plateTicksResult } from "./workerTicks.js";
 import {
   activatePlateViewer,
   dropPlateViewer,
@@ -205,7 +206,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "platerInvalidValues":
       return [JSON.parse(session(request.sessionId).invalidValues()), []];
     case "platerPlateTicks":
-      return [JSON.parse(session(request.sessionId).plateTicks(request.plate)), []];
+      return plateTicksResult(request, sessions, catalogs);
     case "platerEdit":
       return handlePlaterEdit(request, sessions, platerClipboard);
     case "platerTakeSnapshot":
