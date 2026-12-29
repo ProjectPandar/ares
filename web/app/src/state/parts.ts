@@ -1,4 +1,4 @@
-import type { PartVolumeType, PrimitiveShape } from "@ares-slicer/wasm";
+import type { PartVolumeType, PlaterLayout, PrimitiveShape } from "@ares-slicer/wasm";
 import { storedConfig, saveConfig } from "./persistence";
 import { applyRefreshed } from "./platerOps";
 import { applySavedPrimitiveSize, askPrimitiveSize, formatSavedSize, PRIMITIVE_SHAPES } from "./primitiveSize";
@@ -104,4 +104,40 @@ export async function setPartType(targets: readonly { object: number; volume?: n
     return;
   }
   await applyRefreshed(plater, result.layout, currentPlate);
+}
+
+/** Object menu "Load..." for a part (`ObjectList::load_subobject` / `load_modifier`). */
+export async function addPartFiles(
+  objectId: number,
+  instance: number,
+  volumeType: PartVolumeType,
+  files: readonly File[],
+) {
+  const { plater, scene, currentPlate } = useApp.getState();
+  if (!plater || !scene) return;
+  const object = scene.objects.findIndex(({ id }) => id === objectId);
+  if (object < 0) return;
+  const previous = new Set(scene.objects[object].volumes.map(({ id }) => id));
+  takeSnapshot(volumeType === "ModelPart" ? "Load Part" : "Load Modifier");
+  let layout: PlaterLayout | undefined;
+  try {
+    for (const file of files) {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      layout = await plater.loadPartFile(object, instance, file.name, bytes, volumeType);
+    }
+    if (!layout || useApp.getState().plater !== plater) return;
+    const refreshed = await applyRefreshed(plater, layout, currentPlate);
+    if (!refreshed) return;
+    const updated = refreshed.objects.find(({ id }) => id === objectId);
+    const created = updated?.volumes.filter(({ id }) => !previous.has(id)) ?? [];
+    useApp.setState({
+      selectedObject: objectId,
+      selectedInstance: null,
+      filamentSelection: created.map(({ id }) => ({ object: objectId, volume: id })),
+    });
+  } catch {
+    if (!layout) await discardSnapshot();
+    if (useApp.getState().plater === plater)
+      useApp.setState({ partMessage: "Error! Failed to get the model data in the current file." });
+  }
 }

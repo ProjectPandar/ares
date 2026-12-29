@@ -35,6 +35,7 @@ import { type CloudSession, storedConfig } from "./persistence";
 import type { PrinterPanel } from "./printerPanel";
 import type { TypedSettings } from "./typedSettings";
 import type { ModelFilePrompt } from "./modelPrompt";
+import type { ModelFileQuestion } from "./modelFilePrompt";
 import type { PrimitivePrompt } from "./primitiveSize";
 
 export type Theme = "dark" | "light";
@@ -203,6 +204,8 @@ export interface AppState {
   /** The Add Primitive size dialog while open (`PrimitiveSizeDialog`). */
   primitiveSizePrompt: PrimitivePrompt | null;
   primitiveMessage: string | null;
+  /** The Add Models unit/multipart question while open (`ModelFileQuestionDialog`). */
+  modelFileQuestion: ModelFileQuestion | null;
   partMessage: string | null;
   slice: SliceState;
   /** The setup wizard's installed printer models and nozzles (AppConfig `vendors` section). */
@@ -306,6 +309,8 @@ export const useApp = create<AppState>(() => ({
   splitMessage: null,
   primitiveSizePrompt: null,
   primitiveMessage: null,
+  modelFilePrompt: null,
+  modelFileQuestion: null,
   partMessage: null,
   slice: { status: "idle" },
   installedPrinters: storedConfig.installedPrinters,

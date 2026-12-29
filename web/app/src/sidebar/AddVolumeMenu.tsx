@@ -1,6 +1,6 @@
 import type { PartVolumeType, PrimitiveShape } from "@ares-slicer/wasm";
 import { useRef, useState } from "react";
-import { addPart, PRIMITIVE_SHAPES } from "../state/parts";
+import { addPart, addPartFiles, PRIMITIVE_SHAPES } from "../state/parts";
 
 /** One Object menu "Add ..." submenu (`GUI_Factories.cpp:790-828`, `append_submenu_add_generic`). */
 export function AddVolumeMenu({
@@ -20,6 +20,7 @@ export function AddVolumeMenu({
 }) {
   const [submenu, setSubmenu] = useState<{ left: number; top: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const open = () => {
     const rect = button.current!.getBoundingClientRect();
     setSubmenu({ left: rect.right, top: rect.top });
@@ -52,6 +53,9 @@ export function AddVolumeMenu({
           data-submenu="true"
           style={{ position: "fixed", left: submenu.left, top: submenu.top, zIndex: 60 }}
         >
+          <button type="button" role="menuitem" disabled={disabled} onClick={() => fileInput.current?.click()}>
+            Load...
+          </button>
           {PRIMITIVE_SHAPES.map((shape: PrimitiveShape) => (
             <button
               key={shape}
@@ -69,6 +73,21 @@ export function AddVolumeMenu({
           ))}
         </div>
       )}
+      <input
+        ref={fileInput}
+        type="file"
+        accept=".stl,.oltp,.obj,.amf,.drc"
+        multiple
+        hidden
+        onChange={(event) => {
+          const files = [...(event.target.files ?? [])];
+          event.target.value = "";
+          if (!files.length) return;
+          setSubmenu(null);
+          onClose();
+          void addPartFiles(objectId, instance, volumeType, files);
+        }}
+      />
     </div>
   );
 }

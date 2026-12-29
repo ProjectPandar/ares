@@ -25,6 +25,7 @@ mod import;
 mod layer_height;
 mod layout;
 mod measure;
+mod model_file;
 mod paint;
 mod primitives;
 pub use extruder_switch::process_extruder_switch;

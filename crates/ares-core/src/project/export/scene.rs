@@ -86,6 +86,9 @@ pub(crate) fn write(
                     let mut part = geometry::model_part(volume);
                     if let Some(settings) = settings {
                         retain_part_settings(&mut part, settings);
+                    } else {
+                        part.apply_loaded_source(&volume.source_provenance);
+                        part.strip_source_directory();
                     }
                     part.metadata
                         .extend(geometry::volume_config_metadata(volume)?);

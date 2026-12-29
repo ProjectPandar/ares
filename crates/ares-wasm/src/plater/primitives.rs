@@ -27,7 +27,7 @@ fn shape(name: &str) -> Result<PrimitiveShape, JsValue> {
         .ok_or_else(|| js_error(format!("unknown primitive shape {name}")))
 }
 
-fn volume_type(name: &str) -> Result<ProjectVolumeType, JsValue> {
+pub(crate) fn volume_type(name: &str) -> Result<ProjectVolumeType, JsValue> {
     Ok(match name {
         "ModelPart" => ProjectVolumeType::ModelPart,
         "NegativeVolume" => ProjectVolumeType::NegativeVolume,

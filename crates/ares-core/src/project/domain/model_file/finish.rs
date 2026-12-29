@@ -8,13 +8,15 @@ use super::{
     scale_objects_for_unit,
 };
 
-pub(crate) fn finish(
+/// Applies the read-time preparation shared by a single file and the
+/// multi-file Add Models merge: preferred orientation, unit conversion and
+/// per-file multipart merging, before centering/grounding/placement.
+pub(crate) fn prepare_raw(
     mut project: Project,
     info: &ModelFileInfo,
     decisions: ModelFileDecisions,
     preferred_orientation_deg: f64,
-    bed_center: [f64; 2],
-) -> Result<Project, SliceError> {
+) -> Project {
     let angle = preferred_orientation_deg.to_radians();
     for object in &mut project.objects {
         object.rotate_volumes_and_recenter([0.0, 0.0, angle]);
@@ -33,6 +35,17 @@ pub(crate) fn finish(
     if decisions.merge_multipart && info.multipart {
         merge_multipart(&mut project);
     }
+    project
+}
+
+pub(crate) fn finish(
+    project: Project,
+    info: &ModelFileInfo,
+    decisions: ModelFileDecisions,
+    preferred_orientation_deg: f64,
+    bed_center: [f64; 2],
+) -> Result<Project, SliceError> {
+    let mut project = prepare_raw(project, info, decisions, preferred_orientation_deg);
     if !info.must_not_center {
         for object in &mut project.objects {
             center_raw_volumes(&mut object.volumes);

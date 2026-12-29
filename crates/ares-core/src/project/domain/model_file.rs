@@ -2,7 +2,7 @@
 
 use crate::{
     Project, ProjectInstance, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType,
-    SliceError,
+    SliceError, Transform3d,
     project::model_file::{LoadedModelFile, ModelFileFormat, ModelFileInfo, ModelUnitHint},
 };
 
@@ -258,7 +258,115 @@ pub(crate) fn read(filename: &str, bytes: &[u8]) -> Result<LoadedModelFile, Slic
 
 mod finish;
 mod transform;
-pub(crate) use finish::finish;
-pub(super) use transform::{
-    center_raw_volumes, detach_all_meshes, merge_multipart, scale_objects_for_unit,
-};
+pub(crate) use finish::{finish, prepare_raw};
+pub(crate) use transform::merge_multipart;
+pub(super) use transform::{center_raw_volumes, detach_all_meshes, scale_objects_for_unit};
+
+impl Project {
+    /// Takes the finished loaded objects out of the temporary project.
+    pub(crate) fn into_objects(self) -> Vec<ProjectObject> {
+        self.objects
+    }
+
+    /// Appends finished model-file objects with fresh object/volume/label ids;
+    /// returns every newly created `(object, instance)`.
+    pub(crate) fn append_finished_model_objects(
+        &mut self,
+        objects: Vec<ProjectObject>,
+        auto_drop: bool,
+        next_label: &mut u32,
+    ) -> Vec<(usize, usize)> {
+        let mut added = Vec::new();
+        for mut object in objects {
+            let object_id = self.allocate_object_id();
+            let volume_id = self.allocate_volume_ids(object.volumes.len());
+            for (index, volume) in object.volumes.iter_mut().enumerate() {
+                volume.id = volume_id + index as u32;
+                volume.reset_live_mesh_preparation();
+            }
+            let mut instances = Vec::with_capacity(object.instances.len());
+            for (index, old) in object.instances.iter().enumerate() {
+                let label = *next_label;
+                *next_label += 1;
+                let mut instance = ProjectInstance::new(
+                    [object_id, index as u32, label],
+                    old.printable(),
+                    auto_drop,
+                    old.transform(),
+                );
+                instance.set_assemble((old.transform(), [0.0; 3]));
+                instances.push(instance);
+            }
+            let mut new_object = ProjectObject::new(
+                object.source_model_path.clone(),
+                object_id,
+                (
+                    object.name.clone(),
+                    object.module.clone(),
+                    object.object_overrides().clone(),
+                    object.region_overrides().clone(),
+                ),
+                std::mem::take(&mut object.volumes),
+                instances,
+            );
+            new_object.layer_config_ranges = object.layer_config_ranges;
+            new_object.layer_height_profile = object.layer_height_profile;
+            new_object.brim_points = object.brim_points;
+            new_object.config_edits = object.config_edits;
+            let index = self.objects.len();
+            self.objects.push(new_object);
+            if let Some(model) = self.models.first_mut() {
+                model.object_ids.push(object_id);
+            }
+            for instance in 0..self.objects[index].instances.len() {
+                added.push((index, instance));
+            }
+        }
+        added
+    }
+
+    /// Appends a loaded file volume to an existing object with the
+    /// `load_modifier` source/offset fields and stable volume-type sort.
+    pub(crate) fn add_loaded_part_volume(
+        &mut self,
+        object: usize,
+        mut volume: ProjectVolume,
+        source: (&str, ProjectVolumeType, [f64; 3]),
+    ) -> usize {
+        let (filename, volume_type, source_shift) = source;
+        let first_shift = self.objects[object].volumes[0].local_mesh_center_shift();
+        volume.set_local_mesh_center_shift(source_shift);
+        volume.source_provenance.offset = [
+            Some(source_shift[0]),
+            Some(source_shift[1]),
+            Some(source_shift[2]),
+        ];
+        volume.transform = Transform3d::IDENTITY.pretranslated(crate::Point3d::new(
+            source_shift[0] - first_shift[0],
+            source_shift[1] - first_shift[1],
+            source_shift[2] - first_shift[2],
+        ));
+        volume.source_provenance.input_file = filename.to_owned();
+        volume.source_provenance.object_index = object as i32;
+        volume.source_provenance.volume_index = self.objects[object].volumes.len() as i32;
+        let extruder = if volume_type == ProjectVolumeType::ModelPart {
+            self.objects[object].filament().unwrap_or(0)
+        } else {
+            0
+        };
+        volume.region_overrides.extruder = Some(crate::OrcaInt(extruder));
+        volume.reset_live_mesh_preparation();
+        let id = volume.id;
+        self.objects[object].volumes.push(volume);
+        if self.objects[object].volumes.len() > 1 {
+            self.objects[object]
+                .volumes
+                .sort_by_key(super::assemble::merge::volume_sort_key);
+        }
+        self.objects[object]
+            .volumes
+            .iter()
+            .position(|volume| volume.id == id)
+            .expect("the loaded volume is present")
+    }
+}

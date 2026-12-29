@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useApp } from "../state/store";
+import { AddModelsItem } from "./AddModelsItem";
 import { AddPrimitiveMenu } from "./AddPrimitiveMenu";
 
 /** The platform's default menu on a right click on empty space (`MenuFactory::create_default_menu`, `GUI_Factories.cpp:1708-1727`). */
@@ -27,6 +28,7 @@ export function DefaultMenu({ position, onClose }: { position: [number, number];
       style={{ left: position[0], top: position[1] }}
     >
       <AddPrimitiveMenu disabled={slicing} onClose={onClose} />
+      <AddModelsItem disabled={slicing} onClose={onClose} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import type { PartVolumeType, PrimitiveShape } from "./types.js";
+import type { ModelFileDecisions, PartVolumeType, PrimitiveShape } from "./types.js";
 
 /** Add Primitive / Add Part edits and the Change Type result request. */
 export type PrimitiveEdit =
@@ -19,3 +19,23 @@ export type SetPartTypeRequest = {
   selection: readonly (readonly [number, number])[];
   target: PartVolumeType;
 };
+
+export type ModelFileRequest =
+  | {
+      id: number;
+      kind: "platerAddModelFile";
+      sessionId: number;
+      handles: { handleId: number; decisions: ModelFileDecisions }[];
+      mergeFiles: boolean;
+      autoDrop: boolean;
+    }
+  | {
+      id: number;
+      kind: "platerLoadPartFile";
+      sessionId: number;
+      object: number;
+      instance: number;
+      filename: string;
+      input: Uint8Array;
+      volumeType: PartVolumeType;
+    };
