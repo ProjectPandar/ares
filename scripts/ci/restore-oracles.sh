@@ -186,6 +186,7 @@ env = {
     "ARES_ORCA_SEEDED_NATIVE_SHA256": checksums[seed_wrapped_key],
     "ARES_ORCA_SEEDED_RESOURCES_DIR": vpath("seed-replay", "share/OrcaSlicer"),
     "ARES_ORCA_CUT_GROOVE_BIN": vpath("cut-groove", "bin/cut-groove"),
+    "ARES_PRIMITIVES_BIN": vpath("primitives", "bin/primitives-probe"),
 }
 
 if mode in ("official", "seeded"):
