@@ -30,6 +30,8 @@ pkgs.stdenv.mkDerivation ({
   postPatch = ''
     cp ${./layer-ranges.cpp} layer-ranges.cpp
     cp ${./layer-ranges-stubs.hpp} layer-ranges-stubs.hpp
+    cp ${./layer-ranges-stubs-base.hpp} layer-ranges-stubs-base.hpp
+    cp ${./layer-ranges-stubs-widgets.hpp} layer-ranges-stubs-widgets.hpp
     ${pkgs.python3}/bin/python3 ${./layer-ranges-cut.py} . layer-ranges-extracted.inc
     printf '#define ORCA_SOURCE_PIN "%s"\n' '${pin}' > layer-ranges-source-pin.hpp
   '';

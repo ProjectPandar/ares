@@ -125,11 +125,6 @@ static Json run_sequence(const Json &sequence) {
             list.m_selected_object_id = 0;
             set_selection(list, op.value("selection", "layer"), range);
             result["result"] = list.edit_layer_range(range, next, op.value("dont_update_ui", false));
-        } else if (kind == "edit_height") {
-            const t_layer_height_range range{op.at("range")[0].get<double>(), op.at("range")[1].get<double>()};
-            list.m_selected_object_id = 0;
-            set_selection(list, op.value("selection", "layer"), range);
-            result["result"] = list.edit_layer_range(range, op.at("height").get<double>());
         } else if (kind == "add_after_current") {
             const t_layer_height_range range{op.at("range")[0].get<double>(), op.at("range")[1].get<double>()};
             list.m_selected_object_id = 0;
