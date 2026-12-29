@@ -1,13 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
-import { browserGcodeForHeadlessComparison } from "./browserHeadlessGcode";
 import { test } from "./failureDiagnostics";
 import { layerTicksProject, SOURCE } from "./layerTicksProject";
-import { oraclePath, runParityNextest } from "./oracleEnv";
-import { normalize } from "./orcaGcode";
+import { expectLayerTicksOracle } from "./layerTicksOracle";
 
 // Filament change ticks on the Preview's layer slider (IMSlider.cpp:1494-1634, Plater.cpp:8195-8215), saved as
 // bbs_3mf.cpp:9079-9132 writes Metadata/custom_gcode_per_layer.xml.
@@ -177,48 +174,6 @@ function filament2From(lines: string[], z: number) {
   return { layer, change: lines.findIndex((line, index) => index > layer && /^T1\b/.test(line)) };
 }
 
-/**
- * Plate 1's browser G-code against Native OrcaSlicer on the bytes the browser saved, and Native's
- * re-save. The runner slices the saved project and compares its re-saved ticks, and leaves its
- * G-code in `reference`: the bytes are compared here, where the capture's thumbnail blocks are
- * validated and taken out first (ARD-0113, browserHeadlessGcode.ts), as the headless reference
- * carries no images.
- */
-async function expectNative(page: Page, capture: string, saved: string) {
-  const source = "the parity oracle environment (web-native-250.env)";
-  if (!oraclePath("ARES_ORCA_NATIVE_BIN", "the Native OrcaSlicer binary", source)) return;
-  const nativeRoot = mkdtempSync(`${tmpdir()}/ares-web-ticks-`);
-  const reference = `${nativeRoot}/native.plater.gcode`;
-  try {
-    runParityNextest(
-      repositoryRoot,
-      "test(runner::web_layer_ticks::browser_layer_ticks_match_native_on_the_saved_project)",
-      {
-        ...process.env,
-        ARES_BROWSER_GCODE: capture,
-        ARES_BROWSER_PROJECT: saved,
-        ARES_NATIVE_GCODE_OUT: reference,
-        ARES_REQUIRE_ORCA: "1",
-        ARES_PARITY_ARTIFACT_ROOT: nativeRoot,
-      },
-    );
-  } catch (error) {
-    const { stdout, stderr } = error as { stdout: string; stderr: string };
-    throw new Error(
-      `Native on ${saved} differs from ${capture} (Native artifacts ${nativeRoot})\n${stdout}\n${stderr}`,
-      { cause: error },
-    );
-  }
-  const native = normalize(readFileSync(reference, "utf8"), "OrcaSlicer");
-  const browser = await browserGcodeForHeadlessComparison(
-    page,
-    normalize(readFileSync(capture, "utf8"), "Ares"),
-    native,
-  );
-  writeFileSync(`${nativeRoot}/browser.comparable.gcode`, browser);
-  expect(browser === native, `browser G-code equals Native on ${saved} (Native artifacts ${nativeRoot})`).toBe(true);
-}
-
 /** Opens the two-plate J1 project, slices both plates, and adds Filament 2 on plate 1's picked layer. */
 async function withFilamentChange(page: Page, work: string) {
   await openProject(page, layerTicksProject(`${work}ticks.3mf`));
@@ -251,7 +206,7 @@ test("Change Filament adds a filament change at the selected layer of the curren
   expect(xml).toBe(
     ticksFile([`<layer top_z="${topZ}" type="2" extruder="2" color="${BLUE}" extra="" gcode="tool_change"/>`]),
   );
-  await expectNative(page, capture, saved);
+  await expectLayerTicksOracle(page, capture, saved);
 });
 
 test("a saved filament change shows again, and Delete Filament Change removes it", async ({ page }) => {
@@ -281,7 +236,7 @@ test("a saved filament change shows again, and Delete Filament Change removes it
   // The plate keeps its entry with no tick (GetTicksValues, IMSlider.cpp:255-270).
   const saved = await saveProject(page, `${work}saved.3mf`);
   expect(savedTicks(saved)).toBe(ticksFile([]));
-  await expectNative(page, capture, saved);
+  await expectLayerTicksOracle(page, capture, saved);
 });
 
 test("the delete icon removes the tick at the selected thumb", async ({ page }) => {
@@ -349,6 +304,11 @@ test("the add menu has Pause, Custom G-code and Jump to layer", async ({ page })
   await expect(page.getByRole("dialog", { name: "Jump to layer", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Jump to layer", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Shift+G");
+  const reopen = page.getByRole("dialog", { name: "Jump to layer", exact: true });
+  await reopen.getByRole("textbox").fill("1");
+  await page.keyboard.press("Enter");
+  await expect(reopen).toHaveCount(0);
 });
 
 test("ticks loaded from a project show at their layers with their labels", async ({ page }) => {
