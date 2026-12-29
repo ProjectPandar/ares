@@ -17,8 +17,8 @@
 #include <cstdlib>
 #include <string_view>
 using json = nlohmann::json;
-namespace Slic3r {
 double SCALING_FACTOR = 0.000001;
+namespace Slic3r {
 double Polygon::area() const { return 0.0; }
 bool Polygon::make_counter_clockwise() { return false; }
 double string_to_double_decimal_point(const std::string_view, size_t*) { return 0.0; }
