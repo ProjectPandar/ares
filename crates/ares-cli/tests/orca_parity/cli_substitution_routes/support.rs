@@ -184,21 +184,7 @@ fn project(runner: &OrcaRunner, root: &Path, saved: Saved) -> Vec<u8> {
         {
             let mut xml = String::new();
             member.read_to_string(&mut xml).unwrap();
-            if matches!(saved, Saved::Newer) {
-                // OrcaSlicer.cpp:1821-1825 rejects a file version newer than the CLI.
-                let tag = r#"<metadata name="OrcaSlicer">"#;
-                if let Some(found) = xml.find(tag) {
-                    let start = found + tag.len();
-                    if let Some(length) = xml[start..].find("</metadata>") {
-                        xml.replace_range(start..start + length, "3.5.0");
-                    }
-                }
-            } else {
-                xml = xml.replace(
-                    r#" 374 110 5" printable="1""#,
-                    r#" 374 110 5" printable="0""#,
-                );
-            }
+            let xml = rewrite_model_xml(xml, saved);
             output
                 .start_file(name, SimpleFileOptions::default())
                 .unwrap();
@@ -208,4 +194,23 @@ fn project(runner: &OrcaRunner, root: &Path, saved: Saved) -> Vec<u8> {
         }
     }
     output.finish().unwrap().into_inner()
+}
+
+fn rewrite_model_xml(mut xml: String, saved: Saved) -> String {
+    if matches!(saved, Saved::Newer) {
+        // OrcaSlicer.cpp:1821-1825 rejects a file version newer than the CLI.
+        let tag = r#"<metadata name="OrcaSlicer">"#;
+        if let Some(found) = xml.find(tag) {
+            let start = found + tag.len();
+            if let Some(length) = xml[start..].find("</metadata>") {
+                xml.replace_range(start..start + length, "3.5.0");
+            }
+        }
+    } else {
+        xml = xml.replace(
+            r#" 374 110 5" printable="1""#,
+            r#" 374 110 5" printable="0""#,
+        );
+    }
+    xml
 }
