@@ -124,9 +124,6 @@ fn resolve_with_observer(
         has_mixed_filament,
         observer,
     );
-    // The source-map entry check runs before materialization rewrites the
-    // slots (grow + single-extruder reset, `OrcaSlicer.cpp:6973-6980`).
-    super::cardinality::validate_source_filament_map_entries(&first)?;
     let MaterializedProjectVariants {
         full: materialized,
         checkpoint: filament_variant_checkpoint,

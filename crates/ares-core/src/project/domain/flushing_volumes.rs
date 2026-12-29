@@ -44,6 +44,20 @@ impl Project {
         Ok(())
     }
 
+    pub(crate) fn normalize_cli_nozzle_volume_types(
+        &mut self,
+        overrides: &crate::ConfigOverrides,
+        nozzle_count: usize,
+    ) -> Result<(), SliceError> {
+        let types = crate::options::nozzle_types::normalize_cli_volume_types(
+            &mut self.documents.project_settings_raw,
+            overrides,
+            nozzle_count,
+        )?;
+        self.settings.project.gcode.nozzle_volume_type = crate::NozzleVolumeTypes(types);
+        Ok(())
+    }
+
     /// `physical_filament_config_indices` (`libslic3r/PresetBundle.cpp:4488-4495`).
     fn physical_slots(&self) -> Vec<usize> {
         self.filament_slots()

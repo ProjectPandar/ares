@@ -38,6 +38,7 @@ pub struct ConfigOverrides {
     cli_print_option_keys: BTreeSet<String>,
     /// `OrcaSlicer.cpp:4246`: the technology state written after the CLI values are recorded.
     printer_technology_state: Option<u8>,
+    pub(crate) preset_bundle_available: bool,
 }
 
 /// Explicit filament map arguments for the Orca-compatible CLI.
@@ -73,6 +74,7 @@ impl ConfigOverrides {
             cli_print_options: false,
             cli_print_option_keys: BTreeSet::new(),
             printer_technology_state: None,
+            preset_bundle_available: true,
         }
     }
 
@@ -108,6 +110,10 @@ impl ConfigOverrides {
         overrides.cli_print_options = true;
         overrides.cli_print_option_keys = overrides.values.keys().cloned().collect();
         Ok(overrides)
+    }
+
+    pub fn set_preset_bundle_available(&mut self, available: bool) {
+        self.preset_bundle_available = available;
     }
 
     /// `OrcaSlicer.cpp:4035-4036,4246`: the input-loading technology state (`0` FFF, `1` SLA)

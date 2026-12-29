@@ -71,7 +71,7 @@ pub(super) fn dataset(settings: &ProjectSettings, raw: &ProjectSettingsRaw, nozz
     let has_variants = raw.contains_key("printer_extruder_variant");
     values.resize(
         if has_variants {
-            printer.printer_extruder_variant.0.len()
+            printer.printer_extruder_variant.0.len().max(1)
         } else {
             1
         },
@@ -86,18 +86,9 @@ pub(super) fn dataset(settings: &ProjectSettings, raw: &ProjectSettingsRaw, nozz
             ExtruderType::Bowden => "Bowden",
         };
         // PrintConfig.cpp:10889-10892: Hybrid uses Standard for preset lookup.
-        // A short saved volume-type vector does not broadcast past its end;
-        // the missing nozzle variant lookup fails and keeps the initial dataset 0.
-        let Some(volume) = settings
-            .project
-            .gcode
-            .nozzle_volume_type
-            .0
-            .get(nozzle)
+        let volume = at(&settings.project.gcode.nozzle_volume_type.0, nozzle)
             .copied()
-        else {
-            return 0;
-        };
+            .unwrap_or(NozzleVolumeType::Standard);
         let volume = match volume {
             NozzleVolumeType::Standard | NozzleVolumeType::Hybrid => "Standard",
             NozzleVolumeType::HighFlow => "High Flow",
@@ -116,18 +107,17 @@ pub(super) fn dataset(settings: &ProjectSettings, raw: &ProjectSettingsRaw, nozz
         } else {
             &[]
         };
-        // OrcaSlicer.cpp:3951, PrintConfig.cpp:10832: a nozzle with no
-        // matching variant keeps the initial 0.
-        let Some(index) = project_variants::get_index_for_extruder(
+        // OrcaSlicer.cpp:4020-4027: a nozzle whose variant is not listed reads
+        // the first flush dataset column.
+        project_variants::get_index_for_extruder(
             ((nozzle + 1) as i32, &variant),
             Some(&printer.printer_extruder_id.0),
             &printer.printer_extruder_variant.0,
             groups,
             1,
-        ) else {
-            return 0;
-        };
-        index
+        )
+        .filter(|&index| index < values.len())
+        .unwrap_or(0)
     } else {
         0
     };

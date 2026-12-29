@@ -39,6 +39,7 @@ pub(super) fn apply_if_needed(
     mut project: Project,
     translate_old: bool,
     (old, dimensions): ([i32; 3], [i32; 3]),
+    old_shape: crate::project::plate_bounds::Shape,
     (plate, exclusion_changed, enable_timelapse): (Option<u32>, bool, bool),
 ) -> Result<(Project, Option<PreTranslatedBounds>), SliceError> {
     if !translate_old {
@@ -54,6 +55,7 @@ pub(super) fn apply_if_needed(
         project,
         (old_grid[0], old_grid[1]),
         old_grid[2],
+        old_shape,
     );
     let needs_shrink_2 =
         (old[0] > dimensions[0] || old[1] > dimensions[1] || old[2] > dimensions[2])
@@ -85,7 +87,11 @@ pub(super) fn apply_if_needed(
         });
         translate_saved_plates(&mut project, shifts);
     }
-    let project =
-        crate::plater::reload_plate_membership_with_grid(project, (old[0], old[1]), old[2]);
+    let project = crate::plater::reload_plate_membership_with_grid(
+        project,
+        (old[0], old[1]),
+        old[2],
+        old_shape,
+    );
     Ok((project, pre_bounds))
 }

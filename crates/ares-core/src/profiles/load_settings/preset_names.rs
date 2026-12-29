@@ -29,6 +29,7 @@ pub(super) fn load_settings_preset_names(
     let mut process_seen = false;
     let mut machine_different = None;
     let mut machine_listed = None;
+    let mut machine_default_bed_type = None;
     let mut process_different = None;
     let mut process_listed = None;
     for file in request.settings {
@@ -57,6 +58,15 @@ pub(super) fn load_settings_preset_names(
                 machine = Some(descriptor(&document));
                 if let Some(RawConfigValue::Text(model)) = document.fields.get("printer_model") {
                     printer_model = model.clone();
+                }
+                if machine_default_bed_type.is_none() {
+                    let hint = document
+                        .fields
+                        .get("default_bed_type")
+                        .and_then(RawConfigValue::token)
+                        .unwrap_or_default();
+                    let model_id = catalog.model_id_for_printer_model(&printer_model);
+                    machine_default_bed_type = Some(crate::DefaultBedType(hint).resolve(&model_id));
                 }
                 if direct_stl {
                     let mut raw = ProjectSettingsRaw::default();
@@ -103,6 +113,7 @@ pub(super) fn load_settings_preset_names(
         process_listed,
         embedded: None,
         direct_stl_machine,
+        machine_default_bed_type,
         filament_indices: Vec::new(),
         filament_different: Vec::new(),
     })

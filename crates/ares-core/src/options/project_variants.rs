@@ -54,8 +54,29 @@ pub(crate) fn materialize_project_variants(
     raw: &ProjectSettingsRaw,
 ) -> Result<MaterializedProjectVariants, SliceError> {
     let mut materialized = source.clone();
-    let filament_map = expanded_filament_map(source, filament_map);
+    let filament_count = source.filament.gcode.filament_diameter.0.len();
+    let mut filament_map = expanded_filament_map(source, filament_map);
+    if filament_count > 0 && filament_map.0.len() > filament_count {
+        filament_map.0.truncate(filament_count);
+    }
+    // PrintApply.cpp:1425-1432: a map value outside [1, nozzle count] means nozzle 1.
+    let nozzle_count = source.project.print.nozzle_diameter.0.len().max(1);
+    for nozzle in &mut filament_map.0 {
+        if nozzle.0 < 1 || nozzle.0 > nozzle_count as i32 {
+            *nozzle = OrcaInt(1);
+        }
+    }
     materialized.project.gcode.filament_map = filament_map.clone();
+    if filament_count > 0 {
+        for map in [
+            &mut materialized.project.gcode.filament_volume_map,
+            &mut materialized.project.gcode.filament_nozzle_map,
+        ] {
+            if map.0.len() > filament_count {
+                map.0.truncate(filament_count);
+            }
+        }
+    }
 
     // PrintApply.cpp:1468–1494 keeps the effective IMEX map in the applied
     // config and its variant checkpoint. Size it by logical nozzles, not slots.

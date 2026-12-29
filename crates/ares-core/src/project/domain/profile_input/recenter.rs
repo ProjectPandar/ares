@@ -27,11 +27,12 @@ struct ChangedBed {
 
 fn recenter_changed_bed(
     mut project: Project,
-    old: [i32; 3],
+    old_bed: ([i32; 3], crate::project::plate_bounds::Shape),
     change: ChangedBed,
     enable_timelapse: bool,
     plate: Option<u32>,
 ) -> Result<Project, SliceError> {
+    let (old, old_shape) = old_bed;
     project.cli_plate_placement = CliPlatePlacement::Translated;
     let ChangedBed {
         new,
@@ -49,14 +50,14 @@ fn recenter_changed_bed(
         project.prepare_import_scope(plate);
         return recenter_shrunk_bed(
             project,
-            old,
+            old_bed,
             [width, depth],
             exclusion,
             (enable_timelapse, pre_bounds),
         );
     }
     if has_plates && (old_width < width || old_depth < depth) {
-        project = translate_to_larger_bed(project, old, new);
+        project = translate_to_larger_bed(project, old, new, old_shape);
     }
     Ok(project)
 }
@@ -82,11 +83,12 @@ fn exclusion_center(
 
 fn recenter_shrunk_bed(
     project: Project,
-    old: [i32; 3],
+    old_bed: ([i32; 3], crate::project::plate_bounds::Shape),
     bed: [i32; 2],
     exclusion: [f64; 2],
     (enable_timelapse, pre_bounds): (bool, Option<old_grid::PreTranslatedBounds>),
 ) -> Result<Project, SliceError> {
+    let (old, old_shape) = old_bed;
     // `PartPlateList::load_from_3mf_structure` reloads membership under the
     // refreshed shape before `check_plate_wipe_tower` and `translate_models`.
     // When `translate_old` ran, `check_plate_wipe_tower` measured `obj_bbox`
@@ -94,8 +96,12 @@ fn recenter_shrunk_bed(
     let (mut project, object_bounds, tower_bounds) = match pre_bounds {
         Some(bounds) => (project, bounds.objects, bounds.towers),
         None => {
-            let project =
-                crate::plater::reload_plate_membership_with_grid(project, (old[0], old[1]), old[2]);
+            let project = crate::plater::reload_plate_membership_with_grid(
+                project,
+                (old[0], old[1]),
+                old[2],
+                old_shape,
+            );
             let object_bounds: Vec<_> = project
                 .plates
                 .iter()
@@ -131,22 +137,33 @@ fn recenter_shrunk_bed(
     );
     // Native resets to the current grid and reloads membership again.
     let height = project.settings().printer.remaining.printable_height.0 as i32;
+    let shape = crate::project::plate_bounds::shape(project.settings());
     Ok(crate::plater::reload_plate_membership_with_grid(
         project,
         (bed[0], bed[1]),
         height,
+        shape,
     ))
 }
 
-fn translate_to_larger_bed(mut project: Project, old: [i32; 3], new: [i32; 3]) -> Project {
+fn translate_to_larger_bed(
+    mut project: Project,
+    old: [i32; 3],
+    new: [i32; 3],
+    old_shape: crate::project::plate_bounds::Shape,
+) -> Project {
     let center = larger_bed_offset([old[0], old[1]], [new[0], new[1]]);
     let count = project.plates.len();
     if count == 1 {
         translate_plate(&mut project, center);
         return project;
     }
-    let mut project =
-        crate::plater::reload_plate_membership_with_grid(project, (old[0], old[1]), old[2]);
+    let mut project = crate::plater::reload_plate_membership_with_grid(
+        project,
+        (old[0], old[1]),
+        old[2],
+        old_shape,
+    );
     let cols = compute_colum_count(count);
     // `translate_models`: the world shift includes the change in grid origin.
     let offsets = (0..count).map(|index| {
@@ -156,7 +173,8 @@ fn translate_to_larger_bed(mut project: Project, old: [i32; 3], new: [i32; 3]) -
     });
     translate_saved_plates(&mut project, offsets);
     shift_stored_plate_anchors(&mut project, std::iter::repeat_n(center, count), true);
-    crate::plater::reload_plate_membership_with_grid(project, (new[0], new[1]), new[2])
+    let shape = crate::project::plate_bounds::shape(project.settings());
+    crate::plater::reload_plate_membership_with_grid(project, (new[0], new[1]), new[2], shape)
 }
 
 fn shift_stored_plate_anchors(

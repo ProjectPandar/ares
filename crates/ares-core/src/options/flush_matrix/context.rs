@@ -2,6 +2,7 @@
 //! Upstream: 345efec64c7b95a05ce5cf96df0dde66a158835c.
 use serde::Deserialize;
 
+use crate::options::nozzle_types;
 use crate::project::raw_settings::ProjectSettingsRaw;
 use crate::{ConfigOverrides, NozzleVolumeType, OrcaFloat, ProjectSettings, SliceError};
 
@@ -18,17 +19,13 @@ pub(crate) struct PreparationContext {
 #[derive(Deserialize)]
 struct LoadedNozzles {
     nozzle_diameter: Option<Vec<OrcaFloat>>,
-    #[serde(default)]
-    nozzle_volume_type: Vec<NozzleVolumeType>,
 }
 
 impl LoadedNozzles {
     fn read(raw: &ProjectSettingsRaw) -> Result<Self, SliceError> {
         let mut nozzle_raw = ProjectSettingsRaw::default();
-        for key in ["nozzle_diameter", "nozzle_volume_type"] {
-            if let Some(value) = raw.get(key) {
-                nozzle_raw.insert(key.to_owned(), value.clone());
-            }
+        if let Some(value) = raw.get("nozzle_diameter") {
+            nozzle_raw.insert("nozzle_diameter".to_owned(), value.clone());
         }
         nozzle_raw.normalize_option_scalars().map_err(|error| {
             SliceError::InvalidInput(format!("invalid project settings JSON: {error}"))
@@ -51,7 +48,8 @@ impl PreparationContext {
         }
         let loaded = LoadedNozzles::read(raw)?;
         let count = loaded.nozzle_diameter.map_or(1, |values| values.len());
-        Ok(Self::new(count, loaded.nozzle_volume_type, overrides))
+        let types = nozzle_types::current_volume_types(raw, count)?;
+        Ok(Self::new(count, types, overrides))
     }
 
     /// Old-side context for inputs without a saved project: Native starts
@@ -92,15 +90,10 @@ impl PreparationContext {
     }
 
     pub(crate) fn current(settings: &ProjectSettings, raw: &ProjectSettingsRaw) -> Self {
-        Self::new(
-            settings.project.print.nozzle_diameter.0.len(),
-            if raw.contains_key("nozzle_volume_type") {
-                settings.project.gcode.nozzle_volume_type.0.clone()
-            } else {
-                Vec::new()
-            },
-            &ConfigOverrides::default(),
-        )
+        let count = settings.project.print.nozzle_diameter.0.len();
+        let types = nozzle_types::current_volume_types(raw, count)
+            .unwrap_or_else(|_| vec![NozzleVolumeType::Standard; count]);
+        Self::new(count, types, &ConfigOverrides::default())
     }
 
     fn new(count: usize, mut types: Vec<NozzleVolumeType>, overrides: &ConfigOverrides) -> Self {

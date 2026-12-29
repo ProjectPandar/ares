@@ -51,6 +51,7 @@ pub(crate) fn project_for_3mf_export_with_plate(
                     None => read_embedded_project_settings(input)?,
                 }),
                 direct_stl_machine: None,
+                machine_default_bed_type: None,
                 filament_indices: Vec::new(),
                 filament_different: Vec::new(),
             },

@@ -35,6 +35,17 @@ pub(crate) enum VendorType {
     KlipperQidi,
 }
 
+impl super::Catalog {
+    pub(crate) fn model_id_for_printer_model(&self, printer_model: &str) -> String {
+        self.vendor_models
+            .iter()
+            .flatten()
+            .find(|model| model.name == printer_model)
+            .map(|model| model.model_id.clone())
+            .unwrap_or_default()
+    }
+}
+
 impl super::PresetCatalogHandle {
     /// `PresetBundle::get_current_vendor_type` (`PresetBundle.cpp:992-1024` at v2.5.0-beta
     /// `345efec64`) for `printer_model` among the installed vendors.

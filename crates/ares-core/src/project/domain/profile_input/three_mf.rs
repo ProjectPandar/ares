@@ -331,6 +331,9 @@ impl Project {
         // merged option tokens before the typed builder and `is_value_valid`
         // loop see them. Already-bound bookkeeping is not an input token.
         merged.handle_legacy_after_merge(overrides);
+        if filament_count > 0 {
+            merged.ensure_filament_variant_columns(filament_count);
+        }
         // Absent variant vectors take the full-config defaults here
         // (`OrcaSlicer.cpp:4250-4259`); a composed preset's bundle nils
         // stay absent and inherit at slice time.
@@ -344,13 +347,20 @@ impl Project {
         // CLI bed classification reads `printable_area` and `printable_height`
         // from the parsed config (`OrcaSlicer.cpp:4350–4354,4371–4382`),
         // `PrintConfigDef` defaults included.
-        let resolved =
+        let mut resolved =
             crate::options::json_deserialize::with_overrides::
                 deserialize_config_values_ref_with_overrides(merged.as_map(), overrides)
             .map_err(|error| {
                 SliceError::InvalidInput(format!("merged project settings are invalid: {error}"))
             })?
             .resolve();
+        let nozzle_count = resolved.project.print.nozzle_diameter.0.len().max(1);
+        let volume_types = crate::options::nozzle_types::normalize_cli_volume_types(
+            &mut merged,
+            overrides,
+            nozzle_count,
+        )?;
+        resolved.project.gcode.nozzle_volume_type = crate::NozzleVolumeTypes(volume_types);
         // CLI bed recentering requires the final positional `is_bbl_3mf`
         // (`OrcaSlicer.cpp:1740,4426`), which a later fresh input resets.
         if full_fff_config.is_none() && cli_bbl_3mf && project.cli_saved_bed.is_none() {

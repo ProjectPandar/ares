@@ -65,11 +65,13 @@ pub(crate) fn cli_shrink_tower_bounds(
     let config = tower_config(&project, None)?;
     // OrcaSlicer.cpp:4303–4306: the enum alone does not enable smooth timelapse.
     let smooth_timelapse = enable_timelapse && config.option("timelapse_type").key() == "1";
+    let shape = crate::project::plate_bounds::shape(project.settings());
     let mut session = PlaterSession::from_source_with_grid(
         SessionInput::Bytes(Vec::new()),
         project,
         (width, depth),
         height,
+        shape,
     );
     session.mark_command_line();
     let bounds = session.cli_tower_bounds(&config, bounds.iter().copied(), smooth_timelapse)?;
