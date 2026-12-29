@@ -130,7 +130,7 @@ mod tests {
 
     #[test]
     fn empty_mesh_with_old_painting_is_not_remapped() {
-        let mut project = crate::load_project(PAINTED.to_vec()).unwrap();
+        let mut project = crate::load_project(PAINTED).unwrap();
         let object_id = project.objects[0].id();
         let volume_id = project.objects[0].volumes[0].id();
         let old = &project.objects[0].volumes[0].mesh;
