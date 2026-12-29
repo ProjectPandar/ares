@@ -7,7 +7,7 @@ impl Serialize for ProcessRegionSourceOptions {
     where
         S: Serializer,
     {
-        let mut map = serializer.serialize_map(Some(171))?;
+        let mut map = serializer.serialize_map(Some(169))?;
         map.serialize_entry(
             "align_infill_direction_to_model",
             &self.align_infill_direction_to_model,
@@ -279,14 +279,6 @@ impl Serialize for ProcessRegionSourceOptions {
         )?;
         map.serialize_entry("adaptive_infill_gradient", &self.adaptive_infill_gradient)?;
         map.serialize_entry("separated_infills", &self.separated_infills)?;
-        map.serialize_entry(
-            "small_support_perimeter_speed",
-            &self.small_support_perimeter_speed,
-        )?;
-        map.serialize_entry(
-            "small_support_perimeter_threshold",
-            &self.small_support_perimeter_threshold,
-        )?;
         map.end()
     }
 }

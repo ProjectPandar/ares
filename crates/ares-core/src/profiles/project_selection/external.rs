@@ -18,6 +18,7 @@ pub(super) struct ExternalFilamentArgs<'a> {
     pub(super) filament_count: usize,
     pub(super) filename: &'a str,
     pub(super) version: &'a str,
+    pub(super) splitter: &'a crate::profiles::project_refresh::FilamentDevValueSplitter,
 }
 
 pub(super) fn load_external_filaments(
@@ -32,6 +33,7 @@ pub(super) fn load_external_filaments(
         filament_count,
         filename,
         version,
+        splitter,
     }: ExternalFilamentArgs<'_>,
 ) -> Result<Vec<collection::PresetCollectionState>, SliceError> {
     let extruder_variant_count = strings(source, "filament_extruder_variant").len();
@@ -84,7 +86,12 @@ pub(super) fn load_external_filaments(
             if matches!(key.as_str(), "compatible_printers" | "compatible_prints") {
                 continue;
             }
-            let values = if process_multi_extruder
+            let values = if crate::profiles::is_filament_dev_key(&key) {
+                let Some(part) = splitter.slot_value(source, &key, filament)? else {
+                    continue;
+                };
+                RawConfigValue::List(part)
+            } else if process_multi_extruder
                 && (key == "filament_extruder_variant" || variant_keys.contains(&key.as_str()))
             {
                 let mut values = values.clone();
@@ -180,6 +187,7 @@ pub(super) fn load_external_filaments(
             project_version: version,
             filament_id: filament_ids.get(filament).map(String::as_str).unwrap_or(""),
             select,
+            preserve_compatible: true,
         })?;
         states.push(state);
     }
@@ -259,4 +267,26 @@ fn variant_range(
         ));
     }
     Ok(values[start..end].to_vec())
+}
+
+/// Local preset configs of the project's filament slots (`filament_settings_id`, else the
+/// inherited parent), used to guess missing per-filament device option counts.
+pub(super) fn filament_slot_presets<'a>(
+    catalog: &'a LoadedCatalog,
+    source: &ProjectSettingsRaw,
+    inherited: &[String],
+    count: usize,
+) -> Result<Vec<Option<&'a ProjectSettingsRaw>>, SliceError> {
+    let collection = catalog.collection(ProfileKind::Filament)?;
+    let names = strings(source, "filament_settings_id");
+    Ok((0..count)
+        .map(|slot| {
+            let name = names.get(slot).map(String::as_str).unwrap_or("");
+            let parent = inherited.get(slot + 1).map(String::as_str).unwrap_or("");
+            collection
+                .find(name)
+                .or_else(|| collection.find(parent))
+                .map(|position| &collection.records[position].config.0)
+        })
+        .collect())
 }

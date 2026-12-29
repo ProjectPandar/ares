@@ -21,6 +21,7 @@ fn is_banned_key(key: &str) -> bool {
     matches!(
         key,
         "filament_extruder_compatibility"
+            | "filament_dev_value_count"
             | "prime_volume_mode"
             | "flush_multiplier_fast"
             | "filament_flush_temp_fast"

@@ -2,13 +2,17 @@ mod defaults;
 pub(crate) use defaults::preset_owns_option;
 pub(super) use defaults::{default_preset_fields, default_preset_fields_ref};
 pub(super) mod filament;
+pub(crate) mod filament_dev;
 pub(crate) use filament::loaded_filament_ordinary_values;
 pub(in crate::profiles) mod keys;
 mod lookup;
 use lookup::PresetLookup;
 pub(super) mod preset;
-pub(in crate::profiles) use filament::{dev_key, is_vector};
-pub(crate) use filament::{dev_key as is_filament_dev_key, set_filament_dev_options};
+pub(in crate::profiles) use filament::is_vector;
+pub(in crate::profiles) use filament_dev::dev_key;
+pub(crate) use filament_dev::{
+    FilamentDevValueSplitter, dev_key as is_filament_dev_key, set_filament_dev_options,
+};
 pub(crate) use keys::{
     default_value as filament_preset_default_value,
     definition_default as filament_definition_default_value, full_config_value,
