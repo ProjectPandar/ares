@@ -27,9 +27,11 @@ same effective plate, so `--slice 1 --repetitions 3` with info, settings, or
 STL export on a saved project runs, while `--slice 0` or a direct STL still
 refuses.
 
-Validate the loaded mixed-filament components in `slice_plates` admission
-before `plate_vendors` checks repetitions, matching the upstream load-before-
-transform order.
+`--slice 0 --repetitions 2` is refused inside the core load
+(`ProjectInput::admit_repetitions`), after the preset, compatibility, mixed-
+filament and value checks and the downward check and before the transforms, as
+in `OrcaSlicer.cpp:2280-4283,4723-4949`. Every earlier refusal of `--slice 0`
+therefore keeps its own code, log lines and compatible-machine lists.
 
 ## Verification
 

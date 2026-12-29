@@ -37,9 +37,10 @@ Upstream paths below are relative to `src/` unless listed.
   model before `PartPlate.cpp:8690`: `cli_plates.rs` and
   `cli_plates/archive.rs` scope when `--slice N` selected a plate, and
   `state/validation.rs` scopes CLI saved-project requests (`--slice N`, `N > 0`)
-  marked by `cli_selected_import`. `--slice 0` keeps every loaded object and
-  its plate records. Direct project bytes (the web app) keep the whole model
-  and its session membership (`cli_selected_import` is false).
+  marked by `cli_selected_import`, including the byte API with a selected plate
+  (`slice_project_plate_validated*`). `--slice 0` keeps every loaded object and
+  its plate records. The web app slices from its plater session, which keeps the
+  whole model and its membership. An assembled project is not scoped again.
 
 ## Deferred
 
