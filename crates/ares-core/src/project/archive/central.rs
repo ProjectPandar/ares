@@ -23,6 +23,7 @@ pub(super) struct EntryMetadata {
     pub size: u64,
     pub crc32: u32,
     pub method: u16,
+    pub is_directory: bool,
 }
 
 pub(super) fn preflight(
@@ -66,6 +67,7 @@ pub(super) fn preflight(
         if read_u16(input, cursor, 34)? != 0 {
             return Err(invalid_archive("multi-disk ZIP entries are unsupported"));
         }
+        let external = read_u32(input, cursor, 38)?;
         let offset32 = read_u32(input, cursor, 42)?;
         let name_start = checked_offset(cursor, CENTRAL_HEADER_SIZE)?;
         let extra_start = checked_offset(name_start, name_len)?;
@@ -125,6 +127,7 @@ pub(super) fn preflight(
             size,
             crc32,
             method,
+            is_directory: external & 0x10 != 0 || raw_name.ends_with(b"/"),
         });
         cursor = end;
     }

@@ -16,7 +16,7 @@ pub(crate) use path::PackagePath;
 
 pub(crate) struct ProjectArchive<'a> {
     archive: ZipArchive<Cursor<&'a [u8]>>,
-    entries: BTreeMap<PackagePath, (usize, u64)>,
+    entries: BTreeMap<PackagePath, (usize, u64, bool)>,
 }
 
 impl<'a> ProjectArchive<'a> {
@@ -52,7 +52,7 @@ impl<'a> ProjectArchive<'a> {
             }
             // bbs_3mf.cpp:2132–2134 skips unrecognized members, including an empty name.
             if !file.name_raw().is_empty() {
-                entries.insert(path, (index, expected.size));
+                entries.insert(path, (index, expected.size, expected.is_directory));
             }
         }
         Ok(Self { archive, entries })
@@ -63,7 +63,7 @@ impl<'a> ProjectArchive<'a> {
             .locate(path)
             .cloned()
             .ok_or_else(|| invalid_entry(path, "is missing"))?;
-        let &(index, declared_size) = self
+        let &(index, declared_size, _) = self
             .entries
             .get(&located)
             .ok_or_else(|| invalid_entry(path, "is missing"))?;
@@ -109,6 +109,10 @@ impl<'a> ProjectArchive<'a> {
 
     pub(crate) fn entry_index(&self, path: &PackagePath) -> usize {
         self.entries[path].0
+    }
+
+    pub(crate) fn entry_is_directory(&self, path: &PackagePath) -> bool {
+        self.entries.get(path).is_some_and(|entry| entry.2)
     }
 
     pub(crate) fn entry_name(&mut self, path: &PackagePath) -> Result<String, SliceError> {

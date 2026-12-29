@@ -49,6 +49,7 @@ pub(crate) fn load(
     let mut paths = archive_paths.iter().filter(|path| {
         path.as_str()
             .eq_ignore_ascii_case(CUSTOM_GCODE_PER_PRINT_Z_FILE)
+            && !archive.entry_is_directory(path)
     });
     let Some(path) = paths.next().cloned() else {
         return Ok(BTreeMap::new());
