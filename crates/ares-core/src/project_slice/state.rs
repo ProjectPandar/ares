@@ -73,6 +73,9 @@ pub(super) fn load_project_source(
             filename,
         ),
     )?;
+    if !source.cli {
+        preparation.mark_plater_flow_calc();
+    }
     if let Some(report) = bed_reduction
         && let Some((old, new)) = project.pending_bed_reduction.take()
     {

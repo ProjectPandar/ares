@@ -16,6 +16,36 @@ pub(crate) fn initialize_slot(
     modified: usize,
     mixed: &[bool],
 ) {
+    initialize_slot_on(
+        settings,
+        raw,
+        modified,
+        mixed,
+        0..settings.project.print.flush_multiplier.0.len(),
+    );
+}
+
+/// `Sidebar::auto_calc_flushing_volumes(-1, extruder_id)` (`Plater.cpp:7004-7034`): the
+/// transitions of one nozzle's block, across every physical slot, after its flow type changes.
+pub(crate) fn initialize_nozzle(
+    settings: &mut ProjectSettings,
+    raw: &ProjectSettingsRaw,
+    nozzle: usize,
+    mixed: &[bool],
+) {
+    let count = settings.filament.gcode.filament_colour.0.len();
+    for modified in (0..count).filter(|&slot| mixed.get(slot) != Some(&true)) {
+        initialize_slot_on(settings, raw, modified, mixed, nozzle..nozzle + 1);
+    }
+}
+
+fn initialize_slot_on(
+    settings: &mut ProjectSettings,
+    raw: &ProjectSettingsRaw,
+    modified: usize,
+    mixed: &[bool],
+    nozzles: std::ops::Range<usize>,
+) {
     let filament = &settings.filament.gcode;
     let colours: Vec<_> = filament
         .filament_colour
@@ -25,7 +55,7 @@ pub(crate) fn initialize_slot(
         .collect();
     let support = &filament.filament_is_support.0;
     let count = colours.len();
-    for nozzle in 0..settings.project.print.flush_multiplier.0.len() {
+    for nozzle in nozzles {
         let dataset = dataset(settings, raw, nozzle);
         let minima = minimum_volumes(settings, raw, nozzle);
         let segment = &mut settings.project.print.flush_volumes_matrix.0
