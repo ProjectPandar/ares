@@ -151,7 +151,9 @@ fn tool_slot(
         } else {
             region.internal_solid_filament_id.0
         }
-    } else if role == ExtrusionRole::Perimeter {
+    } else if role == ExtrusionRole::Perimeter
+        || (role == ExtrusionRole::GapFill && region.wall_loops.0 > 1)
+    {
         region.inner_wall_filament_id.0
     } else {
         region.outer_wall_filament_id.0

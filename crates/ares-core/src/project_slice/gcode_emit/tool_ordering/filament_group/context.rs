@@ -1,11 +1,11 @@
 //! ToolOrdering.cpp:1477–1672,1750–1853: static physical-nozzle grouping context.
 use super::super::super::{LayerTools, print_sequence};
-use super::Input;
+use super::{FilamentUsageType, Input};
 use crate::options::flush_matrix::FlushTable;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{
-    ProcessPrintSequence, ProjectFilamentMapMode, ProjectPrimeVolumeMode, ProjectSettings,
-    SliceError,
+    ExtruderType, ProcessPrintSequence, ProjectFilamentMapMode, ProjectPrimeVolumeMode,
+    ProjectSettings, SliceError,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,7 +18,7 @@ pub(super) use raw_options::apply_raw_options;
 
 use crate::project_slice::gcode_emit::tool_ordering::NozzleGroup;
 
-pub(super) struct Context {
+pub(crate) struct Context {
     pub total: usize,
     pub used: Vec<usize>,
     pub layers: Vec<Vec<usize>>,
@@ -40,6 +40,8 @@ pub(super) struct Context {
     pub physical_nozzle_groups: bool,
     pub use_kmedoids: bool,
     pub dynamic: bool,
+    pub usage_types: Vec<FilamentUsageType>,
+    pub prefer_non_model: Vec<bool>,
 }
 
 impl Context {
@@ -245,6 +247,20 @@ impl Context {
             }
         }
         let custom = custom_sequences(settings, layers, input.plate_index)?;
+        let usage_types = (0..total)
+            .map(|index| {
+                input
+                    .usage_types
+                    .get(index)
+                    .copied()
+                    .unwrap_or(FilamentUsageType::ModelOnly)
+            })
+            .collect();
+        let prefer_non_model = (0..heads)
+            .map(|head| {
+                settings.printer.gcode.extruder_type.0.get(head) == Some(&ExtruderType::Bowden)
+            })
+            .collect();
         Ok(Self {
             total,
             used,
@@ -280,6 +296,8 @@ impl Context {
             physical_nozzle_groups,
             use_kmedoids,
             dynamic,
+            usage_types,
+            prefer_non_model,
         })
     }
 }

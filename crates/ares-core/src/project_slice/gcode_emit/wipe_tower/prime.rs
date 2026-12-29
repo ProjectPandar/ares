@@ -53,13 +53,10 @@ impl Generator<'_> {
             self.change(&mut writer, tool, wait);
             self.load(&mut writer, bounds);
             if index + 1 == tools.len() {
-                // No color transition exists for a single primed tool. The source
-                // indexes tools[-1] here; do not reproduce that out-of-bounds read.
-                let previous = tools[index.saturating_sub(1)];
                 self.wipe(
                     &mut writer,
                     bounds,
-                    self.wipe_volumes[previous][tool],
+                    self.last_prime_wipe_volume(tools, index, tool),
                     (false, true, false),
                 );
             } else {
@@ -95,6 +92,16 @@ impl Generator<'_> {
         }
         self.old_temperature = -1;
         results
+    }
+
+    fn last_prime_wipe_volume(&self, tools: &[usize], index: usize, tool: usize) -> f32 {
+        // `WipeTower2.cpp:1290-1292` (v2.5.5 888e3151): one primed tool has
+        // no previous tool and wipes with volume 0.
+        if index == 0 {
+            0.0
+        } else {
+            self.wipe_volumes[tools[index - 1]][tool]
+        }
     }
 
     fn priming_bed(&self) -> (f32, [f32; 2], bool) {

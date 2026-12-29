@@ -115,11 +115,17 @@ pub(super) fn object(
                 options.flush_into_objects.0 || options.flush_into_infill.0,
                 region_options.sparse_infill_filament_id.0,
             ),
-            // `ToolOrdering.cpp:160–163,3394–3405`: standalone GapFill uses wall gating.
+            // `ToolOrdering.cpp:160–165,3394–3405`: standalone GapFill
+            // lies inside the outer wall; with one wall the inner filament
+            // is not in use (v2.5.5 8288976d).
             (
                 usage.outer_wall_fill,
                 options.flush_into_objects.0,
-                region_options.outer_wall_filament_id.0,
+                if usage.gap_fill_only && region_options.wall_loops.0 > 1 {
+                    region_options.inner_wall_filament_id.0
+                } else {
+                    region_options.outer_wall_filament_id.0
+                },
             ),
         ];
         // Upstream pushes the whole category block when ANY present fill

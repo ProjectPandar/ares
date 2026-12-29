@@ -70,11 +70,16 @@ impl Planned {
         );
         generator.plan = self.plan;
         let changes = generator.generate()?;
-        // `Print.cpp:5575-5594`: a tower below the last print layer gets no final purge.
+        // `Print.cpp:5673-5696` (v2.5.5 a4faf61d + 0153b74f): a tower below
+        // the last print layer still unloads for SEMM at the object's top
+        // layer; without SEMM the final purge only rams in mid-air.
         let final_purge = if last.wipe_tower_partitions > 0 {
             if generator.layer_finished {
                 generator.set_layer((last.print_z + normal_height) as f32, normal_height as f32);
             }
+            Some(generator.tool_change(None)?)
+        } else if settings.printer.gcode.single_extruder_multi_material.0 {
+            generator.set_layer(last.print_z as f32, normal_height as f32);
             Some(generator.tool_change(None)?)
         } else {
             None

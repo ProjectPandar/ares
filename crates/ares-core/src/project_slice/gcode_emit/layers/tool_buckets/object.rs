@@ -173,7 +173,9 @@ fn filament(role: ExtrusionRole, infill: bool, solid: bool, options: &RegionOpti
         } else {
             options.internal_solid_filament_id.0
         }
-    } else if role == ExtrusionRole::Perimeter {
+    } else if role == ExtrusionRole::Perimeter
+        || (role == ExtrusionRole::GapFill && options.wall_loops.0 > 1)
+    {
         options.inner_wall_filament_id.0
     } else {
         options.outer_wall_filament_id.0
@@ -185,7 +187,12 @@ fn entity_kind(entity: &IslandPrintEntity) -> (ExtrusionRole, bool, bool) {
         IslandPrintEntity::Fill(entity) => fill_role(entity),
         IslandPrintEntity::FillCollection(collection) => {
             let usage = fill_collection_usage(collection);
-            return (usage.role, usage.has_infill, usage.has_solid_infill);
+            let role = if usage.all_gap_fill {
+                ExtrusionRole::GapFill
+            } else {
+                usage.role
+            };
+            return (role, usage.has_infill, usage.has_solid_infill);
         }
         IslandPrintEntity::Thin { simplified, .. } => gap_role(simplified),
         IslandPrintEntity::Perimeter(_) => unreachable!("wall dispatch uses collection roles"),

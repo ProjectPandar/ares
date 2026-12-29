@@ -85,6 +85,8 @@ pub(super) fn append(
             || will_go_down
             || ramming
             || settings.printer.gcode.tool_change_on_wipe_tower.0);
+    let unretract_on_arrival =
+        result.unretract_on_arrival || result.priming || new_tool.is_none() || !needs_change;
     let travel_to_tower_now = should_travel || state.layer_change_travel_pending;
     if travel_to_tower_now {
         let route = |state: &motion::EmitState| {
@@ -102,7 +104,13 @@ pub(super) fn append(
             )
         };
         motion::tower::approach_retract(output, state);
-        motion::tower::travel_to(output, state, start, route, geometry)?;
+        motion::tower::travel_to(
+            output,
+            state,
+            (start, route),
+            geometry,
+            unretract_on_arrival,
+        )?;
     }
     if will_go_down {
         motion::tower::change_z(
@@ -110,6 +118,7 @@ pub(super) fn append(
             state,
             z,
             "Travel down to the last wipe tower layer.",
+            unretract_on_arrival,
         );
     }
     let mut change = Vec::new();
@@ -286,6 +295,7 @@ pub(super) fn append(
             state,
             current_z,
             "Travel back up to the topmost object layer.",
+            true,
         );
     }
     if let Some(before) = position_before_toolchange.as_ref() {

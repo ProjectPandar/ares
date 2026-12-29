@@ -4,9 +4,11 @@ pub(in crate::project_slice::gcode_emit) mod dynamic;
 mod enumeration;
 mod flow;
 mod kmedoids;
+mod preference;
 mod sequence;
 mod sequential;
 pub(super) use dynamic::update_dynamic_options;
+pub(super) use preference::apply_master_extruder_preference;
 pub(super) use sequential::plan as plan_sequential;
 
 use super::super::{LayerTools, NozzleGroup, layered_group::LayeredNozzleGroupResult};
@@ -20,12 +22,20 @@ use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintC
 use crate::{AmsTray, OrcaInt, OrcaInts, ProjectFilamentMapMode, ProjectSettings, SliceError};
 use std::collections::{BTreeMap, BTreeSet};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum FilamentUsageType {
+    SupportOnly,
+    ModelOnly,
+    Hybrid,
+}
+
 pub(super) struct Input<'a> {
     pub(super) settings: &'a ProjectSettings,
     pub(super) raw: &'a ProjectSettingsRaw,
     pub(super) plate_index: u32,
     pub(super) is_bbl: bool,
     pub(super) filaments_by_head: &'a [&'a [AmsTray]],
+    pub(super) usage_types: &'a [FilamentUsageType],
 }
 
 #[derive(Default)]
@@ -311,41 +321,6 @@ fn check_manual_heads(
         "Group error in manual mode. Please check nozzle count or regroup.",
         super::super::export_started(settings),
     ))
-}
-
-// ToolOrdering.cpp:1682–1745,1842–1856: without loaded filaments, the
-// master-preferred candidate wins the tie against the original grouping.
-fn apply_master_extruder_preference(context: &context::Context, result: &mut [usize]) {
-    let mut nozzles = [Vec::new(), Vec::new()];
-    for nozzle in &context.nozzle_groups {
-        nozzles[nozzle.extruder].push(nozzle.group_id);
-    }
-    if nozzles.iter().any(Vec::is_empty) {
-        return;
-    }
-    let mut occupancy = [0; 2];
-    for &id in &context.used {
-        occupancy[context.nozzle_groups[result[id]].extruder] += 1;
-    }
-    let Some(master) = context.master.filter(|&master| master < 2) else {
-        return;
-    };
-    let other = 1 - master;
-    let printable_swap = context.used.iter().all(|&id| {
-        let head = context.nozzle_groups[result[id]].extruder;
-        !context.limits[1 - head].contains(&id)
-    });
-    let size_ok = |counts: [usize; 2]| (0..2).all(|head| counts[head] <= context.capacity[head]);
-    let capacity_swap = !size_ok(occupancy) || size_ok([occupancy[1], occupancy[0]]);
-    if occupancy[other] > occupancy[master] && printable_swap && capacity_swap {
-        let mut next = [0; 2];
-        for &id in &context.used {
-            let head = 1 - context.nozzle_groups[result[id]].extruder;
-            let groups = &nozzles[head];
-            result[id] = groups[next[head] % groups.len()];
-            next[head] += 1;
-        }
-    }
 }
 
 /// `Print::collect_filament_variant_uses` (`Print.cpp:4761-4801`).

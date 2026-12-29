@@ -51,6 +51,7 @@ pub fn validate_print(settings: &ProjectSettings, bbl_printer: bool) -> Result<(
     extrusion_width::flat_validate(settings, &usage, bbl_printer).map_err(into_validate)?;
     validate_layer_templates(settings, bbl_printer, 1).map_err(into_validate)?;
     bed_filament::validate(settings, bbl_printer, &usage.supported_used_filaments, 1)
+        .map(|_| ())
         .map_err(|(kind, message)| validation_error(settings, kind, message, 1))
 }
 
@@ -198,13 +199,15 @@ pub(crate) fn validate_applied_project(
         // Print.cpp:2723-2777: layer-change G92 E0 templates.
         validate_layer_templates(settings, bbl, plate_number).map_err(into_validate)?;
         // Print.cpp:2779-2806: current-bed compatibility.
-        bed_filament::validate(
-            settings,
-            bbl,
-            &resolved.usage.supported_used_filaments,
-            plate_number,
-        )
-        .map_err(|(kind, message)| validation_error(settings, kind, message, plate_number))?;
+        warnings.extend(
+            bed_filament::validate(
+                settings,
+                bbl,
+                &resolved.usage.supported_used_filaments,
+                plate_number,
+            )
+            .map_err(|(kind, message)| validation_error(settings, kind, message, plate_number))?,
+        );
         if let Some(warning) = misc_warnings::precise_wall_warning(settings) {
             warnings.push(warning);
         }

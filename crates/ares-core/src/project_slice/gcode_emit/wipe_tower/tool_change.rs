@@ -179,11 +179,15 @@ impl Generator<'_> {
             .gcode
             .push_str("G92 E0\n; CP TOOLCHANGE END\n;------------------\n\n\n");
         self.used_filament[self.current_tool] += writer.take_used_filament();
-        Ok(self.result(
+        let mut result = self.result(
             writer,
             old_tool,
             super::result::Kind::Change { contact: interface },
-        ))
+        );
+        result.unretract_on_arrival =
+            (self.settings.printer.gcode.single_extruder_multi_material.0 && self.plan.ramming)
+                || self.filaments[old_tool].multitool_ramming;
+        Ok(result)
     }
 
     pub(super) fn change(&mut self, writer: &mut Writer, tool: usize, wait: Option<ThermalWait>) {

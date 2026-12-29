@@ -1,4 +1,5 @@
 //! Final2.5 FilamentGroup.cpp:245–414,472–495,1313–1329; ToolOrdering.cpp:1810–1856.
+use super::super::preference::support_preference_reward;
 use super::{
     Context, Memory, Remembered, calc_one_change_budget, nozzle_hash, select_best_group_for_ams,
     sequence,
@@ -66,8 +67,8 @@ pub(in super::super) fn solve(context: &Context) -> Result<Vec<usize>, SliceErro
         if !seen.insert(key) {
             continue;
         }
-        // Manual dispatch removes capacity limits; source usage is ModelOnly/BestCost.
-        let preference = placeable * 10000 + 5000;
+        // Manual dispatch removes capacity limits; source strategy is BestCost.
+        let preference = placeable * 10000 + 5000 + support_preference_reward(context, &full);
         let mut score = sequence::score_multi_nozzle(context, &full);
         if context.master.is_some_and(|master| {
             occupancy

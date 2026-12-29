@@ -104,7 +104,10 @@ pub(in crate::project_slice::gcode_emit) fn prepare(
         if !tools.has_wipe_tower {
             continue;
         }
-        let position = (tools.print_z as f32, tools.wipe_tower_layer_height as f32);
+        let position = (
+            tools.wipe_tower_print_z as f32,
+            tools.wipe_tower_layer_height as f32,
+        );
         plan.add(position, (current, current), 0.0, 0.0);
         let plan_layer_idx = plan.layers.len() - 1;
         used.extend(tools.extruders.iter().copied());

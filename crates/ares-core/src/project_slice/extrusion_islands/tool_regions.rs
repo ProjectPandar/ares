@@ -14,6 +14,7 @@ pub(in crate::project_slice) struct FillCollectionUsage {
     pub(in crate::project_slice) role: ExtrusionRole,
     pub(in crate::project_slice) has_infill: bool,
     pub(in crate::project_slice) has_solid_infill: bool,
+    pub(in crate::project_slice) all_gap_fill: bool,
 }
 
 pub(in crate::project_slice) fn fill_collection_usage(
@@ -22,8 +23,10 @@ pub(in crate::project_slice) fn fill_collection_usage(
     let mut role = ExtrusionRole::None;
     let mut has_infill = false;
     let mut has_solid_infill = false;
+    let mut all_gap_fill = !collection.entities.is_empty();
     for entity in &collection.entities {
         let next = fill_role(entity);
+        all_gap_fill &= next == ExtrusionRole::GapFill;
         has_infill |= next.is_infill();
         has_solid_infill |= next.is_solid_infill();
         role = match (role, next) {
@@ -37,6 +40,7 @@ pub(in crate::project_slice) fn fill_collection_usage(
         role,
         has_infill,
         has_solid_infill,
+        all_gap_fill,
     }
 }
 
@@ -50,6 +54,7 @@ pub(in crate::project_slice) struct RegionToolUsage {
     /// Some collection holds inner walls only and takes their filament.
     pub(in crate::project_slice) inner_wall_collection: bool,
     pub(in crate::project_slice) outer_wall_fill: bool,
+    pub(in crate::project_slice) gap_fill_only: bool,
     pub(in crate::project_slice) internal_solid: bool,
     pub(in crate::project_slice) top: bool,
     pub(in crate::project_slice) bottom: bool,
@@ -82,6 +87,7 @@ impl RegionToolUsage {
     fn record_collection(&mut self, usage: FillCollectionUsage) {
         if !usage.has_infill {
             self.outer_wall_fill = true;
+            self.gap_fill_only |= usage.all_gap_fill;
         } else if !usage.has_solid_infill {
             self.infill = true;
         } else if matches!(
@@ -159,6 +165,7 @@ pub(super) fn collect(layer: &LayerFillEntities) -> Vec<RegionToolUsage> {
             let role = gap_role(entity);
             if role == ExtrusionRole::GapFill {
                 regions[region].outer_wall_fill = true;
+                regions[region].gap_fill_only = true;
             } else {
                 regions[region].record(role);
             }

@@ -1,14 +1,14 @@
 //! Print.cpp:2779–2806: current-bed compatibility of used logical filaments.
-use crate::{PrintValidationKind, ProjectSettings, options::ProjectBedType};
+use crate::{PrintValidationKind, ProjectSettings, ValidationWarning, options::ProjectBedType};
 
 pub(super) fn validate(
     settings: &ProjectSettings,
     bbl: bool,
     used: &[usize],
     plate_number: u32,
-) -> Result<(), (PrintValidationKind, String)> {
+) -> Result<Vec<ValidationWarning>, (PrintValidationKind, String)> {
     if !bbl && !settings.printer.gcode.support_multi_bed_types.0 {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let temperatures = &settings.filament.print;
     let (bed, values) = match settings.project.print.curr_bed_type {
@@ -32,16 +32,20 @@ pub(super) fn validate(
         }
     };
     // Print::extruders() supplies sorted/deduplicated logical indices. No map.
+    let mut warnings = Vec::new();
     for &filament in used {
         if values.0.get(filament).unwrap_or(&values.0[0]).0 == 0 {
-            return Err((
-                PrintValidationKind::FilamentNotMatchBedType,
-                format!(
-                    "Plate {plate_number}: {bed} does not support filament {}\n",
-                    filament + 1
-                ),
-            ));
+            let message = format!(
+                "Plate {plate_number}: {bed} does not support filament {}\n",
+                filament + 1
+            );
+            if bbl {
+                return Err((PrintValidationKind::FilamentNotMatchBedType, message));
+            }
+            // v2.5.5 43c34c8c: non-BBL with support_multi_bed_types warns
+            // instead of refusing, as zero can mean an unheated bed.
+            warnings.push(ValidationWarning::from_check(message, None, None));
         }
     }
-    Ok(())
+    Ok(warnings)
 }

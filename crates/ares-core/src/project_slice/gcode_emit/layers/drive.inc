@@ -267,17 +267,27 @@
             },
         )?;
         let has_tower = layer_tools.has_wipe_tower && state.wipe_tower.is_some();
+        state.layer_joined = false;
         if has_tower {
             state.type2_entry_z = group::leading_print_z(traversal, &entries, support_layers)
                 .unwrap_or(group_z)
                 + state.options.z_offset;
-            state.wipe_tower.as_mut().unwrap().next_layer();
+            let joins = layer_tools.joins_wipe_tower_layer_below();
+            state.layer_joined = joins;
+            let tower = state.wipe_tower.as_mut().unwrap();
+            if joins {
+                tower.join_layer();
+            } else {
+                tower.next_layer();
+            }
         }
         let last_tool = by_tool.last().map(|(tool, _)| *tool);
+        let layer_ends = layer_tools.wipe_tower_layer_ends;
         let layer_toolchange = by_tool.iter().try_fold(false, |found, (tool, _)| {
             let needs = !state.extruder_selected || state.extruders.active_id() != *tool;
+            let finish = Some(*tool) == last_tool && layer_ends;
             let tower = has_tower
-                && state.wipe_tower.as_ref().unwrap().has_gcode(needs, Some(*tool) == last_tool, traversal)?;
+                && state.wipe_tower.as_ref().unwrap().has_gcode(needs, finish, traversal)?;
             Ok::<_, SliceError>(found || tower || (!has_tower && needs))
         })?;
         if layer_toolchange { spiral.note_toolchange(); }
@@ -294,7 +304,7 @@
                 .map_err(|error| super::slicing_error(traversal, error.message().into()))?;
             }
             let needs_change = !state.extruder_selected || state.extruders.active_id() != *tool;
-            let finish_layer = Some(*tool) == last_tool;
+            let finish_layer = Some(*tool) == last_tool && layer_ends;
             // GCode.cpp:7507–7568: a tower with no output does not take
             // the pre-change inserts or call the tower writer.
             state.has_insert_timelapse_gcode |= state.farthest_point.inserted_this_layer;
