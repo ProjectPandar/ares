@@ -1,4 +1,4 @@
-use ares_core::{ConfigOverrides, PaintTool, PlaterSession};
+use ares_core::{ConfigOverrides, PaintChannel, PaintTool, PlaterSession};
 
 #[path = "split_painting_support.rs"]
 mod support;
@@ -110,7 +110,12 @@ fn multi_part_split_uses_painting_at_split_time_after_cancelled_prompt() {
         (object.id(), volume.id(), hit)
     };
     session
-        .paint_facets((object_id, volume_id), (3, hit), (PaintTool::Triangle, 1))
+        .paint_facets(
+            (object_id, volume_id),
+            PaintChannel::Color,
+            (3, hit),
+            (PaintTool::Triangle, 1),
+        )
         .unwrap();
     let before = paint_maps(&session.save_project(&ConfigOverrides::default()).unwrap());
     assert_ne!(before, paint_maps(FLOATING_TWO_PARTS));
