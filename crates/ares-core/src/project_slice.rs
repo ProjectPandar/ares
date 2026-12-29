@@ -48,7 +48,6 @@ mod path_simplification;
 mod perimeter_plugin;
 mod raft;
 pub(crate) use perimeters::classic::shortest_path::chain_polylines;
-pub(crate) use perimeters::is_perimeter_compatible;
 pub(crate) mod inspect_project;
 pub(crate) mod option_stl;
 mod perimeters;
@@ -113,7 +112,7 @@ mod profile_project;
 pub(crate) use profile_project::{
     load_profile_project, load_profile_project_with_stages_and_preparation,
 };
-mod centering;
+pub(crate) mod centering;
 mod raw_intersections;
 mod region_slices;
 pub use region_slices::RegionSurfaceKind;
