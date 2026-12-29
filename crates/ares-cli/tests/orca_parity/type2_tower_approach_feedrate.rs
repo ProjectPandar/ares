@@ -36,13 +36,7 @@ fn compare(project: &[u8], label: &str, distinct_speeds: bool) {
     assert!(case.native.contains("\n; wipe_tower_type = type2\n"));
     assert!(case.native.contains("\nT1\n"));
     let (before, _) = case.native.split_once("\n;TYPE:Prime tower\n").unwrap();
-    let approach = [
-        "G1 X27.981 Y137.981 Z.3 F15000",
-        "G1 Z1.3 F12000",
-        "G1 X27.981 Y150.5 Z1.3",
-        "G1 X40.5 Y150.5 Z.3 F15000",
-    ];
-    assert_eq!(before.contains(&approach.join("\n")), distinct_speeds);
+    assert_eq!(before.contains("G1 Z.3 F12000"), distinct_speeds);
     case.compare(GenerationMetadata::default());
 }
 

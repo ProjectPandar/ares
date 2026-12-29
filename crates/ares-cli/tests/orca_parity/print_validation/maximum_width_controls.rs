@@ -45,8 +45,14 @@ fn print_upper_each_region_key_uses_same_source_predicate() {
         "skin_infill_line_width",
         "skeleton_infill_line_width",
     ] {
-        check(json!({key:"2"}), None);
-        check(json!({key:"2.000001"}), Some("Line width too large"));
+        let mut fields = json!({key:"2"});
+        let mut over = json!({key:"2.000001"});
+        if matches!(key, "skin_infill_line_width" | "skeleton_infill_line_width") {
+            fields["sparse_infill_pattern"] = json!("lockedzag");
+            over["sparse_infill_pattern"] = json!("lockedzag");
+        }
+        check(fields, None);
+        check(over, Some("Line width too large"));
     }
 }
 

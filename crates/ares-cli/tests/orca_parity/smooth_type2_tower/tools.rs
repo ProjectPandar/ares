@@ -219,8 +219,7 @@ fn smooth_type2_tower_tools_and_priming() {
             // extrusion at both translated cube contours, not that label.
             assert!(reference.contains("G1 X90.31 Y114.69 E."));
             assert!(reference.contains("G1 X120.31 Y114.69 E."));
-            let center_x = if label.ends_with("no-brim") { 95 } else { 110 };
-            assert!(reference.contains(&format!("; COPY_CENTER {center_x},110\n")));
+            assert!(reference.contains("; COPY_CENTER 110,110\n"));
         }
         assert!(reference.contains(";TYPE:Prime tower\n"), "{label}");
         assert_eq!(

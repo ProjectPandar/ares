@@ -11,7 +11,7 @@ fn zero(bed: &str, key: &str) {
         super::bed_compatibility::INPUT,
         super::bed_compatibility::INPUT_HASH,
         json!({"curr_bed_type":bed,key:["0"]}),
-        &format!("Plate 1: {bed} does not support filament 1\n"),
+        Some(&format!("Plate 1: {bed} does not support filament 1\n")),
     );
 }
 
@@ -42,7 +42,7 @@ fn print_bed_compat_native_multi_sorted_first_zero_is_index_zero() {
         super::bed_compatibility::MULTI_INPUT,
         super::bed_compatibility::MULTI_HASH,
         json!({"hot_plate_temp":["0","0"]}),
-        "Plate 1: High Temp Plate does not support filament 1\n",
+        Some("Plate 1: High Temp Plate does not support filament 1\n"),
     );
 }
 

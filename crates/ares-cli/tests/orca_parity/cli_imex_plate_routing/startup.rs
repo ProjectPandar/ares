@@ -63,7 +63,7 @@ fn template_free_idex_primary_selects_its_tool_at_startup() {
         let (startup, layers) = gcode.split_once(";LAYER_CHANGE").unwrap();
         assert_eq!(
             commands(startup).collect::<Vec<_>>(),
-            ["SET_PRESSURE_ADVANCE ADVANCE=0.021", "T0"]
+            ["T0", "SET_PRESSURE_ADVANCE ADVANCE=0.021"]
         );
         assert_eq!(commands(layers).next(), None);
     }

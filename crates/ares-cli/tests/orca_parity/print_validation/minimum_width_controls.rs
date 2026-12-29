@@ -52,8 +52,14 @@ fn flat_each_region_width_rejects_equality() {
         "skin_infill_line_width",
         "skeleton_infill_line_width",
     ] {
-        check(json!({key:"50%"}), true);
-        check(json!({key:"0"}), false);
+        let mut half = json!({key:"50%"});
+        let mut zero = json!({key:"0"});
+        if matches!(key, "skin_infill_line_width" | "skeleton_infill_line_width") {
+            half["sparse_infill_pattern"] = json!("lockedzag");
+            zero["sparse_infill_pattern"] = json!("lockedzag");
+        }
+        check(half, true);
+        check(zero, false);
     }
 }
 
@@ -83,6 +89,10 @@ fn flat_first_error_precedes_layer_reset_check() {
 fn flat_nozzle_baseline_uses_mapped_used_extruder_only() {
     check(
         json!({"nozzle_diameter":["0.2", "0.6"], "filament_map":["2"], "line_width":"50%"}),
+        false,
+    );
+    check(
+        json!({"nozzle_diameter":["0.2", "0.6"], "filament_map":["1"], "line_width":"50%"}),
         true,
     );
     check(
