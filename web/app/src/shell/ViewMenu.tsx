@@ -9,7 +9,7 @@ export function ViewMenu({ onPreferences }: { onPreferences: () => void }) {
   const button = useRef<HTMLButtonElement>(null);
   const close = () => setOpen(false);
   useMenuDismiss(open, root, button, close);
-  const shortcut = mac ? `${ctrlLabel}P` : `${ctrlLabel},`;
+  const shortcut = mac ? `${ctrlLabel},` : `${ctrlLabel}P`;
   return (
     <div ref={root} className="file-menu">
       <button
@@ -27,7 +27,7 @@ export function ViewMenu({ onPreferences }: { onPreferences: () => void }) {
             type="button"
             role="menuitem"
             aria-label="Preferences"
-            aria-keyshortcuts={mac ? "Meta+P" : "Control+,"}
+            aria-keyshortcuts={mac ? "Meta+," : "Control+P"}
             onClick={() => {
               close();
               onPreferences();

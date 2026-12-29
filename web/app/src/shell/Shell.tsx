@@ -10,7 +10,7 @@ import { DevicesPage } from "../devices/DevicesPage";
 import { useApp } from "../state/store";
 import { usePlacedScene } from "../viewport/usePlacedScene";
 import { AboutDialog } from "./AboutDialog";
-import { cmdDown, isShortcut, mac } from "./keys";
+import { cmdDown, isShortcut, preferencesChord } from "./keys";
 import { LoadWarning } from "./LoadWarning";
 import { TowerNotices } from "./TowerNotices";
 import { MultipartDialog } from "./MultipartDialog";
@@ -77,13 +77,13 @@ export function Shell() {
     const onKey = (event: KeyboardEvent) => {
       if (!isShortcut(event) || event.altKey) return;
       const { engine: status, loadingFile, scene, slice } = useApp.getState();
+      if (preferencesChord(event)) {
+        event.preventDefault();
+        setPreferencesOpen(true);
+        return;
+      }
       if (cmdDown(event)) {
         const key = event.key.toLowerCase();
-        if (key === (mac ? "p" : ",")) {
-          event.preventDefault();
-          setPreferencesOpen(true);
-          return;
-        }
         if (event.shiftKey || !["o", "i", "r", "g"].includes(key)) return;
         event.preventDefault();
         if (key === "o" && status === "ready" && !loadingFile && slice.status !== "slicing")
