@@ -335,7 +335,9 @@ impl PlateList {
             self.plates.len() - 1
         };
         let existing = self.plates[known_index].instances.clone();
+        let old_len = self.plates.len();
         self.delete_plate(index, &mut Model(project));
+        project.remove_plate_custom_gcodes(index, old_len);
         let new_last = self.plates.len() - 1;
         let moved: Vec<_> = self.plates[new_last]
             .instances

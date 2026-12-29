@@ -11,6 +11,7 @@ use super::{BAMBU_VERSION, deferred, invalid};
 
 #[path = "project_settings/embedded.rs"]
 mod embedded;
+mod vectors;
 pub(super) use embedded::write_embedded;
 
 #[path = "project_settings/process_preset.rs"]
@@ -188,6 +189,7 @@ pub(super) fn saved_settings(
 /// Shared `OrcaSlicer.cpp:4226` normalization for every exported settings
 /// serializer (3MF project settings and standalone `--export-settings`).
 pub(crate) fn normalize_export_settings(raw: &mut ProjectSettingsRaw) {
+    vectors::resize_cli_export_vectors(raw);
     crate::options::project_fdm_normalization::normalize_fdm(raw);
     raw.normalize_filament_values_to_variants();
 }
