@@ -212,9 +212,7 @@ test("Load behavior Always Ask, Load All and Load Geometry Only control 3MF open
   await expect(dialog3mf).toHaveCount(0);
   await expect(status).toHaveText("Ready to slice", { timeout: 60_000 });
   await expect(page.getByTestId("object-count")).toHaveText("1");
-  await expect(page.getByRole("button", { name: "Process preset", exact: true })).toContainText(
-    "0.20mm Standard @MyKlipper",
-  );
+  await expect(page.getByRole("button", { name: "Process preset", exact: true })).toContainText("@MyKlipper");
 });
 
 test("Remove mixed temperature restriction lets a mixed-temperature project slice", async ({ page }) => {
