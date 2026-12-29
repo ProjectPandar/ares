@@ -2,7 +2,7 @@ use ares_core::gcode_processor::{ObjectMass, ObjectMassSum};
 use wasm_bindgen::prelude::*;
 
 /// Center-of-mass viewer records as typed arrays:
-/// - `headers` stride 4: `[kind (0 plate, 1 object, 2 body, 3 support),
+/// - `headers` stride 4: `[kind (0 plate, 1 object, 2 support, 3 body),
 ///   assembly (0/1), model instance index (i32 bits), layer count]`
 /// - `boxes` stride 12: box min/max xyz followed by belt-box min/max xyz
 /// - `box_flags` stride 2: box defined, belt-box defined
@@ -66,10 +66,10 @@ impl CenterOfMassBuffers {
         for mass in &objects {
             push_mass(&mut buffers, 1, mass);
         }
-        for mass in &bodies {
+        for mass in &supports {
             push_mass(&mut buffers, 2, mass);
         }
-        for mass in &supports {
+        for mass in &bodies {
             push_mass(&mut buffers, 3, mass);
         }
         buffers
