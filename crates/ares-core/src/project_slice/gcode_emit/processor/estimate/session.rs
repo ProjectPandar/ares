@@ -264,6 +264,8 @@ impl<'a> EstimateSession<'a> {
         if change.is_some() && initialized {
             self.used_filaments
                 .tool_change(previous_selection.0, previous_selection.1);
+        } else if change.is_some() {
+            self.used_filaments.initial_tool_change();
         }
         if let Some(purge) = &purge {
             self.used_filaments.elegoo_purge(
