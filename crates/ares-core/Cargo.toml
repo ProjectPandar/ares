@@ -47,3 +47,7 @@ path = "tests/core_integration.rs"
 name = "arrange"
 path = "tests/arrange/main.rs"
 
+
+[[test]]
+name = "model_settings_pages"
+path = "tests/model_settings_pages.rs"
