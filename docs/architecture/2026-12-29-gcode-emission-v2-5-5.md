@@ -112,3 +112,31 @@ sliver-layer hunks in `GCode.cpp` stay with package C.
   match in `project_slice/gcode_emit/footprint.rs` / `object.rs`; the
   calibration-mode-specific definitions (`Calib_PA_Pattern`, `Calib_PA_Line`)
   belong to the calibration owner and have no Ares calibration mode yet.
+
+## Spiral-vase lifted travel descent
+
+- Upstream: `GCodeWriter.cpp:1109-1139 (v2.5.5)` has no spiral-vase
+  exception in `travel_to_xyz`: when the nozzle is lifted and the
+  destination is lower than the live Z, it moves in XY first and writes Z
+  only at the target. `GCodeWriter.cpp:771-780` still handles the earlier
+  no-Z-change lifted band before this descent rule.
+- Ares destination:
+  `motion/path/start_travel/approach/move_emit.rs::emit_approach_move`.
+- Included: `descend_after_xy` takes precedence over the spiral-vase
+  combined-XYZ branch; the other branches before the descent check
+  (`detour_xy` intermediate legs, template-lifted and lifted no-Z-change
+  bands) match upstream branch order, and branches after it are reached
+  only when `descend_after_xy` is false. First-position dispatch is
+  unreachable with an unclear position.
+- Deferred: none.
+
+## Detour first leg keeps the lift
+
+- Upstream: `GCode.cpp:10690-10735 (v2.5.5)` emits intermediate detour
+  waypoints with `travel_to_xy`; the pending lift is not cancelled on the
+  first leg, so the final waypoint descends after XY.
+- Ares destination:
+  `motion/path/start_travel/approach/move_emit.rs::emit_approach_move`.
+- Included: a detour first leg (`detour_xy`) does not clear
+  `lifted_amount`/`lifted` before the remaining waypoints.
+- Deferred: none.
