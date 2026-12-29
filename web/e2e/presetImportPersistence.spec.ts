@@ -56,14 +56,21 @@ test("an imported bundle keeps the overwritten value and the deletion across rel
   await openProject(page, cube);
   await expertMode(page);
   await page.getByTestId("preset-import-input").setInputFiles(bundle);
-  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
-  await page.getByRole("button", { name: "Filament 1 preset", exact: true }).click();
-  await expect(
-    page
-      .getByRole("listbox", { name: "Filament 1 preset", exact: true })
-      .getByRole("option", { name: "Bundle A", exact: true }),
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
+  await expect
+    .poll(
+      async () => {
+        await page.getByRole("button", { name: "Filament 1 preset", exact: true }).click();
+        const count = await page
+          .getByRole("listbox", { name: "Filament 1 preset", exact: true })
+          .getByRole("option", { name: "Bundle A", exact: true })
+          .count();
+        await page.keyboard.press("Escape");
+        await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+        return count;
+      },
+      { timeout: 60_000 },
+    )
+    .toBe(1);
 
   await chooseFilament(page, "Bundle A");
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
