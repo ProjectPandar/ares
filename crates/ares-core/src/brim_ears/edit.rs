@@ -215,14 +215,12 @@ impl BrimEarsEdit {
             .ok_or_else(|| SliceError::InvalidInput("No such brim ears area".into()))?;
         let transform = Self::object_transform(project, self.object_id, self.instance)?;
         let normal = super::auto::generated_normal(transform)?;
-        let generated = super::auto::auto_generate_area(
-            &polygon,
-            transform,
-            normal,
-            self.new_point_head_radius,
-            self.max_angle,
-            self.detection_radius,
-        )?;
+        let settings = super::BrimEarsAutoGenerate {
+            new_point_head_radius: self.new_point_head_radius,
+            max_angle: self.max_angle,
+            detection_radius: self.detection_radius,
+        };
+        let generated = super::auto::auto_generate_area(&polygon, transform, normal, settings)?;
         let added = super::auto::append_generated(&mut self.entries, generated);
         if added {
             self.write_model(project)?;
