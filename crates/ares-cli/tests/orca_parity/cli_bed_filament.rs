@@ -18,20 +18,25 @@ const DETAIL: &str = "Plate 1: Cool Plate does not support filament 1\n";
 
 #[test]
 fn cli_rejects_a_filament_without_a_normal_temperature_for_the_selected_bed() {
-    compare("0", &[], SUMMARY);
+    compare("0", &[], SUMMARY, true);
+}
+
+#[test]
+fn cli_keeps_a_zero_bed_temperature_on_a_non_bambu_printer() {
+    compare("0", &[], "", false);
 }
 
 #[test]
 fn cli_no_check_keeps_the_bed_filament_rejection_and_reports_its_detail() {
-    compare("0", &["--no-check"], DETAIL);
+    compare("0", &["--no-check"], DETAIL, true);
 }
 
 #[test]
 fn cli_accepts_a_filament_with_a_normal_temperature_for_the_selected_bed() {
-    compare("45", &[], "");
+    compare("45", &[], "", true);
 }
 
-fn compare(temperature: &str, actions: &[&str], expected_error: &str) {
+fn compare(temperature: &str, actions: &[&str], expected_error: &str, bbl: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -41,7 +46,7 @@ fn compare(temperature: &str, actions: &[&str], expected_error: &str) {
         .unwrap()
         .keep();
     let input = root.join("project.3mf");
-    fs::write(&input, project(temperature)).unwrap();
+    fs::write(&input, project(temperature, bbl)).unwrap();
     let mut argv: Vec<OsString> = ["--debug", "0", "--outputdir", "out"]
         .into_iter()
         .chain(actions.iter().copied())
@@ -62,6 +67,8 @@ fn compare(temperature: &str, actions: &[&str], expected_error: &str) {
         assert_eq!(report["return_code"], 0, "{root:?}");
         assert!(native_cwd.join("out/plate_1.gcode").is_file(), "{root:?}");
         assert!(ares_cwd.join("out/plate_1.gcode").is_file(), "{root:?}");
+        assert_eq!(native.stdout, ares.stdout, "{root:?}");
+        assert_eq!(native.stderr, ares.stderr, "{root:?}");
     } else {
         assert_eq!(native.status.code(), Some(195), "{root:?}");
         assert_eq!(report["return_code"], -61, "{root:?}");
@@ -82,7 +89,7 @@ fn compare(temperature: &str, actions: &[&str], expected_error: &str) {
     assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
 }
 
-fn project(temperature: &str) -> Vec<u8> {
+fn project(temperature: &str, bbl: bool) -> Vec<u8> {
     let base = include_bytes!("../../../../tests/parity/validation/e5max-scv/project.3mf");
     let mut source = zip::ZipArchive::new(Cursor::new(base)).unwrap();
     let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -91,6 +98,9 @@ fn project(temperature: &str) -> Vec<u8> {
         if entry.name() == "Metadata/project_settings.config" {
             let mut settings: Value = serde_json::from_reader(entry).unwrap();
             settings["cool_plate_temp"] = json!([temperature]);
+            if bbl {
+                settings["printer_model"] = json!("Bambu Lab X1 Carbon");
+            }
             output
                 .start_file(
                     "Metadata/project_settings.config",
