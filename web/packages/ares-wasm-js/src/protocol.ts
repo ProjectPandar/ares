@@ -22,9 +22,7 @@ import type { ModelFileRequest, SetPartTypeRequest } from "./primitiveProtocol.j
 import type { PaintPress } from "./platerPaint.js";
 import type { AllPlatesInput } from "./toolpaths.js";
 import type { ConfigRuleWorkerRequest } from "./configRuleProtocol.js";
-import type { PlaterAlignEdit } from "./alignProtocol.js";
 import type { PressureAdvanceCalibrationRequest, TemperatureCalibrationRequest } from "./calibrationProtocol.js";
-type Vec3 = [number, number, number];
 
 import type { MeasureWorkerRequest } from "./measureProtocol.js";
 import type { PlaterFixModelRequest } from "./fixModelProtocol.js";
