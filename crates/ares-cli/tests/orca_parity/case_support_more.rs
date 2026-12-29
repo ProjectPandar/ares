@@ -22,12 +22,20 @@ mod fan_mover_lead_time_endpoint;
 mod fan_mover_split_flush_remainder;
 #[path = "fast_purge_temperature.rs"]
 mod fast_purge_temperature;
+#[path = "filament_gap_fill_wall.rs"]
+mod filament_gap_fill_wall;
+#[path = "filament_group_support_bowden_count.rs"]
+mod filament_group_support_bowden_count;
 #[path = "other_layers_print_sequence.rs"]
 mod other_layers_print_sequence;
 #[path = "outer_brim_width_quantization.rs"]
 mod outer_brim_width_quantization;
+#[path = "precise_z_joined_tower.rs"]
+mod precise_z_joined_tower;
 #[path = "sequential_fan_mover.rs"]
 mod sequential_fan_mover;
+#[path = "support_only_bowden_filament.rs"]
+mod support_only_bowden_filament;
 #[path = "timelapse_photo_head_count.rs"]
 mod timelapse_photo_head_count;
 #[path = "timelapse_picker_remainder.rs"]
@@ -36,8 +44,16 @@ mod timelapse_picker_remainder;
 mod timelapse_tower_keepout;
 #[path = "timelapse_type2_tower_keepout.rs"]
 mod timelapse_type2_tower_keepout;
+#[path = "type1_change_travel_start.rs"]
+mod type1_change_travel_start;
+#[path = "type1_empty_change_travel.rs"]
+mod type1_empty_change_travel;
 #[path = "type1_fast_purge_multiplier.rs"]
 mod type1_fast_purge_multiplier;
+#[path = "type2_no_ramming_unretract.rs"]
+mod type2_no_ramming_unretract;
+#[path = "type2_single_tool_priming_wipe.rs"]
+mod type2_single_tool_priming_wipe;
 #[path = "type2_tower_approach_feedrate.rs"]
 mod type2_tower_approach_feedrate;
 #[path = "type2_tower_entry_z.rs"]
