@@ -1,0 +1,104 @@
+# Web unsaved preset dialogs (TODO 719)
+
+Browser presentation of `UnsavedChangesDialog.cpp:898-1955`, `Tab.cpp:7532-7683`,
+`Tab.cpp:7864-7945`, `GUI_App.cpp:9358-9490`, `Plater.cpp:16113-16136,
+16205-16240`, `PresetComboBoxes.cpp:1066-1085` and
+`ConfigValueFormatter.cpp:73-319`.
+
+## Core boundary
+
+`ares-core` owns the decisions and raw values:
+
+- `preset_change_rows`: deep dirty rows, hidden search-less keys removed,
+  `extruders_count` row added for a changed nozzle count. Each row carries
+  `key`, `old_value` and `new_value` as raw config values (`null` for a missing
+  option). `preset_transfer` returns the target config after the ticked rows
+  moved and `transferable` / `no_transfer_variant` reasons.
+- `preset_saved_config` puts unticked rows back to the old values before a save;
+  `preset_keep_config` keeps the ticked whole rows for a new project.
+- `unsaved_header`, `project_preset_prompt`, `remembered_preset_action`,
+  `save_needs_name_dialog` and `transfer_missing` own texts, action lists and
+  remembered-choice masks.
+- The browser never recomputes dirty diff or transfer applicability. It sends
+  the edited overrides to the catalog and renders the returned rows.
+
+## Value text (browser, beside `fieldValue.ts`)
+
+`presetValueText.ts` formats a raw old/new value with the option definition,
+matching `ConfigValueFormatter.cpp::get_string_value`:
+
+- missing option or nil vector element: `N/A`; indexed element beyond the list:
+  `Undefined`.
+- enum/index values use `enum_labels` (falling back to `enum_values`), including
+  the fill-pattern lists.
+- integers without an index join with commas; booleans, percents, floats and
+  enums without an index show entry 0. A scalar/entry percent is a whole number
+  with `%`; floats use at most four decimals, trailing zeroes dropped.
+- `compatible_printers` / `compatible_prints`: one name per line, `All` when
+  empty; `gui_flags == "serialized"` strings join with `;`.
+- points are `[x,y]` (`printable_area`, `thumbnails`, `head_wrap_detect_zone`
+  and `wrapping_exclude_area` use the `%ix%i, ...` thumbnail form;
+  `bed_exclude_area` uses its serialized points).
+
+The formatter is tested against the pinned C++ source with a small standalone
+program, then by unit cases over every option kind.
+
+## Dialog rules
+
+- Every option row has a check box; type (`Process settings`, `Material
+  settings`, `Printer settings`), page/category and group headers have boxes
+  with indeterminate state when partly ticked. Rows are grouped by preset type,
+  then page, then group, in settings layout order.
+- Preset switch (process, filament, printer tab or programmatic printer
+  selection): title `Transfer or discard changes`; header
+  `unsaved_header(name, transferOffered)`; buttons Transfer (when the target
+  name exists/can be loaded; filament type must match; the printer's own preset
+  never transfers), Discard, Save, Cancel. Incompatible targets keep Transfer.
+  No remember box; never uses `save_preset_choise`.
+- Printer change asks each dirty dependent preset (process then filament) in
+  its own dialog. Cancel stops the switch only when that preset is not
+  compatible with the new printer; a compatible preset keeps its edits and
+  continues. Dirty incompatible edits are dropped after the answer. With
+  `no_transfer_variant` (old/new `printer_extruder_variant` differ) Transfer
+  stays, ticked `key#index` rows are dropped and the source `Use Modified
+  Value` OK dialog is shown.
+- Another process with a dirty filament asks the filament dialog too with the
+  same compatibility Cancel rule. A transferred filament draft applies to the
+  filament preset selected after the switch.
+- Filament slots: one edited filament preset at a time; all slots naming it see
+  the draft. With several filament slots a sidebar pick asks nothing; the
+  question comes when the editor opens for a slot with another preset. With one
+  slot the pick asks at once.
+- New project: first the general question `The current project has unsaved
+  changes. Would you like to save before continuing?` (Yes / No / Cancel,
+  remembered in `save_project_choise`), then one dialog for all dirty presets
+  (rows grouped by type) with Transfer (Keep), Discard and Save only if the
+  project was not saved just now, and `Remember my choice.`.
+- Open project: same first question; if not saved just now, one dialog with
+  Discard, Save and `Remember my choice.`, no Transfer.
+- Close page: the browser only exposes its general close question; documented
+  difference from the desktop dialog.
+- Save: user/project presets overwrite their own name directly; system, default
+  and bundle presets open the save dialog. One save dialog asks all needed
+  names; Cancel returns to the unsaved dialog. Unticked rows are put back to the
+  old value before saving.
+- Remembered answer: `save_preset_choise` stores action 1 Transfer, 2 Discard,
+  3 Save, used only when the matching button is offered (Transfer needs
+  Transfer, Discard needs Save, Save always). A remembered Save still opens the
+  dialog and fills names (documented fix of the original's empty-name bug).
+  Project remember values are `yes` / `no`.
+- Delete has no edited-values question; after deletion the parent, else the
+  next visible preset behind, else before is selected; deleting an own root
+  printer also deletes its process/filament presets.
+
+## Browser state and wiring
+
+- `unsavedChanges.ts` drives the global dialog and action application for
+  process, filament and printer selections. Process draft stays `processDraft`;
+  filament drafts are keyed by the edited preset name and only one edited
+  filament preset is kept; sidebar multi-slot picks do not prompt.
+- `save_preset_choise` and `save_project_choise` are stored in `ares.config`
+  (`StoredConfig`), so remembered choices survive reload.
+- The dialog is mounted once in `Shell.tsx`; dialogs use native `<dialog>` with
+  role/name, checkboxes with indeterminate mixed state, and accessible labels
+  (`Settings`, `Old Value`, `New Value`, `Remember my choice.`).
