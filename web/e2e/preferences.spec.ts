@@ -207,6 +207,31 @@ test("Load behavior Always Ask, Load All and Load Geometry Only control 3MF open
   );
 });
 
+test("Remove mixed temperature restriction lets a mixed-temperature project slice", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(fixture("validation/allow-mix-temp/mixed.3mf"));
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  const error = page.getByTestId("slice-warning").filter({ hasText: "Selected nozzle temperatures are incompatible" });
+  await expect(error).toContainText("Preferences / Control / Slicing / Remove mixed temperature restriction", {
+    timeout: 60_000,
+  });
+  const dialog = await openPreferences(page);
+  await dialog.getByRole("tab", { name: "Control", exact: true }).click();
+  const mixed = dialog.getByRole("checkbox", { name: "Remove mixed temperature restriction" });
+  await expect(mixed).toBeVisible();
+  await mixed.check();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
+  await expect(
+    page.getByTestId("slice-warning").filter({ hasText: "Selected nozzle temperatures are incompatible" }),
+  ).toHaveAttribute("data-kind", "validation");
+});
+
 test("Auto arrange plate after cloning controls the Clone dialog default", async ({ page }) => {
   test.setTimeout(180_000);
   await page.goto("/");
