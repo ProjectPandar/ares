@@ -19,6 +19,7 @@ import { FileMenu } from "./FileMenu";
 import { MoonIcon, OrcaIcon, SunIcon } from "./icons";
 import { SplitAction, type ToolbarAction } from "./SplitAction";
 import { MainMenu } from "./MainMenu";
+import { shortcutDisplay } from "../shortcuts/labels";
 
 /** BBLTopbar: the File and Cloud menus and the project title. */
 export function TitleBar({
@@ -139,7 +140,8 @@ function HelpMenu({ onShortcuts, onAbout }: { onShortcuts: () => void; onAbout: 
       {open && (
         <div className="context-menu" role="menu" aria-label="Help">
           <button type="button" role="menuitem" onClick={pick(onShortcuts)}>
-            Keyboard Shortcuts
+            <span className="menu-label">Keyboard Shortcuts</span>
+            <span className="menu-shortcut">{shortcutDisplay("KeyboardShortcuts")}</span>
           </button>
           <button type="button" role="menuitem" onClick={pick(onAbout)}>
             About Ares

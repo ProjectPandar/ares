@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ctrlLabel, mac } from "./keys";
+import { shortcutAria, shortcutDisplay } from "../shortcuts/labels";
 import { useMenuDismiss } from "./useMenuDismiss";
 
 /** BBLTopbar's top menu (`MainFrame.cpp:3622-3641`): Preferences directly in the menu, beside future submenus. */
@@ -9,7 +9,6 @@ export function MainMenu({ onPreferences }: { onPreferences: () => void }) {
   const button = useRef<HTMLButtonElement>(null);
   const close = () => setOpen(false);
   useMenuDismiss(open, root, button, close);
-  const shortcut = mac ? `${ctrlLabel},` : `${ctrlLabel}P`;
   return (
     <div ref={root} className="file-menu">
       <button
@@ -27,14 +26,14 @@ export function MainMenu({ onPreferences }: { onPreferences: () => void }) {
             type="button"
             role="menuitem"
             aria-label="Preferences"
-            aria-keyshortcuts={mac ? "Meta+," : "Control+P"}
+            aria-keyshortcuts={shortcutAria("Preferences")}
             onClick={() => {
               close();
               onPreferences();
             }}
           >
             <span className="menu-label">Preferences</span>
-            <span className="menu-shortcut">{shortcut}</span>
+            <span className="menu-shortcut">{shortcutDisplay("Preferences")}</span>
           </button>
         </div>
       )}

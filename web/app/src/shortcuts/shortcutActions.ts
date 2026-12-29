@@ -12,8 +12,10 @@ import {
   selectedInstanceKeys,
 } from "../state/clipboard";
 import { autoOrient, changeInstances, deleteAllObjects, rotateInstances, translateInstances } from "../state/plates";
-import { togglePrintableSelection } from "../state/printable";
+import { toggleAutoDrop, togglePrintableSelection } from "../state/printable";
 import { toggleGcodeWindow, toggleOneLayer } from "../state/previewActions";
+import { saveProject, saveProjectBlocker } from "../state/saveProject";
+import { sliceReadyForPrint } from "../state/sliceCheck";
 import { useApp } from "../state/store";
 import { canRedo, canUndo, redo, undo } from "../state/undoRedo";
 import { cutAvailability } from "../state/cutOps";
@@ -53,6 +55,7 @@ const GIZMOS: Partial<Record<ImplementedShortcutId, GizmoMode>> = {
   GizmoSeam: "seamPainting",
   GizmoFuzzySkin: "fuzzyPainting",
   GizmoBrimEars: "brimEars",
+  GizmoMmuSegmentation: "mmuSegmentation",
 };
 
 function gizmoAvailable(mode: GizmoMode) {
@@ -395,4 +398,31 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
   MoveSelectionDown: moveAction("MoveSelectionDown"),
   RotateSelectionLeft: rotateAction(Math.PI / 4),
   RotateSelectionRight: rotateAction(-Math.PI / 4),
+  SaveProject: action({
+    available: () => saveProjectBlocker(state()) === undefined,
+    run: () => void saveProject(),
+  }),
+  SaveProjectAs: action({
+    available: () => saveProjectBlocker(state()) === undefined,
+    run: () => void saveProject(),
+  }),
+  GizmoMmuSegmentation: gizmo("GizmoMmuSegmentation"),
+  ToggleAutoDrop: action({
+    available: () => selectedIndex() >= 0 && state().slice.status !== "slicing",
+    run: () => {
+      const index = selectedIndex();
+      if (index >= 0) void toggleAutoDrop([index]);
+    },
+  }),
+  ViewPlate: action({
+    available: () => !!host().viewPlate,
+    run: () => host().viewPlate!(),
+  }),
+  PrintPlate: action({
+    available: () => {
+      const slice = state().slice;
+      return slice.status === "done" && sliceReadyForPrint(slice.gcodeCheckResult) && !!host().sendToPrinter;
+    },
+    run: () => host().sendToPrinter!(),
+  }),
 };

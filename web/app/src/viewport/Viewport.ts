@@ -377,6 +377,18 @@ export class Viewport {
     this.render();
   }
 
+  /** ViewPlate (PartPlateList::select_plate_view): plate topfront around the current plate centre, same distance. */
+  viewPlate() {
+    const center = this.#plateCenter();
+    if (!center) return;
+    const distance = this.#camera.position.distanceTo(this.#controls.target);
+    const eye = new THREE.Vector3(0, -Math.SQRT1_2, Math.SQRT1_2);
+    this.#camera.position.copy(center).addScaledVector(eye, distance);
+    this.#controls.target.copy(center);
+    this.#camera.lookAt(center);
+    this.#camera.updateMatrixWorld();
+  }
+
   /** Camera local axes in world space (view rotation inverse): shortcut camera-space movement. */
   cameraAxes() {
     this.#camera.updateMatrixWorld();

@@ -64,6 +64,12 @@ export const IMPLEMENTED_SHORTCUTS = [
   "MoveSelectionDown",
   "RotateSelectionLeft",
   "RotateSelectionRight",
+  "SaveProject",
+  "SaveProjectAs",
+  "GizmoMmuSegmentation",
+  "ToggleAutoDrop",
+  "ViewPlate",
+  "PrintPlate",
 ] as const;
 
 export type ImplementedShortcutId = (typeof IMPLEMENTED_SHORTCUTS)[number];

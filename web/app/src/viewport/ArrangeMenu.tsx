@@ -1,4 +1,5 @@
 import { OrcaIcon } from "../shell/icons";
+import { withShortcut } from "../shortcuts/labels";
 import { arrange, editArrangeSettings, resetArrangeSettings, showArrangeSettings } from "../state/arrange";
 import { useApp } from "../state/store";
 
@@ -21,7 +22,7 @@ export function ArrangeButton({ open, onToggle }: { open: boolean; onToggle: (op
       aria-pressed={open}
       aria-haspopup="dialog"
       disabled={!ready}
-      title={"Arrange all objects [A]\nArrange objects on selected plates [Shift+A]"}
+      title={`${withShortcut("Arrange all objects", "Arrange")}\n${withShortcut("Arrange objects on selected plates", "ArrangePlate")}`}
       onClick={() => {
         if (!open) void showArrangeSettings();
         onToggle(!open);
