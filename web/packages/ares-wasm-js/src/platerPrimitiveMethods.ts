@@ -20,6 +20,10 @@ export class PlaterPrimitiveMethods extends PlaterMeasureMethods {
   addPrimitive = (shape: PrimitiveShape, size: readonly number[], selectionActive: boolean): Promise<PlaterLayout> =>
     this.edit({ op: "addPrimitive", shape, size: [...size], selectionActive });
 
+  async checkPrimitiveSize(shape: PrimitiveShape, size: readonly number[]): Promise<void> {
+    await this.edit({ op: "checkPrimitiveSize", shape, size: [...size] });
+  }
+
   addPart = (
     object: number,
     instance: number,
@@ -58,6 +62,16 @@ export class PlaterPrimitiveMethods extends PlaterMeasureMethods {
       input: input.slice(),
       volumeType,
     }) as Promise<PlaterLayout>;
+  }
+
+  async checkPartType(selection: readonly (readonly [number, number])[], target: PartVolumeType): Promise<boolean> {
+    return (await this.request({
+      kind: "platerSetPartType",
+      sessionId: this.sessionId,
+      selection,
+      target,
+      check: true,
+    })) as boolean;
   }
 
   async setPartType(

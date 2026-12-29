@@ -8,9 +8,7 @@ import { cutAvailability } from "../state/cutOps";
 import { splitToObjects, splitToParts } from "../state/platerOps";
 import { splitAvailability } from "../state/split";
 import { useApp } from "../state/store";
-import { useMenuDismiss } from "../shell/useMenuDismiss";
 import { instanceEdits } from "../sidebar/ObjectMenu";
-import { AddPrimitiveMenu } from "../sidebar/AddPrimitiveMenu";
 import { filamentNames } from "../sidebar/options";
 import { ArrangeButton, ArrangePopup } from "./ArrangeMenu";
 import { ColorPaintingPanel } from "./ColorPaintingPanel";
@@ -142,11 +140,7 @@ export function PlaterToolbar({
   const [popup, setPopup] = useState<"arrange" | "layerHeight" | null>(null);
   const closeGizmo = useCallback(() => onGizmo(null), [onGizmo]);
   const selectedInstance = useApp((state) => state.selectedInstance);
-  const [addMenu, setAddMenu] = useState(false);
-  const addRoot = useRef<HTMLDivElement>(null);
-  const addButton = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  useMenuDismiss(addMenu, addRoot, addButton, () => setAddMenu(false));
   const index = scene?.objects.findIndex(({ id }) => id === selected) ?? -1;
   const canEditLayerHeight = index >= 0 && !slicing && !layerHeightBlocked;
   const canFlatten = index >= 0 && scene!.objects[index].instances.length === 1;
@@ -173,37 +167,14 @@ export function PlaterToolbar({
     <>
       <div className="plater-toolbar" data-testid="plater-toolbar">
         <Bar name="Main toolbar">
-          <div ref={addRoot} className="file-menu">
-            <button
-              ref={addButton}
-              type="button"
-              className="toolbar-item"
-              aria-label="Add"
-              aria-haspopup="menu"
-              aria-expanded={addMenu}
-              title={`Add [${ctrlLabel}I]`}
-              disabled={slicing}
-              onClick={() => setAddMenu(!addMenu)}
-            >
-              <OrcaIcon name="toolbar_open" size={24} themePair />
-            </button>
-            {addMenu && (
-              <div className="context-menu" role="menu" aria-label="Add">
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setAddMenu(false);
-                    input.current?.click();
-                    addButton.current?.focus();
-                  }}
-                >
-                  <span className="menu-label">Add Models</span>
-                </button>
-                <AddPrimitiveMenu disabled={slicing} onClose={() => setAddMenu(false)} />
-              </div>
-            )}
-          </div>
+          <Item
+            name="Add"
+            title={`Add [${ctrlLabel}I]`}
+            icon="toolbar_open"
+            themePair
+            enabled={!slicing}
+            onClick={() => input.current?.click()}
+          />
           <input
             ref={input}
             type="file"

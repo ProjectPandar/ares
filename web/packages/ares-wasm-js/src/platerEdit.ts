@@ -86,6 +86,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.splitToParts(edit.object, edit.volume);
     case "addPrimitive":
       return session.addPrimitive(edit.shape, JSON.stringify(edit.size), edit.selectionActive);
+    case "checkPrimitiveSize":
+      return session.checkPrimitiveSize(edit.shape, JSON.stringify(edit.size));
     case "addPart":
       return session.addPart(
         edit.object,
@@ -320,6 +322,7 @@ function handlePlaterPrimitive(
 ): [unknown, Transferable[]] {
   const active = sessionFor(request.sessionId, sessions);
   if (request.kind === "platerPrimitiveSizeFields") return [JSON.parse(active.primitiveSizeFields(request.shape)), []];
+  if (request.check) return [active.checkPartType(JSON.stringify(request.selection), request.target), []];
   const changed = active.setPartType(JSON.stringify(request.selection), request.target);
   if (changed) dropPlateViewers(request.sessionId);
   return [{ changed, layout: JSON.parse(active.layout()) }, []];
