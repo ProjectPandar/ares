@@ -8,7 +8,7 @@ impl PlaterSession {
     /// Saves the edited model and its project presets without slicing any plate.
     pub fn save_project(&self, overrides: &ConfigOverrides) -> Result<Vec<u8>, SliceError> {
         self.with_session_project(overrides, |project| {
-            self.save_with_config(project.documents().project_settings_raw.clone())
+            self.save_with_config(project, project.documents().project_settings_raw.clone())
         })
     }
 
@@ -18,11 +18,15 @@ impl PlaterSession {
         request: impl ProfileRequest<'a>,
     ) -> Result<Vec<u8>, SliceError> {
         self.with_profile_project(request, |project| {
-            self.save_with_config(project.documents().project_settings_raw.clone())
+            self.save_with_config(project, project.documents().project_settings_raw.clone())
         })
     }
 
-    fn save_with_config(&self, mut raw: ProjectSettingsRaw) -> Result<Vec<u8>, SliceError> {
+    fn save_with_config(
+        &self,
+        project: &Project,
+        mut raw: ProjectSettingsRaw,
+    ) -> Result<Vec<u8>, SliceError> {
         let count = match raw.get("filament_colour") {
             Some(RawConfigValue::List(values)) => values.len(),
             _ => self
@@ -45,7 +49,7 @@ impl PlaterSession {
                 raw.insert_strings(key, &values);
             }
         }
-        write_plater_project(self.project(), &raw, Some(&self.plates()))
+        write_plater_project(project, &raw, Some(&self.plates()))
     }
 }
 

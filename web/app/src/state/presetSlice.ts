@@ -24,16 +24,22 @@ export async function profileRequest(
   plate = scene.plates[0]?.id,
   includeOverrides = true,
 ) {
-  const { filamentDraft, filamentDraftName } = useApp.getState();
-  const presetEdits =
-    filamentDraftName && Object.keys(filamentDraft).length
-      ? [{ kind: "filament" as const, name: filamentDraftName, overrides: await overrideTokens(filamentDraft) }]
-      : undefined;
+  const { filamentDrafts } = useApp.getState();
+  const presetEdits = await Promise.all(
+    Object.entries(filamentDrafts)
+      .filter(([, draft]) => Object.keys(draft).length > 0)
+      .map(async ([name, draft]) => ({
+        kind: "filament" as const,
+        name,
+        overrides: await overrideTokens(draft),
+      })),
+  );
+  const edits = presetEdits.length ? presetEdits : undefined;
   const options: ProfileSliceOptions = {
     plate,
     seed: 0,
     placement: scene.format === "3mf" ? "none" : "center",
-    ...(presetEdits ? { preset_edits: presetEdits } : {}),
+    ...(edits ? { preset_edits: edits } : {}),
     overrides: includeOverrides
       ? await overrideTokens({ ...filamentProject, ...useApp.getState().processDraft })
       : undefined,

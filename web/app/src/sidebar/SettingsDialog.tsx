@@ -70,7 +70,7 @@ export function SettingsDialog({
     source: OptionMap;
     values: OptionMap;
   } | null>(null);
-  const filamentDraft = useApp((state) => state.filamentDraft);
+  const filamentDrafts = useApp((state) => state.filamentDrafts);
   const imports = useApp((state) => state.presetImports);
   const [saving, setSaving] = useState(false);
   const [deletePrompt, setDeletePrompt] = useState<{ name: string; allowed: boolean; message: string } | null>(null);
@@ -104,11 +104,6 @@ export function SettingsDialog({
       stale = true;
     };
   }, [selection, defs, slot]);
-  useEffect(() => {
-    if (printer) return;
-    const draftName = useApp.getState().filamentDraftName;
-    if (selectedFilament && draftName && draftName !== selectedFilament) resetFilamentDraft();
-  }, [printer, selectedFilament]);
   const values = selection
     ? fetched?.selection === selection
       ? fetched.values
@@ -132,6 +127,7 @@ export function SettingsDialog({
         : preset;
   const editable = !printer && !!values && (selection !== null || project !== null);
   const canSave = editable && typeof name === "string" && name.length > 0;
+  const filamentDraft = !printer && typeof name === "string" ? (filamentDrafts[name] ?? {}) : {};
   const modified = Object.keys(filamentDraft).length;
   const user =
     typeof name === "string" &&
@@ -154,7 +150,11 @@ export function SettingsDialog({
             <span>
               {modified} modified {modified === 1 ? "option" : "options"}
             </span>
-            <button className="link-button" type="button" onClick={resetFilamentDraft}>
+            <button
+              className="link-button"
+              type="button"
+              onClick={() => resetFilamentDraft(typeof name === "string" ? name : undefined)}
+            >
               Reset all
             </button>
             {canSave && (
@@ -191,7 +191,12 @@ export function SettingsDialog({
                         const projectName = Array.isArray(values.filament_settings_id)
                           ? String(values.filament_settings_id[slot] ?? "")
                           : String(values.filament_settings_id ?? "");
-                        setFilamentOverride(selectedFilament ?? projectName, key, value, values[key]);
+                        setFilamentOverride(
+                          typeof name === "string" && name ? name : (selectedFilament ?? projectName),
+                          key,
+                          value,
+                          values[key],
+                        );
                       },
                     }
                   : {}),

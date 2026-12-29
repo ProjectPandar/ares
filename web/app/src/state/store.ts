@@ -185,10 +185,8 @@ export interface AppState {
   /** Process option edits on top of the project config. */
   overrides: ConfigOverrides;
   processDraft: ConfigOverrides;
-  /** Filament option edits on top of the selected filament preset. */
-  filamentDraft: ConfigOverrides;
-  /** Preset name the filament draft edits (other slots keep their own values). */
-  filamentDraftName: string;
+  /** Filament option edits keyed by the edited preset name. */
+  filamentDrafts: Record<string, ConfigOverrides>;
   /** Notice for skipped stored preset documents. */
   presetLoadNotice: string | null;
   /** The chosen process preset's composed values shown by `ProcessSettings`. */
@@ -289,8 +287,7 @@ export const useApp = create<AppState>(() => ({
   cloneDialog: null,
   overrides: {},
   processDraft: {},
-  filamentDraft: {},
-  filamentDraftName: "",
+  filamentDrafts: {},
   presetLoadNotice: null,
   processBaseValues: null,
   confirmProcessDiscard: null,

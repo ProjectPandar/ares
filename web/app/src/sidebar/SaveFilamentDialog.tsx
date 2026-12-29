@@ -28,7 +28,7 @@ export function SaveFilamentDialog({ source, slot, onClose }: { source: string; 
   const [warning, setWarning] = useState<string | null>(null);
   const [warnSuppress, setWarnSuppress] = useState(false);
   const warningDialog = useRef<HTMLDialogElement>(null);
-  const draft = useApp((state) => state.filamentDraft);
+  const draft = useApp((state) => state.filamentDrafts[source] ?? {});
   useEffect(() => dialog.current!.showModal(), []);
   useEffect(() => {
     if (warning && warningDialog.current && !warningDialog.current.open) warningDialog.current.showModal();

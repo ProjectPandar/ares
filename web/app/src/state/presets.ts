@@ -314,8 +314,7 @@ async function activateProcess(process: string, remember = true) {
   useApp.setState({
     presetSelection: { ...presetSelection, process },
     processDraft: {},
-    filamentDraft: {},
-    filamentDraftName: "",
+    filamentDrafts: {},
     ...invalidatedSlices(slice),
   });
   await updateCompatible();
@@ -348,28 +347,30 @@ export async function saveFilamentPreset(
   slot: number,
   options: { overwrite?: boolean; detach?: boolean; save_to_project?: boolean; active_printer?: string },
 ) {
-  const { presetSelection, filamentDraft, vendors } = useApp.getState();
+  const { presetSelection, filamentDrafts, vendors } = useApp.getState();
+  const filamentDraft = filamentDrafts[source] ?? {};
   const selectionCurrent = () => {
     const state = useApp.getState();
     return (
       presetSelection?.filaments[slot] === source &&
       state.presetSelection?.printer === presetSelection.printer &&
       state.vendors === vendors &&
-      state.filamentDraft === filamentDraft
+      state.filamentDrafts === filamentDrafts
     );
   };
   const projectMode = presetSelection === null;
   const current = projectMode
     ? () => {
         const state = useApp.getState();
-        return state.filamentDraft === filamentDraft && state.vendors === vendors;
+        return state.filamentDrafts === filamentDrafts && state.vendors === vendors;
       }
     : selectionCurrent;
+  const draftEdits = await overrideTokens(filamentDraft);
   await publishPreset(
     "filament",
     source,
     name,
-    await overrideTokens(filamentDraft),
+    draftEdits,
     () => {
       if (!current()) throw new Error("The filament selection or edits changed. Try again.");
       const state = useApp.getState();
@@ -383,9 +384,8 @@ export async function saveFilamentPreset(
         const replaced = replaceFilamentSlotName(names, source, name);
         if (replaced.length === names.length && replaced[slot] === source) replaced[slot] = name;
         useApp.setState(({ slice }) => ({
-          overrides: { ...state.overrides, filament_settings_id: replaced },
-          filamentDraft: {},
-          filamentDraftName: "",
+          overrides: { ...state.overrides, ...draftEdits, filament_settings_id: replaced },
+          filamentDrafts: {},
           ...invalidatedSlices(slice),
         }));
         return;
@@ -393,7 +393,7 @@ export async function saveFilamentPreset(
       const filaments = replaceFilamentSlotName(state.presetSelection.filaments, source, name);
       if (filaments[slot] === source) filaments[slot] = name;
       const next = { ...state.presetSelection, filaments };
-      useApp.setState({ presetSelection: next, filamentDraft: {}, filamentDraftName: "" });
+      useApp.setState({ presetSelection: next, filamentDrafts: {} });
       saveSelection(next);
     },
     options,
@@ -424,8 +424,7 @@ export async function deleteFilamentPreset(name: string) {
     await deleteSavedPreset("filament", name);
     useApp.setState(({ slice }) => ({
       overrides: { ...state.overrides, filament_settings_id: filled },
-      filamentDraft: {},
-      filamentDraftName: "",
+      filamentDrafts: {},
       ...invalidatedSlices(slice),
     }));
     return;
@@ -445,7 +444,7 @@ export async function deleteFilamentPreset(name: string) {
     }
   }
   const next = { ...current, filaments };
-  useApp.setState({ presetSelection: next, filamentDraft: {}, filamentDraftName: "" });
+  useApp.setState({ presetSelection: next, filamentDrafts: {} });
   saveSelection(next);
   await updateCompatible();
 }
@@ -487,7 +486,7 @@ async function commitFilamentPick(slot: number, filament: string) {
   picked[slot] = filament;
   const committed = { ...current, filaments: picked, filamentProject: project };
   const recorded = failure ? undefined : recordRecalculation(slot + 1);
-  useApp.setState({ presetSelection: committed, filamentDraft: {}, filamentDraftName: "" });
+  useApp.setState({ presetSelection: committed, filamentDrafts: {} });
   saveSelection(committed);
   if (failure) throw failure;
   await recorded;

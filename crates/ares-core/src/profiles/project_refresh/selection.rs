@@ -84,8 +84,10 @@ impl OpenedSelection {
         project: &mut Project,
         overrides: &ConfigOverrides,
     ) -> Result<(), SliceError> {
+        let mut raw = self.raw.clone();
+        overrides.apply_preset_edits(&mut raw)?;
         project.apply_project_preset_selection(
-            self.raw.clone(),
+            raw,
             self.selection.clone(),
             overrides,
             self.retained_thumbnails,
